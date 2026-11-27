@@ -5338,10 +5338,11 @@ FLEET_STUCK=${{ steps.fleet.outputs.stuck }}
 EOT
   # Only the switched jobs take their runner from the classify output, in
   # runs-on or in a matrix leg's runner; acceptance (base#2270), config-gen-gates (base#2269),
-  # config-gen-redpath (base#2271) and coverage (base#2273) are the switched ones.
+  # config-gen-redpath (base#2271), coverage (base#2273) and mutation-roster (base#2272) are the switched ones.
   run _yaml_eval "${WF}" '.jobs | to_entries | .[] | select(((.value["runs-on"] // "") | tostring | contains("runs_on_cpu")) or (([.value.strategy.matrix.include[]?.runner // ""] | map(tostring) | join(",")) | contains("runs_on_cpu"))) | .key'
   assert_success
   assert_output - <<'EOT'
+mutation-roster
 coverage
 acceptance
 config-gen-gates
@@ -5380,12 +5381,43 @@ EOT
 # why: the CI_SELF_HOSTED switch decides where a job runs only for the jobs
 # that take their runs-on from classify's runs_on_cpu: config-gen-gates (the
 # longest image job, base#2269), config-gen-redpath (base#2271) and coverage
-# (the kcov shard primary gate, base#2273), all part of base#1586. Every other
+# (the kcov shard primary gate, base#2273) and mutation-roster (base#2272), all
+# part of base#1586. Every other
 # job keeps its own runs-on until its own child moves it.
-@test "self-test.yaml: only config-gen-gates, config-gen-redpath and coverage take runs-on from runs_on_cpu (base#2269, base#2271, base#2273)" {
+@test "self-test.yaml: only config-gen-gates, config-gen-redpath, coverage and mutation-roster take runs-on from runs_on_cpu (base#2269, base#2271, base#2273, base#2272)" {
   run _yaml_eval "${WF}" '[.jobs | to_entries | .[] | select((.value["runs-on"] // "") | tostring | contains("runs_on_cpu")) | .key] | sort | join(",")'
   assert_success
-  assert_output 'config-gen-gates,config-gen-redpath,coverage'
+  assert_output 'config-gen-gates,config-gen-redpath,coverage,mutation-roster'
+}
+
+# why: the 21 mutation-roster shards take their runner from classify, so the
+# CI_SELF_HOSTED switch moves them together; nothing else about the job
+# changes (base#2272, part of base#1586).
+@test "self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)" {
+  run _yaml_eval "${WF}" '.jobs.mutation-roster["runs-on"]'
+  assert_success
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster["timeout-minutes"]'
+  assert_success
+  assert_output '150'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.strategy.matrix.shard | length'
+  assert_success
+  assert_output '21'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.strategy.matrix.shard[0], .jobs.mutation-roster.strategy.matrix.shard[20]'
+  assert_success
+  assert_output - <<'EOT'
+1/21
+21/21
+EOT
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.strategy["fail-fast"]'
+  assert_success
+  assert_output 'false'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.if'
+  assert_success
+  assert_output "needs.classify.outputs.select_mutation_roster == 'true'"
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.needs | join(",")'
+  assert_success
+  assert_output 'actionlint,classify,test-tools-image-amd64'
 }
 
 # why: coverage is the kcov shard PRIMARY gate; its runner now comes from
