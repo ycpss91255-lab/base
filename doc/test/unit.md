@@ -1364,7 +1364,7 @@ open.
 | `preflight --list: annotates a conditional requirement with its guard (#801)` | - |
 | `preflight: a malformed conditional guard (no '=') fails loudly as a config error (exit 2), never silently skipped (#801)` | - |
 
-### test/bats/unit/ci_reclaim_spec.bats (22)
+### test/bats/unit/ci_reclaim_spec.bats (26)
 
 Ownership-scoped CI-host garbage collection (`script/ci/reclaim.sh`, #900).
 `runs-on: ubuntu-latest` gives every job a fresh single-tenant VM, so no run
