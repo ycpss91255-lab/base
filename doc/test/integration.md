@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **433 tests**.
+Integration specs under `test/bats/integration/`: **441 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -290,6 +290,23 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: unrelated` | ARG USERLAND / ARG USER_NAME are not ARG USER; no warning. |
 | `s43 arg_user golden: bare events golden equals the issue's literal events` | the issue gives the bare events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: unrelated events golden is the single none-matched report` | the unrelated case has no warning, only the report event. |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_literal_golden_spec.bats (8)
+
+before any Go migration exists, the shell apply_migrations with
+_MIGRATIONS=( arg_user ) is the oracle; the Go side must match byte for
+byte. Shared generator: s43_arg_user_helper.bash.
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: literal_mix` | double-quoted / bare / single-quoted / multi-word literal defaults, mixed with one bare ARG USER. |
+| `s43 arg_user golden: literal_edge` | empty, blank, spaced, repeated and ${VAR:-x} defaults plus the root-alias forms. |
+| `s43 arg_user golden: literal_unicode` | NBSP / ideographic space / U+2028 inside a default are carried through byte for byte. |
+| `s43 arg_user golden: literal_backtick` | with `# escape=`` the backtick is the line-continuation character. |
+| `s43 arg_user golden: literal_escaped_space` | a backslash before a non-ASCII space is kept in the reported default. |
+| `s43 arg_user golden: literal_mix events golden equals the issue's literal events` | the issue gives the literal_mix events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
