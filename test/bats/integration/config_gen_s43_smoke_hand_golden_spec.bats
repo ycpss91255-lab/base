@@ -129,6 +129,8 @@ _check_case() {
     'COPY .base/dist/test/bats/smoke/devel-test/script_help.bats /smoke_test/script_help.bats')"
 }
 
+# why: same literal pinning for the multi-source case, where one COPY lists
+# both sources and ends in a directory destination (base#2346).
 @test "s43 schand golden: multi dockerfile golden equals the issue's literal" {
   run cat "${GOLDEN}/s43_schand_multi.dockerfile"
   assert_success
