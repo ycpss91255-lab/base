@@ -5553,8 +5553,8 @@ builds nothing and pushes nothing)
 | `multi-distro-build-worker.yaml: ci-passed rollup job exists, depends on call-build, runs even if matrix failed (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: ci-passed job has explicit name: ci-passed (matches existing multi-distro rollup contract) (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: every job's grant is pinned as an exact set (#957)` | - |
-| `multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)` | - |
-| `multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)` | - |
+| `multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)` | base#2378. The input must exist with a 'false' default so existing callers keep today's behaviour; without the declaration a caller passing it fails workflow validation. |
+| `multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)` | base#2378. Declaring the input is not enough: if call-build does not forward it to every shard, merge_group runs on same-repo branches still take the wrong path on the shards that miss it. |
 
 ### test/bats/unit/mutation_probe_spec.bats (70)
 
