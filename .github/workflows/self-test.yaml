@@ -430,8 +430,9 @@ jobs:
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
             # On a pull request the uninstrumented unit shards follow
             # coverage's selection (base#2390).
-            [[ "${job}" == "coverage" ]] \
-              && echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+            if [[ "${job}" == "coverage" ]]; then
+              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+            fi
           done
           # code_changed: anything outside the doc-only allow-list.
           if git diff --quiet "${BASE}"...HEAD \
