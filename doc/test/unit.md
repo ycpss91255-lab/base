@@ -154,12 +154,13 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (32)
+### test/bats/unit/adr_doc_claims_spec.bats (33)
 
 | Test | Description |
 |------|-------------|
 | `doc/adr: every record's workflow and quotation claims hold against the tree (#927)` | The gate over the live records. Its population is the tree's own `doc/adr/*.md` and it is refused when empty: a scan of no records reports every record clean, which is the shape base#1090 names. The directory is a tracked subject, so its absence is a rename nobody noticed, not a pass |
 | `doc/adr: the scan is not vacuous -- the rules examine claims this tree makes (#927)` | The non-vacuity half, derived. "The checker read something" is not answered by a violation count -- zero violations is also what reading nothing produces -- so the claims the rules EXAMINED are recorded as they are examined, and this case holds that set non-empty. It used to name one ADR by filename, which made the whole non-vacuity claim a property of `00000027-release-cadence-and-fanout-trigger.md` rather than of the tree |
+| `doc/adr: scanning every record spawns fewer than one grep per block (base#2406)` | base#2406. The scan runs under kcov in CI, where every external program spawn is several times dearer, and it hit the 360 s per-test limit on a loaded runner. The cost is the number of `grep` calls per block, not the checks themselves: before the fix the scan of the 41 records called `_adr_claims_block` 1615 times and spawned 8107 `grep` (measured with a counting wrapper, one line per call). A block that names no `*.yaml` workflow file and no `verbatim` cannot hit any rule, so it must be ruled out in pure bash without a spawn. The bound is the block count itself (1615): fewer than one `grep` per block. |
 | `release-worker.yaml is workflow_call-only, so no base tag reaches it (#927)` | - |
 | `self-test.yaml IS tag-triggered, so it is what a base tag runs (#927)` | - |
 | `R1: FAILS a tag claim that names a workflow with no tag trigger (#927)` | - |
@@ -1579,7 +1580,7 @@ code, base#1562.
 | `_run_via_compose: the real ids are in the environment compose interpolates (#895)` | - |
 | `_fix_permissions: refuses a non-numeric id instead of handing it to chown (#895)` | - |
 
-### test/bats/unit/classify_testtools_spec.bats (45)
+### test/bats/unit/classify_testtools_spec.bats (48)
 
 `testtools_changed` tells every image-consuming job whether to rebuild the
 tooling image from source instead of pulling the rolling `:main`. On a pull
@@ -1616,7 +1617,10 @@ reads the output the step writes.
 | `self-test.yaml: mutation-roster is gated on its own key and the job list is main's (base#1584, base#2110)` | with a key of its own the event can skip the roster and nothing else, and no job joins or leaves the workflow without this list changing. |
 | `classify: a pull request touching an unknown path selects every gated job but the release-only ones (base#1584, base#2177)` | fail closed: a path the map does not know skips no job the map decides. `zz-new/thing.txt` names no directory the repo has. |
 | `classify: a docs-only pull request writes every gated job's selection as false (base#1584)` | cycle 21 (RR3-F1). A docs path selects nothing: the map's doc row is the code_changed allow-list (doc/**, README.md, LICENSE, CONTEXT.md). The base commit holds a real copy of /source/script, so the real map and deny list are read from the base through `git show`. Each value is exact: a classify that never carries a `false` through fails here. |
-| `classify: a pull request changing one unit spec selects coverage and the code checks only (base#1584)` | cycle 22 (RR3-F1). A unit spec is a leaf (row E1): coverage and the code checks run; config-gen, acceptance, system and worker-selftest do not. |
+| `classify: a pull request changing one unit spec selects the code checks only, coverage stays off (base#1584, base#2392)` | cycle 22 (RR3-F1), amended by base#2392. A unit spec is a leaf (row E1): the code checks run; config-gen, acceptance, system and worker-selftest do not. The map still selects coverage for it, but the classify step overrides that on a pull request: the unit gate there is bats-unit, and kcov runs from the merge queue on. |
+| `classify: a pull request never selects coverage or coverage-gate, whatever the diff or the base (base#2392)` | base#2392. kcov coverage and its gate leave the pull_request event, so the answer is the event's, never the diff's: a code PR, an unknown path, a workflow edit, a fork PR and a PR into a non-default branch all write `false`. The worked literals come from the issue's acceptance list. |
+| `classify: a base selection that selects every job still leaves coverage off on a pull request (base#2392)` | base#2392. The override is not the map's answer carried through: a base selection that says `true` for coverage still gives `false` on a PR. |
+| `classify: push to main, tag push, merge_group and workflow_dispatch still select coverage and coverage-gate (base#2392)` | base#2392. Only the pull_request event drops coverage; the rest keep the `true` the issue lists (push to main, tag push, merge_group, dispatch). |
 | `classify: a fork pull request, or one not known to be same-repo, selects every gated job (base#2110)` | a diff narrows only a run known to be same-repo; any other is still a pull request, so the release-only jobs skip on it. |
 | `classify: a pull request not known to target the default branch selects every gated job (base#2110)` | base#2110. A pull request into any other branch can be retargeted at the default branch without a new run, so its diff against the other branch would stand for the one that merges. Only a pull request into the default branch is narrowed, and not knowing is not being one. A branch whose name differs only in case is another branch (GitHub's own == ignores case). |
 | `classify: a tag named like the base branch does not stand in for it (base#2110)` | base#2110. `origin/main` as a bare name resolves to a tag of that name before the remote branch, so a pushed tag could stand in for the base. The step names the remote branch in full. |
@@ -2659,7 +2663,7 @@ empty setup.toml section and answer zero (base#1398).
 | `_print_config_summary refuses a setup.toml that cannot be parsed (base#1398)` | The summary is the screen a user reads before a build; an empty setup.toml section over a file that failed to parse tells them their configuration is the template defaults when nothing was read (base#1398). |
 | `_print_config_summary refuses a malformed setup.toml with no recognised header (base#1398)` | The empty-file hint is chosen by a header grep, and a malformed file the grep does not recognise (`[gui` unclosed, or a bare unterminated `mode = "off`) took that branch: it printed "no section overrides -- using template defaults" with rc 0 and never parsed the file. The parse decides, not the grep (base#1398). |
 
-### test/bats/unit/coverage_badge_spec.bats (49)
+### test/bats/unit/coverage_badge_spec.bats (51)
 
 Unit tests for `script/release/coverage_badge.sh` (#952) -- the release
 coverage badge generator that replaces the README's static `Coverage-Kcov`
@@ -2718,6 +2722,8 @@ three tests assert the repo's own published figure, not the generator.
 | `coverage_badge: the un-wired release step is recorded as pending, with its issue` | The ADR and the recipe doc name docker_harness#289 instead of claiming a caller that does not exist |
 | `coverage_badge: the generator header records the bump wiring as pending` | The property list is where the round-2 reword did not reach |
 | `coverage_badge: the dirty check covers every source kcov instruments` | - |
+| `coverage_badge: a bash fixture under config-gen testdata is not an instrumented source (base#2373)` | config-gen's golden corpus (dockerfile/config-gen/testdata/) holds bash-shebang files such as an entrypoint.sh. They are the migration's INPUT DATA, compared byte for byte, never run by the suite, so kcov never measures them and SOURCE_PATHSPEC must not have to name them (base#2373). The scratch tree holds two such files (a `.sh` one and a suffixless one); the dirty check must not report either as an unguarded instrumented source. |
+| `coverage_badge: a bash file elsewhere under config-gen is still unguarded (base#2373)` | the testdata exclusion must stay as narrow as the issue says: a bash file anywhere else under dockerfile/config-gen/ is real, executed source and still has to be reported as unguarded, otherwise the exclusion would silently widen into the whole config-gen tree (base#2373). |
 | `coverage_badge: the roster's drift note promises only the guard it has` | - |
 | `coverage_badge: the README shows the committed badge, not a static one` | The `Coverage-Kcov` badge is gone and the SVG is referenced |
 | `coverage_badge: every localized README shows the committed badge` | All three translations, by their own relative path |
@@ -2911,7 +2917,7 @@ partition; the cases below pin both, and what it refuses.
 | `_run_bats_path: BATS_FILE runs bats on that path; BATS_FILTER appends -f` | #523 single-path runner |
 | `_run_bats_path: filter-only runs bats across unit + integration` | #523 filter-only runner |
 
-### test/bats/unit/coverage_shard_parity_spec.bats (14)
+### test/bats/unit/coverage_shard_parity_spec.bats (19)
 
 a local coverage shard and CI's shard of the same name were two different
 runs. Three inputs decide a shard, and each differed:
@@ -2949,9 +2955,14 @@ name is not a spec identity on its own.
 | `job count: COVERAGE_JOBS sets a shard's kcov slice count (base#1410)` | the override is the knob CI sets explicitly and a developer may set to reproduce a different runner. |
 | `job count: main --coverage-shard forwards COVERAGE_JOBS, the hosted default when unset (base#1410)` | the host side. The container cannot see the host's intent unless the count crosses the compose boundary: `just test coverage N/T` says the hosted default out loud, and an ambient COVERAGE_JOBS (CI's) wins. |
 | `self-test.yaml: the coverage shard step passes COVERAGE_JOBS and the weights blob to test.sh (base#1410)` | CI must not lean on the runner's core count -- a self-hosted runner or a larger hosted SKU would silently re-slice every shard. |
+| `_slice_evidence: prints each kcov line with its number and load (base#2338)` | a mismatch of the load totals must show which spec is missing, so _slice_evidence prints every merged kcov line prefixed with its line number and its summed weight (base#2338). |
 | `_run_coverage: a shard's specs are dealt to slices by weight, not in turn (base#2189)` | a shard's slices run at the same time, so its heaviest slice is its wall time; here the best possible one is the 300 spec alone. |
+| `_run_coverage: every mock kcov invocation logs to its own file (base#2338)` | the mock kcov runs as one background process per slice. If they all append to one log file, the per-slice load the test reads depends on concurrent appends. Each kcov invocation must write its own file (kcov.log.<pid>); the readers merge them with `cat kcov.log.*`. |
 | `parity: the local --shard-weights path and the compute-shards path run the same spec list (base#1410)` | ONE decoder. The blob compute-shards publishes is what reaches the container on both paths -- CI's (an ambient SHARD_WEIGHTS_BLOB) and the local one (`--shard-weights <file>`, encoded the way compute-shards encodes) -- and the in-container dispatch turns it into the weights the partition reads BEFORE it runs the shard. Same weights file, same shard, same spec list; and the list is not the `@test`-count fallback, or the comparison would hold with no weights reaching the run at all. |
 | `parity: an explicitly empty weights file partitions by @test count, not by the checkout's .shard-weights (base#1410)` | an explicit EMPTY weights source is a source -- CI's cache-miss shard, which weighs by `@test` count. Encoded, an empty file is an empty blob; a shard that read "no blob" as "no source" would fall through to whatever test/bats/.shard-weights the checkout holds, and partition by timings CI never saw. So: the host forwards the empty blob, and a shard handed one partitions by `@test` count even beside a populated default file. |
+| `parity: BATS_UNIT_SHARD decodes SHARD_WEIGHTS_BLOB and runs the spec list _shard_unit_files gives (base#2389)` | the unit shard a PR runs is the coverage shard of the same name, so its job lasts as long as the coverage job it replaces (base#2389). The in-container BATS_UNIT_SHARD branch must decode SHARD_WEIGHTS_BLOB the way the COVERAGE_SHARD branch does, or it partitions by `@test` count while the coverage shard partitions by seconds. |
+| `parity: BATS_UNIT_SHARD with an empty SHARD_WEIGHTS_BLOB partitions by @test count, not by the checkout's .shard-weights (base#2389)` | an empty blob is a source (CI's cache miss): BATS_UNIT_SHARD partitions by `@test` count and never reads the checkout's test/bats/.shard-weights (base#2389). |
+| `parity: BATS_UNIT_SHARD refuses a SHARD_WEIGHTS_BLOB that is not base64 (base#2389)` | a blob that does not decode is refused, as the COVERAGE_SHARD branch refuses it, so the shard never partitions by weights its siblings lack (base#2389). |
 | `self-test.yaml: compute-shards uploads the weights it published as the shard-weights artifact (base#1410)` | the fetch half of the local path. A job output cannot be downloaded after the run; an artifact can (`gh run download <run> -n shard-weights`), so compute-shards publishes the exact file it encoded. |
 | `justfile: coverage takes an optional weights file and forwards it as --shard-weights (base#1410)` | the `just` entry. `just test coverage N/T <weights>` is the operator's form of the local path above. |
 
@@ -5447,7 +5458,7 @@ directory is a no-op).
 | `_run_lint_tools: the lint phase reaches the moving-tag driver and fails on an added test-tools:latest (base#1647)` | A driver nothing calls passes every test above and gates nothing: `just test lint`, the lint-static CI groups and the host --<tool>-only arm all go through test.sh's _LINT_TOOLS table and its dispatch case. The scratch tree carries a copy of test.sh and what it sources, so its REPO_ROOT is the scratch tree and the phase scans the fixture, not the live checkout. |
 | `test.sh --moving-tag-only: runs the moving-tag driver on the host and fails on an added test-tools:latest (base#1647)` | The host arm is the other entry point the help text and CI's dedicated-job check name; it must run the same driver. main is what `bash test.sh --moving-tag-only` runs once the source guard passes. |
 
-### test/bats/unit/multi_distro_build_worker_yaml_spec.bats (25)
+### test/bats/unit/multi_distro_build_worker_yaml_spec.bats (27)
 
 Structural assertions for `.github/workflows/multi-distro-build-worker.yaml`
 (#325 B-1 dispatcher, extended to N-D matrix-mode via #344 in v0.32.0). The
@@ -5553,6 +5564,8 @@ builds nothing and pushes nothing)
 | `multi-distro-build-worker.yaml: ci-passed rollup job exists, depends on call-build, runs even if matrix failed (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: ci-passed job has explicit name: ci-passed (matches existing multi-distro rollup contract) (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: every job's grant is pinned as an exact set (#957)` | - |
+| `multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)` | base#2378. The input must exist with a 'false' default so existing callers keep today's behaviour; without the declaration a caller passing it fails workflow validation. |
+| `multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)` | base#2378. Declaring the input is not enough: if call-build does not forward it to every shard, merge_group runs on same-repo branches still take the wrong path on the shards that miss it. |
 
 ### test/bats/unit/mutation_probe_spec.bats (70)
 
@@ -5830,7 +5843,7 @@ list of job names.
 | `obtain: --artifact without TEST_TOOLS_ARTIFACT_TAG is a usage error, never loaded (base#1588)` | base#1588. The loaded image is found by the run-scoped tag the builder gave it, TEST_TOOLS_ARTIFACT_TAG. A caller that passes an artifact without that tag would re-tag an empty name, so it is a usage error, refused before the tar is touched. |
 | `workflows: no job obtains the rolling test-tools tag by hand (#1010)` | The structural half of the same defect, and the half that stops it recurring. While the decision was shell pasted into each consuming job, nothing could tell a job that probes from a job that does not -- no single copy looked wrong, and the one without a probe read like the others. A job that reaches the rolling tag without going through the script is that copy, whoever writes it next. |
 
-### test/bats/unit/org_name_spec.bats (5)
+### test/bats/unit/org_name_spec.bats (6)
 
 The org was renamed and the old names no longer resolve, so a retired org
 name anywhere in the shipped or tested tree is a clone, an action call or an
@@ -5840,6 +5853,7 @@ cache output a run leaves behind.
 
 | Test | Description |
 |------|-------------|
+| `org name: the scan passes over a worktree .git pointer file (base#2404)` | A git worktree's .git is a FILE holding `gitdir: <main checkout>/...`, and that path can carry a retired org name; the scan must skip .git whether it is a file or a directory, or the spec fails in every worktree (base#2404) |
 | `org name: only doc/adr and doc/changelog are named adr or changelog (base#2106)` | The exemption is the historical record and nothing else -- an exclusion that also matched a live directory named the same would hide exactly what this spec looks for. |
 | `org name: the scan reports a retired name it is shown (base#2106)` | The scan itself must be able to find a hit, or a green result says nothing: a fixture tree carrying one retired name has to be reported with its path. |
 | `org name: the scan passes over ignored editor and agent state (base#2119)` | A checkout can hold untracked editor and agent state, whole stale worktrees under .claude included; reporting a name found there fails a local run over files that are not in the tree (base#2119) |
@@ -5883,7 +5897,7 @@ the outer run's value, which is the wrong mode's value.
 | `_run_pin_coverage: FAILS on a pin with only the ARM64 checksum ARG` | The same rule from the other side, so an either-arch match fails |
 | `_run_pin_coverage: PASSES a pending-allowlisted pin that has no checksum ARG` | The pending allowlist is what keeps main green while a sibling issue lands its checksum; a listed pin with none must pass (fixture list: the real one is empty once every pin has its checksum) |
 
-### test/bats/unit/pin_coverage_lint_spec.bats (82)
+### test/bats/unit/pin_coverage_lint_spec.bats (85)
 
 | Test | Description |
 |------|-------------|
@@ -5944,6 +5958,9 @@ the outer run's value, which is the wrong mode's value.
 | `_run_pin_coverage: a Go test file needs no marker, a non-test Go file still does (base#1530)` | A Go test file is a spec, as a .bats file is, and Go has no `#` comment, so no marker can stand above a line in it: an expected diagnostic such as "t.toml:1:7: x" has the image-reference shape (base#1530). The same version in a Go file that is not a test is still read. |
 | `_run_pin_coverage: a .toml file below a testdata directory needs no marker, a near miss is still read (base#1530)` | A vendored toml-test case below a testdata directory is upstream bytes, so no marker line can be added to it (base#1530). The exemption is keyed on a whole `testdata` path component and on the .toml suffix, so a .toml outside it, a near-miss directory name, and a file named `testdata` are still read. |
 | `_run_pin_coverage: a non-TOML file below a testdata directory is still read (base#1530)` | The testdata exemption is for TOML case bytes only (base#1530). Any other file kind below a testdata directory can carry a marker, so it is still read: exempting the whole directory would hide a real pin there. |
+| `_run_pin_coverage: a file below config-gen testdata/golden needs no marker (base#2360)` | A config-gen golden is the byte-for-byte expected output of the program under test, so the version in it is data that program produced, not a pin this repo depends on, and no marker line can be added without breaking the diff (base#2360). Any extension below testdata/golden/ is therefore not read. |
+| `_run_pin_coverage: a file below config-gen testdata/corpus is still read (base#2360)` | The golden exemption is for testdata/golden only (base#2360). A corpus input below testdata/corpus is not an expected output, so the same line there is still a version this repo names and is read exactly as before. |
+| `_run_pin_coverage: FAILS when a tool-pin marker sits in a file below testdata/golden (base#2360)` | Exempting a file means nothing reads it, so a tool-pin marker written in a golden is a pin its author believes is watched and is not (base#2360). The existing marker-in-an-unscanned-file refusal must therefore still apply there. |
 | `_run_pin_coverage: FAILS when a tool-pin marker sits in a .toml below a testdata directory (base#1530)` | A marker in a testdata .toml would be a belief in watching that nothing reads, now that the walk skips that shape (base#1530), so it is refused. |
 | `_run_pin_coverage: FAILS when a tool-pin marker sits in an unscanned file` | The exemption list is the last hand-kept thing in the scan surface, so a marker in an exempt file is a belief in watching that nothing reads |
 | `_run_pin_coverage: FAILS on a local= version with no marker` | local sat outside the keyword roster while the extraction regex already named it, so the convention pushed authors into the one invisible shape |
@@ -7351,7 +7368,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (181)
+### test/bats/unit/self_test_yaml_spec.bats (204)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7690,8 +7707,12 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: acceptance exercises the remaining downstream just commands for real (#769)` | every verb named here was once reachable only through --dry-run, which exercises the argument parser and none of the effect. Dropping one of them from the script is the regression this case catches. |
 | `self-test.yaml: acceptance drives 'just template new' end-to-end and asserts the consumer artifact (#785)` | new.sh has unit coverage, but the recipe wiring and the consumer symlink chain that resolve `just template new` are exercised nowhere else; this is the only witness that the consumer can actually reach it. |
 | `self-test.yaml: acceptance documents setup-tui as intentionally out of scope (#769)` | an undocumented gap reads as an oversight and gets "fixed" by a TUI drive that hangs without a pseudo-TTY. The comment is the decision; the refutation keeps anyone from invoking the TUI in a non-interactive job. |
-| `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603)` | - |
-| `self-test.yaml: acceptance shards run on the matrix runner (#603)` | - |
+| `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603, base#2270)` | acceptance's amd64 leg takes its runner from classify's runs_on_cpu (["ubuntu-latest"] when the switch is off, a fork or an untrusted event); the arm64 leg stays on ubuntu-24.04-arm because the cpu scale set is x64 (base#2270, part of base#1586). |
+| `self-test.yaml: acceptance exports a RUNNER_TEMP TMPDIR via job_env.sh before the scaffold step (base#2270)` | on the cpu fleet /tmp is private to the job container while the toml-bridge `docker run -v` goes to the host daemon, so a scaffold under /tmp is invisible to it (conf_toml_merge_failed, run 46080939073). Only paths under RUNNER_TEMP are same-path visible, so the job must export a TMPDIR there via script/ci/job_env.sh before acceptance.sh's mktemp runs (base#2270, base#2274). |
+| `self-test.yaml: acceptance runs job_cleanup.sh in an always() step after the scaffold step (base#2270)` | job_env.sh gives the job its own compose project and TMPDIR on a host daemon shared with sibling jobs; job_cleanup.sh removes exactly those, and it must run after a failed scaffold too, so the step is `if: always()` and comes after the step that scaffolds (base#2270, base#2275). |
+| `self-test.yaml: acceptance runs reclaim.sh before job_cleanup.sh, both always() (base#2270)` | job_cleanup.sh removes the job's TMPDIR, and reclaim.sh delegates to prune.sh, which needs a usable TMPDIR (mktemp). Reclaim therefore has to run before job_cleanup.sh, as in base#2308; both steps are `if: always()` so a failed scaffold still gets both. The reclaim step is scoped to the per-job CI_RUN_KEY that job_env.sh exports (base#2270). |
+| `self-test.yaml: acceptance prints the per-job COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY after job_env.sh (base#2270)` | COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY are also set at workflow level; the per-job values job_env.sh appends to GITHUB_ENV must win for every later step. A step between job_env.sh and acceptance.sh prints the three, so the CI log shows which value the job really ran with (base#2270). |
+| `self-test.yaml: acceptance shards run on the matrix runner (#603, base#2270)` | - |
 | `self-test.yaml: acceptance Obtain step pulls the matrix platform, not a hardcoded amd64 (#603)` | - |
 | `self-test.yaml: system job declares needs on actionlint AND classify (#317)` | - |
 | `self-test.yaml: no unquoted name: is cut short by a # (base#2121)` | In an unquoted YAML value a blank followed by `#` starts a comment, so a name carrying an issue number is cut off there and the check list shows half of it (base#2121) |
@@ -7794,9 +7815,12 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: declares bats-fragile job (#677)` | - |
 | `self-test.yaml: bats-fragile is a single job (no shard matrix) (#677)` | - |
 | `self-test.yaml: bats-fragile invokes test.sh --bats-fragile (#677)` | - |
-| `self-test.yaml: no bats-unit shard matrix remains after #677` | - |
+| `self-test.yaml: declares the bats-unit job again as the PR unit shard (#677 removed it, base#2391 restores it)` | #677 removed the double-run bats-unit matrix; base#2391 brings back a bats-unit job on purpose, as the PR's non-instrumented unit shard (the coverage move is base#2388), so the job is declared again. |
 | `self-test.yaml: declares coverage job (#377)` | - |
-| `self-test.yaml: coverage now runs on PRs (gated on classify's select_coverage), not main-only (#615 amends #377, base#1584)` | - |
+| `self-test.yaml: coverage and coverage-gate are gated on classify's keys, which are false on a PR, and bats-unit gates the PR (base#2392 amends #615, base#1584)` | base#2392. coverage keeps its `if:` on classify's select_coverage (the base#2273 pins hold); what moved is the key's value, which classify writes `false` on every pull_request. Read as an event table: coverage and coverage-gate run on merge_group, main push, tag and dispatch, and a PR is gated by bats-unit instead. |
+| `self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)` | base#2392. A comment that still calls kcov the enforced PR gate misleads the next reader about which event runs which unit gate. |
+| `ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)` | base#2392, acceptance 4. On a PR the verdict is the unit shard's: coverage and coverage-gate are skipped with their keys false (excused), bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it. The workflow's own needs must list bats-unit, so the job exists to be read. |
+| `ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)` | base#2392, acceptance 4. On merge_group the coverage pair runs, so a failure of either one fails the rollup; bats-unit is the PR's gate and its skip with select_bats_unit false is excused there. |
 | `self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)` | - |
 | `self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped) (#725)` | - |
 | `self-test.yaml: coverage invokes test.sh --coverage-shard + uploads each shard report as a CI artifact (#710)` | - |
@@ -7839,7 +7863,8 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: single-issue-pr job runs bash script/ci/single_issue_pr.sh (base#1629)` | needs: alone only orders the job. A single-issue-pr job whose step stopped invoking the script would stay green on every PR and gate nothing, so the job body itself must run the script (base#1629). |
 | `self-test.yaml: classify publishes runner_trusted and runs_on_cpu from the runner step (base#2268)` | classify is where the runner choice is made once for the whole workflow. It must run script/ci/select_runner.sh in a step `runner` and publish its two lines as job outputs, so later children can read them without re-deriving trust (base#2268, part of base#1586). |
 | `self-test.yaml: config-gen-redpath runs-on comes from classify runs_on_cpu, rest of the job unchanged (base#2271)` | config-gen-redpath's 5 shards take their runner from the CI_SELF_HOSTED switch via classify's runs_on_cpu (base#2271, part of base#1586). This is the load-bearing case: with a hardcoded ubuntu-latest the switch never moves the shards to the self-hosted fleet. The other assertions pin that the if, timeout and shard matrix stay as they were. |
-| `self-test.yaml: only config-gen-gates, config-gen-redpath and coverage take runs-on from runs_on_cpu (base#2269, base#2271, base#2273)` | the CI_SELF_HOSTED switch decides where a job runs only for the jobs that take their runs-on from classify's runs_on_cpu: config-gen-gates (the longest image job, base#2269), config-gen-redpath (base#2271) and coverage (the kcov shard primary gate, base#2273), all part of base#1586. Every other job keeps its own runs-on until its own child moves it. |
+| `self-test.yaml: only bats-unit, config-gen-gates, config-gen-redpath, coverage and mutation-roster take runs-on from runs_on_cpu (base#2269, base#2271, base#2273, base#2272, base#2391)` | the CI_SELF_HOSTED switch decides where a job runs only for the jobs that take their runs-on from classify's runs_on_cpu: config-gen-gates (the longest image job, base#2269), config-gen-redpath (base#2271), coverage (the kcov shard primary gate, base#2273), mutation-roster (base#2272) and bats-unit (the PR's non-instrumented unit shard job, base#2391), all part of base#1586. Every other job keeps its own runs-on until its own child moves it. |
+| `self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)` | the 21 mutation-roster shards take their runner from classify, so the CI_SELF_HOSTED switch moves them together; nothing else about the job changes (base#2272, part of base#1586). |
 | `self-test.yaml: coverage runs-on comes from classify runs_on_cpu and the rest of the job is unchanged (base#2273)` | coverage is the kcov shard PRIMARY gate; its runner now comes from classify's runs_on_cpu (ubuntu-latest when the switch is off, a fork or an untrusted event), and nothing else about the job may move (base#2273, part of base#1586). |
 | `self-test.yaml: coverage shard exports per-shard job names via job_env.sh before the first docker step (base#2273)` | the cpu fleet runs several coverage shards on one host and one docker daemon, so the workflow-level TEST_TOOLS_IMAGE and COMPOSE_PROJECT_NAME (one per run) collided between shards: 'image test-tools:ci-46086266476-1 already exists', 'network base-ci-46086266476-1_default not found', exit 137 (run 46086266476). Each shard must take its own names from script/ci/job_env.sh before its first docker step (base#2273, base#2274, base#2321). |
 | `self-test.yaml: coverage shard removes its own compose project and TMPDIR in an always() step (base#2273)` | a shard that leaves its compose project and TMPDIR behind fills the shared cpu-fleet host; the cleanup must be always() so a failed shard still removes only its own names (base#2273). |
@@ -7847,11 +7872,26 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: coverage job never re-sets CI_RUN_KEY at job or step level (base#2273)` | job_env.sh now prints CI_RUN_KEY=<run>-<attempt>-<slug> (base#2328). The coverage shard's always() reclaim runs `--run "${CI_RUN_KEY}"`; with the workflow-level per-run key its name regex ci-<key>([^0-9]\|$) also matched the siblings' ci-<key>-<slug> projects, so the first shard to finish removed the others' containers (exit 137, run 46112164146). Every consumer of the key in the coverage job must therefore run after job_env.sh, and nothing inside the job may set CI_RUN_KEY back to the run key (base#2273). |
 | `self-test.yaml: coverage steps using CI_RUN_KEY all come after the job_env.sh step (base#2273)` | a step that reads CI_RUN_KEY before job_env.sh runs would see the workflow-level per-run key and reclaim the sibling shards' containers (exit 137), so every consumer must come after the job_env.sh step (base#2273). |
 | `self-test.yaml: coverage shard echoes CI_RUN_KEY with the other per-shard names (base#2273)` | the CI log is the proof that the per-job values win over the workflow-level env, so the step that echoes the names must print CI_RUN_KEY too, and the job_env.sh step must list it (base#2273). |
+| `self-test.yaml: bats-unit job needs, if, runs-on, timeout and shard matrix mirror coverage (base#2391)` | bats-unit is the PR's non-instrumented unit shard job (base#2388): it consumes the same compute-shards list as coverage and must run on the same runner source and the same needs, with a tighter 10 minute job bound. Expected literals are the issue's acceptance criteria (base#2391). |
+| `self-test.yaml: bats-unit test step runs --bats-unit-shard with the weights blob and no kcov or coverage artifact (base#2391)` | the PR job must run the plain unit shard; any kcov instrumentation or coverage artifact in it would repeat the coverage job's cost on every PR and defeat the split (base#2391). |
+| `self-test.yaml: bats-unit sets up and tears down like coverage: job_env, obtain, reclaim then always() cleanup (base#2391)` | the cpu fleet runs shards on a shared docker daemon, so bats-unit shards need the same per-shard names, reclaim and cleanup as coverage (base#2273); with a bare run key two shards collide (exit 137). |
+| `self-test.yaml: ci-rollup needs bats-unit right after bats-fragile and release does not (base#2391)` | branch protection requires ci-rollup alone; bats-unit outside its needs is a unit-test red nobody sees. The slot after bats-fragile keeps the list diff to one name, and release must not need it: a tag event does not run the PR-only job (base#2391). |
+| `self-test.yaml: ci-rollup verdicts for bats-unit: success passes, deselected skip is excused, selected or missing-key skip fails (base#2391)` | the rollup's skip excuse is keyed by an explicit job-to-key map; with bats-unit missing from it, a deselected (select_bats_unit=false) skip would fail the required check on every docs-only PR, and a selected-but-skipped one must still fail (base#2391). |
+| `self-test.yaml: mutation-roster shard exports per-shard job names via job_env.sh before the first docker step (base#2379)` | the 21 mutation-roster shards now share one cpu-fleet host and one docker daemon. With the workflow-level per-run TEST_TOOLS_IMAGE, COMPOSE_PROJECT_NAME, TMPDIR and CI_RUN_KEY, the first shard to finish ran `reclaim.sh --run "${CI_RUN_KEY}"` and removed its siblings' containers (the same fault coverage had, run 46112164146, exit 137). Each shard must take its own four names from script/ci/job_env.sh before its first docker step (base#2379, same shape as coverage, base#2273). |
+| `self-test.yaml: mutation-roster shard removes its own compose project and TMPDIR in an always() step (base#2379)` | each shard removes only its own compose project and TMPDIR, in an always() step so a failed or cancelled shard still cleans up (base#2379). |
+| `self-test.yaml: mutation-roster never re-sets CI_RUN_KEY and its consumers come after the job_env.sh step (base#2379)` | the per-job values only win if nothing sets CI_RUN_KEY back to the run key, and every consumer of it (build label, reclaim) runs after job_env.sh (base#2379). |
+| `self-test.yaml: mutation-roster shard echoes the four per-shard names (base#2379)` | the CI log is the proof that the per-shard values win over the workflow-level env, so a step must echo all four names, and must not print the runner's hostname (base#2379). |
 | `self-test.yaml: classify has a step with id fleet (base#2317)` | select_runner.sh reads FLEET_STUCK (base#2316), but nothing computes it unless classify runs a step that lists the queued and in-progress runs' jobs and hands them to fleet_stuck.sh. Without a step `fleet`, the env stays empty and a dead CPU host keeps every job queued forever instead of falling back to ubuntu-latest (base#2317, part of base#1586). |
 | `self-test.yaml: classify runs the fleet step before the runner step (base#2317)` | The runner step reads steps.fleet.outputs.stuck. A step that exists but runs after it would publish its output too late, so the runner step would always see an empty value and never switch (base#2317). |
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
 | `self-test.yaml: classify permissions include actions: read (base#2317)` | listing a repo's runs and their jobs through gh api needs the actions: read scope. classify's block replaces the workflow-level one, so without the line the API call is refused and the step can only fail open to stuck=false, which never switches (base#2317). |
 | `self-test.yaml: classify fleet step calls script/ci/fleet_jobs.sh (base#2317)` | CI run 46092523272 showed the inlined fleet loop exiting 1 after 4s, which failed classify and skipped every downstream job. The loop now lives in script/ci/fleet_jobs.sh, which always exits 0 and is unit-tested; the step must call it (base#2317). |
+| `self-test.yaml: classify publishes select_bats_unit from the diff step (base#2390)` | PRs will run an uninstrumented unit shard gated on select_bats_unit, which must follow select_coverage's selection on pull_request and be false on every other event (base#2390, part of base#2388). |
+| `self-test.yaml: diff step writes select_bats_unit=false on a docs-only pull_request (base#2390)` | the docs-only side of the PR selection; if select_bats_unit were always true the unit shard would run on every doc change (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=true on a code pull_request (base#2390)` | the code side of the PR selection; a false here would skip the unit shard on a change that can break it (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=true on fork and non-default-base pull_requests (base#2390)` | the two fail-closed pull_request paths (sel_event rewritten) are separate branches of the step; both must publish true (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=false on push, tag, merge_group and workflow_dispatch, select_coverage stays true (base#2390)` | only a pull_request runs the unit shard; every other event must read false while select_coverage keeps its value (base#2390). |
+| `self-test.yaml: no run step prints $(hostname) to the public log (base#2380)` | this repo is public, so its CI log is readable by anyone, and the owner rule is that no host information goes into public artifacts. The "Show the names in effect" step printed `host=$(hostname)`, which names the self-hosted machine. The step keeps printing `RUNNER_NAME`; `$(hostname)` must not appear in any `run:` of self-test.yaml (base#2380). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
