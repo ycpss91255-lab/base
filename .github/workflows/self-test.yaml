@@ -1687,7 +1687,7 @@ jobs:
           echo "TMPDIR=${TMPDIR}"
           echo "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}"
           echo "CI_RUN_KEY=${CI_RUN_KEY}"
-          echo "runner=${RUNNER_NAME} host=$(hostname)"
+          echo "runner=${RUNNER_NAME}"
 
       - name: Download this run's test-tools image
         # Built once per arch by its test-tools-image builder (base#1588).
