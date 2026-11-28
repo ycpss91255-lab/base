@@ -5455,8 +5455,8 @@ EOT
 # why: this repo is public, so its CI log is readable by anyone, and the owner
 # rule is that no host information goes into public artifacts. The "Show the
 # names in effect" step printed `host=$(hostname)`, which names the self-hosted
-# machine. `RUNNER_NAME` is a per-job ephemeral name and stays; the host name
-# must not appear in any `run:` of self-test.yaml (base#2380).
+# machine. The step keeps printing `RUNNER_NAME`; `$(hostname)` must not appear
+# in any `run:` of self-test.yaml (base#2380).
 @test "self-test.yaml: no run step prints \$(hostname) to the public log (base#2380)" {
   run _yaml_eval "${WF}" '.jobs[].steps[] | select((.run // "") | test("\\$\\(hostname\\)")) | .run'
   assert_success
