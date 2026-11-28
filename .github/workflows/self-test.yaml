@@ -384,7 +384,8 @@ jobs:
               done
               # The uninstrumented unit shards run on pull requests only;
               # coverage is what runs everywhere else (base#2390).
-              echo "select_bats_unit=false"
+              bats_unit=false
+              echo "select_bats_unit=${bats_unit}"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -424,7 +425,7 @@ jobs:
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
           for job in config-gen coverage coverage-gate acceptance system \
-                     worker-selftest shellcheck hadolint bats-fragile bats-unit \
+                     worker-selftest shellcheck hadolint bats-fragile \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
