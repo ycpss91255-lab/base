@@ -7351,7 +7351,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (181)
+### test/bats/unit/self_test_yaml_spec.bats (182)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7852,6 +7852,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
 | `self-test.yaml: classify permissions include actions: read (base#2317)` | listing a repo's runs and their jobs through gh api needs the actions: read scope. classify's block replaces the workflow-level one, so without the line the API call is refused and the step can only fail open to stuck=false, which never switches (base#2317). |
 | `self-test.yaml: classify fleet step calls script/ci/fleet_jobs.sh (base#2317)` | CI run 46092523272 showed the inlined fleet loop exiting 1 after 4s, which failed classify and skipped every downstream job. The loop now lives in script/ci/fleet_jobs.sh, which always exits 0 and is unit-tested; the step must call it (base#2317). |
+| `self-test.yaml: no run step prints $(hostname) to the public log (base#2380)` | this repo is public, so its CI log is readable by anyone, and the owner rule is that no host information goes into public artifacts. The "Show the names in effect" step printed `host=$(hostname)`, which names the self-hosted machine. `RUNNER_NAME` is a per-job ephemeral name and stays; the host name must not appear in any `run:` of self-test.yaml (base#2380). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
