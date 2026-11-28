@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **446 tests**.
+Integration specs under `test/bats/integration/`: **452 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -169,7 +169,7 @@ stubbed (HASHNOW, DFNOW, false, false).
 | `s82 fallback: an empty setup.toml gives conf_empty_repo_conf` | an empty setup.toml has no header, so conf_empty_repo_conf. |
 | `s82 fallback: the goldens equal the issue's literal events` | the expected events as literals from the issue, so a wrong golden cannot pass by being regenerated the same way as the shell wrote it. |
 
-### test/bats/integration/config_gen_gitignore_golden_spec.bats (22)
+### test/bats/integration/config_gen_gitignore_golden_spec.bats (28)
 
 Before any Go code replaces the gitignore parsing, today's shell behaviour
 is pinned as goldens. The shell function is the oracle: this spec re-runs it
@@ -182,9 +182,9 @@ absent> --- file <exact bytes of the target file after the call> --- stdout
 ...>
 
 The scratch directory path is written as TMP. Names carry the s82_ prefix,
-since corpus basenames are unique across slices. The cases here emit no
-event, so stderr is empty and no event field needs dropping; later children
-that pin events add that normalisation.
+since corpus basenames are unique across slices. A JSON event line is
+projected by _project_stream to `SEVERITY body key=value ...` without
+timestamp, code.* and thread.id, which change on every run (base#2086).
 
 | Test | Description |
 |------|-------------|
@@ -210,6 +210,12 @@ that pin events add that normalisation.
 | `s82 logging: an emptied block loses both markers` | a block left with no entries is removed, both markers with it (base#2084). |
 | `s82 logging: no block and no entries leaves the file unchanged` | no block and nothing desired leaves the file byte for byte (base#2084). |
 | `s82 logging: an absent file with no entries stays absent` | an absent file with nothing desired stays absent (base#2084). |
+| `s82 logging: a second managed block is refused` | a second managed block is ambiguous, so the sync is refused with rc 1, the file stays byte for byte, and one ERROR event gitignore_managed_block_invalid names line 3 (base#2089). |
+| `s82 logging: an end marker with no begin is refused` | an end marker with no begin before it is refused the same way, the event naming the end marker's line 2 (base#2089). |
+| `s82 logging: an unterminated managed block is refused` | a begin marker never closed is corruption, not a legacy block; the sync is refused, the file is not modified, and the event names the begin line 2 (base#2089). |
+| `s82 logging: a legacy block is migrated and a stale dir is reported` | a legacy unbounded block is migrated to begin/end markers; the stale /stale/ below it is left outside the block and named in an orphans WARN, while the non-/dir/ line `user` is not named (base#2086). |
+| `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
+| `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
 
 ### test/bats/integration/config_gen_mutation_targets_spec.bats (40)
 
