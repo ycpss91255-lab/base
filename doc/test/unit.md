@@ -5781,6 +5781,19 @@ Every refusal holds assert_refusal's five points.
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
 
+### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
+
+both cases walk every row of the committed roster; per-row `cut` / `awk` /
+`sed` subprocesses made them 49778 ms and 23015 ms on an idle host, and the
+first timed out at 120 s on a loaded CI shard. The budgets are the ones
+base#2412 sets, read from bats' own `--timing` TAP suffix (" in <n>ms"), so
+the budget is the case's own duration, not this wrapper's.
+
+| Test | Description |
+|------|-------------|
+| `roster speed: the five-column --apply row case runs under 25000 ms (base#2412)` | - |
+| `roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)` | - |
+
 ### test/bats/unit/mutation_roster_spec.bats (4)
 
 | Test | Description |
