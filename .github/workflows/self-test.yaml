@@ -1766,8 +1766,11 @@ jobs:
         # rather than read off the runner's cores: the same shard dealt into
         # a different number of slices is a different run (base#1410), and
         # a self-hosted runner or a larger hosted SKU would re-slice it.
+        # On self-hosted it is 2: 3 to 4 shards share one 8-core host there,
+        # so 2 slices each (base#2385). Elsewhere it is empty,
+        # so test.sh keeps its hosted default.
         env:
-          COVERAGE_JOBS: 4
+          COVERAGE_JOBS: ${{ contains(needs.classify.outputs.runs_on_cpu, 'self-hosted') && '2' || '' }}
           SHARD_WEIGHTS_BLOB: ${{ needs.compute-shards.outputs.weights }}
         run: ./script/test/test.sh --coverage-shard ${{ matrix.shard }}
 
