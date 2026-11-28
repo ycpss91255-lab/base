@@ -7356,7 +7356,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (185)
+### test/bats/unit/self_test_yaml_spec.bats (190)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7861,6 +7861,11 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
 | `self-test.yaml: classify permissions include actions: read (base#2317)` | listing a repo's runs and their jobs through gh api needs the actions: read scope. classify's block replaces the workflow-level one, so without the line the API call is refused and the step can only fail open to stuck=false, which never switches (base#2317). |
 | `self-test.yaml: classify fleet step calls script/ci/fleet_jobs.sh (base#2317)` | CI run 46092523272 showed the inlined fleet loop exiting 1 after 4s, which failed classify and skipped every downstream job. The loop now lives in script/ci/fleet_jobs.sh, which always exits 0 and is unit-tested; the step must call it (base#2317). |
+| `self-test.yaml: classify publishes select_bats_unit from the diff step (base#2390)` | PRs will run an uninstrumented unit shard gated on select_bats_unit, which must follow select_coverage's selection on pull_request and be false on every other event (base#2390, part of base#2388). |
+| `self-test.yaml: diff step writes select_bats_unit=false on a docs-only pull_request (base#2390)` | the docs-only side of the PR selection; if select_bats_unit were always true the unit shard would run on every doc change (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=true on a code pull_request (base#2390)` | the code side of the PR selection; a false here would skip the unit shard on a change that can break it (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=true on fork and non-default-base pull_requests (base#2390)` | the two fail-closed pull_request paths (sel_event rewritten) are separate branches of the step; both must publish true (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=false on push, tag, merge_group and workflow_dispatch, select_coverage stays true (base#2390)` | only a pull_request runs the unit shard; every other event must read false while select_coverage keeps its value (base#2390). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
