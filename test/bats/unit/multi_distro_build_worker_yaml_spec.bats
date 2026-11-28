@@ -479,3 +479,28 @@ readonly _SINGLE='[{"name":"humble","build_args":"ROS2_DISTRO=humble"}]'
 call-build: contents: read
 ci-passed: contents: read'
 }
+
+# why: base#2378. The input must exist with a 'false' default so existing
+# callers keep today's behaviour; without the declaration a caller passing it
+# fails workflow validation.
+@test "multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)" {
+  # why: build-worker.yaml's `build` job stays closed on a merge_group run
+  # unless the caller passes merge_group_same_repo: 'true' (base#1587). A
+  # dispatcher without the input can never open it, so every shard is
+  # skipped on the queue. The default must stay 'false' (fail closed).
+  run _yaml_eval "${WF}" '.on.workflow_call.inputs.merge_group_same_repo.type'
+  assert_success
+  assert_output "string"
+  run _yaml_eval "${WF}" '.on.workflow_call.inputs.merge_group_same_repo.default'
+  assert_success
+  assert_output "false"
+}
+
+# why: base#2378. Declaring the input is not enough: if call-build does not
+# forward it to every shard, merge_group runs on same-repo branches still take
+# the wrong path on the shards that miss it.
+@test "multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)" {
+  run yaml_job_lines "${WF}" call-build
+  assert_success
+  assert_output --partial 'merge_group_same_repo: ${{ inputs.merge_group_same_repo }}'
+}
