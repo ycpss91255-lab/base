@@ -28,8 +28,8 @@ setup() {
 # _decode <text> -- the contract's three escapes, decoded independently of
 # the driver; non-zero on any other escape.
 _decode() {
-  # One step per escape, not per character: the per-character form took 26 of
-  # the 30 s the five-column case spent in its prepare loop (base#2412).
+  # One step per escape, not per character, so a long <old> costs one parameter
+  # expansion per escape rather than one loop turn per character (base#2412).
   local _rest="${1}" _out=""
   while [[ "${_rest}" == *'\'* ]]; do
     _out+="${_rest%%\\*}"
