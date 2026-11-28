@@ -4025,16 +4025,73 @@ _lint_probe_fixture() {
   assert_success
 }
 
-@test "self-test.yaml: coverage now runs on PRs (gated on classify's select_coverage), not main-only (#615 amends #377, base#1584)" {
-  # restricted kcov to push-to-main (the serial 8-12min job was too
-  # expensive for PRs). shards it so a PR shard is in the bats-unit
-  # ballpark, and gates it on the same `code_changed` output as the other
-  # PR-check jobs so PR coverage data exists for the gate. The old
-  # push&&main-only `if:` is gone.
+# why: base#2392. coverage keeps its `if:` on classify's select_coverage
+# (the base#2273 pins hold); what moved is the key's value, which classify
+# writes `false` on every pull_request. Read as an event table: coverage and
+# coverage-gate run on merge_group, main push, tag and dispatch, and a PR is
+# gated by bats-unit instead.
+@test "self-test.yaml: coverage and coverage-gate are gated on classify's keys, which are false on a PR, and bats-unit gates the PR (base#2392 amends #615, base#1584)" {
   run yaml_job_lines "${WF}" coverage
   assert_success
   assert_output --partial "if: needs.classify.outputs.select_coverage == 'true'"
   refute_output --partial "if: github.event_name == 'push' && github.ref == 'refs/heads/main'"
+  run yaml_job_lines "${WF}" coverage-gate
+  assert_success
+  assert_output --partial "if: needs.classify.outputs.select_coverage_gate == 'true'"
+  run yaml_job_needs "${WF}" ci-rollup
+  assert_success
+  assert_line bats-unit
+  assert_line coverage
+  assert_line coverage-gate
+}
+
+# _coverage_job_comment -- the comment block between `  coverage:` and its
+# `needs:` line.
+_coverage_job_comment() {
+  awk '/^  coverage:$/ {on=1; next} on && /^    needs:/ {exit} on {print}' "${WF}"
+}
+
+# why: base#2392. A comment that still calls kcov the enforced PR gate
+# misleads the next reader about which event runs which unit gate.
+@test "self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)" {
+  run _coverage_job_comment
+  assert_success
+  refute_output --partial 'ENFORCED PR gate'
+  refute_output --partial 'It runs on PRs'
+  assert_output --partial 'base#2392'
+}
+
+# _rollup_event <event> <jq-filter> -- ci-rollup's verify step for the event's
+# classify keys (PR: coverage pair false, merge_group: every key true) with
+# <jq-filter> applied on top; prints its status.
+_rollup_event() {
+  local _ev="${1}" _f="${2:-.}" _base
+  case "${_ev}" in
+    pr) _base='.classify.outputs.select_coverage = "false" | .classify.outputs.select_coverage_gate = "false"' ;;
+    *) _base='.' ;;
+  esac
+  _rollup_rc "${WF}" "${_base} | ${_f}"
+}
+
+# why: base#2392, acceptance 4. On a PR the verdict is the unit shard's:
+# coverage and coverage-gate are skipped with their keys false (excused),
+# bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it.
+# The workflow's own needs must list bats-unit, so the job exists to be read.
+@test "ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)" {
+  run yaml_job_needs "${WF}" ci-rollup
+  assert_line bats-unit
+  assert_equal "$(_rollup_event pr '.coverage.result = "skipped" | .["coverage-gate"].result = "skipped" | .["bats-unit"].result = "success"')" 0
+  [[ "$(_rollup_event pr '.coverage.result = "skipped" | .["coverage-gate"].result = "skipped" | .["bats-unit"].result = "failure"')" != 0 ]] \
+    || fail "ci-rollup passes a failed bats-unit on a PR"
+}
+
+# why: base#2392, acceptance 4. On merge_group the coverage pair runs, so a
+# failure of either one fails the rollup; bats-unit is the PR's gate and its
+# skip with select_bats_unit false is excused there.
+@test "ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)" {
+  [[ "$(_rollup_event mg '.coverage.result = "failure"')" != 0 ]] || fail "ci-rollup passes a failed coverage"
+  [[ "$(_rollup_event mg '.["coverage-gate"].result = "failure"')" != 0 ]] || fail "ci-rollup passes a failed coverage-gate"
+  assert_equal "$(_rollup_event mg '.["bats-unit"].result = "skipped" | .classify.outputs.select_bats_unit = "false"')" 0
 }
 
 @test "self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)" {

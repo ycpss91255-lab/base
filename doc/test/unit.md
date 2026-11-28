@@ -1579,7 +1579,7 @@ code, base#1562.
 | `_run_via_compose: the real ids are in the environment compose interpolates (#895)` | - |
 | `_fix_permissions: refuses a non-numeric id instead of handing it to chown (#895)` | - |
 
-### test/bats/unit/classify_testtools_spec.bats (45)
+### test/bats/unit/classify_testtools_spec.bats (48)
 
 `testtools_changed` tells every image-consuming job whether to rebuild the
 tooling image from source instead of pulling the rolling `:main`. On a pull
@@ -1616,7 +1616,10 @@ reads the output the step writes.
 | `self-test.yaml: mutation-roster is gated on its own key and the job list is main's (base#1584, base#2110)` | with a key of its own the event can skip the roster and nothing else, and no job joins or leaves the workflow without this list changing. |
 | `classify: a pull request touching an unknown path selects every gated job but the release-only ones (base#1584, base#2177)` | fail closed: a path the map does not know skips no job the map decides. `zz-new/thing.txt` names no directory the repo has. |
 | `classify: a docs-only pull request writes every gated job's selection as false (base#1584)` | cycle 21 (RR3-F1). A docs path selects nothing: the map's doc row is the code_changed allow-list (doc/**, README.md, LICENSE, CONTEXT.md). The base commit holds a real copy of /source/script, so the real map and deny list are read from the base through `git show`. Each value is exact: a classify that never carries a `false` through fails here. |
-| `classify: a pull request changing one unit spec selects coverage and the code checks only (base#1584)` | cycle 22 (RR3-F1). A unit spec is a leaf (row E1): coverage and the code checks run; config-gen, acceptance, system and worker-selftest do not. |
+| `classify: a pull request changing one unit spec selects the code checks only, coverage stays off (base#1584, base#2392)` | cycle 22 (RR3-F1), amended by base#2392. A unit spec is a leaf (row E1): the code checks run; config-gen, acceptance, system and worker-selftest do not. The map still selects coverage for it, but the classify step overrides that on a pull request: the unit gate there is bats-unit, and kcov runs from the merge queue on. |
+| `classify: a pull request never selects coverage or coverage-gate, whatever the diff or the base (base#2392)` | base#2392. kcov coverage and its gate leave the pull_request event, so the answer is the event's, never the diff's: a code PR, an unknown path, a workflow edit, a fork PR and a PR into a non-default branch all write `false`. The worked literals come from the issue's acceptance list. |
+| `classify: a base selection that selects every job still leaves coverage off on a pull request (base#2392)` | base#2392. The override is not the map's answer carried through: a base selection that says `true` for coverage still gives `false` on a PR. |
+| `classify: push to main, tag push, merge_group and workflow_dispatch still select coverage and coverage-gate (base#2392)` | base#2392. Only the pull_request event drops coverage; the rest keep the `true` the issue lists (push to main, tag push, merge_group, dispatch). |
 | `classify: a fork pull request, or one not known to be same-repo, selects every gated job (base#2110)` | a diff narrows only a run known to be same-repo; any other is still a pull request, so the release-only jobs skip on it. |
 | `classify: a pull request not known to target the default branch selects every gated job (base#2110)` | base#2110. A pull request into any other branch can be retargeted at the default branch without a new run, so its diff against the other branch would stand for the one that merges. Only a pull request into the default branch is narrowed, and not knowing is not being one. A branch whose name differs only in case is another branch (GitHub's own == ignores case). |
 | `classify: a tag named like the base branch does not stand in for it (base#2110)` | base#2110. `origin/main` as a bare name resolves to a tag of that name before the remote branch, so a pushed tag could stand in for the base. The step names the remote branch in full. |
@@ -7357,7 +7360,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (201)
+### test/bats/unit/self_test_yaml_spec.bats (204)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7806,7 +7809,10 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: bats-fragile invokes test.sh --bats-fragile (#677)` | - |
 | `self-test.yaml: declares the bats-unit job again as the PR unit shard (#677 removed it, base#2391 restores it)` | #677 removed the double-run bats-unit matrix; base#2391 brings back a bats-unit job on purpose, as the PR's non-instrumented unit shard (the coverage move is base#2388), so the job is declared again. |
 | `self-test.yaml: declares coverage job (#377)` | - |
-| `self-test.yaml: coverage now runs on PRs (gated on classify's select_coverage), not main-only (#615 amends #377, base#1584)` | - |
+| `self-test.yaml: coverage and coverage-gate are gated on classify's keys, which are false on a PR, and bats-unit gates the PR (base#2392 amends #615, base#1584)` | base#2392. coverage keeps its `if:` on classify's select_coverage (the base#2273 pins hold); what moved is the key's value, which classify writes `false` on every pull_request. Read as an event table: coverage and coverage-gate run on merge_group, main push, tag and dispatch, and a PR is gated by bats-unit instead. |
+| `self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)` | base#2392. A comment that still calls kcov the enforced PR gate misleads the next reader about which event runs which unit gate. |
+| `ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)` | base#2392, acceptance 4. On a PR the verdict is the unit shard's: coverage and coverage-gate are skipped with their keys false (excused), bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it. The workflow's own needs must list bats-unit, so the job exists to be read. |
+| `ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)` | base#2392, acceptance 4. On merge_group the coverage pair runs, so a failure of either one fails the rollup; bats-unit is the PR's gate and its skip with select_bats_unit false is excused there. |
 | `self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)` | - |
 | `self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped) (#725)` | - |
 | `self-test.yaml: coverage invokes test.sh --coverage-shard + uploads each shard report as a CI artifact (#710)` | - |
