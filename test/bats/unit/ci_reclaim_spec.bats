@@ -356,6 +356,7 @@ _removed() {
   assert_output ""
 }
 
+# why: the fix must not turn the sweep off; an image idle on both clocks is still reclaimed, base#2416.
 @test "reclaim.sh --stale still removes an idle CI image old on both clocks" {
   _state image idle "test-tools:ci-1001-1-job" 1001-1 46800 46800
 
@@ -365,6 +366,7 @@ _removed() {
   assert_line "image idle"
 }
 
+# why: an image with no recorded obtained time must still be aged, by .Created, not skipped, base#2416.
 @test "reclaim.sh --stale falls back to Created when the obtained time is empty" {
   _state image noobt "test-tools:ci-1001-1-job" 1001-1 46800 ""
 
@@ -374,6 +376,7 @@ _removed() {
   assert_line "image noobt"
 }
 
+# why: only images age by the obtained time; containers and networks keep .Created, base#2416.
 @test "reclaim.sh --stale keeps judging containers and networks by .Created" {
   # A recent column 6 must not rescue a container or network: only images carry an obtained time.
   _state container oldc "base-ci-1001-1-ci-1"           "" 46800 60
@@ -386,6 +389,7 @@ _removed() {
   assert_line "network oldn"
 }
 
+# why: the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416.
 @test "reclaim.sh --dry-run --stale 12h exits 0 and removes nothing" {
   _state image idle "test-tools:ci-1001-1-job" 1001-1 46800 46800
 
