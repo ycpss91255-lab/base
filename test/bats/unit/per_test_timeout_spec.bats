@@ -408,3 +408,50 @@ ROSTER
   done
   cleanup_mock_dir
 }
+
+# ── per-test timing in the unit shard (base#2413) ─────────────────────────
+
+# _make_timing_fixture <root>
+#   A tree with one unit spec: a passing test beside a failing one.
+_make_timing_fixture() {
+  local _root="${1}"
+  mkdir -p "${_root}/test/bats/unit" "${_root}/test/bats/integration" \
+           "${_root}/coverage"
+  {
+    printf '@test "fixture timing passes" {\n  :\n}\n'
+    printf '@test "fixture timing fails" {\n  false\n}\n'
+  } > "${_root}/test/bats/unit/timing_spec.bats"
+}
+
+# _timing_shard
+#   Run `_run_unit_shard 1/1` over the timing fixture; status in
+#   TIMING_RC, output in TIMING_OUT.
+_timing_shard() {
+  local _root="${BATS_TEST_TMPDIR}/timing"
+  _make_timing_fixture "${_root}"
+  DRIVER_ENV=()
+  TIMING_RC=0
+  _driver "${_root}" "${_root}/probe.log" timing _run_unit_shard 1/1 \
+    > "${_root}/driver.out" 2>&1 || TIMING_RC=$?
+  TIMING_OUT="$(cat "${_root}/driver.out")"
+}
+
+# why: CI shows no per-test duration for a unit shard, so a shard that
+# nears the per-test bound cannot be traced to a test (base#2413). bats
+# 1.13.0 `--timing` ends each result line with ` in <N>ms`.
+@test "unit shard timing: a passing test's ok line ends with its duration in ms" {
+  _timing_shard
+  run printf '%s\n' "${TIMING_OUT}"
+  assert_line --regexp '^ok [0-9]+ fixture timing passes in [0-9]+ms$'
+}
+
+# why: --timing must only add the suffix: the exit code and the failure
+# line's name stay what they are without it (base#2413).
+@test "unit shard timing: a failing test still exits 1 and is reported as 'not ok N <name>' plus the duration" {
+  _timing_shard
+  (( TIMING_RC == 1 )) || fail "exit code ${TIMING_RC}, expected 1. Output:
+${TIMING_OUT}"
+  run printf '%s\n' "${TIMING_OUT}"
+  assert_line --regexp '^not ok [0-9]+ fixture timing fails in [0-9]+ms$'
+  assert_line --regexp '^ok [0-9]+ fixture timing passes'
+}
