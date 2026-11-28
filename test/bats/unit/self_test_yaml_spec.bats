@@ -5663,6 +5663,98 @@ EOT
   assert_output --partial 'script/ci/fleet_jobs.sh'
 }
 
+# _diff_step_outputs <event> <ref> <base_ref> <is_fork> <coverage_sel>
+#
+# Runs classify's `diff` step script in a scratch repo and prints the
+# GITHUB_OUTPUT it wrote. The scratch repo's base ref carries a stub
+# selection_at_base.sh that answers `coverage=<coverage_sel>` (empty: it
+# answers nothing; for fork_pull_request and other_base_pull_request events
+# it answers true like the real script), so the step's own mapping from selection to outputs is
+# what is under test, not the real selection map (base#2390).
+_diff_step_outputs() {
+  local _event="$1" _ref="$2" _base_ref="$3" _fork="$4" _cov="$5"
+  local _repo="${BATS_TEST_TMPDIR}/diffstep" _script="${BATS_TEST_TMPDIR}/diff_step.sh"
+  rm -rf "${_repo}"
+  mkdir -p "${_repo}/script/ci"
+  yq '.jobs.classify.steps[] | select(.id == "diff") | .run' "${WF}" > "${_script}"
+  # Like the real script, fail closed to true for the fork and
+  # non-default-base events the step passes via --event.
+  printf '#!/usr/bin/env bash\ncase "$*" in *fork_pull_request*|*other_base_pull_request*) echo coverage=true; exit 0;; esac\n[[ -z "%s" ]] || echo "coverage=%s"\n' "${_cov}" "${_cov}" \
+    > "${_repo}/script/ci/selection_at_base.sh"
+  printf '#!/usr/bin/env bash\necho Dockerfile\n' > "${_repo}/script/ci/testtools_paths.sh"
+  printf '#!/usr/bin/env bash\necho Dockerfile\n' > "${_repo}/script/ci/system_paths.sh"
+  git -C "${_repo}" init -q -b main
+  git -C "${_repo}" add -A
+  git -C "${_repo}" -c user.name=t -c user.email=t@example.com commit -q -m base
+  git -C "${_repo}" update-ref refs/remotes/origin/main HEAD
+  echo change > "${_repo}/Dockerfile"
+  git -C "${_repo}" add -A
+  git -C "${_repo}" -c user.name=t -c user.email=t@example.com commit -q -m change
+  : > "${BATS_TEST_TMPDIR}/gh_out"
+  (
+    cd "${_repo}" || exit 1
+    EVENT_NAME="${_event}" EVENT_REF="${_ref}" BASE_REF="${_base_ref}" \
+      IS_FORK_PR="${_fork}" DEFAULT_BRANCH=main \
+      GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/gh_out" bash "${_script}" >/dev/null 2>&1
+  )
+  cat "${BATS_TEST_TMPDIR}/gh_out"
+}
+
+# why: PRs will run an uninstrumented unit shard gated on select_bats_unit,
+# which must follow select_coverage's selection on pull_request and be false
+# on every other event (base#2390, part of base#2388).
+@test "self-test.yaml: classify publishes select_bats_unit from the diff step (base#2390)" {
+  run _yaml_eval "${WF}" '.jobs.classify.outputs.select_bats_unit'
+  assert_success
+  assert_output '${{ steps.diff.outputs.select_bats_unit }}'
+}
+
+# why: the docs-only side of the PR selection; if select_bats_unit were
+# always true the unit shard would run on every doc change (base#2390).
+@test "self-test.yaml: diff step writes select_bats_unit=false on a docs-only pull_request (base#2390)" {
+  run _diff_step_outputs pull_request refs/pull/1/merge main false false
+  assert_success
+  assert_line 'select_coverage=false'
+  assert_line 'select_bats_unit=false'
+}
+
+# why: the code side of the PR selection; a false here would skip the unit
+# shard on a change that can break it (base#2390).
+@test "self-test.yaml: diff step writes select_bats_unit=true on a code pull_request (base#2390)" {
+  run _diff_step_outputs pull_request refs/pull/1/merge main false true
+  assert_success
+  assert_line 'select_coverage=true'
+  assert_line 'select_bats_unit=true'
+}
+
+# why: the two fail-closed pull_request paths (sel_event rewritten) are
+# separate branches of the step; both must publish true (base#2390).
+@test "self-test.yaml: diff step writes select_bats_unit=true on fork and non-default-base pull_requests (base#2390)" {
+  run _diff_step_outputs pull_request refs/pull/1/merge main true false
+  assert_success
+  assert_line 'select_coverage=true'
+  assert_line 'select_bats_unit=true'
+  run _diff_step_outputs pull_request refs/pull/1/merge other false false
+  assert_success
+  assert_line 'select_coverage=true'
+  assert_line 'select_bats_unit=true'
+}
+
+# why: only a pull_request runs the unit shard; every other event must read
+# false while select_coverage keeps its value (base#2390).
+@test "self-test.yaml: diff step writes select_bats_unit=false on push, tag, merge_group and workflow_dispatch, select_coverage stays true (base#2390)" {
+  local _case _event _ref
+  for _case in push:refs/heads/main push:refs/tags/v1.0.0 merge_group:refs/heads/gh-readonly-queue/main/pr-1 workflow_dispatch:refs/heads/main; do
+    _event="${_case%%:*}"
+    _ref="${_case#*:}"
+    run _diff_step_outputs "${_event}" "${_ref}" "" false ""
+    assert_success
+    assert_line 'select_coverage=true'
+    assert_line 'select_coverage_gate=true'
+    assert_line 'select_bats_unit=false'
+  done
+}
+
 # why: this repo is public, so its CI log is readable by anyone, and the owner
 # rule is that no host information goes into public artifacts. The "Show the
 # names in effect" step printed `host=$(hostname)`, which names the self-hosted
