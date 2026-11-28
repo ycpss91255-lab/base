@@ -82,13 +82,13 @@ case "${1-}" in
   *)         exit 0 ;;
 esac
 
-_quiet=false; _filter=""
+_quiet=false; _filter=""; _fmt=""
 _args=()
 while (( $# )); do
   case "${1}" in
     -q|-aq) _quiet=true; shift ;;
     --filter) _filter="${2}"; shift 2 ;;
-    --format) shift 2 ;;
+    --format) _fmt="${2}"; shift 2 ;;
     -*) shift ;;
     *) _args+=("${1}"); shift ;;
   esac
@@ -100,6 +100,12 @@ if [[ "${_sub}" == "inspect" ]]; then
     [[ -z "${_id}" ]] && continue
     _row="$(grep -- "^${_kind}|${_id}|" "${DOCKER_STATE}")" || exit 1
     _age="$(printf '%s' "${_row}" | cut -d'|' -f5)"
+    if [[ "${_fmt}" == *LastTagTime* ]]; then
+      # Column 6 is the optional local-obtained age; empty -> empty output.
+      _obtained="$(printf '%s' "${_row}" | cut -d'|' -f6)"
+      [[ -n "${_obtained}" ]] && date -u -d "@$(( _now - _obtained ))" +%Y-%m-%dT%H:%M:%SZ
+      continue
+    fi
     date -u -d "@$(( _now - _age ))" +%Y-%m-%dT%H:%M:%SZ
   done
   exit 0
@@ -139,9 +145,10 @@ teardown() {
   rm -rf "${TEMP_DIR}"
 }
 
-# _state <kind> <id> <name> <run-label> <age-seconds>
+# _state <kind> <id> <name> <run-label> <age-seconds> [<obtained-age-seconds>]
+# age = content .Created; obtained = .Metadata.LastTagTime (empty = unset).
 _state() {
-  printf '%s|%s|%s|%s|%s\n' "${1}" "${2}" "${3}" "${4}" "${5}" >> "${DOCKER_STATE}"
+  printf '%s|%s|%s|%s|%s|%s\n' "${1}" "${2}" "${3}" "${4}" "${5}" "${6-}" >> "${DOCKER_STATE}"
 }
 
 _removed() {
@@ -335,4 +342,55 @@ _removed() {
   assert_success
   run _removed
   refute_output --partial "volume oldvol"
+}
+
+# ── layer 2: image age is the time this host obtained it, base#2416 ──
+
+@test "reclaim.sh --stale spares a freshly re-tagged image whose content Created is old" {
+  # why: an artifact image keeps its old .Created; the per-job re-tag inherits it, so Created alone swept an image the job had just loaded, base#2416.
+  _state image fresh "test-tools:ci-1002-1-job" 1002-1 46800 60
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  refute_line "image fresh"
+}
+
+@test "reclaim.sh --stale still removes an idle CI image old on both clocks" {
+  _state image idle "test-tools:ci-1001-1-job" 1001-1 46800 46800
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_line "image idle"
+}
+
+@test "reclaim.sh --stale falls back to Created when the obtained time is empty" {
+  _state image noobt "test-tools:ci-1001-1-job" 1001-1 46800 ""
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_line "image noobt"
+}
+
+@test "reclaim.sh --stale keeps judging containers and networks by .Created" {
+  # A recent column 6 must not rescue a container or network: only images carry an obtained time.
+  _state container oldc "base-ci-1001-1-ci-1"           "" 46800 60
+  _state network   oldn "ci-e2e_test-ci-1001-1_default" "" 46800 60
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_line "container oldc"
+  assert_line "network oldn"
+}
+
+@test "reclaim.sh --dry-run --stale 12h exits 0 and removes nothing" {
+  _state image idle "test-tools:ci-1001-1-job" 1001-1 46800 46800
+
+  run bash "${RECLAIM}" --dry-run --stale 12h
+  assert_success
+  run cat "${DOCKER_REMOVED}"
+  assert_output ""
 }
