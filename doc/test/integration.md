@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **501 tests**.
+Integration specs under `test/bats/integration/`: **528 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -486,6 +486,41 @@ base#2055 partition).
 | `s43 pip golden: noline files golden is 0 bytes and dockerfile equals its fixture` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
 | `s43 pip golden: every fixture has exactly its three goldens and no extra` | each pip fixture has exactly the three goldens, no golden or sidecar lacks a fixture. Driven by the fixture list so later fixtures do not break it. |
 
+### test/bats/integration/config_gen_s43_repo_smoke_copy_golden_spec.bats (15)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_rsc_<case>.Dockerfile has a
+.tree side file and three goldens under testdata/golden/s43/ (same shape as
+base#2057): .dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] repo_smoke_copy
+depends on the test/bats/smoke/ folders present in the repo, so <case>.tree
+lists them: one relative path per line, a trailing `/` is an empty
+directory, anything else an empty file (parents are created). The scratch
+directory is built from the tree, the fixture is copied there as
+`Dockerfile`, and apply_migrations runs on that relative path. stdout and
+stderr go to one raw event file, so the event order is the output order.
+
+| Test | Description |
+|------|-------------|
+| `s43 rsc golden: wholesale COPY becomes shared + per-stage COPYs` | `COPY test/smoke/` is replaced by one COPY per stage folder, shared first. |
+| `s43 rsc golden: stage without its own folder gets only shared` | a stage with no folder of its own gets only the shared line. |
+| `s43 rsc golden: shipped .base path is handled by smoke_copy` | `.base/test/smoke/` belongs to smoke_copy, not repo_smoke_copy. |
+| `s43 rsc golden: per-stage form is unchanged` | the per-stage form is the fixed point, nothing is rewritten. |
+| `s43 rsc golden: hand-listed COPY paths are remapped` | a hand-listed spec path is mapped to the folder that holds the file. |
+| `s43 rsc golden: retired spec found nowhere reports manual fix` | a retired spec found in no folder needs a manual fix, stderr event first. |
+| `s43 rsc golden: wholesale events golden equals the issue's literal events` | the issue gives the wholesale events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 rsc golden: wholesale dockerfile golden equals the issue's literal` | the issue gives the wholesale Dockerfile as a literal. |
+| `s43 rsc golden: wholesale files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 rsc golden: shared and hand .files/.events equal wholesale's` | the issue says shared and hand share case 1's .files and .events. |
+| `s43 rsc golden: shipped events literal` | the shipped case is reported under smoke_copy (#928), not repo_smoke_copy. |
+| `s43 rsc golden: idem files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
+| `s43 rsc golden: idem and manual dockerfile goldens equal their fixtures` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
+| `s43 rsc golden: manual events literal and files golden is 0 bytes` | the manual case reports the stderr event first, then the report. |
+| `s43 rsc golden: every fixture has its tree and three goldens and no extra` | each rsc fixture has a .tree and exactly the three goldens, and no golden or tree lacks a fixture. |
+
 ### test/bats/integration/config_gen_s43_sc1090_golden_spec.bats (13)
 
 Before any Go migration exists, the shell `apply_migrations`
@@ -517,6 +552,37 @@ script/entrypoint.sh.
 | `s43 sc1090 golden: indent entrypoint golden line 2 keeps its spaces` | the issue gives the indent line with its exact spaces. |
 | `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
 | `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_smoke_whole_golden_spec.bats (12)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_scwhole_<case>.Dockerfile has
+a `.tree` next to it and three goldens under testdata/golden/s43/: .tree one
+path per line, relative to .base/dist/test/bats/smoke/; a trailing `/` is an
+empty directory, otherwise a 0-byte file; a 0-byte .tree creates nothing
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
+run as the relative path `Dockerfile` in a scratch directory.
+apply_migrations writes its warn events to stderr, so the events are merged
+with 2>&1 to keep the order in which they were emitted.
+
+| Test | Description |
+|------|-------------|
+| `s43 scwhole golden: stage with its own folder gets shared and stage COPYs` | the whole `.base/test/smoke/` COPY becomes shared plus the stage's own folder, and the repo-side `test/smoke/` COPY becomes its shared folder. |
+| `s43 scwhole golden: stage without its own folder gets shared only` | a stage with no folder of its own in the tree keeps only shared. |
+| `s43 scwhole golden: dist smoke COPYs are unchanged` | an already-dist Dockerfile is the fixed point, nothing is rewritten. |
+| `s43 scwhole golden: stage dockerfile golden equals the issue's literal` | the issue gives the stage Dockerfile as a literal; pin it so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 scwhole golden: stage events golden equals the issue's literal events` | the issue gives the stage events as literals, in emitted order. |
+| `s43 scwhole golden: stage files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 scwhole golden: nostage dockerfile golden equals the issue's literal` | the issue gives the nostage Dockerfile as a literal. |
+| `s43 scwhole golden: nostage events golden equals the issue's literal events` | the issue gives the nostage events as literals. |
+| `s43 scwhole golden: dist files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event. |
+| `s43 scwhole golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
+| `s43 scwhole golden: dist tree is 0 bytes` | the dist case needs no smoke tree, so its .tree is 0 bytes. |
+| `s43 scwhole golden: every fixture has its tree and three goldens and no extra` | each scwhole fixture has exactly one .tree and the three goldens, and no golden or tree lacks a fixture. |
 
 ### test/bats/integration/config_gen_s43_stage_golden_spec.bats (20)
 
