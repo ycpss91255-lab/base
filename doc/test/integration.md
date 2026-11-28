@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **477 tests**.
+Integration specs under `test/bats/integration/`: **501 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -299,6 +299,32 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
+### test/bats/integration/config_gen_s43_explicit_copy_golden_spec.bats (9)
+
+Before any Go migration exists, the shell `_migrate_explicit_copy_detect` /
+`_migrate_explicit_copy_apply`
+(dist/script/docker/lib/dockerfile_migrate.sh) are the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_ecopy_<case>.Dockerfile has
+three goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after detect && apply .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> (0 bytes when
+nothing was reported) The fixture is run as the relative path `Dockerfile`
+in a scratch directory. The prefix is s43_ecopy_ so basenames stay unique
+across the corpus.
+
+| Test | Description |
+|------|-------------|
+| `s43 ecopy golden: single-line explicit COPY is dropped` | the single-line explicit COPY is dropped, the lib dir COPY stays. |
+| `s43 ecopy golden: multi-line backslash COPY block is dropped` | the backslash-continued COPY block is dropped as a whole. |
+| `s43 ecopy golden: lib and wrapper dir COPYs are unchanged` | lib and wrapper/*.sh dir COPYs need no rewrite. |
+| `s43 ecopy golden: single dockerfile golden equals the issue's literal` | the issue gives the single-line result: the explicit COPY is gone and the lib COPY is kept. |
+| `s43 ecopy golden: multi dockerfile golden equals the issue's literal` | the issue gives the multi-line result: whole block gone, lib kept. |
+| `s43 ecopy golden: rewritten cases report one dockerfile_patched event` | a rewrite reports dockerfile_patched exactly once. |
+| `s43 ecopy golden: rewritten cases record the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 ecopy golden: noop case detect fails and leaves no trace` | detect fails on the noop shape, so nothing is rewritten, recorded or reported and the Dockerfile bytes equal the fixture. |
+| `s43 ecopy golden: every fixture has exactly its three goldens and no extra` | each ecopy fixture has exactly the three goldens and no golden lacks a fixture. |
+
 ### test/bats/integration/config_gen_s43_from_golden_spec.bats (14)
 
 Before any Go parser exists, the shell `_dockerfile_stage_from_line`
@@ -361,6 +387,35 @@ one-to-one-to-one.
 | `s43 migrate golden: a missing Dockerfile skips with one event and no files` | a missing Dockerfile is not an error; the Go side needs rc 0, no migrated files and the one skip event. |
 | `s43 migrate golden: every fixture has exactly its three goldens and no extra` | each migrate fixture must have exactly the three goldens and no golden may lack a fixture, so the corpus cannot drift. |
 
+### test/bats/integration/config_gen_s43_logging_rename_golden_spec.bats (11)
+
+Before any Go migration exists, the shell `_migrate_logging_rename_detect` /
+`_migrate_logging_rename_apply`
+(dist/script/docker/lib/dockerfile_migrate.sh) are the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_logrn_<case>.Dockerfile has
+these goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after detect && apply .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> .entrypoint
+script/entrypoint.sh after apply; only for a case that has a
+s43_logrn_<case>.entrypoint.sh fixture The fixture is run as the relative
+path `Dockerfile` in a scratch directory; its entrypoint fixture is copied
+to script/entrypoint.sh beside it.
+
+| Test | Description |
+|------|-------------|
+| `s43 logrn golden: copy case is rewritten` | the Dockerfile COPY alone is renamed (no sibling entrypoint). |
+| `s43 logrn golden: entry case is rewritten` | with a sibling entrypoint both files are healed. |
+| `s43 logrn golden: new case is unchanged` | already on the new name and no entrypoint, detect is false, bytes unchanged. |
+| `s43 logrn golden: partial case heals only the entrypoint` | partial migration heals only the entrypoint. |
+| `s43 logrn golden: copy dockerfile golden equals the issue's literal` | the issue gives the rewritten COPY line as a literal. |
+| `s43 logrn golden: entry entrypoint golden equals the issue's literal` | the issue gives the rewritten source line as a literal. |
+| `s43 logrn golden: entry events are entrypoint_patched then dockerfile_patched` | the issue gives the event order: entrypoint first, then Dockerfile. |
+| `s43 logrn golden: copy events are only dockerfile_patched` | copy-only emits just dockerfile_patched. |
+| `s43 logrn golden: new goldens are empty and the dockerfile equals its fixture` | the new-name case is a no-op: no events, no files, dockerfile == fixture. |
+| `s43 logrn golden: partial keeps the dockerfile bytes and emits only entrypoint_patched` | partial leaves the Dockerfile bytes and emits only entrypoint_patched. |
+| `s43 logrn golden: every fixture has exactly its goldens and no extra` | each logrn fixture has exactly its goldens and no golden lacks a fixture. |
+
 ### test/bats/integration/config_gen_s43_nounset_source_golden_spec.bats (12)
 
 Before any Go migration exists, the shell `apply_migrations`
@@ -392,7 +447,7 @@ scratch directory and run as relative paths (same approach as base#2057).
 | `s43 nounset golden: every dockerfile golden equals its fixture` | this migration never changes the Dockerfile, so every .dockerfile golden is the fixture bytes. |
 | `s43 nounset golden: every fixture has exactly its four goldens and no extra` | each nounset fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (13)
+### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
 
 Before any Go migration exists, the shell `apply_migrations`
 (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -417,6 +472,10 @@ base#2055 partition).
 | `s43 pip golden: placeholder requirements drops the pip block` | a comment-only requirements file counts as a placeholder, so the block is dropped. |
 | `s43 pip golden: real requirements keeps the pip line` | a real requirement keeps the pip line, nothing is rewritten. |
 | `s43 pip golden: no pip line matches nothing` | a Dockerfile with no pip line matches nothing. |
+| `s43 pip golden: pip line closing a continued RUN is kept` | a pip line closing a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
+| `s43 pip golden: pip line opening a continued RUN is kept` | a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
+| `s43 pip golden: continued-RUN events goldens equal the issue's literal events` | the issue gives the kept-line events as literals for both continuation shapes; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
 | `s43 pip golden: absent events golden equals the issue's literal events` | the issue gives the dropped-block events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: absent dockerfile golden equals the issue's literal` | the issue gives the Dockerfile after the drop as a literal. |
 | `s43 pip golden: absent files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
