@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **537 tests**.
+Integration specs under `test/bats/integration/`: **556 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -325,6 +325,34 @@ across the corpus.
 | `s43 ecopy golden: noop case detect fails and leaves no trace` | detect fails on the noop shape, so nothing is rewritten, recorded or reported and the Dockerfile bytes equal the fixture. |
 | `s43 ecopy golden: every fixture has exactly its three goldens and no extra` | each ecopy fixture has exactly the three goldens and no golden lacks a fixture. |
 
+### test/bats/integration/config_gen_s43_flat_to_dist_golden_spec.bats (12)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_flat_<case>.Dockerfile has
+three goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
+run as the relative path `Dockerfile` in a scratch directory. The prefix is
+s43_flat_, not s43_migrate_ (that is the base#2055 partition).
+
+| Test | Description |
+|------|-------------|
+| `s43 flat golden: lint lib/wrapper COPYs are rewritten` | the flat lint-stage lib/wrapper COPYs are rewritten to .base/dist/. |
+| `s43 flat golden: config COPY is rewritten` | the flat config COPY is rewritten, flags and destination unchanged. |
+| `s43 flat golden: mixed two-stage Dockerfile is rewritten` | two stages are both rewritten and the blank line between them is kept. |
+| `s43 flat golden: dist layout is unchanged` | an already-dist layout is the fixed point, nothing is rewritten. |
+| `s43 flat golden: lint, config and mixed events goldens equal the issue's event A` | the issue gives event A as literals; pin them so a wrong golden cannot pass by being regenerated the same way. Cases lint, config, mixed share it. |
+| `s43 flat golden: lint dockerfile golden equals the issue's literal` | the issue gives the lint Dockerfile result as a literal. |
+| `s43 flat golden: config dockerfile golden equals the issue's literal` | only the source changes; --chown/--chmod flags and destination stay. |
+| `s43 flat golden: mixed dockerfile golden equals the issue's literal` | both stages are rewritten and the blank line separator survives. |
+| `s43 flat golden: rewritten cases' files goldens are the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 flat golden: dist files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event (event B). |
+| `s43 flat golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
+| `s43 flat golden: every fixture has exactly its three goldens and no extra` | each flat fixture has exactly the three goldens and no golden lacks a fixture. |
+
 ### test/bats/integration/config_gen_s43_from_golden_spec.bats (14)
 
 Before any Go parser exists, the shell `_dockerfile_stage_from_line`
@@ -447,33 +475,6 @@ scratch directory and run as relative paths (same approach as base#2057).
 | `s43 nounset golden: every dockerfile golden equals its fixture` | this migration never changes the Dockerfile, so every .dockerfile golden is the fixture bytes. |
 | `s43 nounset golden: every fixture has exactly its four goldens and no extra` | each nounset fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_orchestrator_golden_spec.bats (9)
-
-Before any Go migration exists, the shell
-`_migrate_entrypoint_orchestrator_detect` / `_apply`
-(dist/script/docker/lib/dockerfile_migrate.sh) are the oracle. This
-migration only notifies, it never rewrites. Every case under
-dockerfile/config-gen/testdata/corpus/s43/ is a pair:
-s43_orch_<case>.Dockerfile copied to <scratch>/Dockerfile
-s43_orch_<case>.entrypoint.sh copied to <scratch>/script/entrypoint.sh and
-has four goldens under testdata/golden/s43/: .dockerfile the Dockerfile
-bytes after apply (identical to the input) .files `migrated_files` stdout (0
-bytes in every case) .events one event per line, <body> TAB <display> (empty
-when no apply) .detect the detect exit status, 0 or 1 apply is only called
-when detect returns 0, as apply_migrations does.
-
-| Test | Description |
-|------|-------------|
-| `s43 orch golden: old model is noticed and nothing is rewritten` | the pre-orchestrator model is noticed: detect 0, one advisory, no rewrite. |
-| `s43 orch golden: migrated repo is silent` | an already migrated repo is silent. |
-| `s43 orch golden: commented ENTRYPOINT is silent` | a commented ENTRYPOINT is not the live model. |
-| `s43 orch golden: unrelated ENTRYPOINT is silent` | an unrelated ENTRYPOINT is not this model. |
-| `s43 orch golden: old events golden is one advisory line` | the issue pins the old case as one advisory event whose display says nothing was changed; a wrong golden cannot pass by being regenerated alike. |
-| `s43 orch golden: detect goldens are 0 for old and 1 otherwise` | detect exit codes are 0 for old and 1 for the other three (issue table). |
-| `s43 orch golden: files goldens are 0 bytes, silent events are 0 bytes` | every .files golden is 0 bytes, and the silent cases have empty events. |
-| `s43 orch golden: dockerfile goldens equal their fixtures` | the notice rewrites nothing, so every .dockerfile golden is its fixture. |
-| `s43 orch golden: every fixture has exactly its four goldens and no extra` | each orch fixture has exactly its four goldens and no golden lacks a fixture. |
-
 ### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
 
 Before any Go migration exists, the shell `apply_migrations`
@@ -547,6 +548,40 @@ stderr go to one raw event file, so the event order is the output order.
 | `s43 rsc golden: idem and manual dockerfile goldens equal their fixtures` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
 | `s43 rsc golden: manual events literal and files golden is 0 bytes` | the manual case reports the stderr event first, then the report. |
 | `s43 rsc golden: every fixture has its tree and three goldens and no extra` | each rsc fixture has a .tree and exactly the three goldens, and no golden or tree lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_runtime_dir_copy_golden_spec.bats (16)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_rdcopy_<case>.Dockerfile has
+three goldens under testdata/golden/s43/ (same shape as base#2055):
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
+run as the relative path `Dockerfile` in a scratch directory. The prefix is
+s43_rdcopy_, not s43_migrate_ (that is the base#2055 partition).
+apply_migrations is the driver, so every event the dispatcher reports is
+captured; the warning goes to fd 2, hence 2>&1 into the raw event file.
+
+| Test | Description |
+|------|-------------|
+| `s43 rdcopy golden: three per-file COPYs collapse` | the three per-file helper COPYs collapse into one directory COPY. |
+| `s43 rdcopy golden: a pre-dist subset collapses` | a subset in any order at the pre-dist path collapses (flat_to_dist first). |
+| `s43 rdcopy golden: one dir COPY per stage` | one dir COPY per stage that had a helper COPY. |
+| `s43 rdcopy golden: two helpers on one statement collapse` | a statement hand-listing two helpers collapses to one source. |
+| `s43 rdcopy golden: a relocated destination is preserved` | a hand-relocated destination is preserved. |
+| `s43 rdcopy golden: commented COPYs are collapsed` | the commented runtime-stage scaffold is rewritten too. |
+| `s43 rdcopy golden: an already-collapsed dir COPY is unchanged` | the already-collapsed dir COPY is the fixed point. |
+| `s43 rdcopy golden: a continued statement is declined with a warning` | a backslash-continued statement is declined with a manual-fix warning. |
+| `s43 rdcopy golden: the real consumer shape is healed` | the shape the real consumers carry (flat path, logging.sh per stage). |
+| `s43 rdcopy golden: three dockerfile golden equals the literal` | the three-COPY collapse is a worked literal from the unit spec. |
+| `s43 rdcopy golden: three events golden equals the literal events` | one patch event then the dispatcher report, each a worked literal. |
+| `s43 rdcopy golden: three files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 rdcopy golden: reloc dockerfile golden keeps /opt/base/` | the relocated destination survives as /opt/base/. |
+| `s43 rdcopy golden: continued dockerfile golden equals its fixture, with the warning event` | the continued statement is left byte-for-byte and the warning is reported. |
+| `s43 rdcopy golden: collapsed goldens are the fixed point` | the fixed point is a no-op: 0-byte .files, dockerfile == fixture. |
+| `s43 rdcopy golden: every fixture has exactly its three goldens and no extra` | each rdcopy fixture has exactly the three goldens and no golden lacks a fixture. |
 
 ### test/bats/integration/config_gen_s43_sc1090_golden_spec.bats (13)
 
