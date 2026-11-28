@@ -3628,6 +3628,45 @@ _lint_probe_gating_errors() {
     || fail "every lint job must run inside the test-tools image, as the local lint phase does:${_bad}"
 }
 
+# The acceptance bound of base#2411 (a budget, not a timeout to raise).
+_LINT_PROBE_BUDGET_MS=60000
+
+# why: base#2411, the probe over every workflow ran ~100 s on a low-load
+# host and timed out (120 s) on a loaded CI shard; the same probe call the
+# negative-half test makes has to finish inside the budget.
+@test "workflows: the lint probe over every workflow finishes within its budget (base#2411)" {
+  local _root
+  _root="$(_lint_probe_root)" || fail "${_root}"
+  local -a _wfs=()
+  local _wf
+  for _wf in /source/.github/workflows/*.yaml /source/.github/workflows/*.yml; do
+    [ -f "${_wf}" ] && _wfs+=("${_wf}")
+  done
+  local _t0 _t1 _ms
+  _t0="$(date +%s%3N)"
+  run _lint_probe "${_root}" "${_wfs[@]}"
+  _t1="$(date +%s%3N)"
+  assert_success
+  _ms=$(( _t1 - _t0 ))
+  (( _ms < _LINT_PROBE_BUDGET_MS )) \
+    || fail "the probe over every workflow took ${_ms} ms, budget ${_LINT_PROBE_BUDGET_MS} ms"
+}
+
+# why: base#2411, the probe over self-test.yaml alone (the positive-half
+# test's call) has to finish inside the same budget.
+@test "self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)" {
+  local _root
+  _root="$(_lint_probe_root)" || fail "${_root}"
+  local _t0 _t1 _ms
+  _t0="$(date +%s%3N)"
+  run _lint_probe "${_root}" "${WF}"
+  _t1="$(date +%s%3N)"
+  assert_success
+  _ms=$(( _t1 - _t0 ))
+  (( _ms < _LINT_PROBE_BUDGET_MS )) \
+    || fail "the probe over self-test.yaml took ${_ms} ms, budget ${_LINT_PROBE_BUDGET_MS} ms"
+}
+
 # _lint_probe_fixture <run line>... -- a one-job workflow (job `lint`)
 # with the self-test.yaml run identity, whose one step runs the given
 # lines as a block scalar. Prints its path. With LP_FIXTURE_MATRIX set
