@@ -140,8 +140,8 @@ _artifact_main() {
 # why: base#2417. `docker build` of a metadata-only Dockerfile
 # (`FROM` + `LABEL`) yields an image whose `.Created` equals its FROM
 # image's, so the per-job image inherited the artifact's old Created.
-# The retag keeps its argv and
-# its two lines, and adds whatever makes Created "now" (base#2417).
+# The retag keeps its argv and its FROM and LABEL lines, and adds exactly
+# one more line; the test does not pin which line (base#2417).
 @test "obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)" {
   local _argv="${BATS_TEST_TMPDIR}/docker.argv"
   local _stdin="${BATS_TEST_TMPDIR}/docker.stdin"
