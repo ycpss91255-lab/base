@@ -60,3 +60,7 @@ dockerfile/config-gen/testdata/corpus/s1/crlf.toml -text
 # The locator lex fixture holds CRLF line ends on purpose (base#1442);
 # core.autocrlf=input would commit them as LF and drop the case.
 dockerfile/config-gen/testdata/corpus/s6/s6_loc_lex.toml -text
+# The s43 arg_user crlf case holds CRLF line ends on purpose (base#2353); its
+# fixture and .dockerfile golden must stay byte for byte, so they are not text.
+dockerfile/config-gen/testdata/corpus/s43/s43_arg_user_crlf.Dockerfile -text
+dockerfile/config-gen/testdata/golden/s43/s43_arg_user_crlf.dockerfile -text
