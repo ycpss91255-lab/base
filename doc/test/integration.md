@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **433 tests**.
+Integration specs under `test/bats/integration/`: **443 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -292,6 +292,25 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: unrelated events golden is the single none-matched report` | the unrelated case has no warning, only the report event. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_edge_golden_spec.bats (10)
+
+before any Go migration exists, the shell apply_migrations with
+_MIGRATIONS=( arg_user ) is the oracle; the Go side must match byte for
+byte. Shared generator: s43_arg_user_helper.bash.
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user edge golden: bom_arg` | a UTF-8 BOM on the first line does not hide ARG USER (line 1, bare). |
+| `s43 arg_user edge golden: bom_escape` | a BOM before an escape directive still makes the later `ARG ` + USER continuation a bare warning (line 3). |
+| `s43 arg_user edge golden: cr_formfeed` | repeated CR and form feed are whitespace; three bare warnings (lines 2, 3, 4). |
+| `s43 arg_user edge golden: unicode_ws` | Unicode spaces count as whitespace; three bare warnings (lines 2, 3, 4). |
+| `s43 arg_user edge golden: onbuild` | ONBUILD ARG USER warns like a plain one (2:root 3:bare 4:bare 5:bare). |
+| `s43 arg_user edge golden: unclosed_quote` | an unclosed quote after USER gets the may-run-as-root notice (line 2). |
+| `s43 arg_user edge golden: unclosed_expansion` | an unclosed ${ in the USER default gets the root notice (lines 2, 4). |
+| `s43 arg_user edge golden: bom_arg events golden equals the issue's literal events` | the issue gives the bom_arg events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 arg_user edge golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
+| `s43 arg_user edge golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
 ### test/bats/integration/config_gen_s43_from_golden_spec.bats (14)
 
