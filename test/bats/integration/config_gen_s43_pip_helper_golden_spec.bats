@@ -112,6 +112,41 @@ _check_case() {
   assert_success
 }
 
+# why: a pip line closing a backslash-continued RUN is kept, a line delete would break the RUN (base#2331).
+@test "s43 pip golden: pip line closing a continued RUN is kept" {
+  run _check_case closes
+  assert_success
+}
+
+# why: a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331).
+@test "s43 pip golden: pip line opening a continued RUN is kept" {
+  run _check_case opens
+  assert_success
+}
+
+# why: the issue gives the kept-line events as literals for both continuation
+# shapes; pin them so a wrong golden cannot pass by being regenerated the same way.
+@test "s43 pip golden: continued-RUN events goldens equal the issue's literal events" {
+  local _c
+  for _c in closes opens; do
+    run cat "${GOLDEN}/s43_pip_${_c}.events"
+    assert_success
+    assert_output "$(printf '%s\n%s' \
+      $'dockerfile_unchanged\t  Dockerfile unchanged: retired CONFIG_DIR pip helper line kept — it is part of a backslash-continued RUN a line delete would break; drop it by hand (#567 m2)' \
+      $'dockerfile_migrations_reported\t  Dockerfile migrations: 1 of 16 matched (pip_helper), 0 file(s) rewritten\tmatched=1\tavailable=16\tnames=pip_helper\trewritten=0')"
+  done
+}
+
+# why: nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes.
+@test "s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures" {
+  local _c
+  for _c in closes opens; do
+    [[ -f "${GOLDEN}/s43_pip_${_c}.files" ]]
+    [[ ! -s "${GOLDEN}/s43_pip_${_c}.files" ]]
+    cmp -- "${CORPUS}/s43_pip_${_c}.Dockerfile" "${GOLDEN}/s43_pip_${_c}.dockerfile"
+  done
+}
+
 # ── literal expectations, independent of the goldens ────────────────────────
 
 # why: the issue gives the dropped-block events as literals; pin them so a
@@ -212,7 +247,7 @@ _check_case() {
       _bad=1
     fi
   done
-  for _stem in absent placeholder real noline; do
+  for _stem in absent placeholder real noline closes opens; do
     [[ -f "${CORPUS}/s43_pip_${_stem}.Dockerfile" ]] || {
       echo "fixture missing: s43_pip_${_stem}" >&2
       _bad=1
