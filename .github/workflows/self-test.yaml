@@ -381,6 +381,9 @@ jobs:
               for job in coverage coverage_gate test_tools_image_arm64; do
                 echo "select_${job}=true"
               done
+              # The uninstrumented unit shards run on pull requests only;
+              # coverage is what runs everywhere else (base#2390).
+              echo "select_bats_unit=false"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -420,11 +423,16 @@ jobs:
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
           for job in config-gen coverage coverage-gate acceptance system \
-                     worker-selftest shellcheck hadolint bats-fragile bats-unit \
+                     worker-selftest shellcheck hadolint bats-fragile \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
+            # On a pull request the uninstrumented unit shards follow
+            # coverage's selection (base#2390).
+            if [[ "${job}" == "coverage" ]]; then
+              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+            fi
           done
           # Exception to the fail-closed rule above (base#2392): this step
           # only runs on pull_request, where kcov coverage and its floor gate
