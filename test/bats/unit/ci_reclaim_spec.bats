@@ -268,7 +268,8 @@ _owns() {
   run bash "${RECLAIM}" --run 100000-1
   assert_success
   run _removed
-  refute_line "image perjob"
+  # nothing is removed, so the output is empty and `lines` is unset (refute_line would abort under set -u)
+  assert_output ""
 
   run bash "${RECLAIM}" --run 100000-1-bats-unit-1-12
   assert_success
