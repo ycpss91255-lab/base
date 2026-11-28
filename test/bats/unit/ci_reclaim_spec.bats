@@ -101,12 +101,22 @@ if [[ "${_sub}" == "inspect" ]]; then
     _row="$(grep -- "^${_kind}|${_id}|" "${DOCKER_STATE}")" || exit 1
     _age="$(printf '%s' "${_row}" | cut -d'|' -f5)"
     if [[ "${_fmt}" == *LastTagTime* ]]; then
-      # Column 6 is the optional local-obtained age; empty -> empty output.
+      # Column 6 is the optional local-obtained age. Real daemon formats
+      # (measured, base#2416): a Go time string with a zone abbreviation, and
+      # the zero value for an image never tagged locally. "bad" is emitted
+      # verbatim to stand for a value the sweep cannot parse.
       _obtained="$(printf '%s' "${_row}" | cut -d'|' -f6)"
-      [[ -n "${_obtained}" ]] && date -u -d "@$(( _now - _obtained ))" +%Y-%m-%dT%H:%M:%SZ
+      if [[ -z "${_obtained}" ]]; then
+        echo "0001-01-01 00:00:00 +0000 UTC"
+      elif [[ "${_obtained}" == bad ]]; then
+        echo "not-a-time"
+      else
+        date -u -d "@$(( _now - _obtained + 28800 ))" "+%Y-%m-%d %H:%M:%S.138602701 +0800 CST"
+      fi
       continue
     fi
-    date -u -d "@$(( _now - _age ))" +%Y-%m-%dT%H:%M:%SZ
+    # Real .Created is RFC 3339 with a numeric offset and nanoseconds.
+    date -u -d "@$(( _now - _age ))" +%Y-%m-%dT%H:%M:%S.586752909+00:00
   done
   exit 0
 fi
@@ -374,6 +384,16 @@ _removed() {
   assert_success
   run _removed
   assert_line "image noobt"
+}
+
+# why: an unparseable obtained time must be reported, not silently skipped, base#2416.
+@test "reclaim.sh --stale warns when an image obtained time cannot be parsed" {
+  _state image weird "test-tools:ci-1001-1-job" 1001-1 46800 bad
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  assert_output --partial "weird"
+  assert_output --partial "WARN"
 }
 
 # why: only images age by the obtained time; containers and networks keep .Created, base#2416.
