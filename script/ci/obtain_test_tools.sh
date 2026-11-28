@@ -112,9 +112,10 @@ _obtain_load() {
 # _obtain_retag <source> <target> <run-key>
 #   Re-tag under the run-scoped name AND stamp the ownership label.
 #   `docker tag` cannot add a label, and an image the run pulled is still
-#   an image the run has to clean up. The `RUN true` line is there so the
-#   built image's Created is the build time rather than the source's
-#   (base#2417).
+#   an image the run has to clean up. The `RUN true` line adds a build step
+#   on top of the source, so the image is no longer a metadata-only
+#   rebuild (base#2417). Its effect on Created has not been measured
+#   against a real daemon.
 _obtain_retag() {
   local _source="${1}" _target="${2}" _key="${3}"
   printf 'FROM %s\nLABEL base.ci.run=%s\nRUN true\n' "${_source}" "${_key}" \

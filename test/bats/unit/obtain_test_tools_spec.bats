@@ -137,9 +137,10 @@ _artifact_main() {
       main img --artifact '${5}' --local-build inline"
 }
 
-# why: base#2417. `docker build` of a metadata-only Dockerfile
-# (`FROM` + `LABEL`) yields an image whose `.Created` equals its FROM
-# image's, so the per-job image inherited the artifact's old Created.
+# why: base#2417. The per-job image is meant to carry a Created newer
+# than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a
+# metadata-only rebuild. This test pins the Dockerfile shape only; the
+# Created value itself has not been measured against a real daemon.
 # The retag keeps its argv and its FROM and LABEL lines, and adds exactly
 # one more line; the test does not pin which line (base#2417).
 @test "obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)" {
