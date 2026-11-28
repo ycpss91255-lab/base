@@ -2978,9 +2978,16 @@ _lint_probe_root() {
   [ -f "${_sh}" ] || { echo "BUG: the checkout copy has no ${_sh}"; return 1; }
   grep -qxF -- "${_anchor}" "${_sh}" \
     || { echo "BUG: test.sh has no execute-only guard '${_anchor}'; the recorder has nowhere to go"; return 1; }
+  # The second line is for the speed of a step that reaches a compose run
+  # (base#2411): _prepare_config_gen_bin hashes the config generator's
+  # whole build context (a `cat` per file) to name an image whose binary
+  # only a bats run uses, and the probe records lint dispatches, never a
+  # bats run. An empty _CONFIG_GEN_BIN is the value it leaves when it
+  # provisions nothing.
   # shellcheck disable=SC2016  # written into test.sh, expanded there.
   printf '%s\n' \
     '_run_lint_tool() { printf "%s\n" "${1:-}" >> "${LINT_PROBE_HOST_LOG:?}"; }' \
+    '_prepare_config_gen_bin() { _CONFIG_GEN_BIN=""; }' \
     > "${_rec}"
   # The LAST guard line: the one that calls main. Earlier copies of the
   # same test (strict mode) come before definitions the recorder has to
