@@ -2911,7 +2911,7 @@ partition; the cases below pin both, and what it refuses.
 | `_run_bats_path: BATS_FILE runs bats on that path; BATS_FILTER appends -f` | #523 single-path runner |
 | `_run_bats_path: filter-only runs bats across unit + integration` | #523 filter-only runner |
 
-### test/bats/unit/coverage_shard_parity_spec.bats (14)
+### test/bats/unit/coverage_shard_parity_spec.bats (17)
 
 a local coverage shard and CI's shard of the same name were two different
 runs. Three inputs decide a shard, and each differed:
@@ -2952,6 +2952,9 @@ name is not a spec identity on its own.
 | `_run_coverage: a shard's specs are dealt to slices by weight, not in turn (base#2189)` | a shard's slices run at the same time, so its heaviest slice is its wall time; here the best possible one is the 300 spec alone. |
 | `parity: the local --shard-weights path and the compute-shards path run the same spec list (base#1410)` | ONE decoder. The blob compute-shards publishes is what reaches the container on both paths -- CI's (an ambient SHARD_WEIGHTS_BLOB) and the local one (`--shard-weights <file>`, encoded the way compute-shards encodes) -- and the in-container dispatch turns it into the weights the partition reads BEFORE it runs the shard. Same weights file, same shard, same spec list; and the list is not the `@test`-count fallback, or the comparison would hold with no weights reaching the run at all. |
 | `parity: an explicitly empty weights file partitions by @test count, not by the checkout's .shard-weights (base#1410)` | an explicit EMPTY weights source is a source -- CI's cache-miss shard, which weighs by `@test` count. Encoded, an empty file is an empty blob; a shard that read "no blob" as "no source" would fall through to whatever test/bats/.shard-weights the checkout holds, and partition by timings CI never saw. So: the host forwards the empty blob, and a shard handed one partitions by `@test` count even beside a populated default file. |
+| `parity: BATS_UNIT_SHARD decodes SHARD_WEIGHTS_BLOB and runs the spec list _shard_unit_files gives (base#2389)` | the unit shard a PR runs is the coverage shard of the same name, so its job lasts as long as the coverage job it replaces (base#2389). The in-container BATS_UNIT_SHARD branch must decode SHARD_WEIGHTS_BLOB the way the COVERAGE_SHARD branch does, or it partitions by `@test` count while the coverage shard partitions by seconds. |
+| `parity: BATS_UNIT_SHARD with an empty SHARD_WEIGHTS_BLOB partitions by @test count, not by the checkout's .shard-weights (base#2389)` | an empty blob is a source (CI's cache miss): BATS_UNIT_SHARD partitions by `@test` count and never reads the checkout's test/bats/.shard-weights (base#2389). |
+| `parity: BATS_UNIT_SHARD refuses a SHARD_WEIGHTS_BLOB that is not base64 (base#2389)` | a blob that does not decode is refused, as the COVERAGE_SHARD branch refuses it, so the shard never partitions by weights its siblings lack (base#2389). |
 | `self-test.yaml: compute-shards uploads the weights it published as the shard-weights artifact (base#1410)` | the fetch half of the local path. A job output cannot be downloaded after the run; an artifact can (`gh run download <run> -n shard-weights`), so compute-shards publishes the exact file it encoded. |
 | `justfile: coverage takes an optional weights file and forwards it as --shard-weights (base#1410)` | the `just` entry. `just test coverage N/T <weights>` is the operator's form of the local path above. |
 
@@ -7353,7 +7356,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (185)
+### test/bats/unit/self_test_yaml_spec.bats (186)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7858,6 +7861,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
 | `self-test.yaml: classify permissions include actions: read (base#2317)` | listing a repo's runs and their jobs through gh api needs the actions: read scope. classify's block replaces the workflow-level one, so without the line the API call is refused and the step can only fail open to stuck=false, which never switches (base#2317). |
 | `self-test.yaml: classify fleet step calls script/ci/fleet_jobs.sh (base#2317)` | CI run 46092523272 showed the inlined fleet loop exiting 1 after 4s, which failed classify and skipped every downstream job. The loop now lives in script/ci/fleet_jobs.sh, which always exits 0 and is unit-tested; the step must call it (base#2317). |
+| `self-test.yaml: no run step prints $(hostname) to the public log (base#2380)` | this repo is public, so its CI log is readable by anyone, and the owner rule is that no host information goes into public artifacts. The "Show the names in effect" step printed `host=$(hostname)`, which names the self-hosted machine. The step keeps printing `RUNNER_NAME`; `$(hostname)` must not appear in any `run:` of self-test.yaml (base#2380). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
