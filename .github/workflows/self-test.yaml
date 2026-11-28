@@ -228,6 +228,7 @@ jobs:
       # step's release_jobs.
       select_config_gen: ${{ steps.diff.outputs.select_config_gen }}
       select_config_gen_redpath: ${{ steps.diff.outputs.select_config_gen_redpath }}
+      select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage: ${{ steps.diff.outputs.select_coverage }}
       select_coverage_gate: ${{ steps.diff.outputs.select_coverage_gate }}
       select_acceptance: ${{ steps.diff.outputs.select_acceptance }}
@@ -419,7 +420,7 @@ jobs:
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
           for job in config-gen coverage coverage-gate acceptance system \
-                     worker-selftest shellcheck hadolint bats-fragile \
+                     worker-selftest shellcheck hadolint bats-fragile bats-unit \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
@@ -1798,6 +1799,80 @@ jobs:
         continue-on-error: true
         run: ./script/ci/job_cleanup.sh
 
+  bats-unit:
+    # The PR's plain (non-instrumented) unit shard (base#2391, parent
+    # base#2388): the same compute-shards list as `coverage`, but each shard
+    # runs `--bats-unit-shard` with no instrumentation and uploads no coverage artifact.
+    # #677 removed an earlier bats-unit matrix that double-ran the specs under
+    # the same selection; this one exists to be the fast PR signal while the
+    # instrumented run moves off the PR path.
+    needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
+    if: needs.classify.outputs.select_bats_unit == 'true'
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.compute-shards.outputs.shards) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Per-shard job names (compose project, TMPDIR, test-tools tag)
+        # Same per-shard names as coverage (base#2273): shards on one cpu-fleet
+        # host share the docker daemon and collide on the per-run names.
+        env:
+          JOB_KEY: bats-unit-${{ matrix.shard }}
+        run: |
+          ./script/ci/job_env.sh >> "${GITHUB_ENV}"
+          grep -E '^(COMPOSE_PROJECT_NAME|TMPDIR|TEST_TOOLS_IMAGE|CI_RUN_KEY)=' "${GITHUB_ENV}"
+
+      - name: Download this run's test-tools image
+        if: needs.test-tools-image-amd64.outputs.produced == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: test-tools-amd64
+          path: ${{ runner.temp }}/tt
+
+      - name: Obtain the run-scoped test-tools image
+        id: obtain
+        env:
+          TESTTOOLS_CHANGED: ${{ needs.classify.outputs.testtools_changed }}
+          TT_ARTIFACT: ${{ needs.test-tools-image-amd64.outputs.produced == 'true' && format('{0}/tt/test-tools.tar', runner.temp) || '' }}
+        run: ./script/ci/obtain_test_tools.sh "${TEST_TOOLS_IMAGE}" --platform linux/amd64 --local-build delegate ${TT_ARTIFACT:+--artifact "${TT_ARTIFACT}"}
+
+      - name: Set up Docker Buildx
+        if: steps.obtain.outputs.build_local == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the run-scoped test-tools image (with GHA cache)
+        if: steps.obtain.outputs.build_local == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: dockerfile/Dockerfile.test-tools
+          tags: ${{ env.TEST_TOOLS_IMAGE }}
+          labels: |
+            base.ci.run=${{ env.CI_RUN_KEY }}
+          load: true
+          cache-from: type=gha,scope=test-tools
+
+      - name: Run unit shard ${{ matrix.shard }}
+        timeout-minutes: 5
+        env:
+          SHARD_WEIGHTS_BLOB: ${{ needs.compute-shards.outputs.weights }}
+        run: ./script/test/test.sh --bats-unit-shard ${{ matrix.shard }}
+
+      - name: Reclaim this run's docker artifacts
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
+
+      - name: Remove this shard's compose project and TMPDIR
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/job_cleanup.sh
+
   coverage-gate:
     # Self-hosted coverage-floor gate (ADR-00000008, self-hosted
     # amendment; supersedes the old external-SaaS merge+status gate).
@@ -2383,7 +2458,7 @@ jobs:
     # failure cascaded into two skips and the required check went green
     # with the whole unit suite and the coverage floor never run. Those
     # two skips fail too, because classify selected both jobs.
-    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2425,6 +2500,7 @@ jobs:
               "shellcheck": "select_shellcheck",
               "hadolint": "select_hadolint",
               "bats-fragile": "select_bats_fragile",
+              "bats-unit": "select_bats_unit",
               "coverage": "select_coverage",
               "coverage-gate": "select_coverage_gate",
               "acceptance": "select_acceptance",
