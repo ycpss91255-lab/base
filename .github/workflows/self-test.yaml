@@ -383,8 +383,7 @@ jobs:
               done
               # The uninstrumented unit shards run on pull requests only;
               # coverage is what runs everywhere else (base#2390).
-              bats_unit=false
-              echo "select_bats_unit=${bats_unit}"
+              echo "select_bats_unit=false"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -1835,9 +1834,9 @@ jobs:
     # base#2388): the same compute-shards list as `coverage`, but each shard
     # runs `--bats-unit-shard` with no instrumentation and uploads no
     # coverage artifact.
-    # base#677 removed an earlier bats-unit matrix that double-ran the specs under
-    # the same selection; this one exists to be the fast PR signal while the
-    # instrumented run moves off the PR path.
+    # base#677 removed an earlier bats-unit matrix that double-ran the specs
+    # under the same selection; this one exists to be the fast PR signal while
+    # the instrumented run moves off the PR path.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_bats_unit == 'true'
     runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
