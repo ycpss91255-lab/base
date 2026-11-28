@@ -1802,8 +1802,9 @@ jobs:
   bats-unit:
     # The PR's plain (non-instrumented) unit shard (base#2391, parent
     # base#2388): the same compute-shards list as `coverage`, but each shard
-    # runs `--bats-unit-shard` with no instrumentation and uploads no coverage artifact.
-    # #677 removed an earlier bats-unit matrix that double-ran the specs under
+    # runs `--bats-unit-shard` with no instrumentation and uploads no
+    # coverage artifact.
+    # base#677 removed an earlier bats-unit matrix that double-ran the specs under
     # the same selection; this one exists to be the fast PR signal while the
     # instrumented run moves off the PR path.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
