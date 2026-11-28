@@ -697,12 +697,10 @@ _pr_restores_selection() {
   assert_output 1
   run grep -E 'check_selection\.sh' <<< "${_step}"
   assert_failure
-  # The one literal false is the non-pull_request branch's: bats-unit is the
-  # PR's unit gate, so every other event writes it false (base#2390). The
-  # pull_request override of coverage is a variable (pr_off), not a literal.
+  # Every false is a variable: bats-unit's off-PR value (base#2390) and the
+  # pull_request override of coverage (pr_off, base#2392) included.
   run grep -E 'select_[a-z_${}/-]*=false' <<< "${_step}"
-  assert_success
-  assert_output --regexp '^[[:space:]]+echo "select_bats_unit=false"$'
+  assert_failure
   local _lines
   _lines="$(grep -E '\bval\b.*false|false.*\bval\b' <<< "${_step}" | sed 's/^[[:space:]]*//')"
   assert_equal "${_lines}" '[[ "${val}" == "false" ]] || val=true'
@@ -897,25 +895,31 @@ _gated_jobs() {
 # The release-only jobs, by job name.
 RELEASE_JOBS="mutation-roster config-gen-redpath"
 
+# The gated jobs only a pull request selects: classify writes
+# select_bats_unit=false on every other event (base#2390, base#2391).
+PR_ONLY_JOBS="bats-unit"
+
 # The jobs no diff deselects, which a push to main alone skips.
 FULL_RUN_JOBS="doc-counts lint-static single-issue-pr commit-attribution"
 
-# _chain_gated <results> <release-only-result> [pr] -- every gated job and
-# every job no diff deselects got `success`, but the release-only ones, which
-# got <release-only-result>; coverage and coverage-gate, which a pull request
-# skips (base#2392); and bats-unit, which only a pull request runs, so with
-# `pr` it got success and on any other event skipped (base#2390).
+# _chain_gated <results> <release-only-result> [<pr-only-result>] -- every
+# gated job and every job no diff deselects got `success`, but the
+# release-only ones, which got <release-only-result>, and the pull-request-only
+# ones, which got <pr-only-result> (default `success`: a pull request).
+# coverage and coverage-gate are the opposite: a pull request skips them
+# (base#2392), so they got `skipped` with `success` and `success` otherwise.
 _chain_gated() {
-  local _results="$1" _rel="$2" _pr="${3:-}" _j
+  local _results="$1" _rel="$2" _pr="${3:-success}" _j _cov=success
+  [[ "${_pr}" == success ]] && _cov=skipped
   local -a _want=()
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] || continue
     if [[ " ${RELEASE_JOBS} " == *" ${_j} "* ]]; then
       _want+=("${_j}=${_rel}")
-    elif [[ "${_pr}" == pr && " coverage coverage-gate " == *" ${_j} "* ]]; then
-      _want+=("${_j}=skipped")
-    elif [[ "${_pr}" != pr && "${_j}" == bats-unit ]]; then
-      _want+=("${_j}=skipped")
+    elif [[ " ${PR_ONLY_JOBS} " == *" ${_j} "* ]]; then
+      _want+=("${_j}=${_pr}")
+    elif [[ " coverage coverage-gate " == *" ${_j} "* ]]; then
+      _want+=("${_j}=${_cov}")
     else
       _want+=("${_j}=success")
     fi
@@ -935,7 +939,7 @@ _chain_gated() {
     _out="$(_classify_pr "${_p}")"
     run _chain_results "${_out}"
     assert_success
-    _chain_gated "${output}" skipped pr
+    _chain_gated "${output}" skipped
   done
 }
 
@@ -958,7 +962,11 @@ _chain_gated() {
     run _chain_results "${_out}"
     assert_success
     _results="${output}"
-    _chain_gated "${_results}" skipped "$([[ "${_run}" == pull_request ]] && echo pr)"
+    if [[ "${_run}" == pull_request ]]; then
+      _chain_gated "${_results}" skipped success
+    else
+      _chain_gated "${_results}" skipped skipped
+    fi
     _chain_check "${_results}" release=skipped
     run _chain_rollup "${_out}" "${_results}"
     assert_success
@@ -1061,21 +1069,19 @@ _chain_config_gen() {
   _out="$(CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
   CHAIN_REF=refs/tags/v1.2.3 run _chain_results "${_out}"
   assert_success
-  _chain_gated "${output}" success
+  _chain_gated "${output}" success skipped
   _chain_check "${output}" release=success
   run _chain_rollup "${_out}" "${output}"
   assert_success
-  # only bats-unit, which a pull request alone runs, is deselected here
   assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
 
   _out="$(_classify_event workflow_dispatch zz-new/thing.txt)"
   CHAIN_REF=refs/heads/main run _chain_results "${_out}"
   assert_success
-  _chain_gated "${output}" success
+  _chain_gated "${output}" success skipped
   _chain_check "${output}" release=skipped
   run _chain_rollup "${_out}" "${output}"
   assert_success
-  # only bats-unit, which a pull request alone runs, is deselected here
   assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
 }
 
@@ -1137,17 +1143,26 @@ _chain_config_gen() {
   done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
   _keys="$(for _k in "${_key[@]}"; do _k="${_k#select_}"; echo "${_k//_/-}"; done | LC_ALL=C sort -u)"
-  assert_equal "${_keys}" "$(printf '%s\n' ${_names} bats-unit ${RELEASE_JOBS} | LC_ALL=C sort)"
+  assert_equal "${_keys}" "$(printf '%s\n' ${_names} ${RELEASE_JOBS} bats-unit | LC_ALL=C sort)"
   assert_equal "${_key[config-gen-gates]}" select_config_gen
   assert_equal "${_key[config-gen-redpath]}" select_config_gen_redpath
   # A tag push: the run that selects every gated job, release-only included.
   _out="$(CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
   _results="$(CHAIN_REF=refs/tags/v1.2.3 _chain_results "${_out}")"
+  local _pr_out _pr_results
+  _pr_out="$(_classify_pr zz-new/thing.txt)"
+  _pr_results="$(_chain_results "${_pr_out}")"
   while IFS= read -r _j; do
     _k="${_key[${_j}]}"
-    # bats-unit's key is false on a tag (only a pull request runs it), so
-    # the key is set true here for every job (base#2392).
-    run _chain_rollup "${_out}"$'\n'"${_k}=true" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
+    if [[ " ${PR_ONLY_JOBS} " == *" ${_j} "* ]]; then
+      # Only a pull request selects it, so its skip is judged on a PR run.
+      run _chain_rollup "${_pr_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_pr_results}")"
+      [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip with ${_k}=true exited ${status}"$'\n'
+      run _chain_rollup "${_pr_out}"$'\n'"${_k}=false" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_pr_results}")"
+      [[ "${status}" -eq 0 ]] || _bad+="${_j}: a skip with ${_k}=false exited ${status}"$'\n'
+      continue
+    fi
+    run _chain_rollup "${_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip with ${_k}=true exited ${status}"$'\n'
     run _chain_rollup "${_out}"$'\n'"${_k}=false" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 0 ]] || _bad+="${_j}: a skip with ${_k}=false exited ${status}"$'\n'
@@ -1246,7 +1261,7 @@ _release_outputs() {
       run _chain_results "${_out}"
     assert_success
     _results="${output}"
-    _chain_gated "${_results}" success
+    _chain_gated "${_results}" success skipped
     _chain_check "${_results}" release-gate=success
     run _gate_name "${_out}"
     assert_success

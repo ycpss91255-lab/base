@@ -228,8 +228,8 @@ jobs:
       # step's release_jobs.
       select_config_gen: ${{ steps.diff.outputs.select_config_gen }}
       select_config_gen_redpath: ${{ steps.diff.outputs.select_config_gen_redpath }}
-      select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage: ${{ steps.diff.outputs.select_coverage }}
+      select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage_gate: ${{ steps.diff.outputs.select_coverage_gate }}
       select_acceptance: ${{ steps.diff.outputs.select_acceptance }}
       select_system: ${{ steps.diff.outputs.select_system }}
@@ -337,6 +337,8 @@ jobs:
           full_run=true
           [[ "${EVENT_NAME}:${EVENT_REF:-}" == push:refs/heads/main ]] && full_run=false
           echo "full_run=${full_run}" >> "${GITHUB_OUTPUT}"
+          # No uninstrumented unit shards off a pull request (base#2390).
+          bats_unit=false
           if [[ "${EVENT_NAME}" != "pull_request" ]]; then
             # push to main / tag push / workflow_dispatch -- no diff narrows it.
             #
@@ -383,7 +385,7 @@ jobs:
               done
               # The uninstrumented unit shards run on pull requests only;
               # coverage is what runs everywhere else (base#2390).
-              echo "select_bats_unit=false"
+              echo "select_bats_unit=${bats_unit}"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -1228,7 +1230,7 @@ jobs:
     # and the tag's `release` job needs it.
     needs: [actionlint, classify, test-tools-image-amd64]
     if: needs.classify.outputs.select_mutation_roster == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
     # 150, carried over from lint-static, whose roster step it was: on PR
     # #1538's run 41736192401 shards 1/4, 2/4 and 4/4 were cancelled at 90
     # minutes with their roster step still running after 87 minutes, while
@@ -1244,6 +1246,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Per-shard job names (compose project, TMPDIR, test-tools tag, run key)
+        # The 21 shards on one cpu-fleet host share the docker daemon; the
+        # workflow-level per-run names collided, base#2379. job_env.sh gives
+        # each shard its own four names (CI_RUN_KEY included).
+        env:
+          JOB_KEY: mutation-roster-${{ matrix.shard }}
+        run: |
+          ./script/ci/job_env.sh >> "${GITHUB_ENV}"
+          grep -E '^(COMPOSE_PROJECT_NAME|TMPDIR|TEST_TOOLS_IMAGE|CI_RUN_KEY)=' "${GITHUB_ENV}"
+
+      - name: Show the names in effect
+        run: |
+          echo "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
+          echo "TMPDIR=${TMPDIR}"
+          echo "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}"
+          echo "CI_RUN_KEY=${CI_RUN_KEY}"
 
       - name: Download this run's test-tools image
         # Built once per arch by its test-tools-image builder (base#1588).
@@ -1309,6 +1328,11 @@ jobs:
         if: always()
         continue-on-error: true
         run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
+
+      - name: Remove this shard's compose project and TMPDIR
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/job_cleanup.sh
 
   hadolint:
     # Dedicated Hadolint job (#376). Lints the two template-owned
@@ -1696,7 +1720,7 @@ jobs:
           echo "TMPDIR=${TMPDIR}"
           echo "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}"
           echo "CI_RUN_KEY=${CI_RUN_KEY}"
-          echo "runner=${RUNNER_NAME} host=$(hostname)"
+          echo "runner=${RUNNER_NAME}"
 
       - name: Download this run's test-tools image
         # Built once per arch by its test-tools-image builder (base#1588).
@@ -1821,10 +1845,11 @@ jobs:
   bats-unit:
     # The PR's plain (non-instrumented) unit shard (base#2391, parent
     # base#2388): the same compute-shards list as `coverage`, but each shard
-    # runs `--bats-unit-shard` with no instrumentation and uploads no coverage artifact.
-    # #677 removed an earlier bats-unit matrix that double-ran the specs under
-    # the same selection; this one exists to be the fast PR signal while the
-    # instrumented run moves off the PR path.
+    # runs `--bats-unit-shard` with no instrumentation and uploads no
+    # coverage artifact.
+    # base#677 removed an earlier bats-unit matrix that double-ran the specs
+    # under the same selection; this one exists to be the fast PR signal while
+    # the instrumented run moves off the PR path.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_bats_unit == 'true'
     runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
