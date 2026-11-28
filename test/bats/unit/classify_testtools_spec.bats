@@ -409,6 +409,7 @@ hadolint
 bats-fragile
 compute-shards
 coverage
+bats-unit
 coverage-gate
 acceptance
 system
@@ -810,7 +811,7 @@ _gated_jobs() {
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] && _want+=("${_j}=skipped")
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 18 ]] || fail "expected twelve gated jobs, read $(( ${#_want[@]} - 6 ))"
+  [[ "${#_want[@]}" -eq 19 ]] || fail "expected thirteen gated jobs, read $(( ${#_want[@]} - 6 ))"
   _chain_check "${_results}" "${_want[@]}"
   run _chain_rollup "${_out}" "${_results}"
   assert_success
@@ -837,7 +838,7 @@ _chain_gated() {
       _want+=("${_j}=success")
     fi
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 12 ]] || fail "expected twelve gated jobs, read ${#_want[@]}"
+  [[ "${#_want[@]}" -eq 13 ]] || fail "expected thirteen gated jobs, read ${#_want[@]}"
   for _j in ${FULL_RUN_JOBS}; do
     _want+=("${_j}=success")
   done
@@ -1018,12 +1019,12 @@ _chain_config_gen() {
 # from a rewrite of the job's name, so a rollup that guesses the key from
 # the name fails here.
 @test "chain: the gated jobs, the map's job list, classify's loop and the release-only jobs are one set, and each selected skip fails the rollup (base#1584, base#2177)" {
-  local _gated _map _loop _names _jobs12 _keys _j _k _if
+  local _gated _map _loop _names _jobs13 _keys _j _k _if
   _names="$(printf '%s\n' config-gen coverage coverage-gate acceptance system \
       worker-selftest shellcheck hadolint bats-fragile \
       test-tools-image-arm64 | LC_ALL=C sort)"
-  _jobs12="$(printf '%s\n' config-gen-gates config-gen-redpath coverage coverage-gate \
-      acceptance system worker-selftest shellcheck hadolint bats-fragile mutation-roster \
+  _jobs13="$(printf '%s\n' config-gen-gates config-gen-redpath coverage coverage-gate \
+      acceptance system worker-selftest shellcheck hadolint bats-fragile bats-unit mutation-roster \
       test-tools-image-arm64 | LC_ALL=C sort)"
   _gated="$(_gated_jobs | LC_ALL=C sort)"
   _map="$(bash /source/script/ci/check_selection.sh --jobs | LC_ALL=C sort)"
@@ -1031,7 +1032,7 @@ _chain_config_gen() {
       | awk '/for job in config-gen/ {f = 1} f {print} f && /; do$/ {exit}' \
       | sed -e 's/for job in//' -e 's/; do//' -e 's/\\$//' | tr -s ' \n' '\n' \
       | sed '/^$/d' | LC_ALL=C sort)"
-  assert_equal "${_gated}" "${_jobs12}"
+  assert_equal "${_gated}" "${_jobs13}"
   assert_equal "${_map}" "${_names}"
   assert_equal "${_loop}" "${_names}"
   local _out _results _bad=""
@@ -1043,10 +1044,10 @@ _chain_config_gen() {
     else
       _bad+="${_j}: if: is '${_if}'"$'\n'
     fi
-  done <<< "${_jobs12}"
+  done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
   _keys="$(for _k in "${_key[@]}"; do _k="${_k#select_}"; echo "${_k//_/-}"; done | LC_ALL=C sort -u)"
-  assert_equal "${_keys}" "$(printf '%s\n' ${_names} ${RELEASE_JOBS} | LC_ALL=C sort)"
+  assert_equal "${_keys}" "$(printf '%s\n' ${_names} ${RELEASE_JOBS} bats-unit | LC_ALL=C sort)"
   assert_equal "${_key[config-gen-gates]}" select_config_gen
   assert_equal "${_key[config-gen-redpath]}" select_config_gen_redpath
   # A tag push: the run that selects every gated job, release-only included.
@@ -1058,7 +1059,7 @@ _chain_config_gen() {
     [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip with ${_k}=true exited ${status}"$'\n'
     run _chain_rollup "${_out}"$'\n'"${_k}=false" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 0 ]] || _bad+="${_j}: a skip with ${_k}=false exited ${status}"$'\n'
-  done <<< "${_jobs12}"
+  done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
 }
 
