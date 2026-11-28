@@ -426,6 +426,7 @@ hadolint
 bats-fragile
 compute-shards
 coverage
+bats-unit
 coverage-gate
 acceptance
 system
@@ -696,8 +697,12 @@ _pr_restores_selection() {
   assert_output 1
   run grep -E 'check_selection\.sh' <<< "${_step}"
   assert_failure
+  # The one literal false is the non-pull_request branch's: bats-unit is the
+  # PR's unit gate, so every other event writes it false (base#2390). The
+  # pull_request override of coverage is a variable (pr_off), not a literal.
   run grep -E 'select_[a-z_${}/-]*=false' <<< "${_step}"
-  assert_failure
+  assert_success
+  assert_output --regexp '^[[:space:]]+echo "select_bats_unit=false"$'
   local _lines
   _lines="$(grep -E '\bval\b.*false|false.*\bval\b' <<< "${_step}" | sed 's/^[[:space:]]*//')"
   assert_equal "${_lines}" '[[ "${val}" == "false" ]] || val=true'
@@ -860,7 +865,7 @@ _gated_jobs() {
   assert_success
   _results="${output}"
   _chain_check "${_results}" shellcheck=success hadolint=success \
-      bats-fragile=success coverage=skipped coverage-gate=skipped \
+      bats-fragile=success bats-unit=success coverage=skipped coverage-gate=skipped \
       mutation-roster=skipped config-gen-gates=skipped \
       config-gen-redpath=skipped acceptance=skipped \
       system=skipped worker-selftest=skipped
@@ -882,7 +887,7 @@ _gated_jobs() {
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] && _want+=("${_j}=skipped")
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 18 ]] || fail "expected twelve gated jobs, read $(( ${#_want[@]} - 6 ))"
+  [[ "${#_want[@]}" -eq 19 ]] || fail "expected thirteen gated jobs, read $(( ${#_want[@]} - 6 ))"
   _chain_check "${_results}" "${_want[@]}"
   run _chain_rollup "${_out}" "${_results}"
   assert_success
@@ -897,8 +902,9 @@ FULL_RUN_JOBS="doc-counts lint-static single-issue-pr commit-attribution"
 
 # _chain_gated <results> <release-only-result> [pr] -- every gated job and
 # every job no diff deselects got `success`, but the release-only ones, which
-# got <release-only-result>, and, with `pr`, coverage and coverage-gate,
-# which a pull request skips (base#2392).
+# got <release-only-result>; coverage and coverage-gate, which a pull request
+# skips (base#2392); and bats-unit, which only a pull request runs, so with
+# `pr` it got success and on any other event skipped (base#2390).
 _chain_gated() {
   local _results="$1" _rel="$2" _pr="${3:-}" _j
   local -a _want=()
@@ -908,11 +914,13 @@ _chain_gated() {
       _want+=("${_j}=${_rel}")
     elif [[ "${_pr}" == pr && " coverage coverage-gate " == *" ${_j} "* ]]; then
       _want+=("${_j}=skipped")
+    elif [[ "${_pr}" != pr && "${_j}" == bats-unit ]]; then
+      _want+=("${_j}=skipped")
     else
       _want+=("${_j}=success")
     fi
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 12 ]] || fail "expected twelve gated jobs, read ${#_want[@]}"
+  [[ "${#_want[@]}" -eq 13 ]] || fail "expected thirteen gated jobs, read ${#_want[@]}"
   for _j in ${FULL_RUN_JOBS}; do
     _want+=("${_j}=success")
   done
@@ -934,12 +942,18 @@ _chain_gated() {
 # why: branch protection requires the rollup, so the skips must pass it; and
 # it must name the jobs, so that its green is not read as a full run's.
 @test "chain: a PR, a merge group and a push to master skip the release-only jobs, and the rollup passes naming them (base#2176, base#2177, base#2190)" {
-  local _run _out _results
+  local _run _out _results _named
   for _run in pull_request merge_group push; do
     case "${_run}" in
-      pull_request) _out="$(_classify_pr zz-new/thing.txt)" ;;
-      merge_group) _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)" ;;
-      push) _out="$(CLASSIFY_REF=refs/heads/master _classify_push zz-new/thing.txt)" ;;
+      pull_request)
+        _out="$(_classify_pr zz-new/thing.txt)"
+        _named="mutation-roster coverage coverage-gate config-gen-redpath" ;;
+      merge_group)
+        _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)"
+        _named="mutation-roster bats-unit config-gen-redpath" ;;
+      push)
+        _out="$(CLASSIFY_REF=refs/heads/master _classify_push zz-new/thing.txt)"
+        _named="mutation-roster bats-unit config-gen-redpath" ;;
     esac
     run _chain_results "${_out}"
     assert_success
@@ -948,7 +962,7 @@ _chain_gated() {
     _chain_check "${_results}" release=skipped
     run _chain_rollup "${_out}" "${_results}"
     assert_success
-    assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: mutation-roster config-gen-redpath'
+    assert_line "::notice::Passed with jobs classify deselected for this run, skipped by design: ${_named}"
   done
 }
 
@@ -983,7 +997,7 @@ MAIN_PUSH_JOBS="actionlint classify test-tools-image-amd64 test-tools-image-arm6
       doc-counts=skipped commit-attribution=skipped
   run _chain_rollup "${_out}" "${_results}"
   assert_success
-  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: shellcheck doc-counts lint-static mutation-roster single-issue-pr hadolint bats-fragile acceptance system config-gen-gates config-gen-redpath commit-attribution worker-selftest'
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: shellcheck doc-counts lint-static mutation-roster single-issue-pr hadolint bats-fragile bats-unit acceptance system config-gen-gates config-gen-redpath commit-attribution worker-selftest'
 }
 
 # why: the narrowed run must still turn red: a kept job's failure, or its skip
@@ -1051,7 +1065,8 @@ _chain_config_gen() {
   _chain_check "${output}" release=success
   run _chain_rollup "${_out}" "${output}"
   assert_success
-  refute_output --partial 'skipped by design'
+  # only bats-unit, which a pull request alone runs, is deselected here
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
 
   _out="$(_classify_event workflow_dispatch zz-new/thing.txt)"
   CHAIN_REF=refs/heads/main run _chain_results "${_out}"
@@ -1060,7 +1075,8 @@ _chain_config_gen() {
   _chain_check "${output}" release=skipped
   run _chain_rollup "${_out}" "${output}"
   assert_success
-  refute_output --partial 'skipped by design'
+  # only bats-unit, which a pull request alone runs, is deselected here
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
 }
 
 # why: the rollup excuses a job classify deselected, so `release` cannot rest
@@ -1093,12 +1109,12 @@ _chain_config_gen() {
 # from a rewrite of the job's name, so a rollup that guesses the key from
 # the name fails here.
 @test "chain: the gated jobs, the map's job list, classify's loop and the release-only jobs are one set, and each selected skip fails the rollup (base#1584, base#2177)" {
-  local _gated _map _loop _names _jobs12 _keys _j _k _if
+  local _gated _map _loop _names _jobs13 _keys _j _k _if
   _names="$(printf '%s\n' config-gen coverage coverage-gate acceptance system \
       worker-selftest shellcheck hadolint bats-fragile \
       test-tools-image-arm64 | LC_ALL=C sort)"
-  _jobs12="$(printf '%s\n' config-gen-gates config-gen-redpath coverage coverage-gate \
-      acceptance system worker-selftest shellcheck hadolint bats-fragile mutation-roster \
+  _jobs13="$(printf '%s\n' config-gen-gates config-gen-redpath coverage coverage-gate \
+      acceptance system worker-selftest shellcheck hadolint bats-fragile bats-unit mutation-roster \
       test-tools-image-arm64 | LC_ALL=C sort)"
   _gated="$(_gated_jobs | LC_ALL=C sort)"
   _map="$(bash /source/script/ci/check_selection.sh --jobs | LC_ALL=C sort)"
@@ -1106,7 +1122,7 @@ _chain_config_gen() {
       | awk '/for job in config-gen/ {f = 1} f {print} f && /; do$/ {exit}' \
       | sed -e 's/for job in//' -e 's/; do//' -e 's/\\$//' | tr -s ' \n' '\n' \
       | sed '/^$/d' | LC_ALL=C sort)"
-  assert_equal "${_gated}" "${_jobs12}"
+  assert_equal "${_gated}" "${_jobs13}"
   assert_equal "${_map}" "${_names}"
   assert_equal "${_loop}" "${_names}"
   local _out _results _bad=""
@@ -1118,10 +1134,10 @@ _chain_config_gen() {
     else
       _bad+="${_j}: if: is '${_if}'"$'\n'
     fi
-  done <<< "${_jobs12}"
+  done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
   _keys="$(for _k in "${_key[@]}"; do _k="${_k#select_}"; echo "${_k//_/-}"; done | LC_ALL=C sort -u)"
-  assert_equal "${_keys}" "$(printf '%s\n' ${_names} ${RELEASE_JOBS} | LC_ALL=C sort)"
+  assert_equal "${_keys}" "$(printf '%s\n' ${_names} bats-unit ${RELEASE_JOBS} | LC_ALL=C sort)"
   assert_equal "${_key[config-gen-gates]}" select_config_gen
   assert_equal "${_key[config-gen-redpath]}" select_config_gen_redpath
   # A tag push: the run that selects every gated job, release-only included.
@@ -1129,11 +1145,13 @@ _chain_config_gen() {
   _results="$(CHAIN_REF=refs/tags/v1.2.3 _chain_results "${_out}")"
   while IFS= read -r _j; do
     _k="${_key[${_j}]}"
-    run _chain_rollup "${_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
+    # bats-unit's key is false on a tag (only a pull request runs it), so
+    # the key is set true here for every job (base#2392).
+    run _chain_rollup "${_out}"$'\n'"${_k}=true" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip with ${_k}=true exited ${status}"$'\n'
     run _chain_rollup "${_out}"$'\n'"${_k}=false" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 0 ]] || _bad+="${_j}: a skip with ${_k}=false exited ${status}"$'\n'
-  done <<< "${_jobs12}"
+  done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
 }
 
