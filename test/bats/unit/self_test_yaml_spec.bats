@@ -3029,6 +3029,10 @@ _lint_probe_declared_domain() {
     # test/bats/.shard-weights (`<seconds> <spec>` lines).
     self-test.yaml:coverage:needs.compute-shards.outputs.weights)
       printf '%s\n' '["","MSB0ZXN0L2JhdHMvdW5pdC9jaV9zcGVjLmJhdHMK"]' ;;
+    # The coverage shard's kcov slice count: '2' on a self-hosted runner,
+    # empty elsewhere (base#2385).
+    "self-test.yaml:coverage:contains(needs.classify.outputs.runs_on_cpu, 'self-hosted') && '2' || ''")
+      printf '%s\n' '["2",""]' ;;
     # A free-text workflow_dispatch input: empty means nproc, else a count.
     coverage-local.yaml:coverage-local:inputs.jobs)
       printf '%s\n' '["","2"]' ;;

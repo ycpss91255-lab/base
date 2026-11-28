@@ -7351,7 +7351,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (181)
+### test/bats/unit/self_test_yaml_spec.bats (182)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7852,6 +7852,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
 | `self-test.yaml: classify permissions include actions: read (base#2317)` | listing a repo's runs and their jobs through gh api needs the actions: read scope. classify's block replaces the workflow-level one, so without the line the API call is refused and the step can only fail open to stuck=false, which never switches (base#2317). |
 | `self-test.yaml: classify fleet step calls script/ci/fleet_jobs.sh (base#2317)` | CI run 46092523272 showed the inlined fleet loop exiting 1 after 4s, which failed classify and skipped every downstream job. The loop now lives in script/ci/fleet_jobs.sh, which always exits 0 and is unit-tested; the step must call it (base#2317). |
+| `self-test.yaml: coverage shard step sets COVERAGE_JOBS to 2 on self-hosted and empty otherwise (base#2385)` | a coverage shard opens COVERAGE_JOBS kcov slices, and the default (4, sized for a hosted runner) put 12 to 16 kcov processes on one 8-core fleet host when 3 to 4 shards landed there, so shards timed out (base#2385, part of base#1586). On self-hosted the slice count drops to 2; elsewhere the value is the empty string so test.sh keeps its hosted default. The expression is the issue's acceptance criterion, pinned literally. |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
