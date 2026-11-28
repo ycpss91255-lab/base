@@ -3402,6 +3402,10 @@ main() {
       elif [[ -n "${BATS_FILE:-}" || -n "${BATS_FILTER:-}" ]]; then
         _run_bats_path
       elif [[ -n "${BATS_UNIT_SHARD:-}" ]]; then
+        # Decode the forwarded SHARD_WEIGHTS_BLOB the way the COVERAGE_SHARD
+        # branch does, so sibling shards partition by the same weights
+        # (base#2389). An empty blob means `@test` count.
+        _decode_shard_weights_blob "${SHARD_WEIGHTS_BLOB:-}"
         _run_unit_shard "${BATS_UNIT_SHARD}"
       elif [[ "${BATS_FRAGILE:-0}" == "1" ]]; then
         _run_bats_fragile
