@@ -5457,7 +5457,8 @@ EOT
 # Runs classify's `diff` step script in a scratch repo and prints the
 # GITHUB_OUTPUT it wrote. The scratch repo's base ref carries a stub
 # selection_at_base.sh that answers `coverage=<coverage_sel>` (empty: it
-# answers nothing), so the step's own mapping from selection to outputs is
+# answers nothing; for fork_pull_request and other_base_pull_request events
+# it answers true like the real script), so the step's own mapping from selection to outputs is
 # what is under test, not the real selection map (base#2390).
 _diff_step_outputs() {
   local _event="$1" _ref="$2" _base_ref="$3" _fork="$4" _cov="$5"
@@ -5465,7 +5466,9 @@ _diff_step_outputs() {
   rm -rf "${_repo}"
   mkdir -p "${_repo}/script/ci"
   yq '.jobs.classify.steps[] | select(.id == "diff") | .run' "${WF}" > "${_script}"
-  printf '#!/usr/bin/env bash\n[[ -z "%s" ]] || echo "coverage=%s"\n' "${_cov}" "${_cov}" \
+  # Like the real script, fail closed to true for the fork and
+  # non-default-base events the step passes via --event.
+  printf '#!/usr/bin/env bash\ncase "$*" in *fork_pull_request*|*other_base_pull_request*) echo coverage=true; exit 0;; esac\n[[ -z "%s" ]] || echo "coverage=%s"\n' "${_cov}" "${_cov}" \
     > "${_repo}/script/ci/selection_at_base.sh"
   printf '#!/usr/bin/env bash\necho Dockerfile\n' > "${_repo}/script/ci/testtools_paths.sh"
   printf '#!/usr/bin/env bash\necho Dockerfile\n' > "${_repo}/script/ci/system_paths.sh"
