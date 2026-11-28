@@ -426,10 +426,11 @@ jobs:
             [[ "${val}" == "false" ]] || val=true
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
           done
-          # kcov coverage and its floor gate never run on a pull request
-          # (base#2392): bats-unit is the PR's unit gate, and coverage runs
-          # on merge_group, main push, tag and dispatch. Written after the
-          # loop so a later line wins, whatever the base selection said.
+          # Exception to the fail-closed rule above (base#2392): this step
+          # only runs on pull_request, where kcov coverage and its floor gate
+          # are always off, whatever the base selection said. bats-unit is the
+          # PR's unit gate; coverage runs on merge_group, main push, tag and
+          # dispatch. Written after the loop so the later line wins.
           pr_off=false
           for job in coverage coverage_gate; do
             echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
