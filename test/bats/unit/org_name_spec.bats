@@ -42,16 +42,37 @@ setup() {
 #   Every line under ROOT naming a retired org, as <path>:<line>:<text>.
 #   The enumeration is grep -r, not git ls-files: /source may be a mounted
 #   worktree whose .git points at a path the container cannot see. The
-#   exclusions are the historical record plus what .gitignore keeps out of
-#   the tree (run output, editor and agent state).
+#   exclusions are .git (a directory, or the pointer file a worktree has,
+#   whose gitdir path can name a retired org), the historical record, and
+#   what .gitignore keeps out of the tree (run output, editor and agent
+#   state).
 _scan_retired() {
   grep -rnIiE "${RETIRED_RE}" "${ROOT}" \
-    --exclude-dir=.git \
+    --exclude-dir=.git --exclude=.git \
     --exclude-dir=adr \
     --exclude-dir=changelog \
     "${IGNORED_DIRS[@]/#/--exclude-dir=}" \
     --exclude='.env' --exclude='.env.local' --exclude='.setup.conf.local' \
     --exclude='CLAUDE.md'
+}
+
+# why: A git worktree's .git is a FILE holding `gitdir: <main checkout>/...`,
+# and that path can carry a retired org name; the scan must skip .git
+# whether it is a file or a directory, or the spec fails in every worktree
+# (base#2404)
+@test "org name: the scan passes over a worktree .git pointer file (base#2404)" {
+  ROOT="${BATS_TEST_TMPDIR}/wt"
+  local _main="${BATS_TEST_TMPDIR}/ycpss91255-""docker/main"
+  mkdir -p "${_main}"
+  git -C "${_main}" init -q
+  git -C "${_main}" -c user.name=t -c user.email=t@example.com \
+    commit -q --allow-empty -m init
+  git -C "${_main}" worktree add -q "${ROOT}" -b wt
+  [[ -f "${ROOT}/.git" ]] || fail ".git in the worktree is not a file"
+  grep -qE "${RETIRED_RE}" "${ROOT}/.git" || fail "pointer lacks the retired name"
+  run _scan_retired
+  assert_failure 1
+  assert_output ''
 }
 
 # why: The exemption is the historical record and nothing else -- an
