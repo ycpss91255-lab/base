@@ -353,7 +353,7 @@ _removed() {
   run bash "${RECLAIM}" --stale 12h
   assert_success
   run _removed
-  refute_line "image fresh"
+  assert_output ""
 }
 
 @test "reclaim.sh --stale still removes an idle CI image old on both clocks" {
