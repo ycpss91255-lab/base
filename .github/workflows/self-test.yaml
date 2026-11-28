@@ -426,6 +426,14 @@ jobs:
             [[ "${val}" == "false" ]] || val=true
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
           done
+          # kcov coverage and its floor gate never run on a pull request
+          # (base#2392): bats-unit is the PR's unit gate, and coverage runs
+          # on merge_group, main push, tag and dispatch. Written after the
+          # loop so a later line wins, whatever the base selection said.
+          pr_off=false
+          for job in coverage coverage_gate; do
+            echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
+          done
           # code_changed: anything outside the doc-only allow-list.
           if git diff --quiet "${BASE}"...HEAD \
                -- ':!doc/**' ':!README.md' ':!LICENSE' ':!CONTEXT.md'; then
@@ -1622,8 +1630,10 @@ jobs:
           retention-days: 7
 
   coverage:
-    # Sharded kcov coverage -- the PRIMARY unit gate and an ENFORCED PR gate
-    # (#615, ADR-00000008; amends #377). #377 left this path fully serial
+    # Sharded kcov coverage (#615, ADR-00000008; amends #377). base#2392:
+    # classify writes select_coverage=false on every pull_request, so this job
+    # runs on merge_group, main push, tag and dispatch; a PR's unit gate is
+    # bats-unit. #377 left this path fully serial
     # (~8-12 min single kcov job) and sidestepped the cost by making it
     # main-push-only + non-gating. #615 reverses that: the kcov run is split
     # into a matrix of shards via _shard_unit_files. #677 makes it the
@@ -1631,8 +1641,8 @@ jobs:
     # the same specs is replaced by a single plain bats-fragile job), and
     # the partition is now greedy weight-balanced by per-spec @test count so
     # the slowest shard approaches total/N instead of the round-robin floor.
-    # It runs on PRs, and joins ci-rollup's `needs:` so a kcov failure
-    # blocks merge. Each shard uploads its kcov report (HTML + cobertura)
+    # It joins ci-rollup's `needs:` so a kcov failure blocks the merge group.
+    # Each shard uploads its kcov report (HTML + cobertura)
     # as a CI artifact; the dedicated coverage-gate job downloads every
     # shard artifact and merges them locally into one line-weighted
     # project rate (self-hosted, no external SaaS -- ADR-00000008). The
