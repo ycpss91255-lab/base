@@ -207,7 +207,13 @@ _remove() {
 # re-running job deleting the attempt still in flight.
 _name_owned_by() {
   local _name="${1}" _key="${2}"
-  [[ "${_name}" =~ (^|[^[:alnum:]])ci-${_key}([^0-9]|$) ]]
+  [[ "${_name}" =~ (^|[^[:alnum:]])ci-${_key}([^0-9]|$) ]] || return 1
+  # A run-level key (<run>-<attempt>) must not own a per-job name
+  # (`ci-<run>-<attempt>-<slug>-...`, base#2415). A following `-ci-` marker
+  # is not a slug.
+  if [[ "${_key}" =~ ^[0-9]+-[0-9]+$ ]]; then
+    [[ "${_name}" =~ (^|[^[:alnum:]])ci-${_key}(-ci-|[^-0-9]|-[^[:alpha:]]|$) ]]
+  fi
 }
 
 # _name_is_ci <name> -- true when the name carries the run-key marker for
