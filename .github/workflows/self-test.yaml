@@ -230,6 +230,7 @@ jobs:
       select_config_gen_redpath: ${{ steps.diff.outputs.select_config_gen_redpath }}
       select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage: ${{ steps.diff.outputs.select_coverage }}
+      select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage_gate: ${{ steps.diff.outputs.select_coverage_gate }}
       select_acceptance: ${{ steps.diff.outputs.select_acceptance }}
       select_system: ${{ steps.diff.outputs.select_system }}
@@ -381,6 +382,9 @@ jobs:
               for job in coverage coverage_gate test_tools_image_arm64; do
                 echo "select_${job}=true"
               done
+              # The uninstrumented unit shards run on pull requests only;
+              # coverage is what runs everywhere else (base#2390).
+              echo "select_bats_unit=false"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -425,6 +429,11 @@ jobs:
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
+            # On a pull request the uninstrumented unit shards follow
+            # coverage's selection (base#2390).
+            if [[ "${job}" == "coverage" ]]; then
+              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+            fi
           done
           # code_changed: anything outside the doc-only allow-list.
           if git diff --quiet "${BASE}"...HEAD \
