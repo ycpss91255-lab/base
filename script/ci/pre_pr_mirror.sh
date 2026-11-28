@@ -55,7 +55,7 @@
 #   always            actionlint, the commit-attribution check (CI puts no
 #                     `if:` on that job, base#1989), and `just test` -- every linter of the
 #                     _LINT_TOOLS table, then the whole bats suite plain.
-#                     The lint jobs and bats-fragile run subsets of
+#                     The lint jobs, bats-fragile and bats-unit run subsets of
 #                     exactly that, plain, in CI. Run on every
 #                     diff, because a superset costs a minute and a
 #                     classification this mirror got wrong would cost a PR.
@@ -157,6 +157,7 @@ _table() {
     "attested${t}lint-static${t}${_CMD_TEST}" \
     "attested${t}hadolint${t}${_CMD_TEST}" \
     "attested${t}bats-fragile${t}${_CMD_TEST}" \
+    "attested${t}bats-unit${t}${_CMD_TEST}" \
     "attested${t}coverage${t}${_CMD_COVERAGE}" \
     "attested${t}coverage-gate${t}${_CMD_MERGE} && ${_CMD_VERDICT}" \
     "attested${t}system${t}${_CMD_SYSTEM}" \
