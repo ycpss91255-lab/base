@@ -2911,7 +2911,7 @@ partition; the cases below pin both, and what it refuses.
 | `_run_bats_path: BATS_FILE runs bats on that path; BATS_FILTER appends -f` | #523 single-path runner |
 | `_run_bats_path: filter-only runs bats across unit + integration` | #523 filter-only runner |
 
-### test/bats/unit/coverage_shard_parity_spec.bats (14)
+### test/bats/unit/coverage_shard_parity_spec.bats (17)
 
 a local coverage shard and CI's shard of the same name were two different
 runs. Three inputs decide a shard, and each differed:
@@ -2952,6 +2952,9 @@ name is not a spec identity on its own.
 | `_run_coverage: a shard's specs are dealt to slices by weight, not in turn (base#2189)` | a shard's slices run at the same time, so its heaviest slice is its wall time; here the best possible one is the 300 spec alone. |
 | `parity: the local --shard-weights path and the compute-shards path run the same spec list (base#1410)` | ONE decoder. The blob compute-shards publishes is what reaches the container on both paths -- CI's (an ambient SHARD_WEIGHTS_BLOB) and the local one (`--shard-weights <file>`, encoded the way compute-shards encodes) -- and the in-container dispatch turns it into the weights the partition reads BEFORE it runs the shard. Same weights file, same shard, same spec list; and the list is not the `@test`-count fallback, or the comparison would hold with no weights reaching the run at all. |
 | `parity: an explicitly empty weights file partitions by @test count, not by the checkout's .shard-weights (base#1410)` | an explicit EMPTY weights source is a source -- CI's cache-miss shard, which weighs by `@test` count. Encoded, an empty file is an empty blob; a shard that read "no blob" as "no source" would fall through to whatever test/bats/.shard-weights the checkout holds, and partition by timings CI never saw. So: the host forwards the empty blob, and a shard handed one partitions by `@test` count even beside a populated default file. |
+| `parity: BATS_UNIT_SHARD decodes SHARD_WEIGHTS_BLOB and runs the spec list _shard_unit_files gives (base#2389)` | the unit shard a PR runs is the coverage shard of the same name, so its job lasts as long as the coverage job it replaces (base#2389). The in-container BATS_UNIT_SHARD branch must decode SHARD_WEIGHTS_BLOB the way the COVERAGE_SHARD branch does, or it partitions by `@test` count while the coverage shard partitions by seconds. |
+| `parity: BATS_UNIT_SHARD with an empty SHARD_WEIGHTS_BLOB partitions by @test count, not by the checkout's .shard-weights (base#2389)` | an empty blob is a source (CI's cache miss): BATS_UNIT_SHARD partitions by `@test` count and never reads the checkout's test/bats/.shard-weights (base#2389). |
+| `parity: BATS_UNIT_SHARD refuses a SHARD_WEIGHTS_BLOB that is not base64 (base#2389)` | a blob that does not decode is refused, as the COVERAGE_SHARD branch refuses it, so the shard never partitions by weights its siblings lack (base#2389). |
 | `self-test.yaml: compute-shards uploads the weights it published as the shard-weights artifact (base#1410)` | the fetch half of the local path. A job output cannot be downloaded after the run; an artifact can (`gh run download <run> -n shard-weights`), so compute-shards publishes the exact file it encoded. |
 | `justfile: coverage takes an optional weights file and forwards it as --shard-weights (base#1410)` | the `just` entry. `just test coverage N/T <weights>` is the operator's form of the local path above. |
 
@@ -5447,7 +5450,7 @@ directory is a no-op).
 | `_run_lint_tools: the lint phase reaches the moving-tag driver and fails on an added test-tools:latest (base#1647)` | A driver nothing calls passes every test above and gates nothing: `just test lint`, the lint-static CI groups and the host --<tool>-only arm all go through test.sh's _LINT_TOOLS table and its dispatch case. The scratch tree carries a copy of test.sh and what it sources, so its REPO_ROOT is the scratch tree and the phase scans the fixture, not the live checkout. |
 | `test.sh --moving-tag-only: runs the moving-tag driver on the host and fails on an added test-tools:latest (base#1647)` | The host arm is the other entry point the help text and CI's dedicated-job check name; it must run the same driver. main is what `bash test.sh --moving-tag-only` runs once the source guard passes. |
 
-### test/bats/unit/multi_distro_build_worker_yaml_spec.bats (25)
+### test/bats/unit/multi_distro_build_worker_yaml_spec.bats (27)
 
 Structural assertions for `.github/workflows/multi-distro-build-worker.yaml`
 (#325 B-1 dispatcher, extended to N-D matrix-mode via #344 in v0.32.0). The
@@ -5553,6 +5556,8 @@ builds nothing and pushes nothing)
 | `multi-distro-build-worker.yaml: ci-passed rollup job exists, depends on call-build, runs even if matrix failed (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: ci-passed job has explicit name: ci-passed (matches existing multi-distro rollup contract) (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: every job's grant is pinned as an exact set (#957)` | - |
+| `multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)` | base#2378. The input must exist with a 'false' default so existing callers keep today's behaviour; without the declaration a caller passing it fails workflow validation. |
+| `multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)` | base#2378. Declaring the input is not enough: if call-build does not forward it to every shard, merge_group runs on same-repo branches still take the wrong path on the shards that miss it. |
 
 ### test/bats/unit/mutation_probe_spec.bats (70)
 
@@ -7351,7 +7356,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (182)
+### test/bats/unit/self_test_yaml_spec.bats (186)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7690,8 +7695,12 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: acceptance exercises the remaining downstream just commands for real (#769)` | every verb named here was once reachable only through --dry-run, which exercises the argument parser and none of the effect. Dropping one of them from the script is the regression this case catches. |
 | `self-test.yaml: acceptance drives 'just template new' end-to-end and asserts the consumer artifact (#785)` | new.sh has unit coverage, but the recipe wiring and the consumer symlink chain that resolve `just template new` are exercised nowhere else; this is the only witness that the consumer can actually reach it. |
 | `self-test.yaml: acceptance documents setup-tui as intentionally out of scope (#769)` | an undocumented gap reads as an oversight and gets "fixed" by a TUI drive that hangs without a pseudo-TTY. The comment is the decision; the refutation keeps anyone from invoking the TUI in a non-interactive job. |
-| `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603)` | - |
-| `self-test.yaml: acceptance shards run on the matrix runner (#603)` | - |
+| `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603, base#2270)` | acceptance's amd64 leg takes its runner from classify's runs_on_cpu (["ubuntu-latest"] when the switch is off, a fork or an untrusted event); the arm64 leg stays on ubuntu-24.04-arm because the cpu scale set is x64 (base#2270, part of base#1586). |
+| `self-test.yaml: acceptance exports a RUNNER_TEMP TMPDIR via job_env.sh before the scaffold step (base#2270)` | on the cpu fleet /tmp is private to the job container while the toml-bridge `docker run -v` goes to the host daemon, so a scaffold under /tmp is invisible to it (conf_toml_merge_failed, run 46080939073). Only paths under RUNNER_TEMP are same-path visible, so the job must export a TMPDIR there via script/ci/job_env.sh before acceptance.sh's mktemp runs (base#2270, base#2274). |
+| `self-test.yaml: acceptance runs job_cleanup.sh in an always() step after the scaffold step (base#2270)` | job_env.sh gives the job its own compose project and TMPDIR on a host daemon shared with sibling jobs; job_cleanup.sh removes exactly those, and it must run after a failed scaffold too, so the step is `if: always()` and comes after the step that scaffolds (base#2270, base#2275). |
+| `self-test.yaml: acceptance runs reclaim.sh before job_cleanup.sh, both always() (base#2270)` | job_cleanup.sh removes the job's TMPDIR, and reclaim.sh delegates to prune.sh, which needs a usable TMPDIR (mktemp). Reclaim therefore has to run before job_cleanup.sh, as in base#2308; both steps are `if: always()` so a failed scaffold still gets both. The reclaim step is scoped to the per-job CI_RUN_KEY that job_env.sh exports (base#2270). |
+| `self-test.yaml: acceptance prints the per-job COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY after job_env.sh (base#2270)` | COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY are also set at workflow level; the per-job values job_env.sh appends to GITHUB_ENV must win for every later step. A step between job_env.sh and acceptance.sh prints the three, so the CI log shows which value the job really ran with (base#2270). |
+| `self-test.yaml: acceptance shards run on the matrix runner (#603, base#2270)` | - |
 | `self-test.yaml: acceptance Obtain step pulls the matrix platform, not a hardcoded amd64 (#603)` | - |
 | `self-test.yaml: system job declares needs on actionlint AND classify (#317)` | - |
 | `self-test.yaml: no unquoted name: is cut short by a # (base#2121)` | In an unquoted YAML value a blank followed by `#` starts a comment, so a name carrying an issue number is cut off there and the check list shows half of it (base#2121) |
