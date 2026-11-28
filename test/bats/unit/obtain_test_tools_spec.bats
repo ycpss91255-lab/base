@@ -139,8 +139,9 @@ _artifact_main() {
 
 # why: base#2417. The per-job image is meant to carry a Created newer
 # than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a
-# metadata-only rebuild. This test pins the Dockerfile shape only; the
-# Created value itself has not been measured against a real daemon.
+# metadata-only rebuild that keeps the source's Created (measured on a
+# real daemon, see the changelog). This test pins the Dockerfile shape
+# only; it does not run a daemon.
 # The retag keeps its argv and its FROM and LABEL lines, and adds exactly
 # one more line; the test does not pin which line (base#2417).
 @test "obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)" {
