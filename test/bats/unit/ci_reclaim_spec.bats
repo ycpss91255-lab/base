@@ -243,6 +243,7 @@ _owns() {
   assert_failure
 }
 
+# why: guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix.
 @test "_name_owned_by: a run-level key still owns its own names" {
   run _owns "test-tools:ci-100000-1" "100000-1"
   assert_success
@@ -252,6 +253,7 @@ _owns() {
   assert_success
 }
 
+# why: the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415.
 @test "_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact" {
   run _owns "test-tools:ci-100000-10" "100000-1"
   assert_failure

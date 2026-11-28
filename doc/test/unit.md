@@ -1364,7 +1364,7 @@ open.
 | `preflight --list: annotates a conditional requirement with its guard (#801)` | - |
 | `preflight: a malformed conditional guard (no '=') fails loudly as a config error (exit 2), never silently skipped (#801)` | - |
 
-### test/bats/unit/ci_reclaim_spec.bats (16)
+### test/bats/unit/ci_reclaim_spec.bats (20)
 
 Ownership-scoped CI-host garbage collection (`script/ci/reclaim.sh`, #900).
 `runs-on: ubuntu-latest` gives every job a fresh single-tenant VM, so no run
@@ -1383,6 +1383,10 @@ between them can be asserted at all.
 | `reclaim.sh --run leaves a CONCURRENT run's artifacts alone (the trap)` | - |
 | `reclaim.sh --run with a per-job key spares sibling jobs on the same host` | - |
 | `reclaim.sh --run does not mistake attempt 10 for attempt 1` | - |
+| `_name_owned_by: a run-level key does not own a per-job image name` | - |
+| `_name_owned_by: a run-level key still owns its own names` | guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix. |
+| `_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact` | the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415. |
+| `reclaim.sh --run with a run-level key spares a per-job image by name` | - |
 | `reclaim.sh --run finds an artifact by its ownership label alone` | - |
 | `reclaim.sh --run never issues a blanket prune` | - |
 | `reclaim.sh --dry-run reports without removing anything` | - |
