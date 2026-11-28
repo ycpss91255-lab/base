@@ -1363,7 +1363,7 @@ open.
 | `preflight --list: annotates a conditional requirement with its guard (#801)` | - |
 | `preflight: a malformed conditional guard (no '=') fails loudly as a config error (exit 2), never silently skipped (#801)` | - |
 
-### test/bats/unit/ci_reclaim_spec.bats (15)
+### test/bats/unit/ci_reclaim_spec.bats (16)
 
 Ownership-scoped CI-host garbage collection (`script/ci/reclaim.sh`, #900).
 `runs-on: ubuntu-latest` gives every job a fresh single-tenant VM, so no run
@@ -1380,6 +1380,7 @@ between them can be asserted at all.
 | `reclaim.sh rejects a --stale window that is not a duration` | - |
 | `reclaim.sh --run removes this run's artifacts across all four kinds` | - |
 | `reclaim.sh --run leaves a CONCURRENT run's artifacts alone (the trap)` | - |
+| `reclaim.sh --run with a per-job key spares sibling jobs on the same host` | - |
 | `reclaim.sh --run does not mistake attempt 10 for attempt 1` | - |
 | `reclaim.sh --run finds an artifact by its ownership label alone` | - |
 | `reclaim.sh --run never issues a blanket prune` | - |
@@ -4766,7 +4767,7 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `job_cleanup: TMPDIR without /job- is refused, nothing removed` | base#2275 -- a TMPDIR without the /job- prefix (e.g. the shared /tmp) must never be deleted. |
 | `job_cleanup: script text has no system prune, docker rm or network rm` | base#2275 -- scope limit: only the one project, never a global prune or an unscoped removal. |
 
-### test/bats/unit/job_env_spec.bats (13)
+### test/bats/unit/job_env_spec.bats (14)
 
 Several cpu-runner jobs share one sibling docker daemon, so a fixed compose
 project name or /tmp path lets two jobs trample each other. The project name
@@ -4775,9 +4776,10 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 
 | Test | Description |
 |------|-------------|
-| `job_env: worked example prints exactly the three documented lines` | The one place the exact literals are pinned: the project name and TMPDIR format are what every workflow step will export, so any drift here changes names across all jobs, base#2274. |
+| `job_env: worked example prints exactly the four documented lines` | The one place the exact literals are pinned: the project name and TMPDIR format are what every workflow step will export, so any drift here changes names across all jobs, base#2274. |
 | `job_env: different JOB_KEY values give different TEST_TOOLS_IMAGE` | Jobs on one host share one docker daemon, so a shared test-tools image tag makes concurrent builds fail with "already exists"; each job needs its own tag, base#2321. |
 | `job_env: TEST_TOOLS_IMAGE and COMPOSE_PROJECT_NAME share one id` | The image tag and the compose project must carry the same <run>-<attempt>-<slug> id so one job's resources can be traced together; a diverging id would break that link, base#2321. |
+| `job_env: CI_RUN_KEY is the COMPOSE_PROJECT_NAME id without the ci- prefix` | reclaim.sh claims resources by this key; a key shared by the whole run lets the first job to finish remove containers of sibling jobs on the same host (run 46112164146, exit 137), so the key must carry the same per-job id as the compose project, base#2328. |
 | `job_env: creates the TMPDIR directory` | The script prints a path, but sibling containers need the directory to exist under RUNNER_TEMP; a printed-but-missing TMPDIR would fail only later inside the job, base#2274. |
 | `job_env: different JOB_KEY values give different output` | Distinct jobs of one run must not share a compose project or TMPDIR, which is the whole reason the script exists, base#2274. |
 | `job_env: every non-alphanumeric character becomes one dash, none collapsed or trimmed` | The slug rule is one '-' per non-alphanumeric character with no collapsing or trimming; a realistic matrix JOB_KEY with multi and edge separators pins it, base#2274. |
@@ -6239,7 +6241,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (41)
+### test/bats/unit/prune_sh_spec.bats (43)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6338,6 +6340,8 @@ fallback is present.
 | `prune.sh --worktree-orphans without -y on closed stdin aborts cleanly, no set-e crash (#699)` | - |
 | `prune.sh --help mentions --worktree-orphans (#388)` | - |
 | `prune.sh aborts on a failing pre-prune hook and skips docker prune (#690)` | - |
+| `prune.sh --all skips a kind whose prune is already running and continues (base#2329)` | CPU 主機上同一個 docker daemon 被多個 job 共用，docker 同一時間只 允許一個 prune；另一個 job 正在 prune 時，這個 job 的 prune 會回 `a prune operation is already running` 並 exit 1。這不是本 job 的失敗， prune.sh 要印 notice、略過該類別、繼續下一個類別，結束碼與沒有錯誤時 相同。假 docker 把每次呼叫記到 DOCKER_CALLS，讓測試能斷言「其餘類別仍 然被呼叫」。 |
+| `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (40)
 
@@ -7347,7 +7351,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (172)
+### test/bats/unit/self_test_yaml_spec.bats (174)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7834,6 +7838,8 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: ci-rollup needs single-issue-pr and classify never gates it (base#1629)` | Branch protection requires ci-rollup alone. A single-issue-pr job outside its needs would be a check nobody is blocked by, and a select_single_issue_pr key would let classify skip it on a doc-only PR, which is exactly where a bundled PR slips through (base#1629). |
 | `self-test.yaml: single-issue-pr job runs bash script/ci/single_issue_pr.sh (base#1629)` | needs: alone only orders the job. A single-issue-pr job whose step stopped invoking the script would stay green on every PR and gate nothing, so the job body itself must run the script (base#1629). |
 | `self-test.yaml: classify publishes runner_trusted and runs_on_cpu from the runner step (base#2268)` | classify is where the runner choice is made once for the whole workflow. It must run script/ci/select_runner.sh in a step `runner` and publish its two lines as job outputs, so later children can read them without re-deriving trust (base#2268, part of base#1586). |
+| `self-test.yaml: config-gen-redpath runs-on comes from classify runs_on_cpu, rest of the job unchanged (base#2271)` | config-gen-redpath's 5 shards take their runner from the CI_SELF_HOSTED switch via classify's runs_on_cpu (base#2271, part of base#1586). This is the load-bearing case: with a hardcoded ubuntu-latest the switch never moves the shards to the self-hosted fleet. The other assertions pin that the if, timeout and shard matrix stay as they were. |
+| `self-test.yaml: only config-gen-gates and config-gen-redpath take runs-on from runs_on_cpu (base#2269, base#2271)` | config-gen-gates is the longest image job, and the first one to take its runs-on from classify's runs_on_cpu so the CI_SELF_HOSTED switch decides where it runs; config-gen-redpath followed in base#2271. Every other job keeps its own runs-on until its own child moves it (base#2269, part of base#1586). |
 | `self-test.yaml: classify has a step with id fleet (base#2317)` | select_runner.sh reads FLEET_STUCK (base#2316), but nothing computes it unless classify runs a step that lists the queued and in-progress runs' jobs and hands them to fleet_stuck.sh. Without a step `fleet`, the env stays empty and a dead CPU host keeps every job queued forever instead of falling back to ubuntu-latest (base#2317, part of base#1586). |
 | `self-test.yaml: classify runs the fleet step before the runner step (base#2317)` | The runner step reads steps.fleet.outputs.stuck. A step that exists but runs after it would publish its output too late, so the runner step would always see an empty value and never switch (base#2317). |
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
