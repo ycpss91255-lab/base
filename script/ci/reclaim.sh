@@ -168,13 +168,18 @@ _created_epoch() {
     _created="$(docker image inspect --format '{{.Metadata.LastTagTime}}' "${_id}" 2>/dev/null)" \
       || return 0
     [[ "${_created}" == 0001-* ]] && _created=""
+    # Go prints LastTagTime as `2026-11-29 07:19:39.138602701 +0800 CST`; GNU
+    # date rejects the trailing zone abbreviation, the numeric offset suffices.
+    _created="${_created% [A-Za-z]*}"
   fi
   if [[ -z "${_created}" ]]; then
     _created="$(docker "${_kind}" inspect --format '{{.Created}}' "${_id}" 2>/dev/null)" \
       || return 0
   fi
   [[ -n "${_created}" ]] || return 0
-  date -d "${_created}" +%s 2>/dev/null || true
+  date -d "${_created}" +%s 2>/dev/null \
+    || _warn "cannot parse the time of ${_kind} ${_id}: ${_created}"
+  return 0
 }
 
 # _remove <kind> <id>...
