@@ -643,7 +643,7 @@ COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
       BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
   '
   assert_failure
-  assert_output --partial "ci_invalid_shard_weights_blob"
+  assert_output --partial "does not decode as base64"
   refute_output --partial "RAN-UNIT-SHARD"
 }
 
