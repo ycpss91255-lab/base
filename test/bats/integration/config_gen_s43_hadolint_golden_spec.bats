@@ -19,6 +19,11 @@
 
 bats_require_minimum_version 1.5.0
 
+# The eight cases the issue lists; _REWRITTEN_CASES is the subset whose
+# .files golden is the single path Dockerfile.
+_ALL_CASES=(pin_latest useradd_mid useradd_usermod cd_lint pip_r from_param user_root_pragma user_other)
+_REWRITTEN_CASES=(pin_latest useradd_mid useradd_usermod cd_lint pip_r from_param user_root_pragma)
+
 setup() {
   export LOG_FORMAT=text
   load "${BATS_TEST_DIRNAME}/../unit/test_helper"
@@ -151,7 +156,7 @@ _check_case() {
 # why: a rewrite is recorded as the Dockerfile path, one line.
 @test "s43 hadolint golden: rewritten cases have the single path Dockerfile as files golden" {
   local _c
-  for _c in pin_latest useradd_mid useradd_usermod cd_lint pip_r from_param user_root_pragma; do
+  for _c in "${_REWRITTEN_CASES[@]}"; do
     run cat "${GOLDEN}/s43_hadolint_${_c}.files"
     assert_output "Dockerfile" || fail "case: ${_c}"
   done
@@ -215,7 +220,7 @@ _check_case() {
       _bad=1
     fi
   done
-  for _stem in pin_latest useradd_mid useradd_usermod cd_lint pip_r from_param user_root_pragma user_other; do
+  for _stem in "${_ALL_CASES[@]}"; do
     [[ -f "${CORPUS}/s43_hadolint_${_stem}.Dockerfile" ]] || {
       echo "fixture missing: s43_hadolint_${_stem}" >&2
       _bad=1
