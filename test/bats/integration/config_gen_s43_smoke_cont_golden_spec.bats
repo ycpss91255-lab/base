@@ -137,6 +137,7 @@ _check_case() {
     '     /smoke_test/')"
 }
 
+# why: the issue's literal for the only case, whose COPY line carries no path.
 @test "s43 sccont golden: only dockerfile golden equals the issue's literal" {
   run cat "${GOLDEN}/s43_sccont_only.dockerfile"
   assert_success
@@ -147,6 +148,7 @@ _check_case() {
     '     /smoke_test/')"
 }
 
+# why: the issue's literal for the warn case, where the retired source is kept.
 @test "s43 sccont golden: warn dockerfile golden equals the issue's literal" {
   run cat "${GOLDEN}/s43_sccont_warn.dockerfile"
   assert_success
