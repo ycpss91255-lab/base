@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **442 tests**.
+Integration specs under `test/bats/integration/`: **454 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -354,6 +354,38 @@ one-to-one-to-one.
 | `s43 migrate golden: rewritten goldens hold no .base/downstream/` | no .base/downstream/ may survive in a rewritten golden, and the rewritten COPY source is the dist path from the issue. |
 | `s43 migrate golden: a missing Dockerfile skips with one event and no files` | a missing Dockerfile is not an error; the Go side needs rc 0, no migrated files and the one skip event. |
 | `s43 migrate golden: every fixture has exactly its three goldens and no extra` | each migrate fixture must have exactly the three goldens and no golden may lack a fixture, so the corpus cannot drift. |
+
+### test/bats/integration/config_gen_s43_smoke_cont_golden_spec.bats (12)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_sccont_<case>.Dockerfile has a
+`.tree` next to it and three goldens under testdata/golden/s43/: .tree one
+path per line, relative to .base/dist/test/bats/smoke/; a trailing `/` is an
+empty directory, otherwise a 0-byte file; a 0-byte .tree creates nothing
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
+run as the relative path `Dockerfile` in a scratch directory.
+apply_migrations writes its warn events (dockerfile_needs_manual_fix) to
+stderr, so the events are merged with 2>&1 to keep the order in which they
+were emitted.
+
+| Test | Description |
+|------|-------------|
+| `s43 sccont golden: sources on continuation lines are all rewritten` | two sources split across continuation lines are both rewritten, with the newlines and indentation kept. |
+| `s43 sccont golden: a source only on the continuation line is rewritten` | the COPY line carries no path; the source appears only on the continuation line and is still rewritten. |
+| `s43 sccont golden: a retired continuation source is kept and warned` | the resolvable source is rewritten, the retired one is kept as-is and warned about. |
+| `s43 sccont golden: heal dockerfile golden equals the issue's literal` | the issue gives the rewritten Dockerfiles as literals. |
+| `s43 sccont golden: only dockerfile golden equals the issue's literal` | the issue's literal for the only case, whose COPY line carries no path. |
+| `s43 sccont golden: warn dockerfile golden equals the issue's literal` | the issue's literal for the warn case, where the retired source is kept. |
+| `s43 sccont golden: the fixtures equal the issue's literal inputs` | the fixtures themselves are the issue's literal inputs. |
+| `s43 sccont golden: heal and only events goldens equal the issue's literal` | the issue gives the events as literals; heal and only share them. |
+| `s43 sccont golden: warn events golden equals the issue's literal` | warn emits patched, then the manual-fix warning (em dash), then the report. |
+| `s43 sccont golden: all files goldens list Dockerfile` | every case rewrites the one Dockerfile, so migrated_files lists it. |
+| `s43 sccont golden: the trees match the issue's table` | the issue gives the three trees literally. |
+| `s43 sccont golden: every fixture has its tree and three goldens and no extra` | each sccont fixture has exactly one .tree and the three goldens, and no golden or tree lacks a fixture. |
 
 ### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (9)
 
