@@ -337,6 +337,8 @@ jobs:
           full_run=true
           [[ "${EVENT_NAME}:${EVENT_REF:-}" == push:refs/heads/main ]] && full_run=false
           echo "full_run=${full_run}" >> "${GITHUB_OUTPUT}"
+          # No uninstrumented unit shards off a pull request (base#2390).
+          bats_unit=false
           if [[ "${EVENT_NAME}" != "pull_request" ]]; then
             # push to main / tag push / workflow_dispatch -- no diff narrows it.
             #
@@ -383,7 +385,7 @@ jobs:
               done
               # The uninstrumented unit shards run on pull requests only;
               # coverage is what runs everywhere else (base#2390).
-              echo "select_bats_unit=false"
+              echo "select_bats_unit=${bats_unit}"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
