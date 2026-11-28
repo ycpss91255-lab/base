@@ -615,6 +615,102 @@ COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
   assert_equal "$(grep -- '_spec\.bats$' <<< "${output}")" "${_fallback}"
 }
 
+# why: the unit shard a PR runs is the coverage shard of the same name, so
+# its job lasts as long as the coverage job it replaces (base#2389). The
+# in-container BATS_UNIT_SHARD branch must decode SHARD_WEIGHTS_BLOB the way
+# the COVERAGE_SHARD branch does, or it partitions by `@test` count while
+# the coverage shard partitions by seconds.
+@test "parity: BATS_UNIT_SHARD decodes SHARD_WEIGHTS_BLOB and runs the spec list _shard_unit_files gives (base#2389)" {
+  local _wf="${BATS_TEST_TMPDIR}/weights" _i=0 _p
+  : > "${_wf}"
+  while IFS= read -r _p; do
+    if (( _i < 6 )); then printf '5000 %s\n' "${_p}"; else printf '1 %s\n' "${_p}"; fi
+    _i=$(( _i + 1 ))
+  done < <(cd /source && find test/bats/unit test/bats/integration -type f -name '*.bats' | LC_ALL=C sort) >> "${_wf}"
+
+  run env -u SHARD_WEIGHTS_FILE bash -c '
+    source /source/script/test/test.sh
+    _run_unit_shard() { _shard_unit_files "$1"; }
+    _fix_permissions() { :; }
+    _check_suite_prerequisites() { :; }
+    COVERAGE= COVERAGE_SHARD= COVERAGE_PATH= COVERAGE_LOCAL_JOBS= \
+      SHARD_WEIGHTS_BLOB="'"$(base64 -w0 < "${_wf}")"'" \
+      BATS_ONLY=1 BATS_UNIT_SHARD=2/3 BATS_FRAGILE=0 BATS_INTEGRATION=0 \
+      BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
+  '
+  assert_success
+  local _ran
+  _ran="$(grep -- '_spec\.bats$' <<< "${output}")"
+
+  local _want _fallback
+  _want="$(SHARD_WEIGHTS_FILE="${_wf}" bash -c '
+    source /source/script/test/test.sh
+    _shard_unit_files 2/3')"
+  _fallback="$(SHARD_WEIGHTS_FILE="${BATS_TEST_TMPDIR}/no-such-weights" bash -c '
+    source /source/script/test/test.sh
+    _shard_unit_files 2/3')"
+  assert [ -n "${_want}" ]
+  assert [ "${_want}" != "${_fallback}" ]
+  assert_equal "${_ran}" "${_want}"
+}
+
+# why: an empty blob is a source (CI's cache miss): BATS_UNIT_SHARD
+# partitions by `@test` count and never reads the checkout's
+# test/bats/.shard-weights (base#2389).
+@test "parity: BATS_UNIT_SHARD with an empty SHARD_WEIGHTS_BLOB partitions by @test count, not by the checkout's .shard-weights (base#2389)" {
+  local _empty="${BATS_TEST_TMPDIR}/empty-weights"
+  : > "${_empty}"
+  local _root
+  _root="$(_make_parity_root)"
+  printf '%s\n' "5000 test/bats/unit/alpha_spec.bats" \
+    "5000 test/bats/unit/u10_spec.bats" "5000 test/bats/unit/u11_spec.bats" \
+    > "${_root}/test/bats/.shard-weights"
+  local _partition="${BATS_TEST_TMPDIR}/partition.sh"
+  printf '%s\n' 'REPO_ROOT="${BATS_TEST_TMPDIR}/pool"' \
+    '_die() { printf "DIE %s\n" "$*" >&2; exit 1; }' \
+    '_log_warn() { :; }' \
+    'source /source/script/test/drivers/bats.sh' \
+    '_shard_unit_files 2/3' > "${_partition}"
+
+  local _fallback _default
+  _fallback="$(SHARD_WEIGHTS_FILE="${_empty}" bash "${_partition}")"
+  _default="$(env -u SHARD_WEIGHTS_FILE bash "${_partition}")"
+  assert [ -n "${_fallback}" ]
+  assert [ "${_fallback}" != "${_default}" ]
+
+  run env -u SHARD_WEIGHTS_FILE bash -c '
+    source /source/script/test/test.sh
+    _run_unit_shard() { bash "${BATS_TEST_TMPDIR}/partition.sh"; }
+    _fix_permissions() { :; }
+    _check_suite_prerequisites() { :; }
+    COVERAGE= COVERAGE_SHARD= COVERAGE_PATH= COVERAGE_LOCAL_JOBS= \
+      SHARD_WEIGHTS_BLOB= \
+      BATS_ONLY=1 BATS_UNIT_SHARD=2/3 BATS_FRAGILE=0 BATS_INTEGRATION=0 \
+      BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
+  '
+  assert_success
+  assert_equal "$(grep -- '_spec\.bats$' <<< "${output}")" "${_fallback}"
+}
+
+# why: a blob that does not decode is refused, as the COVERAGE_SHARD branch
+# refuses it, so the shard never partitions by weights its siblings lack
+# (base#2389).
+@test "parity: BATS_UNIT_SHARD refuses a SHARD_WEIGHTS_BLOB that is not base64 (base#2389)" {
+  run env -u SHARD_WEIGHTS_FILE bash -c '
+    source /source/script/test/test.sh
+    _run_unit_shard() { echo "RAN-UNIT-SHARD"; }
+    _fix_permissions() { :; }
+    _check_suite_prerequisites() { :; }
+    COVERAGE= COVERAGE_SHARD= COVERAGE_PATH= COVERAGE_LOCAL_JOBS= \
+      SHARD_WEIGHTS_BLOB="!!!not-base64!!!" \
+      BATS_ONLY=1 BATS_UNIT_SHARD=2/3 BATS_FRAGILE=0 BATS_INTEGRATION=0 \
+      BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
+  '
+  assert_failure
+  assert_output --partial "does not decode as base64"
+  refute_output --partial "RAN-UNIT-SHARD"
+}
+
 # why: the fetch half of the local path. A job output cannot be
 # downloaded after the run; an artifact can (`gh run download <run> -n
 # shard-weights`), so compute-shards publishes the exact file it encoded.
