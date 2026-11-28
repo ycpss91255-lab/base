@@ -445,6 +445,32 @@ _write_adr() {
     || fail "no record in ${ADR_DIR} makes a trigger claim about a workflow this repo carries, so R1 -- the rule written for the defect this spec exists for -- examined nothing. Examined claims were: $(printf '%s ' "${_considered[@]}")"
 }
 
+# why: base#2406. The scan runs under kcov in CI, where every external
+# program spawn is several times dearer, and it hit the 360 s per-test
+# limit on a loaded runner. The cost is the number of `grep` calls per
+# block, not the checks themselves: before the fix the scan of the 41
+# records called `_adr_claims_block` 1615 times and spawned 8107 `grep`
+# (measured with a counting wrapper, one line per call). A block that
+# names no workflow, trigger word, manifest path or `verbatim` cannot hit
+# any rule, so it must be ruled out in pure bash without a spawn. The
+# bound is the block count itself (1615): fewer than one `grep` per block.
+@test "doc/adr: scanning every record spawns fewer than one grep per block (base#2406)" {
+  local _f _calls _count="${SCRATCH}/grep-calls"
+  : > "${_count}"
+  grep() {
+    printf 'x\n' >> "${_count}"
+    command grep "$@"
+  }
+  for _f in "${ADR_DIR}"/*.md; do
+    [ -f "${_f}" ] || continue
+    _adr_claims "${_f}" "${REPO}" || true
+  done
+  unset -f grep
+  _calls="$(wc -l < "${_count}")"
+  [ "${_calls}" -le 1615 ] \
+    || fail "the doc/adr scan called grep ${_calls} times (bound 1615, one per block); each block should be ruled out in pure bash before any grep is spawned"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # The facts the ADR's Context rests on
 # ════════════════════════════════════════════════════════════════════
