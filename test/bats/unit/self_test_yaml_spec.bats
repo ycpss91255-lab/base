@@ -2070,7 +2070,9 @@ _job_names() {
   local _merge _tag _status=0
   _merge="$(yaml_job_needs "${WF}" ci-rollup)" || _status=$?
   [ "${_status}" -eq 0 ] || fail "${_merge}"
-  _merge="$(sort <<<"${_merge}")"
+  # bats-unit is the PR-only unit shard (base#2391): a tag event does not
+  # run it, so release must not need it and the merge gate may.
+  _merge="$(grep -vx 'bats-unit' <<<"${_merge}" | sort)" || true
   _status=0
   _tag="$(_needs_closure release)" || _status=$?
   [ "${_status}" -eq 0 ] || fail "${_tag}"
@@ -3028,6 +3030,11 @@ _lint_probe_declared_domain() {
     # compute-shards' weights step: empty on a cache miss, else base64 of
     # test/bats/.shard-weights (`<seconds> <spec>` lines).
     self-test.yaml:coverage:needs.compute-shards.outputs.weights)
+      printf '%s\n' '["","MSB0ZXN0L2JhdHMvdW5pdC9jaV9zcGVjLmJhdHMK"]' ;;
+    # bats-unit mirrors coverage's shard legs and weights blob (base#2391).
+    self-test.yaml:bats-unit:matrix.shard)
+      printf '%s\n' '["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]' ;;
+    self-test.yaml:bats-unit:needs.compute-shards.outputs.weights)
       printf '%s\n' '["","MSB0ZXN0L2JhdHMvdW5pdC9jaV9zcGVjLmJhdHMK"]' ;;
     # A free-text workflow_dispatch input: empty means nproc, else a count.
     coverage-local.yaml:coverage-local:inputs.jobs)
@@ -5444,12 +5451,12 @@ EOT
 # shards need the same per-shard names, reclaim and cleanup as coverage
 # (base#2273); with a bare run key two shards collide (exit 137).
 @test "self-test.yaml: bats-unit sets up and tears down like coverage: job_env, obtain, reclaim then always() cleanup (base#2391)" {
-  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.uses // "" | startswith("actions/checkout@")) | .uses'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select((.uses // "") | test("^actions/checkout@")) | .uses'
   assert_success
   run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/job_env.sh")) | .env.JOB_KEY'
   assert_success
   assert_output 'bats-unit-${{ matrix.shard }}'
-  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.uses // "" | startswith("actions/download-artifact@")) | .with.name'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select((.uses // "") | test("^actions/download-artifact@")) | .with.name'
   assert_success
   assert_output 'test-tools-amd64'
   run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/obtain_test_tools.sh")) | .id'
@@ -5489,12 +5496,15 @@ EOT
   run yaml_job_needs "${WF}" ci-rollup
   assert_success
   assert_line bats-unit
-  run _yaml_eval "${WF}" '.jobs["ci-rollup"].needs | .[index("bats-fragile") + 1]'
+  run _yaml_eval "${WF}" '.jobs["ci-rollup"].needs | to_entries | .[] | select(.value == "bats-fragile") | .key'
+  assert_success
+  [[ "${output}" =~ ^[0-9]+$ ]]
+  run _yaml_eval "${WF}" ".jobs[\"ci-rollup\"].needs[$((output + 1))]"
   assert_success
   assert_output 'bats-unit'
-  run _yaml_eval "${WF}" '.jobs.release.needs | index("bats-unit")'
+  run yaml_job_needs "${WF}" release
   assert_success
-  assert_output 'null'
+  refute_line bats-unit
 }
 
 # why: the rollup's skip excuse is keyed by an explicit job-to-key map; with
