@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **423 tests**.
+Integration specs under `test/bats/integration/`: **528 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -132,7 +132,44 @@ stated expectation and a stale row can never stand for a deleted one.
 | `config-gen binary on a size-limited stdout exits 4 with one frame and a golden prefix` | the Go fault writer covers a write that fails at byte N in-process; this is the same contract on the built binary against a real file whose size limit (RLIMIT_FSIZE via prlimit) lets it take some bytes and then refuse with EFBIG, which /dev/full (0 bytes, ENOSPC) can not show. The answer is exit 4, exactly one `config_gen_output_failed` frame naming the --name label with an empty key (_refusal_violations), and a non-empty stdout that is a strict prefix of the bridge golden (base#1469 I/O contract). SIGXFSZ is ignored so the write returns EFBIG instead of killing the process. prlimit must be on PATH in every environment the spec runs in (test-tools installs util-linux-misc); a missing prlimit fails here, it is never skipped. The same /dev/full and prlimit cases also run under `go test` in Dockerfile.config-gen's test stage (TestTablesDevFullStdoutIsExit4AndOneFrame, TestTablesSizeLimitedStdoutIsExit4AndAGoldenPrefix); this leg holds the shipped static binary to them. |
 | `config-gen binary on a closed stdout pipe exits 4 with one frame, not SIGPIPE` | prlimit and /dev/full fail the write on a file; a reader that is gone is the fourth way the single answer write fails, and the only one a signal can end first: a pipe whose read end is closed before the binary starts, as in `config-gen tables ... \| true`. The binary must not be killed by SIGPIPE (rc 141 from the shell, nothing on stderr); it exits 4 with exactly one `config_gen_output_failed` frame naming the --name label with an empty key (_refusal_violations; stdout is the failing sink, so `-`) (base#1469 I/O contract). The golden is more than 65536 bytes, the default pipe buffer, so the case can not pass by the answer fitting into the buffer before the reader goes. |
 
-### test/bats/integration/config_gen_gitignore_golden_spec.bats (21)
+### test/bats/integration/config_gen_drift_golden_spec.bats (14)
+
+Before any Go code replaces the drift parsing, today's shell behaviour is
+pinned as goldens. The shell function is the oracle: this spec re-runs it on
+every input in a scratch directory and fails on any byte difference from the
+stored golden. The golden format is the one of base#2064:
+
+rc=<exit code> mode=<octal mode of the target file after the call, or
+absent> --- file <exact bytes of the target file after the call> --- stdout
+<stdout of the call> --- stderr <one event per line: SEVERITY body key=value
+...>
+
+The checked artifact is .env.generated, whose bytes are the input, so mode
+is always absent and the file section is empty. Event values are written as
+JSON strings, so a stored value holding a newline stays on one line. The
+current uid is written as <UID>, both in the corpus (the placeholder is
+replaced by the real uid before the call) and in the events.
+_compute_conf_hash, _compute_dockerfile_hash, detect_gui and detect_gpu are
+stubbed (HASHNOW, DFNOW, false, false).
+
+| Test | Description |
+|------|-------------|
+| `s82 drift corpus: every input has a golden and every golden an input` | a drift corpus input with no golden would be read against nothing, and a stale golden would stand for a case no longer run. |
+| `s82 drift: an absent .env.generated reports nothing` | with no .env.generated there is nothing to compare, so rc 0 and no event. |
+| `s82 drift: a file with no SETUP_ key reports nothing` | a file with no SETUP_* key stores nothing to compare, so every comparison is skipped: rc 0 and no event. |
+| `s82 drift: stored values equal to the current ones report nothing` | stored values equal to the current ones are in sync: rc 0, no event. |
+| `s82 drift: five differing values give five detail events` | five stored values all differing from the current ones give rc 1, one env_drift_detected event, then one env_drift_detail per value in the order conf, Dockerfile, GPU, GUI, uid. |
+| `s82 drift: the five-difference golden equals the issue's literal events` | the expected events as literals from the issue, so a wrong golden cannot pass by being regenerated the same way as the shell wrote it. |
+| `s82 drift: a duplicated SETUP_CONF_HASH is reported as drift` | SETUP_CONF_HASH twice with the same value is read as the two-line string HASHNOW LF HASHNOW, which differs from the current HASHNOW, so it is reported as drift. |
+| `s82 drift: a repeated GPU_ENABLED keeps its embedded newline` | GPU_ENABLED=false then GPU_ENABLED=true is read as the two-line value false LF true, kept with its embedded newline in the one detail. |
+| `s82 fallback corpus: every input has a golden and every golden an input` | a fallback corpus input with no golden would be read against nothing, and a stale golden would stand for a case no longer run. |
+| `s82 fallback: an absent setup.toml gives conf_no_repo_conf` | with no setup.toml the notice is conf_no_repo_conf, rc 0, nothing on stdout. |
+| `s82 fallback: a setup.toml without a header gives conf_empty_repo_conf` | a setup.toml with no [section] header gives conf_empty_repo_conf. |
+| `s82 fallback: an indented header reports nothing` | an indented [x] counts as a header, so no event. |
+| `s82 fallback: an empty setup.toml gives conf_empty_repo_conf` | an empty setup.toml has no header, so conf_empty_repo_conf. |
+| `s82 fallback: the goldens equal the issue's literal events` | the expected events as literals from the issue, so a wrong golden cannot pass by being regenerated the same way as the shell wrote it. |
+
+### test/bats/integration/config_gen_gitignore_golden_spec.bats (28)
 
 Before any Go code replaces the gitignore parsing, today's shell behaviour
 is pinned as goldens. The shell function is the oracle: this spec re-runs it
@@ -145,13 +182,14 @@ absent> --- file <exact bytes of the target file after the call> --- stdout
 ...>
 
 The scratch directory path is written as TMP. Names carry the s82_ prefix,
-since corpus basenames are unique across slices. The cases here emit no
-event, so stderr is empty and no event field needs dropping; later children
-that pin events add that normalisation.
+since corpus basenames are unique across slices. A JSON event line is
+projected by _project_stream to `SEVERITY body key=value ...` without
+timestamp, code.* and thread.id, which change on every run (base#2086).
 
 | Test | Description |
 |------|-------------|
 | `s82 corpus: every input has a golden and every golden an input` | a fixture with no golden would be read against nothing, and a stale golden would stand for a case no longer run. |
+| `s82 corpus: an orphan golden with an owned prefix fails the pairing check` | the pairing check covers only the goldens this spec owns (the s82_prune_, s82_sync_, s82_pathspec_ and s82_logging_ names). In a scratch copy of the s82 data, which also holds the drift and fallback goldens that config_gen_drift_golden_spec.bats owns, an orphan golden with an owned prefix is the only violation reported; the other specs' goldens are not flagged (base#2372). |
 | `s82 prune: retired entries go below the marker only` | the managed half is the lines below the marker; the entry above it is the user's own and stays, both retired entries below go, the missing final newline is added, and the file keeps mode 640 (base#1356). |
 | `s82 prune: a file with no marker is unchanged` | with no marker nothing is claimed as managed, so nothing is pruned. |
 | `s82 prune: an absent target is a no-op and creates no file` | an absent target is a no-op: rc 0 and no file is created. |
@@ -172,6 +210,12 @@ that pin events add that normalisation.
 | `s82 logging: an emptied block loses both markers` | a block left with no entries is removed, both markers with it (base#2084). |
 | `s82 logging: no block and no entries leaves the file unchanged` | no block and nothing desired leaves the file byte for byte (base#2084). |
 | `s82 logging: an absent file with no entries stays absent` | an absent file with nothing desired stays absent (base#2084). |
+| `s82 logging: a second managed block is refused` | a second managed block is ambiguous, so the sync is refused with rc 1, the file stays byte for byte, and one ERROR event gitignore_managed_block_invalid names line 3 (base#2089). |
+| `s82 logging: an end marker with no begin is refused` | an end marker with no begin before it is refused the same way, the event naming the end marker's line 2 (base#2089). |
+| `s82 logging: an unterminated managed block is refused` | a begin marker never closed is corruption, not a legacy block; the sync is refused, the file is not modified, and the event names the begin line 2 (base#2089). |
+| `s82 logging: a legacy block is migrated and a stale dir is reported` | a legacy unbounded block is migrated to begin/end markers; the stale /stale/ below it is left outside the block and named in an orphans WARN, while the non-/dir/ line `user` is not named (base#2086). |
+| `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
+| `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
 
 ### test/bats/integration/config_gen_mutation_targets_spec.bats (40)
 
@@ -239,6 +283,48 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `publish: an install that fails with no previous output refuses and leaves nothing (base#1464)` | With no previous output there is nothing to restore; a failed install must still refuse by name and leave neither the destination nor any scratch behind. |
 | `publish: an install and a restore that both fail keep the backup and name it (base#1464)` | When the restore fails too, the bytes must survive somewhere named: the backup is kept and the event says where. |
 
+### test/bats/integration/config_gen_s43_arg_user_basic_golden_spec.bats (7)
+
+before any Go migration exists, the shell apply_migrations with
+_MIGRATIONS=( arg_user ) is the oracle; the Go side must match byte for
+byte. Shared generator: s43_arg_user_helper.bash.
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: bare` | a bare ARG USER is warned about (line 5) after a literal-default one (line 2). |
+| `s43 arg_user golden: alias_root` | two ARG USER="${USER_NAME}" aliases are each warned about as may-run-as-root. |
+| `s43 arg_user golden: unrelated` | ARG USERLAND / ARG USER_NAME are not ARG USER; no warning. |
+| `s43 arg_user golden: bare events golden equals the issue's literal events` | the issue gives the bare events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 arg_user golden: unrelated events golden is the single none-matched report` | the unrelated case has no warning, only the report event. |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_explicit_copy_golden_spec.bats (9)
+
+Before any Go migration exists, the shell `_migrate_explicit_copy_detect` /
+`_migrate_explicit_copy_apply`
+(dist/script/docker/lib/dockerfile_migrate.sh) are the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_ecopy_<case>.Dockerfile has
+three goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after detect && apply .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> (0 bytes when
+nothing was reported) The fixture is run as the relative path `Dockerfile`
+in a scratch directory. The prefix is s43_ecopy_ so basenames stay unique
+across the corpus.
+
+| Test | Description |
+|------|-------------|
+| `s43 ecopy golden: single-line explicit COPY is dropped` | the single-line explicit COPY is dropped, the lib dir COPY stays. |
+| `s43 ecopy golden: multi-line backslash COPY block is dropped` | the backslash-continued COPY block is dropped as a whole. |
+| `s43 ecopy golden: lib and wrapper dir COPYs are unchanged` | lib and wrapper/*.sh dir COPYs need no rewrite. |
+| `s43 ecopy golden: single dockerfile golden equals the issue's literal` | the issue gives the single-line result: the explicit COPY is gone and the lib COPY is kept. |
+| `s43 ecopy golden: multi dockerfile golden equals the issue's literal` | the issue gives the multi-line result: whole block gone, lib kept. |
+| `s43 ecopy golden: rewritten cases report one dockerfile_patched event` | a rewrite reports dockerfile_patched exactly once. |
+| `s43 ecopy golden: rewritten cases record the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 ecopy golden: noop case detect fails and leaves no trace` | detect fails on the noop shape, so nothing is rewritten, recorded or reported and the Dockerfile bytes equal the fixture. |
+| `s43 ecopy golden: every fixture has exactly its three goldens and no extra` | each ecopy fixture has exactly the three goldens and no golden lacks a fixture. |
+
 ### test/bats/integration/config_gen_s43_from_golden_spec.bats (14)
 
 Before any Go parser exists, the shell `_dockerfile_stage_from_line`
@@ -300,6 +386,172 @@ one-to-one-to-one.
 | `s43 migrate golden: rewritten goldens hold no .base/downstream/` | no .base/downstream/ may survive in a rewritten golden, and the rewritten COPY source is the dist path from the issue. |
 | `s43 migrate golden: a missing Dockerfile skips with one event and no files` | a missing Dockerfile is not an error; the Go side needs rc 0, no migrated files and the one skip event. |
 | `s43 migrate golden: every fixture has exactly its three goldens and no extra` | each migrate fixture must have exactly the three goldens and no golden may lack a fixture, so the corpus cannot drift. |
+
+### test/bats/integration/config_gen_s43_logging_rename_golden_spec.bats (11)
+
+Before any Go migration exists, the shell `_migrate_logging_rename_detect` /
+`_migrate_logging_rename_apply`
+(dist/script/docker/lib/dockerfile_migrate.sh) are the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_logrn_<case>.Dockerfile has
+these goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after detect && apply .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> .entrypoint
+script/entrypoint.sh after apply; only for a case that has a
+s43_logrn_<case>.entrypoint.sh fixture The fixture is run as the relative
+path `Dockerfile` in a scratch directory; its entrypoint fixture is copied
+to script/entrypoint.sh beside it.
+
+| Test | Description |
+|------|-------------|
+| `s43 logrn golden: copy case is rewritten` | the Dockerfile COPY alone is renamed (no sibling entrypoint). |
+| `s43 logrn golden: entry case is rewritten` | with a sibling entrypoint both files are healed. |
+| `s43 logrn golden: new case is unchanged` | already on the new name and no entrypoint, detect is false, bytes unchanged. |
+| `s43 logrn golden: partial case heals only the entrypoint` | partial migration heals only the entrypoint. |
+| `s43 logrn golden: copy dockerfile golden equals the issue's literal` | the issue gives the rewritten COPY line as a literal. |
+| `s43 logrn golden: entry entrypoint golden equals the issue's literal` | the issue gives the rewritten source line as a literal. |
+| `s43 logrn golden: entry events are entrypoint_patched then dockerfile_patched` | the issue gives the event order: entrypoint first, then Dockerfile. |
+| `s43 logrn golden: copy events are only dockerfile_patched` | copy-only emits just dockerfile_patched. |
+| `s43 logrn golden: new goldens are empty and the dockerfile equals its fixture` | the new-name case is a no-op: no events, no files, dockerfile == fixture. |
+| `s43 logrn golden: partial keeps the dockerfile bytes and emits only entrypoint_patched` | partial leaves the Dockerfile bytes and emits only entrypoint_patched. |
+| `s43 logrn golden: every fixture has exactly its goldens and no extra` | each logrn fixture has exactly its goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_nounset_source_golden_spec.bats (12)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. The oracle is
+the shell after base#2153 (fix of base#2149): the `set +u` scope is tracked,
+comment-only lines are not wrapped. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_nounset_<case>.Dockerfile has
+a sibling s43_nounset_<case>.entrypoint.sh input, and four goldens under
+testdata/golden/s43/: .dockerfile the Dockerfile bytes after
+apply_migrations .entrypoint the script/entrypoint.sh bytes after
+apply_migrations .files `migrated_files` stdout (0 bytes when nothing was
+rewritten) .events one projected event per line, tab separated: <body> TAB
+<display> [TAB matched=.. TAB available=.. TAB names=.. TAB rewritten=..]
+The inputs are copied to `Dockerfile` and `script/entrypoint.sh` in a
+scratch directory and run as relative paths (same approach as base#2057).
+
+| Test | Description |
+|------|-------------|
+| `s43 nounset golden: bare source is wrapped` | bare source gets set +u before the shellcheck directive and set -u after. |
+| `s43 nounset golden: guarded source is unchanged` | an already guarded source is the fixed point, nothing is rewritten. |
+| `s43 nounset golden: mixed wraps only the unguarded source` | only the unguarded second source is wrapped; the first group stays. |
+| `s43 nounset golden: orchestrator entrypoint source is wrapped` | with an orchestrator ENTRYPOINT and no set -u, the first line is wrapped. |
+| `s43 nounset golden: bare events golden equals the issue's literal events` | the issue gives the bare events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 nounset golden: bare entrypoint golden equals the issue's literal` | the issue gives the bare entrypoint result as a literal. |
+| `s43 nounset golden: bare files golden is ./script/entrypoint.sh` | the bare case records the rewritten script as ./script/entrypoint.sh. |
+| `s43 nounset golden: guarded files golden is 0 bytes and events literal` | the guarded fixed point: 0-byte .files, one report event, entrypoint == input. |
+| `s43 nounset golden: guarded entrypoint golden equals its input` | nothing is rewritten for guarded, so the entrypoint golden is the input bytes. |
+| `s43 nounset golden: mixed and orch events and files goldens equal bare's` | mixed and orch end with the same event/files shape as bare. |
+| `s43 nounset golden: every dockerfile golden equals its fixture` | this migration never changes the Dockerfile, so every .dockerfile golden is the fixture bytes. |
+| `s43 nounset golden: every fixture has exactly its four goldens and no extra` | each nounset fixture has exactly its four goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_pip_<case>.Dockerfile has
+three goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] Two differences
+from base#2057: - sidecar: the scratch directory always gets config/; an
+optional s43_pip_<case>.requirements is copied to
+config/pip/requirements.txt. - events: dockerfile_patched /
+dockerfile_unchanged are _log_warn lines on stderr, only the report is on
+stdout, so stdout and stderr are merged (2>&1) and the emit order is the
+event order. The fixture is run as the relative path `Dockerfile` in a
+scratch directory. The prefix is s43_pip_, not s43_migrate_ (that is the
+base#2055 partition).
+
+| Test | Description |
+|------|-------------|
+| `s43 pip golden: absent requirements drops the pip block` | no requirements file, so the pip block (comment + RUN) is dropped. |
+| `s43 pip golden: placeholder requirements drops the pip block` | a comment-only requirements file counts as a placeholder, so the block is dropped. |
+| `s43 pip golden: real requirements keeps the pip line` | a real requirement keeps the pip line, nothing is rewritten. |
+| `s43 pip golden: no pip line matches nothing` | a Dockerfile with no pip line matches nothing. |
+| `s43 pip golden: pip line closing a continued RUN is kept` | a pip line closing a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
+| `s43 pip golden: pip line opening a continued RUN is kept` | a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
+| `s43 pip golden: continued-RUN events goldens equal the issue's literal events` | the issue gives the kept-line events as literals for both continuation shapes; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: absent events golden equals the issue's literal events` | the issue gives the dropped-block events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 pip golden: absent dockerfile golden equals the issue's literal` | the issue gives the Dockerfile after the drop as a literal. |
+| `s43 pip golden: absent files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 pip golden: placeholder goldens are byte-identical to absent goldens` | the comment-only requirements ends in the same state as the absent one. |
+| `s43 pip golden: real events golden equals the issue's literal events` | real requirements are an unchanged warn plus a 0-rewritten report, the issue gives them as literals. |
+| `s43 pip golden: real files golden is 0 bytes and dockerfile equals its fixture` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: noline events golden is the single none report` | no pip line is a no-op: one report event with names=none. |
+| `s43 pip golden: noline files golden is 0 bytes and dockerfile equals its fixture` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: every fixture has exactly its three goldens and no extra` | each pip fixture has exactly the three goldens, no golden or sidecar lacks a fixture. Driven by the fixture list so later fixtures do not break it. |
+
+### test/bats/integration/config_gen_s43_repo_smoke_copy_golden_spec.bats (15)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_rsc_<case>.Dockerfile has a
+.tree side file and three goldens under testdata/golden/s43/ (same shape as
+base#2057): .dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] repo_smoke_copy
+depends on the test/bats/smoke/ folders present in the repo, so <case>.tree
+lists them: one relative path per line, a trailing `/` is an empty
+directory, anything else an empty file (parents are created). The scratch
+directory is built from the tree, the fixture is copied there as
+`Dockerfile`, and apply_migrations runs on that relative path. stdout and
+stderr go to one raw event file, so the event order is the output order.
+
+| Test | Description |
+|------|-------------|
+| `s43 rsc golden: wholesale COPY becomes shared + per-stage COPYs` | `COPY test/smoke/` is replaced by one COPY per stage folder, shared first. |
+| `s43 rsc golden: stage without its own folder gets only shared` | a stage with no folder of its own gets only the shared line. |
+| `s43 rsc golden: shipped .base path is handled by smoke_copy` | `.base/test/smoke/` belongs to smoke_copy, not repo_smoke_copy. |
+| `s43 rsc golden: per-stage form is unchanged` | the per-stage form is the fixed point, nothing is rewritten. |
+| `s43 rsc golden: hand-listed COPY paths are remapped` | a hand-listed spec path is mapped to the folder that holds the file. |
+| `s43 rsc golden: retired spec found nowhere reports manual fix` | a retired spec found in no folder needs a manual fix, stderr event first. |
+| `s43 rsc golden: wholesale events golden equals the issue's literal events` | the issue gives the wholesale events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 rsc golden: wholesale dockerfile golden equals the issue's literal` | the issue gives the wholesale Dockerfile as a literal. |
+| `s43 rsc golden: wholesale files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
+| `s43 rsc golden: shared and hand .files/.events equal wholesale's` | the issue says shared and hand share case 1's .files and .events. |
+| `s43 rsc golden: shipped events literal` | the shipped case is reported under smoke_copy (#928), not repo_smoke_copy. |
+| `s43 rsc golden: idem files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
+| `s43 rsc golden: idem and manual dockerfile goldens equal their fixtures` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
+| `s43 rsc golden: manual events literal and files golden is 0 bytes` | the manual case reports the stderr event first, then the report. |
+| `s43 rsc golden: every fixture has its tree and three goldens and no extra` | each rsc fixture has a .tree and exactly the three goldens, and no golden or tree lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_sc1090_golden_spec.bats (13)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh, _migrate_sc1090_detect /
+_migrate_sc1090_apply) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_sc1090_<case>.Dockerfile has a
+sibling s43_sc1090_<case>.entrypoint.sh and four goldens under
+testdata/golden/s43/ (same shape as base#2057, plus .entrypoint.sh):
+.dockerfile the Dockerfile bytes after apply_migrations .entrypoint.sh the
+script/entrypoint.sh bytes after apply_migrations .files `migrated_files`
+stdout (0 bytes when nothing was rewritten) .events one projected event per
+line, tab separated: <body> TAB <display> [TAB matched=.. TAB available=..
+TAB names=.. TAB rewritten=..] The fixture is run as the relative path
+`Dockerfile` in a scratch directory with the entrypoint copied to
+script/entrypoint.sh.
+
+| Test | Description |
+|------|-------------|
+| `s43 sc1090 golden: patch case is rewritten` | a SC1091-only disable line is widened to SC1090,SC1091. |
+| `s43 sc1090 golden: done case is unchanged` | an entrypoint already carrying SC1090,SC1091 is the fixed point. |
+| `s43 sc1090 golden: indent case keeps its whitespace` | leading / inner / trailing whitespace of the directive line is preserved. |
+| `s43 sc1090 golden: patch events golden equals the issue's literal events` | the issue gives the patch events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 sc1090 golden: patch entrypoint golden equals the issue's literal` | the issue gives the patched entrypoint as a literal. |
+| `s43 sc1090 golden: patch entrypoint fixture equals the issue's literal input` | the patch input is the issue's literal three lines. |
+| `s43 sc1090 golden: patch files golden is the single entrypoint path` | the issue gives the patch files output as the single path ./script/entrypoint.sh. |
+| `s43 sc1090 golden: done files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event. |
+| `s43 sc1090 golden: done entrypoint golden equals its fixture` | nothing is rewritten, so the done entrypoint golden is the fixture bytes. |
+| `s43 sc1090 golden: indent files and events goldens equal the patch ones` | the indent case has the same files / events as patch (issue item 3). |
+| `s43 sc1090 golden: indent entrypoint golden line 2 keeps its spaces` | the issue gives the indent line with its exact spaces. |
+| `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
+| `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
 
 ### test/bats/integration/config_gen_s43_smoke_whole_golden_spec.bats (12)
 
