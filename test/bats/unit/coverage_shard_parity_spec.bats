@@ -78,9 +78,10 @@ _make_parity_root() {
 }
 
 # _install_parity_mocks <kcov_log>
-#   kcov: logs its argv, answers `--merge` with a merged report, otherwise
-#   drops its own `--flag=value` options, leaves a report in its output
-#   directory and runs the command it wraps. bats: writes the junit report
+#   kcov: logs its argv to its own file <kcov_log>.<pid> (base#2338),
+#   answers `--merge` with a merged report, otherwise drops its own
+#   `--flag=value` options, leaves a report in its output directory and
+#   runs the command it wraps. bats: writes the junit report
 #   with the <testsuite name> rule measured above (header), one suite per
 #   spec it walked, directory targets expanded the way --recursive does.
 #   nproc reads 32 and `parallel` is present, so a job count derived from
@@ -90,7 +91,7 @@ _install_parity_mocks() {
   mock_cmd "nproc" 'echo 32'
   mock_cmd "parallel" 'exit 0'
   mock_cmd "kcov" '
-    printf "%s\n" "$*" >> "'"${_log}"'"
+    printf "%s\n" "$*" >> "'"${_log}"'.$$"
     if [ "$1" = "--merge" ]; then
       mkdir -p "$2/kcov-merged" && printf "<coverage/>\n" > "$2/kcov-merged/cobertura.xml"
       exit 0
@@ -154,7 +155,7 @@ _driver_prelude() {
 #   The number of kcov processes that instrumented a slice (the merge is
 #   not one).
 _instrumented_runs() {
-  grep -vc -- '^--merge' "${1}" || true
+  cat "${1}".* | grep -vc -- '^--merge' || true
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -369,7 +370,42 @@ _slice_loads() {
       if (load > max) max = load
     }
     END { printf "max=%d total=%d\n", max, total }
-  ' "${2}" "${1}"
+  ' "${2}" <(cat "${1}".*)
+}
+
+# _slice_evidence <kcov_log> <weights>
+#   Failure evidence (base#2338): every merged kcov line prefixed with its
+#   line number; an instrumented run also carries its summed spec weight.
+_slice_evidence() {
+  awk '
+    NR == FNR { w[$2] = $1; next }
+    /^--merge/ { printf "%d merge %s\n", FNR, $0; next }
+    {
+      load = 0
+      for (i = 1; i <= NF; i++) {
+        if ($i !~ /\.bats$/) continue
+        k = $i
+        sub(/^.*\/pool\//, "", k)
+        load += (k in w) ? w[k] : 1
+      }
+      printf "%d load=%d %s\n", FNR, load, $0
+    }
+  ' "${2}" <(cat "${1}".*)
+}
+
+# why: a mismatch of the load totals must show which spec is missing, so
+# _slice_evidence prints every merged kcov line prefixed with its line
+# number and its summed weight (base#2338).
+@test "_slice_evidence: prints each kcov line with its number and load (base#2338)" {
+  local _log="${BATS_TEST_TMPDIR}/kcov.log"
+  printf '%s\n' 'kcov /x/pool/test/a_spec.bats /x/pool/test/b_spec.bats' > "${_log}.1"
+  printf '%s\n' '--merge out in' > "${_log}.2"
+  printf '%s\n' '300 test/a_spec.bats' > "${BATS_TEST_TMPDIR}/w"
+
+  run _slice_evidence "${_log}" "${BATS_TEST_TMPDIR}/w"
+  assert_success
+  assert_line --index 0 "1 load=301 kcov /x/pool/test/a_spec.bats /x/pool/test/b_spec.bats"
+  assert_line --index 1 "2 merge --merge out in"
 }
 
 # why: a shard's slices run at the same time, so its heaviest slice is its
@@ -399,7 +435,35 @@ COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
   # 714 is the shard's total weight: 300, four of 100, fourteen of 1.
   run _slice_loads "${_log}" "${_wf}"
   assert_success
-  assert_output "max=300 total=714"
+  # On a mismatch print the whole kcov log and each line's load to fd 3.
+  [[ "${output}" == "max=300 total=714" ]] || {
+    echo "# slice loads: ${output}" >&3
+    _slice_evidence "${_log}" "${_wf}" | sed 's/^/# /' >&3
+    false
+  }
+}
+
+# why: the mock kcov runs as one background process per slice. If they all
+# append to one log file, the per-slice load the test reads depends on
+# concurrent appends. Each kcov invocation must write its own file
+# (kcov.log.<pid>); the readers merge them with `cat kcov.log.*`.
+@test "_run_coverage: every mock kcov invocation logs to its own file (base#2338)" {
+  local _log="${BATS_TEST_TMPDIR}/kcov.log"
+  _make_parity_root >/dev/null
+  _install_parity_mocks "${_log}"
+
+  run bash -c 'REPO_ROOT="${BATS_TEST_TMPDIR}/pool"
+'"$(_driver_prelude)"'
+COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
+  assert_success
+
+  # 4 slices + 1 merge = 5 invocations, 1 line each, in 5 distinct files.
+  run bash -c 'cat "${1}"* | wc -l' _ "${_log}"
+  assert_output "5"
+  run bash -c 'ls "${1}".* | wc -l' _ "${_log}"
+  assert_output "5"
+  run test -e "${_log}"
+  assert_failure
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -549,6 +613,102 @@ COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
   '
   assert_success
   assert_equal "$(grep -- '_spec\.bats$' <<< "${output}")" "${_fallback}"
+}
+
+# why: the unit shard a PR runs is the coverage shard of the same name, so
+# its job lasts as long as the coverage job it replaces (base#2389). The
+# in-container BATS_UNIT_SHARD branch must decode SHARD_WEIGHTS_BLOB the way
+# the COVERAGE_SHARD branch does, or it partitions by `@test` count while
+# the coverage shard partitions by seconds.
+@test "parity: BATS_UNIT_SHARD decodes SHARD_WEIGHTS_BLOB and runs the spec list _shard_unit_files gives (base#2389)" {
+  local _wf="${BATS_TEST_TMPDIR}/weights" _i=0 _p
+  : > "${_wf}"
+  while IFS= read -r _p; do
+    if (( _i < 6 )); then printf '5000 %s\n' "${_p}"; else printf '1 %s\n' "${_p}"; fi
+    _i=$(( _i + 1 ))
+  done < <(cd /source && find test/bats/unit test/bats/integration -type f -name '*.bats' | LC_ALL=C sort) >> "${_wf}"
+
+  run env -u SHARD_WEIGHTS_FILE bash -c '
+    source /source/script/test/test.sh
+    _run_unit_shard() { _shard_unit_files "$1"; }
+    _fix_permissions() { :; }
+    _check_suite_prerequisites() { :; }
+    COVERAGE= COVERAGE_SHARD= COVERAGE_PATH= COVERAGE_LOCAL_JOBS= \
+      SHARD_WEIGHTS_BLOB="'"$(base64 -w0 < "${_wf}")"'" \
+      BATS_ONLY=1 BATS_UNIT_SHARD=2/3 BATS_FRAGILE=0 BATS_INTEGRATION=0 \
+      BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
+  '
+  assert_success
+  local _ran
+  _ran="$(grep -- '_spec\.bats$' <<< "${output}")"
+
+  local _want _fallback
+  _want="$(SHARD_WEIGHTS_FILE="${_wf}" bash -c '
+    source /source/script/test/test.sh
+    _shard_unit_files 2/3')"
+  _fallback="$(SHARD_WEIGHTS_FILE="${BATS_TEST_TMPDIR}/no-such-weights" bash -c '
+    source /source/script/test/test.sh
+    _shard_unit_files 2/3')"
+  assert [ -n "${_want}" ]
+  assert [ "${_want}" != "${_fallback}" ]
+  assert_equal "${_ran}" "${_want}"
+}
+
+# why: an empty blob is a source (CI's cache miss): BATS_UNIT_SHARD
+# partitions by `@test` count and never reads the checkout's
+# test/bats/.shard-weights (base#2389).
+@test "parity: BATS_UNIT_SHARD with an empty SHARD_WEIGHTS_BLOB partitions by @test count, not by the checkout's .shard-weights (base#2389)" {
+  local _empty="${BATS_TEST_TMPDIR}/empty-weights"
+  : > "${_empty}"
+  local _root
+  _root="$(_make_parity_root)"
+  printf '%s\n' "5000 test/bats/unit/alpha_spec.bats" \
+    "5000 test/bats/unit/u10_spec.bats" "5000 test/bats/unit/u11_spec.bats" \
+    > "${_root}/test/bats/.shard-weights"
+  local _partition="${BATS_TEST_TMPDIR}/partition.sh"
+  printf '%s\n' 'REPO_ROOT="${BATS_TEST_TMPDIR}/pool"' \
+    '_die() { printf "DIE %s\n" "$*" >&2; exit 1; }' \
+    '_log_warn() { :; }' \
+    'source /source/script/test/drivers/bats.sh' \
+    '_shard_unit_files 2/3' > "${_partition}"
+
+  local _fallback _default
+  _fallback="$(SHARD_WEIGHTS_FILE="${_empty}" bash "${_partition}")"
+  _default="$(env -u SHARD_WEIGHTS_FILE bash "${_partition}")"
+  assert [ -n "${_fallback}" ]
+  assert [ "${_fallback}" != "${_default}" ]
+
+  run env -u SHARD_WEIGHTS_FILE bash -c '
+    source /source/script/test/test.sh
+    _run_unit_shard() { bash "${BATS_TEST_TMPDIR}/partition.sh"; }
+    _fix_permissions() { :; }
+    _check_suite_prerequisites() { :; }
+    COVERAGE= COVERAGE_SHARD= COVERAGE_PATH= COVERAGE_LOCAL_JOBS= \
+      SHARD_WEIGHTS_BLOB= \
+      BATS_ONLY=1 BATS_UNIT_SHARD=2/3 BATS_FRAGILE=0 BATS_INTEGRATION=0 \
+      BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
+  '
+  assert_success
+  assert_equal "$(grep -- '_spec\.bats$' <<< "${output}")" "${_fallback}"
+}
+
+# why: a blob that does not decode is refused, as the COVERAGE_SHARD branch
+# refuses it, so the shard never partitions by weights its siblings lack
+# (base#2389).
+@test "parity: BATS_UNIT_SHARD refuses a SHARD_WEIGHTS_BLOB that is not base64 (base#2389)" {
+  run env -u SHARD_WEIGHTS_FILE bash -c '
+    source /source/script/test/test.sh
+    _run_unit_shard() { echo "RAN-UNIT-SHARD"; }
+    _fix_permissions() { :; }
+    _check_suite_prerequisites() { :; }
+    COVERAGE= COVERAGE_SHARD= COVERAGE_PATH= COVERAGE_LOCAL_JOBS= \
+      SHARD_WEIGHTS_BLOB="!!!not-base64!!!" \
+      BATS_ONLY=1 BATS_UNIT_SHARD=2/3 BATS_FRAGILE=0 BATS_INTEGRATION=0 \
+      BATS_FILE= BATS_FILTER= LINT_ONLY=0 LINT_TOOL= LINT_GROUP= PER_TEST_TIMEOUT= main --ci
+  '
+  assert_failure
+  assert_output --partial "does not decode as base64"
+  refute_output --partial "RAN-UNIT-SHARD"
 }
 
 # why: the fetch half of the local path. A job output cannot be
