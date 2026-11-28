@@ -5451,3 +5451,15 @@ EOT
   assert_success
   assert_output --partial 'script/ci/fleet_jobs.sh'
 }
+
+# why: a coverage shard opens COVERAGE_JOBS kcov slices, and the default (4,
+# sized for a hosted runner) put 12 to 16 kcov processes on one 8-core fleet
+# host when 3 to 4 shards landed there, so shards timed out (base#2385, part
+# of base#1586). On self-hosted the slice count drops to 2; elsewhere the value
+# is the empty string so test.sh keeps its hosted default. The expression is
+# the issue's acceptance criterion, pinned literally.
+@test "self-test.yaml: coverage shard step sets COVERAGE_JOBS to 2 on self-hosted and empty otherwise (base#2385)" {
+  run _yaml_eval "${WF}" '.jobs.coverage.steps[] | select(.name | test("^Run kcov coverage shard")) | .env.COVERAGE_JOBS'
+  assert_success
+  assert_output "\${{ contains(needs.classify.outputs.runs_on_cpu, 'self-hosted') && '2' || '' }}"
+}
