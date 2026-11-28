@@ -228,7 +228,6 @@ jobs:
       # step's release_jobs.
       select_config_gen: ${{ steps.diff.outputs.select_config_gen }}
       select_config_gen_redpath: ${{ steps.diff.outputs.select_config_gen_redpath }}
-      select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage: ${{ steps.diff.outputs.select_coverage }}
       select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage_gate: ${{ steps.diff.outputs.select_coverage_gate }}
