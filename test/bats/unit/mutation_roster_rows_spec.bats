@@ -28,22 +28,51 @@ setup() {
 # _decode <text> -- the contract's three escapes, decoded independently of
 # the driver; non-zero on any other escape.
 _decode() {
-  local _in="${1}" _out="" _c _i
-  for (( _i = 0; _i < ${#_in}; _i++ )); do
-    _c="${_in:_i:1}"
-    if [[ "${_c}" == '\' ]]; then
-      _i=$(( _i + 1 ))
-      case "${_in:_i:1}" in
-        '\') _out+='\' ;;
-        t) _out+=$'\t' ;;
-        n) _out+=$'\n' ;;
-        *) return 1 ;;
-      esac
-    else
-      _out+="${_c}"
-    fi
+  # One step per escape, not per character: the per-character form took 26 of
+  # the 30 s the five-column case spent in its prepare loop (base#2412).
+  local _rest="${1}" _out=""
+  while [[ "${_rest}" == *'\'* ]]; do
+    _out+="${_rest%%\\*}"
+    _rest="${_rest#*\\}"
+    case "${_rest:0:1}" in
+      '\') _out+='\' ;;
+      t) _out+=$'\t' ;;
+      n) _out+=$'\n' ;;
+      *) return 1 ;;
+    esac
+    _rest="${_rest:1}"
   done
-  printf '%s' "${_out}"
+  printf '%s' "${_out}${_rest}"
+}
+
+# _split_row <line> -- the row's TAB-separated fields into _F[0..], empties
+# kept, with no subprocess (base#2412). `read` would fold an empty <new> into
+# its neighbour, as TAB is IFS whitespace.
+_split_row() {
+  local _rest="${1}"
+  _F=()
+  while [[ "${_rest}" == *$'\t'* ]]; do
+    _F+=("${_rest%%$'\t'*}")
+    _rest="${_rest#*$'\t'}"
+  done
+  _F+=("${_rest}")
+}
+
+# _row_verdict <work-dir> <subject> -- one row's --apply and its diff, run in
+# the background; writes a failure message to <work-dir>/.verdict, nothing on
+# a row that changed exactly one region.
+_row_verdict() {
+  local _work="${1}" _subj="${2}" _id _hunks=0 _dl
+  _id="$(< "${_work}/.id")"
+  if ! ( cd "${_work}" && bash "${MR}" --apply "${_subj}" .old .new ); then
+    printf "row '%s': --apply refused against /source/%s" "${_id}" "${_subj}" > "${_work}/.verdict"
+    return 0
+  fi
+  while IFS= read -r _dl; do
+    [[ "${_dl}" == '@@'* ]] && _hunks=$(( _hunks + 1 ))
+  done < <(diff -U0 "${_work}/.orig" "${_work}/${_subj}" || true)
+  [[ "${_hunks}" == 1 ]] \
+    || printf "row '%s': --apply changed %s regions of %s, not one" "${_id}" "${_hunks}" "${_subj}" > "${_work}/.verdict"
 }
 
 # ── the committed roster ────────────────────────────────────────────────────
@@ -57,36 +86,49 @@ _decode() {
 # lost one of them on the way.
 @test "roster: every committed row is a five-column row that --apply changes in exactly one region (base#1461)" {
   assert_spec_subject_dir /source/script/test/mutation_required "the committed roster"
-  local _f _line _n=0 _id _subj _spec _old _new _work _hunks
+  local _f _line _n=0 _id _subj _old _new _work _base
+  local -a _pids=()
+  local -a _F
   local -A _ids=()
   for _f in /source/script/test/mutation_required/*.tsv; do
+    _base="${_f##*/}"
+    _base="${_base%.tsv}"
     while IFS= read -r _line || [[ -n "${_line}" ]]; do
       [[ -z "${_line}" || "${_line}" == '#'* ]] && continue
       _n=$(( _n + 1 ))
-      # cut, not `read`: TAB is IFS whitespace, so `read` folds an empty
-      # <new> into its neighbour.
-      _id="$(cut -f1 <<< "${_line}")"
-      _subj="$(cut -f2 <<< "${_line}")"
-      _spec="$(cut -f3 <<< "${_line}")"
-      _old="$(cut -f4 <<< "${_line}")"
-      _new="$(cut -f5 <<< "${_line}")"
-      [[ "$(awk -F'\t' '{ print NF }' <<< "${_line}")" == [56] ]] \
-        || fail "$(basename "${_f}"): row '${_id}' is not <id> TAB <subject> TAB <spec> TAB <old> TAB <new> [TAB <witness>]: ${_line}"
-      _ids["$(basename "${_f}" .tsv):${_id}"]=1
+      _split_row "${_line}"
+      _id="${_F[0]}"
+      _subj="${_F[1]}"
+      _old="${_F[3]-}"
+      _new="${_F[4]-}"
+      (( ${#_F[@]} == 5 || ${#_F[@]} == 6 )) \
+        || fail "${_base}.tsv: row '${_id}' is not <id> TAB <subject> TAB <spec> TAB <old> TAB <new> [TAB <witness>]: ${_line}"
+      _ids["${_base}:${_id}"]=1
       _work="${S}/adopt/${_n}"
-      mkdir -p "${_work}/$(dirname "${_subj}")"
+      mkdir -p "${_work}/${_subj%/*}"
       cp -p "/source/${_subj}" "${_work}/${_subj}"
       # The pristine copy is the diff baseline, not /source: a concurrent
       # writer to the live tree must not supply half the verdict (base#965).
       cp -p "${_work}/${_subj}" "${_work}/.orig"
       _decode "${_old}" > "${_work}/.old" || fail "row '${_id}': old carries an escape outside \\\\ \\t \\n"
       _decode "${_new}" > "${_work}/.new" || fail "row '${_id}': new carries an escape outside \\\\ \\t \\n"
-      ( cd "${_work}" && bash "${MR}" --apply "${_subj}" .old .new ) \
-        || fail "row '${_id}': --apply refused against /source/${_subj}"
-      _hunks="$(diff -U0 "${_work}/.orig" "${_work}/${_subj}" | grep -c '^@@' || true)"
-      [[ "${_hunks}" == 1 ]] \
-        || fail "row '${_id}': --apply changed ${_hunks} regions of ${_subj}, not one"
+      printf '%s\n' "${_id}" > "${_work}/.id"
+      # The --apply runs are independent per row, so they run side by side;
+      # each writes its verdict to its own file, read below (base#2412).
+      _row_verdict "${_work}" "${_subj}" &
+      _pids+=("$!")
+      if (( ${#_pids[@]} >= 8 )); then
+        wait "${_pids[0]}" || true
+        _pids=("${_pids[@]:1}")
+      fi
     done < "${_f}"
+  done
+  # Not a bare `wait`: bats' own per-test timer is a child of this shell.
+  (( ${#_pids[@]} == 0 )) || wait "${_pids[@]}" || true
+  local _v
+  for (( _v = 1; _v <= _n; _v++ )); do
+    [[ -s "${S}/adopt/${_v}/.verdict" ]] || continue
+    fail "$(< "${S}/adopt/${_v}/.verdict")"
   done
   (( _n >= 166 )) || fail "the roster has ${_n} rows; S1a's 2 seeds and the 164 of S1b, S1c, S1d, S1g and S1h are 166"
   local _want
@@ -167,22 +209,37 @@ SEEDS
 # sixth column, read as the bats name regex it is, matches at least one and
 # fewer than all of the @test names grepped from its spec's own lines.
 @test "roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)" {
-  local _f _line _id _spec _wit _name _hit _all _bad=""
+  local _f _line _id _spec _wit _name _hit _all _bad="" _base _key
+  local -a _F
+  # A spec's @test names are read once, and a (spec, witness) pair counted
+  # once, however many rows share it (base#2412).
+  local -A _names=() _counts=()
   for _f in /source/script/test/mutation_required/*.tsv; do
+    _base="${_f##*/}"
+    _base="${_base%.tsv}"
     while IFS= read -r _line || [[ -n "${_line}" ]]; do
       [[ -z "${_line}" || "${_line}" == '#'* ]] && continue
-      _id="$(basename "${_f}" .tsv):$(cut -f1 <<< "${_line}")"
-      _spec="$(cut -f3 <<< "${_line}")"
-      _wit="$(awk -F'\t' '{ print $6 }' <<< "${_line}")"
+      _split_row "${_line}"
+      _id="${_base}:${_F[0]}"
+      _spec="${_F[2]}"
+      _wit="${_F[5]-}"
       if [[ -z "${_wit}" ]]; then
         _bad+="${_id}: no witness"$'\n'
         continue
       fi
-      _hit=0 _all=0
-      while IFS= read -r _name; do
-        _all=$(( _all + 1 ))
-        [[ "${_name}" =~ ${_wit} ]] && _hit=$(( _hit + 1 ))
-      done < <(sed -nE 's/^@test "(.*)" \{$/\1/p' "/source/${_spec}")
+      if [[ -z "${_names[${_spec}]+x}" ]]; then
+        _names["${_spec}"]="$(sed -nE 's/^@test "(.*)" \{$/\1/p' "/source/${_spec}")"
+      fi
+      _key="${_spec}"$'\t'"${_wit}"
+      if [[ -z "${_counts[${_key}]+x}" ]]; then
+        _hit=0 _all=0
+        while IFS= read -r _name; do
+          _all=$(( _all + 1 ))
+          [[ "${_name}" =~ ${_wit} ]] && _hit=$(( _hit + 1 ))
+        done <<< "${_names[${_spec}]}"
+        _counts["${_key}"]="${_hit} ${_all}"
+      fi
+      read -r _hit _all <<< "${_counts[${_key}]}"
       (( _hit >= 1 && _hit < _all )) \
         || _bad+="${_id}: witness '${_wit}' selects ${_hit} of ${_all} tests of ${_spec}"$'\n'
     done < "${_f}"
