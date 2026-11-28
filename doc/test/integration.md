@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **462 tests**.
+Integration specs under `test/bats/integration/`: **452 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -169,7 +169,7 @@ stubbed (HASHNOW, DFNOW, false, false).
 | `s82 fallback: an empty setup.toml gives conf_empty_repo_conf` | an empty setup.toml has no header, so conf_empty_repo_conf. |
 | `s82 fallback: the goldens equal the issue's literal events` | the expected events as literals from the issue, so a wrong golden cannot pass by being regenerated the same way as the shell wrote it. |
 
-### test/bats/integration/config_gen_gitignore_golden_spec.bats (22)
+### test/bats/integration/config_gen_gitignore_golden_spec.bats (28)
 
 Before any Go code replaces the gitignore parsing, today's shell behaviour
 is pinned as goldens. The shell function is the oracle: this spec re-runs it
@@ -182,9 +182,9 @@ absent> --- file <exact bytes of the target file after the call> --- stdout
 ...>
 
 The scratch directory path is written as TMP. Names carry the s82_ prefix,
-since corpus basenames are unique across slices. The cases here emit no
-event, so stderr is empty and no event field needs dropping; later children
-that pin events add that normalisation.
+since corpus basenames are unique across slices. A JSON event line is
+projected by _project_stream to `SEVERITY body key=value ...` without
+timestamp, code.* and thread.id, which change on every run (base#2086).
 
 | Test | Description |
 |------|-------------|
@@ -210,6 +210,12 @@ that pin events add that normalisation.
 | `s82 logging: an emptied block loses both markers` | a block left with no entries is removed, both markers with it (base#2084). |
 | `s82 logging: no block and no entries leaves the file unchanged` | no block and nothing desired leaves the file byte for byte (base#2084). |
 | `s82 logging: an absent file with no entries stays absent` | an absent file with nothing desired stays absent (base#2084). |
+| `s82 logging: a second managed block is refused` | a second managed block is ambiguous, so the sync is refused with rc 1, the file stays byte for byte, and one ERROR event gitignore_managed_block_invalid names line 3 (base#2089). |
+| `s82 logging: an end marker with no begin is refused` | an end marker with no begin before it is refused the same way, the event naming the end marker's line 2 (base#2089). |
+| `s82 logging: an unterminated managed block is refused` | a begin marker never closed is corruption, not a legacy block; the sync is refused, the file is not modified, and the event names the begin line 2 (base#2089). |
+| `s82 logging: a legacy block is migrated and a stale dir is reported` | a legacy unbounded block is migrated to begin/end markers; the stale /stale/ below it is left outside the block and named in an orphans WARN, while the non-/dir/ line `user` is not named (base#2086). |
+| `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
+| `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
 
 ### test/bats/integration/config_gen_mutation_targets_spec.bats (40)
 
@@ -323,39 +329,6 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
-
-### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
-
-Before any Go migration exists, the shell `apply_migrations`
-(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
-dockerfile/config-gen/testdata/corpus/s43/s43_hadolint_<case>.Dockerfile has
-three goldens under testdata/golden/s43/ (same shape as base#2057):
-.dockerfile the Dockerfile bytes after apply_migrations .files
-`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
-projected event per line, tab separated: <body> TAB <display> [TAB
-matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
-run as the relative path `Dockerfile` in a scratch directory. The prefix is
-s43_hadolint_, which does not collide with s43_migrate_ or s43_wcopy_
-(internal/testcorpus wants unique basenames).
-
-| Test | Description |
-|------|-------------|
-| `s43 hadolint golden: pin_latest is rewritten` | DL3007 pins :latest of bats/bats and alpine; DL4006 adds the SHELL line. |
-| `s43 hadolint golden: useradd_mid is rewritten` | DL3046 adds -l to a useradd with options before -u. |
-| `s43 hadolint golden: useradd_usermod leaves usermod -l alone` | only useradd gets -l; the usermod -l on the same line stays. |
-| `s43 hadolint golden: cd_lint gets a DL3003 pragma` | DL3003 pragma above each `RUN cd /lint`, same indent, echo line untouched. |
-| `s43 hadolint golden: pip_r is rewritten` | DL3042 adds --no-cache-dir to pip install. |
-| `s43 hadolint golden: from_param gets a DL3006 pragma` | DL3006 pragma above each parameterised FROM. |
-| `s43 hadolint golden: user_root_pragma extends the pragma` | an existing DL3002 pragma above USER root is extended with DL3066. |
-| `s43 hadolint golden: user_other is unchanged` | non-root USER lines are the fixed point, nothing is rewritten. |
-| `s43 hadolint golden: pin_latest events golden equals the issue's literal events` | the issue gives the rewritten pin_latest events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
-| `s43 hadolint golden: pin_latest dockerfile golden equals the issue's literal` | the issue gives the pin_latest Dockerfile as a literal. |
-| `s43 hadolint golden: rewritten cases have the single path Dockerfile as files golden` | a rewrite is recorded as the Dockerfile path, one line. |
-| `s43 hadolint golden: useradd_usermod dockerfile golden equals the issue's literal` | the issue gives the useradd_usermod result: only useradd gets -l. |
-| `s43 hadolint golden: user_root_pragma dockerfile golden equals the issue's literal` | the issue gives the user_root_pragma result. |
-| `s43 hadolint golden: user_other files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
-| `s43 hadolint golden: user_other dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
-| `s43 hadolint golden: every fixture has exactly its three goldens and no extra` | each hadolint fixture has exactly the three goldens and no golden lacks a fixture; the case set is exactly the eight the issue lists. |
 
 ### test/bats/integration/config_gen_s43_harness_golden_spec.bats (11)
 
