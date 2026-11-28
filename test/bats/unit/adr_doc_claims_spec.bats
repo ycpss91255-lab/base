@@ -456,8 +456,8 @@ _write_adr() {
 # block, not the checks themselves: before the fix the scan of the 41
 # records called `_adr_claims_block` 1615 times and spawned 8107 `grep`
 # (measured with a counting wrapper, one line per call). A block that
-# names no workflow, trigger word, manifest path or `verbatim` cannot hit
-# any rule, so it must be ruled out in pure bash without a spawn. The
+# names no `*.yaml` workflow file and no `verbatim` cannot hit any rule, so
+# it must be ruled out in pure bash without a spawn. The
 # bound is the block count itself (1615): fewer than one `grep` per block.
 @test "doc/adr: scanning every record spawns fewer than one grep per block (base#2406)" {
   local _f _calls _count="${SCRATCH}/grep-calls"
