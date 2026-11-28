@@ -229,6 +229,56 @@ _removed() {
   refute_line "image a10"
 }
 
+# _owns <name> <key> -- run reclaim.sh's own _name_owned_by predicate. The
+# script runs main on load and is not sourceable, so the function text is
+# lifted out of the shipped file rather than re-implemented here.
+_owns() {
+  eval "$(sed -n '/^_name_owned_by() {$/,/^}$/p' /source/script/ci/reclaim.sh)"
+  _name_owned_by "${1}" "${2}"
+}
+
+@test "_name_owned_by: a run-level key does not own a per-job image name" {
+  # why: key `100000-1` matched `ci-100000-1-bats-unit-1-12`, so a run-level job's --run deleted sibling jobs' images, base#2415.
+  run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1"
+  assert_failure
+}
+
+# why: guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix.
+@test "_name_owned_by: a run-level key still owns its own names" {
+  run _owns "test-tools:ci-100000-1" "100000-1"
+  assert_success
+  run _owns "ci-100000-1:tag" "100000-1"
+  assert_success
+  run _owns "base-ci-1001-1-ci-1" "1001-1"
+  assert_success
+}
+
+# why: the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415.
+@test "_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact" {
+  run _owns "test-tools:ci-100000-10" "100000-1"
+  assert_failure
+  run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1-bats-unit-1-12"
+  assert_success
+  run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1-bats-unit-2-12"
+  assert_failure
+}
+
+@test "reclaim.sh --run with a run-level key spares a per-job image by name" {
+  # why: the per-job image is found by name only here (no ownership label), so the name predicate alone decides; per-job key still removes it, base#2415.
+  _state image perjob "test-tools:ci-100000-1-bats-unit-1-12" "" 60
+
+  run bash "${RECLAIM}" --run 100000-1
+  assert_success
+  run _removed
+  # nothing is removed, so the output is empty and `lines` is unset (refute_line would abort under set -u)
+  assert_output ""
+
+  run bash "${RECLAIM}" --run 100000-1-bats-unit-1-12
+  assert_success
+  run _removed
+  assert_line "image perjob"
+}
+
 @test "reclaim.sh --run finds an artifact by its ownership label alone" {
   # The loaded test-tools image is the artifact compose does not track:
   # cleanup has to be able to ask whose it is, not only what it is called.
