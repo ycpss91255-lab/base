@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **433 tests**.
+Integration specs under `test/bats/integration/`: **442 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -354,6 +354,35 @@ one-to-one-to-one.
 | `s43 migrate golden: rewritten goldens hold no .base/downstream/` | no .base/downstream/ may survive in a rewritten golden, and the rewritten COPY source is the dist path from the issue. |
 | `s43 migrate golden: a missing Dockerfile skips with one event and no files` | a missing Dockerfile is not an error; the Go side needs rc 0, no migrated files and the one skip event. |
 | `s43 migrate golden: every fixture has exactly its three goldens and no extra` | each migrate fixture must have exactly the three goldens and no golden may lack a fixture, so the corpus cannot drift. |
+
+### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (9)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_scdecl_<case>.Dockerfile has a
+`.tree` next to it and three goldens under testdata/golden/s43/: .tree one
+path per line, relative to .base/dist/test/bats/smoke/; a trailing `/` is an
+empty directory, otherwise a 0-byte file; a 0-byte .tree creates nothing
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line, tab separated: <body> TAB <display> [TAB
+matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
+run as the relative path `Dockerfile` in a scratch directory.
+apply_migrations writes its warn events (dockerfile_needs_manual_fix) to
+stderr, so the events are merged with 2>&1 to keep the order in which they
+were emitted.
+
+| Test | Description |
+|------|-------------|
+| `s43 scdecl golden: a retired spec is left alone and warned` | the subtree no longer ships the spec; the Dockerfile is left alone and a manual-fix warning is emitted. |
+| `s43 scdecl golden: an ambiguous spec is left alone and warned` | the subtree ships the spec in two folders, so no single path can be chosen from the name; same outcome as a retired spec. |
+| `s43 scdecl golden: retired dockerfile golden equals the input literal` | the issue gives both inputs as literals; the rewritten Dockerfile is byte-identical to the input, so pin it against the literal input. |
+| `s43 scdecl golden: ambiguous dockerfile golden equals the input literal` | same literal pinning for the ambiguous case (base#2347). |
+| `s43 scdecl golden: both fixtures equal the issue's literal inputs` | the fixtures themselves are the issue's literal inputs. |
+| `s43 scdecl golden: both events goldens equal the issue's literal events` | the issue gives the events as literals, in emitted order (warn first, then the report); both cases share them. The dash is an em dash. |
+| `s43 scdecl golden: both files goldens are 0 bytes` | nothing is rewritten, so migrated_files prints nothing. |
+| `s43 scdecl golden: the trees match the issue's tables` | the issue gives the two trees literally. |
+| `s43 scdecl golden: every fixture has its tree and three goldens and no extra` | each scdecl fixture has exactly one .tree and the three goldens, and no golden or tree lacks a fixture. |
 
 ### test/bats/integration/config_gen_s43_stage_golden_spec.bats (20)
 
