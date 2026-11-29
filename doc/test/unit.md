@@ -1364,7 +1364,7 @@ open.
 | `preflight --list: annotates a conditional requirement with its guard (#801)` | - |
 | `preflight: a malformed conditional guard (no '=') fails loudly as a config error (exit 2), never silently skipped (#801)` | - |
 
-### test/bats/unit/ci_reclaim_spec.bats (16)
+### test/bats/unit/ci_reclaim_spec.bats (26)
 
 Ownership-scoped CI-host garbage collection (`script/ci/reclaim.sh`, #900).
 `runs-on: ubuntu-latest` gives every job a fresh single-tenant VM, so no run
@@ -1383,6 +1383,10 @@ between them can be asserted at all.
 | `reclaim.sh --run leaves a CONCURRENT run's artifacts alone (the trap)` | - |
 | `reclaim.sh --run with a per-job key spares sibling jobs on the same host` | - |
 | `reclaim.sh --run does not mistake attempt 10 for attempt 1` | - |
+| `_name_owned_by: a run-level key does not own a per-job image name` | - |
+| `_name_owned_by: a run-level key still owns its own names` | guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix. |
+| `_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact` | the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415. |
+| `reclaim.sh --run with a run-level key spares a per-job image by name` | - |
 | `reclaim.sh --run finds an artifact by its ownership label alone` | - |
 | `reclaim.sh --run never issues a blanket prune` | - |
 | `reclaim.sh --dry-run reports without removing anything` | - |
@@ -1392,6 +1396,12 @@ between them can be asserted at all.
 | `reclaim.sh --stale ignores artifacts that are not CI-owned` | - |
 | `reclaim.sh --stale delegates the unowned classes to prune.sh with the same window` | - |
 | `reclaim.sh --stale never touches volumes` | - |
+| `reclaim.sh --stale spares a freshly re-tagged image whose content Created is old` | - |
+| `reclaim.sh --stale still removes an idle CI image old on both clocks` | the fix must not turn the sweep off; an image idle on both clocks is still reclaimed, base#2416. |
+| `reclaim.sh --stale falls back to Created when the obtained time is empty` | an image with no recorded obtained time must still be aged, by .Created, not skipped, base#2416. |
+| `reclaim.sh --stale warns when an image obtained time cannot be parsed` | an unparseable obtained time must be reported, not silently skipped, base#2416. |
+| `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
+| `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
 ### test/bats/unit/ci_retry_spec.bats (6)
 
@@ -5811,7 +5821,7 @@ Every refusal holds assert_refusal's five points.
 | `the ports-inert diagnostic differs per locale (no untranslated arms) (#879)` | - |
 | `the ports-inert diagnostic names network.ports, not port_*, in every locale (base#1365)` | setup.toml spells a port mapping as a [[network.ports]] entry; a warning that names the old INI key port_* points the user at a key that does not exist |
 
-### test/bats/unit/obtain_test_tools_spec.bats (13)
+### test/bats/unit/obtain_test_tools_spec.bats (14)
 
 Six jobs of self-test.yaml consume `ghcr.io/ycpss91255-lab/test-tools:main`.
 Five pulled it, probed it and rebuilt from source when the probe refused;
@@ -5835,6 +5845,7 @@ list of job names.
 | `obtain: a PR that changes the Dockerfile does not pull at all (#1010)` | When the PR itself changes the Dockerfile, `:main` is stale for it by definition -- so the pull is not attempted at all. Asserted on the ABSENCE of the pull rather than on the verdict alone: the verdict is the same either way, and pulling first would spend the minute anyway. |
 | `obtain: inline mode performs the fallback build itself (#1010)` | The two jobs that cannot use the cached buildx action -- they run the docker driver so `docker compose build`'s `FROM ${TEST_TOOLS_IMAGE}` resolves against the host daemon -- need the fallback build to happen HERE rather than in a following step. One flag, so the difference between the two callers is one word rather than two copies. |
 | `obtain: delegate mode leaves the build to its caller (#1010)` | The mirror. In delegate mode the build is a later workflow step gated on the output, so performing it here would build the image twice. |
+| `obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)` | base#2417. The per-job image is meant to carry a Created newer than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a metadata-only rebuild that keeps the source's Created (measured on a real daemon, see the changelog). This test pins the Dockerfile shape only; it does not run a daemon. The retag keeps its argv and its FROM and LABEL lines, and adds exactly one more line; the test does not pin which line (base#2417). |
 | `obtain: a given artifact is loaded, re-tagged and probed, never pulled or built (base#1588)` | base#1588. The image is built once per architecture and handed to every other job as a `docker save` artifact. A job given that artifact loads it, re-tags the loaded image under its own run-scoped name and probes it -- and does neither pull nor build, even when the PR changed the Dockerfile, because the artifact IS this checkout's build. The tag is the one the builder job wrote, read from TEST_TOOLS_ARTIFACT_TAG, not a fixed spelling in the script. |
 | `obtain: a given artifact that is missing fails loudly, never pulled or built (base#1588)` | base#1588. A caller passes --artifact only when its builder job reported that it produced one, so a tar that is not there is a lost artifact, not a reason to fall back. Pulling or building here would hide the loss and rebuild the image the builder job exists to build once. |
 | `obtain: a given artifact that fails to load fails loudly, never re-tagged or built (base#1588)` | base#1588. A tar that is there but that `docker load` refuses is a corrupt or truncated artifact. Re-tagging after a failed load would name whatever image already sat under the artifact tag, and building would hide the corruption, so the job fails at the load. |
@@ -5860,7 +5871,7 @@ cache output a run leaves behind.
 | `org name: every excluded run or editor directory is one .gitignore lists (base#2119)` | A directory may be passed over because git ignores it and for no other reason; an excluded name .gitignore does not list could be a tracked directory, and the scan would silently stop covering it (base#2119) |
 | `org name: the tree outside the historical record names no retired org (base#2106)` | The live tree names only the current org: no file outside the historical record carries a retired one. |
 
-### test/bats/unit/per_test_timeout_spec.bats (8)
+### test/bats/unit/per_test_timeout_spec.bats (10)
 
 Nothing in the repo set BATS_TEST_TIMEOUT, so one hung test was unbounded
 locally and, in CI, became a job-level cancellation that names no test
@@ -5886,6 +5897,8 @@ the outer run's value, which is the wrong mode's value.
 | `per-test timeout: each CI kcov step carries a timeout-minutes below its job's bound` | The job bound is the last resort, and when it fires GitHub cancels the job and names no step. A step bound below it turns a hang the per-test bound missed (a stuck kcov merge, a wedged container) into a failed STEP, with the step's log intact, before the job is cancelled. |
 | `per-test timeout: the local compose run of the suite is wrapped in timeout, ci and coverage` | Locally there is no job bound at all: `just test` and `just test coverage` run the suite in `docker compose run --rm`, and a hang there blocks the terminal forever. The compose run goes through `timeout`, in both the ci and the coverage dispatch. |
 | `per-test timeout: the local compose run forwards PER_TEST_TIMEOUT, ci and coverage` | PER_TEST_TIMEOUT is the documented knob, but `just test` and `just test coverage` read it on the HOST while the driver that honours it runs inside `docker compose run`. A dispatch that does not forward it leaves the override silently ignored on the user-facing path, while the knob tests above, which call the driver directly, still pass (base#1413). |
+| `unit shard timing: a passing test's ok line ends with its duration in ms` | CI shows no per-test duration for a unit shard, so a shard that nears the per-test bound cannot be traced to a test (base#2413). bats 1.13.0 `--timing` ends each result line with ` in <N>ms`. |
+| `unit shard timing: a failing test still exits 1 and is reported as 'not ok N <name>' plus the duration` | --timing must only add the suffix: the exit code and the failure line's name stay what they are without it (base#2413). |
 
 ### test/bats/unit/pin_checksum_lint_spec.bats (5)
 
@@ -7369,7 +7382,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (204)
+### test/bats/unit/self_test_yaml_spec.bats (206)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7801,6 +7814,8 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
+| `workflows: the lint probe over every workflow finishes within its budget (base#2411)` | base#2411, the probe over every workflow ran ~100 s on a low-load host and timed out (120 s) on a loaded CI shard; the same probe call the negative-half test makes has to finish inside the budget. |
+| `self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)` | base#2411, the probe over self-test.yaml alone (the positive-half test's call) has to finish inside the same budget. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |

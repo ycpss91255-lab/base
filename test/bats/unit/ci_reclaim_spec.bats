@@ -82,13 +82,13 @@ case "${1-}" in
   *)         exit 0 ;;
 esac
 
-_quiet=false; _filter=""
+_quiet=false; _filter=""; _fmt=""
 _args=()
 while (( $# )); do
   case "${1}" in
     -q|-aq) _quiet=true; shift ;;
     --filter) _filter="${2}"; shift 2 ;;
-    --format) shift 2 ;;
+    --format) _fmt="${2}"; shift 2 ;;
     -*) shift ;;
     *) _args+=("${1}"); shift ;;
   esac
@@ -100,7 +100,23 @@ if [[ "${_sub}" == "inspect" ]]; then
     [[ -z "${_id}" ]] && continue
     _row="$(grep -- "^${_kind}|${_id}|" "${DOCKER_STATE}")" || exit 1
     _age="$(printf '%s' "${_row}" | cut -d'|' -f5)"
-    date -u -d "@$(( _now - _age ))" +%Y-%m-%dT%H:%M:%SZ
+    if [[ "${_fmt}" == *LastTagTime* ]]; then
+      # Column 6 is the optional local-obtained age. Real daemon formats
+      # (measured, base#2416): a Go time string with a zone abbreviation, and
+      # the zero value for an image never tagged locally. "bad" is emitted
+      # verbatim to stand for a value the sweep cannot parse.
+      _obtained="$(printf '%s' "${_row}" | cut -d'|' -f6)"
+      if [[ -z "${_obtained}" ]]; then
+        echo "0001-01-01 00:00:00 +0000 UTC"
+      elif [[ "${_obtained}" == bad ]]; then
+        echo "not-a-time"
+      else
+        date -u -d "@$(( _now - _obtained + 28800 ))" "+%Y-%m-%d %H:%M:%S.138602701 +0800 CST"
+      fi
+      continue
+    fi
+    # Real .Created is RFC 3339 with a numeric offset and nanoseconds.
+    date -u -d "@$(( _now - _age ))" +%Y-%m-%dT%H:%M:%S.586752909+00:00
   done
   exit 0
 fi
@@ -139,9 +155,10 @@ teardown() {
   rm -rf "${TEMP_DIR}"
 }
 
-# _state <kind> <id> <name> <run-label> <age-seconds>
+# _state <kind> <id> <name> <run-label> <age-seconds> [<obtained-age-seconds>]
+# age = content .Created; obtained = .Metadata.LastTagTime (empty = unset).
 _state() {
-  printf '%s|%s|%s|%s|%s\n' "${1}" "${2}" "${3}" "${4}" "${5}" >> "${DOCKER_STATE}"
+  printf '%s|%s|%s|%s|%s|%s\n' "${1}" "${2}" "${3}" "${4}" "${5}" "${6-}" >> "${DOCKER_STATE}"
 }
 
 _removed() {
@@ -227,6 +244,56 @@ _removed() {
   run _removed
   assert_line "image a1"
   refute_line "image a10"
+}
+
+# _owns <name> <key> -- run reclaim.sh's own _name_owned_by predicate. The
+# script runs main on load and is not sourceable, so the function text is
+# lifted out of the shipped file rather than re-implemented here.
+_owns() {
+  eval "$(sed -n '/^_name_owned_by() {$/,/^}$/p' /source/script/ci/reclaim.sh)"
+  _name_owned_by "${1}" "${2}"
+}
+
+@test "_name_owned_by: a run-level key does not own a per-job image name" {
+  # why: key `100000-1` matched `ci-100000-1-bats-unit-1-12`, so a run-level job's --run deleted sibling jobs' images, base#2415.
+  run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1"
+  assert_failure
+}
+
+# why: guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix.
+@test "_name_owned_by: a run-level key still owns its own names" {
+  run _owns "test-tools:ci-100000-1" "100000-1"
+  assert_success
+  run _owns "ci-100000-1:tag" "100000-1"
+  assert_success
+  run _owns "base-ci-1001-1-ci-1" "1001-1"
+  assert_success
+}
+
+# why: the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415.
+@test "_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact" {
+  run _owns "test-tools:ci-100000-10" "100000-1"
+  assert_failure
+  run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1-bats-unit-1-12"
+  assert_success
+  run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1-bats-unit-2-12"
+  assert_failure
+}
+
+@test "reclaim.sh --run with a run-level key spares a per-job image by name" {
+  # why: the per-job image is found by name only here (no ownership label), so the name predicate alone decides; per-job key still removes it, base#2415.
+  _state image perjob "test-tools:ci-100000-1-bats-unit-1-12" "" 60
+
+  run bash "${RECLAIM}" --run 100000-1
+  assert_success
+  run _removed
+  # nothing is removed, so the output is empty and `lines` is unset (refute_line would abort under set -u)
+  assert_output ""
+
+  run bash "${RECLAIM}" --run 100000-1-bats-unit-1-12
+  assert_success
+  run _removed
+  assert_line "image perjob"
 }
 
 @test "reclaim.sh --run finds an artifact by its ownership label alone" {
@@ -335,4 +402,69 @@ _removed() {
   assert_success
   run _removed
   refute_output --partial "volume oldvol"
+}
+
+# ── layer 2: image age is the time this host obtained it, base#2416 ──
+
+@test "reclaim.sh --stale spares a freshly re-tagged image whose content Created is old" {
+  # why: an artifact image keeps its old .Created; the per-job re-tag inherits it, so Created alone swept an image the job had just loaded, base#2416.
+  _state image fresh "test-tools:ci-1002-1-job" 1002-1 46800 60
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_output ""
+}
+
+# why: the fix must not turn the sweep off; an image idle on both clocks is still reclaimed, base#2416.
+@test "reclaim.sh --stale still removes an idle CI image old on both clocks" {
+  _state image idle "test-tools:ci-1001-1-job" 1001-1 46800 46800
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_line "image idle"
+}
+
+# why: an image with no recorded obtained time must still be aged, by .Created, not skipped, base#2416.
+@test "reclaim.sh --stale falls back to Created when the obtained time is empty" {
+  _state image noobt "test-tools:ci-1001-1-job" 1001-1 46800 ""
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_line "image noobt"
+}
+
+# why: an unparseable obtained time must be reported, not silently skipped, base#2416.
+@test "reclaim.sh --stale warns when an image obtained time cannot be parsed" {
+  _state image weird "test-tools:ci-1001-1-job" 1001-1 46800 bad
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  assert_output --partial "weird"
+  assert_output --partial "WARN"
+}
+
+# why: only images age by the obtained time; containers and networks keep .Created, base#2416.
+@test "reclaim.sh --stale keeps judging containers and networks by .Created" {
+  # A recent column 6 must not rescue a container or network: only images carry an obtained time.
+  _state container oldc "base-ci-1001-1-ci-1"           "" 46800 60
+  _state network   oldn "ci-e2e_test-ci-1001-1_default" "" 46800 60
+
+  run bash "${RECLAIM}" --stale 12h
+  assert_success
+  run _removed
+  assert_line "container oldc"
+  assert_line "network oldn"
+}
+
+# why: the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416.
+@test "reclaim.sh --dry-run --stale 12h exits 0 and removes nothing" {
+  _state image idle "test-tools:ci-1001-1-job" 1001-1 46800 46800
+
+  run bash "${RECLAIM}" --dry-run --stale 12h
+  assert_success
+  run cat "${DOCKER_REMOVED}"
+  assert_output ""
 }

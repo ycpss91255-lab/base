@@ -154,15 +154,32 @@ _ids_and_names() {
   esac
 }
 
-# _created_epoch <kind> <id> -- creation time as a unix timestamp, empty
-# when the artifact vanished between listing and inspection (a concurrent
-# job's teardown racing ours is normal, not an error).
+# _created_epoch <kind> <id> -- the timestamp the stale sweep ages an
+# artifact by, as a unix timestamp; empty when the artifact vanished between
+# listing and inspection (a concurrent job's teardown racing ours is normal,
+# not an error). Containers and networks age by .Created. An image ages by
+# when it was obtained locally (.Metadata.LastTagTime), because .Created is
+# the build time of its content: a freshly pulled or re-tagged old image would
+# otherwise look stale while a job is about to use it (base#2416). An unset
+# LastTagTime (empty, or docker's zero value 0001-01-01) falls back to .Created.
 _created_epoch() {
   local _kind="${1}" _id="${2}" _created=""
-  _created="$(docker "${_kind}" inspect --format '{{.Created}}' "${_id}" 2>/dev/null)" \
-    || return 0
+  if [[ "${_kind}" == image ]]; then
+    _created="$(docker image inspect --format '{{.Metadata.LastTagTime}}' "${_id}" 2>/dev/null)" \
+      || return 0
+    [[ "${_created}" == 0001-* ]] && _created=""
+    # Go prints LastTagTime as `2026-11-29 07:19:39.138602701 +0800 CST`; GNU
+    # date rejects the trailing zone abbreviation, the numeric offset suffices.
+    _created="${_created% [A-Za-z]*}"
+  fi
+  if [[ -z "${_created}" ]]; then
+    _created="$(docker "${_kind}" inspect --format '{{.Created}}' "${_id}" 2>/dev/null)" \
+      || return 0
+  fi
   [[ -n "${_created}" ]] || return 0
-  date -d "${_created}" +%s 2>/dev/null || true
+  date -d "${_created}" +%s 2>/dev/null \
+    || _warn "cannot parse the time of ${_kind} ${_id}: ${_created}"
+  return 0
 }
 
 # _remove <kind> <id>...
@@ -190,7 +207,13 @@ _remove() {
 # re-running job deleting the attempt still in flight.
 _name_owned_by() {
   local _name="${1}" _key="${2}"
-  [[ "${_name}" =~ (^|[^[:alnum:]])ci-${_key}([^0-9]|$) ]]
+  [[ "${_name}" =~ (^|[^[:alnum:]])ci-${_key}([^0-9]|$) ]] || return 1
+  # A run-level key (<run>-<attempt>) must not own a per-job name
+  # (`ci-<run>-<attempt>-<slug>-...`, base#2415). A following `-ci-` marker
+  # is not a slug.
+  if [[ "${_key}" =~ ^[0-9]+-[0-9]+$ ]]; then
+    [[ "${_name}" =~ (^|[^[:alnum:]])ci-${_key}(-ci-|[^-0-9]|-[^[:alpha:]]|$) ]]
+  fi
 }
 
 # _name_is_ci <name> -- true when the name carries the run-key marker for
