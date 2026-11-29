@@ -571,7 +571,7 @@ _write_adr() {
 # 點名工作流程區塊的紀錄：啟動次數不得隨紀錄數成長（批次讀取，而不是逐區塊
 # 逐規則各起一個行程）。計的是行程數，不是秒數。
 @test "doc/adr: scan process count does not grow with record count (base#2508)" {
-  local _n _i _f _calls _few _many _count="${SCRATCH}/proc-calls"
+  local _few _many _count="${SCRATCH}/proc-calls"
   local -a _recs=()
 
   _write_fixture_records() {
