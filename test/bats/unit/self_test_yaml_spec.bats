@@ -4909,7 +4909,7 @@ _cg_expected_job() {
     coverage-local)
       _if="$(yq '.jobs["coverage-local"].if' "${COV_LOCAL_WF}")"
       CG_IF="${_if}" CG_STEPS="${_steps}" yq -n -o json -I0 \
-        '{"if": strenv(CG_IF), "runs-on": ["self-hosted", "gpu"], "steps": env(CG_STEPS)} | sort_keys(..)' ;;
+        '{"environment": "self-hosted-approval", "if": strenv(CG_IF), "runs-on": ["self-hosted", "gpu"], "steps": env(CG_STEPS)} | sort_keys(..)' ;;
     *) echo "BUG: _cg_expected_job ${1}"; return 1 ;;
   esac
 }
@@ -5492,6 +5492,7 @@ YAML
   assert_output - <<'EOT'
 EVENT_NAME=${{ github.event_name }}
 HEAD_REPO=${{ github.event.pull_request.head.repo.full_name }}
+AUTHOR_ASSOCIATION=${{ github.event.pull_request.author_association }}
 REPO=${{ github.repository }}
 MERGE_GROUP_SAME_REPO=${{ steps.trust.outputs.same_repo }}
 CI_SELF_HOSTED=${{ vars.CI_SELF_HOSTED }}

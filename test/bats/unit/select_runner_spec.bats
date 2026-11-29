@@ -252,7 +252,7 @@ _run_switch() {
 
 # _run_stuck <event> <head_repo> <repo> <fleet_stuck>
 _run_stuck() {
-  EVENT_NAME="$1" HEAD_REPO="$2" REPO="$3" FLEET_STUCK="$4" \
+  EVENT_NAME="$1" HEAD_REPO="$2" REPO="$3" FLEET_STUCK="$4" AUTHOR_ASSOCIATION=OWNER \
     run --separate-stderr bash "${SELECT}"
 }
 
