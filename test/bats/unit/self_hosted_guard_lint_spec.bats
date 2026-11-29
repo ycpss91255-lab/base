@@ -65,6 +65,34 @@ _guard_lines() {
     "      github.event.pull_request.head.repo.full_name == github.repository"
 }
 
+# base#2501 (SF#83): the fail-closed condition a job that needs the gate job
+# must carry, written from the issue text and not derived from the lint. The
+# gate job is `approval`, its classify job is `classify`.
+_fail_closed_if() {
+  printf '%s\n' \
+    "    if: >-" \
+    "      !cancelled() &&" \
+    "      needs.classify.result == 'success' &&" \
+    "      (needs.classify.outputs.approval_required != 'true' ||" \
+    "      needs.approval.result == 'success')"
+}
+
+# A classify job and the gate job that needs it, as a fixture prefix.
+_gate_lines() {
+  printf '%s\n' \
+    '  classify:' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  approval:' \
+    '    needs: [classify]' \
+    "    if: needs.classify.outputs.approval_required == 'true'" \
+    '    environment: self-hosted-approval' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true'
+}
+
 # ════════════════════════════════════════════════════════════════════
 # The eligibility rule: a NEW job that can reach a self-hosted runner
 # and carries no guard must FAIL
@@ -440,14 +468,10 @@ _guard_lines() {
     'on:' \
     '  pull_request:' \
     'jobs:' \
-    '  approval:' \
-    "    if: needs.classify.outputs.approval_required == 'true'" \
-    '    environment: self-hosted-approval' \
-    '    runs-on: ubuntu-latest' \
-    '    steps:' \
-    '      - run: true' \
+    "$(_gate_lines)" \
     '  heavy:' \
-    '    needs: [approval]' \
+    '    needs: [classify, approval]' \
+    "$(_fail_closed_if)" \
     '    runs-on: self-hosted' \
     '    steps:' \
     '      - run: make'
@@ -463,6 +487,10 @@ _guard_lines() {
     'on:' \
     '  pull_request:' \
     'jobs:' \
+    '  classify:' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
     '  approval:' \
     '    needs:' \
     '      - classify' \
@@ -473,9 +501,13 @@ _guard_lines() {
     '    steps:' \
     '      - run: true' \
     '  heavy:' \
-    '    needs: [path-filter, approval]' \
+    '    needs: [path-filter, classify, approval]' \
     '    if: >-' \
-    "      needs.path-filter.outputs.code_changed == 'true'" \
+    "      !cancelled() &&" \
+    "      needs.path-filter.outputs.code_changed == 'true' &&" \
+    "      needs.classify.result == 'success' &&" \
+    "      (needs.classify.outputs.approval_required != 'true' ||" \
+    "      needs.approval.result == 'success')" \
     '    runs-on: self-hosted' \
     '    steps:' \
     '      - run: make'
@@ -718,14 +750,10 @@ _guard_lines() {
     'on:' \
     '  pull_request:' \
     'jobs:' \
-    '  approval:' \
-    "    if: needs.classify.outputs.approval_required == 'true'" \
-    '    environment: self-hosted-approval' \
-    '    runs-on: ubuntu-latest' \
-    '    steps:' \
-    '      - run: true' \
+    "$(_gate_lines)" \
     '  ok:' \
-    '    needs: [approval]' \
+    '    needs: [classify, approval]' \
+    "$(_fail_closed_if)" \
     '    runs-on: self-hosted' \
     '    steps:' \
     '      - run: make' \
@@ -765,20 +793,10 @@ _guard_lines() {
     'on:' \
     '  pull_request:' \
     'jobs:' \
-    '  classify:' \
-    '    runs-on: ubuntu-latest' \
-    '    steps:' \
-    '      - run: true' \
-    '  approval:' \
-    '    needs: [classify]' \
-    "    if: needs.classify.outputs.approval_required == 'true'" \
-    '    environment: self-hosted-approval' \
-    '    runs-on: ubuntu-latest' \
-    '    steps:' \
-    '      - run: true' \
+    "$(_gate_lines)" \
     '  heavy:' \
     '    needs: [classify, approval]' \
-    "    if: \${{ !cancelled() && needs.approval.result != 'failure' }}" \
+    "$(_fail_closed_if)" \
     '    runs-on: self-hosted' \
     '    steps:' \
     '      - run: make'
@@ -806,4 +824,116 @@ _guard_lines() {
   run _run_self_hosted_guard
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"job approval"* ]]
+}
+
+# why: base#2501 (SF#83) fail-open。舊條件只排除 approval 的 failure / cancelled；
+# approval-classify 失敗時 approval 被略過（skipped），self-hosted job 照跑，
+# 外部 PR 程式碼就在 self-hosted 上執行。這個條件必須被判為違規，且訊息指名該 job。
+@test "self-hosted guard: FAILS a gate-needing job whose if: lets a classify failure through (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    "$(_gate_lines)" \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    '    if: >-' \
+    "      !cancelled() &&" \
+    "      needs.approval.result != 'failure' &&" \
+    "      needs.approval.result != 'cancelled'" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"fail-closed"* ]]
+}
+
+# why: base#2501。需要 gate 的 job 若沒有 if:，預設是 success()，gate 在每個 trusted 事件
+# 都被略過，job 就跟著被略過；一定要有 !cancelled() 加 fail-closed 條件。
+@test "self-hosted guard: FAILS a gate-needing job with no if: at all (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    "$(_gate_lines)" \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"!cancelled()"* ]]
+}
+
+# why: base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過，
+# 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。
+@test "self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    "$(_gate_lines)" \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    '    if: >-' \
+    "      needs.classify.result == 'success' &&" \
+    "      (needs.classify.outputs.approval_required != 'true' ||" \
+    "      needs.approval.result == 'success')" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"!cancelled()"* ]]
+}
+
+# why: base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功：
+# classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。
+@test "self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    "$(_gate_lines)" \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    '    if: >-' \
+    "      !cancelled() &&" \
+    "      (needs.classify.outputs.approval_required != 'true' ||" \
+    "      needs.approval.result == 'success')" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"fail-closed"* ]]
+}
+
+# why: base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success
+# （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。
+@test "self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    "$(_gate_lines)" \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    '    if: >-' \
+    "      !cancelled() &&" \
+    "      needs.classify.result == 'success' &&" \
+    "      needs.approval.result != 'failure'" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"fail-closed"* ]]
 }
