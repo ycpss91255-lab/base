@@ -8708,9 +8708,8 @@ a plain cp and do not use copy_source_distinct; each such spec must be in
 the allowlist below, and the allowlist must not keep a spec that no longer
 needs it.
 
-Allowlist shrinks as the remaining specs migrate (follow-up child issues of
-base#1416). The last three entries were added after the issue text was
-written (base#2451 listed 18); they match the same pattern today.
+The allowlist is empty since base#2452 migrated the last specs; a new entry
+means a spec went back to a plain cp.
 
 | Test | Description |
 |------|-------------|
