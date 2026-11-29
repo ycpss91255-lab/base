@@ -41,7 +41,7 @@ setup() {
   # Mirror the template into REPO_DIR/.base/ so init.sh's TEMPLATE_DIR
   # detection (../template relative to itself) works correctly. Use cp -a
   # to preserve executable bits and symlinks.
-  cp -a /source/. "${REPO_DIR}/.base/"
+  copy_source_distinct /source/. "${REPO_DIR}/.base/"
   # A real vendored subtree never carries `.git` (the consumer's `.git`
   # lives at the repo root, outside the subtree). `cp -a /source/.` copies
   # the source checkout's `.git`, which the self-run guard (ADR-00000011

@@ -875,8 +875,8 @@ _all_group_members() {
 @test "lint groups: a lint added to the table lands in a group with nothing else edited (base#1071)" {
   local _tree="${BATS_TEST_TMPDIR}/tree"
   mkdir -p "${_tree}/dist/script"
-  cp -r /source/script "${_tree}/script"
-  cp -r /source/dist/script/docker "${_tree}/dist/script/"
+  copy_source_distinct /source/script "${_tree}/script"
+  copy_source_distinct /source/dist/script/docker "${_tree}/dist/script/docker"
   local _script="${_tree}/script/test/test.sh"
 
   # The tomorrow this test is about: one more driver in the table, added
@@ -4469,7 +4469,9 @@ _host_direct_lint_arms() {
     || fail "hadolint is not on PATH; this spec runs in the test-tools image"
   local _tree="${BATS_TEST_TMPDIR}/tree"
   mkdir -p "${_tree}"
-  cp -R /source/script /source/dist /source/dockerfile "${_tree}/"
+  copy_source_distinct /source/script "${_tree}/script"
+  copy_source_distinct /source/dist "${_tree}/dist"
+  copy_source_distinct /source/dockerfile "${_tree}/dockerfile"
   # The copy lints clean before the plant, so the red below is the plant's.
   run bash -c 'set -e; source "$1/script/test/test.sh"; _run_hadolint' _ "${_tree}"
   assert_success
