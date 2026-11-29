@@ -110,10 +110,14 @@ _check_case() {
 }
 
 # why: the issue gives the pinned Dockerfile as a literal: tag kept, SHELL added.
+# The fixture's `FROM alpine:3.19` needs a `# tool-pin: ignore` marker above it
+# (pin-coverage lint, base#2423); the migration keeps comments, so the marker is
+# line 1 of the golden too.
 @test "s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal" {
   run cat "${GOLDEN}/s43_hadolint_dl3007_pinned.dockerfile"
   assert_success
-  assert_output "$(printf '%s\n%s' \
+  assert_output "$(printf '%s\n%s\n%s' \
+    '# tool-pin: ignore -- fixture bytes for the hadolint DL3007 migration, never built (base#2342)' \
     'FROM alpine:3.19 AS lint-tools' \
     'SHELL ["/bin/ash", "-o", "pipefail", "-c"]')"
 }
