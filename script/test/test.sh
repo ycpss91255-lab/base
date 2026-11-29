@@ -1352,7 +1352,9 @@ _dispatch_needs_prev_release() {
     return 0
   fi
   if [[ -n "${BATS_UNIT_SHARD:-}" ]]; then
-    _prev_release_spec_in_shard "${BATS_UNIT_SHARD}"
+    # The container decodes SHARD_WEIGHTS_BLOB before partitioning a unit
+    # shard (base#2389), so ask of that partition, as for kcov (base#2434).
+    _prev_release_spec_in_coverage_shard "${BATS_UNIT_SHARD}"
     return
   fi
   # bats-fragile runs the kcov-fragile tagged tests of every coverage pool,
