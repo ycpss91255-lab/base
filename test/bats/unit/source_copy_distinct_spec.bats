@@ -86,6 +86,8 @@ _covered_lines() {
 }
 
 # bats test_tags=kcov-fragile
+# why: the helper must make the original cover only its own lines 2 and 3
+# when the original runs first; the control above shows plain cp -a does not.
 @test "copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)" {
   [ "${COVERAGE:-0}" = 1 ] && skip "nested kcov (base#2450)"
   _write_x_sh "${ORIG_DIR}"
@@ -98,6 +100,8 @@ _covered_lines() {
 }
 
 # bats test_tags=kcov-fragile
+# why: same expectation with the copy run first, so the result does not depend
+# on run order (base#1416).
 @test "copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)" {
   [ "${COVERAGE:-0}" = 1 ] && skip "nested kcov (base#2450)"
   _write_x_sh "${ORIG_DIR}"
@@ -109,6 +113,8 @@ _covered_lines() {
   [ "${output}" = $'2\n3' ]
 }
 
+# why: pins what the helper changes (only *.sh in the copy) and what it leaves
+# alone (the source and non-sh files).
 @test "copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)" {
   printf 'echo 1\n' > "${ORIG_DIR}/a.sh"
   printf 'readme\n' > "${ORIG_DIR}/README"

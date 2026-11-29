@@ -8694,9 +8694,9 @@ skip under COVERAGE=1 (same convention as _coverage_skip_audit's tags).
 | Test | Description |
 |------|-------------|
 | `control: cp -a copy leaks line 5 into orig coverage (base#2450)` | control. Plain cp -a gives a byte-identical copy, and kcov credits the copy's BRANCH_B line (5) to the original. |
-| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | - |
-| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | - |
-| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | - |
+| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | the helper must make the original cover only its own lines 2 and 3 when the original runs first; the control above shows plain cp -a does not. |
+| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | same expectation with the copy run first, so the result does not depend on run order (base#1416). |
+| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | pins what the helper changes (only *.sh in the copy) and what it leaves alone (the source and non-sh files). |
 
 ### test/bats/unit/source_copy_guard_spec.bats (3)
 
