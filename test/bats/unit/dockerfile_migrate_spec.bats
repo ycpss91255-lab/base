@@ -2545,16 +2545,61 @@ EOF
   _m7_assert_warn_only 2:root
 }
 
+# _m7_scan_count <dockerfile>
+#   Run the arg_user scan on <dockerfile> with the scan counter on, and echo
+#   how many physical lines the scan read while joining continuations.
+#   _DFM_ARG_USER_SCAN_COUNT_FILE names the file the scan writes that number
+#   to (base#2431); it changes nothing else about the run.
+_m7_scan_count() {
+  local _cf="${TEMP_DIR}/scan_count"
+  rm -f "${_cf}"
+  _DFM_ARG_USER_SCAN_COUNT_FILE="${_cf}" \
+    bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${1}'" >/dev/null 2>&1
+  [[ -s "${_cf}" ]] || { printf 'no scan count written\n' >&2; return 1; }
+  cat "${_cf}"
+}
+
+# _m7_assert_linear <half> <full>
+#   The scan work at 2N lines may be at most 2.5x the work at N lines. Linear
+#   work is 2x; a scan that re-reads the text for every line is 4x.
+_m7_assert_linear() {
+  [[ "${1}" -gt 0 && "${2}" -gt 0 ]] || { printf 'scan count %s / %s\n' "${1}" "${2}" >&2; return 1; }
+  [[ $(( ${2} * 2 )) -le $(( ${1} * 5 )) ]] || {
+    printf 'scan work grew superlinearly: %s lines read at N, %s at 2N\n' "${1}" "${2}" >&2
+    return 1
+  }
+}
+
+# _m7_long_continuation <lines>
+#   A RUN whose <lines> continuation lines each start with `a`, then ARG USER.
+_m7_long_continuation() {
+  printf 'FROM busybox AS sys\nRUN echo start \\\n'
+  printf '    a \\\n%.0s' $(seq "${1}")
+  printf '    end\nARG USER\n'
+}
+
+# _m7_long_arg <lines>
+#   An ARG whose quoted value runs over <lines> continued lines.
+_m7_long_arg() {
+  printf 'FROM busybox AS sys\nARG OTHER="\\\n'
+  printf '    0123456789012345678901234567890123456789 \\\n%.0s' $(seq "${1}")
+  printf '    " USER\n'
+}
+
 # why: base#1322 review round 5 -- the scan joins forward from lines that
 #      might open an ARG; a long continuation whose lines start with `a`
-#      must not make that quadratic (20000 lines took minutes before)
+#      must not make that quadratic (20000 lines took minutes before).
+#      base#2431: gated on how many lines the scan reads (N vs 2N), not on
+#      the wall clock
 @test "migration 7 (arg-user) regression: a long continuation scans in linear time (base#1322)" {
-  {
-    printf 'FROM busybox AS sys\nRUN echo start \\\n'
-    printf '    a \\\n%.0s' $(seq 20000)
-    printf '    end\nARG USER\n'
-  } > "${DF}"
-  run timeout 10 bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${DF}'"
+  _m7_long_continuation 2000 > "${DF}"
+  local _half _full
+  _half="$(_m7_scan_count "${DF}")"
+  _m7_long_continuation 4000 > "${DF}"
+  _full="$(_m7_scan_count "${DF}")"
+  _m7_assert_linear "${_half}" "${_full}"
+  _m7_long_continuation 20000 > "${DF}"
+  run bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${DF}'"
   assert_success
   assert_output --partial "${DF}:20004: ARG USER has no default and compose passes no USER build arg"
 }
@@ -2576,14 +2621,17 @@ EOF
 #      20000 continued lines must still scan in linear time (it took
 #      seconds to minutes when every appended line re-read the whole text);
 #      an instruction that long is not read token by token, so it warns as
-#      could-not-be-read
+#      could-not-be-read. base#2431: gated on how many lines the scan reads
+#      (N vs 2N), not on the wall clock
 @test "migration 7 (arg-user) regression: a long continued ARG scans in linear time (base#1322)" {
-  {
-    printf 'FROM busybox AS sys\nARG OTHER="\\\n'
-    printf '    0123456789012345678901234567890123456789 \\\n%.0s' $(seq 20000)
-    printf '    " USER\n'
-  } > "${DF}"
-  run timeout 10 bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${DF}'"
+  _m7_long_arg 2000 > "${DF}"
+  local _half _full
+  _half="$(_m7_scan_count "${DF}")"
+  _m7_long_arg 4000 > "${DF}"
+  _full="$(_m7_scan_count "${DF}")"
+  _m7_assert_linear "${_half}" "${_full}"
+  _m7_long_arg 20000 > "${DF}"
+  run bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${DF}'"
   assert_success
   assert_output --partial "${DF}:2: ARG USER defaults to USER_NAME (an earlier upgrade's rewrite) or could not be read"
 }
