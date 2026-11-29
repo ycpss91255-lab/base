@@ -315,7 +315,7 @@ EXPECTED
 }
 
 # why: #496 group_add
-@test "_emit_group_add_block: gated on gui AND non-empty groups; emits quoted gids" {
+@test "_emit_group_add_block: gated on gui AND non-empty groups; emits numeric gids quoted, names plain" {
   run _emit_group_add_block false "44 video"
   assert_output ""
   run _emit_group_add_block true ""
@@ -323,7 +323,7 @@ EXPECTED
   run _emit_group_add_block true "44 video"
   assert_line "    group_add:"
   assert_line '      - "44"'
-  assert_line '      - "video"'
+  assert_line '      - video'
 }
 
 # why: base#1651 criterion 3 -- group_add tokens are split from a user-

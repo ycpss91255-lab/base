@@ -791,7 +791,7 @@ _emit_group_add_block() {
   echo "    group_add:"
   local _gid
   for _gid in ${_dri_groups_str}; do
-    echo "      - \"${_gid}\""
+    echo "      - $(_compose_yaml_scalar "${_gid}")"
   done
 }
 
@@ -818,7 +818,7 @@ _emit_cgroup_rules_block() {
   local _cr
   while IFS= read -r _cr; do
     [[ -z "${_cr}" ]] && continue
-    echo "      - \"${_cr}\""
+    echo "      - $(_compose_yaml_scalar "${_cr}")"
   done <<< "${_cgroup_rule_str}"
 }
 

@@ -1764,7 +1764,7 @@ hint, default `$SHELL` detection, and uninstall.
 | `install is idempotent: a re-run overwrites cleanly` | overwrite-on-reinstall |
 | `--shell with no value is a usage error, not an infinite loop (#955)` | missing flag value -> exit 1, no arg-loop spin |
 
-### test/bats/unit/compose_emit/blocks_spec.bats (38)
+### test/bats/unit/compose_emit/blocks_spec.bats (40)
 
 Covers the per-service compose emitter (`_emit_stage_service`) and its
 shared leaf-emitter sub-seams, hoisted out of `generate_compose_yaml`
@@ -1795,9 +1795,11 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_init_line: invalid value warns once per emit, again after reset (base#1660)` | base#1660 -- _emit_init_line runs once per stage plus once for devel; the invalid-init warning must print once per emit, and again after a reset. |
 | `_emit_additional_contexts_block: empty omits; entries emit block` | additional_contexts |
 | `_emit_cgroup_rules_block: empty omits; entries emit quoted rules` | cgroup rules |
+| `_emit_cgroup_rules_block: rules parse back as the exact input string (base#1651)` | base#1651 criterion 3 -- cgroup rules are user values written by their own loop with a hard-coded pair of quotes, so a rule holding a `"` or a `\` breaks out of the quotes. Each rule must parse back as the exact input string, like the caps and tmpfs lists. |
 | `_emit_tmpfs_block: empty omits; entries emit tmpfs list` | tmpfs |
 | `_emit_tmpfs_block: items parse back as the exact input string (base#1651)` | base#1651 -- tmpfs items are written by their own loop, so a value with YAML syntax in it or an implicit non-string type must also parse back as the exact input string, not only the caps lists. |
-| `_emit_group_add_block: gated on gui AND non-empty groups; emits quoted gids` | #496 group_add |
+| `_emit_group_add_block: gated on gui AND non-empty groups; emits numeric gids quoted, names plain` | #496 group_add |
+| `_emit_group_add_block: tokens parse back as the exact input string (base#1651)` | base#1651 criterion 3 -- group_add tokens are split from a user- supplied string and written inside hard-coded quotes, so a token holding a `"` or a `\` breaks out of them. Each token must parse back as the exact input string. |
 | `_emit_user_build_args: empty omits; entries emit KEY: ${KEY} pairs` | build args |
 | `_logging_svc_kv: seeds from global then overlays per-service (key-level merge)` | logging merge |
 | `_logging_svc_kv: a different service does not pick up another svc overlay` | svc keying |
