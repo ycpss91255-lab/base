@@ -446,7 +446,7 @@ jobs:
   # Full test + devel + runtime pipeline runs per platform.
   # ────────────────────────────────────────────────────────────────
   build:
-    needs: [path-filter, compute-matrix, preflight, approval]
+    needs: [path-filter, compute-matrix, preflight, approval-classify, approval]
     # Same-repository guard, AND-ed with the existing code_changed gate.
     # `runs-on` here is a runtime-computed matrix label, so no static check
     # can prove this job stays on a GitHub-hosted machine -- and the org
@@ -462,8 +462,9 @@ jobs:
       needs.path-filter.result == 'success' &&
       needs.compute-matrix.result == 'success' &&
       needs.preflight.result == 'success' &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (needs.path-filter.outputs.code_changed == 'true' &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||

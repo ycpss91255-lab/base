@@ -203,7 +203,7 @@ jobs:
   # single-arch image BY DIGEST (no tag); the merge job assembles the
   # tagged manifest list from the digests.
   build:
-    needs: [compute-matrix, approval]
+    needs: [compute-matrix, approval-classify, approval]
     # Same-repository guard (see build-worker.yaml's `build` job for the
     # full rationale). `runs-on` is a runtime-computed matrix label, so the
     # job is self-hosted-eligible by the static rule and must carry it.
@@ -214,8 +214,9 @@ jobs:
     if: >-
       !cancelled() &&
       needs.compute-matrix.result == 'success' &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
       github.event.pull_request.head.repo.full_name == github.repository)
@@ -299,7 +300,7 @@ jobs:
   # machine byte (offset 18) of the binary with the platform. The bytes are
   # from the ELF specification: 0x3e EM_X86_64, 0xb7 EM_AARCH64.
   smoke-arch:
-    needs: [compute-matrix, build, approval]
+    needs: [compute-matrix, build, approval-classify, approval]
     # Same-repository guard, same reason as the build job: `runs-on` is a
     # runtime-computed matrix label, so the job is self-hosted-eligible by
     # the static rule and must carry it.
@@ -307,8 +308,9 @@ jobs:
       !cancelled() &&
       needs.compute-matrix.result == 'success' &&
       needs.build.result == 'success' &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
       github.event.pull_request.head.repo.full_name == github.repository)

@@ -111,11 +111,12 @@ jobs:
 
   coverage-local:
     name: Full-suite kcov, ${{ inputs.jobs || 'nproc' }} parallel processes
-    needs: [approval]
+    needs: [approval-classify, approval]
     if: >-
       !cancelled() &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
       github.event.pull_request.head.repo.full_name == github.repository)
@@ -200,11 +201,12 @@ jobs:
     name: Config-gen Go gates on self-hosted (base#1462)
     # The canonical fork guard, the same one coverage-local carries above:
     # self_hosted_guard.sh requires it of every self-hosted-eligible job.
-    needs: [approval]
+    needs: [approval-classify, approval]
     if: >-
       !cancelled() &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
       github.event.pull_request.head.repo.full_name == github.repository)

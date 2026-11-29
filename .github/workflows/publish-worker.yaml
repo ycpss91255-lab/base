@@ -257,7 +257,7 @@ jobs:
   # losing arch.
   # ────────────────────────────────────────────────────────────────
   publish:
-    needs: [compute-matrix, approval]
+    needs: [compute-matrix, approval-classify, approval]
     # Same-repository guard (see build-worker.yaml's `build` job for the
     # full rationale). `runs-on` is a runtime-computed matrix label, so the
     # job is self-hosted-eligible by the static rule and must carry it.
@@ -267,8 +267,9 @@ jobs:
     if: >-
       !cancelled() &&
       needs.compute-matrix.result == 'success' &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
       github.event.pull_request.head.repo.full_name == github.repository)
@@ -420,7 +421,7 @@ jobs:
     # `compute-matrix` is needed for what it derives, not for its ordering:
     # `runs-on` below reads its matrix and the download its artifact key.
     # `publish` is the real predecessor.
-    needs: [compute-matrix, publish, approval]
+    needs: [compute-matrix, publish, approval-classify, approval]
     # DERIVED FROM THE MATRIX, not pinned to a hosted label. This job now
     # RUNS an image, and a runner can only run its own architecture, so
     # `ubuntu-latest` silently made the whole worker amd64-only: a caller
@@ -454,8 +455,9 @@ jobs:
       !cancelled() &&
       needs.compute-matrix.result == 'success' &&
       needs.publish.result == 'success' &&
-      needs.approval.result != 'failure' &&
-      needs.approval.result != 'cancelled' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
       (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
       github.event.pull_request.head.repo.full_name == github.repository)

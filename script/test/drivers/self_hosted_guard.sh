@@ -304,6 +304,7 @@ _SHG_RUNSON_ITEMS=()
 # reading an undefined name. The plain assignments above are global by
 # default; an associative array has no such default.
 declare -gA _SHG_MATRIX=()
+declare -gA _SHG_GATE_NEEDS=()
 
 # Counters, drained by _run_self_hosted_guard.
 _SHG_JOBS_SEEN=0
@@ -539,13 +540,14 @@ _shg_classify_job() {
     else
       # Whether a gate job is among its needs is known only once the whole
       # file is read, so the verdict is deferred to _shg_resolve_pending.
-      _SHG_PENDING+=("${_SHG_JOB}"$'\x1f'"${_SHG_NEEDS}"$'\x1f'"${_why}")
+      _SHG_PENDING+=("${_SHG_JOB}"$'\x1f'"${_SHG_NEEDS}"$'\x1f'"${_why}"$'\x1f'"${_SHG_IF}")
     fi
   elif _shg_binds_approval_env; then
     # A hosted job bound to the environment is the approval gate; it only
     # works if it runs for external PRs alone.
     if _shg_reads_approval_required; then
       _SHG_GATES+=" ${_SHG_JOB} "
+      _SHG_GATE_NEEDS["${_SHG_JOB}"]="${_SHG_NEEDS}"
     else
       printf '%s: job %s: binds the %s environment but its if: does not read approval_required, so every event would wait for approval\n' \
         "${_SHG_FILE}" "${_SHG_JOB}" "${_SHG_ENV_NAME}"
@@ -560,21 +562,37 @@ _shg_classify_job() {
 # Score the self-hosted jobs of the file just read: each must need a gate job
 # of the same file, base#2501.
 _shg_resolve_pending() {
-  local _rec _job _needs _why _n _ok
+  local _rec _job _needs _why _if _n _gate _cls _norm
   for _rec in "${_SHG_PENDING[@]}"; do
-    IFS=$'\x1f' read -r _job _needs _why <<<"${_rec}"
-    _ok=0
+    IFS=$'\x1f' read -r _job _needs _why _if <<<"${_rec}"
+    _gate=""
     for _n in ${_needs}; do
-      [[ "${_SHG_GATES}" == *" ${_n} "* ]] && _ok=1
+      [[ "${_SHG_GATES}" == *" ${_n} "* ]] && _gate="${_n}"
     done
-    if [[ "${_ok}" -eq 0 ]]; then
+    if [[ -z "${_gate}" ]]; then
       printf '%s: job %s: %s -- but it does not need an approval gate job (a hosted job bound to the %s environment whose if: reads approval_required)\n' \
         "${_SHG_FILE}" "${_job}" "${_why}" "${_SHG_ENV_NAME}"
+      _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+      continue
+    fi
+    # base#2501 (SF#83): fail closed. The job runs only when the gate's
+    # classify job succeeded AND (no approval is required OR the gate
+    # succeeded); `!cancelled()` keeps it from being skipped on every event
+    # that skips the gate.
+    _cls="${_SHG_GATE_NEEDS["${_gate}"]# }"
+    _cls="${_cls%% *}"
+    _norm="${_if//\"/\'}"
+    if [[ "${_norm}" != *'!cancelled()'* ]] \
+      || [[ -z "${_cls}" || "${_norm}" != *"needs.${_cls}.result == 'success'"* ]] \
+      || [[ "${_norm}" != *"needs.${_gate}.result == 'success'"* ]]; then
+      printf '%s: job %s: needs the %s gate but its if: is not fail-closed; it must carry !cancelled(), needs.%s.result == '"'success'"', and needs.%s.result == '"'success'"' (or approval_required != '"'true'"') so a failed classify or gate never lets it run\n' \
+        "${_SHG_FILE}" "${_job}" "${_gate}" "${_cls:-<classify>}" "${_gate}"
       _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
     fi
   done
   _SHG_PENDING=()
   _SHG_GATES=""
+  _SHG_GATE_NEEDS=()
 }
 
 # ── The lint ────────────────────────────────────────────────────────────────
