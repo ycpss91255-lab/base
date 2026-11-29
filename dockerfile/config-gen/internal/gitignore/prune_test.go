@@ -1,6 +1,7 @@
 package gitignore
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -204,5 +205,85 @@ func TestPruneCreateTempErrorKeepsFile(t *testing.T) {
 	got, _ := os.ReadFile(p)
 	if string(got) != in {
 		t.Errorf("file = %q, want unchanged %q", got, in)
+	}
+}
+
+// pruneInput stages a file with a marker and one retired line and returns its
+// path and bytes.
+func pruneInput(t *testing.T) (string, string) {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), ".gitignore")
+	in := "# managed by template\nold1\nkeep\n"
+	if err := os.WriteFile(p, []byte(in), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p, in
+}
+
+// leftovers lists the files of dir other than .gitignore.
+func leftovers(t *testing.T, dir string) []string {
+	t.Helper()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range ents {
+		if e.Name() != ".gitignore" {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+// A failing CreateTemp, write, Chmod or Rename returns the error, keeps the
+// original bytes and leaves no temp file behind (base#2435).
+func TestPruneStepErrorsKeepFile(t *testing.T) {
+	boom := errors.New("boom")
+	cases := []struct {
+		name string
+		set  func() func()
+	}{
+		{"create", func() func() {
+			old := createTemp
+			createTemp = func(string, string) (*os.File, error) { return nil, boom }
+			return func() { createTemp = old }
+		}},
+		{"write", func() func() {
+			old := createTemp
+			createTemp = func(d, p string) (*os.File, error) {
+				f, err := os.CreateTemp(d, p)
+				if err == nil {
+					_ = f.Close()
+				}
+				return f, err
+			}
+			return func() { createTemp = old }
+		}},
+		{"chmod", func() func() {
+			old := chmod
+			chmod = func(string, os.FileMode) error { return boom }
+			return func() { chmod = old }
+		}},
+		{"rename", func() func() {
+			old := rename
+			rename = func(string, string) error { return boom }
+			return func() { rename = old }
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, in := pruneInput(t)
+			defer c.set()()
+			if err := Prune(p, []string{"old1"}); err == nil {
+				t.Error("Prune = nil, want the step error")
+			}
+			if got, _ := os.ReadFile(p); string(got) != in {
+				t.Errorf("file = %q, want unchanged %q", got, in)
+			}
+			if l := leftovers(t, filepath.Dir(p)); len(l) != 0 {
+				t.Errorf("temp files left behind: %v", l)
+			}
+		})
 	}
 }
