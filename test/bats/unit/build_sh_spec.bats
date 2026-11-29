@@ -602,8 +602,9 @@ EOS
 
   bash "${SANDBOX}/build.sh"
   run cat "${DOCKER_LOG}"
-  assert_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base -q"
-  refute_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX} -q"
+  # base#1740: the real build no longer carries -q (progress stays visible)
+  assert_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base"
+  refute_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX} "
 }
 
 # why: --dry-run prints the build it would run; the printed context must
@@ -613,6 +614,73 @@ EOS
   assert_success
   assert_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base -q"
   refute_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX} -q"
+}
+
+# why: with -q >/dev/null a cold test-tools build is silent until it fails,
+# so a hung build looks like a slow one (base#1740)
+_seed_test_tools_env() {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+}
+
+@test "build.sh emits build_test_tools_started before the test-tools docker build (base#1740)" {
+  _seed_test_tools_env
+  # The stub snapshots stderr at the moment the test-tools build starts, so
+  # the assertion sees only what was emitted BEFORE docker build ran.
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker' >> "${DOCKER_LOG}"
+printf ' %q' "$@" >> "${DOCKER_LOG}"
+printf '\n' >> "${DOCKER_LOG}"
+if [[ "$*" == *Dockerfile.test-tools* ]]; then
+  cp "${ERR_LOG}" "${ERR_AT_BUILD}"
+fi
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  export ERR_LOG="${TEMP_DIR}/err.log"
+  export ERR_AT_BUILD="${TEMP_DIR}/err_at_build.log"
+  : > "${ERR_LOG}"
+  LOG_FORMAT=json bash "${SANDBOX}/build.sh" 2> "${ERR_LOG}"
+  run cat "${ERR_AT_BUILD}"
+  assert_output --partial '"build_test_tools_started"'
+  assert_output --partial "test-tools:v9.9.9-test"
+  assert_output --partial "TEST_TOOLS_IMAGE"
+  assert_output --partial "APK_MIRROR"
+}
+
+@test "build.sh test-tools docker build has no -q and does not discard stdout (base#1740)" {
+  _seed_test_tools_env
+  bash "${SANDBOX}/build.sh"
+  run grep "Dockerfile.test-tools" "${DOCKER_LOG}"
+  assert_success
+  refute_output --regexp '(^| )-q( |$)'
+}
+
+@test "build.sh emits build_test_tools_failed and exits non-zero when the test-tools build fails (base#1740)" {
+  _seed_test_tools_env
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$*" == *Dockerfile.test-tools* ]]; then
+  exit 1
+fi
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  LOG_FORMAT=json run --separate-stderr bash "${SANDBOX}/build.sh"
+  assert_failure
+  assert_regex "${stderr}" '"build_test_tools_failed"'
+  assert_regex "${stderr}" 'test-tools:v9.9.9-test'
+}
+
+@test "log-events.txt registers the test-tools build events (base#1740)" {
+  run grep -Fx -e build_test_tools_started -e build_test_tools_failed \
+    /source/dist/script/docker/lib/log-events.txt
+  assert_success
+  assert_line --index 1 "build_test_tools_failed"
 }
 
 @test "build.sh fails loud when .base/.version is missing (no bare test-tools:local fallback)" {
