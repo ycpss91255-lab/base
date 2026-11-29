@@ -124,6 +124,12 @@ func TestPruneNoMarkerUnchanged(t *testing.T) {
 		t.Fatalf("Prune = %v, want nil", err)
 	}
 	checkMode(t, p, g)
+	// A retired entry on line 3 stays too: no marker means nothing is
+	// managed (base#2435).
+	want := "old1\nx\nold2\ny\n"
+	if g.file != want {
+		t.Fatalf("golden = %q, want the literal %q", g.file, want)
+	}
 }
 
 // An empty retired list leaves content and mode alone (base#2435).
