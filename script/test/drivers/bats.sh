@@ -489,7 +489,9 @@ _run_unit_shard() {
   printf '  shard:%s\n' ${_files}
   # Word-split intentional: bats accepts multiple file args.
   # shellcheck disable=SC2086
-  bats "${_bats_args[@]}" ${_files}
+  # --timing ends each result line with ` in <N>ms`, so a shard near the
+  # per-test bound can be traced to a test (base#2413).
+  bats "${_bats_args[@]}" --timing ${_files}
 }
 
 # ── kcov-fragile tests ─────────────────────────────────────────────────
