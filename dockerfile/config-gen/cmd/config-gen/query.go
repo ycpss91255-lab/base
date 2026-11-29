@@ -53,13 +53,11 @@ func refusalDisplay(r load.Refusal) string {
 	if r.Text != "" {
 		return r.Text
 	}
-	if d, ok := displays[r.Event]; ok {
-		if strings.Contains(d, "%s") {
-			return fmt.Sprintf(d, r.Key)
-		}
+	d := displays[r.Event]
+	if !strings.Contains(d, "%s") {
 		return d
 	}
-	return r.Event
+	return fmt.Sprintf(d, r.Key)
 }
 
 // parseQueryArgs is the layer list of query's arguments, after checking the
