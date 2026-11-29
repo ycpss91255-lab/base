@@ -5834,7 +5834,7 @@ the budget is the case's own duration, not this wrapper's.
 | `the ports-inert diagnostic differs per locale (no untranslated arms) (#879)` | - |
 | `the ports-inert diagnostic names network.ports, not port_*, in every locale (base#1365)` | setup.toml spells a port mapping as a [[network.ports]] entry; a warning that names the old INI key port_* points the user at a key that does not exist |
 
-### test/bats/unit/obtain_test_tools_spec.bats (13)
+### test/bats/unit/obtain_test_tools_spec.bats (14)
 
 Six jobs of self-test.yaml consume `ghcr.io/ycpss91255-lab/test-tools:main`.
 Five pulled it, probed it and rebuilt from source when the probe refused;
@@ -5858,6 +5858,7 @@ list of job names.
 | `obtain: a PR that changes the Dockerfile does not pull at all (#1010)` | When the PR itself changes the Dockerfile, `:main` is stale for it by definition -- so the pull is not attempted at all. Asserted on the ABSENCE of the pull rather than on the verdict alone: the verdict is the same either way, and pulling first would spend the minute anyway. |
 | `obtain: inline mode performs the fallback build itself (#1010)` | The two jobs that cannot use the cached buildx action -- they run the docker driver so `docker compose build`'s `FROM ${TEST_TOOLS_IMAGE}` resolves against the host daemon -- need the fallback build to happen HERE rather than in a following step. One flag, so the difference between the two callers is one word rather than two copies. |
 | `obtain: delegate mode leaves the build to its caller (#1010)` | The mirror. In delegate mode the build is a later workflow step gated on the output, so performing it here would build the image twice. |
+| `obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)` | base#2417. The per-job image is meant to carry a Created newer than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a metadata-only rebuild that keeps the source's Created (measured on a real daemon, see the changelog). This test pins the Dockerfile shape only; it does not run a daemon. The retag keeps its argv and its FROM and LABEL lines, and adds exactly one more line; the test does not pin which line (base#2417). |
 | `obtain: a given artifact is loaded, re-tagged and probed, never pulled or built (base#1588)` | base#1588. The image is built once per architecture and handed to every other job as a `docker save` artifact. A job given that artifact loads it, re-tags the loaded image under its own run-scoped name and probes it -- and does neither pull nor build, even when the PR changed the Dockerfile, because the artifact IS this checkout's build. The tag is the one the builder job wrote, read from TEST_TOOLS_ARTIFACT_TAG, not a fixed spelling in the script. |
 | `obtain: a given artifact that is missing fails loudly, never pulled or built (base#1588)` | base#1588. A caller passes --artifact only when its builder job reported that it produced one, so a tar that is not there is a lost artifact, not a reason to fall back. Pulling or building here would hide the loss and rebuild the image the builder job exists to build once. |
 | `obtain: a given artifact that fails to load fails loudly, never re-tagged or built (base#1588)` | base#1588. A tar that is there but that `docker load` refuses is a corrupt or truncated artifact. Re-tagging after a failed load would name whatever image already sat under the artifact tag, and building would hide the corruption, so the job fails at the load. |
@@ -5922,7 +5923,7 @@ the outer run's value, which is the wrong mode's value.
 | `_run_pin_coverage: FAILS on a pin with only the ARM64 checksum ARG` | The same rule from the other side, so an either-arch match fails |
 | `_run_pin_coverage: PASSES a pending-allowlisted pin that has no checksum ARG` | The pending allowlist is what keeps main green while a sibling issue lands its checksum; a listed pin with none must pass (fixture list: the real one is empty once every pin has its checksum) |
 
-### test/bats/unit/pin_coverage_lint_spec.bats (85)
+### test/bats/unit/pin_coverage_lint_spec.bats (86)
 
 | Test | Description |
 |------|-------------|
@@ -5985,7 +5986,8 @@ the outer run's value, which is the wrong mode's value.
 | `_run_pin_coverage: a non-TOML file below a testdata directory is still read (base#1530)` | The testdata exemption is for TOML case bytes only (base#1530). Any other file kind below a testdata directory can carry a marker, so it is still read: exempting the whole directory would hide a real pin there. |
 | `_run_pin_coverage: a file below config-gen testdata/golden needs no marker (base#2360)` | A config-gen golden is the byte-for-byte expected output of the program under test, so the version in it is data that program produced, not a pin this repo depends on, and no marker line can be added without breaking the diff (base#2360). Any extension below testdata/golden/ is therefore not read. |
 | `_run_pin_coverage: a file below config-gen testdata/corpus is still read (base#2360)` | The golden exemption is for testdata/golden only (base#2360). A corpus input below testdata/corpus is not an expected output, so the same line there is still a version this repo names and is read exactly as before. |
-| `_run_pin_coverage: FAILS when a tool-pin marker sits in a file below testdata/golden (base#2360)` | Exempting a file means nothing reads it, so a tool-pin marker written in a golden is a pin its author believes is watched and is not (base#2360). The existing marker-in-an-unscanned-file refusal must therefore still apply there. |
+| `_run_pin_coverage: a tool-pin marker in a file below testdata/golden still passes (base#2423)` | A golden mirrors its fixture's output byte for byte, and a corpus fixture carries a tool-pin marker above its versioned FROM, so the marker is in the golden too; nobody hand-writes it and the golden cannot be edited (base#2423). |
+| `_run_pin_coverage: FAILS when a tool-pin marker sits in a .md file (base#2423)` | Relaxing the golden rule must not relax the rest of the exempt files: a marker in a .md is still a belief in watching that nothing reads (base#2423). |
 | `_run_pin_coverage: FAILS when a tool-pin marker sits in a .toml below a testdata directory (base#1530)` | A marker in a testdata .toml would be a belief in watching that nothing reads, now that the walk skips that shape (base#1530), so it is refused. |
 | `_run_pin_coverage: FAILS when a tool-pin marker sits in an unscanned file` | The exemption list is the last hand-kept thing in the scan surface, so a marker in an exempt file is a belief in watching that nothing reads |
 | `_run_pin_coverage: FAILS on a local= version with no marker` | local sat outside the keyword roster while the extraction regex already named it, so the convention pushed authors into the one invisible shape |
