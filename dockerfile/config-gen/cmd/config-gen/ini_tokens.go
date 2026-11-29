@@ -23,7 +23,8 @@ const iniSpace = " \t\n\v\f\r"
 // value are trimmed, and a key=value before the first header is dropped. A
 // file that cannot be read prints nothing and exits 0, as `[[ -f ]] ||
 // return 0` does. `ini dump-section <file> <section>` is documented on
-// iniDumpSection and reads the file the same way. Any argv but those two
+// iniDumpSection and reads the file the same way; `ini merge <file>...` is
+// documented on iniMerge. Any argv but those three
 // exits 2 with one `config_gen_usage_invalid` frame and nothing on stdout.
 func iniCmd(args []string, stdout, stderr io.Writer) error {
 	var file string
@@ -33,10 +34,12 @@ func iniCmd(args []string, stdout, stderr io.Writer) error {
 		file, render = args[1], iniTokens
 	case len(args) == 3 && args[0] == "dump-section":
 		file, render = args[1], func(src string) string { return iniDumpSection(src, args[2]) }
+	case len(args) >= 1 && args[0] == "merge":
+		return iniMergeFiles(args[1:], stdout)
 	default:
 		return reported(fail(stderr, exitUsage, diag.Frame{
 			Event: "config_gen_usage_invalid",
-			Text:  "usage: ini tokens <file> | ini dump-section <file> <section>",
+			Text:  "usage: ini tokens <file> | ini dump-section <file> <section> | ini merge <file>...",
 		}), nil)
 	}
 	src, err := os.ReadFile(file)
@@ -78,9 +81,13 @@ func iniDumpSection(src, section string) string {
 	return out.String()
 }
 
-// iniTokens is the tokenizer: section lines first, entry lines after.
-func iniTokens(src string) string {
-	var sections, entries strings.Builder
+// iniEntry is one key=value line and the section it sits under.
+type iniEntry struct{ section, key, value string }
+
+// iniParse is the tokenizer's line scan: the section names in first-appearance
+// order and the entries in file order. Comment and blank lines are skipped, a
+// key=value before the first header is dropped (base#1760).
+func iniParse(src string) (sections []string, entries []iniEntry) {
 	seen := map[string]bool{}
 	current := ""
 	for _, line := range strings.Split(src, "\n") {
@@ -92,7 +99,7 @@ func iniTokens(src string) string {
 			current = line[1 : len(line)-1]
 			if !seen[current] {
 				seen[current] = true
-				sections.WriteString("section\t" + current + "\n")
+				sections = append(sections, current)
 			}
 			continue
 		}
@@ -100,7 +107,24 @@ func iniTokens(src string) string {
 		if current == "" || !ok {
 			continue
 		}
-		entries.WriteString("entry\t" + current + "\t" + strings.Trim(k, iniSpace) + "\t" + strings.Trim(v, iniSpace) + "\n")
+		entries = append(entries, iniEntry{current, strings.Trim(k, iniSpace), strings.Trim(v, iniSpace)})
 	}
-	return sections.String() + entries.String()
+	return sections, entries
+}
+
+// iniRender prints section lines first, entry lines after.
+func iniRender(sections []string, entries []iniEntry) string {
+	var out strings.Builder
+	for _, s := range sections {
+		out.WriteString("section\t" + s + "\n")
+	}
+	for _, e := range entries {
+		out.WriteString("entry\t" + e.section + "\t" + e.key + "\t" + e.value + "\n")
+	}
+	return out.String()
+}
+
+// iniTokens is the tokenizer: section lines first, entry lines after.
+func iniTokens(src string) string {
+	return iniRender(iniParse(src))
 }
