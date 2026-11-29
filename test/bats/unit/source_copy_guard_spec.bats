@@ -77,6 +77,15 @@ _offenders() {
   fi
 }
 
+# why: base#2452 migrates the last specs to copy_source_distinct; the allowlist
+# must then be empty so no spec keeps a byte-identical /source copy.
+@test "allowlist is empty: no spec still copies /source with a plain cp" {
+  if (( ${#ALLOWLIST[@]} > 0 )); then
+    printf 'not yet migrated to copy_source_distinct: %s\n' "${ALLOWLIST[@]}" >&2
+    return 1
+  fi
+}
+
 # why: keeps the allowlist honest; a migrated spec left in it would hide a
 # later regression of that same spec (base#2451).
 @test "every allowlist entry still copies /source without copy_source_distinct" {

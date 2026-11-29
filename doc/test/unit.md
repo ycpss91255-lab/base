@@ -8698,7 +8698,7 @@ skip under COVERAGE=1 (same convention as _coverage_skip_audit's tags).
 | `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | - |
 | `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | - |
 
-### test/bats/unit/source_copy_guard_spec.bats (2)
+### test/bats/unit/source_copy_guard_spec.bats (3)
 
 a byte-identical copy of the source tree makes kcov credit the lines the
 copy ran to /source, and which lines depends on run order (base#1416).
@@ -8715,6 +8715,7 @@ written (base#2451 listed 18); they match the same pattern today.
 | Test | Description |
 |------|-------------|
 | `every spec that copies /source without copy_source_distinct is in the allowlist` | stops a new spec from adding a plain /source tree copy; without it the kcov run-order dependence of base#1416 comes back one spec at a time. |
+| `allowlist is empty: no spec still copies /source with a plain cp` | base#2452 migrates the last specs to copy_source_distinct; the allowlist must then be empty so no spec keeps a byte-identical /source copy. |
 | `every allowlist entry still copies /source without copy_source_distinct` | keeps the allowlist honest; a migrated spec left in it would hide a later regression of that same spec (base#2451). |
 
 ### test/bats/unit/sourceable_scripts_spec.bats (8)
