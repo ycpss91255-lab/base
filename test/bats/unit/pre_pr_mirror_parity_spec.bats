@@ -524,10 +524,9 @@ _gen_shards() {
   [[ -z "${_diff}" ]] || fail "the mirror runs a different coverage matrix from CI:${_diff}"
 }
 
-# why: base#2505 -- on an 8-core host a bats-unit shard of the 12-way split
-# ran up to 257 s against the 300 s step ceiling (run 46265871945), and the
-# ceiling must not be raised, so the split gets finer: compute-shards clamps
-# to 16, not 12. The expected lists are worked literals (16 entries, "k/16"),
+# why: base#2505 -- bats-unit shards of the 12-way split hit the 300 s step
+# ceiling (timeouts logged at 304-313 s), and the ceiling must not be raised,
+# so the split gets finer: compute-shards clamps to 16, not 12. The expected lists are worked literals (16 entries, "k/16"),
 # not a recount by the same seq/sed the step uses; a value above 16 must
 # land on exactly 16, a value of 12 must stay 12.
 @test "compute-shards: CI_SHARDS=16 yields 1/16..16/16 and 17 or 20 clamp to 16, 12 stays 12 (base#2505)" {
