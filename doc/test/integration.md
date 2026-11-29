@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **645 tests**.
+Integration specs under `test/bats/integration/`: **651 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -893,6 +893,27 @@ s43_wcopy_, not s43_migrate_ (that is the base#2055 partition).
 | `s43 wcopy golden: dist files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
 | `s43 wcopy golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
 | `s43 wcopy golden: every fixture has exactly its three goldens and no extra` | each wcopy fixture has exactly the three goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s72_dotversion_golden_spec.bats (6)
+
+Before any Go code reads <TEMPLATE_DIR>/.version, the shell's reading of it
+is pinned. Each corpus file testdata/corpus/s72/s72_dotversion_*.txt holds
+the bytes of a `.version` file; the matching golden holds one line,
+"version=<_detect_template_version output>" (the `.version` branch of
+dist/script/base/init.sh). The function prints no newline; the golden adds
+one with printf '%s\n'. The function body is cut out with sed and eval'd,
+TEMPLATE_DIR points at a temp dir where the corpus file is copied to
+`.version`. The spec regenerates the golden from the shell and fails on any
+byte difference, on a corpus with no golden, and on a golden with no corpus.
+
+| Test | Description |
+|------|-------------|
+| `s72: the dotversion corpus and golden exist` | a missing corpus or golden would silently pin nothing. |
+| `s72: the dotversion corpus holds the issue's four inputs` | the corpus bytes must be the issue's four inputs, or the golden pins another case (base#2305). |
+| `s72: the dotversion goldens hold the issue's results` | the worked results come from the issue, not from the shell: whitespace is stripped, the text is not format-checked, an empty file gives "". |
+| `s72: the shell result matches every dotversion golden` | the function reads the corpus the way the golden says; the shell result must match it byte for byte, and the empty file must not fall back to ls-remote (the stub git would print v9.9.9). |
+| `s72: every dotversion golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
+| `s72: every dotversion corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
 
 ### test/bats/integration/config_gen_s72_interval_golden_spec.bats (6)
 
