@@ -86,6 +86,10 @@ _covered_lines() {
 }
 
 # bats test_tags=kcov-fragile
+# why: base#2450 / base#1416. With the marker appended, the copy no longer
+# shares kcov coverage with the original, so running the copy's BRANCH_B
+# path first or last must not credit line 5 to the original. Orig-first
+# order: only the original's own lines 2,3 may be covered.
 @test "copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)" {
   [ "${COVERAGE:-0}" = 1 ] && skip "nested kcov (base#2450)"
   _write_x_sh "${ORIG_DIR}"
@@ -98,6 +102,10 @@ _covered_lines() {
 }
 
 # bats test_tags=kcov-fragile
+# why: base#2450 / base#1416. Coverage must not depend on run order: this is
+# the reverse of the orig-first case (copy runs before the original), and
+# the original must still show only lines 2,3. An order-dependent result is
+# the flaky coverage the fix removes.
 @test "copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)" {
   [ "${COVERAGE:-0}" = 1 ] && skip "nested kcov (base#2450)"
   _write_x_sh "${ORIG_DIR}"
@@ -109,6 +117,10 @@ _covered_lines() {
   [ "${output}" = $'2\n3' ]
 }
 
+# why: base#2450 / base#1416. The fix must be narrow: only *.sh files in the
+# copy (including subdirectories) get the marker, while the source tree and
+# non-script files stay byte-identical. Otherwise the helper would corrupt
+# the original or alter fixtures that are not scripts.
 @test "copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)" {
   printf 'echo 1\n' > "${ORIG_DIR}/a.sh"
   printf 'readme\n' > "${ORIG_DIR}/README"
