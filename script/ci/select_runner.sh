@@ -2,7 +2,7 @@
 # select_runner.sh - Say whether the code of this event is trusted enough
 # for a self-hosted runner.
 #
-# Usage: EVENT_NAME=<event> REPO=<owner/name> [HEAD_REPO=<owner/name>] \
+# Usage: EVENT_NAME=<event> REPO=<owner/name> [HEAD_REPO=<owner/name>] [AUTHOR_ASSOCIATION=<association>] \
 #          [MERGE_GROUP_SAME_REPO=true|false] [CI_SELF_HOSTED=cpu|off] \
 #          select_runner.sh
 #
@@ -19,8 +19,9 @@
 # base#2316.
 #
 # push (a tag push is a push), workflow_dispatch, a pull_request whose head
-# repository equals REPO, and a merge_group whose MERGE_GROUP_SAME_REPO is
-# `true` are trusted. A fork, an empty head repository, an unproven
+# repository equals REPO and whose AUTHOR_ASSOCIATION is exactly OWNER or
+# MEMBER (base#2501), and a merge_group whose MERGE_GROUP_SAME_REPO is
+# `true` are trusted. A fork, any other or missing association, an empty head repository, an unproven
 # merge_group and every unlisted event are not, base#2265 (part of
 # base#1586).
 #
@@ -68,7 +69,11 @@ case "${EVENT_NAME}" in
     trusted=true
     ;;
   pull_request)
-    if [[ -n "${HEAD_REPO:-}" && "${HEAD_REPO}" == "${REPO}" ]]; then
+    # base#2501 (SF#83): same-repo is not enough; only an OWNER or MEMBER
+    # author is trusted. Anything else, an empty or unset value included, is
+    # external.
+    if [[ -n "${HEAD_REPO:-}" && "${HEAD_REPO}" == "${REPO}" \
+          && ( "${AUTHOR_ASSOCIATION:-}" == "OWNER" || "${AUTHOR_ASSOCIATION:-}" == "MEMBER" ) ]]; then
       trusted=true
     fi
     ;;

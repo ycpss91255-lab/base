@@ -185,6 +185,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    # base#2501 (SF#83): owner approval (required reviewer on this environment)
+    # before an eligible job runs; enforced by the self-hosted-guard lint.
+    environment: self-hosted-approval
     runs-on: ${{ matrix.runner }}
     # A per-arch image build, including a kcov compile, on a runner that
     # may be self-hosted. Far above the measured run, far below the
@@ -269,6 +272,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    # base#2501 (SF#83): owner approval (required reviewer on this environment)
+    # before an eligible job runs; enforced by the self-hosted-guard lint.
+    environment: self-hosted-approval
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:

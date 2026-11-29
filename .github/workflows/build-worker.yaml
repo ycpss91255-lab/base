@@ -429,6 +429,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    # base#2501 (SF#83): owner approval (required reviewer on this environment)
+    # before an eligible job runs; enforced by the self-hosted-guard lint.
+    environment: self-hosted-approval
     runs-on: ${{ matrix.runner }}
     # The heaviest job in the org: the Isaac Sim image is a measured ~31
     # minutes warm and recompiles cold whenever the layer cache misses.

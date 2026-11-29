@@ -233,6 +233,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    # base#2501 (SF#83): owner approval (required reviewer on this environment)
+    # before an eligible job runs; enforced by the self-hosted-guard lint.
+    environment: self-hosted-approval
     runs-on: ${{ matrix.runner }}
     # Builds the full image for one arch and pushes it by digest; the same
     # ceiling the build worker's own shard takes.
@@ -391,6 +394,9 @@ jobs:
     # not executed here -- one runner cannot -- but the confirmation step
     # asserts the published tag carries a manifest for every one of them.
     # That is the same trade-off release-test-tools.yaml takes.
+    # base#2501 (SF#83): owner approval (required reviewer on this environment)
+    # before an eligible job runs; enforced by the self-hosted-guard lint.
+    environment: self-hosted-approval
     runs-on: >-
       ${{ fromJSON(needs.compute-matrix.outputs.matrix).include[0].runner }}
     # Same-repository guard. `runs-on` is a runtime-computed expression, so
