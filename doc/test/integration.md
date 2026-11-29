@@ -493,7 +493,10 @@ projected event per line, tab separated: <body> TAB <display> [TAB
 matched=.. TAB available=.. TAB names=.. TAB rewritten=..] The fixture is
 run as the relative path `Dockerfile` in a scratch directory. The prefix is
 s43_hadolint_, which does not collide with s43_migrate_ or s43_wcopy_
-(internal/testcorpus wants unique basenames).
+(internal/testcorpus wants unique basenames). The sibling
+s43_hadolint_dl3066_* set is owned by
+config_gen_s43_hadolint_dl3066_golden_spec (base#2343) and is skipped by the
+partition globs below.
 
 | Test | Description |
 |------|-------------|
