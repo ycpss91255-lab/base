@@ -34,7 +34,7 @@ teardown() {
 _stage_subtree() {
   local _dir="$1"
   mkdir -p "${_dir}/.base"
-  cp -a /source/. "${_dir}/.base/"
+  copy_source_distinct /source/. "${_dir}/.base/"
   rm -rf "${_dir}/.base/.git"
 }
 

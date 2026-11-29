@@ -22,7 +22,7 @@ setup() {
   TMP_ROOT="$(mktemp -d)"
   REPO_DIR="${TMP_ROOT}/myrepo"
   mkdir -p "${REPO_DIR}/.base"
-  cp -a /source/. "${REPO_DIR}/.base/"
+  copy_source_distinct /source/. "${REPO_DIR}/.base/"
   # A real vendored subtree never carries `.git`; `cp -a /source/.` copies
   # the source checkout's `.git`, which the self-run guard (ADR-00000011
   # sec.8) reads as "this is the base source". Strip it so the fixture

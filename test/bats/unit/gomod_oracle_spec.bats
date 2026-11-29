@@ -39,9 +39,9 @@ setup() {
   R="${S}/root"
   mkdir -p "${S}/bin" "${S}/ctx" "${R}/script/test" "${R}/dist/script/docker" \
            "${R}/dockerfile" "${R}/test/fixtures/gomod"
-  cp -a /source/script/test/config_gen_steps "${R}/script/test/"
-  cp -a /source/script/watch "${R}/script/"
-  cp -a /source/dist/script/docker/lib "${R}/dist/script/docker/"
+  copy_source_distinct /source/script/test/config_gen_steps "${R}/script/test/"
+  copy_source_distinct /source/script/watch "${R}/script/"
+  copy_source_distinct /source/dist/script/docker/lib "${R}/dist/script/docker/"
   cp /source/dockerfile/Dockerfile.config-gen "${R}/dockerfile/"
   STEP="${R}/script/test/config_gen_steps/20-gomod-oracle.sh"
   GO_IMAGE_WANT="$(awk '/^# tool-pin: golang /{getline; sub(/^ARG GO_IMAGE=/, ""); print; exit}' \

@@ -233,8 +233,8 @@ _assert_conf_unchanged() {
 # PATH that reports the image absent and fails the build.
 @test "toml_bridge_build_failed: a failed parser build refuses the read, naming the Dockerfile" {
   _seed_subtree_without_bridge_dockerfile
-  cp -a /source/dockerfile/Dockerfile.toml-bridge /source/dockerfile/toml_bridge.py \
-    "${SUB}/dockerfile/"
+  copy_source_distinct /source/dockerfile/Dockerfile.toml-bridge "${SUB}/dockerfile/"
+  copy_source_distinct /source/dockerfile/toml_bridge.py "${SUB}/dockerfile/"
   printf '[gui]\nmode = "wayland"\n' > "${CONF}"
   create_mock_dir
   mock_cmd docker \

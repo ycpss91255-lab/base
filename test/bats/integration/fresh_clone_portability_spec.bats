@@ -43,7 +43,7 @@ setup() {
   TMP_ROOT="$(mktemp -d)"
   REPO_DIR="${TMP_ROOT}/${REPO_NAME}"
   mkdir -p "${REPO_DIR}/.base"
-  cp -a /source/. "${REPO_DIR}/.base/"
+  copy_source_distinct /source/. "${REPO_DIR}/.base/"
 
   # Make the repo look like a committed consumer repo: Dockerfile is
   # present (so init.sh's existing-repo path fires), build.sh is

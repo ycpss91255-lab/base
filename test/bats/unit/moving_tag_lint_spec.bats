@@ -451,14 +451,14 @@ _seed_test_sh() {
   local _f
   mkdir -p "${SCRATCH}/script/test" "${SCRATCH}/script/watch" \
     "${SCRATCH}/dist/script/docker"
-  cp -a /source/script/test/test.sh /source/script/test/drivers \
-    "${SCRATCH}/script/test/"
+  copy_source_distinct /source/script/test/test.sh "${SCRATCH}/script/test/"
+  copy_source_distinct /source/script/test/drivers "${SCRATCH}/script/test/"
   for _f in spec-markers.sh check_test_md_drift.sh sync-doc-counts.sh \
     sync-readme-hashes.sh toml_fixture_lint.sh; do
-    cp -a "/source/script/test/${_f}" "${SCRATCH}/script/test/"
+    copy_source_distinct "/source/script/test/${_f}" "${SCRATCH}/script/test/"
   done
-  cp -a /source/script/watch/lib.sh "${SCRATCH}/script/watch/"
-  cp -a /source/dist/script/docker/lib "${SCRATCH}/dist/script/docker/"
+  copy_source_distinct /source/script/watch/lib.sh "${SCRATCH}/script/watch/"
+  copy_source_distinct /source/dist/script/docker/lib "${SCRATCH}/dist/script/docker/"
 }
 
 # _run_seeded <commands> -- source the scratch copy of test.sh, move the

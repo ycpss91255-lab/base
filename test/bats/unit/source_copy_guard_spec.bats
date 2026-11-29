@@ -10,9 +10,8 @@
 # in the allowlist below, and the allowlist must not keep a spec that no longer
 # needs it.
 #
-# Allowlist shrinks as the remaining specs migrate (follow-up child issues of
-# base#1416). The last three entries were added after the issue text was
-# written (base#2451 listed 18); they match the same pattern today.
+# The allowlist is empty since base#2452 migrated the last specs; a new entry
+# means a spec went back to a plain cp.
 
 bats_require_minimum_version 1.5.0
 
@@ -21,29 +20,7 @@ setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   BATS_ROOT="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
 
-  ALLOWLIST=(
-    init_existing_repo_signals_spec.bats
-    init_rollback_spec.bats
-    init_protected_paths_spec.bats
-    wrapper_compose_dispatch_spec.bats
-    gitattributes_init_spec.bats
-    base_docker_namespace_spec.bats
-    smoke_layout_convergence_spec.bats
-    setup_cmd_spec.bats
-    gitignore_sync_spec.bats
-    moving_tag_lint_spec.bats
-    config_gen_gates_spec.bats
-    init_installed_paths_spec.bats
-    fresh_clone_portability_spec.bats
-    suite_prereq_spec.bats
-    conf_refusal_event_spec.bats
-    gomod_oracle_spec.bats
-    classify_testtools_spec.bats
-    smoke_harness_spec.bats
-    config_gen_paths_spec.bats
-    config_gen_readers_spec.bats
-    upgrade_spec.bats
-  )
+  ALLOWLIST=()
 }
 
 # _offenders -- basenames of specs that copy /source with cp -a/-r/-R (quoted or

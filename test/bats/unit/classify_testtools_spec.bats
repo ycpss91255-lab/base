@@ -96,7 +96,7 @@ _classify_pr() {
   rm -rf "${_d}"
   mkdir -p "${_d}"
   for _t in script dist dockerfile; do
-    cp -a "/source/${_t}" "${_d}/${_t}"
+    copy_source_distinct "/source/${_t}" "${_d}/${_t}"
   done
   mkdir -p "${_d}/doc"
   printf 'seed\n' > "${_d}/doc/seed.md"

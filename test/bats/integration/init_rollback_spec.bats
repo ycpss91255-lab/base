@@ -138,7 +138,7 @@ EOF
 _seed_subtree() {
   local _dir="${1:?BUG: _seed_subtree expects a dir}"
   mkdir -p "${_dir}/.base"
-  cp -a /source/dist "${_dir}/.base/dist"
+  copy_source_distinct /source/dist "${_dir}/.base/dist"
   echo "v0.0.0-test" > "${_dir}/.base/.version"
 }
 
@@ -313,7 +313,7 @@ _seed_template_remote() {
   mkdir -p "${TMPL_WORK}"
   _git_init_repo "${TMPL_WORK}"
 
-  cp -a /source/dist "${TMPL_WORK}/dist"
+  copy_source_distinct /source/dist "${TMPL_WORK}/dist"
   echo "v0.9.5" > "${TMPL_WORK}/.version"
   git -C "${TMPL_WORK}" add -A
   git -C "${TMPL_WORK}" commit -q -m "v0.9.5"

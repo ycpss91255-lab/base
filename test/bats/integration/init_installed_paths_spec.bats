@@ -50,7 +50,7 @@ _seed_consumer() {
   git -C "${CONSUMER}" config user.email t@t
   git -C "${CONSUMER}" config user.name t
 
-  cp -a /source/dist "${CONSUMER}/.base/dist"
+  copy_source_distinct /source/dist "${CONSUMER}/.base/dist"
   echo "v0.0.0-test" > "${CONSUMER}/.base/.version"
 
   cat > "${CONSUMER}/Dockerfile" <<'EOF'

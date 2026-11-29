@@ -934,12 +934,12 @@ _redpath_repo() {
   local _r="${S}/repo" _t
   _t="$(_canned_template)"
   mkdir -p "${_r}/script/test" "${_r}/dist/script/docker"
-  cp -a /source/dockerfile "${_r}/"
-  cp -a /source/dist/script/docker/lib "${_r}/dist/script/docker/"
-  cp -a /source/script/test/. "${_r}/script/test/"
-  cp -a /source/script/watch "${_r}/script/"
+  copy_source_distinct /source/dockerfile "${_r}/"
+  copy_source_distinct /source/dist/script/docker/lib "${_r}/dist/script/docker/"
+  copy_source_distinct /source/script/test/. "${_r}/script/test/"
+  copy_source_distinct /source/script/watch "${_r}/script/"
   mkdir -p "${_r}/test/fixtures"
-  cp -a /source/test/fixtures/gomod "${_r}/test/fixtures/"
+  copy_source_distinct /source/test/fixtures/gomod "${_r}/test/fixtures/"
   _redpath_runner_stub "${_r}/script/test/config_gen_gates.sh"
   # A just or docker reached from the redpath would be a nested run.
   printf '#!%s\necho "$0 $*" >> "%s/nested"\nexit 0\n' "$(command -v bash)" "${S}" > "${S}/bin/just"

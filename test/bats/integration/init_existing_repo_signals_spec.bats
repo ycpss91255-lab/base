@@ -46,7 +46,7 @@ _seed_consumer() {
   git -C "${CONSUMER}" config user.email t@t
   git -C "${CONSUMER}" config user.name t
 
-  cp -a /source/dist "${CONSUMER}/.base/dist"
+  copy_source_distinct /source/dist "${CONSUMER}/.base/dist"
   echo "v0.0.0-test" > "${CONSUMER}/.base/.version"
 
   local _p
@@ -314,7 +314,7 @@ ${output}"
     if [[ -e "${_scaffolded}/${_name}" ]]; then
       cp -a "${_scaffolded}/${_name}" "${CONSUMER}/${_name}"
     else
-      cp -a "/source/${_name}" "${CONSUMER}/${_name}"
+      copy_source_distinct "/source/${_name}" "${CONSUMER}/${_name}"
     fi
   done < "${_candidates}"
 

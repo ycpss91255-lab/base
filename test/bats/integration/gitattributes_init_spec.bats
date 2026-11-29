@@ -26,7 +26,7 @@ setup() {
   TMP_ROOT="$(mktemp -d)"
   REPO_DIR="${TMP_ROOT}/myrepo"
   mkdir -p "${REPO_DIR}/.base"
-  cp -a /source/. "${REPO_DIR}/.base/"
+  copy_source_distinct /source/. "${REPO_DIR}/.base/"
   # A real vendored subtree never carries `.git`; see gitignore_sync_spec.
   rm -rf "${REPO_DIR}/.base/.git"
   cd "${REPO_DIR}"

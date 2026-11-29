@@ -196,9 +196,9 @@ _base_shaped_checkout() {
   cp /source/dist/script/docker/lib/* "${_dir}/dist/script/docker/lib/"
   cp /source/dist/script/docker/wrapper/*.sh "${_dir}/dist/script/docker/wrapper/"
   cp /source/compose.yaml "${_dir}/compose.yaml"
-  cp -r /source/dockerfile/. "${_dir}/dockerfile/"
-  cp -r /source/script/test "${_dir}/script/test"
-  cp -r /source/script/watch "${_dir}/script/watch"
+  copy_source_distinct /source/dockerfile/. "${_dir}/dockerfile/"
+  copy_source_distinct /source/script/test "${_dir}/script/test"
+  copy_source_distinct /source/script/watch "${_dir}/script/watch"
   local _w
   for _w in build run exec stop prune; do
     ln -s "../dist/script/docker/wrapper/${_w}.sh" "${_dir}/script/${_w}.sh"

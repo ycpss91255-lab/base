@@ -56,8 +56,9 @@ setup_file() {
   fi
 }
 
-# No test_helper: this level's specs assert with plain `[ ]` on docker's
-# status and output, exactly like its siblings here, and load nothing.
+# This level's specs assert with plain `[ ]` on docker's status and output,
+# exactly like its siblings here. _make_context alone loads the unit test_helper
+# for copy_source_distinct (base#2452).
 
 # _make_context <out_var>
 #
@@ -70,6 +71,7 @@ setup_file() {
 # relative depth to resolve them against.
 _make_context() {
   local -n _mc_out="${1}"
+  load "${BATS_TEST_DIRNAME}/../unit/test_helper"
   _mc_out="$(mktemp -d -t smoke-harness-XXXXXX)"
   mkdir -p "${_mc_out}/script" \
     "${_mc_out}/dist/dockerfile" \
@@ -77,10 +79,10 @@ _make_context() {
     "${_mc_out}/dist/test/bats"
   cp -L /source/script/*.sh "${_mc_out}/script/"
   cp /source/dist/dockerfile/entrypoint.sh "${_mc_out}/dist/dockerfile/"
-  cp -a /source/dist/script/docker/lib "${_mc_out}/dist/script/docker/"
-  cp -a /source/dist/script/docker/wrapper "${_mc_out}/dist/script/docker/"
-  cp -a /source/dist/script/docker/runtime "${_mc_out}/dist/script/docker/"
-  cp -a /source/dist/test/bats/smoke "${_mc_out}/dist/test/bats/"
+  copy_source_distinct /source/dist/script/docker/lib "${_mc_out}/dist/script/docker/"
+  copy_source_distinct /source/dist/script/docker/wrapper "${_mc_out}/dist/script/docker/"
+  copy_source_distinct /source/dist/script/docker/runtime "${_mc_out}/dist/script/docker/"
+  copy_source_distinct /source/dist/test/bats/smoke "${_mc_out}/dist/test/bats/"
 }
 
 # _add_fixture_spec <context> <name> <body-line>...

@@ -1127,7 +1127,8 @@ if src == "fallback" and "code.filepath" in attrs:
 @test "upgrade.sh: a missing subtree root emits upgrade_subtree_root_not_found under LOG_FORMAT=json (base#1382)" {
   local _fx="${TEMP_DIR}/nosubtree/dist/script"
   mkdir -p "${_fx}"
-  cp -R /source/dist/script/base /source/dist/script/docker "${_fx}/"
+  copy_source_distinct /source/dist/script/base "${_fx}/"
+  copy_source_distinct /source/dist/script/docker "${_fx}/"
   run env LOG_FORMAT=json bash "${_fx}/base/upgrade.sh" 2>&1
   assert_failure 1
   _assert_root_record "${output}" "$(cd -- "${_fx}/base" && pwd -P)" logger

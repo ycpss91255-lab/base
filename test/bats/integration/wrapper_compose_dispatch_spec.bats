@@ -42,7 +42,7 @@ setup() {
   TMP_ROOT="$(mktemp -d)"
   REPO_DIR="${TMP_ROOT}/${REPO_NAME}"
   mkdir -p "${REPO_DIR}/.base"
-  cp -a /source/. "${REPO_DIR}/.base/"
+  copy_source_distinct /source/. "${REPO_DIR}/.base/"
 
   # Look like a committed downstream consumer: Dockerfile present and the
   # wrappers symlinked from the repo root exactly as init.sh produces.

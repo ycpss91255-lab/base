@@ -16,8 +16,9 @@ bats_require_minimum_version 1.5.0
 
 setup_file() {
   local _v="${BATS_FILE_TMPDIR}/variant" _rc=0
+  load "${BATS_TEST_DIRNAME}/test_helper"
   mkdir -p "${_v}"
-  cp -R /source/. "${_v}/"
+  copy_source_distinct /source/. "${_v}/"
   rm -rf "${_v}/.git"
   local _steps="${_v}/script/test/config_gen_steps"
   # (a) a runtime-built path to a file that runs commands;

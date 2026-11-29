@@ -214,8 +214,8 @@ _one_id_missing() {
 # may or may not carry a .prev-release) is read.
 _isolated_checkout() {
   mkdir -p "${FAKE_ROOT}/script" "${FAKE_ROOT}/dist/script/docker"
-  cp -r /source/script/test "${FAKE_ROOT}/script/"
-  cp -r /source/dist/script/docker/lib "${FAKE_ROOT}/dist/script/docker/"
+  copy_source_distinct /source/script/test "${FAKE_ROOT}/script/"
+  copy_source_distinct /source/dist/script/docker/lib "${FAKE_ROOT}/dist/script/docker/"
 }
 
 # _main_ci [VAR=value ...] -- [main args ...]: the in-container entry
