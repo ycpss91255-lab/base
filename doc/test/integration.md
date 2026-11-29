@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **638 tests**.
+Integration specs under `test/bats/integration/`: **646 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -893,6 +893,28 @@ s43_wcopy_, not s43_migrate_ (that is the base#2055 partition).
 | `s43 wcopy golden: dist files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
 | `s43 wcopy golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
 | `s43 wcopy golden: every fixture has exactly its three goldens and no extra` | each wcopy fixture has exactly the three goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s72_cbv_golden_spec.bats (8)
+
+Before any Go code reads a version string, the shell's reading is pinned.
+testdata/corpus/s72/s72_cbv_strip.txt holds one input per line; its golden
+s72_cbv_strip.golden holds "<input>TAB<_strip_v output>" per line.
+s72_cbv_gt.txt holds "<a> <b>" per line; its golden s72_cbv_gt.golden holds
+"<a> <b>TAB<semver_gt exit code>" per line (0 means a > b). The spec sources
+dist/script/base/check-base-version.sh (sourcing does not run main),
+regenerates both goldens and fails on any byte difference, on a corpus with
+no golden, and on a golden with no corpus.
+
+| Test | Description |
+|------|-------------|
+| `s72: the cbv corpus and golden files exist` | a missing corpus or golden would silently pin nothing. |
+| `s72: the strip golden holds the issue's results` | the worked results come from the issue's list, not from the shell. The empty string is the fifth input (an empty line). |
+| `s72: the gt golden holds the issue's exit codes` | the worked exit codes come from the issue's table. |
+| `s72: the corpus files hold the issue's inputs` | the corpus must be the issue's own inputs, in its order, or the goldens pin other cases. |
+| `s72: the _strip_v result matches the golden` | _strip_v must read the corpus the way the golden says, byte for byte. |
+| `s72: the semver_gt result matches the golden` | semver_gt must order the corpus the way the golden says, byte for byte. |
+| `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
+| `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
 
 ### test/bats/integration/config_gen_s72_interval_golden_spec.bats (6)
 
