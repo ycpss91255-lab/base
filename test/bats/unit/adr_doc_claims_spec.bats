@@ -569,9 +569,10 @@ _write_adr() {
 # 行程數隨區塊數線性成長，kcov 下每個行程都更貴。這個案例用計數 shim
 # 數外部程式（grep/sed/awk/tr）的啟動次數，掃 2 份與 4 份內容相同、各含 3 個
 # 點名工作流程區塊的紀錄：啟動次數不得隨紀錄數成長（批次讀取，而不是逐區塊
-# 逐規則各起一個行程）。計的是行程數，不是秒數。
+# 逐規則各起一個行程）。計的是行程數，不是秒數。另以一次已知的外部呼叫當對照，
+# 計數器讀不到 1 就代表計數壞了（修正後的掃描本身就是 0 次，所以不能用「大於 0」判斷）。
 @test "doc/adr: scan process count does not grow with record count (base#2508)" {
-  local _few _many _count="${SCRATCH}/proc-calls"
+  local _few _many _probe_n _count="${SCRATCH}/proc-calls"
   local -a _recs=()
 
   _write_fixture_records() {
@@ -586,14 +587,25 @@ _write_adr() {
     done
   }
 
-  _count_scan() {
+  # Counts the shim launches made while "$@" runs.
+  _count_of() {
     : > "${_count}"
+    "$@"
+    wc -l < "${_count}"
+  }
+
+  # Both measurements start with the workflow caches empty.
+  _scan_all() {
+    _ADR_WF_TAG_C=() _ADR_WF_REAL_C=()
     local _r
     for _r in "${_recs[@]}"; do
       _adr_claims "${_r}" "${REPO}" || true
     done
-    wc -l < "${_count}"
   }
+
+  # Positive control: one known external call must read back as 1, so a
+  # counter stuck at 0 cannot make the comparison below pass.
+  _probe() { tr a a </dev/null >/dev/null; }
 
   grep() { printf 'x\n' >> "${_count}"; command grep "$@"; }
   sed()  { printf 'x\n' >> "${_count}"; command sed "$@"; }
@@ -601,12 +613,14 @@ _write_adr() {
   tr()   { printf 'x\n' >> "${_count}"; command tr "$@"; }
 
   _write_fixture_records 2
-  _few="$(_count_scan)"
+  _probe_n="$(_count_of _probe)"
+  _few="$(_count_of _scan_all)"
   _write_fixture_records 4
-  _many="$(_count_scan)"
+  _many="$(_count_of _scan_all)"
   unset -f grep sed awk tr
 
-  [ "${_few}" -ge 0 ]
+  [ "${_probe_n}" -eq 1 ] \
+    || fail "the process counter read ${_probe_n} for one known external call; the counter is broken"
   [ "${_many}" -le "${_few}" ] \
     || fail "scanning 4 records spawned ${_many} external processes but 2 records spawned ${_few}; the process count grows with the record count instead of being batched"
 }
