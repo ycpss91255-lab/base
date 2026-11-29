@@ -3720,31 +3720,34 @@ _lint_probe_sentinel_root() {
     || fail "the probe resolved the config generator image: _prepare_config_gen_bin ran for real ($(wc -c < "${BATS_TEST_TMPDIR}/sentinel-stub") mark(s))"
 }
 
-# why: base#2493, the two base#1412 lint tests probe the same self-test.yaml
-# (one inside the all-workflows run, one on its own) and each run of a step
-# starts a whole test.sh; that repeat is what keeps both near the per-test
-# bound (measured: 90 step runs in the two tests, 64 of them the bats-unit
-# and coverage shard steps, 2-8 s each on an 8-core host). The check is a
-# mark the root's test.sh leaves at every start (base#2430: how many times
-# it started, never how long): probing one workflow twice against one root
-# starts it once, the second probe being answered from the first. The
-# control is the first probe's one mark.
-@test "lint probe: probing the same workflow twice against one root starts test.sh once (base#2493)" {
-  local _root _wf _marks="${BATS_TEST_TMPDIR}/test-sh-starts"
-  _wf="$(_lint_probe_fixture './script/test/test.sh --lint --shellcheck')"
+# why: base#2493, the two base#1412 lint tests run every `test.sh` step of
+# self-test.yaml, and 64 of the 90 step runs they make are the bats-unit and
+# coverage shard steps. Each of those started by computing the shard's
+# partition of the spec files (_prev_release_spec_in_shard), to decide
+# whether the compose dispatch needs the previous-release fixture, which is
+# no lint question and costs about two of the three seconds a step took
+# (measured by running one shard step with and without the answer stubbed).
+# The check is a mark the root's partition function leaves at every call
+# (base#2430: how many times it ran, never how long): a probed shard step
+# must leave none. The control sources the same test.sh and calls the
+# function once, so a mark that is never written cannot pass the check.
+@test "lint probe: a shard step does not compute the shard partition (base#2493)" {
+  local _root _wf _marks="${BATS_TEST_TMPDIR}/partition-calls"
+  _wf="$(_lint_probe_fixture './script/test/test.sh --bats-unit-shard 1/12')"
   _root="$(_lint_probe_root)" || fail "${_root}"
   : > "${_marks}"
-  sed -i "2i printf x >> $(printf '%q' "${_marks}")" "${_root}/script/test/test.sh"
+  sed -i "/^_prev_release_spec_in_shard() {/a printf x >> $(printf '%q' "${_marks}")" \
+    "${_root}/script/test/test.sh"
+  ( cd "${_root}" && source ./script/test/test.sh && _prev_release_spec_in_shard 1/12 ) \
+    > /dev/null 2>&1 || true
+  [ "$(wc -c < "${_marks}")" -ge 1 ] \
+    || fail "control: calling the partition function left no mark, so the mark proves nothing"
+  : > "${_marks}"
   run _lint_probe "${_root}" "${_wf}"
   assert_success
   assert_output --partial $'ran\t'
-  [ "$(wc -c < "${_marks}")" -eq 1 ] \
-    || fail "control: the first probe should start test.sh once, it started it $(wc -c < "${_marks}") time(s)"
-  run _lint_probe "${_root}" "${_wf}"
-  assert_success
-  assert_output --partial $'ran\t'
-  [ "$(wc -c < "${_marks}")" -eq 1 ] \
-    || fail "the second probe of the same workflow against the same root started test.sh again ($(wc -c < "${_marks}") start(s) in all)"
+  [ "$(wc -c < "${_marks}")" -eq 0 ] \
+    || fail "a probed shard step computed the shard partition $(wc -c < "${_marks}") time(s)"
 }
 
 # _lint_probe_fixture <run line>... -- a one-job workflow (job `lint`)
