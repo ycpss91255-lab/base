@@ -94,31 +94,19 @@
 #
 # ── The guard itself ────────────────────────────────────────────────────────
 #
-# `github.event_name != 'pull_request' && github.event_name !=
-# 'merge_group' || <head repo is this repo>`. It is
-# a FORK test, not a PR test: a same-repo PR passes it, and every non-PR
-# event -- a tag push, a branch push, `schedule`, `workflow_dispatch`, a
-# `workflow_call` from a same-repo caller -- passes on the first disjunct
-# without ever reading the pull_request payload (which is null for those
-# events, so the second disjunct alone would be wrong).
+# base#2501 (SF#83): an eligible job binds `environment: self-hosted-approval`.
+# The environment's required reviewer (the owner only) is a GitHub setting
+# outside this tree, so a run of an eligible job waits for owner approval
+# before it reaches the runner. This lint checks the binding only. It replaces
+# the earlier `if:` head-repo guard, which let any same-repository PR through
+# without approval.
 #
-# `merge_group` is left out of the first disjunct (base#1587). A queue
-# run builds the queued pull requests' code, but its payload carries no
-# pull_request object, so the second disjunct is false there as well:
-# the guard fails closed on merge_group. A site may widen it only with an
-# extra `||` term that reads an input proving the group same-repository.
+# A `pull_request_target` or `workflow_run` workflow carries the base branch's
+# context and is started by external PRs, so no job under those triggers may
+# use a self-hosted label or the classify cpu fleet, environment or not.
 #
-# Under `workflow_call` the `github` context is the CALLER's, so inside a
-# reusable worker the condition reads "the event that started the calling
-# repo's run was not a fork PR against that repo" -- which is the correct
-# question, since it is the caller's fork PR whose code the worker builds.
-#
-# The residual cost is that a fork PR SKIPS a guarded job, and a skip is
-# pass-equivalent in ci-rollup's conditionally-gated bucket. A guard that
-# turned a required check vacuously green for exactly the untrusted PR
-# would be worse than the hazard it closes, so ci-rollup carries an
-# explicit fork-PR branch that fails loudly instead; the assertion for it
-# lives in self_test_yaml_spec.bats.
+# select_runner.sh is the other half: classify gives the cpu fleet only to a
+# same-repository PR whose author is OWNER or MEMBER.
 
 # ── Guard vocabulary ────────────────────────────────────────────────────────
 
@@ -162,7 +150,6 @@ readonly _SHG_EXPR_OPEN='${{'
 #   MATRIXKV   <key> <value>      one candidate value of a literal matrix key
 #   MATRIXDYN                     `matrix:` is an expression, not a literal
 #   USES       <value>            the job calls a reusable workflow
-#   IF         <normalised text>  the job's `if:`, whitespace-collapsed
 #   ENV        <name>             the job's `environment:` (scalar or `name:`)
 #   TRIGGER    <event>            one event of the workflow's top-level `on:`
 #
@@ -179,10 +166,7 @@ function unquote(s) {
   if (s ~ /^".*"$/ || s ~ /^'"'"'.*'"'"'$/) s = substr(s, 2, length(s) - 2)
   return s
 }
-function flush_if() {
-  if (ifbuf != "") { print "IF\t" trim(ifbuf); ifbuf = "" }
-}
-BEGIN { injobs = 0; mode = ""; ifbuf = ""; mkey = ""; inon = 0 }
+BEGIN { injobs = 0; mode = ""; mkey = ""; inon = 0 }
 # base#2501: the workflow triggers, read from the top-level `on:` key.
 /^[^ \t#]/ { inon = 0 }
 /^(on|"on"|'"'"'on'"'"'):/ {
@@ -201,13 +185,12 @@ inon == 1 && /^  [A-Za-z0-9_-]+:/ {
 }
 # `jobs:` opens the only region read here; any other column-0 key closes it.
 /^jobs:[ \t]*$/ { injobs = 1; next }
-/^[^ \t#]/      { if (injobs == 1) { flush_if(); injobs = 0 } ; next }
+/^[^ \t#]/      { injobs = 0; next }
 injobs != 1     { next }
 /^[ \t]*#/      { next }
 /^[ \t]*$/      { next }
 # A job name: exactly two spaces of indent, nothing after the colon.
 /^  [A-Za-z0-9_.-]+:[ \t]*$/ {
-  flush_if()
   name = $0; sub(/^  /, "", name); sub(/:[ \t]*$/, "", name)
   print "JOB\t" name
   mode = ""; mkey = ""
@@ -215,17 +198,11 @@ injobs != 1     { next }
 }
 # A job key: exactly four spaces of indent.
 /^    [A-Za-z0-9_-]+:/ {
-  flush_if()
   key = $0; sub(/^    /, "", key); sub(/:.*$/, "", key)
   val = $0; sub(/^    [A-Za-z0-9_-]+:/, "", val); val = trim(val)
   mode = ""; mkey = ""
   if (key == "runs-on") {
     if (val == "") { mode = "runson" } else { print "RUNSON\t" unquote(val) }
-  } else if (key == "if") {
-    # `>-` / `|` / empty all mean the text is on the following lines.
-    if (val == "" || val == ">" || val == ">-" || val == "|" || val == "|-") {
-      mode = "if"
-    } else { ifbuf = val }
   } else if (key == "environment") {
     if (val == "") { mode = "env" } else { print "ENV\t" unquote(val) }
   } else if (key == "strategy") {
@@ -247,7 +224,6 @@ mode == "env" {
   if (t ~ /^name:/) { sub(/^name:/, "", t); print "ENV\t" unquote(trim(t)) }
   next
 }
-mode == "if" { ifbuf = ifbuf " " trim($0); next }
 mode == "strategy" {
   if ($0 ~ /^      matrix:/) {
     val = $0; sub(/^      matrix:/, "", val); val = trim(val)
@@ -275,7 +251,6 @@ mode == "matrix" {
   }
   next
 }
-END { flush_if() }
 '
 
 # ── Per-job state ───────────────────────────────────────────────────────────
@@ -291,7 +266,6 @@ _SHG_RUNSON=""
 _SHG_GROUP=0
 _SHG_MATRIX_DYN=0
 _SHG_USES=""
-_SHG_IF=""
 _SHG_ENV=""
 _SHG_TRIGGERS=""
 _SHG_RUNSON_ITEMS=()
@@ -314,7 +288,6 @@ _shg_reset_job() {
   _SHG_GROUP=0
   _SHG_MATRIX_DYN=0
   _SHG_USES=""
-  _SHG_IF=""
   _SHG_ENV=""
   _SHG_RUNSON_ITEMS=()
   _SHG_MATRIX=()
@@ -572,7 +545,6 @@ _run_self_hosted_guard() {
         MATRIXDYN)   _SHG_MATRIX_DYN=1 ;;
         MATRIXKV)    _SHG_MATRIX["${_a}"]="${_SHG_MATRIX["${_a}"]:-} ${_b}" ;;
         USES)        _SHG_USES="${_a}" ;;
-        IF)          _SHG_IF="${_a}" ;;
         ENV)         _SHG_ENV="${_a}" ;;
         TRIGGER)     _SHG_TRIGGERS+=" ${_a}" ;;
       esac
