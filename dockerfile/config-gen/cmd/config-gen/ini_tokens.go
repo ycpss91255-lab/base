@@ -15,15 +15,16 @@ func init() {
 // iniSpace is bash's [:space:], the set `_ini_tokenize` trims.
 const iniSpace = " \t\n\v\f\r"
 
-// iniCmd is `config-gen ini tokens <file>`: it prints the records the shell's
+// iniCmd dispatches `config-gen ini`. `ini tokens <file>` prints the records the shell's
 // `_ini_tokenize` collected from the INI file, in one write: a
 // `section\t<name>` line per distinct section in first-appearance order,
 // then an `entry\t<section>\t<key>\t<value>` line per key=value line in
 // file order (base#1758). Comment and blank lines are skipped, key and
 // value are trimmed, and a key=value before the first header is dropped. A
 // file that cannot be read prints nothing and exits 0, as `[[ -f ]] ||
-// return 0` does. Any argv but `tokens <file>` exits 2 with one
-// `config_gen_usage_invalid` frame and nothing on stdout.
+// return 0` does. `ini blockers <legacy> <root> <template>` is iniBlockers
+// (base#1761). Any other argv exits 2 with one `config_gen_usage_invalid`
+// frame and nothing on stdout.
 func iniCmd(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 4 && args[0] == "blockers" {
 		return iniBlockers(args[1], args[2], args[3], stdout)
