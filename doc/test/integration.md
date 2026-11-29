@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **638 tests**.
+Integration specs under `test/bats/integration/`: **644 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -291,6 +291,30 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `publish: an aside that fails leaves the destination untouched (base#1464)` | If the first rename fails nothing has moved yet; the refusal must name that stage and leave the destination exactly as it was. |
 | `publish: an install that fails with no previous output refuses and leaves nothing (base#1464)` | With no previous output there is nothing to restore; a failed install must still refuse by name and leave neither the destination nor any scratch behind. |
 | `publish: an install and a restore that both fail keep the backup and name it (base#1464)` | When the restore fails too, the bytes must survive somewhere named: the backup is kept and the event says where. |
+
+### test/bats/integration/config_gen_parity_spec.bats (6)
+
+Every fixture `<name>.toml` in a parity corpus is one single-layer chain and
+carries a sidecar `<name>.toml.expect` beside it, one line:
+
+accept both engines accept; the JSON is byte-identical refuse both engines
+refuse differs:<exception> the bridge accepts, config-gen refuses
+
+script/test/config_gen_parity.sh <corpus-dir> runs both engines over each
+fixture and compares the observed outcome with the sidecar. It fails, naming
+the fixture, on a fixture with no sidecar, on an observed outcome that
+differs from the sidecar, and on a chain the bridge refuses but config-gen
+accepts. These specs drive it over scratch corpora and then over the real
+one, so a divergence can never pass unnamed.
+
+| Test | Description |
+|------|-------------|
+| `parity harness: a fixture with no .expect sidecar fails, naming it` | a fixture read with no stated expectation would be judged by whatever outcome a default picked; the harness must name it and fail. |
+| `parity harness: declared accept but both engines refuse fails, naming it` | a sidecar declaring accept on a chain both engines refuse is a verdict that differs from its sidecar; it must fail naming the fixture. |
+| `parity harness: declared refuse but both engines accept fails, naming it` | the opposite direction: declared refuse on a chain both engines accept must also fail, or a stale refuse sidecar would hide an accepted chain. |
+| `parity harness: a divergence declared as accept fails, naming it` | differs:unknown-key declares the bridge accepts and config-gen refuses. The bridge answers {"deploy": {"bogus": 1}} rc 0 for this chain (observed), so the declaration is stated wrongly here as accept and the harness must report the divergence instead of passing it. |
+| `parity harness: every sidecar matching its observed outcome passes` | the control for the failures above: sidecars that match what both engines do (accept, refuse, differs:unknown-key) pass silently, so the failures are the rule firing and not a harness that refuses everything. |
+| `parity harness: the s8 corpus passes, every file carrying its sidecar` | the same harness over the real s8 corpus, so a fixture added without a sidecar, or one whose verdict drifts from its sidecar, fails here. |
 
 ### test/bats/integration/config_gen_s43_arg_user_basic_golden_spec.bats (7)
 
