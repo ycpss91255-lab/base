@@ -104,8 +104,9 @@ _reach_check_part() {
     [[ -n "${_probe}" ]] || continue   # the probe-completeness test owns this
     # base#2444: `[stage:<stage>]` in a conf dir changes the compose by
     # itself, so a probe or reference carrying one makes any field read live.
-    if [[ "${_probe}" == *'[stage:'* ]] ||
-      [[ "${_REACH_REFERENCE[${_f}]:-}" == *'[stage:'* ]]; then
+    # Only a line starting with `[stage:` is a table header.
+    if [[ $'\n'"${_probe}" == *$'\n[stage:'* ]] ||
+      [[ $'\n'"${_REACH_REFERENCE[${_f}]:-}" == *$'\n[stage:'* ]]; then
       _inert+=" ${_f}(probe ${_f} carries a stage override table)"
       continue
     fi
