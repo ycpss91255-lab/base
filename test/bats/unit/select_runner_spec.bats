@@ -19,13 +19,19 @@ bats_require_minimum_version 1.5.0
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   SELECT="/source/script/ci/select_runner.sh"
-  unset EVENT_NAME HEAD_REPO REPO MERGE_GROUP_SAME_REPO CI_SELF_HOSTED FLEET_STUCK
+  unset EVENT_NAME HEAD_REPO REPO MERGE_GROUP_SAME_REPO CI_SELF_HOSTED FLEET_STUCK AUTHOR_ASSOCIATION
 }
 
-# _run_row <event> <head_repo> <repo> <merge_group_same_repo>
+# _run_row <event> <head_repo> <repo> <merge_group_same_repo> [author_association]
+# base#2501: AUTHOR_ASSOCIATION is the 5th column; omitted means unset.
 _run_row() {
-  EVENT_NAME="$1" HEAD_REPO="$2" REPO="$3" MERGE_GROUP_SAME_REPO="$4" \
-    run --separate-stderr bash "${SELECT}"
+  if [[ -n "${5+x}" ]]; then
+    EVENT_NAME="$1" HEAD_REPO="$2" REPO="$3" MERGE_GROUP_SAME_REPO="$4" AUTHOR_ASSOCIATION="$5" \
+      run --separate-stderr bash "${SELECT}"
+  else
+    EVENT_NAME="$1" HEAD_REPO="$2" REPO="$3" MERGE_GROUP_SAME_REPO="$4" \
+      run --separate-stderr bash "${SELECT}"
+  fi
 }
 
 # why: A tag push is a push too; answering false would move every release run to the hosted pool (base#2265).
@@ -43,8 +49,8 @@ _run_row() {
 }
 
 # why: The head repository equals this one, so the code was pushed by someone with write access (base#2265).
-@test "select_runner.sh: a same-repository pull_request is trusted (base#2265)" {
-  _run_row pull_request o/r o/r ""
+@test "select_runner.sh: a same-repository pull_request by an OWNER is trusted (base#2265, base#2501)" {
+  _run_row pull_request o/r o/r "" OWNER
   assert_success
   assert_equal "${lines[0]}" "trusted=true"
 }
@@ -321,4 +327,67 @@ _run_stuck() {
   assert_success
   assert_line 'runs_on_cpu_cores_2=["ubuntu-latest"]'
   assert_line 'runs_on_cpu_cores_all=["ubuntu-latest"]'
+}
+
+# why: SF#83 要求只有 OWNER / MEMBER 的 same-repo PR 才算可信；MEMBER 與 OWNER 同為可信，
+# 否則組織成員的 PR 會全部掉到 hosted（base#2501）。
+@test "select_runner.sh: a same-repository pull_request by a MEMBER is trusted (base#2501)" {
+  _run_row pull_request o/r o/r "" MEMBER
+  assert_success
+  assert_equal "${lines[0]}" "trusted=true"
+}
+
+# why: SF#83 明訂 COLLABORATOR、CONTRIBUTOR、FIRST_TIME_CONTRIBUTOR、NONE 都算外部；
+# 同一 repo 的 PR 也一樣，不能只看 head repo（base#2501）。
+@test "select_runner.sh: a same-repository pull_request by a non-owner/member association is not trusted (base#2501)" {
+  local _assoc
+  for _assoc in COLLABORATOR CONTRIBUTOR FIRST_TIME_CONTRIBUTOR NONE; do
+    _run_row pull_request o/r o/r "" "${_assoc}"
+    assert_success
+    assert_equal "${lines[0]}" "trusted=false"
+  done
+}
+
+# why: 判斷資料不完整時一律當外部；空值與未設定都不能被當成可信（base#2501）。
+@test "select_runner.sh: a same-repository pull_request with an empty or unset association is not trusted (base#2501)" {
+  _run_row pull_request o/r o/r "" ""
+  assert_success
+  assert_equal "${lines[0]}" "trusted=false"
+  _run_row pull_request o/r o/r ""
+  assert_success
+  assert_equal "${lines[0]}" "trusted=false"
+}
+
+# why: fork PR 一律算外部；就算 author_association 是 OWNER 也不放行（base#2501）。
+@test "select_runner.sh: a fork pull_request by an OWNER is still not trusted (base#2501)" {
+  _run_row pull_request fork/r o/r "" OWNER
+  assert_success
+  assert_equal "${lines[0]}" "trusted=false"
+}
+
+# why: 小寫或帶空白的值不是 GitHub 送出的字串，不可被寬鬆比對成可信（base#2501）。
+@test "select_runner.sh: an association that is not exactly OWNER or MEMBER is not trusted (base#2501)" {
+  _run_row pull_request o/r o/r "" owner
+  assert_equal "${lines[0]}" "trusted=false"
+  _run_row pull_request o/r o/r "" "OWNER "
+  assert_equal "${lines[0]}" "trusted=false"
+}
+
+# why: push、workflow_dispatch 與 merge_group 的行為維持不變，不讀 author_association（base#2501）。
+@test "select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)" {
+  _run_row push "" o/r ""
+  assert_equal "${lines[0]}" "trusted=true"
+  _run_row workflow_dispatch "" o/r ""
+  assert_equal "${lines[0]}" "trusted=true"
+  _run_row merge_group "" o/r true
+  assert_equal "${lines[0]}" "trusted=true"
+}
+
+# why: 外部 PR 預設改跑 GitHub hosted：COLLABORATOR 的 same-repo PR 的 runs_on 與
+# runs_on_cpu_cores_<N> 都必須是 ubuntu-latest（base#2501）。
+@test "select_runner.sh: a COLLABORATOR same-repository pull_request selects ubuntu-latest for runs_on and cores (base#2501)" {
+  _run_row pull_request o/r o/r "" COLLABORATOR
+  assert_success
+  assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
+  assert_equal "${lines[2]}" 'runs_on_cpu_cores_1=["ubuntu-latest"]'
 }
