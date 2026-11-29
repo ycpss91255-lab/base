@@ -582,3 +582,31 @@ _guard_lines() {
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"later.yml"* ]]
 }
+
+# why: base#2499. runs_on_cpu_cores_<N> 與 runs_on_cpu 同樣由 select_runner.sh
+# 依事件決定 runner（只多附加 cpu-cores label），所以直接寫在 runs-on 與放在
+# matrix runner 的兩種用法都不需要 guard。
+@test "self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu_cores_<N>, direct and via matrix (base#2499)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  build:' \
+    '    needs: classify' \
+    '    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}' \
+    '    steps:' \
+    '      - run: make' \
+    '  shard:' \
+    '    needs: classify' \
+    '    runs-on: ${{ fromJSON(matrix.runner) }}' \
+    '    strategy:' \
+    '      matrix:' \
+    '        include:' \
+    '          - runner: ${{ needs.classify.outputs.runs_on_cpu_cores_1 }}' \
+    '          - runner: '"'"'["ubuntu-24.04-arm"]'"'"'' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"0 self-hosted-eligible"* ]]
+}

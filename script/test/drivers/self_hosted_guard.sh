@@ -66,7 +66,8 @@
 #     shard" jobs -- so they are exactly where the insurance belongs.
 #   - `runs-on: ${{ inputs.runner }}` or any other expression --
 #     caller-supplied, unknowable here. The one exception is
-#     `${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}`: classify's
+#     `${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}` (or its
+#     runs_on_cpu_cores_<N> form, base#2499): classify's
 #     select_runner.sh gives the cpu fleet only to a trusted event, so the
 #     job needs no guard (base#2286).
 #   - A job with no `runs-on` that calls a REMOTE reusable workflow
@@ -369,9 +370,10 @@ _shg_eligibility_reason() {
       for _value in ${_SHG_MATRIX["${_key}"]}; do
         _labels+=("${_value}")
       done
-    elif [[ "${_SHG_RUNSON}" =~ ^\$\{\{[[:space:]]*fromJSON\(needs\.classify\.outputs\.runs_on_cpu\)[[:space:]]*\}\}$ ]]; then
+    elif [[ "${_SHG_RUNSON}" =~ ^\$\{\{[[:space:]]*fromJSON\(needs\.classify\.outputs\.runs_on_cpu(_cores_[0-9a-z]+)?\)[[:space:]]*\}\}$ ]]; then
       # base#2286: select_runner.sh hands the cpu fleet only to a trusted
-      # event and ubuntu-latest otherwise, so a fork PR stays hosted.
+      # event and ubuntu-latest otherwise, so a fork PR stays hosted. The
+      # runs_on_cpu_cores_<N> outputs carry the same guarantee (base#2499).
       return 0
     elif [[ "${_SHG_RUNSON}" =~ ^\$\{\{[[:space:]]*fromJSON\(matrix\.([A-Za-z0-9_]+)\)[[:space:]]*\}\}$ ]]; then
       # base#2270: the matrix value is a JSON label list. The classify
@@ -383,7 +385,7 @@ _shg_eligibility_reason() {
         return 0
       fi
       _value="${_SHG_MATRIX["${_key}"]}"
-      _value="${_value//\$\{\{ needs.classify.outputs.runs_on_cpu \}\}/}"
+      _value="$(sed -E 's/\$\{\{ needs\.classify\.outputs\.runs_on_cpu(_cores_[0-9a-z]+)? \}\}//g' <<<"${_value}")"
       for _item in ${_value}; do
         if [[ "${_item}" != \[*\] ]]; then
           printf "runs-on reads fromJSON(matrix.%s) with the value '%s', which is not a label list\n" \
