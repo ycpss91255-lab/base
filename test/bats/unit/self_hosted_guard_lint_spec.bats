@@ -240,9 +240,9 @@ _guard_lines() {
   [[ "${output}" == *"C01013328"* ]]
 }
 
-@test "self-hosted guard: names the exact condition to paste in the failure message" {
-  # A guard nobody can act on gets bypassed. The message must carry the
-  # expression verbatim, not a pointer to documentation.
+# why: base#2501. 失敗訊息要直接給出可貼上的修法（綁定 self-hosted-approval
+# environment），而不是只指向文件；沒人能照做的守衛最後會被繞過。
+@test "self-hosted guard: names the self-hosted-approval environment to add in the failure message (base#2501)" {
   _workflow "wf.yaml" \
     'on:' \
     '  push:' \
@@ -253,8 +253,7 @@ _guard_lines() {
     '      - run: make'
   run _run_self_hosted_guard
   [ "${status}" -ne 0 ]
-  [[ "${output}" == *"github.event_name != 'pull_request'"* ]]
-  [[ "${output}" == *"github.event.pull_request.head.repo.full_name == github.repository"* ]]
+  [[ "${output}" == *"environment: self-hosted-approval"* ]]
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -434,7 +433,46 @@ _guard_lines() {
   [[ "${output}" == *"remote reusable workflow"* ]]
 }
 
-@test "self-hosted guard: PASSES an eligible job that carries the guard alone" {
+# why: base#2501. 綁定 self-hosted-approval environment 的 job 由 owner 核准後才執行，
+# 所以不需要再靠 if: 守衛；這是外部 PR 能用 self-hosted 的唯一正規路徑。
+@test "self-hosted guard: PASSES an eligible job bound to the self-hosted-approval environment (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  heavy:' \
+    '    environment: self-hosted-approval' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"1 self-hosted-eligible, all guarded"* ]]
+}
+
+# why: base#2501. environment 與 job 自己的 if: 閘門並存（build-worker 的形狀）時仍要通過，
+# 檢查看的是 environment 鍵，不是整段 if: 文字。
+@test "self-hosted guard: PASSES an environment-bound job that also keeps its own if: gate (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  heavy:' \
+    '    needs: [path-filter]' \
+    '    environment: self-hosted-approval' \
+    '    if: >-' \
+    "      needs.path-filter.outputs.code_changed == 'true'" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"1 self-hosted-eligible, all guarded"* ]]
+}
+
+# why: base#2501. 只看 head repo 的舊守衛放行 COLLABORATOR 的 same-repo PR，與 SF#83
+# 衝突；單靠它不能再算守衛（沒有 environment 也沒有共用判斷）。
+@test "self-hosted guard: FAILS a job guarded only by the same-repo head check (base#2501)" {
   _workflow "wf.yaml" \
     'on:' \
     '  pull_request:' \
@@ -445,31 +483,8 @@ _guard_lines() {
     '    steps:' \
     '      - run: make'
   run _run_self_hosted_guard
-  [ "${status}" -eq 0 ]
-  [[ "${output}" == *"1 self-hosted-eligible, all guarded"* ]]
-}
-
-@test "self-hosted guard: PASSES an eligible job that ANDs the guard with its own gate" {
-  # The build-worker shape. A job keeps its code_changed gate and
-  # parenthesises the guard beside it; the check is on the normalised
-  # text, so the wrapped block scalar still matches.
-  _workflow "wf.yaml" \
-    'on:' \
-    '  pull_request:' \
-    'jobs:' \
-    '  heavy:' \
-    '    needs: [path-filter]' \
-    '    if: >-' \
-    "      needs.path-filter.outputs.code_changed == 'true' &&" \
-    "      (github.event_name != 'pull_request' &&" \
-    "      github.event_name != 'merge_group' ||" \
-    '      github.event.pull_request.head.repo.full_name == github.repository)' \
-    '    runs-on: self-hosted' \
-    '    steps:' \
-    '      - run: make'
-  run _run_self_hosted_guard
-  [ "${status}" -eq 0 ]
-  [[ "${output}" == *"1 self-hosted-eligible, all guarded"* ]]
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
 }
 
 @test "self-hosted guard: FAILS an eligible job whose if: is a near-miss reword" {
@@ -609,4 +624,97 @@ _guard_lines() {
   run _run_self_hosted_guard
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"0 self-hosted-eligible"* ]]
+}
+
+# why: base#2501。pull_request_target 在 base 分支的上下文跑且帶 secrets，絕不能排到
+# self-hosted；就算 job 綁了 environment 也一樣，因為核准與否都不該讓 PR 的程式碼進到那台機器。
+@test "self-hosted guard: FAILS a pull_request_target job that uses a self-hosted label, even with an environment (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request_target:' \
+    'jobs:' \
+    '  heavy:' \
+    '    environment: self-hosted-approval' \
+    '    runs-on: [self-hosted, linux]' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"pull_request_target"* ]]
+}
+
+# why: base#2501。workflow_run 同樣由外部 PR 間接觸發，規則與 pull_request_target 相同。
+@test "self-hosted guard: FAILS a workflow_run job that uses a self-hosted label, even with an environment (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  workflow_run:' \
+    '    workflows: [CI]' \
+    '    types: [completed]' \
+    'jobs:' \
+    '  heavy:' \
+    '    environment: self-hosted-approval' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"workflow_run"* ]]
+}
+
+# why: base#2501。pull_request_target 的 job 用 classify 的 runs_on_cpu 也可能解析成
+# self-hosted fleet，所以同樣不可。
+@test "self-hosted guard: FAILS a pull_request_target job whose runs-on is the classify cpu fleet (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request_target:' \
+    'jobs:' \
+    '  build:' \
+    '    needs: classify' \
+    '    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job build"* ]]
+  [[ "${output}" == *"pull_request_target"* ]]
+}
+
+# why: base#2501。規則只擋 self-hosted；pull_request_target 的純 hosted job（例如貼標籤）
+# 不能被誤擋，否則整條 lint 會變成不能用。
+@test "self-hosted guard: PASSES a pull_request_target job that runs on a literal hosted label (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request_target:' \
+    'jobs:' \
+    '  label:' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"0 self-hosted-eligible"* ]]
+}
+
+# why: base#2501。這是 AC4 要的 red 測試：同一份 workflow 只差一個 job 缺少
+# environment，lint 必須由綠轉紅，並指名缺少判斷的那個 job。
+@test "self-hosted guard: FAILS when one of two jobs loses its environment (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  ok:' \
+    '    environment: self-hosted-approval' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make' \
+    '  missing:' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job missing"* ]]
+  [[ "${output}" != *"job ok"* ]]
 }
