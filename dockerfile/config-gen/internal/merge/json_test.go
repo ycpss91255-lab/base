@@ -55,7 +55,7 @@ func TestJSONSingleLevelNoTrailingNewline(t *testing.T) {
 
 func TestJSONEmptyVersusAbsent(t *testing.T) {
 	cases := []struct{ src, want string }{
-		{"[deploy]\nargs = []\n", `{"deploy": {"args": []}}`},
+		{"volumes = []\n", `{"volumes": []}`},
 		{"[environment]\n", `{"environment": {}}`},
 	}
 	for _, c := range cases {
