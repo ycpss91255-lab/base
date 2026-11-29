@@ -1,0 +1,160 @@
+package gitignore
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/testcorpus"
+)
+
+// readCorpus reads the one corpus file pattern names.
+func readCorpus(t *testing.T, pattern string) []byte {
+	t.Helper()
+	paths := testcorpus.Glob(t, pattern)
+	if len(paths) != 1 {
+		t.Fatalf("pattern %q matched %d files, want 1: %q", pattern, len(paths), paths)
+	}
+	b, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatalf("read %s: %v", paths[0], err)
+	}
+	return b
+}
+
+// pruneGolden is the shell oracle's S82 golden for one prune case: the mode
+// and the file bytes `_prune_retired_entries` left behind (base#2435).
+type pruneGolden struct {
+	mode os.FileMode
+	file string
+}
+
+// readPruneGolden parses golden/s82/<name>.golden, whose layout is
+// `rc=..`, `mode=..`, `--- file`, the file bytes, `--- stdout`.
+func readPruneGolden(t *testing.T, name string) pruneGolden {
+	t.Helper()
+	raw := string(readCorpus(t, "golden/s82/"+name+".golden"))
+	head, rest, ok := strings.Cut(raw, "--- file\n")
+	if !ok {
+		t.Fatalf("golden %s has no `--- file` line", name)
+	}
+	file, _, ok := strings.Cut(rest, "--- stdout\n")
+	if !ok {
+		t.Fatalf("golden %s has no `--- stdout` line", name)
+	}
+	var g pruneGolden
+	g.file = file
+	for _, line := range strings.Split(head, "\n") {
+		if v, ok := strings.CutPrefix(line, "mode="); ok {
+			m, err := strconv.ParseUint(v, 8, 32)
+			if err != nil {
+				t.Fatalf("golden %s mode %q: %v", name, v, err)
+			}
+			g.mode = os.FileMode(m)
+		}
+	}
+	return g
+}
+
+// stage copies a corpus .gitignore into a temp dir with the golden's mode
+// and returns its path.
+func stage(t *testing.T, name string, mode os.FileMode) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), ".gitignore")
+	if err := os.WriteFile(p, readCorpus(t, "corpus/s82/"+name+".gitignore"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, mode); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// checkMode fails unless path holds exactly the mode and bytes of golden.
+func checkMode(t *testing.T, path string, g pruneGolden) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != g.file {
+		t.Errorf("file = %q, want the shell golden %q", got, g.file)
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != g.mode {
+		t.Errorf("mode = %o, want %o", st.Mode().Perm(), g.mode)
+	}
+}
+
+// Entries below the managed marker are removed, the ones above it stay, a
+// missing final newline is added, and the 640 mode survives even under
+// umask 077 (base#2435).
+func TestPruneBelowMarkerKeepsMode(t *testing.T) {
+	g := readPruneGolden(t, "s82_prune_below")
+	p := stage(t, "s82_prune_below", g.mode)
+	old := syscall.Umask(0o077)
+	defer syscall.Umask(old)
+	if err := Prune(p, []string{"old1", "old2"}); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	checkMode(t, p, g)
+	want := "old1\nkeep\n# managed by template (do not remove)\nx\n"
+	if g.file != want {
+		t.Fatalf("golden = %q, want the literal %q", g.file, want)
+	}
+}
+
+// Without a marker line nothing is touched (base#2435).
+func TestPruneNoMarkerUnchanged(t *testing.T) {
+	g := readPruneGolden(t, "s82_prune_no_marker")
+	p := stage(t, "s82_prune_no_marker", g.mode)
+	if err := Prune(p, []string{"old1", "old2"}); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	checkMode(t, p, g)
+}
+
+// An empty retired list leaves content and mode alone (base#2435).
+func TestPruneEmptyListUnchanged(t *testing.T) {
+	g := readPruneGolden(t, "s82_prune_empty_list")
+	p := stage(t, "s82_prune_empty_list", g.mode)
+	if err := Prune(p, nil); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	checkMode(t, p, g)
+}
+
+// A missing target returns nil and is not created (base#2435).
+func TestPruneAbsentFileNotCreated(t *testing.T) {
+	_ = readPruneGolden(t, "s82_prune_absent")
+	p := filepath.Join(t.TempDir(), ".gitignore")
+	if err := Prune(p, []string{"old1", "old2"}); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("Stat = %v, want not-exist: Prune must not create the file", err)
+	}
+}
+
+// The marker is the first line that starts with `# managed by template`,
+// whatever follows it on the line (base#2435).
+func TestPruneMarkerIsLinePrefix(t *testing.T) {
+	p := filepath.Join(t.TempDir(), ".gitignore")
+	in := "old1\n# managed by template v2\nold1\nkeep\n"
+	if err := os.WriteFile(p, []byte(in), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prune(p, []string{"old1"}); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	got, _ := os.ReadFile(p)
+	if want := "old1\n# managed by template v2\nkeep\n"; string(got) != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
