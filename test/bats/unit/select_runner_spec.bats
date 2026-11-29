@@ -116,7 +116,7 @@ _run_row() {
 
 # --- runs_on: CI_SELF_HOSTED master switch, base#2266 (part of base#1586) ---
 #
-# stdout is exactly two lines: `trusted=...` then `runs_on=<compact JSON
+# stdout is `trusted=...`, `runs_on=<compact JSON
 # array>`. Default-on since base#2287: a trusted event with CI_SELF_HOSTED
 # unset, empty or `cpu` gets the CPU fleet label set; `off`, any other value
 # and every untrusted event fall back to hosted ubuntu-latest.
@@ -131,7 +131,7 @@ _run_switch() {
 @test "select_runner.sh: trusted + CI_SELF_HOSTED=cpu selects the cpu fleet (base#2266)" {
   _run_switch push "" o/r cpu
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["self-hosted","linux","x64","cpu"]'
 }
@@ -140,7 +140,7 @@ _run_switch() {
 @test "select_runner.sh: trusted + CI_SELF_HOSTED empty selects the cpu fleet (base#2287)" {
   _run_switch push "" o/r ""
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["self-hosted","linux","x64","cpu"]'
 }
@@ -149,7 +149,7 @@ _run_switch() {
 @test "select_runner.sh: trusted + CI_SELF_HOSTED unset selects the cpu fleet (base#2287)" {
   EVENT_NAME=push REPO=o/r run --separate-stderr bash "${SELECT}"
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["self-hosted","linux","x64","cpu"]'
 }
@@ -158,7 +158,7 @@ _run_switch() {
 @test "select_runner.sh: trusted + CI_SELF_HOSTED=off selects ubuntu-latest (base#2287)" {
   _run_switch push "" o/r off
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -167,7 +167,7 @@ _run_switch() {
 @test "select_runner.sh: a fork pull_request with CI_SELF_HOSTED unset selects ubuntu-latest (base#2287)" {
   EVENT_NAME=pull_request HEAD_REPO=fork/r REPO=o/r run --separate-stderr bash "${SELECT}"
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -176,7 +176,7 @@ _run_switch() {
 @test "select_runner.sh: schedule with CI_SELF_HOSTED=off selects ubuntu-latest (base#2287)" {
   _run_switch schedule "" o/r off
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -185,7 +185,7 @@ _run_switch() {
 @test "select_runner.sh: unset EVENT_NAME with CI_SELF_HOSTED unset selects ubuntu-latest (base#2287)" {
   REPO=o/r run --separate-stderr bash "${SELECT}"
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -194,7 +194,7 @@ _run_switch() {
 @test "select_runner.sh: trusted + CI_SELF_HOSTED=gpu selects ubuntu-latest (base#2266)" {
   _run_switch push "" o/r gpu
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -203,7 +203,7 @@ _run_switch() {
 @test "select_runner.sh: a fork pull_request with CI_SELF_HOSTED=cpu selects ubuntu-latest (base#2266)" {
   _run_switch pull_request fork/r o/r cpu
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -212,7 +212,7 @@ _run_switch() {
 @test "select_runner.sh: schedule with CI_SELF_HOSTED=cpu selects ubuntu-latest (base#2266)" {
   _run_switch schedule "" o/r cpu
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
 }
@@ -221,7 +221,7 @@ _run_switch() {
 @test "select_runner.sh: unset EVENT_NAME with CI_SELF_HOSTED=cpu selects ubuntu-latest (base#2266)" {
   REPO=o/r CI_SELF_HOSTED=cpu run --separate-stderr bash "${SELECT}"
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   [[ "${stderr}" == "::error::select_runner: EVENT_NAME is not set" ]]
@@ -231,7 +231,7 @@ _run_switch() {
 @test "select_runner.sh: unset REPO with CI_SELF_HOSTED=cpu selects ubuntu-latest (base#2266)" {
   EVENT_NAME=push CI_SELF_HOSTED=cpu run --separate-stderr bash "${SELECT}"
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   [[ "${stderr}" == "::error::select_runner: REPO is not set" ]]
@@ -254,7 +254,7 @@ _run_stuck() {
 @test "select_runner.sh: trusted + FLEET_STUCK=true selects ubuntu-latest with a notice (base#2316)" {
   _run_stuck pull_request o/r o/r true
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   [[ "${stderr}" == "::notice::select_runner: cpu fleet stuck, using ubuntu-latest" ]]
@@ -264,7 +264,7 @@ _run_stuck() {
 @test "select_runner.sh: a fork pull_request + FLEET_STUCK=true stays not trusted (base#2316)" {
   _run_stuck pull_request fork/r o/r true
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=false"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   [[ "${stderr}" == "::notice::select_runner: cpu fleet stuck, using ubuntu-latest" ]]
@@ -274,7 +274,7 @@ _run_stuck() {
 @test "select_runner.sh: trusted + FLEET_STUCK=false still selects the cpu fleet (base#2316)" {
   _run_stuck push "" o/r false
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["self-hosted","linux","x64","cpu"]'
   [[ -z "${stderr}" ]]
@@ -284,7 +284,7 @@ _run_stuck() {
 @test "select_runner.sh: trusted + FLEET_STUCK=yes is ignored with a warning (base#2316)" {
   _run_stuck push "" o/r yes
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["self-hosted","linux","x64","cpu"]'
   [[ "${stderr}" == "::warning::select_runner: FLEET_STUCK=yes ignored" ]]
@@ -295,8 +295,30 @@ _run_stuck() {
   EVENT_NAME=push REPO=o/r CI_SELF_HOSTED=off FLEET_STUCK=true \
     run --separate-stderr bash "${SELECT}"
   assert_success
-  assert_equal "${#lines[@]}" 2
+  assert_equal "${#lines[@]}" 11
   assert_equal "${lines[0]}" "trusted=true"
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   [[ "${stderr}" == "::notice::select_runner: cpu fleet stuck, using ubuntu-latest" ]]
+}
+
+# why: the runner owner admits jobs by the `cpu-cores-<N>` label, but the
+# hosted fallback pool has no such label and a job that asks for it would
+# queue forever. So the per-cores outputs append the label on the cpu fleet
+# only (base#2499).
+@test "select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)" {
+  EVENT_NAME=push REPO=o/r run --separate-stderr bash "${SELECT}"
+  assert_success
+  assert_line 'runs_on_cpu_cores_1=["self-hosted","linux","x64","cpu","cpu-cores-1"]'
+  assert_line 'runs_on_cpu_cores_2=["self-hosted","linux","x64","cpu","cpu-cores-2"]'
+  assert_line 'runs_on_cpu_cores_4=["self-hosted","linux","x64","cpu","cpu-cores-4"]'
+  assert_line 'runs_on_cpu_cores_all=["self-hosted","linux","x64","cpu","cpu-cores-all"]'
+}
+
+# why: an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no
+# cores label may leak into that runs-on (base#2499).
+@test "select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)" {
+  EVENT_NAME=pull_request HEAD_REPO=fork/r REPO=o/r run --separate-stderr bash "${SELECT}"
+  assert_success
+  assert_line 'runs_on_cpu_cores_2=["ubuntu-latest"]'
+  assert_line 'runs_on_cpu_cores_all=["ubuntu-latest"]'
 }
