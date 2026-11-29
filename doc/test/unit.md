@@ -1524,7 +1524,7 @@ code, base#1562.
 | `main --coverage-shard + --bats-path is rejected (coverage mode guard) (#615)` | #615 single-path/coverage combo guard |
 | `no spec drives a coverage run against the mounted checkout (#952)` | - |
 | `_coverage_skip_audit: fails a coverage skip with no kcov-fragile tag, by name (base#1573)` | base#1573 a skip outside the plain leg runs nowhere |
-| `kcov-fragile tag: selects exactly the 33 coverage-guarded tests of the 11 real unit specs (base#1573)` | base#1573 the plain leg runs exactly the coverage-skipped tests |
+| `kcov-fragile tag: selects exactly the 35 coverage-guarded tests of the 12 real unit specs (base#1573)` | base#1573 the plain leg runs exactly the coverage-skipped tests |
 | `_run_coverage: an untagged coverage skip fails the run with ci_coverage_unexplained_skip (base#1573)` | base#1573 an audit nothing calls guards nothing |
 | `tagged guarded skip` | - |
 | `untagged hidden skip` | - |
@@ -5791,7 +5791,7 @@ Every refusal holds assert_refusal's five points.
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
 
-### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
+### test/bats/unit/mutation_roster_rows_speed_spec.bats (3)
 
 both cases walk every row of the committed roster; per-row `cut` / `awk` /
 `sed` subprocesses made them 49778 ms and 23015 ms on an idle host, and the
@@ -5801,8 +5801,9 @@ the budget is the case's own duration, not this wrapper's.
 
 | Test | Description |
 |------|-------------|
-| `roster speed: the five-column --apply row case runs under 25000 ms (base#2412)` | five-column 列案例逐列跑 --apply,曾在負載高的 CI shard 逾時,預算 25000 ms 擋住耗時回退 (base#2412) |
-| `roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)` | witness 列案例逐列檢查窄化證據,預算 12000 ms 擋住耗時回退 (base#2412) |
+| `roster speed: the five-column --apply row case runs under 25000 ms (base#2412)` | five-column 列案例逐列跑 --apply,曾在負載高的 CI shard 逾時,預算 25000 ms 擋住耗時回退 (base#2412) bats test_tags=kcov-fragile |
+| `roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)` | witness 列案例逐列檢查窄化證據,預算 12000 ms 擋住耗時回退 (base#2412) bats test_tags=kcov-fragile |
+| `roster speed: both budget cases skip under COVERAGE=1 (base#2412)` | kcov 插樁後牆鐘時間會數倍放大,預算只對不插樁的執行有意義;COVERAGE=1 時兩條預算測試必須 skip 而非失敗 (base#2412) |
 
 ### test/bats/unit/mutation_roster_spec.bats (4)
 
