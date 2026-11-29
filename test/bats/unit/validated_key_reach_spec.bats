@@ -119,6 +119,84 @@ _reach_check_part() {
   }
 }
 
+# Run the reach check for the part holding <field>, with deploy.sh
+# sourced again after the sed -E expression <expr> rewrote it (base#2443).
+# The rewrite is checked to have changed the file, so a drifted pattern
+# fails loudly instead of testing nothing.
+_reach_check_mutated() {
+  local _field="${1:?missing field}" _expr="${2:?missing sed expression}"
+  local _src=/source/dist/script/docker/lib/deploy.sh
+  local _mut="${TEMP_DIR}/deploy-mutated.sh"
+  sed -E "${_expr}" "${_src}" > "${_mut}"
+  if cmp -s "${_src}" "${_mut}"; then
+    echo "mutation changed nothing: ${_expr}"
+    return 1
+  fi
+  local -A _ctx=()
+  _resolve_deploy_context "$(_conf_dir "${_REACH_BASE}")" _ctx
+  local _t='every deploy-context field can change the generated bundle compose, or is a declared exemption'
+  local _n _sel
+  for _n in 1 2 3 4; do
+    _sel="$(BATS_TEST_DESCRIPTION="${_t}, part ${_n} of 4 (base#1094)" _reach_part_fields _ctx)" || continue
+    if grep -qx "${_field}" <<< "${_sel}"; then
+      # shellcheck disable=SC1090
+      source "${_mut}"
+      BATS_TEST_DESCRIPTION="${_t}, part ${_n} of 4 (base#1094)" _reach_check_part
+      return
+    fi
+  done
+  echo "no reach part holds ${_field}"
+  return 1
+}
+
+# ════════════════════════════════════════════════════════════════════
+# The reference table (base#2443)
+# ════════════════════════════════════════════════════════════════════
+
+# why: base#2443 -- a probe is compared with a reference that differs from
+# it by the field's own key alone, so a companion key the probe needs to
+# make the field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"`
+# for `network_name`) is in BOTH and cannot make the bundles differ. The
+# two literals are typed here, not read from the table.
+@test "every reach probe has a reference that is the probe without the field's own key (base#2443)" {
+  local _f _bad=""
+  for _f in "${!_REACH_PROBE[@]}"; do
+    [[ -v "_REACH_REFERENCE[${_f}]" ]] || { _bad+=" ${_f}(no reference)"; continue; }
+    [[ "${_REACH_REFERENCE[${_f}]}" != "${_REACH_PROBE[${_f}]}" ]] || _bad+=" ${_f}(same as probe)"
+    # every reference line is a probe line: the reference only drops
+    [ -z "$(comm -13 <(sort <<< "${_REACH_PROBE[${_f}]}") <(sort <<< "${_REACH_REFERENCE[${_f}]}"))" ] \
+      || _bad+=" ${_f}(reference adds a line)"
+  done
+  [ -z "${_bad}" ] || { echo "bad references:${_bad}"; false; }
+
+  local _shm="${_REACH_REFERENCE[shm_size]}"
+  [[ "${_shm}" == *'ipc = "shareable"'* ]]
+  [[ "${_shm}" != *shm_size* ]]
+  local _net="${_REACH_REFERENCE[network_name]}"
+  [[ "${_net}" == *'mode = "bridge"'* ]]
+  [[ "${_net}" != *network_name* ]]
+}
+
+# why: base#2443 -- mutation A. With `shm_size` never emitted, the bundle
+# still differs from the global baseline through `ipc: shareable`, so the
+# old check stayed green; against the reference it must go red and say
+# which field.
+@test "a bundle that drops shm_size fails the reach check naming shm_size (base#2443)" {
+  run _reach_check_mutated shm_size 's/^( *local _shm=).*/\1""/'
+  assert_failure
+  assert_output --partial 'shm_size'
+}
+
+# why: base#2443 -- mutation B. With the network name replaced by a
+# constant, `net_mode` already differs from the baseline, so the old
+# check stayed green for `network_name`; against the reference it must
+# go red and say which field.
+@test "a bundle that ignores network_name fails the reach check naming network_name (base#2443)" {
+  run _reach_check_mutated network_name '/networks:|== "bridge"/ s/\$\{_eff_net_name\}/probenet/g'
+  assert_failure
+  assert_output --partial 'network_name'
+}
+
 # ════════════════════════════════════════════════════════════════════
 # The derived gate
 # ════════════════════════════════════════════════════════════════════
