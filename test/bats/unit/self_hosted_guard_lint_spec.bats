@@ -433,15 +433,21 @@ _guard_lines() {
   [[ "${output}" == *"remote reusable workflow"* ]]
 }
 
-# why: base#2501. 綁定 self-hosted-approval environment 的 job 由 owner 核准後才執行，
+# why: base#2501. self-hosted job 需要 gate job（只在外部 PR 綁 self-hosted-approval），
 # 所以不需要再靠 if: 守衛；這是外部 PR 能用 self-hosted 的唯一正規路徑。
-@test "self-hosted guard: PASSES an eligible job bound to the self-hosted-approval environment (base#2501)" {
+@test "self-hosted guard: PASSES an eligible job that needs the approval gate job (base#2501)" {
   _workflow "wf.yaml" \
     'on:' \
     '  pull_request:' \
     'jobs:' \
-    '  heavy:' \
+    '  approval:' \
+    "    if: needs.classify.outputs.approval_required == 'true'" \
     '    environment: self-hosted-approval' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  heavy:' \
+    '    needs: [approval]' \
     '    runs-on: self-hosted' \
     '    steps:' \
     '      - run: make'
@@ -450,16 +456,24 @@ _guard_lines() {
   [[ "${output}" == *"1 self-hosted-eligible, all guarded"* ]]
 }
 
-# why: base#2501. environment 與 job 自己的 if: 閘門並存（build-worker 的形狀）時仍要通過，
-# 檢查看的是 environment 鍵，不是整段 if: 文字。
-@test "self-hosted guard: PASSES an environment-bound job that also keeps its own if: gate (base#2501)" {
+# why: base#2501. gate job（block 形式 needs、折行 if:）與 job 自己的 if: 閘門並存
+# （build-worker 的形狀）時仍要通過，檢查看的是 needs 與 approval_required，不是整段 if: 文字。
+@test "self-hosted guard: PASSES a gate-needing job that also keeps its own if: gate (base#2501)" {
   _workflow "wf.yaml" \
     'on:' \
     '  pull_request:' \
     'jobs:' \
-    '  heavy:' \
-    '    needs: [path-filter]' \
+    '  approval:' \
+    '    needs:' \
+    '      - classify' \
+    '    if: >-' \
+    "      needs.classify.outputs.approval_required == 'true'" \
     '    environment: self-hosted-approval' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  heavy:' \
+    '    needs: [path-filter, approval]' \
     '    if: >-' \
     "      needs.path-filter.outputs.code_changed == 'true'" \
     '    runs-on: self-hosted' \
@@ -699,13 +713,19 @@ _guard_lines() {
 
 # why: base#2501。這是 AC4 要的 red 測試：同一份 workflow 只差一個 job 缺少
 # environment，lint 必須由綠轉紅，並指名缺少判斷的那個 job。
-@test "self-hosted guard: FAILS when one of two jobs loses its environment (base#2501)" {
+@test "self-hosted guard: FAILS when one of two jobs loses its gate job (base#2501)" {
   _workflow "wf.yaml" \
     'on:' \
     '  pull_request:' \
     'jobs:' \
-    '  ok:' \
+    '  approval:' \
+    "    if: needs.classify.outputs.approval_required == 'true'" \
     '    environment: self-hosted-approval' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  ok:' \
+    '    needs: [approval]' \
     '    runs-on: self-hosted' \
     '    steps:' \
     '      - run: make' \

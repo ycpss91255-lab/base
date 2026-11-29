@@ -135,6 +135,44 @@ on:
           build-contexts.
 
 jobs:
+  # base#2501 (SF#83): whether this run waits for the owner. select_runner.sh
+  # is the one place that decides it (an external pull_request only).
+  approval-classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      approval_required: ${{ steps.runner.outputs.approval_required }}
+    steps:
+      - name: Checkout base worker source (version-matched via job_workflow_sha)
+        uses: actions/checkout@v7
+        with:
+          repository: ycpss91255-lab/base
+          ref: ${{ github.job_workflow_sha }}
+          path: .preflight-base
+      - id: runner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          REPO: ${{ github.repository }}
+        run: bash .preflight-base/script/ci/select_runner.sh >> "${GITHUB_OUTPUT}"
+
+  # base#2501 (SF#83): the approval gate. Hosted, runs only when
+  # approval_required is true, and binds the environment whose required
+  # reviewer is the owner. Self-hosted jobs need it; every other event skips it.
+  approval:
+    needs: approval-classify
+    if: needs.approval-classify.outputs.approval_required == 'true'
+    environment: self-hosted-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - run: echo "owner approved the external pull request"
+
   # ────────────────────────────────────────────────────────────────
   # Same matrix-shaping logic as build-worker.yaml so the published
   # tags align with the build matrix the caller already runs.
@@ -219,7 +257,7 @@ jobs:
   # losing arch.
   # ────────────────────────────────────────────────────────────────
   publish:
-    needs: compute-matrix
+    needs: [compute-matrix, approval]
     # Same-repository guard (see build-worker.yaml's `build` job for the
     # full rationale). `runs-on` is a runtime-computed matrix label, so the
     # job is self-hosted-eligible by the static rule and must carry it.
@@ -227,15 +265,22 @@ jobs:
     # dispatch release flow, and every non-PR event passes on the first
     # disjunct. Enforced by the self-hosted-guard lint.
     if: >-
-      github.event_name != 'pull_request' &&
-      github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      !cancelled() &&
+      needs.compute-matrix.result == 'success' &&
+      needs.approval.result != 'failure' &&
+      needs.approval.result != 'cancelled' &&
+      (
+        github.event_name != 'pull_request' &&
+        github.event_name != 'merge_group' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
-    # base#2501 (SF#83): owner approval (required reviewer on this environment)
-    # before an eligible job runs; enforced by the self-hosted-guard lint.
-    environment: self-hosted-approval
+    # base#2501 (SF#83): the `approval` gate job binds the environment and runs
+    # for an external PR only; this job needs it (enforced by the
+    # self-hosted-guard lint). It must not bind the environment itself, or
+    # every event would wait for the owner.
     runs-on: ${{ matrix.runner }}
     # Builds the full image for one arch and pushes it by digest; the same
     # ceiling the build worker's own shard takes.
@@ -377,7 +422,7 @@ jobs:
     # `compute-matrix` is needed for what it derives, not for its ordering:
     # `runs-on` below reads its matrix and the download its artifact key.
     # `publish` is the real predecessor.
-    needs: [compute-matrix, publish]
+    needs: [compute-matrix, publish, approval]
     # DERIVED FROM THE MATRIX, not pinned to a hosted label. This job now
     # RUNS an image, and a runner can only run its own architecture, so
     # `ubuntu-latest` silently made the whole worker amd64-only: a caller
@@ -394,9 +439,10 @@ jobs:
     # not executed here -- one runner cannot -- but the confirmation step
     # asserts the published tag carries a manifest for every one of them.
     # That is the same trade-off release-test-tools.yaml takes.
-    # base#2501 (SF#83): owner approval (required reviewer on this environment)
-    # before an eligible job runs; enforced by the self-hosted-guard lint.
-    environment: self-hosted-approval
+    # base#2501 (SF#83): the `approval` gate job binds the environment and runs
+    # for an external PR only; this job needs it (enforced by the
+    # self-hosted-guard lint). It must not bind the environment itself, or
+    # every event would wait for the owner.
     runs-on: >-
       ${{ fromJSON(needs.compute-matrix.outputs.matrix).include[0].runner }}
     # Same-repository guard. `runs-on` is a runtime-computed expression, so
@@ -407,9 +453,16 @@ jobs:
     # runner, not a condition on whether to publish -- nothing here lets a
     # run reach the end having published nothing (#1171).
     if: >-
-      github.event_name != 'pull_request' &&
-      github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      !cancelled() &&
+      needs.compute-matrix.result == 'success' &&
+      needs.publish.result == 'success' &&
+      needs.approval.result != 'failure' &&
+      needs.approval.result != 'cancelled' &&
+      (
+        github.event_name != 'pull_request' &&
+        github.event_name != 'merge_group' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
     # Registry calls and no build, as before -- plus a pull and a run of
     # ONE architecture's image, which for a devel-stage publish is the
     # largest thing this job touches. Only the verified digest is pulled,

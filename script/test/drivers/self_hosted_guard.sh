@@ -94,10 +94,15 @@
 #
 # ── The guard itself ────────────────────────────────────────────────────────
 #
-# base#2501 (SF#83): an eligible job binds `environment: self-hosted-approval`.
-# The environment's required reviewer (the owner only) is a GitHub setting
-# outside this tree, so a run of an eligible job waits for owner approval
-# before it reaches the runner. This lint checks the binding only. It replaces
+# base#2501 (SF#83): an eligible job needs a gate job. The gate is a
+# GitHub-hosted job bound to `environment: self-hosted-approval` whose `if:`
+# reads select_runner.sh's approval_required, so only an external PR waits
+# for the owner (the environment's required reviewer is a GitHub setting
+# outside this tree). The eligible job itself must NOT bind the environment:
+# that would stop every event, push to main and the owner's own PRs
+# included. GitHub's docs do not say what an empty environment expression
+# means, so the documented gate-job pattern is used instead. This lint
+# checks the binding only. It replaces
 # the earlier `if:` head-repo guard, which let any same-repository PR through
 # without approval.
 #
@@ -151,6 +156,9 @@ readonly _SHG_EXPR_OPEN='${{'
 #   MATRIXDYN                     `matrix:` is an expression, not a literal
 #   USES       <value>            the job calls a reusable workflow
 #   ENV        <name>             the job's `environment:` (scalar or `name:`)
+#   NEED       <job>              one entry of the job's `needs:`, base#2501
+#   IF         <text>             the job's `if:` (a folded block is one record
+#                                 per line), base#2501
 #   TRIGGER    <event>            one event of the workflow's top-level `on:`
 #
 # Written for busybox-awk / mawk / gawk alike (the three the test-tools
@@ -205,6 +213,15 @@ injobs != 1     { next }
     if (val == "") { mode = "runson" } else { print "RUNSON\t" unquote(val) }
   } else if (key == "environment") {
     if (val == "") { mode = "env" } else { print "ENV\t" unquote(val) }
+  } else if (key == "needs") {
+    if (val == "") { mode = "needs" }
+    else {
+      gsub(/[\[\]]/, "", val)
+      n = split(val, parts, ",")
+      for (i = 1; i <= n; i++) { p = unquote(trim(parts[i])); if (p != "") print "NEED\t" p }
+    }
+  } else if (key == "if") {
+    if (val == "" || val ~ /^[>|]/) { mode = "if" } else { print "IF\t" val }
   } else if (key == "strategy") {
     mode = "strategy"
   } else if (key == "uses") {
@@ -217,6 +234,15 @@ mode == "runson" {
   t = trim($0)
   if (t ~ /^group:/) { print "RUNSONGROUP" }
   else if (t ~ /^- /) { sub(/^- /, "", t); print "RUNSONITEM\t" unquote(trim(t)) }
+  next
+}
+mode == "needs" {
+  t = trim($0)
+  if (t ~ /^- /) { sub(/^- /, "", t); print "NEED\t" unquote(trim(t)) }
+  next
+}
+mode == "if" {
+  print "IF\t" trim($0)
   next
 }
 mode == "env" {
@@ -267,6 +293,10 @@ _SHG_GROUP=0
 _SHG_MATRIX_DYN=0
 _SHG_USES=""
 _SHG_ENV=""
+_SHG_NEEDS=""
+_SHG_IF=""
+_SHG_GATES=""
+_SHG_PENDING=()
 _SHG_TRIGGERS=""
 _SHG_RUNSON_ITEMS=()
 # `-g` because this file is SOURCED, and a bare `declare -A` inside a
@@ -289,6 +319,8 @@ _shg_reset_job() {
   _SHG_MATRIX_DYN=0
   _SHG_USES=""
   _SHG_ENV=""
+  _SHG_NEEDS=""
+  _SHG_IF=""
   _SHG_RUNSON_ITEMS=()
   _SHG_MATRIX=()
 }
@@ -303,11 +335,19 @@ _shg_is_hosted_label() {
   [[ "${1}" =~ ${_SHG_HOSTED_RE} ]]
 }
 
-# _shg_has_approval_env
+# _shg_binds_approval_env
 #
 # True when the current job binds the approval environment, base#2501.
-_shg_has_approval_env() {
+_shg_binds_approval_env() {
   [[ "${_SHG_ENV}" == "${_SHG_ENV_NAME}" ]]
+}
+
+# _shg_reads_approval_required
+#
+# True when the current job's `if:` reads `approval_required`, the output
+# select_runner.sh prints, base#2501.
+_shg_reads_approval_required() {
+  [[ "${_SHG_IF}" == *approval_required* ]]
 }
 
 # _shg_privileged_trigger
@@ -491,13 +531,51 @@ _shg_classify_job() {
     _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
   elif [[ -n "${_why}" ]]; then
     _SHG_ELIGIBLE=$(( _SHG_ELIGIBLE + 1 ))
-    if ! _shg_has_approval_env; then
-      printf '%s: job %s: %s -- but it does not bind the %s environment\n' \
+    if _shg_binds_approval_env; then
+      # base#2501 (SF#83): a literal environment on a self-hosted job stops
+      # every event, the owner's own push included, not only external PRs.
+      printf '%s: job %s: %s -- but it binds the %s environment unconditionally; bind it on a gate job whose if: reads approval_required and make this job need that gate\n' \
         "${_SHG_FILE}" "${_SHG_JOB}" "${_why}" "${_SHG_ENV_NAME}"
+      _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+    else
+      # Whether a gate job is among its needs is known only once the whole
+      # file is read, so the verdict is deferred to _shg_resolve_pending.
+      _SHG_PENDING+=("${_SHG_JOB}"$'\x1f'"${_SHG_NEEDS}"$'\x1f'"${_why}")
+    fi
+  elif _shg_binds_approval_env; then
+    # A hosted job bound to the environment is the approval gate; it only
+    # works if it runs for external PRs alone.
+    if _shg_reads_approval_required; then
+      _SHG_GATES+=" ${_SHG_JOB} "
+    else
+      printf '%s: job %s: binds the %s environment but its if: does not read approval_required, so every event would wait for approval\n' \
+        "${_SHG_FILE}" "${_SHG_JOB}" "${_SHG_ENV_NAME}"
       _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
     fi
   fi
   _SHG_JOB=""
+}
+
+# _shg_resolve_pending
+#
+# Score the self-hosted jobs of the file just read: each must need a gate job
+# of the same file, base#2501.
+_shg_resolve_pending() {
+  local _rec _job _needs _why _n _ok
+  for _rec in "${_SHG_PENDING[@]}"; do
+    IFS=$'\x1f' read -r _job _needs _why <<<"${_rec}"
+    _ok=0
+    for _n in ${_needs}; do
+      [[ "${_SHG_GATES}" == *" ${_n} "* ]] && _ok=1
+    done
+    if [[ "${_ok}" -eq 0 ]]; then
+      printf '%s: job %s: %s -- but it does not need an approval gate job (a hosted job bound to the %s environment whose if: reads approval_required)\n' \
+        "${_SHG_FILE}" "${_job}" "${_why}" "${_SHG_ENV_NAME}"
+      _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+    fi
+  done
+  _SHG_PENDING=()
+  _SHG_GATES=""
 }
 
 # ── The lint ────────────────────────────────────────────────────────────────
@@ -533,6 +611,8 @@ _run_self_hosted_guard() {
     _SHG_FILE="${_file#"${REPO_ROOT}"/}"
     _shg_reset_job ""
     _SHG_TRIGGERS=""
+    _SHG_PENDING=()
+    _SHG_GATES=""
     while IFS=$'\t' read -r _tag _a _b; do
       case "${_tag}" in
         JOB)
@@ -546,10 +626,13 @@ _run_self_hosted_guard() {
         MATRIXKV)    _SHG_MATRIX["${_a}"]="${_SHG_MATRIX["${_a}"]:-} ${_b}" ;;
         USES)        _SHG_USES="${_a}" ;;
         ENV)         _SHG_ENV="${_a}" ;;
+        NEED)        _SHG_NEEDS+=" ${_a}" ;;
+        IF)          _SHG_IF+=" ${_a}" ;;
         TRIGGER)     _SHG_TRIGGERS+=" ${_a}" ;;
       esac
     done < <(awk "${_SHG_AWK}" "${_file}")
     _shg_classify_job
+    _shg_resolve_pending
   done
 
   # Non-vacuity. A reader regression that stopped recognising job blocks
@@ -563,9 +646,9 @@ _run_self_hosted_guard() {
 
   if [[ "${_SHG_VIOLATIONS}" -gt 0 ]]; then
     _die ci_self_hosted_guard \
-      "${_SHG_VIOLATIONS} job(s) can land on a self-hosted runner without owner approval. This org registers a self-hosted runner at org level with public-repo access, so an unapproved eligible job is external PR code executing on that machine (SF#83, base#2501). Add to each job listed above:
+      "${_SHG_VIOLATIONS} job(s) can land on a self-hosted runner without owner approval. This org registers a self-hosted runner at org level with public-repo access, so an unapproved eligible job is external PR code executing on that machine (SF#83, base#2501). Add a gate job that runs only for an external PR and binds the environment (its if: reads the approval_required output of select_runner.sh), and make each job listed above need it:
 ${_SHG_ENV_SNIPPET}
-(the environment's required reviewer is the owner only). A pull_request_target or workflow_run job must not use a self-hosted label at all. If the job is genuinely GitHub-hosted-only, spell its runs-on as a literal reserved label (ubuntu-* / windows-* / macos-*) rather than an expression."
+(the environment's required reviewer is the owner only; a literal environment on the self-hosted job itself would stop every event). A pull_request_target or workflow_run job must not use a self-hosted label at all. If the job is genuinely GitHub-hosted-only, spell its runs-on as a literal reserved label (ubuntu-* / windows-* / macos-*) rather than an expression."
     return 1
   fi
 

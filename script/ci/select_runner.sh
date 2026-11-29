@@ -25,6 +25,11 @@
 # merge_group and every unlisted event are not, base#2265 (part of
 # base#1586).
 #
+# The last line is `approval_required=true|false`: true only for an external
+# pull_request (not trusted above), the one run that waits for the owner on
+# the `self-hosted-approval` environment, base#2501 (SF#83). push,
+# workflow_dispatch, merge_group, schedule and a trusted PR print false.
+#
 # A missing EVENT_NAME or REPO proves nothing: it prints an `::error::`
 # line on stderr naming the variable, answers false, and exits 0.
 set -euo pipefail
@@ -53,6 +58,7 @@ _fail_closed() {
   printf 'trusted=false\n'
   printf 'runs_on=%s\n' "${HOSTED_RUNS_ON}"
   _print_cores "${HOSTED_RUNS_ON}"
+  printf 'approval_required=false\n'
   exit 0
 }
 
@@ -64,6 +70,7 @@ if [[ -z "${REPO:-}" ]]; then
 fi
 
 trusted=false
+approval_required=false
 case "${EVENT_NAME}" in
   push | workflow_dispatch)
     trusted=true
@@ -75,6 +82,10 @@ case "${EVENT_NAME}" in
     if [[ -n "${HEAD_REPO:-}" && "${HEAD_REPO}" == "${REPO}" \
           && ( "${AUTHOR_ASSOCIATION:-}" == "OWNER" || "${AUTHOR_ASSOCIATION:-}" == "MEMBER" ) ]]; then
       trusted=true
+    else
+      # base#2501 (SF#83): an external pull_request is the only run that
+      # waits for the owner's approval.
+      approval_required=true
     fi
     ;;
   merge_group)
@@ -107,3 +118,4 @@ printf 'trusted=%s\n' "${trusted}"
 printf 'runs_on=%s\n' "${runs_on}"
 
 _print_cores "${runs_on}"
+printf 'approval_required=%s\n' "${approval_required}"

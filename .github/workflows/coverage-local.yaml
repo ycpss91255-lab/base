@@ -76,15 +76,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # base#2501 (SF#83): whether this run waits for the owner. select_runner.sh
+  # is the one place that decides it (an external pull_request only).
+  approval-classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      approval_required: ${{ steps.runner.outputs.approval_required }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: runner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          REPO: ${{ github.repository }}
+        run: bash ./script/ci/select_runner.sh >> "${GITHUB_OUTPUT}"
+
+  # base#2501 (SF#83): the approval gate. Hosted, runs only when
+  # approval_required is true, and binds the environment whose required
+  # reviewer is the owner. Self-hosted jobs need it; every other event skips it.
+  approval:
+    needs: approval-classify
+    if: needs.approval-classify.outputs.approval_required == 'true'
+    environment: self-hosted-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - run: echo "owner approved the external pull request"
+
   coverage-local:
     name: Full-suite kcov, ${{ inputs.jobs || 'nproc' }} parallel processes
+    needs: [approval]
     if: >-
-      github.event_name != 'pull_request' &&
-      github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository
-    # base#2501 (SF#83): owner approval (required reviewer on this environment)
-    # before an eligible job runs; enforced by the self-hosted-guard lint.
-    environment: self-hosted-approval
+      !cancelled() &&
+      needs.approval.result != 'failure' &&
+      needs.approval.result != 'cancelled' &&
+      (
+        github.event_name != 'pull_request' &&
+        github.event_name != 'merge_group' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
+    # base#2501 (SF#83): the `approval` gate job binds the environment and runs
+    # for an external PR only; this job needs it (enforced by the
+    # self-hosted-guard lint). It must not bind the environment itself, or
+    # every event would wait for the owner.
     runs-on: [self-hosted, gpu]
     # This bounds the WORST LEGAL DISPATCH, not the fast one. On the
     # 32-core machine ADR-00000008's Measurement was taken on, the default
@@ -162,13 +202,20 @@ jobs:
     name: Config-gen Go gates on self-hosted (base#1462)
     # The canonical fork guard, the same one coverage-local carries above:
     # self_hosted_guard.sh requires it of every self-hosted-eligible job.
+    needs: [approval]
     if: >-
-      github.event_name != 'pull_request' &&
-      github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository
-    # base#2501 (SF#83): owner approval (required reviewer on this environment)
-    # before an eligible job runs; enforced by the self-hosted-guard lint.
-    environment: self-hosted-approval
+      !cancelled() &&
+      needs.approval.result != 'failure' &&
+      needs.approval.result != 'cancelled' &&
+      (
+        github.event_name != 'pull_request' &&
+        github.event_name != 'merge_group' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
+    # base#2501 (SF#83): the `approval` gate job binds the environment and runs
+    # for an external PR only; this job needs it (enforced by the
+    # self-hosted-guard lint). It must not bind the environment itself, or
+    # every event would wait for the owner.
     runs-on: [self-hosted, gpu]
     # `just test go`: the two recipes self-test.yaml's `config-gen-gates` and
     # `config-gen-redpath` jobs run (ADR-00000039).
