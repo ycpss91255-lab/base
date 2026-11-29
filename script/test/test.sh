@@ -1264,11 +1264,12 @@ _prev_release_spec_in_shard() {
   _prev_release_spec_in_selection <<< "${_files}"
 }
 
-# _prev_release_spec_in_coverage_shard <n>/<total>
-#   _prev_release_spec_in_shard asked of the partition a kcov coverage
-#   shard runs: the one weighted by the forwarded SHARD_WEIGHTS_BLOB, which
-#   the container decodes before partitioning (_decode_shard_weights_blob)
-#   and so the host decodes too (base#1433). Asked of the checkout's
+# _prev_release_spec_in_blob_shard <n>/<total>
+#   _prev_release_spec_in_shard asked of the partition a kcov coverage shard
+#   or a bats unit shard runs: the one weighted by the forwarded
+#   SHARD_WEIGHTS_BLOB, which the container decodes before partitioning
+#   (_decode_shard_weights_blob) and so the host decodes too (base#1433,
+#   base#2434). Asked of the checkout's
 #   weights instead, a shard whose blob moved the spec in ran it with no
 #   fixture, and the shard it moved out of paid for one it never read. An
 #   empty blob decodes to an empty file, the `@test`-count partition, as it
@@ -1278,8 +1279,8 @@ _prev_release_spec_in_shard() {
 #   temp file that cannot be made is answered YES for the same reason; the
 #   caller runs this with errexit suspended, so an empty path would
 #   otherwise reach the decoder.
-_prev_release_spec_in_coverage_shard() {
-  local _spec="${1:?BUG: _prev_release_spec_in_coverage_shard expects <n>/<total>}"
+_prev_release_spec_in_blob_shard() {
+  local _spec="${1:?BUG: _prev_release_spec_in_blob_shard expects <n>/<total>}"
   local _wf="" _rc=0
   if ! _wf="$(mktemp 2>/dev/null)" || [[ -z "${_wf}" ]]; then
     return 0
@@ -1332,7 +1333,7 @@ _dispatch_needs_prev_release() {
       return
     fi
     if [[ -n "${COVERAGE_SHARD:-}" ]]; then
-      _prev_release_spec_in_coverage_shard "${COVERAGE_SHARD}"
+      _prev_release_spec_in_blob_shard "${COVERAGE_SHARD}"
       return
     fi
     return 0
@@ -1354,7 +1355,7 @@ _dispatch_needs_prev_release() {
   if [[ -n "${BATS_UNIT_SHARD:-}" ]]; then
     # The container decodes SHARD_WEIGHTS_BLOB before partitioning a unit
     # shard (base#2389), so ask of that partition, as for kcov (base#2434).
-    _prev_release_spec_in_coverage_shard "${BATS_UNIT_SHARD}"
+    _prev_release_spec_in_blob_shard "${BATS_UNIT_SHARD}"
     return
   fi
   # bats-fragile runs the kcov-fragile tagged tests of every coverage pool,
@@ -1570,7 +1571,7 @@ _measured_coverage_scope() {
 # _shard_weights_blob_to_file <blob> <file> -- write <blob>'s base64
 # decoding to <file>; non-zero when it does not decode. The one decoder for
 # the container's shard (_decode_shard_weights_blob) and the host's
-# fixture gate (_prev_release_spec_in_coverage_shard), so the two cannot
+# fixture gate (_prev_release_spec_in_blob_shard), so the two cannot
 # read one blob as two different weight sets (base#1433).
 _shard_weights_blob_to_file() {
   local _blob="${1-}"
