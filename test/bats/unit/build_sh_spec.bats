@@ -616,8 +616,7 @@ EOS
   refute_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX} -q"
 }
 
-# why: with -q >/dev/null a cold test-tools build is silent until it fails,
-# so a hung build looks like a slow one (base#1740)
+# Seed the env the test-tools build tests need (base#1740).
 _seed_test_tools_env() {
   {
     echo "USER_NAME=tester"
@@ -627,6 +626,9 @@ _seed_test_tools_env() {
   echo "# mock compose" > "${SANDBOX}/compose.yaml"
 }
 
+# why: with -q >/dev/null a cold test-tools build is silent until it fails,
+# so a hung build looks like a slow one; the start event must precede the
+# build for the log to show where it stopped (base#1740)
 @test "build.sh emits build_test_tools_started before the test-tools docker build (base#1740)" {
   _seed_test_tools_env
   # The stub snapshots stderr at the moment the test-tools build starts, so
@@ -652,6 +654,8 @@ EOS
   assert_output --partial "APK_MIRROR"
 }
 
+# why: -q and a stdout discard are what hide cold-build progress; this is the
+# load-bearing case that fails if either comes back (base#1740)
 @test "build.sh test-tools docker build has no -q and does not discard stdout (base#1740)" {
   _seed_test_tools_env
   bash "${SANDBOX}/build.sh"
@@ -660,6 +664,8 @@ EOS
   refute_output --regexp '(^| )-q( |$)'
 }
 
+# why: without the failure event a failed test-tools build exits with no
+# line naming the tag that failed (base#1740)
 @test "build.sh emits build_test_tools_failed and exits non-zero when the test-tools build fails (base#1740)" {
   _seed_test_tools_env
   cat > "${BIN_DIR}/docker" <<'EOS'
@@ -676,6 +682,8 @@ EOS
   assert_regex "${stderr}" 'test-tools:v9.9.9-test'
 }
 
+# why: an unregistered event body is a fatal log error, so both new events
+# must be listed or build.sh dies on emitting them (base#1740)
 @test "log-events.txt registers the test-tools build events (base#1740)" {
   run grep -Fx -e build_test_tools_started -e build_test_tools_failed \
     /source/dist/script/docker/lib/log-events.txt
