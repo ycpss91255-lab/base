@@ -88,9 +88,9 @@ _reach_part_fields() {
 # The reach check for the part this @test's title names (base#2003): each
 # non-exempt field of that part must change the bundle compose.
 _reach_check_part() {
-  local _base_dir _baseline="${TEMP_DIR}/baseline.yaml"
+  local _base_dir _refbundle="${TEMP_DIR}/reference.yaml"
   _base_dir="$(_conf_dir "${_REACH_BASE}")"
-  local -A _ctx=() _base_binds=()
+  local -A _ctx=()
   _resolve_deploy_context "${_base_dir}" _ctx
 
   local _sel
@@ -98,7 +98,6 @@ _reach_check_part() {
   local -a _fields=()
   mapfile -t _fields <<< "${_sel}"
 
-  _generate_resolved_compose "${_base_dir}" runtime img name "${_baseline}" _base_binds _ctx
 
   local _f _inert="" _probe _dir _out
   for _f in "${_fields[@]}"; do
@@ -110,10 +109,17 @@ _reach_check_part() {
     assert_success
     _out="${TEMP_DIR}/probe-${_f}.yaml"
     _reach_bundle "${_dir}" "${_out}"
-    cmp -s "${_baseline}" "${_out}" && _inert+=" ${_f}"
+    # base#2443: compare with the probe minus the field's own key, not the
+    # global baseline, so a companion key cannot make the bundles differ.
+    [[ -v "_REACH_REFERENCE[${_f}]" ]] || { _inert+=" ${_f}(no reference)"; continue; }
+    _dir="$(_conf_dir "${_REACH_REFERENCE[${_f}]}")"
+    run toml_bridge_parse "${_dir}/setup.toml"
+    assert_success
+    _reach_bundle "${_dir}" "${_refbundle}"
+    cmp -s "${_refbundle}" "${_out}" && _inert+=" ${_f}"
   done
   [ -z "${_inert}" ] || {
-    echo "deploy-context fields that cannot change the bundle compose:${_inert}"
+    echo "deploy-context fields that cannot change the bundle compose beyond their own key:${_inert}"
     echo "each is a value the schema accepts and the emitter drops; emit it, or add a _REACH_EXEMPT row saying where it does go"
     false
   }
