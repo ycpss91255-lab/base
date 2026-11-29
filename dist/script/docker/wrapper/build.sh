@@ -570,7 +570,7 @@ main() {
       # a hang is distinguishable from a slow build.
       _log_info build build_test_tools_started \
         "display=building test-tools image ${_test_tools_image} (TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE:-<unset>}, APK_MIRROR=${APK_MIRROR:-<unset>})" \
-        "tag=${_test_tools_image}"
+        "tag=${_test_tools_image}" >&2
       if ! docker build "${_tools_args[@]}" \
         -t "${_test_tools_image}" \
         -f "${_tools_dockerfile}" \
