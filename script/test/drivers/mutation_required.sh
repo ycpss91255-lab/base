@@ -4,6 +4,7 @@
 #
 # Usage:
 #   ./script/test/drivers/mutation_required.sh [--root <dir>] [--check] [--shard <n>/<total>]
+#   ./script/test/drivers/mutation_required.sh [--root <dir>] --check --shards <total>
 #   ./script/test/drivers/mutation_required.sh --apply <subject> <old-file> <new-file>
 #
 # Every shell refusal guard a config-gen slice adds is listed, with the
@@ -37,6 +38,11 @@
 #               With --check, it probes nothing and logs one
 #               mutation_required_row_dealt (row=<file>:<line>) per row of
 #               the shard (base#1571).
+# --shards <total>
+#               with --check only: one scan of the roster logs the
+#               mutation_required_row_dealt lines of every shard 1..<total>
+#               (shard=<k>/<total>), the same rows --check --shard <k>/<total>
+#               names, in one call (base#2498). 1 <= total <= 99.
 # --apply       the one way a row edits its subject, run by the probe from
 #               the sandbox root: replace the one occurrence of <old-file>'s
 #               bytes in <subject> with <new-file>'s, keeping the mode;
@@ -905,7 +911,7 @@ _mr_run() {
 _MR_INHERITED=''
 
 main() {
-  local _root='' _check=0 _jobs _shard=''
+  local _root='' _check=0 _jobs _shard='' _shards=''
   if [[ "${1:-}" == --apply ]]; then
     shift
     _mr_apply "$@"
@@ -949,6 +955,13 @@ main() {
           return 2
         fi
         _shard="${2}"; shift 2 ;;
+      --shards)
+        if [[ ! "${2:-}" =~ ^[1-9][0-9]?$ ]]; then
+          _log_err "${_MR_SERVICE}" mutation_required_usage_invalid reason=shards_invalid "shards=${2:-}" \
+            "display=--shards is '${2:-}'; it is a shard count from 1 to 99"
+          return 2
+        fi
+        _shards="${2}"; shift 2 ;;
       *)
         _log_err "${_MR_SERVICE}" mutation_required_usage_invalid reason=unknown_argument "argument=${1}" \
           "display=unknown argument ${1}; usage: mutation_required.sh [--root <dir>] [--check] [--shard <n>/<total>]"
@@ -985,6 +998,32 @@ main() {
   if [[ -n "${_MR_SIG}" ]]; then
     _mr_publish_interrupted
     return
+  fi
+  if [[ -n "${_shards}" ]]; then
+    if [[ "${_check}" == 0 || -n "${_shard}" ]]; then
+      _log_err "${_MR_SERVICE}" mutation_required_usage_invalid reason=shards_needs_check \
+        "display=--shards deals every shard and works only with --check, without --shard"
+      return 2
+    fi
+    # One roster scan deals every shard: the rows are validated once and
+    # each shard is picked from them (base#2498).
+    local _k _p
+    local -a _pick=()
+    for (( _k = 1; _k <= _shards; _k++ )); do
+      mapfile -t _pick < <(_mr_shard_pick "${_root}" "${_k}" "${_shards}")
+      if (( ${#_pick[@]} == 0 )); then
+        _log_err "${_MR_SERVICE}" mutation_required_roster_empty "dir=${_MR_ROSTER_REL}" \
+          "shard=${_k}/${_shards}" \
+          "display=shard ${_k}/${_shards} of the mutation roster ${_MR_ROSTER_REL} holds no row; a shard that checks nothing is not a pass"
+        return 1
+      fi
+      for _p in "${_pick[@]}"; do
+        _log_info "${_MR_SERVICE}" mutation_required_row_dealt "row=${_MR_ROWS_LOC[_p]}" \
+          "id=${_MR_ROWS_ID[_p]}" "shard=${_k}/${_shards}" \
+          "display=row ${_MR_ROWS_LOC[_p]} (${_MR_ROWS_ID[_p]}) is in shard ${_k}/${_shards}" >&2
+      done
+    done
+    return 0
   fi
   [[ "${_check}" == 0 || -n "${_shard}" ]] || return 0
   if [[ -n "${_shard}" ]]; then
