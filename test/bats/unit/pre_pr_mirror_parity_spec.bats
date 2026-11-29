@@ -513,7 +513,7 @@ _gen_shards() {
 @test "pre-PR mirror: the coverage matrix is the one compute-shards computes for the same CI_SHARDS (base#1409)" {
   _require_mirror
   local _v _ci _local _diff=""
-  for _v in '' 1 3 8 12 0 13 abc; do
+  for _v in '' 1 3 8 12 16 0 17 abc; do
     _ci="$(_gen_shards "${_v}")" || return 1
     [[ -n "${_ci}" ]] || fail "compute-shards' gen step wrote no shards for CI_SHARDS='${_v}'"
     _local="$(CI_SHARDS="${_v}" bash "${MIRROR}" --coverage-shards)" \
@@ -522,6 +522,26 @@ _gen_shards() {
   CI_SHARDS='${_v}': CI $(paste -sd' ' <<<"${_ci}"), mirror $(paste -sd' ' <<<"${_local}")"
   done
   [[ -z "${_diff}" ]] || fail "the mirror runs a different coverage matrix from CI:${_diff}"
+}
+
+# why: base#2505 -- on an 8-core host a bats-unit shard of the 12-way split
+# ran up to 257 s against the 300 s step ceiling (run 46265871945), and the
+# ceiling must not be raised, so the split gets finer: compute-shards clamps
+# to 16, not 12. The expected lists are worked literals (16 entries, "k/16"),
+# not a recount by the same seq/sed the step uses; a value above 16 must
+# land on exactly 16, a value of 12 must stay 12.
+@test "compute-shards: CI_SHARDS=16 yields 1/16..16/16 and 17 or 20 clamp to 16, 12 stays 12 (base#2505)" {
+  local _want16 _got
+  _want16="1/16 2/16 3/16 4/16 5/16 6/16 7/16 8/16 9/16 10/16 11/16 12/16 13/16 14/16 15/16 16/16"
+  _got="$(_gen_shards 16 | paste -sd' ')"
+  [[ "${_got}" == "${_want16}" ]] || fail "CI_SHARDS=16 gave: ${_got}"
+  _got="$(_gen_shards 17 | paste -sd' ')"
+  [[ "${_got}" == "${_want16}" ]] || fail "CI_SHARDS=17 gave: ${_got}"
+  _got="$(_gen_shards 20 | paste -sd' ')"
+  [[ "${_got}" == "${_want16}" ]] || fail "CI_SHARDS=20 gave: ${_got}"
+  _got="$(_gen_shards 12 | paste -sd' ')"
+  [[ "${_got}" == "1/12 2/12 3/12 4/12 5/12 6/12 7/12 8/12 9/12 10/12 11/12 12/12" ]] \
+      || fail "CI_SHARDS=12 gave: ${_got}"
 }
 
 # _fake_test_sh <red-shard> -- a script/test/test.sh in the mirror repo.

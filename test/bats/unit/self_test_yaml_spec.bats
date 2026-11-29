@@ -4201,13 +4201,15 @@ _rollup_event() {
   assert_output --partial 'compute-shards'
 }
 
-@test "self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped) (#725)" {
+@test "self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped to 16) (#725, base#2505)" {
   run yaml_job_lines "${WF}" compute-shards
   assert_success
   assert_output --partial 'shards: ${{ steps.gen.outputs.shards }}'
   assert_output --partial 'CI_SHARDS: ${{ vars.CI_SHARDS }}'
   assert_output --partial 'n="${CI_SHARDS:-8}"'
-  assert_output --partial 'n > 12'
+  assert_output --partial 'n > 16'
+  assert_output --partial 'n=16'
+  refute_output --partial 'n > 12'
   assert_output --partial 'GITHUB_OUTPUT'
 }
 
