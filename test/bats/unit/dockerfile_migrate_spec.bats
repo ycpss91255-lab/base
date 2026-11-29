@@ -2592,12 +2592,13 @@ _m7_long_arg() {
 #      base#2431: gated on how many lines the scan reads (N vs 2N), not on
 #      the wall clock
 @test "migration 7 (arg-user) regression: a long continuation scans in linear time (base#1322)" {
-  _m7_long_continuation 10000 > "${DF}"
+  _m7_long_continuation 2000 > "${DF}"
   local _half _full
   _half="$(_m7_scan_count "${DF}")"
-  _m7_long_continuation 20000 > "${DF}"
+  _m7_long_continuation 4000 > "${DF}"
   _full="$(_m7_scan_count "${DF}")"
   _m7_assert_linear "${_half}" "${_full}"
+  _m7_long_continuation 20000 > "${DF}"
   run bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${DF}'"
   assert_success
   assert_output --partial "${DF}:20004: ARG USER has no default and compose passes no USER build arg"
@@ -2623,12 +2624,13 @@ EOF
 #      could-not-be-read. base#2431: gated on how many lines the scan reads
 #      (N vs 2N), not on the wall clock
 @test "migration 7 (arg-user) regression: a long continued ARG scans in linear time (base#1322)" {
-  _m7_long_arg 10000 > "${DF}"
+  _m7_long_arg 2000 > "${DF}"
   local _half _full
   _half="$(_m7_scan_count "${DF}")"
-  _m7_long_arg 20000 > "${DF}"
+  _m7_long_arg 4000 > "${DF}"
   _full="$(_m7_scan_count "${DF}")"
   _m7_assert_linear "${_half}" "${_full}"
+  _m7_long_arg 20000 > "${DF}"
   run bash -c "$(_src); _MIGRATIONS=( arg_user ); apply_migrations '${DF}'"
   assert_success
   assert_output --partial "${DF}:2: ARG USER defaults to USER_NAME (an earlier upgrade's rewrite) or could not be read"
