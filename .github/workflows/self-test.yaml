@@ -1236,7 +1236,7 @@ jobs:
     # and the tag's `release` job needs it.
     needs: [actionlint, classify, test-tools-image-amd64]
     if: needs.classify.outputs.select_mutation_roster == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_1) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}
     # 150, carried over from lint-static, whose roster step it was: on PR
     # #1538's run 41736192401 shards 1/4, 2/4 and 4/4 were cancelled at 90
     # minutes with their roster step still running after 87 minutes, while
@@ -1328,6 +1328,9 @@ jobs:
       - name: Run the required-kill mutation roster (shard ${{ matrix.shard }})
         env:
           ROSTER_SHARD: ${{ matrix.shard }}
+          # The roster probes this many rows at once; the job declares the
+          # same count as cpu-cores-4 (base#2499).
+          MUTATION_REQUIRED_JOBS: 4
         run: just test mutation-required --shard "${ROSTER_SHARD}"
 
       - name: Reclaim this run's docker artifacts
