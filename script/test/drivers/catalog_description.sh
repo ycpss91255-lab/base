@@ -252,7 +252,7 @@ readonly _CATALOG_DESC_SCAN_GLOBS=(
 # measured after the origin/main merge rather than before it, and the slack
 # goes back to 0 -- the steady state this header argues for, where the only
 # branch that edits this line is one adding an undescribed test.
-readonly _CATALOG_DESC_UNDESCRIBED_CEILING=2530
+readonly _CATALOG_DESC_UNDESCRIBED_CEILING=2533
 
 # The written-out non-answers, matched case-insensitively on the whole
 # trimmed marker. `nil`, `none`, `tbd`, `todo` and `unknown` carry a

@@ -529,6 +529,12 @@ main() {
   if [[ -n "${BUILD_NETWORK:-}" ]]; then
     _tools_args+=(--network "${BUILD_NETWORK}")
   fi
+  # Forward APK_MIRROR when set and non-empty (base#1739). Dockerfile.test-tools
+  # fails loud on an empty value, so empty is left unforwarded and the
+  # Dockerfile default applies.
+  if [[ -n "${APK_MIRROR:-}" ]]; then
+    _tools_args+=(--build-arg "APK_MIRROR=${APK_MIRROR}")
+  fi
   # Resolve the effective test-tools image. Caller-pinned value wins
   # (CI passes the version-scoped GHCR tag); otherwise derive the local
   # version-scoped tag and build it.
