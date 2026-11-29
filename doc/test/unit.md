@@ -6491,7 +6491,7 @@ under the repo root, `dist/` or `script/`.
 | `README tables: no row block renders as literal pipes (base#1121)` | Every table in the four README files renders AS a table -- a run of rows whose second line is not the delimiter row is a paragraph of literal pipes, which is how twelve rows of the file index stopped being read |
 | `README tables: the scan actually finds tables to check (base#1121)` | Floor on the number of table runs the scan actually walks, so a reformat that leaves no recognisable table cannot silence the guard above |
 
-### test/bats/unit/readme_sync_spec.bats (33)
+### test/bats/unit/readme_sync_spec.bats (34)
 
 Unit tests for the localized-README drift guard (refs #846, #873):
 `script/test/sync-readme-hashes.sh` (`_sync_readme_hashes`, the generator
@@ -6547,6 +6547,7 @@ the capture (#965).
 | `_run_readme_sync: FAILS when no translation files are found (#846)` | No vacuous pass without translations |
 | `_assert_same_tree: a failure names WHAT differed, not just that something did (#965)` | - |
 | `_sync_readme_hashes: is a no-op on the REAL tree (already stamped) (#846)` | Live tree already generator-exact |
+| `_sync_readme_hashes: sha256sum invocations do not grow with the section count (base#2495)` | The REAL-tree no-op timed out under kcov because every section cost its own sha256sum pipeline, so the call count grew with the file size. The check is the call count, never the clock: a batched generator spawns the same number of hashers for 6 sections as for 24. |
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
