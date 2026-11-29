@@ -3479,9 +3479,9 @@ force-rewrite).
 | `migration 7 (arg-user) regression: heredoc terminator ending in the escape character (base#1322)` | base#1322 review round 4 -- the parser reads a heredoc body and its terminator raw, so a terminator ending in `\` continues nothing and the split `ARG US\` + `ER` after it is `ARG USER` at its own line |
 | `migration 7 (arg-user) regression: ONBUILD ARG USER (base#1322)` | base#1322 review round 4 -- an ONBUILD trigger declares the ARG in every build FROM this image, so it warns like a plain one |
 | `migration 7 (arg-user) regression: unclosed quote after USER (base#1322)` | base#1322 review round 5 -- a quote that never closes after USER makes the whole declaration unreadable, so it gets the may-run-as-root notice even though USER itself parsed as bare |
-| `migration 7 (arg-user) regression: a long continuation scans in linear time (base#1322)` | base#1322 review round 5 -- the scan joins forward from lines that might open an ARG; a long continuation whose lines start with `a` must not make that quadratic (20000 lines took minutes before) |
+| `migration 7 (arg-user) regression: a long continuation scans in linear time (base#1322)` | base#1322 review round 5 -- the scan joins forward from lines that might open an ARG; a long continuation whose lines start with `a` must not make that quadratic (20000 lines took minutes before). base#2431: gated on how many lines the scan reads (N vs 2N), not on the wall clock |
 | `migration 7 (arg-user) regression: unclosed parameter expansion in the USER default (base#1322)` | base#1322 review round 6 -- a `${` that never closes in the USER default is as unreadable as an unclosed quote, so it gets the may-run-as-root notice |
-| `migration 7 (arg-user) regression: a long continued ARG scans in linear time (base#1322)` | base#1322 review round 6 -- an ARG whose quoted value runs over 20000 continued lines must still scan in linear time (it took seconds to minutes when every appended line re-read the whole text); an instruction that long is not read token by token, so it warns as could-not-be-read |
+| `migration 7 (arg-user) regression: a long continued ARG scans in linear time (base#1322)` | base#1322 review round 6 -- an ARG whose quoted value runs over 20000 continued lines must still scan in linear time (it took seconds to minutes when every appended line re-read the whole text); an instruction that long is not read token by token, so it warns as could-not-be-read. base#2431: gated on how many lines the scan reads (N vs 2N), not on the wall clock |
 | `migration 7 (arg-user) regression: USER split over three lines of a long ARG (base#1336)` | base#1336 -- past 4096 bytes the scan stops building the text and looks for USER in the lines as it joins them; a USER split over three or more continued lines (`U\`, `S\`, `ER`), with or without a comment line inside the split, must still warn as could-not-be-read |
 | `migration 7 (arg-user) regression: a long ARG keeps the line-pair USER warnings (base#1336)` | base#1336 review round 1 -- the carried tail must not drop a warning the line-pair check gave before: `U\` + `SER` after a long value with no blank before the split, `USER\` + ` end`, and `USER=x\` after a value ending in `foo\` all warned on a5bcbf8a |
 | `migration 7 (arg-user) regression: USER split over four and five lines of a long ARG (base#1336)` | base#1336 review round 1 -- the tail must hold the boundary in front of USER however finely the word is split: a four-line split (`U\`, `S\`, `E\`, `R`) and a five-line one whose blank sits on its own continued line, with blank and comment lines skipped inside it |
@@ -5791,6 +5791,20 @@ Every refusal holds assert_refusal's five points.
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
 
+### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
+
+both cases walk every row of the committed roster. Per-row `cut` / `awk` /
+`sed` subprocesses made them 49778 ms and 23015 ms on an idle host and timed
+the first out at 120 s on a loaded CI shard. Wall-clock is load-dependent (a
+CI run measured 72164 ms and 102197 ms for the fixed cases), so no case here
+reads a clock: a counting stub in front of PATH records how often each tool
+is started while the real case runs.
+
+| Test | Description |
+|------|-------------|
+| `roster speed: the five-column row case starts no per-row cut (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+| `roster speed: the witness row case reads each spec once, not once per row (base#2412)` | witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+
 ### test/bats/unit/mutation_roster_spec.bats (4)
 
 | Test | Description |
@@ -6139,7 +6153,7 @@ local mode with it.
 | `prepare-prev-release: a tree .version that is not vX.Y.Z fails with no window (base#1729)` | a .version that is not vX.Y.Z cannot be placed against the floor, so no owed set can be derived from it. Reading it as "nothing owed" writes an empty window and goes green; the run must refuse, naming the bad version. |
 | `prepare-prev-release: with upstream unreachable a tree past 0.x still fails with no window (base#1729)` | a bad .version must refuse before upstream is asked anything, so an unreachable upstream cannot mask it behind a different failure. |
 
-### test/bats/unit/prev_release_gating_spec.bats (12)
+### test/bats/unit/prev_release_gating_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -6155,6 +6169,8 @@ local mode with it.
 | `prev-release gate: the shard a --shard-weights file gives the spec refuses to start when the tags cannot be resolved` | a local `--coverage-shard N/T --shard-weights` must reproduce CI's shard N/T fixture decision too, or the local repro of a CI shard diverges exactly where the CI form was fixed. |
 | `prev-release gate: a shard a CI weights blob takes the spec away from dispatches with no release tags` | the converse pin. Without it a gate that always answers yes for a coverage shard would pass the two refusal tests above while every shard again pays a tag fetch for a spec it does not run. |
 | `prev-release gate: a shard a --shard-weights file takes the spec away from dispatches with no release tags` | the converse pin for the local form; a gate that ignored --shard-weights and used the `@test` count would refuse here. |
+| `prev-release gate: the unit shard a CI weights blob gives the spec refuses to start when the tags cannot be resolved` | base#2434. CI's bats-unit 1/12 ran prev_release_upgrade_spec with no .prev-release/ because the host decided from the checkout's weights while the container partitioned by compute-shards' blob. A gate that ignores the blob for a unit shard passes every test above; this is the case it fails. |
+| `prev-release gate: a unit shard a CI weights blob takes the spec away from dispatches with no release tags` | base#2434, the converse pin. Without it a gate that always answers yes for a unit shard would pass the test above while every unit shard pays a tag fetch for a spec it does not run. |
 
 ### test/bats/unit/probe_test_tools_spec.bats (29)
 
