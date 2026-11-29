@@ -48,6 +48,9 @@ func readPruneGolden(t *testing.T, name string) pruneGolden {
 	}
 	var g pruneGolden
 	g.file = file
+	if first, _, _ := strings.Cut(head, "\n"); first != "rc=0" {
+		t.Fatalf("golden %s first line = %q, want exactly `rc=0`", name, first)
+	}
 	for _, line := range strings.Split(head, "\n") {
 		if v, ok := strings.CutPrefix(line, "mode="); ok && v != "absent" {
 			// `mode=absent` (s82_prune_absent) means the oracle left no file;
