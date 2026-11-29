@@ -3042,7 +3042,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (81)
+### test/bats/unit/deploy_spec.bats (82)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3139,6 +3139,7 @@ refused before any build or bundle step.
 | `_deploy_work_dir_safe: a '..' segment is refused (base#1661)` | dot-dot escapes the root |
 | `_deploy_work_dir_safe: sibling prefix and relative paths are refused; trailing-slash TMPDIR works (base#1661)` | prefix must match on a path boundary and TMPDIR may end in '/' |
 | `_generate_deploy_bundle: errexit abort mid-build removes the work dir (base#1662)` | errexit abort is not a signal; a TERM-only trap would leak here |
+| `_generate_deploy_bundle: errexit abort leaves a work dir outside TMPDIR in place (base#1966)` | the EXIT trap must go through the same guard as the normal path |
 | `_generate_deploy_bundle: caller EXIT trap sees the original status after cleanup (base#1662)` | the caller's EXIT handler must still see the original status |
 | `_generate_deploy_bundle: caller EXIT trap that exits still runs after cleanup (base#1662)` | a caller handler that exits must not be able to skip the cleanup |
 | `_generate_deploy_bundle: restores the caller EXIT trap on a normal return (base#1662)` | the trap is scoped to the call; the caller's own trap comes back |
