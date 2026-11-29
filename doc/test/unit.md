@@ -8694,9 +8694,9 @@ skip under COVERAGE=1 (same convention as _coverage_skip_audit's tags).
 | Test | Description |
 |------|-------------|
 | `control: cp -a copy leaks line 5 into orig coverage (base#2450)` | control. Plain cp -a gives a byte-identical copy, and kcov credits the copy's BRANCH_B line (5) to the original. |
-| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | - |
-| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | - |
-| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | - |
+| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. With the marker appended, the copy no longer shares kcov coverage with the original, so running the copy's BRANCH_B path first or last must not credit line 5 to the original. Orig-first order: only the original's own lines 2,3 may be covered. |
+| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. Coverage must not depend on run order: this is the reverse of the orig-first case (copy runs before the original), and the original must still show only lines 2,3. An order-dependent result is the flaky coverage the fix removes. |
+| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | base#2450 / base#1416. The fix must be narrow: only *.sh files in the copy (including subdirectories) get the marker, while the source tree and non-script files stay byte-identical. Otherwise the helper would corrupt the original or alter fixtures that are not scripts. |
 
 ### test/bats/unit/source_copy_guard_spec.bats (2)
 
