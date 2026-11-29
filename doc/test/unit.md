@@ -5791,6 +5791,20 @@ Every refusal holds assert_refusal's five points.
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
 
+### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
+
+both cases walk every row of the committed roster. Per-row `cut` / `awk` /
+`sed` subprocesses made them 49778 ms and 23015 ms on an idle host and timed
+the first out at 120 s on a loaded CI shard. Wall-clock is load-dependent (a
+CI run measured 72164 ms and 102197 ms for the fixed cases), so no case here
+reads a clock: a counting stub in front of PATH records how often each tool
+is started while the real case runs.
+
+| Test | Description |
+|------|-------------|
+| `roster speed: the five-column row case starts no per-row cut (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+| `roster speed: the witness row case reads each spec once, not once per row (base#2412)` | witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+
 ### test/bats/unit/mutation_roster_spec.bats (4)
 
 | Test | Description |
@@ -6139,7 +6153,7 @@ local mode with it.
 | `prepare-prev-release: a tree .version that is not vX.Y.Z fails with no window (base#1729)` | a .version that is not vX.Y.Z cannot be placed against the floor, so no owed set can be derived from it. Reading it as "nothing owed" writes an empty window and goes green; the run must refuse, naming the bad version. |
 | `prepare-prev-release: with upstream unreachable a tree past 0.x still fails with no window (base#1729)` | a bad .version must refuse before upstream is asked anything, so an unreachable upstream cannot mask it behind a different failure. |
 
-### test/bats/unit/prev_release_gating_spec.bats (12)
+### test/bats/unit/prev_release_gating_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -6155,6 +6169,8 @@ local mode with it.
 | `prev-release gate: the shard a --shard-weights file gives the spec refuses to start when the tags cannot be resolved` | a local `--coverage-shard N/T --shard-weights` must reproduce CI's shard N/T fixture decision too, or the local repro of a CI shard diverges exactly where the CI form was fixed. |
 | `prev-release gate: a shard a CI weights blob takes the spec away from dispatches with no release tags` | the converse pin. Without it a gate that always answers yes for a coverage shard would pass the two refusal tests above while every shard again pays a tag fetch for a spec it does not run. |
 | `prev-release gate: a shard a --shard-weights file takes the spec away from dispatches with no release tags` | the converse pin for the local form; a gate that ignored --shard-weights and used the `@test` count would refuse here. |
+| `prev-release gate: the unit shard a CI weights blob gives the spec refuses to start when the tags cannot be resolved` | base#2434. CI's bats-unit 1/12 ran prev_release_upgrade_spec with no .prev-release/ because the host decided from the checkout's weights while the container partitioned by compute-shards' blob. A gate that ignores the blob for a unit shard passes every test above; this is the case it fails. |
+| `prev-release gate: a unit shard a CI weights blob takes the spec away from dispatches with no release tags` | base#2434, the converse pin. Without it a gate that always answers yes for a unit shard would pass the test above while every unit shard pays a tag fetch for a spec it does not run. |
 
 ### test/bats/unit/probe_test_tools_spec.bats (29)
 
@@ -7382,7 +7398,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (206)
+### test/bats/unit/self_test_yaml_spec.bats (205)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7814,8 +7830,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
-| `workflows: the lint probe over every workflow finishes within its budget (base#2411)` | base#2411, the probe over every workflow ran ~100 s on a low-load host and timed out (120 s) on a loaded CI shard; the same probe call the negative-half test makes has to finish inside the budget. |
-| `self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)` | base#2411, the probe over self-test.yaml alone (the positive-half test's call) has to finish inside the same budget. |
+| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context (a `cat` per file); the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |
