@@ -7333,7 +7333,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
 
-### test/bats/unit/select_runner_spec.bats (31)
+### test/bats/unit/select_runner_spec.bats (40)
 
 A wrong `true` hands a fork's code to a self-hosted runner, and a wrong
 `false` silently moves every run to the hosted pool. Each row of the issue's
@@ -7343,7 +7343,7 @@ table is pinned so neither direction can drift (base#2265).
 |------|-------------|
 | `select_runner.sh: push is trusted (base#2265)` | A tag push is a push too; answering false would move every release run to the hosted pool (base#2265). |
 | `select_runner.sh: workflow_dispatch is trusted (base#2265)` | Only someone with write access can dispatch, so the run is the owner's own code (base#2265). |
-| `select_runner.sh: a same-repository pull_request is trusted (base#2265)` | The head repository equals this one, so the code was pushed by someone with write access (base#2265). |
+| `select_runner.sh: a same-repository pull_request by an OWNER is trusted (base#2265, base#2501)` | The head repository equals this one, so the code was pushed by someone with write access (base#2265). |
 | `select_runner.sh: a fork pull_request is not trusted (base#2265)` | A fork's code on a self-hosted runner is the exact hole this script closes (base#2265). |
 | `select_runner.sh: a pull_request with an empty head repository is not trusted (base#2265)` | An empty head repository proves nothing about who wrote the code, so it fails closed (base#2265). |
 | `select_runner.sh: a merge_group proven same-repository is trusted (base#2265)` | The only case that opens a self-hosted runner on a queue run (base#2265). |
@@ -7372,8 +7372,17 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: CI_SELF_HOSTED=off + FLEET_STUCK=true selects ubuntu-latest with only the notice (base#2316)` | With the master switch off the answer is already hosted, so FLEET_STUCK=true adds only the notice and nothing else on stderr (base#2316). |
 | `select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)` | the runner owner admits jobs by the `cpu-cores-<N>` label, but the hosted fallback pool has no such label and a job that asks for it would queue forever. So the per-cores outputs append the label on the cpu fleet only (base#2499). |
 | `select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)` | an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no cores label may leak into that runs-on (base#2499). |
+| `select_runner.sh: a same-repository pull_request by a MEMBER is trusted (base#2501)` | SF#83 要求只有 OWNER / MEMBER 的 same-repo PR 才算可信；MEMBER 與 OWNER 同為可信， 否則組織成員的 PR 會全部掉到 hosted（base#2501）。 |
+| `select_runner.sh: a same-repository pull_request by a non-owner/member association is not trusted (base#2501)` | SF#83 明訂 COLLABORATOR、CONTRIBUTOR、FIRST_TIME_CONTRIBUTOR、NONE 都算外部； 同一 repo 的 PR 也一樣，不能只看 head repo（base#2501）。 |
+| `select_runner.sh: a same-repository pull_request with an empty or unset association is not trusted (base#2501)` | 判斷資料不完整時一律當外部；空值與未設定都不能被當成可信（base#2501）。 |
+| `select_runner.sh: a fork pull_request by an OWNER is still not trusted (base#2501)` | fork PR 一律算外部；就算 author_association 是 OWNER 也不放行（base#2501）。 |
+| `select_runner.sh: an association that is not exactly OWNER or MEMBER is not trusted (base#2501)` | 小寫或帶空白的值不是 GitHub 送出的字串，不可被寬鬆比對成可信（base#2501）。 |
+| `select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)` | push、workflow_dispatch 與 merge_group 的行為維持不變，不讀 author_association（base#2501）。 |
+| `select_runner.sh: a COLLABORATOR same-repository pull_request selects ubuntu-latest for runs_on and cores (base#2501)` | 外部 PR 預設改跑 GitHub hosted：COLLABORATOR 的 same-repo PR 的 runs_on 與 runs_on_cpu_cores_<N> 都必須是 ubuntu-latest（base#2501）。 |
+| `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
+| `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (29)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -7387,7 +7396,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when runs-on reads a matrix key the job never declares` | - |
 | `self-hosted guard: FAILS on a job calling a REMOTE reusable workflow` | - |
 | `self-hosted guard: FAILS on a bare hostname label` | - |
-| `self-hosted guard: names the exact condition to paste in the failure message` | - |
+| `self-hosted guard: names the self-hosted-approval environment to add in the failure message (base#2501)` | base#2501. 失敗訊息要直接給出可貼上的修法（綁定 self-hosted-approval environment），而不是只指向文件；沒人能照做的守衛最後會被繞過。 |
 | `self-hosted guard: PASSES a literal GitHub-hosted runs-on with no guard` | - |
 | `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu (base#2286)` | base#2286. classify 的 runs_on_cpu 已由 select_runner.sh 依事件決定 runner，fork PR 仍落在 hosted，所以這個 runs-on 不需要再加 guard。 |
 | `self-hosted guard: FAILS an unguarded runs-on from any other classify output (base#2286)` | base#2286. 只有 runs_on_cpu 被認作已守衛；其他 classify 輸出仍須 guard， 否則放寬會漏掉真正未守衛的 self-hosted runs-on。 |
@@ -7396,8 +7405,9 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES a LOCAL reusable-workflow call` | - |
 | `self-hosted guard: PASSES a call by this repo's own slug to a workflow the tree ships (base#2171)` | base#2171. A reusable workflow has to name its next level by full path, so a call by this repo's own slug to a workflow this tree ships is the same in-tree callee a `./` call names, and its jobs are checked where they are. |
 | `self-hosted guard: FAILS a call by this repo's own slug to a workflow the tree does not ship (base#2171)` | base#2171. The exemption is for a callee whose jobs this run checks. A file the tree does not carry, or a tree that defines no slug, proves nothing. |
-| `self-hosted guard: PASSES an eligible job that carries the guard alone` | - |
-| `self-hosted guard: PASSES an eligible job that ANDs the guard with its own gate` | - |
+| `self-hosted guard: PASSES an eligible job that needs the approval gate job (base#2501)` | base#2501. self-hosted job 需要 gate job（只在外部 PR 綁 self-hosted-approval）， 所以不需要再靠 if: 守衛；這是外部 PR 能用 self-hosted 的唯一正規路徑。 |
+| `self-hosted guard: PASSES a gate-needing job that also keeps its own if: gate (base#2501)` | base#2501. gate job（block 形式 needs、折行 if:）與 job 自己的 if: 閘門並存 （build-worker 的形狀）時仍要通過，檢查看的是 needs 與 approval_required，不是整段 if: 文字。 |
+| `self-hosted guard: FAILS a job guarded only by the same-repo head check (base#2501)` | base#2501. 只看 head repo 的舊守衛放行 COLLABORATOR 的 same-repo PR，與 SF#83 衝突；單靠它不能再算守衛（沒有 environment 也沒有共用判斷）。 |
 | `self-hosted guard: FAILS an eligible job whose if: is a near-miss reword` | - |
 | `self-hosted guard: FAILS a merge_group job guarded only by the pull_request-only fork check (base#1587)` | The first slice of base#1587: the old canon passed this fixture (lint exit 0), so a queue run could put a group holding fork-authored code on a self-hosted runner. Leaving the canon unchanged fails here. |
 | `self-hosted guard: an unrelated job-level if: does not satisfy the guard` | - |
@@ -7406,6 +7416,19 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 | `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu_cores_<N>, direct and via matrix (base#2499)` | base#2499. runs_on_cpu_cores_<N> 與 runs_on_cpu 同樣由 select_runner.sh 依事件決定 runner（只多附加 cpu-cores label），所以直接寫在 runs-on 與放在 matrix runner 的兩種用法都不需要 guard。 |
+| `self-hosted guard: FAILS a pull_request_target job that uses a self-hosted label, even with an environment (base#2501)` | base#2501。pull_request_target 在 base 分支的上下文跑且帶 secrets，絕不能排到 self-hosted；就算 job 綁了 environment 也一樣，因為核准與否都不該讓 PR 的程式碼進到那台機器。 |
+| `self-hosted guard: FAILS a workflow_run job that uses a self-hosted label, even with an environment (base#2501)` | base#2501。workflow_run 同樣由外部 PR 間接觸發，規則與 pull_request_target 相同。 |
+| `self-hosted guard: FAILS a pull_request_target job whose runs-on is the classify cpu fleet (base#2501)` | base#2501。pull_request_target 的 job 用 classify 的 runs_on_cpu 也可能解析成 self-hosted fleet，所以同樣不可。 |
+| `self-hosted guard: PASSES a pull_request_target job that runs on a literal hosted label (base#2501)` | base#2501。規則只擋 self-hosted；pull_request_target 的純 hosted job（例如貼標籤） 不能被誤擋，否則整條 lint 會變成不能用。 |
+| `self-hosted guard: FAILS when one of two jobs loses its gate job (base#2501)` | base#2501。這是 AC4 要的 red 測試：同一份 workflow 只差一個 job 缺少 environment，lint 必須由綠轉紅，並指名缺少判斷的那個 job。 |
+| `self-hosted guard: FAILS a self-hosted job that binds the approval environment unconditionally (base#2501)` | base#2501。無條件的 environment 會讓 push / merge_group / owner 自己的 PR 全部停在核准； SF#83 只閘外部 PR。GitHub 文件對空的 environment 運算式沒有說明，所以不能靠「運算式為空」， 這是 red 測試：self-hosted job 直接綁字面 environment 必須失敗。 |
+| `self-hosted guard: PASSES a self-hosted job that needs a conditional approval gate job (base#2501)` | base#2501。文件記載的做法：只在外部 PR 才執行、綁 environment 的 gate job， self-hosted job needs 它；trusted 事件 gate 被略過，self-hosted job 照跑。 |
+| `self-hosted guard: FAILS an approval gate job with no if: on approval_required (base#2501)` | base#2501。gate job 本身若無條件綁 environment，等於每個事件都停在核准， 只是把問題搬到 gate；必須有讀 approval_required 的 if:。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lets a classify failure through (base#2501)` | base#2501 (SF#83) fail-open。舊條件只排除 approval 的 failure / cancelled； approval-classify 失敗時 approval 被略過（skipped），self-hosted job 照跑， 外部 PR 程式碼就在 self-hosted 上執行。這個條件必須被判為違規，且訊息指名該 job。 |
+| `self-hosted guard: FAILS a gate-needing job with no if: at all (base#2501)` | base#2501。需要 gate 的 job 若沒有 if:，預設是 success()，gate 在每個 trusted 事件 都被略過，job 就跟著被略過；一定要有 !cancelled() 加 fail-closed 條件。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)` | base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過， 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
 ### test/bats/unit/self_test_yaml_spec.bats (215)
 
