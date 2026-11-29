@@ -25,10 +25,13 @@ const iniSpace = " \t\n\v\f\r"
 // return 0` does. Any argv but `tokens <file>` exits 2 with one
 // `config_gen_usage_invalid` frame and nothing on stdout.
 func iniCmd(args []string, stdout, stderr io.Writer) error {
+	if len(args) == 4 && args[0] == "blockers" {
+		return iniBlockers(args[1], args[2], args[3], stdout)
+	}
 	if len(args) != 2 || args[0] != "tokens" {
 		return reported(fail(stderr, exitUsage, diag.Frame{
 			Event: "config_gen_usage_invalid",
-			Text:  "usage: ini tokens <file>",
+			Text:  "usage: ini tokens <file> | ini blockers <legacy> <root> <template>",
 		}), nil)
 	}
 	src, err := os.ReadFile(args[1])
@@ -39,9 +42,12 @@ func iniCmd(args []string, stdout, stderr io.Writer) error {
 	return err
 }
 
-// iniTokens is the tokenizer: section lines first, entry lines after.
-func iniTokens(src string) string {
-	var sections, entries strings.Builder
+// iniEntry is one key=value line with the section it sits in.
+type iniEntry struct{ section, key, value string }
+
+// iniParse is the tokenizer: the distinct sections in first-appearance order
+// and the entries in file order.
+func iniParse(src string) (sections []string, entries []iniEntry) {
 	seen := map[string]bool{}
 	current := ""
 	for _, line := range strings.Split(src, "\n") {
@@ -53,7 +59,7 @@ func iniTokens(src string) string {
 			current = line[1 : len(line)-1]
 			if !seen[current] {
 				seen[current] = true
-				sections.WriteString("section\t" + current + "\n")
+				sections = append(sections, current)
 			}
 			continue
 		}
@@ -61,7 +67,20 @@ func iniTokens(src string) string {
 		if current == "" || !ok {
 			continue
 		}
-		entries.WriteString("entry\t" + current + "\t" + strings.Trim(k, iniSpace) + "\t" + strings.Trim(v, iniSpace) + "\n")
+		entries = append(entries, iniEntry{current, strings.Trim(k, iniSpace), strings.Trim(v, iniSpace)})
 	}
-	return sections.String() + entries.String()
+	return sections, entries
+}
+
+// iniTokens prints section lines first, entry lines after.
+func iniTokens(src string) string {
+	var out strings.Builder
+	sections, entries := iniParse(src)
+	for _, s := range sections {
+		out.WriteString("section\t" + s + "\n")
+	}
+	for _, e := range entries {
+		out.WriteString("entry\t" + e.section + "\t" + e.key + "\t" + e.value + "\n")
+	}
+	return out.String()
 }
