@@ -1364,7 +1364,7 @@ open.
 | `preflight --list: annotates a conditional requirement with its guard (#801)` | - |
 | `preflight: a malformed conditional guard (no '=') fails loudly as a config error (exit 2), never silently skipped (#801)` | - |
 
-### test/bats/unit/ci_reclaim_spec.bats (20)
+### test/bats/unit/ci_reclaim_spec.bats (26)
 
 Ownership-scoped CI-host garbage collection (`script/ci/reclaim.sh`, #900).
 `runs-on: ubuntu-latest` gives every job a fresh single-tenant VM, so no run
@@ -1396,6 +1396,12 @@ between them can be asserted at all.
 | `reclaim.sh --stale ignores artifacts that are not CI-owned` | - |
 | `reclaim.sh --stale delegates the unowned classes to prune.sh with the same window` | - |
 | `reclaim.sh --stale never touches volumes` | - |
+| `reclaim.sh --stale spares a freshly re-tagged image whose content Created is old` | - |
+| `reclaim.sh --stale still removes an idle CI image old on both clocks` | the fix must not turn the sweep off; an image idle on both clocks is still reclaimed, base#2416. |
+| `reclaim.sh --stale falls back to Created when the obtained time is empty` | an image with no recorded obtained time must still be aged, by .Created, not skipped, base#2416. |
+| `reclaim.sh --stale warns when an image obtained time cannot be parsed` | an unparseable obtained time must be reported, not silently skipped, base#2416. |
+| `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
+| `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
 ### test/bats/unit/ci_retry_spec.bats (6)
 
