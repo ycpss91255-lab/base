@@ -5791,6 +5791,20 @@ Every refusal holds assert_refusal's five points.
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
 
+### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
+
+both cases walk every row of the committed roster. Per-row `cut` / `awk` /
+`sed` subprocesses made them 49778 ms and 23015 ms on an idle host and timed
+the first out at 120 s on a loaded CI shard. Wall-clock is load-dependent (a
+CI run measured 72164 ms and 102197 ms for the fixed cases), so no case here
+reads a clock: a counting stub in front of PATH records how often each tool
+is started while the real case runs.
+
+| Test | Description |
+|------|-------------|
+| `roster speed: the five-column row case starts no per-row cut (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+| `roster speed: the witness row case reads each spec once, not once per row (base#2412)` | witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+
 ### test/bats/unit/mutation_roster_spec.bats (4)
 
 | Test | Description |
