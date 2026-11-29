@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# template_951_scan_speed_spec.bats -- the #951 claim sweep of
+# template_951_scan_speed_spec.bats -- the base#951 claim sweep of
 # template_spec.bats reads the swept roster in batches, not one file at a
 # time (base#2502), counted in subprocesses, not in seconds.
 #
