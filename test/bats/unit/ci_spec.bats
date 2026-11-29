@@ -2412,8 +2412,10 @@ END"
 # this gate computes almost nothing -- it waits on subprocesses. On CI's
 # 4-core runner `--jobs 4` measured indistinguishable from serial (113.4s
 # / 104.8s against a 108.4s / 108.9s serial control on a real coverage
-# shard under a 4-CPU cpuset), so a small machine has to be
-# OVERSUBSCRIBED. The assertion is `> cores` and not any particular
+# shard under a 4-CPU cpuset). The default policy (the unit shards) is now
+# one job per core and never above it (base#2433), and the assertion is
+# `= cores`. Only the cpu-bound policy still has to be OVERSUBSCRIBED on a
+# small machine, and that assertion is `> cores` and not any particular
 # number, because the number is the thing that gets re-measured.
 @test "_bats_args_with_label: the default policy is one job per core, the cpu-bound policy is oversubscribed (#1068, base#2433)" {
   mock_cmd "parallel" 'exit 0'
@@ -2455,7 +2457,10 @@ END"
   assert_output --partial "CPULABEL:jobs=${_cpu_jobs}"
 }
 
-# why: the floor has to be a FLOOR. 32 is a knee and not a peak -- four
+# why: this sweep covers both policies; the floor part applies to the
+# cpu-bound policy only, the default policy has no floor since base#2433
+# (one job per core). For the cpu-bound policy the floor has to be a
+# FLOOR. 32 was a knee and not a peak -- four
 # interleaved reps per point on a 32-core host read 43.7s at 16 jobs
 # against 26.5s / 25.8s / 25.7s at 32 / 64 / 128 -- so what a rule must
 # guarantee is that it never lands BELOW the knee, which `k x cores`
@@ -2711,9 +2716,10 @@ metered 64 64"
 # `jobs=32 (floor, over 4 cores)` and tests crossed the 120 s per-test
 # bound (base#1429). So the integration runner -- and a single-path run
 # of an integration spec, which must schedule it the same way -- has to be
-# LESS oversubscribed than the unit runner on a small machine, while the
-# unit runner keeps its floor. The shape is asserted, and so are the
-# counts on that runner: 32 for unit, 8 for integration.
+# LESS oversubscribed than the unit runner on a small machine, where the
+# unit runner is one job per core (base#2433). The shape is asserted, and
+# so are the counts on that runner: 4 for unit (one per core), 8 for
+# integration.
 @test "_run_integration_tests / _run_bats_path: a unit run is one job per core and an integration run keeps the cpu-bound floor (#1429, base#2433)" {
   local _log="${BATS_TEST_TMPDIR}/bats.log"
   mock_cmd "bats" '
