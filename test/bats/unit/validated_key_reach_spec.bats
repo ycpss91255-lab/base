@@ -139,6 +139,10 @@ _reach_check_mutated() {
   for _n in 1 2 3 4; do
     _sel="$(BATS_TEST_DESCRIPTION="${_t}, part ${_n} of 4 (base#1094)" _reach_part_fields _ctx)" || continue
     if grep -qx "${_field}" <<< "${_sel}"; then
+      # base#2443: deploy.sh returns at once when its double-source guard is
+      # set (setup() already sourced it), so the mutated copy would never
+      # replace the functions; clear the guard first.
+      unset _DOCKER_LIB_DEPLOY_SOURCED
       # shellcheck disable=SC1090
       source "${_mut}"
       BATS_TEST_DESCRIPTION="${_t}, part ${_n} of 4 (base#1094)" _reach_check_part
