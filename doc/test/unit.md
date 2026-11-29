@@ -7382,7 +7382,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (206)
+### test/bats/unit/self_test_yaml_spec.bats (205)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7814,8 +7814,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
-| `workflows: the lint probe over every workflow finishes within its budget (base#2411)` | base#2411, the probe over every workflow ran ~100 s on a low-load host and timed out (120 s) on a loaded CI shard; the same probe call the negative-half test makes has to finish inside the budget. |
-| `self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)` | base#2411, the probe over self-test.yaml alone (the positive-half test's call) has to finish inside the same budget. |
+| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context (a `cat` per file); the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |
