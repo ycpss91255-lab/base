@@ -3674,6 +3674,40 @@ _LINT_PROBE_BUDGET_MS=60000
     || fail "the probe over self-test.yaml took ${_ms} ms, budget ${_LINT_PROBE_BUDGET_MS} ms"
 }
 
+# _budget_spec_run <COVERAGE value> <filter> -- the two base#2411 budget
+# tests, run as a nested bats over this very file with the coverage
+# signal (COVERAGE, the one test.sh sets inside the coverage container)
+# given the value; `run` captures the TAP.
+_budget_spec_run() {
+  run env COVERAGE="${1}" bats --filter "${2}" \
+    /source/test/bats/unit/self_test_yaml_spec.bats
+}
+
+# why: base#2427, kcov makes the probe several times slower, so a wall-clock
+# budget under COVERAGE=1 only turns main red (coverage run 46206924286,
+# 67721 ms and 106610 ms against 60000); both budget tests must skip there
+# with a reason, never fail.
+@test "budget tests: both skip under the coverage signal (base#2427)" {
+  _budget_spec_run 1 "within its budget"
+  assert_success
+  assert_line --index 0 "1..2"
+  [ "$(grep -c '^ok .* # skip wall-clock budget is for the uninstrumented run (base#2427)$' <<< "${output}")" = 2 ]
+  refute_output --partial "not ok"
+}
+
+# why: base#2427, the budget stays a real check where the run is
+# uninstrumented (bats-unit, `just test bats-path`): without the coverage
+# signal the self-test.yaml budget test executes (an `ok` that is not a
+# skip), same 60000 ms budget.
+@test "budget tests: run, not skip, without the coverage signal (base#2427)" {
+  _budget_spec_run 0 "self-test.yaml: the lint probe over self-test.yaml finishes within its budget"
+  assert_success
+  assert_line --index 0 "1..1"
+  [ "$(grep -c '^ok ' <<< "${output}")" = 1 ]
+  refute_output --partial "# skip"
+  grep -qF '_LINT_PROBE_BUDGET_MS=60000' /source/test/bats/unit/self_test_yaml_spec.bats
+}
+
 # _lint_probe_fixture <run line>... -- a one-job workflow (job `lint`)
 # with the self-test.yaml run identity, whose one step runs the given
 # lines as a block scalar. Prints its path. With LP_FIXTURE_MATRIX set
