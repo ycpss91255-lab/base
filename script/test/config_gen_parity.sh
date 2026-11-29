@@ -22,7 +22,7 @@
 
 set -euo pipefail
 
-_here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+_here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd)"
 _bridge="${_here}/../../dockerfile/toml_bridge.py"
 
 _dir="${1:-}"
