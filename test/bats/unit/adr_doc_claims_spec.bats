@@ -502,7 +502,10 @@ _write_adr() {
 }
 
 # why: base#2508. The three cases above each walked the whole doc/adr tree
-# on their own, so one spec file paid for the scan three times; under kcov on
+# on their own, so one spec file paid for the scan three times. The gate and
+# the non-vacuity case now share one scan through _adr_tree_scan; the base#2406
+# grep-count case keeps its own walk because it must count the grep spawns
+# of a real walk. Under kcov on
 # an 8-core host that was the 360 s per-test limit's edge (the first case
 # alone took 360059 ms in one run). The records do not change between the
 # cases, so asking for the tree scan again must not walk the records again.
