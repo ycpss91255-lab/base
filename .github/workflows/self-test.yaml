@@ -218,6 +218,12 @@ jobs:
       # part of base#1586). No job takes its runs-on from these yet.
       runner_trusted: ${{ steps.runner.outputs.trusted }}
       runs_on_cpu: ${{ steps.runner.outputs.runs_on }}
+      # runs_on plus the cpu-cores-<N> label the runner owner admits by
+      # (base#2499).
+      runs_on_cpu_cores_1: ${{ steps.runner.outputs.runs_on_cpu_cores_1 }}
+      runs_on_cpu_cores_2: ${{ steps.runner.outputs.runs_on_cpu_cores_2 }}
+      runs_on_cpu_cores_4: ${{ steps.runner.outputs.runs_on_cpu_cores_4 }}
+      runs_on_cpu_cores_all: ${{ steps.runner.outputs.runs_on_cpu_cores_all }}
       # full_run: `false` only on a push to main, which skips the jobs no
       # diff deselects; the merge queue ran them on the same tree.
       full_run: ${{ steps.diff.outputs.full_run }}
@@ -1230,7 +1236,7 @@ jobs:
     # and the tag's `release` job needs it.
     needs: [actionlint, classify, test-tools-image-amd64]
     if: needs.classify.outputs.select_mutation_roster == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_1) }}
     # 150, carried over from lint-static, whose roster step it was: on PR
     # #1538's run 41736192401 shards 1/4, 2/4 and 4/4 were cancelled at 90
     # minutes with their roster step still running after 87 minutes, while
@@ -1689,7 +1695,7 @@ jobs:
     # rebuild (and its APT_MIRROR_DEBIAN fragility) is gone.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_coverage == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1852,7 +1858,7 @@ jobs:
     # the instrumented run moves off the PR path.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_bats_unit == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -2032,7 +2038,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ${{ needs.classify.outputs.runs_on_cpu }}
+            runner: ${{ needs.classify.outputs.runs_on_cpu_cores_1 }}
             hardware: amd64
             arch: amd64
           - platform: linux/arm64
@@ -2351,7 +2357,7 @@ jobs:
     # $GITHUB_ENV -- fails that spec rather than leaving this job green
     # with the gates unrun. The map drops select_config_gen for docs, spec
     # leaves and exact config-gen deny-list paths.
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}
     # The gates' test and final stages: two docker builds and the mutation
     # gate over the changed packages. A ceiling, not a budget; not raised
     # by base#1547.
@@ -2410,7 +2416,7 @@ jobs:
     # sits on the shard that row names. Every other shard's verdict rests
     # on that one, since every shard builds the same commit from the same
     # pinned images, and ci-rollup needs every shard.
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}
     strategy:
       fail-fast: false
       matrix:
@@ -2453,6 +2459,9 @@ jobs:
         # push and against the merge-base with origin/main otherwise.
         env:
           CONFIG_GEN_MUTATION_CONTEXT: "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-push' || 'pr' }}"
+          # Equal to the cpu-cores-2 this job declares; unset it would be
+          # nproc, the whole host (base#2499).
+          CONFIG_GEN_REDPATH_JOBS: 2
         run: just test go-redpath ${{ matrix.shard }}/5
 
   commit-attribution:

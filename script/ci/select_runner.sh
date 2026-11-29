@@ -6,8 +6,10 @@
 #          [MERGE_GROUP_SAME_REPO=true|false] [CI_SELF_HOSTED=cpu|off] \
 #          select_runner.sh
 #
-# Prints two lines on stdout and always exits 0: `trusted=true|false`, then
-# `runs_on=<compact JSON array>`. runs_on is the cpu fleet
+# Prints on stdout and always exits 0: `trusted=true|false`, then
+# `runs_on=<compact JSON array>`, then one `runs_on_cpu_cores_<N>=` line per N
+# in 1 2 4 8 16 32 64 96 all (runs_on plus `cpu-cores-<N>` on the cpu fleet
+# only, base#2499). runs_on is the cpu fleet
 # `["self-hosted","linux","x64","cpu"]` only when the event is trusted and
 # CI_SELF_HOSTED is unset, empty or `cpu`; every other case is
 # `["ubuntu-latest"]`, so setting the switch to `off` falls back to the
@@ -82,3 +84,14 @@ esac
 
 printf 'trusted=%s\n' "${trusted}"
 printf 'runs_on=%s\n' "${runs_on}"
+
+# base#2499: runs_on_cpu_cores_<N> is runs_on plus the `cpu-cores-<N>` label the
+# runner owner admits by. Only the cpu fleet carries the label; the hosted pool
+# has none, so a job asking for it there would queue forever.
+for _n in 1 2 4 8 16 32 64 96 all; do
+  if [[ "${runs_on}" == "${CPU_RUNS_ON}" ]]; then
+    printf 'runs_on_cpu_cores_%s=%s\n' "${_n}" "${runs_on%]},\"cpu-cores-${_n}\"]"
+  else
+    printf 'runs_on_cpu_cores_%s=%s\n' "${_n}" "${runs_on}"
+  fi
+done
