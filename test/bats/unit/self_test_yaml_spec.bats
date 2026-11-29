@@ -6060,7 +6060,7 @@ _diff_step_outputs() {
 # when the output is `runs_on_cpu_cores_<N>` (or the literal `cpu-cores-<N>`)
 # with N in the allowed list the runner owner deployed (base#2499).
 _cpu_cores_lint() {
-  local _wf="${1}" _allowed='1|2|4|8|16|32|64|96|all' _bad=0 _job _runner _tok
+  local _wf="${1}" _allowed='1|2|4|8|16|32|64|96|all' _bad=0 _job _runner _matrix _tok
   local _rows
   _rows="$(yq -r '.jobs | to_entries | .[] | [.key, ((.value["runs-on"] // "") | [.] | flatten | join(",")), (([.value.strategy.matrix.include[]?.runner // ""] | map(tostring) | join(",")))] | join("|")' "${_wf}")" || return 2
   while IFS='|' read -r _job _runner _matrix; do

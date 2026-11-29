@@ -2459,7 +2459,7 @@ jobs:
         # push and against the merge-base with origin/main otherwise.
         env:
           CONFIG_GEN_MUTATION_CONTEXT: "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-push' || 'pr' }}"
-          # Equal to the cpu-cores-2 this job declares; unset it would be
+          # Equal to the cpu-cores-2 this job declares; left unset it would be
           # nproc, the whole host (base#2499).
           CONFIG_GEN_REDPATH_JOBS: 2
         run: just test go-redpath ${{ matrix.shard }}/5
