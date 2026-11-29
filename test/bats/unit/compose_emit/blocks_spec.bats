@@ -281,6 +281,18 @@ EXPECTED
   assert_line '      - "c 81:* rmw"'
 }
 
+# why: base#1651 criterion 3 -- cgroup rules are user values written by
+# their own loop with a hard-coded pair of quotes, so a rule holding a `"`
+# or a `\` breaks out of the quotes. Each rule must parse back as the exact
+# input string, like the caps and tmpfs lists.
+@test "_emit_cgroup_rules_block: rules parse back as the exact input string (base#1651)" {
+  local -a _want=('c 81:* rmw' 'c 1:3 #x' 'a"b' 'a\b' '*a' 'null' '0755')
+  run _emit_cgroup_rules_block "$(printf '%s\n' "${_want[@]}")"
+  assert_success
+  printf 's:\n%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" device_cgroup_rules "${_want[@]}"
+}
+
 # why: tmpfs
 @test "_emit_tmpfs_block: empty omits; entries emit tmpfs list" {
   run _emit_tmpfs_block ""
@@ -312,6 +324,18 @@ EXPECTED
   assert_line "    group_add:"
   assert_line '      - "44"'
   assert_line '      - "video"'
+}
+
+# why: base#1651 criterion 3 -- group_add tokens are split from a user-
+# supplied string and written inside hard-coded quotes, so a token holding a
+# `"` or a `\` breaks out of them. Each token must parse back as the exact
+# input string.
+@test "_emit_group_add_block: tokens parse back as the exact input string (base#1651)" {
+  local -a _want=('44' 'video' 'a"b' 'a\b' 'x#y' 'a:b' '*g' 'null')
+  run _emit_group_add_block true "${_want[*]}"
+  assert_success
+  printf 's:\n%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" group_add "${_want[@]}"
 }
 
 # why: build args
