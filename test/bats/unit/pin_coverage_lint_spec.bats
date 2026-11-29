@@ -1007,6 +1007,61 @@ _one_good_pin() {
   refute_output --partial 'x.toml'
 }
 
+# why: A config-gen golden is the byte-for-byte expected output of the program
+# under test, so the version in it is data that program produced, not a pin this
+# repo depends on, and no marker line can be added without breaking the diff
+# (base#2360). Any extension below testdata/golden/ is therefore not read.
+@test "_run_pin_coverage: a file below config-gen testdata/golden needs no marker (base#2360)" {
+  _one_good_pin
+  mkdir -p "${SCRATCH}/dockerfile/config-gen/testdata/golden/x"
+  printf 'FROM alpine:3.23\n' > "${SCRATCH}/dockerfile/config-gen/testdata/golden/x/a.dockerfile"
+  _lint
+  assert_success
+  refute_output --partial 'testdata/golden'
+}
+
+# why: The golden exemption is for testdata/golden only (base#2360). A corpus
+# input below testdata/corpus is not an expected output, so the same line there
+# is still a version this repo names and is read exactly as before.
+@test "_run_pin_coverage: a file below config-gen testdata/corpus is still read (base#2360)" {
+  _one_good_pin
+  mkdir -p "${SCRATCH}/dockerfile/config-gen/testdata/corpus/x"
+  printf 'FROM alpine:3.23\n' > "${SCRATCH}/dockerfile/config-gen/testdata/corpus/x/a.Dockerfile"
+  _lint
+  assert_failure
+  assert_output --partial 'dockerfile/config-gen/testdata/corpus/x/a.Dockerfile:1:'
+}
+
+# why: A golden mirrors its fixture's output byte for byte, and a corpus fixture
+# carries a tool-pin marker above its versioned FROM, so the marker is in the
+# golden too; nobody hand-writes it and the golden cannot be edited (base#2423).
+@test "_run_pin_coverage: a tool-pin marker in a file below testdata/golden still passes (base#2423)" {
+  _one_good_pin
+  mkdir -p "${SCRATCH}/dockerfile/config-gen/testdata/golden/x"
+  printf '%s\n' \
+    '# tool-pin: ghost github-release owner/ghost' \
+    'FROM alpine:3.23' \
+    > "${SCRATCH}/dockerfile/config-gen/testdata/golden/x/a.dockerfile"
+  _lint
+  assert_success
+  refute_output --partial 'is not scanned'
+}
+
+# why: Relaxing the golden rule must not relax the rest of the exempt files: a
+# marker in a .md is still a belief in watching that nothing reads (base#2423).
+@test "_run_pin_coverage: FAILS when a tool-pin marker sits in a .md file (base#2423)" {
+  _one_good_pin
+  mkdir -p "${SCRATCH}/doc"
+  printf '%s\n' \
+    '# tool-pin: ghost github-release owner/ghost' \
+    'Some prose.' \
+    > "${SCRATCH}/doc/guide.md"
+  _lint
+  assert_failure
+  assert_output --partial 'is not scanned'
+  assert_output --partial 'doc/guide.md'
+}
+
 # why: A marker in a testdata .toml would be a belief in watching that nothing
 # reads, now that the walk skips that shape (base#1530), so it is refused.
 @test "_run_pin_coverage: FAILS when a tool-pin marker sits in a .toml below a testdata directory (base#1530)" {

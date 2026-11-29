@@ -110,12 +110,14 @@ _obtain_load() {
 }
 
 # _obtain_retag <source> <target> <run-key>
-#   Re-tag under the run-scoped name AND stamp the ownership label in one
-#   metadata-only layer. `docker tag` cannot add a label, and an image the
-#   run pulled is still an image the run has to clean up.
+#   Re-tag under the run-scoped name AND stamp the ownership label.
+#   `docker tag` cannot add a label, and an image the run pulled is still
+#   an image the run has to clean up. A LABEL-only build keeps the
+#   source's Created; the `RUN true` line adds a real layer, so Created
+#   becomes the moment of the retag (measured on a real daemon: base#2417).
 _obtain_retag() {
   local _source="${1}" _target="${2}" _key="${3}"
-  printf 'FROM %s\nLABEL base.ci.run=%s\n' "${_source}" "${_key}" \
+  printf 'FROM %s\nLABEL base.ci.run=%s\nRUN true\n' "${_source}" "${_key}" \
     | docker build -q -t "${_target}" - >/dev/null
 }
 
