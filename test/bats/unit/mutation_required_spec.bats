@@ -769,53 +769,47 @@ STUB
 # why: Rows on one spec in one shard shared one baseline, so a reading row
 # slept through the writing row's whole-spec pass and its row time
 # measured that wait, not its own work (base#1582). A row with a witness
-# runs its own filtered baseline, so it waits on no other row. Two rows on
-# one spec run in two slots. The wall clock decides nothing here, because
-# a loaded runner can stretch row two's own work past any budget
-# (base#2441); the order of events does. Every call of row one (witness
-# '^guard$') logs "one-start", holds until row two has logged a call of its
-# own (witness '^guard'), then logs "one-end". Row two logs "two" per call.
-# Row two did not wait on row one only if a "two" line precedes the first
-# "one-end". If row two waits on row one's baseline, row one ends first
-# (its hold gives up after a bounded count of polls) and the first
-# "one-end" precedes every "two". The wrapper drops the filter before the
-# stub runner, as above.
+# runs its own filtered baseline, so it waits on no other row and two rows
+# on one spec run in two slots. A row waits on another only through the
+# shared baseline: the spec's first row writes it (--baseline-out) and every
+# later row reads it (--baseline-in), so the row that reads has to wait for
+# the row that writes. Neither the wall clock nor a hold-and-release stub
+# decides this (base#2441: a loaded runner stretches any budget, and a
+# stub that holds one row until the other has logged hangs, not fails, when
+# they do wait). The runner wrapper drops the filter before the stub
+# runner, as above. A probe wrapper logs each row's argv before it runs the
+# real probe, and the test asserts that neither witness row was given a
+# baseline role. The assertion runs before the run's own status, so it is
+# the one reported when the rows share a baseline.
 @test "witness: two rows with a witness on one spec do not wait on each other (base#1582)" {
   mv "${S}/runner" "${S}/runner.inner"
   cat > "${S}/runner" <<'STUB'
 #!/usr/bin/env bash
-log="${MR_RUNNER_LOG:?}.order"
-if [[ "${@: -1}" == '^guard$' ]]; then
-  printf 'one-start\n' >> "${log}"
-  for (( i = 0; i < 100; i++ )); do
-    grep -qx two "${log}" && break
-    sleep 0.1
-  done
-  printf 'one-end\n' >> "${log}"
-elif [[ "${@: -1}" == '^guard' ]]; then
-  printf 'two\n' >> "${log}"
-fi
 if [[ "${@: -1}" == *.bats ]]; then
   exec "${0}.inner" "$@"
 fi
 exec "${0}.inner" "${@:1:$#-1}"
 STUB
   chmod +x "${S}/runner"
+  cat > "${S}/probe-log" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "${S}/probe-argv.log"
+exec bash /source/script/test/mutation-probe.sh "\$@"
+STUB
+  chmod +x "${S}/probe-log"
   _row a.tsv one lib/guard.sh test/bats/unit/guard_spec.bats \
     '  if [[ -z "${1:-}" ]]; then' '  if false; then' '^guard$'
   _row a.tsv two lib/guard.sh test/bats/unit/guard_spec.bats \
     'tail=1' 'tail=2' '^guard'
   _commit_live
-  MUTATION_REQUIRED_JOBS=2 _run_mr
+  MUTATION_REQUIRED_PROBE="${S}/probe-log" \
+    MUTATION_REQUIRED_JOBS=2 _run_mr
+  local _roles
+  _roles="$(grep -c -e '--baseline-in' -e '--baseline-out' "${S}/probe-argv.log" || true)"
+  assert_equal "$(wc -l < "${S}/probe-argv.log")" 2
+  assert_equal "${_roles}" 0
   assert_success
   assert_equal "$(_pinned_ids)" "one two "
-  local _order="${MR_RUNNER_LOG}.order" _first_two _first_end
-  _first_two="$(grep -nx two "${_order}" | head -n 1 | cut -d: -f1)"
-  _first_end="$(grep -nx one-end "${_order}" | head -n 1 | cut -d: -f1)"
-  [[ -n "${_first_two}" && -n "${_first_end}" ]] \
-    || fail "missing events: $(tr '\n' ' ' < "${_order}")"
-  (( _first_two < _first_end )) \
-    || fail "row two logged after row one ended, so it waited on row one: $(tr '\n' ' ' < "${_order}")"
 }
 
 # ── one sandbox per worker slot ─────────────────────────────────────────────
