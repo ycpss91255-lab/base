@@ -1265,7 +1265,7 @@ _generate_deploy_bundle() {
     _caller_trap="${_pt[0]}"
   fi
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
-  trap "__s=\$?; rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  trap "__s=\$?; if _deploy_work_dir_safe $(printf '%q' "${_work}"); then rm -rf -- $(printf '%q' "${_work}"); fi; (exit \"\$__s\") && :; ${_caller_trap}" EXIT
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"

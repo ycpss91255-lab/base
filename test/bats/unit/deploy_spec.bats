@@ -1367,6 +1367,18 @@ _run_deploy_child_1662() {
   rm -rf "${_d}"
 }
 
+# why: the EXIT trap must go through the same guard as the normal path
+@test "_generate_deploy_bundle: errexit abort leaves a work dir outside TMPDIR in place (base#1966)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  run _run_deploy_child_1662 "${_d}" \
+    'mktemp() { mkdir -p "'"${_d}"'/outside"; echo "'"${_d}"'/outside"; }; set -e; _generate_deploy_launcher() { return 1; }'
+  assert_failure 1
+  refute_output --partial "AFTER_CALL"
+  assert [ -d "${_d}/outside" ]
+  rm -rf "${_d}"
+}
+
 # why: the caller's EXIT handler must still see the original status
 @test "_generate_deploy_bundle: caller EXIT trap sees the original status after cleanup (base#1662)" {
   local _d; _d="$(mktemp -d)"
