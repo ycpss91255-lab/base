@@ -471,7 +471,7 @@ LOG_FORMAT=json.
 | `s43 hadolint dl3007 golden: pinned keeps its tag` | an already pinned tag is not rewritten; only the DL4006 SHELL line is added. |
 | `s43 hadolint dl3007 golden: latest events golden equals the issue's literal events` | the issue gives the latest events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 hadolint dl3007 golden: latest dockerfile golden equals the issue's literal` | the issue gives the latest Dockerfile as a literal. |
-| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | the issue gives the pinned Dockerfile as a literal: tag kept, SHELL added. |
+| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | the issue gives the pinned Dockerfile as a literal: tag kept, SHELL added. The fixture's `FROM alpine:3.19` needs a `# tool-pin: ignore` marker above it (pin-coverage lint, base#2423); the migration keeps comments, so the marker is line 1 of the golden too. |
 | `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | both cases are rewritten (SHELL added), so .files is the single path Dockerfile and .events equals the latest events (issue item 2). |
 | `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | the alpine tag written by DL3007 is the series this repo pins, read from the source of truth rather than a literal (same check as the oracle's unit spec). |
 | `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | each dl3007 fixture has exactly the three goldens and no golden lacks a fixture; the case set is exactly the two the issue lists. |
