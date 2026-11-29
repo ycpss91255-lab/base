@@ -161,6 +161,10 @@ _bats_args_with_label() {
     # nothing here scales it. Re-derive it by sweeping --jobs against one
     # shard on a constrained cpuset, interleaving the points so a single
     # slow rep cannot become the finding; do not multiply it.
+    #
+    # base#2433: as of that issue the 32 below is used ONLY as the
+    # fallback count when `nproc` gives no reading; the parallel policy
+    # no longer applies it as a floor over the core count.
     local _floor=32
     # THE CPU-BOUND FLOOR IS 8 (base#1429). The integration suite is not
     # the waiting workload the 32 above was measured on: on a 4-CPU cpuset
