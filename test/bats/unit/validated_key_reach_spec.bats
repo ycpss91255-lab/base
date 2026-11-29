@@ -206,6 +206,67 @@ _reach_check_mutated() {
   assert_output --partial 'network_name'
 }
 
+# Run the reach check for the part holding <field> with the current
+# _REACH_PROBE / _REACH_REFERENCE tables (base#2444).
+_reach_check_field_part() {
+  local _field="${1:?missing field}"
+  local -A _ctx=()
+  _resolve_deploy_context "$(_conf_dir "${_REACH_BASE}")" _ctx
+  local _n _sel
+  for _n in 1 2 3 4; do
+    _sel="$(BATS_TEST_DESCRIPTION="${_REACH_TITLE}, part ${_n} of 4 (base#1094)" _reach_part_fields _ctx)" || continue
+    if grep -qx "${_field}" <<< "${_sel}"; then
+      BATS_TEST_DESCRIPTION="${_REACH_TITLE}, part ${_n} of 4 (base#1094)" _reach_check_part
+      return
+    fi
+  done
+  echo "no reach part holds ${_field}"
+  return 1
+}
+
+# ════════════════════════════════════════════════════════════════════
+# A probe carries no stage override table (base#2444)
+# ════════════════════════════════════════════════════════════════════
+
+# why: base#2444 -- `_generate_resolved_compose` reads `[stage:<stage>]`
+# from the conf dir, so a probe carrying one changes the compose by that
+# table alone and the field under test reads as live. The probe text is
+# refused before any bundle is generated.
+@test "a reach probe carrying a stage override table fails naming the field (base#2444)" {
+  _REACH_PROBE[pid_mode]+='[stage:runtime]
+network.pid = "container:probe0"
+'
+  run _reach_check_field_part pid_mode
+  assert_failure
+  assert_output --partial 'probe pid_mode carries a stage override table'
+}
+
+# why: base#2444 -- the reference is compared with the probe, so a stage
+# table in the reference is the same hole; it is refused under the same
+# message.
+@test "a reach reference carrying a stage override table fails naming the field (base#2444)" {
+  _REACH_REFERENCE[pid_mode]+='[stage:runtime]
+network.pid = "container:probe0"
+'
+  run _reach_check_field_part pid_mode
+  assert_failure
+  assert_output --partial 'probe pid_mode carries a stage override table'
+}
+
+# why: base#2444 -- mutation C. With the bundle ignoring the context's
+# `pid_mode` and the probe carrying a `[stage:runtime]` pid override, the
+# override alone made the bundles differ and the field stayed `ok`; the
+# stage-table check must turn it red and say pid_mode and stage override.
+@test "a bundle that ignores pid_mode behind a stage override fails the reach check (base#2444)" {
+  _REACH_PROBE[pid_mode]+='[stage:runtime]
+network.pid = "container:probe0"
+'
+  run _reach_check_mutated pid_mode '/_pid_mode_emits/ s/&& printf.*/\&\& true/'
+  assert_failure
+  assert_output --partial 'pid_mode'
+  assert_output --partial 'stage override'
+}
+
 # ════════════════════════════════════════════════════════════════════
 # The derived gate
 # ════════════════════════════════════════════════════════════════════
