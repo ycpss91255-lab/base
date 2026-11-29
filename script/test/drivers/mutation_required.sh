@@ -1005,8 +1005,8 @@ main() {
         "display=--shards deals every shard and works only with --check, without --shard"
       return 2
     fi
-    # One roster scan deals every shard: the rows are validated once and
-    # each shard is picked from them (base#2498).
+    # The roster is read and validated once (above); each shard is then
+    # picked from the rows already in memory (base#2498).
     local _k _p
     local -a _pick=()
     for (( _k = 1; _k <= _shards; _k++ )); do

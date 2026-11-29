@@ -95,7 +95,7 @@ _deal_all() {
   assert_equal "${_SPAWNS}" "1"
   _got="$(cut -d' ' -f2 <<< "${_DEALT}")"
   _got="$(grep -v '^$' <<< "${_got}" | LC_ALL=C sort || true)"
-  [[ -n "${_got}" ]] || fail "--check --shard logged no mutation_required_row_dealt line for any of the ${_t} shards"
+  [[ -n "${_got}" ]] || fail "--check --shards logged no mutation_required_row_dealt line for any of the ${_t} shards"
   local _dups
   _dups="$(uniq -d <<< "${_got}")"
   [[ -z "${_dups}" ]] || fail "rows dealt to more than one shard:"$'\n'"${_dups}"
@@ -169,7 +169,7 @@ _leg_bound() {
   assert_equal "${_SPAWNS}" "1"
   for (( _k = 1; _k <= _t; _k++ )); do
     _rows="$(grep "^${_k}/${_t} " <<< "${_DEALT}" | cut -d' ' -f2 || true)"
-    [[ -n "${_rows}" ]] || fail "--check --shard ${_k}/${_t} dealt no row"
+    [[ -n "${_rows}" ]] || fail "--check --shards ${_t} dealt no row to shard ${_k}/${_t}"
     printf '%s\n' "${_rows}" > "${BATS_TEST_TMPDIR}/dealt"
     _bound="$(cd /source && LC_ALL=C awk -F '\t' '
       FILENAME ~ /dealt$/ { split($0, r, ":"); want[r[1] FS r[2]] = 1; next }
