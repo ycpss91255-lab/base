@@ -6050,3 +6050,101 @@ _diff_step_outputs() {
   assert_success
   assert_output ''
 }
+
+# _cpu_cores_lint <workflow>: print one line per cpu job whose runner does not
+# carry exactly one allowed cpu-cores label, and return 1 if there is any. A
+# job is a cpu job when its runs-on or a matrix leg's runner names a classify
+# `runs_on_cpu*` output or lists the literal `cpu` label. The label is valid
+# when the output is `runs_on_cpu_cores_<N>` (or the literal `cpu-cores-<N>`)
+# with N in the allowed list the runner owner deployed (base#2499).
+_cpu_cores_lint() {
+  local _wf="${1}" _allowed='1|2|4|8|16|32|64|96|all' _bad=0 _job _runner _tok
+  local _rows
+  _rows="$(yq -r '.jobs | to_entries | .[] | [.key, ((.value["runs-on"] // "") | [.] | flatten | join(",")), (([.value.strategy.matrix.include[]?.runner // ""] | map(tostring) | join(",")))] | join("|")' "${_wf}")" || return 2
+  while IFS='|' read -r _job _runner _matrix; do
+    _runner="${_runner},${_matrix}"
+    if [[ "${_runner}" != *runs_on_cpu* && "${_runner}" != *cpu,* && "${_runner}" != *,cpu* ]]; then
+      continue
+    fi
+    _tok="$(printf '%s\n' "${_runner}" | grep -oE "runs_on_cpu_cores_(${_allowed})\b|cpu-cores-(${_allowed})\b" | sort -u | wc -l)"
+    if [[ "${_tok}" -ne 1 ]]; then
+      printf '%s: needs exactly one cpu-cores label from {%s}, got %s\n' "${_job}" "${_allowed//|/,}" "${_tok}"
+      _bad=1
+    fi
+  done <<<"${_rows}"
+  return "${_bad}"
+}
+
+# why: the runner owner's admission counts the cores a job declares, not the
+# cores it uses (nproc inside a job still sees the whole host). A cpu job with
+# no cpu-cores label counts as 1 core, so a job that really runs 8 parallel
+# workers over-fills the host again. Every cpu job of the real workflow must
+# declare one label from the allowed list (base#2499).
+@test "self-test.yaml: every cpu job declares exactly one allowed cpu-cores label (base#2499)" {
+  run _cpu_cores_lint "${WF}"
+  assert_success
+  assert_output ''
+}
+
+# why: the lint is only worth having if it goes red on the two mistakes it
+# exists for. A cpu job with no cpu-cores label must be reported by name
+# (base#2499).
+@test "self-test.yaml: cpu-cores lint reports a cpu job that has no cpu-cores label (base#2499)" {
+  printf '%s\n' 'jobs:' '  a:' '    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}' > "${BATS_TEST_TMPDIR}/nolabel.yaml"
+  run _cpu_cores_lint "${BATS_TEST_TMPDIR}/nolabel.yaml"
+  assert_failure
+  assert_output --partial 'a: needs exactly one cpu-cores label'
+}
+
+# why: cpu-cores-3 is not in the owner's allowed list, so the admission would
+# not read it as 3; the lint must reject a value outside the list (base#2499).
+@test "self-test.yaml: cpu-cores lint reports a value outside the allowed list (base#2499)" {
+  printf '%s\n' 'jobs:' '  a:' '    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_3) }}' > "${BATS_TEST_TMPDIR}/badvalue.yaml"
+  run _cpu_cores_lint "${BATS_TEST_TMPDIR}/badvalue.yaml"
+  assert_failure
+  assert_output --partial 'a: needs exactly one cpu-cores label'
+}
+
+# why: a literal runner list with the cpu label is the other way to reach the
+# fleet; it needs the same label, and a valid literal must pass (base#2499).
+@test "self-test.yaml: cpu-cores lint covers a literal cpu runner list (base#2499)" {
+  printf '%s\n' 'jobs:' '  a:' '    runs-on: [self-hosted, linux, x64, cpu]' '  b:' '    runs-on: [self-hosted, linux, x64, cpu, cpu-cores-2]' > "${BATS_TEST_TMPDIR}/literal.yaml"
+  run _cpu_cores_lint "${BATS_TEST_TMPDIR}/literal.yaml"
+  assert_failure
+  assert_output --partial 'a: needs exactly one cpu-cores label'
+  refute_output --partial 'b:'
+}
+
+# why: the issue pins three declarations by the parallelism the job really
+# opens: bats-unit runs one bats worker per nproc (base#2455) so it declares
+# all; the kcov coverage shard runs COVERAGE_JOBS=4 slices; go-gates runs a
+# serial docker build and mutation pass, so 2 (base#2499).
+@test "self-test.yaml: bats-unit, coverage and config-gen-gates declare all, 4 and 2 cores (base#2499)" {
+  run _yaml_eval "${WF}" '[.jobs["bats-unit"]["runs-on"], .jobs.coverage["runs-on"], .jobs["config-gen-gates"]["runs-on"]] | join(" ")'
+  assert_success
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }} ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }} ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}'
+}
+
+# why: the declared core count is bookkeeping only, so a job that declares 4
+# but opens nproc workers still floods the host. coverage already passes
+# COVERAGE_JOBS explicitly; it must equal the declared 4 (base#2499).
+@test "self-test.yaml: coverage COVERAGE_JOBS equals its declared cpu-cores (base#2499)" {
+  run _yaml_eval "${WF}" '.jobs.coverage.steps[] | select(.name | test("kcov coverage shard")) | .env.COVERAGE_JOBS'
+  assert_success
+  assert_output '4'
+  run _yaml_eval "${WF}" '.jobs.coverage["runs-on"]'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
+}
+
+# why: config-gen-redpath defaults its worker pool to nproc when
+# CONFIG_GEN_REDPATH_JOBS is unset, so under a fixed declaration it must be
+# passed explicitly and equal to that declaration (base#2499).
+@test "self-test.yaml: config-gen-redpath passes CONFIG_GEN_REDPATH_JOBS equal to its declared cores (base#2499)" {
+  run _yaml_eval "${WF}" '.jobs["config-gen-redpath"]["runs-on"]'
+  assert_success
+  _decl="${output##*runs_on_cpu_cores_}"
+  _decl="${_decl%%)*}"
+  run _yaml_eval "${WF}" '[.jobs["config-gen-redpath"].env.CONFIG_GEN_REDPATH_JOBS, ([.jobs["config-gen-redpath"].steps[].env.CONFIG_GEN_REDPATH_JOBS] | map(select(. != null)) | .[0])] | map(select(. != null)) | .[0]'
+  assert_success
+  assert_output "${_decl}"
+}

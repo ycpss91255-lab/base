@@ -300,3 +300,25 @@ _run_stuck() {
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   [[ "${stderr}" == "::notice::select_runner: cpu fleet stuck, using ubuntu-latest" ]]
 }
+
+# why: the runner owner admits jobs by the `cpu-cores-<N>` label, but the
+# hosted fallback pool has no such label and a job that asks for it would
+# queue forever. So the per-cores outputs append the label on the cpu fleet
+# only (base#2499).
+@test "select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)" {
+  EVENT_NAME=push REPO=o/r run --separate-stderr bash "${SELECT}"
+  assert_success
+  assert_line 'runs_on_cpu_cores_1=["self-hosted","linux","x64","cpu","cpu-cores-1"]'
+  assert_line 'runs_on_cpu_cores_2=["self-hosted","linux","x64","cpu","cpu-cores-2"]'
+  assert_line 'runs_on_cpu_cores_4=["self-hosted","linux","x64","cpu","cpu-cores-4"]'
+  assert_line 'runs_on_cpu_cores_all=["self-hosted","linux","x64","cpu","cpu-cores-all"]'
+}
+
+# why: an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no
+# cores label may leak into that runs-on (base#2499).
+@test "select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)" {
+  EVENT_NAME=pull_request HEAD_REPO=fork/r REPO=o/r run --separate-stderr bash "${SELECT}"
+  assert_success
+  assert_line 'runs_on_cpu_cores_2=["ubuntu-latest"]'
+  assert_line 'runs_on_cpu_cores_all=["ubuntu-latest"]'
+}
