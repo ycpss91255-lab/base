@@ -7382,7 +7382,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (38)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -7424,6 +7424,11 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS a self-hosted job that binds the approval environment unconditionally (base#2501)` | base#2501。無條件的 environment 會讓 push / merge_group / owner 自己的 PR 全部停在核准； SF#83 只閘外部 PR。GitHub 文件對空的 environment 運算式沒有說明，所以不能靠「運算式為空」， 這是 red 測試：self-hosted job 直接綁字面 environment 必須失敗。 |
 | `self-hosted guard: PASSES a self-hosted job that needs a conditional approval gate job (base#2501)` | base#2501。文件記載的做法：只在外部 PR 才執行、綁 environment 的 gate job， self-hosted job needs 它；trusted 事件 gate 被略過，self-hosted job 照跑。 |
 | `self-hosted guard: FAILS an approval gate job with no if: on approval_required (base#2501)` | base#2501。gate job 本身若無條件綁 environment，等於每個事件都停在核准， 只是把問題搬到 gate；必須有讀 approval_required 的 if:。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lets a classify failure through (base#2501)` | base#2501 (SF#83) fail-open。舊條件只排除 approval 的 failure / cancelled； approval-classify 失敗時 approval 被略過（skipped），self-hosted job 照跑， 外部 PR 程式碼就在 self-hosted 上執行。這個條件必須被判為違規，且訊息指名該 job。 |
+| `self-hosted guard: FAILS a gate-needing job with no if: at all (base#2501)` | base#2501。需要 gate 的 job 若沒有 if:，預設是 success()，gate 在每個 trusted 事件 都被略過，job 就跟著被略過；一定要有 !cancelled() 加 fail-closed 條件。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)` | base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過， 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
 ### test/bats/unit/self_test_yaml_spec.bats (215)
 
