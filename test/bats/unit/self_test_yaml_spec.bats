@@ -2983,11 +2983,16 @@ _lint_probe_root() {
   # whole build context (a `cat` per file) to name an image whose binary
   # only a bats run uses, and the probe records lint dispatches, never a
   # bats run. An empty _CONFIG_GEN_BIN is the value it leaves when it
-  # provisions nothing.
+  # provisions nothing. The third line is for the shard steps (base#2493):
+  # _dispatch_needs_prev_release computes the shard's partition of the spec
+  # files to decide whether the dispatch needs the previous-release
+  # fixture, a bats question the probe never asks; "no" is the answer a
+  # lint dispatch gets.
   # shellcheck disable=SC2016  # written into test.sh, expanded there.
   printf '%s\n' \
     '_run_lint_tool() { printf "%s\n" "${1:-}" >> "${LINT_PROBE_HOST_LOG:?}"; }' \
     '_prepare_config_gen_bin() { _CONFIG_GEN_BIN=""; }' \
+    '_dispatch_needs_prev_release() { return 1; }' \
     > "${_rec}"
   # The LAST guard line: the one that calls main. Earlier copies of the
   # same test (strict mode) come before definitions the recorder has to
@@ -3685,6 +3690,36 @@ _lint_probe_sentinel_root() {
   assert_output --partial $'ran\t'
   [ ! -s "${BATS_TEST_TMPDIR}/sentinel-stub" ] \
     || fail "the probe resolved the config generator image: _prepare_config_gen_bin ran for real ($(wc -c < "${BATS_TEST_TMPDIR}/sentinel-stub") mark(s))"
+}
+
+# why: base#2493, the two base#1412 lint tests run every `test.sh` step of
+# self-test.yaml, and 64 of the 90 step runs they make are the bats-unit and
+# coverage shard steps. Each of those started by computing the shard's
+# partition of the spec files (_prev_release_spec_in_shard), to decide
+# whether the compose dispatch needs the previous-release fixture, which is
+# no lint question and costs about two of the three seconds a step took
+# (measured by running one shard step with and without the answer stubbed).
+# The check is a mark the root's partition function leaves at every call
+# (base#2430: how many times it ran, never how long): a probed shard step
+# must leave none. The control sources the same test.sh and calls the
+# function once, so a mark that is never written cannot pass the check.
+@test "lint probe: a shard step does not compute the shard partition (base#2493)" {
+  local _root _wf _marks="${BATS_TEST_TMPDIR}/partition-calls"
+  _wf="$(_lint_probe_fixture './script/test/test.sh --bats-unit-shard 1/12')"
+  _root="$(_lint_probe_root)" || fail "${_root}"
+  : > "${_marks}"
+  sed -i "/^_prev_release_spec_in_shard() {/a printf x >> $(printf '%q' "${_marks}")" \
+    "${_root}/script/test/test.sh"
+  ( cd "${_root}" && source ./script/test/test.sh && _prev_release_spec_in_shard 1/12 ) \
+    > /dev/null 2>&1 || true
+  [ "$(wc -c < "${_marks}")" -ge 1 ] \
+    || fail "control: calling the partition function left no mark, so the mark proves nothing"
+  : > "${_marks}"
+  run _lint_probe "${_root}" "${_wf}"
+  assert_success
+  assert_output --partial $'ran\t'
+  [ "$(wc -c < "${_marks}")" -eq 0 ] \
+    || fail "a probed shard step computed the shard partition $(wc -c < "${_marks}") time(s)"
 }
 
 # _lint_probe_fixture <run line>... -- a one-job workflow (job `lint`)
