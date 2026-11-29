@@ -2431,27 +2431,30 @@ _df_claim_hits() {
   esac
 }
 
-# _df_sweep_batch <roster> <flat-out> <bad-out> -- the per-file work of
+# _df_sweep_batch <roster> <flat-out> <bad-out> <names-out> -- the per-file work of
 # `_df_vocabulary_unbalanced` and `_df_flatten` for the WHOLE roster in one
 # awk, so the sweep starts a handful of processes and not several per file
 # (base#2502: ~1800 files x ~9 starts passed 120 s on an idle 32-core host).
-# <flat-out> gets one line per roster file, in roster order, holding exactly
-# what `_df_flatten` prints for it; <bad-out> gets what
+# <flat-out> gets one line per non-empty roster file (awk sees no record in an
+# empty one), in roster order, holding exactly what `_df_flatten` prints for
+# it, and <names-out> the matching file names, line for line; <bad-out> gets what
 # `_df_vocabulary_unbalanced` prints, one line per unbalanced file. The two
 # single-file functions stay: their own cases pin the rules this one repeats.
 _df_sweep_batch() {
   local _roster="${1:?_df_sweep_batch: missing roster}" \
         _flat="${2:?_df_sweep_batch: missing flat-out}" \
-        _bad="${3:?_df_sweep_batch: missing bad-out}"
+        _bad="${3:?_df_sweep_batch: missing bad-out}" \
+        _names="${4:?_df_sweep_batch: missing names-out}"
   local -a _files
   mapfile -t _files <<< "${_roster}"
-  awk -v flat="${_flat}" -v badout="${_bad}" '
+  awk -v flat="${_flat}" -v badout="${_bad}" -v names="${_names}" '
     function finish() {
       if (cur == "") return
       if (why == "" && open) why = "a begin at line " at " with no end below it"
       if (why != "") print cur " (" why ")" > badout
       gsub(/[[:space:]]+/, " ", acc)
       print acc > flat
+      print cur > names
     }
     FNR == 1 {
       finish(); cur = FILENAME; acc = ""; why = ""; open = 0; skip = 0
@@ -2475,6 +2478,7 @@ _df_sweep_batch() {
   ' "${_files[@]}" || return $?
   : >> "${_flat}"
   : >> "${_bad}"
+  : >> "${_names}"
 }
 
 # why: A LABEL does read a digest out of a reference (probed by build); it
@@ -2539,12 +2543,14 @@ _df_sweep_batch() {
 
   # One pass over the roster, not several processes per file (base#2502).
   local _flatf="${BATS_TEST_TMPDIR}/951-flat" _badf="${BATS_TEST_TMPDIR}/951-bad"
-  _df_sweep_batch "${_roster}" "${_flatf}" "${_badf}" \
+  local _namef="${BATS_TEST_TMPDIR}/951-names"
+  _df_sweep_batch "${_roster}" "${_flatf}" "${_badf}" "${_namef}" \
     || fail "the sweep could not read the roster"
   [[ ! -s "${_badf}" ]] \
     || fail "unbalanced vocabulary markers: $(head -n 1 "${_badf}")"
-  [[ "$(wc -l < "${_flatf}")" == "$(wc -l <<< "${_roster}")" ]] \
-    || fail "the sweep read a different number of files than the roster holds"
+  [[ "$(wc -l < "${_flatf}")" == "$(wc -l < "${_namef}")" ]] \
+    || fail "the sweep read a different number of files than it named"
+  [[ -s "${_flatf}" ]] || fail "the sweep read no file"
   local _lines _n
   for _claim in "${_DF_DISPROVEN_CLAIMS[@]}"; do
     _hit=0
@@ -2552,7 +2558,7 @@ _df_sweep_batch() {
     case "${_hit}" in
       0)
         _n="${_lines%%:*}"
-        _f="$(sed -n "${_n}p" <<< "${_roster}")"
+        _f="$(sed -n "${_n}p" "${_namef}")"
         fail "${_f} states '${_claim}', which building this repo disproves"
         ;;
       1) ;;
