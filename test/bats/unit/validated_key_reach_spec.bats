@@ -98,7 +98,6 @@ _reach_check_part() {
   local -a _fields=()
   mapfile -t _fields <<< "${_sel}"
 
-
   local _f _inert="" _probe _dir _out
   for _f in "${_fields[@]}"; do
     _probe="${_REACH_PROBE[${_f}]:-}"
