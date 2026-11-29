@@ -85,6 +85,12 @@ _reach_part_fields() {
   printf '%s\n' "${_part}"
 }
 
+# True when <text> has a line starting with `[stage:` (a stage override table
+# header, base#2444); `[stage:` mid-line is not one.
+_reach_has_stage_table() {
+  [[ $'\n'"${1}" == *$'\n[stage:'* ]]
+}
+
 # The reach check for the part this @test's title names (base#2003): each
 # non-exempt field of that part must change the bundle compose.
 _reach_check_part() {
@@ -104,9 +110,8 @@ _reach_check_part() {
     [[ -n "${_probe}" ]] || continue   # the probe-completeness test owns this
     # base#2444: `[stage:<stage>]` in a conf dir changes the compose by
     # itself, so a probe or reference carrying one makes any field read live.
-    # Only a line starting with `[stage:` is a table header.
-    if [[ $'\n'"${_probe}" == *$'\n[stage:'* ]] ||
-      [[ $'\n'"${_REACH_REFERENCE[${_f}]:-}" == *$'\n[stage:'* ]]; then
+    if _reach_has_stage_table "${_probe}" ||
+      _reach_has_stage_table "${_REACH_REFERENCE[${_f}]:-}"; then
       _inert+=" ${_f}(probe ${_f} carries a stage override table)"
       continue
     fi
