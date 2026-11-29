@@ -102,6 +102,7 @@ _hit_lines() {
     "copy-first hit lines '${_second}' differ from orig-first '${_first}'"
 }
 
+# why: the helper only adds a marker to *.sh; every other byte, and the source tree, stay as they were
 @test "copy_source_distinct appends the marker to every *.sh and nothing else (base#2450)" {
   local _src="${BATS_TEST_TMPDIR}/src" _dst="${BATS_TEST_TMPDIR}/dst"
   mkdir -p "${_src}/sub"

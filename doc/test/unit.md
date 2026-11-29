@@ -8681,6 +8681,20 @@ force-rewritten.
 | `_migrate_smoke_tree records both ends of the move (#1044, base#1160)` | The rename rides the caller commit instead of surfacing later -- recorded for the resync's stager, not staged here (base#1160) |
 | `_migrate_smoke_tree moves the tree with no recorder loaded (#1044, base#1160)` | An absent record degrades to a plain move, not an error |
 
+### test/bats/unit/source_copy_distinct_spec.bats (3)
+
+kcov keys bash coverage by file CONTENT, so a byte-identical copy shares its
+coverage record with the original and what the original is credited depends
+on run order. `copy_source_distinct <src> <dst>` is `cp -a` plus a trailing
+marker on every `*.sh` under <dst>; the kcov cases measure that the marker
+removes both the cross-credit and the order dependence (base#2450).
+
+| Test | Description |
+|------|-------------|
+| `kcov: a cp -a copy run after orig credits orig line 5 (control, base#2450)` | control group -- a plain cp -a copy is credited to the original |
+| `kcov: copy_source_distinct keeps orig line 5 at 0 hits in both orders (base#2450)` | with copy_source_distinct the copy no longer shares orig's record, in either run order |
+| `copy_source_distinct appends the marker to every *.sh and nothing else (base#2450)` | the helper only adds a marker to *.sh; every other byte, and the source tree, stay as they were |
+
 ### test/bats/unit/sourceable_scripts_spec.bats (8)
 
 | Test | Description |
