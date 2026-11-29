@@ -10952,7 +10952,7 @@ key on the dev compose and the field-deploy bundle.
 | `the shipped [logging] defaults reach a bundle that configures nothing (base#1094)` | base#1094 item 5 -- the shipped template sets driver / max_size / max_file / compress, so "configure nothing" is not "no logging options": it is the template's bounds. Those are the ones that matter, because the repo that never thought about logging is the one whose device disk fills. This asserts the DEFAULT reaches the bundle, not just an explicitly configured value. |
 | `the bundle's logging block is the same block the dev compose emits (base#1094)` | base#1094 item 5 -- the defect was two emitters over one config disagreeing, so the assertion that holds the fix is agreement, not presence. Both tiers are handed the same _collect_logging result and their `logging:` blocks are compared line for line; a future change to one emitter's block that the other does not get fails here. |
 
-### test/bats/unit/validated_key_reach_spec.bats (11)
+### test/bats/unit/validated_key_reach_spec.bats (14)
 
 Covers base#1094 -- the keys that validate and then never reach the emitted
 artifact. The DERIVED gate here is the one that matters:
@@ -10973,6 +10973,9 @@ never heard of it.
 
 | Test | Description |
 |------|-------------|
+| `every reach probe has a reference that is the probe without the field's own key (base#2443)` | base#2443 -- a probe is compared with a reference that differs from it by the field's own key alone, so a companion key the probe needs to make the field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"` for `network_name`) is in BOTH and cannot make the bundles differ. The two literals are typed here, not read from the table. |
+| `a bundle that drops shm_size fails the reach check naming shm_size (base#2443)` | base#2443 -- mutation A. With `shm_size` never emitted, the bundle still differs from the global baseline through `ipc: shareable`, so the old check stayed green; against the reference it must go red and say which field. |
+| `a bundle that ignores network_name fails the reach check naming network_name (base#2443)` | base#2443 -- mutation B. With the network name replaced by a constant, `net_mode` already differs from the baseline, so the old check stayed green for `network_name`; against the reference it must go red and say which field. |
 | `every deploy-context field has a reach probe, and every probe names a field (base#1094)` | base#1094 -- `_resolve_deploy_context`'s populated record is the code's own declaration of which config values the field bundle is built from, so holding the probe table equal to it is what stops this gate from quietly covering 23 of 24 fields. Measured on 0faacb57: 24 fields. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 1 of 4 (base#1094)` | base#1094 -- the defect's exact shape: a key validates, the resolver reads it into the context, and the emitter never consumes it, so the operator's setting does nothing and nothing says so. `pid_mode` and the two `[logging]` fields were in that state. The population is derived from the context record, so a field added tomorrow and then dropped by the emitter fails here; the alternative -- naming today's fields -- is the assertion that would have passed all through base#1094. Split into 4 parts (base#2003) so no one @test runs past the per-test timeout under coverage. Each part checks the fields `_reach_part_of` assigns it; a field with no probe is the probe-completeness test's job. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
