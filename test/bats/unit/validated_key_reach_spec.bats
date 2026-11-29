@@ -85,12 +85,18 @@ _reach_part_fields() {
   printf '%s\n' "${_part}"
 }
 
+# True when <text> has a line starting with `[stage:` (a stage override table
+# header, base#2444); `[stage:` mid-line is not one.
+_reach_has_stage_table() {
+  [[ $'\n'"${1}" == *$'\n[stage:'* ]]
+}
+
 # The reach check for the part this @test's title names (base#2003): each
 # non-exempt field of that part must change the bundle compose.
 _reach_check_part() {
-  local _base_dir _baseline="${TEMP_DIR}/baseline.yaml"
+  local _base_dir _refbundle="${TEMP_DIR}/reference.yaml"
   _base_dir="$(_conf_dir "${_REACH_BASE}")"
-  local -A _ctx=() _base_binds=()
+  local -A _ctx=()
   _resolve_deploy_context "${_base_dir}" _ctx
 
   local _sel
@@ -98,25 +104,192 @@ _reach_check_part() {
   local -a _fields=()
   mapfile -t _fields <<< "${_sel}"
 
-  _generate_resolved_compose "${_base_dir}" runtime img name "${_baseline}" _base_binds _ctx
-
   local _f _inert="" _probe _dir _out
   for _f in "${_fields[@]}"; do
     _probe="${_REACH_PROBE[${_f}]:-}"
     [[ -n "${_probe}" ]] || continue   # the probe-completeness test owns this
+    # base#2444: `[stage:<stage>]` in a conf dir changes the compose by
+    # itself, so a probe or reference carrying one makes any field read live.
+    if _reach_has_stage_table "${_probe}" ||
+      _reach_has_stage_table "${_REACH_REFERENCE[${_f}]:-}"; then
+      _inert+=" ${_f}(probe ${_f} carries a stage override table)"
+      continue
+    fi
     _dir="$(_conf_dir "${_probe}")"
     # A probe the bridge refuses would read as "the key changed nothing".
     run toml_bridge_parse "${_dir}/setup.toml"
     assert_success
     _out="${TEMP_DIR}/probe-${_f}.yaml"
     _reach_bundle "${_dir}" "${_out}"
-    cmp -s "${_baseline}" "${_out}" && _inert+=" ${_f}"
+    # base#2443: compare with the probe minus the field's own key, not the
+    # global baseline, so a companion key cannot make the bundles differ.
+    [[ -v "_REACH_REFERENCE[${_f}]" ]] || { _inert+=" ${_f}(no reference)"; continue; }
+    _dir="$(_conf_dir "${_REACH_REFERENCE[${_f}]}")"
+    run toml_bridge_parse "${_dir}/setup.toml"
+    assert_success
+    _reach_bundle "${_dir}" "${_refbundle}"
+    cmp -s "${_refbundle}" "${_out}" && _inert+=" ${_f}"
   done
   [ -z "${_inert}" ] || {
-    echo "deploy-context fields that cannot change the bundle compose:${_inert}"
+    echo "deploy-context fields that cannot change the bundle compose beyond their own key:${_inert}"
     echo "each is a value the schema accepts and the emitter drops; emit it, or add a _REACH_EXEMPT row saying where it does go"
     false
   }
+}
+
+# Run the reach check for the part holding <field>, with deploy.sh
+# sourced again after the sed -E expression <expr> rewrote it (base#2443).
+# The rewrite is checked to have changed the file, so a drifted pattern
+# fails loudly instead of testing nothing.
+_reach_check_mutated() {
+  local _field="${1:?missing field}" _expr="${2:?missing sed expression}"
+  local _src=/source/dist/script/docker/lib/deploy.sh
+  local _mut="${TEMP_DIR}/deploy-mutated.sh"
+  sed -E "${_expr}" "${_src}" > "${_mut}"
+  if cmp -s "${_src}" "${_mut}"; then
+    echo "mutation changed nothing: ${_expr}"
+    return 1
+  fi
+  local -A _ctx=()
+  _resolve_deploy_context "$(_conf_dir "${_REACH_BASE}")" _ctx
+  local _t='every deploy-context field can change the generated bundle compose, or is a declared exemption'
+  local _n _sel
+  for _n in 1 2 3 4; do
+    _sel="$(BATS_TEST_DESCRIPTION="${_t}, part ${_n} of 4 (base#1094)" _reach_part_fields _ctx)" || continue
+    if grep -qx "${_field}" <<< "${_sel}"; then
+      # base#2443: deploy.sh returns at once when its double-source guard is
+      # set (setup() already sourced it), so the mutated copy would never
+      # replace the functions; clear the guard first.
+      unset _DOCKER_LIB_DEPLOY_SOURCED
+      # shellcheck disable=SC1090
+      source "${_mut}"
+      BATS_TEST_DESCRIPTION="${_t}, part ${_n} of 4 (base#1094)" _reach_check_part
+      return
+    fi
+  done
+  echo "no reach part holds ${_field}"
+  return 1
+}
+
+# ════════════════════════════════════════════════════════════════════
+# The reference table (base#2443)
+# ════════════════════════════════════════════════════════════════════
+
+# why: base#2443 -- a probe is compared with a reference that differs from
+# it by the field's own key alone, so a companion key the probe needs to
+# make the field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"`
+# for `network_name`) is in BOTH and cannot make the bundles differ. The
+# two literals are typed here, not read from the table.
+@test "every reach probe has a reference that is the probe without the field's own key (base#2443)" {
+  local _f _bad=""
+  for _f in "${!_REACH_PROBE[@]}"; do
+    [[ -v "_REACH_REFERENCE[${_f}]" ]] || { _bad+=" ${_f}(no reference)"; continue; }
+    [[ "${_REACH_REFERENCE[${_f}]}" != "${_REACH_PROBE[${_f}]}" ]] || _bad+=" ${_f}(same as probe)"
+    # every reference line is a probe line: the reference only drops
+    [ -z "$(comm -13 <(sort <<< "${_REACH_PROBE[${_f}]}") <(sort <<< "${_REACH_REFERENCE[${_f}]}"))" ] \
+      || _bad+=" ${_f}(reference adds a line)"
+  done
+  [ -z "${_bad}" ] || { echo "bad references:${_bad}"; false; }
+
+  local _shm="${_REACH_REFERENCE[shm_size]}"
+  [[ "${_shm}" == *'ipc = "shareable"'* ]]
+  [[ "${_shm}" != *shm_size* ]]
+  local _net="${_REACH_REFERENCE[network_name]}"
+  [[ "${_net}" == *'mode = "bridge"'* ]]
+  [[ "${_net}" != *network_name* ]]
+}
+
+# why: base#2443 -- mutation A. With `shm_size` never emitted, the bundle
+# still differs from the global baseline through `ipc: shareable`, so the
+# old check stayed green; against the reference it must go red and say
+# which field.
+@test "a bundle that drops shm_size fails the reach check naming shm_size (base#2443)" {
+  run _reach_check_mutated shm_size 's/^( *local _shm=).*/\1""/'
+  assert_failure
+  assert_output --partial 'shm_size'
+}
+
+# why: base#2443 -- mutation B. With the network name replaced by a
+# constant, `net_mode` already differs from the baseline, so the old
+# check stayed green for `network_name`; against the reference it must
+# go red and say which field.
+@test "a bundle that ignores network_name fails the reach check naming network_name (base#2443)" {
+  run _reach_check_mutated network_name '/networks:|== "bridge"/ s/\$\{_eff_net_name\}/probenet/g'
+  assert_failure
+  assert_output --partial 'network_name'
+}
+
+# Run the reach check for the part holding <field> with the current
+# _REACH_PROBE / _REACH_REFERENCE tables (base#2444).
+_reach_check_field_part() {
+  local _field="${1:?missing field}"
+  local -A _ctx=()
+  _resolve_deploy_context "$(_conf_dir "${_REACH_BASE}")" _ctx
+  local _n _sel
+  for _n in 1 2 3 4; do
+    _sel="$(BATS_TEST_DESCRIPTION="${_REACH_TITLE}, part ${_n} of 4 (base#1094)" _reach_part_fields _ctx)" || continue
+    if grep -qx "${_field}" <<< "${_sel}"; then
+      BATS_TEST_DESCRIPTION="${_REACH_TITLE}, part ${_n} of 4 (base#1094)" _reach_check_part
+      return
+    fi
+  done
+  echo "no reach part holds ${_field}"
+  return 1
+}
+
+# ════════════════════════════════════════════════════════════════════
+# A probe carries no stage override table (base#2444)
+# ════════════════════════════════════════════════════════════════════
+
+# why: base#2444 -- `_generate_resolved_compose` reads `[stage:<stage>]`
+# from the conf dir, so a probe carrying one changes the compose by that
+# table alone and the field under test reads as live. The probe text is
+# refused before any bundle is generated.
+@test "a reach probe carrying a stage override table fails naming the field (base#2444)" {
+  _REACH_PROBE[pid_mode]+='[stage:runtime]
+network.pid = "container:probe0"
+'
+  run _reach_check_field_part pid_mode
+  assert_failure
+  assert_output --partial 'probe pid_mode carries a stage override table'
+}
+
+# why: base#2444 -- the reference is compared with the probe, so a stage
+# table in the reference is the same hole; it is refused under the same
+# message.
+@test "a reach reference carrying a stage override table fails naming the field (base#2444)" {
+  _REACH_REFERENCE[pid_mode]+='[stage:runtime]
+network.pid = "container:probe0"
+'
+  run _reach_check_field_part pid_mode
+  assert_failure
+  assert_output --partial 'probe pid_mode carries a stage override table'
+}
+
+# why: base#2444 -- the issue refuses a line matching `^\[stage:`, so
+# `[stage:` appearing mid-line (here inside a comment) is not a stage
+# override table: the field is judged by the normal comparison and the
+# stage message is absent.
+@test "a reach probe with [stage: only mid-line is not a stage override table (base#2444)" {
+  _REACH_PROBE[pid_mode]+='# note: see [stage:runtime] in the docs
+'
+  run _reach_check_field_part pid_mode
+  assert_success
+  refute_output --partial 'stage override table'
+}
+
+# why: base#2444 -- mutation C. With the bundle ignoring the context's
+# `pid_mode` and the probe carrying a `[stage:runtime]` pid override, the
+# override alone made the bundles differ and the field stayed `ok`; the
+# stage-table check must turn it red and say pid_mode and stage override.
+@test "a bundle that ignores pid_mode behind a stage override fails the reach check (base#2444)" {
+  _REACH_PROBE[pid_mode]+='[stage:runtime]
+network.pid = "container:probe0"
+'
+  run _reach_check_mutated pid_mode '/_pid_mode_emits/ s/&& printf.*/\&\& true/'
+  assert_failure
+  assert_output --partial 'pid_mode'
+  assert_output --partial 'stage override'
 }
 
 # ════════════════════════════════════════════════════════════════════
