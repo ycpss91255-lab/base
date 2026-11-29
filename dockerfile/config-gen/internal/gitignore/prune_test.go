@@ -271,3 +271,15 @@ func TestPruneStepErrorsKeepFile(t *testing.T) {
 		})
 	}
 }
+
+// ModeError names the path and wraps the chmod error (base#2436).
+func TestModeErrorMessageAndUnwrap(t *testing.T) {
+	cause := errors.New("boom")
+	err := &ModeError{Path: "/p/.gitignore", Err: cause}
+	if want := "gitignore: cannot preserve mode of /p/.gitignore: boom"; err.Error() != want {
+		t.Errorf("Error() = %q, want %q", err.Error(), want)
+	}
+	if !errors.Is(err, cause) {
+		t.Error("errors.Is(ModeError, cause) = false, want true")
+	}
+}
