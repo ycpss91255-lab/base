@@ -490,6 +490,7 @@ EOS
 # test-tools `docker build` (Dockerfile.test-tools has ARG APK_MIRROR), so a
 # host where dl-cdn hangs can redirect the apk step. An empty value is not
 # forwarded: the Dockerfile fails loud on empty, so the default must apply.
+# why: Dockerfile.test-tools 宣告了 ARG APK_MIRROR,但 build.sh 沒把呼叫端的 APK_MIRROR 轉成 --build-arg,dl-cdn 卡住的主機無法改走鏡像;dry-run 的 docker build 行必須帶 --build-arg APK_MIRROR=<值> 且落在 test-tools 的 Dockerfile 上 (base#1739)
 @test "build.sh forwards --build-arg APK_MIRROR=<value> to the test-tools docker build when APK_MIRROR is set" {
   {
     echo "USER_NAME=tester"
@@ -504,6 +505,7 @@ EOS
   assert_output --regexp '\[dry-run\] docker build .*--build-arg APK_MIRROR=mirror\.example .*-f [^ ]*Dockerfile\.test-tools'
 }
 
+# why: 未設定 APK_MIRROR 時不得轉送任何 APK_MIRROR build-arg,讓 Dockerfile 的預設鏡像生效;dry-run 輸出不得出現 APK_MIRROR (base#1739)
 @test "build.sh omits APK_MIRROR from the test-tools docker build when APK_MIRROR is unset" {
   {
     echo "USER_NAME=tester"
@@ -518,6 +520,7 @@ EOS
   refute_output --partial "APK_MIRROR"
 }
 
+# why: APK_MIRROR 設為空字串時 Dockerfile 會明確失敗,所以空值不轉送、讓預設鏡像生效;dry-run 輸出不得出現 APK_MIRROR (base#1739)
 @test "build.sh omits APK_MIRROR from the test-tools docker build when APK_MIRROR is empty" {
   {
     echo "USER_NAME=tester"
