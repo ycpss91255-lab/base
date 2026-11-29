@@ -26,7 +26,7 @@ const queryUsage = "usage: config-gen query [--layers <path>]... effective --for
 //	   unknown flag; one config_gen_query_usage frame
 //	4  a layer is not readable, or a write failed
 func query(args []string, stdout, stderr io.Writer) error {
-	paths, err := queryArgs(args)
+	paths, err := parseQueryArgs(args)
 	if err != nil {
 		return writeFrames(stderr, exitUsage, err, frame{event: "config_gen_query_usage", display: err.Error()})
 	}
@@ -62,9 +62,9 @@ func refusalDisplay(r load.Refusal) string {
 	return r.Event
 }
 
-// queryArgs is the layer list of query's arguments, after checking the
+// parseQueryArgs is the layer list of query's arguments, after checking the
 // query name and the format.
-func queryArgs(args []string) ([]string, error) {
+func parseQueryArgs(args []string) ([]string, error) {
 	var paths []string
 	var rest []string
 	for i := 0; i < len(args); i++ {
