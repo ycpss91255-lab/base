@@ -1297,3 +1297,19 @@ assert_bridge_refusal() {
     assert_equal "${output}" ""
     assert_stderr_contains "$@"
 }
+
+# copy_source_distinct <src> <dst>
+#   `cp -a <src> <dst>` plus a trailing marker on every `*.sh` under <dst>.
+#   kcov keys bash coverage by file content, so a byte-identical copy shares
+#   its coverage record with the original; the marker makes the copy differ
+#   so the original is not credited with the copy's run (base#2450, part of
+#   base#1416).
+copy_source_distinct() {
+    local _src="${1:?BUG: copy_source_distinct expects a source}"
+    local _dst="${2:?BUG: copy_source_distinct expects a destination}"
+    cp -a "${_src}" "${_dst}" || return 1
+    local _f
+    while IFS= read -r -d '' _f; do
+        printf '\n# kcov-distinct (base#1416)\n' >> "${_f}"
+    done < <(find "${_dst}" -type f -name '*.sh' -print0)
+}
