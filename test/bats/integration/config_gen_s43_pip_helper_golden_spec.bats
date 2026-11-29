@@ -44,7 +44,8 @@ _project_events() {
 }
 
 # _regen_case <case> -- run apply_migrations on s43_pip_<case>.Dockerfile
-# (with its optional .requirements sidecar) and leave
+# (with its optional .requirements, .myconfig_requirements and .setup.toml
+# sidecars; no config/ directory for the case `noconfig`) and leave
 # out.{dockerfile,files,events} in ${BATS_TEST_TMPDIR}/<case>/.
 _regen_case() {
   local _name="s43_pip_${1}" _d="${BATS_TEST_TMPDIR}/${1}"
