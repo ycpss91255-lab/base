@@ -30,6 +30,7 @@ _case_ms() {
   printf '%s' "${BASH_REMATCH[1]}"
 }
 
+# why: five-column 列案例逐列跑 --apply,曾在負載高的 CI shard 逾時,預算 25000 ms 擋住耗時回退 (base#2412)
 @test "roster speed: the five-column --apply row case runs under 25000 ms (base#2412)" {
   local _ms
   _ms="$(_case_ms '^roster: every committed row is a five-column row')" \
@@ -37,6 +38,7 @@ _case_ms() {
   (( _ms < 25000 )) || fail "the five-column row case took ${_ms} ms, budget 25000 ms"
 }
 
+# why: witness 列案例逐列檢查窄化證據,預算 12000 ms 擋住耗時回退 (base#2412)
 @test "roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)" {
   local _ms
   _ms="$(_case_ms '^roster: every committed row carries a witness')" \

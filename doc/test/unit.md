@@ -5795,8 +5795,8 @@ the budget is the case's own duration, not this wrapper's.
 
 | Test | Description |
 |------|-------------|
-| `roster speed: the five-column --apply row case runs under 25000 ms (base#2412)` | - |
-| `roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)` | - |
+| `roster speed: the five-column --apply row case runs under 25000 ms (base#2412)` | five-column 列案例逐列跑 --apply,曾在負載高的 CI shard 逾時,預算 25000 ms 擋住耗時回退 (base#2412) |
+| `roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)` | witness 列案例逐列檢查窄化證據,預算 12000 ms 擋住耗時回退 (base#2412) |
 
 ### test/bats/unit/mutation_roster_spec.bats (4)
 
