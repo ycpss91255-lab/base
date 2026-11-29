@@ -3528,11 +3528,10 @@ _skip_audit_run() {
 }
 
 # why: base#1573 the plain leg runs exactly the coverage-skipped tests
-@test "kcov-fragile tag: selects exactly the 35 coverage-guarded tests of the 12 real unit specs (base#1573)" {
+@test "kcov-fragile tag: selects exactly the 33 coverage-guarded tests of the 11 real unit specs (base#1573)" {
   # Expected counts are the guard lines per file today (grep -c of the
   # in-body COVERAGE skip guard) and sum to the 33 `# skip` lines of
-  # coverage run 42576563105's shards plus the 2 budget guards of
-  # mutation_roster_rows_speed_spec (base#2412) -- not the tag filter's own output.
+  # coverage run 42576563105's shards -- not the tag filter's own output.
   # Each file must select exactly that many tests, every one `ok ... # skip`
   # under COVERAGE=1: fewer is a missed tag, an ok without skip is a tag on
   # an unguarded test, a `not ok` is a skip point that broke teardown.
@@ -3541,7 +3540,6 @@ _skip_audit_run() {
     [build_sh_spec]=1 [gitignore_spec]=1 [stop_sh_spec]=1 [exec_sh_spec]=1
     [transcript_spec]=1 [watchdog_supervision_spec]=16
     [conf_refusal_event_spec]=3 [run_sh_spec]=1
-    [mutation_roster_rows_speed_spec]=2
   )
   local _f _n _total=0 _bad=""
   for _f in "${!_want[@]}"; do
@@ -3560,7 +3558,7 @@ _skip_audit_run() {
     fi
   done
   [[ -z "${_bad}" ]] || { printf '%s' "${_bad}"; return 1; }
-  (( _total == 35 ))
+  (( _total == 33 ))
 }
 
 # why: base#1573 an audit nothing calls guards nothing

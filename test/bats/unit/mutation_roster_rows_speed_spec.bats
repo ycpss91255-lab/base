@@ -1,14 +1,15 @@
 #!/usr/bin/env bats
 #
 # mutation_roster_rows_speed_spec.bats -- the two row-by-row cases of
-# mutation_roster_rows_spec.bats stay inside a wall-clock budget (base#2412).
+# mutation_roster_rows_spec.bats keep the mechanism that made them fast
+# (base#2412), counted in subprocesses, not in seconds.
 #
-# why: both cases walk every row of the committed roster; per-row `cut` /
+# why: both cases walk every row of the committed roster. Per-row `cut` /
 # `awk` / `sed` subprocesses made them 49778 ms and 23015 ms on an idle
-# host, and the first timed out at 120 s on a loaded CI shard. The budgets
-# are the ones base#2412 sets, read from bats' own `--timing` TAP suffix
-# (" in <n>ms"), so the budget is the case's own duration, not this
-# wrapper's.
+# host and timed the first out at 120 s on a loaded CI shard. Wall-clock is
+# load-dependent (a CI run measured 72164 ms and 102197 ms for the fixed
+# cases), so no case here reads a clock: a counting stub in front of PATH
+# records how often each tool is started while the real case runs.
 
 bats_require_minimum_version 1.5.0
 
@@ -20,42 +21,54 @@ setup() {
     GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE PER_TEST_TIMEOUT
 }
 
-# _case_ms <name-regex> -- run the one case of the rows spec whose name
-# matches and print its duration in ms; non-zero if it did not pass.
-_case_ms() {
-  local _out
-  _out="$(bats --timing --filter "${1}" "${SPEC}" 2>&1)" || return 1
-  [[ "${_out}" =~ ^ok\ 1\ .*\ in\ ([0-9]+)ms$ ]] \
-    || [[ "${_out}" =~ $'\n'ok\ 1\ .*\ in\ ([0-9]+)ms ]] || return 1
-  printf '%s' "${BASH_REMATCH[1]}"
+# _rows -- the number of committed roster rows, counted here and not read
+# from the spec under test.
+_rows() {
+  cat /source/script/test/mutation_required/*.tsv | grep -cvE '^(#|$)'
 }
 
-# why: five-column 列案例逐列跑 --apply,曾在負載高的 CI shard 逾時,預算 25000 ms 擋住耗時回退 (base#2412)
-# bats test_tags=kcov-fragile
-@test "roster speed: the five-column --apply row case runs under 25000 ms (base#2412)" {
-  [ "${COVERAGE:-0}" = 1 ] && skip "wall-clock budget is for the uninstrumented run (base#2412)"
-  local _ms
-  _ms="$(_case_ms '^roster: every committed row is a five-column row')" \
-    || fail "the five-column row case did not pass with a timing line"
-  (( _ms < 25000 )) || fail "the five-column row case took ${_ms} ms, budget 25000 ms"
+# _count_run <name-regex> <tool>... -- run the one case of the rows spec whose
+# name matches, with a counting stub for each <tool> ahead of PATH; leaves the
+# case's exit status in _rc and each tool's start count in _n_<tool>.
+_count_run() {
+  local _re="${1}" _t _real
+  shift
+  mkdir -p "${BATS_TEST_TMPDIR}/stub" "${BATS_TEST_TMPDIR}/count"
+  for _t in "$@"; do
+    _real="$(command -v "${_t}")"
+    : > "${BATS_TEST_TMPDIR}/count/${_t}"
+    printf '#!/bin/bash\nprintf x >> "%s/count/%s"\nexec %s "$@"\n' \
+      "${BATS_TEST_TMPDIR}" "${_t}" "${_real}" > "${BATS_TEST_TMPDIR}/stub/${_t}"
+    chmod +x "${BATS_TEST_TMPDIR}/stub/${_t}"
+  done
+  _rc=0
+  PATH="${BATS_TEST_TMPDIR}/stub:${PATH}" bats --filter "${_re}" "${SPEC}" \
+    > "${BATS_TEST_TMPDIR}/out" 2>&1 || _rc=$?
+  for _t in "$@"; do
+    printf -v "_n_${_t}" '%s' "$(wc -c < "${BATS_TEST_TMPDIR}/count/${_t}")"
+  done
 }
 
-# why: witness 列案例逐列檢查窄化證據,預算 12000 ms 擋住耗時回退 (base#2412)
-# bats test_tags=kcov-fragile
-@test "roster speed: the narrowing-witness row case runs under 12000 ms (base#2412)" {
-  [ "${COVERAGE:-0}" = 1 ] && skip "wall-clock budget is for the uninstrumented run (base#2412)"
-  local _ms
-  _ms="$(_case_ms '^roster: every committed row carries a witness')" \
-    || fail "the witness row case did not pass with a timing line"
-  (( _ms < 12000 )) || fail "the witness row case took ${_ms} ms, budget 12000 ms"
+# why: 五欄列案例每列拆欄曾 spawn 多個 cut/awk (347 列 x 多次),現在以參數展開切欄;cut 與 awk 的啟動次數必須遠小於列數,不看牆鐘 (base#2412)
+@test "roster speed: the five-column row case starts no per-row cut or awk (base#2412)" {
+  local _rows _rc _n_cut _n_awk
+  _rows="$(_rows)"
+  (( _rows >= 166 )) || fail "the roster has ${_rows} rows"
+  _count_run '^roster: every committed row is a five-column row' cut awk
+  [[ "${_rc}" == 0 ]] || fail "the five-column row case did not pass: $(head -n 5 "${BATS_TEST_TMPDIR}/out")"
+  echo "# rows=${_rows} cut=${_n_cut} awk=${_n_awk}" >&3
+  (( _n_cut + _n_awk < _rows / 4 )) \
+    || fail "cut started ${_n_cut} and awk ${_n_awk} times over ${_rows} rows"
 }
 
-# why: kcov 插樁後牆鐘時間會數倍放大,預算只對不插樁的執行有意義;COVERAGE=1 時兩條預算測試必須 skip 而非失敗 (base#2412)
-@test "roster speed: both budget cases skip under COVERAGE=1 (base#2412)" {
-  run --separate-stderr env COVERAGE=1 bats --timing \
-    --filter '^roster speed: the (five-column|narrowing-witness)' \
-    "${BATS_TEST_DIRNAME}/mutation_roster_rows_speed_spec.bats"
-  assert_success
-  assert_line --regexp '^ok 1 .*# skip wall-clock budget is for the uninstrumented run \(base#2412\)'
-  assert_line --regexp '^ok 2 .*# skip wall-clock budget is for the uninstrumented run \(base#2412\)'
+# why: witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412)
+@test "roster speed: the witness row case reads each spec once, not once per row (base#2412)" {
+  local _rows _rc _n_sed _n_cut _n_awk
+  _rows="$(_rows)"
+  (( _rows >= 166 )) || fail "the roster has ${_rows} rows"
+  _count_run '^roster: every committed row carries a witness' sed cut awk
+  [[ "${_rc}" == 0 ]] || fail "the witness row case did not pass: $(head -n 5 "${BATS_TEST_TMPDIR}/out")"
+  echo "# rows=${_rows} sed=${_n_sed} cut=${_n_cut} awk=${_n_awk}" >&3
+  (( _n_sed + _n_cut + _n_awk < _rows / 4 )) \
+    || fail "sed started ${_n_sed}, cut ${_n_cut}, awk ${_n_awk} times over ${_rows} rows"
 }
