@@ -1,4 +1,4 @@
-FROM ubuntu:22.04 AS sys
+FROM scratch AS sys
 ARG USER="dq-name"
 ARG USER
 FROM sys AS a
