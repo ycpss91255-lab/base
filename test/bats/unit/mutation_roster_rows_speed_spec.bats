@@ -49,16 +49,16 @@ _count_run() {
   done
 }
 
-# why: 五欄列案例每列拆欄曾 spawn 多個 cut/basename (347 列 x 多次),現在以參數展開切欄;cut 與 basename 的啟動次數必須遠小於列數,不看牆鐘 (base#2412)
-@test "roster speed: the five-column row case starts no per-row cut or basename (base#2412)" {
-  local _rows _rc _n_cut _n_basename
+# why: 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412)
+@test "roster speed: the five-column row case starts no per-row cut (base#2412)" {
+  local _rows _rc _n_cut
   _rows="$(_rows)"
   (( _rows >= 166 )) || fail "the roster has ${_rows} rows"
-  _count_run '^roster: every committed row is a five-column row' cut basename
+  _count_run '^roster: every committed row is a five-column row' cut
   [[ "${_rc}" == 0 ]] || fail "the five-column row case did not pass: $(head -n 5 "${BATS_TEST_TMPDIR}/out")"
-  echo "# rows=${_rows} cut=${_n_cut} basename=${_n_basename}" >&3
-  (( _n_cut + _n_basename < _rows / 4 )) \
-    || fail "cut started ${_n_cut} and basename ${_n_basename} times over ${_rows} rows"
+  echo "# rows=${_rows} cut=${_n_cut}" >&3
+  (( _n_cut < _rows / 4 )) \
+    || fail "cut started ${_n_cut} times over ${_rows} rows"
 }
 
 # why: witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412)

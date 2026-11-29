@@ -5802,7 +5802,7 @@ is started while the real case runs.
 
 | Test | Description |
 |------|-------------|
-| `roster speed: the five-column row case starts no per-row cut or basename (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut/basename (347 列 x 多次),現在以參數展開切欄;cut 與 basename 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+| `roster speed: the five-column row case starts no per-row cut (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
 | `roster speed: the witness row case reads each spec once, not once per row (base#2412)` | witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
 
 ### test/bats/unit/mutation_roster_spec.bats (4)
