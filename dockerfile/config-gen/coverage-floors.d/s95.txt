@@ -1,0 +1,3 @@
+# Coverage floors of the packages S95 brings (base#1831): <pkg> <floor>|none,
+# pkg relative to the module. Ratcheted up by cg-gates ratchet, never lowered.
+internal/facts 100.0
