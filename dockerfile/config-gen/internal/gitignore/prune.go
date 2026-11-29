@@ -20,6 +20,20 @@ var (
 	rename     = os.Rename
 )
 
+// ModeError reports that the original permission bits could not be carried
+// over to the rewritten file; Prune gave up and left Path untouched
+// (base#2436).
+type ModeError struct {
+	Path string
+	Err  error
+}
+
+func (e *ModeError) Error() string {
+	return "gitignore: cannot preserve mode of " + e.Path + ": " + e.Err.Error()
+}
+
+func (e *ModeError) Unwrap() error { return e.Err }
+
 // Prune removes every line exactly equal to one of retired from below the
 // first marker line of the file at path, and rewrites the file with a
 // trailing newline and its original permission bits. An empty retired set,
@@ -76,7 +90,7 @@ func Prune(path string, retired []string) error {
 	}
 	if err := chmod(name, st.Mode().Perm()); err != nil {
 		_ = os.Remove(name)
-		return err
+		return &ModeError{Path: path, Err: err}
 	}
 	if err := rename(name, path); err != nil {
 		_ = os.Remove(name)
