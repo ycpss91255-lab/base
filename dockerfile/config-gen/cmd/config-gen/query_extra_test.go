@@ -33,3 +33,13 @@ func TestQueryRefusalDisplayText(t *testing.T) {
 		t.Errorf("refusalDisplay = %q, want %q", got, "denied")
 	}
 }
+
+// A layer path that cannot be opened for a reason other than absence is an
+// I/O error, exit 4, whoever runs it (base#2439).
+func TestQueryUnopenableLayer(t *testing.T) {
+	path := "bad\x00path.toml"
+	status, fr := queryRefused(t, path)
+	if status != 4 || len(fr) != 1 || fr[0][2] != "config_gen_check_input_failed" {
+		t.Errorf("query = %d, frames %q; want 4 and one config_gen_check_input_failed", status, fr)
+	}
+}
