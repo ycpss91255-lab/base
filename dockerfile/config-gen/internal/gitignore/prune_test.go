@@ -160,3 +160,49 @@ func TestPruneMarkerIsLinePrefix(t *testing.T) {
 		t.Errorf("file = %q, want %q", got, want)
 	}
 }
+
+// A path whose parent is a regular file cannot be stat'ed; Prune reports the
+// error instead of treating it as an absent file (base#2435).
+func TestPruneStatErrorReturned(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "file")
+	if err := os.WriteFile(f, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prune(filepath.Join(f, ".gitignore"), []string{"old1"}); err == nil {
+		t.Error("Prune = nil, want the stat error")
+	}
+}
+
+// A path that is a directory cannot be read; Prune reports the error
+// (base#2435).
+func TestPruneReadErrorReturned(t *testing.T) {
+	if err := Prune(t.TempDir(), []string{"old1"}); err == nil {
+		t.Error("Prune = nil, want the read error")
+	}
+}
+
+// When the temp file cannot be created, Prune reports the error and leaves the
+// original bytes (base#2435).
+func TestPruneCreateTempErrorKeepsFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permission bits")
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, ".gitignore")
+	in := "# managed by template\nold1\n"
+	if err := os.WriteFile(p, []byte(in), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if err := Prune(p, []string{"old1"}); err == nil {
+		t.Error("Prune = nil, want the CreateTemp error")
+	}
+	got, _ := os.ReadFile(p)
+	if string(got) != in {
+		t.Errorf("file = %q, want unchanged %q", got, in)
+	}
+}
