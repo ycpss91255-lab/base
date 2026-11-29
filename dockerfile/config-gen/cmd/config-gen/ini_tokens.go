@@ -22,30 +22,29 @@ const iniSpace = " \t\n\v\f\r"
 // file order (base#1758). Comment and blank lines are skipped, key and
 // value are trimmed, and a key=value before the first header is dropped. A
 // file that cannot be read prints nothing and exits 0, as `[[ -f ]] ||
-// return 0` does. Any argv but `tokens <file>` exits 2 with one
-// `config_gen_usage_invalid` frame and nothing on stdout. `ini dump-section
-// <file> <section>` is documented on iniDumpSection.
+// return 0` does. `ini dump-section <file> <section>` is documented on
+// iniDumpSection and reads the file the same way. Any argv but those two
+// exits 2 with one `config_gen_usage_invalid` frame and nothing on stdout.
 func iniCmd(args []string, stdout, stderr io.Writer) error {
+	var file string
+	var render func(src string) string
 	switch {
 	case len(args) == 2 && args[0] == "tokens":
-		src, err := os.ReadFile(args[1])
-		if err != nil {
-			return nil
-		}
-		_, err = io.WriteString(stdout, iniTokens(string(src)))
-		return err
+		file, render = args[1], iniTokens
 	case len(args) == 3 && args[0] == "dump-section":
-		src, err := os.ReadFile(args[1])
-		if err != nil {
-			return nil
-		}
-		_, err = io.WriteString(stdout, iniDumpSection(string(src), args[2]))
-		return err
+		file, render = args[1], func(src string) string { return iniDumpSection(src, args[2]) }
+	default:
+		return reported(fail(stderr, exitUsage, diag.Frame{
+			Event: "config_gen_usage_invalid",
+			Text:  "usage: ini tokens <file> | ini dump-section <file> <section>",
+		}), nil)
 	}
-	return reported(fail(stderr, exitUsage, diag.Frame{
-		Event: "config_gen_usage_invalid",
-		Text:  "usage: ini tokens <file> | ini dump-section <file> <section>",
-	}), nil)
+	src, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	_, err = io.WriteString(stdout, render(string(src)))
+	return err
 }
 
 // iniDumpSection is the shell's `_dump_conf_section` awk: the raw lines of
