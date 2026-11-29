@@ -528,6 +528,55 @@ _write_adr() {
     || fail "two tree scans walked the records ${_scans} times for ${_records} records; a repeat scan must reuse the first result"
 }
 
+# why: base#2508. 一次樹掃描在 kcov 下仍要 50 到 57 秒，記憶化只減少重複掃描，
+# 沒有降低單次掃描的成本。量測（counting strace，plain 模式掃 41 份紀錄）：
+# 2305 次 clone 與 567 次 execve，其中 1615 次 clone 是每個區塊一個
+# `$(printf ...)` 命令替換，其餘是每個含 .yaml 區塊的 grep/sed。單次掃描的
+# 行程數隨區塊數線性成長，kcov 下每個行程都更貴。這個案例用計數 shim
+# 數外部程式（grep/sed/awk/tr）的啟動次數，掃 2 份與 4 份內容相同、各含 3 個
+# 點名工作流程區塊的紀錄：啟動次數不得隨紀錄數成長（批次讀取，而不是逐區塊
+# 逐規則各起一個行程）。計的是行程數，不是秒數。
+@test "doc/adr: scan process count does not grow with record count (base#2508)" {
+  local _n _i _f _calls _few _many _count="${SCRATCH}/proc-calls"
+  local -a _recs=()
+
+  _write_fixture_records() {
+    local _k="${1}" _j
+    _recs=()
+    for (( _j = 1; _j <= _k; _j++ )); do
+      _recs+=("$(_write_adr "rec-${_k}-${_j}.md" \
+        '# fixture' '' \
+        'The `publish-worker.yaml` workflow publishes the image.' '' \
+        'The `release-worker.yaml` workflow assembles the archive.' '' \
+        'The `build-worker.yaml` workflow builds the image.')")
+    done
+  }
+
+  _count_scan() {
+    : > "${_count}"
+    local _r
+    for _r in "${_recs[@]}"; do
+      _adr_claims "${_r}" "${REPO}" || true
+    done
+    wc -l < "${_count}"
+  }
+
+  grep() { printf 'x\n' >> "${_count}"; command grep "$@"; }
+  sed()  { printf 'x\n' >> "${_count}"; command sed "$@"; }
+  awk()  { printf 'x\n' >> "${_count}"; command awk "$@"; }
+  tr()   { printf 'x\n' >> "${_count}"; command tr "$@"; }
+
+  _write_fixture_records 2
+  _few="$(_count_scan)"
+  _write_fixture_records 4
+  _many="$(_count_scan)"
+  unset -f grep sed awk tr
+
+  [ "${_few}" -ge 0 ]
+  [ "${_many}" -le "${_few}" ] \
+    || fail "scanning 4 records spawned ${_many} external processes but 2 records spawned ${_few}; the process count grows with the record count instead of being batched"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # The facts the ADR's Context rests on
 # ════════════════════════════════════════════════════════════════════
