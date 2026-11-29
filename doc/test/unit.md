@@ -5870,7 +5870,7 @@ cache output a run leaves behind.
 | `org name: every excluded run or editor directory is one .gitignore lists (base#2119)` | A directory may be passed over because git ignores it and for no other reason; an excluded name .gitignore does not list could be a tracked directory, and the scan would silently stop covering it (base#2119) |
 | `org name: the tree outside the historical record names no retired org (base#2106)` | The live tree names only the current org: no file outside the historical record carries a retired one. |
 
-### test/bats/unit/per_test_timeout_spec.bats (8)
+### test/bats/unit/per_test_timeout_spec.bats (10)
 
 Nothing in the repo set BATS_TEST_TIMEOUT, so one hung test was unbounded
 locally and, in CI, became a job-level cancellation that names no test
@@ -5896,6 +5896,8 @@ the outer run's value, which is the wrong mode's value.
 | `per-test timeout: each CI kcov step carries a timeout-minutes below its job's bound` | The job bound is the last resort, and when it fires GitHub cancels the job and names no step. A step bound below it turns a hang the per-test bound missed (a stuck kcov merge, a wedged container) into a failed STEP, with the step's log intact, before the job is cancelled. |
 | `per-test timeout: the local compose run of the suite is wrapped in timeout, ci and coverage` | Locally there is no job bound at all: `just test` and `just test coverage` run the suite in `docker compose run --rm`, and a hang there blocks the terminal forever. The compose run goes through `timeout`, in both the ci and the coverage dispatch. |
 | `per-test timeout: the local compose run forwards PER_TEST_TIMEOUT, ci and coverage` | PER_TEST_TIMEOUT is the documented knob, but `just test` and `just test coverage` read it on the HOST while the driver that honours it runs inside `docker compose run`. A dispatch that does not forward it leaves the override silently ignored on the user-facing path, while the knob tests above, which call the driver directly, still pass (base#1413). |
+| `unit shard timing: a passing test's ok line ends with its duration in ms` | CI shows no per-test duration for a unit shard, so a shard that nears the per-test bound cannot be traced to a test (base#2413). bats 1.13.0 `--timing` ends each result line with ` in <N>ms`. |
+| `unit shard timing: a failing test still exits 1 and is reported as 'not ok N <name>' plus the duration` | --timing must only add the suffix: the exit code and the failure line's name stay what they are without it (base#2413). |
 
 ### test/bats/unit/pin_checksum_lint_spec.bats (5)
 
@@ -7378,7 +7380,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (204)
+### test/bats/unit/self_test_yaml_spec.bats (206)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7810,6 +7812,8 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
+| `workflows: the lint probe over every workflow finishes within its budget (base#2411)` | base#2411, the probe over every workflow ran ~100 s on a low-load host and timed out (120 s) on a loaded CI shard; the same probe call the negative-half test makes has to finish inside the budget. |
+| `self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)` | base#2411, the probe over self-test.yaml alone (the positive-half test's call) has to finish inside the same budget. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |
