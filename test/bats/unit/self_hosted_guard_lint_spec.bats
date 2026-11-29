@@ -718,3 +718,72 @@ _guard_lines() {
   [[ "${output}" == *"job missing"* ]]
   [[ "${output}" != *"job ok"* ]]
 }
+
+# why: base#2501。無條件的 environment 會讓 push / merge_group / owner 自己的 PR 全部停在核准；
+# SF#83 只閘外部 PR。GitHub 文件對空的 environment 運算式沒有說明，所以不能靠「運算式為空」，
+# 這是 red 測試：self-hosted job 直接綁字面 environment 必須失敗。
+@test "self-hosted guard: FAILS a self-hosted job that binds the approval environment unconditionally (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  heavy:' \
+    '    environment: self-hosted-approval' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"job heavy"* ]]
+  [[ "${output}" == *"unconditional"* ]]
+}
+
+# why: base#2501。文件記載的做法：只在外部 PR 才執行、綁 environment 的 gate job，
+# self-hosted job needs 它；trusted 事件 gate 被略過，self-hosted job 照跑。
+@test "self-hosted guard: PASSES a self-hosted job that needs a conditional approval gate job (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  classify:' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  approval:' \
+    '    needs: [classify]' \
+    "    if: needs.classify.outputs.approval_required == 'true'" \
+    '    environment: self-hosted-approval' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    "    if: \${{ !cancelled() && needs.approval.result != 'failure' }}" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+}
+
+# why: base#2501。gate job 本身若無條件綁 environment，等於每個事件都停在核准，
+# 只是把問題搬到 gate；必須有讀 approval_required 的 if:。
+@test "self-hosted guard: FAILS an approval gate job with no if: on approval_required (base#2501)" {
+  _workflow "wf.yaml" \
+    'on:' \
+    '  pull_request:' \
+    'jobs:' \
+    '  approval:' \
+    '    environment: self-hosted-approval' \
+    '    runs-on: ubuntu-latest' \
+    '    steps:' \
+    '      - run: true' \
+    '  heavy:' \
+    '    needs: [approval]' \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+  run _run_self_hosted_guard
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"approval"* ]]
+}

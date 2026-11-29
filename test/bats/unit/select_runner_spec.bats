@@ -391,3 +391,32 @@ _run_stuck() {
   assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
   assert_equal "${lines[2]}" 'runs_on_cpu_cores_1=["ubuntu-latest"]'
 }
+
+# why: SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准，
+# select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。
+@test "select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)" {
+  _run_row pull_request o/r o/r "" COLLABORATOR
+  assert_success
+  assert_line 'approval_required=true'
+  _run_row pull_request fork/r o/r "" OWNER
+  assert_line 'approval_required=true'
+  _run_row pull_request o/r o/r ""
+  assert_line 'approval_required=true'
+}
+
+# why: push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在
+# 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。
+@test "select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)" {
+  _run_row push "" o/r ""
+  assert_line 'approval_required=false'
+  _run_row workflow_dispatch "" o/r ""
+  assert_line 'approval_required=false'
+  _run_row merge_group "" o/r true
+  assert_line 'approval_required=false'
+  _run_row pull_request o/r o/r "" OWNER
+  assert_line 'approval_required=false'
+  _run_row pull_request o/r o/r "" MEMBER
+  assert_line 'approval_required=false'
+  _run_row schedule "" o/r ""
+  assert_line 'approval_required=false'
+}
