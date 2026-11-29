@@ -502,7 +502,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (67)
+### test/bats/unit/build_sh_spec.bats (71)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -581,6 +581,10 @@ runs).
 | `build.sh calls real docker build when --dry-run is not set` | - |
 | `build.sh builds the local test-tools image with the .base subtree as its context (base#1172)` | the tooling Dockerfile COPYs dockerfile/toml_bridge.py from its build context, a path only the vendored base carries -- a consumer root has no dockerfile/ -- so the context is the `.base/` subtree, not the consumer root (base#1172) |
 | `build.sh --dry-run prints the .base subtree as the test-tools build context (base#1172)` | --dry-run prints the build it would run; the printed context must be the one the real build uses (base#1172) |
+| `build.sh emits build_test_tools_started before the test-tools docker build (base#1740)` | with -q >/dev/null a cold test-tools build is silent until it fails, so a hung build looks like a slow one; the start event must precede the build for the log to show where it stopped (base#1740) |
+| `build.sh test-tools docker build has no -q and does not discard stdout (base#1740)` | -q and a stdout discard are what hide cold-build progress; this is the load-bearing case that fails if either comes back (base#1740) |
+| `build.sh emits build_test_tools_failed and exits non-zero when the test-tools build fails (base#1740)` | without the failure event a failed test-tools build exits with no line naming the tag that failed (base#1740) |
+| `log-events.txt registers the test-tools build events (base#1740)` | an unregistered event body is a fatal log error, so both new events must be listed or build.sh dies on emitting them (base#1740) |
 | `build.sh fails loud when .base/.version is missing (no bare test-tools:local fallback)` | - |
 | `build.sh skips internal test-tools build when TEST_TOOLS_IMAGE is set (#317 P2)` | - |
 | `build.sh takes a self-managed repo's tooling tag from that repo's own resolver (#896)` | - |
