@@ -770,16 +770,30 @@ STUB
 # slept through the writing row's whole-spec pass and its row time
 # measured that wait, not its own work (base#1582). A row with a witness
 # runs its own filtered baseline, so it waits on no other row. Two rows on
-# one spec run in two slots; every runner call of row one (witness
-# '^guard$') sleeps 5 s, row two (witness '^guard') never sleeps, so row
-# two's reported duration stays under 3 s only if it did not wait on row
-# one. The wrapper drops the filter before the stub runner, as above.
+# one spec run in two slots. The wall clock decides nothing here, because
+# a loaded runner can stretch row two's own work past any budget
+# (base#2441); the order of events does. Every call of row one (witness
+# '^guard$') logs "one-start", holds until row two has logged a call of its
+# own (witness '^guard'), then logs "one-end". Row two logs "two" per call.
+# Row two did not wait on row one only if a "two" line precedes the first
+# "one-end". If row two waits on row one's baseline, row one ends first
+# (its hold gives up after a bounded count of polls) and the first
+# "one-end" precedes every "two". The wrapper drops the filter before the
+# stub runner, as above.
 @test "witness: two rows with a witness on one spec do not wait on each other (base#1582)" {
   mv "${S}/runner" "${S}/runner.inner"
   cat > "${S}/runner" <<'STUB'
 #!/usr/bin/env bash
+log="${MR_RUNNER_LOG:?}.order"
 if [[ "${@: -1}" == '^guard$' ]]; then
-  sleep 5
+  printf 'one-start\n' >> "${log}"
+  for (( i = 0; i < 100; i++ )); do
+    grep -qx two "${log}" && break
+    sleep 0.1
+  done
+  printf 'one-end\n' >> "${log}"
+elif [[ "${@: -1}" == '^guard' ]]; then
+  printf 'two\n' >> "${log}"
 fi
 if [[ "${@: -1}" == *.bats ]]; then
   exec "${0}.inner" "$@"
@@ -795,13 +809,13 @@ STUB
   MUTATION_REQUIRED_JOBS=2 _run_mr
   assert_success
   assert_equal "$(_pinned_ids)" "one two "
-  local _line _dur
-  _line="$(grep -F '"body":"mutation_required_row_timed"' <<< "${stderr}" | grep -F '"id":"two"')"
-  [[ "${_line}" =~ \"duration_s\":\"([0-9]+(\.[0-9]+)?)\" ]] \
-    || fail "row two reported no duration_s: ${stderr}"
-  _dur="${BASH_REMATCH[1]}"
-  awk -v d="${_dur}" 'BEGIN { exit !(d < 3) }' \
-    || fail "row two took ${_dur} s: it waited on row one"
+  local _first_two _first_end
+  _first_two="$(grep -nx two "${MR_RUNNER_LOG}.order" | head -n 1 | cut -d: -f1)"
+  _first_end="$(grep -nx one-end "${MR_RUNNER_LOG}.order" | head -n 1 | cut -d: -f1)"
+  [[ -n "${_first_two}" && -n "${_first_end}" ]] \
+    || fail "missing events: $(tr '\n' ' ' < "${MR_RUNNER_LOG}.order")"
+  (( _first_two < _first_end )) \
+    || fail "row two logged after row one ended, so it waited on row one: $(tr '\n' ' ' < "${MR_RUNNER_LOG}.order")"
 }
 
 # ── one sandbox per worker slot ─────────────────────────────────────────────
