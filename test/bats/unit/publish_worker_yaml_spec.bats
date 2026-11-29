@@ -1075,9 +1075,9 @@ merge: packages: write'
   # Exactly the guard canon (base#1587 added the merge_group term) and
   # nothing else: no extra gate, no `inputs.*` or `steps.*` read that
   # could make a run decline to publish.
-  # base#2501: the canon is wrapped in the approval gate's status prefix; the
+  # base#2501: the canon is wrapped in the fail-closed approval gate; the
   # only other terms are the results of the jobs this one already needed.
-  assert_output "!cancelled() && needs.compute-matrix.result == 'success' && needs.publish.result == 'success' && needs.approval.result != 'failure' && needs.approval.result != 'cancelled' && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)"
+  assert_output "!cancelled() && needs.compute-matrix.result == 'success' && needs.publish.result == 'success' && needs.approval-classify.result == 'success' && (needs.approval-classify.outputs.approval_required != 'true' || needs.approval.result == 'success') && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)"
   refute_output --partial 'inputs.'
   refute_output --partial 'steps.'
 }
