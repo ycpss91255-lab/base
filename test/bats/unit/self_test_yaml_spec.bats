@@ -1879,7 +1879,7 @@ _builder_setups_out_of_step_with_their_consumer() {
   #
   # `bats-integration` left it with base#1573: the coverage shards run
   # every integration spec, so that job ran each one a second time.
-  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
+  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
 }
 
 # why: The coverage shards already run every integration spec (the pool in
@@ -1895,7 +1895,7 @@ _builder_setups_out_of_step_with_their_consumer() {
 
   run yaml_job_lines "${WF}" ci-rollup
   assert_success
-  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
+  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
 
   run yaml_job_lines "${WF}" release
   assert_success
@@ -2184,7 +2184,9 @@ _job_names() {
   local _merge _tag _status=0
   _merge="$(yaml_job_needs "${WF}" ci-rollup)" || _status=$?
   [ "${_status}" -eq 0 ] || fail "${_merge}"
-  _merge="$(sort <<<"${_merge}")"
+  # bats-unit is the PR-only unit shard (base#2391): a tag event does not
+  # run it, so release must not need it and the merge gate may.
+  _merge="$(grep -vx 'bats-unit' <<<"${_merge}" | sort)" || true
   _status=0
   _tag="$(_needs_closure release)" || _status=$?
   [ "${_status}" -eq 0 ] || fail "${_tag}"
@@ -2976,9 +2978,16 @@ _lint_probe_root() {
   [ -f "${_sh}" ] || { echo "BUG: the checkout copy has no ${_sh}"; return 1; }
   grep -qxF -- "${_anchor}" "${_sh}" \
     || { echo "BUG: test.sh has no execute-only guard '${_anchor}'; the recorder has nowhere to go"; return 1; }
+  # The second line is for the speed of a step that reaches a compose run
+  # (base#2411): _prepare_config_gen_bin hashes the config generator's
+  # whole build context (a `cat` per file) to name an image whose binary
+  # only a bats run uses, and the probe records lint dispatches, never a
+  # bats run. An empty _CONFIG_GEN_BIN is the value it leaves when it
+  # provisions nothing.
   # shellcheck disable=SC2016  # written into test.sh, expanded there.
   printf '%s\n' \
     '_run_lint_tool() { printf "%s\n" "${1:-}" >> "${LINT_PROBE_HOST_LOG:?}"; }' \
+    '_prepare_config_gen_bin() { _CONFIG_GEN_BIN=""; }' \
     > "${_rec}"
   # The LAST guard line: the one that calls main. Earlier copies of the
   # same test (strict mode) come before definitions the recorder has to
@@ -3142,6 +3151,11 @@ _lint_probe_declared_domain() {
     # compute-shards' weights step: empty on a cache miss, else base64 of
     # test/bats/.shard-weights (`<seconds> <spec>` lines).
     self-test.yaml:coverage:needs.compute-shards.outputs.weights)
+      printf '%s\n' '["","MSB0ZXN0L2JhdHMvdW5pdC9jaV9zcGVjLmJhdHMK"]' ;;
+    # bats-unit mirrors coverage's shard legs and weights blob (base#2391).
+    self-test.yaml:bats-unit:matrix.shard)
+      printf '%s\n' '["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]' ;;
+    self-test.yaml:bats-unit:needs.compute-shards.outputs.weights)
       printf '%s\n' '["","MSB0ZXN0L2JhdHMvdW5pdC9jaV9zcGVjLmJhdHMK"]' ;;
     # A free-text workflow_dispatch input: empty means nproc, else a count.
     coverage-local.yaml:coverage-local:inputs.jobs)
@@ -3621,6 +3635,58 @@ _lint_probe_gating_errors() {
     || fail "every lint job must run inside the test-tools image, as the local lint phase does:${_bad}"
 }
 
+# _lint_probe_sentinel_root [real] -- _lint_probe_root's copy whose
+# config_gen.sh has config_gen_resolve (the call that hashes the build
+# context) replaced by one that appends a mark to a sentinel file; only the
+# real _prepare_config_gen_bin calls it (other callers of the library, such
+# as config_gen_digest.sh, do not). With `real`,
+# the copy's test.sh also loses the recorder's stub of that function, so
+# the real one runs. Prints the root; the sentinel file is
+# BATS_TEST_TMPDIR/sentinel-<real|stub>.
+_lint_probe_sentinel_root() {
+  local _root _sh _lib _sentinel="${BATS_TEST_TMPDIR}/sentinel-${1:-stub}"
+  local _stub='_prepare_config_gen_bin() { _CONFIG_GEN_BIN=""; }'
+  _root="$(_lint_probe_root)" || { printf '%s\n' "${_root}"; return 1; }
+  _sh="${_root}/script/test/test.sh"
+  _lib="${_root}/dist/script/docker/lib/config_gen.sh"
+  [ -f "${_lib}" ] || { echo "BUG: the checkout copy has no ${_lib}"; return 1; }
+  : > "${_sentinel}"
+  printf 'config_gen_resolve() { printf x >> %q; return 1; }\n' "${_sentinel}" >> "${_lib}"
+  if [ "${1:-}" = real ]; then
+    grep -vxF -- "${_stub}" "${_sh}" > "${_sh}.nostub"
+    mv "${_sh}.nostub" "${_sh}"
+    chmod +x "${_sh}"
+  fi
+  printf '%s\n' "${_root}"
+}
+
+# why: base#2411, a bats dispatch is the step that reaches the real
+# _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns
+# early); it resolves the config
+# generator image, which hashes the whole build context (a `cat` per
+# file); the probe records lint dispatches and never runs bats, so it must
+# not run it. The check is that the resolve does not happen (a sentinel
+# config_gen_resolve leaves when called), never how long the probe took (base#2430).
+# The control run proves the sentinel does fire when the stub is absent.
+@test "lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)" {
+  local _root _wf
+  _wf="$(_lint_probe_fixture './script/test/test.sh --bats-fragile')"
+  _root="$(_lint_probe_sentinel_root real)" || fail "${_root}"
+  run _lint_probe "${_root}" "${_wf}"
+  assert_success
+  assert_output --partial $'ran\t'
+  [ -s "${BATS_TEST_TMPDIR}/sentinel-real" ] \
+    || fail "control: without the stub, the real _prepare_config_gen_bin should have called config_gen_resolve, and did not"
+  # _lint_probe_root builds at one fixed path; move the first copy aside.
+  mv "${_root}" "${_root}-real"
+  _root="$(_lint_probe_sentinel_root)" || fail "${_root}"
+  run _lint_probe "${_root}" "${_wf}"
+  assert_success
+  assert_output --partial $'ran\t'
+  [ ! -s "${BATS_TEST_TMPDIR}/sentinel-stub" ] \
+    || fail "the probe resolved the config generator image: _prepare_config_gen_bin ran for real ($(wc -c < "${BATS_TEST_TMPDIR}/sentinel-stub") mark(s))"
+}
+
 # _lint_probe_fixture <run line>... -- a one-job workflow (job `lint`)
 # with the self-test.yaml run identity, whose one step runs the given
 # lines as a block scalar. Prints its path. With LP_FIXTURE_MATRIX set
@@ -4005,11 +4071,12 @@ _lint_probe_fixture() {
   assert_output --partial './script/test/test.sh --bats-fragile'
 }
 
-@test "self-test.yaml: no bats-unit shard matrix remains after #677" {
-  # The double-run bats-unit matrix is fully removed; coverage is the
-  # primary unit gate and bats-fragile covers the kcov-skipped delta.
+# why: #677 removed the double-run bats-unit matrix; base#2391 brings back a
+# bats-unit job on purpose, as the PR's non-instrumented unit shard (the
+# coverage move is base#2388), so the job is declared again.
+@test "self-test.yaml: declares the bats-unit job again as the PR unit shard (#677 removed it, base#2391 restores it)" {
   run code_grep -E '^  bats-unit:' "${WF}"
-  assert_failure
+  assert_success
 }
 
 @test "self-test.yaml: declares coverage job (#377)" {
@@ -4017,16 +4084,73 @@ _lint_probe_fixture() {
   assert_success
 }
 
-@test "self-test.yaml: coverage now runs on PRs (gated on classify's select_coverage), not main-only (#615 amends #377, base#1584)" {
-  # restricted kcov to push-to-main (the serial 8-12min job was too
-  # expensive for PRs). shards it so a PR shard is in the bats-unit
-  # ballpark, and gates it on the same `code_changed` output as the other
-  # PR-check jobs so PR coverage data exists for the gate. The old
-  # push&&main-only `if:` is gone.
+# why: base#2392. coverage keeps its `if:` on classify's select_coverage
+# (the base#2273 pins hold); what moved is the key's value, which classify
+# writes `false` on every pull_request. Read as an event table: coverage and
+# coverage-gate run on merge_group, main push, tag and dispatch, and a PR is
+# gated by bats-unit instead.
+@test "self-test.yaml: coverage and coverage-gate are gated on classify's keys, which are false on a PR, and bats-unit gates the PR (base#2392 amends #615, base#1584)" {
   run yaml_job_lines "${WF}" coverage
   assert_success
   assert_output --partial "if: needs.classify.outputs.select_coverage == 'true'"
   refute_output --partial "if: github.event_name == 'push' && github.ref == 'refs/heads/main'"
+  run yaml_job_lines "${WF}" coverage-gate
+  assert_success
+  assert_output --partial "if: needs.classify.outputs.select_coverage_gate == 'true'"
+  run yaml_job_needs "${WF}" ci-rollup
+  assert_success
+  assert_line bats-unit
+  assert_line coverage
+  assert_line coverage-gate
+}
+
+# _coverage_job_comment -- the comment block between `  coverage:` and its
+# `needs:` line.
+_coverage_job_comment() {
+  awk '/^  coverage:$/ {on=1; next} on && /^    needs:/ {exit} on {print}' "${WF}"
+}
+
+# why: base#2392. A comment that still calls kcov the enforced PR gate
+# misleads the next reader about which event runs which unit gate.
+@test "self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)" {
+  run _coverage_job_comment
+  assert_success
+  refute_output --partial 'ENFORCED PR gate'
+  refute_output --partial 'It runs on PRs'
+  assert_output --partial 'base#2392'
+}
+
+# _rollup_event <event> <jq-filter> -- ci-rollup's verify step for the event's
+# classify keys (PR: coverage pair false, merge_group: every key true) with
+# <jq-filter> applied on top; prints its status.
+_rollup_event() {
+  local _ev="${1}" _f="${2:-.}" _base
+  case "${_ev}" in
+    pr) _base='.classify.outputs.select_coverage = "false" | .classify.outputs.select_coverage_gate = "false"' ;;
+    *) _base='.' ;;
+  esac
+  _rollup_rc "${WF}" "${_base} | ${_f}"
+}
+
+# why: base#2392, acceptance 4. On a PR the verdict is the unit shard's:
+# coverage and coverage-gate are skipped with their keys false (excused),
+# bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it.
+# The workflow's own needs must list bats-unit, so the job exists to be read.
+@test "ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)" {
+  run yaml_job_needs "${WF}" ci-rollup
+  assert_line bats-unit
+  assert_equal "$(_rollup_event pr '.coverage.result = "skipped" | .["coverage-gate"].result = "skipped" | .["bats-unit"].result = "success"')" 0
+  [[ "$(_rollup_event pr '.coverage.result = "skipped" | .["coverage-gate"].result = "skipped" | .["bats-unit"].result = "failure"')" != 0 ]] \
+    || fail "ci-rollup passes a failed bats-unit on a PR"
+}
+
+# why: base#2392, acceptance 4. On merge_group the coverage pair runs, so a
+# failure of either one fails the rollup; bats-unit is the PR's gate and its
+# skip with select_bats_unit false is excused there.
+@test "ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)" {
+  [[ "$(_rollup_event mg '.coverage.result = "failure"')" != 0 ]] || fail "ci-rollup passes a failed coverage"
+  [[ "$(_rollup_event mg '.["coverage-gate"].result = "failure"')" != 0 ]] || fail "ci-rollup passes a failed coverage-gate"
+  assert_equal "$(_rollup_event mg '.["bats-unit"].result = "skipped" | .classify.outputs.select_bats_unit = "false"')" 0
 }
 
 @test "self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)" {
@@ -5338,11 +5462,13 @@ FLEET_STUCK=${{ steps.fleet.outputs.stuck }}
 EOT
   # Only the switched jobs take their runner from the classify output, in
   # runs-on or in a matrix leg's runner; acceptance (base#2270), config-gen-gates (base#2269),
-  # config-gen-redpath (base#2271) and coverage (base#2273) are the switched ones.
+  # config-gen-redpath (base#2271), coverage (base#2273), mutation-roster (base#2272) and bats-unit (base#2391) are the switched ones.
   run _yaml_eval "${WF}" '.jobs | to_entries | .[] | select(((.value["runs-on"] // "") | tostring | contains("runs_on_cpu")) or (([.value.strategy.matrix.include[]?.runner // ""] | map(tostring) | join(",")) | contains("runs_on_cpu"))) | .key'
   assert_success
   assert_output - <<'EOT'
+mutation-roster
 coverage
+bats-unit
 acceptance
 config-gen-gates
 config-gen-redpath
@@ -5379,13 +5505,44 @@ EOT
 }
 # why: the CI_SELF_HOSTED switch decides where a job runs only for the jobs
 # that take their runs-on from classify's runs_on_cpu: config-gen-gates (the
-# longest image job, base#2269), config-gen-redpath (base#2271) and coverage
-# (the kcov shard primary gate, base#2273), all part of base#1586. Every other
-# job keeps its own runs-on until its own child moves it.
-@test "self-test.yaml: only config-gen-gates, config-gen-redpath and coverage take runs-on from runs_on_cpu (base#2269, base#2271, base#2273)" {
+# longest image job, base#2269), config-gen-redpath (base#2271), coverage
+# (the kcov shard primary gate, base#2273), mutation-roster (base#2272) and
+# bats-unit (the PR's non-instrumented unit shard job, base#2391), all part of
+# base#1586. Every other job keeps its own runs-on until its own child moves it.
+@test "self-test.yaml: only bats-unit, config-gen-gates, config-gen-redpath, coverage and mutation-roster take runs-on from runs_on_cpu (base#2269, base#2271, base#2273, base#2272, base#2391)" {
   run _yaml_eval "${WF}" '[.jobs | to_entries | .[] | select((.value["runs-on"] // "") | tostring | contains("runs_on_cpu")) | .key] | sort | join(",")'
   assert_success
-  assert_output 'config-gen-gates,config-gen-redpath,coverage'
+  assert_output 'bats-unit,config-gen-gates,config-gen-redpath,coverage,mutation-roster'
+}
+
+# why: the 21 mutation-roster shards take their runner from classify, so the
+# CI_SELF_HOSTED switch moves them together; nothing else about the job
+# changes (base#2272, part of base#1586).
+@test "self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)" {
+  run _yaml_eval "${WF}" '.jobs.mutation-roster["runs-on"]'
+  assert_success
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster["timeout-minutes"]'
+  assert_success
+  assert_output '150'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.strategy.matrix.shard | length'
+  assert_success
+  assert_output '21'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.strategy.matrix.shard[0], .jobs.mutation-roster.strategy.matrix.shard[20]'
+  assert_success
+  assert_output - <<'EOT'
+1/21
+21/21
+EOT
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.strategy["fail-fast"]'
+  assert_success
+  assert_output 'false'
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.if'
+  assert_success
+  assert_output "needs.classify.outputs.select_mutation_roster == 'true'"
+  run _yaml_eval "${WF}" '.jobs.mutation-roster.needs | join(",")'
+  assert_success
+  assert_output 'actionlint,classify,test-tools-image-amd64'
 }
 
 # why: coverage is the kcov shard PRIMARY gate; its runner now comes from
@@ -5517,6 +5674,134 @@ EOT
   run _yaml_eval "${WF}" '.jobs.coverage.steps[] | select(.name == "Show the names in effect") | .run'
   assert_success
   assert_output --partial 'echo "CI_RUN_KEY=${CI_RUN_KEY}"'
+}
+
+# why: bats-unit is the PR's non-instrumented unit shard job (base#2388): it
+# consumes the same compute-shards list as coverage and must run on the same
+# runner source and the same needs, with a tighter 10 minute job bound.
+# Expected literals are the issue's acceptance criteria (base#2391).
+@test "self-test.yaml: bats-unit job needs, if, runs-on, timeout and shard matrix mirror coverage (base#2391)" {
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].needs | join(",")'
+  assert_success
+  assert_output 'actionlint,classify,compute-shards,test-tools-image-amd64'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].if'
+  assert_success
+  assert_output "needs.classify.outputs.select_bats_unit == 'true'"
+  run _yaml_eval "${WF}" '.jobs["bats-unit"]["runs-on"]'
+  assert_success
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"]["timeout-minutes"]'
+  assert_success
+  assert_output '10'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].strategy["fail-fast"]'
+  assert_success
+  assert_output 'false'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].strategy.matrix.shard'
+  assert_success
+  assert_output '${{ fromJSON(needs.compute-shards.outputs.shards) }}'
+}
+
+# why: the PR job must run the plain unit shard; any kcov instrumentation or
+# coverage artifact in it would repeat the coverage job's cost on every PR and
+# defeat the split (base#2391).
+@test "self-test.yaml: bats-unit test step runs --bats-unit-shard with the weights blob and no kcov or coverage artifact (base#2391)" {
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .run'
+  assert_success
+  assert_output './script/test/test.sh --bats-unit-shard ${{ matrix.shard }}'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .["timeout-minutes"]'
+  assert_success
+  assert_output '5'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .env.SHARD_WEIGHTS_BLOB'
+  assert_success
+  assert_output '${{ needs.compute-shards.outputs.weights }}'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"] | tostring'
+  assert_success
+  refute_output --partial '--coverage'
+  refute_output --partial 'kcov'
+  refute_output --partial 'coverage-shard-'
+}
+
+# why: the cpu fleet runs shards on a shared docker daemon, so bats-unit
+# shards need the same per-shard names, reclaim and cleanup as coverage
+# (base#2273); with a bare run key two shards collide (exit 137).
+@test "self-test.yaml: bats-unit sets up and tears down like coverage: job_env, obtain, reclaim then always() cleanup (base#2391)" {
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select((.uses // "") | test("^actions/checkout@")) | .uses'
+  assert_success
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/job_env.sh")) | .env.JOB_KEY'
+  assert_success
+  assert_output 'bats-unit-${{ matrix.shard }}'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select((.uses // "") | test("^actions/download-artifact@")) | .with.name'
+  assert_success
+  assert_output 'test-tools-amd64'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/obtain_test_tools.sh")) | .id'
+  assert_success
+  assert_output 'obtain'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps | to_entries | .[] | select(.value.run // "" | contains("script/ci/job_env.sh")) | .key'
+  assert_success
+  job_env_idx="${output%%$'\n'*}"
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps | to_entries | .[] | select(.value.run // "" | contains("script/ci/obtain_test_tools.sh")) | .key'
+  assert_success
+  obtain_idx="${output%%$'\n'*}"
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps | to_entries | .[] | select(.value.run // "" | contains("script/ci/reclaim.sh")) | .key'
+  assert_success
+  reclaim_idx="${output%%$'\n'*}"
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps | to_entries | .[] | select(.value.run // "" | contains("script/ci/job_cleanup.sh")) | .key'
+  assert_success
+  cleanup_idx="${output%%$'\n'*}"
+  [[ "${job_env_idx}" =~ ^[0-9]+$ ]]
+  [[ "${obtain_idx}" =~ ^[0-9]+$ ]]
+  [[ "${reclaim_idx}" =~ ^[0-9]+$ ]]
+  [[ "${cleanup_idx}" =~ ^[0-9]+$ ]]
+  [ "${job_env_idx}" -lt "${obtain_idx}" ]
+  [ "${reclaim_idx}" -lt "${cleanup_idx}" ]
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/reclaim.sh")) | .if'
+  assert_output 'always()'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/job_cleanup.sh")) | .if'
+  assert_output 'always()'
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("script/ci/job_cleanup.sh")) | .["continue-on-error"]'
+  assert_output 'true'
+}
+
+# why: branch protection requires ci-rollup alone; bats-unit outside its needs
+# is a unit-test red nobody sees. The slot after bats-fragile keeps the list
+# diff to one name, and release must not need it: a tag event does not run
+# the PR-only job (base#2391).
+@test "self-test.yaml: ci-rollup needs bats-unit right after bats-fragile and release does not (base#2391)" {
+  run yaml_job_needs "${WF}" ci-rollup
+  assert_success
+  assert_line bats-unit
+  run _yaml_eval "${WF}" '.jobs["ci-rollup"].needs | to_entries | .[] | select(.value == "bats-fragile") | .key'
+  assert_success
+  [[ "${output}" =~ ^[0-9]+$ ]]
+  run _yaml_eval "${WF}" ".jobs[\"ci-rollup\"].needs[$((output + 1))]"
+  assert_success
+  assert_output 'bats-unit'
+  run yaml_job_needs "${WF}" release
+  assert_success
+  refute_line bats-unit
+}
+
+# why: the rollup's skip excuse is keyed by an explicit job-to-key map; with
+# bats-unit missing from it, a deselected (select_bats_unit=false) skip would
+# fail the required check on every docs-only PR, and a selected-but-skipped
+# one must still fail (base#2391).
+@test "self-test.yaml: ci-rollup verdicts for bats-unit: success passes, deselected skip is excused, selected or missing-key skip fails (base#2391)" {
+  run yaml_job_needs "${WF}" ci-rollup
+  assert_line bats-unit
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "success"')" == 0 ]] \
+    || fail "ci-rollup fails a successful bats-unit"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "skipped" | .classify.outputs.select_bats_unit = "false"')" == 0 ]] \
+    || fail "ci-rollup fails a bats-unit skip classify deselected"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "skipped" | .classify.outputs.select_bats_unit = "true"')" == 1 ]] \
+    || fail "ci-rollup passes a bats-unit skip classify selected"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "skipped" | .classify.outputs.select_bats_unit = ""')" == 1 ]] \
+    || fail "ci-rollup passes a bats-unit skip with an empty select_bats_unit"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "skipped" | del(.classify.outputs.select_bats_unit)')" == 1 ]] \
+    || fail "ci-rollup passes a bats-unit skip with no select_bats_unit key"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "failure"')" == 1 ]] \
+    || fail "ci-rollup passes a failed bats-unit"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "cancelled"')" == 1 ]] \
+    || fail "ci-rollup passes a cancelled bats-unit"
 }
 
 # why: the 21 mutation-roster shards now share one cpu-fleet host and one
