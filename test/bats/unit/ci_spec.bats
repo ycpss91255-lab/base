@@ -1107,12 +1107,10 @@ _all_group_members() {
   assert_output --partial "COVERAGE=0"
 }
 
-# why: Parallel-present branch, and the count it is handed is FLOORED
-# rather than equal to the core count -- `_run_tests` is one of the
-# runners with no kcov in the loop, so there is no line set to move and
-# nothing to hold it at the machine's size (base#1068). The assertion is
-# `> the mocked cores`, not a number: it says WHICH SIDE of the policy
-# this runner is on, which is the part a re-tune must not silently flip.
+# why: Parallel-present branch, and the count it is handed is one job per
+# core since base#2433 (the 32 floor is gone: it oversubscribed 8-core
+# self-hosted runners). The assertion is the mocked core count, so it
+# says WHICH SIDE of the policy this runner is on.
 @test "_run_tests: passes --jobs N when parallel is on PATH" {
   local _log="${BATS_TEST_TMPDIR}/bats.log"
   mock_cmd "parallel" 'exit 0'
@@ -1133,7 +1131,7 @@ _all_group_members() {
   local _jobs
   _jobs="$(printf '%s\n' "${output}" | sed -n 's/.*jobs \([0-9][0-9]*\).*/\1/p' | head -n1)"
   assert [ -n "${_jobs}" ]
-  assert [ "${_jobs}" -gt 8 ]
+  assert [ "${_jobs}" = "8" ]
 }
 
 # why: Parallel-missing branch
@@ -3116,9 +3114,8 @@ _kcov_slice_mock() {
 # -- its own nproc probe, no --recursive, and nothing said when parallel
 # was missing. It is the second copy the one-writer guard refuses, so it
 # takes its arguments from the helper like everything else.
-# It gets the FLOORED count like every other runner with no kcov in the
-# loop (base#1068): its tests are the most subprocess-bound in the suite, so
-# it is where oversubscription has the most to give.
+# It gets the default policy's count like every other runner with no kcov
+# in the loop, which is one job per core since base#2433.
 @test "_run_system: its bats takes --jobs and the label from the shared helper (#1060)" {
   # A per-test socket so the prerequisite guard passes without touching
   # the process-global /var/run/docker.sock.
@@ -3140,13 +3137,12 @@ _kcov_slice_mock() {
     _run_system
   '
   assert_success
-  # Floored, not equal to the core count: the system runner has no kcov
-  # in its loop either, and it is the MOST subprocess-bound runner in the
-  # driver -- every one of its tests waits on docker (base#1068).
+  # One job per core (base#2433): the system runner takes the default
+  # policy, which no longer has a floor.
   local _jobs
   _jobs="$(printf '%s\n' "${output}" | sed -n 's/.*jobs=\([0-9][0-9]*\).*/\1/p' | head -n1)"
   assert [ -n "${_jobs}" ]
-  assert [ "${_jobs}" -gt 8 ]
+  assert [ "${_jobs}" = "8" ]
 
   run cat "${_log}"
   assert_success
