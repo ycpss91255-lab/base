@@ -3635,43 +3635,56 @@ _lint_probe_gating_errors() {
     || fail "every lint job must run inside the test-tools image, as the local lint phase does:${_bad}"
 }
 
-# The acceptance bound of base#2411 (a budget, not a timeout to raise).
-_LINT_PROBE_BUDGET_MS=60000
-
-# why: base#2411, the probe over every workflow ran ~100 s on a low-load
-# host and timed out (120 s) on a loaded CI shard; the same probe call the
-# negative-half test makes has to finish inside the budget.
-@test "workflows: the lint probe over every workflow finishes within its budget (base#2411)" {
-  local _root
-  _root="$(_lint_probe_root)" || fail "${_root}"
-  local -a _wfs=()
-  local _wf
-  for _wf in /source/.github/workflows/*.yaml /source/.github/workflows/*.yml; do
-    [ -f "${_wf}" ] && _wfs+=("${_wf}")
-  done
-  local _t0 _t1 _ms
-  _t0="$(date +%s%3N)"
-  run _lint_probe "${_root}" "${_wfs[@]}"
-  _t1="$(date +%s%3N)"
-  assert_success
-  _ms=$(( _t1 - _t0 ))
-  (( _ms < _LINT_PROBE_BUDGET_MS )) \
-    || fail "the probe over every workflow took ${_ms} ms, budget ${_LINT_PROBE_BUDGET_MS} ms"
+# _lint_probe_sentinel_root [real] -- _lint_probe_root's copy whose
+# config_gen.sh has config_gen_resolve (the call that hashes the build
+# context) replaced by one that appends a mark to a sentinel file; only the
+# real _prepare_config_gen_bin calls it (other callers of the library, such
+# as config_gen_digest.sh, do not). With `real`,
+# the copy's test.sh also loses the recorder's stub of that function, so
+# the real one runs. Prints the root; the sentinel file is
+# BATS_TEST_TMPDIR/sentinel-<real|stub>.
+_lint_probe_sentinel_root() {
+  local _root _sh _lib _sentinel="${BATS_TEST_TMPDIR}/sentinel-${1:-stub}"
+  local _stub='_prepare_config_gen_bin() { _CONFIG_GEN_BIN=""; }'
+  _root="$(_lint_probe_root)" || { printf '%s\n' "${_root}"; return 1; }
+  _sh="${_root}/script/test/test.sh"
+  _lib="${_root}/dist/script/docker/lib/config_gen.sh"
+  [ -f "${_lib}" ] || { echo "BUG: the checkout copy has no ${_lib}"; return 1; }
+  : > "${_sentinel}"
+  printf 'config_gen_resolve() { printf x >> %q; return 1; }\n' "${_sentinel}" >> "${_lib}"
+  if [ "${1:-}" = real ]; then
+    grep -vxF -- "${_stub}" "${_sh}" > "${_sh}.nostub"
+    mv "${_sh}.nostub" "${_sh}"
+    chmod +x "${_sh}"
+  fi
+  printf '%s\n' "${_root}"
 }
 
-# why: base#2411, the probe over self-test.yaml alone (the positive-half
-# test's call) has to finish inside the same budget.
-@test "self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)" {
-  local _root
-  _root="$(_lint_probe_root)" || fail "${_root}"
-  local _t0 _t1 _ms
-  _t0="$(date +%s%3N)"
-  run _lint_probe "${_root}" "${WF}"
-  _t1="$(date +%s%3N)"
+# why: base#2411, a bats dispatch is the step that reaches the real
+# _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns
+# early); it resolves the config
+# generator image, which hashes the whole build context (a `cat` per
+# file); the probe records lint dispatches and never runs bats, so it must
+# not run it. The check is that the resolve does not happen (a sentinel
+# config_gen_resolve leaves when called), never how long the probe took (base#2430).
+# The control run proves the sentinel does fire when the stub is absent.
+@test "lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)" {
+  local _root _wf
+  _wf="$(_lint_probe_fixture './script/test/test.sh --bats-fragile')"
+  _root="$(_lint_probe_sentinel_root real)" || fail "${_root}"
+  run _lint_probe "${_root}" "${_wf}"
   assert_success
-  _ms=$(( _t1 - _t0 ))
-  (( _ms < _LINT_PROBE_BUDGET_MS )) \
-    || fail "the probe over self-test.yaml took ${_ms} ms, budget ${_LINT_PROBE_BUDGET_MS} ms"
+  assert_output --partial $'ran\t'
+  [ -s "${BATS_TEST_TMPDIR}/sentinel-real" ] \
+    || fail "control: without the stub, the real _prepare_config_gen_bin should have called config_gen_resolve, and did not"
+  # _lint_probe_root builds at one fixed path; move the first copy aside.
+  mv "${_root}" "${_root}-real"
+  _root="$(_lint_probe_sentinel_root)" || fail "${_root}"
+  run _lint_probe "${_root}" "${_wf}"
+  assert_success
+  assert_output --partial $'ran\t'
+  [ ! -s "${BATS_TEST_TMPDIR}/sentinel-stub" ] \
+    || fail "the probe resolved the config generator image: _prepare_config_gen_bin ran for real ($(wc -c < "${BATS_TEST_TMPDIR}/sentinel-stub") mark(s))"
 }
 
 # _lint_probe_fixture <run line>... -- a one-job workflow (job `lint`)
