@@ -3641,7 +3641,9 @@ _LINT_PROBE_BUDGET_MS=60000
 # why: base#2411, the probe over every workflow ran ~100 s on a low-load
 # host and timed out (120 s) on a loaded CI shard; the same probe call the
 # negative-half test makes has to finish inside the budget.
+# bats test_tags=kcov-fragile
 @test "workflows: the lint probe over every workflow finishes within its budget (base#2411)" {
+  [ "${COVERAGE:-0}" = 1 ] && skip "wall-clock budget is for the uninstrumented run (base#2427)"
   local _root
   _root="$(_lint_probe_root)" || fail "${_root}"
   local -a _wfs=()
@@ -3661,7 +3663,9 @@ _LINT_PROBE_BUDGET_MS=60000
 
 # why: base#2411, the probe over self-test.yaml alone (the positive-half
 # test's call) has to finish inside the same budget.
+# bats test_tags=kcov-fragile
 @test "self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)" {
+  [ "${COVERAGE:-0}" = 1 ] && skip "wall-clock budget is for the uninstrumented run (base#2427)"
   local _root
   _root="$(_lint_probe_root)" || fail "${_root}"
   local _t0 _t1 _ms

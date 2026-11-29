@@ -1524,7 +1524,7 @@ code, base#1562.
 | `main --coverage-shard + --bats-path is rejected (coverage mode guard) (#615)` | #615 single-path/coverage combo guard |
 | `no spec drives a coverage run against the mounted checkout (#952)` | - |
 | `_coverage_skip_audit: fails a coverage skip with no kcov-fragile tag, by name (base#1573)` | base#1573 a skip outside the plain leg runs nowhere |
-| `kcov-fragile tag: selects exactly the 33 coverage-guarded tests of the 11 real unit specs (base#1573)` | base#1573 the plain leg runs exactly the coverage-skipped tests |
+| `kcov-fragile tag: selects exactly the 35 coverage-guarded tests of the 12 real unit specs (base#1573, base#2427)` | base#1573 the plain leg runs exactly the coverage-skipped tests |
 | `_run_coverage: an untagged coverage skip fails the run with ci_coverage_unexplained_skip (base#1573)` | base#1573 an audit nothing calls guards nothing |
 | `tagged guarded skip` | - |
 | `untagged hidden skip` | - |
@@ -7382,7 +7382,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (206)
+### test/bats/unit/self_test_yaml_spec.bats (208)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7814,8 +7814,10 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
-| `workflows: the lint probe over every workflow finishes within its budget (base#2411)` | base#2411, the probe over every workflow ran ~100 s on a low-load host and timed out (120 s) on a loaded CI shard; the same probe call the negative-half test makes has to finish inside the budget. |
-| `self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)` | base#2411, the probe over self-test.yaml alone (the positive-half test's call) has to finish inside the same budget. |
+| `workflows: the lint probe over every workflow finishes within its budget (base#2411)` | base#2411, the probe over every workflow ran ~100 s on a low-load host and timed out (120 s) on a loaded CI shard; the same probe call the negative-half test makes has to finish inside the budget. bats test_tags=kcov-fragile |
+| `self-test.yaml: the lint probe over self-test.yaml finishes within its budget (base#2411)` | base#2411, the probe over self-test.yaml alone (the positive-half test's call) has to finish inside the same budget. bats test_tags=kcov-fragile |
+| `budget tests: both skip under the coverage signal (base#2427)` | base#2427, kcov makes the probe several times slower, so a wall-clock budget under COVERAGE=1 only turns main red (coverage run 46206924286, 67721 ms and 106610 ms against 60000); both budget tests must skip there with a reason, never fail. |
+| `budget tests: run, not skip, without the coverage signal (base#2427)` | base#2427, the budget stays a real check where the run is uninstrumented (bats-unit, `just test bats-path`): without the coverage signal the self-test.yaml budget test executes (an `ok` that is not a skip), same 60000 ms budget. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |
