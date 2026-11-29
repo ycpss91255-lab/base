@@ -3316,7 +3316,40 @@ _lint_probe_env() {
 #
 # <step> is the step index, then ` matrix=<leg>` for a matrix leg and
 # ` with=<binding>` for a combination of runtime values.
+# _lint_probe_key <root> <workflow>... -- names the probe a call would run
+# (base#2493): the files of the root with their sizes and times, the
+# workflow files' contents, and every LP_ / LINT_PROBE_ variable. Two calls
+# with the same key run the same steps against the same tree.
+_lint_probe_key() {
+  local _root="${1}"
+  shift
+  {
+    find "${_root}" -path "${_root}/.git" -prune -o -type f -printf '%p %s %T@\n' | LC_ALL=C sort
+    cat -- "$@"
+    printf '%s\n' "$*"
+    env | grep -E '^(LP_|LINT_PROBE_)' | LC_ALL=C sort
+  } | cksum | tr -d ' \t'
+}
+
+# _lint_probe <root> <workflow>... -- runs the probe below, and answers a
+# repeat of the same probe (same key, taken before the run) from the
+# output of the earlier one (base#2493): each step run starts a whole
+# test.sh. The answer is filed under the key of the tree as the run left it.
 _lint_probe() {
+  local _root="${1}" _key _cache="${BATS_TEST_TMPDIR}/probe-cache"
+  mkdir -p "${_cache}"
+  _key="$(_lint_probe_key "$@")"
+  if [ -f "${_cache}/${_key}" ]; then
+    cat "${_cache}/${_key}"
+    return 0
+  fi
+  _lint_probe_run "$@" > "${_cache}/pending" || return $?
+  _key="$(_lint_probe_key "$@")"
+  mv "${_cache}/pending" "${_cache}/${_key}"
+  cat "${_cache}/${_key}"
+}
+
+_lint_probe_run() {
   local _root="${1}" _wf _job _i _label _run _wd _dir _call _k _status
   local _LP_LEG _n _leg_label _bindings_out _b _expr
   local -a _exprs=() _bindings=()
