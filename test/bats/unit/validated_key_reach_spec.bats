@@ -293,6 +293,41 @@ network.pid = "container:probe0"
 }
 
 # ════════════════════════════════════════════════════════════════════
+# gpu_runtime_mode does not depend on Jetson detection (base#2445)
+# ════════════════════════════════════════════════════════════════════
+
+# why: base#2445 -- the reference is the probe minus the field's key, so for
+# `gpu_runtime_mode` it fell back to `gpu_runtime = auto`, which
+# `_resolve_runtime` turns into `nvidia` on a Jetson. The reference must pin
+# `gpu_runtime = "off"` itself, and differ from the probe in that one value
+# only. The two literals are typed here, not read from the table.
+@test "the gpu_runtime_mode reference pins gpu_runtime off and differs from the probe in that value alone (base#2445)" {
+  local _ref="${_REACH_REFERENCE[gpu_runtime_mode]}"
+  [[ "${_ref}" == *'gpu_runtime = "off"'* ]]
+  [[ "${_REACH_PROBE[gpu_runtime_mode]}" == *'gpu_runtime = "nvidia"'* ]]
+  [ "${_ref//gpu_runtime = \"off\"/gpu_runtime = \"nvidia\"}" = "${_REACH_PROBE[gpu_runtime_mode]}" ]
+}
+
+# why: base#2445 -- mutation D. With `_detect_jetson` forced true (a Jetson
+# host), the old reference (no gpu_runtime key, so `auto`) resolved to
+# `runtime: nvidia` just like the probe and the gpu_runtime_mode part went
+# `not ok`. The reference must stay free of `runtime:` and the part must
+# pass, so the verdict no longer depends on the machine it runs on.
+@test "the gpu_runtime_mode reach part passes when _detect_jetson says Jetson (base#2445)" {
+  _detect_jetson() { return 0; }
+  local _dir
+  _dir="$(_conf_dir "${_REACH_PROBE[gpu_runtime_mode]}")"
+  _reach_bundle "${_dir}" "${TEMP_DIR}/jetson-probe.yaml"
+  _dir="$(_conf_dir "${_REACH_REFERENCE[gpu_runtime_mode]}")"
+  _reach_bundle "${_dir}" "${TEMP_DIR}/jetson-reference.yaml"
+  grep -q '^ *runtime: nvidia$' "${TEMP_DIR}/jetson-probe.yaml"
+  run ! grep -q 'runtime:' "${TEMP_DIR}/jetson-reference.yaml"
+  run _reach_check_field_part gpu_runtime_mode
+  assert_success
+  refute_output --partial 'gpu_runtime_mode'
+}
+
+# ════════════════════════════════════════════════════════════════════
 # The derived gate
 # ════════════════════════════════════════════════════════════════════
 
