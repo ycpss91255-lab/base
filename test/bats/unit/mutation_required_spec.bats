@@ -809,13 +809,13 @@ STUB
   MUTATION_REQUIRED_JOBS=2 _run_mr
   assert_success
   assert_equal "$(_pinned_ids)" "one two "
-  local _first_two _first_end
-  _first_two="$(grep -nx two "${MR_RUNNER_LOG}.order" | head -n 1 | cut -d: -f1)"
-  _first_end="$(grep -nx one-end "${MR_RUNNER_LOG}.order" | head -n 1 | cut -d: -f1)"
+  local _order="${MR_RUNNER_LOG}.order" _first_two _first_end
+  _first_two="$(grep -nx two "${_order}" | head -n 1 | cut -d: -f1)"
+  _first_end="$(grep -nx one-end "${_order}" | head -n 1 | cut -d: -f1)"
   [[ -n "${_first_two}" && -n "${_first_end}" ]] \
-    || fail "missing events: $(tr '\n' ' ' < "${MR_RUNNER_LOG}.order")"
+    || fail "missing events: $(tr '\n' ' ' < "${_order}")"
   (( _first_two < _first_end )) \
-    || fail "row two logged after row one ended, so it waited on row one: $(tr '\n' ' ' < "${MR_RUNNER_LOG}.order")"
+    || fail "row two logged after row one ended, so it waited on row one: $(tr '\n' ' ' < "${_order}")"
 }
 
 # ── one sandbox per worker slot ─────────────────────────────────────────────
