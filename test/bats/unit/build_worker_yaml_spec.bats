@@ -1188,7 +1188,9 @@ _classify() {
   assert_output "false"
   run _yaml_eval "${WF}" '.jobs.build.if'
   assert_success
-  assert_output "needs.path-filter.outputs.code_changed == 'true' && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true')"
+  # base#2501: the approval gate wraps the canon in a status-function prefix
+  # so a skipped `approval` (every event but an external PR) still lets the job run.
+  assert_output "!cancelled() && needs.path-filter.result == 'success' && needs.compute-matrix.result == 'success' && needs.preflight.result == 'success' && needs.approval.result != 'failure' && needs.approval.result != 'cancelled' && (needs.path-filter.outputs.code_changed == 'true' && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true'))"
 }
 
 # why: On merge_group `build` is skipped unless the caller proved the group

@@ -214,14 +214,11 @@ jobs:
     if: >-
       !cancelled() &&
       needs.compute-matrix.result == 'success' &&
-      needs.compute-matrix.result == 'success' &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
@@ -310,15 +307,11 @@ jobs:
       !cancelled() &&
       needs.compute-matrix.result == 'success' &&
       needs.build.result == 'success' &&
-      needs.compute-matrix.result == 'success' &&
-      needs.build.result == 'success' &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}

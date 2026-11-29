@@ -116,11 +116,9 @@ jobs:
       !cancelled() &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     # base#2501 (SF#83): the `approval` gate job binds the environment and runs
     # for an external PR only; this job needs it (enforced by the
     # self-hosted-guard lint). It must not bind the environment itself, or
@@ -207,11 +205,9 @@ jobs:
       !cancelled() &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     # base#2501 (SF#83): the `approval` gate job binds the environment and runs
     # for an external PR only; this job needs it (enforced by the
     # self-hosted-guard lint). It must not bind the environment itself, or

@@ -269,11 +269,9 @@ jobs:
       needs.compute-matrix.result == 'success' &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
@@ -458,11 +456,9 @@ jobs:
       needs.publish.result == 'success' &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     # Registry calls and no build, as before -- plus a pull and a run of
     # ONE architecture's image, which for a devel-stage publish is the
     # largest thing this job touches. Only the verified digest is pulled,

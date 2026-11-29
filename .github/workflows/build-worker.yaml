@@ -464,14 +464,12 @@ jobs:
       needs.preflight.result == 'success' &&
       needs.approval.result != 'failure' &&
       needs.approval.result != 'cancelled' &&
-      (
-        needs.path-filter.outputs.code_changed == 'true' &&
-        (github.event_name != 'pull_request' &&
-        github.event_name != 'merge_group' ||
-        github.event.pull_request.head.repo.full_name == github.repository ||
-        github.event_name == 'merge_group' &&
-        inputs.merge_group_same_repo == 'true')
-      )
+      (needs.path-filter.outputs.code_changed == 'true' &&
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository ||
+      github.event_name == 'merge_group' &&
+      inputs.merge_group_same_repo == 'true'))
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}

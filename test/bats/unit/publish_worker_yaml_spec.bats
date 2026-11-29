@@ -788,7 +788,9 @@ _confirm_step_for() {
   # cannot satisfy it either.
   run yaml_permission_surface "${WF}"
   assert_success
-  assert_output 'compute-matrix: contents: read
+  assert_output 'approval-classify: contents: read
+approval: contents: read
+compute-matrix: contents: read
 publish: contents: read
 publish: packages: write
 merge: contents: read
@@ -1073,7 +1075,9 @@ merge: packages: write'
   # Exactly the guard canon (base#1587 added the merge_group term) and
   # nothing else: no extra gate, no `inputs.*` or `steps.*` read that
   # could make a run decline to publish.
-  assert_output "github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository"
+  # base#2501: the canon is wrapped in the approval gate's status prefix; the
+  # only other terms are the results of the jobs this one already needed.
+  assert_output "!cancelled() && needs.compute-matrix.result == 'success' && needs.publish.result == 'success' && needs.approval.result != 'failure' && needs.approval.result != 'cancelled' && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)"
   refute_output --partial 'inputs.'
   refute_output --partial 'steps.'
 }
