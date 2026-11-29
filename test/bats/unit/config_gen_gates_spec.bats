@@ -2944,11 +2944,12 @@ STUB
 # counts every start. Of the git starts, 4 per runner call are the stub's
 # own fingerprint (a status, an index listing, a tree id and a root), so
 # the budget allows 5 per call: one copy may add at most one git start.
-# cp may start 2 times per call: one for the copy itself, one spare. Each
-# budget is above what a copy made from a template once needs and far
+# cp may start 4 times per call: the stub itself runs cp -a twice (its
+# runner.N.mod and runner.N.steps copies), one is for the copy, one spare.
+# Each budget is above what a copy made from a template once needs and far
 # below what the per-case git init, add and commit and the per-file cp
 # calls need.
-@test "config_gen_redpath.sh: a whole-table run starts at most 5 git and 2 cp processes per runner call (base#2509)" {
+@test "config_gen_redpath.sh: a whole-table run starts at most 5 git and 4 cp processes per runner call (base#2509)" {
   assert_spec_subject "${REDPATH}" "the config-gen redpath (base#1462)"
   _redpath_repo
   local _t _calls
@@ -2964,6 +2965,6 @@ STUB
   (( _calls > 0 )) || fail "the runner stub was never called"
   (( $(grep -c . "${S}/spawns.git") <= 5 * _calls )) \
     || fail "git started $(grep -c . "${S}/spawns.git") times for ${_calls} runner calls, over 5 per call (base#2509)"
-  (( $(grep -c . "${S}/spawns.cp") <= 2 * _calls )) \
-    || fail "cp started $(grep -c . "${S}/spawns.cp") times for ${_calls} runner calls, over 2 per call (base#2509)"
+  (( $(grep -c . "${S}/spawns.cp") <= 4 * _calls )) \
+    || fail "cp started $(grep -c . "${S}/spawns.cp") times for ${_calls} runner calls, over 4 per call (base#2509)"
 }
