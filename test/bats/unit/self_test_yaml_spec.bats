@@ -5523,7 +5523,7 @@ EOT
 @test "self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)" {
   run _yaml_eval "${WF}" '.jobs.mutation-roster["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_1) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
   run _yaml_eval "${WF}" '.jobs.mutation-roster["timeout-minutes"]'
   assert_success
   assert_output '150'
