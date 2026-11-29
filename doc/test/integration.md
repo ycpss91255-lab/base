@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **602 tests**.
+Integration specs under `test/bats/integration/`: **620 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -327,6 +327,32 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
+### test/bats/integration/config_gen_s43_bringup_golden_spec.bats (9)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_bringup_<case>.Dockerfile has
+three goldens under testdata/golden/s43/ (same shape as base#2057):
+.dockerfile the Dockerfile bytes after apply_migrations .files
+`migrated_files` stdout (0 bytes when nothing was rewritten) .events one
+projected event per line: <body> TAB <display> bringup_residue reads
+script/entrypoint.sh next to the Dockerfile, so a case may also have
+s43_bringup_<case>.entrypoint.sh, copied to script/entrypoint.sh in the
+scratch directory. The Dockerfile is run as the relative path `Dockerfile`.
+The prefix is s43_bringup_ (corpus basenames must be unique).
+
+| Test | Description |
+|------|-------------|
+| `s43 bringup golden: exec in the bringup is advised` | a surviving exec in the bringup fires mid-source (advisory only). |
+| `s43 bringup golden: a re-sourced helper is advised` | a re-sourced orchestrator helper runs twice (advisory only). |
+| `s43 bringup golden: a clean bringup is silent` | a clean bringup is the steady state, no advisory. |
+| `s43 bringup golden: no bringup file is silent` | no bringup file at all is a supported shape, no advisory. |
+| `s43 bringup golden: exec events golden equals the issue's literal events` | the issue gives the exec events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 bringup golden: plumb events golden equals the issue's literal events` | the issue gives the plumb events as literals. |
+| `s43 bringup golden: clean and nobring events goldens equal the issue's literal` | clean and nobring report no match, a single line each. |
+| `s43 bringup golden: nothing is rewritten in any case` | the migration is warn-only, so every .files golden is 0 bytes and every .dockerfile golden is the fixture bytes. |
+| `s43 bringup golden: every fixture has exactly its three goldens and no extra` | each bringup fixture has exactly the three goldens and no golden lacks a fixture. |
+
 ### test/bats/integration/config_gen_s43_explicit_copy_golden_spec.bats (9)
 
 Before any Go migration exists, the shell `_migrate_explicit_copy_detect` /
@@ -535,6 +561,33 @@ scratch directory and run as relative paths (same approach as base#2057).
 | `s43 nounset golden: mixed and orch events and files goldens equal bare's` | mixed and orch end with the same event/files shape as bare. |
 | `s43 nounset golden: every dockerfile golden equals its fixture` | this migration never changes the Dockerfile, so every .dockerfile golden is the fixture bytes. |
 | `s43 nounset golden: every fixture has exactly its four goldens and no extra` | each nounset fixture has exactly its four goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_orchestrator_golden_spec.bats (9)
+
+Before any Go migration exists, the shell
+`_migrate_entrypoint_orchestrator_detect` / `_apply`
+(dist/script/docker/lib/dockerfile_migrate.sh) are the oracle. This
+migration only notifies, it never rewrites. Every case under
+dockerfile/config-gen/testdata/corpus/s43/ is a pair:
+s43_orch_<case>.Dockerfile copied to <scratch>/Dockerfile
+s43_orch_<case>.entrypoint.sh copied to <scratch>/script/entrypoint.sh and
+has four goldens under testdata/golden/s43/: .dockerfile the Dockerfile
+bytes after apply (identical to the input) .files `migrated_files` stdout (0
+bytes in every case) .events one event per line, <body> TAB <display> (empty
+when no apply) .detect the detect exit status, 0 or 1 apply is only called
+when detect returns 0, as apply_migrations does.
+
+| Test | Description |
+|------|-------------|
+| `s43 orch golden: old model is noticed and nothing is rewritten` | the pre-orchestrator model is noticed: detect 0, one advisory, no rewrite. |
+| `s43 orch golden: migrated repo is silent` | an already migrated repo is silent. |
+| `s43 orch golden: commented ENTRYPOINT is silent` | a commented ENTRYPOINT is not the live model. |
+| `s43 orch golden: unrelated ENTRYPOINT is silent` | an unrelated ENTRYPOINT is not this model. |
+| `s43 orch golden: old events golden is one advisory line` | the issue pins the old case as one advisory event whose display says nothing was changed; a wrong golden cannot pass by being regenerated alike. |
+| `s43 orch golden: detect goldens are 0 for old and 1 otherwise` | detect exit codes are 0 for old and 1 for the other three (issue table). |
+| `s43 orch golden: files goldens are 0 bytes, silent events are 0 bytes` | every .files golden is 0 bytes, and the silent cases have empty events. |
+| `s43 orch golden: dockerfile goldens equal their fixtures` | the notice rewrites nothing, so every .dockerfile golden is its fixture. |
+| `s43 orch golden: every fixture has exactly its four goldens and no extra` | each orch fixture has exactly its four goldens and no golden lacks a fixture. |
 
 ### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
 
