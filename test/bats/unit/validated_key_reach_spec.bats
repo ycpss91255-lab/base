@@ -102,6 +102,13 @@ _reach_check_part() {
   for _f in "${_fields[@]}"; do
     _probe="${_REACH_PROBE[${_f}]:-}"
     [[ -n "${_probe}" ]] || continue   # the probe-completeness test owns this
+    # base#2444: `[stage:<stage>]` in a conf dir changes the compose by
+    # itself, so a probe or reference carrying one makes any field read live.
+    if [[ "${_probe}" == *'[stage:'* ]] ||
+      [[ "${_REACH_REFERENCE[${_f}]:-}" == *'[stage:'* ]]; then
+      _inert+=" ${_f}(probe ${_f} carries a stage override table)"
+      continue
+    fi
     _dir="$(_conf_dir "${_probe}")"
     # A probe the bridge refuses would read as "the key changed nothing".
     run toml_bridge_parse "${_dir}/setup.toml"
