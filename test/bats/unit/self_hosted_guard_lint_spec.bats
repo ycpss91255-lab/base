@@ -785,5 +785,5 @@ _guard_lines() {
     '      - run: make'
   run _run_self_hosted_guard
   [ "${status}" -ne 0 ]
-  [[ "${output}" == *"approval"* ]]
+  [[ "${output}" == *"job approval"* ]]
 }
