@@ -2509,6 +2509,44 @@ END"
   assert [ "$(printf '%s\n' "${_sweep}" | awk '$1 == "cpu-bound" && $2 == 1000 {print $3}')" = "1000" ]
 }
 
+# why: base#2433 -- bats-unit shards ran at `jobs=32 (floor, over 8 cores)`
+# on 8-core self-hosted runners, several shards sharing one host, and the
+# failing specs hit `# timeout after 120s` while the same commit passed
+# locally on 32-core hosts. A job count above the host's `nproc` is the
+# oversubscription that run showed, so the default policy (the one the
+# unit shards use) must never hand out more jobs than the machine has
+# cores. The cases are fixed `nproc` values and a count, never a clock:
+# 8 and 28 sit below the old floor of 32 and must not be raised to it,
+# and 64 is above it and must stay exactly 64.
+@test "_bats_args_with_label: the default policy never exceeds nproc (base#2433)" {
+  mock_cmd "parallel" 'exit 0'
+
+  run bash -c '
+    _die() { echo "DIE: $*"; exit 1; }
+    source /source/script/test/drivers/bats.sh
+    _jobs_of() {
+      local _p="" _n="" _x
+      for _x in "$@"; do [ "${_p}" = "--jobs" ] && _n="${_x}"; _p="${_x}"; done
+      printf "%s\n" "${_n}"
+    }
+    for _c in 8 28 64; do
+      printf "#!/bin/bash\necho %s\n" "${_c}" > "'"${MOCK_DIR}"'/nproc"
+      chmod +x "'"${MOCK_DIR}"'/nproc"
+      declare -a _args; declare _label
+      _bats_args_with_label _args _label || exit 1
+      printf "%s %s\n" "${_c}" "$(_jobs_of "${_args[@]}")"
+    done
+  '
+  assert_success
+  local _cores _jobs
+  while read -r _cores _jobs; do
+    assert [ -n "${_jobs}" ]
+    assert [ "${_jobs}" -le "${_cores}" ]
+  done <<< "${output}"
+  # 64 is above the old floor: the behaviour there is unchanged.
+  assert [ "$(printf '%s\n' "${output}" | awk '$1 == 64 {print $2}')" = "64" ]
+}
+
 # why: `nproc 2>/dev/null || echo 4` printed `jobs=4` for a FAILED probe
 # and for a genuine 4-core machine alike, so the run's own log could not
 # say which had happened -- and on CI both readings were 4 at once. That
