@@ -341,6 +341,10 @@ _adr_claims() {
   local -a _lines=() _block=()
   local _i _line _trim _in_fence=0 _start=0 _v=0 _boundary
 
+  # base#2508: when a case names a log in _ADR_SCAN_LOG, one byte per record
+  # scanned lands there, so a case can count scans instead of timing them.
+  [[ -z "${_ADR_SCAN_LOG:-}" ]] || printf x >> "${_ADR_SCAN_LOG}"
+
   mapfile -t _lines < "${_file}"
 
   for (( _i = 0; _i <= ${#_lines[@]}; _i++ )); do
@@ -379,6 +383,19 @@ _adr_claims() {
   done
 
   [[ "${_v}" -eq 0 ]]
+}
+
+# _adr_tree_scan -- scan every record under ADR_DIR. Leaves the violating
+# record count in _ADR_TREE_BAD, the records read in _ADR_TREE_READ and the
+# examined claims in _ADR_CONSIDERED.
+_adr_tree_scan() {
+  local _f
+  _ADR_CONSIDERED="" _ADR_TREE_BAD=0 _ADR_TREE_READ=0
+  for _f in "${ADR_DIR}"/*.md; do
+    [ -f "${_f}" ] || continue
+    _ADR_TREE_READ=$(( _ADR_TREE_READ + 1 ))
+    _adr_claims "${_f}" "${REPO}" || _ADR_TREE_BAD=$(( _ADR_TREE_BAD + 1 ))
+  done
 }
 
 # _write_adr <name> <line>... -- a scratch ADR fixture.
@@ -474,6 +491,30 @@ _write_adr() {
   _calls="$(wc -l < "${_count}")"
   [ "${_calls}" -le 1615 ] \
     || fail "the doc/adr scan called grep ${_calls} times (bound 1615, one per block); each block should be ruled out in pure bash before any grep is spawned"
+}
+
+# why: base#2508. The three cases above each walked the whole doc/adr tree
+# on their own, so one spec file paid for the scan three times; under kcov on
+# an 8-core host that was the 360 s per-test limit's edge (the first case
+# alone took 360059 ms in one run). The records do not change between the
+# cases, so asking for the tree scan again must not walk the records again.
+# The check counts record scans (a deterministic number), not seconds, and
+# counts inside this case so test order or parallel jobs cannot move it.
+@test "doc/adr: asking for the tree scan twice walks each record once (base#2508)" {
+  local _records=0 _scans _f
+  for _f in "${ADR_DIR}"/*.md; do
+    [ -f "${_f}" ] && _records=$(( _records + 1 ))
+  done
+  [ "${_records}" -ge 1 ] || fail "no ADR record to count scans against"
+
+  _ADR_SCAN_LOG="${SCRATCH}/record-scans"
+  : > "${_ADR_SCAN_LOG}"
+  _adr_tree_scan
+  _adr_tree_scan
+  _scans="$(wc -c < "${_ADR_SCAN_LOG}")"
+  _ADR_SCAN_LOG=""
+  [ "${_scans}" -le "${_records}" ] \
+    || fail "two tree scans walked the records ${_scans} times for ${_records} records; a repeat scan must reuse the first result"
 }
 
 # ════════════════════════════════════════════════════════════════════
