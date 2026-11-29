@@ -45,3 +45,13 @@ _case_ms() {
     || fail "the witness row case did not pass with a timing line"
   (( _ms < 12000 )) || fail "the witness row case took ${_ms} ms, budget 12000 ms"
 }
+
+# why: kcov 插樁後牆鐘時間會數倍放大,預算只對不插樁的執行有意義;COVERAGE=1 時兩條預算測試必須 skip 而非失敗 (base#2412)
+@test "roster speed: both budget cases skip under COVERAGE=1 (base#2412)" {
+  run --separate-stderr env COVERAGE=1 bats --timing \
+    --filter '^roster speed: the (five-column|narrowing-witness)' \
+    "${BATS_TEST_DIRNAME}/mutation_roster_rows_speed_spec.bats"
+  assert_success
+  assert_line --regexp '^ok 1 .*# skip wall-clock budget is for the uninstrumented run \(base#2412\)'
+  assert_line --regexp '^ok 2 .*# skip wall-clock budget is for the uninstrumented run \(base#2412\)'
+}
