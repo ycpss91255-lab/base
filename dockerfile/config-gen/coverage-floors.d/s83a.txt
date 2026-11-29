@@ -1,0 +1,3 @@
+# Coverage floors of the packages S83a brings (base#2435): <pkg> <floor>|none,
+# pkg relative to the module. Ratcheted up by cg-gates ratchet, never lowered.
+internal/gitignore 95.3

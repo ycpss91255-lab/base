@@ -12,6 +12,14 @@ import (
 // markerPrefix starts the line below which the template owns the file.
 const markerPrefix = "# managed by template"
 
+// The filesystem steps Prune writes through, replaceable so a test can fail
+// each one (base#2435).
+var (
+	createTemp = os.CreateTemp
+	chmod      = os.Chmod
+	rename     = os.Rename
+)
+
 // Prune removes every line exactly equal to one of retired from below the
 // first marker line of the file at path, and rewrites the file with a
 // trailing newline and its original permission bits. An empty retired set,
@@ -52,7 +60,7 @@ func Prune(path string, retired []string) error {
 			out = append(out, l)
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".gitignore.prune.*")
+	tmp, err := createTemp(filepath.Dir(path), ".gitignore.prune.*")
 	if err != nil {
 		return err
 	}
@@ -66,11 +74,11 @@ func Prune(path string, retired []string) error {
 		_ = os.Remove(name)
 		return err
 	}
-	if err := os.Chmod(name, st.Mode().Perm()); err != nil {
+	if err := chmod(name, st.Mode().Perm()); err != nil {
 		_ = os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, path); err != nil {
+	if err := rename(name, path); err != nil {
 		_ = os.Remove(name)
 		return err
 	}

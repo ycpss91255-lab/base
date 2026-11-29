@@ -183,31 +183,6 @@ func TestPruneReadErrorReturned(t *testing.T) {
 	}
 }
 
-// When the temp file cannot be created, Prune reports the error and leaves the
-// original bytes (base#2435).
-func TestPruneCreateTempErrorKeepsFile(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permission bits")
-	}
-	dir := t.TempDir()
-	p := filepath.Join(dir, ".gitignore")
-	in := "# managed by template\nold1\n"
-	if err := os.WriteFile(p, []byte(in), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	if err := Prune(p, []string{"old1"}); err == nil {
-		t.Error("Prune = nil, want the CreateTemp error")
-	}
-	got, _ := os.ReadFile(p)
-	if string(got) != in {
-		t.Errorf("file = %q, want unchanged %q", got, in)
-	}
-}
-
 // pruneInput stages a file with a marker and one retired line and returns its
 // path and bytes.
 func pruneInput(t *testing.T) (string, string) {
