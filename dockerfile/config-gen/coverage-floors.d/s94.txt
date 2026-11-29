@@ -1,0 +1,3 @@
+# Coverage floor of the package base#1830 brings: <pkg> <floor>|none,
+# pkg relative to the module. Ratcheted up by cg-gates ratchet, never lowered.
+internal/facts 100.0
