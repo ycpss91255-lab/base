@@ -154,7 +154,7 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (34)
+### test/bats/unit/adr_doc_claims_spec.bats (35)
 
 | Test | Description |
 |------|-------------|
@@ -162,6 +162,7 @@ a refusal as "do not release".
 | `doc/adr: the scan is not vacuous -- the rules examine claims this tree makes (#927)` | The non-vacuity half, derived. "The checker read something" is not answered by a violation count -- zero violations is also what reading nothing produces -- so the claims the rules EXAMINED are recorded as they are examined, and this case holds that set non-empty. It used to name one ADR by filename, which made the whole non-vacuity claim a property of `00000027-release-cadence-and-fanout-trigger.md` rather than of the tree |
 | `doc/adr: scanning every record spawns fewer than one grep per block (base#2406)` | base#2406. The scan runs under kcov in CI, where every external program spawn is several times dearer, and it hit the 360 s per-test limit on a loaded runner. The cost is the number of `grep` calls per block, not the checks themselves: before the fix the scan of the 41 records called `_adr_claims_block` 1615 times and spawned 8107 `grep` (measured with a counting wrapper, one line per call). A block that names no `*.yaml` workflow file and no `verbatim` cannot hit any rule, so it must be ruled out in pure bash without a spawn. The bound is the block count itself (1615): fewer than one `grep` per block. |
 | `doc/adr: asking for the tree scan twice walks each record once (base#2508)` | base#2508. The three cases above each walked the whole doc/adr tree on their own, so one spec file paid for the scan three times. The gate and the non-vacuity case now share one scan through _adr_tree_scan; the base#2406 grep-count case keeps its own walk because it must count the grep spawns of a real walk. Under kcov on an 8-core host that was the 360 s per-test limit's edge (the first case alone took 360059 ms in one run). The records do not change between the cases, so asking for the tree scan again must not walk the records again. The check counts record scans (a deterministic number), not seconds, and counts inside this case so test order or parallel jobs cannot move it. |
+| `doc/adr: scan process count does not grow with record count (base#2508)` | base#2508. 一次樹掃描在 kcov 下仍要 50 到 57 秒，記憶化只減少重複掃描， 沒有降低單次掃描的成本。量測（counting strace，plain 模式掃 41 份紀錄）： 2305 次 clone 與 567 次 execve，其中 1615 次 clone 是每個區塊一個 `$(printf ...)` 命令替換，其餘是每個含 .yaml 區塊的 grep/sed。單次掃描的 行程數隨區塊數線性成長，kcov 下每個行程都更貴。這個案例用計數 shim 數外部程式（grep/sed/awk/tr）的啟動次數，掃 2 份與 4 份內容相同、各含 3 個 點名工作流程區塊的紀錄：啟動次數不得隨紀錄數成長（批次讀取，而不是逐區塊 逐規則各起一個行程）。計的是行程數，不是秒數。 |
 | `release-worker.yaml is workflow_call-only, so no base tag reaches it (#927)` | - |
 | `self-test.yaml IS tag-triggered, so it is what a base tag runs (#927)` | - |
 | `R1: FAILS a tag claim that names a workflow with no tag trigger (#927)` | - |
