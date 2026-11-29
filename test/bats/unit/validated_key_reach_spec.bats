@@ -260,6 +260,18 @@ network.pid = "container:probe0"
   assert_output --partial 'probe pid_mode carries a stage override table'
 }
 
+# why: base#2444 -- the issue refuses a line matching `^\[stage:`, so
+# `[stage:` appearing mid-line (here inside a comment) is not a stage
+# override table: the field is judged by the normal comparison and the
+# stage message is absent.
+@test "a reach probe with [stage: only mid-line is not a stage override table (base#2444)" {
+  _REACH_PROBE[pid_mode]+='# note: see [stage:runtime] in the docs
+'
+  run _reach_check_field_part pid_mode
+  assert_success
+  refute_output --partial 'stage override table'
+}
+
 # why: base#2444 -- mutation C. With the bundle ignoring the context's
 # `pid_mode` and the probe carrying a `[stage:runtime]` pid override, the
 # override alone made the bundles differ and the field stayed `ok`; the
