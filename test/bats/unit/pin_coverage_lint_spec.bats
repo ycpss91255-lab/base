@@ -1032,10 +1032,10 @@ _one_good_pin() {
   assert_output --partial 'dockerfile/config-gen/testdata/corpus/x/a.Dockerfile:1:'
 }
 
-# why: Exempting a file means nothing reads it, so a tool-pin marker written in
-# a golden is a pin its author believes is watched and is not (base#2360). The
-# existing marker-in-an-unscanned-file refusal must therefore still apply there.
-@test "_run_pin_coverage: FAILS when a tool-pin marker sits in a file below testdata/golden (base#2360)" {
+# why: A golden mirrors its fixture's output byte for byte, and a corpus fixture
+# carries a tool-pin marker above its versioned FROM, so the marker is in the
+# golden too; nobody hand-writes it and the golden cannot be edited (base#2423).
+@test "_run_pin_coverage: a tool-pin marker in a file below testdata/golden still passes (base#2423)" {
   _one_good_pin
   mkdir -p "${SCRATCH}/dockerfile/config-gen/testdata/golden/x"
   printf '%s\n' \
@@ -1043,9 +1043,23 @@ _one_good_pin() {
     'FROM alpine:3.23' \
     > "${SCRATCH}/dockerfile/config-gen/testdata/golden/x/a.dockerfile"
   _lint
+  assert_success
+  refute_output --partial 'is not scanned'
+}
+
+# why: Relaxing the golden rule must not relax the rest of the exempt files: a
+# marker in a .md is still a belief in watching that nothing reads (base#2423).
+@test "_run_pin_coverage: FAILS when a tool-pin marker sits in a .md file (base#2423)" {
+  _one_good_pin
+  mkdir -p "${SCRATCH}/doc"
+  printf '%s\n' \
+    '# tool-pin: ghost github-release owner/ghost' \
+    'Some prose.' \
+    > "${SCRATCH}/doc/guide.md"
+  _lint
   assert_failure
   assert_output --partial 'is not scanned'
-  assert_output --partial 'dockerfile/config-gen/testdata/golden/x/a.dockerfile'
+  assert_output --partial 'doc/guide.md'
 }
 
 # why: A marker in a testdata .toml would be a belief in watching that nothing
