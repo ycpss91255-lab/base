@@ -9157,6 +9157,19 @@ optimisation the output exists for.
 | `system paths: every subject a system spec names is covered (#1011)` | The list has to be answerable against the specs rather than kept in agreement with them by hand. Every subject a system spec names is read off the specs themselves, so the spec added tomorrow brings its own coverage requirement with it -- which is what stops the next omission from being noticed only when the job it gates stops running. |
 | `system paths: every pathspec names something that exists (#1011)` | The opposite direction. A pathspec naming something the tree no longer has is a filter that can never match, and it reads as coverage: the list stays long, the gate stays narrow, and nothing says so. |
 
+### test/bats/unit/template_951_scan_speed_spec.bats (1)
+
+the sweep started awk / sed / tr / grep several times per swept file and hit
+the 120 s per-case limit even on an idle 32-core host. Wall-clock depends on
+the host load, so no case here reads a clock: counting stubs in front of
+PATH record how often each tool is started while the real case runs. Each
+stub also refuses to run past a cap, so a per-file loop fails fast instead
+of running out the limit.
+
+| Test | Description |
+|------|-------------|
+| `template 951 sweep: the claim sweep starts no per-file awk, sed, tr or grep (base#2502)` | #951 掃描曾對每個檔案各啟動多次 awk / sed / tr / grep (1800 多個檔案 x 十餘次),主機空著也超過 120 秒;現在整份清單批次讀取,四種工具的啟動總次數必須遠小於檔案數,不看牆鐘 (base#2502) |
+
 ### test/bats/unit/template_guard_spec.bats (2)
 
 Unit coverage for `lib/template_guard.sh` (`_assert_not_template_source`) --
