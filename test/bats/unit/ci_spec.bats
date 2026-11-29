@@ -1107,12 +1107,10 @@ _all_group_members() {
   assert_output --partial "COVERAGE=0"
 }
 
-# why: Parallel-present branch, and the count it is handed is FLOORED
-# rather than equal to the core count -- `_run_tests` is one of the
-# runners with no kcov in the loop, so there is no line set to move and
-# nothing to hold it at the machine's size (base#1068). The assertion is
-# `> the mocked cores`, not a number: it says WHICH SIDE of the policy
-# this runner is on, which is the part a re-tune must not silently flip.
+# why: Parallel-present branch, and the count it is handed is one job per
+# core since base#2433 (the 32 floor is gone: it oversubscribed 8-core
+# self-hosted runners). The assertion is the mocked core count, so it
+# says WHICH SIDE of the policy this runner is on.
 @test "_run_tests: passes --jobs N when parallel is on PATH" {
   local _log="${BATS_TEST_TMPDIR}/bats.log"
   mock_cmd "parallel" 'exit 0'
@@ -1133,7 +1131,7 @@ _all_group_members() {
   local _jobs
   _jobs="$(printf '%s\n' "${output}" | sed -n 's/.*jobs \([0-9][0-9]*\).*/\1/p' | head -n1)"
   assert [ -n "${_jobs}" ]
-  assert [ "${_jobs}" -gt 8 ]
+  assert [ "${_jobs}" = "8" ]
 }
 
 # why: Parallel-missing branch
@@ -2414,10 +2412,12 @@ END"
 # this gate computes almost nothing -- it waits on subprocesses. On CI's
 # 4-core runner `--jobs 4` measured indistinguishable from serial (113.4s
 # / 104.8s against a 108.4s / 108.9s serial control on a real coverage
-# shard under a 4-CPU cpuset), so a small machine has to be
-# OVERSUBSCRIBED. The assertion is `> cores` and not any particular
+# shard under a 4-CPU cpuset). The default policy (the unit shards) is now
+# one job per core and never above it (base#2433), and the assertion is
+# `= cores`. Only the cpu-bound policy still has to be OVERSUBSCRIBED on a
+# small machine, and that assertion is `> cores` and not any particular
 # number, because the number is the thing that gets re-measured.
-@test "_bats_args_with_label: a small machine is oversubscribed, not run at one job per core (#1068)" {
+@test "_bats_args_with_label: the default policy is one job per core, the cpu-bound policy is oversubscribed (#1068, base#2433)" {
   mock_cmd "parallel" 'exit 0'
   # 4 = the core count of the CI runner the defect was measured on.
   mock_cmd "nproc" 'echo 4'
@@ -2442,11 +2442,13 @@ END"
   local _jobs
   _jobs="$(printf '%s\n' "${output}" | sed -n 's/^JOBS://p')"
   assert [ -n "${_jobs}" ]
-  assert [ "${_jobs}" -gt 4 ]
+  # base#2433: the default policy (the unit shards) lost its floor, so a
+  # 4-core machine gets exactly 4 jobs.
+  assert [ "${_jobs}" = "4" ]
   # The label reports the count that was CHOSEN, next to the one that was
   # read, so the run's first line explains itself.
   assert_output --partial "LABEL:jobs=${_jobs}"
-  # The cpu-bound policy is floored too (base#1429): a lower floor, but
+  # The cpu-bound policy keeps its floor (base#1429): a lower floor, but
   # still a floor, so a 4-core machine still runs more than 4 jobs.
   local _cpu_jobs
   _cpu_jobs="$(printf '%s\n' "${output}" | sed -n 's/^CPUJOBS://p')"
@@ -2455,7 +2457,10 @@ END"
   assert_output --partial "CPULABEL:jobs=${_cpu_jobs}"
 }
 
-# why: the floor has to be a FLOOR. 32 is a knee and not a peak -- four
+# why: this sweep covers both policies; the floor part applies to the
+# cpu-bound policy only, the default policy has no floor since base#2433
+# (one job per core). For the cpu-bound policy the floor has to be a
+# FLOOR. 32 was a knee and not a peak -- four
 # interleaved reps per point on a 32-core host read 43.7s at 16 jobs
 # against 26.5s / 25.8s / 25.7s at 32 / 64 / 128 -- so what a rule must
 # guarantee is that it never lands BELOW the knee, which `k x cores`
@@ -2507,6 +2512,44 @@ END"
   # cannot.
   assert [ "$(printf '%s\n' "${_sweep}" | awk '$1 == "parallel" && $2 == 1000 {print $3}')" = "1000" ]
   assert [ "$(printf '%s\n' "${_sweep}" | awk '$1 == "cpu-bound" && $2 == 1000 {print $3}')" = "1000" ]
+}
+
+# why: base#2433 -- bats-unit shards ran at `jobs=32 (floor, over 8 cores)`
+# on 8-core self-hosted runners, several shards sharing one host, and the
+# failing specs hit `# timeout after 120s` while the same commit passed
+# locally on 32-core hosts. A job count above the host's `nproc` is the
+# oversubscription that run showed, so the default policy (the one the
+# unit shards use) must never hand out more jobs than the machine has
+# cores. The cases are fixed `nproc` values and a count, never a clock:
+# 8 and 28 sit below the old floor of 32 and must not be raised to it,
+# and 64 is above it and must stay exactly 64.
+@test "_bats_args_with_label: the default policy never exceeds nproc (base#2433)" {
+  mock_cmd "parallel" 'exit 0'
+
+  run bash -c '
+    _die() { echo "DIE: $*"; exit 1; }
+    source /source/script/test/drivers/bats.sh
+    _jobs_of() {
+      local _p="" _n="" _x
+      for _x in "$@"; do [ "${_p}" = "--jobs" ] && _n="${_x}"; _p="${_x}"; done
+      printf "%s\n" "${_n}"
+    }
+    for _c in 8 28 64; do
+      printf "#!/bin/bash\necho %s\n" "${_c}" > "'"${MOCK_DIR}"'/nproc"
+      chmod +x "'"${MOCK_DIR}"'/nproc"
+      declare -a _args; declare _label
+      _bats_args_with_label _args _label || exit 1
+      printf "%s %s\n" "${_c}" "$(_jobs_of "${_args[@]}")"
+    done
+  '
+  assert_success
+  local _cores _jobs
+  while read -r _cores _jobs; do
+    assert [ -n "${_jobs}" ]
+    assert [ "${_jobs}" -le "${_cores}" ]
+  done <<< "${output}"
+  # 64 is above the old floor: the behaviour there is unchanged.
+  assert [ "$(printf '%s\n' "${output}" | awk '$1 == 64 {print $2}')" = "64" ]
 }
 
 # why: `nproc 2>/dev/null || echo 4` printed `jobs=4` for a FAILED probe
@@ -2604,12 +2647,12 @@ END"
     printf "LABEL:%s\n" "${_label}"
   '
   assert_success
-  # Metered == the core count exactly; both floored policies, the default
-  # and the CPU-bound one (base#1429), are above it.
+  # Metered == the core count exactly, and so is the default policy since
+  # base#2433; the CPU-bound policy (base#1429) is still above it.
   assert_output --partial "METERED:4"
   local _par _cpu
   _par="$(printf '%s\n' "${output}" | sed -n 's/^PARALLEL://p')"
-  assert [ "${_par}" -gt 4 ]
+  assert [ "${_par}" = "4" ]
   _cpu="$(printf '%s\n' "${output}" | sed -n 's/^CPUBOUND://p')"
   assert [ -n "${_cpu}" ]
   assert [ "${_cpu}" -gt 4 ]
@@ -2626,7 +2669,7 @@ END"
 # are pinned here at representative core counts -- below, at and above
 # each floor -- next to the shapes, and a re-tune is an edit to this
 # table rather than a silent drift.
-@test "_bats_args_with_label: the default floor is 32 and the cpu-bound floor is 8 (#1429)" {
+@test "_bats_args_with_label: the default policy has no floor and the cpu-bound floor is 8 (#1429, base#2433)" {
   mock_cmd "parallel" 'exit 0'
 
   run bash -c '
@@ -2648,10 +2691,10 @@ END"
     done
   '
   assert_success
-  assert_output "parallel 1 32
-parallel 4 32
-parallel 8 32
-parallel 16 32
+  assert_output "parallel 1 1
+parallel 4 4
+parallel 8 8
+parallel 16 16
 parallel 32 32
 parallel 64 64
 cpu-bound 1 8
@@ -2673,10 +2716,11 @@ metered 64 64"
 # `jobs=32 (floor, over 4 cores)` and tests crossed the 120 s per-test
 # bound (base#1429). So the integration runner -- and a single-path run
 # of an integration spec, which must schedule it the same way -- has to be
-# LESS oversubscribed than the unit runner on a small machine, while the
-# unit runner keeps its floor. The shape is asserted, and so are the
-# counts on that runner: 32 for unit, 8 for integration.
-@test "_run_integration_tests / _run_bats_path: an integration run is less oversubscribed than a unit run (#1429)" {
+# LESS oversubscribed than the unit runner on a small machine, where the
+# unit runner is one job per core (base#2433). The shape is asserted, and
+# so are the counts on that runner: 4 for unit (one per core), 8 for
+# integration.
+@test "_run_integration_tests / _run_bats_path: a unit run is one job per core and an integration run keeps the cpu-bound floor (#1429, base#2433)" {
   local _log="${BATS_TEST_TMPDIR}/bats.log"
   mock_cmd "bats" '
     printf "%s\n" "$*" >> "'"${_log}"'"
@@ -2712,11 +2756,10 @@ metered 64 64"
 
   # Never below the machine, on either runner.
   assert [ "${_integ}" -ge 4 ]
-  # Less oversubscribed than the unit runner.
-  assert [ "${_integ}" -lt "${_unit}" ]
-  # And at the specified counts: the unit runner keeps its floor of 32,
-  # the integration runner takes the CPU-bound floor of 8 (base#1429).
-  assert [ "${_unit}" = "32" ]
+  # And at the specified counts: the unit runner is one job per core
+  # (base#2433), the integration runner takes the CPU-bound floor of 8
+  # (base#1429).
+  assert [ "${_unit}" = "4" ]
   assert [ "${_integ}" = "8" ]
   # A single-path run schedules its suite the way that suite's runner does.
   assert [ "${_path_unit}" = "${_unit}" ]
@@ -3077,9 +3120,8 @@ _kcov_slice_mock() {
 # -- its own nproc probe, no --recursive, and nothing said when parallel
 # was missing. It is the second copy the one-writer guard refuses, so it
 # takes its arguments from the helper like everything else.
-# It gets the FLOORED count like every other runner with no kcov in the
-# loop (base#1068): its tests are the most subprocess-bound in the suite, so
-# it is where oversubscription has the most to give.
+# It gets the default policy's count like every other runner with no kcov
+# in the loop, which is one job per core since base#2433.
 @test "_run_system: its bats takes --jobs and the label from the shared helper (#1060)" {
   # A per-test socket so the prerequisite guard passes without touching
   # the process-global /var/run/docker.sock.
@@ -3101,13 +3143,12 @@ _kcov_slice_mock() {
     _run_system
   '
   assert_success
-  # Floored, not equal to the core count: the system runner has no kcov
-  # in its loop either, and it is the MOST subprocess-bound runner in the
-  # driver -- every one of its tests waits on docker (base#1068).
+  # One job per core (base#2433): the system runner takes the default
+  # policy, which no longer has a floor.
   local _jobs
   _jobs="$(printf '%s\n' "${output}" | sed -n 's/.*jobs=\([0-9][0-9]*\).*/\1/p' | head -n1)"
   assert [ -n "${_jobs}" ]
-  assert [ "${_jobs}" -gt 8 ]
+  assert [ "${_jobs}" = "8" ]
 
   run cat "${_log}"
   assert_success
