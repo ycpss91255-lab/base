@@ -388,14 +388,32 @@ _adr_claims() {
 # _adr_tree_scan -- scan every record under ADR_DIR. Leaves the violating
 # record count in _ADR_TREE_BAD, the records read in _ADR_TREE_READ and the
 # examined claims in _ADR_CONSIDERED.
+#
+# base#2508: memoised. The records do not change while a spec file runs, and
+# bats runs each case in its own process, so the result is kept in files
+# under BATS_FILE_TMPDIR and the first case to ask walks the tree; every
+# later ask (same case or another) reads the files back.
 _adr_tree_scan() {
-  local _f
+  local _f _dir="${BATS_FILE_TMPDIR:-${SCRATCH}}/adr-tree-scan" _tmp
+  if [[ -f "${_dir}/done" ]]; then
+    _ADR_TREE_BAD="$(< "${_dir}/bad")"
+    _ADR_TREE_READ="$(< "${_dir}/read")"
+    _ADR_CONSIDERED="$(< "${_dir}/considered")"
+    [[ -z "${_ADR_CONSIDERED}" ]] || _ADR_CONSIDERED+=$'\n'
+    return 0
+  fi
   _ADR_CONSIDERED="" _ADR_TREE_BAD=0 _ADR_TREE_READ=0
   for _f in "${ADR_DIR}"/*.md; do
     [ -f "${_f}" ] || continue
     _ADR_TREE_READ=$(( _ADR_TREE_READ + 1 ))
     _adr_claims "${_f}" "${REPO}" || _ADR_TREE_BAD=$(( _ADR_TREE_BAD + 1 ))
   done
+  _tmp="$(mktemp -d "${_dir%/*}/scan.XXXXXX")"
+  printf '%s' "${_ADR_TREE_BAD}" > "${_tmp}/bad"
+  printf '%s' "${_ADR_TREE_READ}" > "${_tmp}/read"
+  printf '%s' "${_ADR_CONSIDERED}" > "${_tmp}/considered"
+  : > "${_tmp}/done"
+  mv "${_tmp}" "${_dir}" 2>/dev/null || rm -rf "${_tmp}"
 }
 
 # _write_adr <name> <line>... -- a scratch ADR fixture.
@@ -417,15 +435,9 @@ _write_adr() {
   assert_spec_subject_dir "${ADR_DIR}" \
     "the architecture decision records whose claims this spec checks"
 
-  local _f _bad=0 _read=0
-  _ADR_CONSIDERED=""
-  for _f in "${ADR_DIR}"/*.md; do
-    [ -f "${_f}" ] || continue
-    _read=$(( _read + 1 ))
-    if ! _adr_claims "${_f}" "${REPO}"; then
-      _bad=$(( _bad + 1 ))
-    fi
-  done
+  local _bad _read
+  _adr_tree_scan
+  _bad="${_ADR_TREE_BAD}" _read="${_ADR_TREE_READ}"
   [ "${_read}" -ge 1 ] \
     || fail "${ADR_DIR} holds no *.md record, so this gate passed over an empty population -- a scan of no records reports every record clean"
   [ "${_bad}" -eq 0 ]
@@ -438,12 +450,8 @@ _write_adr() {
 # ADR by filename, which made the whole non-vacuity claim a property of
 # `00000027-release-cadence-and-fanout-trigger.md` rather than of the tree
 @test "doc/adr: the scan is not vacuous -- the rules examine claims this tree makes (#927)" {
-  local _f _considered=()
-  _ADR_CONSIDERED=""
-  for _f in "${ADR_DIR}"/*.md; do
-    [ -f "${_f}" ] || continue
-    _adr_claims "${_f}" "${REPO}" || true
-  done
+  local _considered=()
+  _adr_tree_scan
   mapfile -t _considered < <(printf '%s' "${_ADR_CONSIDERED}" | sed '/^$/d')
 
   [ "${#_considered[@]}" -ge 1 ] \
