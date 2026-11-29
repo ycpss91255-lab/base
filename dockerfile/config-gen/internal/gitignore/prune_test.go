@@ -48,7 +48,9 @@ func readPruneGolden(t *testing.T, name string) pruneGolden {
 	var g pruneGolden
 	g.file = file
 	for _, line := range strings.Split(head, "\n") {
-		if v, ok := strings.CutPrefix(line, "mode="); ok {
+		if v, ok := strings.CutPrefix(line, "mode="); ok && v != "absent" {
+			// `mode=absent` (s82_prune_absent) means the oracle left no file;
+			// the mode stays 0 and the test checks Prune creates nothing.
 			m, err := strconv.ParseUint(v, 8, 32)
 			if err != nil {
 				t.Fatalf("golden %s mode %q: %v", name, v, err)
