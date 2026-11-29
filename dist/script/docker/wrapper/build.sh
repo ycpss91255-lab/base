@@ -566,10 +566,20 @@ main() {
         -f "${_tools_dockerfile}" "${_tools_context}" -q
       printf '\n'
     else
-      docker build "${_tools_args[@]}" \
+      # base#1740: no -q / >/dev/null, so a cold build shows its progress and
+      # a hang is distinguishable from a slow build.
+      _log_info build build_test_tools_started \
+        "display=building test-tools image ${_test_tools_image} (TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE:-<unset>}, APK_MIRROR=${APK_MIRROR:-<unset>})" \
+        "tag=${_test_tools_image}"
+      if ! docker build "${_tools_args[@]}" \
         -t "${_test_tools_image}" \
         -f "${_tools_dockerfile}" \
-        "${_tools_context}" -q >/dev/null
+        "${_tools_context}"; then
+        _log_err build build_test_tools_failed \
+          "display=test-tools image build failed: ${_test_tools_image}" \
+          "tag=${_test_tools_image}"
+        exit 1
+      fi
     fi
   fi
 
