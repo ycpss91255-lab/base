@@ -225,6 +225,7 @@ readonly _PIN_RESOLVERS=(
 #   A golden is the program's expected output byte for byte, so a version
 #   in it is data the program produced, not a pin, and a marker line
 #   cannot be added without breaking the diff.
+#   A marker copied into one from a fixture is not a failure either (base#2423).
 #
 # The lint checks this list rather than trusting it: a `tool-pin:` marker
 # in an exempt file is a failure, so "exempt the shape the awkward pin
