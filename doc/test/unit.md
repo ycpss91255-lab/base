@@ -7369,7 +7369,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)` | the runner owner admits jobs by the `cpu-cores-<N>` label, but the hosted fallback pool has no such label and a job that asks for it would queue forever. So the per-cores outputs append the label on the cpu fleet only (base#2499). |
 | `select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)` | an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no cores label may leak into that runs-on (base#2499). |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (28)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (29)
 
 | Test | Description |
 |------|-------------|
@@ -7401,6 +7401,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflow directory holds no workflow` | - |
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
+| `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu_cores_<N>, direct and via matrix (base#2499)` | base#2499. runs_on_cpu_cores_<N> 與 runs_on_cpu 同樣由 select_runner.sh 依事件決定 runner（只多附加 cpu-cores label），所以直接寫在 runs-on 與放在 matrix runner 的兩種用法都不需要 guard。 |
 
 ### test/bats/unit/self_test_yaml_spec.bats (212)
 
