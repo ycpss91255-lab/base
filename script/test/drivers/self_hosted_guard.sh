@@ -102,9 +102,8 @@
 # that would stop every event, push to main and the owner's own PRs
 # included. GitHub's docs do not say what an empty environment expression
 # means, so the documented gate-job pattern is used instead. This lint
-# checks the binding only. It replaces
-# the earlier `if:` head-repo guard, which let any same-repository PR through
-# without approval.
+# checks the binding only. It replaces the earlier `if:` head-repo guard,
+# which let any same-repository PR through without approval.
 #
 # A `pull_request_target` or `workflow_run` workflow carries the base branch's
 # context and is started by external PRs, so no job under those triggers may

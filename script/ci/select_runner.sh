@@ -2,8 +2,8 @@
 # select_runner.sh - Say whether the code of this event is trusted enough
 # for a self-hosted runner.
 #
-# Usage: EVENT_NAME=<event> REPO=<owner/name> [HEAD_REPO=<owner/name>] [AUTHOR_ASSOCIATION=<association>] \
-#          [MERGE_GROUP_SAME_REPO=true|false] [CI_SELF_HOSTED=cpu|off] \
+# Usage: EVENT_NAME=<event> REPO=<owner/name> [HEAD_REPO=<owner/name>] \
+#          [AUTHOR_ASSOCIATION=<association>] [MERGE_GROUP_SAME_REPO=true|false] [CI_SELF_HOSTED=cpu|off] \
 #          select_runner.sh
 #
 # Prints on stdout and always exits 0: `trusted=true|false`, then
@@ -21,9 +21,9 @@
 # push (a tag push is a push), workflow_dispatch, a pull_request whose head
 # repository equals REPO and whose AUTHOR_ASSOCIATION is exactly OWNER or
 # MEMBER (base#2501), and a merge_group whose MERGE_GROUP_SAME_REPO is
-# `true` are trusted. A fork, any other or missing association, an empty head repository, an unproven
-# merge_group and every unlisted event are not, base#2265 (part of
-# base#1586).
+# `true` are trusted. A fork, any other or missing association, an empty head
+# repository, an unproven merge_group and every unlisted event are not,
+# base#2265 (part of base#1586).
 #
 # The last line is `approval_required=true|false`: true only for an external
 # pull_request (not trusted above), the one run that waits for the owner on
