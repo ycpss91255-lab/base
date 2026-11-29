@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **638 tests**.
+Integration specs under `test/bats/integration/`: **649 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -452,6 +452,34 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3066_golden_spec.bats (11)
+
+Before any Go migration exists, the shell `apply_migrations`
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
+dockerfile/config-gen/testdata/corpus/s43/s43_hadolint_dl3066_<case>.Dockerfile
+has three goldens under testdata/golden/s43/ (same shape as base#2057 and
+config_gen_s43_hadolint_golden_spec.bats): .dockerfile the Dockerfile bytes
+after apply_migrations .files `migrated_files` stdout (0 bytes when nothing
+was rewritten) .events one projected event per line, tab separated: <body>
+TAB <display> [TAB matched=.. TAB available=.. TAB names=.. TAB
+rewritten=..] The fixture is run as the relative path `Dockerfile` in a
+scratch directory. The prefix s43_hadolint_dl3066_ keeps basenames unique
+(internal/testcorpus).
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3066 golden: insert adds a pragma line above USER root` | hadolint binds an ignore to the next LINE, so the pragma goes directly above the literal USER root. |
+| `s43 hadolint dl3066 golden: merge extends the existing pragma` | an existing DL3002 pragma is extended, not displaced. |
+| `s43 hadolint dl3066 golden: nonroot is unchanged` | only the literal `root` is silenced; every other USER is the fixed point. |
+| `s43 hadolint dl3066 golden: current is unchanged` | a file that already carries the DL3066 pragma is the fixed point. |
+| `s43 hadolint dl3066 golden: insert dockerfile golden equals the issue's literal` | the issue gives the insert result as a literal. |
+| `s43 hadolint dl3066 golden: merge dockerfile golden equals the issue's literal` | the issue gives the merge result as a literal. |
+| `s43 hadolint dl3066 golden: rewritten cases have the literal two events and files golden` | a rewrite is two events and the single path Dockerfile. |
+| `s43 hadolint dl3066 golden: no-op cases are byte-identical with a 0-byte files golden and the literal event` | nonroot and current are no-ops: the dockerfile golden is the fixture bytes, .files is 0 bytes, .events is the single 0-matched report. |
+| `s43 hadolint dl3066 golden: nonroot fixture is the three non-root USER lines` | the nonroot input is the three USER lines the issue lists. |
+| `s43 hadolint dl3066 golden: current fixture carries the insert and merge results` | the current fixture is built from the insert and merge results (the issue's item 4), so each of their lines is present as a whole line. |
+| `s43 hadolint dl3066 golden: every fixture has exactly its three goldens and no extra` | each dl3066 fixture has exactly the three goldens and no golden lacks a fixture; the case set is exactly the four the issue lists. |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
