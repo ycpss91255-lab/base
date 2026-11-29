@@ -673,7 +673,7 @@ _acceptance_step_idx() {
   assert_output 'linux/amd64'
   run _yaml_eval "${WF}" '.jobs.acceptance.strategy.matrix.include[0].runner'
   assert_success
-  assert_output '${{ needs.classify.outputs.runs_on_cpu }}'
+  assert_output '${{ needs.classify.outputs.runs_on_cpu_cores_1 }}'
   run _yaml_eval "${WF}" '.jobs.acceptance.strategy.matrix.include[1].platform'
   assert_success
   assert_output 'linux/arm64'
@@ -4789,15 +4789,17 @@ _cg_mut_ctx() {
 # hosted mutation-roster matrix runs it (base#1571; decided by the case
 # "the required-kill roster runs once per mutation-roster leg").
 _cg_expected_steps() {
-  local _pin _ctx _tail='[]' _run="${2:-${CG_STEP_RUN}}"
+  local _pin _ctx _tail='[]' _run="${2:-${CG_STEP_RUN}}" _jobs='{}'
   _pin="$(_cg_just_pin_steps)" || return 1
   _ctx="$(_cg_mut_ctx "${1}")" || { printf '%s\n' "${_ctx}"; return 1; }
   [[ "${1}" != coverage-local ]] \
     || _tail='[{"name": "Run the required-kill mutation roster", "run": "just test mutation-required"}]'
-  CG_NAME="${CG_STEP_NAME}" CG_RUN="${_run}" CG_PIN="${_pin}" CG_CTX="${_ctx}" CG_TAIL="${_tail}" yq -n -o json -I0 '
+  # The redpath step passes its pool size, equal to the declared cpu-cores-2 (base#2499).
+  [[ "${_run}" != "just test go-redpath "* ]] || _jobs='{"CONFIG_GEN_REDPATH_JOBS": 2}'
+  CG_JOBS="${_jobs}" CG_NAME="${CG_STEP_NAME}" CG_RUN="${_run}" CG_PIN="${_pin}" CG_CTX="${_ctx}" CG_TAIL="${_tail}" yq -n -o json -I0 '
       [{"name": "Checkout", "uses": "actions/checkout@v7", "with": {"fetch-depth": 0}}]
       + env(CG_PIN)
-      + [{"name": strenv(CG_NAME), "env": {"CONFIG_GEN_MUTATION_CONTEXT": strenv(CG_CTX)}, "run": strenv(CG_RUN)}]
+      + [{"name": strenv(CG_NAME), "env": ({"CONFIG_GEN_MUTATION_CONTEXT": strenv(CG_CTX)} + env(CG_JOBS)), "run": strenv(CG_RUN)}]
       + env(CG_TAIL)
       | sort_keys(..)'
 }
@@ -4862,10 +4864,10 @@ _cg_expected_job() {
   case "${1}" in
     self-test)
       CG_IF="${CG_GATES_IF}" CG_STEPS="${_steps}" yq -n -o json -I0 \
-        '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}", "steps": env(CG_STEPS)} | sort_keys(..)' ;;
+        '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}", "steps": env(CG_STEPS)} | sort_keys(..)' ;;
     self-test-redpath)
       CG_IF="${CG_REDPATH_IF}" CG_STEPS="${_steps}" CG_SHARD_LIST="[$(seq -s, 1 "${_n}")]" CG_K="${_k}" \
-        yq -n -o json -I0 '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}",
+        yq -n -o json -I0 '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}",
           "strategy": {"fail-fast": false, "matrix": {"shard": env(CG_SHARD_LIST),
             "include": [{"shard": env(CG_K), "label": " + rerun, the baseline"}]}},
           "steps": env(CG_STEPS)} | sort_keys(..)' ;;
@@ -5483,7 +5485,7 @@ EOT
 @test "self-test.yaml: config-gen-redpath runs-on comes from classify runs_on_cpu, rest of the job unchanged (base#2271)" {
   run _yaml_eval "${WF}" '.jobs["config-gen-redpath"]["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}'
   run _yaml_eval "${WF}" '.jobs["config-gen-redpath"].if'
   assert_success
   assert_output "needs.classify.outputs.select_config_gen_redpath == 'true'"
@@ -5521,7 +5523,7 @@ EOT
 @test "self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)" {
   run _yaml_eval "${WF}" '.jobs.mutation-roster["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_1) }}'
   run _yaml_eval "${WF}" '.jobs.mutation-roster["timeout-minutes"]'
   assert_success
   assert_output '150'
@@ -5553,7 +5555,7 @@ EOT
   # Expected literals are the issue's acceptance criteria.
   run _yaml_eval "${WF}" '.jobs.coverage["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
   run _yaml_eval "${WF}" '.jobs.coverage["timeout-minutes"]'
   assert_success
   assert_output '60'
@@ -5689,7 +5691,7 @@ EOT
   assert_output "needs.classify.outputs.select_bats_unit == 'true'"
   run _yaml_eval "${WF}" '.jobs["bats-unit"]["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}'
   run _yaml_eval "${WF}" '.jobs["bats-unit"]["timeout-minutes"]'
   assert_success
   assert_output '10'
