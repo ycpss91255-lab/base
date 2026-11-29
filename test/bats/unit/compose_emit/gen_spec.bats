@@ -1064,9 +1064,9 @@ YAML
     $'c 189:* rwm\nc 81:* rwm'
   run grep -F 'device_cgroup_rules:' "${COMPOSE_OUT}"
   assert_success
-  run grep -F -- '- "c 189:* rwm"' "${COMPOSE_OUT}"
+  run grep -F -- '- c 189:* rwm' "${COMPOSE_OUT}"
   assert_success
-  run grep -F -- '- "c 81:* rwm"' "${COMPOSE_OUT}"
+  run grep -F -- '- c 81:* rwm' "${COMPOSE_OUT}"
   assert_success
 }
 

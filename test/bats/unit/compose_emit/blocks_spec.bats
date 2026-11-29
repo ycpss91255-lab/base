@@ -273,12 +273,12 @@ EXPECTED
 }
 
 # why: cgroup rules
-@test "_emit_cgroup_rules_block: empty omits; entries emit quoted rules" {
+@test "_emit_cgroup_rules_block: empty omits; entries emit rules as YAML scalars" {
   run _emit_cgroup_rules_block ""
   assert_output ""
   run _emit_cgroup_rules_block $'c 81:* rmw'
   assert_line "    device_cgroup_rules:"
-  assert_line '      - "c 81:* rmw"'
+  assert_line '      - c 81:* rmw'
 }
 
 # why: base#1651 criterion 3 -- cgroup rules are user values written by
