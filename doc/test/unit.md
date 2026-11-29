@@ -7331,7 +7331,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
 
-### test/bats/unit/select_runner_spec.bats (29)
+### test/bats/unit/select_runner_spec.bats (31)
 
 A wrong `true` hands a fork's code to a self-hosted runner, and a wrong
 `false` silently moves every run to the hosted pool. Each row of the issue's
@@ -7368,8 +7368,10 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: trusted + FLEET_STUCK=false still selects the cpu fleet (base#2316)` | false is the healthy-fleet answer of fleet_stuck.sh and must behave exactly like an unset variable, with no stderr (base#2316). |
 | `select_runner.sh: trusted + FLEET_STUCK=yes is ignored with a warning (base#2316)` | An unknown value must not move runs to hosted by accident, so it is read as false and the warning names the value (base#2316). |
 | `select_runner.sh: CI_SELF_HOSTED=off + FLEET_STUCK=true selects ubuntu-latest with only the notice (base#2316)` | With the master switch off the answer is already hosted, so FLEET_STUCK=true adds only the notice and nothing else on stderr (base#2316). |
+| `select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)` | the runner owner admits jobs by the `cpu-cores-<N>` label, but the hosted fallback pool has no such label and a job that asks for it would queue forever. So the per-cores outputs append the label on the cpu fleet only (base#2499). |
+| `select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)` | an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no cores label may leak into that runs-on (base#2499). |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (28)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (29)
 
 | Test | Description |
 |------|-------------|
@@ -7401,8 +7403,9 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflow directory holds no workflow` | - |
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
+| `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu_cores_<N>, direct and via matrix (base#2499)` | base#2499. runs_on_cpu_cores_<N> 與 runs_on_cpu 同樣由 select_runner.sh 依事件決定 runner（只多附加 cpu-cores label），所以直接寫在 runs-on 與放在 matrix runner 的兩種用法都不需要 guard。 |
 
-### test/bats/unit/self_test_yaml_spec.bats (206)
+### test/bats/unit/self_test_yaml_spec.bats (215)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7928,6 +7931,15 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: diff step writes select_bats_unit=true on fork and non-default-base pull_requests (base#2390)` | the two fail-closed pull_request paths (sel_event rewritten) are separate branches of the step; both must publish true (base#2390). |
 | `self-test.yaml: diff step writes select_bats_unit=false on push, tag, merge_group and workflow_dispatch, select_coverage stays true (base#2390)` | only a pull_request runs the unit shard; every other event must read false while select_coverage keeps its value (base#2390). |
 | `self-test.yaml: no run step prints $(hostname) to the public log (base#2380)` | this repo is public, so its CI log is readable by anyone, and the owner rule is that no host information goes into public artifacts. The "Show the names in effect" step printed `host=$(hostname)`, which names the self-hosted machine. The step keeps printing `RUNNER_NAME`; `$(hostname)` must not appear in any `run:` of self-test.yaml (base#2380). |
+| `self-test.yaml: every cpu job declares exactly one allowed cpu-cores label (base#2499)` | the runner owner's admission counts the cores a job declares, not the cores it uses (nproc inside a job still sees the whole host). A cpu job with no cpu-cores label counts as 1 core, so a job that really runs 8 parallel workers over-fills the host again. Every cpu job of the real workflow must declare one label from the allowed list (base#2499). |
+| `self-test.yaml: cpu-cores lint reports a cpu job that has no cpu-cores label (base#2499)` | the lint is only worth having if it goes red on the two mistakes it exists for. A cpu job with no cpu-cores label must be reported by name (base#2499). |
+| `self-test.yaml: cpu-cores lint reports a value outside the allowed list (base#2499)` | cpu-cores-3 is not in the owner's allowed list, so the admission would not read it as 3; the lint must reject a value outside the list (base#2499). |
+| `self-test.yaml: cpu-cores lint covers a literal cpu runner list (base#2499)` | a literal runner list with the cpu label is the other way to reach the fleet; it needs the same label, and a valid literal must pass (base#2499). |
+| `self-test.yaml: bats-unit, coverage and config-gen-gates declare all, 4 and 2 cores (base#2499)` | the issue pins three declarations by the parallelism the job really opens: bats-unit runs one bats worker per nproc (base#2455) so it declares all; the kcov coverage shard runs COVERAGE_JOBS=4 slices; go-gates runs a serial docker build and mutation pass, so 2 (base#2499). |
+| `self-test.yaml: coverage COVERAGE_JOBS equals its declared cpu-cores (base#2499)` | the declared core count is bookkeeping only, so a job that declares 4 but opens nproc workers still floods the host. coverage already passes COVERAGE_JOBS explicitly; it must equal the declared 4 (base#2499). |
+| `self-test.yaml: config-gen-redpath passes CONFIG_GEN_REDPATH_JOBS equal to its declared cores (base#2499)` | config-gen-redpath defaults its worker pool to nproc when CONFIG_GEN_REDPATH_JOBS is unset, so under a fixed declaration it must be passed explicitly and equal to that declaration (base#2499). |
+| `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
+| `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 

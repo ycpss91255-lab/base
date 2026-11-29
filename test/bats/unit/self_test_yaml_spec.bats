@@ -673,7 +673,7 @@ _acceptance_step_idx() {
   assert_output 'linux/amd64'
   run _yaml_eval "${WF}" '.jobs.acceptance.strategy.matrix.include[0].runner'
   assert_success
-  assert_output '${{ needs.classify.outputs.runs_on_cpu }}'
+  assert_output '${{ needs.classify.outputs.runs_on_cpu_cores_1 }}'
   run _yaml_eval "${WF}" '.jobs.acceptance.strategy.matrix.include[1].platform'
   assert_success
   assert_output 'linux/arm64'
@@ -4824,15 +4824,17 @@ _cg_mut_ctx() {
 # hosted mutation-roster matrix runs it (base#1571; decided by the case
 # "the required-kill roster runs once per mutation-roster leg").
 _cg_expected_steps() {
-  local _pin _ctx _tail='[]' _run="${2:-${CG_STEP_RUN}}"
+  local _pin _ctx _tail='[]' _run="${2:-${CG_STEP_RUN}}" _jobs='{}'
   _pin="$(_cg_just_pin_steps)" || return 1
   _ctx="$(_cg_mut_ctx "${1}")" || { printf '%s\n' "${_ctx}"; return 1; }
   [[ "${1}" != coverage-local ]] \
     || _tail='[{"name": "Run the required-kill mutation roster", "run": "just test mutation-required"}]'
-  CG_NAME="${CG_STEP_NAME}" CG_RUN="${_run}" CG_PIN="${_pin}" CG_CTX="${_ctx}" CG_TAIL="${_tail}" yq -n -o json -I0 '
+  # The redpath step passes its pool size, equal to the declared cpu-cores-2 (base#2499).
+  [[ "${_run}" != "just test go-redpath "* ]] || _jobs='{"CONFIG_GEN_REDPATH_JOBS": 2}'
+  CG_JOBS="${_jobs}" CG_NAME="${CG_STEP_NAME}" CG_RUN="${_run}" CG_PIN="${_pin}" CG_CTX="${_ctx}" CG_TAIL="${_tail}" yq -n -o json -I0 '
       [{"name": "Checkout", "uses": "actions/checkout@v7", "with": {"fetch-depth": 0}}]
       + env(CG_PIN)
-      + [{"name": strenv(CG_NAME), "env": {"CONFIG_GEN_MUTATION_CONTEXT": strenv(CG_CTX)}, "run": strenv(CG_RUN)}]
+      + [{"name": strenv(CG_NAME), "env": ({"CONFIG_GEN_MUTATION_CONTEXT": strenv(CG_CTX)} + env(CG_JOBS)), "run": strenv(CG_RUN)}]
       + env(CG_TAIL)
       | sort_keys(..)'
 }
@@ -4897,10 +4899,10 @@ _cg_expected_job() {
   case "${1}" in
     self-test)
       CG_IF="${CG_GATES_IF}" CG_STEPS="${_steps}" yq -n -o json -I0 \
-        '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}", "steps": env(CG_STEPS)} | sort_keys(..)' ;;
+        '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}", "steps": env(CG_STEPS)} | sort_keys(..)' ;;
     self-test-redpath)
       CG_IF="${CG_REDPATH_IF}" CG_STEPS="${_steps}" CG_SHARD_LIST="[$(seq -s, 1 "${_n}")]" CG_K="${_k}" \
-        yq -n -o json -I0 '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}",
+        yq -n -o json -I0 '{"if": strenv(CG_IF), "needs": ["classify"], "runs-on": "${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}",
           "strategy": {"fail-fast": false, "matrix": {"shard": env(CG_SHARD_LIST),
             "include": [{"shard": env(CG_K), "label": " + rerun, the baseline"}]}},
           "steps": env(CG_STEPS)} | sort_keys(..)' ;;
@@ -5518,7 +5520,7 @@ EOT
 @test "self-test.yaml: config-gen-redpath runs-on comes from classify runs_on_cpu, rest of the job unchanged (base#2271)" {
   run _yaml_eval "${WF}" '.jobs["config-gen-redpath"]["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}'
   run _yaml_eval "${WF}" '.jobs["config-gen-redpath"].if'
   assert_success
   assert_output "needs.classify.outputs.select_config_gen_redpath == 'true'"
@@ -5556,7 +5558,7 @@ EOT
 @test "self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)" {
   run _yaml_eval "${WF}" '.jobs.mutation-roster["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
   run _yaml_eval "${WF}" '.jobs.mutation-roster["timeout-minutes"]'
   assert_success
   assert_output '150'
@@ -5588,7 +5590,7 @@ EOT
   # Expected literals are the issue's acceptance criteria.
   run _yaml_eval "${WF}" '.jobs.coverage["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
   run _yaml_eval "${WF}" '.jobs.coverage["timeout-minutes"]'
   assert_success
   assert_output '60'
@@ -5724,7 +5726,7 @@ EOT
   assert_output "needs.classify.outputs.select_bats_unit == 'true'"
   run _yaml_eval "${WF}" '.jobs["bats-unit"]["runs-on"]'
   assert_success
-  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}'
   run _yaml_eval "${WF}" '.jobs["bats-unit"]["timeout-minutes"]'
   assert_success
   assert_output '10'
@@ -6084,4 +6086,128 @@ _diff_step_outputs() {
   run _yaml_eval "${WF}" '.jobs[].steps[] | select((.run // "") | test("\\$\\(hostname\\)")) | .run'
   assert_success
   assert_output ''
+}
+
+# _cpu_cores_lint <workflow>: print one line per cpu job whose runner does not
+# carry exactly one allowed cpu-cores label, and return 1 if there is any. A
+# job is a cpu job when its runs-on or a matrix leg's runner names a classify
+# `runs_on_cpu*` output or lists the literal `cpu` label. The label is valid
+# when the output is `runs_on_cpu_cores_<N>` (or the literal `cpu-cores-<N>`)
+# with N in the allowed list the runner owner deployed (base#2499).
+_cpu_cores_lint() {
+  local _wf="${1}" _allowed='1|2|4|8|16|32|64|96|all' _bad=0 _job _runner _matrix _tok
+  local _rows
+  _rows="$(yq -r '.jobs | to_entries | .[] | [.key, ((.value["runs-on"] // "") | [.] | flatten | join(",")), (([.value.strategy.matrix.include[]?.runner // ""] | map(tostring) | join(",")))] | join("|")' "${_wf}")" || return 2
+  while IFS='|' read -r _job _runner _matrix; do
+    _runner="${_runner},${_matrix}"
+    if [[ "${_runner}" != *runs_on_cpu* && "${_runner}" != *cpu,* && "${_runner}" != *,cpu* ]]; then
+      continue
+    fi
+    _tok="$(printf '%s\n' "${_runner}" | grep -oE "runs_on_cpu_cores_(${_allowed})\b|cpu-cores-(${_allowed})\b" | sort -u | wc -l)"
+    if [[ "${_tok}" -ne 1 ]]; then
+      printf '%s: needs exactly one cpu-cores label from {%s}, got %s\n' "${_job}" "${_allowed//|/,}" "${_tok}"
+      _bad=1
+    fi
+  done <<<"${_rows}"
+  return "${_bad}"
+}
+
+# why: the runner owner's admission counts the cores a job declares, not the
+# cores it uses (nproc inside a job still sees the whole host). A cpu job with
+# no cpu-cores label counts as 1 core, so a job that really runs 8 parallel
+# workers over-fills the host again. Every cpu job of the real workflow must
+# declare one label from the allowed list (base#2499).
+@test "self-test.yaml: every cpu job declares exactly one allowed cpu-cores label (base#2499)" {
+  run _cpu_cores_lint "${WF}"
+  assert_success
+  assert_output ''
+}
+
+# why: the lint is only worth having if it goes red on the two mistakes it
+# exists for. A cpu job with no cpu-cores label must be reported by name
+# (base#2499).
+@test "self-test.yaml: cpu-cores lint reports a cpu job that has no cpu-cores label (base#2499)" {
+  printf '%s\n' 'jobs:' '  a:' '    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}' > "${BATS_TEST_TMPDIR}/nolabel.yaml"
+  run _cpu_cores_lint "${BATS_TEST_TMPDIR}/nolabel.yaml"
+  assert_failure
+  assert_output --partial 'a: needs exactly one cpu-cores label'
+}
+
+# why: cpu-cores-3 is not in the owner's allowed list, so the admission would
+# not read it as 3; the lint must reject a value outside the list (base#2499).
+@test "self-test.yaml: cpu-cores lint reports a value outside the allowed list (base#2499)" {
+  printf '%s\n' 'jobs:' '  a:' '    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_3) }}' > "${BATS_TEST_TMPDIR}/badvalue.yaml"
+  run _cpu_cores_lint "${BATS_TEST_TMPDIR}/badvalue.yaml"
+  assert_failure
+  assert_output --partial 'a: needs exactly one cpu-cores label'
+}
+
+# why: a literal runner list with the cpu label is the other way to reach the
+# fleet; it needs the same label, and a valid literal must pass (base#2499).
+@test "self-test.yaml: cpu-cores lint covers a literal cpu runner list (base#2499)" {
+  printf '%s\n' 'jobs:' '  a:' '    runs-on: [self-hosted, linux, x64, cpu]' '  b:' '    runs-on: [self-hosted, linux, x64, cpu, cpu-cores-2]' > "${BATS_TEST_TMPDIR}/literal.yaml"
+  run _cpu_cores_lint "${BATS_TEST_TMPDIR}/literal.yaml"
+  assert_failure
+  assert_output --partial 'a: needs exactly one cpu-cores label'
+  refute_output --partial 'b:'
+}
+
+# why: the issue pins three declarations by the parallelism the job really
+# opens: bats-unit runs one bats worker per nproc (base#2455) so it declares
+# all; the kcov coverage shard runs COVERAGE_JOBS=4 slices; go-gates runs a
+# serial docker build and mutation pass, so 2 (base#2499).
+@test "self-test.yaml: bats-unit, coverage and config-gen-gates declare all, 4 and 2 cores (base#2499)" {
+  run _yaml_eval "${WF}" '[.jobs["bats-unit"]["runs-on"], .jobs.coverage["runs-on"], .jobs["config-gen-gates"]["runs-on"]] | join(" ")'
+  assert_success
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }} ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }} ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}'
+}
+
+# why: the declared core count is bookkeeping only, so a job that declares 4
+# but opens nproc workers still floods the host. coverage already passes
+# COVERAGE_JOBS explicitly; it must equal the declared 4 (base#2499).
+@test "self-test.yaml: coverage COVERAGE_JOBS equals its declared cpu-cores (base#2499)" {
+  run _yaml_eval "${WF}" '.jobs.coverage.steps[] | select(.name | test("kcov coverage shard")) | .env.COVERAGE_JOBS'
+  assert_success
+  assert_output '4'
+  run _yaml_eval "${WF}" '.jobs.coverage["runs-on"]'
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
+}
+
+# why: config-gen-redpath defaults its worker pool to nproc when
+# CONFIG_GEN_REDPATH_JOBS is unset, so under a fixed declaration it must be
+# passed explicitly and equal to that declaration (base#2499).
+@test "self-test.yaml: config-gen-redpath passes CONFIG_GEN_REDPATH_JOBS equal to its declared cores (base#2499)" {
+  run _yaml_eval "${WF}" '.jobs["config-gen-redpath"]["runs-on"]'
+  assert_success
+  _decl="${output##*runs_on_cpu_cores_}"
+  _decl="${_decl%%)*}"
+  run _yaml_eval "${WF}" '[.jobs["config-gen-redpath"].env.CONFIG_GEN_REDPATH_JOBS, ([.jobs["config-gen-redpath"].steps[].env.CONFIG_GEN_REDPATH_JOBS] | map(select(. != null)) | .[0])] | map(select(. != null)) | .[0]'
+  assert_success
+  assert_output "${_decl}"
+}
+
+# why: `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows
+# at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was
+# counted as 1 core while it ran 4 workers. The step passes
+# MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count
+# (base#2499).
+@test "self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)" {
+  run _yaml_eval "${WF}" '.jobs["mutation-roster"]["runs-on"]'
+  assert_success
+  _decl="${output##*runs_on_cpu_cores_}"
+  _decl="${_decl%%)*}"
+  run _yaml_eval "${WF}" '[.jobs["mutation-roster"].env.MUTATION_REQUIRED_JOBS, ([.jobs["mutation-roster"].steps[].env.MUTATION_REQUIRED_JOBS] | map(select(. != null)) | .[0])] | map(select(. != null)) | .[0]'
+  assert_success
+  assert_output "${_decl}"
+}
+
+# why: the literal worked value, independent of the lock above: the roster
+# runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499).
+@test "self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)" {
+  run _yaml_eval "${WF}" '.jobs["mutation-roster"]["runs-on"]'
+  assert_success
+  assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}'
+  run _yaml_eval "${WF}" '.jobs["mutation-roster"].steps[] | select(.name | test("required-kill mutation roster")) | .env.MUTATION_REQUIRED_JOBS'
+  assert_success
+  assert_output '4'
 }
