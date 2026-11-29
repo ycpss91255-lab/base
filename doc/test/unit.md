@@ -8715,8 +8715,8 @@ written (base#2451 listed 18); they match the same pattern today.
 
 | Test | Description |
 |------|-------------|
-| `every spec that copies /source without copy_source_distinct is in the allowlist` | - |
-| `every allowlist entry still copies /source without copy_source_distinct` | - |
+| `every spec that copies /source without copy_source_distinct is in the allowlist` | stops a new spec from adding a plain /source tree copy; without it the kcov run-order dependence of base#1416 comes back one spec at a time. |
+| `every allowlist entry still copies /source without copy_source_distinct` | keeps the allowlist honest; a migrated spec left in it would hide a later regression of that same spec (base#2451). |
 
 ### test/bats/unit/sourceable_scripts_spec.bats (8)
 

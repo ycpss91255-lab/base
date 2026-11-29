@@ -58,6 +58,8 @@ _offenders() {
     | sort
 }
 
+# why: stops a new spec from adding a plain /source tree copy; without it the
+# kcov run-order dependence of base#1416 comes back one spec at a time.
 @test "every spec that copies /source without copy_source_distinct is in the allowlist" {
   local _name _missing=()
   while IFS= read -r _name; do
@@ -75,6 +77,8 @@ _offenders() {
   fi
 }
 
+# why: keeps the allowlist honest; a migrated spec left in it would hide a
+# later regression of that same spec (base#2451).
 @test "every allowlist entry still copies /source without copy_source_distinct" {
   local _offs _a _stale=()
   _offs="$(_offenders)"
