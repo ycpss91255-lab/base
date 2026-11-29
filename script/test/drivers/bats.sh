@@ -119,7 +119,15 @@ _bats_args_with_label() {
     return 0
   fi
   if command -v parallel >/dev/null 2>&1; then
-    # THE COUNT IS max(cores, floor) -- A FLOOR, NEVER A MULTIPLE.
+    # base#2433 SUPERSEDES THE FLOOR FOR THE DEFAULT POLICY BELOW: the unit
+    # shards now get one job per core (`nproc`) and no more. On 8-core
+    # self-hosted runners, with several shards sharing one host, the old
+    # `jobs=32 (floor, over 8 cores)` timed out at 120s while the same
+    # commit passed on 32-core hosts. The measurement below is kept as the
+    # record of why the floor existed; the cpu-bound floor of 8 and the
+    # unreadable-core-count fallback are unchanged.
+    #
+    # THE COUNT WAS max(cores, floor) -- A FLOOR, NEVER A MULTIPLE.
     #
     # `nproc` alone is the right answer for a CPU-BOUND workload, and this
     # is not one: a bats test spends its time waiting on subprocesses, not
@@ -192,6 +200,10 @@ _bats_args_with_label() {
         # self-hosted runner that meters CPU by quota would make it one.
         _jobs="${_cores}"
         _out_label="jobs=${_jobs} (metered to the core count)"
+      elif [[ "${_policy}" == "parallel" ]]; then
+        # base#2433: no floor, one job per core.
+        _jobs="${_cores}"
+        _out_label="jobs=${_jobs} (one per core)"
       elif (( _cores < _floor )); then
         _jobs="${_floor}"
         _out_label="jobs=${_jobs} (floor, over ${_cores} cores)"

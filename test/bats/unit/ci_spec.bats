@@ -2417,7 +2417,7 @@ END"
 # shard under a 4-CPU cpuset), so a small machine has to be
 # OVERSUBSCRIBED. The assertion is `> cores` and not any particular
 # number, because the number is the thing that gets re-measured.
-@test "_bats_args_with_label: a small machine is oversubscribed, not run at one job per core (#1068)" {
+@test "_bats_args_with_label: the default policy is one job per core, the cpu-bound policy is oversubscribed (#1068, base#2433)" {
   mock_cmd "parallel" 'exit 0'
   # 4 = the core count of the CI runner the defect was measured on.
   mock_cmd "nproc" 'echo 4'
@@ -2442,11 +2442,13 @@ END"
   local _jobs
   _jobs="$(printf '%s\n' "${output}" | sed -n 's/^JOBS://p')"
   assert [ -n "${_jobs}" ]
-  assert [ "${_jobs}" -gt 4 ]
+  # base#2433: the default policy (the unit shards) lost its floor, so a
+  # 4-core machine gets exactly 4 jobs.
+  assert [ "${_jobs}" = "4" ]
   # The label reports the count that was CHOSEN, next to the one that was
   # read, so the run's first line explains itself.
   assert_output --partial "LABEL:jobs=${_jobs}"
-  # The cpu-bound policy is floored too (base#1429): a lower floor, but
+  # The cpu-bound policy keeps its floor (base#1429): a lower floor, but
   # still a floor, so a 4-core machine still runs more than 4 jobs.
   local _cpu_jobs
   _cpu_jobs="$(printf '%s\n' "${output}" | sed -n 's/^CPUJOBS://p')"
@@ -2642,12 +2644,12 @@ END"
     printf "LABEL:%s\n" "${_label}"
   '
   assert_success
-  # Metered == the core count exactly; both floored policies, the default
-  # and the CPU-bound one (base#1429), are above it.
+  # Metered == the core count exactly, and so is the default policy since
+  # base#2433; the CPU-bound policy (base#1429) is still above it.
   assert_output --partial "METERED:4"
   local _par _cpu
   _par="$(printf '%s\n' "${output}" | sed -n 's/^PARALLEL://p')"
-  assert [ "${_par}" -gt 4 ]
+  assert [ "${_par}" = "4" ]
   _cpu="$(printf '%s\n' "${output}" | sed -n 's/^CPUBOUND://p')"
   assert [ -n "${_cpu}" ]
   assert [ "${_cpu}" -gt 4 ]
@@ -2664,7 +2666,7 @@ END"
 # are pinned here at representative core counts -- below, at and above
 # each floor -- next to the shapes, and a re-tune is an edit to this
 # table rather than a silent drift.
-@test "_bats_args_with_label: the default floor is 32 and the cpu-bound floor is 8 (#1429)" {
+@test "_bats_args_with_label: the default policy has no floor and the cpu-bound floor is 8 (#1429, base#2433)" {
   mock_cmd "parallel" 'exit 0'
 
   run bash -c '
@@ -2686,10 +2688,10 @@ END"
     done
   '
   assert_success
-  assert_output "parallel 1 32
-parallel 4 32
-parallel 8 32
-parallel 16 32
+  assert_output "parallel 1 1
+parallel 4 4
+parallel 8 8
+parallel 16 16
 parallel 32 32
 parallel 64 64
 cpu-bound 1 8
@@ -2714,7 +2716,7 @@ metered 64 64"
 # LESS oversubscribed than the unit runner on a small machine, while the
 # unit runner keeps its floor. The shape is asserted, and so are the
 # counts on that runner: 32 for unit, 8 for integration.
-@test "_run_integration_tests / _run_bats_path: an integration run is less oversubscribed than a unit run (#1429)" {
+@test "_run_integration_tests / _run_bats_path: a unit run is one job per core and an integration run keeps the cpu-bound floor (#1429, base#2433)" {
   local _log="${BATS_TEST_TMPDIR}/bats.log"
   mock_cmd "bats" '
     printf "%s\n" "$*" >> "'"${_log}"'"
@@ -2750,11 +2752,10 @@ metered 64 64"
 
   # Never below the machine, on either runner.
   assert [ "${_integ}" -ge 4 ]
-  # Less oversubscribed than the unit runner.
-  assert [ "${_integ}" -lt "${_unit}" ]
-  # And at the specified counts: the unit runner keeps its floor of 32,
-  # the integration runner takes the CPU-bound floor of 8 (base#1429).
-  assert [ "${_unit}" = "32" ]
+  # And at the specified counts: the unit runner is one job per core
+  # (base#2433), the integration runner takes the CPU-bound floor of 8
+  # (base#1429).
+  assert [ "${_unit}" = "4" ]
   assert [ "${_integ}" = "8" ]
   # A single-path run schedules its suite the way that suite's runner does.
   assert [ "${_path_unit}" = "${_unit}" ]
