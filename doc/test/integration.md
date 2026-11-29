@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **638 tests**.
+Integration specs under `test/bats/integration/`: **646 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -452,6 +452,29 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3007_golden_spec.bats (8)
+
+before any Go migration exists, the shell apply_migrations
+(dist/script/docker/lib/dockerfile_migrate.sh) is the oracle; the Go side
+must match byte for byte. Fixtures are
+dockerfile/config-gen/testdata/corpus/s43/s43_hadolint_dl3007_<case>.Dockerfile,
+goldens
+testdata/golden/s43/s43_hadolint_dl3007_<case>.{dockerfile,files,events}
+(same shape as config_gen_s43_harness_golden_spec.bats). The fixture is run
+as the relative path `Dockerfile` in a scratch directory with
+LOG_FORMAT=json.
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3007 golden: latest is pinned` | DL3007 pins :latest of bats/bats and alpine; DL4006 adds the SHELL line. |
+| `s43 hadolint dl3007 golden: pinned keeps its tag` | an already pinned tag is not rewritten; only the DL4006 SHELL line is added. |
+| `s43 hadolint dl3007 golden: latest events golden equals the issue's literal events` | the issue gives the latest events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 hadolint dl3007 golden: latest dockerfile golden equals the issue's literal` | the issue gives the latest Dockerfile as a literal. |
+| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | the issue gives the pinned Dockerfile as a literal: tag kept, SHELL added. |
+| `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | both cases are rewritten (SHELL added), so .files is the single path Dockerfile and .events equals the latest events (issue item 2). |
+| `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | the alpine tag written by DL3007 is the series this repo pins, read from the source of truth rather than a literal (same check as the oracle's unit spec). |
+| `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | each dl3007 fixture has exactly the three goldens and no golden lacks a fixture; the case set is exactly the two the issue lists. |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
