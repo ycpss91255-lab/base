@@ -486,6 +486,55 @@ EOS
   refute_output --partial "--network"
 }
 
+# base#1739: APK_MIRROR from the caller's environment must reach the local
+# test-tools `docker build` (Dockerfile.test-tools has ARG APK_MIRROR), so a
+# host where dl-cdn hangs can redirect the apk step. An empty value is not
+# forwarded: the Dockerfile fails loud on empty, so the default must apply.
+# why: Dockerfile.test-tools 宣告了 ARG APK_MIRROR,但 build.sh 沒把呼叫端的 APK_MIRROR 轉成 --build-arg,dl-cdn 卡住的主機無法改走鏡像;dry-run 的 docker build 行必須帶 --build-arg APK_MIRROR=<值> 且落在 test-tools 的 Dockerfile 上 (base#1739)
+@test "build.sh forwards --build-arg APK_MIRROR=<value> to the test-tools docker build when APK_MIRROR is set" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  export APK_MIRROR="mirror.example"
+  run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  assert_output --regexp '\[dry-run\] docker build .*--build-arg APK_MIRROR=mirror\.example .*-f [^ ]*Dockerfile\.test-tools'
+}
+
+# why: 未設定 APK_MIRROR 時不得轉送任何 APK_MIRROR build-arg,讓 Dockerfile 的預設鏡像生效;dry-run 輸出不得出現 APK_MIRROR (base#1739)
+@test "build.sh omits APK_MIRROR from the test-tools docker build when APK_MIRROR is unset" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  unset APK_MIRROR
+  run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  refute_output --partial "APK_MIRROR"
+}
+
+# why: APK_MIRROR 設為空字串時 Dockerfile 會明確失敗,所以空值不轉送、讓預設鏡像生效;dry-run 輸出不得出現 APK_MIRROR (base#1739)
+@test "build.sh omits APK_MIRROR from the test-tools docker build when APK_MIRROR is empty" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  export APK_MIRROR=""
+  run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  refute_output --partial "APK_MIRROR"
+}
+
 # why: Both Chinese usage heredocs open with the same two characters
 # meaning "Usage", so asserting that shared token could not tell
 # Traditional from Simplified: pointing the zh-CN arm at the Traditional

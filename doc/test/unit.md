@@ -502,7 +502,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (67)
+### test/bats/unit/build_sh_spec.bats (70)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -572,6 +572,9 @@ runs).
 | `build.sh omits --build-arg TARGETARCH when TARGET_ARCH absent from .env` | - |
 | `build.sh passes --network <value> to docker build when BUILD_NETWORK set in .env` | - |
 | `build.sh omits --network when BUILD_NETWORK absent from .env` | - |
+| `build.sh forwards --build-arg APK_MIRROR=<value> to the test-tools docker build when APK_MIRROR is set` | Dockerfile.test-tools 宣告了 ARG APK_MIRROR,但 build.sh 沒把呼叫端的 APK_MIRROR 轉成 --build-arg,dl-cdn 卡住的主機無法改走鏡像;dry-run 的 docker build 行必須帶 --build-arg APK_MIRROR=<值> 且落在 test-tools 的 Dockerfile 上 (base#1739) |
+| `build.sh omits APK_MIRROR from the test-tools docker build when APK_MIRROR is unset` | 未設定 APK_MIRROR 時不得轉送任何 APK_MIRROR build-arg,讓 Dockerfile 的預設鏡像生效;dry-run 輸出不得出現 APK_MIRROR (base#1739) |
+| `build.sh omits APK_MIRROR from the test-tools docker build when APK_MIRROR is empty` | APK_MIRROR 設為空字串時 Dockerfile 會明確失敗,所以空值不轉送、讓預設鏡像生效;dry-run 輸出不得出現 APK_MIRROR (base#1739) |
 | `build.sh --lang zh-TW prints Traditional Chinese usage text` | Both Chinese usage heredocs open with the same two characters meaning "Usage", so asserting that shared token could not tell Traditional from Simplified: pointing the zh-CN arm at the Traditional block left every locale test green. The token asserted here is the help-flag description line in its Traditional spelling, which the Simplified block cannot contain, and the refute names the Simplified spelling that must not appear -- so the pair is red in both directions. |
 | `build.sh --lang requires a value` | - |
 | `build.sh --lang zh-CN prints Simplified Chinese usage text` | The Simplified half of the same decision. The shared "Usage" token this used to assert is byte-identical in both Chinese heredocs, so a zh-CN arm rendering the Traditional block read green. The token asserted here is the help-flag description line in its Simplified spelling, which the Traditional block cannot contain. |
