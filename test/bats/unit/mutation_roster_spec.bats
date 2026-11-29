@@ -31,6 +31,45 @@ setup() {
 
 # ── the committed roster's shards ───────────────────────────────────────────
 
+# _deal_all <total> -- one `--check --shards <total>` call through a
+# counting wrapper of the driver (base#2498). Every scan of the roster is a
+# driver spawn, so the wrapper's count file holds one line per scan. Sets
+# _DEALT to one "<k>/<total> <row>" line per row of every shard, and
+# _SPAWNS to the number of driver spawns.
+_deal_all() {
+  local _total="${1}" _cnt="${BATS_TEST_TMPDIR}/driver_spawns"
+  : > "${_cnt}"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    "echo spawn >> '${_cnt}'" \
+    "exec bash '${MR}' \"\$@\"" > "${BATS_TEST_TMPDIR}/mr_counted.sh"
+  run --separate-stderr env LOG_FORMAT=json bash "${BATS_TEST_TMPDIR}/mr_counted.sh" \
+    --check --root /source --shards "${_total}"
+  assert_success
+  _DEALT="$(grep -F '"body":"mutation_required_row_dealt"' <<< "${stderr}" \
+    | sed -n 's/.*"row":"\([^"]*\)".*"shard":"\([^"]*\)".*/\2 \1/p')"
+  _SPAWNS="$(wc -l < "${_cnt}" | tr -d ' ')"
+}
+
+# why: `--check --shard <n>/<total>` rescans and revalidates the whole
+# roster for every leg, and a spec that deals every leg forks it <total>
+# times, each under kcov (base#2498). `--check --shards <total>` deals every
+# shard in one scan: one mutation_required_row_dealt line per row of every
+# shard, each carrying shard=<k>/<total>, k from 1 to <total>. Counted by
+# driver spawns, never by time: one spawn, and every shard of the
+# self-test.yaml matrix named by at least one row.
+@test "shards: --check --shards deals every shard of the matrix in one roster scan (base#2498)" {
+  assert_spec_subject_dir /source/script/test/mutation_required "the committed roster"
+  local _t _k
+  _t="$(yq '.jobs.mutation-roster.strategy.matrix.shard | length' /source/.github/workflows/self-test.yaml)"
+  [[ "${_t}" =~ ^[1-9][0-9]*$ ]] && (( _t >= 2 )) \
+    || fail "self-test.yaml's mutation-roster matrix has '${_t}' shards"
+  _deal_all "${_t}"
+  assert_equal "${_SPAWNS}" "1"
+  for (( _k = 1; _k <= _t; _k++ )); do
+    grep -q "^${_k}/${_t} " <<< "${_DEALT}" || fail "no row dealt to shard ${_k}/${_t}"
+  done
+}
+
 # why: The roster leaves lint-static for the mutation-roster matrix, and
 # its rows are dealt by recorded seconds, not by index (base#1571). The set
 # of rows a PR run probes must still be the whole roster, each row once,
@@ -43,7 +82,7 @@ setup() {
 # straight from the TSVs, and no row is in two shards.
 @test "shards: over the committed roster the mutation-roster shards' row lists are every row, each once (base#1571)" {
   assert_spec_subject_dir /source/script/test/mutation_required "the committed roster"
-  local _wf=/source/.github/workflows/self-test.yaml _t _k _want _got
+  local _wf=/source/.github/workflows/self-test.yaml _t _want _got
   _t="$(yq '.jobs.mutation-roster.strategy.matrix.shard | length' "${_wf}")"
   [[ "${_t}" =~ ^[1-9][0-9]*$ ]] && (( _t >= 2 )) \
     || fail "self-test.yaml's mutation-roster matrix has '${_t}' shards"
@@ -52,15 +91,11 @@ setup() {
     $0 != "" && substr($0, 1, 1) != "#" { print f ":" FNR }
   ' script/test/mutation_required/*.tsv | LC_ALL=C sort)"
   [[ -n "${_want}" ]] || fail "the committed roster holds no row"
-  _got=""
-  for (( _k = 1; _k <= _t; _k++ )); do
-    run --separate-stderr env LOG_FORMAT=json bash "${MR}" --check --root /source --shard "${_k}/${_t}"
-    assert_success
-    _got+="$(grep -F '"body":"mutation_required_row_dealt"' <<< "${stderr}" \
-      | sed -n 's/.*"row":"\([^"]*\)".*/\1/p')"$'\n'
-  done
+  _deal_all "${_t}"
+  assert_equal "${_SPAWNS}" "1"
+  _got="$(cut -d' ' -f2 <<< "${_DEALT}")"
   _got="$(grep -v '^$' <<< "${_got}" | LC_ALL=C sort || true)"
-  [[ -n "${_got}" ]] || fail "--check --shard logged no mutation_required_row_dealt line for any of the ${_t} shards"
+  [[ -n "${_got}" ]] || fail "--check --shards logged no mutation_required_row_dealt line for any of the ${_t} shards"
   local _dups
   _dups="$(uniq -d <<< "${_got}")"
   [[ -z "${_dups}" ]] || fail "rows dealt to more than one shard:"$'\n'"${_dups}"
@@ -130,12 +165,11 @@ _leg_bound() {
     || fail "self-test.yaml's mutation-roster matrix has '${_t}' shards"
   _jobs="$(yq '.jobs.mutation-roster.env.MUTATION_REQUIRED_JOBS // 4' "${_wf}")"
   [[ "${_jobs}" =~ ^[1-9][0-9]*$ ]] || fail "mutation-roster sets MUTATION_REQUIRED_JOBS to '${_jobs}'"
+  _deal_all "${_t}"
+  assert_equal "${_SPAWNS}" "1"
   for (( _k = 1; _k <= _t; _k++ )); do
-    run --separate-stderr env LOG_FORMAT=json bash "${MR}" --check --root /source --shard "${_k}/${_t}"
-    assert_success
-    _rows="$(grep -F '"body":"mutation_required_row_dealt"' <<< "${stderr}" \
-      | sed -n 's/.*"row":"\([^"]*\)".*/\1/p')"
-    [[ -n "${_rows}" ]] || fail "--check --shard ${_k}/${_t} dealt no row"
+    _rows="$(grep "^${_k}/${_t} " <<< "${_DEALT}" | cut -d' ' -f2 || true)"
+    [[ -n "${_rows}" ]] || fail "--check --shards ${_t} dealt no row to shard ${_k}/${_t}"
     printf '%s\n' "${_rows}" > "${BATS_TEST_TMPDIR}/dealt"
     _bound="$(cd /source && LC_ALL=C awk -F '\t' '
       FILENAME ~ /dealt$/ { split($0, r, ":"); want[r[1] FS r[2]] = 1; next }
