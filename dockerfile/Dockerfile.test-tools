@@ -14,7 +14,7 @@
 # and the pin-coverage lint fails the build on a version declared here
 # without one. See script/watch/lib.sh for the grammar.
 # tool-pin: bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$
-ARG BATS_VERSION=1.13.0
+ARG BATS_VERSION=1.14.0
 # The alpine SERIES every stage below is built on. It is a series tag, not
 # a point release: it keeps moving within the series so security fixes
 # arrive without a commit here -- and it stops moving, silently, the day
