@@ -1,0 +1,7 @@
+[[build.args]]
+key = "TZ"
+value = "Asia/Taipei"
+
+[[build.args]]
+key = "CONFIG_SRC"
+value = "myconfig"

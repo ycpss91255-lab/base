@@ -1,0 +1,2 @@
+dockerfile_unchanged	  Dockerfile unchanged: retired CONFIG_DIR pip helper line kept — CONFIG_DIR is not provably overlaid from <repo>/config here (CONFIG_SRC is redirected, a conf layer could not be read, or that directory is absent), so what the line installs cannot be read from here; drop it by hand if it installs nothing (#567 m2)
+dockerfile_migrations_reported	  Dockerfile migrations: 1 of 16 matched (pip_helper), 0 file(s) rewritten	matched=1	available=16	names=pip_helper	rewritten=0
