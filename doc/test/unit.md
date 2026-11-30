@@ -6056,7 +6056,7 @@ tracked lives under them.
 | `the PR template file exists` | Without the file GitHub has nothing to auto-load, so authors lose the whole checklist |
 | `the PR template has every section heading` | A heading that is gone drops its checklist items from every new PR |
 
-### test/bats/unit/pre_pr_mirror_parity_spec.bats (42)
+### test/bats/unit/pre_pr_mirror_parity_spec.bats (43)
 
 The pre-PR mirror attested "CI passed locally" while running the bats suite
 plain (CI's main unit gate is the kcov `coverage` matrix) and while skipping
@@ -6107,6 +6107,7 @@ local mode with it.
 | `pre-PR mirror: a diff the map selects system for but system_paths.sh does not match plans system (base#1584)` | CI gates system on classify's map, which selects it for a path system_paths.sh does not name; a plan that read system_paths.sh alone skipped `just test system` for such a diff (base#1584). |
 | `pre-PR mirror: a diff touching shell sources plans CI's whole coverage matrix (base#1409)` | - |
 | `pre-PR mirror: the coverage matrix is the one compute-shards computes for the same CI_SHARDS (base#1409)` | The mirror ran the unsharded `just test coverage`, one serial kcov over the suite, while CI runs a matrix of weighted shards, each dealt into COVERAGE_JOBS concurrent kcov slices (base#1410, base#1414); a failure that only that shape produces passed the mirror and went red in CI (base#1409 landing review). The matrix the mirror runs is held to the matrix compute-shards computes from the same variable. |
+| `compute-shards: CI_SHARDS=16 yields 1/16..16/16 and 17 or 20 clamp to 16, 12 stays 12 (base#2505)` | base#2505 -- bats-unit shards of the 12-way split hit the 300 s step ceiling (timeouts logged at 304-313 s), and the ceiling must not be raised, so the split gets finer: compute-shards clamps to 16, not 12. The expected lists are worked literals (16 entries, "k/16"), not a recount by the same seq/sed the step uses; a value above 16 must land on exactly 16, a value of 12 must stay 12. |
 | `pre-PR mirror: the coverage matrix runs each shard with CI's command and slice count, keeping each tree (base#1409)` | The shard list alone proves nothing if each shard runs another command or slice count than CI's, or if one shard's tree carries another run's reports: a coverage run merges into whatever coverage/ holds, so the matrix carried earlier reports into every later shard and the floor read lines that shard never covered (base#1409 review round 10). |
 | `pre-PR mirror: a red coverage shard stops the matrix red (base#1409)` | A matrix that carried on past a red shard, or exited 0 after one, would hand the floor a matrix with a hole and stamp a green CI's coverage job would not give. |
 | `pre-PR mirror: an unreadable CI_SHARDS is a refusal, not a guessed matrix (base#1409)` | Falling back to compute-shards' default of 8 when the variable cannot be read would run another matrix than the one CI_SHARDS sets and attest the coverage job. |
@@ -7886,7 +7887,7 @@ rolling tag itself (#697, #1010)
 | `ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)` | base#2392, acceptance 4. On a PR the verdict is the unit shard's: coverage and coverage-gate are skipped with their keys false (excused), bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it. The workflow's own needs must list bats-unit, so the job exists to be read. |
 | `ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)` | base#2392, acceptance 4. On merge_group the coverage pair runs, so a failure of either one fails the rollup; bats-unit is the PR's gate and its skip with select_bats_unit false is excused there. |
 | `self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)` | - |
-| `self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped) (#725)` | - |
+| `self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped to 16) (#725, base#2505)` | - |
 | `self-test.yaml: coverage invokes test.sh --coverage-shard + uploads each shard report as a CI artifact (#710)` | - |
 | `self-test.yaml: NO codecov reference anywhere in the workflow (#710)` | - |
 | `self-test.yaml: declares a coverage-gate job that runs the self-hosted floor gate (#710)` | - |
