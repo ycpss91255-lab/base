@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **638 tests**.
+Integration specs under `test/bats/integration/`: **645 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -915,6 +915,31 @@ and on a golden with no corpus.
 | `s72: the shell result matches the golden` | interval_migrations must select and order the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s72_lsremote_golden_spec.bats (7)
+
+Before any Go code reads `git ls-remote --tags --sort=-v:refname` output,
+the shell's reading of it is pinned. Each corpus file
+testdata/corpus/s72/s72_lsremote_*.txt holds what a stub `git` prints (one
+"<sha>TAB<ref>" per line); the matching golden holds two lines,
+"latest=<_get_latest_version output>" (dist/script/base/upgrade.sh) and
+"detect=<_detect_template_version output>" (the ls-remote branch of
+dist/script/base/init.sh). Neither function prints a newline; the golden
+adds one with printf '%s\n'. upgrade.sh refuses to be sourced inside a git
+checkout, so both function bodies are cut out with sed and eval'd, the way
+test/bats/unit/upgrade_spec.bats does. The spec regenerates the golden from
+the shell and fails on any byte difference, on a corpus with no golden, and
+on a golden with no corpus.
+
+| Test | Description |
+|------|-------------|
+| `s72: the lsremote corpus and golden exist` | a missing corpus or golden would silently pin nothing. |
+| `s72: the mixed corpus holds the issue's four refs` | the mixed input must be the issue's four refs in its order, each sha forty identical digits, or the golden pins another case (base#2304). |
+| `s72: the empty corpus is zero bytes` | the empty case is a stub git that succeeds with no output at all. |
+| `s72: the goldens hold the issue's results` | the worked results come from the issue, not from the shell: rc and peeled ^{} refs are skipped, the first vX.Y.Z wins; no tags gives "". |
+| `s72: the shell result matches every lsremote golden` | the two functions read the corpus the way the golden says; the shell result must match it byte for byte. |
+| `s72: every lsremote golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
+| `s72: every lsremote corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
 
 ### test/bats/integration/config_gen_s72_vm_golden_spec.bats (6)
 
