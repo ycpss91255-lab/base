@@ -15,7 +15,9 @@
 #                names=.. TAB rewritten=..]
 # The fixture is run as the relative path `Dockerfile` in a scratch directory.
 # The prefix is s43_hadolint_, which does not collide with s43_migrate_ or
-# s43_wcopy_ (internal/testcorpus wants unique basenames).
+# s43_wcopy_ (internal/testcorpus wants unique basenames). The sibling
+# s43_hadolint_dl3066_* set is owned by config_gen_s43_hadolint_dl3066_golden_spec
+# (base#2343) and is skipped by the partition globs below.
 
 bats_require_minimum_version 1.5.0
 
@@ -198,6 +200,8 @@ _check_case() {
   local _f _stem _e _n=0 _bad=0
   for _f in "${CORPUS}"/s43_hadolint_*.Dockerfile; do
     [[ -e "${_f}" ]] || continue
+    # s43_hadolint_dl3066_* belongs to its own spec (base#2343)
+    [[ "${_f##*/}" == s43_hadolint_dl3066_* ]] && continue
     (( ++_n ))
     _stem="$(basename -- "${_f}" .Dockerfile)"
     for _e in dockerfile files events; do
@@ -209,6 +213,7 @@ _check_case() {
   done
   for _f in "${GOLDEN}"/s43_hadolint_*; do
     [[ -e "${_f}" ]] || continue
+    [[ "${_f##*/}" == s43_hadolint_dl3066_* ]] && continue
     _stem="$(basename -- "${_f}")"
     _stem="${_stem%.*}"
     case "${_f##*.}" in
