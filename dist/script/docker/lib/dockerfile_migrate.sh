@@ -1068,7 +1068,7 @@ _migrate_hadolint_apply() {
   # the same argument -- the spec keeps it equal to base's pin, the marker
   # is what makes a proposal to move both arrive at all.
   # tool-pin: migrate-bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$
-  local _bats_tag='1.13.0'
+  local _bats_tag='1.14.0'
   # tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$
   local _alpine_tag='3.23'
   _dfm_sed "${_file}" -E "s|^FROM bats/bats:latest|FROM bats/bats:${_bats_tag}|; s|^FROM alpine:latest|FROM alpine:${_alpine_tag}|"
