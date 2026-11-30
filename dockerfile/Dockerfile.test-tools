@@ -95,7 +95,7 @@ ARG KCOV_COMMIT=a39874f938ce13f7a65f253120d1ec946b349ffe
 # The Go release the config-gen-builder stage builds with (base#1847), the
 # same release as GO_IMAGE in Dockerfile.config-gen.
 # tool-pin: golang-test-tools dockerhub library/golang pattern=^1\.[0-9]+\.[0-9]+$
-ARG GOLANG_VERSION=1.27.2
+ARG GOLANG_VERSION=1.27.4
 # THE declaration of the `just` runner version, for this image and for
 # every other path that installs it: script/ci/install-just.sh in each CI
 # job that installs just (fed JUST_VERSION by that job's just-pin step),
