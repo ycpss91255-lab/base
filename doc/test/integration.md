@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **638 tests**.
+Integration specs under `test/bats/integration/`: **644 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -913,6 +913,27 @@ and on a golden with no corpus.
 | `s72: the corpus holds the issue's seven declarations` | the declarations must be the issue's own seven, in its order, or the golden pins other cases (base#2301). |
 | `s72: the golden holds the issue's results` | the worked results come from the issue's table, not from the shell. Both declined declarations warn on every call, so warn=2 throughout. |
 | `s72: the shell result matches the golden` | interval_migrations must select and order the corpus the way the golden says; the shell result must match it byte for byte. |
+| `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
+| `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s72_up_cmp_golden_spec.bats (6)
+
+Before any Go code compares two version strings, the shell's reading of them
+is pinned. The corpus file testdata/corpus/s72/s72_up_cmp.txt holds one "<a>
+<b>" pair per line; the golden testdata/golden/s72/s72_up_cmp.golden holds,
+per pair, "<a> <b>TAB<_semver_cmp exit code>" (0 equal, 1 a older, 2 a
+newer) from dist/script/base/upgrade.sh. upgrade.sh refuses to run when
+sourced inside a git checkout (template_guard), so the function body is cut
+out with sed and eval'd, the way test/bats/unit/upgrade_spec.bats does. The
+spec regenerates the golden from the shell and fails on any byte difference,
+on a corpus with no golden, and on a golden with no corpus.
+
+| Test | Description |
+|------|-------------|
+| `s72: the up_cmp corpus and golden exist` | a missing corpus or golden would silently pin nothing. |
+| `s72: the corpus holds the issue's twelve pairs` | the inputs must be the issue's own twelve pairs, in its order, or the golden pins other cases (base#2303). |
+| `s72: the golden holds the issue's results` | the worked results come from the issue's table, not from the shell. |
+| `s72: the shell result matches the golden` | _semver_cmp reads the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
 
