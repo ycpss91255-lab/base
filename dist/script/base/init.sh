@@ -588,7 +588,7 @@ YAML
   # .gitattributes: the line-ending block from lib/gitattributes.sh, so a
   # new repo's text files are LF in every checkout from its first commit,
   # whatever core.autocrlf a contributor's machine carries (base#2246).
-  _sync_gitattributes "${REPO_ROOT}/.gitattributes"
+  _sync_gitattributes "${REPO_ROOT}/.gitattributes" "${TEMPLATE_REL}"
   _log "  Created .gitattributes"
 
   # doc/
@@ -1835,7 +1835,7 @@ _sync_existing_gitignore() {
   # runs; the repo's own rules below it are never touched and keep
   # winning. It sets what a future `git add` stores and a checkout writes
   # -- it does NOT renormalize files already committed with CRLF.
-  _sync_gitattributes "${_attributes}"
+  _sync_gitattributes "${_attributes}" "${TEMPLATE_REL}"
 
   [[ -f "${_gitignore}" ]] \
     && _git_after="$(cat -- "${_gitignore}" 2> /dev/null; printf x)"
