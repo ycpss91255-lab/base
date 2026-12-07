@@ -1860,10 +1860,18 @@ jobs:
     # base#677 removed an earlier bats-unit matrix that double-ran the specs
     # under the same selection; this one exists to be the fast PR signal while
     # the instrumented run moves off the PR path.
+    # base#2533: Timeouts follow the runner pool. When classify's runs_on_cpu
+    # is ["ubuntu-latest"], allow 20 minutes per shard step and 30 per job.
+    # The cpu fleet keeps its 5-minute step and 10-minute job limits.
+    # Hosted includes FLEET_STUCK=true, fork PRs, and CI_SELF_HOSTED=off.
+    # Raise the hosted limits because compute-shards sets the shard count
+    # independently of classify. This leaves select_runner output untouched
+    # and dispatch byte-for-byte identical when FLEET_STUCK is unset or false.
+    # Timeouts still fail the shard and block rollup (no continue-on-error).
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_bats_unit == 'true'
     runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}
-    timeout-minutes: 10
+    timeout-minutes: ${{ needs.classify.outputs.runs_on_cpu == '["ubuntu-latest"]' && 30 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -1912,7 +1920,7 @@ jobs:
           cache-from: type=gha,scope=test-tools
 
       - name: Run unit shard ${{ matrix.shard }}
-        timeout-minutes: 5
+        timeout-minutes: ${{ needs.classify.outputs.runs_on_cpu == '["ubuntu-latest"]' && 20 || 5 }}
         env:
           SHARD_WEIGHTS_BLOB: ${{ needs.compute-shards.outputs.weights }}
         run: ./script/test/test.sh --bats-unit-shard ${{ matrix.shard }}
