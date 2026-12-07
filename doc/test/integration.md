@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **644 tests**.
+Integration specs under `test/bats/integration/`: **648 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1072,7 +1072,7 @@ invocation — `build.sh --dry-run`).
 | `fresh clone with stale absolute mount_1: setup.conf is regenerated, no path leak (#174)` | - |
 | `fresh clone with portable ${WS_PATH} mount_1: no warning, .env gets local path` | Happy path round-trip |
 
-### test/bats/integration/gitattributes_init_spec.bats (8)
+### test/bats/integration/gitattributes_init_spec.bats (11)
 
 End-to-end coverage that wires `lib/gitattributes.sh` through `init.sh`'s
 new-repo and existing-repo paths (base#2246). A consumer had no line-ending
@@ -1086,8 +1086,11 @@ needs the real `init.sh`.
 
 | Test | Description |
 |------|-------------|
+| `init.sh marks only the .base subtree as vendored (base#2523)` | GitHub should count downstream code while excluding base recursively. |
 | `init.sh new-repo: .gitattributes is created holding exactly the canonical block (base#2246)` | A new repo starts with the rule, without anyone writing it |
 | `init.sh new-repo: git resolves LF for a script and CRLF for a .bat (base#2246)` | The file init.sh wrote must make git do what the block says |
+| `init.sh marks a renamed subtree and keeps downstream overrides effective (base#2523)` | Derive the prefix from the installation and let downstream rules win. |
+| `init.sh marks docker/.base relative to the installed attributes file (base#2523)` | A block under docker/ matches paths relative to that directory. |
 | `init.sh existing-repo: creates .gitattributes when the repo has none (base#2246)` | A repo with no .gitattributes at all is the common case -- the resync must give it one |
 | `init.sh existing-repo: the repo's own attribute rules still win after the resync (base#2246)` | THE POINT -- an asset repo's own binary / -text / CRLF rules must still decide the paths they name after the resync adds the block |
 | `init.sh existing-repo: the repo's own lines survive verbatim below the block (base#2246)` | The repo's lines are copied, never re-emitted or reordered |
@@ -1383,7 +1386,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (56)
+### test/bats/integration/upgrade_spec.bats (57)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1401,6 +1404,7 @@ run.
 
 | Test | Description |
 |------|-------------|
+| `upgrade.sh updates the vendored rule in place and commits it (base#2523)` | A real subtree pull runs the new init and commits the refreshed block. |
 | `upgrade.sh v0.9.7: bumps .base/.version, pulls new content, updates main.yaml` | - |
 | `upgrade.sh v0.9.7: the upgrade commit names the refs it actually rewrote (#1112)` | The commit message used to assert a general rule, and it was false on exactly the repos whose unnamed worker ref it had just left behind (#1112) |
 | `upgrade.sh v0.9.7: the upgrade commit tells a moved org from a bumped @ref (base#2118)` | A ref that is not a release tag moves to the current org but is not bumped, so a commit message that lists it as updated to the new version records something that did not happen (base#2118) |

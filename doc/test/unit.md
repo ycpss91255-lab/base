@@ -154,13 +154,15 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (33)
+### test/bats/unit/adr_doc_claims_spec.bats (35)
 
 | Test | Description |
 |------|-------------|
 | `doc/adr: every record's workflow and quotation claims hold against the tree (#927)` | The gate over the live records. Its population is the tree's own `doc/adr/*.md` and it is refused when empty: a scan of no records reports every record clean, which is the shape base#1090 names. The directory is a tracked subject, so its absence is a rename nobody noticed, not a pass |
 | `doc/adr: the scan is not vacuous -- the rules examine claims this tree makes (#927)` | The non-vacuity half, derived. "The checker read something" is not answered by a violation count -- zero violations is also what reading nothing produces -- so the claims the rules EXAMINED are recorded as they are examined, and this case holds that set non-empty. It used to name one ADR by filename, which made the whole non-vacuity claim a property of `00000027-release-cadence-and-fanout-trigger.md` rather than of the tree |
 | `doc/adr: scanning every record spawns fewer than one grep per block (base#2406)` | base#2406. The scan runs under kcov in CI, where every external program spawn is several times dearer, and it hit the 360 s per-test limit on a loaded runner. The cost is the number of `grep` calls per block, not the checks themselves: before the fix the scan of the 41 records called `_adr_claims_block` 1615 times and spawned 8107 `grep` (measured with a counting wrapper, one line per call). A block that names no `*.yaml` workflow file and no `verbatim` cannot hit any rule, so it must be ruled out in pure bash without a spawn. The bound is the block count itself (1615): fewer than one `grep` per block. |
+| `doc/adr: asking for the tree scan twice walks each record once (base#2508)` | base#2508. The three cases above each walked the whole doc/adr tree on their own, so one spec file paid for the scan three times. The gate and the non-vacuity case now share one scan through _adr_tree_scan; the base#2406 grep-count case keeps its own walk because it must count the grep spawns of a real walk. Under kcov on an 8-core host that was the 360 s per-test limit's edge (the first case alone took 360059 ms in one run). The records do not change between the cases, so asking for the tree scan again must not walk the records again. The check counts record scans (a deterministic number), not seconds, and counts inside this case so test order or parallel jobs cannot move it. |
+| `doc/adr: scan process count does not grow with record count (base#2508)` | base#2508. 一次樹掃描在 kcov 下仍要 50 到 57 秒，記憶化只減少重複掃描， 沒有降低單次掃描的成本。量測（counting strace，plain 模式掃 41 份紀錄）： 2305 次 clone 與 567 次 execve，其中 1615 次 clone 是每個區塊一個 `$(printf ...)` 命令替換，其餘是每個含 .yaml 區塊的 grep/sed。單次掃描的 行程數隨區塊數線性成長，kcov 下每個行程都更貴。這個案例用計數 shim 數外部程式（grep/sed/awk/tr）的啟動次數，掃 2 份與 4 份內容相同、各含 3 個 點名工作流程區塊的紀錄：啟動次數不得隨紀錄數成長（批次讀取，而不是逐區塊 逐規則各起一個行程）。計的是行程數，不是秒數。另以一次已知的外部呼叫當對照， 計數器讀不到 1 就代表計數壞了（修正後的掃描本身就是 0 次，所以不能用「大於 0」判斷）。 |
 | `release-worker.yaml is workflow_call-only, so no base tag reaches it (#927)` | - |
 | `self-test.yaml IS tag-triggered, so it is what a base tag runs (#927)` | - |
 | `R1: FAILS a tag claim that names a workflow with no tag trigger (#927)` | - |
@@ -2342,7 +2344,7 @@ scratch file beside it.
 | `05-floors-base: a base with fragments writes their concatenation in lexical order, each ending in LF (base#1465)` | The ratchet compares per package across the base's union, so every fragment must be in it, each line whole: one without a final LF would fuse with the next fragment's first line. The expected bytes are git show's, worked by hand. (base#1465) |
 | `05-floors-base: a base it cannot read is refused by reason, the old floors.base kept (base#1465)` | Each refusal is a base the step could not read faithfully; writing anything, or `absent`, would let the ratchet judge without the base's floors. (base#1465) |
 
-### test/bats/unit/config_gen_gates_spec.bats (84)
+### test/bats/unit/config_gen_gates_spec.bats (85)
 
 ADR-00000039 makes the config generator one typed Go program, and S1b lands
 its skeleton. Nothing runs Go gates anywhere before this slice: `just test
@@ -2447,6 +2449,7 @@ end-to-end proof that the planted defects go red.
 | `just test go: runs the runner, then the redpath, and stops at a red runner (base#1462)` | The one command a developer, the pre-PR mirror and the self-hosted job run. The order matters: the redpath on a tree whose gates are already red proves nothing, and `;` would run it after a red runner and report the redpath's status instead. The redpath it runs is the whole one: a CONFIG_GEN_REDPATH_ONLY or CONFIG_GEN_REDPATH_SHARD left in the caller's environment does not reach it (base#1465, base#1547). The runner writes its steps verdict to a file the recipe then hands the redpath, so steps 20 and 30 run once in the whole recipe, not once in the runner and again in the redpath's shared pass (base#1547 review round 1 finding 4). |
 | `just test go-gates and go-redpath: the runner alone, and the redpath on one shard (base#1547)` | CI splits `just test go` into one gates job and one job per redpath shard so each ends inside its bound (base#1547). go-gates is the runner alone; go-redpath <n>/<N> is the redpath on that shard, with no ONLY from the caller and no steps verdict to reuse, so each shard job runs its own shared pass. `just test go` runs these same two recipes. |
 | `config-gen: no workflow sets CONFIG_GEN_REDPATH_ONLY, and the recipes only drop it (base#1547)` | CONFIG_GEN_REDPATH_ONLY is the one selector that appends rerun to a run by force (base#1547), so a CI job that set it would run the unmodified copy once per job again. Only the specs scope with it: no workflow names it, and every justfile.test line that does drops it. |
+| `config_gen_redpath.sh: a whole-table run starts at most 5 git and 4 cp processes per runner call (base#2509)` | base#2509 -- under kcov on an 8-core host the whole-table redpath run took 80 s (21 s for the shard partition test), and it scaled with the load of the host, because every one of its 74 runner calls made its own one-commit copy with 4 git and about 8 cp processes. Measured on the unchanged redpath: 648 git and 594 cp processes for one whole-table run, 8.8 and 8.0 per runner call. The speedup is held by counting those processes, never by timing them: a git and cp shim in front of PATH counts every start. Of the git starts, 4 per runner call are the stub's own fingerprint (a status, an index listing, a tree id and a root), so the budget allows 5 per call: one copy may add at most one git start. cp may start 4 times per call: the stub itself runs cp -a twice (its runner.N.mod and runner.N.steps copies), one is for the copy, one spare. Each budget is above what a copy made from a template once needs and far below what the per-case git init, add and commit and the per-file cp calls need. |
 
 ### test/bats/unit/config_gen_mutation_lang_spec.bats (6)
 
@@ -5752,7 +5755,7 @@ Every refusal holds assert_refusal's five points.
 | `witness: a row with a sixth column runs its mutated pass under that filter (base#1571)` | The row contract had no test selector, so every row's mutated pass ran every @test in its spec, 14,451 tests a pass over the roster, when the pinned lines name a median of one witness (base#1571). A row may carry an optional sixth column, its witness filter (a test.sh --filter regex); the probe then runs that row's mutated pass under the filter. The probe hands a filter to MUTATION_PROBE_RUNNER as one more argument after the root and the spec, so a wrapper records each call's argv under its pid and the stub runner, exec'd in the same pid, marks the mutated calls with diff.<pid>. |
 | `witness: a row with a sixth column runs its unmutated baseline under the same filter (base#1582)` | The witness filter shrank only the mutated pass; the unmutated baseline still ran every @test in the spec, so a row whose spec holds 226 tests paid two whole-spec passes when its witnesses are two of them (base#1582). A red needs only its own tests green unmutated, so a row with a witness runs its baseline under the same filter: both of its runner calls, the one that saw the mutation and the one that did not, carry the filter. The same argv wrapper as the case above records each call's last argument under its pid. |
 | `witness: a row whose filtered pass stays green is judged on the whole spec against a whole-spec baseline (base#1582)` | A filtered pass that stays green is not a verdict, so the probe falls back to the whole spec mutated (base#1571). Once the baseline runs under the filter (base#1582), that whole-spec run would be judged against a baseline of the witness tests alone: a red the spec already had unmutated outside the filter would read as the mutation's. The fall-back therefore also runs the whole spec unmutated, after the tree is put back. This runner stays green under any filter and goes red unfiltered only while lib/guard.sh differs from the commit; it logs one line per call, "<filter or whole> <mutated or clean>", in call order. |
-| `witness: two rows with a witness on one spec do not wait on each other (base#1582)` | Rows on one spec in one shard shared one baseline, so a reading row slept through the writing row's whole-spec pass and its row time measured that wait, not its own work (base#1582). A row with a witness runs its own filtered baseline, so it waits on no other row. Two rows on one spec run in two slots; every runner call of row one (witness '^guard$') sleeps 5 s, row two (witness '^guard') never sleeps, so row two's reported duration stays under 3 s only if it did not wait on row one. The wrapper drops the filter before the stub runner, as above. |
+| `witness: two rows with a witness on one spec do not wait on each other (base#1582)` | Rows on one spec in one shard shared one baseline, so a reading row slept through the writing row's whole-spec pass and its row time measured that wait, not its own work (base#1582). A row with a witness runs its own filtered baseline, so it waits on no other row and two rows on one spec run in two slots. A row waits on another only through the shared baseline: the spec's first row writes it (--baseline-out) and every later row reads it (--baseline-in), so the row that reads has to wait for the row that writes. Neither the wall clock nor a hold-and-release stub decides this (base#2441: a loaded runner stretches any budget, and a stub that holds one row until the other has logged hangs, not fails, when they do wait). The runner wrapper drops the filter before the stub runner, as above. A probe wrapper logs each row's argv before it runs the real probe, and the test asserts that neither witness row was given a baseline role. The assertion runs before the run's own status, so it is the one reported when the rows share a baseline. |
 | `sandbox: three rows in one worker slot reuse one sandbox and one project, reset between rows (base#1571)` | Each row built its own sandbox (mktemp, a tar copy of every tracked file, verify, git init and commit) and its own compose project, so 314 rows built 314 sandboxes, up to 81 of them identical (base#1571). Under MUTATION_REQUIRED_JOBS=1 there is one worker slot: its three rows run in one sandbox under one project. A row's own edit is put back by the probe, so the diffs alone do not show the slot's reset; a wrapper around the stub runner logs, at each call's start, whether an ignored file an earlier call left in the sandbox is still there, and whether a tracked file it edited still holds that edit, and then leaves both. Only the slot's reset puts them back (git clean -x the ignored file, git reset --hard the tracked one), so each of the three rows' first calls finds them put back, and every later call of the same row finds them left. Each half of the reset is a row of script/test/mutation_required/s1571.tsv. |
 | `sandbox: a finished run leaves no sandbox under TMPDIR (base#1571)` | A worker slot keeps its sandbox past its last row for a next row that never comes (base#1571); only the run's cleanup removes it. A run that ends must leave nothing under its TMPDIR: no kept sandbox, no work directory. |
 | `parallel: two rows under MUTATION_REQUIRED_JOBS=2 overlap (base#1461)` | 168 rows at about 10 s each are run MUTATION_REQUIRED_JOBS at a time (default 4); a runner that only runs serially costs every gate the sum. The two rows are on two specs: a row on a spec another row runs the baseline of waits for that baseline (base#1571), so with one spec only the mutated passes could overlap, and a loaded runner that started the second one late saw no overlap at all (PR #1580, mutation-roster 3/8). |
@@ -5806,10 +5809,11 @@ is started while the real case runs.
 | `roster speed: the five-column row case starts no per-row cut (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
 | `roster speed: the witness row case reads each spec once, not once per row (base#2412)` | witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
 
-### test/bats/unit/mutation_roster_spec.bats (4)
+### test/bats/unit/mutation_roster_spec.bats (5)
 
 | Test | Description |
 |------|-------------|
+| `shards: --check --shards deals every shard of the matrix in one roster scan (base#2498)` | `--check --shard <n>/<total>` rescans and revalidates the whole roster for every leg, and a spec that deals every leg forks it <total> times, each under kcov (base#2498). `--check --shards <total>` deals every shard in one scan: one mutation_required_row_dealt line per row of every shard, each carrying shard=<k>/<total>, k from 1 to <total>. Counted by driver spawns, never by time: one spawn, and every shard of the self-test.yaml matrix named by at least one row. |
 | `shards: over the committed roster the mutation-roster shards' row lists are every row, each once (base#1571)` | The roster leaves lint-static for the mutation-roster matrix, and its rows are dealt by recorded seconds, not by index (base#1571). The set of rows a PR run probes must still be the whole roster, each row once, and a spec has to compare the union of the shard row lists with the full roster to show it. `--check --shard <n>/<total>` validates every row, probes nothing, and logs one mutation_required_row_dealt line per row of shard <n> (row=<file>:<line>). Over the committed roster, with the shard count of self-test.yaml's mutation-roster matrix, the union of those lists is every non-blank, non-`#` line of every roster file, read here straight from the TSVs, and no row is in two shards. |
 | `shards: the committed seconds.txt weighs every committed roster row once, each with positive seconds (base#1571)` | --shard deals by script/test/mutation_required/seconds.txt, and a row the file does not name weighs 0 (base#1571), so a shard balanced on a file that misses rows is balanced on a guess, not on a measurement. The committed file must name every committed roster row -- the pair <roster file basename> TAB <id>, read here straight from the TSVs -- exactly once, each with a positive number of seconds, and no row that the roster does not hold. |
 | `shards: every mutation-roster leg's list-scheduling bound over its worker slots fits 240 s (base#1582)` | The owner's target is at most 5 minutes per CI job (base#1582). With a witness on every row (base#1582) a row waits on no other row's baseline, so its measured seconds are its own work: two filtered runs, or those plus the whole spec mutated and unmutated when the filtered pass stays green. Row seconds therefore add up, and the list-scheduling bound sum/J + max*(1-1/J) turns them into a wall-time bound for J worker slots whatever order the rows are dispatched in; sum/J alone is not one (worked literal: J=4, rows 100,10,10,10 -> sum/J = 32.5, but the 4-slot wall is 100; the bound is 32.5 + 75 = 107.5). For every leg k/N of self-test.yaml's mutation-roster matrix, the rows `--check --shard k/N` deals are looked up in the committed seconds.txt (each row=<file>:<line> read back from its TSV line to its <file> TAB <id>) and bounded over the leg's worker slots (MUTATION_REQUIRED_JOBS on the job, else the driver's default of 4). That bound must be at most 240 s: 300 s less the measured 25 s fixed cost per job (before the first row, after the last) and a 35 s margin. |
@@ -6491,7 +6495,7 @@ under the repo root, `dist/` or `script/`.
 | `README tables: no row block renders as literal pipes (base#1121)` | Every table in the four README files renders AS a table -- a run of rows whose second line is not the delimiter row is a paragraph of literal pipes, which is how twelve rows of the file index stopped being read |
 | `README tables: the scan actually finds tables to check (base#1121)` | Floor on the number of table runs the scan actually walks, so a reformat that leaves no recognisable table cannot silence the guard above |
 
-### test/bats/unit/readme_sync_spec.bats (33)
+### test/bats/unit/readme_sync_spec.bats (34)
 
 Unit tests for the localized-README drift guard (refs #846, #873):
 `script/test/sync-readme-hashes.sh` (`_sync_readme_hashes`, the generator
@@ -6547,6 +6551,7 @@ the capture (#965).
 | `_run_readme_sync: FAILS when no translation files are found (#846)` | No vacuous pass without translations |
 | `_assert_same_tree: a failure names WHAT differed, not just that something did (#965)` | - |
 | `_sync_readme_hashes: is a no-op on the REAL tree (already stamped) (#846)` | Live tree already generator-exact |
+| `_sync_readme_hashes: sha256sum invocations do not grow with the section count (base#2495)` | The REAL-tree no-op timed out under kcov because every section cost its own sha256sum pipeline, so the call count grew with the file size. The check is the call count, never the clock: a batched generator spawns the same number of hashers for 6 sections as for 24. |
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
@@ -7328,7 +7333,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
 
-### test/bats/unit/select_runner_spec.bats (29)
+### test/bats/unit/select_runner_spec.bats (40)
 
 A wrong `true` hands a fork's code to a self-hosted runner, and a wrong
 `false` silently moves every run to the hosted pool. Each row of the issue's
@@ -7338,7 +7343,7 @@ table is pinned so neither direction can drift (base#2265).
 |------|-------------|
 | `select_runner.sh: push is trusted (base#2265)` | A tag push is a push too; answering false would move every release run to the hosted pool (base#2265). |
 | `select_runner.sh: workflow_dispatch is trusted (base#2265)` | Only someone with write access can dispatch, so the run is the owner's own code (base#2265). |
-| `select_runner.sh: a same-repository pull_request is trusted (base#2265)` | The head repository equals this one, so the code was pushed by someone with write access (base#2265). |
+| `select_runner.sh: a same-repository pull_request by an OWNER is trusted (base#2265, base#2501)` | The head repository equals this one, so the code was pushed by someone with write access (base#2265). |
 | `select_runner.sh: a fork pull_request is not trusted (base#2265)` | A fork's code on a self-hosted runner is the exact hole this script closes (base#2265). |
 | `select_runner.sh: a pull_request with an empty head repository is not trusted (base#2265)` | An empty head repository proves nothing about who wrote the code, so it fails closed (base#2265). |
 | `select_runner.sh: a merge_group proven same-repository is trusted (base#2265)` | The only case that opens a self-hosted runner on a queue run (base#2265). |
@@ -7365,8 +7370,19 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: trusted + FLEET_STUCK=false still selects the cpu fleet (base#2316)` | false is the healthy-fleet answer of fleet_stuck.sh and must behave exactly like an unset variable, with no stderr (base#2316). |
 | `select_runner.sh: trusted + FLEET_STUCK=yes is ignored with a warning (base#2316)` | An unknown value must not move runs to hosted by accident, so it is read as false and the warning names the value (base#2316). |
 | `select_runner.sh: CI_SELF_HOSTED=off + FLEET_STUCK=true selects ubuntu-latest with only the notice (base#2316)` | With the master switch off the answer is already hosted, so FLEET_STUCK=true adds only the notice and nothing else on stderr (base#2316). |
+| `select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)` | the runner owner admits jobs by the `cpu-cores-<N>` label, but the hosted fallback pool has no such label and a job that asks for it would queue forever. So the per-cores outputs append the label on the cpu fleet only (base#2499). |
+| `select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)` | an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no cores label may leak into that runs-on (base#2499). |
+| `select_runner.sh: a same-repository pull_request by a MEMBER is trusted (base#2501)` | SF#83 要求只有 OWNER / MEMBER 的 same-repo PR 才算可信；MEMBER 與 OWNER 同為可信， 否則組織成員的 PR 會全部掉到 hosted（base#2501）。 |
+| `select_runner.sh: a same-repository pull_request by a non-owner/member association is not trusted (base#2501)` | SF#83 明訂 COLLABORATOR、CONTRIBUTOR、FIRST_TIME_CONTRIBUTOR、NONE 都算外部； 同一 repo 的 PR 也一樣，不能只看 head repo（base#2501）。 |
+| `select_runner.sh: a same-repository pull_request with an empty or unset association is not trusted (base#2501)` | 判斷資料不完整時一律當外部；空值與未設定都不能被當成可信（base#2501）。 |
+| `select_runner.sh: a fork pull_request by an OWNER is still not trusted (base#2501)` | fork PR 一律算外部；就算 author_association 是 OWNER 也不放行（base#2501）。 |
+| `select_runner.sh: an association that is not exactly OWNER or MEMBER is not trusted (base#2501)` | 小寫或帶空白的值不是 GitHub 送出的字串，不可被寬鬆比對成可信（base#2501）。 |
+| `select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)` | push、workflow_dispatch 與 merge_group 的行為維持不變，不讀 author_association（base#2501）。 |
+| `select_runner.sh: a COLLABORATOR same-repository pull_request selects ubuntu-latest for runs_on and cores (base#2501)` | 外部 PR 預設改跑 GitHub hosted：COLLABORATOR 的 same-repo PR 的 runs_on 與 runs_on_cpu_cores_<N> 都必須是 ubuntu-latest（base#2501）。 |
+| `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
+| `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (28)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -7380,7 +7396,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when runs-on reads a matrix key the job never declares` | - |
 | `self-hosted guard: FAILS on a job calling a REMOTE reusable workflow` | - |
 | `self-hosted guard: FAILS on a bare hostname label` | - |
-| `self-hosted guard: names the exact condition to paste in the failure message` | - |
+| `self-hosted guard: names the self-hosted-approval environment to add in the failure message (base#2501)` | base#2501. 失敗訊息要直接給出可貼上的修法（綁定 self-hosted-approval environment），而不是只指向文件；沒人能照做的守衛最後會被繞過。 |
 | `self-hosted guard: PASSES a literal GitHub-hosted runs-on with no guard` | - |
 | `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu (base#2286)` | base#2286. classify 的 runs_on_cpu 已由 select_runner.sh 依事件決定 runner，fork PR 仍落在 hosted，所以這個 runs-on 不需要再加 guard。 |
 | `self-hosted guard: FAILS an unguarded runs-on from any other classify output (base#2286)` | base#2286. 只有 runs_on_cpu 被認作已守衛；其他 classify 輸出仍須 guard， 否則放寬會漏掉真正未守衛的 self-hosted runs-on。 |
@@ -7389,8 +7405,9 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES a LOCAL reusable-workflow call` | - |
 | `self-hosted guard: PASSES a call by this repo's own slug to a workflow the tree ships (base#2171)` | base#2171. A reusable workflow has to name its next level by full path, so a call by this repo's own slug to a workflow this tree ships is the same in-tree callee a `./` call names, and its jobs are checked where they are. |
 | `self-hosted guard: FAILS a call by this repo's own slug to a workflow the tree does not ship (base#2171)` | base#2171. The exemption is for a callee whose jobs this run checks. A file the tree does not carry, or a tree that defines no slug, proves nothing. |
-| `self-hosted guard: PASSES an eligible job that carries the guard alone` | - |
-| `self-hosted guard: PASSES an eligible job that ANDs the guard with its own gate` | - |
+| `self-hosted guard: PASSES an eligible job that needs the approval gate job (base#2501)` | base#2501. self-hosted job 需要 gate job（只在外部 PR 綁 self-hosted-approval）， 所以不需要再靠 if: 守衛；這是外部 PR 能用 self-hosted 的唯一正規路徑。 |
+| `self-hosted guard: PASSES a gate-needing job that also keeps its own if: gate (base#2501)` | base#2501. gate job（block 形式 needs、折行 if:）與 job 自己的 if: 閘門並存 （build-worker 的形狀）時仍要通過，檢查看的是 needs 與 approval_required，不是整段 if: 文字。 |
+| `self-hosted guard: FAILS a job guarded only by the same-repo head check (base#2501)` | base#2501. 只看 head repo 的舊守衛放行 COLLABORATOR 的 same-repo PR，與 SF#83 衝突；單靠它不能再算守衛（沒有 environment 也沒有共用判斷）。 |
 | `self-hosted guard: FAILS an eligible job whose if: is a near-miss reword` | - |
 | `self-hosted guard: FAILS a merge_group job guarded only by the pull_request-only fork check (base#1587)` | The first slice of base#1587: the old canon passed this fixture (lint exit 0), so a queue run could put a group holding fork-authored code on a self-hosted runner. Leaving the canon unchanged fails here. |
 | `self-hosted guard: an unrelated job-level if: does not satisfy the guard` | - |
@@ -7398,8 +7415,22 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflow directory holds no workflow` | - |
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
+| `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu_cores_<N>, direct and via matrix (base#2499)` | base#2499. runs_on_cpu_cores_<N> 與 runs_on_cpu 同樣由 select_runner.sh 依事件決定 runner（只多附加 cpu-cores label），所以直接寫在 runs-on 與放在 matrix runner 的兩種用法都不需要 guard。 |
+| `self-hosted guard: FAILS a pull_request_target job that uses a self-hosted label, even with an environment (base#2501)` | base#2501。pull_request_target 在 base 分支的上下文跑且帶 secrets，絕不能排到 self-hosted；就算 job 綁了 environment 也一樣，因為核准與否都不該讓 PR 的程式碼進到那台機器。 |
+| `self-hosted guard: FAILS a workflow_run job that uses a self-hosted label, even with an environment (base#2501)` | base#2501。workflow_run 同樣由外部 PR 間接觸發，規則與 pull_request_target 相同。 |
+| `self-hosted guard: FAILS a pull_request_target job whose runs-on is the classify cpu fleet (base#2501)` | base#2501。pull_request_target 的 job 用 classify 的 runs_on_cpu 也可能解析成 self-hosted fleet，所以同樣不可。 |
+| `self-hosted guard: PASSES a pull_request_target job that runs on a literal hosted label (base#2501)` | base#2501。規則只擋 self-hosted；pull_request_target 的純 hosted job（例如貼標籤） 不能被誤擋，否則整條 lint 會變成不能用。 |
+| `self-hosted guard: FAILS when one of two jobs loses its gate job (base#2501)` | base#2501。這是 AC4 要的 red 測試：同一份 workflow 只差一個 job 缺少 environment，lint 必須由綠轉紅，並指名缺少判斷的那個 job。 |
+| `self-hosted guard: FAILS a self-hosted job that binds the approval environment unconditionally (base#2501)` | base#2501。無條件的 environment 會讓 push / merge_group / owner 自己的 PR 全部停在核准； SF#83 只閘外部 PR。GitHub 文件對空的 environment 運算式沒有說明，所以不能靠「運算式為空」， 這是 red 測試：self-hosted job 直接綁字面 environment 必須失敗。 |
+| `self-hosted guard: PASSES a self-hosted job that needs a conditional approval gate job (base#2501)` | base#2501。文件記載的做法：只在外部 PR 才執行、綁 environment 的 gate job， self-hosted job needs 它；trusted 事件 gate 被略過，self-hosted job 照跑。 |
+| `self-hosted guard: FAILS an approval gate job with no if: on approval_required (base#2501)` | base#2501。gate job 本身若無條件綁 environment，等於每個事件都停在核准， 只是把問題搬到 gate；必須有讀 approval_required 的 if:。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lets a classify failure through (base#2501)` | base#2501 (SF#83) fail-open。舊條件只排除 approval 的 failure / cancelled； approval-classify 失敗時 approval 被略過（skipped），self-hosted job 照跑， 外部 PR 程式碼就在 self-hosted 上執行。這個條件必須被判為違規，且訊息指名該 job。 |
+| `self-hosted guard: FAILS a gate-needing job with no if: at all (base#2501)` | base#2501。需要 gate 的 job 若沒有 if:，預設是 success()，gate 在每個 trusted 事件 都被略過，job 就跟著被略過；一定要有 !cancelled() 加 fail-closed 條件。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)` | base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過， 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
-### test/bats/unit/self_test_yaml_spec.bats (205)
+### test/bats/unit/self_test_yaml_spec.bats (215)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7832,6 +7863,7 @@ rolling tag itself (#697, #1010)
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
 | `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context (a `cat` per file); the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
+| `lint probe: a shard step does not compute the shard partition (base#2493)` | base#2493, the two base#1412 lint tests run every `test.sh` step of self-test.yaml, and 64 of the 90 step runs they make are the bats-unit and coverage shard steps. Each of those started by computing the shard's partition of the spec files (_prev_release_spec_in_shard), to decide whether the compose dispatch needs the previous-release fixture, which is no lint question and costs about two of the three seconds a step took (measured by running one shard step with and without the answer stubbed). The check is a mark the root's partition function leaves at every call (base#2430: how many times it ran, never how long): a probed shard step must leave none. The control sources the same test.sh and calls the function once, so a mark that is never written cannot pass the check. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |
@@ -7924,6 +7956,15 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: diff step writes select_bats_unit=true on fork and non-default-base pull_requests (base#2390)` | the two fail-closed pull_request paths (sel_event rewritten) are separate branches of the step; both must publish true (base#2390). |
 | `self-test.yaml: diff step writes select_bats_unit=false on push, tag, merge_group and workflow_dispatch, select_coverage stays true (base#2390)` | only a pull_request runs the unit shard; every other event must read false while select_coverage keeps its value (base#2390). |
 | `self-test.yaml: no run step prints $(hostname) to the public log (base#2380)` | this repo is public, so its CI log is readable by anyone, and the owner rule is that no host information goes into public artifacts. The "Show the names in effect" step printed `host=$(hostname)`, which names the self-hosted machine. The step keeps printing `RUNNER_NAME`; `$(hostname)` must not appear in any `run:` of self-test.yaml (base#2380). |
+| `self-test.yaml: every cpu job declares exactly one allowed cpu-cores label (base#2499)` | the runner owner's admission counts the cores a job declares, not the cores it uses (nproc inside a job still sees the whole host). A cpu job with no cpu-cores label counts as 1 core, so a job that really runs 8 parallel workers over-fills the host again. Every cpu job of the real workflow must declare one label from the allowed list (base#2499). |
+| `self-test.yaml: cpu-cores lint reports a cpu job that has no cpu-cores label (base#2499)` | the lint is only worth having if it goes red on the two mistakes it exists for. A cpu job with no cpu-cores label must be reported by name (base#2499). |
+| `self-test.yaml: cpu-cores lint reports a value outside the allowed list (base#2499)` | cpu-cores-3 is not in the owner's allowed list, so the admission would not read it as 3; the lint must reject a value outside the list (base#2499). |
+| `self-test.yaml: cpu-cores lint covers a literal cpu runner list (base#2499)` | a literal runner list with the cpu label is the other way to reach the fleet; it needs the same label, and a valid literal must pass (base#2499). |
+| `self-test.yaml: bats-unit, coverage and config-gen-gates declare all, 4 and 2 cores (base#2499)` | the issue pins three declarations by the parallelism the job really opens: bats-unit runs one bats worker per nproc (base#2455) so it declares all; the kcov coverage shard runs COVERAGE_JOBS=4 slices; go-gates runs a serial docker build and mutation pass, so 2 (base#2499). |
+| `self-test.yaml: coverage COVERAGE_JOBS equals its declared cpu-cores (base#2499)` | the declared core count is bookkeeping only, so a job that declares 4 but opens nproc workers still floods the host. coverage already passes COVERAGE_JOBS explicitly; it must equal the declared 4 (base#2499). |
+| `self-test.yaml: config-gen-redpath passes CONFIG_GEN_REDPATH_JOBS equal to its declared cores (base#2499)` | config-gen-redpath defaults its worker pool to nproc when CONFIG_GEN_REDPATH_JOBS is unset, so under a fixed declaration it must be passed explicitly and equal to that declaration (base#2499). |
+| `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
+| `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
@@ -9155,6 +9196,19 @@ optimisation the output exists for.
 | `classify: a unit-spec-only diff is code, and still not system-relevant (#1011)` | The other half of that guard, and the reason `system_relevant` exists at all: a unit-spec-only PR is code, and it still skips the docker.sock-mounted system job. |
 | `system paths: every subject a system spec names is covered (#1011)` | The list has to be answerable against the specs rather than kept in agreement with them by hand. Every subject a system spec names is read off the specs themselves, so the spec added tomorrow brings its own coverage requirement with it -- which is what stops the next omission from being noticed only when the job it gates stops running. |
 | `system paths: every pathspec names something that exists (#1011)` | The opposite direction. A pathspec naming something the tree no longer has is a filter that can never match, and it reads as coverage: the list stays long, the gate stays narrow, and nothing says so. |
+
+### test/bats/unit/template_951_scan_speed_spec.bats (1)
+
+the sweep started awk / sed / tr / grep several times per swept file and hit
+the 120 s per-case limit even on an idle 32-core host. Wall-clock depends on
+the host load, so no case here reads a clock: counting stubs in front of
+PATH record how often each tool is started while the real case runs. Each
+stub also refuses to run past a cap, so a per-file loop fails fast instead
+of running out the limit.
+
+| Test | Description |
+|------|-------------|
+| `template 951 sweep: the claim sweep starts no per-file awk, sed, tr or grep (base#2502)` | #951 掃描曾對每個檔案各啟動多次 awk / sed / tr / grep (1800 多個檔案 x 十餘次),主機空著也超過 120 秒;現在整份清單批次讀取,四種工具的啟動總次數必須遠小於檔案數,不看牆鐘 (base#2502) |
 
 ### test/bats/unit/template_guard_spec.bats (2)
 
