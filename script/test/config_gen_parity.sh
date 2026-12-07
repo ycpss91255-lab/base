@@ -23,15 +23,20 @@
 set -euo pipefail
 
 _here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd)"
+# shellcheck source=dist/script/docker/lib/log.sh
+source "${_here}/../../dist/script/docker/lib/log.sh"
 _bridge="${_here}/../../dockerfile/toml_bridge.py"
 
 _dir="${1:-}"
 if [[ -z "${_dir}" || ! -d "${_dir}" ]]; then
-  printf 'usage: config_gen_parity.sh <corpus-dir>\n' >&2
+  _log_err config-gen config_gen_usage_invalid 'arg=corpus-dir' "path=${_dir}" \
+    'display=usage: config_gen_parity.sh <corpus-dir>'
   exit 2
 fi
 if [[ -z "${CONFIG_GEN_BIN:-}" || ! -x "${CONFIG_GEN_BIN}" ]]; then
-  printf 'config_gen_parity: CONFIG_GEN_BIN=%q is not an executable config-gen binary\n' "${CONFIG_GEN_BIN:-}" >&2
+  printf -v _bin_quoted '%q' "${CONFIG_GEN_BIN:-}"
+  _log_err config-gen config_gen_usage_invalid 'arg=CONFIG_GEN_BIN' "path=${CONFIG_GEN_BIN:-}" \
+    "display=config_gen_parity: CONFIG_GEN_BIN=${_bin_quoted} is not an executable config-gen binary"
   exit 2
 fi
 
