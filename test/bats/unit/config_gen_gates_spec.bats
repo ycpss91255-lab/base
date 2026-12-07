@@ -2933,3 +2933,38 @@ STUB
       || fail "justfile.test sets CONFIG_GEN_REDPATH_ONLY: ${_l}"
   done <<<"${output}"
 }
+
+# why: base#2509 -- under kcov on an 8-core host the whole-table redpath run
+# took 80 s (21 s for the shard partition test), and it scaled with the
+# load of the host, because every one of its 74 runner calls made its own
+# one-commit copy with 4 git and about 8 cp processes. Measured on the
+# unchanged redpath: 648 git and 594 cp processes for one whole-table run,
+# 8.8 and 8.0 per runner call. The speedup is held by counting those
+# processes, never by timing them: a git and cp shim in front of PATH
+# counts every start. Of the git starts, 4 per runner call are the stub's
+# own fingerprint (a status, an index listing, a tree id and a root), so
+# the budget allows 5 per call: one copy may add at most one git start.
+# cp may start 4 times per call: the stub itself runs cp -a twice (its
+# runner.N.mod and runner.N.steps copies), one is for the copy, one spare.
+# Each budget is above what a copy made from a template once needs and far
+# below what the per-case git init, add and commit and the per-file cp
+# calls need.
+@test "config_gen_redpath.sh: a whole-table run starts at most 5 git and 4 cp processes per runner call (base#2509)" {
+  assert_spec_subject "${REDPATH}" "the config-gen redpath (base#1462)"
+  _redpath_repo
+  local _t _calls
+  for _t in git cp; do
+    printf '#!%s\necho x >> "%s/spawns.%s"\nexec %s "$@"\n' \
+      "$(command -v bash)" "${S}" "${_t}" "$(command -v "${_t}")" > "${S}/bin/${_t}"
+    chmod +x "${S}/bin/${_t}"
+  done
+  # One case at a time, so the counts do not depend on the pool.
+  _run_redpath_all CONFIG_GEN_REDPATH_JOBS=1
+  assert_success
+  _calls="$(cat "${S}/runner.n")"
+  (( _calls > 0 )) || fail "the runner stub was never called"
+  (( $(grep -c . "${S}/spawns.git") <= 5 * _calls )) \
+    || fail "git started $(grep -c . "${S}/spawns.git") times for ${_calls} runner calls, over 5 per call (base#2509)"
+  (( $(grep -c . "${S}/spawns.cp") <= 4 * _calls )) \
+    || fail "cp started $(grep -c . "${S}/spawns.cp") times for ${_calls} runner calls, over 4 per call (base#2509)"
+}
