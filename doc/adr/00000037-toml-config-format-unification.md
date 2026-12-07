@@ -254,6 +254,9 @@ is a separate opt-in key. To remove a mount inherited in the base list,
 replace the full `[[volumes]]` list with one that omits it. An appended
 mount is removed by editing the layer that declares it, since replacing
 the base list still leaves every layer's additions in effect.
+This avoids A6's removal problem because any inherited `[[volumes]]`
+entry can still be removed by replacing the whole list, and an appended
+entry exists only because its declaring layer opted in.
 
 Two precedents from the 8-system survey above help explain the choice:
 
