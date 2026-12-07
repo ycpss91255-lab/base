@@ -1712,6 +1712,47 @@ EOC
   assert_output --partial "[setup] next: run 'just docker build' (auto-applies) or 'just docker setup apply'"
 }
 
+@test "setup.sh reset --yes backs up .env as well as setup.toml and .env.generated (base#2541)" {
+  printf '# old conf\n' > "${TEMP_DIR}/setup.toml"
+  printf 'OLD_ENV=1\n' > "${TEMP_DIR}/.env"
+  printf 'IMAGE_NAME=oldimg\n' > "${TEMP_DIR}/.env.generated"
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main reset --yes --quiet --base-path '${TEMP_DIR}'
+  "
+  assert_success
+  assert [ -f "${TEMP_DIR}/setup.toml.bak" ]
+  assert [ -f "${TEMP_DIR}/.env.generated.bak" ]
+  assert [ -f "${TEMP_DIR}/.env.bak" ]
+  run grep -x 'OLD_ENV=1' "${TEMP_DIR}/.env.bak"
+  assert_success
+}
+
+@test "setup.sh reset confirm prompt + help name every backup in every locale (base#1556, base#2541)" {
+  local _lang _msg
+  for _lang in en zh-TW zh-CN ja; do
+    _msg="$(bash -c "
+      source /source/dist/script/docker/wrapper/setup.sh
+      _LANG='${_lang}'
+      _setup_msg reset confirm
+    ")"
+    [[ "${_msg}" == *"setup.toml.bak"* ]] || fail "${_lang} confirm lacks setup.toml.bak: ${_msg}"
+    [[ "${_msg}" == *".env.bak"* ]] || fail "${_lang} confirm lacks .env.bak: ${_msg}"
+    [[ "${_msg}" == *".env.generated.bak"* ]] || fail "${_lang} confirm lacks .env.generated.bak: ${_msg}"
+  done
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    usage
+  "
+  # The reset entry of the help, from its heading to the next subcommand.
+  local _reset_help
+  _reset_help="$(printf '%s\n' "${output}" | sed -n '/^  reset \[-y|--yes\]/,/^  deploy /p')"
+  [[ -n "${_reset_help}" ]] || fail "no reset entry in usage: ${output}"
+  [[ "${_reset_help}" == *"setup.toml.bak"* ]] || fail "reset help lacks setup.toml.bak: ${_reset_help}"
+  [[ "${_reset_help}" == *".env.bak"* ]] || fail "reset help lacks .env.bak: ${_reset_help}"
+  [[ "${_reset_help}" == *".env.generated.bak"* ]] || fail "reset help lacks .env.generated.bak: ${_reset_help}"
+}
+
 @test "setup.sh reset --yes --quiet: produces empty stdout" {
   : > "${TEMP_DIR}/setup.toml"
   run bash -c "

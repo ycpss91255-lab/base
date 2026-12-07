@@ -1867,22 +1867,14 @@ _gen_setup_conf() {
   if [[ ! -f "${_src}" ]]; then
     _error "Template setup.toml not found at ${_src}"
   fi
-  if [[ -f "${_dst}" ]]; then
-    if [[ "${_force}" != "true" ]]; then
-      _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
-    fi
-    # --force path: back up the existing conf (and .env, since a reset
-    # will regenerate it from the new conf baseline) to *.bak siblings
-    # before overwriting. `.gitignore` ignores these so they never get
-    # committed by accident.
-    local _bak="${_dst}.bak"
-    cp -f "${_dst}" "${_bak}"
-    _log "Backed up existing setup.toml → ${_bak}"
-    if [[ -f "${REPO_ROOT}/.env" ]]; then
-      local _env_bak="${REPO_ROOT}/.env.bak"
-      cp -f "${REPO_ROOT}/.env" "${_env_bak}"
-      _log "Backed up existing .env → ${_env_bak}"
-    fi
+  if [[ "${_force}" == "true" ]]; then
+    _reset_conf_backup "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
+    local _target
+    while IFS= read -r _target; do
+      _log "Backed up existing ${_target##*/} → ${_target}.bak"
+    done < <(_reset_conf_backup_targets "${REPO_ROOT}")
+  elif [[ -f "${_dst}" ]]; then
+    _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
   fi
   cp -f "${_src}" "${_dst}"
   _log "Created ${_dst}"
@@ -2099,8 +2091,8 @@ Options:
                      to overwrite an existing per-repo setup.toml unless
                      --force is given.
   --force            With --gen-conf: overwrite existing setup.toml,
-                     backing up the previous setup.toml to setup.toml.bak
-                     and .env to .env.bak first.
+                     backing up existing setup.toml, .env, and .env.generated
+                     to setup.toml.bak, .env.bak, and .env.generated.bak first.
   --list-installed-paths
                      Print, one per line, every repo-relative path an
                      existing-repo resync guarantees a consumer carries,

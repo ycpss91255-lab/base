@@ -4,6 +4,7 @@ coverage/
 coverage-shards/
 .env
 .env.local
+.env.generated.bak
 /deploy/
 multi_run/
 # The per-worktree setup.conf override. base self-uses the docker

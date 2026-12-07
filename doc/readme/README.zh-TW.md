@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 daa2a397292e -->
+<!-- sync: per-repo-runtime-configuration 9080825772b6 060487b18c7a -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -295,7 +295,7 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 寫進 `.env.generated` 的 `WS_PATH`，所以提交的檔案與機器無關。後續執行以
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
-會拒絕（`--force` 會先備份成 `setup.toml.bak`）。
+會拒絕（`--force` 會先將現有檔案備份為 `setup.toml.bak`、`.env.bak` 和 `.env.generated.bak`）。
 
 <!-- sync: one-conf-15-sections a6f1ae3719e2 4dd8a551c73a -->
 ### 單一 conf、15 個 section
@@ -456,7 +456,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 資料，重生永遠安全。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands f50975a62b81 5be8c379c0e6 -->
+<!-- sync: setupsh-subcommands 783f1d9ffc65 40939ee2063b -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -472,7 +472,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 | `list [<section>]` | key = value 形式的 dump |
 | `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值刪除。可加 `--local` |
-| `reset [-y\|--yes]` | 回復 template 預設；舊 `setup.toml` → `setup.toml.bak`、舊 `.env.generated` → `.env.generated.bak`。不會動 `.env.local` |
+| `reset [-y\|--yes]` | 回復 template 預設；舊 `setup.toml` → `setup.toml.bak`、舊 `.env` → `.env.bak`、舊 `.env.generated` → `.env.generated.bak`。不會動 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；見 [field-deploy.md](../guide/field-deploy.md) |
 
 有型別的鍵會走 `_tui_conf.sh` 的 validator（與 TUI 同一套）。`set` / `add` /

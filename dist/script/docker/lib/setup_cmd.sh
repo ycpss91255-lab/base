@@ -1499,15 +1499,36 @@ _setup_remove() {
   _setup_warn_shadowed_write "${_base_path}" "${_section}" "${_is_local}"
 }
 
+# Print the absolute paths of the existing configuration files a reset backs up.
+_reset_conf_backup_targets() {
+  local _root="$1"
+  local _target
+  if [[ "${_root}" != /* ]]; then
+    _root="${PWD}/${_root}"
+  fi
+  for _target in "${_root%/}/setup.toml" "${_root%/}/.env" "${_root%/}/.env.generated"; do
+    if [[ -f "${_target}" ]]; then
+      printf '%s\n' "${_target}"
+    fi
+  done
+}
+
+# Copy each file listed by _reset_conf_backup_targets to its .bak sibling.
+# The target list comes only from that helper. Return 1 if a copy fails (base#2541).
+_reset_conf_backup() {
+  local _target
+  while IFS= read -r _target; do
+    cp -f -- "${_target}" "${_target}.bak" || return 1
+  done < <(_reset_conf_backup_targets "$1")
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_reset
 #
 # Subcommand handler for `setup.sh reset [--yes]`. Overwrites the
-# repo's setup.toml with the template default, archiving the prior
-# setup.toml to setup.toml.bak and the prior .env to .env.bak so the
-# user has a one-shot rollback path. Mirrors what `build.sh
-# --reset-conf` does today, but exposes it as a setup.sh subcommand
-# for scripted use.
+# repo's setup.toml with the template default. Before removing the override,
+# it saves existing setup.toml, .env, and .env.generated to setup.toml.bak,
+# .env.bak, and .env.generated.bak, as does `build.sh --reset-conf`.
 #
 # Does NOT regenerate .env.generated. The user invokes `apply` afterwards (or
 # build/run will trigger auto-regen via drift detection on the next
@@ -1563,7 +1584,6 @@ _setup_reset() {
   # bootstrap path on the next apply. `.env.local` is the operator's file
   # and is intentionally left untouched by reset.
   local _conf="${_base_path}/setup.toml"
-  local _env="${_base_path}/.env.generated"
   local _tpl_conf="${_SETUP_SCRIPT_DIR}/../../../setup.toml"
   if [[ ! -f "${_tpl_conf}" ]]; then
     _log_err setup conf_template_missing "display=template setup.toml not found at ${_tpl_conf}" "path=${_tpl_conf}"
@@ -1587,14 +1607,8 @@ _setup_reset() {
     esac
   fi
 
-  # Backup the existing per-repo override and the .env snapshot.
-  if [[ -f "${_conf}" ]]; then
-    cp -f "${_conf}" "${_conf}.bak"
-    rm -f "${_conf}"
-  fi
-  if [[ -f "${_env}" ]]; then
-    cp -f "${_env}" "${_env}.bak"
-  fi
+  _reset_conf_backup "${_base_path}" || return 1
+  rm -f -- "${_conf}" || return 1
 
   if [[ "${_quiet}" -eq 0 ]]; then
     _log_info setup conf_reset "display=$(_setup_msg reset "done")"

@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 a3d53a03c049 -->
+<!-- sync: per-repo-runtime-configuration 9080825772b6 1fe201782e3e -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -309,7 +309,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 されるファイルはマシンに依存しません。以降の実行は `mount_1` を正とし、空にすれば workspace の
 マウントをやめられます。`./.base/dist/script/base/init.sh --gen-conf` も同じ
 単純コピーを行い、ファイルが既にあれば拒否します（`--force` は
-`setup.toml.bak` にバックアップ）。
+既存ファイルを `setup.toml.bak`、`.env.bak`、`.env.generated.bak` にバックアップ）。
 
 <!-- sync: one-conf-15-sections a6f1ae3719e2 17daf2a16728 -->
 ### 単一 conf、15 個の section
@@ -480,7 +480,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 再生成は常に安全です。`--setup` はその場で再生成を強制し、TTY では
 `setup_tui.sh` を先に開きます。
 
-<!-- sync: setupsh-subcommands f50975a62b81 1ed7209d0be9 -->
+<!-- sync: setupsh-subcommands 783f1d9ffc65 0164c8e63278 -->
 ### setup.sh のサブコマンド
 
 `setup.sh` は git 風のバックエンドで、明示的なサブコマンドを持ち、
@@ -496,7 +496,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 | `list [<section>]` | key = value 形式のダンプ |
 | `add <section>.<list> <value>` | リスト型 section（`mount_*` / `env_*` / `port_*` …）に追加。空きスロットを優先、なければ `max+1`。`--local` 可 |
 | `remove <section>.<key>` / `<section>.<list> <value>` | キーまたは値の一致で削除。`--local` 可 |
-| `reset [-y\|--yes]` | テンプレート既定に戻す。旧 `setup.toml` → `setup.toml.bak`、旧 `.env.generated` → `.env.generated.bak`。`.env.local` には触れない |
+| `reset [-y\|--yes]` | テンプレート既定に戻す。旧 `setup.toml` → `setup.toml.bak`、旧 `.env` → `.env.bak`、旧 `.env.generated` → `.env.generated.bak`。`.env.local` には触れない |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | フィールド配備 bundle をビルド。[field-deploy.md](../guide/field-deploy.md) 参照 |
 
 型付きキーは `_tui_conf.sh` の validator（TUI と同じもの）で検証されます。

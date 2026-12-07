@@ -877,6 +877,100 @@ EOS
   assert_output --partial "[build] aborted."
 }
 
+# ── base#2541: the --reset-conf prompt names the .bak files the reset
+# writes, and `setup reset` writes the same set ─────────────────────────
+#
+# The sandbox above carries only the docker lib + wrapper, so a real
+# (non-dry-run) --reset-conf has no init.sh to delegate to. These helpers
+# install the real base scripts + template setup.toml into the sandbox's
+# `.base/` (copied, not symlinked: a symlink would resolve init.sh's
+# subtree root to /source, which is the template source and refused).
+_install_real_init() {
+  local _root="${1:-${SANDBOX}}"
+  mkdir -p "${_root}/.base/dist/script/base"
+  cp /source/dist/script/base/* "${_root}/.base/dist/script/base/"
+  cp /source/dist/setup.toml "${_root}/.base/dist/setup.toml"
+}
+
+# Seed the three files a reset may back up, each with a marker line.
+_seed_reset_fixture() {
+  local _root="${1:?}"
+  printf '# old conf\n' > "${_root}/setup.toml"
+  printf 'OLD_ENV=1\n' > "${_root}/.env"
+  printf 'IMAGE_NAME=oldimg\n' > "${_root}/.env.generated"
+}
+
+# The sorted basenames of every *.bak directly under <root>.
+_bak_set() {
+  local _root="${1:?}" _f
+  # A glob, not find -printf: the test image's find is BusyBox.
+  for _f in "${_root}"/*.bak "${_root}"/.*.bak; do
+    [[ -e "${_f}" ]] && printf '%s\n' "${_f##*/}"
+  done | LC_ALL=C sort
+}
+
+@test "build.sh --reset-conf: every .bak the confirm prompt lists exists after --reset-conf -y (base#2541)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+
+  # 1. Capture the prompt: no -y + closed stdin prints it, then aborts
+  #    without touching anything.
+  run bash "${SANDBOX}/build.sh" --reset-conf </dev/null
+  assert_failure 1
+  assert_output --partial "[build] --reset-conf will overwrite:"
+  local _listed
+  _listed="$(printf '%s\n' "${output}" \
+    | sed -n 's/^.*(backup → \(.*\))$/\1/p' \
+    | xargs -r -n1 basename | LC_ALL=C sort)"
+  # A prompt that lists nothing would make the comparison below vacuous.
+  [[ -n "${_listed}" ]] || fail "prompt listed no backups: ${output}"
+  run _bak_set "${SANDBOX}"
+  assert_output ""
+
+  # 2. The real reset.
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_success
+
+  # 3. What the prompt promised is exactly what landed on disk.
+  run _bak_set "${SANDBOX}"
+  assert_output "${_listed}"
+}
+
+@test "build --reset-conf and setup reset write the same .bak set (base#2541)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+  local _other="${TEMP_DIR}/other"
+  mkdir -p "${_other}"
+  _seed_reset_fixture "${_other}"
+
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_success
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main reset --yes --quiet --base-path '${_other}'
+  "
+  assert_success
+
+  local _build_set _setup_set
+  _build_set="$(_bak_set "${SANDBOX}")"
+  _setup_set="$(_bak_set "${_other}")"
+  [[ -n "${_build_set}" ]] || fail "build --reset-conf wrote no .bak"
+  assert_equal "${_build_set}" "${_setup_set}"
+  # Every existing reset input is backed up, by both paths.
+  assert_equal "${_build_set}" "$(printf '%s\n' .env.bak .env.generated.bak setup.toml.bak)"
+}
+
+@test "build.sh --help names every --reset-conf backup in every locale (base#2541)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/build.sh" --lang "${_lang}" --help
+    assert_success
+    assert_output --partial "setup.toml.bak"
+    assert_output --partial ".env.bak"
+    assert_output --partial ".env.generated.bak"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -C / --chdir flag (issue docker_harness#53)
 #

@@ -138,10 +138,10 @@ _setup_msg_usage() {
 
 _setup_msg_reset() {
   case "${_LANG}:${1:?}" in
-    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak）。繼續嗎？" ;;
-    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak）。继续吗？" ;;
-    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak にバックアップ）。続行しますか？" ;;
-    *:confirm)       echo "Overwrite setup.toml with template default? (prior setup.toml → .bak, prior .env → .env.bak)" ;;
+    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak）。繼續嗎？" ;;
+    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak）。继续吗？" ;;
+    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ）。続行しますか？" ;;
+    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak)" ;;
     zh-TW:aborted)   echo "已取消，未變更任何檔案" ;;
     zh-CN:aborted)   echo "已取消，未更改任何文件" ;;
     ja:aborted)      echo "中断されました。ファイルは変更されていません" ;;
@@ -304,8 +304,9 @@ Subcommands:
                 that list whose value equals <value>.
                 --local operates on setup.local.toml instead.
   reset [-y|--yes]
-                Overwrite setup.toml with the template default. Prior
-                setup.toml / .env are saved to setup.toml.bak / .env.bak.
+                Overwrite setup.toml with the template default. Existing
+                setup.toml, .env, and .env.generated are saved to
+                setup.toml.bak, .env.bak, and .env.generated.bak.
                 Without --yes, prompts for confirmation; non-tty
                 without --yes refuses to proceed.
   deploy [--stage S] [--output D] [--dry-run] [-y|--yes]
