@@ -4633,7 +4633,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (110)
+### test/bats/unit/init_spec.bats (124)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4754,6 +4754,20 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_populate_config: the seeded placeholder and ADR-00000030 name the convention identically` | seeded text and the record use one vocabulary |
 | `the resync: stops when the INI-to-TOML migration is declined (base#1148)` | the one case where continuing is worse than stopping: everything after this point in `main` writes the file the refusal declined to write, and the seeded default then locks the migration out for good |
 | `the resync: an INI that converts does not stop it (base#1148)` | the stop is for the refusal only. A repo with no INI at all, and a repo whose INI converts, must resync to the end |
+| `main: an unknown argument exits 2 before any write path (base#2535)` | AC1/AC4 -- an unknown flag must stop init before any write path |
+| `main: --dry-run and a --gen-conf typo are refused, not resynced (base#2535)` | AC1 -- the issue's two real-world triggers, a flag init never had and a typo of --gen-conf, are both refused rather than resynced |
+| `main: an unknown argument after --gen-conf still exits 2 (base#2535)` | AC1 -- the WHOLE argv is validated, so an unknown token after a valid --gen-conf still stops the conf write |
+| `main: the error names the first unknown argument (base#2535)` | AC1 -- the error names the FIRST unknown argument |
+| `main: --force without --gen-conf exits 2 (base#2535)` | AC2/AC4 -- a bare --force has nothing to force; refuse it |
+| `main: --force --gen-conf generates the conf with force, no resync (base#2535)` | AC3/AC4 -- --force is position-independent |
+| `main: --gen-conf --force still generates the conf with force (base#2535)` | AC5 regression -- --gen-conf --force keeps forcing |
+| `main: --gen-conf alone generates the conf without force (base#2535)` | AC5 regression -- --gen-conf alone does not force |
+| `main: no arguments still runs the existing-repo resync (base#2535)` | AC5 regression -- no arguments still runs the full resync |
+| `main: --lang and --bootstrap-just are still accepted (base#2535)` | AC5 regression -- the flags main already consumed stay accepted |
+| `main: --help still prints usage and writes nothing (base#2535)` | AC5 regression -- --help prints usage, succeeds, touches nothing |
+| `main: usage documents that unknown arguments are refused (base#2535)` | AC6 -- usage states that unknown arguments are refused instead of leaving a reader to assume they are ignored |
+| `main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)` | AC1 -- two modes in one argv used to resolve to whichever came first, so a query (--list-*) after --gen-conf silently wrote the conf. Conflicting modes are refused like an unknown argument |
+| `main: --help after --gen-conf prints usage and writes nothing (base#2535)` | AC5 -- --help answers wherever it appears instead of being shadowed by an earlier --gen-conf that writes the conf |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 
