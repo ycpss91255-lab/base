@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (67)
+### test/bats/unit/build_sh_spec.bats (68)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -604,6 +604,7 @@ runs).
 | `build.sh -C without a value exits 2` | - |
 | `build.sh -C with a non-existent directory exits 2` | - |
 | `build.sh -C is mentioned in usage help` | - |
+| `build.sh test -C <dir>: -C after the positional TARGET still redirects (base#2534 regression)` | base#2534 makes the run/exec pre-scan stop at the CMD start, but build.sh keeps parsing options after its positional TARGET, so its pre-scan must keep honouring a -C that follows the target. |
 | `build.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `build.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `build.sh --verbose long form is accepted (#311)` | - |
@@ -3832,7 +3833,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (59)
+### test/bats/unit/exec_sh_spec.bats (63)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3899,6 +3900,10 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh -C without a value exits 2` | - |
 | `exec.sh -C with a non-existent directory exits 2` | - |
 | `exec.sh -C is mentioned in usage help` | - |
+| `exec.sh -- git -C <dir> status: -C after -- stays in CMD, FILE_PATH unchanged (base#2534)` | usage documents `--` as the way to pass a literal -C inside CMD; the pre-scan must stop at `--` so the -C after it reaches the container untouched and the wrapper keeps operating on its own repo. |
+| `exec.sh git -C <dir> status: -C inside CMD stays in CMD, FILE_PATH unchanged (base#2534)` | the main parser ends option parsing at the first non-option token (`*) break`); the pre-scan must stop at the same place, otherwise `just docker exec git -C sub status` silently switches repos. |
+| `exec.sh -C <repo> bash: wrapper -C before CMD still redirects FILE_PATH (base#2534 regression)` | stopping the pre-scan at the CMD must not stop it before the wrapper's own -C -- a leading -C still selects the alt repo. |
+| `exec.sh -t devel -C <repo> bash: value of -t is not mistaken for the CMD start (base#2534 regression)` | `-t` / `--lang` take a value; a pre-scan that stops at the first non-dash token would stop at `devel` and miss the -C that follows. |
 | `exec.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `exec.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `exec.sh --verbose long form is accepted (#311)` | - |
@@ -7124,7 +7129,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (68)
+### test/bats/unit/run_sh_spec.bats (71)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7230,6 +7235,9 @@ down --remove-orphans` still runs).
 | `run.sh -C without a value exits 2` | - |
 | `run.sh -C with a non-existent directory exits 2` | - |
 | `run.sh -C is mentioned in usage help` | - |
+| `run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)` | the bootstrap pre-scan used to walk the whole argv, so a trailing `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a value". It must stop at the first non-option token like the main parser. |
+| `run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)` | usage tells users to put `--` before a CMD carrying a literal -C; the pre-scan must honour `--` or that documented workaround fails. |
+| `run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)` | run.sh's main parser sends any token it has no arm for -- dash or not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same token, or a dash-leading CMD such as `--version -C` dies on a -C the main parser would have passed to the container. |
 | `run.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `run.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `run.sh --verbose long form is accepted (#311)` | - |
