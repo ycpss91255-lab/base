@@ -4186,6 +4186,24 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a rewrite that cannot take the file's mode is abandoned, file unchanged (base#2246)` | A rewrite that cannot take the file's mode would land a 0600 file over the repo's own; abandoning it is the only safe answer |
 | `gitattributes: the events the sync can raise are registered (base#2246)` | _log_* is strict -- an unregistered event prints the registry's refusal instead of the message that says what is wrong with the file |
 
+### test/bats/unit/githooks_commit_msg_spec.bats (7)
+
+Unit tests for the local commit-msg hook (`.githooks/commit-msg`), which
+refuses a commit whose final message carries an AI attribution marker. git
+hands the hook the final message, so one check covers `-m`, `-F`, `--amend`
+and the editor alike; the cases below hold each entry point to that, and
+hold the hook to leaving ordinary messages alone.
+
+| Test | Description |
+|------|-------------|
+| `commit-msg: a message without a marker commits (base#2485)` | The baseline every other case leans on: with the hook installed, an ordinary message still commits. It also pins that the hook is executable, because git skips a non-executable hook without a word and every refusal below would then quietly stop happening. |
+| `commit-msg: a co-author trailer naming the AI is refused (base#2485)` | The trailer the issue exists for. The refusal has to name what it hit and say to remove it, or the author is left guessing which line of a long message is the problem. |
+| `commit-msg: a generated-with footer is refused, bracketed or not (base#2485)` | The footer form is the other marker tools append. Both spellings of it, bracketed and plain, are in the marker set, so both are held here. |
+| `commit-msg: a lowercase co-author trailer with the vendor address is refused (base#2485)` | The address is the marker, not the display name: a renamed co-author with the vendor's noreply address is the same attribution. Lowercase holds the case-insensitive half of the rule. |
+| `commit-msg: the same marked message is refused through -F and --amend (base#2485)` | The reason the check is a commit-msg hook at all: the message from a file and the message of an amend reach it the same way, so neither is a way around it. An amend that slipped through would rewrite a clean commit into a marked one. |
+| `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
+| `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
+
 ### test/bats/unit/githooks_spec.bats (19)
 
 Unit tests for the local git hooks (`.githooks/pre-push`) and their
