@@ -228,6 +228,62 @@ The `env_N` half of #1235 is NOT settled by this and stays open:
 array-of-tables home, and the Decision above splits that section along
 the service boundary without classifying an arbitrary `KEY=VALUE`.
 
+**Amendment (#1669, 2026-11-29): `[[append.volumes]]` opts in to
+appending mounts after the base volumes list is resolved.** Each entry
+has the same fields as `[[volumes]]` (`source`, `target`, `mode`). The
+merge runs in TWO steps:
+
+1. Resolve `[[volumes]]` by the existing array-replace rule. Take the
+   entire list from the highest layer that defines it. `volumes = []`
+   counts as a definition and selects an empty base list.
+2. Append the `[[append.volumes]]` entries from every layer, from
+   lowest to highest, preserving their order within each layer. Every
+   layer's additions apply regardless of which layer defines the base
+   list.
+
+The `[[volumes]]` rule is unchanged, so existing downstream configs
+without `[[append.volumes]]` resolve as before. If the final list has a
+duplicate `target` and at least one of the two entries was appended,
+raise an error naming the duplicate target and the layers of both
+entries. Never silently overwrite either entry. For append, `target`
+is used only for the duplicate check. There is no merge by target, so
+this does not depend on the workspace bind identification in #1233.
+
+A6 rejects changing the SAME key from replace to append. Here append
+is a separate opt-in key. To remove a mount inherited in the base list,
+replace the full `[[volumes]]` list with one that omits it. An appended
+mount is removed by editing the layer that declares it, since replacing
+the base list still leaves every layer's additions in effect.
+
+Two precedents from the 8-system survey above help explain the choice:
+
+- [Docker Compose](https://docs.docker.com/reference/compose-file/merge/)
+  merges service `volumes` entries that share a `target` and appends
+  entries with new targets. `!override` replaces the attribute and
+  `!reset` clears it to its default or null. Here a target collision
+  involving an appended mount is an error, so adding a mount cannot
+  change an existing one. Whole-list replacement already has its own
+  declaration, `[[volumes]]`.
+- [Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/kustomization/patches/)
+  supports both strategic merge patch and JSON 6902 patch. Strategic
+  merge can merge list items by a schema-defined key or replace the
+  list, depending on the field's patch strategy. JSON 6902 `add` can
+  append by addressing the end of an array with `-` (see
+  [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902.html)). The explicit
+  `add` is the closer precedent. The dedicated TOML key expresses the
+  same intent for volumes without a patch path or schema-driven merge.
+
+The top-level `append` table follows the dotted nesting already used
+by `[[build.args]]`, `[[image.rules]]`, and `[[devices.bindings]]`.
+`[[volumes.append]]` would nest under a volume entry, since TOML treats
+`volumes` as an array of tables and cannot also use it as a namespace
+table in the same file. This amendment applies only to `[[volumes]]`.
+Other arrays, including `[[devices]]` and `[[build.args]]`, each need a
+separate issue. They can reuse the `append` namespace (see #2491).
+
+Entries in `[[append.volumes]]` can also use `if_exists` to skip a mount
+whose source is absent. The behavior of `if_exists` is defined by #2264.
+
 This resolves ADR-00000025 sec. 3's concern: the numbered-key ordered
 lists that forced section-replace are gone. Scalar sections that were
 collateral damage of the blanket section-replace rule can now be
@@ -338,6 +394,8 @@ and does not install it either (#2184).
 - Array-section overrides remain explicit: writing any `[[volumes]]`
   replaces the full list, preserving the "what you see is what you
   get" property.
+  Use `[[append.volumes]]` to opt in to adding mounts as defined by
+  the #1669 amendment to Merge semantics.
 
 - The `_ini_tokenize` bash parser is replaced by a containerised
   TOML bridge (`toml-bridge` image). The bash shim calls
