@@ -5718,9 +5718,10 @@ EOT
 
 # why: bats-unit is the PR's non-instrumented unit shard job (base#2388): it
 # consumes the same compute-shards list as coverage and must run on the same
-# runner source and the same needs, with a tighter 10 minute job bound.
-# Expected literals are the issue's acceptance criteria (base#2391).
-@test "self-test.yaml: bats-unit job needs, if, runs-on, timeout and shard matrix mirror coverage (base#2391)" {
+# runner source and the same needs. Expected literals are the issue's
+# acceptance criteria (base#2391); the job and step bounds are pinned per
+# runner pool by the base#2533 tests below.
+@test "self-test.yaml: bats-unit job needs, if, runs-on and shard matrix mirror coverage (base#2391)" {
   run _yaml_eval "${WF}" '.jobs["bats-unit"].needs | join(",")'
   assert_success
   assert_output 'actionlint,classify,compute-shards,test-tools-image-amd64'
@@ -5730,9 +5731,6 @@ EOT
   run _yaml_eval "${WF}" '.jobs["bats-unit"]["runs-on"]'
   assert_success
   assert_output '${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}'
-  run _yaml_eval "${WF}" '.jobs["bats-unit"]["timeout-minutes"]'
-  assert_success
-  assert_output '10'
   run _yaml_eval "${WF}" '.jobs["bats-unit"].strategy["fail-fast"]'
   assert_success
   assert_output 'false'
@@ -5748,9 +5746,6 @@ EOT
   run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .run'
   assert_success
   assert_output './script/test/test.sh --bats-unit-shard ${{ matrix.shard }}'
-  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .["timeout-minutes"]'
-  assert_success
-  assert_output '5'
   run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .env.SHARD_WEIGHTS_BLOB'
   assert_success
   assert_output '${{ needs.compute-shards.outputs.weights }}'
@@ -5759,6 +5754,90 @@ EOT
   refute_output --partial '--coverage'
   refute_output --partial 'kcov'
   refute_output --partial 'coverage-shard-'
+}
+
+# _bats_unit_bound <yq path>
+#   Evaluates a bats-unit timeout-minutes against classify's runs_on_cpu.
+#   The value must be the one form base#2533 allows,
+#   `${{ needs.classify.outputs.runs_on_cpu == '<hosted runs_on>' && <hosted> || <cpu> }}`;
+#   prints `<hosted runs_on>|<hosted>|<cpu>`, or a one-line reason and
+#   returns 1 when the value is anything else (a bare integer included).
+_bats_unit_bound() {
+  local _v _re
+  _v="$(_yaml_eval "${WF}" "${1}")" || { printf '%s\n' "${_v}"; return 1; }
+  _re="^\\$\\{\\{ needs\\.classify\\.outputs\\.runs_on_cpu == '(\\[[^']*\\])' && ([1-9][0-9]*) \\|\\| ([1-9][0-9]*) \\}\\}$"
+  if [[ ! "${_v}" =~ ${_re} ]]; then
+    printf "%s is '%s', expected \${{ needs.classify.outputs.runs_on_cpu == '<hosted runs_on>' && <hosted> || <cpu> }} (base#2533)\n" "${1}" "${_v}"
+    return 1
+  fi
+  printf '%s|%s|%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+}
+
+# _classify_runs_on [VAR=value...]
+#   The runs_on line select_runner.sh prints for a trusted same-repository
+#   OWNER pull_request with the given extra environment, i.e. classify's
+#   runs_on_cpu output.
+_classify_runs_on() {
+  env -u FLEET_STUCK -u CI_SELF_HOSTED EVENT_NAME=pull_request HEAD_REPO=o/r REPO=o/r AUTHOR_ASSOCIATION=OWNER "$@" \
+    bash /source/script/ci/select_runner.sh 2>/dev/null | sed -n 's/^runs_on=//p'
+}
+
+# _pick_bound <hosted runs_on>|<hosted>|<cpu> <runs_on>
+#   What GitHub evaluates the bound to for that classify runs_on.
+_pick_bound() {
+  local _lit _hosted _cpu
+  IFS='|' read -r _lit _hosted _cpu <<<"${1}"
+  if [[ "${2}" == "${_lit}" ]]; then printf '%s\n' "${_hosted}"; else printf '%s\n' "${_cpu}"; fi
+}
+
+# why: when fleet_stuck.sh says the cpu fleet is stuck, select_runner.sh moves
+# the whole run to ubuntu-latest, and the 5 minute unit step bound tuned for
+# the cpu fleet then times out a shard on every such run (run 47867439089:
+# 5 of 12 shards cut at 5 minutes). Fed the classify output of FLEET_STUCK=true,
+# the step bound must come out wider than the cpu fleet's, while an unset or
+# false FLEET_STUCK keeps exactly 5 (base#2533).
+@test "self-test.yaml: bats-unit unit step bound is wider on the hosted fallback (FLEET_STUCK=true) and stays 5 on the cpu fleet (base#2533)" {
+  local _b _stuck _unset _false
+  _b="$(_bats_unit_bound '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .["timeout-minutes"]')" || fail "${_b}"
+  _stuck="$(_classify_runs_on FLEET_STUCK=true)"
+  _unset="$(_classify_runs_on)"
+  _false="$(_classify_runs_on FLEET_STUCK=false)"
+  assert_equal "${_stuck}" '["ubuntu-latest"]'
+  assert_equal "${_unset}" '["self-hosted","linux","x64","cpu"]'
+  assert_equal "$(_pick_bound "${_b}" "${_unset}")" 5
+  assert_equal "$(_pick_bound "${_b}" "${_false}")" 5
+  (( $(_pick_bound "${_b}" "${_stuck}") > 5 )) \
+    || fail "FLEET_STUCK=true still gets a $(_pick_bound "${_b}" "${_stuck}") minute unit step on ubuntu-latest (base#2533)"
+}
+
+# why: the job bound must stay above the step bound on both pools, or GitHub
+# cancels the job before the step can fail with its log intact; the cpu fleet
+# keeps its 10 minute job bound untouched (base#2533).
+@test "self-test.yaml: bats-unit job bound stays 10 on the cpu fleet and stays above the step bound on the hosted fallback (base#2533)" {
+  local _job _step _stuck _unset
+  _job="$(_bats_unit_bound '.jobs["bats-unit"]["timeout-minutes"]')" || fail "${_job}"
+  _step="$(_bats_unit_bound '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | .["timeout-minutes"]')" || fail "${_step}"
+  _stuck="$(_classify_runs_on FLEET_STUCK=true)"
+  _unset="$(_classify_runs_on)"
+  assert_equal "$(_pick_bound "${_job}" "${_unset}")" 10
+  (( $(_pick_bound "${_job}" "${_stuck}") > $(_pick_bound "${_step}" "${_stuck}") )) \
+    || fail "hosted job bound $(_pick_bound "${_job}" "${_stuck}") is not above the hosted step bound $(_pick_bound "${_step}" "${_stuck}") (base#2533)"
+}
+
+# why: AC1 asks the chosen behaviour to be written down where it lives, and
+# AC4 forbids turning a real timeout into a pass: the unit step keeps a hard
+# bound (no continue-on-error) and the rollup still fails a timed-out
+# (failure) or cancelled bats-unit (base#2533).
+@test "self-test.yaml: bats-unit names base#2533 in its comments and a timed-out shard still fails the rollup (base#2533)" {
+  run bash -c "awk '/^  bats-unit:\$/{on=1;next} on&&/^  [a-z]/{exit} on' '${WF}' | grep -c 'base#2533'"
+  assert_success
+  run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | has("continue-on-error")'
+  assert_success
+  assert_output 'false'
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "failure"')" == 1 ]] \
+    || fail "ci-rollup passes a timed-out (failure) bats-unit"
+  [[ "$(_rollup_rc "${WF}" '.["bats-unit"].result = "cancelled"')" == 1 ]] \
+    || fail "ci-rollup passes a cancelled bats-unit"
 }
 
 # why: the cpu fleet runs shards on a shared docker daemon, so bats-unit
