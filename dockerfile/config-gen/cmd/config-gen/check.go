@@ -56,6 +56,8 @@ var displays = map[string]string{
 	"conf_entry_unknown_field":   "%s is a field its family does not read",
 	"conf_entry_field_needs":     "%s is written without the field it is read beside",
 	"conf_family_two_spellings":  "%s is carried two ways: as a numbered key and in its family's array",
+	"merge_no_files":             "no layer was given, so there is nothing to merge",
+	"merge_layer_not_regular":    "the layer is not a regular file",
 }
 
 // check is `config-gen check [--] <layer>...` (base#1442): it reads and

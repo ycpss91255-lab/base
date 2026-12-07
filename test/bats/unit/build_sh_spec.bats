@@ -945,6 +945,25 @@ EOS
   assert_output --partial "--chdir"
 }
 
+# why: base#2534 makes the run/exec pre-scan stop at the CMD start, but
+# build.sh keeps parsing options after its positional TARGET, so its
+# pre-scan must keep honouring a -C that follows the target.
+@test "build.sh test -C <dir>: -C after the positional TARGET still redirects (base#2534 regression)" {
+  local ALT="${TEMP_DIR}/alt3"
+  mkdir -p "${ALT}/.base/dist/script/docker/lib" "${ALT}/.base/dist/script/docker/wrapper" "${ALT}/.base/dockerfile"
+  cp /source/dist/script/docker/lib/* "${ALT}/.base/dist/script/docker/lib/"
+  cp "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" "${ALT}/.base/dist/script/docker/wrapper/setup.sh"
+  chmod +x "${ALT}/.base/dist/script/docker/wrapper/setup.sh"
+  touch "${ALT}/.base/dockerfile/Dockerfile.test-tools"
+  printf 'v9.9.9-test\n' > "${ALT}/.base/.version"
+
+  run bash "${SANDBOX}/build.sh" --dry-run test -C "${ALT}"
+  assert_success
+  run cat "${MOCK_SETUP_LOG}"
+  assert_output --partial "setup.sh invoked --base-path ${ALT}"
+  refute_output --partial "setup.sh invoked --base-path ${SANDBOX}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -v / --verbose / -vv / --very-verbose (BUILDKIT_PROGRESS=plain,)
 # ════════════════════════════════════════════════════════════════════
