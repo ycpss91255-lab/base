@@ -1565,7 +1565,7 @@ jobs:
 
   compute-shards:
     # Dynamic coverage shard COUNT (#725). The total is `vars.CI_SHARDS`
-    # (default 8 when unset/non-numeric), clamped to [1, 12] -- a backstop so
+    # (default 8 when unset/non-numeric), clamped to [1, 16] (base#2505) -- a backstop so
     # an over-large value cannot push the matrix far past the concurrent-job
     # budget (excess shards just queue, wasting per-shard image-pull + kcov
     # startup ~30-60s fixed overhead). Emits a JSON array `["1/N",...,"N/N"]`
@@ -1589,7 +1589,7 @@ jobs:
           n="${CI_SHARDS:-8}"
           [[ "${n}" =~ ^[0-9]+$ ]] || n=8
           (( n < 1 )) && n=1
-          (( n > 12 )) && n=12
+          (( n > 16 )) && n=16
           shards="$(seq 1 "${n}" | sed "s|.*|\"&/${n}\"|" | paste -sd, -)"
           echo "shards=[${shards}]" >> "${GITHUB_OUTPUT}"
           echo "coverage shard count = ${n}: [${shards}]"
