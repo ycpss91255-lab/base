@@ -265,7 +265,7 @@ detect_image_name() {
   # Lowercase + sanitize: docker compose project names (and image tags)
   # forbid `.`, uppercase, and anything outside [a-z0-9_-]. `@basename`
   # on a dir like "tmp.abcdef" would otherwise produce
-  # "yunchien-tmp.abcdef" which docker compose rejects. Map invalids to
+  # "<user>-tmp.abcdef" which docker compose rejects. Map invalids to
   # `-`, collapse runs, and strip any leading non-alphanumeric.
   local _lower="${_found,,}"
   local _sanitized="${_lower//[^a-z0-9_-]/-}"
