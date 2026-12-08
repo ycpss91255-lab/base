@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **657 tests**.
+Integration specs under `test/bats/integration/`: **662 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -796,7 +796,7 @@ script/entrypoint.sh.
 | `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
 | `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (9)
+### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (14)
 
 Before any Go migration exists, the shell `apply_migrations`
 (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -824,6 +824,11 @@ were emitted.
 | `s43 scdecl golden: both files goldens are 0 bytes` | nothing is rewritten, so migrated_files prints nothing. |
 | `s43 scdecl golden: the trees match the issue's tables` | the issue gives the two trees literally. |
 | `s43 scdecl golden: every fixture has its tree and three goldens and no extra` | each scdecl fixture has exactly one .tree and the three goldens, and no golden or tree lacks a fixture. |
+| `s43 scdecl golden: the partition check passes on an untouched copy` | an untouched copy of the corpus passes, so the tamper tests below fail only because of what they add. |
+| `s43 scdecl golden: an extra corpus file for a case fails the partition check` | base#2347 says one extra file per fixture fails the spec; a stray s43_scdecl_<case>.* in the corpus is such an extra file. |
+| `s43 scdecl golden: an extra golden file for a case fails the partition check` | same rule for the goldens. |
+| `s43 scdecl golden: a failing apply_migrations fails the case` | the stub runs the real oracle and only changes the exit status, so every output still matches its golden; the case must fail anyway. |
+| `s43 scdecl golden: an unparsable raw event fails the case` | a raw event jq cannot parse after the real events leaves the projected lines intact, so out.events still matches; the jq error must fail the case. |
 
 ### test/bats/integration/config_gen_s43_smoke_path_golden_spec.bats (12)
 
