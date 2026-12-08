@@ -39,6 +39,15 @@ func TestCollapseRepeats(t *testing.T) {
 		{"numbered key third entry kept after collapse",
 			[]Entry{{"env_1", ""}, {"env_1", "B"}, {"env_1", "C"}},
 			[]Entry{{"env_1", "B"}, {"env_1", "C"}}},
+		// The next two rows are the shell converter's actual output for
+		// `[gui]` with env_1=A / env_1= / env_1=C and with _1=A / _1=B
+		// (base#1767): A, "", C and a single B.
+		{"numbered key empty middle value keeps all three",
+			[]Entry{{"env_1", "A"}, {"env_1", ""}, {"env_1", "C"}},
+			[]Entry{{"env_1", "A"}, {"env_1", ""}, {"env_1", "C"}}},
+		{"bare _1 key is not numbered and collapses",
+			[]Entry{{"_1", "A"}, {"_1", "B"}},
+			[]Entry{{"_1", "B"}}},
 		{"non-numeric suffix collapses",
 			[]Entry{{"x_a", "1"}, {"x_a", "2"}},
 			[]Entry{{"x_a", "2"}}},
