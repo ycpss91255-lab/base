@@ -4153,6 +4153,34 @@ _lint_entry_points() {
   done
 }
 
+# why: base#2563 TEST.md's subsection on the lints the table leaves out named
+# one of the six exemptions, so a reader took the table plus log-event-registry
+# for the whole lint set and found no word on how the shell metrics run
+@test "_UNTABLED_LINT_ENTRY_POINTS: every exemption is documented in TEST.md's untabled-lints subsection (base#2563)" {
+  local _doc=/source/doc/test/TEST.md
+  local _heading='### Lints deliberately not in that table'
+  [ -f "${_doc}" ] || fail "${_doc} is missing"
+  [ "${#_UNTABLED_LINT_ENTRY_POINTS[@]}" -ge 1 ] \
+    || fail "_UNTABLED_LINT_ENTRY_POINTS is empty; the guard would pass having checked nothing"
+
+  # The subsection body: from its heading to the next heading of any level.
+  local _body
+  _body="$(awk -v h="${_heading}" '
+    $0 == h { inside = 1; next }
+    inside && /^#{1,6}[[:space:]]/ { exit }
+    inside { print }
+  ' "${_doc}")"
+  [ -n "${_body}" ] \
+    || fail "${_doc} has no '${_heading}' subsection (or it is empty)"
+
+  local _entry _missing=""
+  for _entry in "${_UNTABLED_LINT_ENTRY_POINTS[@]}"; do
+    [[ "${_body}" == *"\`${_entry}\`"* ]] || _missing+=" ${_entry}"
+  done
+  [ -z "${_missing}" ] \
+    || fail "exempted from _LINT_TOOLS but not documented under '${_heading}' in ${_doc}:${_missing}"
+}
+
 # The narrowing flags the justfile ADVERTISES, one per line: every
 # `just test lint --<flag>` it spells anywhere, with the leading dashes
 # dropped so the name is spelled the way _LINT_TOOLS spells a tool.

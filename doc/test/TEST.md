@@ -260,9 +260,46 @@ cycle, and carried a `lint-static (i18n-orphan)` row pointing at a check that
 has not existed since the matrix became a partition of groups. Only the
 "Enforces" column is authored: it is prose a person writes, not a figure.
 
-### One lint is deliberately not in that table
+### Lints deliberately not in that table
 
-`log-event-registry` asks whether every event id a `*.sh` under `dist/` or
+Six `_run_*` entry points under `script/test/drivers/` are not in
+`_LINT_TOOLS`, so neither `--lint` nor CI runs them: the four shell metrics
+lints `nesting-depth`, `function-length`, `positional-params` and
+`shell-metrics`, the repair `changelog-entry-fix`, and `log-event-registry`.
+Each is listed in `_UNTABLED_LINT_ENTRY_POINTS` in
+`test/bats/unit/ci_spec.bats` with its reason, which is what keeps base#1113's
+completeness guard honest rather than silent: a lint in neither the table nor
+the stated exemptions fails that guard. A second guard in the same spec
+requires every name in that array to be named in this subsection.
+
+**The shell metrics: `nesting-depth`, `function-length`, `positional-params`,
+`shell-metrics` (transitional).** The first three each measure one
+implementation-standard metric over every tracked shell file -- nesting depth
+<= 3, function length <= 50 body code lines, positional parameters <= 5 -- and
+`shell-metrics` reports all three together. Each fails only ABOVE its adoption
+ceiling, a readonly integer in `script/test/drivers/shell_metrics.sh` that may
+only go down (base#994 phase 3). They are dispatchable by `_run_lint_tool` but
+deliberately absent from the table, and the reason is written at that dispatch
+point in `script/test/test.sh`: `_LINT_TOOLS` runs INSIDE the ci container,
+while these take their population from the git index, and a `git worktree`
+checkout's `.git` is a file pointing outside the bind mount, so inside the
+container the lint would refuse rather than measure. base#994 phase 4 gives the
+lint phase a host-direct leg and folds them into the table. Until then they run
+on the HOST only, and no workflow step reaches them: `just test metrics` (all
+three) or `just test metrics <nesting-depth|function-length|positional-params>`,
+which call `./script/test/test.sh --shell-metrics-only` and
+`--nesting-depth-only` / `--function-length-only` / `--positional-params-only`.
+
+**`changelog-entry-fix` (permanent).** It is not a lint. It is the REPAIR that
+folds every repeated `### <category>` heading in doc/changelog's
+`## [Unreleased]` into that category's first occurrence and rewrites the file:
+it writes and judges nothing, so putting it in the table the lint phase loops
+over would have CI rewriting the tree it is there to check. CI goes on refusing
+the duplicate through `changelog-entry`. Run it with `just test changelog-fix`
+or `./script/test/test.sh --changelog-entry-fix`, then review the diff and
+commit it.
+
+**`log-event-registry` (provisional).** It asks whether every event id a `*.sh` under `dist/` or
 `script/` emits through `_log_*` is carried by
 `dist/script/docker/lib/log-events.txt`. `_log_*` is STRICT: `lib/log.sh`
 refuses an unregistered body and prints its own refusal INSTEAD of the message,
@@ -284,10 +321,7 @@ would have blocked a PR whose logging was correct. The driver header carries the
 promotion: a release cycle clean against a moving tree.
 
 Run it with `./script/test/test.sh --log-event-registry-only` (host-direct, no
-compose) or `just test lint --log-event-registry` (in-container). It is in
-`_UNTABLED_LINT_ENTRY_POINTS` in `test/bats/unit/ci_spec.bats` with that reason,
-which is what keeps base#1113's completeness guard honest rather than silent:
-a lint in neither the table nor the stated exemptions fails that guard.
+compose) or `just test lint --log-event-registry` (in-container).
 
 ## What a push to `main` runs
 
