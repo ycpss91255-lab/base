@@ -218,6 +218,12 @@ jobs:
       # part of base#1586). No job takes its runs-on from these yet.
       runner_trusted: ${{ steps.runner.outputs.trusted }}
       runs_on_cpu: ${{ steps.runner.outputs.runs_on }}
+      # runs_on plus the cpu-cores-<N> label the runner owner admits by
+      # (base#2499).
+      runs_on_cpu_cores_1: ${{ steps.runner.outputs.runs_on_cpu_cores_1 }}
+      runs_on_cpu_cores_2: ${{ steps.runner.outputs.runs_on_cpu_cores_2 }}
+      runs_on_cpu_cores_4: ${{ steps.runner.outputs.runs_on_cpu_cores_4 }}
+      runs_on_cpu_cores_all: ${{ steps.runner.outputs.runs_on_cpu_cores_all }}
       # full_run: `false` only on a push to main, which skips the jobs no
       # diff deselects; the merge queue ran them on the same tree.
       full_run: ${{ steps.diff.outputs.full_run }}
@@ -229,6 +235,7 @@ jobs:
       select_config_gen: ${{ steps.diff.outputs.select_config_gen }}
       select_config_gen_redpath: ${{ steps.diff.outputs.select_config_gen_redpath }}
       select_coverage: ${{ steps.diff.outputs.select_coverage }}
+      select_bats_unit: ${{ steps.diff.outputs.select_bats_unit }}
       select_coverage_gate: ${{ steps.diff.outputs.select_coverage_gate }}
       select_acceptance: ${{ steps.diff.outputs.select_acceptance }}
       select_system: ${{ steps.diff.outputs.select_system }}
@@ -273,6 +280,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
           REPO: ${{ github.repository }}
           MERGE_GROUP_SAME_REPO: ${{ steps.trust.outputs.same_repo }}
           CI_SELF_HOSTED: ${{ vars.CI_SELF_HOSTED }}
@@ -336,6 +344,8 @@ jobs:
           full_run=true
           [[ "${EVENT_NAME}:${EVENT_REF:-}" == push:refs/heads/main ]] && full_run=false
           echo "full_run=${full_run}" >> "${GITHUB_OUTPUT}"
+          # No uninstrumented unit shards off a pull request (base#2390).
+          bats_unit=false
           if [[ "${EVENT_NAME}" != "pull_request" ]]; then
             # push to main / tag push / workflow_dispatch -- no diff narrows it.
             #
@@ -380,6 +390,9 @@ jobs:
               for job in coverage coverage_gate test_tools_image_arm64; do
                 echo "select_${job}=true"
               done
+              # The uninstrumented unit shards run on pull requests only;
+              # coverage is what runs everywhere else (base#2390).
+              echo "select_bats_unit=${bats_unit}"
             } >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -424,6 +437,20 @@ jobs:
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
+            # On a pull request the uninstrumented unit shards follow
+            # coverage's selection (base#2390).
+            if [[ "${job}" == "coverage" ]]; then
+              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+            fi
+          done
+          # Exception to the fail-closed rule above (base#2392): this step
+          # only runs on pull_request, where kcov coverage and its floor gate
+          # are always off, whatever the base selection said. bats-unit is the
+          # PR's unit gate; coverage runs on merge_group, main push, tag and
+          # dispatch. Written after the loop so the later line wins.
+          pr_off=false
+          for job in coverage coverage_gate; do
+            echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
           done
           # code_changed: anything outside the doc-only allow-list.
           if git diff --quiet "${BASE}"...HEAD \
@@ -1210,7 +1237,7 @@ jobs:
     # and the tag's `release` job needs it.
     needs: [actionlint, classify, test-tools-image-amd64]
     if: needs.classify.outputs.select_mutation_roster == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}
     # 150, carried over from lint-static, whose roster step it was: on PR
     # #1538's run 41736192401 shards 1/4, 2/4 and 4/4 were cancelled at 90
     # minutes with their roster step still running after 87 minutes, while
@@ -1226,6 +1253,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Per-shard job names (compose project, TMPDIR, test-tools tag, run key)
+        # The 21 shards on one cpu-fleet host share the docker daemon; the
+        # workflow-level per-run names collided, base#2379. job_env.sh gives
+        # each shard its own four names (CI_RUN_KEY included).
+        env:
+          JOB_KEY: mutation-roster-${{ matrix.shard }}
+        run: |
+          ./script/ci/job_env.sh >> "${GITHUB_ENV}"
+          grep -E '^(COMPOSE_PROJECT_NAME|TMPDIR|TEST_TOOLS_IMAGE|CI_RUN_KEY)=' "${GITHUB_ENV}"
+
+      - name: Show the names in effect
+        run: |
+          echo "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
+          echo "TMPDIR=${TMPDIR}"
+          echo "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}"
+          echo "CI_RUN_KEY=${CI_RUN_KEY}"
 
       - name: Download this run's test-tools image
         # Built once per arch by its test-tools-image builder (base#1588).
@@ -1285,12 +1329,20 @@ jobs:
       - name: Run the required-kill mutation roster (shard ${{ matrix.shard }})
         env:
           ROSTER_SHARD: ${{ matrix.shard }}
+          # The roster probes this many rows at once; the job declares the
+          # same count as cpu-cores-4 (base#2499).
+          MUTATION_REQUIRED_JOBS: 4
         run: just test mutation-required --shard "${ROSTER_SHARD}"
 
       - name: Reclaim this run's docker artifacts
         if: always()
         continue-on-error: true
         run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
+
+      - name: Remove this shard's compose project and TMPDIR
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/job_cleanup.sh
 
   hadolint:
     # Dedicated Hadolint job (#376). Lints the two template-owned
@@ -1513,7 +1565,7 @@ jobs:
 
   compute-shards:
     # Dynamic coverage shard COUNT (#725). The total is `vars.CI_SHARDS`
-    # (default 8 when unset/non-numeric), clamped to [1, 12] -- a backstop so
+    # (default 8 when unset/non-numeric), clamped to [1, 16] (base#2505) -- a backstop so
     # an over-large value cannot push the matrix far past the concurrent-job
     # budget (excess shards just queue, wasting per-shard image-pull + kcov
     # startup ~30-60s fixed overhead). Emits a JSON array `["1/N",...,"N/N"]`
@@ -1537,7 +1589,7 @@ jobs:
           n="${CI_SHARDS:-8}"
           [[ "${n}" =~ ^[0-9]+$ ]] || n=8
           (( n < 1 )) && n=1
-          (( n > 12 )) && n=12
+          (( n > 16 )) && n=16
           shards="$(seq 1 "${n}" | sed "s|.*|\"&/${n}\"|" | paste -sd, -)"
           echo "shards=[${shards}]" >> "${GITHUB_OUTPUT}"
           echo "coverage shard count = ${n}: [${shards}]"
@@ -1621,8 +1673,10 @@ jobs:
           retention-days: 7
 
   coverage:
-    # Sharded kcov coverage -- the PRIMARY unit gate and an ENFORCED PR gate
-    # (#615, ADR-00000008; amends #377). #377 left this path fully serial
+    # Sharded kcov coverage (#615, ADR-00000008; amends #377). base#2392:
+    # classify writes select_coverage=false on every pull_request, so this job
+    # runs on merge_group, main push, tag and dispatch; a PR's unit gate is
+    # bats-unit. #377 left this path fully serial
     # (~8-12 min single kcov job) and sidestepped the cost by making it
     # main-push-only + non-gating. #615 reverses that: the kcov run is split
     # into a matrix of shards via _shard_unit_files. #677 makes it the
@@ -1630,8 +1684,8 @@ jobs:
     # the same specs is replaced by a single plain bats-fragile job), and
     # the partition is now greedy weight-balanced by per-spec @test count so
     # the slowest shard approaches total/N instead of the round-robin floor.
-    # It runs on PRs, and joins ci-rollup's `needs:` so a kcov failure
-    # blocks merge. Each shard uploads its kcov report (HTML + cobertura)
+    # It joins ci-rollup's `needs:` so a kcov failure blocks the merge group.
+    # Each shard uploads its kcov report (HTML + cobertura)
     # as a CI artifact; the dedicated coverage-gate job downloads every
     # shard artifact and merges them locally into one line-weighted
     # project rate (self-hosted, no external SaaS -- ADR-00000008). The
@@ -1645,7 +1699,7 @@ jobs:
     # rebuild (and its APT_MIRROR_DEBIAN fragility) is gone.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_coverage == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1676,7 +1730,7 @@ jobs:
           echo "TMPDIR=${TMPDIR}"
           echo "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}"
           echo "CI_RUN_KEY=${CI_RUN_KEY}"
-          echo "runner=${RUNNER_NAME} host=$(hostname)"
+          echo "runner=${RUNNER_NAME}"
 
       - name: Download this run's test-tools image
         # Built once per arch by its test-tools-image builder (base#1588).
@@ -1788,6 +1842,89 @@ jobs:
 
       # reclaim runs before job_cleanup: job_cleanup removes TMPDIR, which
       # reclaim's prune.sh delegation needs (base#2273).
+      - name: Reclaim this run's docker artifacts
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
+
+      - name: Remove this shard's compose project and TMPDIR
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/job_cleanup.sh
+
+  bats-unit:
+    # The PR's plain (non-instrumented) unit shard (base#2391, parent
+    # base#2388): the same compute-shards list as `coverage`, but each shard
+    # runs `--bats-unit-shard` with no instrumentation and uploads no
+    # coverage artifact.
+    # base#677 removed an earlier bats-unit matrix that double-ran the specs
+    # under the same selection; this one exists to be the fast PR signal while
+    # the instrumented run moves off the PR path.
+    # base#2533: Timeouts follow the runner pool. When classify's runs_on_cpu
+    # is ["ubuntu-latest"], allow 20 minutes per shard step and 30 per job.
+    # The cpu fleet keeps its 5-minute step and 10-minute job limits.
+    # Hosted includes FLEET_STUCK=true, fork PRs, and CI_SELF_HOSTED=off.
+    # Raise the hosted limits because compute-shards sets the shard count
+    # independently of classify. This leaves select_runner output untouched
+    # and dispatch byte-for-byte identical when FLEET_STUCK is unset or false.
+    # Timeouts still fail the shard and block rollup (no continue-on-error).
+    needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
+    if: needs.classify.outputs.select_bats_unit == 'true'
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}
+    timeout-minutes: ${{ needs.classify.outputs.runs_on_cpu == '["ubuntu-latest"]' && 30 || 10 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.compute-shards.outputs.shards) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Per-shard job names (compose project, TMPDIR, test-tools tag)
+        # Same per-shard names as coverage (base#2273): shards on one cpu-fleet
+        # host share the docker daemon and collide on the per-run names.
+        env:
+          JOB_KEY: bats-unit-${{ matrix.shard }}
+        run: |
+          ./script/ci/job_env.sh >> "${GITHUB_ENV}"
+          grep -E '^(COMPOSE_PROJECT_NAME|TMPDIR|TEST_TOOLS_IMAGE|CI_RUN_KEY)=' "${GITHUB_ENV}"
+
+      - name: Download this run's test-tools image
+        if: needs.test-tools-image-amd64.outputs.produced == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: test-tools-amd64
+          path: ${{ runner.temp }}/tt
+
+      - name: Obtain the run-scoped test-tools image
+        id: obtain
+        env:
+          TESTTOOLS_CHANGED: ${{ needs.classify.outputs.testtools_changed }}
+          TT_ARTIFACT: ${{ needs.test-tools-image-amd64.outputs.produced == 'true' && format('{0}/tt/test-tools.tar', runner.temp) || '' }}
+        run: ./script/ci/obtain_test_tools.sh "${TEST_TOOLS_IMAGE}" --platform linux/amd64 --local-build delegate ${TT_ARTIFACT:+--artifact "${TT_ARTIFACT}"}
+
+      - name: Set up Docker Buildx
+        if: steps.obtain.outputs.build_local == 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the run-scoped test-tools image (with GHA cache)
+        if: steps.obtain.outputs.build_local == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: dockerfile/Dockerfile.test-tools
+          tags: ${{ env.TEST_TOOLS_IMAGE }}
+          labels: |
+            base.ci.run=${{ env.CI_RUN_KEY }}
+          load: true
+          cache-from: type=gha,scope=test-tools
+
+      - name: Run unit shard ${{ matrix.shard }}
+        timeout-minutes: ${{ needs.classify.outputs.runs_on_cpu == '["ubuntu-latest"]' && 20 || 5 }}
+        env:
+          SHARD_WEIGHTS_BLOB: ${{ needs.compute-shards.outputs.weights }}
+        run: ./script/test/test.sh --bats-unit-shard ${{ matrix.shard }}
+
       - name: Reclaim this run's docker artifacts
         if: always()
         continue-on-error: true
@@ -1913,14 +2050,14 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ubuntu-latest
+            runner: ${{ needs.classify.outputs.runs_on_cpu_cores_1 }}
             hardware: amd64
             arch: amd64
           - platform: linux/arm64
-            runner: ubuntu-24.04-arm
+            runner: '["ubuntu-24.04-arm"]'
             hardware: arm64
             arch: arm64
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ fromJSON(matrix.runner) }}
     # The heaviest job here: it scaffolds a consumer repo and builds its
     # image stages, once per arch, on a runner that may be self-hosted.
     timeout-minutes: 120
@@ -1935,6 +2072,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Put TMPDIR under RUNNER_TEMP (job_env.sh)
+        # On the cpu fleet the scaffold under a /tmp TMPDIR failed the
+        # TOML merge (conf_toml_merge_failed, run 46080939073); TMPDIR goes
+        # under RUNNER_TEMP through job_env.sh, base#2270.
+        env:
+          JOB_KEY: acceptance-${{ matrix.arch }}
+        run: ./script/ci/job_env.sh >> "${GITHUB_ENV}"
+
+      - name: Print this job's compose project, tooling image and run key
+        # COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY are also set
+        # at workflow level; the CI log of this step shows the per-job
+        # values job_env.sh appended to GITHUB_ENV won, base#2270.
+        run: |
+          echo "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME}"
+          echo "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}"
+          echo "CI_RUN_KEY=${CI_RUN_KEY}"
 
       - name: Set up Docker Buildx
         # Use the docker driver (not docker-container) so the run-scoped
@@ -2053,6 +2207,14 @@ jobs:
         if: always()
         continue-on-error: true
         run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
+
+      - name: Remove this job's compose project and TMPDIR (job_cleanup.sh)
+        # job_env.sh gave this job its own compose project and TMPDIR on a
+        # host daemon shared with sibling jobs; remove exactly those, also
+        # after a failed scaffold, base#2270.
+        if: always()
+        continue-on-error: true
+        run: ./script/ci/job_cleanup.sh
 
   system:
     name: "System Regression Test (runtime-test smoke gate, #249)"
@@ -2207,7 +2369,7 @@ jobs:
     # $GITHUB_ENV -- fails that spec rather than leaving this job green
     # with the gates unrun. The map drops select_config_gen for docs, spec
     # leaves and exact config-gen deny-list paths.
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}
     # The gates' test and final stages: two docker builds and the mutation
     # gate over the changed packages. A ceiling, not a budget; not raised
     # by base#1547.
@@ -2266,7 +2428,7 @@ jobs:
     # sits on the shard that row names. Every other shard's verdict rests
     # on that one, since every shard builds the same commit from the same
     # pinned images, and ci-rollup needs every shard.
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}
     strategy:
       fail-fast: false
       matrix:
@@ -2309,6 +2471,9 @@ jobs:
         # push and against the merge-base with origin/main otherwise.
         env:
           CONFIG_GEN_MUTATION_CONTEXT: "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-push' || 'pr' }}"
+          # Equal to the cpu-cores-2 this job declares; left unset it would be
+          # nproc, the whole host (base#2499).
+          CONFIG_GEN_REDPATH_JOBS: 2
         run: just test go-redpath ${{ matrix.shard }}/5
 
   commit-attribution:
@@ -2383,7 +2548,7 @@ jobs:
     # failure cascaded into two skips and the required check went green
     # with the whole unit suite and the coverage floor never run. Those
     # two skips fail too, because classify selected both jobs.
-    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2425,6 +2590,7 @@ jobs:
               "shellcheck": "select_shellcheck",
               "hadolint": "select_hadolint",
               "bats-fragile": "select_bats_fragile",
+              "bats-unit": "select_bats_unit",
               "coverage": "select_coverage",
               "coverage-gate": "select_coverage_gate",
               "acceptance": "select_acceptance",

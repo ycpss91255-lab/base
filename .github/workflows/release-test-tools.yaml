@@ -122,6 +122,39 @@ env:
   IMAGE: ghcr.io/ycpss91255-lab/test-tools
 
 jobs:
+  # base#2501 (SF#83): whether this run waits for the owner. select_runner.sh
+  # is the one place that decides it (an external pull_request only).
+  approval-classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      approval_required: ${{ steps.runner.outputs.approval_required }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: runner
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          REPO: ${{ github.repository }}
+        run: bash ./script/ci/select_runner.sh >> "${GITHUB_OUTPUT}"
+
+  # base#2501 (SF#83): the approval gate. Hosted, runs only when
+  # approval_required is true, and binds the environment whose required
+  # reviewer is the owner. Self-hosted jobs need it; every other event skips it.
+  approval:
+    needs: approval-classify
+    if: needs.approval-classify.outputs.approval_required == 'true'
+    environment: self-hosted-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - run: echo "owner approved the external pull request"
+
   # Parse the target platforms into a native-runner matrix, mirroring
   # build-worker.yaml / publish-worker.yaml's compute-matrix convention.
   # The platform list is fixed here (this is a fixed multi-arch
@@ -170,7 +203,7 @@ jobs:
   # single-arch image BY DIGEST (no tag); the merge job assembles the
   # tagged manifest list from the digests.
   build:
-    needs: compute-matrix
+    needs: [compute-matrix, approval-classify, approval]
     # Same-repository guard (see build-worker.yaml's `build` job for the
     # full rationale). `runs-on` is a runtime-computed matrix label, so the
     # job is self-hosted-eligible by the static rule and must carry it.
@@ -179,12 +212,21 @@ jobs:
     # that adding one later cannot open the hole silently. Enforced by the
     # self-hosted-guard lint.
     if: >-
-      github.event_name != 'pull_request' &&
+      !cancelled() &&
+      needs.compute-matrix.result == 'success' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
+      (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    # base#2501 (SF#83): the `approval` gate job binds the environment and runs
+    # for an external PR only; this job needs it (enforced by the
+    # self-hosted-guard lint). It must not bind the environment itself, or
+    # every event would wait for the owner.
     runs-on: ${{ matrix.runner }}
     # A per-arch image build, including a kcov compile, on a runner that
     # may be self-hosted. Far above the measured run, far below the
@@ -258,17 +300,27 @@ jobs:
   # machine byte (offset 18) of the binary with the platform. The bytes are
   # from the ELF specification: 0x3e EM_X86_64, 0xb7 EM_AARCH64.
   smoke-arch:
-    needs: [compute-matrix, build]
+    needs: [compute-matrix, build, approval-classify, approval]
     # Same-repository guard, same reason as the build job: `runs-on` is a
     # runtime-computed matrix label, so the job is self-hosted-eligible by
     # the static rule and must carry it.
     if: >-
-      github.event_name != 'pull_request' &&
+      !cancelled() &&
+      needs.compute-matrix.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
+      (github.event_name != 'pull_request' &&
       github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository)
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.compute-matrix.outputs.matrix) }}
+    # base#2501 (SF#83): the `approval` gate job binds the environment and runs
+    # for an external PR only; this job needs it (enforced by the
+    # self-hosted-guard lint). It must not bind the environment itself, or
+    # every event would wait for the owner.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:

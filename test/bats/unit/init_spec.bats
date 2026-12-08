@@ -2093,3 +2093,216 @@ EOF
   assert [ -f "${TMP_REPO}/setup.toml" ]
   assert [ -f "${TMP_REPO}/.setup.conf.bak" ]
 }
+
+# ════════════════════════════════════════════════════════════════════
+# main: argv validation (base#2535)
+#
+# `main` used to collect every token it did not recognise into the
+# positional list and then dispatch on `$1` alone: `--gen-conf` only in
+# first position, `--force` only in second, anything else fell through to
+# the full resync. `init --dry-run`, a typo like `init --gen-cof`, and
+# `init --force --gen-conf` all rewrote and staged the consumer's tree.
+# ════════════════════════════════════════════════════════════════════
+
+# _main_stubbed <args...>
+#   Source init.sh, replace every step `main` can take with a stub that
+#   records its name (and arguments) in a log OUTSIDE the repo, then run
+#   `main` with <args> through `run`. The repo is an existing consumer
+#   (a root Dockerfile is an existing-repo signal) committed to git, so
+#   both "which writer ran" and "did the tree or index change" are
+#   observable afterwards.
+_main_stubbed() {
+  # Seed once per test: a second call in the same test reuses the repo.
+  if [[ ! -d "${TMP_REPO}/.git" ]]; then
+    : > "${TMP_REPO}/Dockerfile"
+    git -C "${TMP_REPO}" init -q -b main
+    git -C "${TMP_REPO}" config user.email t@t
+    git -C "${TMP_REPO}" config user.name t
+    git -C "${TMP_REPO}" add -A
+    git -C "${TMP_REPO}" commit -q -m "seed"
+  fi
+  _MAIN_CALLS="${BATS_TEST_TMPDIR}/main-calls"
+  : > "${_MAIN_CALLS}"
+  # init.sh marks SCRIPT_DIR readonly, so it can be sourced once per test.
+  [[ -n "${_MAIN_SOURCED:-}" ]] || { _source_init; _MAIN_SOURCED=1; }
+  local _fn
+  for _fn in _init_existing_repo _create_new_repo _create_symlinks \
+             _call_setup _stage_resync_output _gen_setup_conf \
+             _bootstrap_just _preflight_just; do
+    eval "${_fn}() { printf '%s %s\n' ${_fn} \"\$*\" >> \"\${_MAIN_CALLS}\"; }"
+  done
+  _detect_template_version() { printf 'v0.0.0-test\n'; }
+  run main "$@"
+}
+
+# _main_calls <fn>  -- how many times <fn> ran in the last _main_stubbed.
+_main_calls() {
+  grep -c "^$1 " "${_MAIN_CALLS}" || true
+}
+
+# _assert_tree_untouched -- the working tree and index equal the seed commit.
+_assert_tree_untouched() {
+  local _st
+  _st="$(git -C "${TMP_REPO}" status --porcelain --untracked-files=all)"
+  [[ -z "${_st}" ]] || { echo "tree changed:"; echo "${_st}"; return 1; }
+}
+
+# why: AC1/AC4 -- an unknown flag must stop init before any write path
+@test "main: an unknown argument exits 2 before any write path (base#2535)" {
+  _main_stubbed --bogus
+  assert_equal "${status}" 2
+  assert_output --partial "--bogus"
+  assert_output --partial "--help"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _create_new_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+  assert_equal "$(_main_calls _stage_resync_output)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
+
+# why: AC1 -- the issue's two real-world triggers, a flag init never had
+#      and a typo of --gen-conf, are both refused rather than resynced
+@test "main: --dry-run and a --gen-conf typo are refused, not resynced (base#2535)" {
+  _main_stubbed --dry-run
+  assert_equal "${status}" 2
+  assert_output --partial "--dry-run"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+
+  _main_stubbed --gen-cof
+  assert_equal "${status}" 2
+  assert_output --partial "--gen-cof"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+}
+
+# why: AC1 -- the WHOLE argv is validated, so an unknown token after a
+#      valid --gen-conf still stops the conf write
+@test "main: an unknown argument after --gen-conf still exits 2 (base#2535)" {
+  _main_stubbed --gen-conf --force --bogus
+  assert_equal "${status}" 2
+  assert_output --partial "--bogus"
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  _assert_tree_untouched
+}
+
+# why: AC1 -- the error names the FIRST unknown argument
+@test "main: the error names the first unknown argument (base#2535)" {
+  _main_stubbed --first-bad --second-bad
+  assert_equal "${status}" 2
+  assert_output --partial "--first-bad"
+  refute_output --partial "--second-bad"
+}
+
+# why: AC2/AC4 -- a bare --force has nothing to force; refuse it
+@test "main: --force without --gen-conf exits 2 (base#2535)" {
+  _main_stubbed --force
+  assert_equal "${status}" 2
+  assert_output --partial "--force"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+  assert_equal "$(_main_calls _stage_resync_output)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
+
+# why: AC3/AC4 -- --force is position-independent
+@test "main: --force --gen-conf generates the conf with force, no resync (base#2535)" {
+  _main_stubbed --force --gen-conf
+  assert_success
+  assert_equal "$(_main_calls _gen_setup_conf)" 1
+  run grep -x '_gen_setup_conf true' "${_MAIN_CALLS}"
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _create_new_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+  assert_equal "$(_main_calls _stage_resync_output)" 0
+}
+
+# why: AC5 regression -- --gen-conf --force keeps forcing
+@test "main: --gen-conf --force still generates the conf with force (base#2535)" {
+  _main_stubbed --gen-conf --force
+  assert_success
+  run grep -x '_gen_setup_conf true' "${_MAIN_CALLS}"
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+}
+
+# why: AC5 regression -- --gen-conf alone does not force
+@test "main: --gen-conf alone generates the conf without force (base#2535)" {
+  _main_stubbed --gen-conf
+  assert_success
+  run grep -x '_gen_setup_conf false' "${_MAIN_CALLS}"
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+}
+
+# why: AC5 regression -- no arguments still runs the full resync
+@test "main: no arguments still runs the existing-repo resync (base#2535)" {
+  _main_stubbed
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 1
+  assert_equal "$(_main_calls _call_setup)" 1
+  assert_equal "$(_main_calls _stage_resync_output)" 1
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+}
+
+# why: AC5 regression -- the flags main already consumed stay accepted
+@test "main: --lang and --bootstrap-just are still accepted (base#2535)" {
+  _main_stubbed --lang en --bootstrap-just
+  assert_success
+  assert_equal "$(_main_calls _bootstrap_just)" 1
+  assert_equal "$(_main_calls _init_existing_repo)" 1
+
+  _main_stubbed --lang en --force --gen-conf
+  assert_success
+  run grep -x '_gen_setup_conf true' "${_MAIN_CALLS}"
+  assert_success
+}
+
+# why: AC5 regression -- --help prints usage, succeeds, touches nothing
+@test "main: --help still prints usage and writes nothing (base#2535)" {
+  _main_stubbed --help
+  assert_success
+  assert_output --partial "Usage:"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
+
+# why: AC6 -- usage states that unknown arguments are refused instead of
+#      leaving a reader to assume they are ignored
+@test "main: usage documents that unknown arguments are refused (base#2535)" {
+  _main_stubbed --help
+  assert_success
+  assert_output --partial "--force"
+  assert_output --regexp "[Uu]nknown argument"
+}
+
+# why: AC1 -- two modes in one argv used to resolve to whichever came
+#      first, so a query (--list-*) after --gen-conf silently wrote the
+#      conf. Conflicting modes are refused like an unknown argument
+@test "main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)" {
+  _main_stubbed --gen-conf --list-installed-paths
+  assert_equal "${status}" 2
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  _assert_tree_untouched
+
+  _main_stubbed --list-existing-repo-signals --gen-conf
+  assert_equal "${status}" 2
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+}
+
+# why: AC5 -- --help answers wherever it appears instead of being
+#      shadowed by an earlier --gen-conf that writes the conf
+@test "main: --help after --gen-conf prints usage and writes nothing (base#2535)" {
+  _main_stubbed --gen-conf --force --help
+  assert_success
+  assert_output --partial "Usage:"
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
