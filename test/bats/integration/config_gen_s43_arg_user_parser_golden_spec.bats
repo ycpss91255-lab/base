@@ -74,6 +74,45 @@ setup() {
   assert_output 7
 }
 
+# ── fixtures equal their source unit tests ──────────────────────────────────
+
+# _source_bytes <unit-test-title> <out> -- run the body of the named
+# migration 7 unit test up to its first _m7_assert_warn_only with DF=<out>,
+# so <out> holds exactly the bytes that test writes to ${DF}.
+_source_bytes() {
+  local _unit="${BATS_TEST_DIRNAME}/../unit/dockerfile_migrate_spec.bats" _body
+  _body="$(awk -v t="@test \"$1\" {" '
+    $0 == t { on = 1; next }
+    on && /_m7_assert_warn_only/ { found = 1; exit }
+    on { print }
+    END { exit !found }' "${_unit}")" || {
+    echo "source test not found: $1" >&2
+    return 1
+  }
+  DF="$2" bash -c "${_body}" || return 1
+  [[ -s "$2" ]] || { echo "source test wrote nothing: $1" >&2; return 1; }
+}
+
+# why: each fixture must be byte for byte what its source unit test in
+# test/bats/unit/dockerfile_migrate_spec.bats writes to ${DF}, so the golden
+# keeps the edge the unit test pins (base#2353).
+@test "s43 arg_user golden: every fixture equals the bytes its source unit test writes" {
+  local -A _src=(
+    [crlf]='migration 7 (arg-user) regression: CRLF line endings (base#1322)'
+    [escaped_quote]='migration 7 (arg-user) regression: escaped quote before USER (base#1322)'
+    [join_nospace]='migration 7 (arg-user) regression: a continuation joins without a space (base#1322)'
+    [unknown_directive]='migration 7 (arg-user) regression: escape directive after an unknown directive (base#1322)'
+  )
+  local _c _bad=0
+  for _c in crlf escaped_quote join_nospace unknown_directive; do
+    run _source_bytes "${_src[${_c}]}" "${BATS_TEST_TMPDIR}/${_c}.src"
+    assert_success
+    run cmp -- "${BATS_TEST_TMPDIR}/${_c}.src" "${CORPUS}/s43_arg_user_${_c}.Dockerfile"
+    [[ "${status}" -eq 0 ]] || { echo "${_c}: ${output}" >&2; _bad=1; }
+  done
+  (( _bad == 0 ))
+}
+
 # ── the partition check ─────────────────────────────────────────────────────
 
 # why: each case has exactly one fixture and exactly three goldens.

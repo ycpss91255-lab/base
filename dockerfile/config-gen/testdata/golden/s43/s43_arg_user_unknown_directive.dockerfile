@@ -1,4 +1,5 @@
 # foo=bar
 # escape=`
-FROM busybox
-ARG USER
+FROM busybox AS sys
+ARG \
+    USER

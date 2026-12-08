@@ -1,7 +1,7 @@
 FROM busybox AS sys
 ARG USER
-RUN echo sys
-ARG USER
-RUN echo a
-FROM busybox AS b
+FROM sys AS devel
+ARG \
+    USER
+FROM sys AS runtime
 ARG USER="${USER_NAME}"

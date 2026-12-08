@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **656 tests**.
+Integration specs under `test/bats/integration/`: **657 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -347,7 +347,7 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
-### test/bats/integration/config_gen_s43_arg_user_parser_golden_spec.bats (8)
+### test/bats/integration/config_gen_s43_arg_user_parser_golden_spec.bats (9)
 
 before any Go migration exists, the shell apply_migrations with
 _MIGRATIONS=( arg_user ) is the oracle; the Go side must match byte for
@@ -362,6 +362,7 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: crlf events golden equals the issue's literal events` | the issue gives the crlf events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: crlf fixture keeps carriage returns` | the crlf fixture must keep its CRLF bytes. |
+| `s43 arg_user golden: every fixture equals the bytes its source unit test writes` | each fixture must be byte for byte what its source unit test in test/bats/unit/dockerfile_migrate_spec.bats writes to ${DF}, so the golden keeps the edge the unit test pins (base#2353). |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
 ### test/bats/integration/config_gen_s43_arg_user_scope_golden_spec.bats (10)

@@ -1,14 +1,14 @@
 FROM busybox AS sys
 ARG US\
 ER
-FROM sys AS a
-ARG USER=\
-${USER_NAME}
-FROM sys AS b
-ARG \
-USER
-RUN echo b
-FROM sys AS c
-RUN echo c
-ARG USE\
-R
+FROM sys AS devel
+AR\
+G USER="${USER_NAME}"
+FROM sys AS runtime
+ARG US\  
+# a comment the parser drops
+ER
+FROM sys AS test
+ARG A=x\\
+ARG US\
+ER
