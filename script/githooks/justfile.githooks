@@ -12,9 +12,9 @@ set positional-arguments := true
 default:
     @just --list githooks
 
-# just githooks install -> point this repo's core.hooksPath at .githooks
-# (local config only). Pass --force to accept that active hooks in
-# .git/hooks stop running.
+# just githooks install -> activate .githooks in this repo's local config,
+# chaining an existing core.hooksPath. Pass --force to accept that active
+# hooks in the default .git/hooks directory stop running.
 install *args:
     ./script/githooks/install.sh "$@"
 

@@ -723,7 +723,7 @@ tag 时把 Dockerfile 的某个 target stage 推到 registry；它的参数、�
 范例，以及 base release 的 source archive 与下游 release 有何不同，见
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests 549910696633 f66888379d82 -->
+<!-- sync: development-and-tests efa7b9dec834 c53066742811 -->
 ## 开发与测试
 
 在 base checkout 内（`script/test/justfile.test`）：
@@ -747,6 +747,8 @@ just githooks check     # 确认 hook 已启用（启用时 exit 0）
 前拦下名称不是 `vX.Y.Z` 或 `vX.Y.Z-rcN` 的 tag，并跑 `workflow-run-name` lint，
 不需要 Docker；CI 也跑同样的检查，仍是真正的关卡。
 `commit-msg` hook 会拒绝含有 AI 归属标记的 commit 消息。
+若 `core.hooksPath` 已指向其他目录，install 会串接而不是取代它：`.git/` 底下的
+dispatcher 先跑 repo 追踪的 hook，再跑你原本的 hook，你的目录不会被修改。
 
 覆盖率徽章是 Bats 全套对 Bash 原始码量到的 kcov 行覆盖率，每次 release 量一次；
 Go 包由各自的 per-package floor 把关（`just test go`）。量测方式见

@@ -769,6 +769,9 @@ Run `just githooks install` once per clone. Before every push, the
 runs the `workflow-run-name` lint, with no Docker; CI runs the same checks
 and stays the real gate.
 The `commit-msg` hook rejects commit messages containing AI attribution markers.
+If `core.hooksPath` already points at another directory, install chains it
+instead of replacing it: a dispatcher under `.git/` runs the tracked hook and
+then yours, and your directory is left unchanged.
 
 The coverage badge is the kcov line rate of the Bash sources under the Bats
 suite, measured once per release; Go packages are gated by per-package
