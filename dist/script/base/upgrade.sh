@@ -1232,20 +1232,24 @@ _warn_setup_conf_drift() {
 
 _usage() {
   cat >&2 <<EOF
-Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf]
+Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION | --check | --gen-conf [--force]]
        (or, preferred: just base upgrade [VERSION])
 
 Upgrade ${TEMPLATE_REL} subtree to the latest (or specified) version.
 
 Arguments:
-  VERSION       Target version (e.g. v0.5.0). Defaults to latest tag.
+  VERSION       Target version. The v prefix is required (e.g. v0.5.0).
+                Defaults to latest tag.
   --check       Check if an update is available (no changes made)
-  --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
+  --gen-conf [--force]
+                Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
-                (delegates to init.sh --gen-conf)
+                (--force backs up and overwrites an existing file)
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
+
+Extra or unknown arguments are rejected (exit 1, or 2 under --check).
 
 Exit codes:
   --check       0 up to date (or local is ahead of the latest tag),
@@ -1271,10 +1275,8 @@ main() {
 
   # upgrade.sh is a human-facing `base` namespace recipe, so it
   # accepts --lang and honors SETUP_LANG/$LANG via i18n.sh (sourced by
-  # _lib.sh). Its own messages are English-only pending the localized pass
-  # --lang is validated here so the flag is accepted, not an error,
-  # uniformly with the docker wrappers. Strip --lang <code> from argv
-  # before the positional dispatch below.
+  # _lib.sh). Validate and strip --lang <code> before positional dispatch,
+  # as the docker wrappers do.
   local _LANG
   _resolve_lang _LANG
   local -a _args=()
@@ -1283,6 +1285,11 @@ main() {
       --lang)
         if [[ -z "${2:-}" ]]; then
           _error upgrade_arg_missing_value "--lang requires a value (en|zh-TW|zh-CN|ja)"
+        fi
+        # A flag is never a language code: taking `--lang --bogus` as the
+        # value would fall back to en and drop --bogus silently (base#2536).
+        if [[ "$2" == -* ]]; then
+          _error upgrade_unknown_arg "Unknown argument: $2"
         fi
         _LANG="$2"
         _sanitize_lang _LANG "upgrade"
@@ -1293,9 +1300,31 @@ main() {
   done
   set -- "${_args[@]+"${_args[@]}"}"
 
+  local _extra=2 _message
   case "${1:-}" in
-    -h|--help) _usage ;;
+    # --help with anything after it falls through to the extra-argument
+    # check below instead of printing usage and exiting 0 (base#2536).
+    -h|--help) (( $# > 1 )) || _usage ;;
+    --gen-conf)
+      if [[ "${2:-}" == --force ]]; then
+        _extra=3
+      fi
+      ;;
+    --check|v*|"") ;;
+    *) _extra=1 ;;
   esac
+  if (( $# >= _extra )); then
+    _message="Unknown argument: ${!_extra}"
+    if (( _extra == 1 )) && [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+      case "${_LANG}" in
+        zh-TW) _message="未知的參數：$1（你是不是要輸入 v$1？）" ;;
+        zh-CN) _message="未知的参数：$1（你是不是要输入 v$1？）" ;;
+        ja) _message="不明な引数: $1（v$1 のことですか？）" ;;
+        *) _message+=" (did you mean v$1?)" ;;
+      esac
+    fi
+    _error upgrade_unknown_arg "${_message}"
+  fi
 
   # Refuse to run inside the base template source itself (ADR-00000011
   # sec.8). A vendored `.base/` subtree never carries `.git`; the base
@@ -1310,7 +1339,7 @@ main() {
 
   case "${1:-}" in
     --check) _check ;;
-    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf ;;
+    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf "${@:2}" ;;
     v*)
       _upgrade "$1"
       ;;
@@ -1320,7 +1349,6 @@ main() {
       [[ -z "${latest}" ]] && _error upgrade_fetch_failed "Could not fetch latest version"
       _upgrade "${latest}"
       ;;
-    *) _error upgrade_unknown_arg "Unknown argument: $1" ;;
   esac
 }
 

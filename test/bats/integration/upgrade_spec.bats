@@ -1008,6 +1008,19 @@ _assert_fatal_body() {
   [ "$(cat .base/.version)" = "v0.9.5" ]
 }
 
+# why: An extra argument after --check is an argument error, which under
+# --check must not share 1 with "update available" (base#1370); the
+# `just base update` recipe tolerates 1 and would swallow it
+@test "upgrade.sh --check: an extra argument exits 2 with upgrade_unknown_arg, not the 'update available' 1 (base#2536)" {
+  cd "${DOWN_DIR}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --check --bogus
+  assert_failure 2
+  _assert_fatal_body "${output}" upgrade_unknown_arg
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+}
+
 # why: `--lang` with no value is an argument error too; it used to die
 # through a bare `${2:?}` expansion that logged no event at all
 @test "upgrade.sh: --lang with no value logs upgrade_arg_missing_value (base#1369)" {
