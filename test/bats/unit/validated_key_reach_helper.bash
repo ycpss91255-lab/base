@@ -332,6 +332,51 @@ max_size = "9m"
 '
 )
 
+# The lines each probe drops to become its reference (base#2443): the
+# field's own key, and the table header only it opens. A reference is the
+# probe minus that key, so a companion key the probe needs to make the
+# field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"` for
+# `network_name`) is in BOTH and cannot, by itself, make the bundles differ.
+declare -gA _REACH_DROP=(
+  [build_network]='^\[build\]$|^network = '
+  [gpu_mode]='^gpu_mode = '
+  [gpu_count]='^gpu_count = '
+  [gpu_caps]='^gpu_capabilities = '
+  [gpu_runtime_mode]='^gpu_runtime = '
+  [gui_mode]='^mode = "force"$'
+  [dri_groups_str]='^dri_groups = "44 104"$'
+  [net_mode]='^mode = "bridge"$'
+  [network_name]='^network_name = '
+  [ipc_mode]='^ipc = '
+  [pid_mode]='^pid = '
+  [privileged]='^privileged = '
+  [restart_policy]='^restart = '
+  [init]='^init = '
+  [watchdog_env_str]='^watchdog_check = '
+  [devices_str]='^\[\[devices.bindings\]\]$|^path = '
+  [cgroup_rule_str]='^\[\[devices.cgroup_rules\]\]$|^rule = '
+  [env_str]='^env_1 = '
+  [tmpfs_str]='^\[\[tmpfs\]\]$|^path = '
+  [ports_str]='^\[\[network.ports\]\]$|^host = |^container = '
+  [cap_add_str]='^\[\[security.cap_add\]\]$|^cap = '
+  [cap_drop_str]='^\[\[security.cap_drop\]\]$|^cap = '
+  [sec_opt_str]='^\[\[security.security_opt\]\]$|^opt = '
+  [shm_size]='^shm_size = '
+  [logging_global_str]='^\[logging\]$|^driver = |^max_size = |^max_file = |^compress = '
+  [logging_per_svc_str]='^\[logging.runtime\]$|^driver = |^max_size = '
+)
+
+declare -gA _REACH_REFERENCE=()
+_reach_build_references() {
+  local _f
+  for _f in "${!_REACH_PROBE[@]}"; do
+    [[ -v "_REACH_DROP[${_f}]" ]] || continue
+    # grep -v exits 1 when it drops every line; the text is still right.
+    _REACH_REFERENCE[${_f}]="$(printf '%s\n' "${_REACH_PROBE[${_f}]%$'\n'}" | grep -vE "${_REACH_DROP[${_f}]}" || true)"$'\n'
+  done
+}
+_reach_build_references
+
 # Write the bundle compose for <conf_dir> into <out_file>.
 _reach_bundle() {
   local _conf="${1}" _out="${2}"
