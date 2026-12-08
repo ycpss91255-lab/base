@@ -50,6 +50,19 @@ cleanup_mock_dir() {
     [[ -n "${MOCK_DIR:-}" ]] && rm -rf "${MOCK_DIR}"
 }
 
+# copy_source_distinct <src_dir> <dst_dir>
+#   Copy like `cp -a`, then append a marker line to every *.sh in the copy.
+#   kcov keys bash coverage on file content, so a byte-identical copy shares
+#   coverage with the original and which lines count depends on run order;
+#   the marker makes the copy a distinct file (base#2450, part of base#1416).
+copy_source_distinct() {
+    local _src="${1}" _dst="${2}" _f
+    cp -a "${_src}" "${_dst}" || return 1
+    while IFS= read -r -d '' _f; do
+        printf '\n# kcov-distinct (base#1416)\n' >> "${_f}"
+    done < <(find "${_dst}" -type f -name '*.sh' -print0)
+}
+
 # ── early-closing-reader shims ────────────────────────────────────────────────
 #
 # A pipeline into a reader that stops reading is a race. `grep -q` leaves on
