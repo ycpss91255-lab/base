@@ -297,7 +297,7 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
 `./.base/dist/script/base/init.sh --gen-conf` 做同样的单纯复制，该文件已存在时
 会拒绝（`--force` 会先备份成 `setup.toml.bak`）。
 
-<!-- sync: one-conf-15-sections a6f1ae3719e2 a76b0f30d345 -->
+<!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->
 ### 单一 conf、15 个 section
 
 下面这份 section 清单不是散文，而是 `SCHEMA_SECTIONS`
@@ -309,18 +309,22 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
            推导出 <DOCKER_HUB_USER>-<IMAGE_NAME>）。想同时跑两个
            checkout，就在 setup.local.toml 依 WORKTREE 各自配置
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu、apt_mirror_debian            # Dockerfile build args
+[build]    target_arch（留空 = host 的 arch）、network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args，写成 [[build.args]] 的
+           key/value block（template：APT_MIRROR_UBUNTU、APT_MIRROR_DEBIAN、TZ）
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service 层级的 `runtime: nvidia`
            dri_groups (auto|off) — GUI service 上 iGPU /dev/dri 的 group_add
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            默认 unless-stopped;属于 DEPLOY 范畴 — 见
            doc/guide/lifecycle.md。init (true|false) — Docker init/PID1
            reaper;默认 true。watchdog_* — 容器内健康检查（opt-in）
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none)、ipc、pid (host|private)、privileged
-           port_N = host:container（只有 bridge 模式才会 publish）
+[network]  mode (host|bridge|none)、ipc、pid (host|private)
+           network_name、port_N = host:container（两者都只在 bridge 模式生效）
 [security] privileged（false）、cap_add_N、cap_drop_N、security_opt_N
-           （以及对应的 *_inherit 开关;默认精简，要用才开）
+           （默认精简，要用才开;对应的 *_inherit 开关用在
+           ["stage:<name>"] override）
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once 默认值，写进产生的 .env
            并 bake 成 deployable stage 的 ENV;每次任务都会变的变数请放

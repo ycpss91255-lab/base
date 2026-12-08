@@ -311,7 +311,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 単純コピーを行い、ファイルが既にあれば拒否します（`--force` は
 `setup.toml.bak` にバックアップ）。
 
-<!-- sync: one-conf-15-sections a6f1ae3719e2 17daf2a16728 -->
+<!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
 ### 単一 conf、15 個の section
 
 以下の section 一覧は散文ではなく `SCHEMA_SECTIONS`
@@ -324,18 +324,22 @@ Acceptance の 4 レベル + Smoke タイプ）です。
            <DOCKER_HUB_USER>-<IMAGE_NAME> を導出）。2 つの checkout を
            同時に動かすなら setup.local.toml に WORKTREE ごとに設定する
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu、apt_mirror_debian            # Dockerfile build args
+[build]    target_arch（空 = host の arch）、network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args。[[build.args]] の
+           key/value block で書く（テンプレート: APT_MIRROR_UBUNTU、APT_MIRROR_DEBIAN、TZ）
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service レベルの `runtime: nvidia`
            dri_groups (auto|off) — GUI service への iGPU /dev/dri group_add
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            既定は unless-stopped;DEPLOY スコープ — doc/guide/lifecycle.md
            参照。init (true|false) — Docker init/PID1 reaper;既定 true。
            watchdog_* — コンテナ内ヘルスチェック（opt-in）
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none)、ipc、pid (host|private)、privileged
-           port_N = host:container（bridge のときのみ publish）
+[network]  mode (host|bridge|none)、ipc、pid (host|private)
+           network_name、port_N = host:container（どちらも bridge のときのみ有効）
 [security] privileged（false）、cap_add_N、cap_drop_N、security_opt_N
-           （対応する *_inherit トグルも;既定は最小、必要な分だけ opt-in）
+           （既定は最小、必要な分だけ opt-in;対応する *_inherit トグルは
+           ["stage:<name>"] override で使う）
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once の既定値。生成される .env に
            書き出され deployable stage の ENV としても bake される;

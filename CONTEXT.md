@@ -2,7 +2,7 @@
 
 `base` is the shared container template that downstream repos under the
 `ycpss91255-lab` org vendor as a `.base/` subtree: it owns the
-wrappers, the `setup.conf` -> `.env`/`compose.yaml` resolution, and the
+wrappers, the `setup.toml` -> `.env`/`compose.yaml` resolution, and the
 self-test gate. This glossary fixes the domain vocabulary so future work
 and architecture reviews stop re-coining terms. It is a glossary only —
 product intent and invariants live in [`doc/PRD.md`](doc/PRD.md), the
@@ -22,7 +22,7 @@ repo**), upstream (when ambiguous).
 
 **Downstream repo**:
 A repo under the org that vendors **base** as a `.base/` subtree and
-ships its own `Dockerfile` + `setup.conf`. The canonical term for the REPO;
+ships its own `Dockerfile` + `setup.toml`. The canonical term for the REPO;
 bare "downstream" now always means the repo, never a directory.
 _Avoid_: consumer (acceptable as a synonym), client repo.
 
@@ -141,20 +141,26 @@ _Avoid_: home workspace, `~/x_ws` (as the canonical path).
 
 ### Schema and configuration
 
-**setup.conf**:
-The per-repo declarative container config (INI-style sections) that
+**setup.toml**:
+The per-repo declarative container config (TOML, ADR-00000037) that
 `setup.sh` resolves into `.env` + `compose.yaml`.
-_Avoid_: config file, settings.
+_Avoid_: config file, settings, `setup.conf` / `.setup.conf` (the retired
+INI format -- it appears only as migration input, read by
+`setup_conf_migrate.sh` / `ini_to_toml_migrate.sh`).
 
 **Conf layer chain**:
 The three files `setup.sh` resolves, lowest precedence first: the shipped
-`<template>/.setup.conf`, the repo's committed `<repo>/.setup.conf`, and
-the operator's gitignored `<repo>/.setup.conf.local`. Section-replace at
-every step -- the highest layer that defines a section supplies all of it
-(ADR-00000025). No environment variable can steer the chain.
+`<template>/setup.toml` (`.base/dist/setup.toml`), the repo's committed
+`<repo>/setup.toml`, and the operator's gitignored
+`<repo>/setup.local.toml`. Tables merge key by key -- an upper layer
+overrides only the keys it defines and the rest inherit -- while an array
+of tables (`[[build.args]]`, `[[volumes]]`, ...) is replaced whole by any
+upper layer that defines an entry of it (ADR-00000037; the Precedence
+paragraph in `doc/deprecations.md`). No environment variable can steer the
+chain.
 _Avoid_: config search path, override cascade, merge order.
 
-**Local conf override** (`.setup.conf.local`):
+**Local conf override** (`setup.local.toml`):
 The per-worktree layer of the chain: gitignored, never touched by tooling,
 visible on one machine. Where `[project] name` belongs so two worktrees of
 one repo can run at once. Written with `setup.sh set --local`. Distinct
@@ -194,7 +200,7 @@ ADR-00000022 §3). Transient by design: the next `setup apply` re-derives
 it.
 _Avoid_: staged name, project rename flag.
 
-**setup.conf schema**:
+**setup.toml schema**:
 The set of valid sections/keys and their validation rules, single-sourced
 in `lib/schema.sh` (#559).
 _Avoid_: config spec, model.
@@ -207,7 +213,7 @@ and the TUI cannot drift (#559 / #560 / #561).
 _Avoid_: validator map, schema table.
 
 **Per-stage override**:
-A `[stage:<name>]` section in setup.conf that refines the global config
+A `["stage:<name>"]` table in setup.toml that refines the global config
 for one **stage**; lists append by default, `<list>_inherit = false`
 replaces (#220).
 _Avoid_: stage config, per-stage section.
@@ -228,7 +234,7 @@ _Avoid_: export, ship, release.
 The artifact `setup.sh deploy` produces for one **deployable stage**: the
 folder `deploy/<repo>-<stage>-<version>/` holding `image.tar.xz`, a
 fully-resolved self-contained `compose.yaml` (literal values, no
-`setup.conf` / `.env.generated` dependency), a `config/` folder of
+`setup.toml` / `.env.generated` dependency), a `config/` folder of
 operator-editable copies, a thin `deploy.sh` up/down/logs launcher and a
 field-operator `README`. It is driven by `docker compose`, not by raw
 `docker run` flags — ADR-00000023 sec. 3 amends ADR-00000003's "compose
@@ -279,7 +285,9 @@ of it).
 **Managed `.gitignore` block**:
 The base-owned region of a downstream `.gitignore` that `lib/gitignore.sh`
 (re)syncs to ignore derived artifacts (`.env`, `compose.yaml`) and the
-untracked local layers (`.env.local`, `.setup.conf.local`).
+untracked local layers (`.env.local`, `setup.local.toml`; the pre-TOML
+`.setup.conf.local` spelling stays listed so a not-yet-migrated file is
+still ignored).
 _Avoid_: ignore block, generated gitignore.
 
 ### Logging and observability
@@ -334,13 +342,13 @@ Concepts named by the 2026-06-11 architecture review
 can be altered without editing in place.
 
 **Resolved-config seam**:
-`_resolve_deploy_context` + `_resolve_docker_flags` — resolve setup.conf
+`_resolve_deploy_context` + `_resolve_docker_flags` — resolve setup.toml
 once into a record that both the compose and deploy renderers consume, so
 the two cannot diverge (#563, #505/#506).
 _Avoid_: resolver (too generic on its own).
 
 **Conf accessor handle**:
-The opaque handle returned by `_conf_load`; callers query setup.conf via
+The opaque handle returned by `_conf_load`; callers query setup.toml via
 accessor verbs (`_conf_get` / `_conf_list` / `_conf_sections`) without
 touching the internal parallel-array representation (#564).
 _Avoid_: conf object, parsed config.
@@ -415,7 +423,7 @@ _Avoid_: versioned migration, release migration.
 - A **downstream repo** vendors **base** via the **`.base` subtree
   contract**.
 - `setup.sh` resolves the **conf layer chain** (template <- the repo's
-  **setup.conf** <- the **local conf override**), validated by the
+  **setup.toml** <- the **local conf override**), validated by the
   **schema registry**, through the **resolved-config seam** into `.env` +
   `compose.yaml` -- including the **project name** both the wrapper's `-p`
   and the emitted `name:` read back.
@@ -467,9 +475,9 @@ _Avoid_: versioned migration, release migration.
 
 ## Flagged ambiguities
 
-- "config" was used for both **setup.conf** (the declarative input) and the
+- "config" was used for both **setup.toml** (the declarative input) and the
   generated `.env`/`compose.yaml` (the resolved output) — resolved: reserve
-  "setup.conf" for the input and "generated config / derived artifacts" for
+  "setup.toml" for the input and "generated config / derived artifacts" for
   the output.
 - "entrypoint" was used for both the **wrapper** scripts and the container
   `ENTRYPOINT` — resolved: "wrapper" for the former, "ENTRYPOINT" for the
