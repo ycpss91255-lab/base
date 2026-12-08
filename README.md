@@ -308,18 +308,22 @@ or its count drifts from it.
            derive <DOCKER_HUB_USER>-<IMAGE_NAME>). Set it per WORKTREE in
            setup.local.toml to run two checkouts at once
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu, apt_mirror_debian            # Dockerfile build args
+[build]    target_arch (empty = host arch), network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args, written as [[build.args]]
+           key/value blocks (template: APT_MIRROR_UBUNTU, APT_MIRROR_DEBIAN, TZ)
 [deploy]   gpu_mode (auto|force|off), gpu_count, gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service-level `runtime: nvidia`
            dri_groups (auto|off) — iGPU /dev/dri group_add on GUI svcs
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            default unless-stopped; DEPLOY-scoped — see
            doc/guide/lifecycle.md. init (true|false) — Docker init/PID1
            reaper; default true. watchdog_* — in-container health probe, opt-in
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none), ipc, pid (host|private), privileged
-           port_N = host:container (published only under bridge)
+[network]  mode (host|bridge|none), ipc, pid (host|private)
+           network_name, port_N = host:container (both only under bridge)
 [security] privileged (false), cap_add_N, cap_drop_N, security_opt_N
-           (+ the matching *_inherit toggles; opt-in, lean by default)
+           (opt-in, lean by default; a ["stage:<name>"] override adds the
+           matching *_inherit toggles)
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once defaults, written to the
            generated .env and baked as ENV into a deployable stage;
