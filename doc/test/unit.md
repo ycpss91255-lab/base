@@ -3708,16 +3708,17 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
 | `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
-### test/bats/unit/env_generated_claim_spec.bats (13)
+### test/bats/unit/env_generated_claim_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
-| `just docker help: en setup summary names .env + .env.generated (#868)` | - |
-| `just docker help: zh-TW setup summary names .env + .env.generated (#868)` | - |
-| `just docker help: zh-CN setup summary names .env + .env.generated (#868)` | - |
-| `just docker help: ja setup summary names .env + .env.generated (#868)` | - |
+| `just docker help: en setup summary names .env + .env.generated under setup apply (#868, base#2549)` | `just docker help` prints this row as what `just docker setup` does, and a bare `setup` prints the subcommand help and writes nothing (wrapper/setup.sh main: no argument -> usage). The summary still names both derived env files (#868), but the regeneration belongs to `just docker setup apply`, not to the bare recipe (base#2549) |
+| `just docker help: zh-TW setup summary names .env + .env.generated under setup apply (#868, base#2549)` | same derived-file claim in zh-TW, attributed to setup apply (#868, base#2549) |
+| `just docker help: zh-CN setup summary names .env + .env.generated under setup apply (#868, base#2549)` | same derived-file claim in zh-CN, attributed to setup apply (#868, base#2549) |
+| `just docker help: ja setup summary names .env + .env.generated under setup apply (#868, base#2549)` | same derived-file claim in ja, attributed to setup apply (#868, base#2549) |
 | `justfile.docker: the setup doc comment names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment says the bare recipe prints help and names setup apply (base#1355)` | `just --list docker` prints this line as what `just docker setup` does, and a bare `setup` prints the subcommand help and writes nothing (wrapper/setup.sh main: no argument -> usage). A summary that says the bare recipe regenerates sends the consumer to a help screen; the line has to say what the bare recipe does and name the subcommand that writes (base#1355) |
+| `setup.sh with no argument prints the help and writes no derived file (base#2549)` | the help summaries above (and justfile.docker's doc comment) tell the user that a bare `just docker setup` only lists the subcommands. That claim is only true while the bare wrapper really writes nothing: if the no-argument branch ever regained the old apply alias, every one of those surfaces would be wrong again in the other direction. Runs the wrapper from a consumer-shaped sandbox (<repo>/.base/dist/...) so its default base path is the sandbox repo, not the mounted source tree (base#2549). |
 | `setup.sh --help: usage names .env + .env.generated (#868)` | - |
 | `setup.sh set: the next hint names .env + .env.generated (#868)` | - |
 | `setup.sh add: the next hint names .env + .env.generated (#868)` | - |
@@ -4434,7 +4435,7 @@ its reason so a guard that goes quiet fails here by name.
 | `_pin_go_mod_set_line: refuses a line that is not a require entry and rewrites only the version token (base#1463)` | The bump rewrites only a line the scanner emitted; asked for the go directive it refuses rather than editing a line no pin can name, and on an entry it replaces the version token alone, not the same string in the comment (review round 2, base#1463). |
 | `_pin_is_declaration: go.mod with no line number is rc 2 (base#1463)` | A go.mod line with no line number cannot be answered from the scanner; it is a caller error (2), not a "no". |
 
-### test/bats/unit/help_lang_spec.bats (20)
+### test/bats/unit/help_lang_spec.bats (24)
 
 --help / --lang coverage across the recipe-backing scripts (#655,
 ADR-00000011 §6). Runs each script directly (no `just`): asserts the
@@ -4467,6 +4468,10 @@ live in justfile_user_spec.bats.
 | `init.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `completions.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `test.sh rejects --lang (test namespace is English-only, #655)` | machine/CI namespace, no i18n |
+| `help.sh docker --lang en: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | a bare `just docker setup` prints the subcommand help and writes nothing (wrapper/setup.sh main: no argument -> usage); the summary used to say it regenerates the derived files, which sends a user to a help screen while their .env / compose.yaml stay stale (base#2549) |
+| `help.sh docker --lang zh-TW: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | same claim in zh-TW; a string fix that lands in one locale is not a fix (base#2549) |
+| `help.sh docker --lang zh-CN: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | same claim in zh-CN; a string fix that lands in one locale is not a fix (base#2549) |
+| `help.sh docker --lang ja: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | same claim in ja; a string fix that lands in one locale is not a fix (base#2549) |
 
 ### test/bats/unit/home_literal_lint_spec.bats (17)
 
