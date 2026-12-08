@@ -994,7 +994,7 @@ nothing.
 | `canonical-ignore-sync: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 | `canonical-ignore-sync: the dispatcher has a case arm for it (base#1275)` | The driver must be dispatchable by the name the table carries |
 
-### test/bats/unit/catalog_description_lint_spec.bats (10)
+### test/bats/unit/catalog_description_lint_spec.bats (11)
 
 The rule is base#922's and the first implementation was base#976's, which
 scanned the RENDERED catalogue. That made the rule opt-outable by table
@@ -1022,6 +1022,7 @@ independent of the live tree; a final case drives the REAL tree.
 | `_run_catalog_description: a marker that says nothing FAILS at any count` | The non-answer floor. A cell that clears a red build without saying anything is the cheapest way out of one, so `-`, `TBD` and `...` are refused as the missing sentence wearing less ink -- and refused at any count, because writing one is an edit, not inherited debt. |
 | `_run_catalog_description: a short but real description passes the floor` | An honest six-character description says something the test name does not, and this driver's own header argues that a guard whose false positives are the good rows is worse than no guard. The floor is "has a word in it", and this pins that the line is drawn there and not at a length. |
 | `_run_catalog_description: an unreadable '@test' line FAILS` | A `@test` line the canonical form cannot read is counted by the heading count and skipped by the reader, which would put the two out of step with every gate green. Failing closed here is what makes the refusal in spec-markers.sh reach a person. |
+| `_run_catalog_description: an indented '# why:' in a test body FAILS` | An indented marker in a test body renders nothing and reads as a description in the file, and four of them went unnoticed because they only spent the ceiling. Failing here is what makes the finding reach a person instead of sitting in the slack. |
 | `_run_catalog_description: a spec-free scan root dies rather than passing vacuously` | A scan that finds nothing must DIE, not report clean. This is the failure mode the whole repo keeps paying for: a relocated tree, a lint that quietly covers zero files, and a green line that reads as a verdict over the suite. |
 | `_run_catalog_description: a nonexistent scan root dies, naming it` | The same non-vacuity in its other spelling -- a root that is not there at all. Reporting "0 undescribed" for a path that does not exist is the same false green with a different cause. |
 
@@ -1384,12 +1385,12 @@ between them can be asserted at all.
 | `reclaim.sh rejects a --stale window that is not a duration` | - |
 | `reclaim.sh --run removes this run's artifacts across all four kinds` | - |
 | `reclaim.sh --run leaves a CONCURRENT run's artifacts alone (the trap)` | - |
-| `reclaim.sh --run with a per-job key spares sibling jobs on the same host` | - |
+| `reclaim.sh --run with a per-job key spares sibling jobs on the same host` | Jobs of one run share a docker host. With a per-job key (<run>-<attempt>-<slug>) a finishing job removes only its own containers; coverage-3 must not match coverage-4 or coverage-30 (digit boundary). |
 | `reclaim.sh --run does not mistake attempt 10 for attempt 1` | - |
-| `_name_owned_by: a run-level key does not own a per-job image name` | - |
+| `_name_owned_by: a run-level key does not own a per-job image name` | key `100000-1` matched `ci-100000-1-bats-unit-1-12`, so a run-level job's --run deleted sibling jobs' images. |
 | `_name_owned_by: a run-level key still owns its own names` | guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix. |
 | `_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact` | the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415. |
-| `reclaim.sh --run with a run-level key spares a per-job image by name` | - |
+| `reclaim.sh --run with a run-level key spares a per-job image by name` | the per-job image is found by name only here (no ownership label), so the name predicate alone decides; per-job key still removes it. |
 | `reclaim.sh --run finds an artifact by its ownership label alone` | - |
 | `reclaim.sh --run never issues a blanket prune` | - |
 | `reclaim.sh --dry-run reports without removing anything` | - |
@@ -1399,7 +1400,7 @@ between them can be asserted at all.
 | `reclaim.sh --stale ignores artifacts that are not CI-owned` | - |
 | `reclaim.sh --stale delegates the unowned classes to prune.sh with the same window` | - |
 | `reclaim.sh --stale never touches volumes` | - |
-| `reclaim.sh --stale spares a freshly re-tagged image whose content Created is old` | - |
+| `reclaim.sh --stale spares a freshly re-tagged image whose content Created is old` | an artifact image keeps its old .Created; the per-job re-tag inherits it, so Created alone swept an image the job had just loaded. |
 | `reclaim.sh --stale still removes an idle CI image old on both clocks` | the fix must not turn the sweep off; an image idle on both clocks is still reclaimed, base#2416. |
 | `reclaim.sh --stale falls back to Created when the obtained time is empty` | an image with no recorded obtained time must still be aged, by .Created, not skipped, base#2416. |
 | `reclaim.sh --stale warns when an image obtained time cannot be parsed` | an unparseable obtained time must be reported, not silently skipped, base#2416. |
@@ -8796,7 +8797,7 @@ force-rewritten.
 | `self-location: the self-test dispatcher loads with BASH_SOURCE unpopulated (#869)` | - |
 | `self-location: every docker lib module loads with BASH_SOURCE unpopulated (#869)` | - |
 
-### test/bats/unit/spec_markers_spec.bats (12)
+### test/bats/unit/spec_markers_spec.bats (13)
 
 The grammar this reader implements is the whole of the contract between an
 author and doc/test/*.md: a description is authored on the lines above the
@@ -8821,6 +8822,7 @@ file and renders as nothing, and an orphan is what a rename leaves behind.
 | `_spec_markers_scan: a blank line between block and test detaches it, and the block is an orphan` | A blank line is what separates a block from its test, and the failure it causes is invisible: the prose is still in the file, still reads as a description, and reaches nothing. Both halves are asserted -- the test comes back UNMARKED and the block is reported as an orphan -- because either one alone would let the other regress. |
 | `_spec_markers_scan: a bare '#' inside a test's block is a detached finding` | A bare `#` inside a block is how a description detaches without a blank line, and it is the shape a re-wrap or a paste produces. It is a finding rather than a paragraph break precisely because it looks like formatting. |
 | `_spec_markers_scan: a second '# why:' inside one block is a nested-marker finding` | Two markers for one test are two answers, and the renderer can only use one. Reporting it is what keeps the second from being silently absorbed into the first as prose. |
+| `_spec_markers_scan: an indented '# why:' inside a test body is an indented-marker finding` | An indented marker inside a test body is prose an author meant as the description and the catalogue never reads, so the test renders `-` and quietly spends the undescribed ceiling. Both halves are asserted -- the test stays UNMARKED and the line is reported -- whether the indent is spaces or a tab. |
 | `_spec_markers_scan: a '@test' line the canonical form cannot read is a finding, not a skip` | THE load-bearing case for the counts. The per-spec heading count is `grep -c '^@test'`, so a line the counter counts and the reader skips would put the heading and the rows out of step with every gate green. The reader opens on the counter's own anchor and REFUSES what it cannot read; it must not quietly pass over it. |
 | `_spec_markers_scan: a '# why:' in the opening comment run is the file blurb` | The file-level block is the section blurb, and it is told apart from a test's description by POSITION alone -- so the opening comment run has to be read as its own site rather than as the first test's marker. |
 | `_spec_markers_scan: a bare '#' in the FILE block is a paragraph break, not a finding` | Twenty-one section blurbs in this tree are two or more paragraphs. Flattening them would destroy structure the generator can reproduce exactly, so a bare `#` means something different here than it does above a test -- there is no `@test` beneath it to detach from. |
