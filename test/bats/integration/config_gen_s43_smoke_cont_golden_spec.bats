@@ -69,19 +69,32 @@ _regen_case() {
       return 1
     }
   done
-  mkdir -p "${_d}"
-  cp -- "${CORPUS}/${_name}.Dockerfile" "${_d}/Dockerfile"
-  _build_tree "${CORPUS}/${_name}.tree" "${_d}/.base/dist/test/bats/smoke"
+  # why: each step is checked on its own; a failing step must not be hidden
+  # by a later one that succeeds.
+  mkdir -p "${_d}" || return 1
+  cp -- "${CORPUS}/${_name}.Dockerfile" "${_d}/Dockerfile" || return 1
+  _build_tree "${CORPUS}/${_name}.tree" "${_d}/.base/dist/test/bats/smoke" \
+    || return 1
   (
     cd "${_d}" || exit 1
     LOG_FORMAT=json bash -c '
-      source "$1/_lib.sh"; source "$1/dockerfile_migrate.sh"
-      apply_migrations Dockerfile > raw.events 2>&1
-      migrated_files > out.files
+      source "$1/_lib.sh" || exit 1
+      source "$1/dockerfile_migrate.sh" || exit 1
+      apply_migrations Dockerfile > raw.events 2>&1 || {
+        echo "apply_migrations failed ($?)" >&2
+        exit 1
+      }
+      migrated_files > out.files || {
+        echo "migrated_files failed ($?)" >&2
+        exit 1
+      }
     ' _ "${LIB}"
   ) || return 1
-  _project_events "${_d}/raw.events" > "${_d}/out.events"
-  cp -- "${_d}/Dockerfile" "${_d}/out.dockerfile"
+  _project_events "${_d}/raw.events" > "${_d}/out.events" || {
+    echo "event projection failed: ${_d}/raw.events" >&2
+    return 1
+  }
+  cp -- "${_d}/Dockerfile" "${_d}/out.dockerfile" || return 1
 }
 
 # _check_case <case> -- regenerate and compare each output with its golden.
@@ -234,33 +247,44 @@ _check_case() {
 
 # ── the partition check ─────────────────────────────────────────────────────
 
-# why: each sccont fixture has exactly one .tree and the three goldens, and
-# no golden or tree lacks a fixture.
-@test "s43 sccont golden: every fixture has its tree and three goldens and no extra" {
-  local _f _stem _e _bad=0
-  for _f in "${CORPUS}"/s43_sccont_*.Dockerfile; do
+# _check_partition <corpus-dir> <golden-dir> -- each sccont fixture has
+# exactly one .tree and the three goldens, and no golden or tree lacks a
+# fixture.
+_check_partition() {
+  local _corpus="$1" _golden="$2" _f _stem _e _bad=0
+  for _f in "${_corpus}"/s43_sccont_*.Dockerfile; do
     [[ -e "${_f}" ]] || continue
     _stem="$(basename -- "${_f}" .Dockerfile)"
-    [[ -f "${CORPUS}/${_stem}.tree" ]] || {
+    [[ -f "${_corpus}/${_stem}.tree" ]] || {
       echo "fixture with no tree: ${_stem}.tree" >&2
       _bad=1
     }
     for _e in dockerfile files events; do
-      if [[ ! -f "${GOLDEN}/${_stem}.${_e}" ]]; then
+      if [[ ! -f "${_golden}/${_stem}.${_e}" ]]; then
         echo "fixture with no golden: ${_stem}.${_e}" >&2
         _bad=1
       fi
     done
   done
-  for _f in "${CORPUS}"/s43_sccont_*.tree; do
+  # why: a case owns exactly <stem>.Dockerfile and <stem>.tree in the corpus;
+  # any other s43_sccont_<case>.* (e.g. a .tree.bak) is an extra file.
+  for _f in "${_corpus}"/s43_sccont_*; do
+    [[ -e "${_f}" ]] || continue
+    _e="$(basename -- "${_f}")"
+    case "${_e#*.}" in
+      Dockerfile | tree) ;;
+      *) echo "unexpected corpus file: ${_f}" >&2; _bad=1 ;;
+    esac
+  done
+  for _f in "${_corpus}"/s43_sccont_*.tree; do
     [[ -e "${_f}" ]] || continue
     _stem="$(basename -- "${_f}" .tree)"
-    if [[ ! -f "${CORPUS}/${_stem}.Dockerfile" ]]; then
+    if [[ ! -f "${_corpus}/${_stem}.Dockerfile" ]]; then
       echo "tree with no fixture: ${_f}" >&2
       _bad=1
     fi
   done
-  for _f in "${GOLDEN}"/s43_sccont_*; do
+  for _f in "${_golden}"/s43_sccont_*; do
     [[ -e "${_f}" ]] || continue
     _stem="$(basename -- "${_f}")"
     _stem="${_stem%.*}"
@@ -268,16 +292,95 @@ _check_case() {
       dockerfile | files | events) ;;
       *) echo "unexpected golden extension: ${_f}" >&2; _bad=1 ;;
     esac
-    if [[ ! -f "${CORPUS}/${_stem}.Dockerfile" ]]; then
+    if [[ ! -f "${_corpus}/${_stem}.Dockerfile" ]]; then
       echo "golden with no fixture: ${_f}" >&2
       _bad=1
     fi
   done
   for _stem in heal only warn; do
-    [[ -f "${CORPUS}/s43_sccont_${_stem}.Dockerfile" ]] || {
+    [[ -f "${_corpus}/s43_sccont_${_stem}.Dockerfile" ]] || {
       echo "fixture missing: s43_sccont_${_stem}" >&2
       _bad=1
     }
   done
   (( _bad == 0 ))
+}
+
+# _copy_partition -- copy the sccont corpus and goldens into scratch dirs
+# ${BATS_TEST_TMPDIR}/{corpus,golden} so a test can tamper with them.
+_copy_partition() {
+  mkdir -p "${BATS_TEST_TMPDIR}/corpus" "${BATS_TEST_TMPDIR}/golden"
+  cp -- "${CORPUS}"/s43_sccont_* "${BATS_TEST_TMPDIR}/corpus/"
+  cp -- "${GOLDEN}"/s43_sccont_* "${BATS_TEST_TMPDIR}/golden/"
+}
+
+# why: each sccont fixture has exactly one .tree and the three goldens, and
+# no golden or tree lacks a fixture.
+@test "s43 sccont golden: every fixture has its tree and three goldens and no extra" {
+  run _check_partition "${CORPUS}" "${GOLDEN}"
+  assert_success
+}
+
+# why: an untouched copy of the corpus passes, so the tamper tests below fail
+# only because of what they add.
+@test "s43 sccont golden: the partition check passes on an untouched copy" {
+  _copy_partition
+  run _check_partition "${BATS_TEST_TMPDIR}/corpus" "${BATS_TEST_TMPDIR}/golden"
+  assert_success
+}
+
+# why: base#2351 says one extra file per fixture fails the spec; a stray
+# s43_sccont_<case>.* in the corpus is such an extra file.
+@test "s43 sccont golden: an extra corpus file for a case fails the partition check" {
+  local _x
+  for _x in s43_sccont_heal.tree.bak s43_sccont_warn.Dockerfile.orig; do
+    rm -rf "${BATS_TEST_TMPDIR}/corpus" "${BATS_TEST_TMPDIR}/golden"
+    _copy_partition
+    : > "${BATS_TEST_TMPDIR}/corpus/${_x}"
+    run _check_partition "${BATS_TEST_TMPDIR}/corpus" "${BATS_TEST_TMPDIR}/golden"
+    assert_failure
+    assert_output --partial "${_x}"
+  done
+}
+
+# why: same rule for the goldens.
+@test "s43 sccont golden: an extra golden file for a case fails the partition check" {
+  _copy_partition
+  : > "${BATS_TEST_TMPDIR}/golden/s43_sccont_heal.events.bak"
+  run _check_partition "${BATS_TEST_TMPDIR}/corpus" "${BATS_TEST_TMPDIR}/golden"
+  assert_failure
+  assert_output --partial "s43_sccont_heal.events.bak"
+}
+
+# ── a failing step fails the case ───────────────────────────────────────────
+
+# _stub_lib <body> -- a LIB dir whose dockerfile_migrate.sh sources the real
+# one, keeps the real apply_migrations as _real_apply_migrations and then
+# defines apply_migrations as <body>. Points LIB at it.
+_stub_lib() {
+  local _s="${BATS_TEST_TMPDIR}/stub_lib"
+  mkdir -p "${_s}"
+  printf 'source %q\n' "${LIB}/_lib.sh" > "${_s}/_lib.sh"
+  {
+    printf 'source %q\n' "${LIB}/dockerfile_migrate.sh"
+    printf '%s\n' 'eval "_real_$(declare -f apply_migrations)"'
+    printf 'apply_migrations() { %s; }\n' "$1"
+  } > "${_s}/dockerfile_migrate.sh"
+  LIB="${_s}"
+}
+
+# why: the stub runs the real oracle and only changes the exit status, so
+# every output still matches its golden; the case must fail anyway.
+@test "s43 sccont golden: a failing apply_migrations fails the case" {
+  _stub_lib '_real_apply_migrations "$@"; return 3'
+  run _check_case heal
+  assert_failure
+}
+
+# why: a raw event jq cannot parse after the real events leaves the projected
+# lines intact, so out.events still matches; the jq error must fail the case.
+@test "s43 sccont golden: an unparsable raw event fails the case" {
+  _stub_lib '_real_apply_migrations "$@"; local _rc=$?; echo "{not json"; return "${_rc}"'
+  run _check_case heal
+  assert_failure
 }
