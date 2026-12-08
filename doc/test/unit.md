@@ -5480,7 +5480,7 @@ directory is a no-op).
 | `_logrotate_prune: never prunes a SIBLING service's symlink sharing the dir (#805)` | - |
 | `_logrotate_prune: missing dir is a no-op (best-effort) (#805)` | - |
 
-### test/bats/unit/merged_pr_comment_yaml_spec.bats (11)
+### test/bats/unit/merged_pr_comment_yaml_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -5495,6 +5495,7 @@ directory is a no-op).
 | `merged-pr-comment: a prior bot comment with the marker suppresses a second post` | A re-run of the job after a successful post must not comment twice. The fixture is the REST comment list holding a comment the bot authored that starts with the marker line (base#2012) |
 | `merged-pr-comment: a human comment quoting the marker does not suppress the post` | A human comment that quotes the marker is not the bot's earlier post, so it must not suppress the notification (base#2012) |
 | `merged-pr-comment: more than one page of closing issues fails and posts nothing` | closingIssuesReferences is read one page at a time (first:100). When more remain, a list presented as complete would drop issues silently, so the step must fail and post nothing (base#2012) |
+| `merged-pr-comment: the step writes its body inside the test's own temp dir` | The step writes its body to ${RUNNER_TEMP:-/tmp}/merged-pr-comment.md. Each GitHub job has its own RUNNER_TEMP, but bats runs these cases in parallel: without a per-test RUNNER_TEMP every case shares /tmp/merged-pr-comment.md and one case can post another's body (base#2594) |
 
 ### test/bats/unit/moving_tag_lint_spec.bats (25)
 
