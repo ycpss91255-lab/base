@@ -10780,7 +10780,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_render_advanced_menu: tmpfs entry no longer dispatches` | - |
 | `_render_advanced_menu: security still dispatches` | - |
 
-### test/bats/unit/tui_spec.bats (139)
+### test/bats/unit/tui_spec.bats (142)
 
 Pure-logic unit tests for the TUI support libraries (`_tui_conf.sh`). No
 dialog/whiptail invocations here — strictly validators, mount-string
@@ -10967,6 +10967,9 @@ overlay; writes no override)
 | `_edit_section_deploy: no migration suggestion when gpu_runtime already used (#517)` | - |
 | `_show_runtime_env_info shows an info msgbox about .env and writes nothing (#497)` | - |
 | `_edit_section_deploy writes the canonical gpu_runtime key (#517)` | - |
+| `setup_tui.sh --bogus exits 2 and names the argument on stderr (base#2543)` | - |
+| `setup_tui.sh -h still exits 0 (base#2543)` | - |
+| `setup_tui.sh --help still exits 0 (base#2543)` | - |
 
 ### test/bats/unit/upgrade_migration_reachability_spec.bats (5)
 
