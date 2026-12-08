@@ -573,7 +573,7 @@ EOS
 # ════════════════════════════════════════════════════════════════════
 # Pre-prune hook abort
 #
-# prune.sh guards its prune work with `_run_pre_hook prune "$@" || exit $?`
+# prune.sh guards its prune work with `_run_pre_hook prune "${ORIG_ARGV[@]}" || exit $?`
 # (after arg parsing + target selection, before any `docker ... prune`).
 # A failing pre-hook must abort with the hook's rc AND must NOT run any
 # docker prune. Locked here so a refactor that drops/reorders the
@@ -591,6 +591,18 @@ HOOK
   run -7 bash "${SANDBOX}/prune.sh" --networks
   assert_output --partial "PRE_PRUNE_HOOK_FIRED"
   refute_output --partial "docker network prune"
+}
+
+# why: The hook Contract (doc/guide/setup-workflow.md) hands a hook the
+# "Same \"$@\" the wrapper received". prune.sh's parser shifted its argv
+# empty before the hook calls, so a hook could not tell `--networks` from
+# `--images`. Both hooks must get the wrapper's argv verbatim, in order.
+@test "prune.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  seed_argv_hooks "${SANDBOX}" prune
+  run bash "${SANDBOX}/prune.sh" --networks --images -y
+  assert_success
+  assert_hook_argv pre --networks --images -y
+  assert_hook_argv post --networks --images -y
 }
 
 # ════════════════════════════════════════════════════════════════════

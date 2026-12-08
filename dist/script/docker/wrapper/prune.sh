@@ -603,6 +603,8 @@ _run_worktree_orphans_prune() {
 }
 
 main() {
+  # Preserve the wrapper argv for both hooks before parsing (base#2540).
+  local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
   # shared --lang pre-pass. See lib/wrapper.sh.
   _wrapper_lang_prepass prune "$@"
@@ -744,7 +746,7 @@ main() {
 
   # pre-prune hook fires after arg parsing + target selection,
   # before any docker prune fires. Skipped under --dry-run.
-  _run_pre_hook prune "$@" || exit $?
+  _run_pre_hook prune "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   # Resolve per-target until value: --until overrides the per-kind default.
   local _net_until="${UNTIL_OVERRIDE:-10m}"
@@ -822,7 +824,7 @@ main() {
 
   # post-prune hook fires at end of main, after all prune
   # targets complete.
-  _run_post_hook prune "$@"
+  _run_post_hook prune "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}"
 }
 
 main "$@"

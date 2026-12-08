@@ -1297,3 +1297,38 @@ assert_bridge_refusal() {
     assert_equal "${output}" ""
     assert_stderr_contains "$@"
 }
+
+# ── wrapper hook argv (base#2540) ───────────────────────────────────────────
+#
+# seed_argv_hooks <repo> <wrapper>
+#   Install executable pre/post hooks for <wrapper> under
+#   <repo>/script/hooks/{pre,post}/. Each hook writes the argv it received,
+#   one `<arg>` per line, to "${HOOK_ARGV_DIR}/<pre|post>", so a spec can
+#   compare it with the argv the wrapper itself was called with. Exports
+#   HOOK_ARGV_DIR (under TEMP_DIR) when the caller has not set one.
+seed_argv_hooks() {
+    local _repo="${1:?BUG: seed_argv_hooks expects a repo dir}"
+    local _wrapper="${2:?BUG: seed_argv_hooks expects a wrapper name}"
+    local _kind
+    export HOOK_ARGV_DIR="${HOOK_ARGV_DIR:-${TEMP_DIR:?}/hook-argv}"
+    mkdir -p "${HOOK_ARGV_DIR}"
+    for _kind in pre post; do
+        mkdir -p "${_repo}/script/hooks/${_kind}"
+        cat > "${_repo}/script/hooks/${_kind}/${_wrapper}.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '<%s>\n' "$@" > "${HOOK_ARGV_DIR}/$(basename "$(dirname "$0")")"
+HOOK
+        chmod +x "${_repo}/script/hooks/${_kind}/${_wrapper}.sh"
+    done
+}
+
+# assert_hook_argv <pre|post> <arg>...
+#   The <pre|post> hook seeded by seed_argv_hooks ran and received exactly
+#   <arg>... -- same words, same order, nothing dropped or added.
+assert_hook_argv() {
+    local _kind="${1:?BUG: assert_hook_argv expects pre or post}"
+    shift
+    local _file="${HOOK_ARGV_DIR:?BUG: seed_argv_hooks first}/${_kind}"
+    [[ -f "${_file}" ]] || fail "${_kind} hook never ran (no ${_file})"
+    assert_equal "$(cat "${_file}")" "$(printf '<%s>\n' "$@")"
+}

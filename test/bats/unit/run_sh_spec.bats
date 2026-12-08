@@ -377,6 +377,31 @@ HOOK
   assert_output --partial "POST_RUN_HOOK_FIRED"
 }
 
+# why: run.sh is the reference the other wrappers were brought in line
+# with (base#2540): it keeps ORIG_ARGV before its parser runs, so both
+# hooks get the wrapper's argv verbatim. Pinned here so that reference
+# cannot drift while the others follow it.
+@test "run.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  _hook_fixture
+  seed_argv_hooks "${SANDBOX}" run
+  run bash "${SANDBOX}/run.sh" -t test -d
+  assert_success
+  assert_hook_argv pre -t test -d
+  assert_hook_argv post -t test -d
+}
+
+# why: Forwarding the original argv must not make the hooks fire where they
+# never did: `--dry-run` is in that argv, and the dry-run contract is
+# still that neither hook runs.
+@test "run.sh --dry-run still skips both hooks (base#2540)" {
+  _hook_fixture
+  seed_argv_hooks "${SANDBOX}" run
+  run bash "${SANDBOX}/run.sh" --dry-run -t test -d
+  assert_success
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
+
 # why: The detach branch is the one place the wrapper hands compose a target
 # and nothing read it back. The foreground paths are pinned at argv level
 # ("up test"), and the two existing detached cases assert a post-run hook
@@ -1179,7 +1204,7 @@ _hook_fixture() {
 }
 
 @test "run.sh aborts on a failing pre-run hook and skips compose up (#690)" {
-  # run.sh: `_run_pre_hook run "$@" || exit $?` fires after env prep,
+  # run.sh: `_run_pre_hook run "${ORIG_ARGV[@]}" || exit $?` fires after env prep,
   # BEFORE the build delegate and `_compose_project up`. A pre-hook that
   # exits 7 must abort the wrapper (status 7) and no `compose up` may run.
   # Locked so a refactor dropping/reordering the `|| exit $?` cannot start

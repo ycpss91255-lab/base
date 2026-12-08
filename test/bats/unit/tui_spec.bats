@@ -2090,3 +2090,40 @@ _517_stub_deploy() {
   _edit_section_deploy
   [ "$(_override_get "deploy.gpu_runtime" "")" == "nvidia" ]
 }
+
+# ════════════════════════════════════════════════════════════════════
+# hook argv contract (base#2540)
+# ════════════════════════════════════════════════════════════════════
+
+# why: The hook Contract (doc/guide/setup-workflow.md) hands a hook the
+# "Same \"$@\" the wrapper received". main shifted `--lang` and the
+# section off before both hook calls, so a setup_tui hook saw nothing of
+# what the user asked for. Both hooks must get main's argv verbatim.
+# main runs for real up to the hook lines; only what would open a
+# terminal UI or touch a real conf (backend probe, conf load, the
+# section editor, commit) is stubbed. setup_tui.sh is sourced through a
+# symlink in a sandbox holding `.base`, so its readonly FILE_PATH -- the
+# root hook.sh looks hooks up under -- is the sandbox, not /source.
+@test "setup_tui.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  local _sandbox="${TEMP_DIR}/repo"
+  mkdir -p "${_sandbox}/.base"
+  ln -s /source/dist/script/docker/wrapper/setup_tui.sh "${_sandbox}/setup_tui.sh"
+  : > "${_sandbox}/setup.toml"
+  seed_argv_hooks "${_sandbox}" setup_tui
+  # shellcheck disable=SC1091
+  source "${_sandbox}/setup_tui.sh"
+  assert_equal "${FILE_PATH}" "$(cd "${_sandbox}" && pwd -P)"
+  _transcript_begin() { :; }
+  _transcript_detach() { :; }
+  _backend_detect() { return 0; }
+  _load_current() { return 0; }
+  _tui_local_layer_notice() { :; }
+  _warn_if_lang_rejected() { :; }
+  _warn_if_deploy_word_ambiguous() { :; }
+  _edit_section_network() { :; }
+  _commit_and_setup() { :; }
+  run main --lang en network
+  assert_success
+  assert_hook_argv pre --lang en network
+  assert_hook_argv post --lang en network
+}

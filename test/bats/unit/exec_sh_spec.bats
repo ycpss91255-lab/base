@@ -751,7 +751,7 @@ EOS
 }
 
 @test "exec.sh post-exec hook failure overrides the forwarded rc (#690)" {
-  # exec.sh: `_run_post_hook exec "$@" || exit $?` (after capturing
+  # exec.sh: `_run_post_hook exec "${ORIG_ARGV[@]}" || exit $?` (after capturing
   # _exec_rc). A failing post-hook must override the container rc so the
   # wrapper surfaces the hook failure. Container command succeeds (rc 0);
   # the post-hook exits 9 → wrapper must exit 9, not 0.
@@ -803,7 +803,7 @@ HOOK
 }
 
 @test "exec.sh aborts on a failing pre-exec hook and skips compose exec (#690)" {
-  # exec.sh: `_run_pre_hook exec "$@" || exit $?` fires AFTER the
+  # exec.sh: `_run_pre_hook exec "${ORIG_ARGV[@]}" || exit $?` fires AFTER the
   # not-running guard, BEFORE `_compose_project exec`. A pre-hook that
   # exits 7 must abort the wrapper (status 7) and the docker `exec`
   # command must NEVER run. Real mode (pre-hook no-ops under --dry-run).
@@ -818,4 +818,18 @@ HOOK
   run -7 bash "${SANDBOX}/exec.sh" -- whoami
   assert_output --partial "PRE_EXEC_HOOK_FIRED"
   refute_output --partial "docker compose exec"
+}
+
+# why: The hook Contract (doc/guide/setup-workflow.md) hands a hook the
+# "Same \"$@\" the wrapper received". exec.sh's parser shifted `-C`,
+# `-T`, `-t devel` and `--` off before the hook calls, so a hook saw only
+# the CMD. Both hooks must get the wrapper's argv verbatim, flags
+# included -- `-C` too, as run.sh has always passed it.
+@test "exec.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  _exec_rc_fixture
+  seed_argv_hooks "${SANDBOX}" exec
+  run bash "${SANDBOX}/exec.sh" -C "${SANDBOX}" -T -t devel -- echo hi
+  assert_success
+  assert_hook_argv pre -C "${SANDBOX}" -T -t devel -- echo hi
+  assert_hook_argv post -C "${SANDBOX}" -T -t devel -- echo hi
 }

@@ -222,6 +222,8 @@ EOF
 }
 
 main() {
+  # Preserve the wrapper argv for both hooks before parsing (base#2540).
+  local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture orchestration; detach before exec
   # shared --lang pre-pass. See lib/wrapper.sh.
   _wrapper_lang_prepass exec "$@"
@@ -357,7 +359,7 @@ ${_hint}"
 
   # pre-exec hook fires after container-running check, before
   # the actual `compose exec`. Skipped under --dry-run.
-  _run_pre_hook exec "$@" || exit $?
+  _run_pre_hook exec "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   # orchestration (incl. the not-running precheck error + pre-hook)
   # is captured; detach before handing the terminal to the exec session.
@@ -374,7 +376,7 @@ ${_hint}"
   # failure path alike; the container is still running so the hook can
   # `docker exec` for final reporting. A failing hook still wins over the
   # container's own rc.
-  _run_post_hook exec "$@" || exit $?
+  _run_post_hook exec "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
   return "${_exec_rc}"
 }
 

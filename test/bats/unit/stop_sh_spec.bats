@@ -336,7 +336,7 @@ teardown() {
 # ════════════════════════════════════════════════════════════════════
 # Pre-stop hook abort
 #
-# stop.sh guards its teardown with `_run_pre_hook stop "$@" || exit $?`
+# stop.sh guards its teardown with `_run_pre_hook stop "${ORIG_ARGV[@]}" || exit $?`
 # (after env load, before `_down_project` → `docker compose down`). A
 # failing pre-hook must abort with the hook's rc AND must NOT run
 # compose down. Locked here so a refactor that drops/reorders the
@@ -354,6 +354,18 @@ HOOK
   assert_output --partial "PRE_STOP_HOOK_FIRED"
   refute_output --partial "docker compose"
   refute_output --partial "down --remove-orphans"
+}
+
+# why: The hook Contract (doc/guide/setup-workflow.md) hands a hook the
+# "Same \"$@\" the wrapper received". stop.sh's parser shifted its argv
+# empty before the hook calls, so a hook branching on `--prune` never saw
+# it. Both hooks must get the wrapper's argv verbatim, order included.
+@test "stop.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" --prune -v
+  assert_success
+  assert_hook_argv pre --prune -v
+  assert_hook_argv post --prune -v
 }
 
 # ── a checkout with no .env.generated is a checkout stop still has to end ─
