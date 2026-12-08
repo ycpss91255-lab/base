@@ -2890,7 +2890,7 @@ workflow, whose shape the last section pins.
 | `coverage-local workflow: drives test.sh --coverage-local` | the workflow has to drive the MODE, through the same entry an operator uses. A validation job that called `--coverage` would be a second, slower way of running what CI already runs and would never exercise the merge this issue is about. Read as the SET of modes the workflow invokes, off the code, because two things would otherwise pass a broken file: the header comment names `test.sh --coverage-local` twice, so a whole-file `--partial` stays green after the run step is switched back to the serial mode; and there are TWO invocations (with and without `--jobs`), so a `--partial` over either one is satisfied by the other. A set has neither hole -- and the `--jobs` branch matters most, because `--jobs` on the serial mode is an invocation the entry refuses outright. |
 | `self-test.yaml: the PR gate is unchanged -- no self-hosted runner, no local mode` | production must be untouched. The acceptance criterion is explicit that the PR gate keeps the hosted matrix, and the cheapest way for that to rot is a job quietly added to self-test.yaml on the way past. |
 
-### test/bats/unit/coverage_path_spec.bats (37)
+### test/bats/unit/coverage_path_spec.bats (44)
 
 the mode writes no coverage figure and does not depend on the shard
 partition; the cases below pin both, and what it refuses.
@@ -2913,6 +2913,13 @@ partition; the cases below pin both, and what it refuses.
 | `main: unknown option dies with ci_unknown_option (#692)` | #692 unknown-flag guard |
 | `main: --hadolint without --lint dies (narrowing flag, not standalone) (#692)` | #692 narrowing-flag typo guard |
 | `main: --group without --lint, or beside a tool, dies before compose (base#1412)` | base#1412. `--group` narrows `--lint` the way `--hadolint` does; standalone it is a typo, and with a tool it asks for two narrowings of one run. Both refuse before compose, so neither costs an image or runs a lint the caller did not ask for. |
+| `main --lint: two tool flags run both lint drivers, not only the last (base#2566)` | base#2566. Two tool flags must run BOTH tools, not the last one. |
+| `main --lint: a failing tool among several fails the run and the rest still run (base#2566)` | base#2566. A failing tool among several fails the run, and the tools after it are still run. The failing one is named FIRST so that a run which stopped at it, or dropped it, is told apart from a fixed one. |
+| `main --lint: LINT_TOOL carries every named tool, and one tool exactly as before (base#2566)` | base#2566. The LINT_TOOL hand-off is the one channel that reaches the container (_run_via_compose passes `-e LINT_TOOL=...`), so several tools have to travel in it; and a single tool has to travel exactly as before, because the self-test lint probe compares LINT_TOOL to one bare tool name. |
+| `main --lint: one tool flag runs only that driver, with no phase summary on failure (base#2566)` | base#2566 AC3. One tool flag behaves exactly as before: only that driver runs, and its failure is its own report, not the multi-tool phase summary. |
+| `main --lint: no tool flag still runs every tabled lint driver (base#2566)` | base#2566 AC3. No tool flag still runs the whole table. |
+| `main: several tool flags without --lint, or beside --group, are refused naming each flag (base#2566)` | base#2566. The narrowing refusals name every tool flag the operator typed, each spelled as a flag. |
+| `usage: --lint documents that several tool flags combine (base#2566)` | base#2566 AC1. The usage says tool flags combine; every per-tool line reads "With --lint: run only X", which alone suggests they do not. |
 | `main: --lint --group refuses a malformed spec before compose (base#1412)` | base#1412. A malformed group spec is refused on the host, before compose: it is a typo, and a typo should cost no image build. |
 | `main --ci: LINT_GROUP routes the lint-only run to one group (base#1412)` | base#1412. LINT_GROUP is how the in-image lint-static job selects its group; it has to reach `_run_lint_group`, whose refusal of an out-of-range spec is the observable proof that the group branch, not the whole-phase or single-tool branch, took the run. |
 | `_run_lint_tool: every host lint entry point is refused on a CI runner (base#1412)` | base#1412 review round 7. CI lints inside the test-tools image, as the local gate does. A reading of the workflow cannot see every way a step reaches a host arm (a value an earlier step put in $GITHUB_ENV, a step that runs only on some runs), so the one lint dispatch refuses a CI runner's host itself. Every host entry point goes through it: the --<tool>-only family, --hadolint-only, --lint-group and `--ci` run on the host. None of them may reach a driver. |
@@ -6341,7 +6348,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (45)
+### test/bats/unit/prune_sh_spec.bats (51)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6355,23 +6362,25 @@ zh-TW), `--until` / `--lang` value-required guards, unknown-flag exit-2,
 individual `--networks` / `--images` / `--builder` / `--volumes` dry-run
 output (each with its own default grace; volume output omits `--filter`),
 **`--all` aggregator** (network + image + builder; volumes intentionally
-excluded), **`--until <dur>` override** across all selected targets,
-**volume confirmation prompt** (`n` aborts with exit-1 + i18n "aborted"
-message; closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y`
-skips the prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity
-(accepted but no-op for daemon-wide prune; value-required + directory
-guards), usage help mentions every flag family, and **#388
-`--worktree-orphans` mode** (13 cases): per-test smart docker stub keyed on
-`DOCKER_IMAGES_OUTPUT` / `DOCKER_RMI_LOG` mocks `docker images` + `rmi`;
-fixtures construct real `<workspace>/worktree/<name>/` dirs so the existence
-check has something to consult. Cases cover empty-list no-op, owner-match +
-missing worktree → rmi, owner-match + worktree alive → keep, main-checkout
-pattern (no hyphen) → keep, **two safety gates**: bare-name image → skip
-("Skipping N bare-name image" log), other-owner image → skip ("Skipping N
-image(s) owned by another user" log). Plus `--repo` filter, `--dry-run`
-plan-only output, `-y` skip prompt, missing `--workspace` + empty `.env` →
-exit 2, `--workspace` flag wins over `.env` `WS_PATH`, `--owner` flag wins
-over `.env` `DOCKER_HUB_USER`, and `--help` mentions all four new flags.
+excluded), **`--until <dur>` override** across network / image / builder
+targets, **`--until` with `--volumes` warns (base#2539)** instead of logging
+a volume `until=` that `docker volume prune` never applies, **volume
+confirmation prompt** (`n` aborts with exit-1 + i18n "aborted" message;
+closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y` skips the
+prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity (accepted but
+no-op for daemon-wide prune; value-required + directory guards), usage help
+mentions every flag family, and **#388 `--worktree-orphans` mode** (13
+cases): per-test smart docker stub keyed on `DOCKER_IMAGES_OUTPUT` /
+`DOCKER_RMI_LOG` mocks `docker images` + `rmi`; fixtures construct real
+`<workspace>/worktree/<name>/` dirs so the existence check has something to
+consult. Cases cover empty-list no-op, owner-match + missing worktree → rmi,
+owner-match + worktree alive → keep, main-checkout pattern (no hyphen) →
+keep, **two safety gates**: bare-name image → skip ("Skipping N bare-name
+image" log), other-owner image → skip ("Skipping N image(s) owned by another
+user" log). Plus `--repo` filter, `--dry-run` plan-only output, `-y` skip
+prompt, missing `--workspace` + empty `.env` → exit 2, `--workspace` flag
+wins over `.env` `WS_PATH`, `--owner` flag wins over `.env`
+`DOCKER_HUB_USER`, and `--help` mentions all four new flags.
 
 Plus the **`--worktree-orphans` interactive confirmation gate (#699)** — the
 destructive `docker rmi` loop only reaches its prompt when neither `-y` nor
@@ -6414,6 +6423,12 @@ fallback is present.
 | `prune.sh --all --dry-run prints network + image + builder (NOT volumes)` | - |
 | `prune.sh --networks --until 1h --dry-run overrides default 10m grace` | - |
 | `prune.sh --all --until 1h --dry-run overrides all default graces` | - |
+| `prune.sh --volumes --until 1h --dry-run warns and never claims until=1h (base#2539)` | `docker volume prune` has no `until` filter, so _run_prune never passes one for volumes -- but the volume log used to print `until=<value>`, telling a user who ran `--volumes --until 7d` that only week-old volumes would go when every unused volume goes. The chosen behaviour is a warning, not a refusal: `--until` still governs the other targets selected in the same call (`--images --volumes --until 1h`), so refusing the combination would take a valid use away. The volume log carries no `until=` at all, and the warning names both flags. |
+| `prune.sh --volumes --until 1h --lang zh-TW warns in Traditional Chinese (base#2539)` | - |
+| `prune.sh --volumes --dry-run without --until prints no until= and no warning (base#2539)` | - |
+| `prune.sh --images --until 1h --dry-run still filters images by until=1h (base#2539)` | - |
+| `prune.sh --images --volumes --until 1h --dry-run keeps the image filter and warns for volumes (base#2539)` | - |
+| `prune.sh --help in all four languages says --until does not apply to --volumes (base#2539)` | - |
 | `prune.sh --volumes without -y prompts and aborts on 'n'` | - |
 | `prune.sh --volumes without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
 | `prune.sh --volumes -y skips the prompt (dry-run for safety)` | - |
