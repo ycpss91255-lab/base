@@ -4224,7 +4224,7 @@ hold the hook to leaving ordinary messages alone.
 | `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
 | `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
 
-### test/bats/unit/githooks_spec.bats (25)
+### test/bats/unit/githooks_spec.bats (27)
 
 Unit tests for the local git hooks (`.githooks/pre-push`) and their
 installer (`script/githooks/install.sh`). The pre-push hook is the first,
@@ -4260,6 +4260,8 @@ silently disable hooks that are already in use.
 | `install: re-running on a chained repo is idempotent` | Running the installer again on a chained repo changes nothing and does not chain twice, so the existing hooks still run once per commit (AC5). |
 | `install: a hook added to the existing dir after chaining still runs` | A hook the contributor adds to their own dir after install is still reached through the chain, so the setup does not freeze the hook set seen on the first run. |
 | `install: re-chains after core.hooksPath is set back to the original dir` | Pointing core.hooksPath back at the original dir and re-running the installer chains it again instead of tripping over the dispatcher left from the first run. |
+| `install --check: fails when the chained commit-msg link is missing` | The dispatcher dir holds one link per hook name. If the commit-msg link is gone, git finds no commit-msg hook and the marker check is off, so --check must not keep reporting the chained setup as active. |
+| `install: re-running restores a missing chained commit-msg link` | Re-running the installer is the repair step --check points to: it must put a missing dispatcher link back, not just say "already active" while the commit-msg check stays off. |
 
 ### test/bats/unit/gitignore_spec.bats (55)
 

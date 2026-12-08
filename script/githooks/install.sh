@@ -30,8 +30,27 @@ _chain_path() {
   printf '%s/base-hooks-chain\n' "${_common}"
 }
 
-_chain_ready() {
+# The dispatcher can run: its script and saved path exist.
+_chain_base_ready() {
   [[ -x "${1}/.dispatch" && -f "${1}/.original-path" ]]
+}
+
+# The chain is complete: the dispatcher can run and every hook name links
+# to it, so git reaches the tracked hooks for each of them.
+_chain_ready() {
+  local _hook
+  _chain_base_ready "${1}" || return 1
+  for _hook in "${_CHAIN_HOOKS[@]}"; do
+    [[ -L "${1}/${_hook}" && "$(readlink -- "${1}/${_hook}")" == .dispatch ]] \
+      || return 1
+  done
+}
+
+_link_chain_hooks() {
+  local _hook
+  for _hook in "${_CHAIN_HOOKS[@]}"; do
+    ln -sfn -- .dispatch "${1}/${_hook}"
+  done
 }
 
 _write_dispatcher() {
@@ -87,6 +106,11 @@ _install_chain() (
       echo "git hooks: already active (core.hooksPath=${_chain})"
       return 0
     fi
+    if _chain_base_ready "${_chain}"; then
+      _link_chain_hooks "${_chain}"
+      echo "git hooks: active, restored dispatcher links (core.hooksPath=${_chain})"
+      return 0
+    fi
     echo "git hooks: incomplete dispatcher at '${_chain}'" >&2
     return 1
   fi
@@ -103,9 +127,7 @@ _install_chain() (
   _write_dispatcher > "${_stage}/.dispatch"
   chmod +x "${_stage}/.dispatch"
   mv -f -- "${_stage}/.dispatch" "${_stage}/.original-path" "${_chain}/"
-  for _hook in "${_CHAIN_HOOKS[@]}"; do
-    ln -sfn -- .dispatch "${_chain}/${_hook}"
-  done
+  _link_chain_hooks "${_chain}"
 
   git config --local core.hooksPath "${_chain}"
   echo "git hooks: active (core.hooksPath=${_chain})"

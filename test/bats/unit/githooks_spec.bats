@@ -443,3 +443,39 @@ _log_lines() {
   _git_commit "${MARKED_MSG}"
   assert_failure
 }
+
+# why: The dispatcher dir holds one link per hook name. If the commit-msg
+# link is gone, git finds no commit-msg hook and the marker check is off, so
+# --check must not keep reporting the chained setup as active.
+@test "install --check: fails when the chained commit-msg link is missing" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  rm -f "${REPO}/.git/base-hooks-chain/commit-msg"
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial "not active"
+}
+
+# why: Re-running the installer is the repair step --check points to: it
+# must put a missing dispatcher link back, not just say "already active"
+# while the commit-msg check stays off.
+@test "install: re-running restores a missing chained commit-msg link" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  rm -f "${REPO}/.git/base-hooks-chain/commit-msg"
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+  # pre-commit runs before commit-msg, so the refused commit counts too.
+  [ "$(_log_lines pre-commit)" = 2 ] \
+    || fail "other-hooks/pre-commit ran $(_log_lines pre-commit) times, want 2"
+}
