@@ -4645,7 +4645,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (110)
+### test/bats/unit/init_spec.bats (124)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4766,6 +4766,20 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_populate_config: the seeded placeholder and ADR-00000030 name the convention identically` | seeded text and the record use one vocabulary |
 | `the resync: stops when the INI-to-TOML migration is declined (base#1148)` | the one case where continuing is worse than stopping: everything after this point in `main` writes the file the refusal declined to write, and the seeded default then locks the migration out for good |
 | `the resync: an INI that converts does not stop it (base#1148)` | the stop is for the refusal only. A repo with no INI at all, and a repo whose INI converts, must resync to the end |
+| `main: an unknown argument exits 2 before any write path (base#2535)` | AC1/AC4 -- an unknown flag must stop init before any write path |
+| `main: --dry-run and a --gen-conf typo are refused, not resynced (base#2535)` | AC1 -- the issue's two real-world triggers, a flag init never had and a typo of --gen-conf, are both refused rather than resynced |
+| `main: an unknown argument after --gen-conf still exits 2 (base#2535)` | AC1 -- the WHOLE argv is validated, so an unknown token after a valid --gen-conf still stops the conf write |
+| `main: the error names the first unknown argument (base#2535)` | AC1 -- the error names the FIRST unknown argument |
+| `main: --force without --gen-conf exits 2 (base#2535)` | AC2/AC4 -- a bare --force has nothing to force; refuse it |
+| `main: --force --gen-conf generates the conf with force, no resync (base#2535)` | AC3/AC4 -- --force is position-independent |
+| `main: --gen-conf --force still generates the conf with force (base#2535)` | AC5 regression -- --gen-conf --force keeps forcing |
+| `main: --gen-conf alone generates the conf without force (base#2535)` | AC5 regression -- --gen-conf alone does not force |
+| `main: no arguments still runs the existing-repo resync (base#2535)` | AC5 regression -- no arguments still runs the full resync |
+| `main: --lang and --bootstrap-just are still accepted (base#2535)` | AC5 regression -- the flags main already consumed stay accepted |
+| `main: --help still prints usage and writes nothing (base#2535)` | AC5 regression -- --help prints usage, succeeds, touches nothing |
+| `main: usage documents that unknown arguments are refused (base#2535)` | AC6 -- usage states that unknown arguments are refused instead of leaving a reader to assume they are ignored |
+| `main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)` | AC1 -- two modes in one argv used to resolve to whichever came first, so a query (--list-*) after --gen-conf silently wrote the conf. Conflicting modes are refused like an unknown argument |
+| `main: --help after --gen-conf prints usage and writes nothing (base#2535)` | AC5 -- --help answers wherever it appears instead of being shadowed by an earlier --gen-conf that writes the conf |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 
@@ -4870,7 +4884,7 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `self-test.yaml: the just install is pinned from the accessor, not left to install latest (#948)` | - |
 | `release-test-tools.yaml: the just smoke check asserts the version, not exit 0 (#948)` | - |
 
-### test/bats/unit/justfile_spec.bats (32)
+### test/bats/unit/justfile_spec.bats (33)
 
 Static content checks for the layered just entry (ADR-00000005 / #545,
 ADR-00000010; ADR-00000011: docker + base are `mod?` namespaces, not a
@@ -4903,6 +4917,7 @@ what reaches a wrapper.
 | `base root justfile: every top-level mod? has one adjacent one-line doc comment (#720)` | #720 -- same invariant for base's self-dev entry |
 | `just docker: a forwarded flag arrives as ONE argument, space or pipe (base#1289)` | the consumer's own interface re-read every flag it forwarded (base#1289) |
 | `just docker start --help still prints usage and starts nothing (base#1289)` | converting the -h scan by accident is the regression this invites (base#1289) |
+| `base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)` | base's own entry imports the same justfile.docker; its start --dry-run must not run a container either (base#2537) |
 | `no forwarding line in justfile.docker interpolates {{ (base#1289)` | a transliteration that reintroduces {{ on a forwarding line is the way this comes back (base#1289) |
 | `just release forwards a flag as ONE argument (base#1289)` | the release namespace re-read the flags it forwarded, same shape as base#1284 and base#1289's docker slice |
 | `no live line in justfile.release interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{ is how this comes back |
@@ -4915,7 +4930,7 @@ what reaches a wrapper.
 | `set positional-arguments does not disturb template new (base#1289)` | base#1299's quote() fix must survive the setting this slice adds |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
-### test/bats/unit/justfile_user_spec.bats (36)
+### test/bats/unit/justfile_user_spec.bats (40)
 
 Executable tests for the user-facing layered entry + namespaces (#546 /
 ADR-00000005; ADR-00000011: docker is a namespace, `just docker build`).
@@ -4936,6 +4951,10 @@ status).
 | `just docker setup-tui forwards to ./script/setup_tui.sh` | - |
 | `just docker start --help prints composite usage and does NOT build or run (#779)` | - |
 | `just docker start -h short-circuits like --help (#779)` | - |
+| `just docker start --dry-run previews BOTH stages: run.sh also gets --dry-run (base#2537)` | `start --dry-run` previewed the build and then really ran the container -- the run stage got no args (base#2537) |
+| `just docker start with no args still builds, then runs, in that order (base#2537)` | regression guard for the plain composite (base#2537) |
+| `just docker start --no-cache forwards --no-cache to build only (base#2537)` | regression guard -- build flags stay with build (base#2537) |
+| `just docker start --help documents --dry-run as previewing both stages (base#2537)` | the help said the run stage takes no args, which --dry-run now contradicts (base#2537) |
 | `just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)` | - |
 | `just base update runs upgrade.sh --check (apt-aligned, #652)` | #652 -- apt-aligned check |
 | `just base init forwards to ./.base/dist/script/base/init.sh (#653, #654, ADR-00000011)` | - |
@@ -7443,7 +7462,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
-### test/bats/unit/self_test_yaml_spec.bats (215)
+### test/bats/unit/self_test_yaml_spec.bats (218)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7949,8 +7968,11 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: coverage job never re-sets CI_RUN_KEY at job or step level (base#2273)` | job_env.sh now prints CI_RUN_KEY=<run>-<attempt>-<slug> (base#2328). The coverage shard's always() reclaim runs `--run "${CI_RUN_KEY}"`; with the workflow-level per-run key its name regex ci-<key>([^0-9]\|$) also matched the siblings' ci-<key>-<slug> projects, so the first shard to finish removed the others' containers (exit 137, run 46112164146). Every consumer of the key in the coverage job must therefore run after job_env.sh, and nothing inside the job may set CI_RUN_KEY back to the run key (base#2273). |
 | `self-test.yaml: coverage steps using CI_RUN_KEY all come after the job_env.sh step (base#2273)` | a step that reads CI_RUN_KEY before job_env.sh runs would see the workflow-level per-run key and reclaim the sibling shards' containers (exit 137), so every consumer must come after the job_env.sh step (base#2273). |
 | `self-test.yaml: coverage shard echoes CI_RUN_KEY with the other per-shard names (base#2273)` | the CI log is the proof that the per-job values win over the workflow-level env, so the step that echoes the names must print CI_RUN_KEY too, and the job_env.sh step must list it (base#2273). |
-| `self-test.yaml: bats-unit job needs, if, runs-on, timeout and shard matrix mirror coverage (base#2391)` | bats-unit is the PR's non-instrumented unit shard job (base#2388): it consumes the same compute-shards list as coverage and must run on the same runner source and the same needs, with a tighter 10 minute job bound. Expected literals are the issue's acceptance criteria (base#2391). |
+| `self-test.yaml: bats-unit job needs, if, runs-on and shard matrix mirror coverage (base#2391)` | bats-unit is the PR's non-instrumented unit shard job (base#2388): it consumes the same compute-shards list as coverage and must run on the same runner source and the same needs. Expected literals are the issue's acceptance criteria (base#2391); the job and step bounds are pinned per runner pool by the base#2533 tests below. |
 | `self-test.yaml: bats-unit test step runs --bats-unit-shard with the weights blob and no kcov or coverage artifact (base#2391)` | the PR job must run the plain unit shard; any kcov instrumentation or coverage artifact in it would repeat the coverage job's cost on every PR and defeat the split (base#2391). |
+| `self-test.yaml: bats-unit unit step bound is wider on the hosted fallback (FLEET_STUCK=true) and stays 5 on the cpu fleet (base#2533)` | when fleet_stuck.sh says the cpu fleet is stuck, select_runner.sh moves the whole run to ubuntu-latest, and the 5 minute unit step bound tuned for the cpu fleet then times out a shard on every such run (run 47867439089: 5 of 12 shards cut at 5 minutes). Fed the classify output of FLEET_STUCK=true, the step bound must come out wider than the cpu fleet's, while an unset or false FLEET_STUCK keeps exactly 5 (base#2533). |
+| `self-test.yaml: bats-unit job bound stays 10 on the cpu fleet and stays above the step bound on the hosted fallback (base#2533)` | the job bound must stay above the step bound on both pools, or GitHub cancels the job before the step can fail with its log intact; the cpu fleet keeps its 10 minute job bound untouched (base#2533). |
+| `self-test.yaml: bats-unit names base#2533 in its comments and a timed-out shard still fails the rollup (base#2533)` | AC1 asks the chosen behaviour to be written down where it lives, and AC4 forbids turning a real timeout into a pass: the unit step keeps a hard bound (no continue-on-error) and the rollup still fails a timed-out (failure) or cancelled bats-unit (base#2533). |
 | `self-test.yaml: bats-unit sets up and tears down like coverage: job_env, obtain, reclaim then always() cleanup (base#2391)` | the cpu fleet runs shards on a shared docker daemon, so bats-unit shards need the same per-shard names, reclaim and cleanup as coverage (base#2273); with a bare run key two shards collide (exit 137). |
 | `self-test.yaml: ci-rollup needs bats-unit right after bats-fragile and release does not (base#2391)` | branch protection requires ci-rollup alone; bats-unit outside its needs is a unit-test red nobody sees. The slot after bats-fragile keeps the list diff to one name, and release must not need it: a tag event does not run the PR-only job (base#2391). |
 | `self-test.yaml: ci-rollup verdicts for bats-unit: success passes, deselected skip is excused, selected or missing-key skip fails (base#2391)` | the rollup's skip excuse is keyed by an explicit job-to-key map; with bats-unit missing from it, a deselected (select_bats_unit=false) skip would fail the required check on every docs-only PR, and a selected-but-skipped one must still fail (base#2391). |
