@@ -61,6 +61,9 @@
 #                    remove; it is not a paragraph break.
 #   nested-marker    A second `# why:` inside one block. Two markers for
 #                    one test are two answers.
+#   indented-marker  A `# why:` line preceded by whitespace. A marker
+#                    must start in the first column to be read as a
+#                    description; indentation hides it from the catalogue.
 #   orphan           A `# why:` line attached to no `@test` and not the
 #                    file blurb. This is what a rename leaves behind, and
 #                    it is the check that keeps the guard non-vacuous in
@@ -88,6 +91,7 @@ fi
 # skipped -- see `noncanonical` above.
 _SPEC_MARKER_TEST_RE='^@test[[:space:]]+"(.*)"[[:space:]]*\{[[:space:]]*$'
 _SPEC_MARKER_WHY_RE='^#[[:space:]]*why:[[:space:]]*(.*)$'
+_SPEC_MARKER_INDENTED_WHY_RE='^[[:space:]]+#[[:space:]]*why:'
 _SPEC_MARKER_BLANK_COMMENT_RE='^#[[:space:]]*$'
 
 # _spec_marker_trim_into <outvar> <string> -- <string> with leading and
@@ -281,9 +285,12 @@ _spec_markers_scan() {
     fi
   fi
 
-  # Every `# why:` nothing claimed. Reported in line order, which is why
-  # this is a sweep over the file rather than an accumulation above.
+  # Sweep the file for indented markers and unclaimed `# why:` lines.
   for (( _i = 1; _i <= _n; _i++ )); do
+    if [[ "${_sm_lines[_i-1]}" =~ ${_SPEC_MARKER_INDENTED_WHY_RE} ]]; then
+      _sm_findings+=( "${_i}"$'\t'indented-marker$'\t'"a '# why:' line starts with whitespace -- start the marker in the first column so the catalogue can read it" )
+      continue
+    fi
     [[ "${_sm_lines[_i-1]}" =~ ${_SPEC_MARKER_WHY_RE} ]] || continue
     [[ -n "${_sm_claimed[${_i}]:-}" ]] && continue
     _sm_findings+=( "${_i}"$'\t'orphan$'\t'"a '# why:' block attached to no '@test' -- a renamed or deleted test leaves one behind, and it would read as a description of something" )

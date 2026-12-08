@@ -484,7 +484,7 @@ ci-passed: contents: read'
 # callers keep today's behaviour; without the declaration a caller passing it
 # fails workflow validation.
 @test "multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)" {
-  # why: build-worker.yaml's `build` job stays closed on a merge_group run
+  # build-worker.yaml's `build` job stays closed on a merge_group run
   # unless the caller passes merge_group_same_repo: 'true' (base#1587). A
   # dispatcher without the input can never open it, so every shard is
   # skipped on the queue. The default must stay 'false' (fail closed).

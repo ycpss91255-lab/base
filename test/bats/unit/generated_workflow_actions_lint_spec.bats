@@ -1266,7 +1266,7 @@ _write_generator_raw() {
 # why: A short name substituted into a longer one it prefixes fabricated a ref that
 # appears in no declaration, and the backstop found nothing to refuse
 @test "generated-workflow-actions: a bare \$NAME is a finding, not a resolution (#987)" {
-  # why: the bare spelling has no terminator, so a global substitution of a
+  # the bare spelling has no terminator, so a global substitution of a
   # SHORT name reached into a LONGER name it prefixes. With A declared as
   # `v` and A7 as `v6`, `$A/checkout@$A7` resolved to `v/checkout@v7` -- a
   # ref that appears in no declaration -- and the trailing `$` backstop

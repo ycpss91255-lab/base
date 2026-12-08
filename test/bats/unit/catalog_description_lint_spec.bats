@@ -155,6 +155,18 @@ _spec() {
   assert_output --partial 'noncanonical'
 }
 
+# why: An indented marker in a test body renders nothing and reads as a
+# description in the file, and four of them went unnoticed because they
+# only spent the ceiling. Failing here is what makes the finding reach a
+# person instead of sitting in the slack.
+@test "_run_catalog_description: an indented '# why:' in a test body FAILS" {
+  _spec 'a_spec.bats' '# why: a real reason' '@test "a" {' \
+    '  # why: written inside the body' '}'
+  run _run_catalog_description
+  assert_failure
+  assert_output --partial 'indented-marker'
+}
+
 # why: A scan that finds nothing must DIE, not report clean. This is the
 # failure mode the whole repo keeps paying for: a relocated tree, a lint
 # that quietly covers zero files, and a green line that reads as a verdict

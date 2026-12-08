@@ -111,6 +111,21 @@ _scan() {
   assert_output --partial 'FIND:4~nested-marker~'
 }
 
+# why: An indented marker inside a test body is prose an author meant as
+# the description and the catalogue never reads, so the test renders `-`
+# and quietly spends the undescribed ceiling. Both halves are asserted --
+# the test stays UNMARKED and the line is reported -- whether the indent is
+# spaces or a tab.
+@test "_spec_markers_scan: an indented '# why:' inside a test body is an indented-marker finding" {
+  _scan '#!/usr/bin/env bats' '' '@test "a" {' '  # why: meant as the description' \
+    '  true' $'\t# why: tab-indented' '}'
+  assert_success
+  assert_output --partial 'TEST:3~0~a~'
+  assert_output --partial 'FIND:4~indented-marker~'
+  assert_output --partial 'FIND:6~indented-marker~'
+  refute_output --partial 'meant as the description'
+}
+
 # why: THE load-bearing case for the counts. The per-spec heading count is
 # `grep -c '^@test'`, so a line the counter counts and the reader skips
 # would put the heading and the rows out of step with every gate green.

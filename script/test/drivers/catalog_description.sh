@@ -252,7 +252,14 @@ readonly _CATALOG_DESC_SCAN_GLOBS=(
 # measured after the origin/main merge rather than before it, and the slack
 # goes back to 0 -- the steady state this header argues for, where the only
 # branch that edits this line is one adding an undescribed test.
-readonly _CATALOG_DESC_UNDESCRIBED_CEILING=2530
+#
+# 2526 on base#2552. Four indented markers moved out of test bodies to
+# column 0 immediately above their `@test` lines, where the catalogue reads
+# them, so the ceiling drops by those four: 2530 -> 2526. This is NOT a
+# recompute: the tree measured 2495 before the move and 2491 after it, so
+# the slack other branches left (35) is still there, and taking it back is
+# a separate measured step rather than something this change claims.
+readonly _CATALOG_DESC_UNDESCRIBED_CEILING=2526
 
 # The written-out non-answers, matched case-insensitively on the whole
 # trimmed marker. `nil`, `none`, `tbd`, `todo` and `unknown` carry a

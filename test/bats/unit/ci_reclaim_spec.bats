@@ -219,8 +219,8 @@ _removed() {
   refute_line "container theirc"
 }
 
+# why: Jobs of one run share a docker host. With a per-job key (<run>-<attempt>-<slug>) a finishing job removes only its own containers; coverage-3 must not match coverage-4 or coverage-30 (digit boundary).
 @test "reclaim.sh --run with a per-job key spares sibling jobs on the same host" {
-  # why: Jobs of one run share a docker host. With a per-job key (<run>-<attempt>-<slug>) a finishing job removes only its own containers; coverage-3 must not match coverage-4 or coverage-30 (digit boundary), base#2328.
   _state container mine  "ci-42-1-coverage-3"  "" 60
   _state container other "ci-42-1-coverage-4"  "" 60
   _state container ten   "ci-42-1-coverage-30" "" 60
@@ -254,8 +254,8 @@ _owns() {
   _name_owned_by "${1}" "${2}"
 }
 
+# why: key `100000-1` matched `ci-100000-1-bats-unit-1-12`, so a run-level job's --run deleted sibling jobs' images.
 @test "_name_owned_by: a run-level key does not own a per-job image name" {
-  # why: key `100000-1` matched `ci-100000-1-bats-unit-1-12`, so a run-level job's --run deleted sibling jobs' images, base#2415.
   run _owns "test-tools:ci-100000-1-bats-unit-1-12" "100000-1"
   assert_failure
 }
@@ -280,8 +280,8 @@ _owns() {
   assert_failure
 }
 
+# why: the per-job image is found by name only here (no ownership label), so the name predicate alone decides; per-job key still removes it.
 @test "reclaim.sh --run with a run-level key spares a per-job image by name" {
-  # why: the per-job image is found by name only here (no ownership label), so the name predicate alone decides; per-job key still removes it, base#2415.
   _state image perjob "test-tools:ci-100000-1-bats-unit-1-12" "" 60
 
   run bash "${RECLAIM}" --run 100000-1
@@ -406,8 +406,8 @@ _owns() {
 
 # ── layer 2: image age is the time this host obtained it, base#2416 ──
 
+# why: an artifact image keeps its old .Created; the per-job re-tag inherits it, so Created alone swept an image the job had just loaded.
 @test "reclaim.sh --stale spares a freshly re-tagged image whose content Created is old" {
-  # why: an artifact image keeps its old .Created; the per-job re-tag inherits it, so Created alone swept an image the job had just loaded, base#2416.
   _state image fresh "test-tools:ci-1002-1-job" 1002-1 46800 60
 
   run bash "${RECLAIM}" --stale 12h

@@ -237,7 +237,7 @@ _release_only_jobs() {
   while IFS= read -r _job; do
     _gate="$(_ci_gate "${_job}")"
     _key="${_gate#select:}"
-    # why: base#2392. classify writes coverage and coverage-gate false on every
+    # base#2392. classify writes coverage and coverage-gate false on every
     # pull request, but they run from the merge queue on: they are PR-off, not
     # release-only, and the mirror still attests them.
     [[ "${_job}" == coverage || "${_job}" == coverage-gate ]] && continue
