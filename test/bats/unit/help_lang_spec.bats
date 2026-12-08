@@ -206,3 +206,51 @@ setup() {
   assert_failure
   assert_output --partial "Unknown option"
 }
+
+# ── docker help: the setup summary describes the bare recipe (base#2549) ──────
+
+# The setup row of `help.sh docker --lang <code>`, picked by its recipe
+# column (the setup-tui row also mentions setup.toml).
+_docker_setup_row() {
+  bash /source/dist/script/docker/lib/help.sh docker --lang "$1" \
+    | awk '$1=="just" && $2=="docker" && $3=="setup"'
+}
+
+# Assert one locale's setup summary: the main clause (before the first
+# parenthesis) says the bare recipe lists the subcommands, the whole row
+# names `just docker setup apply` as the command that regenerates, and the
+# old "bare setup regenerates" sentence is gone.
+_assert_setup_row() {
+  local _lang="$1" _subcmd_word="$2" _old="$3"
+  run _docker_setup_row "${_lang}"
+  assert_success
+  assert_output --partial "just docker setup apply"
+  refute_output --partial "${_old}"
+  local _head="${output%%\(*}"
+  _head="${_head%%（*}"
+  [[ "${_head}" == *"${_subcmd_word}"* ]] \
+    || fail "${_lang} setup summary main clause does not say it lists subcommands: ${_head}"
+}
+
+# why: a bare `just docker setup` prints the subcommand help and writes
+# nothing (wrapper/setup.sh main: no argument -> usage); the summary used to
+# say it regenerates the derived files, which sends a user to a help screen
+# while their .env / compose.yaml stay stale (base#2549)
+@test "help.sh docker --lang en: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_setup_row en "subcommand" "Regenerate .env / .env.generated / compose.yaml from setup.toml"
+}
+
+# why: same claim in zh-TW; a string fix that lands in one locale is not a fix (base#2549)
+@test "help.sh docker --lang zh-TW: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_setup_row zh-TW "子命令" "依 setup.toml 重新產生 .env / .env.generated 與 compose.yaml"
+}
+
+# why: same claim in zh-CN; a string fix that lands in one locale is not a fix (base#2549)
+@test "help.sh docker --lang zh-CN: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_setup_row zh-CN "子命令" "依 setup.toml 重新生成 .env / .env.generated 与 compose.yaml"
+}
+
+# why: same claim in ja; a string fix that lands in one locale is not a fix (base#2549)
+@test "help.sh docker --lang ja: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_setup_row ja "サブコマンド" "setup.toml から .env / .env.generated と compose.yaml を再生成"
+}

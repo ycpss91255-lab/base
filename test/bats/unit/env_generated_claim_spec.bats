@@ -31,28 +31,47 @@ setup() {
 # `just docker help` -- the localized recipe listing (all four locales)
 # ════════════════════════════════════════════════════════════════════
 
-@test "just docker help: en setup summary names .env + .env.generated (#868)" {
-  run bash "${HELP_SH}" docker --lang en
-  assert_success
-  assert_output --partial "Regenerate .env / .env.generated / compose.yaml from setup.toml"
+# The setup row of `help.sh docker --lang <code>`, picked by its recipe
+# column so the setup-tui row (which also mentions setup.toml) cannot
+# satisfy the assertion.
+_help_setup_row() {
+  bash "${HELP_SH}" docker --lang "$1" | awk '$1=="just" && $2=="docker" && $3=="setup"'
 }
 
-@test "just docker help: zh-TW setup summary names .env + .env.generated (#868)" {
-  run bash "${HELP_SH}" docker --lang zh-TW
+# why: `just docker help` prints this row as what `just docker setup` does,
+# and a bare `setup` prints the subcommand help and writes nothing
+# (wrapper/setup.sh main: no argument -> usage). The summary still names
+# both derived env files (#868), but the regeneration belongs to
+# `just docker setup apply`, not to the bare recipe (base#2549)
+@test "just docker help: en setup summary names .env + .env.generated under setup apply (#868, base#2549)" {
+  run _help_setup_row en
   assert_success
-  assert_output --partial "重新產生 .env / .env.generated 與 compose.yaml"
+  assert_output --partial ".env / .env.generated / compose.yaml"
+  assert_output --partial "just docker setup apply"
 }
 
-@test "just docker help: zh-CN setup summary names .env + .env.generated (#868)" {
-  run bash "${HELP_SH}" docker --lang zh-CN
+# why: same derived-file claim in zh-TW, attributed to setup apply (#868, base#2549)
+@test "just docker help: zh-TW setup summary names .env + .env.generated under setup apply (#868, base#2549)" {
+  run _help_setup_row zh-TW
   assert_success
-  assert_output --partial "重新生成 .env / .env.generated 与 compose.yaml"
+  assert_output --partial ".env / .env.generated 與 compose.yaml"
+  assert_output --partial "just docker setup apply"
 }
 
-@test "just docker help: ja setup summary names .env + .env.generated (#868)" {
-  run bash "${HELP_SH}" docker --lang ja
+# why: same derived-file claim in zh-CN, attributed to setup apply (#868, base#2549)
+@test "just docker help: zh-CN setup summary names .env + .env.generated under setup apply (#868, base#2549)" {
+  run _help_setup_row zh-CN
   assert_success
-  assert_output --partial ".env / .env.generated と compose.yaml を再生成"
+  assert_output --partial ".env / .env.generated 与 compose.yaml"
+  assert_output --partial "just docker setup apply"
+}
+
+# why: same derived-file claim in ja, attributed to setup apply (#868, base#2549)
+@test "just docker help: ja setup summary names .env + .env.generated under setup apply (#868, base#2549)" {
+  run _help_setup_row ja
+  assert_success
+  assert_output --partial ".env / .env.generated と compose.yaml"
+  assert_output --partial "just docker setup apply"
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -77,6 +96,33 @@ setup() {
   assert_line --index 0 --partial 'Print the setup subcommands'
   assert_line --index 0 --partial 'just docker setup apply regenerates'
   refute_line --index 0 --regexp '^# Regenerate'
+}
+
+# why: the help summaries above (and justfile.docker's doc comment) tell
+# the user that a bare `just docker setup` only lists the subcommands. That
+# claim is only true while the bare wrapper really writes nothing: if the
+# no-argument branch ever regained the old apply alias, every one of those
+# surfaces would be wrong again in the other direction. Runs the wrapper
+# from a consumer-shaped sandbox (<repo>/.base/dist/...) so its default
+# base path is the sandbox repo, not the mounted source tree (base#2549).
+@test "setup.sh with no argument prints the help and writes no derived file (base#2549)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo"
+  mkdir -p "${_repo}/.base/dist/script/docker"
+  cp -a /source/dist/script/docker/lib /source/dist/script/docker/wrapper \
+    "${_repo}/.base/dist/script/docker/"
+  local _before _after
+  _before="$(cd "${_repo}" && find . -path ./.base -prune -o -print | sort)"
+  cd "${_repo}"
+  run bash "${_repo}/.base/dist/script/docker/wrapper/setup.sh"
+  assert_success
+  assert_output --partial "Usage:"
+  assert_output --partial "apply"
+  _after="$(find . -path ./.base -prune -o -print | sort)"
+  assert_equal "${_after}" "${_before}"
+  local _f
+  for _f in .env .env.generated compose.yaml; do
+    [[ ! -e "${_repo}/${_f}" ]] || fail "bare setup.sh wrote ${_f}"
+  done
 }
 
 # ════════════════════════════════════════════════════════════════════
