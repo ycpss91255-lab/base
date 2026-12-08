@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **655 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -344,6 +344,22 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: multiname` | continued declarations and USER as a later name in a multi-name ARG each warn at the line the ARG instruction starts on. |
 | `s43 arg_user golden: escape_directive` | a "# escape=`" directive moves the continuation character; an unclosed quote in the default is unreadable and gets the may-run-as-root notice. |
 | `s43 arg_user golden: continuation events golden equals the issue's literal events` | the issue gives the continuation events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
+
+before any Go migration exists, the shell apply_migrations with
+_MIGRATIONS=( arg_user ) is the oracle; the Go side must match byte for
+byte. Shared generator: s43_arg_user_helper.bash.
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: heredoc` | a RUN heredoc before the ARG does not swallow it; ARG USER_NAME inside a heredoc body is not a declaration (warnings at lines 5 and 10). |
+| `s43 arg_user golden: heredoc_numeric` | a numeric heredoc delimiter (<<1) still lets the following ARG USER warn. |
+| `s43 arg_user golden: heredoc_literal` | quoted << and JSON-form << open no heredoc; each ARG after is real. |
+| `s43 arg_user golden: heredoc_escape_term` | a heredoc terminator ending in the escape char continues nothing. |
+| `s43 arg_user golden: heredoc events golden equals the issue's literal events` | the issue gives the heredoc events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
