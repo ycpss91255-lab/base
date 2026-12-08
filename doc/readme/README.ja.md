@@ -769,7 +769,7 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests e7b0632e31ad d03eeac45f0e -->
+<!-- sync: development-and-tests 549910696633 40b03e3d0e1a -->
 ## 開発とテスト
 
 base の checkout 内で（`script/test/justfile.test`）：
@@ -793,6 +793,7 @@ clone ごとに 1 回 `just githooks install` を実行します。以降、`pre
 push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒否し、
 `workflow-run-name` lint を実行します（Docker 不要）。CI も同じ検査を実行し、
 こちらが本当のゲートです。
+`commit-msg` hook は AI への帰属を示すマーカーを含む commit メッセージを拒否します。
 
 カバレッジバッジは Bats 全体が Bash ソースに対して計測した kcov の行カバレッジ
 で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で

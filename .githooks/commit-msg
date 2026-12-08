@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# commit-msg - the body is script/githooks/commit-msg.sh, where shellcheck sees it.
+exec bash "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../script/githooks/commit-msg.sh" "$@"
