@@ -723,7 +723,7 @@ tag 時把 Dockerfile 的某個 target stage 推到 registry；它的參數、�
 範例，以及 base release 的 source archive 與下游 release 有何不同，見
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests e7b0632e31ad d0a71eb86b58 -->
+<!-- sync: development-and-tests 549910696633 c6b6b764481c -->
 ## 開發與測試
 
 在 base checkout 內（`script/test/justfile.test`）：
@@ -746,6 +746,7 @@ just githooks check     # 確認 hook 已啟用（啟用時 exit 0）
 每個 clone 執行一次 `just githooks install`。之後 `pre-push` hook 會在每次 push
 前擋下名稱不是 `vX.Y.Z` 或 `vX.Y.Z-rcN` 的 tag，並跑 `workflow-run-name` lint，
 不需要 Docker；CI 也跑同樣的檢查，仍是真正的關卡。
+`commit-msg` hook 會拒絕含有 AI 歸屬標記的 commit 訊息。
 
 覆蓋率徽章是 Bats 全套對 Bash 原始碼量到的 kcov 行覆蓋率，每次 release 量一次；
 Go 套件由各自的 per-package floor 把關（`just test go`）。量測方式見

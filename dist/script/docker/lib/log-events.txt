@@ -156,6 +156,7 @@ prune_skip_other_owner
 prune_nothing_selected
 prune_aborted
 prune_volume_aborted
+prune_volume_until_ignored
 prune_no_workspace
 prune_unknown_flag
 prune_reclaim_failed

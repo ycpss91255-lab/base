@@ -2040,35 +2040,58 @@ main() {
   # --lang and honors SETUP_LANG/$LANG via i18n.sh (sourced by _lib.sh). Its
   # own messages are English-only pending the localized pass; --lang
   # is validated here so the flag is accepted, not an error, uniformly with
-  # the docker wrappers. Strip --lang <code> before the positional dispatch.
+  # the docker wrappers.
   local _LANG
   _resolve_lang _LANG
   local _bootstrap_just=false
-  local -a _args=()
+  local _mode="" _conflicting_mode="" _help=false _force=false _lang_missing=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
-        _sanitize_lang _LANG "init"
-        shift 2
+        if [[ $# -lt 2 || "$2" == -* ]]; then
+          _lang_missing=true
+        else
+          _LANG="$2"
+          if [[ -z "${_LANG}" ]]; then
+            _lang_missing=true
+          else
+            _sanitize_lang _LANG "init"
+          fi
+          shift
+        fi
         ;;
       # opt-in host bootstrap of the `just` runner. Parsed before the
       # positional dispatch so it composes with the new/existing-repo flow
       # (run the bootstrap first, then init proceeds with `just` present).
       --bootstrap-just)
         _bootstrap_just=true
-        shift
         ;;
-      *) _args+=("$1"); shift ;;
+      --force)
+        _force=true
+        ;;
+      -h|--help)
+        _help=true
+        ;;
+      --gen-conf|--list-installed-paths|--list-existing-repo-signals)
+        _mode="${_mode:-$1}"
+        if [[ "${_mode}" != "$1" ]]; then
+          _conflicting_mode="${_conflicting_mode:-$1}"
+        fi
+        ;;
+      *)
+        _log_err init init_failed "display=Unknown argument '$1'. See --help."
+        exit 2
+        ;;
     esac
+    shift
   done
-  set -- "${_args[@]+"${_args[@]}"}"
 
-  if [[ "${1:-}" =~ ^(-h|--help)$ ]]; then
+  if [[ "${_help}" == "true" ]]; then
     cat >&2 <<'EOF'
-Usage: ./<subtree-prefix>/init.sh [--gen-conf [--force]] [--bootstrap-just]
-       [--list-installed-paths] [--list-existing-repo-signals]
-       [--lang <en|zh-TW|zh-CN|ja>]
+Usage: ./<subtree-prefix>/init.sh [--lang <en|zh-TW|zh-CN|ja>]
+       [--bootstrap-just] [--gen-conf [--force]]
+       ./<subtree-prefix>/init.sh --list-installed-paths|--list-existing-repo-signals
+       ./<subtree-prefix>/init.sh -h|--help
 
 Initialize a repo with the template subtree. Auto-detects:
   - Carries a signal (--list-existing-repo-signals) → create symlinks,
@@ -2090,7 +2113,8 @@ Options:
                      network / volumes / security / stage:*). Refuses
                      to overwrite an existing per-repo setup.toml unless
                      --force is given.
-  --force            With --gen-conf: overwrite existing setup.toml,
+  --force            Requires --gen-conf. Either order is accepted.
+                     Overwrite existing setup.toml,
                      backing up existing setup.toml, .env, and .env.generated
                      to setup.toml.bak, .env.bak, and .env.generated.bak first.
   --list-installed-paths
@@ -2114,6 +2138,10 @@ Options:
                      warning (never auto-installed). No-op when `just` is
                      already on PATH.
 
+An unknown argument is rejected with exit status 2.
+--gen-conf, --list-installed-paths, and --list-existing-repo-signals are
+mutually exclusive. --help can appear in any position.
+
 By default init prints a one-line warning when `just` is not on PATH
 (`just` is the user-facing entry point, ADR-00000005); init still
 completes so installing `just` later makes the repo work immediately.
@@ -2125,6 +2153,21 @@ EOF
     return 0
   fi
 
+  if [[ -n "${_conflicting_mode}" ]]; then
+    _log_err init init_failed "display=${_mode} cannot be combined with ${_conflicting_mode}. See --help."
+    exit 2
+  fi
+
+  if [[ "${_force}" == "true" && "${_mode}" != "--gen-conf" ]]; then
+    _log_err init init_failed "display=--force requires --gen-conf. See --help."
+    exit 2
+  fi
+
+  if [[ "${_lang_missing}" == "true" ]]; then
+    _log_err init init_failed "display=--lang requires a value (en|zh-TW|zh-CN|ja). See --help."
+    exit 2
+  fi
+
   # `--list-installed-paths` is a QUERY, answered here for the same reason
   # --help is answered above: before the template-source guard and before
   # the `cd` into REPO_ROOT. The caller is an auditor asking the base
@@ -2132,7 +2175,7 @@ EOF
   # initialized, so the guard that (correctly) refuses to scaffold inside
   # base must not refuse to answer a question. Nothing below this point is
   # reached, so the run mutates nothing.
-  if [[ "${1:-}" == "--list-installed-paths" ]]; then
+  if [[ "${_mode}" == "--list-installed-paths" ]]; then
     _init_installed_paths
     return 0
   fi
@@ -2143,7 +2186,7 @@ EOF
   # obtainable from a base checkout the self-run guard would (correctly)
   # refuse to scaffold in. Nothing below this point runs, so the query
   # mutates nothing.
-  if [[ "${1:-}" == "--list-existing-repo-signals" ]]; then
+  if [[ "${_mode}" == "--list-existing-repo-signals" ]]; then
     _init_existing_repo_signals
     return 0
   fi
@@ -2157,9 +2200,7 @@ EOF
 
   cd "${REPO_ROOT}"
 
-  if [[ "${1:-}" == "--gen-conf" ]]; then
-    local _force=false
-    [[ "${2:-}" == "--force" ]] && _force=true
+  if [[ "${_mode}" == "--gen-conf" ]]; then
     _gen_setup_conf "${_force}"
     return 0
   fi

@@ -1193,3 +1193,33 @@ _seed_config_gen_fixture() {
   refute_output --partial "CONFIG_GEN_DIGEST"
   refute_output --partial "-t test-tools:"
 }
+
+# ── --lang pre-pass stops at `--` (base#2568) ─────────────────────────────
+#
+# build.sh has no container CMD, but `--` still ends the wrapper's own
+# options -- the same boundary the -C pre-scan honours (base#2534). The
+# --help exit happens before the main parser reaches `--`, so the usage
+# locale shows exactly what the --lang pre-pass decided.
+
+# why: AC4 -- a --lang after `--` is not the wrapper's.
+@test "build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help -- --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before the wrapper's own --lang still localises usage.
+@test "build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}
+
+# why: AC3 -- build.sh keeps parsing options after its positional TARGET,
+# so the pre-pass must not stop at the TARGET either.
+@test "build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help test --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}
