@@ -640,3 +640,25 @@ EOS
   [[ "${stderr}" == *"Cannot connect to the Docker daemon"* ]]
   [[ "${stderr}" != *"::notice::prune"* ]]
 }
+
+# ── --lang pre-pass stops at `--` (base#2568) ─────────────────────────────
+#
+# prune.sh has no container CMD, but `--` still ends the wrapper's own
+# options -- the same boundary the -C pre-scan honours (base#2534). The
+# --help exit happens before the main parser reaches `--`, so the usage
+# locale shows exactly what the --lang pre-pass decided.
+
+# why: AC4 -- a --lang after `--` is not the wrapper's.
+@test "prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/prune.sh" --help -- --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before the wrapper's own --lang still localises usage.
+@test "prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/prune.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}

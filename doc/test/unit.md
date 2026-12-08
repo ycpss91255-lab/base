@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (68)
+### test/bats/unit/build_sh_spec.bats (71)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -614,6 +614,9 @@ runs).
 | `build.sh CONFIG_GEN_DIGEST follows .base/dockerfile/config-gen edits only (base#2045)` | pins that the digest tracks the config-gen sources, so an edit there changes the image identity (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST ignores Dockerfile.test-tools edits (base#2045)` | pins that the digest is not taken over the test-tools Dockerfile, which the config-gen binary does not depend on (base#2045). |
 | `build.sh with TEST_TOOLS_IMAGE set prints no test-tools build and no digest (base#2045)` | a caller-pinned test-tools image is never built here, so no digest argument is passed for it either (base#2045). |
+| `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 
@@ -3826,7 +3829,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (63)
+### test/bats/unit/exec_sh_spec.bats (68)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3897,6 +3900,11 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh git -C <dir> status: -C inside CMD stays in CMD, FILE_PATH unchanged (base#2534)` | the main parser ends option parsing at the first non-option token (`*) break`); the pre-scan must stop at the same place, otherwise `just docker exec git -C sub status` silently switches repos. |
 | `exec.sh -C <repo> bash: wrapper -C before CMD still redirects FILE_PATH (base#2534 regression)` | stopping the pre-scan at the CMD must not stop it before the wrapper's own -C -- a leading -C still selects the alt repo. |
 | `exec.sh -t devel -C <repo> bash: value of -t is not mistaken for the CMD start (base#2534 regression)` | `-t` / `--lang` take a value; a pre-scan that stops at the first non-dash token would stop at `devel` and miss the -C that follows. |
+| `exec.sh -- tool --lang xx: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `--lang xx` after `--` is the tool's, not exec.sh's. |
+| `exec.sh --help -- tool --lang zh-TW: usage stays in the default locale (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
+| `exec.sh --help tool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | the main parser ends options at the first non-option token, so a --lang after `tool` is the CMD's even without `--`. |
+| `exec.sh --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang is why the pre-pass exists; it must still localise the early usage exit. |
+| `exec.sh -t devel -C <repo> --help --lang zh-TW: option values are not the CMD start (base#2568 regression)` | AC3 -- value-taking options (-t, -C) must be skipped as a pair; stopping at their value would drop the wrapper's own --lang. |
 | `exec.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `exec.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `exec.sh --verbose long form is accepted (#311)` | - |
@@ -6333,7 +6341,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (43)
+### test/bats/unit/prune_sh_spec.bats (45)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6434,6 +6442,8 @@ fallback is present.
 | `prune.sh aborts on a failing pre-prune hook and skips docker prune (#690)` | - |
 | `prune.sh --all skips a kind whose prune is already running and continues (base#2329)` | CPU 主機上同一個 docker daemon 被多個 job 共用，docker 同一時間只 允許一個 prune；另一個 job 正在 prune 時，這個 job 的 prune 會回 `a prune operation is already running` 並 exit 1。這不是本 job 的失敗， prune.sh 要印 notice、略過該類別、繼續下一個類別，結束碼與沒有錯誤時 相同。假 docker 把每次呼叫記到 DOCKER_CALLS，讓測試能斷言「其餘類別仍 然被呼叫」。 |
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
+| `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (40)
 
@@ -7159,7 +7169,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (71)
+### test/bats/unit/run_sh_spec.bats (76)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7268,6 +7278,11 @@ down --remove-orphans` still runs).
 | `run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)` | the bootstrap pre-scan used to walk the whole argv, so a trailing `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a value". It must stop at the first non-option token like the main parser. |
 | `run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)` | usage tells users to put `--` before a CMD carrying a literal -C; the pre-scan must honour `--` or that documented workaround fails. |
 | `run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)` | run.sh's main parser sends any token it has no arm for -- dash or not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same token, or a dash-leading CMD such as `--version -C` dies on a -C the main parser would have passed to the container. |
+| `run.sh mytool --lang foo: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `mytool --lang foo` is the CMD's; no locale WARNING. |
+| `run.sh -- mytool --lang foo: no locale WARNING after -- (base#2568)` | - |
+| `run.sh --help mytool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
+| `run.sh --version --lang foo: an unknown dash token starts the CMD (base#2568)` | an unknown dash token starts the CMD in run.sh's main parser, so the pre-pass must stop there too (same rule as base#2534's --version -C). |
+| `run.sh -t devel -C <dir> --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang still localises the early usage exit, and value options (-t, --gui, -C) are skipped as pairs. |
 | `run.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `run.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `run.sh --verbose long form is accepted (#311)` | - |
@@ -9144,7 +9159,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (29)
+### test/bats/unit/stop_sh_spec.bats (31)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9197,6 +9212,8 @@ runs).
 | `stop.sh ends the project when a self-managed checkout has no .env.generated (#1015)` | the defect in its smallest form: the wrapper died on a missing file before it reached compose at all. The checkout is self-managed, which is the shape in which that file's absence is normal rather than a question. |
 | `stop.sh refuses a derived name when a configured checkout lost its cache (#1015)` | the other half of that shape, and the destructive one. A CONFIGURED checkout records its project name in the cache; with the cache gone and no name handed in, the derived `local-<basename>` is a name this checkout never ran under and, on a shared host, one another checkout may be running under right now -- so `down --remove-orphans` against it reports success having ended the wrong thing, or nothing. |
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
+| `stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
@@ -11453,7 +11470,7 @@ from `.base/` when present, and the lookup errors clearly when neither
 | `stop.sh --help: sources _lib.sh from .base/ (#282)` | stop resolves lib from subtree |
 | `build.sh: errors clearly when neither .base/ nor sibling _lib.sh exists (#282)` | Missing-lib hard fail |
 
-### test/bats/unit/wrapper_lib_spec.bats (30)
+### test/bats/unit/wrapper_lib_spec.bats (38)
 
 Unit tests for the wrapper-runtime module `lib/wrapper.sh` (#565), which
 hoists the cross-cutting surfaces the 5 docker wrappers (build / run / exec
@@ -11477,6 +11494,14 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `_wrapper_lang_prepass falls back to 'en' on an unsupported --lang value (#565)` | - |
 | `_wrapper_lang_prepass requires a verb argument (#565)` | - |
 | `_wrapper_lang_prepass threads each wrapper's verb into the warning (#565)` | - |
+| `_wrapper_lang_prepass exec -- tool --lang xx: _LANG unchanged, no warning (base#2568)` | AC2 -- a --lang after `--` belongs to the container CMD. |
+| `_wrapper_lang_prepass exec tool --lang zh-TW: --lang inside CMD is ignored (base#2568)` | exec's main parser ends options at the first non-option token (`*) break`), so a --lang after the CMD start is the CMD's. |
+| `_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)` | AC2 -- run.sh's main parser sends the first unknown token to CMD. |
+| `_wrapper_lang_prepass run -- mytool --lang zh-TW: --lang after -- is ignored (base#2568)` | - |
+| `_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)` | run.sh's main parser treats ANY token it has no arm for -- dash or not -- as the CMD start; the pre-pass must stop at the same token, as the -C pre-scan does (base#2534). |
+| `_wrapper_lang_prepass build\|stop\|prune -- --lang zh-TW: stops at -- (base#2568)` | AC4 -- build / stop / prune have no CMD, but `--` still ends the wrapper's own options, matching the -C pre-scan rule (base#2534). |
+| `_wrapper_lang_prepass run/exec: value options before --lang do not end the scan (base#2568 regression)` | AC3 regression -- value-taking options must be skipped as a pair, so their value is not mistaken for the CMD start. -C/--chdir is handled by bootstrap.sh but still sits in argv here and takes a value too. |
+| `_wrapper_lang_prepass build TARGET --lang / stop extra --lang still apply (base#2568 regression)` | AC3 regression -- build keeps parsing options after its positional TARGET, and stop passes unknown tokens through while still parsing, so neither may stop at a non-dash token. |
 | `_wrapper_setup_sync bootstraps via setup.sh when .env is missing (#565)` | - |
 | `_wrapper_setup_sync RUN_SETUP=true forces an interactive setup run (#565)` | - |
 | `_wrapper_setup_sync drift-check clean path does NOT re-apply (#565)` | - |
