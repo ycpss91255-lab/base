@@ -6341,7 +6341,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (45)
+### test/bats/unit/prune_sh_spec.bats (51)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6355,23 +6355,25 @@ zh-TW), `--until` / `--lang` value-required guards, unknown-flag exit-2,
 individual `--networks` / `--images` / `--builder` / `--volumes` dry-run
 output (each with its own default grace; volume output omits `--filter`),
 **`--all` aggregator** (network + image + builder; volumes intentionally
-excluded), **`--until <dur>` override** across all selected targets,
-**volume confirmation prompt** (`n` aborts with exit-1 + i18n "aborted"
-message; closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y`
-skips the prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity
-(accepted but no-op for daemon-wide prune; value-required + directory
-guards), usage help mentions every flag family, and **#388
-`--worktree-orphans` mode** (13 cases): per-test smart docker stub keyed on
-`DOCKER_IMAGES_OUTPUT` / `DOCKER_RMI_LOG` mocks `docker images` + `rmi`;
-fixtures construct real `<workspace>/worktree/<name>/` dirs so the existence
-check has something to consult. Cases cover empty-list no-op, owner-match +
-missing worktree → rmi, owner-match + worktree alive → keep, main-checkout
-pattern (no hyphen) → keep, **two safety gates**: bare-name image → skip
-("Skipping N bare-name image" log), other-owner image → skip ("Skipping N
-image(s) owned by another user" log). Plus `--repo` filter, `--dry-run`
-plan-only output, `-y` skip prompt, missing `--workspace` + empty `.env` →
-exit 2, `--workspace` flag wins over `.env` `WS_PATH`, `--owner` flag wins
-over `.env` `DOCKER_HUB_USER`, and `--help` mentions all four new flags.
+excluded), **`--until <dur>` override** across network / image / builder
+targets, **`--until` with `--volumes` warns (base#2539)** instead of logging
+a volume `until=` that `docker volume prune` never applies, **volume
+confirmation prompt** (`n` aborts with exit-1 + i18n "aborted" message;
+closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y` skips the
+prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity (accepted but
+no-op for daemon-wide prune; value-required + directory guards), usage help
+mentions every flag family, and **#388 `--worktree-orphans` mode** (13
+cases): per-test smart docker stub keyed on `DOCKER_IMAGES_OUTPUT` /
+`DOCKER_RMI_LOG` mocks `docker images` + `rmi`; fixtures construct real
+`<workspace>/worktree/<name>/` dirs so the existence check has something to
+consult. Cases cover empty-list no-op, owner-match + missing worktree → rmi,
+owner-match + worktree alive → keep, main-checkout pattern (no hyphen) →
+keep, **two safety gates**: bare-name image → skip ("Skipping N bare-name
+image" log), other-owner image → skip ("Skipping N image(s) owned by another
+user" log). Plus `--repo` filter, `--dry-run` plan-only output, `-y` skip
+prompt, missing `--workspace` + empty `.env` → exit 2, `--workspace` flag
+wins over `.env` `WS_PATH`, `--owner` flag wins over `.env`
+`DOCKER_HUB_USER`, and `--help` mentions all four new flags.
 
 Plus the **`--worktree-orphans` interactive confirmation gate (#699)** — the
 destructive `docker rmi` loop only reaches its prompt when neither `-y` nor
@@ -6414,6 +6416,12 @@ fallback is present.
 | `prune.sh --all --dry-run prints network + image + builder (NOT volumes)` | - |
 | `prune.sh --networks --until 1h --dry-run overrides default 10m grace` | - |
 | `prune.sh --all --until 1h --dry-run overrides all default graces` | - |
+| `prune.sh --volumes --until 1h --dry-run warns and never claims until=1h (base#2539)` | `docker volume prune` has no `until` filter, so _run_prune never passes one for volumes -- but the volume log used to print `until=<value>`, telling a user who ran `--volumes --until 7d` that only week-old volumes would go when every unused volume goes. The chosen behaviour is a warning, not a refusal: `--until` still governs the other targets selected in the same call (`--images --volumes --until 1h`), so refusing the combination would take a valid use away. The volume log carries no `until=` at all, and the warning names both flags. |
+| `prune.sh --volumes --until 1h --lang zh-TW warns in Traditional Chinese (base#2539)` | - |
+| `prune.sh --volumes --dry-run without --until prints no until= and no warning (base#2539)` | - |
+| `prune.sh --images --until 1h --dry-run still filters images by until=1h (base#2539)` | - |
+| `prune.sh --images --volumes --until 1h --dry-run keeps the image filter and warns for volumes (base#2539)` | - |
+| `prune.sh --help in all four languages says --until does not apply to --volumes (base#2539)` | - |
 | `prune.sh --volumes without -y prompts and aborts on 'n'` | - |
 | `prune.sh --volumes without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
 | `prune.sh --volumes -y skips the prompt (dry-run for safety)` | - |
