@@ -75,7 +75,7 @@ scaffolding on the next `just base upgrade`.
 | `pre` non-zero | Aborts the wrapper |
 | `post` non-zero | Overrides wrapper exit code; cleanup still runs (run.sh) |
 | Not executable | Hard fail with `chmod +x` hint |
-| `--dry-run` | Both hooks silently skipped. Exception: `setup.sh deploy --dry-run` still runs both setup hooks (the pre hook fires before `deploy` parses the flag; known gap, tracked separately) |
+| `--dry-run` | Both hooks silently skipped. Exception: `setup.sh deploy --dry-run` still runs both setup hooks (the pre hook fires before `deploy` parses the flag; known gap, tracked in #2599; the post hook fires from the EXIT callback, which never sees the flag) |
 
 **Example — jetson_sdk_manager binfmt setup:**
 
