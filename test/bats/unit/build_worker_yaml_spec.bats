@@ -1188,7 +1188,10 @@ _classify() {
   assert_output "false"
   run _yaml_eval "${WF}" '.jobs.build.if'
   assert_success
-  assert_output "needs.path-filter.outputs.code_changed == 'true' && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true')"
+  # base#2501: the canon is wrapped fail-closed: the classifier must have
+  # succeeded, and `approval` must have succeeded whenever approval_required
+  # is true. A skipped `approval` (every event but an external PR) still runs.
+  assert_output "!cancelled() && needs.path-filter.result == 'success' && needs.compute-matrix.result == 'success' && needs.preflight.result == 'success' && needs.approval-classify.result == 'success' && (needs.approval-classify.outputs.approval_required != 'true' || needs.approval.result == 'success') && (needs.path-filter.outputs.code_changed == 'true' && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true'))"
 }
 
 # why: On merge_group `build` is skipped unless the caller proved the group

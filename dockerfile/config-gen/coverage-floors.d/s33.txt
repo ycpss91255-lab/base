@@ -1,0 +1,3 @@
+# Coverage floors of the packages S33 brings (base#1766): <pkg> <floor>|none,
+# pkg relative to the module. Ratcheted up by cg-gates ratchet, never lowered.
+internal/convert 100.0

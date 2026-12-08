@@ -213,6 +213,9 @@ Known resolvers: $(printf '%s ' "${_PIN_RESOLVERS[@]}"). An unknown one is not a
   local -a _stray=()
   while IFS= read -r _exempt; do
     [[ -n "${_exempt}" ]] || continue
+    # A golden is copied from a fixture byte for byte, marker included, so
+    # it is exempt from this check as well (base#2423).
+    [[ "${_exempt}" == dockerfile/config-gen/testdata/golden/* ]] && continue
     grep -qE "${_PIN_MARKER_RE}" "${REPO_ROOT}/${_exempt}" 2>/dev/null \
       && _stray+=("${_exempt}")
   done <<< "$(_pin_exempt_files "${REPO_ROOT}")"

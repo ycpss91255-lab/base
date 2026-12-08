@@ -425,6 +425,139 @@ teardown() {
   assert_output --partial "--chdir"
 }
 
+# ── -C pre-scan stops at `--` / at the CMD (base#2534) ─────────────────
+#
+# The bootstrap pre-scan that applies -C used to walk the WHOLE argv, so a
+# `-C` belonging to the container CMD (`git -C sub status`, `make -C dir`,
+# `ls -C`) was taken as the wrapper's own -C. When the value happened to be
+# an existing host directory, FILE_PATH silently moved to that directory and
+# exec.sh targeted a different repo's container. Each test below seeds an
+# alt repo with a distinct project name (altuser-altimg) so a wrong redirect
+# is visible in the dry-run compose line, while the CMD must still carry the
+# literal `-C <dir>`.
+
+_seed_alt_exec_repo() {
+  local _dir="$1"
+  mkdir -p "${_dir}/.base/dist/script/docker/lib"
+  cp /source/dist/script/docker/lib/* "${_dir}/.base/dist/script/docker/lib/"
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=altimg"
+    echo "DOCKER_HUB_USER=altuser"
+  } > "${_dir}/.env.generated"
+}
+
+# why: usage documents `--` as the way to pass a literal -C inside CMD;
+# the pre-scan must stop at `--` so the -C after it reaches the container
+# untouched and the wrapper keeps operating on its own repo.
+@test "exec.sh -- git -C <dir> status: -C after -- stays in CMD, FILE_PATH unchanged (base#2534)" {
+  local ALT="${TEMP_DIR}/alt"
+  _seed_alt_exec_repo "${ALT}"
+  echo "devel" > "${COMPOSE_PS_FILE}"
+
+  run bash "${SANDBOX}/exec.sh" --dry-run -- git -C "${ALT}" status
+  assert_success
+  assert_output --partial "git -C ${ALT} status"
+  assert_output --partial "mockuser-mockimg"
+  refute_output --partial "altuser-altimg"
+}
+
+# why: the main parser ends option parsing at the first non-option token
+# (`*) break`); the pre-scan must stop at the same place, otherwise
+# `just docker exec git -C sub status` silently switches repos.
+@test "exec.sh git -C <dir> status: -C inside CMD stays in CMD, FILE_PATH unchanged (base#2534)" {
+  local ALT="${TEMP_DIR}/alt"
+  _seed_alt_exec_repo "${ALT}"
+  echo "devel" > "${COMPOSE_PS_FILE}"
+
+  run bash "${SANDBOX}/exec.sh" --dry-run git -C "${ALT}" status
+  assert_success
+  assert_output --partial "git -C ${ALT} status"
+  assert_output --partial "mockuser-mockimg"
+  refute_output --partial "altuser-altimg"
+}
+
+# why: stopping the pre-scan at the CMD must not stop it before the
+# wrapper's own -C -- a leading -C still selects the alt repo.
+@test "exec.sh -C <repo> bash: wrapper -C before CMD still redirects FILE_PATH (base#2534 regression)" {
+  local ALT="${TEMP_DIR}/alt"
+  _seed_alt_exec_repo "${ALT}"
+  echo "devel" > "${COMPOSE_PS_FILE}"
+
+  run bash "${SANDBOX}/exec.sh" -C "${ALT}" --dry-run bash
+  assert_success
+  assert_output --partial "altuser-altimg"
+  refute_output --partial "mockuser-mockimg"
+}
+
+# why: `-t` / `--lang` take a value; a pre-scan that stops at the first
+# non-dash token would stop at `devel` and miss the -C that follows.
+@test "exec.sh -t devel -C <repo> bash: value of -t is not mistaken for the CMD start (base#2534 regression)" {
+  local ALT="${TEMP_DIR}/alt"
+  _seed_alt_exec_repo "${ALT}"
+  echo "devel" > "${COMPOSE_PS_FILE}"
+
+  run bash "${SANDBOX}/exec.sh" -t devel --lang en -C "${ALT}" --dry-run bash
+  assert_success
+  assert_output --partial "altuser-altimg"
+  refute_output --partial "mockuser-mockimg"
+}
+
+# ── --lang pre-pass stops at `--` / at the CMD (base#2568) ──────────────
+#
+# The --lang pre-pass in lib/wrapper.sh used to walk the WHOLE argv, so a
+# `--lang` belonging to the container CMD re-localised the wrapper and an
+# unsupported value printed `[exec] WARNING:`. It must stop where the -C
+# pre-scan stops (base#2534): at `--` and at the CMD start. --help exits
+# from the main parser before it ever reaches the CMD, so the usage locale
+# shows exactly what the pre-pass decided.
+
+# why: AC2 -- `--lang xx` after `--` is the tool's, not exec.sh's.
+@test "exec.sh -- tool --lang xx: no locale WARNING, --lang reaches the CMD (base#2568)" {
+  echo "devel" > "${COMPOSE_PS_FILE}"
+
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/exec.sh" --dry-run -- tool --lang xx
+  assert_success
+  assert_output --partial "tool --lang xx"
+  refute_output --partial "WARNING: unsupported --lang"
+}
+
+# why: AC2 -- the wrapper's _LANG must not move either.
+@test "exec.sh --help -- tool --lang zh-TW: usage stays in the default locale (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/exec.sh" --help -- tool --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: the main parser ends options at the first non-option token, so a
+# --lang after `tool` is the CMD's even without `--`.
+@test "exec.sh --help tool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/exec.sh" --help tool --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before --lang is why the pre-pass exists; it must
+# still localise the early usage exit.
+@test "exec.sh --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/exec.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}
+
+# why: AC3 -- value-taking options (-t, -C) must be skipped as a pair;
+# stopping at their value would drop the wrapper's own --lang.
+@test "exec.sh -t devel -C <repo> --help --lang zh-TW: option values are not the CMD start (base#2568 regression)" {
+  local ALT="${TEMP_DIR}/alt"
+  _seed_alt_exec_repo "${ALT}"
+
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/exec.sh" -t devel -C "${ALT}" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -v / --verbose / -vv / --very-verbose (BUILDKIT_PROGRESS=plain,)
 # ════════════════════════════════════════════════════════════════════

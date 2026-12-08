@@ -232,8 +232,12 @@ _readme_sections() {
     fi
   done
 
-  local _j _k _end _head _hash _bline
-  local -a _body=()
+  # One sha256sum for the whole file (base#2495): each section's hash input
+  # is written to its own scratch file and all of them are hashed in a single
+  # call, so the process count no longer grows with the section count.
+  local _j _k _end _head _bline _scratch
+  local -a _body=() _inputs=() _hashes=()
+  _scratch="$(mktemp -d)" || return 1
   for (( _j = 0; _j < ${#_hidx[@]}; _j++ )); do
     if (( _j + 1 < ${#_hidx[@]} )); then
       _end=$(( ${_hidx[_j+1]} - 1 ))
@@ -254,11 +258,21 @@ _readme_sections() {
     while [[ "${#_body[@]}" -gt 0 && -z "${_body[-1]}" ]]; do
       unset '_body[-1]'
     done
-    _hash="$(printf '%s\n' "${_head}" "${_body[@]}" \
-      | sha256sum | cut -c "1-${_README_SYNC_HASH_LEN}")"
-    printf '%s\t%s\t%s\n' \
-      "$(( _hidx[_j] + 1 ))" "${_hash}" "${_hslug[_j]}"
+    printf '%s\n' "${_head}" "${_body[@]}" > "${_scratch}/${_j}"
+    _inputs+=( "${_scratch}/${_j}" )
   done
+
+  if (( ${#_inputs[@]} > 0 )); then
+    local _digest _rest
+    while read -r _digest _rest; do
+      _hashes+=( "${_digest:0:${_README_SYNC_HASH_LEN}}" )
+    done < <(sha256sum "${_inputs[@]}")
+    for (( _j = 0; _j < ${#_hidx[@]}; _j++ )); do
+      printf '%s\t%s\t%s\n' \
+        "$(( _hidx[_j] + 1 ))" "${_hashes[_j]}" "${_hslug[_j]}"
+    done
+  fi
+  rm -rf "${_scratch}"
 
   [[ "${_extglob_was_set}" -eq 1 ]] || shopt -u extglob
 }

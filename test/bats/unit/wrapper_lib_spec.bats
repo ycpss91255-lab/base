@@ -144,6 +144,115 @@ teardown() {
   done
 }
 
+# ── --lang pre-pass stops at `--` / at the CMD (base#2568) ──────────────
+#
+# The pre-pass used to walk the WHOLE argv, so a `--lang` belonging to the
+# container CMD (`exec.sh -- tool --lang xx`, `run.sh mytool --lang foo`)
+# re-localised the wrapper and, for an unsupported value, printed a
+# `[<verb>] WARNING:` the user never asked for. It must stop where the
+# -C pre-scan in bootstrap.sh stops (base#2534): at `--` for every
+# wrapper, and for run / exec also at the first token the main parser
+# treats as the CMD start.
+
+_prepass_probe() {
+  # $1 = verb, rest = argv. Prints the resulting _LANG on stdout; any
+  # _sanitize_lang warning lands on stderr (merged by `run`).
+  bash -c "
+    source ${LIB}/_lib.sh; source ${LIB}/wrapper.sh
+    LANG=en_US.UTF-8 _LANG=en
+    _wrapper_lang_prepass \"\$@\"
+    echo \"LANG=\${_LANG}\"
+  " _ "$@"
+}
+
+# why: AC2 -- a --lang after `--` belongs to the container CMD.
+@test "_wrapper_lang_prepass exec -- tool --lang xx: _LANG unchanged, no warning (base#2568)" {
+  run _prepass_probe exec -- tool --lang xx
+  assert_success
+  assert_output "LANG=en"
+  refute_output --partial "WARNING"
+}
+
+# why: exec's main parser ends options at the first non-option token
+# (`*) break`), so a --lang after the CMD start is the CMD's.
+@test "_wrapper_lang_prepass exec tool --lang zh-TW: --lang inside CMD is ignored (base#2568)" {
+  run _prepass_probe exec tool --lang zh-TW
+  assert_success
+  assert_output "LANG=en"
+}
+
+# why: AC2 -- run.sh's main parser sends the first unknown token to CMD.
+@test "_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)" {
+  run _prepass_probe run mytool --lang foo
+  assert_success
+  assert_output "LANG=en"
+  refute_output --partial "WARNING"
+}
+
+@test "_wrapper_lang_prepass run -- mytool --lang zh-TW: --lang after -- is ignored (base#2568)" {
+  run _prepass_probe run -- mytool --lang zh-TW
+  assert_success
+  assert_output "LANG=en"
+}
+
+# why: run.sh's main parser treats ANY token it has no arm for -- dash or
+# not -- as the CMD start; the pre-pass must stop at the same token, as
+# the -C pre-scan does (base#2534).
+@test "_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)" {
+  run _prepass_probe run --version --lang zh-TW
+  assert_success
+  assert_output "LANG=en"
+}
+
+# why: AC4 -- build / stop / prune have no CMD, but `--` still ends the
+# wrapper's own options, matching the -C pre-scan rule (base#2534).
+@test "_wrapper_lang_prepass build|stop|prune -- --lang zh-TW: stops at -- (base#2568)" {
+  local _v
+  for _v in build stop prune; do
+    run _prepass_probe "${_v}" -- --lang zh-TW
+    assert_success
+    assert_output "LANG=en"
+  done
+}
+
+# why: AC3 regression -- value-taking options must be skipped as a pair,
+# so their value is not mistaken for the CMD start. -C/--chdir is handled
+# by bootstrap.sh but still sits in argv here and takes a value too.
+@test "_wrapper_lang_prepass run/exec: value options before --lang do not end the scan (base#2568 regression)" {
+  run _prepass_probe exec -t devel -C /some/dir --lang zh-TW bash
+  assert_success
+  assert_output "LANG=zh-TW"
+
+  run _prepass_probe exec --chdir /some/dir -T --lang ja bash
+  assert_success
+  assert_output "LANG=ja"
+
+  run _prepass_probe run --gui x11 -d -C /some/dir --lang zh-CN
+  assert_success
+  assert_output "LANG=zh-CN"
+
+  run _prepass_probe run --help --target devel --lang ja mytool
+  assert_success
+  assert_output "LANG=ja"
+}
+
+# why: AC3 regression -- build keeps parsing options after its positional
+# TARGET, and stop passes unknown tokens through while still parsing, so
+# neither may stop at a non-dash token.
+@test "_wrapper_lang_prepass build TARGET --lang / stop extra --lang still apply (base#2568 regression)" {
+  run _prepass_probe build test --lang zh-TW
+  assert_success
+  assert_output "LANG=zh-TW"
+
+  run _prepass_probe stop --remove-orphans --lang ja
+  assert_success
+  assert_output "LANG=ja"
+
+  run _prepass_probe prune --images --lang zh-CN
+  assert_success
+  assert_output "LANG=zh-CN"
+}
+
 # ── _wrapper_setup_sync ─────────────────────────────────────────────────────
 #
 # Build a minimal sandbox with a mock setup.sh so the orchestration runs

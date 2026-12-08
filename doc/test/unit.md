@@ -154,12 +154,15 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (32)
+### test/bats/unit/adr_doc_claims_spec.bats (35)
 
 | Test | Description |
 |------|-------------|
 | `doc/adr: every record's workflow and quotation claims hold against the tree (#927)` | The gate over the live records. Its population is the tree's own `doc/adr/*.md` and it is refused when empty: a scan of no records reports every record clean, which is the shape base#1090 names. The directory is a tracked subject, so its absence is a rename nobody noticed, not a pass |
 | `doc/adr: the scan is not vacuous -- the rules examine claims this tree makes (#927)` | The non-vacuity half, derived. "The checker read something" is not answered by a violation count -- zero violations is also what reading nothing produces -- so the claims the rules EXAMINED are recorded as they are examined, and this case holds that set non-empty. It used to name one ADR by filename, which made the whole non-vacuity claim a property of `00000027-release-cadence-and-fanout-trigger.md` rather than of the tree |
+| `doc/adr: scanning every record spawns fewer than one grep per block (base#2406)` | base#2406. The scan runs under kcov in CI, where every external program spawn is several times dearer, and it hit the 360 s per-test limit on a loaded runner. The cost is the number of `grep` calls per block, not the checks themselves: before the fix the scan of the 41 records called `_adr_claims_block` 1615 times and spawned 8107 `grep` (measured with a counting wrapper, one line per call). A block that names no `*.yaml` workflow file and no `verbatim` cannot hit any rule, so it must be ruled out in pure bash without a spawn. The bound is the block count itself (1615): fewer than one `grep` per block. |
+| `doc/adr: asking for the tree scan twice walks each record once (base#2508)` | base#2508. The three cases above each walked the whole doc/adr tree on their own, so one spec file paid for the scan three times. The gate and the non-vacuity case now share one scan through _adr_tree_scan; the base#2406 grep-count case keeps its own walk because it must count the grep spawns of a real walk. Under kcov on an 8-core host that was the 360 s per-test limit's edge (the first case alone took 360059 ms in one run). The records do not change between the cases, so asking for the tree scan again must not walk the records again. The check counts record scans (a deterministic number), not seconds, and counts inside this case so test order or parallel jobs cannot move it. |
+| `doc/adr: scan process count does not grow with record count (base#2508)` | base#2508. 一次樹掃描在 kcov 下仍要 50 到 57 秒，記憶化只減少重複掃描， 沒有降低單次掃描的成本。量測（counting strace，plain 模式掃 41 份紀錄）： 2305 次 clone 與 567 次 execve，其中 1615 次 clone 是每個區塊一個 `$(printf ...)` 命令替換，其餘是每個含 .yaml 區塊的 grep/sed。單次掃描的 行程數隨區塊數線性成長，kcov 下每個行程都更貴。這個案例用計數 shim 數外部程式（grep/sed/awk/tr）的啟動次數，掃 2 份與 4 份內容相同、各含 3 個 點名工作流程區塊的紀錄：啟動次數不得隨紀錄數成長（批次讀取，而不是逐區塊 逐規則各起一個行程）。計的是行程數，不是秒數。另以一次已知的外部呼叫當對照， 計數器讀不到 1 就代表計數壞了（修正後的掃描本身就是 0 次，所以不能用「大於 0」判斷）。 |
 | `release-worker.yaml is workflow_call-only, so no base tag reaches it (#927)` | - |
 | `self-test.yaml IS tag-triggered, so it is what a base tag runs (#927)` | - |
 | `R1: FAILS a tag claim that names a workflow with no tag trigger (#927)` | - |
@@ -501,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (67)
+### test/bats/unit/build_sh_spec.bats (71)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -601,6 +604,7 @@ runs).
 | `build.sh -C without a value exits 2` | - |
 | `build.sh -C with a non-existent directory exits 2` | - |
 | `build.sh -C is mentioned in usage help` | - |
+| `build.sh test -C <dir>: -C after the positional TARGET still redirects (base#2534 regression)` | base#2534 makes the run/exec pre-scan stop at the CMD start, but build.sh keeps parsing options after its positional TARGET, so its pre-scan must keep honouring a -C that follows the target. |
 | `build.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `build.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `build.sh --verbose long form is accepted (#311)` | - |
@@ -610,6 +614,9 @@ runs).
 | `build.sh CONFIG_GEN_DIGEST follows .base/dockerfile/config-gen edits only (base#2045)` | pins that the digest tracks the config-gen sources, so an edit there changes the image identity (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST ignores Dockerfile.test-tools edits (base#2045)` | pins that the digest is not taken over the test-tools Dockerfile, which the config-gen binary does not depend on (base#2045). |
 | `build.sh with TEST_TOOLS_IMAGE set prints no test-tools build and no digest (base#2045)` | a caller-pinned test-tools image is never built here, so no digest argument is passed for it either (base#2045). |
+| `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 
@@ -1363,7 +1370,7 @@ open.
 | `preflight --list: annotates a conditional requirement with its guard (#801)` | - |
 | `preflight: a malformed conditional guard (no '=') fails loudly as a config error (exit 2), never silently skipped (#801)` | - |
 
-### test/bats/unit/ci_reclaim_spec.bats (16)
+### test/bats/unit/ci_reclaim_spec.bats (26)
 
 Ownership-scoped CI-host garbage collection (`script/ci/reclaim.sh`, #900).
 `runs-on: ubuntu-latest` gives every job a fresh single-tenant VM, so no run
@@ -1382,6 +1389,10 @@ between them can be asserted at all.
 | `reclaim.sh --run leaves a CONCURRENT run's artifacts alone (the trap)` | - |
 | `reclaim.sh --run with a per-job key spares sibling jobs on the same host` | - |
 | `reclaim.sh --run does not mistake attempt 10 for attempt 1` | - |
+| `_name_owned_by: a run-level key does not own a per-job image name` | - |
+| `_name_owned_by: a run-level key still owns its own names` | guards the base#2415 fix against over-narrowing; a run-level key must keep owning its own run-level names, including a `-ci-` marker suffix. |
+| `_name_owned_by: attempt 10 is not attempt 1, per-job keys stay exact` | the digit boundary and exact per-job matching must survive the run-level narrowing, base#2415. |
+| `reclaim.sh --run with a run-level key spares a per-job image by name` | - |
 | `reclaim.sh --run finds an artifact by its ownership label alone` | - |
 | `reclaim.sh --run never issues a blanket prune` | - |
 | `reclaim.sh --dry-run reports without removing anything` | - |
@@ -1391,6 +1402,12 @@ between them can be asserted at all.
 | `reclaim.sh --stale ignores artifacts that are not CI-owned` | - |
 | `reclaim.sh --stale delegates the unowned classes to prune.sh with the same window` | - |
 | `reclaim.sh --stale never touches volumes` | - |
+| `reclaim.sh --stale spares a freshly re-tagged image whose content Created is old` | - |
+| `reclaim.sh --stale still removes an idle CI image old on both clocks` | the fix must not turn the sweep off; an image idle on both clocks is still reclaimed, base#2416. |
+| `reclaim.sh --stale falls back to Created when the obtained time is empty` | an image with no recorded obtained time must still be aged, by .Created, not skipped, base#2416. |
+| `reclaim.sh --stale warns when an image obtained time cannot be parsed` | an unparseable obtained time must be reported, not silently skipped, base#2416. |
+| `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
+| `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
 ### test/bats/unit/ci_retry_spec.bats (6)
 
@@ -1409,7 +1426,7 @@ code, base#1562.
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
 
-### test/bats/unit/ci_spec.bats (165)
+### test/bats/unit/ci_spec.bats (166)
 
 | Test | Description |
 |------|-------------|
@@ -1450,7 +1467,7 @@ code, base#1562.
 | `_run_via_compose: routes default mode to the ci service with COVERAGE=0` | Service routing — fast path |
 | `_run_via_compose: routes coverage mode to the coverage service with COVERAGE=1` | Service routing — coverage path |
 | `main: dispatches no-flag default to the ci service` | End-to-end default dispatch. PATH holds the docker mock alone, so a no-flag run that starts anything else on the host fails here. |
-| `_run_tests: passes --jobs N when parallel is on PATH` | Parallel-present branch, and the count it is handed is FLOORED rather than equal to the core count -- `_run_tests` is one of the runners with no kcov in the loop, so there is no line set to move and nothing to hold it at the machine's size (base#1068). The assertion is `> the mocked cores`, not a number: it says WHICH SIDE of the policy this runner is on, which is the part a re-tune must not silently flip. |
+| `_run_tests: passes --jobs N when parallel is on PATH` | Parallel-present branch, and the count it is handed is one job per core since base#2433 (the 32 floor is gone: it oversubscribed 8-core self-hosted runners). The assertion is the mocked core count, so it says WHICH SIDE of the policy this runner is on. |
 | `_run_tests: omits --jobs when parallel is absent (graceful fallback)` | Parallel-missing branch |
 | `main: dispatches --coverage to the coverage service` | End-to-end --coverage dispatch |
 | `_shard_unit_files: a single shard returns real unit spec paths (#615)` | #615 coverage shard returns spec paths |
@@ -1488,12 +1505,13 @@ code, base#1562.
 | `_run_coverage: the full-suite run declares serial, and kcov gets no --jobs (#1060)` | the full-suite run is the one that stamps scope=full and feeds the release badge, and at that volume kcov's single parser drops trace data from passing tests -- two serial runs record the same 8617 covered lines, two parallel runs record 8532 and 8587, each a strict subset. So it is serial, declared through the helper rather than by omission: the omission is what this issue is about. |
 | `_bats_args_with_label: an unknown jobs policy dies rather than defaulting (#1060)` | an unreadable policy must not resolve to a default that silently runs the wrong way round -- a typo'd `seriel` reaching the parallel branch is how the full suite would quietly start losing lines again. |
 | `_bats_args_with_label: an empty jobs policy dies rather than defaulting (#1060)` | an EMPTY policy is unreadable too, and it is the one a caller reaches by accident -- `_bats_args_with_label _a _l "${SOME_POLICY}"` with that variable unset. A `:-` default answers it with `parallel` before the guard can see it, which is the silent wrong answer the argument exists to refuse; only an OMITTED third argument is a default. |
-| `_bats_args_with_label: a small machine is oversubscribed, not run at one job per core (#1068)` | `nproc` names how many things a machine can COMPUTE at once, and this gate computes almost nothing -- it waits on subprocesses. On CI's 4-core runner `--jobs 4` measured indistinguishable from serial (113.4s / 104.8s against a 108.4s / 108.9s serial control on a real coverage shard under a 4-CPU cpuset), so a small machine has to be OVERSUBSCRIBED. The assertion is `> cores` and not any particular number, because the number is the thing that gets re-measured. |
-| `_bats_args_with_label: --jobs is a floor under the core count, never a multiple of it (#1068)` | the floor has to be a FLOOR. 32 is a knee and not a peak -- four interleaved reps per point on a 32-core host read 43.7s at 16 jobs against 26.5s / 25.8s / 25.7s at 32 / 64 / 128 -- so what a rule must guarantee is that it never lands BELOW the knee, which `k x cores` fails to do on any machine smaller than 32/k, the 4-core runner included. A large machine therefore gets exactly its cores, and the rule stays monotone so a bigger host is never handed less than a smaller one. This is the assertion that lets the constant be re-tuned without editing a test: never-below-the-machine, non-decreasing, and equal at the top name nothing the measurement picked. |
+| `_bats_args_with_label: the default policy is one job per core, the cpu-bound policy is oversubscribed (#1068, base#2433)` | `nproc` names how many things a machine can COMPUTE at once, and this gate computes almost nothing -- it waits on subprocesses. On CI's 4-core runner `--jobs 4` measured indistinguishable from serial (113.4s / 104.8s against a 108.4s / 108.9s serial control on a real coverage shard under a 4-CPU cpuset). The default policy (the unit shards) is now one job per core and never above it (base#2433), and the assertion is `= cores`. Only the cpu-bound policy still has to be OVERSUBSCRIBED on a small machine, and that assertion is `> cores` and not any particular number, because the number is the thing that gets re-measured. |
+| `_bats_args_with_label: --jobs is a floor under the core count, never a multiple of it (#1068)` | this sweep covers both policies; the floor part applies to the cpu-bound policy only, the default policy has no floor since base#2433 (one job per core). For the cpu-bound policy the floor has to be a FLOOR. 32 was a knee and not a peak -- four interleaved reps per point on a 32-core host read 43.7s at 16 jobs against 26.5s / 25.8s / 25.7s at 32 / 64 / 128 -- so what a rule must guarantee is that it never lands BELOW the knee, which `k x cores` fails to do on any machine smaller than 32/k, the 4-core runner included. A large machine therefore gets exactly its cores, and the rule stays monotone so a bigger host is never handed less than a smaller one. This is the assertion that lets the constant be re-tuned without editing a test: never-below-the-machine, non-decreasing, and equal at the top name nothing the measurement picked. |
+| `_bats_args_with_label: the default policy never exceeds nproc (base#2433)` | base#2433 -- bats-unit shards ran at `jobs=32 (floor, over 8 cores)` on 8-core self-hosted runners, several shards sharing one host, and the failing specs hit `# timeout after 120s` while the same commit passed locally on 32-core hosts. A job count above the host's `nproc` is the oversubscription that run showed, so the default policy (the one the unit shards use) must never hand out more jobs than the machine has cores. The cases are fixed `nproc` values and a count, never a clock: 8 and 28 sit below the old floor of 32 and must not be raised to it, and 64 is above it and must stay exactly 64. |
 | `_bats_args_with_label: an unreadable core count is labelled a fallback, not a reading (#1068)` | `nproc 2>/dev/null \|\| echo 4` printed `jobs=4` for a FAILED probe and for a genuine 4-core machine alike, so the run's own log could not say which had happened -- and on CI both readings were 4 at once. That is the shape the policy argument three lines up refuses. A FALLBACK is the right answer here where a `_die` is the right answer there: an unreadable POLICY is a caller's bug with no correct run to give it, while an unreadable CORE COUNT is an ENVIRONMENT -- the same kind as `parallel` missing from PATH, which this helper already falls back on and NAMES. So it falls back and says so, and what is pinned is the saying: the two labels must differ even when the two counts agree. |
 | `_bats_args_with_label: the metered policy holds a run at one job per core (#1068)` | every runner calls this helper, so the floor reaches all of them unless a policy says otherwise -- and for the kcov runners the measurement says otherwise. N bats jobs feed ONE single-threaded trace parser: raising a shard from 4 to 32 jobs is 1.75x and costs a REPRODUCIBLE hole, four runs at 16/32 jobs unioning to 31 lines short of the serial set (30 of them one region of wrapper/run.sh), ~0.45 points off the reported rate, where two runs at jobs=4 union to the serial set EXACTLY. Faster while losing lines is not an improvement for the runner whose output IS the line set, so `metered` is one job per core and no more -- until base#726 stops the parser being the drain. |
-| `_bats_args_with_label: the default floor is 32 and the cpu-bound floor is 8 (#1429)` | the shape tests above would pass a floor of 16 for the CPU-bound policy or 64 for the default, and either is a regression: 16 integration jobs on the 4-core hosted runner stretch the slowest test toward the per-test bound again, and a moved default floor changes every unit runner's concurrency (base#1429). So the specified counts are pinned here at representative core counts -- below, at and above each floor -- next to the shapes, and a re-tune is an edit to this table rather than a silent drift. |
-| `_run_integration_tests / _run_bats_path: an integration run is less oversubscribed than a unit run (#1429)` | the integration suite is not the workload the default floor was measured on. On the 4-core hosted runner it ran at `jobs=32 (floor, over 4 cores)` and tests crossed the 120 s per-test bound (base#1429). So the integration runner -- and a single-path run of an integration spec, which must schedule it the same way -- has to be LESS oversubscribed than the unit runner on a small machine, while the unit runner keeps its floor. The shape is asserted, and so are the counts on that runner: 32 for unit, 8 for integration. |
+| `_bats_args_with_label: the default policy has no floor and the cpu-bound floor is 8 (#1429, base#2433)` | the shape tests above would pass a floor of 16 for the CPU-bound policy or 64 for the default, and either is a regression: 16 integration jobs on the 4-core hosted runner stretch the slowest test toward the per-test bound again, and a moved default floor changes every unit runner's concurrency (base#1429). So the specified counts are pinned here at representative core counts -- below, at and above each floor -- next to the shapes, and a re-tune is an edit to this table rather than a silent drift. |
+| `_run_integration_tests / _run_bats_path: a unit run is one job per core and an integration run keeps the cpu-bound floor (#1429, base#2433)` | the integration suite is not the workload the default floor was measured on. On the 4-core hosted runner it ran at `jobs=32 (floor, over 4 cores)` and tests crossed the 120 s per-test bound (base#1429). So the integration runner -- and a single-path run of an integration spec, which must schedule it the same way -- has to be LESS oversubscribed than the unit runner on a small machine, where the unit runner is one job per core (base#2433). The shape is asserted, and so are the counts on that runner: 4 for unit (one per core), 8 for integration. |
 | `_run_coverage: a shard declares metered, so kcov's one parser is not oversubscribed (#1068)` | the shard is the kcov path CI runs eight of, and the one whose covered set the badge publishes. It has to DECLARE that it is metered rather than merely happen to sit at the core count today, or the next change to the default silently takes 0.45 points off the reported rate and puts a 31-line hole in wrapper/run.sh. |
 | `_run_coverage_path: a directory under kcov is metered too (#1068)` | `_run_coverage_path` is the driver's other kcov runner. It publishes no figure, but its whole purpose is to show what one spec covers under instrumentation, so oversubscribing it corrupts exactly the thing the person ran it to look at. |
 | `_run_coverage: a shard takes its slice count from COVERAGE_JOBS, not nproc (#1060, base#1410)` | the shard path and the full-suite path are the same function, and the shard is the one CI runs eight of; a fix that reached only the full-suite branch would leave the measured critical path untouched. |
@@ -1503,7 +1521,7 @@ code, base#1562.
 | `_run_coverage_path: a directory runs one kcov per serial bats slice, joined by --merge (base#1414)` | `_run_coverage_path` is the other kcov runner, and a directory path runs several specs at once, so it shares the pipe the same way (base#1414). It slices the same way: one kcov per serial bats slice, joined by `kcov --merge`. |
 | `_run_coverage_path: an empty directory prints the 1..0 plan and passes (base#1414)` | one kcov wrapped bats, and bats prints the TAP plan `1..0` for a directory with no specs. The sliced runner deals FILES, so an empty directory has no slice to run; it must still print that plan and pass, or an empty selection reads differently under the sliced shape (base#1414). |
 | `drivers/bats.sh: --jobs is written in exactly one place, the shared helper (#1060)` | the defect was never a missing flag, it was a second place to write one -- _run_coverage assembled its own bats command, so what the helper decides never reached it. A guard on the FLAG rather than on one call site is what keeps a third hand-rolled invocation from appearing: the driver may name --jobs exactly once, in the helper's own body. |
-| `_run_system: its bats takes --jobs and the label from the shared helper (#1060)` | the system runner was the driver's OTHER hand-rolled bats command -- its own nproc probe, no --recursive, and nothing said when parallel was missing. It is the second copy the one-writer guard refuses, so it takes its arguments from the helper like everything else. It gets the FLOORED count like every other runner with no kcov in the loop (base#1068): its tests are the most subprocess-bound in the suite, so it is where oversubscription has the most to give. |
+| `_run_system: its bats takes --jobs and the label from the shared helper (#1060)` | the system runner was the driver's OTHER hand-rolled bats command -- its own nproc probe, no --recursive, and nothing said when parallel was missing. It is the second copy the one-writer guard refuses, so it takes its arguments from the helper like everything else. It gets the default policy's count like every other runner with no kcov in the loop, which is one job per core since base#2433. |
 | `_run_system: on a CI runner a skipped test fails the run, by name (base#2173)` | bats counts a skip as a pass, so a CI run has to refuse one by name |
 | `_run_system: off a CI runner a missing prerequisite still skips and passes (base#2173)` | a local run may lack a prerequisite, so its skips still pass |
 | `_run_system: on a CI runner a run with no skip keeps bats' own verdict (base#2173)` | the skip check must not replace bats' own pass or fail |
@@ -1579,7 +1597,7 @@ code, base#1562.
 | `_run_via_compose: the real ids are in the environment compose interpolates (#895)` | - |
 | `_fix_permissions: refuses a non-numeric id instead of handing it to chown (#895)` | - |
 
-### test/bats/unit/classify_testtools_spec.bats (45)
+### test/bats/unit/classify_testtools_spec.bats (48)
 
 `testtools_changed` tells every image-consuming job whether to rebuild the
 tooling image from source instead of pulling the rolling `:main`. On a pull
@@ -1616,7 +1634,10 @@ reads the output the step writes.
 | `self-test.yaml: mutation-roster is gated on its own key and the job list is main's (base#1584, base#2110)` | with a key of its own the event can skip the roster and nothing else, and no job joins or leaves the workflow without this list changing. |
 | `classify: a pull request touching an unknown path selects every gated job but the release-only ones (base#1584, base#2177)` | fail closed: a path the map does not know skips no job the map decides. `zz-new/thing.txt` names no directory the repo has. |
 | `classify: a docs-only pull request writes every gated job's selection as false (base#1584)` | cycle 21 (RR3-F1). A docs path selects nothing: the map's doc row is the code_changed allow-list (doc/**, README.md, LICENSE, CONTEXT.md). The base commit holds a real copy of /source/script, so the real map and deny list are read from the base through `git show`. Each value is exact: a classify that never carries a `false` through fails here. |
-| `classify: a pull request changing one unit spec selects coverage and the code checks only (base#1584)` | cycle 22 (RR3-F1). A unit spec is a leaf (row E1): coverage and the code checks run; config-gen, acceptance, system and worker-selftest do not. |
+| `classify: a pull request changing one unit spec selects the code checks only, coverage stays off (base#1584, base#2392)` | cycle 22 (RR3-F1), amended by base#2392. A unit spec is a leaf (row E1): the code checks run; config-gen, acceptance, system and worker-selftest do not. The map still selects coverage for it, but the classify step overrides that on a pull request: the unit gate there is bats-unit, and kcov runs from the merge queue on. |
+| `classify: a pull request never selects coverage or coverage-gate, whatever the diff or the base (base#2392)` | base#2392. kcov coverage and its gate leave the pull_request event, so the answer is the event's, never the diff's: a code PR, an unknown path, a workflow edit, a fork PR and a PR into a non-default branch all write `false`. The worked literals come from the issue's acceptance list. |
+| `classify: a base selection that selects every job still leaves coverage off on a pull request (base#2392)` | base#2392. The override is not the map's answer carried through: a base selection that says `true` for coverage still gives `false` on a PR. |
+| `classify: push to main, tag push, merge_group and workflow_dispatch still select coverage and coverage-gate (base#2392)` | base#2392. Only the pull_request event drops coverage; the rest keep the `true` the issue lists (push to main, tag push, merge_group, dispatch). |
 | `classify: a fork pull request, or one not known to be same-repo, selects every gated job (base#2110)` | a diff narrows only a run known to be same-repo; any other is still a pull request, so the release-only jobs skip on it. |
 | `classify: a pull request not known to target the default branch selects every gated job (base#2110)` | base#2110. A pull request into any other branch can be retargeted at the default branch without a new run, so its diff against the other branch would stand for the one that merges. Only a pull request into the default branch is narrowed, and not knowing is not being one. A branch whose name differs only in case is another branch (GitHub's own == ignores case). |
 | `classify: a tag named like the base branch does not stand in for it (base#2110)` | base#2110. `origin/main` as a bare name resolves to a tag of that name before the remote branch, so a pushed tag could stand in for the base. The step names the remote branch in full. |
@@ -2327,7 +2348,7 @@ scratch file beside it.
 | `05-floors-base: a base with fragments writes their concatenation in lexical order, each ending in LF (base#1465)` | The ratchet compares per package across the base's union, so every fragment must be in it, each line whole: one without a final LF would fuse with the next fragment's first line. The expected bytes are git show's, worked by hand. (base#1465) |
 | `05-floors-base: a base it cannot read is refused by reason, the old floors.base kept (base#1465)` | Each refusal is a base the step could not read faithfully; writing anything, or `absent`, would let the ratchet judge without the base's floors. (base#1465) |
 
-### test/bats/unit/config_gen_gates_spec.bats (84)
+### test/bats/unit/config_gen_gates_spec.bats (85)
 
 ADR-00000039 makes the config generator one typed Go program, and S1b lands
 its skeleton. Nothing runs Go gates anywhere before this slice: `just test
@@ -2432,6 +2453,7 @@ end-to-end proof that the planted defects go red.
 | `just test go: runs the runner, then the redpath, and stops at a red runner (base#1462)` | The one command a developer, the pre-PR mirror and the self-hosted job run. The order matters: the redpath on a tree whose gates are already red proves nothing, and `;` would run it after a red runner and report the redpath's status instead. The redpath it runs is the whole one: a CONFIG_GEN_REDPATH_ONLY or CONFIG_GEN_REDPATH_SHARD left in the caller's environment does not reach it (base#1465, base#1547). The runner writes its steps verdict to a file the recipe then hands the redpath, so steps 20 and 30 run once in the whole recipe, not once in the runner and again in the redpath's shared pass (base#1547 review round 1 finding 4). |
 | `just test go-gates and go-redpath: the runner alone, and the redpath on one shard (base#1547)` | CI splits `just test go` into one gates job and one job per redpath shard so each ends inside its bound (base#1547). go-gates is the runner alone; go-redpath <n>/<N> is the redpath on that shard, with no ONLY from the caller and no steps verdict to reuse, so each shard job runs its own shared pass. `just test go` runs these same two recipes. |
 | `config-gen: no workflow sets CONFIG_GEN_REDPATH_ONLY, and the recipes only drop it (base#1547)` | CONFIG_GEN_REDPATH_ONLY is the one selector that appends rerun to a run by force (base#1547), so a CI job that set it would run the unmodified copy once per job again. Only the specs scope with it: no workflow names it, and every justfile.test line that does drops it. |
+| `config_gen_redpath.sh: a whole-table run starts at most 5 git and 4 cp processes per runner call (base#2509)` | base#2509 -- under kcov on an 8-core host the whole-table redpath run took 80 s (21 s for the shard partition test), and it scaled with the load of the host, because every one of its 74 runner calls made its own one-commit copy with 4 git and about 8 cp processes. Measured on the unchanged redpath: 648 git and 594 cp processes for one whole-table run, 8.8 and 8.0 per runner call. The speedup is held by counting those processes, never by timing them: a git and cp shim in front of PATH counts every start. Of the git starts, 4 per runner call are the stub's own fingerprint (a status, an index listing, a tree id and a root), so the budget allows 5 per call: one copy may add at most one git start. cp may start 4 times per call: the stub itself runs cp -a twice (its runner.N.mod and runner.N.steps copies), one is for the copy, one spare. Each budget is above what a copy made from a template once needs and far below what the per-case git init, add and commit and the per-file cp calls need. |
 
 ### test/bats/unit/config_gen_mutation_lang_spec.bats (6)
 
@@ -2659,7 +2681,7 @@ empty setup.toml section and answer zero (base#1398).
 | `_print_config_summary refuses a setup.toml that cannot be parsed (base#1398)` | The summary is the screen a user reads before a build; an empty setup.toml section over a file that failed to parse tells them their configuration is the template defaults when nothing was read (base#1398). |
 | `_print_config_summary refuses a malformed setup.toml with no recognised header (base#1398)` | The empty-file hint is chosen by a header grep, and a malformed file the grep does not recognise (`[gui` unclosed, or a bare unterminated `mode = "off`) took that branch: it printed "no section overrides -- using template defaults" with rc 0 and never parsed the file. The parse decides, not the grep (base#1398). |
 
-### test/bats/unit/coverage_badge_spec.bats (49)
+### test/bats/unit/coverage_badge_spec.bats (51)
 
 Unit tests for `script/release/coverage_badge.sh` (#952) -- the release
 coverage badge generator that replaces the README's static `Coverage-Kcov`
@@ -2718,6 +2740,8 @@ three tests assert the repo's own published figure, not the generator.
 | `coverage_badge: the un-wired release step is recorded as pending, with its issue` | The ADR and the recipe doc name docker_harness#289 instead of claiming a caller that does not exist |
 | `coverage_badge: the generator header records the bump wiring as pending` | The property list is where the round-2 reword did not reach |
 | `coverage_badge: the dirty check covers every source kcov instruments` | - |
+| `coverage_badge: a bash fixture under config-gen testdata is not an instrumented source (base#2373)` | config-gen's golden corpus (dockerfile/config-gen/testdata/) holds bash-shebang files such as an entrypoint.sh. They are the migration's INPUT DATA, compared byte for byte, never run by the suite, so kcov never measures them and SOURCE_PATHSPEC must not have to name them (base#2373). The scratch tree holds two such files (a `.sh` one and a suffixless one); the dirty check must not report either as an unguarded instrumented source. |
+| `coverage_badge: a bash file elsewhere under config-gen is still unguarded (base#2373)` | the testdata exclusion must stay as narrow as the issue says: a bash file anywhere else under dockerfile/config-gen/ is real, executed source and still has to be reported as unguarded, otherwise the exclusion would silently widen into the whole config-gen tree (base#2373). |
 | `coverage_badge: the roster's drift note promises only the guard it has` | - |
 | `coverage_badge: the README shows the committed badge, not a static one` | The `Coverage-Kcov` badge is gone and the SVG is referenced |
 | `coverage_badge: every localized README shows the committed badge` | All three translations, by their own relative path |
@@ -2866,7 +2890,7 @@ workflow, whose shape the last section pins.
 | `coverage-local workflow: drives test.sh --coverage-local` | the workflow has to drive the MODE, through the same entry an operator uses. A validation job that called `--coverage` would be a second, slower way of running what CI already runs and would never exercise the merge this issue is about. Read as the SET of modes the workflow invokes, off the code, because two things would otherwise pass a broken file: the header comment names `test.sh --coverage-local` twice, so a whole-file `--partial` stays green after the run step is switched back to the serial mode; and there are TWO invocations (with and without `--jobs`), so a `--partial` over either one is satisfied by the other. A set has neither hole -- and the `--jobs` branch matters most, because `--jobs` on the serial mode is an invocation the entry refuses outright. |
 | `self-test.yaml: the PR gate is unchanged -- no self-hosted runner, no local mode` | production must be untouched. The acceptance criterion is explicit that the PR gate keeps the hosted matrix, and the cheapest way for that to rot is a job quietly added to self-test.yaml on the way past. |
 
-### test/bats/unit/coverage_path_spec.bats (37)
+### test/bats/unit/coverage_path_spec.bats (44)
 
 the mode writes no coverage figure and does not depend on the shard
 partition; the cases below pin both, and what it refuses.
@@ -2889,6 +2913,13 @@ partition; the cases below pin both, and what it refuses.
 | `main: unknown option dies with ci_unknown_option (#692)` | #692 unknown-flag guard |
 | `main: --hadolint without --lint dies (narrowing flag, not standalone) (#692)` | #692 narrowing-flag typo guard |
 | `main: --group without --lint, or beside a tool, dies before compose (base#1412)` | base#1412. `--group` narrows `--lint` the way `--hadolint` does; standalone it is a typo, and with a tool it asks for two narrowings of one run. Both refuse before compose, so neither costs an image or runs a lint the caller did not ask for. |
+| `main --lint: two tool flags run both lint drivers, not only the last (base#2566)` | base#2566. Two tool flags must run BOTH tools, not the last one. |
+| `main --lint: a failing tool among several fails the run and the rest still run (base#2566)` | base#2566. A failing tool among several fails the run, and the tools after it are still run. The failing one is named FIRST so that a run which stopped at it, or dropped it, is told apart from a fixed one. |
+| `main --lint: LINT_TOOL carries every named tool, and one tool exactly as before (base#2566)` | base#2566. The LINT_TOOL hand-off is the one channel that reaches the container (_run_via_compose passes `-e LINT_TOOL=...`), so several tools have to travel in it; and a single tool has to travel exactly as before, because the self-test lint probe compares LINT_TOOL to one bare tool name. |
+| `main --lint: one tool flag runs only that driver, with no phase summary on failure (base#2566)` | base#2566 AC3. One tool flag behaves exactly as before: only that driver runs, and its failure is its own report, not the multi-tool phase summary. |
+| `main --lint: no tool flag still runs every tabled lint driver (base#2566)` | base#2566 AC3. No tool flag still runs the whole table. |
+| `main: several tool flags without --lint, or beside --group, are refused naming each flag (base#2566)` | base#2566. The narrowing refusals name every tool flag the operator typed, each spelled as a flag. |
+| `usage: --lint documents that several tool flags combine (base#2566)` | base#2566 AC1. The usage says tool flags combine; every per-tool line reads "With --lint: run only X", which alone suggests they do not. |
 | `main: --lint --group refuses a malformed spec before compose (base#1412)` | base#1412. A malformed group spec is refused on the host, before compose: it is a typo, and a typo should cost no image build. |
 | `main --ci: LINT_GROUP routes the lint-only run to one group (base#1412)` | base#1412. LINT_GROUP is how the in-image lint-static job selects its group; it has to reach `_run_lint_group`, whose refusal of an out-of-range spec is the observable proof that the group branch, not the whole-phase or single-tool branch, took the run. |
 | `_run_lint_tool: every host lint entry point is refused on a CI runner (base#1412)` | base#1412 review round 7. CI lints inside the test-tools image, as the local gate does. A reading of the workflow cannot see every way a step reaches a host arm (a value an earlier step put in $GITHUB_ENV, a step that runs only on some runs), so the one lint dispatch refuses a CI runner's host itself. Every host entry point goes through it: the --<tool>-only family, --hadolint-only, --lint-group and `--ci` run on the host. None of them may reach a driver. |
@@ -2911,7 +2942,7 @@ partition; the cases below pin both, and what it refuses.
 | `_run_bats_path: BATS_FILE runs bats on that path; BATS_FILTER appends -f` | #523 single-path runner |
 | `_run_bats_path: filter-only runs bats across unit + integration` | #523 filter-only runner |
 
-### test/bats/unit/coverage_shard_parity_spec.bats (14)
+### test/bats/unit/coverage_shard_parity_spec.bats (19)
 
 a local coverage shard and CI's shard of the same name were two different
 runs. Three inputs decide a shard, and each differed:
@@ -2949,9 +2980,14 @@ name is not a spec identity on its own.
 | `job count: COVERAGE_JOBS sets a shard's kcov slice count (base#1410)` | the override is the knob CI sets explicitly and a developer may set to reproduce a different runner. |
 | `job count: main --coverage-shard forwards COVERAGE_JOBS, the hosted default when unset (base#1410)` | the host side. The container cannot see the host's intent unless the count crosses the compose boundary: `just test coverage N/T` says the hosted default out loud, and an ambient COVERAGE_JOBS (CI's) wins. |
 | `self-test.yaml: the coverage shard step passes COVERAGE_JOBS and the weights blob to test.sh (base#1410)` | CI must not lean on the runner's core count -- a self-hosted runner or a larger hosted SKU would silently re-slice every shard. |
+| `_slice_evidence: prints each kcov line with its number and load (base#2338)` | a mismatch of the load totals must show which spec is missing, so _slice_evidence prints every merged kcov line prefixed with its line number and its summed weight (base#2338). |
 | `_run_coverage: a shard's specs are dealt to slices by weight, not in turn (base#2189)` | a shard's slices run at the same time, so its heaviest slice is its wall time; here the best possible one is the 300 spec alone. |
+| `_run_coverage: every mock kcov invocation logs to its own file (base#2338)` | the mock kcov runs as one background process per slice. If they all append to one log file, the per-slice load the test reads depends on concurrent appends. Each kcov invocation must write its own file (kcov.log.<pid>); the readers merge them with `cat kcov.log.*`. |
 | `parity: the local --shard-weights path and the compute-shards path run the same spec list (base#1410)` | ONE decoder. The blob compute-shards publishes is what reaches the container on both paths -- CI's (an ambient SHARD_WEIGHTS_BLOB) and the local one (`--shard-weights <file>`, encoded the way compute-shards encodes) -- and the in-container dispatch turns it into the weights the partition reads BEFORE it runs the shard. Same weights file, same shard, same spec list; and the list is not the `@test`-count fallback, or the comparison would hold with no weights reaching the run at all. |
 | `parity: an explicitly empty weights file partitions by @test count, not by the checkout's .shard-weights (base#1410)` | an explicit EMPTY weights source is a source -- CI's cache-miss shard, which weighs by `@test` count. Encoded, an empty file is an empty blob; a shard that read "no blob" as "no source" would fall through to whatever test/bats/.shard-weights the checkout holds, and partition by timings CI never saw. So: the host forwards the empty blob, and a shard handed one partitions by `@test` count even beside a populated default file. |
+| `parity: BATS_UNIT_SHARD decodes SHARD_WEIGHTS_BLOB and runs the spec list _shard_unit_files gives (base#2389)` | the unit shard a PR runs is the coverage shard of the same name, so its job lasts as long as the coverage job it replaces (base#2389). The in-container BATS_UNIT_SHARD branch must decode SHARD_WEIGHTS_BLOB the way the COVERAGE_SHARD branch does, or it partitions by `@test` count while the coverage shard partitions by seconds. |
+| `parity: BATS_UNIT_SHARD with an empty SHARD_WEIGHTS_BLOB partitions by @test count, not by the checkout's .shard-weights (base#2389)` | an empty blob is a source (CI's cache miss): BATS_UNIT_SHARD partitions by `@test` count and never reads the checkout's test/bats/.shard-weights (base#2389). |
+| `parity: BATS_UNIT_SHARD refuses a SHARD_WEIGHTS_BLOB that is not base64 (base#2389)` | a blob that does not decode is refused, as the COVERAGE_SHARD branch refuses it, so the shard never partitions by weights its siblings lack (base#2389). |
 | `self-test.yaml: compute-shards uploads the weights it published as the shard-weights artifact (base#1410)` | the fetch half of the local path. A job output cannot be downloaded after the run; an artifact can (`gh run download <run> -n shard-weights`), so compute-shards publishes the exact file it encoded. |
 | `justfile: coverage takes an optional weights file and forwards it as --shard-weights (base#1410)` | the `just` entry. `just test coverage N/T <weights>` is the operator's form of the local path above. |
 
@@ -3336,15 +3372,15 @@ force-rewrite).
 | `apply_migrations skips cleanly when path does not exist (#567)` | No-Dockerfile skip |
 | `_MIGRATIONS is a non-empty ordered list (#567)` | Data-driven table is seeded |
 | `migration 0 (downstream-to-dist): rewrites lib/wrapper COPY sources to .base/dist/ (#714)` | - |
-| `migration 0 (downstream-to-dist): detect false when no .base/downstream/ reference (#714)` | - |
+| `migration 0 (downstream-to-dist): detect false when no .base/downstream/ reference (#714)` | dist/ is the settled spelling, so a Dockerfile on it has nothing to heal. |
 | `migration 0 (downstream-to-dist): idempotent — second run is a no-op (#714)` | - |
 | `migration 1 (wrapper-copy): rewrites shape A 'COPY *.sh /lint/' (#567)` | - |
 | `migration 1 (wrapper-copy): rewrites shape B 'COPY .base/script/docker/*.sh /lint/' (#567)` | - |
 | `migration 1 (wrapper-copy): idempotent — second run is a no-op (#567)` | - |
 | `migration 1 (wrapper-copy): the dispatcher lands shape A on the dist wrapper glob (#915)` | - |
-| `migration 1 (wrapper-copy): detect is false when no legacy wrapper COPY present (#567)` | - |
+| `migration 1 (wrapper-copy): detect is false when no legacy wrapper COPY present (#567)` | This shape is wrapper_copy's own output. A detect that matched it would never settle. |
 | `migration 2 (pip-helper): drops the retired CONFIG_DIR pip install line (#567)` | - |
-| `migration 2 (pip-helper): idempotent — no pip line means detect false (#567)` | - |
+| `migration 2 (pip-helper): idempotent — no pip line means detect false (#567)` | The migration deletes lines, so it must not start on a file that carries none of them. |
 | `migration 2 (pip-helper): keeps a pip line whose requirements file carries real requirements (#956)` | - |
 | `migration 2 (pip-helper): drops the line when the requirements file is comment/blank-only (#956)` | - |
 | `migration 2 (pip-helper): keeps the line when the requirements file cannot be READ (#956)` | - |
@@ -3366,15 +3402,15 @@ force-rewrite).
 | `migration 3 (explicit-copy): drops single-line explicit top-level .sh COPY (#567)` | - |
 | `migration 3 (explicit-copy): drops multi-line backslash-continued COPY block (#567)` | - |
 | `migration 3 (explicit-copy): the rewritten Dockerfile keeps its exact mode under umask 077 (base#1323)` | the awk migrations land the Dockerfile through _dfm_install too; the Dockerfile must come back with exactly the mode it had, not 0600 and not a fixed default. Several modes under a restrictive umask (077) so a hardcoded mode or a umask-derived one cannot pass (base#1323). |
-| `migration 3 (explicit-copy): detect false when lint stage uses lib/wrapper dir COPYs only (#567)` | - |
+| `migration 3 (explicit-copy): detect false when lint stage uses lib/wrapper dir COPYs only (#567)` | These COPYs are the replacement shape. Apply removes whole COPY statements, so it must not start on them. |
 | `migration 4 (logging-rename): rewrites the Dockerfile COPY to runtime/logging.sh (#567)` | - |
 | `migration 4 (logging-rename): rewrites a sibling entrypoint source line (#567)` | - |
-| `migration 4 (logging-rename): detect false when already on new name (#567)` | - |
+| `migration 4 (logging-rename): detect false when already on new name (#567)` | logging.sh is the tail of the old name, so a looser pattern would match the migration's own output. |
 | `migration 4 (logging-rename): heals a stale entrypoint when the Dockerfile is already migrated (#692)` | - |
 | `migration (smoke-copy): rewrites the flat COPY into shared + the stage's own folder (#915)` | - |
 | `migration (smoke-copy): emits only the shared baseline when the stage ships no folder (#915)` | - |
 | `migration (smoke-copy): an unresolvable per-stage path costs the stage its own COPY (#956)` | - |
-| `migration (smoke-copy): idempotent — detect false once already on the dist tree (#915)` | - |
+| `migration (smoke-copy): idempotent — detect false once already on the dist tree (#915)` | The new path still runs through test/ and smoke/, so a looser pattern would take the migration's own output for the retired tree. |
 | `migration (smoke-copy): rewrites a hand-listed spec to where the subtree ships it (#928)` | - |
 | `migration (smoke-copy): rewrites every source of a multi-source hand-listed COPY (#928)` | - |
 | `migration (smoke-copy): declines a hand-listed spec the subtree no longer ships (#928)` | - |
@@ -3383,7 +3419,7 @@ force-rewrite).
 | `migration (smoke-copy): detects a statement whose smoke sources are only on continuation lines (#928)` | - |
 | `migration (smoke-copy): warns about an unresolvable spec on a continuation line (#928)` | - |
 | `migration (smoke-copy): duplicates a continued wholesale COPY into shared + the stage's own folder (#928)` | - |
-| `migration (smoke-copy): a .base/test/smoke-prefixed sibling path is not the retired tree (#928)` | - |
+| `migration (smoke-copy): a .base/test/smoke-prefixed sibling path is not the retired tree (#928)` | The detect is a path prefix, so it has to stop at a path boundary. A tree that merely STARTS with the retired name is not the retired tree, and firing on it makes the migration log a patch it did not make and a warning nobody can act on -- which is how an operator learns to ignore the warning that matters. |
 | `migration (smoke-copy): rewrites .base/test/smoke but leaves an xbase/test/smoke COPY alone (base#1324)` | A dot in the retired prefix matches only a dot |
 | `migration (smoke-copy): the rewrite prints no awk escape-sequence warning (base#1324)` | An upgrade prints no awk escape-sequence warning |
 | `migration (smoke-copy): a hand-listed COPY is rewritten the same under every awk (base#2138)` | base#2138 -- under mawk every shipped spec read as shipped at two paths, so a hand-listed COPY was left naming the deleted tree, the upgrade exited 0 and the consumer's next build failed. The input is the issue's. The two refusals are the control: they must stay refusals. |
@@ -3401,22 +3437,22 @@ force-rewrite).
 | `migration (repo-smoke-copy): is registered, and after smoke-copy (#1044)` | Registered, and ordered after the migration whose path contains its own |
 | `migration (flat-to-dist): rewrites the flat lint-stage lib/wrapper COPYs (#915)` | - |
 | `migration (flat-to-dist): rewrites the flat config COPY (#915)` | - |
-| `migration (flat-to-dist): idempotent — detect false on an already-dist Dockerfile (#915)` | - |
+| `migration (flat-to-dist): idempotent — detect false on an already-dist Dockerfile (#915)` | The rewrite inserts dist/ after .base/, so a pattern loose enough to match its own output would insert it again on the next upgrade. |
 | `migration (flat-to-dist): dispatcher run twice rewrites exactly once (#915)` | - |
 | `apply_migrations leaves no .base COPY source behind on the v0.41.0 shape (#915)` | - |
 | `apply_migrations leaves every .base COPY source resolvable in the shipped tree (#969)` | - |
 | `migration (runtime-moved-files): rewrites the smoke.sh source to the shipped test tree (#971)` | - |
 | `migration (runtime-moved-files): rewrites the entrypoint.sh source at the pre-dist path (#971)` | - |
-| `migration (runtime-moved-files): detect false once nothing names the old paths (#971)` | - |
+| `migration (runtime-moved-files): detect false once nothing names the old paths (#971)` | The directory the two files left is still shipped and still COPY'd, so its name alone must not fire. |
 | `migration (runtime-dir-copy): collapses the three per-file COPYs into one dir COPY (#971)` | - |
 | `migration (runtime-dir-copy): collapses a subset in any order at the pre-dist path (#971)` | - |
 | `migration (runtime-dir-copy): one dir COPY per stage, not one for the file (#971)` | - |
 | `migration (runtime-dir-copy): a statement hand-listing two helpers collapses to one source (#971)` | - |
 | `migration (runtime-dir-copy): a hand-relocated destination is preserved (#971)` | - |
 | `migration (runtime-dir-copy): rewrites the commented runtime-stage example too (#971)` | - |
-| `migration (runtime-dir-copy): an already-collapsed dir COPY is left alone (#971)` | - |
+| `migration (runtime-dir-copy): an already-collapsed dir COPY is left alone (#971)` | The collapsed COPY names the same directory as the per-file ones; only a helper file name may fire. |
 | `migration (runtime-dir-copy): dispatcher run twice collapses exactly once (#971)` | - |
-| `migration (runtime-dir-copy): detect false when no helper COPY is present (#971)` | - |
+| `migration (runtime-dir-copy): detect false when no helper COPY is present (#971)` | Firing on a file that names no helper would put this migration in every repo's report line. |
 | `apply_migrations heals the runtime COPYs every real consumer actually carries (#971)` | - |
 | `migration 5 (hadolint): DL3007 pins bats/alpine :latest tags (#567)` | - |
 | `migration 5 (hadolint): DL3046 adds useradd -l (#567)` | - |
@@ -3428,14 +3464,14 @@ force-rewrite).
 | `migration 5 (hadolint): DL4006 adds SHELL pipefail to alpine lint-tools (#567)` | - |
 | `migration 5 (hadolint): DL3006 inline ignore before parameterized FROM (#567)` | - |
 | `migration 5 (hadolint): DL3006 idempotent — does not double-insert (#567)` | - |
-| `migration 5 (hadolint): detect false on a clean Dockerfile (#567)` | - |
+| `migration 5 (hadolint): detect false on a clean Dockerfile (#567)` | Several rules feed this one detect; any of them matching a file with no finding would fire it on every repo. |
 | `migration 6 (sc1090): broadens the entrypoint directive to SC1090,SC1091 (#567)` | - |
 | `migration 6 (sc1090): idempotent when already SC1090,SC1091 (#567)` | - |
-| `migration 6 (sc1090): detect false when no sibling entrypoint (#567)` | - |
+| `migration 6 (sc1090): detect false when no sibling entrypoint (#567)` | The migration edits a file beside the Dockerfile, and a repo need not have one. |
 | `migration 7 (arg-user): a bare 'ARG USER' is warned about, never rewritten (base#1322)` | base#1322 criterion 1/2 -- the old rewrite is retired; a bare ARG USER is reported with its file and line and left alone |
 | `migration 7 (arg-user): an earlier upgrade's ARG USER="${USER_NAME}" is warned about as may-run-as-root (base#1322)` | base#1322 criterion 2 -- a consumer that already took the v0.42 rewrite has to learn the image may run as root |
 | `migration 7 (arg-user): the full dispatcher reports 0 files rewritten for an ARG USER Dockerfile (base#1322)` | base#1322 criterion 1 -- through the full shipped list, arg_user matches and the dispatcher reports nothing rewritten |
-| `migration 7 (arg-user): does not touch an unrelated ARG (#579)` | - |
+| `migration 7 (arg-user): does not touch an unrelated ARG (#579)` | USER_NAME is the build arg compose does pass. Warning on it would tell every current repo to port what it already ported. |
 | `migration 7 (arg-user) regression: case-insensitive FROM (base#1322)` | base#1322 -- a lower-case FROM/AS still opens a stage |
 | `migration 7 (arg-user) regression: global-scope ARG USER_NAME (base#1322)` | base#1322 -- a global USER_NAME before the first FROM does not make the later alias safe to leave unreported |
 | `migration 7 (arg-user) regression: sibling stage declares USER_NAME (base#1322)` | base#1322 -- USER_NAME declared in a sibling stage is not in scope |
@@ -3458,9 +3494,9 @@ force-rewrite).
 | `migration 7 (arg-user) regression: heredoc terminator ending in the escape character (base#1322)` | base#1322 review round 4 -- the parser reads a heredoc body and its terminator raw, so a terminator ending in `\` continues nothing and the split `ARG US\` + `ER` after it is `ARG USER` at its own line |
 | `migration 7 (arg-user) regression: ONBUILD ARG USER (base#1322)` | base#1322 review round 4 -- an ONBUILD trigger declares the ARG in every build FROM this image, so it warns like a plain one |
 | `migration 7 (arg-user) regression: unclosed quote after USER (base#1322)` | base#1322 review round 5 -- a quote that never closes after USER makes the whole declaration unreadable, so it gets the may-run-as-root notice even though USER itself parsed as bare |
-| `migration 7 (arg-user) regression: a long continuation scans in linear time (base#1322)` | base#1322 review round 5 -- the scan joins forward from lines that might open an ARG; a long continuation whose lines start with `a` must not make that quadratic (20000 lines took minutes before) |
+| `migration 7 (arg-user) regression: a long continuation scans in linear time (base#1322)` | base#1322 review round 5 -- the scan joins forward from lines that might open an ARG; a long continuation whose lines start with `a` must not make that quadratic (20000 lines took minutes before). base#2431: gated on how many lines the scan reads (N vs 2N), not on the wall clock |
 | `migration 7 (arg-user) regression: unclosed parameter expansion in the USER default (base#1322)` | base#1322 review round 6 -- a `${` that never closes in the USER default is as unreadable as an unclosed quote, so it gets the may-run-as-root notice |
-| `migration 7 (arg-user) regression: a long continued ARG scans in linear time (base#1322)` | base#1322 review round 6 -- an ARG whose quoted value runs over 20000 continued lines must still scan in linear time (it took seconds to minutes when every appended line re-read the whole text); an instruction that long is not read token by token, so it warns as could-not-be-read |
+| `migration 7 (arg-user) regression: a long continued ARG scans in linear time (base#1322)` | base#1322 review round 6 -- an ARG whose quoted value runs over 20000 continued lines must still scan in linear time (it took seconds to minutes when every appended line re-read the whole text); an instruction that long is not read token by token, so it warns as could-not-be-read. base#2431: gated on how many lines the scan reads (N vs 2N), not on the wall clock |
 | `migration 7 (arg-user) regression: USER split over three lines of a long ARG (base#1336)` | base#1336 -- past 4096 bytes the scan stops building the text and looks for USER in the lines as it joins them; a USER split over three or more continued lines (`U\`, `S\`, `ER`), with or without a comment line inside the split, must still warn as could-not-be-read |
 | `migration 7 (arg-user) regression: a long ARG keeps the line-pair USER warnings (base#1336)` | base#1336 review round 1 -- the carried tail must not drop a warning the line-pair check gave before: `U\` + `SER` after a long value with no blank before the split, `USER\` + ` end`, and `USER=x\` after a value ending in `foo\` all warned on a5bcbf8a |
 | `migration 7 (arg-user) regression: USER split over four and five lines of a long ARG (base#1336)` | base#1336 review round 1 -- the tail must hold the boundary in front of USER however finely the word is split: a four-line split (`U\`, `S\`, `E\`, `R`) and a five-line one whose blank sits on its own continued line, with blank and comment lines skipped inside it |
@@ -3478,7 +3514,7 @@ force-rewrite).
 | `migration 8 (nounset-source): every spelling of a bracket is read as one (base#2149)` | base#2149 -- a bracket is whatever turns nounset off, not the one spelling on the line above. Each body is guarded as written. |
 | `migration 8 (nounset-source): a source after the bracket ends is still bracketed (base#2149)` | the direction that must not be lost. A bracket ends at its `set -u`, and a source after it is bare whatever was guarded above. |
 | `migration 8 (nounset-source): a function written before nounset is turned on is still bracketed (base#2149)` | where a function body stands in the file says nothing about when it runs. One written above the `set -u` is called below it. |
-| `migration 8 (nounset-source): detect false when no set -u in entrypoint (#579)` | - |
+| `migration 8 (nounset-source): detect false when no set -u in entrypoint (#579)` | Without nounset the source cannot die on an unbound variable, and a bracket's closing `set -u` would turn it on. |
 | `migration 8 (nounset-source): fires under the orchestrator when the bringup sets nothing (#945)` | The gap the branch's own README migration opens. Keying the guard on an in-file `set -u` covers nothing here -- the bringup seeded before this release has no `set` line at all, and the orchestrator imposes nounset from outside it. This is the FAILS-at-HEAD case; without it the migration stays silent on exactly the path base tells people to take |
 | `migration 8 (nounset-source): brackets that bringup's source, directive and all (#945)` | Detecting is half of it; the write has to be correct for a file that never set nounset itself. The trailing `set -u` must RESTORE the mode the orchestrator was already in, which is checked by re-running detect on the rewritten file rather than by eyeballing the diff |
 | `migration 8 (nounset-source): silent under the orchestrator with no ROS source (#945)` | Bounds the widened trigger. Now that an ENTRYPOINT can turn the migration on, the obvious over-reach is firing on the ENTRYPOINT alone -- which would bracket nothing and warn on every orchestrator repo for ever |
@@ -3800,7 +3836,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (59)
+### test/bats/unit/exec_sh_spec.bats (68)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3867,6 +3903,15 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh -C without a value exits 2` | - |
 | `exec.sh -C with a non-existent directory exits 2` | - |
 | `exec.sh -C is mentioned in usage help` | - |
+| `exec.sh -- git -C <dir> status: -C after -- stays in CMD, FILE_PATH unchanged (base#2534)` | usage documents `--` as the way to pass a literal -C inside CMD; the pre-scan must stop at `--` so the -C after it reaches the container untouched and the wrapper keeps operating on its own repo. |
+| `exec.sh git -C <dir> status: -C inside CMD stays in CMD, FILE_PATH unchanged (base#2534)` | the main parser ends option parsing at the first non-option token (`*) break`); the pre-scan must stop at the same place, otherwise `just docker exec git -C sub status` silently switches repos. |
+| `exec.sh -C <repo> bash: wrapper -C before CMD still redirects FILE_PATH (base#2534 regression)` | stopping the pre-scan at the CMD must not stop it before the wrapper's own -C -- a leading -C still selects the alt repo. |
+| `exec.sh -t devel -C <repo> bash: value of -t is not mistaken for the CMD start (base#2534 regression)` | `-t` / `--lang` take a value; a pre-scan that stops at the first non-dash token would stop at `devel` and miss the -C that follows. |
+| `exec.sh -- tool --lang xx: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `--lang xx` after `--` is the tool's, not exec.sh's. |
+| `exec.sh --help -- tool --lang zh-TW: usage stays in the default locale (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
+| `exec.sh --help tool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | the main parser ends options at the first non-option token, so a --lang after `tool` is the CMD's even without `--`. |
+| `exec.sh --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang is why the pre-pass exists; it must still localise the early usage exit. |
+| `exec.sh -t devel -C <repo> --help --lang zh-TW: option values are not the CMD start (base#2568 regression)` | AC3 -- value-taking options (-t, -C) must be skipped as a pair; stopping at their value would drop the wrapper's own --lang. |
 | `exec.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `exec.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `exec.sh --verbose long form is accepted (#311)` | - |
@@ -4160,6 +4205,24 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a temp file that cannot be created is refused, file unchanged (base#2246)` | With no temp file there is nowhere to compose the rewrite; the sync must say so and leave the repo's file alone |
 | `_sync_gitattributes: a rewrite that cannot take the file's mode is abandoned, file unchanged (base#2246)` | A rewrite that cannot take the file's mode would land a 0600 file over the repo's own; abandoning it is the only safe answer |
 | `gitattributes: the events the sync can raise are registered (base#2246)` | _log_* is strict -- an unregistered event prints the registry's refusal instead of the message that says what is wrong with the file |
+
+### test/bats/unit/githooks_commit_msg_spec.bats (7)
+
+Unit tests for the local commit-msg hook (`.githooks/commit-msg`), which
+refuses a commit whose final message carries an AI attribution marker. git
+hands the hook the final message, so one check covers `-m`, `-F`, `--amend`
+and the editor alike; the cases below hold each entry point to that, and
+hold the hook to leaving ordinary messages alone.
+
+| Test | Description |
+|------|-------------|
+| `commit-msg: a message without a marker commits (base#2485)` | The baseline every other case leans on: with the hook installed, an ordinary message still commits. It also pins that the hook is executable, because git skips a non-executable hook without a word and every refusal below would then quietly stop happening. |
+| `commit-msg: a co-author trailer naming the AI is refused (base#2485)` | The trailer the issue exists for. The refusal has to name what it hit and say to remove it, or the author is left guessing which line of a long message is the problem. |
+| `commit-msg: a generated-with footer is refused, bracketed or not (base#2485)` | The footer form is the other marker tools append. Both spellings of it, bracketed and plain, are in the marker set, so both are held here. |
+| `commit-msg: a lowercase co-author trailer with the vendor address is refused (base#2485)` | The address is the marker, not the display name: a renamed co-author with the vendor's noreply address is the same attribution. Lowercase holds the case-insensitive half of the rule. |
+| `commit-msg: the same marked message is refused through -F and --amend (base#2485)` | The reason the check is a commit-msg hook at all: the message from a file and the message of an amend reach it the same way, so neither is a way around it. An amend that slipped through would rewrite a clean commit into a marked one. |
+| `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
+| `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
 
 ### test/bats/unit/githooks_spec.bats (19)
 
@@ -4608,7 +4671,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (110)
+### test/bats/unit/init_spec.bats (124)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4729,6 +4792,20 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_populate_config: the seeded placeholder and ADR-00000030 name the convention identically` | seeded text and the record use one vocabulary |
 | `the resync: stops when the INI-to-TOML migration is declined (base#1148)` | the one case where continuing is worse than stopping: everything after this point in `main` writes the file the refusal declined to write, and the seeded default then locks the migration out for good |
 | `the resync: an INI that converts does not stop it (base#1148)` | the stop is for the refusal only. A repo with no INI at all, and a repo whose INI converts, must resync to the end |
+| `main: an unknown argument exits 2 before any write path (base#2535)` | AC1/AC4 -- an unknown flag must stop init before any write path |
+| `main: --dry-run and a --gen-conf typo are refused, not resynced (base#2535)` | AC1 -- the issue's two real-world triggers, a flag init never had and a typo of --gen-conf, are both refused rather than resynced |
+| `main: an unknown argument after --gen-conf still exits 2 (base#2535)` | AC1 -- the WHOLE argv is validated, so an unknown token after a valid --gen-conf still stops the conf write |
+| `main: the error names the first unknown argument (base#2535)` | AC1 -- the error names the FIRST unknown argument |
+| `main: --force without --gen-conf exits 2 (base#2535)` | AC2/AC4 -- a bare --force has nothing to force; refuse it |
+| `main: --force --gen-conf generates the conf with force, no resync (base#2535)` | AC3/AC4 -- --force is position-independent |
+| `main: --gen-conf --force still generates the conf with force (base#2535)` | AC5 regression -- --gen-conf --force keeps forcing |
+| `main: --gen-conf alone generates the conf without force (base#2535)` | AC5 regression -- --gen-conf alone does not force |
+| `main: no arguments still runs the existing-repo resync (base#2535)` | AC5 regression -- no arguments still runs the full resync |
+| `main: --lang and --bootstrap-just are still accepted (base#2535)` | AC5 regression -- the flags main already consumed stay accepted |
+| `main: --help still prints usage and writes nothing (base#2535)` | AC5 regression -- --help prints usage, succeeds, touches nothing |
+| `main: usage documents that unknown arguments are refused (base#2535)` | AC6 -- usage states that unknown arguments are refused instead of leaving a reader to assume they are ignored |
+| `main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)` | AC1 -- two modes in one argv used to resolve to whichever came first, so a query (--list-*) after --gen-conf silently wrote the conf. Conflicting modes are refused like an unknown argument |
+| `main: --help after --gen-conf prints usage and writes nothing (base#2535)` | AC5 -- --help answers wherever it appears instead of being shadowed by an earlier --gen-conf that writes the conf |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 
@@ -4833,7 +4910,7 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `self-test.yaml: the just install is pinned from the accessor, not left to install latest (#948)` | - |
 | `release-test-tools.yaml: the just smoke check asserts the version, not exit 0 (#948)` | - |
 
-### test/bats/unit/justfile_spec.bats (32)
+### test/bats/unit/justfile_spec.bats (33)
 
 Static content checks for the layered just entry (ADR-00000005 / #545,
 ADR-00000010; ADR-00000011: docker + base are `mod?` namespaces, not a
@@ -4866,6 +4943,7 @@ what reaches a wrapper.
 | `base root justfile: every top-level mod? has one adjacent one-line doc comment (#720)` | #720 -- same invariant for base's self-dev entry |
 | `just docker: a forwarded flag arrives as ONE argument, space or pipe (base#1289)` | the consumer's own interface re-read every flag it forwarded (base#1289) |
 | `just docker start --help still prints usage and starts nothing (base#1289)` | converting the -h scan by accident is the regression this invites (base#1289) |
+| `base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)` | base's own entry imports the same justfile.docker; its start --dry-run must not run a container either (base#2537) |
 | `no forwarding line in justfile.docker interpolates {{ (base#1289)` | a transliteration that reintroduces {{ on a forwarding line is the way this comes back (base#1289) |
 | `just release forwards a flag as ONE argument (base#1289)` | the release namespace re-read the flags it forwarded, same shape as base#1284 and base#1289's docker slice |
 | `no live line in justfile.release interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{ is how this comes back |
@@ -4878,7 +4956,7 @@ what reaches a wrapper.
 | `set positional-arguments does not disturb template new (base#1289)` | base#1299's quote() fix must survive the setting this slice adds |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
-### test/bats/unit/justfile_user_spec.bats (36)
+### test/bats/unit/justfile_user_spec.bats (40)
 
 Executable tests for the user-facing layered entry + namespaces (#546 /
 ADR-00000005; ADR-00000011: docker is a namespace, `just docker build`).
@@ -4899,6 +4977,10 @@ status).
 | `just docker setup-tui forwards to ./script/setup_tui.sh` | - |
 | `just docker start --help prints composite usage and does NOT build or run (#779)` | - |
 | `just docker start -h short-circuits like --help (#779)` | - |
+| `just docker start --dry-run previews BOTH stages: run.sh also gets --dry-run (base#2537)` | `start --dry-run` previewed the build and then really ran the container -- the run stage got no args (base#2537) |
+| `just docker start with no args still builds, then runs, in that order (base#2537)` | regression guard for the plain composite (base#2537) |
+| `just docker start --no-cache forwards --no-cache to build only (base#2537)` | regression guard -- build flags stay with build (base#2537) |
+| `just docker start --help documents --dry-run as previewing both stages (base#2537)` | the help said the run stage takes no args, which --dry-run now contradicts (base#2537) |
 | `just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)` | - |
 | `just base update runs upgrade.sh --check (apt-aligned, #652)` | #652 -- apt-aligned check |
 | `just base init forwards to ./.base/dist/script/base/init.sh (#653, #654, ADR-00000011)` | - |
@@ -5260,12 +5342,12 @@ rather than reporting what it managed.
 | `_run_log_event_registry: DIES when no _log_ call site is read anywhere` | The blind-detector case, and the one that matters most: 271 direct call sites exist today, so zero means the detector stopped matching -- a renamed helper, a changed argument order -- and a blind detector reports every id registered |
 | `_run_log_event_registry: DIES when nothing forwards its first argument into a body slot` | The wrapper half is where two of base#1220's four hid, and it is the half that can vanish silently: with no forwarding wrapper found the scan shrinks to the direct call sites and the thirty-odd lint drivers' events leave the population without anything saying so |
 
-### test/bats/unit/log_spec.bats (70)
+### test/bats/unit/log_spec.bats (69)
 
 OTel-aligned logger (#423, #438). Single-sink tty-detect dispatch,
 `LOG_FORMAT=auto|text|json` override, strict body enforcement (unregistered
 body = fatal), `display=` attribute for i18n text in text mode, UTC
-microsecond timestamps, `_log_plain` removed.
+microsecond timestamps.
 
 Grouped by concern:
 
@@ -5300,8 +5382,6 @@ OK, error names body + file
 
 - Scoped wrappers: `_log_with_trace` save/restore, `_log_with_span` trace_id
 
-- `_log_plain` removed (#438)
-
 - `_log_color_enabled`: TTY detect, FORCE_COLOR, NO_COLOR precedence
 
 - FORCE_COLOR text: red bold ERROR, yellow WARN, NO_COLOR strips
@@ -5333,15 +5413,15 @@ OK, error names body + file
 | `LOG_FORMAT=auto is equivalent to unset (non-TTY -> JSON)` | - |
 | `_log_is_tty helper is defined after sourcing (#605)` | - |
 | `_log_is_tty: cached 0 wins over a non-TTY fd (#605)` | - |
-| `_log_is_tty: cached non-zero wins over the live probe (#605)` | - |
-| `_log_is_tty: unset falls back to live test -t (non-TTY pipe -> non-zero) (#605)` | - |
+| `_log_is_tty: cached non-zero wins over the live probe (#605)` | A run that was not on a terminal at startup keeps that answer, however its fds are rearranged later. |
+| `_log_is_tty: unset falls back to live test -t (non-TTY pipe -> non-zero) (#605)` | A script that sources log.sh on its own never sets the cache, so the live probe is the only answer it has. |
 | `auto dispatch: _LOG_IS_TTY=0 forces text even on a non-TTY pipe (#605)` | - |
 | `auto dispatch: _LOG_IS_TTY unset preserves live detection (non-TTY -> JSON) (#605)` | - |
 | `explicit LOG_FORMAT=json ignores _LOG_IS_TTY=0 (cache scoped to auto) (#605)` | - |
 | `explicit LOG_FORMAT=text ignores _LOG_IS_TTY=1 (cache scoped to auto) (#605)` | - |
 | `_log_color_enabled honours _LOG_IS_TTY=0 on a non-TTY (#605)` | - |
-| `_log_color_enabled with _LOG_IS_TTY=1 stays disabled (#605)` | - |
-| `_log_color_enabled: NO_COLOR wins over _LOG_IS_TTY=0 (#605)` | - |
+| `_log_color_enabled with _LOG_IS_TTY=1 stays disabled (#605)` | Colour follows the same cached answer as the format, so a redirected run gets no ANSI codes in its log. |
+| `_log_color_enabled: NO_COLOR wins over _LOG_IS_TTY=0 (#605)` | NO_COLOR is the user's opt-out; a terminal does not undo it. |
 | `_log_color_enabled: FORCE_COLOR wins over _LOG_IS_TTY=1 (#605)` | - |
 | `JSON output contains OTel fields` | - |
 | `JSON code.filepath and code.lineno name the caller of _log_<level>, not log.sh (base#1464)` | code.filepath and code.lineno must name the code that logged the event. They were read one frame too shallow, so every event was attributed to the _log_<level> wrapper inside log.sh itself, and a check that a refusal came from a given script could never pass or fail on it (base#1464). |
@@ -5359,17 +5439,16 @@ OK, error names body + file
 | `registered body succeeds normally` | - |
 | `empty body is allowed (no strict check)` | - |
 | `strict body error names the offending body and log-events.txt` | - |
-| `_log_info with no args exits non-zero` | - |
-| `_log_err with no args exits non-zero` | - |
+| `_log_info with no args exits non-zero` | A record without a service names no source, so the call is refused instead of written. |
+| `_log_err with no args exits non-zero` | The stderr levels reach the same refusal through their own wrapper. |
 | `_log_fatal does not exit; caller controls exit` | - |
 | `_log_with_trace sets TRACEPARENT and restores prior value` | - |
 | `_log_with_trace without prior TRACEPARENT unsets on return` | - |
 | `_log_with_span preserves trace_id from parent` | - |
 | `_log_with_trace prints trace started message to stderr` | - |
-| `_log_plain is no longer defined` | - |
-| `_log_color_enabled returns non-zero on non-TTY without overrides` | - |
+| `_log_color_enabled returns non-zero on non-TTY without overrides` | The default for a pipe or a CI log, where ANSI codes are noise. |
 | `_log_color_enabled returns 0 with FORCE_COLOR=1` | - |
-| `_log_color_enabled returns non-zero with NO_COLOR=1 + FORCE_COLOR=1` | - |
+| `_log_color_enabled returns non-zero with NO_COLOR=1 + FORCE_COLOR=1` | The two overrides contradict each other, and the opt-out is the one that has to win. |
 | `_log_err FORCE_COLOR=1 emits red bold ANSI in text` | - |
 | `_log_warn FORCE_COLOR=1 emits yellow ANSI in text` | - |
 | `NO_COLOR=1 text omits ANSI` | - |
@@ -5447,7 +5526,7 @@ directory is a no-op).
 | `_run_lint_tools: the lint phase reaches the moving-tag driver and fails on an added test-tools:latest (base#1647)` | A driver nothing calls passes every test above and gates nothing: `just test lint`, the lint-static CI groups and the host --<tool>-only arm all go through test.sh's _LINT_TOOLS table and its dispatch case. The scratch tree carries a copy of test.sh and what it sources, so its REPO_ROOT is the scratch tree and the phase scans the fixture, not the live checkout. |
 | `test.sh --moving-tag-only: runs the moving-tag driver on the host and fails on an added test-tools:latest (base#1647)` | The host arm is the other entry point the help text and CI's dedicated-job check name; it must run the same driver. main is what `bash test.sh --moving-tag-only` runs once the source guard passes. |
 
-### test/bats/unit/multi_distro_build_worker_yaml_spec.bats (25)
+### test/bats/unit/multi_distro_build_worker_yaml_spec.bats (27)
 
 Structural assertions for `.github/workflows/multi-distro-build-worker.yaml`
 (#325 B-1 dispatcher, extended to N-D matrix-mode via #344 in v0.32.0). The
@@ -5553,6 +5632,8 @@ builds nothing and pushes nothing)
 | `multi-distro-build-worker.yaml: ci-passed rollup job exists, depends on call-build, runs even if matrix failed (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: ci-passed job has explicit name: ci-passed (matches existing multi-distro rollup contract) (#325 B-1)` | - |
 | `multi-distro-build-worker.yaml: every job's grant is pinned as an exact set (#957)` | - |
+| `multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)` | base#2378. The input must exist with a 'false' default so existing callers keep today's behaviour; without the declaration a caller passing it fails workflow validation. |
+| `multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)` | base#2378. Declaring the input is not enough: if call-build does not forward it to every shard, merge_group runs on same-repo branches still take the wrong path on the shards that miss it. |
 
 ### test/bats/unit/mutation_probe_spec.bats (70)
 
@@ -5728,7 +5809,7 @@ Every refusal holds assert_refusal's five points.
 | `witness: a row with a sixth column runs its mutated pass under that filter (base#1571)` | The row contract had no test selector, so every row's mutated pass ran every @test in its spec, 14,451 tests a pass over the roster, when the pinned lines name a median of one witness (base#1571). A row may carry an optional sixth column, its witness filter (a test.sh --filter regex); the probe then runs that row's mutated pass under the filter. The probe hands a filter to MUTATION_PROBE_RUNNER as one more argument after the root and the spec, so a wrapper records each call's argv under its pid and the stub runner, exec'd in the same pid, marks the mutated calls with diff.<pid>. |
 | `witness: a row with a sixth column runs its unmutated baseline under the same filter (base#1582)` | The witness filter shrank only the mutated pass; the unmutated baseline still ran every @test in the spec, so a row whose spec holds 226 tests paid two whole-spec passes when its witnesses are two of them (base#1582). A red needs only its own tests green unmutated, so a row with a witness runs its baseline under the same filter: both of its runner calls, the one that saw the mutation and the one that did not, carry the filter. The same argv wrapper as the case above records each call's last argument under its pid. |
 | `witness: a row whose filtered pass stays green is judged on the whole spec against a whole-spec baseline (base#1582)` | A filtered pass that stays green is not a verdict, so the probe falls back to the whole spec mutated (base#1571). Once the baseline runs under the filter (base#1582), that whole-spec run would be judged against a baseline of the witness tests alone: a red the spec already had unmutated outside the filter would read as the mutation's. The fall-back therefore also runs the whole spec unmutated, after the tree is put back. This runner stays green under any filter and goes red unfiltered only while lib/guard.sh differs from the commit; it logs one line per call, "<filter or whole> <mutated or clean>", in call order. |
-| `witness: two rows with a witness on one spec do not wait on each other (base#1582)` | Rows on one spec in one shard shared one baseline, so a reading row slept through the writing row's whole-spec pass and its row time measured that wait, not its own work (base#1582). A row with a witness runs its own filtered baseline, so it waits on no other row. Two rows on one spec run in two slots; every runner call of row one (witness '^guard$') sleeps 5 s, row two (witness '^guard') never sleeps, so row two's reported duration stays under 3 s only if it did not wait on row one. The wrapper drops the filter before the stub runner, as above. |
+| `witness: two rows with a witness on one spec do not wait on each other (base#1582)` | Rows on one spec in one shard shared one baseline, so a reading row slept through the writing row's whole-spec pass and its row time measured that wait, not its own work (base#1582). A row with a witness runs its own filtered baseline, so it waits on no other row and two rows on one spec run in two slots. A row waits on another only through the shared baseline: the spec's first row writes it (--baseline-out) and every later row reads it (--baseline-in), so the row that reads has to wait for the row that writes. Neither the wall clock nor a hold-and-release stub decides this (base#2441: a loaded runner stretches any budget, and a stub that holds one row until the other has logged hangs, not fails, when they do wait). The runner wrapper drops the filter before the stub runner, as above. A probe wrapper logs each row's argv before it runs the real probe, and the test asserts that neither witness row was given a baseline role. The assertion runs before the run's own status, so it is the one reported when the rows share a baseline. |
 | `sandbox: three rows in one worker slot reuse one sandbox and one project, reset between rows (base#1571)` | Each row built its own sandbox (mktemp, a tar copy of every tracked file, verify, git init and commit) and its own compose project, so 314 rows built 314 sandboxes, up to 81 of them identical (base#1571). Under MUTATION_REQUIRED_JOBS=1 there is one worker slot: its three rows run in one sandbox under one project. A row's own edit is put back by the probe, so the diffs alone do not show the slot's reset; a wrapper around the stub runner logs, at each call's start, whether an ignored file an earlier call left in the sandbox is still there, and whether a tracked file it edited still holds that edit, and then leaves both. Only the slot's reset puts them back (git clean -x the ignored file, git reset --hard the tracked one), so each of the three rows' first calls finds them put back, and every later call of the same row finds them left. Each half of the reset is a row of script/test/mutation_required/s1571.tsv. |
 | `sandbox: a finished run leaves no sandbox under TMPDIR (base#1571)` | A worker slot keeps its sandbox past its last row for a next row that never comes (base#1571); only the run's cleanup removes it. A run that ends must leave nothing under its TMPDIR: no kept sandbox, no work directory. |
 | `parallel: two rows under MUTATION_REQUIRED_JOBS=2 overlap (base#1461)` | 168 rows at about 10 s each are run MUTATION_REQUIRED_JOBS at a time (default 4); a runner that only runs serially costs every gate the sum. The two rows are on two specs: a row on a spec another row runs the baseline of waits for that baseline (base#1571), so with one spec only the mutated passes could overlap, and a loaded runner that started the second one late saw no overlap at all (PR #1580, mutation-roster 3/8). |
@@ -5768,10 +5849,25 @@ Every refusal holds assert_refusal's five points.
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
 
-### test/bats/unit/mutation_roster_spec.bats (4)
+### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
+
+both cases walk every row of the committed roster. Per-row `cut` / `awk` /
+`sed` subprocesses made them 49778 ms and 23015 ms on an idle host and timed
+the first out at 120 s on a loaded CI shard. Wall-clock is load-dependent (a
+CI run measured 72164 ms and 102197 ms for the fixed cases), so no case here
+reads a clock: a counting stub in front of PATH records how often each tool
+is started while the real case runs.
 
 | Test | Description |
 |------|-------------|
+| `roster speed: the five-column row case starts no per-row cut (base#2412)` | 五欄列案例每列拆欄曾 spawn 多個 cut (347 列 x 多次;--apply 自身每列的 awk 與 basename 不計),現在以參數展開切欄;cut 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+| `roster speed: the witness row case reads each spec once, not once per row (base#2412)` | witness 列案例曾每列重讀 spec 的 @test 名稱 (一列一個 sed);現在一個 spec 只讀一次,sed 的啟動次數必須遠小於列數,不看牆鐘 (base#2412) |
+
+### test/bats/unit/mutation_roster_spec.bats (5)
+
+| Test | Description |
+|------|-------------|
+| `shards: --check --shards deals every shard of the matrix in one roster scan (base#2498)` | `--check --shard <n>/<total>` rescans and revalidates the whole roster for every leg, and a spec that deals every leg forks it <total> times, each under kcov (base#2498). `--check --shards <total>` deals every shard in one scan: one mutation_required_row_dealt line per row of every shard, each carrying shard=<k>/<total>, k from 1 to <total>. Counted by driver spawns, never by time: one spawn, and every shard of the self-test.yaml matrix named by at least one row. |
 | `shards: over the committed roster the mutation-roster shards' row lists are every row, each once (base#1571)` | The roster leaves lint-static for the mutation-roster matrix, and its rows are dealt by recorded seconds, not by index (base#1571). The set of rows a PR run probes must still be the whole roster, each row once, and a spec has to compare the union of the shard row lists with the full roster to show it. `--check --shard <n>/<total>` validates every row, probes nothing, and logs one mutation_required_row_dealt line per row of shard <n> (row=<file>:<line>). Over the committed roster, with the shard count of self-test.yaml's mutation-roster matrix, the union of those lists is every non-blank, non-`#` line of every roster file, read here straight from the TSVs, and no row is in two shards. |
 | `shards: the committed seconds.txt weighs every committed roster row once, each with positive seconds (base#1571)` | --shard deals by script/test/mutation_required/seconds.txt, and a row the file does not name weighs 0 (base#1571), so a shard balanced on a file that misses rows is balanced on a guess, not on a measurement. The committed file must name every committed roster row -- the pair <roster file basename> TAB <id>, read here straight from the TSVs -- exactly once, each with a positive number of seconds, and no row that the roster does not hold. |
 | `shards: every mutation-roster leg's list-scheduling bound over its worker slots fits 240 s (base#1582)` | The owner's target is at most 5 minutes per CI job (base#1582). With a witness on every row (base#1582) a row waits on no other row's baseline, so its measured seconds are its own work: two filtered runs, or those plus the whole spec mutated and unmutated when the filtered pass stays green. Row seconds therefore add up, and the list-scheduling bound sum/J + max*(1-1/J) turns them into a wall-time bound for J worker slots whatever order the rows are dispatched in; sum/J alone is not one (worked literal: J=4, rows 100,10,10,10 -> sum/J = 32.5, but the 4-slot wall is 100; the bound is 32.5 + 75 = 107.5). For every leg k/N of self-test.yaml's mutation-roster matrix, the rows `--check --shard k/N` deals are looked up in the committed seconds.txt (each row=<file>:<line> read back from its TSV line to its <file> TAB <id>) and bounded over the leg's worker slots (MUTATION_REQUIRED_JOBS on the job, else the driver's default of 4). That bound must be at most 240 s: 300 s less the measured 25 s fixed cost per job (before the first row, after the last) and a 35 s margin. |
@@ -5798,7 +5894,7 @@ Every refusal holds assert_refusal's five points.
 | `the ports-inert diagnostic differs per locale (no untranslated arms) (#879)` | - |
 | `the ports-inert diagnostic names network.ports, not port_*, in every locale (base#1365)` | setup.toml spells a port mapping as a [[network.ports]] entry; a warning that names the old INI key port_* points the user at a key that does not exist |
 
-### test/bats/unit/obtain_test_tools_spec.bats (13)
+### test/bats/unit/obtain_test_tools_spec.bats (14)
 
 Six jobs of self-test.yaml consume `ghcr.io/ycpss91255-lab/test-tools:main`.
 Five pulled it, probed it and rebuilt from source when the probe refused;
@@ -5822,6 +5918,7 @@ list of job names.
 | `obtain: a PR that changes the Dockerfile does not pull at all (#1010)` | When the PR itself changes the Dockerfile, `:main` is stale for it by definition -- so the pull is not attempted at all. Asserted on the ABSENCE of the pull rather than on the verdict alone: the verdict is the same either way, and pulling first would spend the minute anyway. |
 | `obtain: inline mode performs the fallback build itself (#1010)` | The two jobs that cannot use the cached buildx action -- they run the docker driver so `docker compose build`'s `FROM ${TEST_TOOLS_IMAGE}` resolves against the host daemon -- need the fallback build to happen HERE rather than in a following step. One flag, so the difference between the two callers is one word rather than two copies. |
 | `obtain: delegate mode leaves the build to its caller (#1010)` | The mirror. In delegate mode the build is a later workflow step gated on the output, so performing it here would build the image twice. |
+| `obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)` | base#2417. The per-job image is meant to carry a Created newer than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a metadata-only rebuild that keeps the source's Created (measured on a real daemon, see the changelog). This test pins the Dockerfile shape only; it does not run a daemon. The retag keeps its argv and its FROM and LABEL lines, and adds exactly one more line; the test does not pin which line (base#2417). |
 | `obtain: a given artifact is loaded, re-tagged and probed, never pulled or built (base#1588)` | base#1588. The image is built once per architecture and handed to every other job as a `docker save` artifact. A job given that artifact loads it, re-tags the loaded image under its own run-scoped name and probes it -- and does neither pull nor build, even when the PR changed the Dockerfile, because the artifact IS this checkout's build. The tag is the one the builder job wrote, read from TEST_TOOLS_ARTIFACT_TAG, not a fixed spelling in the script. |
 | `obtain: a given artifact that is missing fails loudly, never pulled or built (base#1588)` | base#1588. A caller passes --artifact only when its builder job reported that it produced one, so a tar that is not there is a lost artifact, not a reason to fall back. Pulling or building here would hide the loss and rebuild the image the builder job exists to build once. |
 | `obtain: a given artifact that fails to load fails loudly, never re-tagged or built (base#1588)` | base#1588. A tar that is there but that `docker load` refuses is a corrupt or truncated artifact. Re-tagging after a failed load would name whatever image already sat under the artifact tag, and building would hide the corruption, so the job fails at the load. |
@@ -5830,7 +5927,7 @@ list of job names.
 | `obtain: --artifact without TEST_TOOLS_ARTIFACT_TAG is a usage error, never loaded (base#1588)` | base#1588. The loaded image is found by the run-scoped tag the builder gave it, TEST_TOOLS_ARTIFACT_TAG. A caller that passes an artifact without that tag would re-tag an empty name, so it is a usage error, refused before the tar is touched. |
 | `workflows: no job obtains the rolling test-tools tag by hand (#1010)` | The structural half of the same defect, and the half that stops it recurring. While the decision was shell pasted into each consuming job, nothing could tell a job that probes from a job that does not -- no single copy looked wrong, and the one without a probe read like the others. A job that reaches the rolling tag without going through the script is that copy, whoever writes it next. |
 
-### test/bats/unit/org_name_spec.bats (5)
+### test/bats/unit/org_name_spec.bats (6)
 
 The org was renamed and the old names no longer resolve, so a retired org
 name anywhere in the shipped or tested tree is a clone, an action call or an
@@ -5840,13 +5937,14 @@ cache output a run leaves behind.
 
 | Test | Description |
 |------|-------------|
+| `org name: the scan passes over a worktree .git pointer file (base#2404)` | A git worktree's .git is a FILE holding `gitdir: <main checkout>/...`, and that path can carry a retired org name; the scan must skip .git whether it is a file or a directory, or the spec fails in every worktree (base#2404) |
 | `org name: only doc/adr and doc/changelog are named adr or changelog (base#2106)` | The exemption is the historical record and nothing else -- an exclusion that also matched a live directory named the same would hide exactly what this spec looks for. |
 | `org name: the scan reports a retired name it is shown (base#2106)` | The scan itself must be able to find a hit, or a green result says nothing: a fixture tree carrying one retired name has to be reported with its path. |
 | `org name: the scan passes over ignored editor and agent state (base#2119)` | A checkout can hold untracked editor and agent state, whole stale worktrees under .claude included; reporting a name found there fails a local run over files that are not in the tree (base#2119) |
 | `org name: every excluded run or editor directory is one .gitignore lists (base#2119)` | A directory may be passed over because git ignores it and for no other reason; an excluded name .gitignore does not list could be a tracked directory, and the scan would silently stop covering it (base#2119) |
 | `org name: the tree outside the historical record names no retired org (base#2106)` | The live tree names only the current org: no file outside the historical record carries a retired one. |
 
-### test/bats/unit/per_test_timeout_spec.bats (8)
+### test/bats/unit/per_test_timeout_spec.bats (10)
 
 Nothing in the repo set BATS_TEST_TIMEOUT, so one hung test was unbounded
 locally and, in CI, became a job-level cancellation that names no test
@@ -5872,6 +5970,8 @@ the outer run's value, which is the wrong mode's value.
 | `per-test timeout: each CI kcov step carries a timeout-minutes below its job's bound` | The job bound is the last resort, and when it fires GitHub cancels the job and names no step. A step bound below it turns a hang the per-test bound missed (a stuck kcov merge, a wedged container) into a failed STEP, with the step's log intact, before the job is cancelled. |
 | `per-test timeout: the local compose run of the suite is wrapped in timeout, ci and coverage` | Locally there is no job bound at all: `just test` and `just test coverage` run the suite in `docker compose run --rm`, and a hang there blocks the terminal forever. The compose run goes through `timeout`, in both the ci and the coverage dispatch. |
 | `per-test timeout: the local compose run forwards PER_TEST_TIMEOUT, ci and coverage` | PER_TEST_TIMEOUT is the documented knob, but `just test` and `just test coverage` read it on the HOST while the driver that honours it runs inside `docker compose run`. A dispatch that does not forward it leaves the override silently ignored on the user-facing path, while the knob tests above, which call the driver directly, still pass (base#1413). |
+| `unit shard timing: a passing test's ok line ends with its duration in ms` | CI shows no per-test duration for a unit shard, so a shard that nears the per-test bound cannot be traced to a test (base#2413). bats 1.13.0 `--timing` ends each result line with ` in <N>ms`. |
+| `unit shard timing: a failing test still exits 1 and is reported as 'not ok N <name>' plus the duration` | --timing must only add the suffix: the exit code and the failure line's name stay what they are without it (base#2413). |
 
 ### test/bats/unit/pin_checksum_lint_spec.bats (5)
 
@@ -5883,7 +5983,7 @@ the outer run's value, which is the wrong mode's value.
 | `_run_pin_coverage: FAILS on a pin with only the ARM64 checksum ARG` | The same rule from the other side, so an either-arch match fails |
 | `_run_pin_coverage: PASSES a pending-allowlisted pin that has no checksum ARG` | The pending allowlist is what keeps main green while a sibling issue lands its checksum; a listed pin with none must pass (fixture list: the real one is empty once every pin has its checksum) |
 
-### test/bats/unit/pin_coverage_lint_spec.bats (82)
+### test/bats/unit/pin_coverage_lint_spec.bats (86)
 
 | Test | Description |
 |------|-------------|
@@ -5944,6 +6044,10 @@ the outer run's value, which is the wrong mode's value.
 | `_run_pin_coverage: a Go test file needs no marker, a non-test Go file still does (base#1530)` | A Go test file is a spec, as a .bats file is, and Go has no `#` comment, so no marker can stand above a line in it: an expected diagnostic such as "t.toml:1:7: x" has the image-reference shape (base#1530). The same version in a Go file that is not a test is still read. |
 | `_run_pin_coverage: a .toml file below a testdata directory needs no marker, a near miss is still read (base#1530)` | A vendored toml-test case below a testdata directory is upstream bytes, so no marker line can be added to it (base#1530). The exemption is keyed on a whole `testdata` path component and on the .toml suffix, so a .toml outside it, a near-miss directory name, and a file named `testdata` are still read. |
 | `_run_pin_coverage: a non-TOML file below a testdata directory is still read (base#1530)` | The testdata exemption is for TOML case bytes only (base#1530). Any other file kind below a testdata directory can carry a marker, so it is still read: exempting the whole directory would hide a real pin there. |
+| `_run_pin_coverage: a file below config-gen testdata/golden needs no marker (base#2360)` | A config-gen golden is the byte-for-byte expected output of the program under test, so the version in it is data that program produced, not a pin this repo depends on, and no marker line can be added without breaking the diff (base#2360). Any extension below testdata/golden/ is therefore not read. |
+| `_run_pin_coverage: a file below config-gen testdata/corpus is still read (base#2360)` | The golden exemption is for testdata/golden only (base#2360). A corpus input below testdata/corpus is not an expected output, so the same line there is still a version this repo names and is read exactly as before. |
+| `_run_pin_coverage: a tool-pin marker in a file below testdata/golden still passes (base#2423)` | A golden mirrors its fixture's output byte for byte, and a corpus fixture carries a tool-pin marker above its versioned FROM, so the marker is in the golden too; nobody hand-writes it and the golden cannot be edited (base#2423). |
+| `_run_pin_coverage: FAILS when a tool-pin marker sits in a .md file (base#2423)` | Relaxing the golden rule must not relax the rest of the exempt files: a marker in a .md is still a belief in watching that nothing reads (base#2423). |
 | `_run_pin_coverage: FAILS when a tool-pin marker sits in a .toml below a testdata directory (base#1530)` | A marker in a testdata .toml would be a belief in watching that nothing reads, now that the walk skips that shape (base#1530), so it is refused. |
 | `_run_pin_coverage: FAILS when a tool-pin marker sits in an unscanned file` | The exemption list is the last hand-kept thing in the scan surface, so a marker in an exempt file is a belief in watching that nothing reads |
 | `_run_pin_coverage: FAILS on a local= version with no marker` | local sat outside the keyword roster while the extraction regex already named it, so the convention pushed authors into the one invisible shape |
@@ -6006,7 +6110,7 @@ tracked lives under them.
 | `the PR template file exists` | Without the file GitHub has nothing to auto-load, so authors lose the whole checklist |
 | `the PR template has every section heading` | A heading that is gone drops its checklist items from every new PR |
 
-### test/bats/unit/pre_pr_mirror_parity_spec.bats (42)
+### test/bats/unit/pre_pr_mirror_parity_spec.bats (43)
 
 The pre-PR mirror attested "CI passed locally" while running the bats suite
 plain (CI's main unit gate is the kcov `coverage` matrix) and while skipping
@@ -6057,6 +6161,7 @@ local mode with it.
 | `pre-PR mirror: a diff the map selects system for but system_paths.sh does not match plans system (base#1584)` | CI gates system on classify's map, which selects it for a path system_paths.sh does not name; a plan that read system_paths.sh alone skipped `just test system` for such a diff (base#1584). |
 | `pre-PR mirror: a diff touching shell sources plans CI's whole coverage matrix (base#1409)` | - |
 | `pre-PR mirror: the coverage matrix is the one compute-shards computes for the same CI_SHARDS (base#1409)` | The mirror ran the unsharded `just test coverage`, one serial kcov over the suite, while CI runs a matrix of weighted shards, each dealt into COVERAGE_JOBS concurrent kcov slices (base#1410, base#1414); a failure that only that shape produces passed the mirror and went red in CI (base#1409 landing review). The matrix the mirror runs is held to the matrix compute-shards computes from the same variable. |
+| `compute-shards: CI_SHARDS=16 yields 1/16..16/16 and 17 or 20 clamp to 16, 12 stays 12 (base#2505)` | base#2505 -- bats-unit shards of the 12-way split hit the 300 s step ceiling (timeouts logged at 304-313 s), and the ceiling must not be raised, so the split gets finer: compute-shards clamps to 16, not 12. The expected lists are worked literals (16 entries, "k/16"), not a recount by the same seq/sed the step uses; a value above 16 must land on exactly 16, a value of 12 must stay 12. |
 | `pre-PR mirror: the coverage matrix runs each shard with CI's command and slice count, keeping each tree (base#1409)` | The shard list alone proves nothing if each shard runs another command or slice count than CI's, or if one shard's tree carries another run's reports: a coverage run merges into whatever coverage/ holds, so the matrix carried earlier reports into every later shard and the floor read lines that shard never covered (base#1409 review round 10). |
 | `pre-PR mirror: a red coverage shard stops the matrix red (base#1409)` | A matrix that carried on past a red shard, or exited 0 after one, would hand the floor a matrix with a hole and stamp a green CI's coverage job would not give. |
 | `pre-PR mirror: an unreadable CI_SHARDS is a refusal, not a guessed matrix (base#1409)` | Falling back to compute-shards' default of 8 when the variable cannot be read would run another matrix than the one CI_SHARDS sets and attest the coverage job. |
@@ -6108,7 +6213,7 @@ local mode with it.
 | `prepare-prev-release: a tree .version that is not vX.Y.Z fails with no window (base#1729)` | a .version that is not vX.Y.Z cannot be placed against the floor, so no owed set can be derived from it. Reading it as "nothing owed" writes an empty window and goes green; the run must refuse, naming the bad version. |
 | `prepare-prev-release: with upstream unreachable a tree past 0.x still fails with no window (base#1729)` | a bad .version must refuse before upstream is asked anything, so an unreachable upstream cannot mask it behind a different failure. |
 
-### test/bats/unit/prev_release_gating_spec.bats (12)
+### test/bats/unit/prev_release_gating_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -6124,6 +6229,8 @@ local mode with it.
 | `prev-release gate: the shard a --shard-weights file gives the spec refuses to start when the tags cannot be resolved` | a local `--coverage-shard N/T --shard-weights` must reproduce CI's shard N/T fixture decision too, or the local repro of a CI shard diverges exactly where the CI form was fixed. |
 | `prev-release gate: a shard a CI weights blob takes the spec away from dispatches with no release tags` | the converse pin. Without it a gate that always answers yes for a coverage shard would pass the two refusal tests above while every shard again pays a tag fetch for a spec it does not run. |
 | `prev-release gate: a shard a --shard-weights file takes the spec away from dispatches with no release tags` | the converse pin for the local form; a gate that ignored --shard-weights and used the `@test` count would refuse here. |
+| `prev-release gate: the unit shard a CI weights blob gives the spec refuses to start when the tags cannot be resolved` | base#2434. CI's bats-unit 1/12 ran prev_release_upgrade_spec with no .prev-release/ because the host decided from the checkout's weights while the container partitioned by compute-shards' blob. A gate that ignores the blob for a unit shard passes every test above; this is the case it fails. |
+| `prev-release gate: a unit shard a CI weights blob takes the spec away from dispatches with no release tags` | base#2434, the converse pin. Without it a gate that always answers yes for a unit shard would pass the test above while every unit shard pays a tag fetch for a spec it does not run. |
 
 ### test/bats/unit/probe_test_tools_spec.bats (29)
 
@@ -6241,7 +6348,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (43)
+### test/bats/unit/prune_sh_spec.bats (51)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6255,23 +6362,25 @@ zh-TW), `--until` / `--lang` value-required guards, unknown-flag exit-2,
 individual `--networks` / `--images` / `--builder` / `--volumes` dry-run
 output (each with its own default grace; volume output omits `--filter`),
 **`--all` aggregator** (network + image + builder; volumes intentionally
-excluded), **`--until <dur>` override** across all selected targets,
-**volume confirmation prompt** (`n` aborts with exit-1 + i18n "aborted"
-message; closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y`
-skips the prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity
-(accepted but no-op for daemon-wide prune; value-required + directory
-guards), usage help mentions every flag family, and **#388
-`--worktree-orphans` mode** (13 cases): per-test smart docker stub keyed on
-`DOCKER_IMAGES_OUTPUT` / `DOCKER_RMI_LOG` mocks `docker images` + `rmi`;
-fixtures construct real `<workspace>/worktree/<name>/` dirs so the existence
-check has something to consult. Cases cover empty-list no-op, owner-match +
-missing worktree → rmi, owner-match + worktree alive → keep, main-checkout
-pattern (no hyphen) → keep, **two safety gates**: bare-name image → skip
-("Skipping N bare-name image" log), other-owner image → skip ("Skipping N
-image(s) owned by another user" log). Plus `--repo` filter, `--dry-run`
-plan-only output, `-y` skip prompt, missing `--workspace` + empty `.env` →
-exit 2, `--workspace` flag wins over `.env` `WS_PATH`, `--owner` flag wins
-over `.env` `DOCKER_HUB_USER`, and `--help` mentions all four new flags.
+excluded), **`--until <dur>` override** across network / image / builder
+targets, **`--until` with `--volumes` warns (base#2539)** instead of logging
+a volume `until=` that `docker volume prune` never applies, **volume
+confirmation prompt** (`n` aborts with exit-1 + i18n "aborted" message;
+closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y` skips the
+prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity (accepted but
+no-op for daemon-wide prune; value-required + directory guards), usage help
+mentions every flag family, and **#388 `--worktree-orphans` mode** (13
+cases): per-test smart docker stub keyed on `DOCKER_IMAGES_OUTPUT` /
+`DOCKER_RMI_LOG` mocks `docker images` + `rmi`; fixtures construct real
+`<workspace>/worktree/<name>/` dirs so the existence check has something to
+consult. Cases cover empty-list no-op, owner-match + missing worktree → rmi,
+owner-match + worktree alive → keep, main-checkout pattern (no hyphen) →
+keep, **two safety gates**: bare-name image → skip ("Skipping N bare-name
+image" log), other-owner image → skip ("Skipping N image(s) owned by another
+user" log). Plus `--repo` filter, `--dry-run` plan-only output, `-y` skip
+prompt, missing `--workspace` + empty `.env` → exit 2, `--workspace` flag
+wins over `.env` `WS_PATH`, `--owner` flag wins over `.env`
+`DOCKER_HUB_USER`, and `--help` mentions all four new flags.
 
 Plus the **`--worktree-orphans` interactive confirmation gate (#699)** — the
 destructive `docker rmi` loop only reaches its prompt when neither `-y` nor
@@ -6314,6 +6423,12 @@ fallback is present.
 | `prune.sh --all --dry-run prints network + image + builder (NOT volumes)` | - |
 | `prune.sh --networks --until 1h --dry-run overrides default 10m grace` | - |
 | `prune.sh --all --until 1h --dry-run overrides all default graces` | - |
+| `prune.sh --volumes --until 1h --dry-run warns and never claims until=1h (base#2539)` | `docker volume prune` has no `until` filter, so _run_prune never passes one for volumes -- but the volume log used to print `until=<value>`, telling a user who ran `--volumes --until 7d` that only week-old volumes would go when every unused volume goes. The chosen behaviour is a warning, not a refusal: `--until` still governs the other targets selected in the same call (`--images --volumes --until 1h`), so refusing the combination would take a valid use away. The volume log carries no `until=` at all, and the warning names both flags. |
+| `prune.sh --volumes --until 1h --lang zh-TW warns in Traditional Chinese (base#2539)` | - |
+| `prune.sh --volumes --dry-run without --until prints no until= and no warning (base#2539)` | - |
+| `prune.sh --images --until 1h --dry-run still filters images by until=1h (base#2539)` | - |
+| `prune.sh --images --volumes --until 1h --dry-run keeps the image filter and warns for volumes (base#2539)` | - |
+| `prune.sh --help in all four languages says --until does not apply to --volumes (base#2539)` | - |
 | `prune.sh --volumes without -y prompts and aborts on 'n'` | - |
 | `prune.sh --volumes without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
 | `prune.sh --volumes -y skips the prompt (dry-run for safety)` | - |
@@ -6342,6 +6457,8 @@ fallback is present.
 | `prune.sh aborts on a failing pre-prune hook and skips docker prune (#690)` | - |
 | `prune.sh --all skips a kind whose prune is already running and continues (base#2329)` | CPU 主機上同一個 docker daemon 被多個 job 共用，docker 同一時間只 允許一個 prune；另一個 job 正在 prune 時，這個 job 的 prune 會回 `a prune operation is already running` 並 exit 1。這不是本 job 的失敗， prune.sh 要印 notice、略過該類別、繼續下一個類別，結束碼與沒有錯誤時 相同。假 docker 把每次呼叫記到 DOCKER_CALLS，讓測試能斷言「其餘類別仍 然被呼叫」。 |
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
+| `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (40)
 
@@ -6443,7 +6560,7 @@ under the repo root, `dist/` or `script/`.
 | `README tables: no row block renders as literal pipes (base#1121)` | Every table in the four README files renders AS a table -- a run of rows whose second line is not the delimiter row is a paragraph of literal pipes, which is how twelve rows of the file index stopped being read |
 | `README tables: the scan actually finds tables to check (base#1121)` | Floor on the number of table runs the scan actually walks, so a reformat that leaves no recognisable table cannot silence the guard above |
 
-### test/bats/unit/readme_sync_spec.bats (33)
+### test/bats/unit/readme_sync_spec.bats (34)
 
 Unit tests for the localized-README drift guard (refs #846, #873):
 `script/test/sync-readme-hashes.sh` (`_sync_readme_hashes`, the generator
@@ -6499,6 +6616,7 @@ the capture (#965).
 | `_run_readme_sync: FAILS when no translation files are found (#846)` | No vacuous pass without translations |
 | `_assert_same_tree: a failure names WHAT differed, not just that something did (#965)` | - |
 | `_sync_readme_hashes: is a no-op on the REAL tree (already stamped) (#846)` | Live tree already generator-exact |
+| `_sync_readme_hashes: sha256sum invocations do not grow with the section count (base#2495)` | The REAL-tree no-op timed out under kcov because every section cost its own sha256sum pipeline, so the call count grew with the file size. The check is the call count, never the clock: a batched generator spawns the same number of hashers for 6 sections as for 24. |
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
@@ -7066,7 +7184,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (68)
+### test/bats/unit/run_sh_spec.bats (76)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7172,6 +7290,14 @@ down --remove-orphans` still runs).
 | `run.sh -C without a value exits 2` | - |
 | `run.sh -C with a non-existent directory exits 2` | - |
 | `run.sh -C is mentioned in usage help` | - |
+| `run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)` | the bootstrap pre-scan used to walk the whole argv, so a trailing `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a value". It must stop at the first non-option token like the main parser. |
+| `run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)` | usage tells users to put `--` before a CMD carrying a literal -C; the pre-scan must honour `--` or that documented workaround fails. |
+| `run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)` | run.sh's main parser sends any token it has no arm for -- dash or not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same token, or a dash-leading CMD such as `--version -C` dies on a -C the main parser would have passed to the container. |
+| `run.sh mytool --lang foo: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `mytool --lang foo` is the CMD's; no locale WARNING. |
+| `run.sh -- mytool --lang foo: no locale WARNING after -- (base#2568)` | - |
+| `run.sh --help mytool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
+| `run.sh --version --lang foo: an unknown dash token starts the CMD (base#2568)` | an unknown dash token starts the CMD in run.sh's main parser, so the pre-pass must stop there too (same rule as base#2534's --version -C). |
+| `run.sh -t devel -C <dir> --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang still localises the early usage exit, and value options (-t, --gui, -C) are skipped as pairs. |
 | `run.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `run.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `run.sh --verbose long form is accepted (#311)` | - |
@@ -7280,7 +7406,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
 
-### test/bats/unit/select_runner_spec.bats (29)
+### test/bats/unit/select_runner_spec.bats (40)
 
 A wrong `true` hands a fork's code to a self-hosted runner, and a wrong
 `false` silently moves every run to the hosted pool. Each row of the issue's
@@ -7290,7 +7416,7 @@ table is pinned so neither direction can drift (base#2265).
 |------|-------------|
 | `select_runner.sh: push is trusted (base#2265)` | A tag push is a push too; answering false would move every release run to the hosted pool (base#2265). |
 | `select_runner.sh: workflow_dispatch is trusted (base#2265)` | Only someone with write access can dispatch, so the run is the owner's own code (base#2265). |
-| `select_runner.sh: a same-repository pull_request is trusted (base#2265)` | The head repository equals this one, so the code was pushed by someone with write access (base#2265). |
+| `select_runner.sh: a same-repository pull_request by an OWNER is trusted (base#2265, base#2501)` | The head repository equals this one, so the code was pushed by someone with write access (base#2265). |
 | `select_runner.sh: a fork pull_request is not trusted (base#2265)` | A fork's code on a self-hosted runner is the exact hole this script closes (base#2265). |
 | `select_runner.sh: a pull_request with an empty head repository is not trusted (base#2265)` | An empty head repository proves nothing about who wrote the code, so it fails closed (base#2265). |
 | `select_runner.sh: a merge_group proven same-repository is trusted (base#2265)` | The only case that opens a self-hosted runner on a queue run (base#2265). |
@@ -7317,8 +7443,19 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: trusted + FLEET_STUCK=false still selects the cpu fleet (base#2316)` | false is the healthy-fleet answer of fleet_stuck.sh and must behave exactly like an unset variable, with no stderr (base#2316). |
 | `select_runner.sh: trusted + FLEET_STUCK=yes is ignored with a warning (base#2316)` | An unknown value must not move runs to hosted by accident, so it is read as false and the warning names the value (base#2316). |
 | `select_runner.sh: CI_SELF_HOSTED=off + FLEET_STUCK=true selects ubuntu-latest with only the notice (base#2316)` | With the master switch off the answer is already hosted, so FLEET_STUCK=true adds only the notice and nothing else on stderr (base#2316). |
+| `select_runner.sh: runs_on_cpu_cores_<N> adds cpu-cores-<N> on the cpu fleet (base#2499)` | the runner owner admits jobs by the `cpu-cores-<N>` label, but the hosted fallback pool has no such label and a job that asks for it would queue forever. So the per-cores outputs append the label on the cpu fleet only (base#2499). |
+| `select_runner.sh: runs_on_cpu_cores_<N> stays ubuntu-latest on the hosted fallback (base#2499)` | an untrusted event or CI_SELF_HOSTED=off lands on the hosted pool; no cores label may leak into that runs-on (base#2499). |
+| `select_runner.sh: a same-repository pull_request by a MEMBER is trusted (base#2501)` | SF#83 要求只有 OWNER / MEMBER 的 same-repo PR 才算可信；MEMBER 與 OWNER 同為可信， 否則組織成員的 PR 會全部掉到 hosted（base#2501）。 |
+| `select_runner.sh: a same-repository pull_request by a non-owner/member association is not trusted (base#2501)` | SF#83 明訂 COLLABORATOR、CONTRIBUTOR、FIRST_TIME_CONTRIBUTOR、NONE 都算外部； 同一 repo 的 PR 也一樣，不能只看 head repo（base#2501）。 |
+| `select_runner.sh: a same-repository pull_request with an empty or unset association is not trusted (base#2501)` | 判斷資料不完整時一律當外部；空值與未設定都不能被當成可信（base#2501）。 |
+| `select_runner.sh: a fork pull_request by an OWNER is still not trusted (base#2501)` | fork PR 一律算外部；就算 author_association 是 OWNER 也不放行（base#2501）。 |
+| `select_runner.sh: an association that is not exactly OWNER or MEMBER is not trusted (base#2501)` | 小寫或帶空白的值不是 GitHub 送出的字串，不可被寬鬆比對成可信（base#2501）。 |
+| `select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)` | push、workflow_dispatch 與 merge_group 的行為維持不變，不讀 author_association（base#2501）。 |
+| `select_runner.sh: a COLLABORATOR same-repository pull_request selects ubuntu-latest for runs_on and cores (base#2501)` | 外部 PR 預設改跑 GitHub hosted：COLLABORATOR 的 same-repo PR 的 runs_on 與 runs_on_cpu_cores_<N> 都必須是 ubuntu-latest（base#2501）。 |
+| `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
+| `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (28)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -7332,7 +7469,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when runs-on reads a matrix key the job never declares` | - |
 | `self-hosted guard: FAILS on a job calling a REMOTE reusable workflow` | - |
 | `self-hosted guard: FAILS on a bare hostname label` | - |
-| `self-hosted guard: names the exact condition to paste in the failure message` | - |
+| `self-hosted guard: names the self-hosted-approval environment to add in the failure message (base#2501)` | base#2501. 失敗訊息要直接給出可貼上的修法（綁定 self-hosted-approval environment），而不是只指向文件；沒人能照做的守衛最後會被繞過。 |
 | `self-hosted guard: PASSES a literal GitHub-hosted runs-on with no guard` | - |
 | `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu (base#2286)` | base#2286. classify 的 runs_on_cpu 已由 select_runner.sh 依事件決定 runner，fork PR 仍落在 hosted，所以這個 runs-on 不需要再加 guard。 |
 | `self-hosted guard: FAILS an unguarded runs-on from any other classify output (base#2286)` | base#2286. 只有 runs_on_cpu 被認作已守衛；其他 classify 輸出仍須 guard， 否則放寬會漏掉真正未守衛的 self-hosted runs-on。 |
@@ -7341,8 +7478,9 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES a LOCAL reusable-workflow call` | - |
 | `self-hosted guard: PASSES a call by this repo's own slug to a workflow the tree ships (base#2171)` | base#2171. A reusable workflow has to name its next level by full path, so a call by this repo's own slug to a workflow this tree ships is the same in-tree callee a `./` call names, and its jobs are checked where they are. |
 | `self-hosted guard: FAILS a call by this repo's own slug to a workflow the tree does not ship (base#2171)` | base#2171. The exemption is for a callee whose jobs this run checks. A file the tree does not carry, or a tree that defines no slug, proves nothing. |
-| `self-hosted guard: PASSES an eligible job that carries the guard alone` | - |
-| `self-hosted guard: PASSES an eligible job that ANDs the guard with its own gate` | - |
+| `self-hosted guard: PASSES an eligible job that needs the approval gate job (base#2501)` | base#2501. self-hosted job 需要 gate job（只在外部 PR 綁 self-hosted-approval）， 所以不需要再靠 if: 守衛；這是外部 PR 能用 self-hosted 的唯一正規路徑。 |
+| `self-hosted guard: PASSES a gate-needing job that also keeps its own if: gate (base#2501)` | base#2501. gate job（block 形式 needs、折行 if:）與 job 自己的 if: 閘門並存 （build-worker 的形狀）時仍要通過，檢查看的是 needs 與 approval_required，不是整段 if: 文字。 |
+| `self-hosted guard: FAILS a job guarded only by the same-repo head check (base#2501)` | base#2501. 只看 head repo 的舊守衛放行 COLLABORATOR 的 same-repo PR，與 SF#83 衝突；單靠它不能再算守衛（沒有 environment 也沒有共用判斷）。 |
 | `self-hosted guard: FAILS an eligible job whose if: is a near-miss reword` | - |
 | `self-hosted guard: FAILS a merge_group job guarded only by the pull_request-only fork check (base#1587)` | The first slice of base#1587: the old canon passed this fixture (lint exit 0), so a queue run could put a group holding fork-authored code on a self-hosted runner. Leaving the canon unchanged fails here. |
 | `self-hosted guard: an unrelated job-level if: does not satisfy the guard` | - |
@@ -7350,8 +7488,22 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS when the workflow directory holds no workflow` | - |
 | `self-hosted guard: FAILS when the workflows parse to zero jobs` | - |
 | `self-hosted guard: scans every workflow in the directory, not a named list` | - |
+| `self-hosted guard: PASSES an unguarded runs-on from classify runs_on_cpu_cores_<N>, direct and via matrix (base#2499)` | base#2499. runs_on_cpu_cores_<N> 與 runs_on_cpu 同樣由 select_runner.sh 依事件決定 runner（只多附加 cpu-cores label），所以直接寫在 runs-on 與放在 matrix runner 的兩種用法都不需要 guard。 |
+| `self-hosted guard: FAILS a pull_request_target job that uses a self-hosted label, even with an environment (base#2501)` | base#2501。pull_request_target 在 base 分支的上下文跑且帶 secrets，絕不能排到 self-hosted；就算 job 綁了 environment 也一樣，因為核准與否都不該讓 PR 的程式碼進到那台機器。 |
+| `self-hosted guard: FAILS a workflow_run job that uses a self-hosted label, even with an environment (base#2501)` | base#2501。workflow_run 同樣由外部 PR 間接觸發，規則與 pull_request_target 相同。 |
+| `self-hosted guard: FAILS a pull_request_target job whose runs-on is the classify cpu fleet (base#2501)` | base#2501。pull_request_target 的 job 用 classify 的 runs_on_cpu 也可能解析成 self-hosted fleet，所以同樣不可。 |
+| `self-hosted guard: PASSES a pull_request_target job that runs on a literal hosted label (base#2501)` | base#2501。規則只擋 self-hosted；pull_request_target 的純 hosted job（例如貼標籤） 不能被誤擋，否則整條 lint 會變成不能用。 |
+| `self-hosted guard: FAILS when one of two jobs loses its gate job (base#2501)` | base#2501。這是 AC4 要的 red 測試：同一份 workflow 只差一個 job 缺少 environment，lint 必須由綠轉紅，並指名缺少判斷的那個 job。 |
+| `self-hosted guard: FAILS a self-hosted job that binds the approval environment unconditionally (base#2501)` | base#2501。無條件的 environment 會讓 push / merge_group / owner 自己的 PR 全部停在核准； SF#83 只閘外部 PR。GitHub 文件對空的 environment 運算式沒有說明，所以不能靠「運算式為空」， 這是 red 測試：self-hosted job 直接綁字面 environment 必須失敗。 |
+| `self-hosted guard: PASSES a self-hosted job that needs a conditional approval gate job (base#2501)` | base#2501。文件記載的做法：只在外部 PR 才執行、綁 environment 的 gate job， self-hosted job needs 它；trusted 事件 gate 被略過，self-hosted job 照跑。 |
+| `self-hosted guard: FAILS an approval gate job with no if: on approval_required (base#2501)` | base#2501。gate job 本身若無條件綁 environment，等於每個事件都停在核准， 只是把問題搬到 gate；必須有讀 approval_required 的 if:。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lets a classify failure through (base#2501)` | base#2501 (SF#83) fail-open。舊條件只排除 approval 的 failure / cancelled； approval-classify 失敗時 approval 被略過（skipped），self-hosted job 照跑， 外部 PR 程式碼就在 self-hosted 上執行。這個條件必須被判為違規，且訊息指名該 job。 |
+| `self-hosted guard: FAILS a gate-needing job with no if: at all (base#2501)` | base#2501。需要 gate 的 job 若沒有 if:，預設是 success()，gate 在每個 trusted 事件 都被略過，job 就跟著被略過；一定要有 !cancelled() 加 fail-closed 條件。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)` | base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過， 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
+| `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
-### test/bats/unit/self_test_yaml_spec.bats (181)
+### test/bats/unit/self_test_yaml_spec.bats (218)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7690,8 +7842,12 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: acceptance exercises the remaining downstream just commands for real (#769)` | every verb named here was once reachable only through --dry-run, which exercises the argument parser and none of the effect. Dropping one of them from the script is the regression this case catches. |
 | `self-test.yaml: acceptance drives 'just template new' end-to-end and asserts the consumer artifact (#785)` | new.sh has unit coverage, but the recipe wiring and the consumer symlink chain that resolve `just template new` are exercised nowhere else; this is the only witness that the consumer can actually reach it. |
 | `self-test.yaml: acceptance documents setup-tui as intentionally out of scope (#769)` | an undocumented gap reads as an oversight and gets "fixed" by a TUI drive that hangs without a pseudo-TTY. The comment is the decision; the refutation keeps anyone from invoking the TUI in a non-interactive job. |
-| `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603)` | - |
-| `self-test.yaml: acceptance shards run on the matrix runner (#603)` | - |
+| `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603, base#2270)` | acceptance's amd64 leg takes its runner from classify's runs_on_cpu (["ubuntu-latest"] when the switch is off, a fork or an untrusted event); the arm64 leg stays on ubuntu-24.04-arm because the cpu scale set is x64 (base#2270, part of base#1586). |
+| `self-test.yaml: acceptance exports a RUNNER_TEMP TMPDIR via job_env.sh before the scaffold step (base#2270)` | on the cpu fleet /tmp is private to the job container while the toml-bridge `docker run -v` goes to the host daemon, so a scaffold under /tmp is invisible to it (conf_toml_merge_failed, run 46080939073). Only paths under RUNNER_TEMP are same-path visible, so the job must export a TMPDIR there via script/ci/job_env.sh before acceptance.sh's mktemp runs (base#2270, base#2274). |
+| `self-test.yaml: acceptance runs job_cleanup.sh in an always() step after the scaffold step (base#2270)` | job_env.sh gives the job its own compose project and TMPDIR on a host daemon shared with sibling jobs; job_cleanup.sh removes exactly those, and it must run after a failed scaffold too, so the step is `if: always()` and comes after the step that scaffolds (base#2270, base#2275). |
+| `self-test.yaml: acceptance runs reclaim.sh before job_cleanup.sh, both always() (base#2270)` | job_cleanup.sh removes the job's TMPDIR, and reclaim.sh delegates to prune.sh, which needs a usable TMPDIR (mktemp). Reclaim therefore has to run before job_cleanup.sh, as in base#2308; both steps are `if: always()` so a failed scaffold still gets both. The reclaim step is scoped to the per-job CI_RUN_KEY that job_env.sh exports (base#2270). |
+| `self-test.yaml: acceptance prints the per-job COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY after job_env.sh (base#2270)` | COMPOSE_PROJECT_NAME, TEST_TOOLS_IMAGE and CI_RUN_KEY are also set at workflow level; the per-job values job_env.sh appends to GITHUB_ENV must win for every later step. A step between job_env.sh and acceptance.sh prints the three, so the CI log shows which value the job really ran with (base#2270). |
+| `self-test.yaml: acceptance shards run on the matrix runner (#603, base#2270)` | - |
 | `self-test.yaml: acceptance Obtain step pulls the matrix platform, not a hardcoded amd64 (#603)` | - |
 | `self-test.yaml: system job declares needs on actionlint AND classify (#317)` | - |
 | `self-test.yaml: no unquoted name: is cut short by a # (base#2121)` | In an unquoted YAML value a blank followed by `#` starts a comment, so a name carrying an issue number is cut off there and the check list shows half of it (base#2121) |
@@ -7779,6 +7935,8 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
+| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context (a `cat` per file); the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
+| `lint probe: a shard step does not compute the shard partition (base#2493)` | base#2493, the two base#1412 lint tests run every `test.sh` step of self-test.yaml, and 64 of the 90 step runs they make are the bats-unit and coverage shard steps. Each of those started by computing the shard's partition of the spec files (_prev_release_spec_in_shard), to decide whether the compose dispatch needs the previous-release fixture, which is no lint question and costs about two of the three seconds a step took (measured by running one shard step with and without the answer stubbed). The check is a mark the root's partition function leaves at every call (base#2430: how many times it ran, never how long): a probed shard step must leave none. The control sources the same test.sh and calls the function once, so a mark that is never written cannot pass the check. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
 | `lint probe: a step is run under every value of a runtime expression, and an unknown one is unresolved (base#1412)` | base#1412 review round 6. A step can branch on a value only the run has -- a `needs` output, an input -- and reading that value as empty ran one branch and never the other, so a host lint behind the other passed. A value the workflow declares (a boolean or choice input) is run under every value it takes; one nothing declares is not run under a guess but reported `unresolved`. |
@@ -7794,11 +7952,14 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: declares bats-fragile job (#677)` | - |
 | `self-test.yaml: bats-fragile is a single job (no shard matrix) (#677)` | - |
 | `self-test.yaml: bats-fragile invokes test.sh --bats-fragile (#677)` | - |
-| `self-test.yaml: no bats-unit shard matrix remains after #677` | - |
+| `self-test.yaml: declares the bats-unit job again as the PR unit shard (#677 removed it, base#2391 restores it)` | #677 removed the double-run bats-unit matrix; base#2391 brings back a bats-unit job on purpose, as the PR's non-instrumented unit shard (the coverage move is base#2388), so the job is declared again. |
 | `self-test.yaml: declares coverage job (#377)` | - |
-| `self-test.yaml: coverage now runs on PRs (gated on classify's select_coverage), not main-only (#615 amends #377, base#1584)` | - |
+| `self-test.yaml: coverage and coverage-gate are gated on classify's keys, which are false on a PR, and bats-unit gates the PR (base#2392 amends #615, base#1584)` | base#2392. coverage keeps its `if:` on classify's select_coverage (the base#2273 pins hold); what moved is the key's value, which classify writes `false` on every pull_request. Read as an event table: coverage and coverage-gate run on merge_group, main push, tag and dispatch, and a PR is gated by bats-unit instead. |
+| `self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)` | base#2392. A comment that still calls kcov the enforced PR gate misleads the next reader about which event runs which unit gate. |
+| `ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)` | base#2392, acceptance 4. On a PR the verdict is the unit shard's: coverage and coverage-gate are skipped with their keys false (excused), bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it. The workflow's own needs must list bats-unit, so the job exists to be read. |
+| `ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)` | base#2392, acceptance 4. On merge_group the coverage pair runs, so a failure of either one fails the rollup; bats-unit is the PR's gate and its skip with select_bats_unit false is excused there. |
 | `self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)` | - |
-| `self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped) (#725)` | - |
+| `self-test.yaml: compute-shards job emits a dynamic shard array from vars.CI_SHARDS (default 8, clamped to 16) (#725, base#2505)` | - |
 | `self-test.yaml: coverage invokes test.sh --coverage-shard + uploads each shard report as a CI artifact (#710)` | - |
 | `self-test.yaml: NO codecov reference anywhere in the workflow (#710)` | - |
 | `self-test.yaml: declares a coverage-gate job that runs the self-hosted floor gate (#710)` | - |
@@ -7839,7 +8000,8 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: single-issue-pr job runs bash script/ci/single_issue_pr.sh (base#1629)` | needs: alone only orders the job. A single-issue-pr job whose step stopped invoking the script would stay green on every PR and gate nothing, so the job body itself must run the script (base#1629). |
 | `self-test.yaml: classify publishes runner_trusted and runs_on_cpu from the runner step (base#2268)` | classify is where the runner choice is made once for the whole workflow. It must run script/ci/select_runner.sh in a step `runner` and publish its two lines as job outputs, so later children can read them without re-deriving trust (base#2268, part of base#1586). |
 | `self-test.yaml: config-gen-redpath runs-on comes from classify runs_on_cpu, rest of the job unchanged (base#2271)` | config-gen-redpath's 5 shards take their runner from the CI_SELF_HOSTED switch via classify's runs_on_cpu (base#2271, part of base#1586). This is the load-bearing case: with a hardcoded ubuntu-latest the switch never moves the shards to the self-hosted fleet. The other assertions pin that the if, timeout and shard matrix stay as they were. |
-| `self-test.yaml: only config-gen-gates, config-gen-redpath and coverage take runs-on from runs_on_cpu (base#2269, base#2271, base#2273)` | the CI_SELF_HOSTED switch decides where a job runs only for the jobs that take their runs-on from classify's runs_on_cpu: config-gen-gates (the longest image job, base#2269), config-gen-redpath (base#2271) and coverage (the kcov shard primary gate, base#2273), all part of base#1586. Every other job keeps its own runs-on until its own child moves it. |
+| `self-test.yaml: only bats-unit, config-gen-gates, config-gen-redpath, coverage and mutation-roster take runs-on from runs_on_cpu (base#2269, base#2271, base#2273, base#2272, base#2391)` | the CI_SELF_HOSTED switch decides where a job runs only for the jobs that take their runs-on from classify's runs_on_cpu: config-gen-gates (the longest image job, base#2269), config-gen-redpath (base#2271), coverage (the kcov shard primary gate, base#2273), mutation-roster (base#2272) and bats-unit (the PR's non-instrumented unit shard job, base#2391), all part of base#1586. Every other job keeps its own runs-on until its own child moves it. |
+| `self-test.yaml: mutation-roster runs-on comes from classify runs_on_cpu, rest unchanged (base#2272)` | the 21 mutation-roster shards take their runner from classify, so the CI_SELF_HOSTED switch moves them together; nothing else about the job changes (base#2272, part of base#1586). |
 | `self-test.yaml: coverage runs-on comes from classify runs_on_cpu and the rest of the job is unchanged (base#2273)` | coverage is the kcov shard PRIMARY gate; its runner now comes from classify's runs_on_cpu (ubuntu-latest when the switch is off, a fork or an untrusted event), and nothing else about the job may move (base#2273, part of base#1586). |
 | `self-test.yaml: coverage shard exports per-shard job names via job_env.sh before the first docker step (base#2273)` | the cpu fleet runs several coverage shards on one host and one docker daemon, so the workflow-level TEST_TOOLS_IMAGE and COMPOSE_PROJECT_NAME (one per run) collided between shards: 'image test-tools:ci-46086266476-1 already exists', 'network base-ci-46086266476-1_default not found', exit 137 (run 46086266476). Each shard must take its own names from script/ci/job_env.sh before its first docker step (base#2273, base#2274, base#2321). |
 | `self-test.yaml: coverage shard removes its own compose project and TMPDIR in an always() step (base#2273)` | a shard that leaves its compose project and TMPDIR behind fills the shared cpu-fleet host; the cleanup must be always() so a failed shard still removes only its own names (base#2273). |
@@ -7847,11 +8009,38 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: coverage job never re-sets CI_RUN_KEY at job or step level (base#2273)` | job_env.sh now prints CI_RUN_KEY=<run>-<attempt>-<slug> (base#2328). The coverage shard's always() reclaim runs `--run "${CI_RUN_KEY}"`; with the workflow-level per-run key its name regex ci-<key>([^0-9]\|$) also matched the siblings' ci-<key>-<slug> projects, so the first shard to finish removed the others' containers (exit 137, run 46112164146). Every consumer of the key in the coverage job must therefore run after job_env.sh, and nothing inside the job may set CI_RUN_KEY back to the run key (base#2273). |
 | `self-test.yaml: coverage steps using CI_RUN_KEY all come after the job_env.sh step (base#2273)` | a step that reads CI_RUN_KEY before job_env.sh runs would see the workflow-level per-run key and reclaim the sibling shards' containers (exit 137), so every consumer must come after the job_env.sh step (base#2273). |
 | `self-test.yaml: coverage shard echoes CI_RUN_KEY with the other per-shard names (base#2273)` | the CI log is the proof that the per-job values win over the workflow-level env, so the step that echoes the names must print CI_RUN_KEY too, and the job_env.sh step must list it (base#2273). |
+| `self-test.yaml: bats-unit job needs, if, runs-on and shard matrix mirror coverage (base#2391)` | bats-unit is the PR's non-instrumented unit shard job (base#2388): it consumes the same compute-shards list as coverage and must run on the same runner source and the same needs. Expected literals are the issue's acceptance criteria (base#2391); the job and step bounds are pinned per runner pool by the base#2533 tests below. |
+| `self-test.yaml: bats-unit test step runs --bats-unit-shard with the weights blob and no kcov or coverage artifact (base#2391)` | the PR job must run the plain unit shard; any kcov instrumentation or coverage artifact in it would repeat the coverage job's cost on every PR and defeat the split (base#2391). |
+| `self-test.yaml: bats-unit unit step bound is wider on the hosted fallback (FLEET_STUCK=true) and stays 5 on the cpu fleet (base#2533)` | when fleet_stuck.sh says the cpu fleet is stuck, select_runner.sh moves the whole run to ubuntu-latest, and the 5 minute unit step bound tuned for the cpu fleet then times out a shard on every such run (run 47867439089: 5 of 12 shards cut at 5 minutes). Fed the classify output of FLEET_STUCK=true, the step bound must come out wider than the cpu fleet's, while an unset or false FLEET_STUCK keeps exactly 5 (base#2533). |
+| `self-test.yaml: bats-unit job bound stays 10 on the cpu fleet and stays above the step bound on the hosted fallback (base#2533)` | the job bound must stay above the step bound on both pools, or GitHub cancels the job before the step can fail with its log intact; the cpu fleet keeps its 10 minute job bound untouched (base#2533). |
+| `self-test.yaml: bats-unit names base#2533 in its comments and a timed-out shard still fails the rollup (base#2533)` | AC1 asks the chosen behaviour to be written down where it lives, and AC4 forbids turning a real timeout into a pass: the unit step keeps a hard bound (no continue-on-error) and the rollup still fails a timed-out (failure) or cancelled bats-unit (base#2533). |
+| `self-test.yaml: bats-unit sets up and tears down like coverage: job_env, obtain, reclaim then always() cleanup (base#2391)` | the cpu fleet runs shards on a shared docker daemon, so bats-unit shards need the same per-shard names, reclaim and cleanup as coverage (base#2273); with a bare run key two shards collide (exit 137). |
+| `self-test.yaml: ci-rollup needs bats-unit right after bats-fragile and release does not (base#2391)` | branch protection requires ci-rollup alone; bats-unit outside its needs is a unit-test red nobody sees. The slot after bats-fragile keeps the list diff to one name, and release must not need it: a tag event does not run the PR-only job (base#2391). |
+| `self-test.yaml: ci-rollup verdicts for bats-unit: success passes, deselected skip is excused, selected or missing-key skip fails (base#2391)` | the rollup's skip excuse is keyed by an explicit job-to-key map; with bats-unit missing from it, a deselected (select_bats_unit=false) skip would fail the required check on every docs-only PR, and a selected-but-skipped one must still fail (base#2391). |
+| `self-test.yaml: mutation-roster shard exports per-shard job names via job_env.sh before the first docker step (base#2379)` | the 21 mutation-roster shards now share one cpu-fleet host and one docker daemon. With the workflow-level per-run TEST_TOOLS_IMAGE, COMPOSE_PROJECT_NAME, TMPDIR and CI_RUN_KEY, the first shard to finish ran `reclaim.sh --run "${CI_RUN_KEY}"` and removed its siblings' containers (the same fault coverage had, run 46112164146, exit 137). Each shard must take its own four names from script/ci/job_env.sh before its first docker step (base#2379, same shape as coverage, base#2273). |
+| `self-test.yaml: mutation-roster shard removes its own compose project and TMPDIR in an always() step (base#2379)` | each shard removes only its own compose project and TMPDIR, in an always() step so a failed or cancelled shard still cleans up (base#2379). |
+| `self-test.yaml: mutation-roster never re-sets CI_RUN_KEY and its consumers come after the job_env.sh step (base#2379)` | the per-job values only win if nothing sets CI_RUN_KEY back to the run key, and every consumer of it (build label, reclaim) runs after job_env.sh (base#2379). |
+| `self-test.yaml: mutation-roster shard echoes the four per-shard names (base#2379)` | the CI log is the proof that the per-shard values win over the workflow-level env, so a step must echo all four names, and must not print the runner's hostname (base#2379). |
 | `self-test.yaml: classify has a step with id fleet (base#2317)` | select_runner.sh reads FLEET_STUCK (base#2316), but nothing computes it unless classify runs a step that lists the queued and in-progress runs' jobs and hands them to fleet_stuck.sh. Without a step `fleet`, the env stays empty and a dead CPU host keeps every job queued forever instead of falling back to ubuntu-latest (base#2317, part of base#1586). |
 | `self-test.yaml: classify runs the fleet step before the runner step (base#2317)` | The runner step reads steps.fleet.outputs.stuck. A step that exists but runs after it would publish its output too late, so the runner step would always see an empty value and never switch (base#2317). |
 | `self-test.yaml: classify runner step passes FLEET_STUCK from the fleet step (base#2317)` | Without FLEET_STUCK in the runner step's env, select_runner.sh sees it unset and always answers the cpu fleet, however stuck it is (base#2317). |
 | `self-test.yaml: classify permissions include actions: read (base#2317)` | listing a repo's runs and their jobs through gh api needs the actions: read scope. classify's block replaces the workflow-level one, so without the line the API call is refused and the step can only fail open to stuck=false, which never switches (base#2317). |
 | `self-test.yaml: classify fleet step calls script/ci/fleet_jobs.sh (base#2317)` | CI run 46092523272 showed the inlined fleet loop exiting 1 after 4s, which failed classify and skipped every downstream job. The loop now lives in script/ci/fleet_jobs.sh, which always exits 0 and is unit-tested; the step must call it (base#2317). |
+| `self-test.yaml: classify publishes select_bats_unit from the diff step (base#2390)` | PRs will run an uninstrumented unit shard gated on select_bats_unit, which must follow select_coverage's selection on pull_request and be false on every other event (base#2390, part of base#2388). |
+| `self-test.yaml: diff step writes select_bats_unit=false on a docs-only pull_request (base#2390)` | the docs-only side of the PR selection; if select_bats_unit were always true the unit shard would run on every doc change (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=true on a code pull_request (base#2390)` | the code side of the PR selection; a false here would skip the unit shard on a change that can break it (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=true on fork and non-default-base pull_requests (base#2390)` | the two fail-closed pull_request paths (sel_event rewritten) are separate branches of the step; both must publish true (base#2390). |
+| `self-test.yaml: diff step writes select_bats_unit=false on push, tag, merge_group and workflow_dispatch, select_coverage stays true (base#2390)` | only a pull_request runs the unit shard; every other event must read false while select_coverage keeps its value (base#2390). |
+| `self-test.yaml: no run step prints $(hostname) to the public log (base#2380)` | this repo is public, so its CI log is readable by anyone, and the owner rule is that no host information goes into public artifacts. The "Show the names in effect" step printed `host=$(hostname)`, which names the self-hosted machine. The step keeps printing `RUNNER_NAME`; `$(hostname)` must not appear in any `run:` of self-test.yaml (base#2380). |
+| `self-test.yaml: every cpu job declares exactly one allowed cpu-cores label (base#2499)` | the runner owner's admission counts the cores a job declares, not the cores it uses (nproc inside a job still sees the whole host). A cpu job with no cpu-cores label counts as 1 core, so a job that really runs 8 parallel workers over-fills the host again. Every cpu job of the real workflow must declare one label from the allowed list (base#2499). |
+| `self-test.yaml: cpu-cores lint reports a cpu job that has no cpu-cores label (base#2499)` | the lint is only worth having if it goes red on the two mistakes it exists for. A cpu job with no cpu-cores label must be reported by name (base#2499). |
+| `self-test.yaml: cpu-cores lint reports a value outside the allowed list (base#2499)` | cpu-cores-3 is not in the owner's allowed list, so the admission would not read it as 3; the lint must reject a value outside the list (base#2499). |
+| `self-test.yaml: cpu-cores lint covers a literal cpu runner list (base#2499)` | a literal runner list with the cpu label is the other way to reach the fleet; it needs the same label, and a valid literal must pass (base#2499). |
+| `self-test.yaml: bats-unit, coverage and config-gen-gates declare all, 4 and 2 cores (base#2499)` | the issue pins three declarations by the parallelism the job really opens: bats-unit runs one bats worker per nproc (base#2455) so it declares all; the kcov coverage shard runs COVERAGE_JOBS=4 slices; go-gates runs a serial docker build and mutation pass, so 2 (base#2499). |
+| `self-test.yaml: coverage COVERAGE_JOBS equals its declared cpu-cores (base#2499)` | the declared core count is bookkeeping only, so a job that declares 4 but opens nproc workers still floods the host. coverage already passes COVERAGE_JOBS explicitly; it must equal the declared 4 (base#2499). |
+| `self-test.yaml: config-gen-redpath passes CONFIG_GEN_REDPATH_JOBS equal to its declared cores (base#2499)` | config-gen-redpath defaults its worker pool to nproc when CONFIG_GEN_REDPATH_JOBS is unset, so under a fixed declaration it must be passed explicitly and equal to that declaration (base#2499). |
+| `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
+| `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
 ### test/bats/unit/setup_cmd_spec.bats (228)
 
@@ -8239,10 +8428,10 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `detect_gui returns false when both DISPLAY and WAYLAND_DISPLAY unset` | - |
 | `_is_ssh_x11 true when SSH_CONNECTION set + DISPLAY=localhost:N (#321)` | - |
 | `_is_ssh_x11 true when DISPLAY=localhost:N without fractional part (#321)` | - |
-| `_is_ssh_x11 false when SSH_CONNECTION unset (#321)` | - |
-| `_is_ssh_x11 false when DISPLAY is local socket (:0) (#321)` | - |
-| `_is_ssh_x11 false when DISPLAY is unset (#321)` | - |
-| `_is_ssh_x11 false when DISPLAY points to a remote host (#321)` | - |
+| `_is_ssh_x11 false when SSH_CONNECTION unset (#321)` | localhost:N alone does not prove a tunnel; without an SSH session there is no forwarded display to serve. |
+| `_is_ssh_x11 false when DISPLAY is local socket (:0) (#321)` | An SSH session can still draw on the machine's own screen, which is not the forwarded display. |
+| `_is_ssh_x11 false when DISPLAY is unset (#321)` | SSH without X forwarding has no display, so there is no cookie to rewrite. |
+| `_is_ssh_x11 false when DISPLAY points to a remote host (#321)` | A display on another host is not the tunnel sshd opened. |
 | `detect_image_name uses template default rules (prefix:docker_ → strip)` | - |
 | `detect_image_name uses template default rules (suffix:_ws → strip)` | - |
 | `detect_image_name template default falls through to @basename for generic paths` | - |
@@ -8274,7 +8463,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_spec.bats (137)
+### test/bats/unit/setup_spec.bats (136)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8341,8 +8530,8 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `set logging.<svc>.local_path writes to per-service section (#328)` | - |
 | `[security] cap_add_* explicit override: user-provided list is honored (no template fallback)` | - |
 | `main rejects bare flag without subcommand (#49 Phase B-4 BREAKING)` | - |
-| `apply subcommand returns error when --base-path value is missing` | - |
-| `apply subcommand returns error when --lang value is missing` | - |
+| `apply subcommand returns error when --base-path value is missing` | apply writes into the base path, so a dropped value has to stop the run and say which flag lost it. |
+| `apply subcommand returns error when --lang value is missing` | --lang is parsed by its own arm, so the --base-path case does not cover it. |
 | `apply --lang zh-TW sets Chinese messages for full run` | - |
 | `apply prints WARN when per-repo setup.toml is missing (#186)` | - |
 | `apply prints WARN when per-repo setup.toml has no section headers (#186)` | - |
@@ -8417,7 +8606,6 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply warns when device and volume have same target path (#450 P4)` | - |
 | `apply does NOT warn duplicate when device and volume targets differ (#450 P4)` | - |
 | `apply no longer emits runtime.env; [environment] still reaches the container (#868)` | - |
-| `_write_runtime_env is removed (#507)` | - |
 | `apply refuses an unknown table in setup.toml, naming the file and the table (base#1328)` | - |
 | `apply refuses an unknown table that carries no key, naming the file and the table (base#1328)` | - |
 | `apply refuses an unknown table whose only key is an empty array (base#1328)` | - |
@@ -8624,6 +8812,24 @@ force-rewritten.
 | `_migrate_smoke_tree proceeds when there is no Dockerfile at all (#1044)` | No Dockerfile means no COPY that could be left dangling |
 | `_migrate_smoke_tree records both ends of the move (#1044, base#1160)` | The rename rides the caller commit instead of surfacing later -- recorded for the resync's stager, not staged here (base#1160) |
 | `_migrate_smoke_tree moves the tree with no recorder loaded (#1044, base#1160)` | An absent record degrades to a plain move, not an error |
+
+### test/bats/unit/source_copy_distinct_spec.bats (4)
+
+kcov keys bash coverage on file CONTENT, so a byte-identical copy of a
+script shares coverage with the original: lines the copy ran are credited to
+the original, and which lines depends on run order. copy_source_distinct
+copies like `cp -a` and appends a marker to every *.sh so the copy no longer
+collides with the original.
+
+The kcov cases nest a kcov inside the suite, so they carry kcov-fragile and
+skip under COVERAGE=1 (same convention as _coverage_skip_audit's tags).
+
+| Test | Description |
+|------|-------------|
+| `control: cp -a copy leaks line 5 into orig coverage (base#2450)` | control. Plain cp -a gives a byte-identical copy, and kcov credits the copy's BRANCH_B line (5) to the original. |
+| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. With the marker appended, the copy no longer shares kcov coverage with the original, so running the copy's BRANCH_B path first or last must not credit line 5 to the original. Orig-first order: only the original's own lines 2,3 may be covered. |
+| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. Coverage must not depend on run order: this is the reverse of the orig-first case (copy runs before the original), and the original must still show only lines 2,3. An order-dependent result is the flaky coverage the fix removes. |
+| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | base#2450 / base#1416. The fix must be narrow: only *.sh files in the copy (including subdirectories) get the marker, while the source tree and non-script files stay byte-identical. Otherwise the helper would corrupt the original or alter fixtures that are not scripts. |
 
 ### test/bats/unit/sourceable_scripts_spec.bats (8)
 
@@ -8968,7 +9174,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (29)
+### test/bats/unit/stop_sh_spec.bats (31)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9021,6 +9227,8 @@ runs).
 | `stop.sh ends the project when a self-managed checkout has no .env.generated (#1015)` | the defect in its smallest form: the wrapper died on a missing file before it reached compose at all. The checkout is self-managed, which is the shape in which that file's absence is normal rather than a question. |
 | `stop.sh refuses a derived name when a configured checkout lost its cache (#1015)` | the other half of that shape, and the destructive one. A CONFIGURED checkout records its project name in the cache; with the cache gone and no name handed in, the derived `local-<basename>` is a name this checkout never ran under and, on a shared host, one another checkout may be running under right now -- so `down --remove-orphans` against it reports success having ended the wrong thing, or nothing. |
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
+| `stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
@@ -9083,6 +9291,19 @@ optimisation the output exists for.
 | `classify: a unit-spec-only diff is code, and still not system-relevant (#1011)` | The other half of that guard, and the reason `system_relevant` exists at all: a unit-spec-only PR is code, and it still skips the docker.sock-mounted system job. |
 | `system paths: every subject a system spec names is covered (#1011)` | The list has to be answerable against the specs rather than kept in agreement with them by hand. Every subject a system spec names is read off the specs themselves, so the spec added tomorrow brings its own coverage requirement with it -- which is what stops the next omission from being noticed only when the job it gates stops running. |
 | `system paths: every pathspec names something that exists (#1011)` | The opposite direction. A pathspec naming something the tree no longer has is a filter that can never match, and it reads as coverage: the list stays long, the gate stays narrow, and nothing says so. |
+
+### test/bats/unit/template_951_scan_speed_spec.bats (1)
+
+the sweep started awk / sed / tr / grep several times per swept file and hit
+the 120 s per-case limit even on an idle 32-core host. Wall-clock depends on
+the host load, so no case here reads a clock: counting stubs in front of
+PATH record how often each tool is started while the real case runs. Each
+stub also refuses to run past a cap, so a per-file loop fails fast instead
+of running out the limit.
+
+| Test | Description |
+|------|-------------|
+| `template 951 sweep: the claim sweep starts no per-file awk, sed, tr or grep (base#2502)` | #951 掃描曾對每個檔案各啟動多次 awk / sed / tr / grep (1800 多個檔案 x 十餘次),主機空著也超過 120 秒;現在整份清單批次讀取,四種工具的啟動總次數必須遠小於檔案數,不看牆鐘 (base#2502) |
 
 ### test/bats/unit/template_guard_spec.bats (2)
 
@@ -9658,12 +9879,6 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `canonical gitignore entries add env.local.toml and keep the dotted spelling (base#1167)` | base#1167 renamed the per-instance TOML source to the dotless `env.local.toml`, so the canonical set has to ignore the name the toolchain will write. The dotted spelling stays in the SAME set rather than moving to _retired_gitignore_entries, and that is the load-bearing half: v0.43.0-rc1 and -rc2 shipped a template whose own header documents `<repo>/.env.local.toml` as the gitignored per-instance override, so an operator who followed the shipped instructions has that file on disk with their service env in it. Retiring the entry would PRUNE the line out of their .gitignore on the next resync and leave those values reachable by `git add .` and shipped in the build context -- the outcome _canonical_gitignore_entries' own header forbids, and the reason the sibling rename (.setup.conf.local -> setup.local.toml, base#1148) kept both spellings too. Asserting the pair together, and asking the retirement list as well, is what stops a later tidy-up from "finishing" the rename by deleting the old line. |
 | `_is_self_managed_repo is false when setup.toml exists` | A repo with setup.toml is template-managed; misclassifying it skips the conf layer chain entirely. |
 | `_is_self_managed_repo is true when neither .base nor setup.toml exist` | The complement of the previous test; a bare directory with no template markers must be classified as self-managed. |
-
-### test/bats/unit/toml_filename_lint_spec.bats (1)
-
-| Test | Description |
-|------|-------------|
-| `dist/ has zero .setup.conf references outside migration + gitignore (#1136)` | no stale `.setup.conf` in dist/ runtime code |
 
 ### test/bats/unit/toml_fixture_lint_spec.bats (26)
 
@@ -10896,7 +11111,7 @@ key on the dev compose and the field-deploy bundle.
 | `the shipped [logging] defaults reach a bundle that configures nothing (base#1094)` | base#1094 item 5 -- the shipped template sets driver / max_size / max_file / compress, so "configure nothing" is not "no logging options": it is the template's bounds. Those are the ones that matter, because the repo that never thought about logging is the one whose device disk fills. This asserts the DEFAULT reaches the bundle, not just an explicitly configured value. |
 | `the bundle's logging block is the same block the dev compose emits (base#1094)` | base#1094 item 5 -- the defect was two emitters over one config disagreeing, so the assertion that holds the fix is agreement, not presence. Both tiers are handed the same _collect_logging result and their `logging:` blocks are compared line for line; a future change to one emitter's block that the other does not get fails here. |
 
-### test/bats/unit/validated_key_reach_spec.bats (11)
+### test/bats/unit/validated_key_reach_spec.bats (14)
 
 Covers base#1094 -- the keys that validate and then never reach the emitted
 artifact. The DERIVED gate here is the one that matters:
@@ -10917,6 +11132,9 @@ never heard of it.
 
 | Test | Description |
 |------|-------------|
+| `every reach probe has a reference that is the probe without the field's own key (base#2443)` | base#2443 -- a probe is compared with a reference that differs from it by the field's own key alone, so a companion key the probe needs to make the field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"` for `network_name`) is in BOTH and cannot make the bundles differ. The two literals are typed here, not read from the table. |
+| `a bundle that drops shm_size fails the reach check naming shm_size (base#2443)` | base#2443 -- mutation A. With `shm_size` never emitted, the bundle still differs from the global baseline through `ipc: shareable`, so the old check stayed green; against the reference it must go red and say which field. |
+| `a bundle that ignores network_name fails the reach check naming network_name (base#2443)` | base#2443 -- mutation B. With the network name replaced by a constant, `net_mode` already differs from the baseline, so the old check stayed green for `network_name`; against the reference it must go red and say which field. |
 | `every deploy-context field has a reach probe, and every probe names a field (base#1094)` | base#1094 -- `_resolve_deploy_context`'s populated record is the code's own declaration of which config values the field bundle is built from, so holding the probe table equal to it is what stops this gate from quietly covering 23 of 24 fields. Measured on 0faacb57: 24 fields. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 1 of 4 (base#1094)` | base#1094 -- the defect's exact shape: a key validates, the resolver reads it into the context, and the emitter never consumes it, so the operator's setting does nothing and nothing says so. `pid_mode` and the two `[logging]` fields were in that state. The population is derived from the context record, so a field added tomorrow and then dropped by the emitter fails here; the alternative -- naming today's fields -- is the assertion that would have passed all through base#1094. Split into 4 parts (base#2003) so no one @test runs past the per-test timeout under coverage. Each part checks the fields `_reach_part_of` assigns it; a field with no probe is the probe-completeness test's job. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
@@ -11015,7 +11233,7 @@ process-level supervision loops + signal paths live in
 | `_watchdog_load_config accepts start_period 0 but clamps non-numeric (#797)` | - |
 | `_watchdog_load_config honors restart-service, defaults bogus ON_FAIL to restart-container (#797)` | - |
 | `_watchdog_run_check returns the check command's status (#797)` | - |
-| `_watchdog_run_check times out a hung check as unhealthy (#797)` | - |
+| `_watchdog_run_check times out a hung check as unhealthy (#797)` | A check that hangs is a failure too; waiting on it would stop the supervision. |
 | `_watchdog_evaluate resets the counter on a healthy check (#797)` | - |
 | `_watchdog_evaluate returns 1 (under threshold) then 2 (threshold reached) (#797)` | - |
 | `_watchdog_should_give_up fires only at the MAX_RESTARTS ceiling (#797)` | - |
@@ -11267,7 +11485,7 @@ from `.base/` when present, and the lookup errors clearly when neither
 | `stop.sh --help: sources _lib.sh from .base/ (#282)` | stop resolves lib from subtree |
 | `build.sh: errors clearly when neither .base/ nor sibling _lib.sh exists (#282)` | Missing-lib hard fail |
 
-### test/bats/unit/wrapper_lib_spec.bats (30)
+### test/bats/unit/wrapper_lib_spec.bats (38)
 
 Unit tests for the wrapper-runtime module `lib/wrapper.sh` (#565), which
 hoists the cross-cutting surfaces the 5 docker wrappers (build / run / exec
@@ -11291,6 +11509,14 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `_wrapper_lang_prepass falls back to 'en' on an unsupported --lang value (#565)` | - |
 | `_wrapper_lang_prepass requires a verb argument (#565)` | - |
 | `_wrapper_lang_prepass threads each wrapper's verb into the warning (#565)` | - |
+| `_wrapper_lang_prepass exec -- tool --lang xx: _LANG unchanged, no warning (base#2568)` | AC2 -- a --lang after `--` belongs to the container CMD. |
+| `_wrapper_lang_prepass exec tool --lang zh-TW: --lang inside CMD is ignored (base#2568)` | exec's main parser ends options at the first non-option token (`*) break`), so a --lang after the CMD start is the CMD's. |
+| `_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)` | AC2 -- run.sh's main parser sends the first unknown token to CMD. |
+| `_wrapper_lang_prepass run -- mytool --lang zh-TW: --lang after -- is ignored (base#2568)` | - |
+| `_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)` | run.sh's main parser treats ANY token it has no arm for -- dash or not -- as the CMD start; the pre-pass must stop at the same token, as the -C pre-scan does (base#2534). |
+| `_wrapper_lang_prepass build\|stop\|prune -- --lang zh-TW: stops at -- (base#2568)` | AC4 -- build / stop / prune have no CMD, but `--` still ends the wrapper's own options, matching the -C pre-scan rule (base#2534). |
+| `_wrapper_lang_prepass run/exec: value options before --lang do not end the scan (base#2568 regression)` | AC3 regression -- value-taking options must be skipped as a pair, so their value is not mistaken for the CMD start. -C/--chdir is handled by bootstrap.sh but still sits in argv here and takes a value too. |
+| `_wrapper_lang_prepass build TARGET --lang / stop extra --lang still apply (base#2568 regression)` | AC3 regression -- build keeps parsing options after its positional TARGET, and stop passes unknown tokens through while still parsing, so neither may stop at a non-dash token. |
 | `_wrapper_setup_sync bootstraps via setup.sh when .env is missing (#565)` | - |
 | `_wrapper_setup_sync RUN_SETUP=true forces an interactive setup run (#565)` | - |
 | `_wrapper_setup_sync drift-check clean path does NOT re-apply (#565)` | - |
