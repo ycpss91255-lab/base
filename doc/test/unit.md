@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (68)
+### test/bats/unit/build_sh_spec.bats (71)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -614,6 +614,9 @@ runs).
 | `build.sh CONFIG_GEN_DIGEST follows .base/dockerfile/config-gen edits only (base#2045)` | pins that the digest tracks the config-gen sources, so an edit there changes the image identity (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST ignores Dockerfile.test-tools edits (base#2045)` | pins that the digest is not taken over the test-tools Dockerfile, which the config-gen binary does not depend on (base#2045). |
 | `build.sh with TEST_TOOLS_IMAGE set prints no test-tools build and no digest (base#2045)` | a caller-pinned test-tools image is never built here, so no digest argument is passed for it either (base#2045). |
+| `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 
@@ -3833,7 +3836,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (63)
+### test/bats/unit/exec_sh_spec.bats (68)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3904,6 +3907,11 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh git -C <dir> status: -C inside CMD stays in CMD, FILE_PATH unchanged (base#2534)` | the main parser ends option parsing at the first non-option token (`*) break`); the pre-scan must stop at the same place, otherwise `just docker exec git -C sub status` silently switches repos. |
 | `exec.sh -C <repo> bash: wrapper -C before CMD still redirects FILE_PATH (base#2534 regression)` | stopping the pre-scan at the CMD must not stop it before the wrapper's own -C -- a leading -C still selects the alt repo. |
 | `exec.sh -t devel -C <repo> bash: value of -t is not mistaken for the CMD start (base#2534 regression)` | `-t` / `--lang` take a value; a pre-scan that stops at the first non-dash token would stop at `devel` and miss the -C that follows. |
+| `exec.sh -- tool --lang xx: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `--lang xx` after `--` is the tool's, not exec.sh's. |
+| `exec.sh --help -- tool --lang zh-TW: usage stays in the default locale (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
+| `exec.sh --help tool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | the main parser ends options at the first non-option token, so a --lang after `tool` is the CMD's even without `--`. |
+| `exec.sh --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang is why the pre-pass exists; it must still localise the early usage exit. |
+| `exec.sh -t devel -C <repo> --help --lang zh-TW: option values are not the CMD start (base#2568 regression)` | AC3 -- value-taking options (-t, -C) must be skipped as a pair; stopping at their value would drop the wrapper's own --lang. |
 | `exec.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `exec.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `exec.sh --verbose long form is accepted (#311)` | - |
@@ -4197,6 +4205,24 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a temp file that cannot be created is refused, file unchanged (base#2246)` | With no temp file there is nowhere to compose the rewrite; the sync must say so and leave the repo's file alone |
 | `_sync_gitattributes: a rewrite that cannot take the file's mode is abandoned, file unchanged (base#2246)` | A rewrite that cannot take the file's mode would land a 0600 file over the repo's own; abandoning it is the only safe answer |
 | `gitattributes: the events the sync can raise are registered (base#2246)` | _log_* is strict -- an unregistered event prints the registry's refusal instead of the message that says what is wrong with the file |
+
+### test/bats/unit/githooks_commit_msg_spec.bats (7)
+
+Unit tests for the local commit-msg hook (`.githooks/commit-msg`), which
+refuses a commit whose final message carries an AI attribution marker. git
+hands the hook the final message, so one check covers `-m`, `-F`, `--amend`
+and the editor alike; the cases below hold each entry point to that, and
+hold the hook to leaving ordinary messages alone.
+
+| Test | Description |
+|------|-------------|
+| `commit-msg: a message without a marker commits (base#2485)` | The baseline every other case leans on: with the hook installed, an ordinary message still commits. It also pins that the hook is executable, because git skips a non-executable hook without a word and every refusal below would then quietly stop happening. |
+| `commit-msg: a co-author trailer naming the AI is refused (base#2485)` | The trailer the issue exists for. The refusal has to name what it hit and say to remove it, or the author is left guessing which line of a long message is the problem. |
+| `commit-msg: a generated-with footer is refused, bracketed or not (base#2485)` | The footer form is the other marker tools append. Both spellings of it, bracketed and plain, are in the marker set, so both are held here. |
+| `commit-msg: a lowercase co-author trailer with the vendor address is refused (base#2485)` | The address is the marker, not the display name: a renamed co-author with the vendor's noreply address is the same attribution. Lowercase holds the case-insensitive half of the rule. |
+| `commit-msg: the same marked message is refused through -F and --amend (base#2485)` | The reason the check is a commit-msg hook at all: the message from a file and the message of an amend reach it the same way, so neither is a way around it. An amend that slipped through would rewrite a clean commit into a marked one. |
+| `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
+| `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
 
 ### test/bats/unit/githooks_spec.bats (19)
 
@@ -6322,7 +6348,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (43)
+### test/bats/unit/prune_sh_spec.bats (51)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6336,23 +6362,25 @@ zh-TW), `--until` / `--lang` value-required guards, unknown-flag exit-2,
 individual `--networks` / `--images` / `--builder` / `--volumes` dry-run
 output (each with its own default grace; volume output omits `--filter`),
 **`--all` aggregator** (network + image + builder; volumes intentionally
-excluded), **`--until <dur>` override** across all selected targets,
-**volume confirmation prompt** (`n` aborts with exit-1 + i18n "aborted"
-message; closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y`
-skips the prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity
-(accepted but no-op for daemon-wide prune; value-required + directory
-guards), usage help mentions every flag family, and **#388
-`--worktree-orphans` mode** (13 cases): per-test smart docker stub keyed on
-`DOCKER_IMAGES_OUTPUT` / `DOCKER_RMI_LOG` mocks `docker images` + `rmi`;
-fixtures construct real `<workspace>/worktree/<name>/` dirs so the existence
-check has something to consult. Cases cover empty-list no-op, owner-match +
-missing worktree → rmi, owner-match + worktree alive → keep, main-checkout
-pattern (no hyphen) → keep, **two safety gates**: bare-name image → skip
-("Skipping N bare-name image" log), other-owner image → skip ("Skipping N
-image(s) owned by another user" log). Plus `--repo` filter, `--dry-run`
-plan-only output, `-y` skip prompt, missing `--workspace` + empty `.env` →
-exit 2, `--workspace` flag wins over `.env` `WS_PATH`, `--owner` flag wins
-over `.env` `DOCKER_HUB_USER`, and `--help` mentions all four new flags.
+excluded), **`--until <dur>` override** across network / image / builder
+targets, **`--until` with `--volumes` warns (base#2539)** instead of logging
+a volume `until=` that `docker volume prune` never applies, **volume
+confirmation prompt** (`n` aborts with exit-1 + i18n "aborted" message;
+closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y` skips the
+prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity (accepted but
+no-op for daemon-wide prune; value-required + directory guards), usage help
+mentions every flag family, and **#388 `--worktree-orphans` mode** (13
+cases): per-test smart docker stub keyed on `DOCKER_IMAGES_OUTPUT` /
+`DOCKER_RMI_LOG` mocks `docker images` + `rmi`; fixtures construct real
+`<workspace>/worktree/<name>/` dirs so the existence check has something to
+consult. Cases cover empty-list no-op, owner-match + missing worktree → rmi,
+owner-match + worktree alive → keep, main-checkout pattern (no hyphen) →
+keep, **two safety gates**: bare-name image → skip ("Skipping N bare-name
+image" log), other-owner image → skip ("Skipping N image(s) owned by another
+user" log). Plus `--repo` filter, `--dry-run` plan-only output, `-y` skip
+prompt, missing `--workspace` + empty `.env` → exit 2, `--workspace` flag
+wins over `.env` `WS_PATH`, `--owner` flag wins over `.env`
+`DOCKER_HUB_USER`, and `--help` mentions all four new flags.
 
 Plus the **`--worktree-orphans` interactive confirmation gate (#699)** — the
 destructive `docker rmi` loop only reaches its prompt when neither `-y` nor
@@ -6395,6 +6423,12 @@ fallback is present.
 | `prune.sh --all --dry-run prints network + image + builder (NOT volumes)` | - |
 | `prune.sh --networks --until 1h --dry-run overrides default 10m grace` | - |
 | `prune.sh --all --until 1h --dry-run overrides all default graces` | - |
+| `prune.sh --volumes --until 1h --dry-run warns and never claims until=1h (base#2539)` | `docker volume prune` has no `until` filter, so _run_prune never passes one for volumes -- but the volume log used to print `until=<value>`, telling a user who ran `--volumes --until 7d` that only week-old volumes would go when every unused volume goes. The chosen behaviour is a warning, not a refusal: `--until` still governs the other targets selected in the same call (`--images --volumes --until 1h`), so refusing the combination would take a valid use away. The volume log carries no `until=` at all, and the warning names both flags. |
+| `prune.sh --volumes --until 1h --lang zh-TW warns in Traditional Chinese (base#2539)` | - |
+| `prune.sh --volumes --dry-run without --until prints no until= and no warning (base#2539)` | - |
+| `prune.sh --images --until 1h --dry-run still filters images by until=1h (base#2539)` | - |
+| `prune.sh --images --volumes --until 1h --dry-run keeps the image filter and warns for volumes (base#2539)` | - |
+| `prune.sh --help in all four languages says --until does not apply to --volumes (base#2539)` | - |
 | `prune.sh --volumes without -y prompts and aborts on 'n'` | - |
 | `prune.sh --volumes without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
 | `prune.sh --volumes -y skips the prompt (dry-run for safety)` | - |
@@ -6423,6 +6457,8 @@ fallback is present.
 | `prune.sh aborts on a failing pre-prune hook and skips docker prune (#690)` | - |
 | `prune.sh --all skips a kind whose prune is already running and continues (base#2329)` | CPU 主機上同一個 docker daemon 被多個 job 共用，docker 同一時間只 允許一個 prune；另一個 job 正在 prune 時，這個 job 的 prune 會回 `a prune operation is already running` 並 exit 1。這不是本 job 的失敗， prune.sh 要印 notice、略過該類別、繼續下一個類別，結束碼與沒有錯誤時 相同。假 docker 把每次呼叫記到 DOCKER_CALLS，讓測試能斷言「其餘類別仍 然被呼叫」。 |
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
+| `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (40)
 
@@ -7148,7 +7184,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (71)
+### test/bats/unit/run_sh_spec.bats (76)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7257,6 +7293,11 @@ down --remove-orphans` still runs).
 | `run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)` | the bootstrap pre-scan used to walk the whole argv, so a trailing `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a value". It must stop at the first non-option token like the main parser. |
 | `run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)` | usage tells users to put `--` before a CMD carrying a literal -C; the pre-scan must honour `--` or that documented workaround fails. |
 | `run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)` | run.sh's main parser sends any token it has no arm for -- dash or not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same token, or a dash-leading CMD such as `--version -C` dies on a -C the main parser would have passed to the container. |
+| `run.sh mytool --lang foo: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `mytool --lang foo` is the CMD's; no locale WARNING. |
+| `run.sh -- mytool --lang foo: no locale WARNING after -- (base#2568)` | - |
+| `run.sh --help mytool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
+| `run.sh --version --lang foo: an unknown dash token starts the CMD (base#2568)` | an unknown dash token starts the CMD in run.sh's main parser, so the pre-pass must stop there too (same rule as base#2534's --version -C). |
+| `run.sh -t devel -C <dir> --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang still localises the early usage exit, and value options (-t, --gui, -C) are skipped as pairs. |
 | `run.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `run.sh -v --dry-run is accepted and exits 0 (#311)` | - |
 | `run.sh --verbose long form is accepted (#311)` | - |
@@ -8772,6 +8813,24 @@ force-rewritten.
 | `_migrate_smoke_tree records both ends of the move (#1044, base#1160)` | The rename rides the caller commit instead of surfacing later -- recorded for the resync's stager, not staged here (base#1160) |
 | `_migrate_smoke_tree moves the tree with no recorder loaded (#1044, base#1160)` | An absent record degrades to a plain move, not an error |
 
+### test/bats/unit/source_copy_distinct_spec.bats (4)
+
+kcov keys bash coverage on file CONTENT, so a byte-identical copy of a
+script shares coverage with the original: lines the copy ran are credited to
+the original, and which lines depends on run order. copy_source_distinct
+copies like `cp -a` and appends a marker to every *.sh so the copy no longer
+collides with the original.
+
+The kcov cases nest a kcov inside the suite, so they carry kcov-fragile and
+skip under COVERAGE=1 (same convention as _coverage_skip_audit's tags).
+
+| Test | Description |
+|------|-------------|
+| `control: cp -a copy leaks line 5 into orig coverage (base#2450)` | control. Plain cp -a gives a byte-identical copy, and kcov credits the copy's BRANCH_B line (5) to the original. |
+| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. With the marker appended, the copy no longer shares kcov coverage with the original, so running the copy's BRANCH_B path first or last must not credit line 5 to the original. Orig-first order: only the original's own lines 2,3 may be covered. |
+| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. Coverage must not depend on run order: this is the reverse of the orig-first case (copy runs before the original), and the original must still show only lines 2,3. An order-dependent result is the flaky coverage the fix removes. |
+| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | base#2450 / base#1416. The fix must be narrow: only *.sh files in the copy (including subdirectories) get the marker, while the source tree and non-script files stay byte-identical. Otherwise the helper would corrupt the original or alter fixtures that are not scripts. |
+
 ### test/bats/unit/sourceable_scripts_spec.bats (8)
 
 | Test | Description |
@@ -9115,7 +9174,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (29)
+### test/bats/unit/stop_sh_spec.bats (31)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9168,6 +9227,8 @@ runs).
 | `stop.sh ends the project when a self-managed checkout has no .env.generated (#1015)` | the defect in its smallest form: the wrapper died on a missing file before it reached compose at all. The checkout is self-managed, which is the shape in which that file's absence is normal rather than a question. |
 | `stop.sh refuses a derived name when a configured checkout lost its cache (#1015)` | the other half of that shape, and the destructive one. A CONFIGURED checkout records its project name in the cache; with the cache gone and no name handed in, the derived `local-<basename>` is a name this checkout never ran under and, on a shared host, one another checkout may be running under right now -- so `down --remove-orphans` against it reports success having ended the wrong thing, or nothing. |
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
+| `stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
+| `stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
@@ -11050,7 +11111,7 @@ key on the dev compose and the field-deploy bundle.
 | `the shipped [logging] defaults reach a bundle that configures nothing (base#1094)` | base#1094 item 5 -- the shipped template sets driver / max_size / max_file / compress, so "configure nothing" is not "no logging options": it is the template's bounds. Those are the ones that matter, because the repo that never thought about logging is the one whose device disk fills. This asserts the DEFAULT reaches the bundle, not just an explicitly configured value. |
 | `the bundle's logging block is the same block the dev compose emits (base#1094)` | base#1094 item 5 -- the defect was two emitters over one config disagreeing, so the assertion that holds the fix is agreement, not presence. Both tiers are handed the same _collect_logging result and their `logging:` blocks are compared line for line; a future change to one emitter's block that the other does not get fails here. |
 
-### test/bats/unit/validated_key_reach_spec.bats (11)
+### test/bats/unit/validated_key_reach_spec.bats (14)
 
 Covers base#1094 -- the keys that validate and then never reach the emitted
 artifact. The DERIVED gate here is the one that matters:
@@ -11071,6 +11132,9 @@ never heard of it.
 
 | Test | Description |
 |------|-------------|
+| `every reach probe has a reference that is the probe without the field's own key (base#2443)` | base#2443 -- a probe is compared with a reference that differs from it by the field's own key alone, so a companion key the probe needs to make the field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"` for `network_name`) is in BOTH and cannot make the bundles differ. The two literals are typed here, not read from the table. |
+| `a bundle that drops shm_size fails the reach check naming shm_size (base#2443)` | base#2443 -- mutation A. With `shm_size` never emitted, the bundle still differs from the global baseline through `ipc: shareable`, so the old check stayed green; against the reference it must go red and say which field. |
+| `a bundle that ignores network_name fails the reach check naming network_name (base#2443)` | base#2443 -- mutation B. With the network name replaced by a constant, `net_mode` already differs from the baseline, so the old check stayed green for `network_name`; against the reference it must go red and say which field. |
 | `every deploy-context field has a reach probe, and every probe names a field (base#1094)` | base#1094 -- `_resolve_deploy_context`'s populated record is the code's own declaration of which config values the field bundle is built from, so holding the probe table equal to it is what stops this gate from quietly covering 23 of 24 fields. Measured on 0faacb57: 24 fields. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 1 of 4 (base#1094)` | base#1094 -- the defect's exact shape: a key validates, the resolver reads it into the context, and the emitter never consumes it, so the operator's setting does nothing and nothing says so. `pid_mode` and the two `[logging]` fields were in that state. The population is derived from the context record, so a field added tomorrow and then dropped by the emitter fails here; the alternative -- naming today's fields -- is the assertion that would have passed all through base#1094. Split into 4 parts (base#2003) so no one @test runs past the per-test timeout under coverage. Each part checks the fields `_reach_part_of` assigns it; a field with no probe is the probe-completeness test's job. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
@@ -11421,7 +11485,7 @@ from `.base/` when present, and the lookup errors clearly when neither
 | `stop.sh --help: sources _lib.sh from .base/ (#282)` | stop resolves lib from subtree |
 | `build.sh: errors clearly when neither .base/ nor sibling _lib.sh exists (#282)` | Missing-lib hard fail |
 
-### test/bats/unit/wrapper_lib_spec.bats (30)
+### test/bats/unit/wrapper_lib_spec.bats (38)
 
 Unit tests for the wrapper-runtime module `lib/wrapper.sh` (#565), which
 hoists the cross-cutting surfaces the 5 docker wrappers (build / run / exec
@@ -11445,6 +11509,14 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `_wrapper_lang_prepass falls back to 'en' on an unsupported --lang value (#565)` | - |
 | `_wrapper_lang_prepass requires a verb argument (#565)` | - |
 | `_wrapper_lang_prepass threads each wrapper's verb into the warning (#565)` | - |
+| `_wrapper_lang_prepass exec -- tool --lang xx: _LANG unchanged, no warning (base#2568)` | AC2 -- a --lang after `--` belongs to the container CMD. |
+| `_wrapper_lang_prepass exec tool --lang zh-TW: --lang inside CMD is ignored (base#2568)` | exec's main parser ends options at the first non-option token (`*) break`), so a --lang after the CMD start is the CMD's. |
+| `_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)` | AC2 -- run.sh's main parser sends the first unknown token to CMD. |
+| `_wrapper_lang_prepass run -- mytool --lang zh-TW: --lang after -- is ignored (base#2568)` | - |
+| `_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)` | run.sh's main parser treats ANY token it has no arm for -- dash or not -- as the CMD start; the pre-pass must stop at the same token, as the -C pre-scan does (base#2534). |
+| `_wrapper_lang_prepass build\|stop\|prune -- --lang zh-TW: stops at -- (base#2568)` | AC4 -- build / stop / prune have no CMD, but `--` still ends the wrapper's own options, matching the -C pre-scan rule (base#2534). |
+| `_wrapper_lang_prepass run/exec: value options before --lang do not end the scan (base#2568 regression)` | AC3 regression -- value-taking options must be skipped as a pair, so their value is not mistaken for the CMD start. -C/--chdir is handled by bootstrap.sh but still sits in argv here and takes a value too. |
+| `_wrapper_lang_prepass build TARGET --lang / stop extra --lang still apply (base#2568 regression)` | AC3 regression -- build keeps parsing options after its positional TARGET, and stop passes unknown tokens through while still parsing, so neither may stop at a non-dash token. |
 | `_wrapper_setup_sync bootstraps via setup.sh when .env is missing (#565)` | - |
 | `_wrapper_setup_sync RUN_SETUP=true forces an interactive setup run (#565)` | - |
 | `_wrapper_setup_sync drift-check clean path does NOT re-apply (#565)` | - |
