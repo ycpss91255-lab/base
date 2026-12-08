@@ -669,6 +669,8 @@ Options:
   --lint                  All linters (ShellCheck + Hadolint) via docker
                           compose; the ci/test-tools image bakes in hadolint.
                           Narrow with --shellcheck / --hadolint (#650)
+                          Several tool flags combine: each named tool runs,
+                          in order, and the run fails if any one does.
   --shellcheck            With --lint: run only ShellCheck (still via compose)
   --group N/T             With --lint: run only lint group N of T of the
                           lint-static partition (still via compose). The
@@ -2691,11 +2693,11 @@ _run_via_compose() {
   # run to the right subset inside the container; empty / 0 keep the
   # local `just test` path unchanged (full unit + integration).
   #
-  # LINT_ONLY / LINT_TOOL route `just test lint [--shellcheck |
-  # --hadolint]` to the lint phase only (skip bats) inside the container:
-  # LINT_ONLY=1 runs the linters and returns; LINT_TOOL narrows to one
-  # ('shellcheck' | 'hadolint'), empty = all. hadolint has no host binary,
-  # so even shellcheck-via-lint runs in-container for behaviour parity.
+  # LINT_ONLY / LINT_TOOL route `just test lint` to the lint phase only
+  # (skip bats) inside the container. LINT_ONLY=1 runs the linters and
+  # returns. LINT_TOOL names one or more tools in order, or is empty for
+  # all tools. Hadolint has no host binary, so even shellcheck-via-lint
+  # runs in-container for behaviour parity.
   #
   # `-p` is explicit. Without it compose falls back to the project
   # directory's BASENAME, so two checkouts whose directories happen to share
@@ -2925,37 +2927,37 @@ main() {
       --await-project) name_query="await-project"; shift ;;
       --clean-coverage) repair="clean-coverage"; shift ;;
       --changelog-entry-fix) repair="changelog-entry-fix"; shift ;;
-      --shellcheck) lint_tool="shellcheck"; shift ;;
-      --hadolint) lint_tool="hadolint"; shift ;;
-      --issueref) lint_tool="issueref"; shift ;;
-      --adr-numbering) lint_tool="adr-numbering"; shift ;;
-      --adr-structure) lint_tool="adr-structure"; shift ;;
-      --stale-setup-conf) lint_tool="stale-setup-conf"; shift ;;
-      --readme-sync) lint_tool="readme-sync"; shift ;;
-      --doc-counts) lint_tool="doc-counts"; shift ;;
-      --home-literal) lint_tool="home-literal"; shift ;;
-      --arch-literal) lint_tool="arch-literal"; shift ;;
-      --moving-tag) lint_tool="moving-tag"; shift ;;
-      --bash-source-guard) lint_tool="bash-source-guard"; shift ;;
-      --early-close-reader) lint_tool="early-close-reader"; shift ;;
-      --errexit-bang) lint_tool="errexit-bang"; shift ;;
-      --derived-figures) lint_tool="derived-figures"; shift ;;
-      --i18n-orphan) lint_tool="i18n-orphan"; shift ;;
-      --self-hosted-guard) lint_tool="self-hosted-guard"; shift ;;
-      --tool-provenance) lint_tool="tool-provenance"; shift ;;
-      --changelog-entry) lint_tool="changelog-entry"; shift ;;
-      --changelog-layout) lint_tool="changelog-layout"; shift ;;
-      --pin-coverage) lint_tool="pin-coverage"; shift ;;
-      --action-ref-agreement) lint_tool="action-ref-agreement"; shift ;;
-      --generated-workflow-actions) lint_tool="generated-workflow-actions"; shift ;;
-      --just-provenance) lint_tool="just-provenance"; shift ;;
-      --catalog-description) lint_tool="catalog-description"; shift ;;
-      --spec-repo-root) lint_tool="spec-repo-root"; shift ;;
-      --test-name-backtick) lint_tool="test-name-backtick"; shift ;;
-      --log-event-registry) lint_tool="log-event-registry"; shift ;;
-      --toml-fixture) lint_tool="toml-fixture"; shift ;;
-      --tracked-crlf) lint_tool="tracked-crlf"; shift ;;
-      --workflow-run-name) lint_tool="workflow-run-name"; shift ;;
+      --shellcheck) lint_tool="${lint_tool:+${lint_tool} }shellcheck"; shift ;;
+      --hadolint) lint_tool="${lint_tool:+${lint_tool} }hadolint"; shift ;;
+      --issueref) lint_tool="${lint_tool:+${lint_tool} }issueref"; shift ;;
+      --adr-numbering) lint_tool="${lint_tool:+${lint_tool} }adr-numbering"; shift ;;
+      --adr-structure) lint_tool="${lint_tool:+${lint_tool} }adr-structure"; shift ;;
+      --stale-setup-conf) lint_tool="${lint_tool:+${lint_tool} }stale-setup-conf"; shift ;;
+      --readme-sync) lint_tool="${lint_tool:+${lint_tool} }readme-sync"; shift ;;
+      --doc-counts) lint_tool="${lint_tool:+${lint_tool} }doc-counts"; shift ;;
+      --home-literal) lint_tool="${lint_tool:+${lint_tool} }home-literal"; shift ;;
+      --arch-literal) lint_tool="${lint_tool:+${lint_tool} }arch-literal"; shift ;;
+      --moving-tag) lint_tool="${lint_tool:+${lint_tool} }moving-tag"; shift ;;
+      --bash-source-guard) lint_tool="${lint_tool:+${lint_tool} }bash-source-guard"; shift ;;
+      --early-close-reader) lint_tool="${lint_tool:+${lint_tool} }early-close-reader"; shift ;;
+      --errexit-bang) lint_tool="${lint_tool:+${lint_tool} }errexit-bang"; shift ;;
+      --derived-figures) lint_tool="${lint_tool:+${lint_tool} }derived-figures"; shift ;;
+      --i18n-orphan) lint_tool="${lint_tool:+${lint_tool} }i18n-orphan"; shift ;;
+      --self-hosted-guard) lint_tool="${lint_tool:+${lint_tool} }self-hosted-guard"; shift ;;
+      --tool-provenance) lint_tool="${lint_tool:+${lint_tool} }tool-provenance"; shift ;;
+      --changelog-entry) lint_tool="${lint_tool:+${lint_tool} }changelog-entry"; shift ;;
+      --changelog-layout) lint_tool="${lint_tool:+${lint_tool} }changelog-layout"; shift ;;
+      --pin-coverage) lint_tool="${lint_tool:+${lint_tool} }pin-coverage"; shift ;;
+      --action-ref-agreement) lint_tool="${lint_tool:+${lint_tool} }action-ref-agreement"; shift ;;
+      --generated-workflow-actions) lint_tool="${lint_tool:+${lint_tool} }generated-workflow-actions"; shift ;;
+      --just-provenance) lint_tool="${lint_tool:+${lint_tool} }just-provenance"; shift ;;
+      --catalog-description) lint_tool="${lint_tool:+${lint_tool} }catalog-description"; shift ;;
+      --spec-repo-root) lint_tool="${lint_tool:+${lint_tool} }spec-repo-root"; shift ;;
+      --test-name-backtick) lint_tool="${lint_tool:+${lint_tool} }test-name-backtick"; shift ;;
+      --log-event-registry) lint_tool="${lint_tool:+${lint_tool} }log-event-registry"; shift ;;
+      --toml-fixture) lint_tool="${lint_tool:+${lint_tool} }toml-fixture"; shift ;;
+      --tracked-crlf) lint_tool="${lint_tool:+${lint_tool} }tracked-crlf"; shift ;;
+      --workflow-run-name) lint_tool="${lint_tool:+${lint_tool} }workflow-run-name"; shift ;;
       --group) lint_group="${2:?--group expects <n>/<total>}"; shift 2 ;;
       --shellcheck-only) host_lint="shellcheck"; shift ;;
       --issueref-only) host_lint="issueref"; shift ;;
@@ -3024,12 +3026,13 @@ main() {
     esac
   done
 
-  # --shellcheck / --hadolint are narrowing flags for --lint; reject them
-  # standalone so a typo (`./test.sh --hadolint`, meaning --hadolint-only)
-  # fails loudly instead of silently no-op'ing.
+  # Tool flags narrow --lint. Reject them without --lint so a typo such as
+  # `./test.sh --hadolint` in place of --hadolint-only fails loudly.
+  local lint_tool_flags="--${lint_tool// / --}"
   if [[ -n "${lint_tool}" && "${lint}" != "1" ]]; then
+    local host_lint_separator="-only' or '--"
     _die ci_lint_tool_without_lint \
-      "--${lint_tool} narrows --lint; use './test.sh --lint --${lint_tool}' or '--${lint_tool}-only'."
+      "${lint_tool_flags} narrows --lint; use './test.sh --lint ${lint_tool_flags}' or '--${lint_tool// /${host_lint_separator}}-only'."
   fi
   # `--group` narrows `--lint` the same way, and naming a tool AND a group
   # asks for two different narrowings of one run, so both are refused
@@ -3040,7 +3043,7 @@ main() {
   fi
   if [[ -n "${lint_group}" && -n "${lint_tool}" ]]; then
     _die ci_lint_tool_without_lint \
-      "--group ${lint_group} and --${lint_tool} are two narrowings of --lint; pass one."
+      "--group ${lint_group} and ${lint_tool_flags} are two narrowings of --lint; pass one."
   fi
 
   # `--jobs` narrows `--coverage-local` the same way, and is refused here
@@ -3173,10 +3176,10 @@ main() {
   # `--lint` runs the linters through the ci/test-tools container (it bakes
   # in hadolint and the pinned shellcheck). LINT_ONLY=1 tells the
   # in-container `--ci` path to run only the lint phase; LINT_TOOL narrows
-  # to one linter and LINT_GROUP to one group of the lint-static partition
-  # (both empty = all). This is the one path every CI lint job takes, as
-  # bare `just test lint` does locally, so the local gate and the CI gate
-  # run the same drivers on the same tools (base#1412).
+  # to one or more linters and LINT_GROUP to one group of the lint-static
+  # partition (both empty = all). This is the one path every CI lint job
+  # takes, as bare `just test lint` does locally, so the local gate and the
+  # CI gate run the same drivers on the same tools (base#1412).
   #
   # A group spec is validated HERE, on the host, before compose is started:
   # a malformed spec is a typo, and it should cost no image.
@@ -3322,13 +3325,11 @@ main() {
         _run_system
         return 0
       fi
-      # LINT_ONLY: `just test lint [--shellcheck | --hadolint]`
-      # routes here with LINT_ONLY=1; run the requested linter(s) and skip
-      # bats entirely. LINT_TOOL empty = every entry of the _LINT_TOOLS
-      # table, matching bare `just test lint`; naming one narrows to it.
-      # The test-tools image
-      # already ships every tool (bats / shellcheck / hadolint / kcov), so
-      # nothing is installed at runtime on any path.
+      # `just test lint` routes here with LINT_ONLY=1 and skips bats.
+      # An empty LINT_TOOL runs every entry of _LINT_TOOLS. Otherwise,
+      # LINT_TOOL names one or more tools to run in order.
+      # The test-tools image ships every tool (bats / shellcheck /
+      # hadolint / kcov), so nothing is installed at runtime on any path.
       # LINT_GROUP narrows to one group of the lint-static partition
       # (base#1412), the in-image form of the CI lint-static matrix.
       if [[ "${LINT_ONLY:-0}" == "1" ]]; then
@@ -3336,6 +3337,10 @@ main() {
           _run_lint_group "${LINT_GROUP}"
         elif [[ -z "${LINT_TOOL:-}" ]]; then
           _run_all_lint_tools
+        elif [[ "${LINT_TOOL}" == *" "* ]]; then
+          local -a requested_lint_tools
+          IFS=' ' read -r -a requested_lint_tools <<< "${LINT_TOOL}"
+          _run_lint_tools "${requested_lint_tools[@]}"
         else
           _run_lint_tool "${LINT_TOOL}"
         fi
