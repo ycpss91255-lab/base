@@ -503,6 +503,159 @@ _kcov_slice_mock() {
   refute_output --partial "docker should not be called"
 }
 
+# ════════════════════════════════════════════════════════════════════
+# --lint with several tool flags (base#2566)
+#
+# Every `--<tool>` flag used to overwrite one variable, so
+# `--lint --changelog-entry --doc-counts` ran doc-counts alone and exited
+# 0 having silently dropped changelog-entry. Several tool flags now
+# combine: each named tool runs, in order, and the run fails if any one
+# does. The cases below stand `_run_via_compose` in by re-entering
+# `main --ci` in this process, so the host parse, the LINT_TOOL hand-off
+# and the in-container dispatch are all the real ones; only the drivers
+# are stubs, each recording that it was called.
+
+# _stub_lint_drivers -- shell text that replaces every driver the one
+# lint dispatch names with a stub printing CALLED:<driver>, and makes
+# `_run_via_compose` re-enter `main --ci` in-process.
+_stub_lint_drivers() {
+  cat <<'STUB'
+for _f in $(declare -f _run_lint_tool | grep -oE "\b_run_[a-z_]+" | sort -u | grep -vx _run_lint_tool); do
+  eval "${_f}() { echo CALLED:${_f}; }"
+done
+_run_via_compose() { main --ci; }
+unset GITHUB_ACTIONS
+STUB
+}
+
+# why: base#2566. Two tool flags must run BOTH tools, not the last one.
+@test "main --lint: two tool flags run both lint drivers, not only the last (base#2566)" {
+  run bash -c '
+    source /source/script/test/test.sh
+    '"$(_stub_lint_drivers)"'
+    main --lint --changelog-entry --doc-counts
+  '
+  assert_success
+  assert_output --partial "CALLED:_run_changelog_entry"
+  assert_output --partial "CALLED:_run_doc_counts"
+}
+
+# why: base#2566. A failing tool among several fails the run, and the
+# tools after it are still run. The failing one is named FIRST so that a
+# run which stopped at it, or dropped it, is told apart from a fixed one.
+@test "main --lint: a failing tool among several fails the run and the rest still run (base#2566)" {
+  run bash -c '
+    source /source/script/test/test.sh
+    '"$(_stub_lint_drivers)"'
+    _run_changelog_entry() { echo CALLED:_run_changelog_entry; return 1; }
+    main --lint --changelog-entry --doc-counts
+  '
+  assert_failure
+  assert_output --partial "CALLED:_run_changelog_entry"
+  assert_output --partial "CALLED:_run_doc_counts"
+}
+
+# why: base#2566. The LINT_TOOL hand-off is the one channel that reaches
+# the container (_run_via_compose passes `-e LINT_TOOL=...`), so several
+# tools have to travel in it; and a single tool has to travel exactly as
+# before, because the self-test lint probe compares LINT_TOOL to one bare
+# tool name.
+@test "main --lint: LINT_TOOL carries every named tool, and one tool exactly as before (base#2566)" {
+  run bash -c '
+    source /source/script/test/test.sh
+    _run_via_compose() { printf "LINT_TOOL=[%s]\n" "${LINT_TOOL}"; }
+    main --lint --doc-counts
+  '
+  assert_success
+  assert_output "LINT_TOOL=[doc-counts]"
+
+  run bash -c '
+    source /source/script/test/test.sh
+    _run_via_compose() { printf "LINT_TOOL=[%s]\n" "${LINT_TOOL}"; }
+    main --lint --changelog-entry --doc-counts
+  '
+  assert_success
+  assert_output --partial "changelog-entry"
+  assert_output --partial "doc-counts"
+}
+
+# why: base#2566 AC3. One tool flag behaves exactly as before: only that
+# driver runs, and its failure is its own report, not the multi-tool
+# phase summary.
+@test "main --lint: one tool flag runs only that driver, with no phase summary on failure (base#2566)" {
+  run bash -c '
+    source /source/script/test/test.sh
+    '"$(_stub_lint_drivers)"'
+    main --lint --doc-counts
+  '
+  assert_success
+  assert_output "CALLED:_run_doc_counts"
+
+  run bash -c '
+    source /source/script/test/test.sh
+    '"$(_stub_lint_drivers)"'
+    _run_doc_counts() { echo CALLED:_run_doc_counts; return 1; }
+    main --lint --doc-counts
+  '
+  assert_failure
+  assert_output --partial "CALLED:_run_doc_counts"
+  refute_output --partial "lint tools failed"
+}
+
+# why: base#2566 AC3. No tool flag still runs the whole table.
+@test "main --lint: no tool flag still runs every tabled lint driver (base#2566)" {
+  run bash -c '
+    source /source/script/test/test.sh
+    '"$(_stub_lint_drivers)"'
+    main --lint
+  '
+  assert_success
+  assert_output --partial "CALLED:_run_shellcheck"
+  assert_output --partial "CALLED:_run_changelog_entry"
+  assert_output --partial "CALLED:_run_doc_counts"
+  assert_output --partial "CALLED:_run_workflow_run_name"
+}
+
+# why: base#2566. The narrowing refusals name every tool flag the
+# operator typed, each spelled as a flag.
+@test "main: several tool flags without --lint, or beside --group, are refused naming each flag (base#2566)" {
+  mock_cmd "docker" 'echo "docker should not be called"; exit 1'
+  mock_cmd "id" 'echo 1000'
+
+  run bash -c '
+    source /source/script/test/test.sh
+    export PATH="'"${MOCK_DIR}"'"
+    main --shellcheck --hadolint
+  '
+  assert_failure
+  assert_output --partial "narrows --lint"
+  assert_output --partial "--shellcheck"
+  assert_output --partial "--hadolint"
+  refute_output --partial "docker should not be called"
+
+  run bash -c '
+    source /source/script/test/test.sh
+    export PATH="'"${MOCK_DIR}"'"
+    main --lint --group 1/4 --shellcheck --hadolint
+  '
+  assert_failure
+  assert_output --partial "two narrowings of --lint"
+  assert_output --partial "--shellcheck"
+  assert_output --partial "--hadolint"
+  refute_output --partial "docker should not be called"
+}
+
+# why: base#2566 AC1. The usage says tool flags combine; every per-tool
+# line reads "With --lint: run only X", which alone suggests they do not.
+@test "usage: --lint documents that several tool flags combine (base#2566)" {
+  run bash -c '
+    source /source/script/test/test.sh
+    usage
+  '
+  assert_output --partial "Several tool flags combine"
+  assert_output --partial "the run fails if any one does"
+}
+
 # why: base#1412. A malformed group spec is refused on the host, before
 # compose: it is a typo, and a typo should cost no image build.
 @test "main: --lint --group refuses a malformed spec before compose (base#1412)" {

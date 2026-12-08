@@ -772,6 +772,7 @@ Run `just githooks install` once per clone. Before every push, the
 `pre-push` hook then refuses a tag not named `vX.Y.Z` or `vX.Y.Z-rcN` and
 runs the `workflow-run-name` lint, with no Docker; CI runs the same checks
 and stays the real gate.
+The `commit-msg` hook rejects commit messages containing AI attribution markers.
 
 The coverage badge is the kcov line rate of the Bash sources under the Bats
 suite, measured once per release; Go packages are gated by per-package
