@@ -999,6 +999,38 @@ EOS
   assert_output --partial "--chdir"
 }
 
+# ── -C pre-scan stops at `--` / at the CMD (base#2534) ─────────────────
+
+# why: the bootstrap pre-scan used to walk the whole argv, so a trailing
+# `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a
+# value". It must stop at the first non-option token like the main parser.
+@test "run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)" {
+  run bash "${SANDBOX}/run.sh" --dry-run ls -C
+  assert_success
+  assert_output --partial "ls -C"
+  refute_output --partial "requires a value"
+}
+
+# why: usage tells users to put `--` before a CMD carrying a literal -C;
+# the pre-scan must honour `--` or that documented workaround fails.
+@test "run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)" {
+  run bash "${SANDBOX}/run.sh" --dry-run -- ls -C
+  assert_success
+  assert_output --partial "ls -C"
+  refute_output --partial "requires a value"
+}
+
+# why: run.sh's main parser sends any token it has no arm for -- dash or
+# not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same
+# token, or a dash-leading CMD such as `--version -C` dies on a -C the
+# main parser would have passed to the container.
+@test "run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)" {
+  run bash "${SANDBOX}/run.sh" --dry-run --version -C
+  assert_success
+  assert_output --partial "--version -C"
+  refute_output --partial "requires a value"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -v / --verbose / -vv / --very-verbose (BUILDKIT_PROGRESS=plain,)
 # ════════════════════════════════════════════════════════════════════
