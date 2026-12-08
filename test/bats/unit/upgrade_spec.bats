@@ -1143,3 +1143,169 @@ if src == "fallback" and "code.filepath" in attrs:
   assert_failure 1
   _assert_root_record "${output}" "$(cd -- "${_fx}" && pwd -P)" fallback
 }
+
+# ── main: argument dispatch (base#2536) ─────────────────────────────────────
+#
+# main() is extracted by sed range and run in a scratch dir with every
+# step that would fetch, pull or write stubbed to a call recorder, so each
+# arm can tell which path main chose and with which arguments. The init.sh
+# that --gen-conf delegates to is a stub at the relative path main calls.
+
+# _run_main <args...>
+#   Runs the real main() with stubbed steps. Each stub appends one line to
+#   ${TEMP_DIR}/calls: "<step> <args>". The real i18n.sh supplies
+#   _resolve_lang / _sanitize_lang so --lang is handled as in production.
+_run_main() {
+  local _ws="${TEMP_DIR}/ws"
+  mkdir -p "${_ws}/.base/dist/script/base"
+  cat > "${_ws}/.base/dist/script/base/init.sh" <<STUB
+#!/usr/bin/env bash
+printf 'init %s\n' "\$*" >> '${TEMP_DIR}/calls'
+STUB
+  chmod +x "${_ws}/.base/dist/script/base/init.sh"
+  : > "${TEMP_DIR}/calls"
+  sed -n '/^main() {$/,/^}$/p' "${UPGRADE}" > "${TEMP_DIR}/main_fn.sh"
+  sed -n '/^_usage() {$/,/^}$/p' "${UPGRADE}" > "${TEMP_DIR}/usage_fn.sh"
+  cd "${_ws}"
+  run bash -c '
+    source "$1"; shift
+    source /source/dist/script/docker/lib/i18n.sh
+    source "$1"; shift
+    source "$1"; shift
+    calls="$1"; shift
+    SUBTREE_ROOT="$(pwd -P)/.base"
+    _transcript_begin()           { :; }
+    _assert_not_template_source() { :; }
+    _upgrade()                    { printf "upgrade %s\n" "$*" >> "${calls}"; }
+    _check()                      { printf "check %s\n" "$*" >> "${calls}"; }
+    _get_latest_version()         { printf "latest\n" >> "${calls}"; echo v9.9.9; }
+    main "$@"
+  ' _ "${HARNESS}" "${TEMP_DIR}/usage_fn.sh" "${TEMP_DIR}/main_fn.sh" \
+      "${TEMP_DIR}/calls" "$@"
+}
+
+# why: The issue's first defect -- a flag after a valid version was
+# silently dropped and the upgrade ran anyway
+@test "main: an unknown argument after a version exits 1 without upgrading (base#2536)" {
+  _run_main v0.43.0 --bogus
+  assert_failure 1
+  assert_output --partial -- "--bogus"
+  run cat "${TEMP_DIR}/calls"
+  refute_output --partial "upgrade"
+}
+
+# why: --dry-run is the realistic typo: a user who wants a preview must not
+# get the real upgrade
+@test "main: --dry-run after a version is refused, not ignored (base#2536)" {
+  _run_main v0.43.0 --dry-run
+  assert_failure 1
+  assert_output --partial -- "--dry-run"
+  run cat "${TEMP_DIR}/calls"
+  refute_output --partial "upgrade"
+}
+
+# why: The rule is any unknown argument after the first, not only after a
+# version; --check must not run a fetch with a stray flag either
+@test "main: an unknown argument after --check exits 1 without checking (base#2536)" {
+  _run_main --check --bogus
+  assert_failure 1
+  assert_output --partial -- "--bogus"
+  run cat "${TEMP_DIR}/calls"
+  refute_output --partial "check"
+}
+
+# why: upgrade.sh itself must refuse before delegating to init.sh, which is
+# a write path
+@test "main: an unknown argument after --gen-conf exits 1 without calling init.sh (base#2536)" {
+  _run_main --gen-conf --bogus
+  assert_failure 1
+  assert_output --partial -- "--bogus"
+  run cat "${TEMP_DIR}/calls"
+  refute_output --partial "init"
+}
+
+# why: The issue's second defect -- --force was dropped, so the conf was
+# never backed up and overwritten
+@test "main: --gen-conf --force forwards --force to init.sh (base#2536)" {
+  _run_main --gen-conf --force
+  assert_success
+  run cat "${TEMP_DIR}/calls"
+  assert_output "init --gen-conf --force"
+}
+
+# why: The issue's third defect -- a version without the v prefix only said
+# Unknown argument; the error must show the spelling that works
+@test "main: a version without the v prefix suggests the v-prefixed form (base#2536)" {
+  _run_main 0.42.0
+  assert_failure 1
+  assert_output --partial "v0.42.0"
+  run cat "${TEMP_DIR}/calls"
+  refute_output --partial "upgrade"
+}
+
+# why: The hint must exist in all four locales, so each locale's message
+# names v0.42.0 and none of them is just the English text
+@test "main: the missing-v hint is localized in all four languages (base#2536)" {
+  local _lang _en=""
+  local -A _seen=()
+  for _lang in en zh-TW zh-CN ja; do
+    _run_main --lang "${_lang}" 0.42.0
+    assert_failure 1
+    assert_output --partial "v0.42.0"
+    [[ -z "${_seen[${output}]:-}" ]] || {
+      echo "locale ${_lang} repeats the message of ${_seen[${output}]}: ${output}" >&2
+      return 1
+    }
+    _seen[${output}]="${_lang}"
+  done
+}
+
+# why: Regression -- no argument still upgrades to the latest tag
+@test "main: no argument still upgrades to the latest version (base#2536)" {
+  _run_main
+  assert_success
+  run cat "${TEMP_DIR}/calls"
+  assert_output "$(printf 'latest\nupgrade v9.9.9')"
+}
+
+# why: Regression -- an explicit version still upgrades to that version
+@test "main: an explicit version still upgrades to it (base#2536)" {
+  _run_main v0.43.0
+  assert_success
+  run cat "${TEMP_DIR}/calls"
+  assert_output "upgrade v0.43.0"
+}
+
+# why: Regression -- --lang is stripped wherever it appears, so it is not an
+# unknown argument after a version
+@test "main: --lang after a version is still accepted (base#2536)" {
+  _run_main v0.43.0 --lang en
+  assert_success
+  run cat "${TEMP_DIR}/calls"
+  assert_output "upgrade v0.43.0"
+}
+
+# why: Regression -- --check alone still runs the check
+@test "main: --check still runs the check (base#2536)" {
+  _run_main --check
+  assert_success
+  run cat "${TEMP_DIR}/calls"
+  assert_output "check "
+}
+
+# why: Regression -- --gen-conf alone still delegates without --force
+@test "main: --gen-conf alone still calls init.sh --gen-conf (base#2536)" {
+  _run_main --gen-conf
+  assert_success
+  run cat "${TEMP_DIR}/calls"
+  assert_output "init --gen-conf"
+}
+
+# why: Regression -- --help still prints usage and runs nothing
+@test "main: --help still prints usage and runs nothing (base#2536)" {
+  _run_main --help
+  assert_success
+  assert_output --partial "Usage:"
+  run cat "${TEMP_DIR}/calls"
+  assert_output ""
+}
