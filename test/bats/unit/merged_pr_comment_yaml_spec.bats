@@ -116,11 +116,14 @@ STUB
 # as a script FILE, never `bash -c`: under kcov the xtrace PS4 expands
 # ${BASH_SOURCE}, which is empty at the top level of a `bash -c` string, so
 # the step's `set -u` aborts before the step runs (see test_helper.bash).
+# Give each test its own RUNNER_TEMP so parallel tests write separate comment
+# body files (base#2594).
 _run_step() {
   local _script="${BATS_TEST_TMPDIR}/step.sh"
   yaml_step_run "${WF}" comment "Announce the merge" >"${_script}"
   [ -s "${_script}" ]
   PATH="${STUB_BIN}:${PATH}" GH_TOKEN=t REPO=me/base PR=42 \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" \
     MERGE_SHA="${MERGE_SHA-deadbeefdeadbeefdeadbeefdeadbeefdeadbeef}" \
     run bash "${_script}"
 }
@@ -215,4 +218,18 @@ JSON
   _run_step
   [ "${status}" -ne 0 ]
   [ ! -e "${POSTED}" ]
+}
+
+# why: The step writes its body to ${RUNNER_TEMP:-/tmp}/merged-pr-comment.md.
+# Each GitHub job has its own RUNNER_TEMP, but bats runs these cases in
+# parallel: without a per-test RUNNER_TEMP every case shares
+# /tmp/merged-pr-comment.md and one case can post another's body (base#2594)
+@test "merged-pr-comment: the step writes its body inside the test's own temp dir" {
+  _stub_gh
+  echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' \
+    >"${GQL_FIXTURE}"
+  _run_step
+  assert_success
+  grep -qxF "pr comment 42 --repo me/base --body-file ${BATS_TEST_TMPDIR}/merged-pr-comment.md" "${CALLS}"
+  cmp -s "${BATS_TEST_TMPDIR}/merged-pr-comment.md" "${POSTED}"
 }
