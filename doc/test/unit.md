@@ -4199,6 +4199,24 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a rewrite that cannot take the file's mode is abandoned, file unchanged (base#2246)` | A rewrite that cannot take the file's mode would land a 0600 file over the repo's own; abandoning it is the only safe answer |
 | `gitattributes: the events the sync can raise are registered (base#2246)` | _log_* is strict -- an unregistered event prints the registry's refusal instead of the message that says what is wrong with the file |
 
+### test/bats/unit/githooks_commit_msg_spec.bats (7)
+
+Unit tests for the local commit-msg hook (`.githooks/commit-msg`), which
+refuses a commit whose final message carries an AI attribution marker. git
+hands the hook the final message, so one check covers `-m`, `-F`, `--amend`
+and the editor alike; the cases below hold each entry point to that, and
+hold the hook to leaving ordinary messages alone.
+
+| Test | Description |
+|------|-------------|
+| `commit-msg: a message without a marker commits (base#2485)` | The baseline every other case leans on: with the hook installed, an ordinary message still commits. It also pins that the hook is executable, because git skips a non-executable hook without a word and every refusal below would then quietly stop happening. |
+| `commit-msg: a co-author trailer naming the AI is refused (base#2485)` | The trailer the issue exists for. The refusal has to name what it hit and say to remove it, or the author is left guessing which line of a long message is the problem. |
+| `commit-msg: a generated-with footer is refused, bracketed or not (base#2485)` | The footer form is the other marker tools append. Both spellings of it, bracketed and plain, are in the marker set, so both are held here. |
+| `commit-msg: a lowercase co-author trailer with the vendor address is refused (base#2485)` | The address is the marker, not the display name: a renamed co-author with the vendor's noreply address is the same attribution. Lowercase holds the case-insensitive half of the rule. |
+| `commit-msg: the same marked message is refused through -F and --amend (base#2485)` | The reason the check is a commit-msg hook at all: the message from a file and the message of an amend reach it the same way, so neither is a way around it. An amend that slipped through would rewrite a clean commit into a marked one. |
+| `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
+| `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
+
 ### test/bats/unit/githooks_spec.bats (19)
 
 Unit tests for the local git hooks (`.githooks/pre-push`) and their
@@ -4646,7 +4664,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (110)
+### test/bats/unit/init_spec.bats (124)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4767,6 +4785,20 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_populate_config: the seeded placeholder and ADR-00000030 name the convention identically` | seeded text and the record use one vocabulary |
 | `the resync: stops when the INI-to-TOML migration is declined (base#1148)` | the one case where continuing is worse than stopping: everything after this point in `main` writes the file the refusal declined to write, and the seeded default then locks the migration out for good |
 | `the resync: an INI that converts does not stop it (base#1148)` | the stop is for the refusal only. A repo with no INI at all, and a repo whose INI converts, must resync to the end |
+| `main: an unknown argument exits 2 before any write path (base#2535)` | AC1/AC4 -- an unknown flag must stop init before any write path |
+| `main: --dry-run and a --gen-conf typo are refused, not resynced (base#2535)` | AC1 -- the issue's two real-world triggers, a flag init never had and a typo of --gen-conf, are both refused rather than resynced |
+| `main: an unknown argument after --gen-conf still exits 2 (base#2535)` | AC1 -- the WHOLE argv is validated, so an unknown token after a valid --gen-conf still stops the conf write |
+| `main: the error names the first unknown argument (base#2535)` | AC1 -- the error names the FIRST unknown argument |
+| `main: --force without --gen-conf exits 2 (base#2535)` | AC2/AC4 -- a bare --force has nothing to force; refuse it |
+| `main: --force --gen-conf generates the conf with force, no resync (base#2535)` | AC3/AC4 -- --force is position-independent |
+| `main: --gen-conf --force still generates the conf with force (base#2535)` | AC5 regression -- --gen-conf --force keeps forcing |
+| `main: --gen-conf alone generates the conf without force (base#2535)` | AC5 regression -- --gen-conf alone does not force |
+| `main: no arguments still runs the existing-repo resync (base#2535)` | AC5 regression -- no arguments still runs the full resync |
+| `main: --lang and --bootstrap-just are still accepted (base#2535)` | AC5 regression -- the flags main already consumed stay accepted |
+| `main: --help still prints usage and writes nothing (base#2535)` | AC5 regression -- --help prints usage, succeeds, touches nothing |
+| `main: usage documents that unknown arguments are refused (base#2535)` | AC6 -- usage states that unknown arguments are refused instead of leaving a reader to assume they are ignored |
+| `main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)` | AC1 -- two modes in one argv used to resolve to whichever came first, so a query (--list-*) after --gen-conf silently wrote the conf. Conflicting modes are refused like an unknown argument |
+| `main: --help after --gen-conf prints usage and writes nothing (base#2535)` | AC5 -- --help answers wherever it appears instead of being shadowed by an earlier --gen-conf that writes the conf |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 
@@ -8766,6 +8798,24 @@ force-rewritten.
 | `_migrate_smoke_tree records both ends of the move (#1044, base#1160)` | The rename rides the caller commit instead of surfacing later -- recorded for the resync's stager, not staged here (base#1160) |
 | `_migrate_smoke_tree moves the tree with no recorder loaded (#1044, base#1160)` | An absent record degrades to a plain move, not an error |
 
+### test/bats/unit/source_copy_distinct_spec.bats (4)
+
+kcov keys bash coverage on file CONTENT, so a byte-identical copy of a
+script shares coverage with the original: lines the copy ran are credited to
+the original, and which lines depends on run order. copy_source_distinct
+copies like `cp -a` and appends a marker to every *.sh so the copy no longer
+collides with the original.
+
+The kcov cases nest a kcov inside the suite, so they carry kcov-fragile and
+skip under COVERAGE=1 (same convention as _coverage_skip_audit's tags).
+
+| Test | Description |
+|------|-------------|
+| `control: cp -a copy leaks line 5 into orig coverage (base#2450)` | control. Plain cp -a gives a byte-identical copy, and kcov credits the copy's BRANCH_B line (5) to the original. |
+| `copy_source_distinct: orig first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. With the marker appended, the copy no longer shares kcov coverage with the original, so running the copy's BRANCH_B path first or last must not credit line 5 to the original. Orig-first order: only the original's own lines 2,3 may be covered. |
+| `copy_source_distinct: copy first -> orig covers only lines 2,3 (base#2450)` | base#2450 / base#1416. Coverage must not depend on run order: this is the reverse of the orig-first case (copy runs before the original), and the original must still show only lines 2,3. An order-dependent result is the flaky coverage the fix removes. |
+| `copy_source_distinct: appends marker to *.sh only, leaves src and other files (base#2450)` | base#2450 / base#1416. The fix must be narrow: only *.sh files in the copy (including subdirectories) get the marker, while the source tree and non-script files stay byte-identical. Otherwise the helper would corrupt the original or alter fixtures that are not scripts. |
+
 ### test/bats/unit/sourceable_scripts_spec.bats (8)
 
 | Test | Description |
@@ -11046,7 +11096,7 @@ key on the dev compose and the field-deploy bundle.
 | `the shipped [logging] defaults reach a bundle that configures nothing (base#1094)` | base#1094 item 5 -- the shipped template sets driver / max_size / max_file / compress, so "configure nothing" is not "no logging options": it is the template's bounds. Those are the ones that matter, because the repo that never thought about logging is the one whose device disk fills. This asserts the DEFAULT reaches the bundle, not just an explicitly configured value. |
 | `the bundle's logging block is the same block the dev compose emits (base#1094)` | base#1094 item 5 -- the defect was two emitters over one config disagreeing, so the assertion that holds the fix is agreement, not presence. Both tiers are handed the same _collect_logging result and their `logging:` blocks are compared line for line; a future change to one emitter's block that the other does not get fails here. |
 
-### test/bats/unit/validated_key_reach_spec.bats (11)
+### test/bats/unit/validated_key_reach_spec.bats (14)
 
 Covers base#1094 -- the keys that validate and then never reach the emitted
 artifact. The DERIVED gate here is the one that matters:
@@ -11067,6 +11117,9 @@ never heard of it.
 
 | Test | Description |
 |------|-------------|
+| `every reach probe has a reference that is the probe without the field's own key (base#2443)` | base#2443 -- a probe is compared with a reference that differs from it by the field's own key alone, so a companion key the probe needs to make the field live (`ipc = "shareable"` for `shm_size`, `mode = "bridge"` for `network_name`) is in BOTH and cannot make the bundles differ. The two literals are typed here, not read from the table. |
+| `a bundle that drops shm_size fails the reach check naming shm_size (base#2443)` | base#2443 -- mutation A. With `shm_size` never emitted, the bundle still differs from the global baseline through `ipc: shareable`, so the old check stayed green; against the reference it must go red and say which field. |
+| `a bundle that ignores network_name fails the reach check naming network_name (base#2443)` | base#2443 -- mutation B. With the network name replaced by a constant, `net_mode` already differs from the baseline, so the old check stayed green for `network_name`; against the reference it must go red and say which field. |
 | `every deploy-context field has a reach probe, and every probe names a field (base#1094)` | base#1094 -- `_resolve_deploy_context`'s populated record is the code's own declaration of which config values the field bundle is built from, so holding the probe table equal to it is what stops this gate from quietly covering 23 of 24 fields. Measured on 0faacb57: 24 fields. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 1 of 4 (base#1094)` | base#1094 -- the defect's exact shape: a key validates, the resolver reads it into the context, and the emitter never consumes it, so the operator's setting does nothing and nothing says so. `pid_mode` and the two `[logging]` fields were in that state. The population is derived from the context record, so a field added tomorrow and then dropped by the emitter fails here; the alternative -- naming today's fields -- is the assertion that would have passed all through base#1094. Split into 4 parts (base#2003) so no one @test runs past the per-test timeout under coverage. Each part checks the fields `_reach_part_of` assigns it; a field with no probe is the probe-completeness test's job. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
