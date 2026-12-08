@@ -20,7 +20,9 @@
 # individual `--networks` / `--images` / `--builder` / `--volumes` dry-run
 # output (each with its own default grace; volume output omits `--filter`),
 # **`--all` aggregator** (network + image + builder; volumes intentionally
-# excluded), **`--until <dur>` override** across all selected targets,
+# excluded), **`--until <dur>` override** across network / image / builder
+# targets, **`--until` with `--volumes` warns (base#2539)** instead of
+# logging a volume `until=` that `docker volume prune` never applies,
 # **volume confirmation prompt** (`n` aborts with exit-1 + i18n "aborted"
 # message; closed-stdin EOF aborts cleanly with no set-e crash (#702); `-y`
 # skips the prompt; zh-TW prompt body asserts), `-C` / `--chdir` parity
@@ -222,6 +224,70 @@ teardown() {
   assert_output --partial "docker network prune -f --filter until=1h"
   assert_output --partial "docker image prune -f --filter until=1h"
   assert_output --partial "docker builder prune -f --filter until=1h"
+}
+
+# ── --until does not apply to --volumes (base#2539) ───────────────────────
+
+# why: `docker volume prune` has no `until` filter, so _run_prune never
+# passes one for volumes -- but the volume log used to print
+# `until=<value>`, telling a user who ran `--volumes --until 7d` that only
+# week-old volumes would go when every unused volume goes. The chosen
+# behaviour is a warning, not a refusal: `--until` still governs the other
+# targets selected in the same call (`--images --volumes --until 1h`), so
+# refusing the combination would take a valid use away. The volume log
+# carries no `until=` at all, and the warning names both flags.
+@test "prune.sh --volumes --until 1h --dry-run warns and never claims until=1h (base#2539)" {
+  run bash "${SANDBOX}/prune.sh" --volumes --until 1h --dry-run
+  assert_success
+  refute_output --partial "until=1h"
+  assert_output --partial "--until does not apply to --volumes"
+  assert_output --partial "docker volume prune -f"
+  refute_output --partial "docker volume prune -f --filter"
+}
+
+@test "prune.sh --volumes --until 1h --lang zh-TW warns in Traditional Chinese (base#2539)" {
+  run bash "${SANDBOX}/prune.sh" --lang zh-TW --volumes --until 1h --dry-run
+  assert_success
+  refute_output --partial "until=1h"
+  assert_output --partial "--until 不適用於 --volumes"
+}
+
+@test "prune.sh --volumes --dry-run without --until prints no until= and no warning (base#2539)" {
+  run bash "${SANDBOX}/prune.sh" --volumes --dry-run
+  assert_success
+  refute_output --partial "until="
+  refute_output --partial "--until does not apply"
+}
+
+@test "prune.sh --images --until 1h --dry-run still filters images by until=1h (base#2539)" {
+  run bash "${SANDBOX}/prune.sh" --images --until 1h --dry-run
+  assert_success
+  assert_output --partial "docker image prune -f --filter until=1h"
+  refute_output --partial "--until does not apply"
+}
+
+@test "prune.sh --images --volumes --until 1h --dry-run keeps the image filter and warns for volumes (base#2539)" {
+  run bash "${SANDBOX}/prune.sh" --images --volumes --until 1h --dry-run
+  assert_success
+  assert_output --partial "docker image prune -f --filter until=1h"
+  assert_output --partial "--until does not apply to --volumes"
+  refute_output --partial "docker volume prune -f --filter"
+  refute_output --partial "Pruning volumes (until="
+}
+
+@test "prune.sh --help in all four languages says --until does not apply to --volumes (base#2539)" {
+  run bash "${SANDBOX}/prune.sh" --help
+  assert_success
+  assert_output --partial "does not apply to --volumes"
+  run bash "${SANDBOX}/prune.sh" --lang zh-TW --help
+  assert_success
+  assert_output --partial "不適用於 --volumes"
+  run bash "${SANDBOX}/prune.sh" --lang zh-CN --help
+  assert_success
+  assert_output --partial "不适用于 --volumes"
+  run bash "${SANDBOX}/prune.sh" --lang ja --help
+  assert_success
+  assert_output --partial "--volumes には適用されません"
 }
 
 # ── --volumes confirmation prompt ──────────────────────────────────────────
@@ -639,4 +705,26 @@ EOS
   assert_failure
   [[ "${stderr}" == *"Cannot connect to the Docker daemon"* ]]
   [[ "${stderr}" != *"::notice::prune"* ]]
+}
+
+# ── --lang pre-pass stops at `--` (base#2568) ─────────────────────────────
+#
+# prune.sh has no container CMD, but `--` still ends the wrapper's own
+# options -- the same boundary the -C pre-scan honours (base#2534). The
+# --help exit happens before the main parser reaches `--`, so the usage
+# locale shows exactly what the --lang pre-pass decided.
+
+# why: AC4 -- a --lang after `--` is not the wrapper's.
+@test "prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/prune.sh" --help -- --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before the wrapper's own --lang still localises usage.
+@test "prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/prune.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
 }

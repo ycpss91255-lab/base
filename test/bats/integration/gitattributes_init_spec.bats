@@ -60,11 +60,21 @@ _seed_existing_repo() {
 
 # ── new-repo path ──────────────────────────────────────────────────────────
 
+# why: GitHub should count downstream code while excluding base recursively.
+@test "init.sh marks only the .base subtree as vendored (base#2523)" {
+  bash .base/dist/script/base/init.sh
+  git init -q
+  run _attr linguist-vendored .base/dist/script/run.sh
+  assert_output "set"
+  run _attr linguist-vendored src/run.sh
+  assert_output "unspecified"
+}
+
 # why: A new repo starts with the rule, without anyone writing it
 @test "init.sh new-repo: .gitattributes is created holding exactly the canonical block (base#2246)" {
   bash .base/dist/script/base/init.sh
   assert [ -f "${REPO_DIR}/.gitattributes" ]
-  _canonical_gitattributes_block > "${TMP_ROOT}/block"
+  _canonical_gitattributes_block .base > "${TMP_ROOT}/block"
   run cmp -- "${TMP_ROOT}/block" "${REPO_DIR}/.gitattributes"
   assert_success
 }
@@ -80,12 +90,46 @@ _seed_existing_repo() {
 
 # ── existing-repo path ─────────────────────────────────────────────────────
 
+# why: Derive the prefix from the installation and let downstream rules win.
+@test "init.sh marks a renamed subtree and keeps downstream overrides effective (base#2523)" {
+  mv .base vendor-base
+  printf '%s\n' '# downstream rule' 'vendor-base/keep.sh -linguist-vendored' > .gitattributes
+  cp .gitattributes "${TMP_ROOT}/custom"
+  _seed_existing_repo
+  bash vendor-base/dist/script/base/init.sh
+
+  run _attr linguist-vendored vendor-base/dist/script/run.sh
+  assert_output "set"
+  run _attr linguist-vendored vendor-base/keep.sh
+  assert_output "unset"
+  run _attr linguist-vendored .base/dist/script/run.sh
+  assert_output "unspecified"
+  tail -n 2 .gitattributes > "${TMP_ROOT}/actual"
+  run cmp "${TMP_ROOT}/custom" "${TMP_ROOT}/actual"
+  assert_success
+}
+
+# why: A block under docker/ matches paths relative to that directory.
+@test "init.sh marks docker/.base relative to the installed attributes file (base#2523)" {
+  mkdir docker
+  mv .base docker/.base
+  printf '%s\n' 'FROM alpine' > docker/Dockerfile
+  git init -q -b main
+  git -c user.email=t@t -c user.name=t commit --allow-empty -qm init
+  bash docker/.base/dist/script/base/init.sh
+
+  run _attr linguist-vendored docker/.base/dist/script/run.sh
+  assert_output "set"
+  run _attr linguist-vendored .base/dist/script/run.sh
+  assert_output "unspecified"
+}
+
 # why: A repo with no .gitattributes at all is the common case -- the resync
 # must give it one
 @test "init.sh existing-repo: creates .gitattributes when the repo has none (base#2246)" {
   _seed_existing_repo
   bash .base/dist/script/base/init.sh
-  _canonical_gitattributes_block > "${TMP_ROOT}/block"
+  _canonical_gitattributes_block .base > "${TMP_ROOT}/block"
   run cmp -- "${TMP_ROOT}/block" "${REPO_DIR}/.gitattributes"
   assert_success
 }
@@ -115,7 +159,7 @@ _seed_existing_repo() {
 
   run head -n 1 -- "${REPO_DIR}/.gitattributes"
   assert_output "$(_gitattributes_marker_begin)"
-  _canonical_gitattributes_block > "${TMP_ROOT}/block"
+  _canonical_gitattributes_block .base > "${TMP_ROOT}/block"
   local _n
   _n="$(wc -l < "${TMP_ROOT}/block")"
   tail -n "+$(( _n + 2 ))" -- "${REPO_DIR}/.gitattributes" > "${TMP_ROOT}/after_tail"
@@ -126,7 +170,7 @@ _seed_existing_repo() {
 # why: A repo that hand-wrote the block ahead of the upgrade must see no diff
 # when the upgrade's resync arrives
 @test "init.sh existing-repo: a .gitattributes already opening with the canonical block is left byte-identical (base#2246)" {
-  { _canonical_gitattributes_block; printf '\n*.usd binary\n'; } > "${REPO_DIR}/.gitattributes"
+  { _canonical_gitattributes_block .base; printf '\n*.usd binary\n'; } > "${REPO_DIR}/.gitattributes"
   cp -- "${REPO_DIR}/.gitattributes" "${TMP_ROOT}/before"
   _seed_existing_repo
   bash .base/dist/script/base/init.sh

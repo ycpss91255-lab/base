@@ -156,6 +156,7 @@ prune_skip_other_owner
 prune_nothing_selected
 prune_aborted
 prune_volume_aborted
+prune_volume_until_ignored
 prune_no_workspace
 prune_unknown_flag
 prune_reclaim_failed
@@ -507,6 +508,7 @@ conf_entry_field_needs
 conf_family_two_spellings
 config_gen_check_usage
 config_gen_check_input_failed
+config_gen_query_usage
 
 # dist/script/docker/lib/config_gen.sh _config_gen_use_native (base#1848):
 # the native config-gen on PATH is stale against the shim's digest.

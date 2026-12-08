@@ -945,6 +945,25 @@ EOS
   assert_output --partial "--chdir"
 }
 
+# why: base#2534 makes the run/exec pre-scan stop at the CMD start, but
+# build.sh keeps parsing options after its positional TARGET, so its
+# pre-scan must keep honouring a -C that follows the target.
+@test "build.sh test -C <dir>: -C after the positional TARGET still redirects (base#2534 regression)" {
+  local ALT="${TEMP_DIR}/alt3"
+  mkdir -p "${ALT}/.base/dist/script/docker/lib" "${ALT}/.base/dist/script/docker/wrapper" "${ALT}/.base/dockerfile"
+  cp /source/dist/script/docker/lib/* "${ALT}/.base/dist/script/docker/lib/"
+  cp "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" "${ALT}/.base/dist/script/docker/wrapper/setup.sh"
+  chmod +x "${ALT}/.base/dist/script/docker/wrapper/setup.sh"
+  touch "${ALT}/.base/dockerfile/Dockerfile.test-tools"
+  printf 'v9.9.9-test\n' > "${ALT}/.base/.version"
+
+  run bash "${SANDBOX}/build.sh" --dry-run test -C "${ALT}"
+  assert_success
+  run cat "${MOCK_SETUP_LOG}"
+  assert_output --partial "setup.sh invoked --base-path ${ALT}"
+  refute_output --partial "setup.sh invoked --base-path ${SANDBOX}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -v / --verbose / -vv / --very-verbose (BUILDKIT_PROGRESS=plain,)
 # ════════════════════════════════════════════════════════════════════
@@ -1079,4 +1098,34 @@ _seed_config_gen_fixture() {
   assert_success
   refute_output --partial "CONFIG_GEN_DIGEST"
   refute_output --partial "-t test-tools:"
+}
+
+# ── --lang pre-pass stops at `--` (base#2568) ─────────────────────────────
+#
+# build.sh has no container CMD, but `--` still ends the wrapper's own
+# options -- the same boundary the -C pre-scan honours (base#2534). The
+# --help exit happens before the main parser reaches `--`, so the usage
+# locale shows exactly what the --lang pre-pass decided.
+
+# why: AC4 -- a --lang after `--` is not the wrapper's.
+@test "build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help -- --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before the wrapper's own --lang still localises usage.
+@test "build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}
+
+# why: AC3 -- build.sh keeps parsing options after its positional TARGET,
+# so the pre-pass must not stop at the TARGET either.
+@test "build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help test --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
 }
