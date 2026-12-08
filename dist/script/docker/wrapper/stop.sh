@@ -213,6 +213,16 @@ main() {
         _sanitize_lang _LANG "stop"
         shift 2
         ;;
+      --)
+        # Stop parsing at --, like _wrapper_lang_prepass in lib/wrapper.sh
+        # and the -C pre-scan in lib/bootstrap.sh (base#2568, base#2534).
+        # Drop the delimiter so Compose parses following flags such as -v
+        # as options. Passing -- would make Compose treat them as service
+        # names (base#2573).
+        shift
+        PASSTHROUGH+=("$@")
+        break
+        ;;
       *)
         PASSTHROUGH+=("$1")
         shift
