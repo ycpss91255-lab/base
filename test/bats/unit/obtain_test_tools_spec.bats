@@ -137,6 +137,30 @@ _artifact_main() {
       main img --artifact '${5}' --local-build inline"
 }
 
+# why: base#2417. The per-job image is meant to carry a Created newer
+# than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a
+# metadata-only rebuild that keeps the source's Created (measured on a
+# real daemon, see the changelog). This test pins the Dockerfile shape
+# only; it does not run a daemon.
+# The retag keeps its argv and its FROM and LABEL lines, and adds exactly
+# one more line; the test does not pin which line (base#2417).
+@test "obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)" {
+  local _argv="${BATS_TEST_TMPDIR}/docker.argv"
+  local _stdin="${BATS_TEST_TMPDIR}/docker.stdin"
+  run bash -c "$(_src)
+docker() { printf '%s\\n' \"\$*\" > '${_argv}'; cat > '${_stdin}'; }
+_obtain_retag test-tools:artifact-42 img 100000-1"
+  assert_success
+  run cat "${_argv}"
+  assert_output 'build -q -t img -'
+  run grep -cx 'FROM test-tools:artifact-42' "${_stdin}"
+  assert_output 1
+  run grep -cx 'LABEL base.ci.run=100000-1' "${_stdin}"
+  assert_output 1
+  run grep -cvxE 'FROM test-tools:artifact-42|LABEL base.ci.run=100000-1|' "${_stdin}"
+  assert_output 1
+}
+
 # why: base#1588. The image is built once per architecture and handed to
 # every other job as a `docker save` artifact. A job given that artifact
 # loads it, re-tags the loaded image under its own run-scoped name and
