@@ -153,11 +153,13 @@ The three files `setup.sh` resolves, lowest precedence first: the shipped
 `<template>/setup.toml` (`.base/dist/setup.toml`), the repo's committed
 `<repo>/setup.toml`, and the operator's gitignored
 `<repo>/setup.local.toml`. Tables merge key by key -- an upper layer
-overrides only the keys it defines and the rest inherit -- while an array
-of tables (`[[build.args]]`, `[[volumes]]`, ...) is replaced whole by any
-upper layer that defines an entry of it (ADR-00000037; the Precedence
-paragraph in `doc/deprecations.md`). No environment variable can steer the
-chain.
+overrides only the keys it defines and the rest inherit (ADR-00000037;
+the Precedence paragraph in `doc/deprecations.md`) -- while an array of
+tables (`[[build.args]]`, `[[volumes]]`, ...) is replaced whole by any
+upper layer that defines it. Writing it empty (`volumes = []`) counts as
+defining it; only a layer that omits the key inherits the list below
+(ADR-00000037 and its #1137 amendment; the template's `[[build.args]]`
+comment). No environment variable can steer the chain.
 _Avoid_: config search path, override cascade, merge order.
 
 **Local conf override** (`setup.local.toml`):
