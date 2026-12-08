@@ -1182,7 +1182,7 @@ SECTION (jump directly to one section editor):
 EOF
       ;;
   esac
-  exit 0
+  exit "${1:-0}"
 }
 
 # ── Overrides accumulator ────────────────────────────────────────────────
@@ -3357,7 +3357,7 @@ main() {
           exit 2
         else
           printf "[tui] unknown argument: %s\n" "${1}" >&2
-          usage
+          usage 2
         fi
         ;;
     esac
