@@ -1286,6 +1286,11 @@ main() {
         if [[ -z "${2:-}" ]]; then
           _error upgrade_arg_missing_value "--lang requires a value (en|zh-TW|zh-CN|ja)"
         fi
+        # A flag is never a language code: taking `--lang --bogus` as the
+        # value would fall back to en and drop --bogus silently (base#2536).
+        if [[ "$2" == -* ]]; then
+          _error upgrade_unknown_arg "Unknown argument: $2"
+        fi
         _LANG="$2"
         _sanitize_lang _LANG "upgrade"
         shift 2
@@ -1297,7 +1302,9 @@ main() {
 
   local _extra=2 _message
   case "${1:-}" in
-    -h|--help) _usage ;;
+    # --help with anything after it falls through to the extra-argument
+    # check below instead of printing usage and exiting 0 (base#2536).
+    -h|--help) (( $# > 1 )) || _usage ;;
     --gen-conf)
       if [[ "${2:-}" == --force ]]; then
         _extra=3

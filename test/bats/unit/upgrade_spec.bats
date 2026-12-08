@@ -1309,3 +1309,24 @@ STUB
   run cat "${TEMP_DIR}/calls"
   assert_output ""
 }
+
+# why: --help must not swallow a stray argument and exit 0; the extra
+# argument is rejected like after any other first argument
+@test "main: an unknown argument after --help exits 1 without printing usage (base#2536)" {
+  _run_main --help --bogus
+  assert_failure 1
+  assert_output --partial -- "--bogus"
+  refute_output --partial "Usage:"
+  run cat "${TEMP_DIR}/calls"
+  assert_output ""
+}
+
+# why: A flag after --lang is not a language code; taking it as the value
+# fell back to English and ran the upgrade with the flag silently dropped
+@test "main: a flag given as the --lang value is refused, not used as the language (base#2536)" {
+  _run_main v0.43.0 --lang --bogus
+  assert_failure 1
+  assert_output --partial -- "--bogus"
+  run cat "${TEMP_DIR}/calls"
+  refute_output --partial "upgrade"
+}
