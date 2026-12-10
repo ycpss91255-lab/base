@@ -65,6 +65,16 @@ if ! reply="$("${retry}" 3 5 -- gh api graphql \
   untrusted "the merge queue query failed"
 fi
 
+if ! jq -es '
+  length == 1 and (.[0] | type == "object")
+  and (.[0].data.repository.mergeQueue | . == null or all(.entries.nodes[];
+    (.position | type == "number")
+    and ([.headCommit.oid, .pullRequest.number,
+      .pullRequest.headRepository.nameWithOwner] | length == 3)))
+  ' <<<"${reply}" >/dev/null 2>&1; then
+  untrusted "the merge queue reply could not be read"
+fi
+
 # A null queue means the queue is off for BASE_REF.
 if [[ "$(jq -r '.data.repository.mergeQueue == null' <<<"${reply}")" == "true" ]]; then
   untrusted "${REPO} has no merge queue for ${branch}"
