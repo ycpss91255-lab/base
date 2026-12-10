@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (77)
+### test/bats/unit/build_sh_spec.bats (80)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -546,6 +546,9 @@ build` never runs).
 
 | Test | Description |
 |------|-------------|
+| `build.sh names missing docker permission and its fix on the first line (base#2700)` | - |
+| `build.sh names a stopped docker daemon and its fix on the first line (base#2700)` | - |
+| `build.sh --help and --dry-run do not need a reachable docker (base#2700)` | - |
 | `build.sh --help exits 0 and shows usage` | - |
 | `build.sh --setup forces setup.sh to run` | - |
 | `build.sh -s short flag is equivalent to --setup` | - |
@@ -7198,7 +7201,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (78)
+### test/bats/unit/run_sh_spec.bats (81)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7248,6 +7251,9 @@ down --remove-orphans` still runs).
 
 | Test | Description |
 |------|-------------|
+| `run.sh names missing docker permission and its fix on the first line (base#2700)` | - |
+| `run.sh names a stopped docker daemon and its fix on the first line (base#2700)` | - |
+| `run.sh --help and --dry-run do not need a reachable docker (base#2700)` | - |
 | `run.sh --help exits 0 and shows usage` | - |
 | `run.sh --setup forces setup.sh to run` | - |
 | `run.sh -s short flag triggers setup.sh` | - |
@@ -8481,7 +8487,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_spec.bats (138)
+### test/bats/unit/setup_spec.bats (139)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8626,6 +8632,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply warns when device and volume have same target path (#450 P4)` | - |
 | `apply does NOT warn duplicate when device and volume targets differ (#450 P4)` | - |
 | `apply no longer emits runtime.env; [environment] still reaches the container (#868)` | - |
+| `setup.sh apply names missing docker permission and its fix on the first line (base#2700)` | - |
 | `apply refuses an unknown table in setup.toml, naming the file and the table (base#1328)` | - |
 | `apply refuses an unknown table that carries no key, naming the file and the table (base#1328)` | - |
 | `apply refuses an unknown table whose only key is an empty array (base#1328)` | - |
@@ -9950,7 +9957,7 @@ handing the extractor exactly them.
 | `toml-fixture: has a lint-static CI join` | One plain-runner lint group, no docker -- and exactly one, because none gates nothing and two pays twice |
 | `toml-fixture: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 
-### test/bats/unit/tool_image_spec.bats (10)
+### test/bats/unit/tool_image_spec.bats (16)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -9976,6 +9983,12 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: a failed build carries the display callback text and returns 1` | the shim's display callback writes the text; the helper owns the event id, attributes and the folded builder output, and returns 1. |
 | `tool-image: a failed build whose image then exists returns 0 as <ns>_built_concurrently` | jobs on one CPU host share a docker daemon; the tag is a digest of the inputs, so when our build loses the naming race the image a sibling built is the same image. A failed build followed by a successful inspect is success, reported as an INFO event on stderr and not as <ns>_build_failed (base#2320). |
 | `tool-image: a failed build whose image is still absent stays <ns>_build_failed` | the re-inspect must not turn every failure into success: when the image is still absent after the failed build the refusal is the unchanged <ns>_build_failed with status 1 (base#2320). |
+| `tool-image: no permission on the docker socket is named with its fix before any build (base#2700)` | - |
+| `tool-image: a docker daemon that is not running is named with its fix before any build (base#2700)` | - |
+| `tool-image: docker that is not installed is named with its fix (base#2700)` | - |
+| `tool-image: a base image that cannot be downloaded is named with its fix (base#2700)` | - |
+| `tool-image: a pinned parser image that cannot be downloaded names the pin and the fix (base#2700)` | - |
+| `tool-image: the docker access messages exist in every supported language (base#2700)` | - |
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |
 | `tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree` | the bridge's functions are wrappers over the helper, so the bridge and the helper name the same tag. |

@@ -2053,6 +2053,24 @@ EOC
   assert_success
 }
 
+@test "setup.sh apply names missing docker permission and its fix on the first line (base#2700)" {
+  printf '[gui]\nmode = "auto"\n' > "${TEMP_DIR}/setup.toml"
+  mkdir "${TEMP_DIR}/bin"
+  cat > "${TEMP_DIR}/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" >&2
+exit 1
+EOF
+  chmod +x "${TEMP_DIR}/bin/docker"
+  run env -u TOML_BRIDGE_IMAGE PATH="${TEMP_DIR}/bin:${PATH}" TOML_BRIDGE_FORCE_DOCKER=1 \
+    LOG_FORMAT=text bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_failure
+  assert_line --index 0 --partial "permission denied"
+  assert_line --index 0 --partial "docker group"
+  refute_output --partial "TOML"
+  assert [ ! -f "${TEMP_DIR}/compose.yaml" ]
+}
+
 # ════════════════════════════════════════════════════════════════════
 # apply refuses an unknown table or a misspelt key (base#1328)
 #

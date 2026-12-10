@@ -229,6 +229,93 @@ tool_image_resolve demo"
   refute_stderr_contains demo_built_concurrently
 }
 
+_mock_docker_error() {
+  local _cmd="${1:?}" _text="${2:?}"
+  export DOCKER_ERROR_TEXT="${_text}"
+  create_mock_dir
+  mock_cmd "docker" \
+    'printf "%s\n" "$*" >> "${DOCKER_LOG}"
+     if [[ "'"${_cmd}"'" == any || "$1" == "'"${_cmd}"'" ]]; then
+       printf "%s\n" "${DOCKER_ERROR_TEXT}" >&2
+       exit '"${3:-1}"'
+     fi
+     [[ "$1" == image ]] && exit 1
+     exit 0'
+}
+
+_assert_bridge_docker_refusal() {
+  local _event="${1:?}" _fix="${2:?}"
+  LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+_toml_bridge_resolve_image"
+  assert_refusal 1 "${_event}" "${_fix}"
+  assert_equal "$(printf '%s\n' "${stderr}" | grep -c .)" 1
+  refute_stderr_contains TOML_BRIDGE_IMAGE
+  run grep -c '^build' "${DOCKER_LOG}"
+  assert_output 0
+}
+
+@test "tool-image: no permission on the docker socket is named with its fix before any build (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error any "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  _assert_bridge_docker_refusal docker_permission "docker group"
+  : > "${DOCKER_LOG}"
+  _mock_docker_error any 'Got permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: Get "http://%2Fvar%2Frun%2Fdocker.sock/v1.24/images/x/json": dial unix /var/run/docker.sock: connect: permission denied'
+  _assert_bridge_docker_refusal docker_permission "docker group"
+}
+
+@test "tool-image: a docker daemon that is not running is named with its fix before any build (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error any "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
+  _assert_bridge_docker_refusal docker_daemon "start Docker"
+  : > "${DOCKER_LOG}"
+  _mock_docker_error any "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
+  _assert_bridge_docker_refusal docker_daemon "start Docker"
+}
+
+@test "tool-image: docker that is not installed is named with its fix (base#2700)" {
+  _seed_demo_subtree
+  LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+command() { [[ \"\$*\" == '-v docker' ]] && return 1; builtin command \"\$@\"; }
+_toml_bridge_resolve_image"
+  assert_refusal 1 docker_missing "install Docker"
+  refute_stderr_contains TOML_BRIDGE_IMAGE
+}
+
+@test "tool-image: a base image that cannot be downloaded is named with its fix (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error build 'ERROR: failed to solve: python:3.13-alpine: failed to resolve source metadata for docker.io/library/python:3.13-alpine: failed to do request: Head "https://registry-1.docker.io/v2/library/python/manifests/3.13-alpine": dial tcp: lookup registry-1.docker.io: no such host'
+  LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+_toml_bridge_resolve_image"
+  assert_refusal 1 toml_bridge_build_failed "status=1" \
+    "docker pull docker.io/library/python:3.13-alpine"
+  refute_stderr_contains TOML_BRIDGE_IMAGE
+}
+
+@test "tool-image: a pinned parser image that cannot be downloaded names the pin and the fix (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error run "docker: Error response from daemon: pull access denied for pinned/bridge, repository does not exist or may require 'docker login'" 125
+  printf '[gui]\nmode = "auto"\n' > "${BATS_TEST_TMPDIR}/in.toml"
+  LOG_FORMAT=json run --separate-stderr bash -c "export TOML_BRIDGE_IMAGE=pinned/bridge:1
+source '${LIB}/toml_bridge.sh'
+toml_bridge_parse '${BATS_TEST_TMPDIR}/in.toml' --kv"
+  assert_equal "${status}" 125
+  assert_logged_event docker_pull_failed "image=pinned/bridge:1" "TOML_BRIDGE_IMAGE"
+}
+
+@test "tool-image: the docker access messages exist in every supported language (base#2700)" {
+  _seed_demo_subtree
+  run bash -c "source '${LIB}/toml_bridge.sh'
+for _cause in missing permission daemon pull pinned; do
+  for _LANG in en zh-TW zh-CN ja; do
+    _m=\"\$(_docker_access_msg \"\${_cause}\")\"
+    [[ -n \"\${_m}\" ]] || echo \"empty \${_LANG} \${_cause}\"
+    printf '%s\n' \"\${_m}\"
+  done
+done | sort | uniq -c | awk '\$1 != 1 || /empty/'"
+  assert_success
+  assert_output ""
+}
+
 # why: the event id is built from the ns, so every tool refuses under
 #      its own name, with the shim's display text and the missing path.
 @test "tool-image: a missing Dockerfile refuses as <ns>_unprovisionable" {
