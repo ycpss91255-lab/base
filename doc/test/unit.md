@@ -3843,7 +3843,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (69)
+### test/bats/unit/exec_sh_spec.bats (70)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3948,6 +3948,22 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh post-exec hook failure still overrides a non-zero container rc (#956)` | - |
 | `exec.sh aborts on a failing pre-exec hook and skips compose exec (#690)` | - |
 | `exec.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
+| `exec.sh with the transcript on delivers container and post-hook stderr (base#2751)` | - |
+
+### test/bats/unit/exec_stderr_null_lint_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `_run_exec_stderr_null: FAILS on every spelling that silences the shell (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS on a redirection split by a backslash, naming the first line (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS on a statement whose continuation ends the file (base#2758)` | - |
+| `_run_exec_stderr_null: PASSES forms that do not silence the shell by accident (base#2758)` | - |
+| `_run_exec_stderr_null: scans script/ and counts each offending file (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS when a scan root is missing (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS when there is no script to check (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS when the scan itself fails (base#2758)` | - |
+| `_run_exec_stderr_null: PASSES against the live tree (base#2758)` | - |
+| `lint exec-stderr-null is dispatched from both flags (base#2758)` | - |
 
 ### test/bats/unit/fleet_jobs_spec.bats (4)
 
@@ -7198,7 +7214,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (78)
+### test/bats/unit/run_sh_spec.bats (79)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7326,6 +7342,7 @@ down --remove-orphans` still runs).
 | `run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)` | - |
 | `run.sh aborts on a failing pre-run hook and skips compose up (#690)` | - |
 | `run.sh foreground post-run hook failure overrides exit while teardown still runs (#690)` | - |
+| `run.sh foreground with the transcript on delivers container and post-hook stderr (base#2751)` | - |
 
 ### test/bats/unit/runtime_smoke_spec.bats (8)
 
@@ -10256,7 +10273,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (36)
+### test/bats/unit/transcript_spec.bats (38)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10344,6 +10361,8 @@ call begin + detach
 | `transcript: an interactive verb without detach full-captures (the run -d path) (#608)` | - |
 | `transcript: _transcript_detach captures orchestration only, not the interactive session (#608)` | - |
 | `transcript: _transcript_detach is a no-op when the transcript never began (#608)` | - |
+| `transcript: stderr written after _transcript_detach reaches the caller (base#2751)` | - |
+| `transcript: _transcript_detach closes the saved descriptors (base#2751)` | - |
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
 
