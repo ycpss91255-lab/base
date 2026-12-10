@@ -231,17 +231,6 @@ _tag_line() {
   assert_output ".githooks"
 }
 
-# why: A hooks path already set elsewhere is not overwritten, so hooks the
-# contributor already relies on keep running
-@test "install: refuses to replace another core.hooksPath" {
-  git -C "${REPO}" config --local core.hooksPath other-hooks
-  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
-  assert_failure
-  assert_output --partial "other-hooks"
-  run git -C "${REPO}" config --local --get core.hooksPath
-  assert_output "other-hooks"
-}
-
 # why: Setting core.hooksPath stops .git/hooks from running, so an active
 # hook there is a refusal unless --force says it may stop
 @test "install: refuses when .git/hooks has an active hook, --force overrides" {
@@ -276,4 +265,217 @@ _tag_line() {
   git init -q "${SCRATCH}/other"
   run git -C "${SCRATCH}/other" config --get core.hooksPath
   assert_failure
+}
+
+# ── chaining an existing core.hooksPath (base#2486) ─────────────────────────
+
+# _plant_tracked_hooks -- copy the tracked hooks and their bodies into the
+# fixture repo, so `core.hooksPath=.githooks` there reaches the real hooks.
+_plant_tracked_hooks() {
+  cp -R /source/.githooks "${REPO}/.githooks"
+  mkdir -p "${REPO}/script"
+  cp -R /source/script/githooks "${REPO}/script/githooks"
+  # Fragments, joined only here: no complete marker is written in the file.
+  MARKED_MSG="$(printf 'fixture\n\nCo-Authored-By: %s Opus 5 <%s>' \
+    "Cl""aude" "noreply@""anthropic"".com")"
+}
+
+# _plant_other_hooks [with-commit-msg] -- an existing hooks dir,
+# other-hooks/, set as the repo's core.hooksPath. Its pre-commit (and its
+# commit-msg when asked) add a line to a log under SCRATCH each time it runs.
+_plant_other_hooks() {
+  mkdir -p "${REPO}/other-hooks"
+  printf '#!/bin/sh\necho ran >> "%s/pre-commit.log"\n' "${SCRATCH}" \
+    > "${REPO}/other-hooks/pre-commit"
+  chmod +x "${REPO}/other-hooks/pre-commit"
+  if [[ "${1:-}" == with-commit-msg ]]; then
+    printf '#!/bin/sh\necho ran >> "%s/commit-msg.log"\n' "${SCRATCH}" \
+      > "${REPO}/other-hooks/commit-msg"
+    chmod +x "${REPO}/other-hooks/commit-msg"
+  fi
+  git -C "${REPO}" config --local core.hooksPath other-hooks
+}
+
+# _git_commit <message> -- commit one new file through whatever hooks the
+# repo's own config makes active; the result is in ${status}.
+_git_commit() {
+  local _f="f-${RANDOM}${RANDOM}"
+  echo x > "${REPO}/${_f}"
+  git -C "${REPO}" add "${_f}"
+  run git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    -c commit.gpgSign=false commit -q -m "${1}"
+}
+
+# _install_in_repo [args...] -- run the installer from the fixture repo.
+_install_in_repo() {
+  run bash -c 'cd "$1" && shift && "$@"' _ "${REPO}" "${INSTALL}" "$@"
+}
+
+# _log_lines <name> -- how many times the other-hooks hook <name> ran.
+_log_lines() {
+  if [[ -f "${SCRATCH}/${1}.log" ]]; then
+    wc -l < "${SCRATCH}/${1}.log" | tr -d ' '
+  else
+    echo 0
+  fi
+}
+
+# why: In a fresh repo the installer turns on .githooks and the commit-msg
+# hook really runs on `git commit`: a marked message is refused and a clean
+# one is committed (base#2486 AC1, end to end, not only the config value).
+@test "install: fresh repo activates .githooks and commit-msg refuses a marked commit" {
+  _plant_tracked_hooks
+  _install_in_repo
+  assert_success
+  assert_output "git hooks: active (core.hooksPath=.githooks)"
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+}
+
+# why: A contributor who already set core.hooksPath to their own dir keeps
+# those hooks: install chains instead of refusing, their pre-commit still
+# runs on commit, and the tracked commit-msg check is on too (AC2).
+@test "install: chains an existing core.hooksPath, its pre-commit still runs" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  _git_commit "fixture: clean message"
+  assert_success
+  [ "$(_log_lines pre-commit)" = 1 ] \
+    || fail "other-hooks/pre-commit ran $(_log_lines pre-commit) times, want 1"
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+# why: Chaining must not take over a commit-msg the contributor already has
+# in their hooks dir: theirs keeps running next to the tracked one (AC3).
+@test "install: chaining keeps the existing commit-msg running" {
+  _plant_tracked_hooks
+  _plant_other_hooks with-commit-msg
+  local _orig
+  _orig="$(cat "${REPO}/other-hooks/commit-msg")"
+  _install_in_repo
+  assert_success
+  [ "$(cat "${REPO}/other-hooks/commit-msg")" = "${_orig}" ] \
+    || fail "other-hooks/commit-msg was rewritten"
+  _git_commit "fixture: clean message"
+  assert_success
+  [ "$(_log_lines commit-msg)" = 1 ] \
+    || fail "other-hooks/commit-msg ran $(_log_lines commit-msg) times, want 1"
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+# why: The verify step reports the chained setup as active (AC4).
+@test "install --check: passes after chaining an existing core.hooksPath" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo --check
+  assert_failure
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  assert_output --partial "active"
+  refute_output --partial "not active"
+}
+
+# why: Running the installer again on a chained repo changes nothing and
+# does not chain twice, so the existing hooks still run once per commit (AC5).
+@test "install: re-running on a chained repo is idempotent" {
+  _plant_tracked_hooks
+  _plant_other_hooks with-commit-msg
+  _install_in_repo
+  assert_success
+  local _first
+  _first="$(git -C "${REPO}" config --local --list | sort)"
+  _install_in_repo
+  assert_success
+  [ "$(git -C "${REPO}" config --local --list | sort)" = "${_first}" ] \
+    || fail "local config changed on the second install"
+  _git_commit "fixture: clean message"
+  assert_success
+  [ "$(_log_lines pre-commit)" = 1 ] \
+    || fail "other-hooks/pre-commit ran $(_log_lines pre-commit) times, want 1"
+  [ "$(_log_lines commit-msg)" = 1 ] \
+    || fail "other-hooks/commit-msg ran $(_log_lines commit-msg) times, want 1"
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+# why: A hook the contributor adds to their own dir after install is still
+# reached through the chain, so the setup does not freeze the hook set seen
+# on the first run.
+@test "install: a hook added to the existing dir after chaining still runs" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  printf '#!/bin/sh\necho ran >> "%s/post-commit.log"\n' "${SCRATCH}" \
+    > "${REPO}/other-hooks/post-commit"
+  chmod +x "${REPO}/other-hooks/post-commit"
+  _git_commit "fixture: clean message"
+  assert_success
+  [ "$(_log_lines post-commit)" = 1 ] \
+    || fail "other-hooks/post-commit ran $(_log_lines post-commit) times, want 1"
+}
+
+# why: Pointing core.hooksPath back at the original dir and re-running the
+# installer chains it again instead of tripping over the dispatcher left
+# from the first run.
+@test "install: re-chains after core.hooksPath is set back to the original dir" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  git -C "${REPO}" config --local core.hooksPath other-hooks
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  _git_commit "fixture: clean message"
+  assert_success
+  [ "$(_log_lines pre-commit)" = 1 ] \
+    || fail "other-hooks/pre-commit ran $(_log_lines pre-commit) times, want 1"
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+# why: The dispatcher dir holds one link per hook name. If the commit-msg
+# link is gone, git finds no commit-msg hook and the marker check is off, so
+# --check must not keep reporting the chained setup as active.
+@test "install --check: fails when the chained commit-msg link is missing" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  rm -f "${REPO}/.git/base-hooks-chain/commit-msg"
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial "not active"
+}
+
+# why: Re-running the installer is the repair step --check points to: it
+# must put a missing dispatcher link back, not just say "already active"
+# while the commit-msg check stays off.
+@test "install: re-running restores a missing chained commit-msg link" {
+  _plant_tracked_hooks
+  _plant_other_hooks
+  _install_in_repo
+  assert_success
+  rm -f "${REPO}/.git/base-hooks-chain/commit-msg"
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+  # pre-commit runs before commit-msg, so the refused commit counts too.
+  [ "$(_log_lines pre-commit)" = 2 ] \
+    || fail "other-hooks/pre-commit ran $(_log_lines pre-commit) times, want 2"
 }

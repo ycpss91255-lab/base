@@ -769,7 +769,7 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests 549910696633 40b03e3d0e1a -->
+<!-- sync: development-and-tests efa7b9dec834 482afaab4217 -->
 ## 開発とテスト
 
 base の checkout 内で（`script/test/justfile.test`）：
@@ -794,6 +794,9 @@ push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒�
 `workflow-run-name` lint を実行します（Docker 不要）。CI も同じ検査を実行し、
 こちらが本当のゲートです。
 `commit-msg` hook は AI への帰属を示すマーカーを含む commit メッセージを拒否します。
+`core.hooksPath` がすでに別のディレクトリを指している場合、install はそれを置き換えず
+チェーンします。`.git/` 配下の dispatcher が追跡対象の hook を実行してから元の hook を
+実行し、元のディレクトリは変更しません。
 
 カバレッジバッジは Bats 全体が Bash ソースに対して計測した kcov の行カバレッジ
 で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で
