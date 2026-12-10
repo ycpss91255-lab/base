@@ -356,6 +356,14 @@ HOOK
   refute_output --partial "down --remove-orphans"
 }
 
+@test "stop.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" --prune -v
+  assert_success
+  assert_hook_argv pre --prune -v
+  assert_hook_argv post --prune -v
+}
+
 # ── a checkout with no .env.generated is a checkout stop still has to end ─
 #
 # `.env.generated` is a CONFIGURED CONSUMER's interpolation cache. base

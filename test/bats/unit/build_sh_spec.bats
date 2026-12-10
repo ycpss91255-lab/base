@@ -1034,6 +1034,36 @@ HOOK
   assert [ ! -s "${DOCKER_LOG}" ] || ! grep -q 'compose .* build' "${DOCKER_LOG}"
 }
 
+@test "build.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  seed_argv_hooks "${SANDBOX}" build
+  run bash "${SANDBOX}/build.sh" --no-cache --no-prune -t devel
+  assert_success
+  assert_hook_argv pre --no-cache --no-prune -t devel
+  assert_hook_argv post --no-cache --no-prune -t devel
+}
+
+@test "build.sh --dry-run still skips both hooks (base#2540)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  seed_argv_hooks "${SANDBOX}" build
+  run bash "${SANDBOX}/build.sh" --dry-run --no-cache -t devel
+  assert_success
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
+
 # ── config-gen digest build-arg (base#2045, part of base#2037 / base#1848) ──
 # The local test-tools image reports the digest the config-gen shim compares,
 # so the wrapper forwards `tool_image_derive config_gen` as CONFIG_GEN_DIGEST.

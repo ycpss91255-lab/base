@@ -3434,6 +3434,16 @@ _seed_post_setup_hook() {
   assert_output --partial "POST_SETUP_HOOK_FIRED"
 }
 
+@test "setup.sh pre/post hooks receive the wrapper's original argv, subcommand included (base#2540)" {
+  seed_argv_hooks "${TEMP_DIR}" setup
+  cd "${TEMP_DIR}"
+  run bash /source/dist/script/docker/wrapper/setup.sh \
+    list --base-path "${TEMP_DIR}"
+  assert_success
+  assert_hook_argv pre list --base-path "${TEMP_DIR}"
+  assert_hook_argv post list --base-path "${TEMP_DIR}"
+}
+
 @test "setup.sh apply aborts where a handler command fails mid-apply (#956)" {
   # errexit must stay in force INSIDE the subcommand handlers. Bash
   # suppresses `set -e` for the whole call tree of a `||` left operand, so

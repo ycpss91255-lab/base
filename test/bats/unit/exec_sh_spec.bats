@@ -874,3 +874,12 @@ HOOK
   assert_output --partial "PRE_EXEC_HOOK_FIRED"
   refute_output --partial "docker compose exec"
 }
+
+@test "exec.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  _exec_rc_fixture
+  seed_argv_hooks "${SANDBOX}" exec
+  run bash "${SANDBOX}/exec.sh" -C "${SANDBOX}" -T -t devel -- echo "hi there"
+  assert_success
+  assert_hook_argv pre -C "${SANDBOX}" -T -t devel -- echo "hi there"
+  assert_hook_argv post -C "${SANDBOX}" -T -t devel -- echo "hi there"
+}

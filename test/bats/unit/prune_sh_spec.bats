@@ -659,6 +659,14 @@ HOOK
   refute_output --partial "docker network prune"
 }
 
+@test "prune.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  seed_argv_hooks "${SANDBOX}" prune
+  run bash "${SANDBOX}/prune.sh" --networks --images -y
+  assert_success
+  assert_hook_argv pre --networks --images -y
+  assert_hook_argv post --networks --images -y
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Concurrent prune on a shared daemon (base#2329)
 #

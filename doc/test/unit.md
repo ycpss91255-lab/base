@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (71)
+### test/bats/unit/build_sh_spec.bats (73)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -610,6 +610,8 @@ runs).
 | `build.sh --verbose long form is accepted (#311)` | - |
 | `build.sh -vv --dry-run enables bash trace (set -x output on stderr) (#311)` | - |
 | `build.sh aborts on a failing pre-build hook and skips docker build (#690)` | - |
+| `build.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
+| `build.sh --dry-run still skips both hooks (base#2540)` | - |
 | `build.sh --dry-run passes --build-arg CONFIG_GEN_DIGEST=<12 hex> to the test-tools build (base#2045)` | the local test-tools image can only report the digest the config-gen shim compares if the wrapper hands it over at build time; without it every native config-gen reads as stale (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST follows .base/dockerfile/config-gen edits only (base#2045)` | pins that the digest tracks the config-gen sources, so an edit there changes the image identity (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST ignores Dockerfile.test-tools edits (base#2045)` | pins that the digest is not taken over the test-tools Dockerfile, which the config-gen binary does not depend on (base#2045). |
@@ -3836,7 +3838,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (68)
+### test/bats/unit/exec_sh_spec.bats (69)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3940,6 +3942,7 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh runs the post-exec hook when the container command fails (#956)` | - |
 | `exec.sh post-exec hook failure still overrides a non-zero container rc (#956)` | - |
 | `exec.sh aborts on a failing pre-exec hook and skips compose exec (#690)` | - |
+| `exec.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 
 ### test/bats/unit/fleet_jobs_spec.bats (4)
 
@@ -6348,7 +6351,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (51)
+### test/bats/unit/prune_sh_spec.bats (52)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6455,6 +6458,7 @@ fallback is present.
 | `prune.sh --worktree-orphans without -y on closed stdin aborts cleanly, no set-e crash (#699)` | - |
 | `prune.sh --help mentions --worktree-orphans (#388)` | - |
 | `prune.sh aborts on a failing pre-prune hook and skips docker prune (#690)` | - |
+| `prune.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 | `prune.sh --all skips a kind whose prune is already running and continues (base#2329)` | CPU 主機上同一個 docker daemon 被多個 job 共用，docker 同一時間只 允許一個 prune；另一個 job 正在 prune 時，這個 job 的 prune 會回 `a prune operation is already running` 並 exit 1。這不是本 job 的失敗， prune.sh 要印 notice、略過該類別、繼續下一個類別，結束碼與沒有錯誤時 相同。假 docker 把每次呼叫記到 DOCKER_CALLS，讓測試能斷言「其餘類別仍 然被呼叫」。 |
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
@@ -7184,7 +7188,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (76)
+### test/bats/unit/run_sh_spec.bats (78)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7246,6 +7250,8 @@ down --remove-orphans` still runs).
 | `run.sh fails with clear error if setup.sh produced no .env` | - |
 | `run.sh --detach routes to 'compose up -d'` | - |
 | `run.sh -d runs the repo-local post/run hook (#537)` | - |
+| `run.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
+| `run.sh --dry-run still skips both hooks (base#2540)` | - |
 | `run.sh -d hands compose the requested target, not devel (#1115)` | The detach branch is the one place the wrapper hands compose a target and nothing read it back. The foreground paths are pinned at argv level ("up test"), and the two existing detached cases assert a post-run hook fired and what reached the build.sh stub -- all three stay green when the compose target is replaced by a literal `devel`. The consequence under PRD invariant 8 is not a loud one: `just docker run -d -t runtime` would start devel, swapping baked config for a source bind mount on a running machine with nothing saying so |
 | `run.sh devel target routes to 'compose up -d' + 'compose exec'` | - |
 | `run.sh non-devel target without CMD uses 'compose up' foreground (#458)` | - |
@@ -8042,7 +8048,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (228)
+### test/bats/unit/setup_cmd_spec.bats (229)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8246,6 +8252,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_known_section derives from SCHEMA_SECTIONS, not a copy (#561)` | - |
 | `setup.sh runs the post-setup hook when the subcommand fails (#956)` | - |
 | `setup.sh post-setup hook failure overrides a failing subcommand rc (#956)` | - |
+| `setup.sh pre/post hooks receive the wrapper's original argv, subcommand included (base#2540)` | - |
 | `setup.sh apply aborts where a handler command fails mid-apply (#956)` | - |
 | `setup.sh finalizes the transcript when the post-setup hook fails (#956)` | - |
 | `main add appends to the effective list instead of replacing it (base#1148)` | `add` means append, and under ADR-00000037 an array is replaced whole by the highest layer that defines it -- so the moment the target file declares one it owes the FULL list. The slot was chosen from the target file's OWN section whenever that section had any key at all, a rule that was true under the pre-ADR-37 blanket section-replace and is not true now. Measured: a repo `setup.toml` carrying only `[build] network = "host"` inherits the template's three build arguments, and `add build.arg FOO=bar` chose `arg_1` and wrote an array of one, which array-replace made the whole effective list. The two mirrors and the timezone were gone, from the one command whose entire job is to add. Asserted through `list`, which is the resolved view, not through the file -- the file is a layer, and the question is what the chain answers. |
@@ -9174,7 +9181,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (31)
+### test/bats/unit/stop_sh_spec.bats (32)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9224,6 +9231,7 @@ runs).
 | `stop.sh without --prune does NOT emit prune commands (#319)` | - |
 | `stop.sh --prune --dry-run runs prune after compose down (#319)` | - |
 | `stop.sh aborts on a failing pre-stop hook and skips compose down (#690)` | - |
+| `stop.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 | `stop.sh ends the project when a self-managed checkout has no .env.generated (#1015)` | the defect in its smallest form: the wrapper died on a missing file before it reached compose at all. The checkout is self-managed, which is the shape in which that file's absence is normal rather than a question. |
 | `stop.sh refuses a derived name when a configured checkout lost its cache (#1015)` | the other half of that shape, and the destructive one. A CONFIGURED checkout records its project name in the cache; with the cache gone and no name handed in, the derived `local-<basename>` is a name this checkout never ran under and, on a shared host, one another checkout may be running under right now -- so `down --remove-orphans` against it reports success having ended the wrong thing, or nothing. |
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
@@ -10780,7 +10788,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_render_advanced_menu: tmpfs entry no longer dispatches` | - |
 | `_render_advanced_menu: security still dispatches` | - |
 
-### test/bats/unit/tui_spec.bats (142)
+### test/bats/unit/tui_spec.bats (143)
 
 Pure-logic unit tests for the TUI support libraries (`_tui_conf.sh`). No
 dialog/whiptail invocations here — strictly validators, mount-string
@@ -10970,6 +10978,7 @@ overlay; writes no override)
 | `setup_tui.sh --bogus exits 2 and names the argument on stderr (base#2543)` | - |
 | `setup_tui.sh -h still exits 0 (base#2543)` | - |
 | `setup_tui.sh --help still exits 0 (base#2543)` | - |
+| `setup_tui.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 
 ### test/bats/unit/upgrade_migration_reachability_spec.bats (5)
 
