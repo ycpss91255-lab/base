@@ -36,8 +36,7 @@
 #
 # which is WORSE than nothing, because it looks like information and
 # passes this lint. The convention is the primary defence and this lint is
-# only the floor; it is stated for spec authors in doc/test/unit.md's "How
-# this catalogue is maintained" section, and repeated in the failure
+# only the floor; it is stated in the failure
 # message below, because the moment somebody meets the rule is the moment
 # they need to know how to satisfy it.
 #
@@ -48,26 +47,11 @@
 # positives are the good rows teaches people to write around it. That is a
 # judgement a reviewer makes.
 #
-# ── What this lint reads, and why it is the SPEC and not the catalogue ──
+# The population is `^@test` over the spec trees: the whole suite,
+# derived from a checkout.
 #
-# The population is `^@test` over the spec trees. That is the whole
-# suite, derived from a checkout, and it cannot be opted out of: base#976
-# scanned doc/test/*.md instead, where a section that answered with a
-# `| Category | Tests |` summary or with prose took its tests out of a
-# REQUIRED field with both gates green -- 606 tests on the tree this
-# replaced it on (measured 2026-09-03), plus 893 more in sections with no
-# table at all. With the description at the test there is no shape to hide
-# behind.
-#
-# The MARKER READER is shared with the generator (../spec-markers.sh), not
-# copied: one `# why:` block has exactly one correct reading, and a second
-# copy of that loop would agree on the day it was pasted and drift after.
-# What is deliberately NOT shared is the SCAN -- which files are in scope.
-# That is where leaning on the generator goes vacuous: a lint that
-# inherits the generator's idea of the population agrees, by construction,
-# that a spec the generator has stopped seeing has nothing to check. So
-# the scan is this driver's own, and it is the whole spec tree rather than
-# the five globs the catalogues happen to cover.
+# The marker reader is ../spec-markers.sh; the scan is this driver's own
+# and covers the whole spec tree.
 #
 # Non-vacuity: an unusable scan root, or a scan that finds no spec files
 # at all, DIES rather than reporting clean.
@@ -78,8 +62,7 @@ readonly _CATALOG_DESC_DRIVER_DIR
 
 # The marker reader, shared rather than copied. Sourcing is side-effect
 # free: spec-markers.sh guards its `set -euo pipefail` on being run
-# directly and defines no readonly globals, so a second source (the
-# generator reaches it too) is a no-op.
+# directly and defines no readonly globals, so a second source is a no-op.
 # shellcheck source=script/test/spec-markers.sh
 source "${_CATALOG_DESC_DRIVER_DIR}/../spec-markers.sh"
 
@@ -219,7 +202,7 @@ _run_catalog_description() {
     # not-reached "clean" echo unreachable even where a caller stubs _die
     # to return instead of exit (e.g. the unit harness).
     _die ci_catalog_description \
-      "${_hard} marker finding(s). A description is a '# why:' comment block on the lines immediately above the '@test' -- see doc/test/unit.md, 'How this catalogue is maintained'. It answers WHY THIS CASE MATTERS: what it defends, whether it is the load-bearing one, what breaks without it. It does NOT restate what the test does, which the name already says at length. Continuation lines are joined with a single space; a bare '#' line inside the block detaches it, and a block with no '@test' beneath it describes nothing."
+      "${_hard} marker finding(s). A description is a '# why:' comment block on the lines immediately above the '@test'. It answers WHY THIS CASE MATTERS: what it defends, whether it is the load-bearing one, what breaks without it. It does NOT restate what the test does, which the name already says at length. Continuation lines are joined with a single space; a bare '#' line inside the block detaches it, and a block with no '@test' beneath it describes nothing."
     return 1
   fi
 

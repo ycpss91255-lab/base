@@ -6,10 +6,8 @@
 #
 # The English author changes nothing. The translator never types a hash:
 # after updating a translation they run this generator and it computes the
-# current English hash and writes it. Same model as the sibling
-# sync-doc-counts.sh (derived figures are generated, not hand-maintained);
-# drivers/readme_sync.sh is the read-only validating twin, the way
-# check_test_md_drift.sh is for the doc counts.
+# current English hash and writes it.
+# drivers/readme_sync.sh is the read-only validating twin.
 #
 # Usage:
 #   ./script/test/sync-readme-hashes.sh              # stamp REPO_ROOT
@@ -158,8 +156,7 @@ readonly _README_SYNC_FENCE_RE='^[[:space:]]*(```|~~~)'
 
 # _readme_sync_err <message>... -- diagnostic to stderr. Block-redirected
 # rather than a bare `printf ... >&2` because this is a standalone,
-# log.sh-free CI tool inside lint_bare_stderr.sh's scan scope (same rationale
-# class as check_test_md_drift.sh).
+# log.sh-free CI tool inside lint_bare_stderr.sh's scan scope.
 _readme_sync_err() {
   {
     printf 'sync-readme-hashes: %s\n' "$@"
@@ -211,8 +208,7 @@ _readme_sections() {
   mapfile -t _lines < "${_file}"
 
   # extglob for the `%%+([[:space:]])` right-trim (no subshell per line);
-  # saved/restored so sourcing this lib never leaks the option to a caller,
-  # the same idiom sync-doc-counts.sh uses for globstar.
+  # saved/restored so sourcing this lib never leaks the option to a caller.
   local _extglob_was_set=0
   shopt -q extglob && _extglob_was_set=1
   shopt -s extglob

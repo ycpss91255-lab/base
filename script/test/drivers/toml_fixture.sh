@@ -5,14 +5,13 @@
 # Sourced library (no main): test.sh sources this near the top, after
 # _lib.sh, so the _log_* / _die helpers are available. Provides
 # _run_toml_fixture, the dispatcher entry point for
-# ../toml_fixture_lint.sh -- the same relationship drivers/doc_counts.sh
-# has with ../check_test_md_drift.sh: the engine holds the rule and is
+# ../toml_fixture_lint.sh -- the engine holds the rule and is
 # runnable on its own, this names it to the lint phase and fails the
 # branch when it reports.
 #
 # Contract: runs INSIDE the ci (test-tools) container where test.sh
 # invokes it. References ${REPO_ROOT} (a global exported by test.sh).
-# Follows drivers/doc_counts.sh / drivers/stale_setup_conf.sh
+# Follows drivers/stale_setup_conf.sh
 # conventions (sourced lib, uses ${REPO_ROOT}, _log_* / _die, no main).
 #
 # Why this driver exists: a spec fixture named `setup.toml` that holds

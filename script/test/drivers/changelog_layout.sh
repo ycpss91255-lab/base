@@ -60,9 +60,7 @@
 # maintain: script/release/changelog_index.sh renders the block from the
 # series files, and this driver runs the SAME generator and diffs its output
 # against what is committed. There is no roster here to fall out of date --
-# only a rendering to disagree with. Same generator/checker split as
-# script/test/sync-doc-counts.sh and the doc-counts drift gate, and the same
-# fix: run the generator (`just release changelog-index`).
+# only a rendering to disagree with. The fix is to run the generator (`just release changelog-index`).
 #
 # WHAT IT DELIBERATELY DOES NOT DO. It does not read entry text, category
 # headings or entry length -- drivers/changelog_entry.sh owns those, scoped

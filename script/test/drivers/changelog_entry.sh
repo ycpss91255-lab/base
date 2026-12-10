@@ -954,12 +954,7 @@ _run_changelog_entry() {
 #     meant to exempt.
 #
 # WHERE IT HANGS. On the gate that refuses, as `--changelog-entry-fix`
-# (`just test changelog-fix`), named by the refusal itself. The alternative
-# considered was `just test sync-docs`, which already regenerates derived doc
-# content; it was rejected because that recipe's generator is scoped to
-# doc/test/*.md and its drift validator runs that same generator against a
-# throwaway copy, so a changelog rewrite hung there would be a tracked file
-# edited by a verb whose checker cannot see it. CI keeps refusing exactly as
+# (`just test changelog-fix`), named by the refusal itself. CI keeps refusing exactly as
 # it does now -- this writes, it never validates.
 
 # Read once by the fold, which needs the whole file in memory to move a block

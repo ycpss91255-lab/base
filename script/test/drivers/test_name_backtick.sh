@@ -37,8 +37,8 @@
 # with the backticked span replaced by the substitution's empty stdout, so
 # that `no monolithic `test:` job remains ...` was registered and printed
 # as `no monolithic  job remains ...`, two spaces and nothing between
-# them. That is not the name in the source, so the TAP output and the catalogue
-# under doc/test/ disagree about what the suite contains. The noise and
+# them. That is not the name in the source, so the TAP output and the source
+# disagree about what the suite contains. The noise and
 # the divergence are today's cost; the hazard is that the mechanism is
 # arbitrary command execution, and the next name to carry a backticked
 # command gets it run by every bats invocation with no test selected.
@@ -67,14 +67,10 @@
 # DROP the backticks, and write the code span the way 178 of this tree's
 # names already write one -- in single quotes inside the double-quoted
 # name, 'just template new'. The name is then the same bytes in the
-# source, in the TAP output and in the catalogue row.
+# source and in the TAP output.
 #
-# ESCAPE them. An escaped backtick is a literal one -- row 3 above -- and
-# the catalogue generator collapses it back to a bare backtick when it
-# renders a row (_spec_marker_unescape_into in
-# script/test/spec-markers.sh, there "so a row can be pasted straight into
-# --filter"). So bats registers the backticks and the catalogue prints
-# them, and nothing runs. It is NOT a finding here, because there is
+# ESCAPE them. An escaped backtick is a literal one -- row 3 above -- so
+# bats registers the backticks and nothing runs. It is NOT a finding here, because there is
 # nothing to find.
 #
 # base#1200 took the first, on a third measured fact: `--filter` is matched
@@ -82,8 +78,7 @@
 # registers. bats-gather-tests takes its `description` straight from the
 # preprocessed line and never eval's it, so an escaped source keeps its
 # backslashes in the only string the filter sees -- `--filter` on the
-# catalogue row stops matching, which is the property the unescaping above
-# exists to provide. The tree's twenty-odd backslash-escaped `$` names are
+# registered name stops matching. The tree's twenty-odd backslash-escaped `$` names are
 # already in that state; two more is the wrong direction, and single
 # quotes are what the tree reaches for anyway.
 #
@@ -159,13 +154,8 @@ readonly _TNB_PRUNE_DIRS=('.git' '.prev-release')
 # body and never reaches the eval. Judging the whole line reported those as
 # findings; 26 `@test` lines in this tree carry text after the brace.
 #
-# This population is NOT the catalogue's. script/test/spec-markers.sh
-# anchors on `^@test` at column 0, as does the `grep -cE '^@test'` the
-# per-spec counts use, so an indented declaration is a test bats runs and
-# the catalogue cannot see. Zero exist today. That gap is a defect in the
-# catalogue's reader rather than in this lint, and it is outside
-# base#1200's bound; what matters here is that this lint judges every name
-# bats registers, which is the superset.
+# This lint judges every name bats registers, an indented declaration
+# included.
 readonly _TNB_TEST_ANCHOR_RE='^[[:blank:]]*@test[[:blank:]]'
 readonly _TNB_DESCRIPTION_RE='^([[:blank:]]*@test[[:blank:]]+)(.*[^[:blank:]])[[:blank:]]+\{(.*)$'
 
@@ -304,7 +294,7 @@ _run_test_name_backtick() {
     # not-reached "clean" echo unreachable even where a caller stubs _die
     # to return instead of exit (e.g. the unit harness).
     _die ci_test_name_backtick \
-      "${#_rows[@]} finding(s) across the ${#_files[@]} *.bats file(s) in this repo: a '@test' name carrying an unescaped backtick, or a '@test' line bats's own pattern cannot read. bats eval's a test name when it REGISTERS the test (lib/bats-core/test_functions.bash, \"use eval to resolve variable references in test names\"), so a live backtick there is command substitution that runs once per registration -- with no test selected, in every run and in every coverage shard -- and the name bats then reports is the substitution's OUTPUT, not the name in the source, which puts the TAP output and doc/test/ out of agreement. Changing the SHELL quoting is not the fix: bats supplies its own quotes, so a single-quoted name is expanded too. Drop the backticks and write the span the way 178 names here already do, in single quotes inside the name -- 'just template new' -- which leaves the name identical in the source, in the TAP output and in the catalogue row. A backslash-escaped backtick is inert too and this lint does not report it, but --filter is matched against the name as the SOURCE writes it, so the backslashes stay in the one string the filter sees and the catalogue row stops being pasteable into it."
+      "${#_rows[@]} finding(s) across the ${#_files[@]} *.bats file(s) in this repo: a '@test' name carrying an unescaped backtick, or a '@test' line bats's own pattern cannot read. bats eval's a test name when it REGISTERS the test (lib/bats-core/test_functions.bash, \"use eval to resolve variable references in test names\"), so a live backtick there is command substitution that runs once per registration -- with no test selected, in every run and in every coverage shard -- and the name bats then reports is the substitution's OUTPUT, not the name in the source, so the TAP output does not name the test. Changing the SHELL quoting is not the fix: bats supplies its own quotes, so a single-quoted name is expanded too. Drop the backticks and write the span the way 178 names here already do, in single quotes inside the name -- 'just template new' -- which leaves the name identical in the source and in the TAP output. A backslash-escaped backtick is inert too and this lint does not report it, but --filter is matched against the name as the SOURCE writes it, so the backslashes stay in the one string the filter sees and the registered name stops being pasteable into it."
     return 1
   fi
   echo "@test name backtick lint: clean (${_names} test name(s) across ${#_files[@]} spec file(s))"

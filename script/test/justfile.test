@@ -52,7 +52,7 @@ default:
 #
 # just test lint -> all linters (ShellCheck + Hadolint + issue-ref comment
 # lint + ADR-numbering lint + stale setup.conf path lint + localized README
-# sync lint + doc/test count drift gate + hardcoded home path lint +
+# sync lint + hardcoded home path lint +
 # derived-figure lint + tool-pin coverage lint) via the test-tools container (hadolint has no host binary; the alpine ci image
 # bakes it in).
 # Narrow with
@@ -60,7 +60,7 @@ default:
 # / `just test lint --issueref` / `just test lint --adr-numbering`
 # / `just test lint --adr-structure`
 # / `just test lint --stale-setup-conf` / `just test lint --readme-sync`
-# / `just test lint --doc-counts` / `just test lint --home-literal`
+# / `just test lint --home-literal`
 # / `just test lint --arch-literal`
 # / `just test lint --errexit-bang`
 # / `just test lint --derived-figures` / `just test lint --changelog-entry`
@@ -82,7 +82,7 @@ default:
 #   condition for promoting it into the table.
 # (ADR-00000011 sec.3 min->max). Every narrowing flag runs in-container, so
 # a flag the table carries behaves exactly as it does under the bare
-# `lint`, and the GHA lint jobs (shellcheck, doc-counts, hadolint and the
+# `lint`, and the GHA lint jobs (shellcheck, hadolint and the
 # lint-static matrix) run this same in-container `--lint` path (base#1412).
 # script/test/test.sh's _LINT_TOOLS table is the list of tools this phase
 # runs, and self_test_yaml_spec asserts every entry of it has a CI job.
@@ -671,41 +671,6 @@ changelog-fix:
 # ADR-00000011 §8 relocated init.sh / upgrade.sh to dist/script/base/ and
 # the `base` namespace supersedes them -- use `just base init`,
 # `just base upgrade [vX.Y.Z]`, `just base update` (the apt-style check).
-
-# just test sync-docs -> regenerate doc/test/*.md from the specs: the count
-# figures (grep -c '^@test') AND the catalogue sections, whose blurbs and
-# per-test descriptions are read out of the spec files' own `# why:` marker
-# blocks. One-directional -- nothing is read back out of the catalogue, so a
-# row deleted there is restored byte-for-byte and a renamed test carries its
-# description with it. Idempotent; check_test_md_drift.sh remains the
-# validator, and it runs THIS generator against a throwaway copy.
-sync-docs:
-    ./script/test/sync-doc-counts.sh
-
-# lifecycle: RECLAIMED BY THE RUNNER. script/test/test.sh installs an EXIT
-# trap that sweeps orphaned compose projects on every dispatch it arms,
-# pass or fail, and asks whether the previous run has let go of this
-# project before it starts. The recipe does not repeat either, because the
-# runner is also what CI invokes directly -- a copy here would cover the
-# `just` path only.
-#
-# just test sync-docs-check -> validate doc/test/*.md counts WITHOUT writing
-# (the read-only twin of sync-docs, and the same gate the default `just test`
-# lint phase runs). Non-zero exit on drift, printing the unified diff of what
-# regeneration would change. Three entry points share this one rule: this
-# recipe (on demand), the lint phase (blocking, local + CI), and the harness
-# repo's advisory PostToolUse hook (fast interactive signal, never blocks).
-sync-docs-check:
-    ./script/test/test.sh --lint --doc-counts
-
-# just test resolve-docs -> resolve a doc/test/*.md MERGE CONFLICT in one
-# command: collapse the markers, regenerate from the merged spec tree,
-# verify, and stage. It refuses (loudly, staging nothing) rather than pick a
-# side whenever the two collapses still differ after regeneration -- which
-# now means only hand-written prose OUTSIDE the generated region, since
-# everything inside it is derived from the specs both sides already merged.
-resolve-docs:
-    ./script/test/resolve-doc-counts.sh
 
 # just test sync-readme -> re-stamp each doc/readme/README.*.md section with
 # the hash of the README.md section it was translated against AND of the

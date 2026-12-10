@@ -56,8 +56,7 @@
 #      had no `$'...'` case, so `$'it\'s'` was read as an ordinary
 #      single-quoted span that the escaped quote failed to close, and
 #      every function below it was silently lost from the count. The tree
-#      has live instances (`dist/script/docker/lib/log.sh`,
-#      `script/test/sync-doc-counts.sh`).
+#      has a live instance (`dist/script/docker/lib/log.sh`).
 #
 # This is a READER, not a shell. It does no expansion, runs nothing, and
 # knows nothing about aliases, `eval` or `source`. It reads far enough to

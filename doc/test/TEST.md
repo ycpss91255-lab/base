@@ -2,7 +2,7 @@
 
 This file is the index. The taxonomy is ISTQB-aligned (ADR-00000018):
 the **levels** are Unit -> Integration -> System -> Acceptance, plus the
-shipped build-time **Smoke** type. Per-category spec catalogs live in the
+shipped build-time **Smoke** type. What each level covers and needs is in the
 sibling docs below.
 
 > **No suite total is recorded here, and that is the decision**
@@ -15,7 +15,7 @@ sibling docs below.
 > The `just test` self-test suite is **Unit + Integration** -- what CI runs
 > in the `coverage` matrix (under kcov) and the `bats-fragile` job (the
 > kcov-fragile tests, uninstrumented). System and smoke specs are
-> catalogued here too but are **not** part of it: System specs need host
+> described here too but are **not** part of it: System specs need host
 > docker access and are opt-in, and smoke specs are Dockerfile
 > `test`-stage build-time assertions, not self-tests. Acceptance is a
 > host-driven level with no bats specs by design: it drives a real
@@ -201,7 +201,6 @@ tool therefore needs its own join to `.github/workflows/self-test.yaml`:
 | `adr-structure` | every ADR carries each required part exactly once at column 0 -- `> Serves:`, Context, Decision, Consequences, Alternatives, Status | `lint-static` (one group) | `full_run` |
 | `stale-setup-conf` | no legacy `config/docker/setup.conf` under `dist/` | `lint-static` (one group) | `full_run` |
 | `readme-sync` | localized READMEs still match `README.md` | `lint-static` (one group) | `full_run` |
-| `doc-counts` | the figures / catalog rows below | `doc-counts` (`--lint --doc-counts`) | `full_run` |
 | `home-literal` | no concrete username in a home path under `dist/` or `dockerfile/` (ADR-00000024) | `lint-static` (one group) | `full_run` |
 | `arch-literal` | no bare architecture literal in a shipped Dockerfile under `dist/` or `dockerfile/`; architecture comes from `ARG TARGETARCH`, and a mapping onto an upstream asset spelling opts out with a stated reason | `lint-static` (one group) | `full_run` |
 | `moving-tag` | no workflow, Dockerfile, compose file or script in base resolves the test-tools image by `:latest`, `:main`, no tag or a tag decided at run time, outside the per-line allow-list in `script/test/drivers/moving_tag.sh` (base#1647) | `lint-static` (one group) | `full_run` |
@@ -218,7 +217,7 @@ tool therefore needs its own join to `.github/workflows/self-test.yaml`:
 | `action-ref-agreement` | every call site of the same GitHub Action agrees on one ref | `lint-static` (one group) | `full_run` |
 | `generated-workflow-actions` | a workflow `init.sh` / `upgrade.sh` writes into a consumer keeps its action refs in lockstep with this repo's own | `lint-static` (one group) | `full_run` |
 | `just-provenance` | every site that obtains the `just` runner names the one pinned version | `lint-static` (one group) | `full_run` |
-| `catalog-description` | every `# why:` marker the catalogues render is attached to an `@test` and says something; a `@test` without one is counted, not refused | `lint-static` (one group) | `full_run` |
+| `catalog-description` | every `# why:` marker is attached to an `@test` and says something; a `@test` without one is counted, not refused | `lint-static` (one group) | `full_run` |
 | `spec-repo-root` | a spec's `REPO_ROOT` is a fixture, never the live checkout | `lint-static` (one group) | `full_run` |
 | `test-name-backtick` | a `@test` name is a literal -- a backtick in one is executed by bats at collection time | `lint-static` (one group) | `full_run` |
 | `toml-fixture` | every fixture body a spec writes to a `*.toml` path parses as TOML -- a body the bridge refuses leaves an empty config handle, so a test asserting a schema default passes without its fixture ever being read | `lint-static` (one group) | `full_run` |
@@ -241,8 +240,8 @@ It has no diff gate because two of the lints it runs (`adr-numbering`,
 only condition is `classify`'s `full_run`, which is `false` on a push to `main`
 alone (see "What a push to `main` runs" below).
 Every lint job runs inside the test-tools image, the one the local `just test`
-lint phase uses (base#1412). `hadolint` keeps its own job, as do `shellcheck`
-and `doc-counts`, whose results `ci-rollup` reads by name.
+lint phase uses (base#1412). `hadolint` keeps its own job, as does `shellcheck`,
+whose results `ci-rollup` reads by name.
 
 Adding a lint to `_LINT_TOOLS` without giving it a CI job fails the
 completeness guard in `test/bats/unit/self_test_yaml_spec.bats`. That guard,
@@ -344,8 +343,8 @@ the check; the push run repeats only what writes a cache on `main` alone:
 
 Everything else skips, and `ci-rollup` passes those skips because `classify`
 wrote their key `false`: the select_* keys of the diff-gated jobs
-(`config-gen-gates` included), and `full_run` for the four with no diff gate
-(`doc-counts`, `lint-static`, `single-issue-pr`, `commit-attribution`).
+(`config-gen-gates` included), and `full_run` for the three with no diff gate
+(`lint-static`, `single-issue-pr`, `commit-attribution`).
 `config-gen-gates` repeats nothing either: the `merge_group` run's mutation
 base is `main` before the group, which covers every file `HEAD^1` would.
 `worker-selftest` skips too, so a push to `main` no longer refreshes its
@@ -676,59 +675,12 @@ Removed-tests: test/bats/unit/foo_spec.bats 2
 A test moved to another spec under the same name is not a removal. The
 failure prints the missing tests and the exact line to add.
 
-## Maintaining these docs
+## Listing the tests
 
-Every figure and every catalogue section in this directory is derived from the
-specs themselves. Regenerate with `just test sync-docs`; validate without
-writing with `just test sync-docs-check`. See [unit.md](unit.md) for the full
-contract.
-
-**Where a description is written.** Not here. A test's description is a
-`# why:` comment block on the lines immediately above its `@test` in the spec
-file, and a spec file's blurb is a `# why:` block in its opening comment run;
-`sync-doc-counts.sh` renders both into the fenced region of each catalogue.
-Editing that region does nothing -- it is replaced wholesale on every run, so
-a row deleted here comes back byte-for-byte and a description reworded here is
-overwritten. Deleting the block in the spec is the one edit that changes the
-catalogue, and the drift gate fails on it. Renaming a test carries its
-description, because the description moved with the lines above it.
-`just test lint --catalog-description` is the rule at its source: it reads
-`^@test` over the spec trees, so no section shape can take a test out of it.
-A `@test` without a marker is allowed: the lint prints how many there are and
-does not fail on the number.
-
-**Where the check is enforced (one rule, three entry points).** All three run
-the same `script/test/check_test_md_drift.sh`; they differ only in when they
-speak and whether they can stop you:
-
-| Entry point | When | Blocking? |
-|-------------|------|-----------|
-| `just test` lint phase (`just test lint --doc-counts`) | every local full gate | **yes** -- this is the gate |
-| the `doc-counts` CI job (`test.sh --lint --doc-counts`) | every CI run but a push to `main`, with no diff gate (a hand-edited count is a doc-only change) | **yes** -- same driver, required through `ci-rollup` |
-| `just test sync-docs-check` | on demand | yes, but only if a human runs it |
-| harness repo `.claude/hooks/check_test_md_drift.sh` (PostToolUse) | seconds after the Edit that caused the drift, in an interactive session only | no -- advisory |
-
-The hook duplicates the gate deliberately: its value is latency, not
-authority. It holds no rule of its own, so it cannot drift from the gate, and
-if it is ever removed nothing is lost but the early warning. When the two
-disagree, the lint phase is authoritative -- it is the one that can fail a
-branch.
-
-**Merging a branch into these files:** both sides bump the same generated
-counters, so `doc/test/*.md` conflicts on almost every branch refresh. Do not
-resolve it by hand and do not collapse it with an ad-hoc `awk`: run
+No list or count of tests is committed (ADR-00000028 sec. 1). Read it from
+the specs:
 
 ```bash
-just test resolve-docs
+git grep -n '^@test' -- test/bats/unit      # every unit test
+git grep -h '^@test' -- '*.bats' | wc -l    # how many tests there are
 ```
-
-which collapses the markers, regenerates from the merged spec tree, verifies,
-and stages -- and refuses loudly, staging nothing, when the two collapses
-still differ after regeneration. That can now only be hand-written prose
-OUTSIDE the generated region: everything inside it is derived from the specs
-both sides already merged, so a description one branch wrote can no longer be
-dropped by the side the collapse kept. A mechanical collapse adopts whichever
-side it kept for content the generator does not own, which is how the
-suite-wide figures this file used to carry shipped stale three times before
-the generator learned to derive them -- and part of why they are not recorded
-here at all any more (ADR-00000028 sec. 1).
