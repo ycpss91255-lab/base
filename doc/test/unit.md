@@ -6474,7 +6474,7 @@ fallback is present.
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
-### test/bats/unit/publish_worker_yaml_spec.bats (40)
+### test/bats/unit/publish_worker_yaml_spec.bats (42)
 
 Structural assertions for the `.github/workflows/publish-worker.yaml`
 reusable `call-publish` workflow (foundational image repos push their
@@ -6552,6 +6552,8 @@ acquiring it, and to any other scope beside it
 | `publish-worker.yaml: a failing release-ref.sh fails the step and writes no tags output (#1646)` | base#1646 -- a classifier that fails (release-ref.sh exits 2 for a ref that is neither a release nor a prerelease) must FAIL the step, not read as "not a prerelease" and fall through to moving :latest. |
 | `publish-worker guide: is_latest true on a non-version tag fails the classifier step (base#1656)` | base#1656 -- the refusal above is intended, so a caller must be able to read it in the guide before it stops a release: one line of the guide's "Tag contract" section names `is_latest: true`, a ref that is "not a version tag", and says the step fails. The step's name is read out of the workflow (the merge step that runs release-ref.sh), so renaming the step without the guide fails here. Every bare ref the line gives as an example is run through the real step with is_latest true: it must fail with release-ref.sh's own "is not a version tag" refusal. A copy of the guide whose line says the step still moves :latest, or names the step without saying it fails, is rejected. |
 | `publish-worker.yaml: every checkout in the merge job drops its credentials (base#1656)` | base#1656 -- the merge job holds `packages: write` and pushes nothing through git, so no checkout in it may leave the job token in the checked-out repo's git config. actions/checkout's own action.yml defaults `persist-credentials` to true, so only an explicit `false` turns it off. Steps are selected by `uses`, not by name: a renamed step or a second checkout added to the merge job later is held to the same rule. |
+| `publish-worker.yaml: the merge checkout selector finds a checkout whatever the letter case of uses (base#1978)` | - |
+| `publish-worker.yaml: the merge checkout selector skips steps without uses and other actions (base#1978)` | - |
 | `publish-worker.yaml: the merge checkout's sparse path covers every .worker-base script a merge step runs (base#1656)` | base#1656 -- the merge job checks base out SPARSE into .worker-base, so a merge step that runs a .worker-base script the sparse path leaves out finds no file and fails only on a real tag push. _merge_sparse_misses <workflow> prints every .worker-base/<path> a merge step runs that the merge checkout's sparse-checkout list does not name, and fails when there is one. The real workflow must pass; a copy whose sparse path names another script must fail and name release-ref.sh, the script "Resolve tags" runs (a worked literal, not read back through the check). |
 
 ### test/bats/unit/readme_file_table_spec.bats (4)

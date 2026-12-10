@@ -1147,7 +1147,7 @@ _resolve_tags_for() {
 
 # The one yq selector for every actions/checkout step in the merge job, picked
 # by `uses`, not by name, so the base#1656 specs below select the same steps.
-readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("^actions/checkout@"))'
+readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("(?i)^actions/checkout@"))'
 
 # _merge_sparse_misses <workflow> -- print each .worker-base/<path> that a
 # merge step's run body names but no merge-job checkout's sparse-checkout
@@ -1285,6 +1285,33 @@ _guide_refusal_line() {
   run yq -r "[${_MERGE_CHECKOUTS}"' | select((.with."persist-credentials" | tostring) != "false")] | length' "${WF}"
   assert_success
   assert_output '0'
+}
+
+@test "publish-worker.yaml: the merge checkout selector finds a checkout whatever the letter case of uses (base#1978)" {
+  local _uses
+  for _uses in Actions/Checkout@v7 ACTIONS/CHECKOUT@v7 actions/Checkout@v7; do
+    cp -- "${WF}" "${SCRATCH}/cased.yaml"
+    yq -i ".jobs.merge.steps += [{\"name\": \"extra\", \"uses\": \"${_uses}\"}]" \
+      "${SCRATCH}/cased.yaml"
+    run yq -r "${_MERGE_CHECKOUTS}"' | select((.with."persist-credentials" | tostring) != "false") | .name' \
+      "${SCRATCH}/cased.yaml"
+    assert_success
+    assert_output 'extra'
+  done
+}
+
+@test "publish-worker.yaml: the merge checkout selector skips steps without uses and other actions (base#1978)" {
+  cp -- "${WF}" "${SCRATCH}/others.yaml"
+  yq -i '.jobs.merge.steps = [
+      {"name": "run only", "run": "true"},
+      {"name": "null uses", "uses": null},
+      {"name": "other action", "uses": "other/checkout@v7"},
+      {"name": "longer name", "uses": "actions/checkout-extra@v7"},
+      {"name": "checkout", "uses": "actions/checkout@v7"}]' \
+    "${SCRATCH}/others.yaml"
+  run yq -r "${_MERGE_CHECKOUTS} | .name" "${SCRATCH}/others.yaml"
+  assert_success
+  assert_output 'checkout'
 }
 
 # why: base#1656 -- the merge job checks base out SPARSE into .worker-base,
