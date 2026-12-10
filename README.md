@@ -295,7 +295,16 @@ machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
 (`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
-`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first; an existing backup
+with other content is kept and the new one becomes `<name>.bak.1`, `.bak.2`, …).
+
+Backups are never deleted for you, not even by `just docker prune`. Once you no
+longer need any of them, remove them from the repo root (without the last
+`xargs` part it only lists them):
+
+```bash
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+```
 
 ### One conf, 15 sections
 
@@ -680,6 +689,23 @@ migrations above, and `<repo>/config/` (bashrc / tmux / terminator …) at
 all — if upstream `.base/dist/config/` or `.base/dist/setup.toml` moved
 since the last pull, upgrade.sh prints a `diff -ruN .base/dist/config
 config` hint so you can reconcile manually, rather than merging for you.
+
+It also keeps **your own file at a path init links** (`script/*.sh`,
+`justfile`, `script/*/justfile.*`): a regular file, or a symlink to a file of
+yours, stays as it is and a warning names it. That is how you replace one of
+base's wrappers. The file then no longer follows base updates; to go back,
+delete it and run `./.base/init.sh`. To only add steps before or after a
+wrapper, use `script/hooks/` instead. An untouched copy of base's file, from
+this or any earlier version in the repo's history, is not yours: it becomes
+the link again. A shallow clone can miss that history; the copy is then kept
+and named like your own.
+
+A repo with **no root `Dockerfile` and no base links under `script/`** uses
+only the subtree, for example for its CI scripts. An upgrade there skips the
+resync and changes nothing but `.base/` and the step-4 version refs. To start
+using the container tooling, run `./.base/init.sh`. It adds the missing
+template files and keeps the ones you have; setup then generates `.env` and
+`compose.yaml`.
 
 #### Automated version bumps (optional)
 

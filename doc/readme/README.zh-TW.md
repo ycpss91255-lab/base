@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
+<!-- sync: per-repo-runtime-configuration 26d203a2d820 962a39e960c5 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -296,7 +296,15 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
 會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
-`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`；既有備份內容不同時會保留，
+新備份改名為 `<name>.bak.1`、`.bak.2`…）。
+
+備份不會自動刪除，`just docker prune` 也不會清。確定全部不需要後，在 repo 根目錄
+自行刪除（拿掉最後的 `xargs` 那段只會列出檔名）：
+
+```bash
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
 ### 單一 conf、15 個 section
@@ -616,7 +624,7 @@ export。
 每週的升級「提醒」（`check-base-version.sh`）讀的是另一個變數 `BASE_REPO`；
 見 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 b50d281ea1d7 -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 5deec26f2360 2f6b3ec64733 -->
 #### upgrade.sh 會改寫你 repo 裡的哪些檔案
 
 `.base/` 是 base 的，其他都是你的。即使如此，升級對 `.base/` 以外**並非**
@@ -658,6 +666,19 @@ upgrade.sh **不會**動的：`setup.toml` 裡除了上面這些 migration 以�
 若上游 `.base/dist/config/` 或 `.base/dist/setup.toml` 自上次 pull 後有變動，
 upgrade.sh 會印出 `diff -ruN .base/dist/config config` 提示，由你自行
 reconcile，而不是替你合併。
+
+**init 會建立連結的路徑上，你自己的檔案**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）也會保留：一般檔案，或指向你自己檔案的 symlink，都維持
+原樣，並印出警告指名該檔。要取代 base 的 wrapper 就用這個方式。之後該檔不會再
+跟著 base 更新；要改回來，刪掉它再跑 `./.base/init.sh`。只想在 wrapper 前後加
+步驟，請改用 `script/hooks/`。沒改過的 base 檔案複本不算你的檔案，不論來自目前
+版本或 repo 歷史中的舊版，都會換回連結。淺層 clone 可能缺少那段歷史，這時複本會
+當成你的檔案保留並印出警告。
+
+**根目錄沒有 `Dockerfile`、`script/` 下也沒有 base 連結**的 repo 只使用
+subtree，例如只用它的 CI 腳本。這種 repo 升級時會略過 resync，只改 `.base/` 與
+步驟 4 的版本號。要開始使用容器工具，執行 `./.base/init.sh`：它只補缺少的
+範本檔案，已有的會保留，接著由 setup 產生 `.env` 與 `compose.yaml`。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 24ce5bf1f0fd -->
 #### 自動升版（選用）

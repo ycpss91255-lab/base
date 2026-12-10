@@ -53,6 +53,12 @@ source "${_lib_dir}/config_summary.sh"
 # shellcheck disable=SC1091
 source "${_lib_dir}/config_gen.sh"
 # shellcheck disable=SC1091
+source "${_lib_dir}/config_backup.sh"
+# shellcheck disable=SC1091
+source "${_lib_dir}/ini_to_toml_migrate.sh"
+# shellcheck disable=SC1091
+source "${_lib_dir}/upgrade_handover.sh"
+# shellcheck disable=SC1091
 source "${_lib_dir}/setup_cmd.sh"
 # shellcheck disable=SC1091
 source "${_lib_dir}/setup_detect.sh"

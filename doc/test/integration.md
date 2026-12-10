@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **751 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -79,6 +79,46 @@ because the text is not what decides which image a run pulls.
 | `compose.yaml: an unset TEST_TOOLS_IMAGE fails naming the just recipe to run (#896)` | #896 loud, and actionable |
 | `compose.yaml: ci-system hands the container the TEST_TOOLS_IMAGE it runs (base#2173)` | a tag the caller pinned cannot be derived inside the container |
 | `compose.yaml: ci-system forwards GITHUB_ACTIONS when it is set, and nothing when it is not (base#2173)` | GITHUB_ACTIONS is how _run_system knows a CI runner from a local run |
+
+### test/bats/integration/config_backup_links_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `init.sh --gen-conf --force does not take a link for a backup (base#2732)` | - |
+| `setup.sh reset --yes does not take a link for a backup (base#2732)` | - |
+| `build.sh --reset-conf -y does not take a link for a backup (base#2732)` | - |
+| `the INI migration does not take a link for a backup (base#2732)` | - |
+| `a backup name that is a link elsewhere is left alone (base#2732)` | - |
+| `a dangling link as backup name is skipped, not followed (base#2732)` | - |
+
+### test/bats/integration/config_backup_rollback_spec.bats (24)
+
+| Test | Description |
+|------|-------------|
+| `a rolled back upgrade leaves .setup.conf and its backup as they were (base#2732)` | - |
+| `a rolled back upgrade leaves .setup.conf as it was without an older backup (base#2732)` | - |
+| `a rolled back upgrade leaves .setup.conf.local and its backup as they were (base#2732)` | - |
+| `a rolled back upgrade leaves an old .env cache and its backup as they were (base#2732)` | - |
+| `a tracked .setup.conf is still converted and removed by the upgrade (base#2732)` | - |
+| `the first setup apply after the upgrade retires .setup.conf (base#2732)` | - |
+| `the first build after the upgrade finishes it without another command (base#2732)` | - |
+| `a .setup.conf changed after the upgrade is kept and reported (base#2732)` | - |
+| `an old .env cache is moved by the first build after the upgrade (base#2732)` | - |
+| `init keeps the files when only one sign of an upgrade is there (base#2732)` | - |
+| `the converted file is recognised without the record in the git directory (base#2732)` | - |
+| `a record left by a rolled back upgrade does not hide a later change (base#2732)` | - |
+| `settings changed in both files keep setup.toml and the old file (base#2732)` | - |
+| `a build that fails after the upgrade can be repeated without a second backup (base#2732)` | - |
+| `two commands that finish the upgrade at the same time make one backup (base#2732)` | - |
+| `a backup that cannot be made keeps the old file and the build (base#2732)` | - |
+| `an upgrade without files to move still updates the generated files (base#2732)` | - |
+| `init says whether it recognised the upgrade (base#2732)` | - |
+| `stop, exec and prune act on the same containers before the first build (base#2732)` | - |
+| `just base init on top of the upgrade merge says what is left and what to run (base#2732)` | - |
+| `each first command finishes the upgrade while the merge is still HEAD (base#2732)` | - |
+| `init --gen-conf --force waits for the repo lock before it replaces setup.toml (base#2732)` | - |
+| `init outside an upgrade still moves .setup.conf to its backup (base#2732)` | - |
+| `an upgrade in a linked worktree keeps its state apart from the main one (base#2732)` | - |
 
 ### test/bats/integration/config_gen_admit_spec.bats (5)
 
@@ -1287,6 +1327,25 @@ the unit `tui_spec`.
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
 
+### test/bats/integration/init_no_dockerfile_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `scaffolding a repo without a Dockerfile keeps every file it already has (base#1737)` | - |
+| `upgrading a repo with no Dockerfile and no base links changes nothing outside the subtree (base#1737)` | - |
+| `upgrading a repo with base links but no Dockerfile refreshes the links and adds no container files (base#1737)` | - |
+| `the first subtree add still scaffolds a repo without a Dockerfile (base#1737)` | - |
+| `the first init scaffolds even with an upgrade variable left in the environment (base#1737)` | - |
+| `the first init after merging another branch scaffolds, upgrade variable or not (base#1737)` | - |
+| `the first init in a shallow clone scaffolds, upgrade variable or not (base#1737)` | - |
+| `init run by hand after a subtree-only upgrade scaffolds (base#1737)` | - |
+| `upgrading a repo whose only base link is a retired root one refreshes the links (base#1737)` | - |
+| `upgrading a repo whose script links are its own changes nothing outside the subtree (base#1737)` | - |
+| `upgrading a repo with a Dockerfile and no links still runs the resync (base#1737)` | - |
+| `scaffolding writes through no dangling symlink and leaves the entrypoint mode alone (base#1737)` | - |
+| `this tree's own upgrade.sh leaves a subtree-only repo alone, and init then sets it up (base#1737)` | - |
+| `this tree's own upgrade.sh adds no container files in a shallow clone (base#1737)` | - |
+
 ### test/bats/integration/init_protected_paths_spec.bats (2)
 
 | Test | Description |
@@ -1306,6 +1365,22 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+
+### test/bats/integration/init_user_files_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `init leaves every file the repo owner wrote at an installed path unchanged (base#2682)` | - |
+| `init names every kept link path and stages none of the owner's uncommitted edits (base#2682)` | - |
+| `an untouched copy of the previous release's file becomes the link on upgrade (base#2682)` | - |
+| `an untouched copy two releases old becomes the link too (base#2682)` | - |
+| `an edited copy of an old release and a copy of another base file are kept (base#2682)` | - |
+| `a copy older than a shallow clone's history is kept and named (base#2682)` | - |
+| `replacing a plain copy of base's file prints which file was replaced (base#2682)` | - |
+| `a copy from a release that shipped the file at another path becomes the link (base#2682)` | - |
+| `a copy that differs only in mode, line endings or one space is the owner's (base#2682)` | - |
+| `a copy of the current file with another mode is the owner's (base#2682)` | - |
+| `a .hadolint.yaml symlink to the owner's file is kept and not staged (base#2682)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 

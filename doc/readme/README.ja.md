@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 2075950e4e0d -->
+<!-- sync: per-repo-runtime-configuration 26d203a2d820 fc2ceed9f8a3 -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -310,7 +310,15 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 マウントをやめられます。`./.base/dist/script/base/init.sh --gen-conf` も同じ
 単純コピーを行い、ファイルが既にあれば拒否します（`--force` は
 既存の `setup.toml`、`.env`、`.env.generated` を先に `setup.toml.bak`、
-`.env.bak`、`.env.generated.bak` へバックアップ）。
+`.env.bak`、`.env.generated.bak` へバックアップ。内容の異なる既存のバックアップは残し、
+新しいものは `<name>.bak.1`、`.bak.2`… になる）。
+
+バックアップは自動では削除されない（`just docker prune` も対象外）。すべて不要に
+なったら、リポジトリのルートで削除する（最後の `xargs` の部分を外すと一覧表示だけ）：
+
+```bash
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
 ### 単一 conf、15 個の section
@@ -656,7 +664,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 79ef7c510eaf -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 5deec26f2360 d6d627519999 -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -701,6 +709,23 @@ upgrade.sh が **触れない**もの：`setup.toml` のうち上記マイグレ
 上流の `.base/dist/config/` や `.base/dist/setup.toml` が前回 pull 以降
 変わっていれば、upgrade.sh は `diff -ruN .base/dist/config config` のヒントを
 表示するだけで、あなたの代わりにマージはしません。
+
+**init がリンクを作るパスに置いた自分のファイル**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）も残ります。通常ファイル、または自分のファイルを指す
+symlink はそのまま残り、警告がファイル名を示します。base の wrapper を置き換える
+方法はこれです。そのファイルは以後 base の更新に追従しません。元に戻すには、
+削除して `./.base/init.sh` を実行してください。wrapper の前後に手順を足すだけなら
+`script/hooks/` を使ってください。変更していない base のファイルのコピーは、現在の
+バージョンでも repo の履歴にある古いバージョンでも、自分のファイルとは見なされず、
+リンクに戻ります。shallow clone ではその履歴がない場合があり、そのときコピーは
+自分のファイルとして残り、警告が表示されます。
+
+**ルートに `Dockerfile` がなく、`script/` に base へのリンクもない** repo は、
+CI スクリプトなど subtree だけを使います。この場合のアップグレードは resync を
+行わず、`.base/` と手順 4 のバージョン参照だけを変更します。コンテナ用ツールを
+使い始めるには、`./.base/init.sh` を実行してください。足りないテンプレート
+ファイルだけを追加し、既存のものは残します。その後 setup が `.env` と
+`compose.yaml` を生成します。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 61ca428999e4 -->
 #### 自動バージョン更新（任意）

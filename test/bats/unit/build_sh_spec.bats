@@ -941,6 +941,22 @@ _bak_set() {
   assert_equal "${_build_set}" "$(printf '%s\n' .env.bak .env.generated.bak setup.toml.bak)"
 }
 
+@test "build.sh --reset-conf: the prompt names the numbered backup it will write (base#2732)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+  printf 'older\n' > "${SANDBOX}/setup.toml.bak"
+
+  run bash "${SANDBOX}/build.sh" --reset-conf </dev/null
+  assert_failure 1
+  assert_output --partial "(backup → ${SANDBOX}/setup.toml.bak.1)"
+  assert_output --partial "(backup → ${SANDBOX}/.env.bak)"
+
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_success
+  assert_equal "$(cat "${SANDBOX}/setup.toml.bak")" "older"
+  assert_equal "$(cat "${SANDBOX}/setup.toml.bak.1")" "# old conf"
+}
+
 @test "build.sh --reset-conf -y backs up the env files when setup.toml is absent (base#2541)" {
   _install_real_init
   _seed_reset_fixture "${SANDBOX}"

@@ -17,6 +17,14 @@ conf_set
 conf_added
 conf_removed
 conf_reset
+conf_backed_up
+conf_backup_failed
+setup_locked
+setup_lock_unavailable
+upgrade_source_not_moved
+upgrade_source_kept
+upgrade_source_ignored
+setup_apply_deferred
 conf_invalid_value
 conf_key_not_found
 conf_section_not_found
@@ -245,6 +253,8 @@ init_started
 init_completed
 init_missing_required_arg
 init_progress
+init_user_file_kept
+init_container_setup_skipped
 init_just_missing
 init_bootstrap_just
 init_failed
