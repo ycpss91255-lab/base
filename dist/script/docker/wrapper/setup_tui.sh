@@ -154,7 +154,7 @@ _TUI_MSG_EN[per_stage.inherit]="(inherit top-level — clear override)"
 _TUI_MSG_EN[per_stage.inherit_flag]="Inherit top-level entries"
 _TUI_MSG_EN[err.per_stage_invalid]=$'Invalid value -- nothing was stored.\n\nA per-stage override is the SAME setting as the top-level one, so it has\nto pass the same check. Correct the value, or leave the field empty to\ndrop the override and inherit the top-level value.'
 _TUI_MSG_EN[reset.title]="Reset to defaults"
-_TUI_MSG_EN[reset.confirm]=$'Reset ALL settings to template defaults?\n\n  - <repo>/setup.toml is replaced by the template baseline\n    (the file it replaces is archived as setup.toml.bak)\n  - setup.sh re-runs to regenerate from template\n  - Your current customizations will be LOST\n  - <repo>/setup.local.toml is yours and is NOT touched\n\nThis cannot be undone.'
+_TUI_MSG_EN[reset.confirm]=$'Reset ALL settings to template defaults?\n\n  - <repo>/setup.toml is replaced by the template baseline\n    (existing files are archived as setup.toml.bak,\n     .env.bak and .env.generated.bak)\n  - setup.sh re-runs to regenerate from template\n  - Your current customizations will be LOST\n  - <repo>/setup.local.toml is yours and is NOT touched\n\nThis cannot be undone.'
 _TUI_MSG_EN[reset.done]="All settings reset to template defaults."
 _TUI_MSG_EN[security.title]="Security"
 _TUI_MSG_EN[security.menu]="Select: privileged / cap_add / cap_drop / security_opt"
@@ -401,7 +401,7 @@ _TUI_MSG_ZH_TW[per_stage.inherit]="(繼承 top-level — 清除 override)"
 _TUI_MSG_ZH_TW[per_stage.inherit_flag]="繼承 top-level 項目"
 _TUI_MSG_ZH_TW[err.per_stage_invalid]=$'值不合法 —— 未寫入任何內容。\n\n分階段覆寫與 top-level 是「同一個」設定，因此必須通過同樣的\n檢查。請修正該值，或將欄位留空以取消覆寫、改用 top-level 的值。'
 _TUI_MSG_ZH_TW[reset.title]="重置為預設值"
-_TUI_MSG_ZH_TW[reset.confirm]=$'重置所有設定為 template 預設值？\n\n  - 以 template 基線取代 <repo>/setup.toml\n    （被取代的檔案會備份為 setup.toml.bak）\n  - 重跑 setup.sh 從 template 重建\n  - 你目前的客製化會遺失\n  - <repo>/setup.local.toml 屬於你，不會被動到\n\n無法復原。'
+_TUI_MSG_ZH_TW[reset.confirm]=$'重置所有設定為 template 預設值？\n\n  - 以 template 基線取代 <repo>/setup.toml\n    （現有檔案會備份為 setup.toml.bak、\n      .env.bak 和 .env.generated.bak）\n  - 重跑 setup.sh 從 template 重建\n  - 你目前的客製化會遺失\n  - <repo>/setup.local.toml 屬於你，不會被動到\n\n無法復原。'
 _TUI_MSG_ZH_TW[reset.done]="所有設定已重置為預設值。"
 _TUI_MSG_ZH_TW[security.title]="Security"
 _TUI_MSG_ZH_TW[security.menu]="選擇：privileged／cap_add／cap_drop／security_opt"
@@ -646,7 +646,7 @@ _TUI_MSG_ZH_CN[per_stage.inherit]="(继承 top-level — 清除 override)"
 _TUI_MSG_ZH_CN[per_stage.inherit_flag]="继承 top-level 项目"
 _TUI_MSG_ZH_CN[err.per_stage_invalid]=$'值不合法 —— 未写入任何内容。\n\n分阶段覆写与 top-level 是「同一个」设置，因此必须通过同样的\n检查。请修正该值，或将字段留空以取消覆写、改用 top-level 的值。'
 _TUI_MSG_ZH_CN[reset.title]="重置为默认值"
-_TUI_MSG_ZH_CN[reset.confirm]=$'重置所有设定为 template 默认值？\n\n  - 以 template 基线替换 <repo>/setup.toml\n    （被替换的文件会备份为 setup.toml.bak）\n  - 重跑 setup.sh 从 template 重建\n  - 你当前的定制会丢失\n  - <repo>/setup.local.toml 属于你，不会被改动\n\n无法撤销。'
+_TUI_MSG_ZH_CN[reset.confirm]=$'重置所有设定为 template 默认值？\n\n  - 以 template 基线替换 <repo>/setup.toml\n    （现有文件会备份为 setup.toml.bak、\n      .env.bak 和 .env.generated.bak）\n  - 重跑 setup.sh 从 template 重建\n  - 你当前的定制会丢失\n  - <repo>/setup.local.toml 属于你，不会被改动\n\n无法撤销。'
 _TUI_MSG_ZH_CN[reset.done]="所有设定已重置为默认值。"
 _TUI_MSG_ZH_CN[security.title]="Security"
 _TUI_MSG_ZH_CN[security.menu]="选择：privileged／cap_add／cap_drop／security_opt"
@@ -886,7 +886,7 @@ _TUI_MSG_JA[per_stage.inherit]="(top-level を継承 — override をクリア)"
 _TUI_MSG_JA[per_stage.inherit_flag]="top-level 項目を継承"
 _TUI_MSG_JA[err.per_stage_invalid]=$'値が不正です —— 何も書き込まれていません。\n\nステージ別の上書きは top-level と「同じ」設定なので、同じ検査を\n通る必要があります。値を修正するか、空欄にして上書きを解除し\ntop-level の値を継承してください。'
 _TUI_MSG_JA[reset.title]="デフォルトにリセット"
-_TUI_MSG_JA[reset.confirm]=$'全ての設定を template のデフォルトにリセット？\n\n  - <repo>/setup.toml を template のベースラインで置き換え\n    （置き換えられたファイルは setup.toml.bak として保存）\n  - setup.sh を再実行して template から再生成\n  - 現在のカスタマイズは失われます\n  - <repo>/setup.local.toml はあなたのもので、変更しません\n\n元に戻せません。'
+_TUI_MSG_JA[reset.confirm]=$'全ての設定を template のデフォルトにリセット？\n\n  - <repo>/setup.toml を template のベースラインで置き換え\n    （既存ファイルは setup.toml.bak、.env.bak、\n      .env.generated.bak として保存）\n  - setup.sh を再実行して template から再生成\n  - 現在のカスタマイズは失われます\n  - <repo>/setup.local.toml はあなたのもので、変更しません\n\n元に戻せません。'
 _TUI_MSG_JA[reset.done]="全ての設定がデフォルトにリセットされました。"
 _TUI_MSG_JA[security.title]="Security"
 _TUI_MSG_JA[security.menu]="選択：privileged／cap_add／cap_drop／security_opt"
@@ -3001,7 +3001,7 @@ _render_advanced_menu() {
 #
 # Delegated to `setup.sh reset --yes` rather than spelled as an `rm -f`
 # here. That subcommand IS "overwrite the repo's setup.toml with the
-# template baseline", it archives the prior file as `setup.toml.bak`
+# template baseline", it archives the prior files as `*.bak`
 # first, and it is what `build.sh --reset-conf` runs -- so the TUI's
 # Reset and the CLI's cannot come to mean two different things, and the
 # destructive step has one implementation to be careful in.
