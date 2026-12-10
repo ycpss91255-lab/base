@@ -310,3 +310,45 @@ EOF
   run diff -u "${TEMP_DIR}/expected" "${TEMP_DIR}/setup.toml"
   assert_output ""
 }
+
+@test "remove of the first block does not leave a blank line at the top of the file (base#2968)" {
+  _write <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+# about B
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  _remove build.arg A=1
+  _assert_file <<'EOF'
+# about B
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+}
+
+@test "remove leaves one blank line where a key stood between two of them (base#2968)" {
+  _write <<'EOF'
+[[build.args]]
+# why A is set
+
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  _remove build.arg A=1
+  _assert_file <<'EOF'
+# why A is set
+
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+}

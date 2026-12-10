@@ -8481,7 +8481,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_remove_comments_spec.bats (13)
+### test/bats/unit/setup_remove_comments_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -8498,6 +8498,8 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `remove of each entry of the shipped setup.toml keeps all of its comments (base#2968)` | - |
 | `setup.toml still parses to the remaining entries after a remove that keeps comments (base#2968)` | - |
 | `add then remove gives back the same file when the next table has a comment (base#2968)` | - |
+| `remove of the first block does not leave a blank line at the top of the file (base#2968)` | - |
+| `remove leaves one blank line where a key stood between two of them (base#2968)` | - |
 
 ### test/bats/unit/setup_spec.bats (138)
 
