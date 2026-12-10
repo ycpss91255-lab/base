@@ -216,3 +216,14 @@ JSON
   [ "${status}" -ne 0 ]
   [ ! -e "${POSTED}" ]
 }
+
+@test "merged-pr-comment: the step writes its body inside the test's own temp dir" {
+  _stub_gh
+  echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' \
+    >"${GQL_FIXTURE}"
+  _run_step
+  assert_success
+  run grep '^pr comment' "${CALLS}"
+  assert_output "pr comment 42 --repo me/base --body-file ${BATS_TEST_TMPDIR}/merged-pr-comment.md"
+  cmp "${BATS_TEST_TMPDIR}/merged-pr-comment.md" "${POSTED}"
+}
