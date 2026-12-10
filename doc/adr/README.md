@@ -31,6 +31,10 @@ live one and is indented too.
 - **`00000009` is an intentional gap.** There is no ADR-9 and none will
   be back-filled; the number was skipped. The numbering lint warns on it
   and passes. Do not invent a `00000009`.
+- **`00000034` is an intentional gap.** Only an unmerged branch for #1021
+  ever used the number, so no ADR-34 was accepted and no file was lost.
+  Like 9, it is not back-filled: a new record takes the next number after
+  the highest one.
 - **`ADR-00000020` is a single canonical record.** A parallel-authoring
   incident once produced two files both numbered `ADR-00000020` (the very
   case the #823 numbering lint now catches). The canonical
@@ -77,7 +81,7 @@ establishes one of those is `elevates-principle`.
 | 00000006 -- upgrade.sh path contract | keep | invariant 6 (subtree upgrade path) -- mechanism | Frozen interior paths; already carries forward-pointers to ADR-00000010/00000011's `dist/` moves. |
 | 00000007 -- log TTY cache + transcript layering | keep | mechanism (wrapper log/transcript single-sink fidelity), no invariant | Ensures a transcript tee cannot silently flip terminal output format. |
 | 00000008 -- sharded coverage PR gate | keep | invariant 7 (coverage gate -- a *swappable* mechanism, not the invariant) | Heavily amended inline (Codecov removed, dynamic shards, per-line union merge); all recorded in-file. |
-| 00000010 -- layered `just` entry + base/downstream split | elevates-invariant (6) | invariant 6 (subtree / thin caller) | Established the `dist/` split + layered entry. Its docker-top-level decision was superseded-in-part by ADR-00000011 sec.1 -- recommend a forward-pointer (follow-up). |
+| 00000010 -- layered `just` entry + base/downstream split | elevates-invariant (6) | invariant 6 (subtree / thin caller) | Established the `dist/` split + layered entry. Its docker-top-level decision was superseded-in-part by ADR-00000011 sec.1; the header and sec. 1 point to it. |
 | 00000011 -- zero-special-case `just` command model | elevates-invariant (6) | invariant 6 (subtree / thin caller) | The current command model + generic test runner; amends ADR-00000010 and ADR-00000006. |
 | 00000012 -- tool-first test layout | keep (supersedes 00000004) | invariant 7 (test bar) -- mechanism | Its category *vocabulary* was later amended by ADR-00000018; forward-pointer already present. |
 | 00000013 -- strip transient issue refs from comments | keep | invariant 2 (never fail silently) -- the issue-ref lint | PRD invariant 2 names the issue-ref lint as one of its enforcing guards. 2026-11-26 修訂（base#2182），見檔內。 |
@@ -147,6 +151,6 @@ completeness.
 The decision log is internally coherent: every ADR that was reversed or
 refined by a later one carries its own inline amendment or supersession note.
 The audit's net additions are the per-ADR `> Serves:` back-references and this
-index. The one structural gap it found is still open -- ADR-00000010's
-now-reversed "docker top-level" decision has no forward-pointer to
-ADR-00000011 -- and is a follow-up for a maintainer to close, not a verdict.
+index. The one structural gap it found is closed: ADR-00000010's
+reversed "docker top-level" decision now points to ADR-00000011 in its header
+and in sec. 1 (#2554).
