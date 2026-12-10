@@ -71,7 +71,7 @@ _keep_replaced_file() {
   _kept="$(mktemp -u -- "${_file}.replaced.XXXXXXXX")"
   mv -T -- "${_file}" "${_kept}"
   if [[ "${_file##*/}" == .dispatch ]]; then
-    echo "git hooks: replaced a different dispatcher, kept as '${_kept}'" >&2
+    echo "git hooks: replaced a different dispatcher, kept as '${_kept}'. If it is your own hook, add it to your hooks directory '${_original}'." >&2
   else
     echo "git hooks: '${_file}' was not written by install and no longer runs, kept as '${_kept}'. To run it, add it to your hooks directory '${_original}'." >&2
   fi
@@ -82,6 +82,7 @@ _place_dispatcher() {
   local _file="${_chain}/${_name}"
   _is_current_dispatcher "${_file}" && return 0
   if [[ -e "${_file}" || -L "${_file}" ]] \
+    && [[ "$(readlink -- "${_file}")" != .dispatch ]] \
     && ! cmp -s -- "${_file}" "${_stage}/.dispatch" \
     && { [[ "${_name}" == .dispatch ]] || ! cmp -s -- "${_file}" "${_chain}/.dispatch"; }; then
     IFS= read -r -d '' _original < "${_chain}/.original-path"
