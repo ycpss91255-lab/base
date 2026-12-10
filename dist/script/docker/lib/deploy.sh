@@ -1255,7 +1255,16 @@ _list_extract_containers() {
     --format "{{.ID}} {{.Label \"${_DEPLOY_OWNER_LABEL}\"}}" 2>/dev/null || true
 }
 
+_DEPLOY_STDOUT=""
+
+_end_container_id_capture() {
+  [[ -n "${_DEPLOY_STDOUT}" ]] || return 0
+  exec 1>&"${_DEPLOY_STDOUT}" {_DEPLOY_STDOUT}>&-
+  _DEPLOY_STDOUT=""
+}
+
 _remove_own_extract_containers() {
+  _end_container_id_capture
   [[ -n "${_DEPLOY_EXTRACT_OWNER}" ]] || return 0
   local _list _id
   _list="$(_list_extract_containers "${_DEPLOY_OWNER_LABEL}=${_DEPLOY_EXTRACT_OWNER}")"
@@ -1429,7 +1438,11 @@ _generate_deploy_bundle() {
       _xc="CONTAINER"
     else
       _DEPLOY_EXTRACT_OWNER="${_owner}"
-      _xc="$(_dry_run_cmd "${_create[@]}")" || _rc=$?
+      exec {_DEPLOY_STDOUT}>&1 1> "${_work}/container-id"
+      _dry_run_cmd "${_create[@]}" || _rc=$?
+      _end_container_id_capture
+      read -r _xc < "${_work}/container-id" || true
+      rm -f -- "${_work}/container-id"
     fi
     local _bn _cp_ok
     for _bn in "${!_binds[@]}"; do
