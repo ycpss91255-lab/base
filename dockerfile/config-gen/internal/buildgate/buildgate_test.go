@@ -1,6 +1,8 @@
 package buildgate
 
 import (
+	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,6 +18,8 @@ import (
 //	below, 95.9 (959) passes, 96.0 (960) is stale.
 
 const mod = "example.com/m"
+
+var longLine = "#" + strings.Repeat("x", bufio.MaxScanTokenSize) + "\n"
 
 // write puts files under dir; a name ending in / is a directory.
 func write(t *testing.T, dir string, files map[string]string) {
@@ -124,6 +128,10 @@ func TestRatchet(t *testing.T) {
 			[]string{ev + "floors_base_invalid reason=line"}},
 		{"a base listing one package twice", map[string]string{"s1e.txt": "a 95.0\n"}, "a 95.0\na 95.0\n", m("a", 1000, 955),
 			[]string{ev + "floors_base_invalid reason=duplicate"}},
+		{"a fragment line the scanner cannot hold", map[string]string{"s1e.txt": "a 95.0\n" + longLine + "b 95.0\n"}, "absent\n",
+			m("a", 1000, 955), []string{ev + "fragment_invalid file=s1e.txt line=2 reason=line_too_long"}},
+		{"a base line the scanner cannot hold", map[string]string{"s1e.txt": "a 95.0\n"}, "a 95.0\n" + longLine + "b 95.0\n",
+			m("a", 1000, 955), []string{ev + "floors_base_invalid reason=line_too_long"}},
 		{"events are ordered by package", map[string]string{"s1e.txt": "b 95.0\nc 89.0\n"}, "absent\n",
 			m("a", 1, 1) + m("b", 1000, 900) + m("c", 100, 100),
 			[]string{ev + "floor_missing pkg=a", ev + "floor_below pkg=b measured=90.0 floor=95.0",
@@ -169,6 +177,19 @@ func TestRatchetMeasuredInvalid(t *testing.T) {
 				t.Error("Ratchet accepted the measured file")
 			}
 		})
+	}
+}
+
+func TestRatchetMeasuredLineTooLong(t *testing.T) {
+	dir := t.TempDir()
+	measured := filepath.Join(dir, "measured")
+	write(t, dir, map[string]string{"floors.d/s1e.txt": "a 95.0\n", "base": "absent\n", "measured": m("a", 1000, 955) + longLine})
+	_, err := Ratchet(measured, filepath.Join(dir, "floors.d"), filepath.Join(dir, "base"), mod)
+	if err == nil {
+		t.Fatal("Ratchet accepted a measured file with a line its scanner cannot hold")
+	}
+	if !errors.Is(err, bufio.ErrTooLong) || !strings.Contains(err.Error(), measured) {
+		t.Errorf("error = %v, want bufio.ErrTooLong naming %s", err, measured)
 	}
 }
 
