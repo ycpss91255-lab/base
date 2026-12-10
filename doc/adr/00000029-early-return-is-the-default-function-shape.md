@@ -198,6 +198,10 @@ gate lands on a clean tree.
 > applying a mechanism it had already settled, not inventing an
 > exception for its own metrics.
 
+> **Amendment (#2612, 2026-12-10):** `drivers/catalog_description.sh` no
+> longer carries a ceiling. The ceilings of the three metrics in this record
+> are unchanged.
+
 **Gate new and changed code only, with no baseline file** -- compute the
 violation set against the merge base and fail only on additions. Rejected
 for the same reason with a different mechanism: the exemption is now
