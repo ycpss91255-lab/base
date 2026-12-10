@@ -3063,7 +3063,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (105)
+### test/bats/unit/deploy_spec.bats (108)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3189,6 +3189,9 @@ refused before any build or bundle step.
 | `_generate_deploy_bundle: an incomplete container ID fails the deploy and removes only its own container (base#2662)` | - |
 | `_generate_deploy_bundle: an interrupt that cannot list containers says how to find and remove them (base#2662)` | - |
 | `_generate_deploy_bundle: the bundle holds no container ID file (base#2662)` | - |
+| `_generate_deploy_bundle: keeps a work dir or an owner file that belongs to another user (base#2663)` | - |
+| `_generate_deploy_bundle: a new output folder is not readable by other users (base#2663)` | - |
+| `_generate_deploy_bundle: --dry-run reclaims nothing (base#2663)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 

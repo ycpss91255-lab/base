@@ -2105,3 +2105,47 @@ SH
   refute_output --partial "container-id"
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: keeps a work dir or an owner file that belongs to another user (base#2663)" {
+  (( EUID == 0 )) || skip "changing a file owner needs root"
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  local _live _uid _boot _ns _machine _host _gone
+  _live="$(_deploy_owner_record "$$")"
+  IFS=: read -r _ _uid _ _ _boot _ns _machine _host <<< "${_live}"
+  _gone="1:${_uid}:4194999:1:${_boot}:${_ns}:${_machine}:${_host}"
+  _put_work_dir "${_d}/tmp/base-deploy.othersdir1" "${_gone}"
+  _put_work_dir "${_d}/tmp/base-deploy.othersfile" "${_gone}"
+  _put_work_dir "${_d}/tmp/base-deploy.minegone01" "${_gone}"
+  chown 12345 "${_d}/tmp/base-deploy.othersdir1" "${_d}/tmp/base-deploy.othersfile/owner"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run ls -A "${_d}/tmp"
+  assert_output "$(printf '%s\n' base-deploy.othersdir1 base-deploy.othersfile)"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: a new output folder is not readable by other users (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  umask 022
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run stat -c %a "${_d}/deploy/out"
+  assert_output "700"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: --dry-run reclaims nothing (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  local _live _uid _boot _ns _machine _host
+  _live="$(_deploy_owner_record "$$")"
+  IFS=: read -r _ _uid _ _ _boot _ns _machine _host <<< "${_live}"
+  _put_work_dir "${_d}/tmp/base-deploy.minegone01" \
+    "1:${_uid}:4194999:1:${_boot}:${_ns}:${_machine}:${_host}"
+  DRY_RUN=true run _deploy_with_fake_docker "${_d}"
+  assert_success
+  assert [ -f "${_d}/tmp/base-deploy.minegone01/bundle/image.tar" ]
+  rm -rf "${_d}"
+}
