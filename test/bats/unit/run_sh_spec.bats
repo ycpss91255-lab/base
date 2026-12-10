@@ -1328,6 +1328,7 @@ HOOK
   local _args
   for _args in "sh -c true" "-t test -- true" "-t test"; do
     _exit_code_fixture
+    rm -rf "${SANDBOX}/log"
     sed -i -e 's/^(( _has_exec )) .*/(( _has_exec )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
       -e 's/^(( _has_run )) .*/(( _has_run )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
       -e 's/^(( _has_up .*/(( _has_up \&\& ! _has_d )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
@@ -1343,7 +1344,7 @@ HOOK
     # shellcheck disable=SC2154
     assert_equal "$(grep -c '^CONTAINER_ERR$' <<< "${stderr}")" 1
     assert_equal "$(grep -c '^POST_HOOK_ERR$' <<< "${stderr}")" 1
-    run cat "${SANDBOX}/log/run/latest.log"
+    run cat "${SANDBOX}/log/run/"*.log
     assert_output --partial "transcript_detached"
     refute_output --partial "_ERR"
   done

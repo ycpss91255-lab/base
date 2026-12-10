@@ -898,7 +898,7 @@ HOOK
   # shellcheck disable=SC2154
   assert_equal "$(grep '_ERR$' <<< "${stderr}")" "CONTAINER_ERR
 POST_HOOK_ERR"
-  run cat "${SANDBOX}/log/exec/latest.log"
+  run cat "${SANDBOX}/log/exec/"*.log
   assert_output --partial "transcript_detached"
   refute_output --partial "_ERR"
 }
