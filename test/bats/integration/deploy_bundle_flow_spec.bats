@@ -297,8 +297,8 @@ _assert_no_staging() {
   _new_build_content 2
   _deploy_again
   assert_success
-  assert_output --partial "${BUNDLE}/.env.local"
   assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_output --partial "${BUNDLE}/.env.local"
   assert_equal "$(cat "${BUNDLE}/image.tar.xz")" "image-2"
 }
 
@@ -307,8 +307,8 @@ _assert_no_staging() {
   printf 'site: mine\n' > "${_file}"
   _deploy_again
   assert_success
-  assert_output --partial "${_file}.bak"
-  assert_equal "$(cat "${_file}.bak")" "site: mine"
+  run grep -rl "site: mine" "${BUNDLE}/config"
+  assert_output "${_file}.bak"
   assert_equal "$(cat "${_file}")" "baked-default"
 
   printf 'site: again\n' > "${_file}"
@@ -342,8 +342,8 @@ _assert_no_staging() {
   _before="$(_bundle_state)"
   _new_build_content 2
   _deploy_again
-  assert_failure
   assert_equal "$(_bundle_state)" "${_before}"
+  assert_failure
   _assert_no_staging
 }
 
@@ -355,14 +355,15 @@ _assert_no_staging() {
   _before="$(_bundle_state)"
   _new_build_content 2
   _deploy_again
+  assert_equal "$(_bundle_state)" "${_before}"
   assert_failure
   assert_output --partial "${BUNDLE}/README"
-  assert_equal "$(_bundle_state)" "${_before}"
   _assert_no_staging
 }
 
 @test "deploy flow: a failure while replacing files puts the old files back (base#2851)" {
-  local _before _name
+  local _before _name _mv
+  _mv="$(command -v mv)"
   for _name in compose.yaml README image.tar.xz; do
     cat > "${SHIM}/mv" <<SH
 #!/usr/bin/env bash
@@ -370,32 +371,34 @@ if [[ "\${!#}" == "${BUNDLE}/${_name}" && "\${*: -2:1}" == */new/* ]]; then
   echo "mv: no space left" >&2
   exit 1
 fi
-exec /usr/bin/mv "\$@"
+exec ${_mv} "\$@"
 SH
     chmod +x "${SHIM}/mv"
     _new_build_content 2
     printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
     _before="$(_bundle_state)"
     _deploy_again
+    assert_equal "$(_bundle_state)" "${_before}"
     assert_failure
     assert_output --partial "no space left"
-    assert_equal "$(_bundle_state)" "${_before}"
     _assert_no_staging
   done
 }
 
 @test "deploy flow: TERM or KILL while the new bundle is copied leaves the old one whole (base#2851)" {
   local _before _sig
+  REAL_CP="$(command -v cp)"
+  export REAL_CP
   cat > "${SHIM}/cp" <<'SH'
 #!/usr/bin/env bash
 if [[ -n "${CP_SIGNAL:-}" && "$1" == "-a" ]]; then
   src="${*: -2:1}"
-  /usr/bin/cp -a "${src%/.}/compose.yaml" "${src%/.}/image.tar.xz" "${!#}"
+  "${REAL_CP}" -a "${src%/.}/compose.yaml" "${src%/.}/image.tar.xz" "${!#}"
   kill -s "${CP_SIGNAL}" "${PPID}"
   sleep 1
   exit 1
 fi
-exec /usr/bin/cp "$@"
+exec "${REAL_CP}" "$@"
 SH
   chmod +x "${SHIM}/cp"
   _new_build_content 2
@@ -405,8 +408,8 @@ SH
       source /source/dist/script/docker/wrapper/setup.sh
       set -euo pipefail
       _setup_deploy --base-path "$1" --stage runtime -y' _ "${REPO}"
-    assert_failure
     assert_equal "$(_bundle_state)" "${_before}"
+    assert_failure
   done
   _deploy_again
   assert_success
@@ -415,10 +418,12 @@ SH
 }
 
 @test "deploy flow: a first deploy that fails while copying leaves no output folder (base#2851)" {
+  REAL_CP="$(command -v cp)"
+  export REAL_CP
   cat > "${SHIM}/cp" <<'SH'
 #!/usr/bin/env bash
 [[ "$1" != "-a" ]] || exit 1
-exec /usr/bin/cp "$@"
+exec "${REAL_CP}" "$@"
 SH
   chmod +x "${SHIM}/cp"
   _deploy_again --output "${REPO}/deploy/fresh"
