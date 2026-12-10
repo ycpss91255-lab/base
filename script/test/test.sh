@@ -167,6 +167,8 @@ source "${SCRIPT_DIR}/drivers/canonical_ignore_sync.sh"
 source "${SCRIPT_DIR}/drivers/tracked_crlf.sh"
 # shellcheck source=script/test/drivers/workflow_run_name.sh
 source "${SCRIPT_DIR}/drivers/workflow_run_name.sh"
+# shellcheck source=script/test/drivers/exec_stderr_null.sh
+source "${SCRIPT_DIR}/drivers/exec_stderr_null.sh"
 # shellcheck source=script/test/drivers/shell_metrics.sh
 source "${SCRIPT_DIR}/drivers/shell_metrics.sh"
 
@@ -217,6 +219,7 @@ readonly _LINT_TOOLS=(
   canonical-ignore-sync
   tracked-crlf
   workflow-run-name
+  exec-stderr-null
 )
 
 # ORDER IS NOT A FAIL-FAST LEVER. It reads like one -- put the cheap
@@ -516,6 +519,7 @@ _run_lint_tool() {
     canonical-ignore-sync) _run_canonical_ignore_sync ;;
     tracked-crlf)     _run_tracked_crlf ;;
     workflow-run-name) _run_workflow_run_name ;;
+    exec-stderr-null) _run_exec_stderr_null ;;
     # The three implementation-standard metric lints and their combined
     # report (base#994 phase 2). Dispatchable here -- this is the one
     # place a lint driver is run, and the ERR trap above is what names
@@ -892,6 +896,10 @@ Options:
                           (every .github/workflows/ file sets a top-level
                           run-name holding a ${{ }} expression that
                           reads github.event.merge_group.head_ref)
+  --exec-stderr-null      With --lint: run only the bare exec stderr lint
+                          (an exec with no command under dist/ or script/
+                          must not add 2>/dev/null to another redirection:
+                          it silences the rest of the shell)
   --just-provenance       With --lint: run only the just provenance pin
                           lint (every site under dockerfile/,
                           .github/workflows/, dist/ or script/ that
@@ -1127,6 +1135,7 @@ Examples:
   just test lint --toml-fixture   # TOML fixture body gate only
   just test lint --tracked-crlf   # tracked CRLF lint only
   just test lint --workflow-run-name # workflow run-name lint only
+  just test lint --exec-stderr-null # bare exec stderr lint only
   ./test.sh --shellcheck-only     # Direct shellcheck, no compose
   ./test.sh --doc-counts-only     # Direct doc/test count drift gate, no compose
   ./test.sh --readme-sync-only    # Direct localized README sync lint, no compose
@@ -1154,6 +1163,7 @@ Examples:
   ./test.sh --canonical-ignore-sync-only # Direct canonical ignore-sync lint, no compose
   ./test.sh --tracked-crlf-only   # Direct tracked CRLF lint, no compose
   ./test.sh --workflow-run-name-only # Direct workflow run-name lint, no compose
+  ./test.sh --exec-stderr-null-only # Direct bare exec stderr lint, no compose
   ./test.sh --hadolint-only       # Hadolint only (inside ci container)
   ./test.sh --bats-only           # Compose-bats only, skip ShellCheck
   ./test.sh --bats-unit-shard 1/2 # Compose-bats unit shard 1 of 2
@@ -2958,6 +2968,7 @@ main() {
       --toml-fixture) lint_tool="${lint_tool:+${lint_tool} }toml-fixture"; shift ;;
       --tracked-crlf) lint_tool="${lint_tool:+${lint_tool} }tracked-crlf"; shift ;;
       --workflow-run-name) lint_tool="${lint_tool:+${lint_tool} }workflow-run-name"; shift ;;
+      --exec-stderr-null) lint_tool="${lint_tool:+${lint_tool} }exec-stderr-null"; shift ;;
       --group) lint_group="${2:?--group expects <n>/<total>}"; shift 2 ;;
       --shellcheck-only) host_lint="shellcheck"; shift ;;
       --issueref-only) host_lint="issueref"; shift ;;
@@ -2990,6 +3001,7 @@ main() {
       --canonical-ignore-sync-only) host_lint="canonical-ignore-sync"; shift ;;
       --tracked-crlf-only) host_lint="tracked-crlf"; shift ;;
       --workflow-run-name-only) host_lint="workflow-run-name"; shift ;;
+      --exec-stderr-null-only) host_lint="exec-stderr-null"; shift ;;
       --nesting-depth-only) host_lint="nesting-depth"; shift ;;
       --function-length-only) host_lint="function-length"; shift ;;
       --positional-params-only) host_lint="positional-params"; shift ;;
