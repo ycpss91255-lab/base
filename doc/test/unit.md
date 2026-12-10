@@ -8058,6 +8058,18 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
+### test/bats/unit/setup_add_comments_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `add puts a new list entry before the comment of the next table (base#2983)` | - |
+| `add puts a new key before the comment of the next table (base#2983)` | - |
+| `add leaves a comment that a blank line separates from the next table in place (base#2983)` | - |
+| `add then remove gives back the file when the comment has no blank line before it (base#2983)` | - |
+| `set past the end of a list puts the padding before the comment too (base#2983)` | - |
+| `add to every list of the shipped setup.toml keeps each comment above its header (base#2983)` | - |
+| `add --local keeps the comment of setup.local.toml above its header (base#2983)` | - |
+
 ### test/bats/unit/setup_cmd_spec.bats (230)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
@@ -10462,7 +10474,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (111)
+### test/bats/unit/tui_editor_flow_spec.bats (112)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10605,6 +10617,7 @@ the shipped tree rather than kept as a roster
 | `_commit_and_setup: a saved value is the one the readers resolve` | the value the user typed is the whole reason the TUI exists, and "reached a file" is not the claim -- the editor wrote <repo>/.setup.conf for the whole of ADR-00000037's freeze while every reader resolved the setup.toml chain, so a save printed its confirmation over a setting with no effect (base#1232). The assertion is therefore on what the REAL merge answers afterwards, through the same accessor setup.sh and the emitters use, not on a line in a file: a filename is not the property, the effective configuration is. |
 | `_commit_and_setup: removing an entry keeps the comment of the next table (base#2968)` | - |
 | `_commit_and_setup: a saved value keeps the comment at the end of its line (base#2982)` | - |
+| `_commit_and_setup: added entries go before the comment of the next table (base#2983)` | - |
 | `_load_current: the baseline is the whole chain merged, not one file` | the menus have to open on the values IN FORCE. _load_current used to take two paths and read whichever existed first, so with a repo layer present the template's keys were invisible and with a per-worktree layer present its values were silently absent from the screen -- an editor whose baseline is one layer cannot show the user what is configured. Three layers, each contributing one key, is the smallest fixture in which reading any single file gives the wrong answer. |
 | `_load_current: a reload drops a key the chain no longer resolves` | a reload has to REPLACE the baseline. _do_reset reloads after dropping this repo's layer, and a merge into the previous map would keep showing keys the chain no longer resolves -- the user reads a value off a menu that nothing will emit. |
 | `_commit_and_setup: an inherited scalar is not pinned into the repo layer` | the baseline is now the EFFECTIVE configuration, so a save that wrote all of it would copy every inherited value down into this repo's committed file and the repo would stop tracking the template. Measured through the merge in BOTH directions, because either half alone passes on a wrong implementation: the key the user changed resolves to the new value, and the key the user never opened still resolves to the template's -- while this repo's own file does not name it. |

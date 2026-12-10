@@ -997,6 +997,23 @@ effective_family() {
   assert_output ""
 }
 
+@test "_commit_and_setup: added entries go before the comment of the next table (base#2983)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[environment]\nenv_1 = "X=1"\n\n# about args\n[[build.args]]\nkey = "A"\nvalue = "1"\n\n# alone\n\n# about net\n[network]\nmode = "host"\n# end\n' \
+    > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set environment.env_2 Y=2
+  _override_set build.arg_2 B=2
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  printf '[environment]\nenv_1 = "X=1"\nenv_2 = "Y=2"\n\n# about args\n[[build.args]]\nkey = "A"\nvalue = "1"\n\n# alone\n\n[[build.args]]\nkey = "B"\nvalue = "2"\n\n# about net\n[network]\nmode = "host"\n# end\n' \
+    > "${BATS_TEST_TMPDIR}/expected"
+  run diff -u "${BATS_TEST_TMPDIR}/expected" "${_CHAIN_REPO}/setup.toml"
+  assert_output ""
+}
+
 # why: the menus have to open on the values IN FORCE. _load_current used to
 # take two paths and read whichever existed first, so with a repo layer
 # present the template's keys were invisible and with a per-worktree layer
