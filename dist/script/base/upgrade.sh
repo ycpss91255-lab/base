@@ -1247,6 +1247,8 @@ Arguments:
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
 
+Extra or unknown arguments are rejected (exit 1, or 2 under --check).
+
 Exit codes:
   --check       0 up to date (or local is ahead of the latest tag),
                 1 update available, 2 the check failed (any fatal error,
@@ -1284,6 +1286,9 @@ main() {
         if [[ -z "${2:-}" ]]; then
           _error upgrade_arg_missing_value "--lang requires a value (en|zh-TW|zh-CN|ja)"
         fi
+        if [[ "$2" == -* ]]; then
+          _error upgrade_unknown_arg "Unknown argument: $2"
+        fi
         _LANG="$2"
         _sanitize_lang _LANG "upgrade"
         shift 2
@@ -1292,6 +1297,14 @@ main() {
     esac
   done
   set -- "${_args[@]+"${_args[@]}"}"
+
+  case "${1:-}" in
+    -h|--help|--check|--gen-conf|v*|"")
+      if (( $# > 1 )); then
+        _error upgrade_unknown_arg "Unknown argument: $2"
+      fi
+      ;;
+  esac
 
   case "${1:-}" in
     -h|--help) _usage ;;
