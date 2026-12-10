@@ -26,6 +26,19 @@ func TestReadVerdicts(t *testing.T) {
 	}
 }
 
+func TestReadVerdictsOrdersTimedOutMutantsByFile(t *testing.T) {
+	v, err := ReadVerdicts([]byte(`{"files":[` +
+		`{"file_name":"b.go","mutations":[{"type":"T","status":"TIMED OUT","line":1,"column":1}]},` +
+		`{"file_name":"a.go","mutations":[{"type":"T","status":"TIMED OUT","line":9,"column":1},` +
+		`{"type":"T","status":"TIMED OUT","line":2,"column":1}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fmt.Sprint(v.TimedOut), "[T at a.go:9:1 T at a.go:2:1 T at b.go:1:1]"; got != want {
+		t.Errorf("TimedOut = %s, want %s", got, want)
+	}
+}
+
 func timedOut(n int) []Mutant {
 	out := make([]Mutant, n)
 	for i := range out {
