@@ -2664,7 +2664,7 @@ jobs:
             doc_only="$(jq -r '[(.classify.outputs // {}) | to_entries[]
                 | select(.key | startswith("select_")) | .value]
                 | (length > 0 and all(. == "false"))' <<<"${NEEDS_JSON}")"
-            if jq -e '.classify.outputs.release_verified == "true"' <<<"${NEEDS_JSON}" >/dev/null; then
+            if jq -e '.classify.outputs | .release_verified == "true" and .full_run == "false"' <<<"${NEEDS_JSON}" >/dev/null; then
               echo "::notice::Passed on a tag whose commit already passed the release checks, so the jobs classify deselected did not run again:${deselected}"
             elif [[ "${doc_only}" == "true" ]]; then
               echo "::notice::Passed as a doc-only change: the diff touched nothing but Markdown under doc/, README.md, LICENSE and CONTEXT.md, so every gated job above skipped by design. This green means the classification held, not that the suite ran."
