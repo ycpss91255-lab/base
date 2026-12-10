@@ -3359,7 +3359,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (193)
+### test/bats/unit/dockerfile_migrate_spec.bats (194)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3472,6 +3472,7 @@ force-rewrite).
 | `migration 5 (hadolint): DL3006 idempotent — does not double-insert (#567)` | - |
 | `migration 5 (hadolint): DL3006 reads a pragma the way hadolint does (base#2156)` | - |
 | `migration 5 (hadolint): DL3066 reads a pragma the way hadolint does (base#2156)` | - |
+| `migration 5 (hadolint): DL3066 changes only the USER line that lacks an ignore (base#2156)` | - |
 | `migration 5 (hadolint): detect false on a clean Dockerfile (#567)` | Several rules feed this one detect; any of them matching a file with no finding would fire it on every repo. |
 | `migration 6 (sc1090): broadens the entrypoint directive to SC1090,SC1091 (#567)` | - |
 | `migration 6 (sc1090): idempotent when already SC1090,SC1091 (#567)` | - |

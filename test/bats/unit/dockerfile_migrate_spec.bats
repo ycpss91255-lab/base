@@ -2100,6 +2100,29 @@ EOF
   _ignore_pragma_cases DL3066 'USER root'
 }
 
+@test "migration 5 (hadolint): DL3066 changes only the USER line that lacks an ignore (base#2156)" {
+  cat > "${DF}" <<'EOF'
+FROM busybox AS devel-test
+# hadolint ignore=DL3059
+RUN true
+# hadolint ignore=DL3066
+USER root
+  USER "root"
+USER rootless
+EOF
+  run bash -c "$(_src); apply_migrations '${DF}'"
+  assert_success
+  run cat "${DF}"
+  assert_output 'FROM busybox AS devel-test
+# hadolint ignore=DL3059
+RUN true
+# hadolint ignore=DL3066
+USER root
+  # hadolint ignore=DL3066
+  USER "root"
+USER rootless'
+}
+
 # why: Several rules feed this one detect; any of them matching a file with
 # no finding would fire it on every repo.
 @test "migration 5 (hadolint): detect false on a clean Dockerfile (#567)" {
