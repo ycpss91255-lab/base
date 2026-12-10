@@ -119,8 +119,9 @@ PR 編號，若有編號不在該 tag 的章節中就拒絕發布。
 - 只看 PR 編號，不比對文字，因為文字允許在 release PR 上修改。
 - `release` job 的 checkout 是淺的，比對需要取得到上一個 tag 為止的歷史。歷史
   不完整時拒絕，不當成範圍是空的。
-- tag 打出後才拒絕，就要換一個版本號。所以同一個檢查可以在打 tag 之前，對
-  release PR 的 merge commit 執行。
+- tag 打出後才拒絕，就要換一個版本號。所以同一個檢查也放進 `release-gate` job
+  （`release-checks`，ADR-00000042），在打 tag 之前對 release PR 的 merge commit
+  執行。
 
 ### 2. 現有工具的去留
 
