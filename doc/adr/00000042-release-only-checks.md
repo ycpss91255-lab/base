@@ -132,6 +132,29 @@ can be pushed, not after.
 This replaces the Consequences bullet above on a red release-only check
 after the tag: with the ruleset in place, that tag is refused.
 
+## Amendment: a tag does not repeat the checks it needed (2026-12-11, #2190)
+
+With that ruleset, a tag exists only on a commit that already passed the
+whole CI in a dispatched run, so the tag's run repeated it: 246 machine
+minutes on v0.43.0-rc9, of which the `release` job was 0.4.
+
+- On a tag push, `classify` asks the API for the dispatched `self-test.yaml`
+  run of the same commit that started last. A re-run counts from the time it
+  was re-run. If `ci-rollup` and `release-checks` both succeeded in it,
+  `classify` deselects the gated jobs, the release-only ones included, and
+  `release` runs.
+- If that run failed, was cancelled or has not ended, if there is none, or if
+  the API call fails, the tag runs everything and `release` needs all of it,
+  as decision 3 says. An older run that passed does not count.
+- `release` needs every job `ci-rollup` needs except `bats-unit`, which no tag
+  runs. Any of them that fails or is cancelled stops the release in both
+  cases.
+- There is no age limit. The answer is about one commit and counts for as long
+  as GitHub keeps the run, which is longer than the 90 days it keeps logs: in
+  December 2026 the API still returned the jobs of runs from August.
+- The ruleset stays the gate. This check only decides whether to run the
+  same jobs a second time.
+
 ## Alternatives
 
 - **Keep blocking every merge.** Rejected by the owner on the figures above.

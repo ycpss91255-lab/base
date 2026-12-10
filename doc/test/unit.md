@@ -1414,6 +1414,26 @@ between them can be asserted at all.
 | `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
 | `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
+### test/bats/unit/ci_release_verified_spec.bats (15)
+
+| Test | Description |
+|------|-------------|
+| `release_verified.sh: a dispatched run of the same commit with both checks green verifies it (base#2190)` | - |
+| `release_verified.sh: only one of the two checks does not verify the commit (base#2190)` | - |
+| `release_verified.sh: the two checks from two different runs do not verify the commit (base#2190)` | - |
+| `release_verified.sh: a check that failed, was skipped or has not ended does not verify the commit (base#2190)` | - |
+| `release_verified.sh: a run that did not succeed does not verify the commit (base#2190)` | - |
+| `release_verified.sh: a run of another commit does not verify this one (base#2190)` | - |
+| `release_verified.sh: a run no one dispatched does not verify the commit (base#2190)` | - |
+| `release_verified.sh: this run's own checks do not verify the commit (base#2190)` | - |
+| `release_verified.sh: no run, a failed API call and an unreadable reply ask for the full run (base#2190)` | - |
+| `release_verified.sh: a run that passed does not verify the commit once a newer one has not (base#2190)` | - |
+| `release_verified.sh: the run that started last decides, whatever its number or place in the list (base#2190)` | - |
+| `release_verified.sh: a run with no start time asks for the full run (base#2190)` | - |
+| `release_verified.sh: runs and jobs past the first page count (base#2190)` | - |
+| `release_verified.sh: one failed call is retried and its cut-off reply is dropped (base#2190)` | - |
+| `release_verified.sh: two jobs of one check must both pass, and an earlier attempt does not count (base#2190)` | - |
+
 ### test/bats/unit/ci_retry_spec.bats (6)
 
 A CI job failed on one upstream 5xx (a Docker Hub 502 on the actionlint
@@ -1431,7 +1451,7 @@ code, base#1562.
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
 
-### test/bats/unit/ci_spec.bats (167)
+### test/bats/unit/ci_spec.bats (168)
 
 | Test | Description |
 |------|-------------|
@@ -1541,6 +1561,7 @@ code, base#1562.
 | `tagged guarded skip` | - |
 | `untagged hidden skip` | - |
 | `_run_bats_fragile: runs exactly the kcov-fragile tagged tests of the unit and integration pools (base#1573)` | base#1573 the plain leg runs the tagged tests, not their files |
+| `_run_unit_shard: the shards together run every spec holding a kcov-fragile test, unfiltered and without COVERAGE (base#2656)` | - |
 | `_run_bats_fragile: does NOT set COVERAGE=1 so the kcov-skip guards fall through (#677)` | #677 plain mode runs the skipped tests |
 | `main --bats-fragile: routes to the ci service with BATS_FRAGILE=1 + BATS_ONLY=1, no COVERAGE (#677)` | #677 fragile flag dispatch |
 | `main --bats-path: dispatches a single spec to the ci service with BATS_FILE + BATS_ONLY=1` | #523 single-file dispatch |
@@ -1603,7 +1624,7 @@ code, base#1562.
 | `_run_via_compose: the real ids are in the environment compose interpolates (#895)` | - |
 | `_fix_permissions: refuses a non-numeric id instead of handing it to chown (#895)` | - |
 
-### test/bats/unit/classify_testtools_spec.bats (48)
+### test/bats/unit/classify_testtools_spec.bats (56)
 
 `testtools_changed` tells every image-consuming job whether to rebuild the
 tooling image from source instead of pulling the rolling `:main`. On a pull
@@ -1641,6 +1662,9 @@ reads the output the step writes.
 | `classify: a pull request touching an unknown path selects every gated job but the release-only ones (base#1584, base#2177)` | fail closed: a path the map does not know skips no job the map decides. `zz-new/thing.txt` names no directory the repo has. |
 | `classify: a docs-only pull request writes every gated job's selection as false (base#1584)` | cycle 21 (RR3-F1). A docs path selects nothing: the map's doc row is the code_changed allow-list (doc/**, README.md, LICENSE, CONTEXT.md). The base commit holds a real copy of /source/script, so the real map and deny list are read from the base through `git show`. Each value is exact: a classify that never carries a `false` through fails here. |
 | `classify: a pull request changing one unit spec selects the code checks only, coverage stays off (base#1584, base#2392)` | cycle 22 (RR3-F1), amended by base#2392. A unit spec is a leaf (row E1): the code checks run; config-gen, acceptance, system and worker-selftest do not. The map still selects coverage for it, but the classify step overrides that on a pull request: the unit gate there is bats-unit, and kcov runs from the merge queue on. |
+| `classify: a pull request that runs bats-unit writes bats-fragile false, once (base#2656)` | - |
+| `classify: a pull request that does not run bats-unit keeps the map's answer for bats-fragile (base#2656)` | - |
+| `classify: a merge group, an unverified tag, a dispatch and a push to master select bats-fragile with coverage (base#2656)` | - |
 | `classify: a pull request never selects coverage or coverage-gate, whatever the diff or the base (base#2392)` | base#2392. kcov coverage and its gate leave the pull_request event, so the answer is the event's, never the diff's: a code PR, an unknown path, a workflow edit, a fork PR and a PR into a non-default branch all write `false`. The worked literals come from the issue's acceptance list. |
 | `classify: a base selection that selects every job still leaves coverage off on a pull request (base#2392)` | base#2392. The override is not the map's answer carried through: a base selection that says `true` for coverage still gives `false` on a PR. |
 | `classify: push to main, tag push, merge_group and workflow_dispatch still select coverage and coverage-gate (base#2392)` | base#2392. Only the pull_request event drops coverage; the rest keep the `true` the issue lists (push to main, tag push, merge_group, dispatch). |
@@ -1652,7 +1676,7 @@ reads the output the step writes.
 | `classify: a pull request that edits a selection file is judged by the base map (base#1584)` | cycle 26 (RR6-F1). A PR is judged by the BASE side's map, never its own: a PR whose map selects nothing for an unknown path, and which changes that map, would otherwise classify itself with it and skip every job (RR6-F1's probe printed all five false). Each selection file a PR edits is an unknown path to the base map, so every job runs. |
 | `classify: a base without the map or its deny list selects every gated job (base#1584)` | cycle 27, the bootstrap. A base with no map or no deny list (main when this change lands, and any older base) cannot judge the PR, so every job runs, naming map_missing_on_base. |
 | `classify: the diff step's only select_* false is the selection's own or the event's (base#1584, base#2177, base#2190)` | the step must not invent a `false` for a job the map decides: it has one selection call, and passes on only the `false` it read there; any other `false` comes from the event, through a variable. |
-| `chain: a PR changing one unit spec runs the code checks, skips the other gated jobs, and the rollup passes (base#1584, base#2177)` | cycle 1, end to end on a PR that changes one unit spec. The expected set comes from the issue and the design, not from the map: a unit spec cannot affect config-gen, acceptance, system or worker-selftest, so those skip; it is code, so shellcheck, hadolint, bats-fragile, coverage and coverage-gate run; and the release-only jobs skip. Read through classify's real step, its `outputs:` map, every job's parsed `if:` and the real rollup step, so a gate that reads the wrong output, an output classify does not export, or a classify that never carries a `false` all change the set, and the rollup must pass the run that results. |
+| `chain: a PR changing one unit spec runs the code checks, skips the other gated jobs, and the rollup passes (base#1584, base#2177)` | cycle 1, end to end on a PR that changes one unit spec. The expected set comes from the issue and the design, not from the map: a unit spec cannot affect config-gen, acceptance, system or worker-selftest, so those skip; it is code, so shellcheck, hadolint and bats-unit run; and the release-only jobs skip. Read through classify's real step, its `outputs:` map, every job's parsed `if:` and the real rollup step, so a gate that reads the wrong output, an output classify does not export, or a classify that never carries a `false` all change the set, and the rollup must pass the run that results. |
 | `chain: a docs-only PR skips every gated job, mutation-roster included, and the rollup passes as doc-only (base#1584, base#2110)` | a docs-only PR can affect no gated job; the documentation checks still run, and the rollup says which kind of pass it is. |
 | `chain: a workflow, driver or unknown-path PR skips no gated job but the release-only ones (base#1584, base#2177)` | a workflow change, a driver change and an unknown path can each break any job, so only the jobs that wait for a release skip. |
 | `chain: a PR, a merge group and a push to master skip the release-only jobs, and the rollup passes naming them (base#2176, base#2177, base#2190)` | branch protection requires the rollup, so the skips must pass it; and it must name the jobs, so that its green is not read as a full run's. |
@@ -1661,6 +1685,11 @@ reads the output the step writes.
 | `chain: a job no diff deselects runs on a PR, and its skip there fails the rollup (base#2190)` | the jobs no diff deselects run on every run but a push to main, so a skip of one anywhere else is a workflow bug the rollup must fail. |
 | `chain: config-gen-gates keeps its own selection where the redpath skips (base#2176, base#2190)` | the two config-gen keys must not be crossed, or skipping the redpath would skip the gates too, or the gates' selection would run the redpath. |
 | `chain: a tag push and workflow_dispatch run the release-only jobs, and only the tag releases (base#2176, base#2177)` | the tag is where the release-only jobs block, and a dispatch on a branch is how they are checked before the tag exists, with nothing published. |
+| `chain: a tag on a commit that already passed the release checks runs only the release, and the rollup passes (base#2190)` | - |
+| `chain: a tag whose commit is not proven to have passed runs the whole CI before the release (base#2190)` | - |
+| `chain: a job that fails on a verified tag still stops the release (base#2190)` | - |
+| `classify: the answer about a tag narrows no run but a tag push (base#2190)` | - |
+| `self-test.yaml: classify asks about the tagged commit on a tag push alone and excludes its own run (base#2190)` | - |
 | `chain: a tag on which a release-only job fails or never runs publishes no release (base#2176, base#2177)` | the rollup excuses a job classify deselected, so `release` cannot rest on the rollup: it must need each release-only job itself. |
 | `chain: the gated jobs, the map's job list, classify's loop and the release-only jobs are one set, and each selected skip fails the rollup (base#1584, base#2177)` | cycle 4. One source for every gate: the map's names, the map's --jobs and classify's loop list are the same set, and with the release-only jobs the keys the gated jobs' `if:`s read. Each gated job reads exactly one select_* key, the one its `if:` names; config-gen-gates reads select_config_gen. The rollup must resolve each gated job to that same key: its skip fails while the key is `true` and passes once that key alone is `false`. The key comes from the job's `if:`, never from a rewrite of the job's name, so a rollup that guesses the key from the name fails here. |
 | `chain: a tag push or workflow_dispatch with every job green passes release-checks (base#2205)` | the tag ruleset requires the `release-checks` check, so it must go green on a release run in which every job, both release-only ones included, succeeded. |

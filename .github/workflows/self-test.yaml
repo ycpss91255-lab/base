@@ -224,9 +224,9 @@ jobs:
       runs_on_cpu_cores_2: ${{ steps.runner.outputs.runs_on_cpu_cores_2 }}
       runs_on_cpu_cores_4: ${{ steps.runner.outputs.runs_on_cpu_cores_4 }}
       runs_on_cpu_cores_all: ${{ steps.runner.outputs.runs_on_cpu_cores_all }}
-      # full_run: `false` only on a push to main, which skips the jobs no
-      # diff deselects; the merge queue ran them on the same tree.
+      # full_run: `false` skips the jobs no diff deselects.
       full_run: ${{ steps.diff.outputs.full_run }}
+      release_verified: ${{ steps.diff.outputs.release_verified }}
       # select_<job>: whether the diff can affect each classify-gated job
       # (base#1584). Each gated job's `if:` reads its own key, and the
       # rollup passes that job's skip only when the same key is `false`.
@@ -287,8 +287,19 @@ jobs:
           FLEET_STUCK: ${{ steps.fleet.outputs.stuck }}
         run: bash ./script/ci/select_runner.sh >> "${GITHUB_OUTPUT}"
 
+      - name: Ask whether the tagged commit already passed the release checks
+        id: verified
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash ./script/ci/release_verified.sh >> "${GITHUB_OUTPUT}"
+
       - id: diff
         env:
+          RELEASE_VERIFIED: ${{ steps.verified.outputs.verified }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
           BASE_REF: ${{ github.base_ref }}
@@ -329,6 +340,10 @@ jobs:
             echo "::warning::could not derive the tooling image's inputs;" \
                  "rebuilding the test-tools image from source"
           fi
+          release_verified=false
+          [[ "${EVENT_NAME}:${EVENT_REF:-}:${RELEASE_VERIFIED:-}" == push:refs/tags/*:true ]] \
+            && release_verified=true
+          echo "release_verified=${release_verified}" >> "${GITHUB_OUTPUT}"
           # The release-only jobs (ADR-00000042): the event and the ref alone
           # decide, and one the case does not name runs them.
           release_jobs=(mutation_roster config_gen_redpath)
@@ -336,6 +351,7 @@ jobs:
           case "${EVENT_NAME}:${EVENT_REF:-}" in
             pull_request:* | merge_group:* | push:refs/heads/*) release_run=false ;;
           esac
+          [[ "${release_verified}" == true ]] && release_run=false
           for job in "${release_jobs[@]}"; do
             echo "select_${job}=${release_run}" >> "${GITHUB_OUTPUT}"
           done
@@ -343,6 +359,8 @@ jobs:
           # main reruns only the cache writers and their inputs.
           full_run=true
           [[ "${EVENT_NAME}:${EVENT_REF:-}" == push:refs/heads/main ]] && full_run=false
+          cache_run=true
+          [[ "${release_verified}" == true ]] && full_run=false cache_run=false
           echo "full_run=${full_run}" >> "${GITHUB_OUTPUT}"
           # No uninstrumented unit shards off a pull request (base#2390).
           bats_unit=false
@@ -388,7 +406,7 @@ jobs:
                 echo "select_${job}=${full_run}"
               done
               for job in coverage coverage_gate test_tools_image_arm64; do
-                echo "select_${job}=true"
+                echo "select_${job}=${cache_run}"
               done
               # The uninstrumented unit shards run on pull requests only;
               # coverage is what runs everywhere else (base#2390).
@@ -415,8 +433,7 @@ jobs:
           # map is judged by the map as it was before the edit, to which
           # the edited file is an unknown path. Fails CLOSED: a selection
           # that exits non-zero, leaves a job out, or writes anything but
-          # `false` for it selects that job; the only `false` written here
-          # is the selection's own.
+          # `false` for it selects that job.
           # A fork's pull request, or one into a branch that is not the
           # default one (it can be retargeted without a new run), asks as
           # another event, which selects every job; so does a run that
@@ -431,16 +448,19 @@ jobs:
             sel_out="$(bash "${sel_sh}" --base "${BASE}" \
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
+          pr_off=false
           for job in config-gen coverage coverage-gate acceptance system \
                      worker-selftest shellcheck hadolint bats-fragile \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
+            [[ "${job}" != "bats-fragile" || "${bats_unit}" != "true" ]] || val="${pr_off}"
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
             # On a pull request the uninstrumented unit shards follow
             # coverage's selection (base#2390).
             if [[ "${job}" == "coverage" ]]; then
-              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+              bats_unit="${val}"
+              echo "select_bats_unit=${bats_unit}" >> "${GITHUB_OUTPUT}"
             fi
           done
           # Exception to the fail-closed rule above (base#2392): this step
@@ -448,7 +468,6 @@ jobs:
           # are always off, whatever the base selection said. bats-unit is the
           # PR's unit gate; coverage runs on merge_group, main push, tag and
           # dispatch. Written after the loop so the later line wins.
-          pr_off=false
           for job in coverage coverage_gate; do
             echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
           done
@@ -2517,7 +2536,7 @@ jobs:
     #
     # doc-counts / lint-static / single-issue-pr / commit-attribution have
     # no diff gate, because a doc-only edit can break them; they read
-    # classify's full_run, which is `false` only on a push to main.
+    # classify's full_run.
     #
     # Conditionally-gated jobs (shellcheck / hadolint / bats-fragile /
     # coverage / coverage-gate / acceptance / system / worker-selftest /
@@ -2645,7 +2664,9 @@ jobs:
             doc_only="$(jq -r '[(.classify.outputs // {}) | to_entries[]
                 | select(.key | startswith("select_")) | .value]
                 | (length > 0 and all(. == "false"))' <<<"${NEEDS_JSON}")"
-            if [[ "${doc_only}" == "true" ]]; then
+            if jq -e '.classify.outputs | .release_verified == "true" and .full_run == "false"' <<<"${NEEDS_JSON}" >/dev/null; then
+              echo "::notice::Passed on a tag whose commit already passed the release checks, so the jobs classify deselected did not run again:${deselected}"
+            elif [[ "${doc_only}" == "true" ]]; then
               echo "::notice::Passed as a doc-only change: the diff touched nothing but Markdown under doc/, README.md, LICENSE and CONTEXT.md, so every gated job above skipped by design. This green means the classification held, not that the suite ran."
             else
               echo "::notice::Passed with jobs classify deselected for this run, skipped by design:${deselected}"
@@ -2695,8 +2716,8 @@ jobs:
     # named in this list -- and `coverage-gate` was not, which left the
     # coverage FLOOR enforced on PRs and unenforced on the one path that
     # produces an artifact users consume.
-    needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [actionlint, classify, compute-shards, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    if: startsWith(github.ref, 'refs/tags/') && (success() || !cancelled() && needs.classify.outputs.release_verified == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2758,6 +2779,9 @@ jobs:
           prerelease="$(./script/ci/release-ref.sh prerelease "${REF}")"
           printf 'prerelease=%s\n' "${prerelease}" >> "${GITHUB_OUTPUT}"
           echo "prerelease=${prerelease} (ref=${REF})"
+
+      - name: Verify the tag still points at the checked commit
+        run: bash script/ci/verify_tag_current.sh
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

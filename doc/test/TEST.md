@@ -13,8 +13,10 @@ sibling docs below.
 > released version's figure belongs to that release.
 >
 > The `just test` self-test suite is **Unit + Integration** -- what CI runs
-> in the `coverage` matrix (under kcov) and the `bats-fragile` job (the
-> kcov-fragile tests, uninstrumented). System and smoke specs are
+> in the `bats-unit` matrix on a pull request, and in the merge queue, on a
+> dispatch and on a tag not yet verified in the `coverage` matrix (under
+> kcov) plus the `bats-fragile` job (the kcov-fragile tests,
+> uninstrumented). A push to `main` runs the `coverage` matrix alone. System and smoke specs are
 > catalogued here too but are **not** part of it: System specs need host
 > docker access and are opt-in, and smoke specs are Dockerfile
 > `test`-stage build-time assertions, not self-tests. Acceptance is a
@@ -353,9 +355,10 @@ buildx cache (the `worker-selftest-*` GHA scopes `build-worker.yaml` writes);
 a pull request reads what `main` last wrote. Its fixture is a minimal alpine
 image, so a stale cache costs little.
 
-Only `push` to `refs/heads/main` is narrowed. A pull request, a merge group, a
-push to `master`, a tag and `workflow_dispatch` run what they ran before, and
-an event or ref `classify` does not name runs everything.
+Besides `push` to `refs/heads/main`, only a tag whose commit already passed the
+release checks is narrowed (see the release steps below). A pull request, a
+merge group, a push to `master`, any other tag and `workflow_dispatch` run what
+they ran before, and an event or ref `classify` does not name runs everything.
 
 ## Breaking the behaviour on purpose: `just test mutation-probe`
 
@@ -631,6 +634,19 @@ The release steps:
    that only on a run that selected both release-only jobs, and it passes only
    when `ci-rollup` and both of them succeeded.
 3. Tag that commit and push the tag.
+
+The tag's own run does not repeat that CI (base#2190). `classify` runs
+`script/ci/release_verified.sh`, which reads the latest dispatched run of the
+same commit. When both `ci-rollup` and `release-checks` succeeded in it, the
+tag's run only does what the `release` job needs, then publishes. When that
+latest run failed, was cancelled or has not ended, when there is none, or when
+the API cannot be read, the tag runs the whole CI and `release`
+waits for all of it. The `classify` log says which of the two happened.
+
+Just before it publishes, the `release` job reads the tag from GitHub again
+(base#2856). If the tag was moved to another commit or deleted after the run
+started, the job stops without publishing. Publish from the run that the
+current tag started, not a re-run of the old one.
 
 **Tag names.** A version tag is `vX.Y.Z` or `vX.Y.Z-rcN`: no leading zeros,
 and `N` starts at 1 (`v0.43.0`, `v0.43.0-rc9`). The release notes, the RC
