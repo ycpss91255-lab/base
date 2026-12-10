@@ -79,8 +79,40 @@ _log() { _log_info init init_progress "display=$*"; }
 
 # ── Symlink helper ──────────────────────────────────────────────────────────
 
+_init_names_subtree() {
+  local _text
+  _text="$(readlink -- "$1")" || return 1
+  [[ "${_text}" == "${TEMPLATE_REL}/"* || "${_text}" == *"/${TEMPLATE_REL}/"* ]]
+}
+
+_init_is_user_path() {
+  local _target="$1" _link="$2"
+  [[ -e "${_link}" ]] || return 1
+  if [[ -L "${_link}" ]]; then
+    [[ "$(readlink -- "${_link}")" != "${_target}" ]] || return 1
+    if _init_names_subtree "${_link}"; then return 1; fi
+    return 0
+  fi
+  [[ -f "${_link}" ]] || return 0
+  ! cmp -s -- "${_link}" <(printf '%s' "${_target}") || return 1
+  ! cmp -s -- "${_link}" "$(dirname -- "${_link}")/${_target}"
+}
+
+declare -gA _INIT_KEPT=()
+
+_init_keep_user_path() {
+  _INIT_KEPT["$1"]=1
+  _log_warn init init_user_file_kept \
+    "display=  Keeping your own $1: it is not base's version, so init leaves it alone and it will not follow base updates. To use base's version, delete it and run just base init (or ./${TEMPLATE_REL}/init.sh)." \
+    "path=$1"
+}
+
 _symlink() {
   local target="$1" link="$2"
+  if _init_is_user_path "${target}" "${link}"; then
+    _init_keep_user_path "${link}"
+    return 0
+  fi
   if [[ -L "${link}" || -f "${link}" ]]; then
     rm -f "${link}"
   fi
@@ -210,7 +242,7 @@ _create_symlinks() {
 _populate_config() {
   # User already has a real config/ — preserve (contains their edits
   # or full-copy snapshot, both layered correctly).
-  if [[ -d config && ! -L config ]]; then
+  if [[ -d config ]] && { [[ ! -L config ]] || ! _init_names_subtree config; }; then
     _log "  Keeping existing config/ directory"
     return 0
   fi
@@ -1215,6 +1247,7 @@ _init_disarm_rollback() {
 _init_existing_repo() {
   local _installed_version="${1:-}"
   _INIT_WROTE=()
+  _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
   # BEFORE anything can regenerate: a `.env` written back when that name
@@ -1407,6 +1440,7 @@ _stage_resync_output() {
       && -z "${_INIT_WROTE[${_path}]:-}" ]]; then
       continue
     fi
+    [[ -z "${_INIT_KEPT[${_path}]:-}" ]] || continue
     _paths+=("${REPO_ROOT}/${_path}")
   done < <(_init_installed_paths)
 
