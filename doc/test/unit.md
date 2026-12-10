@@ -45,8 +45,8 @@ name: build.sh test: a fully CACHED verification stage is not reported as a pass
 desc: The load-bearing case: every check CACHED reports that nothing ran
 ```
 
-A required field people do not know how to fill produces filler that restates
-the name, which is worse than no description because it looks like information
+A field people do not know how to fill produces filler that restates the name,
+which is worse than no description because it looks like information
 and passes every mechanical check.
 
 **Editing the generated region does nothing.** Everything between
