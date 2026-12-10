@@ -28,6 +28,15 @@ func TestDecodeTwoSpellingsUnderAnUnknownTable(t *testing.T) {
 				{Event: "conf_unknown_table", Path: []string{"other"}, Line: 7, Col: 1},
 			},
 		},
+		{
+			"an unknown table below the collision keeps its refusal",
+			"[bogus]\narg_1 = \"x\"\n\n[[bogus.args]]\nkey = \"A\"\n\n[bogus.x]\n[bogus.x.y]\nk = \"v\"\n",
+			[]Refusal{
+				{Event: "conf_family_two_spellings", Path: []string{"bogus", "arg_1"}, Line: 2, Col: 1},
+				{Event: "conf_unknown_table", Path: []string{"bogus", "x"}, Line: 7, Col: 1},
+				{Event: "conf_unknown_table", Path: []string{"bogus", "x", "y"}, Line: 8, Col: 1},
+			},
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, refusals := Decode([]byte(c.src))
