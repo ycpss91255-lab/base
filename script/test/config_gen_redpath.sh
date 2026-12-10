@@ -193,7 +193,7 @@
 #
 # CONFIG_GEN_REDPATH_ONLY, when set, is a space-separated list of case
 # names: only those cases run, and rerun with them when not named
-# (base#1547). config_gen_gates_spec scopes each test this way; `just test
+# (base#1547). The config_gen_redpath specs scope each test this way; `just test
 # go` unsets it, so the recipe always runs every case (base#1465).
 #
 # CONFIG_GEN_REDPATH_SHARD=<n>/<N>, when set, runs only the cases whose
