@@ -1181,7 +1181,7 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
-### test/bats/unit/check_selection_spec.bats (30)
+### test/bats/unit/check_selection_spec.bats (38)
 
 classify gave every heavy job one answer, code_changed, so a PR that touched
 one config-gen spec and two docs ran config-gen and all twelve coverage
@@ -1221,6 +1221,14 @@ and the probes cited per case, never from the map's own output.
 | `check_selection: a path under doc/ that is not Markdown selects every gated job (base#2110)` | base#2110. Nothing under doc/ but Markdown is documentation by its name alone: a script, a justfile, an image or a page moved there can be run or read by code, so it is a path nobody classified. |
 | `check_selection: a documentation name that is a symlink, executable or submodule selects every gated job (base#2110)` | base#2110. A name says nothing about the file's mode: a symlink, an executable or a submodule named doc/x.md is not documentation, and neither is README.md once it becomes a link. The map reads both sides' modes with the diff, so a link replaced by a plain file counts too. |
 | `check_selection: a doc diff that also changes, moves or deletes code selects every gated job (base#2110)` | base#2110. Code cannot be passed off as documentation through the shape of the diff: one code line beside a doc edit, a script renamed into doc/, and a deleted script each select every job. The control is a plain doc edit, addition and deletion, which select none. |
+| `check_selection: a workflow diff changing only the top-level name: selects no gated job (base#2216)` | - |
+| `check_selection: a renamed workflow whose content cannot be read selects every gated job with its reason (base#2216)` | - |
+| `check_selection: a workflow diff with any change beside its top-level name: selects every gated job (base#2216)` | - |
+| `check_selection: a top-level name: that is not one plain or quoted line selects every gated job (base#2216)` | - |
+| `check_selection: a renamed workflow whose name another file reads selects every gated job (base#2216)` | - |
+| `check_selection: a renamed workflow keeps its answer only while one concurrency group reads the name (base#2216)` | - |
+| `check_selection: a workflow added, deleted, moved or made executable selects every gated job (base#2216)` | - |
+| `check_selection: a top-level name: outside .github/workflows, or a workflow path without its diff, selects every gated job (base#2216)` | - |
 | `selection_at_base: a working tree without the map gets the base map's answer (base#1584)` | cycle 28. The base map is run from a scratch directory, so it must read nothing but the deny list beside it: a working tree with NO selection files still gets the base map's answer. |
 | `selection_at_base: a working-tree map cannot narrow the selection (base#1584)` | cycle 28, the narrowing half. A working-tree map that drops config-gen for everything must not narrow anything: the base map runs. |
 | `selection_at_base: a base it cannot judge from selects every gated job with its reason (base#1584)` | selection_at_base.sh's own fail-closed reasons: an empty or bad base, and a base that has no map or no deny list (main before this change, and any base older than it). The names come from the working tree's --jobs. |
