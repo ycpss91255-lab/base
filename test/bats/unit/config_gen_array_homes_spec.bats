@@ -141,3 +141,18 @@ _kv() {
   (( _n == $(grep -c -v '^#' "${TABLE}") )) || fail "read ${_n} rows of the table"
   (( _n > 0 )) || fail "the table names no array home"
 }
+
+@test "array homes: reading the bridge's field table writes no bytecode next to the bridge (base#2166)" {
+  local _family
+  _family="$(_rows writer | awk -F '\t' 'NR == 1 { n = split($1, p, "."); print p[n] }')"
+  cp "${BRIDGE_PY}" "${BATS_TEST_TMPDIR}/toml_bridge.py"
+  BRIDGE_PY="${BATS_TEST_TMPDIR}/toml_bridge.py"
+
+  run env -u PYTHONDONTWRITEBYTECODE python3 -c 'import sys; print(sys.dont_write_bytecode)'
+  assert_output "False"
+
+  run _spec_fields "${_family}"
+  assert_success
+  assert [ -n "${output}" ]
+  assert [ ! -e "${BATS_TEST_TMPDIR}/__pycache__" ]
+}
