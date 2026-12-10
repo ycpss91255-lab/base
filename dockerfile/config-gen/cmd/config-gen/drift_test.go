@@ -90,6 +90,8 @@ func TestDriftUsage(t *testing.T) {
 		{"drift", "stored"},
 		{"drift", "stored", "a", "b"},
 		{"drift", "conf-hash"},
+		{"drift", "repo-conf"},
+		{"drift", "repo-conf", "a", "b"},
 		{"drift", "compare"},
 		{"drift", "compare", "env"},
 		driftCompareArgs("a", "b"),
@@ -276,5 +278,54 @@ func TestDriftCompareFailedEventWriteIsIO(t *testing.T) {
 	var stdout bytes.Buffer
 	if rc := run(driftCompareArgs(env), &stdout, &failingWriter{n: 1}); rc != 4 || stdout.Len() != 0 {
 		t.Errorf("drift compare = %d, stdout %q; want 4 and empty", rc, stdout.String())
+	}
+}
+
+func TestDriftRepoConfMatchesTheShellGolden(t *testing.T) {
+	files := testcorpus.Glob(t, "corpus/s82/s82_fallback_*.toml")
+	if len(files) != 3 {
+		t.Fatalf("corpus/s82/s82_fallback_*.toml matched %d files, want 3: %q", len(files), files)
+	}
+	for _, conf := range append(files, filepath.Join(t.TempDir(), "s82_fallback_absent.toml")) {
+		stem := strings.TrimSuffix(filepath.Base(conf), ".toml")
+		t.Run(stem, func(t *testing.T) {
+			rc, stdout, stderr := cli(t, "drift", "repo-conf", conf)
+			requireDriftGolden(t, stem, driftGoldenText(rc, string(stdout), driftEvents(t, stderr, conf)))
+		})
+	}
+}
+
+func TestDriftRepoConfInvalidTOMLIsRefused(t *testing.T) {
+	path := writeLayer(t, "[a]\nbad bad\n")
+	rc, stdout, stderr := cli(t, "drift", "repo-conf", path)
+	if rc != 1 || len(stdout) != 0 {
+		t.Errorf("drift repo-conf = %d, stdout %q; want 1 and empty", rc, stdout)
+	}
+	if f := refusal(t, stderr, "conf_toml_parse_failed", path); f[4] != "2" || f[5] == "" || f[5] == "0" {
+		t.Errorf("position = %s:%s, want line 2 and a column", f[4], f[5])
+	}
+}
+
+func TestDriftRepoConfUnreadableFileIsIO(t *testing.T) {
+	path := modeFile(t, "setup.toml", []byte("[a]\n"), 0)
+	defer asNonRoot()()
+	rc, stdout, stderr := cli(t, "drift", "repo-conf", path)
+	if rc != 4 || len(stdout) != 0 {
+		t.Errorf("drift repo-conf = %d, stdout %q; want 4 and empty", rc, stdout)
+	}
+	refusal(t, stderr, "config_gen_input_unreadable", path)
+}
+
+func TestDriftRepoConfFailedEventWriteIsIO(t *testing.T) {
+	var stdout bytes.Buffer
+	if rc := run([]string{"drift", "repo-conf", writeLayer(t, "")}, &stdout, &failingWriter{n: 1}); rc != 4 {
+		t.Errorf("drift repo-conf = %d, want 4", rc)
+	}
+}
+
+func TestDriftRepoConfFailedRefusalWriteIsIO(t *testing.T) {
+	var stdout bytes.Buffer
+	if rc := run([]string{"drift", "repo-conf", writeLayer(t, "bad bad\n")}, &stdout, &failingWriter{n: 1}); rc != 4 {
+		t.Errorf("drift repo-conf = %d, want 4", rc)
 	}
 }

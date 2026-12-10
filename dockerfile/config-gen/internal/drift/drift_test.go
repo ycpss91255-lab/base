@@ -131,3 +131,42 @@ func TestCompareListsEachDifferingValueInTheShellOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestRepoConfNoticeFollowsTheTableList(t *testing.T) {
+	empty := Notice{Event: "conf_empty_repo_conf", Text: "per-repo setup.toml has no section overrides — using template defaults for all sections"}
+	for _, tc := range []struct {
+		name, src string
+		want      Notice
+	}{
+		{"empty", "", empty},
+		{"only a comment", "# [a]\n", empty},
+		{"only a top level key", "a = 1\n", empty},
+		{"indented header", "\t[a]\n", Notice{}},
+		{"array of tables", "[[a]]\n", Notice{}},
+		{"quoted header", "[\"stage:x\"]\n", Notice{}},
+		{"dotted key", "a.b = 1\n", Notice{}},
+		{"inline table", "image = { x = 1 }\n", Notice{}},
+		{"top level array", "x = [\n  [1, 2],\n]\n", Notice{}},
+		{"header inside a multi-line string", "x = \"\"\"\n[a]\n\"\"\"\n", empty},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RepoConfNotice([]byte(tc.src), true)
+			if err != nil || got != tc.want {
+				t.Errorf("RepoConfNotice(%q) = %+v, %v; want %+v", tc.src, got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestRepoConfNoticeOfAnAbsentFile(t *testing.T) {
+	want := Notice{Event: "conf_no_repo_conf", Text: "no per-repo setup.toml — using template defaults for all sections"}
+	if got, err := RepoConfNotice(nil, false); err != nil || got != want {
+		t.Errorf("RepoConfNotice absent = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestRepoConfNoticeRefusesInvalidTOML(t *testing.T) {
+	if got, err := RepoConfNotice([]byte("[a]\nbad bad\n"), true); err == nil || got != (Notice{}) {
+		t.Errorf("RepoConfNotice = %+v, %v; want no notice and an error", got, err)
+	}
+}
