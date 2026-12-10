@@ -45,8 +45,8 @@ name: build.sh test: a fully CACHED verification stage is not reported as a pass
 desc: The load-bearing case: every check CACHED reports that nothing ran
 ```
 
-A required field people do not know how to fill produces filler that restates
-the name, which is worse than no description because it looks like information
+A field people do not know how to fill produces filler that restates the name,
+which is worse than no description because it looks like information
 and passes every mechanical check.
 
 **Editing the generated region does nothing.** Everything between
@@ -999,7 +999,7 @@ nothing.
 | `canonical-ignore-sync: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 | `canonical-ignore-sync: the dispatcher has a case arm for it (base#1275)` | The driver must be dispatchable by the name the table carries |
 
-### test/bats/unit/catalog_description_lint_spec.bats (10)
+### test/bats/unit/catalog_description_lint_spec.bats (11)
 
 The rule is base#922's and the first implementation was base#976's, which
 scanned the RENDERED catalogue. That made the rule opt-outable by table
@@ -1008,21 +1008,20 @@ field with every gate green, 1499 of 3700 on the tree this replaced it on.
 The population here is `^@test` over the spec trees, so there is no shape to
 hide behind, and these cases exist to keep it that way.
 
-The cases split into two kinds, and the split is the design. Everything
-spec-markers.sh REPORTS -- an orphan, a detached block, an unreadable
-`@test` line, a marker that says nothing -- fails at any count, because each
-is an edit somebody made. Only the ABSENCE of a marker is under the
-transition ceiling, because that is the debt the migration inherited.
+Everything spec-markers.sh REPORTS -- an orphan, a detached block, an
+unreadable `@test` line, a marker that says nothing -- fails at any count,
+because each is an edit somebody made.
 
 Detection runs against a controlled temp REPO_ROOT so the spec is
 independent of the live tree; a final case drives the REAL tree.
 
 | Test | Description |
 |------|-------------|
-| `_run_catalog_description: a fully described tree is clean and prints the counts` | The clean line is the load-bearing part of this design, not the verdict. Slack is the cost the ceiling accepts, and a cost nobody can see is one nobody closes -- so the counts print on every run and this case pins that they do. |
-| `_run_catalog_description: an undescribed test under the ceiling counts but does not fail` | The transition, stated out loud. Moving the rule from the row to the test enlarged the debt by definition, so an undescribed test under the ceiling is REPORTED in the counts and does not fail. Anyone reading this case sees the weakening rather than discovering it from a green run. |
-| `_run_catalog_description: breaching the ceiling FAILS and names the undescribed tests` | The other half of the ceiling, and the one that makes it a guard at all. It fails, and it names every offender by `<spec>:<line>: <name>` -- uncapped, because a truncated list is one somebody's test can fall off the end of. |
-| `_run_catalog_description: a '# why:' block with no @test beneath it FAILS` | The orphan is what a rename leaves behind, and it is the check that keeps the guard non-vacuous in the other direction: without it a description that will never render reads as a described test. It is NOT under the ceiling -- somebody wrote it. |
+| `_run_catalog_description: a fully described tree is clean and prints the counts` | - |
+| `_run_catalog_description: an undescribed test counts but does not fail` | - |
+| `_run_catalog_description: any number of undescribed tests passes and prints the counts (base#2612)` | - |
+| `_run_catalog_description: a marker finding FAILS without citing a ceiling or slack (base#2612)` | - |
+| `_run_catalog_description: a '# why:' block with no @test beneath it FAILS` | The orphan is what a rename leaves behind, and it is the check that keeps the guard non-vacuous in the other direction: without it a description that will never render reads as a described test. |
 | `_run_catalog_description: a detached block FAILS` | A bare `#` inside a block detaches the description from its test while leaving prose that still looks like one in the file. Nothing renders, and nothing else would report it. |
 | `_run_catalog_description: a marker that says nothing FAILS at any count` | The non-answer floor. A cell that clears a red build without saying anything is the cheapest way out of one, so `-`, `TBD` and `...` are refused as the missing sentence wearing less ink -- and refused at any count, because writing one is an edit, not inherited debt. |
 | `_run_catalog_description: a short but real description passes the floor` | An honest six-character description says something the test name does not, and this driver's own header argues that a guard whose false positives are the good rows is worse than no guard. The floor is "has a word in it", and this pins that the line is drawn there and not at a length. |
@@ -1428,7 +1427,7 @@ code, base#1562.
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
 
-### test/bats/unit/ci_spec.bats (166)
+### test/bats/unit/ci_spec.bats (167)
 
 | Test | Description |
 |------|-------------|
@@ -1549,6 +1548,7 @@ code, base#1562.
 | `drivers: test.sh sources every driver file in drivers/ (base#1113)` | base#1113 three source lines were checked against a directory of twenty-nine driver files |
 | `_LINT_TOOLS: every lint entry point under drivers/ is in the table or stated exempt (base#1113)` | base#1113 a driver never added to the table is in no lint phase and no CI group, and the guards all read the table |
 | `_LINT_TOOLS: each stated exemption names something real and nothing the table carries (base#1113)` | base#1113 an exemption array is the one hand-written thing left, so it is held to the rule that each entry excuses something real |
+| `_UNTABLED_LINT_ENTRY_POINTS: every exemption is documented in TEST.md's untabled-lints subsection (base#2563)` | - |
 | `lint flags: every flag the justfile advertises is backed by the tree (base#1226)` | base#1226 shipped the log event registry scan as a MANUAL tool -- dispatchable, in no lint phase and no CI job -- and added `just test lint --log-event-registry` to the justfile's narrowing list, where it sat indistinguishable from the twenty-one flags that DO narrow the bare phase. The list's own closing sentence then generalised over it: "the behaviour matches the bare `lint`", which cannot hold for a tool the bare `lint` never runs. Nothing was red, because the flag dispatches and exits 0 -- the divergence was entirely in the prose, and a comment is where base#1117 and base#1175 both found a claim nothing had to keep. Three rules, each over a set derived from the tree |
 | `lint flags: every tabled lint has a host-direct --<tool>-only arm (base#1277)` | base#1277 nothing held the host-direct arms to _LINT_TOOLS. canonical-ignore-sync joined the table, ran in a lint-static group and was green everywhere; its first host-direct run died on `Unknown option: --canonical-ignore-sync-only`. The three guards that look adjacent all miss that direction: the base#1226 case above reads the justfile's advertised list (advertised subset of the table, never the arms), self_test_yaml_spec's CI-join case falls back to "in exactly one lint-static group" so a table entry with no arm anywhere takes the group branch and passes, and the dispatch-table case names "the host-direct `--<tool>-only` primitives" in its comment while asserting only that eleven names are in the table. Both populations derived from the tree, superset not equality, exemptions as data |
 | `drivers: the bats runners live in drivers/bats.sh, not test.sh` | #650 bats runners moved out |
@@ -3720,7 +3720,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
 | `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
-### test/bats/unit/env_generated_claim_spec.bats (13)
+### test/bats/unit/env_generated_claim_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -3730,6 +3730,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `just docker help: ja setup summary names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment says the bare recipe prints help and names setup apply (base#1355)` | `just --list docker` prints this line as what `just docker setup` does, and a bare `setup` prints the subcommand help and writes nothing (wrapper/setup.sh main: no argument -> usage). A summary that says the bare recipe regenerates sends the consumer to a help screen; the line has to say what the bare recipe does and name the subcommand that writes (base#1355) |
+| `setup.sh with no argument prints the help and writes no derived file (base#2549)` | - |
 | `setup.sh --help: usage names .env + .env.generated (#868)` | - |
 | `setup.sh set: the next hint names .env + .env.generated (#868)` | - |
 | `setup.sh add: the next hint names .env + .env.generated (#868)` | - |
@@ -4452,7 +4453,7 @@ its reason so a guard that goes quiet fails here by name.
 | `_pin_go_mod_set_line: refuses a line that is not a require entry and rewrites only the version token (base#1463)` | The bump rewrites only a line the scanner emitted; asked for the go directive it refuses rather than editing a line no pin can name, and on an entry it replaces the version token alone, not the same string in the comment (review round 2, base#1463). |
 | `_pin_is_declaration: go.mod with no line number is rc 2 (base#1463)` | A go.mod line with no line number cannot be answered from the scanner; it is a caller error (2), not a "no". |
 
-### test/bats/unit/help_lang_spec.bats (20)
+### test/bats/unit/help_lang_spec.bats (24)
 
 --help / --lang coverage across the recipe-backing scripts (#655,
 ADR-00000011 §6). Runs each script directly (no `just`): asserts the
@@ -4485,6 +4486,10 @@ live in justfile_user_spec.bats.
 | `init.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `completions.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `test.sh rejects --lang (test namespace is English-only, #655)` | machine/CI namespace, no i18n |
+| `help.sh docker --lang en: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang zh-TW: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang zh-CN: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang ja: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
 
 ### test/bats/unit/home_literal_lint_spec.bats (17)
 
@@ -5483,7 +5488,7 @@ directory is a no-op).
 | `_logrotate_prune: never prunes a SIBLING service's symlink sharing the dir (#805)` | - |
 | `_logrotate_prune: missing dir is a no-op (best-effort) (#805)` | - |
 
-### test/bats/unit/merged_pr_comment_yaml_spec.bats (11)
+### test/bats/unit/merged_pr_comment_yaml_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -5498,6 +5503,7 @@ directory is a no-op).
 | `merged-pr-comment: a prior bot comment with the marker suppresses a second post` | A re-run of the job after a successful post must not comment twice. The fixture is the REST comment list holding a comment the bot authored that starts with the marker line (base#2012) |
 | `merged-pr-comment: a human comment quoting the marker does not suppress the post` | A human comment that quotes the marker is not the bot's earlier post, so it must not suppress the notification (base#2012) |
 | `merged-pr-comment: more than one page of closing issues fails and posts nothing` | closingIssuesReferences is read one page at a time (first:100). When more remain, a list presented as complete would drop issues silently, so the step must fail and post nothing (base#2012) |
+| `merged-pr-comment: the step writes its body inside the test's own temp dir` | - |
 
 ### test/bats/unit/moving_tag_lint_spec.bats (25)
 
