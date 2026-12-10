@@ -324,3 +324,35 @@ printf "%s\n" "${MOCK_REPLY}"
   assert_success
   assert_output "same_repo=false"
 }
+
+_assert_unreadable_reply() {
+  export MOCK_REPLY="${1}"
+  export HEAD_SHA="3333333333333333333333333333333333333333"
+  export HEAD_REF="refs/heads/gh-readonly-queue/main/pr-103-a61b898dd898e4c4bf5c5cf00b3ef76076d0a1d3"
+
+  run --separate-stderr bash "${TRUST}"
+  assert_success
+  assert_output "same_repo=false"
+  assert_equal "${stderr}" \
+    "::error::merge_group_trust: the merge queue reply could not be read"
+}
+
+@test "merge_group_trust.sh: a reply that is not JSON leaves the group untrusted, names why and exits 0 (base#1600)" {
+  _assert_unreadable_reply 'not json'
+}
+
+@test "merge_group_trust.sh: an empty reply leaves the group untrusted, names why and exits 0 (base#1600)" {
+  _assert_unreadable_reply ''
+}
+
+@test "merge_group_trust.sh: a JSON reply of another shape leaves the group untrusted, names why and exits 0 (base#1600)" {
+  _assert_unreadable_reply '{"data":"unavailable"}'
+  _assert_unreadable_reply '[]'
+  _assert_unreadable_reply '{"data":{"repository":{"mergeQueue":{"entries":{"nodes":["x"]}}}}}'
+}
+
+@test "merge_group_trust.sh: an entry with no numeric position leaves the group untrusted, names why and exits 0 (base#1600)" {
+  _assert_unreadable_reply "$(_queue \
+    "$(_entry 1 1111111111111111111111111111111111111111 101 true someone/base)" \
+    "$(_entry null 3333333333333333333333333333333333333333 103 false ycpss91255-lab/base)")"
+}
