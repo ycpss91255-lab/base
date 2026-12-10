@@ -810,32 +810,38 @@ jobs:
           # artifact file named by the verified digest.
           platform="$(cat "${VERIFIED_REF##*sha256:}")"
           IFS='/' read -r p_os p_arch p_variant <<< "${platform}"
-          # _child <ref>: the digest of the single non-attestation descriptor
-          # in <ref>'s index whose os, architecture and (when the artifact
-          # names one) variant are this platform's; none or several refuse.
-          # Both sides go through it, so each is held to exactly one.
           _child() {
-            local _ref="${1}" _found _n
-            _found="$(docker buildx imagetools inspect --raw "${_ref}" \
-              | jq -r --arg os "${p_os}" --arg arch "${p_arch}" \
-                  --arg variant "${p_variant:-}" '
-                (.manifests // [])[]
-                | select((.annotations // {})["vnd.docker.reference.type"]
-                    != "attestation-manifest")
-                | select(.platform.os == $os
-                    and .platform.architecture == $arch
-                    and ($variant == "" or .platform.variant == $variant))
-                | .digest')" || {
+            local _ref="${1}" _found _n _digest
+            _found="$(docker buildx imagetools inspect --raw "${_ref}")" || {
               echo "::error::could not read the index ${_ref} names." >&2
               return 1
             }
-            _n="$(grep -c . <<< "${_found}" || true)"
-            if [[ "${_n}" -ne 1 ]]; then
-              echo "::error::${_ref} carries ${_n} image manifests for" \
+            _found="$(jq -c --arg os "${p_os}" --arg arch "${p_arch}" \
+                --arg variant "${p_variant:-}" '
+              [(.manifests // [])[]
+              | select((.annotations // {})["vnd.docker.reference.type"]
+                  != "attestation-manifest")
+              | select(.platform.os == $os
+                  and .platform.architecture == $arch
+                  and ($variant == "" or .platform.variant == $variant))]' \
+              <<< "${_found}")" \
+              && _n="$(jq 'length' <<< "${_found}")" \
+              && _digest="$(jq -r '.[0].digest' <<< "${_found}")" || {
+              echo "::error::could not parse the index ${_ref} names." >&2
+              return 1
+            }
+            if [[ "${_n}" != 1 ]]; then
+              echo "::error::${_ref} carries ${_n:-0} image manifests for" \
                 "${platform}; exactly one is required." >&2
               return 1
             fi
-            printf '%s\n' "${_found}"
+            if [[ ! "${_digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::${_ref} carries an image manifest for" \
+                "${platform} whose digest is missing or invalid" \
+                "('${_digest}')." >&2
+              return 1
+            fi
+            printf '%s\n' "${_digest}"
           }
           want="$(_child "${VERIFIED_REF}")" || exit 1
           got="$(_child "${pinned}")" || exit 1
