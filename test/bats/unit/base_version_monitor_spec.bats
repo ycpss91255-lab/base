@@ -104,6 +104,21 @@ esac
   assert_success
 }
 
+@test "compare: an rc number with a leading zero is read as decimal (base#2683)" {
+  run bash "${SCRIPT}" compare v0.43.0-rc08 v0.43.0-rc9
+  assert_success
+  assert_output ""
+}
+
+@test "compare: a suffix other than rcN orders neither way and prints nothing (base#2683)" {
+  run bash "${SCRIPT}" compare v0.43.0-rc9 v0.43.0-beta
+  assert_failure 1
+  assert_output ""
+  run bash "${SCRIPT}" compare v0.43.0-beta v0.43.0-rc9
+  assert_failure 1
+  assert_output ""
+}
+
 @test "compare: every pair in the shared version order (base#2683)" {
   local -a _versions
   mapfile -t _versions < /source/test/fixtures/version_order.txt

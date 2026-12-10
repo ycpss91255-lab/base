@@ -373,7 +373,7 @@ write one tag while the run read another.
 | `just docker stop hands compose the tooling tag its compose.yaml demands (#1015)` | the verb that ENDS the flow has to hand compose the one value its compose.yaml refuses to be read without, and it has to be the value the checkout's own resolver produces -- a second derivation would agree today and drift tomorrow. |
 | `just docker exec hands compose the tooling tag its compose.yaml demands (#1015)` | exec asks the same file the same way (its running-service precheck is a `compose ps`), so fixing only stop would leave the flow broken one verb earlier. |
 
-### test/bats/unit/base_version_monitor_spec.bats (17)
+### test/bats/unit/base_version_monitor_spec.bats (19)
 
 Version-compare + issue-open logic of the pull-based base version monitor:
 semver ordering (numeric, not lexical), a missing leading `v`, and the `run`
@@ -390,6 +390,8 @@ empty API answer).
 | `compare: numeric not lexical (v0.9.7 < v0.10.0)` | - |
 | `compare: newer major is behind (v0.41.0 < v1.0.0)` | - |
 | `compare: tolerates a missing leading v` | - |
+| `compare: an rc number with a leading zero is read as decimal (base#2683)` | - |
+| `compare: a suffix other than rcN orders neither way and prints nothing (base#2683)` | - |
 | `compare: every pair in the shared version order (base#2683)` | - |
 | `run: behind -> opens a tracking issue naming the target version` | - |
 | `run: opened issue carries the base-upgrade label` | - |

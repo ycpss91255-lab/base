@@ -63,9 +63,8 @@ _strip_v() {
   printf '%s' "${_v%%-*}"
 }
 
-# semver_gt <a> <b> -> exit 0 iff a > b, comparing major.minor.patch
-# numerically (so 0.10.0 > 0.9.7, which a lexical compare gets wrong),
-# then a release over its own -rcN, then rcN by number.
+# semver_gt <a> <b> -> exit 0 iff a > b: major.minor.patch as numbers
+# (0.10.0 > 0.9.7), then a release over its own -rcN, then rcN by number.
 semver_gt() {
   local _a _b
   _a="$(_strip_v "${1}")"
