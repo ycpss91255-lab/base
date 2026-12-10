@@ -233,13 +233,13 @@ _vm_from_version() {
     printf 'parent-unreachable'
     return 2
   fi
-  if ! git -C "${_root}" cat-file -e "${_first}:${_prefix}" 2>/dev/null; then
+  if ! git -C "${_root}" cat-file -e "${_first}:./${_prefix}" 2>/dev/null; then
     printf 'no-prior-subtree'
     return 1
   fi
 
   local _raw=""
-  if ! _raw="$(git -C "${_root}" show "${_first}:${_prefix}/.version" 2>/dev/null)"; then
+  if ! _raw="$(git -C "${_root}" show "${_first}:./${_prefix}/.version" 2>/dev/null)"; then
     printf 'version-missing'
     return 2
   fi
