@@ -10347,7 +10347,7 @@ call begin + detach
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
 
-### test/bats/unit/triage_label_yaml_spec.bats (13)
+### test/bats/unit/triage_label_yaml_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -10364,6 +10364,8 @@ call begin + detach
 | `triage-label: a failed label read adds nothing` | The step decides from a label read, and an API error is not an answer. Reading a failed `gh api` as an empty set (`\|\| true`, `\|\| echo '[]'`) would see "no state label" on an issue that carries ready-for-agent and add needs-triage to it, breaking the very rule this net enforces. A failed read fails the step and edits nothing (base#1713) |
 | `triage-label: two state labels without needs-triage fail the step and name both (base#1976)` | - |
 | `triage-label: needs-triage beside two other state labels is removed and the rest is reported (base#1976)` | - |
+| `triage-label: the step's role list is exactly the doc's table (base#1976)` | - |
+| `triage-label: one state label reports that nothing changes (base#1976)` | - |
 
 ### test/bats/unit/tui_backend_spec.bats (30)
 

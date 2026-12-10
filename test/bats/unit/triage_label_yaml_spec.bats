@@ -396,3 +396,26 @@ STUB
   run grep -v '^api ' "${BATS_TEST_TMPDIR}/gh.log"
   assert_output 'issue edit 4242 --repo ycpss91255-lab/base --remove-label needs-triage'
 }
+
+@test "triage-label: the step's role list is exactly the doc's table (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  local _listed
+  _listed="$(yaml_step_run "${WF_DIR}/triage-label.yaml" label "${_TRIAGE_STEP}" \
+    | tr '\n' ' ' | grep -oE 'states=\([^)]*\)' \
+    | sed -e 's/^states=(//' -e 's/)$//' | tr -s '[:space:]' '\n' \
+    | sed -e "s/['\"]//g" -e '/^$/d' | sort)"
+  [ -n "${_listed}" ]
+  assert_equal "${_listed}" "$(_state_roles | sort)"
+}
+
+@test "triage-label: one state label reports that nothing changes (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  local _role _roles
+  _roles="$(_state_roles)"
+  [ -n "${_roles}" ]
+  while IFS= read -r _role; do
+    run _triage_step_for "[{\"name\":\"enhancement\"},{\"name\":\"${_role}\"}]"
+    assert_success
+    assert_output --partial 'nothing to change'
+  done <<< "${_roles}"
+}
