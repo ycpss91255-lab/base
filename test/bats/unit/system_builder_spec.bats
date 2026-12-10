@@ -52,7 +52,7 @@ _suite() {
 }
 
 _daemon_holds() {
-  ( cd "${DAEMON}/volume" && ls; cd "${DAEMON}/container" && ls ) | sort
+  ( cd "${DAEMON}/volume" && ls; cd "${DAEMON}/container" && ls; cd "${DAEMON}/builder" && ls ) | sort
 }
 
 _orphan() {
@@ -61,11 +61,12 @@ _orphan() {
 }
 
 @test "a system run leaves no BuildKit container or state volume, pass or fail (base#2660)" {
-  _suite 'ls "${DAEMON}/container" >> "${DAEMON}/seen"'
+  _suite 'ls "${DAEMON}/container" >> "${DAEMON}/seen"; cat "${DAEMON}"/volume/* > "${DAEMON}/owner"'
   run _run_suite
   assert_success
   run cat "${DAEMON}/seen"
   assert_output --partial "buildx_buildkit_"
+  assert_equal "$(cat "${DAEMON}/owner")" "$(cat "${DAEMON}/self")"
   run _daemon_holds
   assert_output ""
 
@@ -159,7 +160,7 @@ case "$*" in
   "compose run "*)
     while (( $# )); do [[ "$1" == --name ]] && printf "%s" "$2" > "${DAEMON}/name"; shift; done
     touch "${DAEMON}/started"
-    trap "exit 143" TERM
+    trap "touch \"${DAEMON}/client_stopped\"; exit 143" TERM
     sleep 60 & wait ;;
 esac'
   local _just
@@ -174,4 +175,24 @@ esac'
   assert [ -s "${DAEMON}/name" ]
   run cat "${DAEMON}/calls"
   assert_output --partial "stop --time 60 $(cat "${DAEMON}/name")"
+  assert_line "rm -f $(cat "${DAEMON}/name")"
+  timeout 10 bash -c 'until [[ -e "${DAEMON}/client_stopped" ]]; do sleep 0.1; done'
+}
+
+@test "a system run that fails before it has a builder removes none (base#2660)" {
+  _suite 'true'
+  SYSTEM_DOCKER_SOCK="${BATS_TEST_TMPDIR}/absent.sock" run _run_suite
+  assert_failure
+  assert_output --partial "ci_no_docker_socket"
+  assert [ ! -e "${DAEMON}/calls" ]
+}
+
+@test "a system run that cannot name its own container says what a kill would leave (base#2660)" {
+  rm "${DAEMON}/self"
+  _suite 'true'
+  run _run_suite
+  assert_success
+  assert_output --partial "a killed run would leave its builder behind"
+  run _daemon_holds
+  assert_output ""
 }
