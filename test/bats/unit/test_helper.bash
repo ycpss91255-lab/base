@@ -1334,3 +1334,7 @@ assert_hook_argv() {
     [[ -f "${_file}" ]] || fail "${_kind} hook never ran (no ${_file})"
     assert_equal "$(cat "${_file}")" "$(printf '<%s>\n' "$@")"
 }
+
+canonical_expr() {
+  sed -E 's/\$\{\{[[:space:]]*/${{ /g; s/[[:space:]]*\}\}/ }}/g'
+}

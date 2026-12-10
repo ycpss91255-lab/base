@@ -962,9 +962,9 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: the Build devel stage step passes TEST_TOOLS_IMAGE from the testtools step output (base#1670)` | The generated Dockerfile declares `ARG TEST_TOOLS_IMAGE` with no default and uses it in `FROM ${TEST_TOOLS_IMAGE} AS test-tools-stage`, so a build step that omits the build-arg fails with a blank base name. Scoped to the Build devel stage step: the same line already sits in the devel-test and runtime-test steps, so a whole-file match would pass without the fix (base#1670). |
 | `build-worker.yaml: the Build runtime stage step passes TEST_TOOLS_IMAGE from the testtools step output (base#1680)` | The generated template has `ARG TEST_TOOLS_IMAGE` with no default and an uncommented `FROM ${TEST_TOOLS_IMAGE} AS test-tools-stage`. base#1670 saw `--target devel` fail without the build-arg ("base name (${TEST_TOOLS_IMAGE}) should not be blank"). A `--target runtime` build without it was not run; this step gets the same build-arg as its siblings. Scoped to that step: the devel-test, devel and runtime-test steps already carry the line, so a whole-file match would pass without the fix (base#1680). |
 | `build-worker.yaml: the runtime no-cache retry step passes TEST_TOOLS_IMAGE from the testtools step output (base#1680)` | The no-cache retry of the runtime build (base#1702) rebuilds the same `--target runtime` with the same Dockerfile, so it needs the same TEST_TOOLS_IMAGE build-arg as the first attempt. Without it, a stale cache import moves the failure from the import to a blank base name instead of recovering. Scoped to the retry step: the first attempt already carries the line (base#1680). |
-| `build-worker.yaml + publish-worker.yaml: every build-push step takes TEST_TOOLS_IMAGE from the step that resolves it (base#1957)` | - |
-| `build-worker.yaml: a build-push step without TEST_TOOLS_IMAGE, or with another value, is named (base#1957)` | - |
-| `build-worker.yaml: every extra-stage build receives the resolved TEST_TOOLS_IMAGE (base#1957)` | - |
+| `build-worker.yaml + publish-worker.yaml: every build step takes TEST_TOOLS_IMAGE from the step that resolves it (base#1957)` | - |
+| `build-worker.yaml: a build step without TEST_TOOLS_IMAGE, or with another value, is named (base#1957)` | - |
+| `build-worker.yaml: every extra-stage build and its retry receive TEST_TOOLS_IMAGE (base#1957)` | - |
 
 ### test/bats/unit/canonical_ignore_sync_lint_spec.bats (23)
 
