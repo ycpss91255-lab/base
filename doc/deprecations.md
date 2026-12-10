@@ -40,14 +40,41 @@ v1.0.0** and remove every entry's legacy path.
   in ANY layer, because a chain that still carries it has a half-finished
   migration. The pairs are declared in `dockerfile/toml_bridge.py`'s
   `_LEGACY_ALIASES`.
-- **Action at removal (v1.0.0):** drop the legacy-key fallback branch in
-  `setup.sh`'s deploy resolution, drop `deploy.runtime` from
-  `_validate_stage_override_key`, drop the per-stage `deploy.runtime`
-  fallback resolve, drop the `_setup_msg_deploy runtime_deprecated`
-  message, and drop the pair from `dockerfile/toml_bridge.py`'s
-  `_LEGACY_ALIASES`. Downstream `setup.conf` still carrying `runtime` will
-  then error -- the v1.0.0 downstream-upgrade workflow must rewrite the
-  key first.
+- **Action at removal (v1.0.0):** drop the alias from every file below.
+  `test/bats/unit/deprecations_doc_spec.bats` fails when a file that reads
+  the alias is missing from this list.
+  - `dist/script/docker/lib/deploy.sh`: the legacy fallback in
+    `_resolve_deploy_config`.
+  - `dist/script/docker/lib/stage.sh`: the per-stage fallback that reads
+    `deploy.runtime`, and `deploy.runtime` in
+    `_validate_stage_override_key`.
+  - `dist/script/docker/lib/schema.sh`: the `deploy.runtime` rows marked
+    `legacy alias` in `SCHEMA_VALIDATOR` and `SCHEMA_I18N`.
+  - `dist/script/docker/wrapper/setup.sh`: the `runtime_deprecated` message
+    in every language.
+  - `dist/script/docker/wrapper/setup_tui.sh`: the `deploy.runtime.migrate`
+    message in every language, the message box that shows it, the read
+    that falls back to `deploy.runtime`, and the per-stage menu item that
+    still edits `deploy.runtime` (switch it to `gpu_runtime`). The `deploy.runtime.prompt`
+    / `.auto` / `.nvidia` / `.off` messages belong to `gpu_runtime` and
+    stay.
+  - `dockerfile/toml_bridge.py`: the pairs in `_LEGACY_ALIASES`.
+  - `dockerfile/config-gen/internal/merge/merge.go`: the pairs in
+    `aliases`.
+  - `dockerfile/config-gen/internal/schema/decode.go`: the legacy branch
+    and the deprecation in `projectDeploy`.
+  - `dockerfile/config-gen/internal/schema/stage.go`: the legacy branch in
+    `stageDeploy`.
+  - `dockerfile/config-gen/internal/schema/validate.go`: the
+    `deploy.runtime` row.
+- **Action at removal, keep:** the INI to TOML converters rename the key
+  while they convert, so a repo that still carries an INI config gets a valid
+  `setup.toml`. Leave the rename in
+  `dist/script/docker/lib/ini_to_toml_migrate.sh` and
+  `dockerfile/config-gen/internal/convert/runtime.go` until the converters
+  themselves are removed.
+- **After removal:** a `setup.toml` that still carries `runtime` errors. The
+  v1.0.0 downstream-upgrade workflow must rewrite the key first.
 
 ## Removed in v0.11.0: `setup.sh` without a subcommand (BREAKING, no alias)
 
