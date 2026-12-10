@@ -25,6 +25,7 @@ setup() {
   git -C "${REPO}" config user.name t
   git -C "${REPO}" commit -q --allow-empty -m "base"
   BASE="$(git -C "${REPO}" rev-parse HEAD)"
+  unset GITHUB_BASE_REF GITHUB_EVENT_PATH
 }
 
 # Marker parts, joined at runtime.
@@ -529,4 +530,63 @@ _run_mg() {
   refute_output --partial "::error::"
   refute_output --partial "no range to check"
   assert_output --partial "no AI attribution in 2 commit(s)"
+}
+
+_event() {
+  jq -n --arg t "$1" --arg b "$2" '{pull_request: {title: $t, body: $b}}' \
+    > "${BATS_TEST_TMPDIR}/event.json"
+  export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/event.json"
+}
+
+@test "check_commit_attribution.sh: a pull request body with a co-author trailer fails though its commits are clean (base#1991)" {
+  _commit "feat: x"
+  _event "feat: x" "$(printf 'Closes #1\r\n\r\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_line "::error::pull request text: co-author trailer naming the model in message"
+  assert_line "::error::pull request text: noreply address in message"
+}
+
+@test "check_commit_attribution.sh: a pull request title with the generated-with footer fails (base#1991)" {
+  _commit "feat: x"
+  _event "$(printf '%s with %s Code' "Generated" "$(_model)")" ""
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_line "::error::pull request text: generated-with footer in message"
+}
+
+@test "check_commit_attribution.sh: a pull request body that only names the noreply address in prose passes (base#1991)" {
+  _commit "feat: x"
+  _event "feat: x" "$(printf 'Rejects %s in a trailer.\n\nCloses #1' "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 0
+  refute_output --partial "::error::"
+  assert_output --partial "no AI attribution in 1 commit(s)"
+}
+
+@test "check_commit_attribution.sh: a pull request with no body passes (base#1991)" {
+  _commit "feat: x"
+  printf '{"pull_request":{"title":"feat: x","body":null}}\n' > "${BATS_TEST_TMPDIR}/event.json"
+  export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/event.json"
+
+  _run_pr
+  assert_equal "${status}" 0
+}
+
+@test "check_commit_attribution.sh: an event payload with no readable pull request text fails (base#1991)" {
+  _commit "feat: x"
+  local _payload
+  for _payload in '' '{' '{}' '{"pull_request":{}}'; do
+    printf '%s' "${_payload}" > "${BATS_TEST_TMPDIR}/event.json"
+    export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/event.json"
+    _run_pr
+    assert_equal "${status}" 1
+    assert_output --partial "::error::cannot read the pull request title and body"
+  done
+  export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/absent.json"
+  _run_pr
+  assert_equal "${status}" 1
 }
