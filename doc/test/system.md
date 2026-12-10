@@ -52,8 +52,8 @@ which the default `ci` service does NOT provide. Run with `just
 test system` locally, or via the dedicated
 `System Regression Test` job in `self-test.yaml` on CI. Each test
 invokes one `docker buildx build` (~5-15s amd64, ~30-60s arm64
-QEMU); the dedicated `template-system` buildx builder
-(created/pruned per test.sh run) isolates the cache from the host's
+QEMU); a buildx builder of its own
+(created and removed by each test.sh run) isolates the cache from the host's
 default context.
 
 ### A missing prerequisite: a skip locally, a failure on CI
