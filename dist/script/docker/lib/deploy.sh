@@ -1375,6 +1375,14 @@ _deploy_abort_cleanup() {
   return 0
 }
 
+_deploy_dir_is_starting() {
+  local _entry
+  for _entry in "${1}"/* "${1}"/.[!.]* "${1}"/..?*; do
+    [[ -e "${_entry}" || -L "${_entry}" ]] || continue
+    [[ "${_entry}" == "${1}/owner" ]] || return 1
+  done
+}
+
 _reclaim_work_dirs() {
   local _root
   for _root in "$@"; do
@@ -1384,14 +1392,17 @@ _reclaim_work_dirs() {
 
 _reclaim_work_dirs_in() {
   local _root="${1:?"${FUNCNAME[0]}: missing root"}"
-  local _dir _owner _gone _why
+  local _dir _owner _starting _gone _why
   for _dir in "${_root}"/base-deploy.*; do
     [[ "${_dir##*/}" =~ ^base-deploy\.[A-Za-z0-9]{10}$ ]] || continue
     [[ -d "${_dir}" && ! -L "${_dir}" && -O "${_dir}" ]] || continue
+    _starting=0
+    ! _deploy_dir_is_starting "${_dir}" || _starting=1
     _owner=""
     if [[ -f "${_dir}/owner" && ! -L "${_dir}/owner" && -O "${_dir}/owner" ]]; then
       { read -r _owner < "${_dir}/owner"; } 2>/dev/null || true
     fi
+    [[ -n "${_owner}" ]] || (( ! _starting )) || continue
     _gone=0
     _deploy_owner_gone "${_owner}" || _gone=$?
     case "${_gone}" in
@@ -1570,13 +1581,22 @@ _generate_deploy_bundle() {
     _reclaim_work_dirs "${TMPDIR:-/tmp}" "$(dirname -- "${_out_dir}")"/*
   fi
 
-  local _work_root _work
+  local _work_root _work _work_owner
+  _work_owner="$(_deploy_owner_record "${_deploy_pid}")" || _work_owner="unverified"
   # base#1652: a failed or empty mktemp must abort before any path is built
   # from ${_work}, otherwise the next mkdir targets /config.
   _work_root="$(mktemp -d "${TMPDIR:-/tmp}/base-deploy.XXXXXXXXXX")" || _work_root=""
   if [[ -z "${_work_root}" ]]; then
     _log_err setup deploy_mktemp_failed \
       "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed)"
+    return 1
+  fi
+  printf '%s' "${_work_owner}" > "${_work_root}/owner" || true
+  _work="${_work_root}/bundle"
+  if ! mkdir -m 700 -- "${_work}" || ! mkdir -- "${_work}/config"; then
+    _log_err setup deploy_mktemp_failed \
+      "display=[setup] deploy: cannot create the work dir ${_work}"
+    ! _deploy_work_dir_safe "${_work_root}" || rm -rf -- "${_work_root}"
     return 1
   fi
   # base#1662: remove ${_work} when the shell ends mid-build (signal death,
@@ -1600,10 +1620,6 @@ _generate_deploy_bundle() {
   _DEPLOY_PRIOR_CHILDREN=" ${_prior[*]-} "
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
   trap "__s=\$?; _deploy_abort_cleanup $(printf '%q' "${_work_root}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
-  _deploy_owner_record "${_deploy_pid}" > "${_work_root}/owner" || true
-  _work="${_work_root}/bundle"
-  mkdir -m 700 "${_work}"
-  mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
 
