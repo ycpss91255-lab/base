@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **702 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -79,6 +79,21 @@ because the text is not what decides which image a run pulls.
 | `compose.yaml: an unset TEST_TOOLS_IMAGE fails naming the just recipe to run (#896)` | #896 loud, and actionable |
 | `compose.yaml: ci-system hands the container the TEST_TOOLS_IMAGE it runs (base#2173)` | a tag the caller pinned cannot be derived inside the container |
 | `compose.yaml: ci-system forwards GITHUB_ACTIONS when it is set, and nothing when it is not (base#2173)` | GITHUB_ACTIONS is how _run_system knows a CI runner from a local run |
+
+### test/bats/integration/config_backup_links_spec.bats (6)
+
+a `.bak` that is a link to the file being replaced has the same content but
+is not a copy; reporting it as the backup loses the file (base#2732). Every
+entry point runs for real against a vendored `.base`.
+
+| Test | Description |
+|------|-------------|
+| `init.sh --gen-conf --force does not take a link for a backup (base#2732)` | - |
+| `setup.sh reset --yes does not take a link for a backup (base#2732)` | - |
+| `build.sh --reset-conf -y does not take a link for a backup (base#2732)` | - |
+| `the INI migration does not take a link for a backup (base#2732)` | - |
+| `a backup name that is a link elsewhere is left alone (base#2732)` | - |
+| `a dangling link as backup name is skipped, not followed (base#2732)` | - |
 
 ### test/bats/integration/config_gen_admit_spec.bats (5)
 
