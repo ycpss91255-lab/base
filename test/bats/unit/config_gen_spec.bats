@@ -1175,6 +1175,29 @@ config_gen_tables layer.toml ${_name}"
   assert_output 0
 }
 
+@test "config-gen: tables publishes an rc 0 list and logs a malformed frame beside it (base#1969)" {
+  _seed_cg_subtree
+  local _wd="${BATS_TEST_TMPDIR}/wd"
+  mkdir -p "${_wd}"
+  printf '[a]\n' > "${_wd}/layer.toml"
+  _cg_mock_docker \
+    'case "$1" in
+       image) exit 0 ;;
+       run)
+         printf "a\n"
+         printf "D\0error\0conf_toml_parse_failed\0layer.toml\0" >&2
+         exit 0 ;;
+       *) exit 1 ;;
+     esac'
+
+  _run_cg_tables "${_wd}" layer.toml
+  assert_success
+  assert_output ""
+  assert_equal "$(_cg_tables_seen)" "$(printf '[a\n]')"
+  assert_logged_event config_gen_diag_malformed "file=layer.toml" "reason=count"
+  assert_equal "$(log_event_ids "${stderr}")" config_gen_diag_malformed
+}
+
 # _cg_native_stub <version-body>
 #   A native `config-gen` placed first on PATH. Every run appends its argv
 #   to ${CG_NATIVE_RUNS}; `version` then runs <version-body>.
