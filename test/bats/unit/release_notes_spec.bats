@@ -726,6 +726,7 @@ _final_series() {
     '**下游升級步驟**（從舊版升級）' \
     '' \
     '1. Commit what the first stage left behind.' \
+    '2. Run `just base upgrade v0.9.1` (from v0.9.0-rc1 or v0.9.0-rc2).' \
     '' \
     '### Fixed' \
     '- the final-only fix (#40, PR #41)' \
@@ -800,7 +801,7 @@ _final_series() {
     '' \
     '**下游升級步驟**' \
     '' \
-    '1. Upgrade.' \
+    '1. Run `just base upgrade v0.10.0`.' \
     '' \
     '### BREAKING' \
     '- the break of the final itself (#42, PR #43)'
@@ -828,7 +829,7 @@ _final_series() {
     '' \
     '**下游升級步驟**' \
     '' \
-    '1. Upgrade.' \
+    '1. Run `just base upgrade v0.11.0`.' \
     '' \
     '### Fixed' \
     '- a fix (#5, PR #6)' \
@@ -930,6 +931,45 @@ _final_series() {
   run "${NOTES}" --page v0.9.1 "${CL}"
   assert_failure 1
   assert_output --partial 'v0.9.1 has no upgrade steps'
+}
+
+@test "release_notes.sh --page: upgrade steps that never name the version being released are refused (#2132)" {
+  _final_series
+  sed -i 's/upgrade v0\.9\.1/upgrade <version>/' "${CL}/v0.9.md"
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'upgrade steps of v0.9.1 never name v0.9.1'
+  assert_output --partial "${CL}/v0.9.md"
+}
+
+@test "release_notes.sh --page: a longer version or an RC of the version is not the version being released (#2132)" {
+  local _other
+  for _other in v0.9.10 'from v0.9.1-rc1'; do
+    _final_series
+    sed -i "s/upgrade v0\\.9\\.1/upgrade ${_other}/" "${CL}/v0.9.md"
+    grep -qF "upgrade ${_other}" "${CL}/v0.9.md"
+
+    run "${NOTES}" --page v0.9.1 "${CL}"
+    assert_failure 1
+    assert_output --partial 'upgrade steps of v0.9.1 never name v0.9.1'
+  done
+}
+
+@test "release_notes.sh --page: a lead that still targets an RC is refused, quoting every place (#2132)" {
+  local _stale
+  for _stale in 'just base upgrade v0.9.0-rc2' './.base/upgrade.sh v0.9.0-rc2' \
+    'build-worker.yaml@v0.9.0-rc2' 'test-tools:v0.9.0-rc2' '本候選版'; do
+    _final_series
+    sed -i "s|^1\\. Commit.*|1. ${_stale}|" "${CL}/v0.9.md"
+    grep -qF "1. ${_stale}" "${CL}/v0.9.md"
+
+    run "${NOTES}" --page v0.9.1 "${CL}"
+    assert_failure 1
+    assert_output --partial 'v0.9.1 still describes a release candidate'
+    assert_output --partial "${_stale##* }"
+    assert_output --partial "${CL}/v0.9.md"
+  done
 }
 
 @test "release_notes.sh --page: an RC page is the RC's own notes, unchanged (#2132)" {

@@ -6710,7 +6710,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (45)
+### test/bats/unit/release_notes_spec.bats (48)
 
 | Test | Description |
 |------|-------------|
@@ -6750,6 +6750,9 @@ naming the path and what its absence costs.
 | `release_notes.sh --page: a final without upgrade steps is refused, naming the file and the place (#2132)` | - |
 | `release_notes.sh --page: an upgrade heading with no numbered step of its own is refused (#2132)` | - |
 | `release_notes.sh --page: an upgrade heading below the first category is not the lead (#2132)` | - |
+| `release_notes.sh --page: upgrade steps that never name the version being released are refused (#2132)` | - |
+| `release_notes.sh --page: a longer version or an RC of the version is not the version being released (#2132)` | - |
+| `release_notes.sh --page: a lead that still targets an RC is refused, quoting every place (#2132)` | - |
 | `release_notes.sh --page: an RC page is the RC's own notes, unchanged (#2132)` | - |
 | `release_notes.sh --page: an entry the changelog scan loses in any covered section refuses the page (#2132)` | - |
 | `release_notes.sh --page: an unclosed fence in a covered section refuses the page (#2132)` | - |
