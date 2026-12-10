@@ -5,26 +5,46 @@ import (
 	"testing"
 )
 
-// A numbered scalar beside its family's array under a table the walk
-// refused -- `cap_add_1` and `[[bogus.cap_add]]` under the unknown
-// [bogus] -- is not judged for two spellings: the table's refusal is the
-// file's only one, as nothing under a refused table is judged, the rule
-// Decode already applies when it types no array under a refused path
-// (base#1443 review round 1 finding 1).
-//
-// Expected values: the generator's own rule for a refused table
-// (checkSpellings, base#1443 review round 1 finding 3). Both halves
-// refuse this input: dockerfile/toml_bridge.py `--kv`, run with tomli
-// (base#1443 review round 1 mutation survey), gives rc 1 "bogus.cap_add_1
-// is carried two ways", since the bridge knows no section list, while
-// the generator refuses [bogus] itself, conf_unknown_table at line 1,
-// column 1, as _setup_conf_check_known refuses the section.
-func TestDecodeTwoSpellingsUnderARefusedTableIsNotJudged(t *testing.T) {
-	src := "[bogus]\ncap_add_1 = \"x\"\n\n[[bogus.cap_add]]\ncap = \"A\"\n"
+func TestDecodeTwoSpellingsUnderAnUnknownTable(t *testing.T) {
+	for _, c := range []struct {
+		name, src string
+		want      []Refusal
+	}{
+		{
+			"unknown table",
+			"[bogus]\ncap_add_1 = \"x\"\n\n[[bogus.cap_add]]\ncap = \"A\"\n",
+			[]Refusal{{Event: "conf_family_two_spellings", Path: []string{"bogus", "cap_add_1"}, Line: 2, Col: 1}},
+		},
+		{
+			"nested unknown table",
+			"[bogus.sub]\narg_1 = \"x\"\n\n[[bogus.sub.args]]\nkey = \"A\"\n",
+			[]Refusal{{Event: "conf_family_two_spellings", Path: []string{"bogus", "sub", "arg_1"}, Line: 2, Col: 1}},
+		},
+		{
+			"another unknown table keeps its refusal",
+			"[bogus]\narg_1 = \"x\"\n\n[[bogus.args]]\nkey = \"A\"\n\n[other]\nk = \"v\"\n",
+			[]Refusal{
+				{Event: "conf_family_two_spellings", Path: []string{"bogus", "arg_1"}, Line: 2, Col: 1},
+				{Event: "conf_unknown_table", Path: []string{"other"}, Line: 7, Col: 1},
+			},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, refusals := Decode([]byte(c.src))
+
+			if !reflect.DeepEqual(refusals, c.want) {
+				t.Errorf("Decode(%q) refusals = %+v, want %+v", c.src, refusals, c.want)
+			}
+		})
+	}
+}
+
+func TestDecodeTwoSpellingsUnderATableNamedWithNULKeepsTheNULRefusal(t *testing.T) {
+	src := "[\"a\\u0000b\"]\narg_1 = \"x\"\n\n[[\"a\\u0000b\".args]]\nkey = \"A\"\n"
 
 	_, refusals := Decode([]byte(src))
 
-	want := []Refusal{{Event: "conf_unknown_table", Path: []string{"bogus"}, Line: 1, Col: 1}}
+	want := []Refusal{{Event: "conf_value_nul_refused", Path: []string{"a\x00b"}, Line: 1, Col: 1}}
 	if !reflect.DeepEqual(refusals, want) {
 		t.Errorf("Decode(%q) refusals = %+v, want %+v", src, refusals, want)
 	}

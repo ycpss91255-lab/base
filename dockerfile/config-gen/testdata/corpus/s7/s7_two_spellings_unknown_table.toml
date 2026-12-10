@@ -1,0 +1,5 @@
+[bogus]
+arg_1 = "x"
+[[bogus.args]]
+key = "A"
+# expect: verdict=refuse event=conf_family_two_spellings line=2 col=1 key=bogus.arg_1 apply=refuse
