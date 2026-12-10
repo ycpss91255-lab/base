@@ -9194,7 +9194,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (32)
+### test/bats/unit/stop_sh_spec.bats (39)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9250,6 +9250,13 @@ runs).
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
 | `stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `stop.sh -- --lang xx: passes --lang xx to compose down without a locale WARNING (base#2573)` | - |
+| `stop.sh -- -C DIR: does not chdir and passes -C DIR to compose down (base#2573)` | - |
+| `stop.sh -- -v: -v reaches compose down and does not enable the verbose listing (base#2573)` | - |
+| `stop.sh -- -v: pre/post hooks still receive the original argv, -- included (base#2573 regression)` | - |
+| `stop.sh --lang zh-TW --dry-run: wrapper --lang still consumed, not passed to compose (base#2573 regression)` | - |
+| `stop.sh -C DIR --dry-run: -C DIR not passed to compose down (base#2573 regression)` | - |
+| `stop.sh --dry-run --timeout 5: compose flags without -- still pass through (base#2573 regression)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 

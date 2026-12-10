@@ -454,3 +454,69 @@ _self_managed_sandbox() {
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+@test "stop.sh -- --lang xx: passes --lang xx to compose down without a locale WARNING (base#2573)" {
+  run bash "${SANDBOX}/stop.sh" --dry-run -- --lang xx
+  assert_success
+  refute_output --partial "WARNING"
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans --lang xx$'
+}
+
+@test "stop.sh -- -C DIR: does not chdir and passes -C DIR to compose down (base#2573)" {
+  local ALT="${TEMP_DIR}/alt2573"
+  mkdir -p "${ALT}"
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=altimg"
+    echo "DOCKER_HUB_USER=altuser"
+  } > "${ALT}/.env.generated"
+
+  run bash "${SANDBOX}/stop.sh" --dry-run -- -C "${ALT}"
+  assert_success
+  refute_output --partial "altuser-altimg"
+  assert_line --regexp "^\[dry-run\] docker compose .*mockuser-mockimg.* down --remove-orphans -C ${ALT}\$"
+}
+
+@test "stop.sh -- -v: -v reaches compose down and does not enable the verbose listing (base#2573)" {
+  printf 'mockuser-mockimg (running)\n' > "${DOCKER_PS_A_FILE}"
+  run bash "${SANDBOX}/stop.sh" --dry-run -- -v
+  assert_success
+  refute_output --partial "Tearing down containers"
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans -v$'
+}
+
+@test "stop.sh -- -v: pre/post hooks still receive the original argv, -- included (base#2573 regression)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" -- -v
+  assert_success
+  assert_hook_argv pre -- -v
+  assert_hook_argv post -- -v
+}
+
+@test "stop.sh --lang zh-TW --dry-run: wrapper --lang still consumed, not passed to compose (base#2573 regression)" {
+  run bash "${SANDBOX}/stop.sh" --lang zh-TW --dry-run
+  assert_success
+  refute_output --partial "WARNING"
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans$'
+}
+
+@test "stop.sh -C DIR --dry-run: -C DIR not passed to compose down (base#2573 regression)" {
+  local ALT="${TEMP_DIR}/alt2573r"
+  mkdir -p "${ALT}/.base/dist/script/docker/lib"
+  cp /source/dist/script/docker/lib/* "${ALT}/.base/dist/script/docker/lib/"
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=altimg"
+    echo "DOCKER_HUB_USER=altuser"
+  } > "${ALT}/.env.generated"
+
+  run bash "${SANDBOX}/stop.sh" -C "${ALT}" --dry-run
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker compose .*altuser-altimg.* down --remove-orphans$'
+}
+
+@test "stop.sh --dry-run --timeout 5: compose flags without -- still pass through (base#2573 regression)" {
+  run bash "${SANDBOX}/stop.sh" --dry-run --timeout 5
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans --timeout 5$'
+}
