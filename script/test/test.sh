@@ -229,11 +229,7 @@ readonly _LINT_TOOLS=(
 #
 # The order therefore stays as it is: phase order, which is also the
 # order the reports come out in and the order the failure summary names
-# them in. The wall-clock lever that does exist is elsewhere: running the
-# independent drivers concurrently, bounded by the slowest driver rather
-# than by their sum, since a handful of them are most of the phase. That
-# is a separate change with its own interleaving question and is
-# deliberately not made here.
+# them in.
 #
 # What this comment does NOT carry is a measurement: how long a driver
 # takes, or how far repeat timings of the table spread. Nothing re-derives
@@ -570,8 +566,7 @@ _run_lint_tool() {
 # suppression context -- which re-arms `set -e` for itself. Each driver
 # keeps its own errexit and its own ERR trap, and the trap still names
 # the driver that died because `_LINT_ACTIVE_TOOL` is set inside that
-# same subshell. stdout and stderr are inherited, not piped, so the
-# drivers that stream progress interleave exactly as they did before.
+# same subshell.
 #
 # THAT SHAPE IS ONLY HALF THE INVARIANT. The suppression a `||` creates
 # is a property of the CALL, not of this function: a caller who writes
@@ -600,15 +595,31 @@ _run_lint_tool() {
 # silently left `set +e` behind would disarm every check after it.
 _run_lint_tools() {
   _refuse_suppressed_errexit "the lint phase"
-  local _tool _rc
   local _caller_opts="$-"
-  local -a _failed=()
+  local -a _tools=( "$@" ) _running=() _status=() _failed=()
+  local _cores _reports _i _pid _rc _next=0
+  _cores="$(nproc 2>/dev/null)" || _cores=1
+  _reports="$(mktemp -d)"
   set +e
-  for _tool in "$@"; do
-    ( set -e; _run_lint_tool "${_tool}" )
-    _rc=$?
-    (( _rc == 0 )) || _failed+=( "${_tool}" )
+  for _i in "${!_tools[@]}"; do
+    ( set -e; _run_lint_tool "${_tools[_i]}" ) > "${_reports}/${_i}" 2>&1 &
+    _running[$!]="${_i}"
+    while (( ${#_running[@]} >= _cores || ( ${#_running[@]} > 0 && _i == ${#_tools[@]} - 1 ) )); do
+      _pid=""
+      wait -n -p _pid "${!_running[@]}"
+      _rc=$?
+      [[ -n "${_pid}" ]] || break 2
+      _status[_running[_pid]]="${_rc}"
+      unset "_running[${_pid}]"
+      while [[ -n "${_status[_next]:-}" ]]; do
+        cat "${_reports}/${_next}"
+        (( _status[_next] == 0 )) || _failed+=( "${_tools[_next]}" )
+        _next=$(( _next + 1 ))
+      done
+    done
   done
+  _failed+=( "${_tools[@]:_next}" )
+  rm -rf "${_reports}"
   [[ "${_caller_opts}" != *e* ]] || set -e
   (( ${#_failed[@]} == 0 )) || _die ci_lint_phase_failed \
     "${#_failed[@]} of $# lint tools failed: ${_failed[*]}. Each report is above, in phase order; this run enumerated all of them."
