@@ -34,8 +34,9 @@
 #       image pin and the same `-ignore` suppressions, both read out of the
 #       workflow so a bump there cannot leave this behind.
 #   ./script/ci/pre_pr_mirror.sh --commit-attribution
-#       Run the commit-attribution job's check over the commits a PR from
-#       HEAD would carry: script/ci/check_commit_attribution.sh over
+#       Run the commit-attribution job's checks over the commits a PR from
+#       HEAD would carry: script/ci/check_commit_attribution.sh and
+#       script/ci/check_removed_tests.sh over
 #       <base>..HEAD, where <base> is PRE_PR_MIRROR_BASE (the run's --base,
 #       default origin/main), base#1989.
 #   ./script/ci/pre_pr_mirror.sh --coverage-shards
@@ -297,9 +298,13 @@ _commit_attribution() {
     return 1
   }
   head_sha="$(git -C "${_MIRROR_ROOT}" rev-parse HEAD)"
-  (cd "${_MIRROR_ROOT}" \
-    && EVENT_NAME=pull_request BASE_SHA="${base_sha}" HEAD_SHA="${head_sha}" \
-      bash ./script/ci/check_commit_attribution.sh)
+  local check rc=0
+  for check in check_commit_attribution.sh check_removed_tests.sh; do
+    (cd "${_MIRROR_ROOT}" \
+      && EVENT_NAME=pull_request BASE_SHA="${base_sha}" HEAD_SHA="${head_sha}" \
+        bash "./script/ci/${check}") || rc=1
+  done
+  return "${rc}"
 }
 
 # _ci_shards_raw -- the CI_SHARDS value the coverage matrix is computed
