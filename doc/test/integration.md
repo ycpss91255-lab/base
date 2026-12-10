@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **713 tests**.
+Integration specs under `test/bats/integration/`: **721 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1205,7 +1205,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 |------|-------------|
 | `the printed manifest equals what the resync installs (refs #927)` | - |
 
-### test/bats/integration/init_new_repo_spec.bats (64)
+### test/bats/integration/init_new_repo_spec.bats (72)
 
 End-to-end verification that `init.sh` produces a complete repo skeleton in
 an empty directory. **Level 1** (file generation only, no Docker). The
@@ -1286,6 +1286,14 @@ the unit `tui_spec`.
 | `init.sh refuses to run when the subtree root carries .git (base template source)` | Self-run guard (ADR-00000011 sec.8): .git at subtree root -> refuse, no scaffold |
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
+| `new repo under docker/: the version monitor lands where GitHub reads it and calls a path that exists (base#2147)` | - |
+| `new repo under docker/: main.yaml lands at the top and builds from docker/ (base#2147)` | - |
+| `new repo under docker/: an existing main.yaml at the top is left alone (base#2147)` | - |
+| `new repo under docker/: a main.yaml that is a dangling symlink is left alone (base#2147)` | - |
+| `resync under docker/: the version monitor is created at the top and staged (base#2147)` | - |
+| `resync under docker/: a failed run removes its workflow from the top and keeps the user's (base#2147)` | - |
+| `resync under docker/: a failed run keeps a version monitor the user already had at the top (base#2147)` | - |
+| `new repo inside a checkout that does not track its .base: nothing is written outside the repo (base#2147)` | - |
 
 ### test/bats/integration/init_no_dockerfile_spec.bats (4)
 

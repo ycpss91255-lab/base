@@ -978,3 +978,121 @@ YAML
   assert [ -f "${REPO_DIR}/.github/workflows/base-version-monitor.yaml" ]
   assert [ ! -e "${REPO_DIR}/.github/workflows/main.yaml" ]
 }
+
+_nest_under_docker() {
+  TOP_DIR="${TMP_ROOT}/nested_app"
+  NEST_DIR="${TOP_DIR}/docker"
+  mkdir -p "${TOP_DIR}"
+  cd "${TOP_DIR}"
+  mv "${REPO_DIR}" "${NEST_DIR}"
+  git init -q -b main
+  git config user.email t@t
+  git config user.name t
+  git add -f docker/.base
+  git commit -q -m "add docker/.base"
+}
+
+@test "new repo under docker/: the version monitor lands where GitHub reads it and calls a path that exists (base#2147)" {
+  _nest_under_docker
+  bash docker/.base/dist/script/base/init.sh
+
+  assert [ ! -e "${NEST_DIR}/.github" ]
+  local _cmd
+  _cmd="$(sed -n 's/^ *run: \(.*check-base-version\.sh\) run$/\1/p' \
+    "${TOP_DIR}/.github/workflows/base-version-monitor.yaml")"
+  assert_equal "${_cmd}" "./docker/.base/dist/script/base/check-base-version.sh"
+  assert [ -x "${TOP_DIR}/${_cmd}" ]
+}
+
+@test "new repo under docker/: main.yaml lands at the top and builds from docker/ (base#2147)" {
+  _nest_under_docker
+  bash docker/.base/dist/script/base/init.sh
+
+  assert [ -f "${NEST_DIR}/Dockerfile" ]
+  run grep -E '^      context_path: ' "${TOP_DIR}/.github/workflows/main.yaml"
+  assert_output "      context_path: docker"
+  run grep -E '^      image_name: ' "${TOP_DIR}/.github/workflows/main.yaml"
+  assert_output "      image_name: nested_app"
+  run grep -F 'release-worker.yaml' "${TOP_DIR}/.github/workflows/main.yaml"
+  assert_failure
+}
+
+@test "new repo under docker/: an existing main.yaml at the top is left alone (base#2147)" {
+  _nest_under_docker
+  mkdir -p .github/workflows
+  printf 'name: mine\njobs:\n  call-release:\n    runs-on: ubuntu-latest\n' > .github/workflows/main.yaml
+  cp .github/workflows/main.yaml "${TMP_ROOT}/mine.yaml"
+  bash docker/.base/dist/script/base/init.sh
+
+  run diff "${TMP_ROOT}/mine.yaml" .github/workflows/main.yaml
+  assert_success
+}
+
+@test "new repo under docker/: a main.yaml that is a dangling symlink is left alone (base#2147)" {
+  _nest_under_docker
+  mkdir -p .github/workflows
+  ln -s missing.yaml .github/workflows/main.yaml
+  run bash docker/.base/dist/script/base/init.sh
+  assert_success
+
+  assert_equal "$(readlink .github/workflows/main.yaml)" "missing.yaml"
+  assert [ ! -e .github/workflows/missing.yaml ]
+}
+
+@test "resync under docker/: the version monitor is created at the top and staged (base#2147)" {
+  _nest_under_docker
+  printf 'FROM alpine\n' > docker/Dockerfile
+  git add docker/Dockerfile
+  git commit -q -m "consumer"
+  bash docker/.base/dist/script/base/init.sh
+
+  assert [ ! -e "${NEST_DIR}/.github" ]
+  run git diff --cached --name-only -- .github
+  assert_output ".github/workflows/base-version-monitor.yaml"
+}
+
+@test "resync under docker/: a failed run removes its workflow from the top and keeps the user's (base#2147)" {
+  _nest_under_docker
+  printf 'FROM alpine\nCOPY .base/config /tmp/config\n' > docker/Dockerfile
+  mkdir -p .github/workflows
+  printf 'name: mine\n' > .github/workflows/main.yaml
+  git add docker/Dockerfile .github
+  git commit -q -m "consumer"
+  printf '\napply_migrations() { [[ -e "%s" ]] && echo seen > "%s"; return 1; }\n' \
+    "${TOP_DIR}/.github/workflows/base-version-monitor.yaml" "${TMP_ROOT}/seen" \
+    >> docker/.base/dist/script/docker/lib/dockerfile_migrate.sh
+
+  run bash docker/.base/dist/script/base/init.sh
+  assert_failure
+  assert [ -e "${TMP_ROOT}/seen" ]
+  assert [ ! -e .github/workflows/base-version-monitor.yaml ]
+  assert_equal "$(cat .github/workflows/main.yaml)" "name: mine"
+}
+
+@test "resync under docker/: a failed run keeps a version monitor the user already had at the top (base#2147)" {
+  _nest_under_docker
+  printf 'FROM alpine\nCOPY .base/config /tmp/config\n' > docker/Dockerfile
+  mkdir -p .github/workflows
+  printf 'name: mine\n' > .github/workflows/base-version-monitor.yaml
+  git add docker/Dockerfile .github
+  git commit -q -m "consumer"
+  printf '\napply_migrations() { return 1; }\n' \
+    >> docker/.base/dist/script/docker/lib/dockerfile_migrate.sh
+
+  run bash docker/.base/dist/script/base/init.sh
+  assert_failure
+  assert_equal "$(cat .github/workflows/base-version-monitor.yaml)" "name: mine"
+}
+
+@test "new repo inside a checkout that does not track its .base: nothing is written outside the repo (base#2147)" {
+  _nest_under_docker
+  git rm -rq --cached docker/.base
+  git commit -q -m "untrack"
+  bash docker/.base/dist/script/base/init.sh
+
+  assert [ ! -e "${TOP_DIR}/.github" ]
+  assert [ -f "${NEST_DIR}/.github/workflows/base-version-monitor.yaml" ]
+  run grep -F 'run: ./.base/dist/script/base/check-base-version.sh run' \
+    "${NEST_DIR}/.github/workflows/base-version-monitor.yaml"
+  assert_success
+}
