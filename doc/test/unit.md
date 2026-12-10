@@ -1431,7 +1431,7 @@ code, base#1562.
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
 
-### test/bats/unit/ci_spec.bats (167)
+### test/bats/unit/ci_spec.bats (169)
 
 | Test | Description |
 |------|-------------|
@@ -1440,6 +1440,8 @@ code, base#1562.
 | `_run_shellcheck: picks up every .sh file in script/test/ (#876)` | - |
 | `_run_shellcheck: lints every *.sh the dist/ tree ships (base#1113)` | base#1113 the dist/ half named its find roots, and the tree grew two scripts outside every one of them |
 | `_run_shellcheck: exits non-zero when shellcheck fails on any script` | Strict-mode propagation |
+| `_run_shellcheck: more than one shellcheck runs at a time (base#2657)` | - |
+| `_run_shellcheck: every batch prints its findings and the lint fails (base#2657)` | - |
 | `_run_lint_tool: names the tool and the signal when a driver dies of SIGPIPE (#898)` | 141 reported as tool + command + SIGPIPE |
 | `_run_lint_tool: names the tool when a driver fails without a signal (#898)` | Plain non-zero abort still names the tool |
 | `_run_lint_tool: a clean driver reports nothing and leaves no ERR trap armed (#898)` | Silent on success, trap disarmed after |

@@ -169,6 +169,48 @@ teardown() {
   assert_failure
 }
 
+@test "_run_shellcheck: more than one shellcheck runs at a time (base#2657)" {
+  local _live="${BATS_TEST_TMPDIR}/live" _met="${BATS_TEST_TMPDIR}/met"
+  mkdir -p "${_live}"
+  mock_cmd "nproc" 'echo 2'
+  mock_cmd "shellcheck" '
+    [[ "$1" == "-x" && "$#" -gt 2 ]] || exit 0
+    : > "'"${_live}"'/$$"
+    for _ in $(seq 1 100); do
+      _running=("'"${_live}"'"/*)
+      (( ${#_running[@]} < 2 )) || : > "'"${_met}"'"
+      [[ ! -e "'"${_met}"'" ]] || break
+      sleep 0.1
+    done
+    rm -f "'"${_live}"'/$$"'
+  run bash -c '
+    source /source/script/test/test.sh
+    _run_shellcheck
+  '
+  assert_success
+  assert [ -e "${_met}" ]
+}
+
+@test "_run_shellcheck: every batch prints its findings and the lint fails (base#2657)" {
+  local _root="${BATS_TEST_TMPDIR}/repo" _i
+  mkdir -p "${_root}/dist/script/docker/wrapper" "${_root}/dist/script/docker/lib" "${_root}/script"
+  for _i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    printf '#!/usr/bin/env bash\ncat $1\n' > "${_root}/dist/tool_${_i}.sh"
+  done
+  printf '#!/usr/bin/env bash\n' | tee "${_root}/dist/script/docker/wrapper/w.sh" \
+    "${_root}/dist/script/docker/lib/l.sh" "${_root}/script/s.sh" "${_root}/root.sh" > /dev/null
+  run bash -c '
+    set -eo pipefail
+    REPO_ROOT="$1"
+    source /source/script/test/drivers/shellcheck.sh
+    _run_shellcheck
+  ' _ "${_root}"
+  assert_failure
+  for _i in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    assert_output --partial "tool_${_i}.sh line 2:"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _run_lint_tool: an abort the driver cannot explain
 #

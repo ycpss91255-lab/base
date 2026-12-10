@@ -8,11 +8,25 @@
 # in
 #
 # Contract: runs INSIDE the ci container where test.sh invokes it.
-# References ${REPO_ROOT} (a global exported by test.sh). Function name +
-# behaviour are byte-identical to the pre-split monolith so the call
-# sites in test.sh's main are unchanged.
+# References ${REPO_ROOT} (a global exported by test.sh).
 
 # ── ShellCheck ───────────────────────────────────────────────────────────────
+
+_shellcheck_tree() {
+  local _root="${1:?BUG: _shellcheck_tree expects a directory}"
+  local _reports _rc=0
+  _reports="$(mktemp -d)"
+  # shellcheck disable=SC2016
+  find "${_root}" -name "*.sh" -type f -print0 \
+    | LC_ALL=C sort -z \
+    | xargs -0 -P "$(nproc)" -n 6 bash -c '
+        report="$(mktemp "${0}/${1##*/}.XXXXXX")" || exit 1
+        shellcheck -x "$@" > "${report}" 2>&1
+      ' "${_reports}" || _rc=$?
+  find "${_reports}" -type f -print0 | LC_ALL=C sort -z | xargs -0 -r cat
+  rm -rf "${_reports}"
+  return "${_rc}"
+}
 
 _run_shellcheck() {
   echo "--- Running ShellCheck ---"
@@ -36,8 +50,7 @@ _run_shellcheck() {
   # which is the defect this find replaces. -type f so nothing but a
   # regular file is handed to shellcheck. -x so source-following resolves
   # the lib/ references the way the shipped scripts do.
-  find "${REPO_ROOT}/dist" -name "*.sh" -type f -print0 \
-    | xargs -0 shellcheck -x
+  _shellcheck_tree "${REPO_ROOT}/dist"
 
   # local==CI parity: the consumer Dockerfile devel-test stage lints
   # the SHIPPED wrappers + libs with `shellcheck -S warning` and WITHOUT -x,
@@ -66,8 +79,7 @@ _run_shellcheck() {
   # whose targets under dist/ are already linted above (twice, once
   # flat). -x so source-following resolves the _lib.sh / _log_*
   # references the way test.sh sees them.
-  find "${REPO_ROOT}/script" -name "*.sh" -type f -print0 \
-    | xargs -0 shellcheck -x
+  _shellcheck_tree "${REPO_ROOT}/script"
   # The repo-root compatibility forwarders. The find roots above are all
   # subdirectories, so a script at the root would otherwise go unlinted --
   # and a hand-written pair of names is how the SECOND forwarder would
