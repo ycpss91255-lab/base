@@ -197,6 +197,16 @@ _down_project() {
   COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
 }
 
+_has_dry_run() {
+  local _arg
+  for _arg in "$@"; do
+    case "${_arg}" in
+      --dry-run|--dry-run=true) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 main() {
   local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
@@ -210,7 +220,6 @@ main() {
   # designed, documented or named privately. `local` is visible to
   # _down_project (bash scopes dynamically), which is the only reader.
   local VERBOSE=false
-  local _arg
   DRY_RUN=false
 
   while [[ $# -gt 0 ]]; do
@@ -260,11 +269,7 @@ main() {
         ;;
       --)
         shift
-        for _arg in "$@"; do
-          case "${_arg}" in
-            --dry-run|--dry-run=true) DRY_RUN=true ;;
-          esac
-        done
+        _has_dry_run "$@" && DRY_RUN=true
         PASSTHROUGH+=("$@")
         break
         ;;
