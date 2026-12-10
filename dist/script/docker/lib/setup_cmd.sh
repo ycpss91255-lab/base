@@ -994,22 +994,36 @@ _setup_toml_entry_label() {
   _stel_out="${_stel_hdr}${_stel_fields:+ ${_stel_fields}}"
 }
 
+_setup_add_slot() {
+  local _section="${1:?}" _prefix="${2:?}"
+  local -n _sas_max="${3:?}" _sas_slot="${4:?}"
+  local _first=1 _i _n _empty=""
+  _mount_first_add_slot "${_section}" "${_prefix}" _first
+  _sas_max=0
+  for (( _i=0; _i<${#_keys[@]}; _i++ )); do
+    [[ "${_keys[_i]}" == "${_section}.${_prefix}"* ]] || continue
+    _n="${_keys[_i]##*_}"
+    [[ "${_n}" =~ ^[0-9]+$ ]] || continue
+    (( _n <= _sas_max )) || _sas_max="${_n}"
+    if [[ -z "${_empty}" && -z "${_vals[_i]}" ]] && (( _n >= _first )); then
+      _empty="${_n}"
+    fi
+  done
+  _sas_slot="${_empty:-$(( _sas_max + 1 ))}"
+  (( _sas_slot >= _first )) || _sas_slot="${_first}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_add
 #
 # Subcommand handler for `setup.sh add <section>.<list> <value>`.
-# Finds the next available numeric suffix N (max-existing + 1, or 1
-# when the section has no entries with that prefix) and writes
-# `<list>_N = <value>` via `_upsert_conf_value`. Bootstraps setup.toml
+# Writes `<list>_N = <value>` via `_upsert_conf_value`, N from
+# `_setup_add_slot`. Bootstraps setup.toml
 # from the template default if absent so first-time users can `add`
 # before they ever ran `apply`. Validators fire through
 # `_setup_validate_kv` against the synthesized key, so e.g.
 # `add volumes.mount` enforces the same `_validate_mount` that
 # `set volumes.mount_3` does. Does NOT regenerate .env.generated.
-#
-# Numbering uses max+1 (never fills gaps left by remove). Predictable
-# for tooling; matches the TUI's `_edit_list_section` "next slot"
-# behaviour.
 #
 # Usage: _setup_add <section>.<list> <value>
 #                   [--base-path PATH] [--lang LANG]
@@ -1128,17 +1142,6 @@ _setup_add() {
   local _conf=""
   _setup_write_target "${_base_path}" "${_is_local}" _conf
 
-  # Scan keys[] for "<section>.<list>_<digits>". Pick the first slot
-  # whose value is empty (reuses placeholder slots from the template
-  # default, matches the TUI's `_edit_list_section` behaviour); fall
-  # back to max+1 when every populated slot has content. Reads the
-  # merged effective view (template ← repo override) so the new index
-  # lands past any inherited template slot the user hasn't yet bumped.
-  # The read goes through the format-dispatching reader: on a TOML file
-  # the numbered keys are `[[array of tables]]` blocks the bridge numbers
-  # back, which the INI tokenizer cannot see, and a slot computed from
-  # an empty view is always 1 -- every `add` would overwrite the first
-  # entry instead of appending.
   # THE EFFECTIVE LIST, and it is a real merge of the layers AT OR BELOW
   # the write target. The paragraph above always claimed this; the code
   # under it was an if/elif that took the target file's OWN section
@@ -1190,27 +1193,8 @@ _setup_add() {
     _keys+=("${_section}.${_sa_k[_ei]}")
     _vals+=("${_sa_v[_ei]}")
   done
-  local _max=0 _empty_idx="" _i _k _suffix
-  for (( _i=0; _i<${#_keys[@]}; _i++ )); do
-    _k="${_keys[_i]}"
-    if [[ "${_k}" == "${_section}.${_list}_"* ]]; then
-      _suffix="${_k##*_}"
-      if [[ "${_suffix}" =~ ^[0-9]+$ ]]; then
-        if (( _suffix > _max )); then
-          _max="${_suffix}"
-        fi
-        if [[ -z "${_empty_idx}" && -z "${_vals[_i]}" ]]; then
-          _empty_idx="${_suffix}"
-        fi
-      fi
-    fi
-  done
-  local _new_idx
-  if [[ -n "${_empty_idx}" ]]; then
-    _new_idx="${_empty_idx}"
-  else
-    _new_idx=$(( _max + 1 ))
-  fi
+  local _max=0 _new_idx=0
+  _setup_add_slot "${_section}" "${_list}_" _max _new_idx
   local _new_key="${_list}_${_new_idx}"
 
   if ! _setup_validate_kv "${_section}" "${_new_key}" "${_value}"; then
@@ -1280,6 +1264,10 @@ _setup_add() {
     printf '[setup] add %s\n' "${_sa_label}"
     printf '[setup] file: %s\n' "${_conf}"
     printf "[setup] next: run 'just docker build' (auto-applies) or 'just docker setup apply' to regenerate .env / .env.generated / compose.yaml\n"
+  fi
+
+  if [[ "${_section}.${_list}" == volumes.mount ]]; then
+    _warn_mount_source_missing '[[volumes]]' "${_value}" || true
   fi
 
   # Same diagnostics as `set` -- `add network.port` is the other way in,
@@ -2127,18 +2115,6 @@ _setup_apply() {
   fi
 
   # ── WS_PATH + workspace mount ──
-  #
-  # mount_1 can be:
-  #   - `${WS_PATH}:/home/${USER_NAME}/work` — portable form (default
-  #     since v0.9.4). docker-compose resolves ${WS_PATH} from .env on
-  #     each machine. setup.sh re-runs detect_ws_path locally.
-  #   - absolute host path — user pinned a specific directory. Honored
-  #     as long as the path exists on this machine.
-  #   - stale absolute path (baked from another machine, path absent
-  #     locally) — warn, auto-migrate mount_1 back to the portable
-  #     ${WS_PATH} form, and re-detect locally.
-  #   - empty — user opted out; skip the mount but still detect WS_PATH
-  #     so .env remains populated.
   #
   # First-time bootstrap (no <repo>/setup.toml) copies the template and
   # writes mount_1 in the portable form.
