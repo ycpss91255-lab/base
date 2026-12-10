@@ -1186,6 +1186,9 @@ Pure git + filesystem, no docker.
 | `changelog_generate: PRs that entered inside others are listed once each, by number (base#2206)` | - |
 | `changelog_generate: a PR merged into an earlier or a later version is not in the range (base#2206)` | - |
 | `changelog_generate: without GitHub's whole list of merged PRs it refuses (base#2206)` | - |
+| `changelog_generate: every way the list of merged PRs can fail refuses print, write and verify (base#2206)` | - |
+| `changelog_generate: an empty list refuses a range of unnumbered commits too (base#2206)` | - |
+| `changelog_generate check: reads no list from GitHub (base#2206)` | - |
 | `changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)` | - |
 | `changelog_generate: a commit that names no PR is identified by its hash (base#2206)` | - |
 | `changelog_generate: a heading GitHub shows as Changelog fails the check and the release (base#2206)` | - |
