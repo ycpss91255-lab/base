@@ -161,6 +161,13 @@ therefore answered by RELOCATION instead. The Description column is
 required, at its new site, under a transition ceiling that is one number
 in `script/test/drivers/catalog_description.sh` and no roster.
 
+**Amendment (#2612, 2026-12-10): a description is OPTIONAL and the
+transition ceiling is gone.** The owner decided on 2026-12-08 that new tests
+carry no `# why:` marker and that reasons are recorded in commit messages.
+The `catalog-description` lint prints how many tests have no marker and does
+not fail on that number. The table is still generated from the markers that
+exist, and a marker that is orphaned, detached or empty still fails.
+
 
 `check_test_md_drift.sh` and the count half of `sync-doc-counts.sh` are
 removed with the figures they served. Nothing in a branch's normal work

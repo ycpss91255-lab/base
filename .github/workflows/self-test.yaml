@@ -935,11 +935,7 @@ jobs:
     #                     series that does not exist, which is why the row
     #                     is derived and not written
     #   catalog-description
-    #                     every `@test` in the spec trees carries a
-    #                     `# why:` block on the lines above it, every
-    #                     block is attached to a test, and the count of
-    #                     tests that still have none stays under the
-    #                     transition ceiling the driver declares. The
+    #                     every `# why:` block is attached to a test. The
     #                     catalogue under doc/test/ is rendered from those
     #                     blocks, so this is the rule at its source rather
     #                     than over the rendered table

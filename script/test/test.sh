@@ -843,10 +843,10 @@ Options:
                           dependabot reads workflow files and cannot see
                           a ref inside a heredoc)
   --catalog-description   With --lint: run only the test description
-                          marker lint (every `@test` in the spec trees
-                          carries a `# why:` block above it, and every
-                          block is attached to one; the undescribed count
-                          stays under the driver's transition ceiling)
+                          marker lint (every `# why:` block in the spec
+                          trees is attached to an `@test` and says
+                          something; tests without a block are counted,
+                          never refused)
   --spec-repo-root        With --lint: run only the spec repo-root lint
                           (no spec in the coverage pools points a
                           `*REPO_ROOT` at the live checkout, which runs a

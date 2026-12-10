@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **649 tests**.
+Integration specs under `test/bats/integration/`: **696 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -346,6 +346,32 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: continuation events golden equals the issue's literal events` | the issue gives the continuation events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: heredoc` | - |
+| `s43 arg_user golden: heredoc_numeric` | - |
+| `s43 arg_user golden: heredoc_literal` | - |
+| `s43 arg_user golden: heredoc_escape_term` | - |
+| `s43 arg_user golden: heredoc events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
+
+### test/bats/integration/config_gen_s43_arg_user_parser_golden_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: crlf` | - |
+| `s43 arg_user golden: escaped_quote` | - |
+| `s43 arg_user golden: join_nospace` | - |
+| `s43 arg_user golden: unknown_directive` | - |
+| `s43 arg_user golden: crlf events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: crlf fixture keeps carriage returns` | - |
+| `s43 arg_user golden: every fixture equals the bytes its source unit test writes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
 ### test/bats/integration/config_gen_s43_arg_user_scope_golden_spec.bats (10)
 
@@ -795,6 +821,47 @@ script/entrypoint.sh.
 | `s43 sc1090 golden: indent entrypoint golden line 2 keeps its spaces` | the issue gives the indent line with its exact spaces. |
 | `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
 | `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_smoke_cont_golden_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `s43 sccont golden: sources on continuation lines are all rewritten` | - |
+| `s43 sccont golden: a source only on the continuation line is rewritten` | - |
+| `s43 sccont golden: a retired continuation source is kept and warned` | - |
+| `s43 sccont golden: heal dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: only dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: warn dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: the fixtures equal the issue's literal inputs` | - |
+| `s43 sccont golden: heal and only events goldens equal the issue's literal` | - |
+| `s43 sccont golden: warn events golden equals the issue's literal` | - |
+| `s43 sccont golden: all files goldens list Dockerfile` | - |
+| `s43 sccont golden: the trees match the issue's table` | - |
+| `s43 sccont golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 sccont golden: the partition check passes on an untouched copy` | - |
+| `s43 sccont golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 sccont golden: an extra golden file for a case fails the partition check` | - |
+| `s43 sccont golden: a failing apply_migrations fails the case` | - |
+| `s43 sccont golden: an unparsable raw event fails the case` | - |
+
+### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `s43 scdecl golden: a retired spec is left alone and warned` | - |
+| `s43 scdecl golden: an ambiguous spec is left alone and warned` | - |
+| `s43 scdecl golden: retired dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: ambiguous dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: both fixtures equal the issue's literal inputs` | - |
+| `s43 scdecl golden: both events goldens equal the issue's literal events` | - |
+| `s43 scdecl golden: both files goldens are 0 bytes` | - |
+| `s43 scdecl golden: the trees match the issue's tables` | - |
+| `s43 scdecl golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 scdecl golden: the partition check passes on an untouched copy` | - |
+| `s43 scdecl golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 scdecl golden: an extra golden file for a case fails the partition check` | - |
+| `s43 scdecl golden: a failing apply_migrations fails the case` | - |
+| `s43 scdecl golden: an unparsable raw event fails the case` | - |
 
 ### test/bats/integration/config_gen_s43_smoke_path_golden_spec.bats (12)
 
