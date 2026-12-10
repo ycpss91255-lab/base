@@ -17,6 +17,7 @@ just docker setup deploy                      # build the runtime bundle (prompt
 just docker setup deploy --stage runtime      # explicit field stage
 just docker setup deploy --dry-run            # print the build plan, build nothing
 just docker setup deploy --stage runtime -y   # skip the confirmation prompt
+just docker setup deploy --keep-image         # leave the built image on this host
 just docker setup deploy -o /tmp/robot-bundle # custom output folder
 ```
 
@@ -44,7 +45,12 @@ What it does, in order:
 3. `docker save | xz` it into `image.tar.xz`;
 4. write the fully-resolved `compose.yaml` (same shared resolver `apply` uses,
    so the field never drifts from dev), the `deploy.sh` launcher and the
-   `README`, then extract each tunable file's baked default into `config/`.
+   `README`, then extract each tunable file's baked default into `config/`;
+5. remove the image this run built from the generating host, because the
+   bundle now carries it. `--keep-image`, or `[deploy] keep_image = true` in
+   `setup.toml`, keeps it and prints its name. A tag that existed before the
+   run, a tag that now points at another image, and an image a container uses
+   are never removed.
 
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan

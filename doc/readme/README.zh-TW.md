@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
+<!-- sync: per-repo-runtime-configuration 6984e98a2d35 1436b2622ce8 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -306,7 +306,7 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 rm -f setup.toml.bak* .env*.bak*
 ```
 
-<!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
+<!-- sync: one-conf-15-sections 08c880e7575d d16cc1d1eb64 -->
 ### 單一 conf、15 個 section
 
 下面這份 section 清單不是散文，而是 `SCHEMA_SECTIONS`
@@ -324,6 +324,7 @@ rm -f setup.toml.bak* .env*.bak*
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
            gpu_runtime (auto|nvidia|off) — service 層級的 `runtime: nvidia`
            dri_groups (auto|off) — GUI service 上 iGPU /dev/dri 的 group_add
+           keep_image (true|false) — 是否保留 `setup deploy` 建置的 image；預設 false
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            預設 unless-stopped;屬於 DEPLOY 範疇 — 見
            doc/guide/lifecycle.md。init (true|false) — Docker init/PID1
@@ -469,7 +470,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 資料，重生永遠安全。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands 783f1d9ffc65 40939ee2063b -->
+<!-- sync: setupsh-subcommands d7f891d43380 7c21f3da36cc -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -486,7 +487,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 | `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值刪除。可加 `--local` |
 | `reset [-y\|--yes]` | 回復 template 預設；舊 `setup.toml` → `setup.toml.bak`、舊 `.env` → `.env.bak`、舊 `.env.generated` → `.env.generated.bak`。不會動 `.env.local` |
-| `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；見 [field-deploy.md](../guide/field-deploy.md) |
+| `deploy [--stage S] [-y] [--dry-run] [--keep-image] [--allow-local-override]` | 打包 field 部署 bundle；見 [field-deploy.md](../guide/field-deploy.md) |
 
 有型別的鍵會走 `_tui_conf.sh` 的 validator（與 TUI 同一套）。`set` / `add` /
 `remove` / `reset` **不**會自動重新產 `.env.generated` — 需要時自行接

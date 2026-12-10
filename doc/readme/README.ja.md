@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 2075950e4e0d -->
+<!-- sync: per-repo-runtime-configuration 6984e98a2d35 796282e4114e -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -320,7 +320,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 rm -f setup.toml.bak* .env*.bak*
 ```
 
-<!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
+<!-- sync: one-conf-15-sections 08c880e7575d 746fa0ec9bb3 -->
 ### 単一 conf、15 個の section
 
 以下の section 一覧は散文ではなく `SCHEMA_SECTIONS`
@@ -339,6 +339,7 @@ rm -f setup.toml.bak* .env*.bak*
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
            gpu_runtime (auto|nvidia|off) — service レベルの `runtime: nvidia`
            dri_groups (auto|off) — GUI service への iGPU /dev/dri group_add
+           keep_image (true|false) — `setup deploy` が作った image を残すか；既定 false
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            既定は unless-stopped;DEPLOY スコープ — doc/guide/lifecycle.md
            参照。init (true|false) — Docker init/PID1 reaper;既定 true。
@@ -493,7 +494,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 再生成は常に安全です。`--setup` はその場で再生成を強制し、TTY では
 `setup_tui.sh` を先に開きます。
 
-<!-- sync: setupsh-subcommands 783f1d9ffc65 0164c8e63278 -->
+<!-- sync: setupsh-subcommands d7f891d43380 1932c1b50fc3 -->
 ### setup.sh のサブコマンド
 
 `setup.sh` は git 風のバックエンドで、明示的なサブコマンドを持ち、
@@ -510,7 +511,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 | `add <section>.<list> <value>` | リスト型 section（`mount_*` / `env_*` / `port_*` …）に追加。空きスロットを優先、なければ `max+1`。`--local` 可 |
 | `remove <section>.<key>` / `<section>.<list> <value>` | キーまたは値の一致で削除。`--local` 可 |
 | `reset [-y\|--yes]` | テンプレート既定に戻す。旧 `setup.toml` → `setup.toml.bak`、旧 `.env` → `.env.bak`、旧 `.env.generated` → `.env.generated.bak`。`.env.local` には触れない |
-| `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | フィールド配備 bundle をビルド。[field-deploy.md](../guide/field-deploy.md) 参照 |
+| `deploy [--stage S] [-y] [--dry-run] [--keep-image] [--allow-local-override]` | フィールド配備 bundle をビルド。[field-deploy.md](../guide/field-deploy.md) 参照 |
 
 型付きキーは `_tui_conf.sh` の validator（TUI と同じもの）で検証されます。
 `set` / `add` / `remove` / `reset` は `.env.generated` を再生成**しません** —
