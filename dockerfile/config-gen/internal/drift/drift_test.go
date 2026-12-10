@@ -73,3 +73,28 @@ func TestRecordsAreFiveNULTerminatedPairsInAFixedOrder(t *testing.T) {
 		t.Errorf("Records = %q, want %q", got, want)
 	}
 }
+
+func TestConfHashIsTheSha256OfTheLayersInOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		layers []string
+		want   string
+	}{
+		{"no layer", nil, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+		{"one empty layer", []string{""}, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+		{"two layers", []string{"a", "b\n"}, "a63d8014dba891345b30174df2b2a57efbb65b4f9f09b98f245d1b3192277ece"},
+		{"two layers swapped", []string{"b\n", "a"}, "c4a78e5bdf318c857b19a6ae4678d9fc8ab0d9bf2b7dd11b41a06c4c1047d943"},
+		{"the same layer twice", []string{"a", "a"}, "961b6dd3ede3cb8ecbaacbd68de040cd78eb2ed5889130cceb4c49268ea4d506"},
+		{"NUL, invalid UTF-8 and CRLF", []string{"x\x00\xff\r\n"}, "3e732065bda2de1566ebbd52a40bcabad467693e2d7c7a9e39380e4ac4f68b6e"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var layers [][]byte
+			for _, l := range tc.layers {
+				layers = append(layers, []byte(l))
+			}
+			if got := ConfHash(layers); got != tc.want {
+				t.Errorf("ConfHash(%q) = %s, want %s", tc.layers, got, tc.want)
+			}
+		})
+	}
+}

@@ -5,9 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/testcorpus"
 )
 
 func writeEnvGenerated(t *testing.T, src string) string {
@@ -85,6 +88,7 @@ func TestDriftUsage(t *testing.T) {
 		{"drift", "nosuch", "a"},
 		{"drift", "stored"},
 		{"drift", "stored", "a", "b"},
+		{"drift", "conf-hash"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			rc, stdout, stderr := cli(t, args...)
@@ -103,4 +107,86 @@ func TestDriftFailedDiagnosticWriteIsIO(t *testing.T) {
 	if rc := run([]string{"drift"}, &stdout, &failingWriter{n: 1}); rc != 4 {
 		t.Errorf("drift = %d, want 4", rc)
 	}
+}
+
+func driftGoldenText(rc int, stdout, stderr string) string {
+	return "rc=" + strconv.Itoa(rc) + "\nmode=absent\n--- file\n--- stdout\n" + stdout + "--- stderr\n" + stderr
+}
+
+func requireDriftGolden(t *testing.T, name, got string) {
+	t.Helper()
+	want, err := os.ReadFile(testcorpus.Glob(t, "golden/s82/"+name+".golden")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("%s = %q, want golden %q", name, got, want)
+	}
+}
+
+func TestDriftConfHashMatchesTheShellGolden(t *testing.T) {
+	files := testcorpus.Glob(t, "corpus/s82/s82_hash_*.toml")
+	if len(files) != 5 {
+		t.Fatalf("corpus/s82/s82_hash_*.toml matched %d files, want 5: %q", len(files), files)
+	}
+	for _, repo := range append(files, filepath.Join(t.TempDir(), "s82_hash_absent.toml")) {
+		stem := strings.TrimSuffix(filepath.Base(repo), ".toml")
+		t.Run(stem, func(t *testing.T) {
+			local := strings.TrimSuffix(repo, ".toml") + ".local"
+			rc, stdout, stderr := cli(t, "drift", "conf-hash", repo, local)
+			requireDriftGolden(t, stem, driftGoldenText(rc, string(stdout), string(stderr)))
+		})
+	}
+}
+
+func TestDriftConfHashSkipsLayersThatAreNotRegularFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	for name, body := range map[string]string{"a": "a", "b": "b\n"} {
+		if err := os.WriteFile(path(name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.Mkdir(path("dir"), 0o700), syscall.Mkfifo(path("fifo"), 0o600),
+		os.Symlink("a", path("link")), os.Symlink("none", path("dangling"))); err != nil {
+		t.Fatal(err)
+	}
+	const ab = "a63d8014dba891345b30174df2b2a57efbb65b4f9f09b98f245d1b3192277ece\n"
+	for _, layers := range [][]string{
+		{"a", "b"}, {"a", "none", "b"}, {"a", "dir", "b"}, {"a", "fifo", "b"}, {"link", "dangling", "b"},
+	} {
+		t.Run(strings.Join(layers, " "), func(t *testing.T) {
+			args := []string{"drift", "conf-hash"}
+			for _, l := range layers {
+				args = append(args, path(l))
+			}
+			rc, stdout, stderr := cli(t, args...)
+			if rc != 0 || string(stdout) != ab || len(stderr) != 0 {
+				t.Errorf("drift conf-hash = %d, stdout %q, stderr %q; want 0, %q and empty", rc, stdout, stderr, ab)
+			}
+		})
+	}
+}
+
+func TestDriftConfHashUnreadableLayerIsIO(t *testing.T) {
+	readable := writeLayer(t, "[a]\n")
+	path := modeFile(t, "setup.toml", []byte("[a]\n"), 0)
+	if err := errors.Join(os.Chmod(filepath.Dir(filepath.Dir(readable)), 0o755),
+		os.Chmod(filepath.Dir(readable), 0o755), os.Chmod(readable, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	defer asNonRoot()()
+	rc, stdout, stderr := cli(t, "drift", "conf-hash", readable, path)
+	if rc != 4 || len(stdout) != 0 {
+		t.Errorf("drift conf-hash = %d, stdout %q; want 4 and empty", rc, stdout)
+	}
+	refusal(t, stderr, "config_gen_input_unreadable", path)
+}
+
+func TestDriftConfHashFailedOutputIsIO(t *testing.T) {
+	var stderr bytes.Buffer
+	if rc := run([]string{"drift", "conf-hash", writeLayer(t, "[a]\n")}, &faultWriter{limit: 3}, &stderr); rc != 4 {
+		t.Errorf("drift conf-hash = %d, want 4", rc)
+	}
+	refusal(t, stderr.Bytes(), "config_gen_output_failed", "")
 }
