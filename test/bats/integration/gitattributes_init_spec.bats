@@ -202,3 +202,19 @@ _seed_existing_repo() {
   run git -C "${REPO_DIR}" diff --cached --name-only -- legacy.txt
   assert_output ""
 }
+
+@test "init.sh existing-repo: a stale block in a CRLF .gitattributes is rewritten, not stacked (base#2253)" {
+  {
+    _gitattributes_marker_begin
+    printf '* text=auto\n'
+    _gitattributes_marker_end
+    printf '*.usd binary\n'
+  } | sed 's/$/\r/' > "${REPO_DIR}/.gitattributes"
+  _seed_existing_repo
+  bash .base/dist/script/base/init.sh
+  { _canonical_gitattributes_block .base; printf '*.usd binary\r\n'; } > "${TMP_ROOT}/want"
+  run cmp -- "${TMP_ROOT}/want" "${REPO_DIR}/.gitattributes"
+  assert_success
+  [ "$(_attr eol a.sh)" = "lf" ]
+  [ "$(_attr text x.usd)" = "unset" ]
+}
