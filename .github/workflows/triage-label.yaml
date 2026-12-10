@@ -10,7 +10,7 @@ run-name: >-
 # says every issue carries exactly one of its state roles, but an issue can
 # reach zero two ways: opened with only a kind label (`enhancement`, set by
 # the to-issues flow at creation), or its last state label removed later.
-# On every open/label/unlabel event this re-reads the issue's labels and, when
+# On every open/reopen/label/unlabel event this re-reads the issue's labels and, when
 # none of them is a state role, applies the intake role so a later maintainer
 # sweep can replace it. A kind label alone does not count as a state. When
 # `needs-triage` sits beside another state role it is the leftover intake
@@ -31,9 +31,8 @@ run-name: >-
 
 on:
   issues:
-    # A label set changes on three events: opening, adding and removing.
     # `opened` alone never saw a state label being taken off (base#1713).
-    types: [opened, labeled, unlabeled]
+    types: [opened, reopened, labeled, unlabeled]
 
 # One labeller per issue. Two runs for the same issue -- a re-delivered
 # webhook, a re-run -- would both see the same label set and both add

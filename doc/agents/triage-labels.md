@@ -60,7 +60,7 @@ The commonest violation is promoting an issue out of intake and leaving
 `needs-triage` from that issue.
 
 `.github/workflows/triage-label.yaml` checks this rule whenever an open issue
-is opened, labeled or unlabeled:
+is opened, reopened, labeled or unlabeled:
 
 - **No state label**: it adds `needs-triage`.
 - **`needs-triage` beside another state label**: it removes `needs-triage`.
