@@ -394,10 +394,10 @@ _compose_yaml_typed() {
 }
 
 _compose_gpu_caps_yaml() {
-  local -a _caps=()
-  read -ra _caps <<< "${1-}"
+  local -a _cap_list=()
+  read -ra _cap_list <<< "${1-}"
   local _cap _item _out=""
-  for _cap in "${_caps[@]}"; do
+  for _cap in "${_cap_list[@]}"; do
     _item="${_cap}"
     _validate_gpu_capabilities "${_cap}" || _yaml_dq "${_cap}" _item
     _out+="${_out:+, }${_item}"
