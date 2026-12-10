@@ -4,7 +4,7 @@
 # REFUSE when what it assembled is not release notes.
 #
 # Usage:
-#   release_notes.sh <tag> [changelog-dir]
+#   release_notes.sh [--page] <tag> [changelog-dir]
 #
 #   <tag>            v0.42.0 / v0.42.0-rc4, with or without the leading `v`
 #   changelog-dir    default: <repo>/doc/changelog
@@ -19,7 +19,7 @@
 # an RC's only when it holds a `- ` entry.
 #
 # Refused: no section, a section in two files, no entry, fewer entries than
-# the sections hold, or a body over GitHub's cap (v0.42's is 326,932).
+# the sections hold, or a body over GitHub's cap (v0.42's is 325,979).
 
 # Where this script lives; the default changelog directory is relative to it.
 _RELEASE_NOTES_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" \
@@ -28,6 +28,8 @@ readonly _RELEASE_NOTES_DIR
 
 # A longer release body is rejected by the GitHub API with a 422.
 readonly _RELEASE_NOTES_MAX=125000
+
+readonly _RN_STEPS='**下游升級步驟**'
 
 err() { printf '[release-notes] %s\n' "$*" >&2; }
 
@@ -246,6 +248,133 @@ _assemble() {
   done
 }
 
+_version_rank() {
+  [[ "${1}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-rc([0-9]+))?$ ]] || return 1
+  printf '%06d%06d%06d%06d' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" \
+    "${BASH_REMATCH[3]}" "${BASH_REMATCH[5]:-999999}"
+}
+
+_covered_tags() {
+  local _self _previous='' _tag _rank _item
+  local -a _ranked=()
+  _self="$(_version_rank "${1}")" || return 1
+  for _tag in "${!_RN_FILE[@]}"; do
+    _rank="$(_version_rank "${_tag}")" || continue
+    [[ "${_rank}" > "${_self}" ]] && continue
+    _ranked+=("${_rank} ${_tag}")
+    [[ "${_tag}" == *-* || "${_rank}" == "${_self}" ]] && continue
+    [[ "${_rank}" > "${_previous}" ]] && _previous="${_rank}"
+  done
+  for _item in "${_ranked[@]}"; do
+    if [[ "${_item%% *}" > "${_previous}" ]]; then
+      printf '%s\n' "${_item}"
+    fi
+  done | sort | cut -d' ' -f2
+}
+
+_toggle_fence() {
+  _is_fence_delimiter "${1}" || return 0
+  if [[ -z "${_fence}" ]]; then
+    _fence="${_RN_FENCE_CHAR}"
+  elif [[ "${_RN_FENCE_CHAR}" == "${_fence}" ]]; then
+    _fence=''
+  fi
+}
+
+_section_lead() {
+  local _line _fence=''
+  while IFS= read -r _line; do
+    _toggle_fence "${_line}"
+    [[ -z "${_fence}" && "${_line}" == '### '* ]] && break
+    printf '%s\n' "${_line}"
+  done < <(_section_body "${1}") | _trim_blank_edges
+}
+
+_check_lead() {
+  local _tag="${1}" _line _part=summary _summary=0 _steps=0
+  while IFS= read -r _line; do
+    if [[ "${_line}" == "${_RN_STEPS}"* ]]; then
+      _part=steps
+    elif [[ "${_part}" == steps && "${_line}" == '**'* ]]; then
+      _part=rest
+    elif [[ "${_part}" == summary && -n "${_line//[[:space:]]/}" ]]; then
+      _summary=1
+    elif [[ "${_part}" == steps && "${_line}" =~ ^[0-9]+\.\  ]]; then
+      _steps=1
+    fi
+  done <<< "${2}"
+  if (( ! _summary )); then
+    err "REFUSING: ${_tag} has no summary. Write it in ${_RN_FILE["${_tag}"]}," \
+        "directly below '## [${_tag}]' and above '${_RN_STEPS}'."
+    return 1
+  fi
+  if (( ! _steps )); then
+    err "REFUSING: ${_tag} has no upgrade steps. In ${_RN_FILE["${_tag}"]}," \
+        "below the summary of '## [${_tag}]' and above its first '### '" \
+        "heading, add a line starting with '${_RN_STEPS}' and a '1. ' list."
+    return 1
+  fi
+}
+
+_print_if_breaking() {
+  local _heading="${1}" _entry="${2}"
+  [[ -n "${_entry}" ]] || return 0
+  if [[ "${_heading}" == BREAKING* || "${_heading}" == *'(BREAKING)'* \
+    || "${_entry%%$'\n'*}" == *BREAKING* || "${_entry}" == *BREAKING:* ]]; then
+    printf '%s' "${_entry}" | _trim_trailing_blanks
+  fi
+}
+
+_breaking_entries() {
+  local _tag="${1}" _final="${2}" _line _heading='' _entry='' _fence=''
+  while IFS= read -r _line; do
+    _toggle_fence "${_line}"
+    if [[ -z "${_fence}" && "${_line}" == '### '* ]]; then
+      _print_if_breaking "${_heading}" "${_entry}"
+      _heading="${_line#'### '}"
+      _entry=''
+    elif [[ "${_tag}" == "${_final}" && -z "${_heading}" ]]; then
+      continue
+    elif [[ -z "${_fence}" && "${_line}" == '- '* ]]; then
+      _print_if_breaking "${_heading}" "${_entry}"
+      _entry="${_line}"$'\n'
+    elif [[ -n "${_entry}" ]]; then
+      _entry+="${_line}"$'\n'
+    fi
+  done < <(_section_body "${_tag}")
+  _print_if_breaking "${_heading}" "${_entry}"
+  [[ -z "${_fence}" ]] && return 0
+  err "REFUSING: ${_tag} has an unclosed code fence in" \
+      "${_RN_FILE["${_tag}"]}, so the entries and sections below it cannot" \
+      "be read. Close the fence."
+  return 1
+}
+
+_changelog_links() {
+  local _tag="${1}" _source _name _links='' _repo
+  shift
+  _repo="https://github.com/${GITHUB_REPOSITORY:-ycpss91255-lab/base}"
+  for _source in "$@"; do
+    _name="${_RN_FILE["${_source}"]##*/}"
+    [[ "${_links}" == *"[${_name}]"* ]] && continue
+    _links+="${_links:+、}[${_name}](${_repo}/blob/${_tag}/doc/changelog/${_name})"
+  done
+  printf '完整條目：%s\n' "${_links}"
+}
+
+_final_page() {
+  local _tag="${1}" _lead _source _part _breaking=''
+  _lead="$(_section_lead "${_tag}")"
+  _check_lead "${_tag}" "${_lead}" || return 1
+  for _source in "${@:2}"; do
+    _part="$(_breaking_entries "${_source}" "${_tag}")" || return 1
+    [[ -z "${_part}" ]] || _breaking+="${_part}"$'\n'
+  done
+  printf '%s\n\n' "${_lead}"
+  [[ -z "${_breaking}" ]] || printf '### BREAKING\n\n%s\n' "${_breaking}"
+  _changelog_links "$@"
+}
+
 # _in_list <needle> <haystack>... -- is the needle in the list?
 _in_list() {
   local _needle="${1}" _item
@@ -273,42 +402,10 @@ _emit_category() {
   printf '\n'
 }
 
-main() {
-  # Strict mode here, not at file scope: the file is sourceable.
-  set -euo pipefail
-
-  local _tag="${1:-}"
-  if [[ -z "${_tag}" ]]; then
-    err "usage: release_notes.sh <tag> [changelog-dir]"
-    return 2
-  fi
-  [[ "${_tag}" == v* ]] || _tag="v${_tag}"
-  local _dir="${2:-${_RELEASE_NOTES_DIR}/../../doc/changelog}"
-  if [[ ! -d "${_dir}" ]]; then
-    err "REFUSING: no changelog directory at ${_dir}."
-    return 1
-  fi
-
-  # shellcheck source=script/release/changelog_categories.sh
-  source "${_RELEASE_NOTES_DIR}/changelog_categories.sh"
-
-  _index_sections "${_dir}" || return 1
-  if [[ -z "${_RN_FILE["${_tag}"]:-}" ]]; then
-    err "REFUSING: no '## [${_tag}]' section under ${_dir}." \
-        "The tag's notes would have been empty, and an empty body ships a" \
-        "release page carrying only GitHub's autogenerated PR titles."
-    return 1
-  fi
-
-  local -a _sources=("${_tag}")
-  if [[ "${_tag}" != *-* ]]; then
-    local _rc
-    while IFS= read -r _rc; do
-      [[ -n "${_rc}" ]] && _sources+=("${_rc}")
-    done < <(_rc_tags "${_tag}")
-  fi
-
-  local _notes
+_merge_checked() {
+  local _tag="${1}" _notes
+  shift
+  local -a _sources=("$@")
   _notes="$(_assemble "${_sources[@]}")"
   if ! grep -q '^- ' <<< "${_notes}"; then
     err "REFUSING: the assembled notes for ${_tag} carry no entry." \
@@ -338,11 +435,19 @@ main() {
         "a section there. Otherwise fix the assembler, not the changelog."
     return 1
   fi
-  # Bytes, which is at least the character count GitHub caps.
-  local _size
-  _size="$(LC_ALL=C printf '%s' "${_notes}" | wc -c)"
+  printf '%s\n' "${_notes}"
+}
+
+_char_count() {
+  printf '%s' "${1}" | LC_ALL=C tr -d '\200-\277' | wc -c
+}
+
+_refuse_oversize() {
+  local _tag="${1}" _size="${2}"
+  shift 2
+  local -a _sources=("$@")
   if (( _size > _RELEASE_NOTES_MAX )); then
-    err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes," \
+    err "REFUSING: the assembled notes for ${_tag} are ${_size} characters," \
         "over GitHub's ${_RELEASE_NOTES_MAX}-character release body limit." \
         "Sections read: ${_sources[*]}. action-gh-release would reject this" \
         "with a 422 at tag push, after every gate has passed. Truncating" \
@@ -353,7 +458,60 @@ main() {
         "clear of this."
     return 1
   fi
+}
+
+main() {
+  # Strict mode here, not at file scope: the file is sourceable.
+  set -euo pipefail
+
+  local _page=0
+  if [[ "${1:-}" == --page ]]; then
+    _page=1
+    shift
+  fi
+  local _tag="${1:-}"
+  if [[ -z "${_tag}" ]]; then
+    err "usage: release_notes.sh [--page] <tag> [changelog-dir]"
+    return 2
+  fi
+  [[ "${_tag}" == v* ]] || _tag="v${_tag}"
+  local _dir="${2:-${_RELEASE_NOTES_DIR}/../../doc/changelog}"
+  if [[ ! -d "${_dir}" ]]; then
+    err "REFUSING: no changelog directory at ${_dir}."
+    return 1
+  fi
+
+  # shellcheck source=script/release/changelog_categories.sh
+  source "${_RELEASE_NOTES_DIR}/changelog_categories.sh"
+
+  _index_sections "${_dir}" || return 1
+  if [[ -z "${_RN_FILE["${_tag}"]:-}" ]]; then
+    err "REFUSING: no '## [${_tag}]' section under ${_dir}." \
+        "The tag's notes would have been empty, and an empty body ships a" \
+        "release page carrying only GitHub's autogenerated PR titles."
+    return 1
+  fi
+
+  local -a _sources=("${_tag}")
+  if [[ "${_tag}" != *-* ]]; then
+    if (( _page )); then
+      mapfile -t _sources < <(_covered_tags "${_tag}")
+    else
+      mapfile -t -O 1 _sources < <(_rc_tags "${_tag}")
+    fi
+  fi
+
+  local _notes _size
+  _notes="$(_merge_checked "${_tag}" "${_sources[@]}")" || return 1
+  if (( _page )) && [[ "${_tag}" != *-* ]]; then
+    _notes="$(_final_page "${_tag}" "${_sources[@]}")" || return 1
+  fi
+  _size="$(_char_count "${_notes}")"
+  _refuse_oversize "${_tag}" "${_size}" "${_sources[@]}" || return 1
   printf '%s\n' "${_notes}"
+  if (( _page )); then
+    err "${_tag}: ${_size} of ${_RELEASE_NOTES_MAX} characters"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then

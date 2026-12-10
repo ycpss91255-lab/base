@@ -89,6 +89,10 @@ default:
 coverage-badge *args:
     ./script/release/coverage_badge.sh "$@"
 
+[doc('notes <tag>: print the release page of a tag and its length, or refuse and say what to add where')]
+notes *args:
+    ./script/release/release_notes.sh --page "$@"
+
 # just release changelog-index -> re-render the generated series index in
 # doc/changelog/CHANGELOG.md from the series files themselves.
 #
