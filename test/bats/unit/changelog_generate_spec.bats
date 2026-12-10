@@ -665,6 +665,19 @@ ${_before}"
   assert_success
 }
 
+@test "changelog_generate: PRs that entered inside others are listed once each, by number (base#2206)" {
+  _carry 11 10 'fix: ten' "$(_section '十。')" 'feat: outer' 'Closes #9'
+  _carry 12 9 'fix: nine' "$(_section '九。')" 'feat: outer two' 'Closes #9'
+  cat "${MERGED}" "${MERGED}" > "${BATS_TEST_TMPDIR}/twice"
+  mv "${BATS_TEST_TMPDIR}/twice" "${MERGED}"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output '### Fixed
+
+- 九。 (#9)
+- 十。 (#10)'
+}
+
 @test "changelog_generate: a PR merged into an earlier or a later version is not in the range (base#2206)" {
   _carry 3 2 'fix: inner' "$(_section '這一版。')" 'feat: outer' 'Closes #9'
   git branch cut
