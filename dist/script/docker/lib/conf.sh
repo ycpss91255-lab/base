@@ -1432,6 +1432,27 @@ _wsc_emit_blanks() {
   done
 }
 
+_wsc_skip_line() {
+  if [[ -z "${1}" ]]; then
+    if (( __wsc_tail_removed )); then
+      __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
+    else
+      __wsc_blank=$(( __wsc_blank + 1 ))
+    fi
+    return 0
+  fi
+  if [[ ! "${1}" =~ ^[[:space:]]*# ]]; then
+    __wsc_skip_blank=0
+    __wsc_tail_removed=1
+    return 0
+  fi
+  if (( __wsc_nw > 0 && __wsc_skip_blank > __wsc_blank )); then
+    __wsc_blank="${__wsc_skip_blank}"
+  fi
+  __wsc_skip_blank=0
+  _wsc_emit "${1}"
+}
+
 # _wsc_end_table
 #
 # _wsc_end_table [eof]
@@ -1811,23 +1832,6 @@ _write_setup_conf() {
       __aot_skip=0
       if _conf_toml_aot_nskey "${__p}" "${__aot_seen["${__p}"]}" __nskey; then
         if [[ -n "${__removed[${__nskey}]+x}" ]]; then
-          # REMOVAL COMPACTS: skipping this block renumbers every block
-          # after it. That is correct for every family but one. Slot 1 of
-          # `[volumes]` is the workspace bind, identified by POSITION and
-          # nothing else, so `remove volumes.mount_1` would make what was
-          # `mount_2` into the workspace -- and
-          # `_reconcile_workspace_path` then either honours the promoted
-          # source as a pinned workspace (silently, when it exists) or
-          # overwrites the operator's own bind with the portable
-          # workspace mount. Such a save never reaches this line:
-          # `_wsc_refuse_ws_slot_move` declines it up front, with the
-          # file untouched, whenever anything would be left to promote.
-          # base#1233 still carries how the workspace bind SHOULD be
-          # identified, and ADR-00000022 publishes the positional
-          # convention any answer would depart from; the refusal contains
-          # the edit without answering either, and writes nothing that
-          # would commit to an answer -- the same note
-          # `_setup_remove`'s header carries one level up.
           __emitted[${__nskey}]=1
           __aot_skip=1
           __wsc_tail_removed=1
@@ -1871,11 +1875,7 @@ _write_setup_conf() {
       continue
     fi
     if (( __aot_skip == 1 )); then
-      if [[ -z "${__line}" ]]; then
-        __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
-      else
-        __wsc_skip_blank=0
-      fi
+      _wsc_skip_line "${__line}"
       continue
     fi
     if (( __aot_skip == 2 )) && _conf_is_kv_line "${__line}"; then
