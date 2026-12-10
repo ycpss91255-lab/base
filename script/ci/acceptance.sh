@@ -569,7 +569,9 @@ _add_headless_stage() {
 }
 
 _configure_user_settings() {
-  local port="$1" data_dir="$2"
+  _step "Change the user's settings via just docker setup (base#2706)"
+  local data_dir="${TMP_ROOT}/data"
+  USER_PORT="$(_free_port)"
   mkdir -p "${data_dir}"
   echo "from-host" > "${data_dir}/probe"
   echo "E2E_LOCAL=from-env-local" >> .env.local
@@ -577,16 +579,14 @@ _configure_user_settings() {
   just docker setup add environment.env E2E_SETUP=from-setup-toml
   just docker setup add volumes.mount "${data_dir}:/data"
   just docker setup set network.mode bridge
-  just docker setup add network.port "${port}:8080"
+  just docker setup add network.port "${USER_PORT}:8080"
   just docker setup set network.ipc private
   just docker setup set resources.shm_size 256m
 }
 
 _assert_user_settings() {
   _step "Assert the user's settings reach the running container (base#2706)"
-  local port cname
-  port="$(_free_port)"
-  _configure_user_settings "${port}" "${TMP_ROOT}/data"
+  local cname
   just docker build --no-prune -t headless
 
   just docker run -d
@@ -600,7 +600,7 @@ _assert_user_settings() {
     "$(_container_value df -m --output=size /dev/shm)" "256"
   cname="$(docker ps --filter "name=${REPO_NAME}" --format '{{.Names}}')"
   _assert_user_setting "published port" \
-    "$(docker port "${cname}" 8080/tcp | sed -n '1s/.*://p')" "${port}"
+    "$(docker port "${cname}" 8080/tcp | sed -n '1s/.*://p')" "${USER_PORT}"
   just docker stop -t 0
 
   _step "Assert a repo-defined stage stays up under run -d (base#2706)"
@@ -643,12 +643,13 @@ main() {
   _assert_foreground_run
   _assert_interrupted_run
   _assert_start
+  _configure_user_settings
   _assert_setup_apply
+  _assert_user_settings
   _assert_prune
   _assert_base_update
   _assert_completions
   _assert_template_new
-  _assert_user_settings
   _step "acceptance: every assertion passed"
 }
 
