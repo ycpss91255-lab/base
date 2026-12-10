@@ -8490,6 +8490,40 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
+### test/bats/unit/setup_env_handover_spec.bats (25)
+
+`setup apply` and a hand-written `.env` (base#2843). Before #868 `.env` was
+the user's own file; a clone that only pulled somebody else's upgrade still
+has one, and `apply` (also run by build and run) replaced it without a copy.
+
+| Test | Description |
+|------|-------------|
+| `apply moves a hand-written .env to .env.local (base#2843)` | - |
+| `apply over an existing .env.generated still moves a hand-written .env (base#2843)` | - |
+| `apply with both files keeps .env.local and sets .env aside as .env.bak (base#2843)` | - |
+| `apply does not name a variable whose line .env.local already has (base#2843)` | - |
+| `apply never replaces an existing .env.bak with the set-aside .env (base#2843)` | - |
+| `apply keeps a comment-only .env as .env.bak (base#2843)` | - |
+| `apply replaces an empty .env without a backup (base#2843)` | - |
+| `apply keeps regenerating its own .env without moving it (base#2843)` | - |
+| `apply treats the marker as its own only on the first line (base#2843)` | - |
+| `apply backs up a .env with cache metadata even when .env.generated exists (base#2843)` | - |
+| `apply moves a symlinked .env as a link and leaves its target alone (base#2843)` | - |
+| `apply sets a symlinked .env aside as a link when .env.local exists (base#2843)` | - |
+| `apply keeps a dangling .env link as .env.bak (base#2843)` | - |
+| `apply names every variable when .env.local is a link to .env (base#2843)` | - |
+| `apply moves a .env that only has export or colon lines (base#2843)` | - |
+| `apply moves a read-only .env with its mode (base#2843)` | - |
+| `apply leaves the git index alone when .env is tracked (base#2843)` | - |
+| `a refused apply puts a hand-written .env back (base#2843)` | - |
+| `a refused apply puts a set-aside .env back (base#2843)` | - |
+| `apply stops and keeps .env when it cannot be moved (base#2843)` | - |
+| `an apply killed during the commit loses nothing and the next one finishes (base#2843)` | - |
+| `a third and fourth apply leave the moved file alone (base#2843)` | - |
+| `two applies at once keep the hand-written .env (base#2843)` | - |
+| `apply refuses when another apply holds the lock too long (base#2843)` | - |
+| `apply still runs on a host without flock (base#2843)` | - |
+
 ### test/bats/unit/setup_spec.bats (141)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
