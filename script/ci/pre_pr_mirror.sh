@@ -167,6 +167,7 @@ _table() {
     "excluded${t}classify${t}CI's own path classifier computing the other jobs' if: gates; the plan applies the same two rules itself, and there is no repo-content verdict to reproduce" \
     "excluded${t}compute-shards${t}CI plumbing: it publishes the shard list and the cached weights blob; --coverage-shards applies its shard-count rule to the same CI_SHARDS, and the cache it restores is CI state no run before the push can read" \
     "excluded${t}config-gen-redpath${t}release-only (base#2176): CI runs it on a tag push and on workflow_dispatch, for no pull request; run just test go-redpath before a release" \
+    "excluded${t}downstream-upgrade${t}release-only (base#772): CI runs it on a tag push and on workflow_dispatch, for no pull request; run just test downstream-upgrade before a release" \
     "excluded${t}mutation-roster${t}release-only (base#2177): CI runs it on a tag push and on workflow_dispatch, for no pull request; run just test mutation-required before a release" \
     "excluded${t}single-issue-pr${t}reads the pull request live through the GitHub API (base#1629); before the push there is no pull request to read, and the script's own unit spec runs under just test" \
     "excluded${t}test-tools-image-amd64${t}CI plumbing (base#1588): it obtains the run's test-tools image for the other jobs and writes the GHA layer cache on a push to main only; every attested local command obtains that image itself, and the cache is CI state no run before the push can write" \

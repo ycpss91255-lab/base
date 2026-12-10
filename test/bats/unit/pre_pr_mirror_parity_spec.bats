@@ -337,7 +337,7 @@ ${_table}"
   local _table _jobs _job _reason _recipe
   _table="$(_mirror_table)" || return 1
   _jobs="$(_release_only_jobs)" || return 1
-  for _job in mutation-roster config-gen-redpath; do
+  for _job in mutation-roster config-gen-redpath downstream-upgrade; do
     grep -Fxq "${_job}" <<<"${_jobs}" \
       || fail "classify still selects ${_job} for a pull request; release-only jobs read: ${_jobs:-none}"
   done
