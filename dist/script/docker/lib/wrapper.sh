@@ -106,14 +106,40 @@ _wrapper_msg() {
       echo "compose プロジェクト '%s' のコンテナを daemon に問い合わせられなかったため、'%s' への改名を保留します。" ;;
     *:project_rename_probe_failed)
       echo "Could not ask the daemon what exists under compose project '%s', so the rename to '%s' is deferred." ;;
+  esac
+}
+
+_wrapper_owner_msg() {
+  local _key="${1:?_wrapper_owner_msg requires key}"
+  case "${_LANG:-en}:${_key}" in
     zh-TW:project_in_use_elsewhere)
-      echo "compose 專案 '%s' 正由另一個 checkout 使用：%s，因此沒有更動它的容器。要同時使用，請執行 'just docker setup set --local project.name %s-2' 為這個 checkout 另取名稱；要停止對方，請到該目錄執行 'just docker stop'。" ;;
+      echo "compose 專案 '%s' 有屬於另一個 checkout 的容器（執行中或已停止）: %s
+沒有更動這些容器。
+要同時使用，為這個 checkout 另取名稱：
+  just docker setup set --local project.name %s-2
+要移除對方的容器：
+  cd %q && just docker stop" ;;
     zh-CN:project_in_use_elsewhere)
-      echo "compose 项目 '%s' 正由另一个 checkout 使用：%s，因此没有更动它的容器。要同时使用，请运行 'just docker setup set --local project.name %s-2' 为这个 checkout 另取名称；要停止对方，请到该目录运行 'just docker stop'。" ;;
+      echo "compose 项目 '%s' 有属于另一个 checkout 的容器（运行中或已停止）: %s
+没有更动这些容器。
+要同时使用，为这个 checkout 另取名称：
+  just docker setup set --local project.name %s-2
+要移除对方的容器：
+  cd %q && just docker stop" ;;
     ja:project_in_use_elsewhere)
-      echo "compose プロジェクト '%s' は別の checkout が使用中です: %s。そのコンテナには手を加えていません。同時に使うには 'just docker setup set --local project.name %s-2' でこの checkout に別の名前を付けてください。相手を停止するには、そのディレクトリで 'just docker stop' を実行してください。" ;;
+      echo "compose プロジェクト '%s' に別の checkout のコンテナがあります（実行中または停止済み）: %s
+これらのコンテナには手を加えていません。
+同時に使うには、この checkout に別の名前を付けます：
+  just docker setup set --local project.name %s-2
+相手のコンテナを削除するには：
+  cd %q && just docker stop" ;;
     *:project_in_use_elsewhere)
-      echo "Compose project '%s' is in use by the checkout at %s, so its containers were left alone. To use both at once, give this checkout its own name with 'just docker setup set --local project.name %s-2'; to stop the other one, run 'just docker stop' in that directory." ;;
+      echo "Compose project '%s' has containers, running or stopped, that belong to another checkout: %s
+They were left alone.
+To use both at once, give this checkout its own name:
+  just docker setup set --local project.name %s-2
+To remove the other checkout's containers:
+  cd %q && just docker stop" ;;
     zh-TW:project_owner_probe_failed)
       echo "無法向 daemon 查詢 compose 專案 '%s' 的容器屬於哪個 checkout，因此沒有更動任何容器。" ;;
     zh-CN:project_owner_probe_failed)
@@ -298,8 +324,7 @@ _wrapper_compose_lacks_image_owner() {
 
 _wrapper_is_other_checkout() {
   local _path="${1-}"
-  [[ "${_path}" == /* && "${_path}" != "${FILE_PATH}" && -d "${_path}" ]] \
-    && [[ ! "${_path}" -ef "${FILE_PATH}" ]]
+  [[ "${_path}" == /* && -d "${_path}" && ! "${_path}" -ef "${FILE_PATH}" ]]
 }
 
 _wrapper_project_owners() {
@@ -313,10 +338,10 @@ _wrapper_project_owners() {
       --filter "label=com.docker.compose.project=${PROJECT_NAME}" \
       --format '{{.ID}}{{"\t"}}{{.Label "com.docker.compose.project.working_dir"}}'; then
     # shellcheck disable=SC2059
-    printf -v _wpo_body "$(_wrapper_msg project_owner_probe_failed)" "${PROJECT_NAME}"
+    printf -v _wpo_body "$(_wrapper_owner_msg project_owner_probe_failed)" "${PROJECT_NAME}"
+    [[ -z "${_wpo_diag}" ]] || _wpo_body+=$'\n'"${_wpo_diag}"
     _log_err "${_verb}" project_owner_probe_failed \
-      "display=${_wpo_body}${_wpo_diag:+
-${_wpo_diag}}" "project=${PROJECT_NAME}"
+      "display=${_wpo_body}" "project=${PROJECT_NAME}"
     return 1
   fi
   while IFS=$'\t' read -r _wpo_id _wpo_path; do
@@ -331,8 +356,8 @@ ${_wpo_diag}}" "project=${PROJECT_NAME}"
 
 _wrapper_in_use_elsewhere_text() {
   # shellcheck disable=SC2059
-  printf "$(_wrapper_msg project_in_use_elsewhere)" \
-    "${PROJECT_NAME}" "${1:?}" "${PROJECT_NAME}"
+  printf "$(_wrapper_owner_msg project_in_use_elsewhere)" \
+    "${PROJECT_NAME}" "${1:?}" "${PROJECT_NAME}" "$1"
 }
 
 _wrapper_require_own_project() {

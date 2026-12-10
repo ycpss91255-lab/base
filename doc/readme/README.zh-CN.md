@@ -357,7 +357,7 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆盖放
 的键则从下层继承 —— 而 `[[array of tables]]` 由定义它的最上层整份取代。
 没有任何一层提到的 section 则往下层落。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 0140754d2189 8b934fe4ceff -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml e7396b8f15dd b899aeaaf03a -->
 #### 三层配置，第三层是你的（`setup.local.toml`）
 
 | 层 | 是否进版控 | 属于谁 |
@@ -371,6 +371,9 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆盖放
 ```bash
 just docker setup set --local project.name myrepo-wt2
 ```
+
+另一个 checkout 在同一个 project 还有容器时（运行中或已停止），`run` 会拒绝并
+指出是哪个 checkout，`stop` 只移除这个 checkout 的容器。以前的版本会移除对方的。
 
 build 不会删除其他目录以同一个 tag 创建的 image，而是保留成 `<tag>-kept-<ID>`；
 `just docker prune --images` 会清掉这个目录保留的。

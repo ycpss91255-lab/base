@@ -372,6 +372,10 @@ one with `--local`:
 just docker setup set --local project.name myrepo-wt2
 ```
 
+While another checkout still has containers, running or stopped, in the same
+project, `run` refuses and names that checkout, and `stop` removes only this
+checkout's containers. Earlier versions removed the other checkout's.
+
 A build never removes an image another directory built under the same tag: it
 keeps that image as `<tag>-kept-<ID>`, and `just docker prune --images` removes
 the ones this directory kept.
