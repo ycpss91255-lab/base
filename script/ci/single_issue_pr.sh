@@ -28,6 +28,22 @@ _strip_comments() {
     }'
 }
 
+_exempt_reason() {
+  printf '%s\n' "${PR_BODY:-}" | _strip_fences | _strip_comments |
+    awk '/^Single-issue-exempt:[[:space:]]*[^[:space:]]/ && !found {
+      found = 1
+      sub(/^Single-issue-exempt:[[:space:]]*/, "")
+      sub(/[[:space:]]+$/, "")
+      print
+    }'
+}
+
+_report_exempt() {
+  printf 'single-issue-pr: exempt: %s\n' "$1" >&2
+  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
+  printf 'single-issue-pr: exempt: %s (closes %s)\n' "$1" "$2" >> "${GITHUB_STEP_SUMMARY}"
+}
+
 main() {
   local -A seen=()
   local -a refs=()
@@ -74,19 +90,9 @@ main() {
 
   if ((${#refs[@]} > 1)); then
     local reason
-    reason="$(printf '%s\n' "${PR_BODY:-}" | _strip_fences | _strip_comments |
-      awk '/^Single-issue-exempt:[[:space:]]*[^[:space:]]/ && !found {
-        found = 1
-        sub(/^Single-issue-exempt:[[:space:]]*/, "")
-        sub(/[[:space:]]+$/, "")
-        print
-      }')"
+    reason="$(_exempt_reason)"
     if [[ -n "${reason}" ]]; then
-      printf 'single-issue-pr: exempt: %s\n' "${reason}" >&2
-      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-        printf 'single-issue-pr: exempt: %s (closes %s)\n' \
-          "${reason}" "${refs[*]}" >> "${GITHUB_STEP_SUMMARY}"
-      fi
+      _report_exempt "${reason}" "${refs[*]}"
       return 0
     fi
     printf 'single-issue-pr: this PR closes %d issues: %s\n' \
