@@ -120,6 +120,7 @@ services:
   # point: `just` is the entry, not raw compose.
   ci:
     image: ${TEST_TOOLS_IMAGE:?set by 'just test' / 'just docker build --target test-tools' -- run one of those instead of driving docker compose directly}
+    network_mode: bridge
     security_opt:
       - seccomp=unconfined
     volumes:
@@ -145,6 +146,7 @@ services:
   # NOT pollute the host's default buildx context or shared image cache.
   ci-system:
     image: ${TEST_TOOLS_IMAGE:?set by 'just test' / 'just docker build --target test-tools' -- run one of those instead of driving docker compose directly}
+    network_mode: bridge
     security_opt:
       - seccomp=unconfined
     volumes:
@@ -184,6 +186,7 @@ services:
   # the in-container dispatch through _run_coverage.
   coverage:
     image: ${TEST_TOOLS_IMAGE:?set by 'just test' / 'just docker build --target test-tools' -- run one of those instead of driving docker compose directly}
+    network_mode: bridge
     security_opt:
       - seccomp=unconfined
     volumes:
@@ -197,9 +200,9 @@ services:
       - -c
       - ./script/test/test.sh --ci
 
-# The default network every service above attaches to, declared here for
-# one reason: to stamp the ABSOLUTE PATH of the checkout that ran this file
-# onto it.
+# The default network. No service that is run attaches to it. It is declared
+# here for one reason: to stamp the ABSOLUTE PATH of the checkout that ran
+# this file onto it.
 #
 # Compose already labels the network `com.docker.compose.project`, which
 # says WHICH project made it but not WHERE that project was. The scoped

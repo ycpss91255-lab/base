@@ -1905,8 +1905,7 @@ _clean_coverage() {
   HOST_GID="$(id -g)"
   export BASE_CHECKOUT_PATH="${_root}"
   _image="$(_resolve_test_tools_image)"
-  # This mints a project, so the end-of-run sweep has to know: a repair
-  # that leaves a network behind is a repair that makes litter.
+  # This mints a project, so the end-of-run sweep has to know.
   _RECLAIM_ARMED=1
   _ensure_test_tools_image "${_image}" "${_project}"
   export TEST_TOOLS_IMAGE="${_image}"
@@ -2109,7 +2108,7 @@ _ensure_test_tools_image() {
 # Keyed to the PATH, not the commit: two worktrees are routinely branched
 # from the same commit, so a commit-keyed name would collide in exactly the
 # concurrent case this exists to separate. The path is also stable across
-# commits, so a checkout keeps one project (and one network) instead of
+# commits, so a checkout keeps one project instead of
 # churning a fresh one per commit.
 #
 # Delegated to lib/project_reclaim.sh's _reclaim_project_for_path, which is
@@ -2505,8 +2504,7 @@ _residue_check() {
 # the path label existed carries no proof and is skipped, which costs this
 # run the nicer message and nothing else.
 #
-# A RUNNING CONTAINER IS NOT A WEDGE. Two runs sharing a project's network
-# is the ordinary concurrent case and compose reuses the network happily.
+# A RUNNING CONTAINER IS NOT A WEDGE.
 # Waiting there would be waiting for something that is not leaving, so a
 # running endpoint is reported and stepped over.
 #
@@ -2731,8 +2729,8 @@ _run_via_compose() {
   export HOST_UID HOST_GID
   HOST_UID="$(id -u)"
   HOST_GID="$(id -g)"
-  # The provenance compose.yaml stamps onto the network it is about to
-  # create (`base.checkout.path`). The scoped reclaim reads that path back
+  # The provenance compose.yaml stamps onto what it creates
+  # (`base.checkout.path`). The scoped reclaim reads that path back
   # off the artifact to decide whether the checkout that made it still
   # exists, so an artifact created without it can never be attributed;
   # compose.yaml therefore takes it with `:?` and no default, and this is

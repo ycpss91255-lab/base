@@ -575,9 +575,6 @@ _mr_worker() {
       # A clean sandbox stays in its worker slot for the slot's next row;
       # the driver removes it when the run ends (base#1571).
       (( _kept == 1 )) || rm -rf -- "${_sbx}"
-      # `compose run --rm` leaves the project's network behind, and the
-      # project reclaim spares it for its grace window: one network per row
-      # exhausted a hosted runner's address pools (base#1461).
       _nets="$(timeout 30 docker network ls -q --filter "label=com.docker.compose.project=${_name}" 2>&1)" || _nrc=$?
       if (( _nrc == 0 )) && [[ -n "${_nets}" ]]; then
         # shellcheck disable=SC2086  # one id per word, ids carry no spaces.
