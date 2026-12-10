@@ -3,6 +3,25 @@
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   DOC="/source/doc/guide/host-portability.md"
+  OVERVIEW="/source/doc/arch/overview.html"
+}
+
+_unreadable_rows() {
+  awk '
+    function finish() { if (heading != "" && rows == 0) print heading ": no row" }
+    /^#/ { finish(); heading = "" }
+    /^## / { listing = /^## Call sites/; next }
+    listing && /^### / {
+      heading = $0; rows = 0
+      if ($0 !~ /^### `[^`]+`$/) print $0 ": not a call in backquotes"
+      next
+    }
+    listing && /^\|/ && !/^\| File \|/ && !/^\|-/ {
+      rows++
+      if ($0 !~ /^\| `[^`]+` \| (`[A-Za-z_][A-Za-z0-9_]*`|top level) \|/) print $0 ": not a file and a function"
+    }
+    END { finish() }
+  ' "${DOC}"
 }
 
 _call_sites() {
@@ -27,9 +46,27 @@ _site_body() {
   fi
 }
 
-@test "host-portability.md: no call site is cited by line number (base#2128)" {
-  run grep -nE '\.(sh|bats|py|go)`?:[0-9]+|`:[0-9]+`|justfile[A-Za-z.]*:[0-9]+' "${DOC}"
-  assert_failure
+@test "host-portability.md and overview.html: no code is cited by line number (base#2128)" {
+  run grep -nE '\.(sh|bats|py|go|yaml)`?:[0-9]+|`:[0-9]+`|justfile[A-Za-z.]*:[0-9]+' "${DOC}" "${OVERVIEW}"
+  assert_failure 1
+  assert_output ""
+}
+
+@test "overview.html: every function named after a script is defined in that script (base#2128)" {
+  local _path _name _file _seen=0
+  while read -r _path _name; do
+    _seen=$(( _seen + 1 ))
+    _file="$(find /source/dist/script -path "*/${_path#dist/script/}" -type f)"
+    [ -n "${_file}" ] || fail "${_path}: no such file"
+    [ "$(wc -l <<< "${_file}")" -eq 1 ] || fail "${_path}: names more than one file"
+    grep -qE "^${_name%??}\\(\\) \\{" "${_file}" || fail "${_path}: does not define ${_name}"
+  done < <(grep -oE '[A-Za-z0-9_/.-]+\.sh [A-Za-z_][A-Za-z0-9_]*\(\)' "${OVERVIEW}")
+  [ "${_seen}" -gt 0 ] || fail "${OVERVIEW} names no function; the guard checked nothing"
+}
+
+@test "host-portability.md: every call has a row and every row names a file and a function (base#2128)" {
+  run _unreadable_rows
+  assert_success
   assert_output ""
 }
 
