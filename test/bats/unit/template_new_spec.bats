@@ -127,3 +127,25 @@ REG
   # every real consumer; the unit sandbox masked it by chmod +x on copy.
   assert [ -x "/source/dist/script/template/new.sh" ]
 }
+
+@test "new.sh: --lang without a value exits 2 and creates nothing (base#2860)" {
+  cd "${SANDBOX}"
+  local _value
+  run ./script/template/new.sh grp --lang
+  assert_failure 2
+  assert_output "[template new] ERROR: --lang requires a value"
+  for _value in "" -h --dry-run --; do
+    run ./script/template/new.sh --lang "${_value}" grp
+    assert_failure 2
+    assert_output "[template new] ERROR: --lang requires a value"
+  done
+  assert_equal "$(find script/local)" "script/local"
+}
+
+@test "new.sh: an unsupported --lang value still only warns and creates the group (base#2860 regression)" {
+  cd "${SANDBOX}"
+  run ./script/template/new.sh --lang xx grp
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert [ -f script/local/grp/grp.sh ]
+}

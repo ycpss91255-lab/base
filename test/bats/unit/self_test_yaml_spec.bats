@@ -2245,7 +2245,7 @@ jobs:
     runs-on: ubuntu-latest
 YAML
   export -f _needs_closure yaml_job_needs _yaml_eval
-  run env WF="${_fixture}" timeout 20 bash -c '_needs_closure root'
+  run env WF="${_fixture}" timeout "${HANG_BOUND}" bash -c '_needs_closure root'
   [ "${status}" -ne 124 ] \
     || fail "the closure walk never terminated on a needs: entry naming a job the workflow does not declare"
   assert_failure
@@ -3015,7 +3015,7 @@ _lint_probe_root() {
     esac
     : > "${_log}"
     ( cd "${_root}" && env -i PATH="${PATH}" HOME="${HOME}" \
-        LINT_PROBE_HOST_LOG="${_log}" timeout 120 \
+        LINT_PROBE_HOST_LOG="${_log}" timeout "${HANG_BOUND}" \
         bash --noprofile --norc -c "${_cmd}" ) > /dev/null 2>&1 || true
     [ "$(cat "${_log}")" = doc-counts ] \
       || { echo "BUG: the probe's test.sh does not record a host lint when ${_way} ('${_cmd}' logged '$(cat "${_log}")')"; return 1; }
@@ -3406,7 +3406,7 @@ STUB
             done
             _status=0
             ( cd "${_root}/${_wd}" \
-              && env -i "${_envargs[@]}" timeout 120 \
+              && env -i "${_envargs[@]}" timeout "${HANG_BOUND}" \
                    bash --noprofile --norc -o pipefail -c "${_run}" < /dev/null ) \
               > "${_dir}/log" 2>&1 || _status=$?
             printf 'ran\t%s\t%s\n' "${_label}" "${_status}"
@@ -5326,7 +5326,7 @@ _roster_probe_root() {
   chmod +x "${_drv}"
   : > "${_log}"
   ( cd "${_root}" && env -i PATH="${PATH}" HOME="${HOME}" \
-      LINT_PROBE_ROSTER_LOG="${_log}" timeout 120 \
+      LINT_PROBE_ROSTER_LOG="${_log}" timeout "${HANG_BOUND}" \
       just test mutation-required ) > "${BATS_TEST_TMPDIR}/roster-selfcheck.out" 2>&1 || true
   [ -s "${_log}" ] \
     || { echo "BUG: 'just test mutation-required' in the checkout copy did not run the roster driver: $(cat "${BATS_TEST_TMPDIR}/roster-selfcheck.out")"; return 1; }

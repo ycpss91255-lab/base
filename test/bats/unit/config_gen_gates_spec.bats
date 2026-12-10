@@ -1741,7 +1741,7 @@ _redpath_reset() {
   [[ -n "${_n}" ]] || fail "the shard table's first line is not '# shards=<N>'"
   for _v in "0/${_n}" "$(( _n + 1 ))/${_n}" 1/0 x 1/ "1/${_n}/"; do
     rm -f "${S}/runner.order"
-    run --separate-stderr timeout 30 env -u CONFIG_GEN_REDPATH_ACTIVE -u CONFIG_GEN_REDPATH_ONLY \
+    run --separate-stderr timeout "${HANG_BOUND}" env -u CONFIG_GEN_REDPATH_ACTIVE -u CONFIG_GEN_REDPATH_ONLY \
         REDPATH_TOP="${BASHPID}" PATH="${S}/bin:${PATH}" LOG_FORMAT=json \
         CONFIG_GEN_REDPATH_SHARD="${_v}" \
         bash "${S}/repo/script/test/config_gen_redpath.sh"
@@ -1754,14 +1754,14 @@ _redpath_reset() {
 }
 
 # _redpath_plan_refused <label> <attr> [VAR=value...] -- run the scratch
-# redpath with the VAR=value words under `timeout 30`; fail unless it exits
+# redpath with the VAR=value words under `timeout ${HANG_BOUND}`; fail unless it exits
 # 2 with a config_gen_usage_invalid record naming <attr>, and the runner
 # was never called, the shared pass included.
 _redpath_plan_refused() {
   local _label="${1}" _attr="${2}"
   shift 2
   rm -f "${S}/runner.order" "${S}/runner.n"
-  run --separate-stderr timeout 30 env -u CONFIG_GEN_REDPATH_ACTIVE -u CONFIG_GEN_REDPATH_ONLY \
+  run --separate-stderr timeout "${HANG_BOUND}" env -u CONFIG_GEN_REDPATH_ACTIVE -u CONFIG_GEN_REDPATH_ONLY \
       REDPATH_TOP="${BASHPID}" PATH="${S}/bin:${PATH}" LOG_FORMAT=json "$@" \
       bash "${S}/repo/script/test/config_gen_redpath.sh"
   (( status == 2 )) || fail "${_label}: exited ${status}, not 2: $(tail -n 3 <<<"${stderr}")"
@@ -1838,7 +1838,7 @@ _redpath_plan_refused() {
 # why: CONFIG_GEN_REDPATH_JOBS is how many cases run at once (base#1547).
 # 0, a negative number or a word is not a pool size, so the redpath
 # refuses each as usage, exit 2, naming the variable, before the runner is
-# called at all. Each value runs under `timeout 30`, so a redpath that
+# called at all. Each value runs under `timeout ${HANG_BOUND}`, so a redpath that
 # loops on a bad value fails here instead of hanging the suite.
 @test "config_gen_redpath.sh: a CONFIG_GEN_REDPATH_JOBS of 0, -1 or x is refused as usage before any runner call (base#1547)" {
   assert_spec_subject "${REDPATH}" "the config-gen redpath (base#1462)"
@@ -1846,7 +1846,7 @@ _redpath_plan_refused() {
   local _j
   for _j in 0 -1 x; do
     rm -f "${S}/runner.order"
-    run --separate-stderr timeout 30 env -u CONFIG_GEN_REDPATH_ACTIVE -u CONFIG_GEN_REDPATH_ONLY \
+    run --separate-stderr timeout "${HANG_BOUND}" env -u CONFIG_GEN_REDPATH_ACTIVE -u CONFIG_GEN_REDPATH_ONLY \
         REDPATH_TOP="${BASHPID}" PATH="${S}/bin:${PATH}" LOG_FORMAT=json \
         CONFIG_GEN_REDPATH_JOBS="${_j}" CONFIG_GEN_REDPATH_ONLY=vet \
         bash "${S}/repo/script/test/config_gen_redpath.sh"

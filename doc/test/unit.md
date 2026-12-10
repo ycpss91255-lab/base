@@ -1748,7 +1748,7 @@ still arrive as 1.
 | `yaml_step_run: a step that carries no run: yields NOTHING, not 'null' (#1013)` | The load-bearing case for every caller's `[ -s ... ]` guard. yq answers a missing key with the literal `null` at status 0, which is a one-line script the guard accepts and bash runs as a command -- so a spec asserting "this step fails" passes on `null: command not found` against a workflow whose step runs no shell at all. |
 | `yaml_step_run: a step name that matches nothing yields nothing (#1013)` | The other end of the same contract -- a step name that resolves to nothing (a rename, a typo) must be empty output, which is what turns a caller's guard into a loud failure instead of a silently empty run. |
 
-### test/bats/unit/completions_spec.bats (15)
+### test/bats/unit/completions_spec.bats (17)
 
 Unit tests for the opt-in shell tab-completion installer
 `dist/script/base/completions.sh` (#653, ADR-00000011), reached as `just
@@ -1774,7 +1774,9 @@ hint, default `$SHELL` detection, and uninstall.
 | `missing action is a usage error (exit 2) (#692)` | missing install/uninstall -> exit 2 |
 | `-h / --help exits 0 with usage` | help text |
 | `install is idempotent: a re-run overwrites cleanly` | overwrite-on-reinstall |
-| `--shell with no value is a usage error, not an infinite loop (#955)` | missing flag value -> exit 1, no arg-loop spin |
+| `--shell with no value is a usage error, not an infinite loop (#955)` | missing flag value -> exit 2, no arg-loop spin |
+| `completions: an option without a value exits 2 and installs nothing (base#2860)` | - |
+| `completions: an unsupported --lang value still only warns and installs (base#2860 regression)` | - |
 
 ### test/bats/unit/compose_emit/blocks_spec.bats (38)
 
@@ -2419,7 +2421,7 @@ end-to-end proof that the planted defects go red.
 | `config_gen_redpath.sh: a malformed CONFIG_GEN_REDPATH_SHARD is refused as usage before any runner call (base#1547)` | CONFIG_GEN_REDPATH_SHARD=<n>/<N> picks one of the N shards the shard table's header names (base#1547). A value that is not two positive integers, or whose n is past N, names no shard: read as a filter it would select nothing, or the wrong rows, and the job would pass having checked nothing. So the redpath refuses each such value as usage, exit 2, naming the variable, before the runner is called at all, the shared pass included. N is read from the real table's header so the values stay malformed when the table is rebalanced. |
 | `config_gen_redpath.sh: a SHARD or shard table that does not partition the run is refused as usage before any runner call (base#1547)` | The shard table is the plan's only record of which job runs which case (base#1547). A CONFIG_GEN_REDPATH_SHARD whose N is not the table's `# shards=<N>` names a split the workflow does not run: a 1..3 matrix against a table of N > 3 shards would silently skip shards 4..N, rerun among them (base#1547 review round 1 finding 5). A table that drops a case, gives rerun no row or two, names a case that does not exist, gives a row a shard outside 1..N or leaves a shard 1..N with no row splits the run into something other than a partition of it. Each one, and SHARD together with ONLY, or an ONLY that names no case, is refused as usage, exit 2, naming what is wrong, before the runner is called at all. Every table here is the real one with one edit, so a rebalance keeps each edit meaningful. |
 | `config_gen_redpath.sh: with CONFIG_GEN_REDPATH_JOBS=4, four cases run at the same time (base#1547)` | The redpath runs its cases one after another, so a job's time is the sum of every case's build (base#1547). With CONFIG_GEN_REDPATH_JOBS=4 up to four cases run at once. fmt, vet, lint and race each wait at a barrier until all four have reached the runner: a serial loop leaves the first one waiting alone until its stub gives up and exits 9, so only cases run at the same time pass. |
-| `config_gen_redpath.sh: a CONFIG_GEN_REDPATH_JOBS of 0, -1 or x is refused as usage before any runner call (base#1547)` | CONFIG_GEN_REDPATH_JOBS is how many cases run at once (base#1547). 0, a negative number or a word is not a pool size, so the redpath refuses each as usage, exit 2, naming the variable, before the runner is called at all. Each value runs under `timeout 30`, so a redpath that loops on a bad value fails here instead of hanging the suite. |
+| `config_gen_redpath.sh: a CONFIG_GEN_REDPATH_JOBS of 0, -1 or x is refused as usage before any runner call (base#1547)` | CONFIG_GEN_REDPATH_JOBS is how many cases run at once (base#1547). 0, a negative number or a word is not a pool size, so the redpath refuses each as usage, exit 2, naming the variable, before the runner is called at all. Each value runs under `timeout ${HANG_BOUND}`, so a redpath that loops on a bad value fails here instead of hanging the suite. |
 | `config_gen_redpath.sh: SIGTERM to the redpath leaves no case process running (base#1547)` | Cases run in the background (base#1547), and a background child of a bash script outlives the script when the script is stopped: a cancelled CI job would leave docker builds running into the next job. So SIGTERM to the redpath stops every running case with it. vet's stub sleeps for a marker number of seconds no other process uses; once that sleep is live the redpath gets SIGTERM, and within 10 s of it exiting no process may still be running that sleep. Any left over are killed here before the test fails, so a red run leaves nothing behind. |
 | `config_gen_redpath.sh: mut-timeout runs alone, its call overlapping no other case's, while the others run in parallel (base#1547)` | mut-timeout's expected record counts a timed-out mutant (3 killed, 1 timed out), and a timeout count depends on how loaded the host is while the mutants run, so the case must not share the host with other cases once cases run in parallel (base#1547). With JOBS=4 and four cases selected, each stub sleeps 1 s and logs its own start and end: fmt, vet and lint overlap one another (the pool is parallel), and mut-timeout's interval overlaps none of theirs. fmt, vet and lint also wait at the barrier for one another, so their overlap does not rest on the 1 s sleep: on a loaded host each case builds its own copy first and the three reached the stub up to 3 s apart, after the earlier ones had already ended. |
 | `config_gen_redpath.sh: stale-edit-locale runs the runner under LC_ALL=en_US.UTF-8, stale-edit under the caller's locale (base#1465)` | The runner's attribute filter matched no file= or reason= word under en_US.UTF-8 on a glibc host until _cg_attr_ok pinned LC_ALL=C (base#1465); a host whose own locale is C never runs that filter under any other. stale-edit-locale is the case that does: its runner call, and only its, runs under LC_ALL=en_US.UTF-8 whatever the redpath inherited. The test-tools image is musl, the one libc let through on the name as it is, so it goes through with no LOCPATH. |
@@ -5818,7 +5820,7 @@ Every refusal holds assert_refusal's five points.
 | `verdict: one survivor fails the run and no row is reported pinned (base#1461)` | Verdicts are published only after every row finished, and a failing run publishes no pass: a pinned row 1 inside a run whose row 2 survived says nothing that reads as green. |
 | `timing: a row reports its start, end and duration, and the probe ran inside that window (base#1571)` | The roster logged no per-row time, so where its 271 job-min went could only be modelled, not measured (base#1571). Each row reports when it started, when it ended and how long it took, and the window it reports holds the probe's own run: a timer that started after the probe, or a duration that is not end minus start, would mislead every shard balance built on it. |
 | `baseline: three rows on one spec run its unmutated baseline once, not once per row (base#1571)` | Each row ran its whole spec unmutated before its mutated pass, so the roster ran the same baseline 314 times for 17 specs on one tree (base#1571). Three rows on one spec, all three in flight at once, run the spec's unmutated baseline once and each row's mutated pass once: four runner calls, of which exactly one saw lib/guard.sh unchanged, and every row is still reported pinned. |
-| `baseline: a row whose spec's baseline row ended without a clean baseline is refused rc=baseline, not left waiting (base#1571)` | A row that reads its spec's shared baseline waits for the row that writes it (base#1571). When that row ends without a clean baseline, the baseline file never appears; the reader must be refused rc=baseline, not wait forever. The probe stub here exits 2 and writes no baseline, the way a red baseline ends; the run is bounded at 60 s, so a reader that keeps waiting fails the case instead of hanging it. |
+| `baseline: a row whose spec's baseline row ended without a clean baseline is refused rc=baseline, not left waiting (base#1571)` | A row that reads its spec's shared baseline waits for the row that writes it (base#1571). When that row ends without a clean baseline, the baseline file never appears; the reader must be refused rc=baseline, not wait forever. The probe stub here exits 2 and writes no baseline, the way a red baseline ends; the run is bounded at HANG_BOUND, so a reader that keeps waiting fails the case instead of hanging it. |
 | `witness: a row with a sixth column runs its mutated pass under that filter (base#1571)` | The row contract had no test selector, so every row's mutated pass ran every @test in its spec, 14,451 tests a pass over the roster, when the pinned lines name a median of one witness (base#1571). A row may carry an optional sixth column, its witness filter (a test.sh --filter regex); the probe then runs that row's mutated pass under the filter. The probe hands a filter to MUTATION_PROBE_RUNNER as one more argument after the root and the spec, so a wrapper records each call's argv under its pid and the stub runner, exec'd in the same pid, marks the mutated calls with diff.<pid>. |
 | `witness: a row with a sixth column runs its unmutated baseline under the same filter (base#1582)` | The witness filter shrank only the mutated pass; the unmutated baseline still ran every @test in the spec, so a row whose spec holds 226 tests paid two whole-spec passes when its witnesses are two of them (base#1582). A red needs only its own tests green unmutated, so a row with a witness runs its baseline under the same filter: both of its runner calls, the one that saw the mutation and the one that did not, carry the filter. The same argv wrapper as the case above records each call's last argument under its pid. |
 | `witness: a row whose filtered pass stays green is judged on the whole spec against a whole-spec baseline (base#1582)` | A filtered pass that stays green is not a verdict, so the probe falls back to the whole spec mutated (base#1571). Once the baseline runs under the filter (base#1582), that whole-spec run would be judged against a baseline of the witness tests alone: a red the spec already had unmutated outside the filter would read as the mutation's. The fall-back therefore also runs the whole spec unmutated, after the tree is put back. This runner stays green under any filter and goes red unfiltered only while lib/guard.sh differs from the commit; it logs one line per call, "<filter or whole> <mutated or clean>", in call order. |
@@ -5957,7 +5959,7 @@ cache output a run leaves behind.
 | `org name: every excluded run or editor directory is one .gitignore lists (base#2119)` | A directory may be passed over because git ignores it and for no other reason; an excluded name .gitignore does not list could be a tracked directory, and the scan would silently stop covering it (base#2119) |
 | `org name: the tree outside the historical record names no retired org (base#2106)` | The live tree names only the current org: no file outside the historical record carries a retired one. |
 
-### test/bats/unit/per_test_timeout_spec.bats (10)
+### test/bats/unit/per_test_timeout_spec.bats (13)
 
 Nothing in the repo set BATS_TEST_TIMEOUT, so one hung test was unbounded
 locally and, in CI, became a job-level cancellation that names no test
@@ -5985,6 +5987,9 @@ the outer run's value, which is the wrong mode's value.
 | `per-test timeout: the local compose run forwards PER_TEST_TIMEOUT, ci and coverage` | PER_TEST_TIMEOUT is the documented knob, but `just test` and `just test coverage` read it on the HOST while the driver that honours it runs inside `docker compose run`. A dispatch that does not forward it leaves the override silently ignored on the user-facing path, while the knob tests above, which call the driver directly, still pass (base#1413). |
 | `unit shard timing: a passing test's ok line ends with its duration in ms` | CI shows no per-test duration for a unit shard, so a shard that nears the per-test bound cannot be traced to a test (base#2413). bats 1.13.0 `--timing` ends each result line with ` in <N>ms`. |
 | `unit shard timing: a failing test still exits 1 and is reported as 'not ok N <name>' plus the duration` | --timing must only add the suffix: the exit code and the failure line's name stay what they are without it (base#2413). |
+| `per-test timeout: no spec bounds a command with a fixed number of seconds (base#2865)` | - |
+| `per-test timeout: the fixed-bound scan finds every spelling and skips a bound that follows the driver (base#2865)` | - |
+| `per-test timeout: HANG_BOUND is the bound the driver gave this test (base#2865)` | - |
 
 ### test/bats/unit/pin_checksum_lint_spec.bats (5)
 
@@ -9338,7 +9343,7 @@ the resolved subtree root means "this is the base template source itself".
 | `_assert_not_template_source: refuses when the subtree root carries .git (base self)` | `.git` present -> non-zero + actionable error |
 | `_assert_not_template_source: passes when the subtree root has no .git (vendored subtree)` | real subtree -> no-op passthrough |
 
-### test/bats/unit/template_new_spec.bats (9)
+### test/bats/unit/template_new_spec.bats (11)
 
 Unit tests for the repo-local command-group scaffolder
 `dist/script/template/new.sh` (#633, closes #594). Runs `new.sh` directly
@@ -9357,6 +9362,8 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh errors with usage when no name given` | arg guard |
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
+| `new.sh: --lang without a value exits 2 and creates nothing (base#2860)` | - |
+| `new.sh: an unsupported --lang value still only warns and creates the group (base#2860 regression)` | - |
 
 ### test/bats/unit/template_spec.bats (175)
 
