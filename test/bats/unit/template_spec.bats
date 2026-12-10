@@ -3112,6 +3112,80 @@ STUB
   chmod +x "${_CU_DIR}"/bin/*
 }
 
+_df_runtime_scaffold() {
+  awk '
+    /^# FROM \$\{BASE_IMAGE\} AS runtime-base$/ { in_b = 1 }
+    in_b && /^#/ { sub(/^# ?/, ""); if ($0 !~ /^[[:space:]]*#/) print }
+  ' "${1:?_df_runtime_scaffold: missing file}"
+}
+
+_df_undeclared_vars() {
+  awk '
+    /^FROM \$\{/ { split("", decl) }
+    /^(ARG|ENV) / { name = $2; sub(/=.*/, "", name) }
+    /^(FROM|ARG|ENV|USER|WORKDIR|COPY|LABEL) / || /\$\{USER_[A-Z]+\}/ {
+      if ($1 != "FROM") {
+        rest = $0
+        while (match(rest, /\$\{[A-Z][A-Z_]*/)) {
+          v = substr(rest, RSTART + 2, RLENGTH - 2)
+          if (!(v in decl)) print $1 " " v
+          rest = substr(rest, RSTART + RLENGTH)
+        }
+      }
+    }
+    /^(ARG|ENV) / { decl[name] = 1 }
+  '
+}
+
+_df_runtime_create_user_run() {
+  local _script
+  _script="$(_df_runtime_scaffold /source/dist/dockerfile/Dockerfile | awk '
+    !in_r && /^RUN / { in_r = 1; buf = ""; sub(/^RUN /, "") }
+    in_r {
+      buf = buf $0 "\n"
+      if ($0 !~ /\\$/) { if (buf ~ /useradd/) printf "%s", buf; in_r = 0 }
+    }
+  ')"
+  [[ "${_script}" == *groupadd*useradd*/etc/sudoers* ]] \
+    || fail "create-user RUN not found in the runtime scaffold"
+  _script="${_script//\/etc\/sudoers/${_CU_DIR}/sudoers}"
+  run env PATH="${_CU_DIR}/bin:${PATH}" CU_DIR="${_CU_DIR}" \
+    USER_NAME=alice USER_GROUP="$1" USER_GID="$2" USER_UID="$3" \
+    sh -c "${_script}"
+}
+
+@test "Dockerfile.example runtime scaffold declares every variable its stages use (base#2796)" {
+  local _df="/source/dist/dockerfile/Dockerfile"
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  run _df_runtime_scaffold "${_df}"
+  assert_line 'FROM runtime AS runtime-test'
+  assert_line 'USER "${USER}"'
+  run _df_undeclared_vars <<< "${output}"
+  assert_output ""
+}
+
+@test "Dockerfile.example runtime scaffold creates the configured user (base#2796)" {
+  _df_create_user_setup
+  _df_runtime_create_user_run team 2000 2000
+  assert_success
+  _df_runtime_create_user_run users 1000001 1000001
+  assert_success
+  _df_runtime_create_user_run staff 20 1000
+  assert_success
+  run cat "${_CU_DIR}/group"
+  assert_output "$(printf '%s\n' 'root:x:0:' 'staff:x:20:' 'imggrp50:x:50:' \
+    'imggrp100:x:100:' 'ubuntu:x:1000:' 'team:x:2000:' 'users:x:1000001:')"
+  run cat "${_CU_DIR}/calls"
+  assert_output "$(printf '%s\n' \
+    'useradd -m -l -s /bin/bash -u 2000 -g 2000 alice' \
+    'useradd -m -l -s /bin/bash -u 1000001 -g 1000001 alice' \
+    'usermod -l alice -d /home/alice -m ubuntu')"
+  run sort -u "${_CU_DIR}/sudoers"
+  assert_output 'alice ALL=(ALL) NOPASSWD:ALL'
+  rm -rf "${_CU_DIR}"
+}
+
 _df_create_user_run() {
   local _script
   _script="$(_df_create_user_script /source/dist/dockerfile/Dockerfile)"
