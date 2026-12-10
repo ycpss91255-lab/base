@@ -100,21 +100,34 @@ by bracketing it with `<!-- changelog-entry-lint: allow-begin -- <why> -->` and
 ## The paragraph above the first category
 
 A section may open with prose before its first `### ` heading. For the tag
-being released that paragraph is **published as written**, at the top of the
-GitHub release page above the merged entries, so write what a reader of that
-page needs -- what the release is for, what to do before their next build --
-or write nothing.
+being released that text is **published as written**, at the top of the GitHub
+release page.
 
-Do not write it to point at the RC sections. A promoted final's notes are the
-union of its own section and every `-rcN` section under it
-(`script/release/release_notes.sh`), so "the entries stay under the RC
-headings that introduced them" is a sentence about this directory's layout,
-printed on a page that already carries those entries. The assembler cannot
-tell it from a release summary -- both are prose under a section with no
-categories of its own -- and it publishes rather than guesses, because the
-alternative deletes the summary too.
+**An `-rcN` release** may leave it out. Its page is this text plus the RC's own
+entries.
 
-An `-rcN` section's own lead is dropped unless it carries a `- ` entry: it
-says which candidate this is, which the reader of the final tag is not being
-told. A bullet under no heading is an entry that happens to sit above the
-first category, and travels to the page with the sentence introducing it.
+**A final release must have it.** Its page is this text, every entry that
+names a BREAKING change since the previous final release, and a link to the
+changelog files with the full entries. No other entry is on the page, so write
+both parts in the release PR, in this order:
+
+1. A summary: what the release is for.
+2. A line starting with `**下游升級步驟**`, then a `1. ` list: every step a
+   downstream repo takes to upgrade from the previous final release, including
+   the steps its RC sections introduced.
+
+Before tagging, run `just release notes vX.Y.Z`. It prints the page and its
+length in characters (GitHub allows 125,000). It refuses, and says which file
+to fix, when:
+
+- the summary or the steps are missing;
+- the steps never name the version being released;
+- a command, workflow ref or image tag still points at an `-rcN` version, or
+  the text still says `本候選版`. Steps copied from the last RC need this.
+  Naming an RC as the version to upgrade *from* is fine.
+
+An entry counts as BREAKING when it is under a `### BREAKING` or
+`### ... (BREAKING)` heading, when its first line contains `BREAKING`, or when
+its text contains `BREAKING:`.
+
+An `-rcN` section's own lead never reaches the final page.

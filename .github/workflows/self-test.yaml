@@ -2736,10 +2736,10 @@ jobs:
         # or a body over GitHub's 125,000-character release-body cap -- and
         # `run:` is `bash -e`, so a refusal fails the release instead of
         # publishing an empty page or handing the API a body it answers
-        # with a 422. It also assembles a promoted final release from its
-        # RC sections, merged category by category.
+        # with a 422. A final release's page is its summary, upgrade steps,
+        # BREAKING entries and a changelog link.
         run: |
-          script/release/release_notes.sh "${GITHUB_REF_NAME}" \
+          script/release/release_notes.sh --page "${GITHUB_REF_NAME}" \
             > /tmp/release-notes.md
           echo "--- Assembled release notes ---"
           cat /tmp/release-notes.md
@@ -2767,8 +2767,7 @@ jobs:
           # other: the v0.42.0 body measured 26,690 characters, of which
           # the curated part was the first five lines and the remaining
           # ~170 were raw PR titles -- the commit log with extra steps.
-          # The curated body is now complete (a final release carries the
-          # union of its RCs) and it is the whole page.
+          # The curated body is the whole page.
           generate_release_notes: false
           # The classification comes from the step that ran release-ref.sh,
           # never from an expression written here: one classifier of a git

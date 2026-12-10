@@ -4020,6 +4020,13 @@ _lint_probe_fixture() {
   refute_output --partial 'doc/changelog/CHANGELOG.md'
 }
 
+@test "self-test.yaml: the release job publishes the page form of the notes (#2132)" {
+  local _run
+  _run="$(yq '.jobs.release.steps[] | select((.run // "") | test("script/release/release_notes\\.sh")) | .run' "${WF}")"
+  [[ "${_run}" == *'script/release/release_notes.sh --page "${GITHUB_REF_NAME}"'* ]] \
+    || fail "the notes step does not ask for the page:"$'\n'"${_run}"
+}
+
 # why: With both sources the larger drowns the smaller: the measured v0.42.0
 # body was 26,690 characters of which the curated part was five lines and
 # the rest raw PR titles. The workflow input is the only place that choice
