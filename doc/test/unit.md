@@ -45,8 +45,8 @@ name: build.sh test: a fully CACHED verification stage is not reported as a pass
 desc: The load-bearing case: every check CACHED reports that nothing ran
 ```
 
-A required field people do not know how to fill produces filler that restates
-the name, which is worse than no description because it looks like information
+A field people do not know how to fill produces filler that restates the name,
+which is worse than no description because it looks like information
 and passes every mechanical check.
 
 **Editing the generated region does nothing.** Everything between
@@ -997,7 +997,7 @@ nothing.
 | `canonical-ignore-sync: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 | `canonical-ignore-sync: the dispatcher has a case arm for it (base#1275)` | The driver must be dispatchable by the name the table carries |
 
-### test/bats/unit/catalog_description_lint_spec.bats (10)
+### test/bats/unit/catalog_description_lint_spec.bats (11)
 
 The rule is base#922's and the first implementation was base#976's, which
 scanned the RENDERED catalogue. That made the rule opt-outable by table
@@ -1006,21 +1006,20 @@ field with every gate green, 1499 of 3700 on the tree this replaced it on.
 The population here is `^@test` over the spec trees, so there is no shape to
 hide behind, and these cases exist to keep it that way.
 
-The cases split into two kinds, and the split is the design. Everything
-spec-markers.sh REPORTS -- an orphan, a detached block, an unreadable
-`@test` line, a marker that says nothing -- fails at any count, because each
-is an edit somebody made. Only the ABSENCE of a marker is under the
-transition ceiling, because that is the debt the migration inherited.
+Everything spec-markers.sh REPORTS -- an orphan, a detached block, an
+unreadable `@test` line, a marker that says nothing -- fails at any count,
+because each is an edit somebody made.
 
 Detection runs against a controlled temp REPO_ROOT so the spec is
 independent of the live tree; a final case drives the REAL tree.
 
 | Test | Description |
 |------|-------------|
-| `_run_catalog_description: a fully described tree is clean and prints the counts` | The clean line is the load-bearing part of this design, not the verdict. Slack is the cost the ceiling accepts, and a cost nobody can see is one nobody closes -- so the counts print on every run and this case pins that they do. |
-| `_run_catalog_description: an undescribed test under the ceiling counts but does not fail` | The transition, stated out loud. Moving the rule from the row to the test enlarged the debt by definition, so an undescribed test under the ceiling is REPORTED in the counts and does not fail. Anyone reading this case sees the weakening rather than discovering it from a green run. |
-| `_run_catalog_description: breaching the ceiling FAILS and names the undescribed tests` | The other half of the ceiling, and the one that makes it a guard at all. It fails, and it names every offender by `<spec>:<line>: <name>` -- uncapped, because a truncated list is one somebody's test can fall off the end of. |
-| `_run_catalog_description: a '# why:' block with no @test beneath it FAILS` | The orphan is what a rename leaves behind, and it is the check that keeps the guard non-vacuous in the other direction: without it a description that will never render reads as a described test. It is NOT under the ceiling -- somebody wrote it. |
+| `_run_catalog_description: a fully described tree is clean and prints the counts` | - |
+| `_run_catalog_description: an undescribed test counts but does not fail` | - |
+| `_run_catalog_description: any number of undescribed tests passes and prints the counts (base#2612)` | - |
+| `_run_catalog_description: a marker finding FAILS without citing a ceiling or slack (base#2612)` | - |
+| `_run_catalog_description: a '# why:' block with no @test beneath it FAILS` | The orphan is what a rename leaves behind, and it is the check that keeps the guard non-vacuous in the other direction: without it a description that will never render reads as a described test. |
 | `_run_catalog_description: a detached block FAILS` | A bare `#` inside a block detaches the description from its test while leaving prose that still looks like one in the file. Nothing renders, and nothing else would report it. |
 | `_run_catalog_description: a marker that says nothing FAILS at any count` | The non-answer floor. A cell that clears a red build without saying anything is the cheapest way out of one, so `-`, `TBD` and `...` are refused as the missing sentence wearing less ink -- and refused at any count, because writing one is an edit, not inherited debt. |
 | `_run_catalog_description: a short but real description passes the floor` | An honest six-character description says something the test name does not, and this driver's own header argues that a guard whose false positives are the good rows is worse than no guard. The floor is "has a word in it", and this pins that the line is drawn there and not at a length. |
