@@ -685,3 +685,34 @@ _push_file() {
   assert_failure
   _assert_ran push-to-checkout 1
 }
+
+@test "install: worktree add still runs post-checkout from a relative, untracked hooks dir (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook post-checkout
+  echo other-hooks/ >> "${REPO}/.git/info/exclude"
+  _commit
+  git -C "${REPO}" worktree add -q "${SCRATCH}/before" -b before
+  _assert_ran post-checkout 1
+  _install_in_repo
+  assert_success
+  git -C "${REPO}/script" worktree add -q "${SCRATCH}/after" -b after
+  _assert_ran post-checkout 2
+  cp -a "${REPO}/other-hooks" "${SCRATCH}/after/other-hooks"
+  git -C "${SCRATCH}/after" worktree add -q "${SCRATCH}/nested" -b nested
+  _assert_ran post-checkout 3
+}
+
+@test "install: a relative push-to-checkout that git never found stays unused after chaining (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook push-to-checkout 'exit 1'
+  echo other-hooks/ >> "${REPO}/.git/info/exclude"
+  _install_in_repo
+  assert_success
+  _commit
+  _push_to_checked_out_branch
+  assert_success
+  [ -f "${REPO}/pushed.txt" ] || fail "the push did not update the checked-out files"
+  _assert_ran push-to-checkout 0
+}
