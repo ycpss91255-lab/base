@@ -222,7 +222,8 @@ _assert_first_mount_kept() {
   _repo
   local _m
   for _m in "${TEMP_DIR}/one.conf:/c" 'myvol:/d' './reldata:/e' '${HOME}:/f' \
-      '${HOME}:/home/${USER_NAME}/work' 'myvol:/home/${USER_NAME}/work'; do
+      '${HOME}:/home/${USER_NAME}/work' 'myvol:/home/${USER_NAME}/work' \
+      '/media/${USER}/ws:/home/${USER_NAME}/work' "${TEMP_DIR}/one.conf:/work"; do
     _assert_first_mount_kept "${_m}" "${REPO_REAL}"
     [[ "${APPLY_OUTPUT}" == *"volumes.mount_1 '${_m}'"* ]]
     [[ "${APPLY_OUTPUT}" == *"WS_PATH is auto-detected as '${REPO_REAL}'"* ]]
