@@ -100,7 +100,7 @@ _assert_kept() {
   _upgrade
   assert_failure
   assert_output --partial "v0.41.0"
-  assert_output --partial "${FLOOR}"
+  assert_output --partial "Upgrading to ${TO} needs ${FLOOR} or newer"
   assert_output --partial "./.base/upgrade.sh ${STEP}"
   assert_output --partial "./.base/dist/script/base/upgrade.sh ${TO}"
   assert_output --partial "The upgrade was undone"
@@ -114,7 +114,7 @@ _assert_kept() {
   assert_failure
   refute_output --partial "unregistered log body"
   assert_output --partial "v0.42.0"
-  assert_output --partial "${FLOOR}"
+  assert_output --partial "Upgrading to ${TO} needs ${FLOOR} or newer"
   assert_output --partial "upgrade.sh ${STEP}"
   assert_output --partial "./.base/dist/script/base/upgrade.sh ${TO}"
   assert_output --partial "The upgrade was undone"
