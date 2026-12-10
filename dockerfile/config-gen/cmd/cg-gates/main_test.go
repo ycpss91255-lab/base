@@ -334,6 +334,8 @@ func TestMutationJudgesATimedOutMutantAlone(t *testing.T) {
 		{"the source holds no such mutant", strings.Replace(aloneReport, "CONDITIONALS_BOUNDARY", "INVERT_LOGICAL", 1),
 			"0", ">= 1\n<= 1\n", 1,
 			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"the source cannot be read", strings.Replace(aloneReport, "a.go", "gone.go", 1), "0", ">= 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
 		{"the mutated source cannot be written", aloneReport, "0", ">= 1\n<= 1\n", 1,
 			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
 		{"the mutant's own package is tested", nested, "0", ">= 1\n<= 1\n", 0,
