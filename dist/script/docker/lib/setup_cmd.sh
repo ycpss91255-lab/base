@@ -1499,30 +1499,13 @@ _setup_remove() {
   _setup_warn_shadowed_write "${_base_path}" "${_section}" "${_is_local}"
 }
 
-_reset_conf_backup_targets() {
-  local _root="${1%/}"
-  local _target
-  for _target in "${_root}/setup.toml" "${_root}/.env" "${_root}/.env.generated"; do
-    if [[ -f "${_target}" ]]; then
-      printf '%s\n' "${_target}"
-    fi
-  done
-}
-
-_reset_conf_backup() {
-  local _target
-  while IFS= read -r _target; do
-    cp -f -- "${_target}" "${_target}.bak" || return 1
-  done < <(_reset_conf_backup_targets "$1")
-}
-
 # ════════════════════════════════════════════════════════════════════
 # _setup_reset
 #
 # Subcommand handler for `setup.sh reset [--yes]`. Overwrites the
 # repo's setup.toml with the template default, archiving the prior
-# setup.toml, .env and .env.generated to their *.bak siblings so the
-# user has a one-shot rollback path. Mirrors what `build.sh
+# setup.toml, .env and .env.generated beside the originals through
+# _reset_conf_backup, so the user has a rollback path. Mirrors what `build.sh
 # --reset-conf` does today, but exposes it as a setup.sh subcommand
 # for scripted use.
 #
@@ -1603,7 +1586,7 @@ _setup_reset() {
     esac
   fi
 
-  _reset_conf_backup "${_base_path}" || return 1
+  _reset_conf_backup setup "${_base_path}" "${_quiet}" || return 1
   rm -f -- "${_conf}" || return 1
 
   if [[ "${_quiet}" -eq 0 ]]; then
@@ -1956,8 +1939,9 @@ _setup_apply() {
   # Migrate a layout where .env WAS the cache: if no
   # .env.generated exists yet but .env carries the setup.sh auto-gen
   # marker, it is a stale cache, not a user overlay. Its values are the
-  # prior values below; once the new set is committed it is backed up to
-  # `.env.bak` and replaced by the regenerated `.env` and `.env.generated`.
+  # prior values below; once the new set is committed it is backed up
+  # (_config_backup_path names the file) and replaced by the regenerated
+  # `.env` and `.env.generated`.
   # Nothing is moved before then, so a refused apply leaves it as it was
   # (base#1270).
   if [[ ! -f "${_env_file}" && -f "${_container_env_file}" ]] \
@@ -2497,7 +2481,11 @@ _setup_apply() {
   # Every emitter succeeded: commit the set as one unit. The legacy
   # cache's backup is staged too, so it lands with the set or not at all.
   local -a _commit=()
+  local _legacy_backup=""
   if (( _legacy_cache )); then
+    _legacy_backup="$(_config_backup_path "${_container_env_file}")"
+  fi
+  if (( _legacy_cache )) && [[ ! -f "${_legacy_backup}" ]]; then
     if ! cp -- "${_container_env_file}" "${_stage_dir}/.env.bak"; then
       _log_err setup apply_commit_failed \
         "display=[setup] apply: could not back up the legacy cache ${_container_env_file}; nothing was written" \
@@ -2505,7 +2493,7 @@ _setup_apply() {
       rm -rf -- "${_stage_dir}"
       return 1
     fi
-    _commit+=("${_stage_dir}/.env.bak" "${_container_env_file}.bak")
+    _commit+=("${_stage_dir}/.env.bak" "${_legacy_backup}")
   fi
   _commit+=("${_stg_env_file}" "${_env_file}")
   _commit+=("${_stg_container_env_file}" "${_container_env_file}")
@@ -2518,6 +2506,9 @@ _setup_apply() {
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
+  if [[ -n "${_legacy_backup}" && "${_quiet}" -eq 0 ]]; then
+    _config_backup_notice setup "${_container_env_file}" "${_legacy_backup}" >&2
+  fi
 
   _report_config_components "${_base_path}" ${_cfg_components[@]+"${_cfg_components[@]}"}
 
@@ -2555,7 +2546,7 @@ _setup_apply() {
 # ════════════════════════════════════════════════════════════════════
 _setup_deploy() {
   local _base_path="" _stage="runtime" _output="" _yes=0 _quiet=0 _dry=0
-  local _allow_local=0
+  local _allow_local=0 _keep_image=""
   # ADR-00000036's other half for this stage: deploy already named its own
   # output directory, so an address for the chain's top layer is all it
   # was missing.
@@ -2573,6 +2564,7 @@ _setup_deploy() {
       --output|-o)   _output="${2:?"--output requires a value"}"; shift 2 ;;
       --output=*)    _output="${1#--output=}"; shift ;;
       --dry-run)     _dry=1; shift ;;
+      --keep-image)  _keep_image=true; shift ;;
       -y|--yes)      _yes=1; shift ;;
       -q|--quiet)    _quiet=1; shift ;;
       *)
@@ -2677,9 +2669,9 @@ _setup_deploy() {
 
   local _rc=0
   if (( _dry )); then
-    DRY_RUN=true _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" || _rc=$?
+    DRY_RUN=true _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" "${_keep_image}" || _rc=$?
   else
-    _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" || _rc=$?
+    _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" "${_keep_image}" || _rc=$?
   fi
   if (( _rc != 0 )); then
     _log_err setup deploy_failed "display=[setup] deploy: bundle generation failed (rc=${_rc})." "rc=${_rc}"

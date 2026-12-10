@@ -210,6 +210,8 @@ _assert_schema_covers_registry() {
   _assert_schema deploy dri_groups "off" ok
   _assert_schema deploy dri_groups "44" ok
   _assert_schema deploy dri_groups "44 104" ok
+  _assert_schema deploy keep_image "true" ok
+  _assert_schema deploy keep_image "false" ok
   _assert_schema gui mode "off" ok
   _assert_schema image rule_1 "@basename" ok
   _assert_schema network network_name "my_net" ok
@@ -280,6 +282,7 @@ declare -ga _SCHEMA_REJECT_ROWS=(
   'deploy|dri_groups|on'
   'deploy|dri_groups|44,104'
   'deploy|dri_groups|44 render'
+  'deploy|keep_image|yes'
   'gui|mode|of'
   'image|rule_1|whatever'
   'network|network_name|-bad'
@@ -518,7 +521,7 @@ _sorted_keys() {
 
 # why: keys incl. runtime alias (#561)
 @test "_schema_section_keys returns deploy keys incl. legacy alias (#561)" {
-  [ "$(_sorted_keys deploy)" = "dri_groups gpu_capabilities gpu_count gpu_mode gpu_runtime runtime " ]
+  [ "$(_sorted_keys deploy)" = "dri_groups gpu_capabilities gpu_count gpu_mode gpu_runtime keep_image runtime " ]
 }
 
 @test "_schema_section_keys returns the rule_ list key for image (#561, #876)" {

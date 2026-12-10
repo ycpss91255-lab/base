@@ -52,6 +52,10 @@ value	deploy	dri_groups	"01"	refuse	conf_value_invalid	dri_groups:gid-bad
 value	deploy	dri_groups	"44 109"	refuse	conf_value_invalid	dri_groups:nonprint
 value	deploy	dri_groups	"1"	accept	-	dri_groups:gids
 value	deploy	dri_groups	"1\t2"	refuse	conf_value_invalid	dri_groups:nonprint
+value	deploy	keep_image	true	accept	-	keep_image:bool
+value	deploy	keep_image	false	accept	-	keep_image:bool
+value	deploy	keep_image	1	refuse	conf_value_invalid	keep_image:other
+value	deploy	keep_image	"yes"	refuse	conf_value_invalid	keep_image:other
 value	resources	shm_size	"2GB"	accept	-	shm_size:pattern
 value	resources	shm_size	"2g"	accept	-	shm_size:pattern
 value	resources	shm_size	"512b"	accept	-	shm_size:pattern

@@ -418,6 +418,13 @@ _validate_init() {
   esac
 }
 
+_validate_keep_image() {
+  case "${1-}" in
+    true|false) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # _validate_wrapper_transcript <value>
 #
 # [logging] wrapper_transcript: boolean kill switch.

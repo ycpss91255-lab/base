@@ -96,6 +96,8 @@ source "${_TUI_LIB_DIR}/schema.sh"
 # side effects, so sharing it costs the TUI nothing at startup.
 # shellcheck disable=SC1091
 source "${_TUI_LIB_DIR}/stage.sh"
+# shellcheck disable=SC1091
+source "${_TUI_LIB_DIR}/config_backup.sh"
 
 # ── Messages (4 languages) ────────────────────────────────────────────────
 # Flat associative arrays per language. Key format: <ns>.<name>. Missing
@@ -3013,6 +3015,8 @@ _render_advanced_menu() {
 # work gone as well. On failure the edits are still there to be saved.
 _do_reset() {
   _tui_yesno "$(_tui_msg reset.title)" "$(_tui_msg reset.confirm)" || return 0
+  local _backups
+  _backups="$(_reset_conf_backup_plan "${_TUI_BASE_PATH}")"
   # --quiet so the confirmation lines don't double-print after the TUI's
   # own `[tui] saved` line. stderr is kept: the reason a reset failed is
   # the only actionable thing about it, and the msgbox below says where
@@ -3029,7 +3033,7 @@ _do_reset() {
   _TUI_OVR_VALUES=()
   _TUI_REMOVED=()
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || return 1
-  _tui_msgbox "$(_tui_msg reset.title)" "$(_tui_msg reset.done)"
+  _tui_msgbox "$(_tui_msg reset.title)" "$(_tui_msg reset.done)${_backups:+$'\n\n'}${_backups}"
 }
 
 # ── Commit & trigger setup.sh ────────────────────────────────────────────

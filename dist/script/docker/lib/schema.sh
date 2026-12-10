@@ -60,6 +60,7 @@ declare -gA SCHEMA_VALIDATOR=(
   [deploy.gpu_runtime]=_validate_runtime
   [deploy.runtime]=_validate_runtime          # legacy alias
   [deploy.dri_groups]=_validate_dri_groups
+  [deploy.keep_image]=_validate_keep_image
   [gui.mode]=_validate_detect_mode
   [security.privileged]=_validate_privileged
   [resources.shm_size]=_validate_shm_size
@@ -222,6 +223,7 @@ declare -gA SCHEMA_I18N=(
   # dri_groups: config-file / CLI only (the deploy page edits the NVIDIA
   # knobs; the /dev/dri GID grant has no menu row) -- no-editor opt-out.
   [deploy.dri_groups]=""
+  [deploy.keep_image]=""
   [gui.mode]=gui.mode.prompt
   [security.privileged]=security.privileged.prompt
   [resources.shm_size]=resources.shm_size.prompt

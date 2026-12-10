@@ -17,6 +17,7 @@ just docker setup deploy                      # build the runtime bundle (prompt
 just docker setup deploy --stage runtime      # explicit field stage
 just docker setup deploy --dry-run            # print the build plan, build nothing
 just docker setup deploy --stage runtime -y   # skip the confirmation prompt
+just docker setup deploy --keep-image         # leave the built image on this host
 just docker setup deploy -o /tmp/robot-bundle # custom output folder
 ```
 
@@ -44,7 +45,12 @@ What it does, in order:
 3. `docker save | xz` it into `image.tar.xz`;
 4. write the fully-resolved `compose.yaml` (same shared resolver `apply` uses,
    so the field never drifts from dev), the `deploy.sh` launcher and the
-   `README`, then extract each tunable file's baked default into `config/`.
+   `README`, then extract each tunable file's baked default into `config/`;
+5. remove the image this run built from the generating host, because the
+   bundle now carries it. `--keep-image`, or `[deploy] keep_image = true` in
+   `setup.toml`, keeps it and prints its name. A tag that existed before the
+   run, a tag that now points at another image, and an image a container uses
+   are never removed.
 
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan
@@ -60,6 +66,14 @@ The refusal fires before the preview and before any build step, so
 records in the bundle's own `README` which sections came from the untracked
 file, because the person running the bundle in the field is not the person
 who chose to bypass the gate.
+
+**Deploying into a folder that already holds a bundle** keeps your changes.
+An existing `.env.local` is never touched. A file under `config/` that differs
+from the new one is saved as `config/<file>.bak` (then `.bak.1`, `.bak.2`, ...)
+before it is replaced, and the command prints how to restore it. Any other file
+in the bundle is generated and is replaced. If writing fails or is interrupted,
+the previous bundle stays as it was; this needs room for a second copy of the
+bundle while the files are exchanged.
 
 **On the field machine** -- copy the folder over, then drive it with the
 `deploy.sh` launcher (it loads the image and drives `docker compose`; no

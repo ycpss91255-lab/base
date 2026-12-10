@@ -307,10 +307,12 @@ Subcommands:
                 Overwrite setup.toml with the template default. Existing
                 setup.toml, .env, and .env.generated are saved to
                 setup.toml.bak, .env.bak, and .env.generated.bak.
+                An existing backup with other content is kept; the new
+                one becomes .bak.1, .bak.2, and so on.
                 Without --yes, prompts for confirmation; non-tty
                 without --yes refuses to proceed.
   deploy [--stage S] [--output D] [--dry-run] [-y|--yes]
-         [--allow-local-override] [--local-conf F]
+         [--allow-local-override] [--local-conf F] [--keep-image]
                 Ships an image to the field. This is
                 NOT the [deploy] section of setup.toml, which configures
                 GPU reservation only and is named after Compose's
@@ -333,6 +335,9 @@ Subcommands:
                 reproduced from a clean checkout.
                 --allow-local-override builds anyway and records the
                 sections it took from that file in the bundle's README.
+                The image is removed from this host once the bundle
+                holds it; --keep-image (or `[deploy] keep_image = true`
+                in setup.toml) keeps it.
 
 Options:
   -h, --help            Show this help and exit.

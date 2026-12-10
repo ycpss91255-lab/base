@@ -827,7 +827,7 @@ _conf_toml_str() {
 #
 # The shipped template spells none of those four bare. Measured against
 # dist/setup.toml: its only bare scalars are the booleans `init`,
-# `privileged`, `compress` and `wrapper_transcript` and the plain
+# `privileged`, `compress`, `keep_image` and `wrapper_transcript` and the plain
 # integers `max_file`, `container_log_keep`, `container_log_days`,
 # `wrapper_transcript_keep` and `wrapper_transcript_days`. Quoting the
 # four therefore changes no template value's type.

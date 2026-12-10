@@ -295,7 +295,15 @@ machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
 (`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
-`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first; an existing backup
+with other content is kept and the new one becomes `<name>.bak.1`, `.bak.2`, …).
+
+Backups are never deleted for you, not even by `just docker prune`. Once you no
+longer need any of them, remove them from the repo root:
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
 
 ### One conf, 15 sections
 
@@ -315,6 +323,7 @@ or its count drifts from it.
 [deploy]   gpu_mode (auto|force|off), gpu_count, gpu_capabilities
            gpu_runtime (auto|nvidia|off) — service-level `runtime: nvidia`
            dri_groups (auto|off) — iGPU /dev/dri group_add on GUI svcs
+           keep_image (true|false) — keep the image `setup deploy` built; default false
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            default unless-stopped; DEPLOY-scoped — see
            doc/guide/lifecycle.md. init (true|false) — Docker init/PID1
@@ -487,7 +496,7 @@ you; invoke it directly for scripted / non-interactive use:
 | `add <section>.<list> <value>` | Append to list-style section (`mount_*` / `env_*` / `port_*` / …); reuses next empty slot or `max+1`. Takes `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | Delete by exact key, or by value match. Takes `--local` |
 | `reset [-y\|--yes]` | Restore template default; archives prior `setup.toml` → `setup.toml.bak`, prior `.env` → `.env.bak`, prior `.env.generated` → `.env.generated.bak`. Leaves `.env.local` alone |
-| `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | Build a field-deploy bundle; see [field-deploy.md](doc/guide/field-deploy.md) |
+| `deploy [--stage S] [-y] [--dry-run] [--keep-image] [--allow-local-override]` | Build a field-deploy bundle; see [field-deploy.md](doc/guide/field-deploy.md) |
 
 Typed keys validate against `_tui_conf.sh` validators (the same ones the TUI
 uses). `set` / `add` / `remove` / `reset` do **not** regenerate
