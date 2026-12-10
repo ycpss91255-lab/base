@@ -6206,7 +6206,7 @@ local mode with it.
 | `test.sh: --lint --group and --coverage do not run the roster (base#1461)` | No other dispatch runs it either. |
 | `test.sh: --ci runs its in-container phases and not the roster (base#1461)` | every compose run lands in `--ci`, so a roster call there would run it inside the test-tools container and in every CI job that reaches it. |
 
-### test/bats/unit/prepare_prev_release_spec.bats (15)
+### test/bats/unit/prepare_prev_release_spec.bats (16)
 
 | Test | Description |
 |------|-------------|
@@ -6225,6 +6225,7 @@ local mode with it.
 | `prepare-prev-release: a tree past 0.x fails with no window (base#1729)` | the support floor is a 0.x rule, so a tree past 0.x has no window the rule can name. If that refusal only leaves a subshell, the run goes on to write an empty window and exit 0, and every driver arm then passes having driven nothing -- a silent green on a tree the rule does not cover. |
 | `prepare-prev-release: a tree .version that is not vX.Y.Z fails with no window (base#1729)` | a .version that is not vX.Y.Z cannot be placed against the floor, so no owed set can be derived from it. Reading it as "nothing owed" writes an empty window and goes green; the run must refuse, naming the bad version. |
 | `prepare-prev-release: with upstream unreachable a tree past 0.x still fails with no window (base#1729)` | a bad .version must refuse before upstream is asked anything, so an unreachable upstream cannot mask it behind a different failure. |
+| `CONTEXT.md: the Support floor entry states the floor this script uses (base#1949)` | - |
 
 ### test/bats/unit/prev_release_gating_spec.bats (14)
 
