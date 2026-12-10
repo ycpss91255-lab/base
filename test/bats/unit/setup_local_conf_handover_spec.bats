@@ -151,3 +151,24 @@ _assert_ini_in() {
   _assert_ini_in .setup.conf.local.bak
   assert [ ! -e "${TEMP_DIR}/.setup.conf.local.bak.1" ]
 }
+
+@test "apply converts .setup.conf.local when setup.local.toml is a dangling link (base#2853)" {
+  _old_local
+  ln -s nowhere "${TEMP_DIR}/setup.local.toml"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  assert [ ! -L "${TEMP_DIR}/setup.local.toml" ]
+  run grep -F 'shm_size = "777m"' "${TEMP_DIR}/setup.local.toml"
+  assert_success
+}
+
+@test "apply converts the personal file only, not the repo's .setup.conf (base#2853)" {
+  _old_local
+  rm "${TEMP_DIR}/setup.toml"
+  printf '[network]\nipc = private\n' > "${TEMP_DIR}/.setup.conf"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/.setup.conf")" $'[network]\nipc = private'
+  assert [ ! -e "${TEMP_DIR}/.setup.conf.bak" ]
+  assert [ ! -e "${TEMP_DIR}/.setup.conf.local" ]
+}

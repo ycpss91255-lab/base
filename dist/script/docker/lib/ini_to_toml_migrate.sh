@@ -732,7 +732,7 @@ _migrate_ini_to_toml() {
 
 _local_conf_pending() {
   # stale-path-lint: allow-begin -- the retired file this function looks for
-  [[ -f "${1:?}/.setup.conf.local" && ! -e "$1/setup.local.toml" && ! -L "$1/setup.local.toml" ]]
+  [[ -f "${1:?}/.setup.conf.local" && ! -e "$1/setup.local.toml" ]]
   # stale-path-lint: allow-end
 }
 
