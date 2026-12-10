@@ -1283,11 +1283,8 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --lang)
-        if [[ -z "${2:-}" ]]; then
+        if [[ -z "${2:-}" || "$2" == -* ]]; then
           _error upgrade_arg_missing_value "--lang requires a value (en|zh-TW|zh-CN|ja)"
-        fi
-        if [[ "$2" == -* ]]; then
-          _error upgrade_unknown_arg "Unknown argument: $2"
         fi
         _LANG="$2"
         _sanitize_lang _LANG "upgrade"
