@@ -1283,6 +1283,76 @@ _reclaim_extract_containers() {
   done <<< "${_list}"
 }
 
+_DEPLOY_PRIOR_CHILDREN=""
+
+_deploy_list_children() {
+  local -n _dlc_out="${1:?"${FUNCNAME[0]}: missing out array"}"
+  local _parent="${2:?"${FUNCNAME[0]}: missing pid"}"
+  local -A _kids=()
+  local _file _line _rest _pid
+  _dlc_out=()
+  for _file in /proc/[0-9]*/stat; do
+    _line=""
+    { read -r _line < "${_file}"; } 2>/dev/null || continue
+    _rest="${_line##*) }"
+    [[ "${_rest}" != Z* ]] || continue
+    _rest="${_rest#* }"
+    _kids["${_rest%% *}"]+=" ${_line%% *}"
+  done
+  local -a _queue=("${_parent}")
+  while (( ${#_queue[@]} > 0 )); do
+    _parent="${_queue[0]}"
+    _queue=("${_queue[@]:1}")
+    for _pid in ${_kids["${_parent}"]:-}; do
+      [[ "${_DEPLOY_PRIOR_CHILDREN}" != *" ${_pid} "* ]] || continue
+      _dlc_out+=("${_pid}")
+      _queue+=("${_pid}")
+    done
+  done
+}
+
+_deploy_drop_ended() {
+  local -n _dde_pids="${1:?"${FUNCNAME[0]}: missing array"}"
+  local -a _left=()
+  local _pid _line
+  for _pid in ${_dde_pids[@]+"${_dde_pids[@]}"}; do
+    _line=""
+    { read -r _line < "/proc/${_pid}/stat"; } 2>/dev/null || continue
+    [[ "${_line##*) }" == Z* ]] || _left+=("${_pid}")
+  done
+  _dde_pids=(${_left[@]+"${_left[@]}"})
+}
+
+_deploy_stop_children() {
+  local -a _running=()
+  local _signal _tick
+  _deploy_list_children _running "${BASHPID}"
+  for _signal in TERM KILL; do
+    (( ${#_running[@]} > 0 )) || return 0
+    kill "-${_signal}" "${_running[@]}" 2>/dev/null || true
+    for (( _tick = 0; _tick < 100; _tick++ )); do
+      _deploy_drop_ended _running
+      (( ${#_running[@]} > 0 )) || return 0
+      sleep 0.1 || true
+    done
+  done
+}
+
+_deploy_abort_cleanup() {
+  local _work="${1:?"${FUNCNAME[0]}: missing work dir"}"
+  local _why=""
+  trap '' PIPE
+  _deploy_stop_children
+  _remove_own_extract_containers
+  if ! _why="$(rm -rf -- "${_work}" 2>&1)"; then
+    _log_err setup deploy_work_rm_failed \
+      "display=[setup] deploy: could not remove the work dir ${_work}: ${_why}" \
+      "path=${_work}" || true
+  fi
+  trap - PIPE
+  return 0
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1351,8 +1421,12 @@ _generate_deploy_bundle() {
     eval "_pt=(${_prev_trap#trap -- })"
     _caller_trap="${_pt[0]}"
   fi
+  local -a _prior=()
+  _DEPLOY_PRIOR_CHILDREN=""
+  _deploy_list_children _prior "${BASHPID}"
+  _DEPLOY_PRIOR_CHILDREN=" ${_prior[*]-} "
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
-  trap "__s=\$?; _remove_own_extract_containers; rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  trap "__s=\$?; _deploy_abort_cleanup $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
