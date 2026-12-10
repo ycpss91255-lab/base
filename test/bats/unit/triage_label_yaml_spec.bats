@@ -229,6 +229,68 @@ _applied_labels() {
   [ "${#lines[@]}" -eq 3 ]
 }
 
+_gate_reads() {
+  printf '%s\n' "${1}" | grep -oE 'github(\.[A-Za-z_*-]+)*' | sort -u
+}
+
+_gate_verdicts() {
+  local _expr="${1}" _state _action _labels _verdict
+  _expr="$(printf '%s\n' "${_expr}" | tr '\n' ' ' \
+    | sed -e 's/^[[:space:]]*${{//' -e 's/}}[[:space:]]*$//' \
+      -e "s/'/\"/g" -e 's/&&/ and /g' -e 's/||/ or /g' -e 's/github\./.github./g')"
+  for _state in open closed; do
+    for _action in opened labeled unlabeled; do
+      for _labels in '[]' '[{"name":"enhancement"}]' '[{"name":"needs-triage"}]'; do
+        _verdict="$(jq -nc --arg state "${_state}" --arg action "${_action}" \
+          --argjson labels "${_labels}" \
+          '{github: {event_name: "issues", event: {action: $action, issue: {state: $state, labels: $labels}}}}' \
+          | jq -r "${_expr}")" || return 1
+        printf '%s %s %s %s\n' "${_state}" "${_action}" "${_labels}" "${_verdict}"
+      done
+    done
+  done
+}
+
+_open_only_verdicts() {
+  local _action _labels _state _verdict
+  for _state in open closed; do
+    _verdict=false
+    [[ "${_state}" == open ]] && _verdict=true
+    for _action in opened labeled unlabeled; do
+      for _labels in '[]' '[{"name":"enhancement"}]' '[{"name":"needs-triage"}]'; do
+        printf '%s %s %s %s\n' "${_state}" "${_action}" "${_labels}" "${_verdict}"
+      done
+    done
+  done
+}
+
+@test "triage-label: the gate check accepts equivalent spellings and refuses other gates (base#1965)" {
+  local _expr _want
+  _want="$(_open_only_verdicts)"
+  for _expr in \
+    "github.event.issue.state == 'open'" \
+    "\${{ github.event.issue.state == 'open' }}" \
+    "'open' == github.event.issue.state" \
+    "github.event.issue.state != 'closed'"; do
+    run _gate_verdicts "${_expr}"
+    assert_success
+    assert_output "${_want}"
+  done
+  for _expr in \
+    "github.event.issue.state == 'closed'" \
+    "github.event.issue.labels[0] == null" \
+    "github.event.issue.state == 'open' && github.event.action == 'opened'" \
+    "github.event.issue.state == 'open' || github.event.action == 'labeled'" \
+    "!github.event.issue.labels[0]" \
+    "toJSON(github.event.issue.labels) == '[]'" \
+    'true' 'null'; do
+    run _gate_verdicts "${_expr}"
+    [ "${output}" != "${_want}" ]
+  done
+  run _gate_reads "github.event.issue.state == 'open' && github.actor != 'someone'"
+  refute_output 'github.event.issue.state'
+}
+
 # why: The old gate asked "any label at all?" while the rule is about STATE
 # labels, so a kind label alone (`enhancement`, set by the to-issues flow
 # at creation) skipped the job and left the issue stateless. Which labels
@@ -242,9 +304,13 @@ _applied_labels() {
   run yq '.jobs | length' "${_wf}"
   assert_success
   assert_output '1'
-  run yq '.jobs.label.if' "${_wf}"
+  local _gate
+  _gate="$(yq '.jobs.label.if' "${_wf}")"
+  run _gate_reads "${_gate}"
+  assert_output 'github.event.issue.state'
+  run _gate_verdicts "${_gate}"
   assert_success
-  assert_output "github.event.issue.state == 'open'"
+  assert_output "$(_open_only_verdicts)"
   run yq '[.jobs.label.steps[] | select(has("if"))] | length' "${_wf}"
   assert_success
   assert_output '0'
