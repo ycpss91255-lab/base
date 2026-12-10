@@ -46,31 +46,64 @@ _points_at_chain() {
   [[ "${_path}" == "${1}" || "${_path}" -ef "${1}" ]]
 }
 
-_dispatcher_ready() {
-  [[ -x "${1}/.dispatch" && -f "${1}/.original-path" ]]
+_original_path_ready() {
+  local _original
+  [[ -f "${1}/.original-path" ]] || return 1
+  IFS= read -r -d '' _original < "${1}/.original-path" || return 1
+  [[ -n "${_original}" ]]
 }
 
-_chain_ready() {
-  local _hook
-  _dispatcher_ready "${1}" || return 1
-  for _hook in "${_CHAIN_HOOKS[@]}"; do
-    [[ -L "${1}/${_hook}" && "$(readlink -- "${1}/${_hook}")" == .dispatch ]] \
-      || return 1
+_is_current_dispatcher() {
+  [[ -f "${1}" && ! -L "${1}" && -x "${1}" ]] \
+    && cmp -s -- "${1}" <(_write_dispatcher)
+}
+
+_changed_chain_files() {
+  local _chain="${1}" _name
+  for _name in "${_CHAIN_HOOKS[@]}" .dispatch; do
+    _is_current_dispatcher "${_chain}/${_name}" || printf '%s\n' "${_name}"
   done
+  _original_path_ready "${_chain}" || printf '%s\n' .original-path
 }
 
-_link_chain_hooks() {
-  local _chain="${1}" _original _hook
-  for _hook in "${_CHAIN_HOOKS[@]}"; do
-    ln -sfn -- .dispatch "${_chain}/${_hook}"
+_keep_replaced_file() {
+  local _file="${1}" _original="${2}" _kept
+  _kept="$(mktemp -u -- "${_file}.replaced.XXXXXXXX")"
+  mv -T -- "${_file}" "${_kept}"
+  if [[ "${_file##*/}" == .dispatch ]]; then
+    echo "git hooks: replaced a different dispatcher, kept as '${_kept}'" >&2
+  else
+    echo "git hooks: '${_file}' was not written by install and no longer runs, kept as '${_kept}'. To run it, add it to your hooks directory '${_original}'." >&2
+  fi
+}
+
+_place_dispatcher() {
+  local _stage="${1}" _chain="${2}" _name="${3}" _original
+  local _file="${_chain}/${_name}"
+  _is_current_dispatcher "${_file}" && return 0
+  if [[ -e "${_file}" || -L "${_file}" ]] \
+    && ! cmp -s -- "${_file}" "${_stage}/.dispatch" \
+    && { [[ "${_name}" == .dispatch ]] || ! cmp -s -- "${_file}" "${_chain}/.dispatch"; }; then
+    IFS= read -r -d '' _original < "${_chain}/.original-path"
+    _keep_replaced_file "${_file}" "${_original}"
+  fi
+  cp -p -- "${_stage}/.dispatch" "${_stage}/next"
+  mv -fT -- "${_stage}/next" "${_file}"
+}
+
+_write_chain_hooks() {
+  local _stage="${1}" _chain="${2}" _original _name
+  for _name in "${_CHAIN_HOOKS[@]}"; do
+    _place_dispatcher "${_stage}" "${_chain}" "${_name}"
   done
   IFS= read -r -d '' _original < "${_chain}/.original-path"
   _original="$(_absolute_path "${_original}")"
   if [[ -x "${_original}/${_PRESENCE_HOOK}" ]]; then
-    ln -sfn -- .dispatch "${_chain}/${_PRESENCE_HOOK}"
-  else
+    _place_dispatcher "${_stage}" "${_chain}" "${_PRESENCE_HOOK}"
+  elif cmp -s -- "${_chain}/${_PRESENCE_HOOK}" "${_chain}/.dispatch"; then
     rm -f -- "${_chain}/${_PRESENCE_HOOK}"
   fi
+  _place_dispatcher "${_stage}" "${_chain}" .dispatch
 }
 
 _write_dispatcher() {
@@ -116,33 +149,33 @@ DISPATCHER
 }
 
 _install_chain() (
-  local _chain="${1}" _stage _state='already active'
+  local _chain="${1}" _stage _state='active' _chained=0
   if _points_at_chain "${_chain}"; then
-    if ! _dispatcher_ready "${_chain}"; then
+    _chained=1
+    if ! _original_path_ready "${_chain}"; then
       echo "git hooks: incomplete dispatcher at '${_chain}'; set core.hooksPath back to your hooks directory and re-run." >&2
       return 1
     fi
-    _chain_ready "${_chain}" || _state='active, restored dispatcher links'
-    _link_chain_hooks "${_chain}"
-    echo "git hooks: ${_state} (core.hooksPath=${_chain})"
-    return 0
-  fi
-
-  if [[ -L "${_chain}" ]]; then
+    _state='already active'
+    [[ -z "$(_changed_chain_files "${_chain}")" ]] || _state='active, repaired the dispatcher'
+  elif [[ -L "${_chain}" ]]; then
     echo "git hooks: dispatcher path '${_chain}' is a symlink" >&2
     return 1
   fi
+
   mkdir -p -- "${_chain}"
   _stage="$(mktemp -d "${_chain}/.installing.XXXXXXXX")"
   trap 'rm -rf -- "${_stage}"' EXIT
-  printf '%s\0' "$(git config --local --type=path --get core.hooksPath)" \
-    > "${_stage}/.original-path"
   _write_dispatcher > "${_stage}/.dispatch"
   chmod +x "${_stage}/.dispatch"
-  mv -f -- "${_stage}/.dispatch" "${_stage}/.original-path" "${_chain}/"
-  _link_chain_hooks "${_chain}"
-  git config --local core.hooksPath "${_chain}"
-  echo "git hooks: active (core.hooksPath=${_chain})"
+  if (( ! _chained )); then
+    printf '%s\0' "$(git config --local --type=path --get core.hooksPath)" \
+      > "${_stage}/.original-path"
+    mv -f -- "${_stage}/.original-path" "${_chain}/"
+  fi
+  _write_chain_hooks "${_stage}" "${_chain}"
+  (( _chained )) || git config --local core.hooksPath "${_chain}"
+  echo "git hooks: ${_state} (core.hooksPath=${_chain})"
 )
 
 # Prints each executable, non-sample hook under the repo's .git/hooks.
@@ -159,6 +192,7 @@ _active_legacy_hooks() {
 
 _check() {
   local _cur _chain
+  local -a _changed=()
   _cur="$(_current_hooks_path)"
   if [[ "${_cur}" == "${_HOOKS_PATH}" ]]; then
     echo "git hooks: active (core.hooksPath=${_HOOKS_PATH})"
@@ -166,9 +200,14 @@ _check() {
   fi
   if [[ -n "${_cur}" ]]; then
     _chain="$(_chain_path)"
-    if _points_at_chain "${_chain}" && _chain_ready "${_chain}"; then
-      echo "git hooks: active (core.hooksPath=${_cur})"
-      return 0
+    if _points_at_chain "${_chain}"; then
+      mapfile -t _changed < <(_changed_chain_files "${_chain}")
+      if (( ${#_changed[@]} == 0 )); then
+        echo "git hooks: active (core.hooksPath=${_cur})"
+        return 0
+      fi
+      echo "git hooks: not active, missing or changed in '${_chain}': ${_changed[*]}; run: just githooks install"
+      return 1
     fi
   fi
   echo "git hooks: not active (core.hooksPath='${_cur}'); run: just githooks install"
