@@ -2395,8 +2395,7 @@ _conf_upsert_scalar() {
   local _src="${1:?}" _dst="${2:?}" _toml="${3:?}"
   local _section="${4:?}" _key="${5:?}" _value="${6-}" _note="${7-}"
 
-  local __line __hline __current="" __raw __rest __kv __hdr
-  local __matched=0 __in_sect=0 __sect_found=0
+  local __line __hline __current="" __raw __rest __kv __hdr __matched=0 __in_sect=0 __sect_found=0
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
     __hline="${__line}"
