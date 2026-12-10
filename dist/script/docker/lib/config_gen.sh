@@ -224,7 +224,12 @@ config_gen_tables() {
     return 1
   fi
   local _cgt_tmp _cgt_rc=0
-  _cgt_tmp="$(mktemp -d)"
+  if ! _cgt_tmp="$(mktemp -d 2> /dev/null)" || [[ -z "${_cgt_tmp}" ]]; then
+    _log_err config_gen config_gen_run_failed \
+      "display=config_gen_tables: cannot create a temporary directory for the run on $1 (mktemp -d failed; check TMPDIR)" \
+      "file=$1" "reason=mktemp"
+    return 1
+  fi
   # The file goes in on stdin, as toml_bridge_parse feeds the bridge: a
   # caller under docker.sock names a path only it can see, which the host
   # daemon cannot bind-mount (base#1937). A native binary reads it in place.
