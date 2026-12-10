@@ -1258,7 +1258,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (36)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
@@ -1298,6 +1298,9 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: a pull request body that only names the noreply address in prose passes (base#1991)` | - |
 | `check_commit_attribution.sh: a pull request with no body passes (base#1991)` | - |
 | `check_commit_attribution.sh: an event payload with no readable pull request text fails (base#1991)` | - |
+| `check_commit_attribution.sh: a grep that errors fails instead of reading as no marker (base#1991)` | - |
+| `check_commit_attribution.sh: a grep that errors only while it reads the trailer addresses fails (base#1991)` | - |
+| `check_commit_attribution.sh: a commit walk that errors fails instead of reading as an empty range (base#1991)` | - |
 
 ### test/bats/unit/ci_install_just_spec.bats (2)
 

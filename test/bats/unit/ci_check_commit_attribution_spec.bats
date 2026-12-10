@@ -590,3 +590,43 @@ _event() {
   _run_pr
   assert_equal "${status}" 1
 }
+
+@test "check_commit_attribution.sh: a grep that errors fails instead of reading as no marker (base#1991)" {
+  _commit "$(printf 'feat: x\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\nexit 2\n' > "${BATS_TEST_TMPDIR}/bin/grep"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/grep"
+
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" _run_pr
+  assert_equal "${status}" 2
+  assert_output --partial "::error::grep failed with status 2"
+  refute_output --partial "no AI attribution in"
+}
+
+@test "check_commit_attribution.sh: a grep that errors only while it reads the trailer addresses fails (base#1991)" {
+  _commit "$(printf 'feat: x\n\nReviewed-by: Bot <%s>' "$(_addr)")"
+  local _real
+  _real="$(command -v grep)"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\ncase "$1" in -oE) exit 2 ;; esac\nexec %s "$@"\n' "${_real}" \
+    > "${BATS_TEST_TMPDIR}/bin/grep"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/grep"
+
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" _run_pr
+  assert_equal "${status}" 2
+  refute_output --partial "no AI attribution in"
+}
+
+@test "check_commit_attribution.sh: a commit walk that errors fails instead of reading as an empty range (base#1991)" {
+  _commit "$(printf 'feat: x\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  local _real
+  _real="$(command -v git)"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\ncase "$1" in rev-list) exit 128 ;; esac\nexec %s "$@"\n' "${_real}" \
+    > "${BATS_TEST_TMPDIR}/bin/git"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/git"
+
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" _run_pr
+  assert_not_equal "${status}" 0
+  refute_output --partial "no AI attribution in"
+}
