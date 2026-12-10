@@ -3063,7 +3063,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (81)
+### test/bats/unit/deploy_spec.bats (87)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3165,6 +3165,12 @@ refused before any build or bundle step.
 | `_generate_deploy_bundle: restores the caller EXIT trap on a normal return (base#1662)` | the trap is scoped to the call; the caller's own trap comes back |
 | `_generate_deploy_bundle: leaves no EXIT trap when the caller had none (base#1662)` | with no caller trap there must be none left behind either |
 | `_generate_deploy_bundle: success and failing-build returns leave no work dir (base#1662)` | normal return and a failing build both leave the work dir removed |
+| `_generate_deploy_bundle: an interrupt during docker cp leaves no container behind (base#2662)` | - |
+| `_generate_deploy_bundle: succeeds beside a container holding the old fixed name and keeps it (base#2662)` | - |
+| `_generate_deploy_bundle: a failed docker create removes no container (base#2662)` | - |
+| `_generate_deploy_bundle: reclaims the container a SIGKILLed deploy left (base#2662)` | - |
+| `_generate_deploy_bundle: keeps a container whose owner is alive or cannot be proved gone (base#2662)` | - |
+| `_deploy_owner_gone: after a reboot only a record of this same machine counts as gone (base#2662)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 

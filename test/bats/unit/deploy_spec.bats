@@ -1435,3 +1435,204 @@ _run_deploy_child_1662() {
   assert_output ""
   rm -rf "${_d}"
 }
+
+_write_tunable_repo() {
+  _write_deploy_repo "${1}"
+  mkdir -p "${1}/config/camera"
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" \
+    > "${1}/config/camera/deploy.manifest"
+}
+
+_write_fake_docker() {
+  local _bin="${1}/bin"
+  mkdir -p "${_bin}" "${1}/daemon" "${1}/tmp"
+  cat > "${_bin}/docker" <<'SH'
+#!/usr/bin/env bash
+db="${FAKE_DAEMON:?}"
+verb="$1"; shift
+case "${verb}" in
+  save)
+    while [[ $# -gt 0 ]]; do [[ "$1" == "-o" ]] && : > "$2"; shift; done ;;
+  create)
+    [[ -z "${FAKE_CREATE_RC:-}" ]] || exit "${FAKE_CREATE_RC}"
+    name="" label=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --name) name="$2"; shift 2 ;;
+        --label) label="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    id="${name:-cid$$}"
+    if [[ -e "${db}/${id}" ]]; then
+      echo "Conflict. The container name ${id} is already in use" >&2
+      exit 1
+    fi
+    printf '%s\n' "${label}" > "${db}/${id}"
+    echo "${id}" ;;
+  cp)
+    [[ -e "${db}/${1%%:*}" ]] || exit 1
+    if [[ -n "${FAKE_CP_MARKER:-}" ]]; then
+      : > "${FAKE_CP_MARKER}"
+      exec sleep 30
+    fi
+    printf 'baked-default\n' > "$2" ;;
+  ps)
+    want=""
+    while [[ $# -gt 0 ]]; do
+      [[ "$1" == "--filter" ]] && want="${2#label=}"
+      shift
+    done
+    for f in "${db}"/*; do
+      [[ -e "${f}" ]] || continue
+      label="$(cat "${f}")"
+      if [[ "${want}" == *=* ]]; then
+        [[ "${label}" == "${want}" ]] || continue
+      else
+        [[ "${label%%=*}" == "${want}" ]] || continue
+      fi
+      printf '%s %s\n' "${f##*/}" "${label#*=}"
+    done ;;
+  rm)
+    for id in "$@"; do
+      [[ "${id}" == -* ]] || rm -f -- "${db}/${id}"
+    done ;;
+esac
+SH
+  cat > "${_bin}/xz" <<'SH'
+#!/usr/bin/env bash
+mv -- "${!#}" "${!#}.xz"
+SH
+  chmod +x "${_bin}/docker" "${_bin}/xz"
+}
+
+_FAKE_DEPLOY='
+  source /source/dist/script/docker/wrapper/setup.sh
+  set -euo pipefail
+  SETUP_DETECT_DRI_GROUPS="" _generate_deploy_bundle "$1" runtime "$1/deploy/out"
+'
+
+_deploy_with_fake_docker() {
+  FAKE_DAEMON="${1}/daemon" TMPDIR="${1}/tmp" PATH="${1}/bin:${PATH}" \
+    bash -c "${_FAKE_DEPLOY}" _ "${1}" 2>&1
+}
+
+_interrupt_deploy_in_cp() {
+  local _d="${1}" _sig="${2}" _pid _i _status=0
+  local _marker="${_d}/in-cp"
+  set -m
+  FAKE_CP_MARKER="${_marker}" FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
+    PATH="${_d}/bin:${PATH}" env --default-signal=INT \
+    bash -c "${_FAKE_DEPLOY}" _ "${_d}" > "${_d}/run.log" 2>&1 3>&- &
+  _pid=$!
+  set +m
+  for _i in $(seq 1 100); do
+    [[ -e "${_marker}" ]] && break
+    sleep 0.1
+  done
+  [[ -e "${_marker}" ]]
+  kill "-${_sig}" -- "-${_pid}"
+  wait "${_pid}" || _status=$?
+  (( _status != 0 ))
+}
+
+@test "_generate_deploy_bundle: an interrupt during docker cp leaves no container behind (base#2662)" {
+  local _d _sig
+  for _sig in TERM INT HUP; do
+    _d="$(mktemp -d)"
+    _write_tunable_repo "${_d}"
+    _write_fake_docker "${_d}"
+    _interrupt_deploy_in_cp "${_d}" "${_sig}"
+    run ls -A "${_d}/daemon"
+    assert_output ""
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: succeeds beside a container holding the old fixed name and keeps it (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  local _name=""
+  BASE_PATH="${_d}" detect_image_name _name "${_d}"
+  : > "${_d}/daemon/${_name}-runtime-cfgextract"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  assert [ -f "${_d}/deploy/out/config/camera.yaml" ]
+  run ls -A "${_d}/daemon"
+  assert_output "${_name}-runtime-cfgextract"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: a failed docker create removes no container (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  local _name=""
+  BASE_PATH="${_d}" detect_image_name _name "${_d}"
+  : > "${_d}/daemon/${_name}-runtime-cfgextract"
+  FAKE_CREATE_RC=5 run _deploy_with_fake_docker "${_d}"
+  assert_failure 5
+  run ls -A "${_d}/daemon"
+  assert_output "${_name}-runtime-cfgextract"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: reclaims the container a SIGKILLed deploy left (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  _interrupt_deploy_in_cp "${_d}" KILL
+  run ls -A "${_d}/daemon"
+  refute_output ""
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run ls -A "${_d}/daemon"
+  assert_output ""
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: keeps a container whose owner is alive or cannot be proved gone (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  local _live _ver _uid _pid _start _boot _ns _machine _host
+  sleep 60 3>&- &
+  local _sleeper=$!
+  _live="$(_deploy_owner_record "${_sleeper}")"
+  IFS=: read -r _ver _uid _pid _start _boot _ns _machine _host <<< "${_live}"
+  local _dead=4194999
+  _put() { printf 'base.deploy.owner=%s\n' "$2" > "${_d}/daemon/$1"; }
+  _put live "${_live}"
+  _put otherns "${_ver}:${_uid}:${_dead}:1:${_boot}:1${_ns}:${_machine}:${_host}"
+  _put otheruid "${_ver}:$(( _uid + 1 )):${_dead}:1:${_boot}:${_ns}:${_machine}:${_host}"
+  _put otherhost "${_ver}:${_uid}:${_dead}:1:0-0:${_ns}:${_machine}:x${_host}"
+  _put garbled "not-a-record"
+  _put empty ""
+  printf 'unrelated=1\n' > "${_d}/daemon/unlabelled"
+  _put dead "${_ver}:${_uid}:${_dead}:1:${_boot}:${_ns}:${_machine}:${_host}"
+  _put reused "${_ver}:${_uid}:${_sleeper}:1:${_boot}:${_ns}:${_machine}:${_host}"
+  run _deploy_with_fake_docker "${_d}"
+  kill "${_sleeper}"
+  assert_success
+  assert_output --partial "garbled"
+  run ls -A "${_d}/daemon"
+  assert_output "$(printf '%s\n' empty garbled live otherhost otherns otheruid unlabelled)"
+  rm -rf "${_d}"
+}
+
+@test "_deploy_owner_gone: after a reboot only a record of this same machine counts as gone (base#2662)" {
+  local _uid _boot _ns _host _record
+  _deploy_machine_id() { printf 'machine1'; }
+  _record="$(_deploy_owner_record "$$")"
+  IFS=: read -r _ _uid _ _ _boot _ns _ _host <<< "${_record}"
+  run _deploy_owner_gone "1:${_uid}:1:1:0-0:${_ns}:machine1:${_host}"
+  assert_success
+  run _deploy_owner_gone "1:${_uid}:1:1:0-0:${_ns}:machine2:${_host}"
+  assert_failure 2
+  run _deploy_owner_gone "1:${_uid}:1:1:0-0:${_ns}:machine1:x${_host}"
+  assert_failure 2
+  _deploy_machine_id() { printf -- '-'; }
+  run _deploy_owner_gone "1:${_uid}:1:1:0-0:${_ns}:-:${_host}"
+  assert_failure 2
+}
