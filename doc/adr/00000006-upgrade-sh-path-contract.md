@@ -389,6 +389,24 @@
   commit the driver made. Measured on the unfixed tree it cannot even seed:
   nothing in the published release declares one.
 
+- **Amended:** 2026-12-11 by #2281 -- the subtree may sit below the top of
+  the git repository (`docker/.base`), and this ADR had equated two things
+  that differ there. The 2026-06-24 amendment says `TEMPLATE_REL` is the
+  `basename` of the subtree root. That is right only when the subtree is at
+  the top: `git subtree --prefix`, `<rev>:<path>` and the
+  `git-subtree-dir:` trailer all count from the top of the repository.
+  There are two roots. The CONSUMER root is the directory holding `.base/`;
+  the Dockerfile, `setup.toml`, `script/`, `log/` and the build context stay
+  relative to it, unchanged. The GIT root is the repository's top;
+  `upgrade.sh` runs every git command and reads `.github/workflows/` there,
+  and its `TEMPLATE_REL` is the subtree's path from it. With the subtree at
+  the top the two are one directory and every path in this ADR is spelled
+  as before. An enclosing repository counts as the git root only when it
+  tracks `.base/.version`, so a hand-bootstrapped tree inside somebody
+  else's checkout is still refused rather than written to.
+  Released drivers keep the old behaviour: a nested consumer's first
+  upgrade into a release carrying this amendment is done by hand.
+
 ## Context
 
 `upgrade.sh` runs entirely from the downstream repo root and drives the

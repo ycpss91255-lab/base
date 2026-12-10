@@ -54,6 +54,11 @@ with no commits it fails with `ambiguous argument 'HEAD'` and `working tree
 has modifications`; the empty commit creates `HEAD` so subtree can merge
 into it.
 
+`.base` may also sit in a subdirectory, for example `docker/.base` in a repo
+that keeps its Docker files apart from its source. Run `git subtree add
+--prefix=docker/.base ...` from the top of the repo, and the `just` commands
+from `docker/`.
+
 ## Prerequisites
 
 Container operations run through [`just`](https://github.com/casey/just) (the
