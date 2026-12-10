@@ -599,6 +599,45 @@ _notes_with_lossy_assembler() (
 # two answers to what shipped in this tag. Picking either silently puts
 # one of them on a page nobody can correct afterwards, so the ambiguity is
 # refused instead of ordered away.
+@test "release_notes.sh: the completeness count includes an entry directly under the version heading (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '- the entry directly under the heading (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '### Fixed' \
+    '- the entry below the link definition (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+}
+
+@test "release_notes.sh: the completeness count adds up every RC of a promoted final release (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-03' \
+    '' \
+    '## [v0.9.0-rc2] - 2026-01-02' \
+    '' \
+    '### Fixed' \
+    '- the second candidate entry (#34, PR #35)' \
+    '' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
+    '' \
+    '### Added' \
+    '- the entry above the link definition (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '### Changed' \
+    '- the entry below the link definition (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 2 of the 3 entry bullets'
+}
+
 @test "release_notes.sh: a tag present in two series files is refused" {
   # The split's own failure mode: a section copied rather than moved leaves
   # two answers to "what shipped in this tag", and picking either silently
