@@ -61,3 +61,48 @@ _broken_cp() {
   assert_success
   assert_equal "$(cat "${_dir}/conf")" "A=1"
 }
+
+@test "backups made at the same time keep every content (base#2732)" {
+  local _round _n _pids
+  cd "${TEMP_DIR}"
+  for _round in {1..15}; do
+    rm -f conf-* conf.bak*
+    _pids=()
+    for _n in 1 2 3 4; do
+      printf 'content %s\n' "${_n}" > "conf-${_n}"
+      (
+        _config_backup_path() {
+          local _dst="conf.bak" _i=0
+          while [[ -e "${_dst}" ]] && ! cmp -s "$1" "${_dst}"; do
+            _i=$(( _i + 1 ))
+            _dst="conf.bak.${_i}"
+          done
+          sleep 0.02
+          printf '%s\n' "${_dst}"
+        }
+        _config_backup setup "conf-${_n}" 1
+      ) > /dev/null 2>&1 &
+      _pids+=("$!")
+    done
+    for _n in "${_pids[@]}"; do
+      wait "${_n}"
+    done
+    run bash -c 'sort conf.bak*'
+    assert_output $'content 1\ncontent 2\ncontent 3\ncontent 4'
+  done
+}
+
+@test "a backup has the mode of the file and leaves no other file behind (base#2732)" {
+  local _mode
+  cd "${TEMP_DIR}"
+  for _mode in 600 640 644 400; do
+    rm -f conf conf.bak*
+    printf 'A=1\n' > conf
+    chmod "${_mode}" conf
+    run _config_backup setup conf 1
+    assert_success
+    assert_equal "$(stat -c %a conf.bak)" "${_mode}"
+    run compgen -G 'conf*'
+    assert_output $'conf\nconf.bak'
+  done
+}
