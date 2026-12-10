@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (77)
+### test/bats/unit/build_sh_spec.bats (78)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -601,6 +601,7 @@ build` never runs).
 | `build.sh --reset-conf without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
 | `build.sh --reset-conf: every .bak the confirm prompt lists exists after --reset-conf -y (base#2541)` | - |
 | `build --reset-conf and setup reset write the same .bak set (base#2541)` | - |
+| `build.sh --reset-conf: the prompt names the numbered backup it will write (base#2732)` | - |
 | `build.sh --reset-conf -y backs up the env files when setup.toml is absent (base#2541)` | - |
 | `build.sh --help names every --reset-conf backup in every locale (base#2541)` | - |
 | `build.sh -C <dir> redirects FILE_PATH to <dir>` | - |
@@ -4263,7 +4264,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (55)
+### test/bats/unit/gitignore_spec.bats (56)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4271,6 +4272,7 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | Test | Description |
 |------|-------------|
 | `_canonical_gitignore_entries: emits exactly the canonical lines, and not one substitution (#502, #507, #606, #832, #879, #893, #868, #1133, #1137)` | - |
+| `a synced repo ignores every numbered backup and no near-miss name (base#2732)` | - |
 | `_canonical_gitignore_entries: advertises setup.local.toml again (#893)` | - |
 | `no entry is both canonical and retired (#893)` | - |
 | `_retired_gitignore_entries: retires nothing today (#893)` | - |
@@ -4571,7 +4573,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (77)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4631,6 +4633,9 @@ the source INI where it was, writes no target, and says so
 | `_migrate_ini_to_toml is idempotent when setup.local.toml exists (#1137)` | A repo that already has setup.local.toml must not be re-converted |
 | `_migrate_ini_to_toml backs up .setup.conf to .setup.conf.bak (#1137)` | The original INI file is renamed to .bak for the user to verify |
 | `_migrate_ini_to_toml backs up .setup.conf.local (#1137)` | The local override must also be backed up so the user can verify the conversion |
+| `_migrate_ini_to_toml keeps existing backups of both INI layers (base#2732)` | - |
+| `_migrate_ini_to_toml keeps the INI source when its backup cannot be written (base#2732)` | - |
+| `_migrate_env_local_to_toml keeps an existing .env.local.bak (base#2732)` | - |
 | `_migrate_ini_to_toml converts .setup.conf.local to setup.local.toml (#1137)` | The per-instance override is converted the same way |
 | `_migrate_ini_to_toml is inert when there is no INI file (#1137)` | No INI file means no conversion and no output file |
 | `_migrate_env_local_to_toml converts .env.local to env.local.toml (#1137)` | Flat KEY=VALUE wraps under [environment] |
@@ -4683,7 +4688,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (124)
+### test/bats/unit/init_spec.bats (128)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4715,6 +4720,10 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_gen_setup_conf default refuses to overwrite existing setup.conf` | - |
 | `_gen_setup_conf --force overwrites and backs up existing setup.conf` | - |
 | `_gen_setup_conf --force also backs up .env to .env.bak` | - |
+| `init.sh --gen-conf --force twice keeps the user's first backup (base#2732)` | - |
+| `init.sh --gen-conf --force adds no backup for content already backed up (base#2732)` | - |
+| `init.sh --gen-conf --force prints a restore command that works, in every locale (base#2732)` | - |
+| `init.sh --gen-conf --force changes nothing when a backup cannot be written (base#2732)` | - |
 | `_gen_setup_conf errors when the template setup.conf is absent (#692)` | #692 missing-template _error |
 | `_gen_setup_conf --force on clean repo does not create spurious .bak` | - |
 | `TEMPLATE_REL: auto-detects to '.base' when init.sh lives in .base/` | - |
@@ -8481,7 +8490,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_spec.bats (138)
+### test/bats/unit/setup_spec.bats (141)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8560,6 +8569,8 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply scaffolds .env.local when absent (#868)` | - |
 | `apply does NOT overwrite an existing .env.local (#868)` | - |
 | `apply migrates a legacy .env cache to .env.generated + backs it up` | - |
+| `apply over a legacy .env cache keeps an existing .env.bak (base#2732)` | - |
+| `apply over a legacy .env cache reuses an identical .env.bak (base#2732)` | - |
 | `apply emits env_file: .env then .env.local on the devel service (#868)` | - |
 | `apply generates .env and scaffolds .env.local (#868)` | - |
 | `apply rewrites .env but never rewrites .env.local (#868)` | - |
@@ -8609,6 +8620,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `setup.sh remove --quiet: produces empty stdout` | - |
 | `setup.sh reset --yes: prints next: hint and file: by default` | - |
 | `setup.sh reset --yes backs up .env as well as setup.toml and .env.generated (base#2541)` | - |
+| `setup.sh reset --yes twice keeps the user's first backups (base#2732)` | - |
 | `setup.sh reset confirm prompt + help name every backup in every locale (base#2541)` | - |
 | `setup.sh reset --yes --quiet: produces empty stdout` | - |
 | `setup.sh apply --quiet: suppresses the env_done + USER=... summary` | - |
@@ -10423,7 +10435,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (109)
+### test/bats/unit/tui_editor_flow_spec.bats (110)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10584,6 +10596,7 @@ the shipped tree rather than kept as a roster
 | `_do_reset: declining the confirmation changes nothing` | reset is destructive, so declining the confirmation has to change nothing at all -- nothing run, no loss of the edits in progress. |
 | `reset.confirm names exactly the .bak files setup reset writes, in every locale (base#2541)` | - |
 | `_do_reset: confirmed, it resets through setup.sh, re-applies and clears edits` | reset means "go back to the template". That is three things at once -- drop this repo's own layer, re-seed it from the template, and throw away the pending edits -- and leaving any one of them out gives the user a menu that still shows values the chain no longer resolves. The drop is delegated to `setup.sh reset`, which IS "replace the repo's setup.toml with the template baseline" and archives the file it replaces; a second `rm -f` here would be a second meaning for Reset. So the assertions are that the subcommand was dispatched, that apply followed it, and that the baseline afterwards is what the REAL merge answers -- the template's value, not the override the user had pending. |
+| `_do_reset: twice keeps the first backup and names each one (base#2732)` | - |
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |
 | `_do_reset: the per-worktree layer survives a reset and still shows` | reset drops THIS REPO's layer and the operator's per-worktree file is not this repo's -- it is gitignored, never touched by tooling, and `setup.sh reset` leaves it alone. So a reset on a machine carrying one does not go "back to template defaults" there, and the menus have to keep showing what is actually in force rather than the template. |
 | `main: a section subcommand jumps straight to that section's editor` | `resources` is a SCHEMA_SECTIONS member, so `_tui_known_subcommand` accepts it and main dispatches straight to `_edit_section_<name>`. That CLI path is the section editor's only caller -- no menu row reaches it -- and this is the test that says so. |
