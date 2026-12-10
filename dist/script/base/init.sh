@@ -222,7 +222,8 @@ _create_symlinks() {
 
   if [[ ! -f .hadolint.yaml ]] \
     || diff -q .hadolint.yaml "${TEMPLATE_REL}/dist/.hadolint.yaml" \
-      >/dev/null 2>&1; then
+      >/dev/null 2>&1 \
+    || _init_is_past_base_file .hadolint.yaml .hadolint.yaml; then
     _symlink "${TEMPLATE_REL}/dist/.hadolint.yaml" ".hadolint.yaml"
     [[ -n "${_INIT_KEPT[.hadolint.yaml]:-}" ]] \
       || _init_record_write ".hadolint.yaml"
