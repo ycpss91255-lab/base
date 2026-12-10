@@ -736,3 +736,27 @@ EOS
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+@test "prune.sh --images also clears images this directory kept, and --help says so (base#1551)" {
+  printf '%s\n' DOCKER_HUB_USER=mockuser IMAGE_NAME=mockimg > "${SANDBOX}/.env.generated"
+  export XDG_STATE_HOME="${TEMP_DIR}/state"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  printf '%s\n' "${SANDBOX}" > "${XDG_STATE_HOME}/base-docker/kept/aaaaaaaaaaaa"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+case "$*" in
+  "image ls"*) printf '%s\n' mockuser/mockimg:devel-kept-aaaaaaaaaaaa \
+    mockuser/mockimg:devel-kept-bbbbbbbbbbbb mockuser/mockimg:my-kept-copy ;;
+  "image inspect"*) ;;
+  *) echo "docker $*" ;;
+esac
+EOS
+  run bash "${SANDBOX}/prune.sh" --images --dry-run
+  assert_success
+  assert_output --partial "docker rmi mockuser/mockimg:devel-kept-aaaaaaaaaaaa"
+  refute_output --partial "docker rmi mockuser/mockimg:devel-kept-bbbbbbbbbbbb"
+  assert_output --partial "mockuser/mockimg:devel-kept-bbbbbbbbbbbb (does not record"
+  refute_output --partial "my-kept-copy"
+  run bash "${SANDBOX}/prune.sh" --help
+  assert_output --partial "-kept-"
+}

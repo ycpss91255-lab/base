@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **31 tests**.
+System specs under `test/bats/system/`: **37 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -228,5 +228,16 @@ it the second invocation reports success having executed no specs at all.
 | `a project name of its own lets B run and stop beside A (base#1550)` | - |
 | `A's own stop removes its container and network (base#1550)` | - |
 | `a checkout moved while running can still stop its container (base#1550)` | - |
+
+### test/bats/system/two_checkouts_image_e2e_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `building in B keeps the image A built under the shared tag (base#1551)` | - |
+| `identical Dockerfiles in A and B do not let B delete what A built (base#1551)` | - |
+| `a lone checkout still prunes its own predecessor, after a move too (base#1551)` | - |
+| `an image that records no checkout survives a build elsewhere, and its ID is printed (base#1551)` | - |
+| `prune clears what this directory kept and only lists another directory's (base#1551)` | - |
+| `--no-prune does not lose another checkout's image either (base#1551)` | - |
 
 <!-- /generated -->

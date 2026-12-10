@@ -50,6 +50,7 @@ setup() {
   # shellcheck disable=SC2154
   TEMP_DIR="$(mktemp -d)"
   export TEMP_DIR
+  export XDG_STATE_HOME="${TEMP_DIR}/state"
 
   SANDBOX="${TEMP_DIR}/repo"
   mkdir -p "${SANDBOX}/.base/dist/script/docker/lib" \
@@ -199,6 +200,7 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]]; then
       _json+=']'
       case "${_fmt}" in
         '{{.Id}}'|'{{.ID}}') printf '%s\n' "${_id}" ;;
+        *Labels*) printf '%s\n' "${DOCKER_PRE_ID_CHECKOUT:-}" ;;
         *RepoTags*)
           if [[ "${_fmt}" == *json* ]]; then
             printf '%s\n' "${_json}"
@@ -281,6 +283,10 @@ if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${
   done < <(_rows)
   exit 0
 fi
+if [[ "${1:-}" == "tag" ]]; then
+  printf '%s %s\n' "$2" "$3" >> "${DOCKER_RMI_LOG}.tag"
+  exit 0
+fi
 if [[ "${1:-}" == "rmi" ]]; then
   shift
   printf '%s\n' "$*" >> "${DOCKER_RMI_LOG}"
@@ -326,6 +332,8 @@ teardown() {
   export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
   export DOCKER_INSPECT_POST_ID="sha256:bbbb000000000000000000000000000000000000000000000000000000000000"
   export DOCKER_PRE_ID_OTHER_TAGS=""  # old image left as <none>:<none>
+  DOCKER_PRE_ID_CHECKOUT="$(_owner_id "${SANDBOX}")"
+  export DOCKER_PRE_ID_CHECKOUT
   run bash "${SANDBOX}/build.sh"
   assert_success
   run cat "${DOCKER_RMI_LOG}"
@@ -384,4 +392,99 @@ teardown() {
   run bash "${SANDBOX}/build.sh" --help
   assert_success
   assert_output --partial "--no-prune"
+}
+
+_owner_id() {
+  FILE_PATH="$1" bash -c 'source /source/dist/script/docker/lib/image_owner.sh; _checkout_id'
+}
+
+_know_checkout() {
+  mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts"
+  printf '%s\n' "$1" > "${XDG_STATE_HOME}/base-docker/checkouts/$(_owner_id "$1")"
+}
+
+_displaced() {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb000000000000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_ID_CHECKOUT="${1-}"
+  : > "${DOCKER_RMI_LOG}"
+  : > "${DOCKER_RMI_LOG}.tag"
+  : > "${INSPECT_CALL_COUNTER}"
+  run bash "${SANDBOX}/build.sh"
+  assert_success
+}
+
+_assert_kept() {
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa00000000 (image aaaa00000000, $1)"
+  assert_output --partial "docker rmi mockuser/mockimg:devel-kept-aaaa00000000"
+  assert_equal "$(cat "${DOCKER_RMI_LOG}.tag")" \
+    "${DOCKER_INSPECT_PRE_ID} mockuser/mockimg:devel-kept-aaaa00000000"
+  assert [ ! -s "${DOCKER_RMI_LOG}" ]
+}
+
+@test "build.sh keeps a predecessor it did not build, and names its ID and origin (base#1551)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _displaced "$(_owner_id "${TEMP_DIR}/other")"
+  _assert_kept "built by another directory"
+  _know_checkout "${TEMP_DIR}/other"
+  _displaced "$(_owner_id "${TEMP_DIR}/other")"
+  _assert_kept "built by ${TEMP_DIR}/other"
+  local _label
+  for _label in "" "<no value>"; do
+    _displaced "${_label}"
+    _assert_kept "does not record which directory built it"
+  done
+}
+
+@test "build.sh still prunes its own or a vanished checkout's predecessor (base#1551)" {
+  mkdir -p "${TEMP_DIR}/old"
+  _know_checkout "${TEMP_DIR}/old"
+  local _gone _label
+  _gone="$(_owner_id "${TEMP_DIR}/old")"
+  rmdir "${TEMP_DIR}/old"
+  for _label in "$(_owner_id "${SANDBOX}")" "${_gone}"; do
+    _displaced "${_label}"
+    assert [ ! -s "${DOCKER_RMI_LOG}.tag" ]
+    run cat "${DOCKER_RMI_LOG}"
+    assert_output "${DOCKER_INSPECT_PRE_ID}"
+  done
+}
+
+@test "build.sh keeps the foreign image of every stage at once, with one command (base#1551)" {
+  bash "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" apply --base-path "${SANDBOX}"
+  : > "${SANDBOX}/setup.toml"
+  printf '%s\n' 'services:' '  devel:' '    image: ${DOCKER_HUB_USER:-local}/mockimg:devel' \
+    '  headless:' '    image: ${DOCKER_HUB_USER:-local}/mockimg:headless' > "${SANDBOX}/compose.yaml"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+case "$*" in
+  "image inspect"*Id*devel) echo "sha256:aaaaaaaaaaaa1111" ;;
+  "image inspect"*Id*headless) echo "sha256:cccccccccccc2222" ;;
+esac
+EOS
+  run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert_equal "$(grep -c 'If nothing needs them' <<< "${output}")" 1
+  assert_output --partial "docker rmi mockuser/mockimg:devel-kept-aaaaaaaaaaaa mockuser/mockimg:headless-kept-cccccccccccc"
+}
+
+@test "build.sh hands compose a checkout id that does not reveal the path (base#1551)" {
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+[[ "$1" != compose ]] || printf 'checkout=%s\n' "${BASE_CHECKOUT_ID:-}"
+EOS
+  BASE_CHECKOUT_ID=inherited run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert_output --partial "checkout=$(_owner_id "${SANDBOX}")"
+  assert_output --regexp 'checkout=[0-9a-f]{32}'
+}
+
+@test "build.sh regenerates a compose.yaml that predates the checkout label (base#1551)" {
+  bash "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" apply --base-path "${SANDBOX}"
+  : > "${SANDBOX}/setup.toml"
+  printf '%s\n' 'services:' '  devel:' '    build:' '      context: .' > "${SANDBOX}/compose.yaml"
+  : > "${MOCK_SETUP_LOG}"
+  run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert [ -s "${MOCK_SETUP_LOG}" ]
 }

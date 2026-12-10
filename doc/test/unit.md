@@ -472,7 +472,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (8)
+### test/bats/unit/build_sh_prune_spec.bats (13)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -503,6 +503,11 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --no-prune skips prune even when id displaced` | - |
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
+| `build.sh keeps a predecessor it did not build, and names its ID and origin (base#1551)` | - |
+| `build.sh still prunes its own or a vanished checkout's predecessor (base#1551)` | - |
+| `build.sh keeps the foreign image of every stage at once, with one command (base#1551)` | - |
+| `build.sh hands compose a checkout id that does not reveal the path (base#1551)` | - |
+| `build.sh regenerates a compose.yaml that predates the checkout label (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (77)
 
@@ -1825,7 +1830,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (89)
+### test/bats/unit/compose_emit/gen_spec.bats (90)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -1927,6 +1932,7 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml emits no restart: field at all for restart = no (#840)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
+| `generate_compose_yaml labels every built image with the checkout that builds it (base#1551)` | - |
 
 ### test/bats/unit/compose_emit/hostname_spec.bats (5)
 
@@ -6361,7 +6367,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (52)
+### test/bats/unit/prune_sh_spec.bats (53)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6473,6 +6479,7 @@ fallback is present.
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `prune.sh --images also clears images this directory kept, and --help says so (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (40)
 

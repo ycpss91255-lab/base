@@ -1463,6 +1463,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: devel
+      labels:
+        base.image.checkout: "${BASE_CHECKOUT_ID:-}"
       network: host
       args:
         APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU:-archive.ubuntu.com}
@@ -1513,6 +1515,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: devel-test
+      labels:
+        base.image.checkout: "${BASE_CHECKOUT_ID:-}"
     image: ${DOCKER_HUB_USER:-local}/myrepo:test
     stdin_open: false
     tty: false
@@ -1524,6 +1528,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: headless
+      labels:
+        base.image.checkout: "${BASE_CHECKOUT_ID:-}"
       network: host
       args:
         APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU:-archive.ubuntu.com}
@@ -1564,4 +1570,17 @@ networks:
 GOLDEN
   run diff -u "${TEMP_DIR}/expected.yaml" "${COMPOSE_OUT}"
   assert_success
+}
+
+@test "generate_compose_yaml labels every built image with the checkout that builds it (base#1551)" {
+  printf '%s\n' 'FROM devel AS headless' 'FROM devel AS runtime' >> "${TEMP_DIR}/Dockerfile"
+  printf '%s\n' '["stage:headless"]' '"gui.mode" = "off"' > "${TEMP_DIR}/setup.toml"
+  local _extras=()
+  generate_compose_yaml "${COMPOSE_OUT}" "myrepo" \
+    "false" "false" "0" "gpu" _extras
+  local _builds _labels
+  _builds="$(grep -c '^    build:$' "${COMPOSE_OUT}")"
+  _labels="$(grep -cF '        base.image.checkout: "${BASE_CHECKOUT_ID:-}"' "${COMPOSE_OUT}")"
+  assert_equal "${_builds}" 4
+  assert_equal "${_labels}" "${_builds}"
 }
