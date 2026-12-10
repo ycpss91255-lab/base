@@ -17,6 +17,7 @@ func TestArraysRefusesIndex(t *testing.T) {
 		key           string
 	}{
 		{"padded", "volumes", []Entry{{"mount_1", "/a:/b"}, {"mount_01", "/data:/data"}}, "volumes.mount_01"},
+		{"padded to three digits", "volumes", []Entry{{"mount_001", "/data:/data"}}, "volumes.mount_001"},
 		{"zero", "volumes", []Entry{{"mount_0", "/data:/data"}}, "volumes.mount_0"},
 		{"past the int range", "volumes", []Entry{{"mount_9223372036854775808", "/data:/data"}}, "volumes.mount_9223372036854775808"},
 		{"wraps to one", "volumes", []Entry{{"mount_18446744073709551617", "/data:/data"}}, "volumes.mount_18446744073709551617"},
