@@ -773,7 +773,7 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests efa7b9dec834 482afaab4217 -->
+<!-- sync: development-and-tests 8f7fde362d74 c8e196359548 -->
 ## 開発とテスト
 
 base の checkout 内で（`script/test/justfile.test`）：
@@ -801,6 +801,10 @@ push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒�
 `core.hooksPath` がすでに別のディレクトリを指している場合、install はそれを置き換えず
 チェーンします。`.git/` 配下の dispatcher が追跡対象の hook を実行してから元の hook を
 実行し、元のディレクトリは変更しません。
+hook は自分のディレクトリに追加してください。dispatcher のディレクトリに直接書き込むと、
+その hook の検査が置き換わります。その場合 `just githooks check` は失敗して該当する
+hook を示します。install を再実行すると検査が元に戻り、置き換えられたファイルは同じ
+ディレクトリに残ります。
 
 カバレッジバッジは Bats 全体が Bash ソースに対して計測した kcov の行カバレッジ
 で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で

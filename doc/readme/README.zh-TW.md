@@ -727,7 +727,7 @@ tag 時把 Dockerfile 的某個 target stage 推到 registry；它的參數、�
 範例，以及 base release 的 source archive 與下游 release 有何不同，見
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests efa7b9dec834 3ce343774ab6 -->
+<!-- sync: development-and-tests 8f7fde362d74 af513416b76f -->
 ## 開發與測試
 
 在 base checkout 內（`script/test/justfile.test`）：
@@ -753,6 +753,9 @@ just githooks check     # 確認 hook 已啟用（啟用時 exit 0）
 `commit-msg` hook 會拒絕含有 AI 歸屬標記的 commit 訊息。
 若 `core.hooksPath` 已指向其他目錄，install 會串接而不是取代它：`.git/` 底下的
 dispatcher 先跑 repo 追蹤的 hook，再跑你原本的 hook，你的目錄不會被修改。
+新的 hook 請放在你自己的目錄：直接寫進 dispatcher 目錄會取代該 hook 的檢查。
+這時 `just githooks check` 會失敗並指出是哪個 hook；重跑 install 會恢復檢查，
+被換下的檔案留在同一個目錄。
 
 覆蓋率徽章是 Bats 全套對 Bash 原始碼量到的 kcov 行覆蓋率，每次 release 量一次；
 Go 套件由各自的 per-package floor 把關（`just test go`）。量測方式見

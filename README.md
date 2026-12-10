@@ -775,7 +775,10 @@ and stays the real gate.
 The `commit-msg` hook rejects commit messages containing AI attribution markers.
 If `core.hooksPath` already points at another directory, install chains it
 instead of replacing it: a dispatcher under `.git/` runs the tracked hook and
-then yours, and your directory is left unchanged.
+then yours, and your directory is left unchanged. Add hooks to your own
+directory: one written straight into the dispatcher directory replaces the
+check for that hook. `just githooks check` then fails and names it; running
+install again restores the check and keeps the replaced file beside it.
 
 The coverage badge is the kcov line rate of the Bash sources under the Bats
 suite, measured once per release; Go packages are gated by per-package
