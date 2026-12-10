@@ -23,6 +23,7 @@ conf_removed
 conf_reset
 conf_backed_up
 conf_backup_failed
+file_replace_failed
 conf_invalid_value
 conf_key_not_found
 conf_section_not_found

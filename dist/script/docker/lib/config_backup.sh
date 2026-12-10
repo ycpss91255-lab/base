@@ -96,3 +96,53 @@ _reset_conf_backup() {
     _config_backup "${_service}" "${_target}" "${_quiet}" || return 1
   done < <(_reset_conf_backup_targets "${_root}")
 }
+
+_file_is_generated() {
+  local _first=""
+  [[ -n "${2-}" && -f "${1:?"${FUNCNAME[0]}: missing file"}" && -r "$1" ]] || return 1
+  IFS= read -r _first < "$1" || true
+  [[ "${_first}" == "$2"* ]]
+}
+
+_file_preserve() {
+  local _service="${1:?"${FUNCNAME[0]}: missing service"}"
+  local _file="${2:?"${FUNCNAME[0]}: missing file"}"
+  local _marker="${3-}" _quiet="${4:-0}"
+  [[ -e "${_file}" || -L "${_file}" ]] || return 0
+  [[ ! -f "${_file}" || -s "${_file}" ]] || return 0
+  ! _file_is_generated "${_file}" "${_marker}" || return 0
+  _config_backup "${_service}" "${_file}" "${_quiet}"
+}
+
+_file_replace_failed() {
+  _log_err "${1:?}" file_replace_failed \
+    "display=could not replace ${2}; it was not changed" "path=${2}"
+}
+
+_file_replace() {
+  local _service="${1:?"${FUNCNAME[0]}: missing service"}"
+  local _new="${2:?"${FUNCNAME[0]}: missing new file"}"
+  local _file="${3:?"${FUNCNAME[0]}: missing destination"}"
+  local _marker="${4-}" _quiet="${5:-0}" _tmp _mode_of="${2}"
+  if [[ ! -f "${_new}" ]] \
+      || { [[ -e "${_file}" || -L "${_file}" ]] && [[ ! -f "${_file}" ]]; }; then
+    _file_replace_failed "${_service}" "${_file}"
+    return 1
+  fi
+  if [[ ! -L "${_file}" ]] && cmp -s -- "${_new}" "${_file}"; then
+    return 0
+  fi
+  _file_preserve "${_service}" "${_file}" "${_marker}" "${_quiet}" || return 1
+  [[ ! -e "${_file}" ]] || _mode_of="${_file}"
+  if ! _tmp="$(mktemp -- "${_file}.tmp.XXXXXX" 2>/dev/null)"; then
+    _file_replace_failed "${_service}" "${_file}"
+    return 1
+  fi
+  if ! cp -- "${_new}" "${_tmp}" \
+      || ! chmod --reference="${_mode_of}" -- "${_tmp}" \
+      || ! mv -fT -- "${_tmp}" "${_file}"; then
+    rm -f -- "${_tmp}"
+    _file_replace_failed "${_service}" "${_file}"
+    return 1
+  fi
+}
