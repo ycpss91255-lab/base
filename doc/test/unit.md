@@ -9597,6 +9597,19 @@ is where a whole-tree scan belongs (base#1075).
 | `_run_test_name_backtick: DIES when the tree holds no spec file at all` | An empty population is the shape that goes green by construction: the specs moved, the lint reads nothing and reports a clean tree |
 | `_run_test_name_backtick: DIES when the spec files carry no '@test' line` | The blind-detector case, and the one that matters most: 4848 '@test' lines exist today, so zero means the anchor stopped matching -- a renamed keyword, a changed convention -- and a blind detector reports every name clean |
 
+### test/bats/unit/test_run_owner_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `the next run removes the container of a run that was killed (#2659)` | - |
+| `a concurrent run's container is left alone and not complained about (#2659)` | - |
+| `a pid that now belongs to another process is reported, never removed (#2659)` | - |
+| `an owner that cannot be judged from here is reported, never removed (#2659)` | - |
+| `a container without the base labels, or of another checkout, is never touched (#2659)` | - |
+| `test.sh --await-project sweeps a killed run for the recipes that drive compose themselves (#2659)` | - |
+| `just test system labels the container it starts with its own shell as owner (#2659)` | - |
+| `the dispatch hands the container the whole-run bound (#2659)` | - |
+
 ### test/bats/unit/test_tools_config_gen_digest_spec.bats (7)
 
 Dockerfile.test-tools stamps `-X main.contentDigest=${CONFIG_GEN_DIGEST}`

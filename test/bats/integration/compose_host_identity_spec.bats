@@ -146,3 +146,21 @@ setup() {
     assert_output "${_service}: "
   done <<< "${_services}"
 }
+
+@test "compose.yaml: every service that runs the suite ends on its own once its bound is over (#2659)" {
+  local _tree="${BATS_TEST_TMPDIR}/tree" _service _command
+  mkdir -p "${_tree}/script/test"
+  printf '#!/usr/bin/env bash\necho started\nexec sleep 120\n' > "${_tree}/script/test/test.sh"
+  chmod +x "${_tree}/script/test/test.sh"
+  for _service in ci ci-system coverage; do
+    _command="$(env HOST_UID=1 HOST_GID=1 TEST_TOOLS_IMAGE="${PINNED_IMAGE}" \
+      BASE_CHECKOUT_PATH="${PINNED_CHECKOUT}" \
+      docker compose -f "${ROOT}/compose.yaml" config --format json "${_service}" \
+      | jq -r --arg s "${_service}" '.services[$s].command[1] | gsub("\\$\\$"; "$")')"
+    SECONDS=0
+    run env -C "${_tree}" BASE_CONTAINER_TIMEOUT=1s timeout 20 /bin/bash -c "${_command}"
+    assert_output "started"
+    assert_equal "${_service} ${status}" "${_service} 124"
+    (( SECONDS < 15 )) || fail "${_service} ran until the outer bound"
+  done
+}
