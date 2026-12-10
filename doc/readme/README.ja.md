@@ -373,7 +373,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `[[array of tables]]` は、それを定義する最上位レイヤが配列ごと置き換え
 ます。どのレイヤも触れない section は下位に落ちます。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 0140754d2189 1cf0d735b9fc -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml bcc566009ed1 ca518d4800cc -->
 #### 3 レイヤ、3 枚目はあなたのもの（`setup.local.toml`）
 
 | レイヤ | バージョン管理 | 誰のものか |

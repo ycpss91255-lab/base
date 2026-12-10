@@ -357,7 +357,7 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆蓋放
 的鍵則從下層繼承 —— 而 `[[array of tables]]` 由定義它的最上層整份取代。
 沒有任何一層提到的 section 則往下層落。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 0140754d2189 c75dad55573f -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml bcc566009ed1 c8ab9c44e76a -->
 #### 三層設定，第三層是你的（`setup.local.toml`）
 
 | 層 | 是否進版控 | 屬於誰 |
