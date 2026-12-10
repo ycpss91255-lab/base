@@ -644,6 +644,14 @@ main() {
     _pre_build_id="$(docker image inspect --format '{{.Id}}' \
       "${_full_tag}" 2>/dev/null || true)"
   fi
+  local _own_predecessor=true
+  [[ -z "${_pre_build_id}" ]] || _built_here "${_pre_build_id}" || _own_predecessor=false
+
+  if [[ "${DRY_RUN}" != true ]]; then
+    _write_checkout_state "checkouts/$(_checkout_id)"
+    _atexit _report_held_images
+    _hold_foreign_images "${_full_tag}" "${_pre_build_id}"
+  fi
 
   # pre-build hook fires after env prep, before docker build.
   # Skipped under --dry-run.
@@ -682,9 +690,11 @@ main() {
     _compose_project build "${_compose_args[@]}" "${TARGET}"
   fi
 
+  [[ "${DRY_RUN}" == true ]] || _release_held_images "${_full_tag}"
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true \
       && -n "${_pre_build_id}" ]]; then
-    _prune_predecessor "${_full_tag}" "${_pre_build_id}"
+    [[ "${_own_predecessor}" == false && "${#_HELD_REFS[@]}" -gt 0 ]] \
+      || _prune_predecessor "${_full_tag}" "${_pre_build_id}" "${_own_predecessor}"
   elif [[ "${NO_PRUNE}" != true && "${DRY_RUN}" == true ]]; then
     # Surface the planned action under --dry-run so the user can see
     # the prune step would have fired. Tag-only message (no real IDs
@@ -1107,6 +1117,7 @@ _prune_predecessor() {
     _log_info build build_prune_skip_tagged "display=skip prune: predecessor still tagged (${_other_tags})" "tags=${_other_tags}"
     return 0
   fi
+  [[ "${3:-true}" == true ]] || return 0
   _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
   docker rmi "${_pre_build_id}" >/dev/null 2>&1 || true
 }

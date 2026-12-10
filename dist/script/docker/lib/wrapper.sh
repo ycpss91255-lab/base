@@ -292,6 +292,10 @@ _wrapper_probe() {
   return "${_wp_rc}"
 }
 
+_wrapper_compose_lacks_image_owner() {
+  grep -q '^    build:$' "${1:?}" && ! grep -qF 'base.image.checkout:' "$1"
+}
+
 _wrapper_is_other_checkout() {
   local _path="${1-}"
   [[ "${_path}" == /* && "${_path}" != "${FILE_PATH}" && -d "${_path}" ]] \
@@ -759,7 +763,8 @@ _wrapper_setup_sync() {
     # carry no user-owned data, so regenerating on drift is always safe and
     # saves the user from remembering `--setup`. Subprocess invocation
     # avoids the _msg shadow class.
-    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
+    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}" \
+        || _wrapper_compose_lacks_image_owner "${_file_path}/compose.yaml"; then
       _log_info "${_verb}" "${_verb}_drift_regen" "display=$(_msg drift regen)"
       "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
     fi

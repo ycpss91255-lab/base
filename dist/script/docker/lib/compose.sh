@@ -27,6 +27,8 @@ source "${_compose_dir}/log.sh"
 # comes in the same way (also idempotent via its own guard).
 # shellcheck source=dist/script/docker/lib/env.sh
 source "${_compose_dir}/env.sh"
+# shellcheck source=dist/script/docker/lib/image_owner.sh
+source "${_compose_dir}/image_owner.sh"
 
 # _resolve_project_name <configured> <hub_user> <image_name> <path> <outvar>
 #
@@ -312,6 +314,8 @@ _compose_project() {
   # verb, so this belongs here -- at the one point where a wrapper hands
   # compose.yaml over -- rather than in each verb that remembers to.
   _export_self_managed_test_tools_image
+  BASE_CHECKOUT_ID="$(_checkout_id)"
+  export BASE_CHECKOUT_ID
 
   # .env.generated is absent in a self-managed repo (base self-use);
   # only pass --env-file when it exists so docker compose does not error on
