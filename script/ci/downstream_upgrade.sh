@@ -5,6 +5,7 @@ set -euo pipefail
 _ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../.." && pwd -P)"
 readonly _ROOT
 readonly _CANDIDATE="v99.0.0"
+readonly _VIA="v0.43.0-rc9"
 readonly _SCENARIOS=("from:v0.43.0-rc9" "from:v0.42.0")
 
 _usage() {
@@ -16,7 +17,8 @@ upgrade.sh they already have installed, then build and run them.
 With no SCENARIO every one below runs. Prints one Markdown table.
 
 Scenarios:
-  from:<tag>   a new repo on release <tag>, with user settings
+  from:<tag>   a new repo on release <tag>, with user settings;
+               v0.42.x goes to v0.43.0-rc9 first
 
 Env:
   CI_RUN_KEY            required; every docker name carries it
@@ -101,6 +103,32 @@ _new_repo() {
   git commit -q --allow-empty -m init
 }
 
+_upgrade() {
+  env TEMPLATE_REMOTE="${REMOTE}" ./.base/dist/script/base/upgrade.sh "$1"
+}
+
+_repo_state() {
+  git rev-parse HEAD
+  git write-tree
+  git status --porcelain
+}
+
+_refused() {
+  local before
+  before="$(_repo_state)"
+  if _upgrade "${_CANDIDATE}"; then
+    echo "the direct upgrade was accepted"
+    return 1
+  fi
+  _same "$(_repo_state)" "${before}"
+}
+
+_upgrade_via() {
+  _upgrade "${_VIA}" || return 1
+  [[ -n "$(git status --porcelain)" ]] || return 0
+  git add -A && git commit -q --no-verify -m "after ${_VIA}"
+}
+
 _configure() {
   ./script/setup.sh set deploy.gpu_mode off || return 1
   ./script/setup.sh set network.mode bridge || return 1
@@ -134,17 +162,24 @@ _assert_container() {
 }
 
 _scenario_from() {
-  local tag="$1"
+  local tag="$1" old=0 configured
   _new_repo "e2e_up_${tag//./-}-ci-${CI_RUN_KEY}"
   PORT="$(_free_port)" || return 1
   DATA_DIR="${WORK}/${REPO_NAME}_data"
   LOCAL_ENV=.env.local
-  [[ "${tag}" == v0.42.* ]] && LOCAL_ENV=.env
+  [[ "${tag}" == v0.42.* ]] && LOCAL_ENV=.env && old=1
   _try "install ${tag}" git subtree add -q --prefix=.base "${REMOTE}" "${tag}" --squash || return 1
   _try "init with ${tag}" ./.base/dist/script/base/init.sh || return 1
   _try "change settings" _configure || return 1
-  _try "upgrade with the installed upgrade.sh" \
-    env TEMPLATE_REMOTE="${REMOTE}" ./.base/dist/script/base/upgrade.sh "${_CANDIDATE}" || return 1
+  configured="$(git rev-parse HEAD)"
+  if [[ "${old}" == 1 ]]; then
+    if grep -q require_support_floor "${REMOTE}/dist/script/base/init.sh"; then
+      _try "direct upgrade is refused, repo unchanged" _refused || true
+      git reset -q --hard "${configured}" && git clean -qfd
+    fi
+    _try "upgrade to ${_VIA} first" _upgrade_via || return 1
+  fi
+  _try "upgrade with the installed upgrade.sh" _upgrade "${_CANDIDATE}" || return 1
   _try ".base is the candidate" _same "$(cat .base/.version)" "${_CANDIDATE}" || true
   _try "working tree is clean" _clean_tree || true
   _try "user hook is unchanged" cmp "${WORK}/hook.sh" script/hooks/pre/build.sh || true
