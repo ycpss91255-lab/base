@@ -511,12 +511,35 @@ _conf_memo_start_time() {
   _cms_out="${_cms_fields[19]:-}"
 }
 
+_conf_memo_boot_id() {
+  local -n _cmb_out="${1:?"${FUNCNAME[0]}: missing outvar"}"
+  _cmb_out=""
+  { IFS= read -r _cmb_out < /proc/sys/kernel/random/boot_id; } 2>/dev/null || true
+  _cmb_out="${_cmb_out//-/}"
+}
+
 _conf_memo_scope() {
   local -n _cmn_out="${1:?"${FUNCNAME[0]}: missing outvar"}"
-  _cmn_out="$(readlink /proc/self/ns/pid 2>/dev/null)" || _cmn_out=""
-  _cmn_out="${_cmn_out//[^0-9]/}"
-  [[ -n "${_cmn_out}" ]] || return 0
-  _cmn_out="${HOSTNAME//[^A-Za-z0-9]/_}-${_cmn_out}"
+  _cmn_out=""
+  local _cmn_boot _cmn_ns
+  _conf_memo_boot_id _cmn_boot
+  _cmn_ns="$(readlink /proc/self/ns/pid 2>/dev/null)" || _cmn_ns=""
+  _cmn_ns="${_cmn_ns//[^0-9]/}"
+  [[ -n "${_cmn_boot}" && -n "${_cmn_ns}" ]] || return 0
+  _cmn_out="${_cmn_boot}-${_cmn_ns}"
+}
+
+_conf_memo_remove() {
+  local _cmx_path="${1:?"${FUNCNAME[0]}: missing path"}" _cmx_file
+  if [[ "${_cmx_path}" == *.warned ]]; then
+    [[ -s "${_cmx_path}" ]] || rm -f -- "${_cmx_path}" 2>/dev/null || true
+    return 0
+  fi
+  for _cmx_file in "${_cmx_path}"/*; do
+    [[ "${_cmx_file##*/}" =~ ^[0-9a-f]{64}$ ]] || continue
+    rm -f -- "${_cmx_file}" 2>/dev/null || true
+  done
+  rmdir -- "${_cmx_path}" 2>/dev/null || true
 }
 
 _conf_memo_reclaim() {
@@ -534,13 +557,14 @@ _conf_memo_reclaim() {
     _conf_memo_start_time "${_cmr_pid}" _cmr_start
     [[ "${_cmr_start}" == "${_cmr_recorded}" ]] && continue
     [[ -z "${_cmr_start}" && -e "/proc/${_cmr_pid}" ]] && continue
-    rm -rf -- "${_cmr_path}" 2>/dev/null || true
+    _conf_memo_remove "${_cmr_path}"
   done
 }
 
 _conf_memo_close() {
   [[ -n "${_CONF_MEMO_OWNED}" ]] || return 0
-  rm -rf -- "${_CONF_MEMO_OWNED}" "${_CONF_MEMO_OWNED}.warned" 2>/dev/null || true
+  _conf_memo_remove "${_CONF_MEMO_OWNED}"
+  _conf_memo_remove "${_CONF_MEMO_OWNED}.warned"
   _CONF_MEMO_OWNED=""
 }
 
