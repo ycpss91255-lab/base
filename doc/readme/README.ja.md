@@ -373,7 +373,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `[[array of tables]]` は、それを定義する最上位レイヤが配列ごと置き換え
 ます。どのレイヤも触れない section は下位に落ちます。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 0140754d2189 1cf0d735b9fc -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml bcc566009ed1 ca518d4800cc -->
 #### 3 レイヤ、3 枚目はあなたのもの（`setup.local.toml`）
 
 | レイヤ | バージョン管理 | 誰のものか |
@@ -387,6 +387,10 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 ```bash
 just docker setup set --local project.name myrepo-wt2
 ```
+
+別の checkout のコンテナが同じ project に残っている間（実行中・停止済みとも）、
+`run` は相手の checkout を示して拒否し、`stop` はこの checkout のコンテナだけを
+削除します。以前のバージョンは相手のコンテナも削除していました。
 
 リストは要素ごとにマージせず丸ごと置き換えます。順序付きリストを半分だけ
 上書きすると要素を削除できず、どのレイヤも書いていない組み合わせができる

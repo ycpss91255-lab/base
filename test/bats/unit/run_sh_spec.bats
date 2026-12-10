@@ -1324,3 +1324,87 @@ HOOK
   assert_output --partial "down --remove-orphans"
 }
 
+_owner_fixture() {
+  printf '%s\n' USER_NAME=tester IMAGE_NAME=mockimg DOCKER_HUB_USER=mockuser \
+    > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  mkdir -p "${TEMP_DIR}/other"
+  export OWNER_ROWS="${TEMP_DIR}/owner_rows" DOCKER_LOG="${TEMP_DIR}/docker_calls"
+  : > "${OWNER_ROWS}"
+  : > "${DOCKER_LOG}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  ps) cat "${OWNER_ROWS}" ;;
+  compose)
+    case " $* " in
+      *" exec "*) [[ -z "${OTHER_ROW_ON_EXEC:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_EXEC}" >> "${OWNER_ROWS}" ;;
+    esac
+    ;;
+esac
+exit 0
+EOS
+}
+
+@test "run.sh refuses a project another checkout holds and changes nothing (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _args
+  for _args in "" "-d" "-t runtime" "-t test -- true"; do
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    run grep -E ' (up|down|run|exec) |^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh -d still restarts this checkout's own containers (base#1550)" {
+  _owner_fixture
+  ln -s "${SANDBOX}" "${TEMP_DIR}/link"
+  printf '%s\t%s\n' cid-own "${SANDBOX}" cid-moved "${TEMP_DIR}/moved-away" \
+    cid-link "${TEMP_DIR}/link" cid-unlabelled "" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "label=com.docker.compose.project=mockuser-mockimg "
+  assert_output --partial " down"
+  assert_output --partial " up -d devel"
+}
+
+@test "run.sh starts nothing when it cannot ask who owns the containers (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  ps) .*/  ps) echo "daemon says no" >\&2; exit 1 ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "daemon says no"
+  run grep -E ' (up|down|run|exec) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh --dry-run still previews while another checkout holds the project (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" --dry-run -d
+  assert_success
+  assert_output --partial " up -d devel"
+  run grep -E ' (up|down|run|exec) |^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh foreground exit spares a checkout that joined the project meanwhile (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  export OTHER_ROW_ON_EXEC="cid-other\t${TEMP_DIR}/other"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rm cid-own"
+  refute_output --partial " down"
+  refute_output --regexp '(stop|rm) .*cid-other'
+}

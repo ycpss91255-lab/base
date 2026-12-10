@@ -109,6 +109,48 @@ _wrapper_msg() {
   esac
 }
 
+_wrapper_owner_msg() {
+  local _key="${1:?_wrapper_owner_msg requires key}"
+  case "${_LANG:-en}:${_key}" in
+    zh-TW:project_in_use_elsewhere)
+      echo "compose 專案 '%s' 有屬於另一個 checkout 的容器（執行中或已停止）: %s
+沒有更動這些容器。
+要同時使用，為這個 checkout 另取名稱：
+  just docker setup set --local project.name %s-2
+要移除對方的容器：
+  cd %q && just docker stop" ;;
+    zh-CN:project_in_use_elsewhere)
+      echo "compose 项目 '%s' 有属于另一个 checkout 的容器（运行中或已停止）: %s
+没有更动这些容器。
+要同时使用，为这个 checkout 另取名称：
+  just docker setup set --local project.name %s-2
+要移除对方的容器：
+  cd %q && just docker stop" ;;
+    ja:project_in_use_elsewhere)
+      echo "compose プロジェクト '%s' に別の checkout のコンテナがあります（実行中または停止済み）: %s
+これらのコンテナには手を加えていません。
+同時に使うには、この checkout に別の名前を付けます：
+  just docker setup set --local project.name %s-2
+相手のコンテナを削除するには：
+  cd %q && just docker stop" ;;
+    *:project_in_use_elsewhere)
+      echo "Compose project '%s' has containers, running or stopped, that belong to another checkout: %s
+They were left alone.
+To use both at once, give this checkout its own name:
+  just docker setup set --local project.name %s-2
+To remove the other checkout's containers:
+  cd %q && just docker stop" ;;
+    zh-TW:project_owner_probe_failed)
+      echo "無法向 daemon 查詢 compose 專案 '%s' 的容器屬於哪個 checkout，因此沒有更動任何容器。" ;;
+    zh-CN:project_owner_probe_failed)
+      echo "无法向 daemon 查询 compose 项目 '%s' 的容器属于哪个 checkout，因此没有更动任何容器。" ;;
+    ja:project_owner_probe_failed)
+      echo "compose プロジェクト '%s' のコンテナがどの checkout のものか daemon に問い合わせられなかったため、コンテナには手を加えていません。" ;;
+    *:project_owner_probe_failed)
+      echo "Could not ask the daemon which checkout owns the containers of compose project '%s', so no container was changed." ;;
+  esac
+}
+
 # ── --lang pre-pass ───────────────────────────────────────────────────
 #
 # _wrapper_lang_prepass <verb> "$@"
@@ -274,6 +316,75 @@ _wrapper_probe() {
   _wp_err="$(< "${_wp_tmp}")"
   rm -f "${_wp_tmp}"
   return "${_wp_rc}"
+}
+
+_wrapper_is_other_checkout() {
+  local _path="${1-}"
+  [[ "${_path}" == /* && -d "${_path}" && ! "${_path}" -ef "${FILE_PATH}" ]]
+}
+
+_wrapper_project_owners() {
+  local _verb="${1:?_wrapper_project_owners requires verb}"
+  local -n _wpo_own="${2:?_wrapper_project_owners requires an own outvar}"
+  local -n _wpo_other="${3:?_wrapper_project_owners requires an other outvar}"
+  local _wpo_rows="" _wpo_diag="" _wpo_id="" _wpo_path="" _wpo_body=""
+  _wpo_own=()
+  _wpo_other=""
+  if ! _wrapper_probe _wpo_rows _wpo_diag docker ps --all --no-trunc \
+      --filter "label=com.docker.compose.project=${PROJECT_NAME}" \
+      --format '{{.ID}}{{"\t"}}{{.Label "com.docker.compose.project.working_dir"}}'; then
+    # shellcheck disable=SC2059
+    printf -v _wpo_body "$(_wrapper_owner_msg project_owner_probe_failed)" "${PROJECT_NAME}"
+    [[ -z "${_wpo_diag}" ]] || _wpo_body+=$'\n'"${_wpo_diag}"
+    _log_err "${_verb}" project_owner_probe_failed \
+      "display=${_wpo_body}" "project=${PROJECT_NAME}"
+    return 1
+  fi
+  while IFS=$'\t' read -r _wpo_id _wpo_path; do
+    [[ -n "${_wpo_path}" ]] || continue
+    if _wrapper_is_other_checkout "${_wpo_path}"; then
+      _wpo_other="${_wpo_path}"
+    else
+      _wpo_own+=("${_wpo_id}")
+    fi
+  done <<< "${_wpo_rows}"
+}
+
+_wrapper_in_use_elsewhere_text() {
+  # shellcheck disable=SC2059
+  printf "$(_wrapper_owner_msg project_in_use_elsewhere)" \
+    "${PROJECT_NAME}" "${1:?}" "${PROJECT_NAME}" "$1"
+}
+
+_wrapper_require_own_project() {
+  local _verb="${1:?_wrapper_require_own_project requires verb}"
+  local -a _own=()
+  local _other=""
+  _wrapper_project_owners "${_verb}" _own _other || return 1
+  [[ -n "${_other}" ]] || return 0
+  _log_err "${_verb}" project_in_use_elsewhere \
+    "display=$(_wrapper_in_use_elsewhere_text "${_other}")" \
+    "project=${PROJECT_NAME}" "checkout=${_other}"
+  return 1
+}
+
+_wrapper_down_project() {
+  local _verb="${1:?_wrapper_down_project requires verb}"
+  shift
+  local -a _own=()
+  local _other=""
+  if ! _wrapper_project_owners "${_verb}" _own _other; then
+    [[ "${DRY_RUN:-false}" == true ]] || return 1
+  fi
+  if [[ -z "${_other}" ]]; then
+    COMPOSE_PROFILES='*' _compose_project down --remove-orphans "$@"
+    return
+  fi
+  _log_warn "${_verb}" project_in_use_elsewhere \
+    "display=$(_wrapper_in_use_elsewhere_text "${_other}")" \
+    "project=${PROJECT_NAME}" "checkout=${_other}"
+  (( ${#_own[@]} > 0 )) || return 0
+  _dry_run_cmd docker stop "${_own[@]}" && _dry_run_cmd docker rm "${_own[@]}"
 }
 
 # ── compose project name: renaming an OCCUPIED project ────────────────

@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **26 tests**.
+System specs under `test/bats/system/`: **32 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -218,5 +218,16 @@ it the second invocation reports success having executed no specs at all.
 | Test | Description |
 |------|-------------|
 | `lint-tools build fails when the shellcheck sha256 pin is wrong` | a wrong pinned sha256 must fail the lint-tools build (base#1648) |
+
+### test/bats/system/two_checkouts_e2e_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `two checkouts resolve one project, and B's stop and run leave A's running container alone (base#1550)` | - |
+| `B's stop keeps the container A left exited (base#1550)` | - |
+| `a project name of its own lets B run and stop beside A (base#1550)` | - |
+| `A's own stop removes its container and network (base#1550)` | - |
+| `a checkout moved while running can still stop its container (base#1550)` | - |
+| `a symlink, a vanished checkout, a container without the label and a git worktree do not block run (base#1550)` | - |
 
 <!-- /generated -->

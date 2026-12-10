@@ -357,7 +357,7 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆蓋放
 的鍵則從下層繼承 —— 而 `[[array of tables]]` 由定義它的最上層整份取代。
 沒有任何一層提到的 section 則往下層落。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 0140754d2189 c75dad55573f -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml bcc566009ed1 c8ab9c44e76a -->
 #### 三層設定，第三層是你的（`setup.local.toml`）
 
 | 層 | 是否進版控 | 屬於誰 |
@@ -371,6 +371,9 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆蓋放
 ```bash
 just docker setup set --local project.name myrepo-wt2
 ```
+
+另一個 checkout 在同一個 project 還有容器時（執行中或已停止），`run` 會拒絕並
+指出是哪個 checkout，`stop` 只移除這個 checkout 的容器。以前的版本會移除對方的。
 
 清單是整份取代而不是逐項合併，因為對有序清單做半套覆蓋，永遠無法移除某一項，
 還會拼出哪一層都沒寫過的組合。由此衍生三件事，而且全都會出聲、不會默默發生：

@@ -372,6 +372,10 @@ one with `--local`:
 just docker setup set --local project.name myrepo-wt2
 ```
 
+While another checkout still has containers, running or stopped, in the same
+project, `run` refuses and names that checkout, and `stop` removes only this
+checkout's containers. Earlier versions removed the other checkout's.
+
 A list is replaced whole rather than merged entry by entry, because a
 half-override of an ordered list could never remove an item and would
 assemble combinations neither layer wrote. Three things follow, all of them
