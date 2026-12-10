@@ -20,7 +20,7 @@ setup() {
   CHECK="/source/script/ci/single_issue_pr.sh"
 
   export REPO="ycpss91255-lab/base"
-  unset PR_CLOSING_REFS PR_COMMITS PR_BODY
+  unset PR_CLOSING_REFS PR_COMMITS PR_BODY GITHUB_STEP_SUMMARY
 }
 
 # why: The whole point of the check. A script that always exited 0 would
@@ -215,4 +215,150 @@ setup() {
   assert_failure 1
   [[ "${stderr}" == *"alpha#1"* ]]
   [[ "${stderr}" == *"beta#2"* ]]
+}
+
+_two_refs_exempt() {
+  export PR_CLOSING_REFS=$'ycpss91255-lab/base#1\nycpss91255-lab/base#2'
+  export PR_BODY="$1"
+}
+
+@test "single_issue_pr.sh: an accepted exemption appends its reason to the job summary (base#1683)" {
+  _two_refs_exempt $'Single-issue-exempt: one rename spans both\r\n'
+  export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary.md"
+  printf 'earlier\n' > "${GITHUB_STEP_SUMMARY}"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  run cat "${GITHUB_STEP_SUMMARY}"
+  assert_line --index 0 "earlier"
+  assert_line --index 1 --partial "one rename spans both"
+  assert_line --index 1 --partial "ycpss91255-lab/base#1"
+  assert_line --index 1 --partial "ycpss91255-lab/base#2"
+}
+
+@test "single_issue_pr.sh: a PR that closes one issue leaves the job summary alone (base#1683)" {
+  export PR_CLOSING_REFS="ycpss91255-lab/base#1"
+  export PR_BODY="Single-issue-exempt: not needed"
+  export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary.md"
+  : > "${GITHUB_STEP_SUMMARY}"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ ! -s "${GITHUB_STEP_SUMMARY}" ]]
+}
+
+@test "single_issue_pr.sh: an exemption marker inside a code fence or an HTML comment is not an exemption (base#1683)" {
+  local _body
+  for _body in $'```\nSingle-issue-exempt: quoted\n```' \
+    $'<!--\nSingle-issue-exempt: hidden\n-->' \
+    $'<!-- a > b\nSingle-issue-exempt: hidden\n-->'; do
+    _two_refs_exempt "${_body}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+    [[ "${stderr}" != *"exempt:"* ]] || fail "accepted: ${_body}"
+  done
+}
+
+@test "single_issue_pr.sh: an exemption marker counts after a closed fence and comment, backticks kept (base#1683)" {
+  _two_refs_exempt $'<!-- note -->\n```\ncode\n```\nSingle-issue-exempt: rename `a` to `b`'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" == *'exempt: rename `a` to `b`'* ]]
+}
+
+@test "single_issue_pr.sh: an exemption marker needs its own line and a reason (base#1683)" {
+  local _body
+  for _body in 'see Single-issue-exempt: inline' '> Single-issue-exempt: quoted' \
+    '- Single-issue-exempt: listed' 'Single-issue-exempt:' $'Single-issue-exempt:  \r'; do
+    _two_refs_exempt "${_body}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+  done
+}
+
+@test "single_issue_pr.sh: only the first of two exemption reasons is used (base#1683)" {
+  _two_refs_exempt $'Single-issue-exempt: first\nSingle-issue-exempt: second'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" == *"exempt: first"* ]]
+  [[ "${stderr}" != *"second"* ]]
+}
+
+@test "single_issue_pr.sh: with PR_CLOSING_REFS unset the output says the result is not the CI verdict (base#1683)" {
+  export PR_BODY="Closes #1"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" == *"PR_CLOSING_REFS is not set"* ]]
+  [[ "${stderr}" == *"not the CI verdict"* ]]
+}
+
+@test "single_issue_pr.sh: with PR_CLOSING_REFS set, even empty, no best-effort notice is printed (base#1683)" {
+  export PR_CLOSING_REFS=""
+  export PR_BODY="Closes #1"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" != *"not the CI verdict"* ]]
+}
+
+_refs_of() {
+  export PR_CLOSING_REFS="octo/probe#9001"
+  export PR_COMMITS="$1"
+  run --separate-stderr bash "${CHECK}"
+  [[ "${status}" -eq 0 ]] && { printf 'none\n'; return 0; }
+  grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+' <<<"${stderr}" \
+    | grep -vxF 'octo/probe#9001' | sort | paste -sd ' ' -
+}
+
+@test "single_issue_pr.sh: every documented closing keyword is read, in lower, title and upper case (base#1683)" {
+  local _kw _form
+  for _kw in close closes closed fix fixes fixed resolve resolves resolved; do
+    for _form in "${_kw}" "${_kw^}" "${_kw^^}"; do
+      assert_equal "${_form}: $(_refs_of "${_form} #7")" "${_form}: #7"
+    done
+  done
+}
+
+@test "single_issue_pr.sh: each supported spelling of a closing reference yields exactly its issues (base#1683)" {
+  local _row _text
+  while IFS='|' read -r _text _row; do
+    assert_equal "${_text} => $(_refs_of "$(printf '%b' "${_text}")")" "${_text} => ${_row}"
+  done <<'EOF'
+Closes: #7|#7
+**Closes** #7|#7
+**Closes:** #7|#7
+**Closes**: #7|#7
+__Closes__ #7|#7
+Closes #7, #8|#7 #8
+Closes #7, octo/alpha#8|#7 octo/alpha#8
+Closes #7, closes #8|#7 #8
+- Closes #7\n- Fixes #8|#7 #8
+* Closes #7|#7
+> Closes #7|#7
+(closes #7)|#7
+Closes octo/alpha#7|octo/alpha#7
+Closes: octo/alpha.b_c-d#7|octo/alpha.b_c-d#7
+Closes https://github.com/octo/alpha/issues/7|octo/alpha#7
+Closes: http://github.com/octo/alpha/issues/7|octo/alpha#7
+EOF
+}
+
+@test "single_issue_pr.sh: text that is not a closing reference yields no issue (base#1683)" {
+  local _text
+  while IFS= read -r _text; do
+    assert_equal "${_text} => $(_refs_of "$(printf '%b' "${_text}")")" "${_text} => none"
+  done <<'EOF'
+Refs #7
+See #7
+#7
+prefix #7
+closing #7
+Fixing #7
+Closes the gap in #7
+Closes issue 7
+Fix https://github.com/octo/alpha/pull/7
+EOF
 }

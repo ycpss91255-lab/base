@@ -12,10 +12,29 @@
 
 set -euo pipefail
 
+_strip_fences() {
+  awk '/^[[:space:]]*```/ { infence = !infence; next } !infence'
+}
+
+_strip_comments() {
+  awk '{ text = text $0 "\n" }
+    END {
+      while ((i = index(text, "<!--")) > 0) {
+        printf "%s", substr(text, 1, i - 1)
+        text = substr(text, i + 4)
+        if ((j = index(text, "-->")) == 0) { text = "" } else { text = substr(text, j + 3) }
+      }
+      printf "%s", text
+    }'
+}
+
 main() {
   local -A seen=()
   local -a refs=()
   local ref other dup
+  if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
+    printf '%s\n' "single-issue-pr: PR_CLOSING_REFS is not set; this result is a best-effort parse of PR_BODY, not the CI verdict" >&2
+  fi
   while IFS= read -r ref; do
     [[ -n "${ref}" ]] || continue
     seen[${ref}]=1
@@ -30,12 +49,12 @@ main() {
         printf '%s\n' "${PR_BODY:-}"
       fi
     } |
-      awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
+      _strip_fences |
       sed "s/\`[^\`]*\`//g" |
       sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g' |
       tr '\n' ' ' |
       sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
-      { grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' || true; } |
+      { grep -oiE '\b(__)?(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' || true; } |
       grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
   } | sort -u)
 
@@ -55,11 +74,19 @@ main() {
 
   if ((${#refs[@]} > 1)); then
     local reason
-    reason="$(printf '%s\n' "${PR_BODY:-}" |
-      sed -n 's/^Single-issue-exempt:[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' |
-      head -n 1)"
+    reason="$(printf '%s\n' "${PR_BODY:-}" | _strip_fences | _strip_comments |
+      awk '/^Single-issue-exempt:[[:space:]]*[^[:space:]]/ && !found {
+        found = 1
+        sub(/^Single-issue-exempt:[[:space:]]*/, "")
+        sub(/[[:space:]]+$/, "")
+        print
+      }')"
     if [[ -n "${reason}" ]]; then
       printf 'single-issue-pr: exempt: %s\n' "${reason}" >&2
+      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        printf 'single-issue-pr: exempt: %s (closes %s)\n' \
+          "${reason}" "${refs[*]}" >> "${GITHUB_STEP_SUMMARY}"
+      fi
       return 0
     fi
     printf 'single-issue-pr: this PR closes %d issues: %s\n' \
