@@ -113,15 +113,10 @@ _upgrade_source_ignored_notice() {
 }
 
 _upgrade_source_retire() {
-  local _service="${1:?}" _file="${2:?}" _dst
-  _dst="$(_config_backup_path "${_file}")"
-  if [[ -f "${_dst}" ]]; then
-    rm -f -- "${_file}" || return 0
-  elif ! mv -nT -- "${_file}" "${_dst}" 2>/dev/null || [[ -e "${_file}" ]]; then
-    [[ ! -e "${_file}" ]] || _config_backup_failed "${_service}" "${_file}" "${_dst}"
-    return 0
+  local _service="${1:?}" _file="${2:?}"
+  if _config_backup "${_service}" "${_file}" >&2; then
+    rm -f -- "${_file}"
   fi
-  _config_backup_notice "${_service}" "${_file}" "${_dst}" >&2
 }
 
 _upgrade_sources_pending() {

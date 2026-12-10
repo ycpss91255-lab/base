@@ -42,22 +42,36 @@ _config_backup_failed() {
     "path=${2}" "backup=${3}"
 }
 
+_config_backup_place() {
+  local _src="${1:?}" _dst="${2:?}" _tmp
+  _tmp="$(mktemp "${_src}.bak.0.XXXXXX" 2>/dev/null)" || return 1
+  if ! cp --preserve=mode -- "${_src}" "${_tmp}"; then
+    rm -f -- "${_tmp}"
+    return 1
+  fi
+  mv -nT -- "${_tmp}" "${_dst}" 2>/dev/null || true
+  [[ -e "${_tmp}" ]] || return 0
+  rm -f -- "${_tmp}"
+  return 2
+}
+
 _config_backup() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}"
   local _src="${2:?"${FUNCNAME[0]}: missing file"}"
-  local _quiet="${3:-0}" _dst
-  _dst="$(_config_backup_path "${_src}")" || return 1
-  if [[ ! -f "${_dst}" ]]; then
-    if [[ -e "${_dst}" || -L "${_dst}" ]]; then
+  local _quiet="${3:-0}" _dst _rc=2
+  while (( _rc == 2 )); do
+    _dst="$(_config_backup_path "${_src}")" || return 1
+    [[ ! -f "${_dst}" ]] || break
+    _rc=1
+    if [[ ! -e "${_dst}" && ! -L "${_dst}" ]]; then
+      _rc=0
+      _config_backup_place "${_src}" "${_dst}" || _rc=$?
+    fi
+    if (( _rc == 1 )); then
       _config_backup_failed "${_service}" "${_src}" "${_dst}"
       return 1
     fi
-    if ! cp -- "${_src}" "${_dst}"; then
-      rm -f -- "${_dst}"
-      _config_backup_failed "${_service}" "${_src}" "${_dst}"
-      return 1
-    fi
-  fi
+  done
   (( _quiet )) || _config_backup_notice "${_service}" "${_src}" "${_dst}"
 }
 
