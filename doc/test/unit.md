@@ -4683,7 +4683,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (124)
+### test/bats/unit/init_spec.bats (130)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4709,7 +4709,13 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_create_symlinks: places 7 wrapper symlinks under script/ (#330)` | 7 wrappers under script/ with ../ targets; justfile at root, no Makefile |
 | `_create_symlinks: places justfile at root with the direct .base/ target (#545)` | root justfile -> .base/script/docker/justfile |
 | `_create_symlinks: does NOT symlink Makefile and cleans a stale root Makefile symlink (#546)` | Makefile retired; stale symlink dropped on upgrade |
-| `_create_symlinks: replaces a stale file at the new symlink path under script/ (#330)` | Re-init over stale file at script/build.sh |
+| `_create_symlinks: replaces an untouched copy of base's file at the symlink path under script/ (#330)` | - |
+| `_create_symlinks: keeps the user's own file at a symlink path and says how to go back (base#2682)` | - |
+| `_create_symlinks: keeps a symlink the user pointed at their own file (base#2682)` | - |
+| `_create_symlinks: keeps a real directory at a symlink path (base#2682)` | - |
+| `_create_symlinks: still re-points a link into the subtree and a dangling link (base#2682)` | - |
+| `_create_symlinks: replaces a link checked out as a text file (base#2682)` | - |
+| `_populate_config: keeps a config symlink to the user's own directory (base#2682)` | - |
 | `_create_symlinks: removes stale root *.sh symlinks left by pre-#330 init (#330 migration loop)` | Migration: plant 7 root symlinks, re-run, all gone + script/ created |
 | `_create_symlinks: keeps custom .hadolint.yaml when it differs` | Custom-hadolint preservation |
 | `_gen_setup_conf default refuses to overwrite existing setup.conf` | - |

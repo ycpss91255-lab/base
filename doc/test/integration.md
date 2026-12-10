@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **707 tests**.
+Integration specs under `test/bats/integration/`: **713 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1287,6 +1287,15 @@ the unit `tui_spec`.
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
 
+### test/bats/integration/init_no_dockerfile_spec.bats (4)
+
+| Test | Description |
+|------|-------------|
+| `scaffolding a repo without a Dockerfile keeps every file it already has (base#1737)` | - |
+| `upgrading a repo with no Dockerfile and no base links changes nothing outside the subtree (base#1737)` | - |
+| `upgrading a repo with base links but no Dockerfile refreshes the links and adds no container files (base#1737)` | - |
+| `the first subtree add still scaffolds a repo without a Dockerfile (base#1737)` | - |
+
 ### test/bats/integration/init_protected_paths_spec.bats (2)
 
 | Test | Description |
@@ -1306,6 +1315,13 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+
+### test/bats/integration/init_user_files_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `init leaves every file the repo owner wrote at an installed path unchanged (base#2682)` | - |
+| `init names every kept link path and stages none of the owner's uncommitted edits (base#2682)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 
