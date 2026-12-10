@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **649 tests**.
+Integration specs under `test/bats/integration/`: **651 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1072,7 +1072,7 @@ invocation — `build.sh --dry-run`).
 | `fresh clone with stale absolute mount_1: setup.conf is regenerated, no path leak (#174)` | - |
 | `fresh clone with portable ${WS_PATH} mount_1: no warning, .env gets local path` | Happy path round-trip |
 
-### test/bats/integration/gitattributes_init_spec.bats (12)
+### test/bats/integration/gitattributes_init_spec.bats (14)
 
 End-to-end coverage that wires `lib/gitattributes.sh` through `init.sh`'s
 new-repo and existing-repo paths (base#2246). A consumer had no line-ending
@@ -1098,6 +1098,8 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a second run produces no .gitattributes change (base#2246)` | Re-running the resync must not stack a second block |
 | `init.sh existing-repo: the resync does not renormalize files already committed (base#2246)` | The resync changes the RULE, not the repository's content -- a file already committed with CRLF is the repo's to renormalize, in its own commit |
 | `init.sh existing-repo: a stale block in a CRLF .gitattributes is rewritten, not stacked (base#2253)` | - |
+| `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
+| `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
 ### test/bats/integration/gitignore_sync_spec.bats (13)
 

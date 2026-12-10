@@ -218,3 +218,55 @@ _seed_existing_repo() {
   [ "$(_attr eol a.sh)" = "lf" ]
   [ "$(_attr text x.usd)" = "unset" ]
 }
+
+@test "init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)" {
+  { _gitattributes_marker_begin; printf '* text=auto eol=lf\n*.usd binary\n'; } > "${REPO_DIR}/.gitattributes"
+  printf '%s\n' '/mine' > "${REPO_DIR}/.gitignore"
+  cp -- "${REPO_DIR}/.gitattributes" "${TMP_ROOT}/attributes"
+  cp -- "${REPO_DIR}/.gitignore" "${TMP_ROOT}/ignore"
+  _seed_existing_repo
+  run git -C "${REPO_DIR}" status --porcelain
+  assert_output ""
+
+  run bash .base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "the line-ending managed block is malformed"
+
+  run cmp -- "${TMP_ROOT}/attributes" "${REPO_DIR}/.gitattributes"
+  assert_success
+  run cmp -- "${TMP_ROOT}/ignore" "${REPO_DIR}/.gitignore"
+  assert_success
+  run git -C "${REPO_DIR}" status --porcelain
+  assert_output ""
+}
+
+@test "init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)" {
+  printf '# mine\r\n*.usd binary\nfoo.txt -text' > "${REPO_DIR}/.gitattributes"
+  chmod 0664 "${REPO_DIR}/.gitattributes"
+  cp -p -- "${REPO_DIR}/.gitattributes" "${TMP_ROOT}/before"
+  _seed_existing_repo
+  printf '%s\n' 'FROM alpine' 'COPY .base/config /tmp/config' > "${REPO_DIR}/Dockerfile"
+  git -C "${REPO_DIR}" commit -q -am "dockerfile"
+
+  local _real
+  _real="$(command -v sed)"
+  mkdir "${TMP_ROOT}/bin"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf 'if [[ "$*" == *".base/dist/config"* ]]; then\n'
+    printf '  cp -- "%s" "%s"\n' "${REPO_DIR}/.gitattributes" "${TMP_ROOT}/at_failure"
+    printf '  exit 1\nfi\nexec "%s" "$@"\n' "${_real}"
+  } > "${TMP_ROOT}/bin/sed"
+  chmod 755 "${TMP_ROOT}/bin/sed"
+
+  run env PATH="${TMP_ROOT}/bin:${PATH}" bash .base/dist/script/base/init.sh
+  assert_failure
+  run head -n 1 -- "${TMP_ROOT}/at_failure"
+  assert_output "$(_gitattributes_marker_begin)"
+
+  run cmp -- "${TMP_ROOT}/before" "${REPO_DIR}/.gitattributes"
+  assert_success
+  [ "$(stat -c %a -- "${REPO_DIR}/.gitattributes")" = "664" ]
+  run git -C "${REPO_DIR}" status --porcelain
+  assert_output ""
+}
