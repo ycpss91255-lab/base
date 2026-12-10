@@ -4922,7 +4922,7 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `self-test.yaml: the just install is pinned from the accessor, not left to install latest (#948)` | - |
 | `release-test-tools.yaml: the just smoke check asserts the version, not exit 0 (#948)` | - |
 
-### test/bats/unit/justfile_spec.bats (33)
+### test/bats/unit/justfile_spec.bats (34)
 
 Static content checks for the layered just entry (ADR-00000005 / #545,
 ADR-00000010; ADR-00000011: docker + base are `mod?` namespaces, not a
@@ -4956,6 +4956,7 @@ what reaches a wrapper.
 | `just docker: a forwarded flag arrives as ONE argument, space or pipe (base#1289)` | the consumer's own interface re-read every flag it forwarded (base#1289) |
 | `just docker start --help still prints usage and starts nothing (base#1289)` | converting the -h scan by accident is the regression this invites (base#1289) |
 | `base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)` | base's own entry imports the same justfile.docker; its start --dry-run must not run a container either (base#2537) |
+| `base's own just docker start hands -t and -C to run.sh as whole arguments (base#2538)` | - |
 | `no forwarding line in justfile.docker interpolates {{ (base#1289)` | a transliteration that reintroduces {{ on a forwarding line is the way this comes back (base#1289) |
 | `just release forwards a flag as ONE argument (base#1289)` | the release namespace re-read the flags it forwarded, same shape as base#1284 and base#1289's docker slice |
 | `no live line in justfile.release interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{ is how this comes back |
@@ -4968,7 +4969,7 @@ what reaches a wrapper.
 | `set positional-arguments does not disturb template new (base#1289)` | base#1299's quote() fix must survive the setting this slice adds |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
-### test/bats/unit/justfile_user_spec.bats (40)
+### test/bats/unit/justfile_user_spec.bats (49)
 
 Executable tests for the user-facing layered entry + namespaces (#546 /
 ADR-00000005; ADR-00000011: docker is a namespace, `just docker build`).
@@ -4993,6 +4994,15 @@ status).
 | `just docker start with no args still builds, then runs, in that order (base#2537)` | regression guard for the plain composite (base#2537) |
 | `just docker start --no-cache forwards --no-cache to build only (base#2537)` | regression guard -- build flags stay with build (base#2537) |
 | `just docker start --help documents --dry-run as previewing both stages (base#2537)` | the help said the run stage takes no args, which --dry-run now contradicts (base#2537) |
+| `just docker start hands -t/--target to build and run (base#2538)` | - |
+| `just docker start hands -C/--chdir to build and run (base#2538)` | - |
+| `just docker start hands --lang to build and run (base#2538)` | - |
+| `just docker start hands -v and -vv to build and run (base#2538)` | - |
+| `just docker start runs the positional TARGET it built, last one wins (base#2538)` | - |
+| `just docker start keeps build-only flags and their values from run (base#2538)` | - |
+| `just docker start splits mixed shared and build-only flags in order (base#2538)` | - |
+| `just docker start does not run when the build stage fails (base#2538)` | - |
+| `just docker start --help lists which flags reach both stages and which only build (base#2538)` | - |
 | `just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)` | - |
 | `just base update runs upgrade.sh --check (apt-aligned, #652)` | #652 -- apt-aligned check |
 | `just base init forwards to ./.base/dist/script/base/init.sh (#653, #654, ADR-00000011)` | - |
