@@ -1767,3 +1767,126 @@ _signal_deploy_in_step() {
   assert [ -e "${_d}/caller-ran" ]
   rm -rf "${_d}"
 }
+
+_hold_deploy_step() {
+  mv -- "${1}/bin/docker" "${1}/bin/docker-daemon"
+  mv -- "${1}/bin/xz" "${1}/bin/xz-plain"
+  cat > "${1}/bin/docker" <<'SH'
+#!/usr/bin/env bash
+if [[ "$1" == "${HOLD_STEP}" ]]; then
+  [[ -z "${HOLD_IGNORES_TERM:-}" ]] || trap '' TERM
+  echo "$$" > "${HOLD_MARKER:?}"
+  exec sleep 30
+fi
+exec docker-daemon "$@"
+SH
+  cat > "${1}/bin/xz" <<'SH'
+#!/usr/bin/env bash
+if [[ "${HOLD_STEP}" == xz ]]; then
+  [[ -z "${HOLD_IGNORES_TERM:-}" ]] || trap '' TERM
+  echo "$$" > "${HOLD_MARKER:?}"
+  exec sleep 30
+fi
+exec xz-plain "$@"
+SH
+  chmod +x "${1}/bin/docker" "${1}/bin/xz"
+}
+
+_write_piping_post_hook() {
+  mkdir -p "${1}/script/hooks/post"
+  cat > "${1}/script/hooks/post/setup.sh" <<SH
+#!/usr/bin/env bash
+yes 2>/dev/null | head -n 1 > /dev/null
+echo "\${PIPESTATUS[*]}" > "${1}/hook-status"
+echo "post hook ran"
+SH
+  chmod +x "${1}/script/hooks/post/setup.sh"
+}
+
+_assert_signalled_run_log_is_finished() {
+  local _target="${1}" _d _step _sig _want _pid _i _status
+  for _step in build create save xz cp; do
+    for _sig in TERM HUP; do
+      _want=143
+      [[ "${_sig}" == TERM ]] || _want=129
+      _d="$(mktemp -d)"
+      _write_tunable_repo "${_d}"
+      _write_fake_docker "${_d}"
+      _hold_deploy_step "${_d}"
+      _write_piping_post_hook "${_d}"
+      set -m
+      ( cd "${_d}" && HOLD_STEP="${_step}" HOLD_MARKER="${_d}/held" \
+          FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
+          PATH="${_d}/bin:${PATH}" SETUP_DETECT_DRI_GROUPS="" \
+          WRAPPER_TRANSCRIPT=true \
+          exec env --default-signal=INT,PIPE bash \
+          /source/dist/script/docker/wrapper/setup.sh deploy \
+          --base-path "${_d}" --stage runtime -y ) > "${_d}/run.log" 2>&1 3>&- &
+      _pid=$!
+      set +m
+      for _i in $(seq 1 300); do
+        [[ -s "${_d}/held" ]] && break
+        sleep 0.1
+      done
+      assert [ -s "${_d}/held" ]
+      if [[ "${_target}" == group ]]; then
+        kill "-${_sig}" -- "-${_pid}"
+      else
+        kill "-${_sig}" "${_pid}"
+      fi
+      _status=0
+      wait "${_pid}" || _status=$?
+      run find "${_d}/log/setup" -name '*.log.raw'
+      assert_output ""
+      run grep -rl "transcript_complete" "${_d}/log/setup"
+      assert_success
+      assert_equal "${_step} ${_sig} ${_status}" "${_step} ${_sig} ${_want}"
+      run ls -A "${_d}/tmp"
+      assert_output ""
+      run cat "${_d}/hook-status"
+      assert_output "141 0"
+      rm -rf "${_d}"
+    done
+  done
+}
+
+@test "setup deploy: TERM or HUP to the whole process group finishes the run log and keeps the exit status (base#2661)" {
+  _assert_signalled_run_log_is_finished group
+}
+
+@test "setup deploy: TERM or HUP to the deploy process alone finishes the run log and keeps the exit status (base#2661)" {
+  _assert_signalled_run_log_is_finished shell
+}
+
+@test "_generate_deploy_bundle: an interrupt ends the running step even when it ignores TERM, and no child that was there before (base#2661)" {
+  local _d _pid _i _status=0
+  _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  _hold_deploy_step "${_d}"
+  HOLD_STEP=save HOLD_MARKER="${_d}/held" HOLD_IGNORES_TERM=1 \
+    FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" PATH="${_d}/bin:${PATH}" \
+    bash -c '
+      source /source/dist/script/docker/wrapper/setup.sh
+      set -euo pipefail
+      sleep 120 &
+      echo "$!" > "$1/earlier"
+      SETUP_DETECT_DRI_GROUPS="" _generate_deploy_bundle "$1" runtime "$1/deploy/out"
+    ' _ "${_d}" > "${_d}/run.log" 2>&1 3>&- &
+  _pid=$!
+  for _i in $(seq 1 300); do
+    [[ -s "${_d}/held" ]] && break
+    sleep 0.1
+  done
+  kill -TERM "${_pid}"
+  wait "${_pid}" || _status=$?
+  run kill -0 "$(< "${_d}/earlier")"
+  assert_success
+  kill "$(< "${_d}/earlier")"
+  run kill -0 "$(< "${_d}/held")"
+  assert_failure
+  assert_equal "${_status}" 143
+  run ls -A "${_d}/tmp"
+  assert_output ""
+  rm -rf "${_d}"
+}

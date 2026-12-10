@@ -3063,7 +3063,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (92)
+### test/bats/unit/deploy_spec.bats (95)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3176,6 +3176,9 @@ refused before any build or bundle step.
 | `_generate_deploy_bundle: TERM sent to the deploy shell alone also ends the running docker save and xz (base#2661)` | - |
 | `_generate_deploy_bundle: a work dir that cannot be removed is named and the caller trap still runs (base#2661)` | - |
 | `_generate_deploy_bundle: the caller trap runs when the work dir removal fails and nobody reads the output (base#2661)` | - |
+| `setup deploy: TERM or HUP to the whole process group finishes the run log and keeps the exit status (base#2661)` | - |
+| `setup deploy: TERM or HUP to the deploy process alone finishes the run log and keeps the exit status (base#2661)` | - |
+| `_generate_deploy_bundle: an interrupt ends the running step even when it ignores TERM, and no child that was there before (base#2661)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
