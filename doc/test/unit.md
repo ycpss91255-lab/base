@@ -3309,6 +3309,15 @@ refused before any build or bundle step.
 | `_run_derived_figures: the legacy .setup.conf is not judged for root-relative names (base#1357)` | The legacy INI reference dist/.setup.conf is out of scope for this rule (base#1357) |
 | `_run_derived_figures: the shipped sites name no root-relative wrapper (base#1357)` | The acceptance criterion on the text base actually ships: every site base#1357 names, through a COPY in the scratch tree (base#1075), names only commands a consumer can run from its repo root |
 
+### test/bats/unit/doc_code_refs_spec.bats (4)
+
+| Test | Description |
+|------|-------------|
+| `doc/guide and doc/arch cite code by function name, never by line number (base#2128)` | - |
+| `host-portability.md: every listed site exists and calls the command of its row (base#2128)` | - |
+| `_check_site: refuses a missing file, a missing function and a command only a comment names (base#2128)` | - |
+| `overview.html: every cited script defines the function it names (base#2128)` | - |
+
 ### test/bats/unit/doc_counts_spec.bats (26)
 
 Unit coverage for the generator that derives ALL of doc/test/*.md from the
