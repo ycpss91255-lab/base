@@ -255,3 +255,35 @@ _assert_first_mount_kept() {
   _assert_mount 2 '/dev:/dev'
   _assert_ws "${REPO_REAL}"
 }
+
+_assert_personal_stale_mount_changes_no_file() {
+  local _first="$1" _old="${TEMP_DIR}/other-machine/ws:/home/\${USER_NAME}/work"
+  _write_mounts "${REPO}/setup.toml" "${_first}"
+  _write_mounts "${REPO}/setup.local.toml" "${_old}"
+  cp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+  cp "${REPO}/setup.local.toml" "${TEMP_DIR}/before.local"
+  _apply
+  assert_success
+  assert_output --partial "'${_old}'"
+  assert_output --partial "${REPO}/setup.local.toml"
+  refute_output --partial 'Replaced it in'
+  cmp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+  cmp "${REPO}/setup.local.toml" "${TEMP_DIR}/before.local"
+  _assert_in_compose "${_old}"
+  _assert_ws "${REPO_REAL}"
+}
+
+@test "a stale workspace mount in setup.local.toml leaves a custom slot 1 of setup.toml alone (#2962)" {
+  _repo
+  _assert_personal_stale_mount_changes_no_file "${DATA}:/workspace"
+}
+
+@test "a stale workspace mount in setup.local.toml leaves a cleared slot 1 of setup.toml cleared (#2962)" {
+  _repo
+  _assert_personal_stale_mount_changes_no_file ''
+}
+
+@test "a stale workspace mount in both files changes neither file (#2962)" {
+  _repo
+  _assert_personal_stale_mount_changes_no_file "${TEMP_DIR}/other-machine/ws:/home/\${USER_NAME}/work"
+}
