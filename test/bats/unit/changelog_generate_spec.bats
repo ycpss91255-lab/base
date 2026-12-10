@@ -648,3 +648,17 @@ ${_before}"
   run "${GEN}" verify v1.0.0-rc2 HEAD
   assert_success
 }
+
+@test "changelog_generate verify: refuses when the previous release's section is gone, at its tag or now (base#2227)" {
+  _changelog v1.0 '## [Unreleased]' '' '## [v1.0.0-rc2] - 2026-02-02' '' '### Fixed' '' '- 一。 (#2)'
+  _pr 2 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial "no '## [v1.0.0-rc1]' section at HEAD"
+  git tag -f v1.0.0-rc1 HEAD > /dev/null
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial "no '## [v1.0.0-rc1]' section at refs/tags/v1.0.0-rc1"
+}
