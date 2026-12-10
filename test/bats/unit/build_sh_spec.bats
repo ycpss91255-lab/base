@@ -486,6 +486,40 @@ EOS
   refute_output --partial "--network"
 }
 
+_seed_apk_mirror_fixture() {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+}
+
+@test "build.sh forwards APK_MIRROR to the test-tools docker build when it is set (base#1739)" {
+  _seed_apk_mirror_fixture
+  APK_MIRROR=mirror.example run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker build .*--build-arg APK_MIRROR=mirror\.example .*-f [^ ]*/Dockerfile\.test-tools '
+}
+
+@test "build.sh omits APK_MIRROR from the test-tools docker build when it is unset (base#1739)" {
+  _seed_apk_mirror_fixture
+  unset APK_MIRROR
+  run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker build .*-f [^ ]*/Dockerfile\.test-tools '
+  refute_output --partial "APK_MIRROR"
+}
+
+@test "build.sh omits APK_MIRROR from the test-tools docker build when it is empty (base#1739)" {
+  _seed_apk_mirror_fixture
+  APK_MIRROR="" run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker build .*-f [^ ]*/Dockerfile\.test-tools '
+  refute_output --partial "APK_MIRROR"
+}
+
 # why: Both Chinese usage heredocs open with the same two characters
 # meaning "Usage", so asserting that shared token could not tell
 # Traditional from Simplified: pointing the zh-CN arm at the Traditional
