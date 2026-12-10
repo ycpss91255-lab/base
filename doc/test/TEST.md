@@ -13,7 +13,8 @@ sibling docs below.
 > released version's figure belongs to that release.
 >
 > The `just test` self-test suite is **Unit + Integration** -- what CI runs
-> in the `coverage` matrix (under kcov) and the `bats-fragile` job (the
+> in the `bats-unit` matrix on a pull request, and elsewhere in the
+> `coverage` matrix (under kcov) plus the `bats-fragile` job (the
 > kcov-fragile tests, uninstrumented). System and smoke specs are
 > catalogued here too but are **not** part of it: System specs need host
 > docker access and are opt-in, and smoke specs are Dockerfile
