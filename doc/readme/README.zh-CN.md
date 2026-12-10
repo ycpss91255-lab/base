@@ -260,7 +260,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 | `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply，#338） |
 | `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply，#338） |
 | `--print-resolved` | — | — | — | — | yes（apply，#338） |
-| `--` 分隔符 | — | yes | yes（#289） | — | yes（各子命令） |
+| `--` 分隔符 | — | yes | yes（#289） | yes（#2573） | yes（各子命令） |
 | positional 的含义 | TARGET | CMD | CMD | 直接转交给 `docker compose down` | 子命令名称 |
 
 这张表背后的三个形式决定（`build.sh` 同时接受 positional 与 `-t`、

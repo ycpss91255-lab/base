@@ -31,7 +31,7 @@ usage() {
   case "${_LANG}" in
     zh-TW)
       cat >&2 <<'EOF'
-用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [-- COMPOSE_ARGS...]
 
 停止並移除容器。
 
@@ -47,11 +47,21 @@ usage() {
                     再執行 down。讓 stop 流程的可見訊號跟 build/run/exec 對齊。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  -- COMPOSE_ARGS   -- 之後的參數原樣交給 docker compose down，不再由 stop.sh
+                    解析。例外：其中有 --dry-run 時只預覽，不執行 hook 與清理。
+                    注意：./stop.sh -v 只列出容器，./stop.sh -- -v 是 compose
+                    的 -v，會永久刪除這個專案的 volume 與其中的資料。
+
+範例:
+  ./stop.sh                    # 停止並移除容器，保留 volume
+  ./stop.sh -- --timeout 1     # 把 --timeout 1 交給 docker compose down
+  ./stop.sh -- -v              # 連同 volume 一起刪除，資料無法復原
+  ./stop.sh --dry-run -- -v    # 先預覽上一個指令
 EOF
       ;;
     zh-CN)
       cat >&2 <<'EOF'
-用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [-- COMPOSE_ARGS...]
 
 停止并移除容器。
 
@@ -67,11 +77,21 @@ EOF
                     再执行 down。让 stop 流程的可见信号跟 build/run/exec 对齐。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  -- COMPOSE_ARGS   -- 之后的参数原样交给 docker compose down，不再由 stop.sh
+                    解析。例外：其中有 --dry-run 时只预览，不执行 hook 与清理。
+                    注意：./stop.sh -v 只列出容器，./stop.sh -- -v 是 compose
+                    的 -v，会永久删除这个项目的 volume 与其中的数据。
+
+示例:
+  ./stop.sh                    # 停止并移除容器，保留 volume
+  ./stop.sh -- --timeout 1     # 把 --timeout 1 交给 docker compose down
+  ./stop.sh -- -v              # 连同 volume 一起删除，数据无法恢复
+  ./stop.sh --dry-run -- -v    # 先预览上一个命令
 EOF
       ;;
     ja)
       cat >&2 <<'EOF'
-使用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+使用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [-- COMPOSE_ARGS...]
 
 コンテナを停止・削除します。
 
@@ -87,11 +107,22 @@ EOF
                     前に出力。stop の可視シグナルを build/run/exec と揃える。
   -vv, --very-verbose
                     -v に加え wrapper 自体の bash trace（set -x）。
+  -- COMPOSE_ARGS   -- 以降の引数をそのまま docker compose down に渡し、stop.sh
+                    では解釈しない。例外: --dry-run を含む場合はプレビューのみ
+                    で、hook と掃除は実行しない。
+                    注意: ./stop.sh -v はコンテナの一覧表示、./stop.sh -- -v は
+                    compose の -v で、この project の volume とデータを完全に削除。
+
+例:
+  ./stop.sh                    # コンテナを停止・削除、volume は残す
+  ./stop.sh -- --timeout 1     # --timeout 1 を docker compose down に渡す
+  ./stop.sh -- -v              # volume も削除、データは復元できない
+  ./stop.sh --dry-run -- -v    # 直前のコマンドをプレビュー
 EOF
       ;;
     *)
       cat >&2 <<'EOF'
-Usage: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+Usage: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [-- COMPOSE_ARGS...]
 
 Stop and remove containers.
 
@@ -111,6 +142,18 @@ Options:
                     of the previous no-op BUILDKIT_PROGRESS=plain export.
   -vv, --very-verbose
                     -v plus bash trace (set -x) on the wrapper itself.
+  -- COMPOSE_ARGS   Everything after -- goes to docker compose down unchanged;
+                    stop.sh stops parsing there. Exception: a --dry-run in it
+                    previews only, and runs no hook or cleanup.
+                    Careful: ./stop.sh -v lists the containers, while
+                    ./stop.sh -- -v is compose's -v and permanently deletes
+                    this project's volumes and the data in them.
+
+Examples:
+  ./stop.sh                    # stop and remove containers, keep volumes
+  ./stop.sh -- --timeout 1     # pass --timeout 1 to docker compose down
+  ./stop.sh -- -v              # also delete volumes; the data is gone
+  ./stop.sh --dry-run -- -v    # preview the previous command
 EOF
       ;;
   esac
@@ -152,6 +195,16 @@ _down_project() {
     fi
   fi
   COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
+}
+
+_has_dry_run() {
+  local _arg
+  for _arg in "$@"; do
+    case "${_arg}" in
+      --dry-run|--dry-run=true) return 0 ;;
+    esac
+  done
+  return 1
 }
 
 main() {
@@ -213,6 +266,12 @@ main() {
         _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
         _sanitize_lang _LANG "stop"
         shift 2
+        ;;
+      --)
+        shift
+        _has_dry_run "$@" && DRY_RUN=true
+        PASSTHROUGH+=("$@")
+        break
         ;;
       *)
         PASSTHROUGH+=("$1")
