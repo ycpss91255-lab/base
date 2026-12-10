@@ -46,6 +46,10 @@ _assert_list_parses_back() {
   done
 }
 
+_save_fragment() {
+  printf 's:\n%s\n' "$1" > "${BATS_TEST_TMPDIR}/c.yaml"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _emit_gpu_deploy_block <gui> <count> <caps_yaml>
 # ════════════════════════════════════════════════════════════════════
@@ -141,6 +145,31 @@ _assert_list_parses_back() {
   assert_success
   assert_equal "$(grep -c '^      - "yes"$' <<< "${output}")" 2
   assert_equal "$(grep -c '^      - "1:30"$' <<< "${output}")" 2
+}
+
+@test "_emit_caps_block: every implicit non-string form is quoted and parses back as the exact input string (base#1974)" {
+  local -a _want=('False' 'off' 'y' '-1' '.5' '0x1F' '2001-12-14' '-.inf' '.NaN' '=' '<<')
+  run _emit_caps_block "" "" "$(printf '%s\n' "${_want[@]}")"
+  assert_success
+  _save_fragment "${output}"
+  local _v
+  for _v in "${_want[@]}"; do
+    assert_line "      - \"${_v}\""
+  done
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" security_opt "${_want[@]}"
+}
+
+@test "_emit_device_as_volume: read_only and propagation take only the known mount options (base#1974)" {
+  run _emit_device_as_volume '/dev:/dev:rw,nosuch,rshared'
+  assert_success
+  assert_output - <<'EXPECTED'
+      - type: bind
+        source: /dev
+        target: /dev
+        read_only: false
+        bind:
+          propagation: rshared
+EXPECTED
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -474,6 +503,28 @@ _mk_ctx() {
   )
   run _emit_stage_service _ctx _res sim sim 1
   assert_line "    deploy:"
+  assert_line "              count: 2"
+  assert_line "              capabilities: [gpu, compute]"
+}
+
+@test "_emit_stage_service: accepted typed values stay unquoted (base#1974)" {
+  local -A _ctx=(); _mk_ctx _ctx
+  _ctx[shm_size]=16g
+  local -A _res=(
+    [gui]=false [gpu]=true [gpu_count]=2 [gpu_caps]="gpu compute" [runtime]=nvidia
+    [net_mode]=none [ipc_mode]=private [pid_mode]=host [net_name]=""
+    [privileged]=false [volumes]="" [environment]="" [ports]=""
+    [cap_add]="" [cap_drop]="" [security_opt]=""
+  )
+  _ctx[pid_mode]=private
+  run _emit_stage_service _ctx _res sim sim 1
+  assert_success
+  assert_line "    privileged: false"
+  assert_line "    ipc: private"
+  assert_line "    pid: host"
+  assert_line "    runtime: nvidia"
+  assert_line "    network_mode: none"
+  assert_line "    shm_size: 16g"
   assert_line "              count: 2"
   assert_line "              capabilities: [gpu, compute]"
 }
