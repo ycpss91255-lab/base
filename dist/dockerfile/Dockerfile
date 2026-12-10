@@ -710,6 +710,10 @@ RUN bats /smoke_test/
 # # is. Bare here, unlike sys: /bin/sh carries no `-u`.
 # ARG BASE_IMAGE
 # ARG BASE_IMAGE_DIGEST
+# ARG USER_NAME="user"
+# ARG USER_GID=1000
+# ARG USER_UID=1000
+# ARG USER_GROUP="user"
 #
 # # The same fresh FROM drops `ARG TARGETARCH` too. A runtime stage that
 # # fetches a per-architecture artifact declares and maps it here again,
@@ -752,6 +756,23 @@ RUN bats /smoke_test/
 #
 # LABEL org.opencontainers.image.base.name="${BASE_IMAGE}" \
 #       org.opencontainers.image.base.digest="${BASE_IMAGE_DIGEST}"
+#
+# RUN _image_gid="$(getent group "${USER_GROUP}" | cut -d: -f3)"; \
+#     if [ -n "${_image_gid}" ] && [ "${_image_gid}" != "${USER_GID}" ]; then \
+#         groupmod -n "imggrp${_image_gid}" "${USER_GROUP}"; \
+#     fi && \
+#     if getent group "${USER_GID}" >/dev/null; then \
+#         groupmod -n "${USER_GROUP}" "$(getent group "${USER_GID}" | cut -d: -f1)"; \
+#     else \
+#         groupadd -g "${USER_GID}" "${USER_GROUP}"; \
+#     fi && \
+#     if getent passwd "${USER_UID}" >/dev/null; then \
+#         usermod -l "${USER_NAME}" -d "/home/${USER_NAME}" -m \
+#             "$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
+#     else \
+#         useradd -m -l -s /bin/bash -u "${USER_UID}" -g "${USER_GID}" "${USER_NAME}"; \
+#     fi && \
+#     echo "${USER_NAME} ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
 #
 # FROM runtime-base AS runtime
 #
