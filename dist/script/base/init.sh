@@ -496,9 +496,7 @@ _init_repo_is_existing() {
 }
 
 _init_is_upgrade() {
-  local _rc=0
-  _vm_from_version "${REPO_ROOT}" "${TEMPLATE_REL}" > /dev/null || _rc=$?
-  (( _rc != 1 ))
+  [[ "${_BASE_UPGRADE_RUNNING:-}" == "upgrade" ]]
 }
 
 _init_has_base_links() {
@@ -2196,8 +2194,9 @@ Usage: ./<subtree-prefix>/init.sh [--lang <en|zh-TW|zh-CN|ja>]
 Initialize a repo with the template subtree. Auto-detects:
   - Carries a signal (--list-existing-repo-signals) → create symlinks,
     then run setup.sh
-  - Carries none of them → generate full project structure, keeping
-    every file that already exists, then run setup.sh
+  - Carries none of them → generate full project structure, keeping the
+    template files that already exist, then run setup.sh, which
+    generates .env and compose.yaml
   - Carries none of them, during an upgrade → refresh the base links the
     repo has; a repo with none of them is left as it is
 
@@ -2324,7 +2323,7 @@ EOF
   if ! _init_repo_is_existing && _init_is_upgrade \
     && ! _init_has_base_links; then
     _log_warn init init_container_setup_skipped \
-      "display=This repo has no Dockerfile and none of base's script links, so this upgrade changes only ${TEMPLATE_REL}/ and adds no container files. To set up the container tooling, run: cp ${TEMPLATE_REL}/dist/dockerfile/Dockerfile Dockerfile && ./${TEMPLATE_REL}/init.sh"
+      "display=This repo has no Dockerfile and none of base's script links, so this upgrade changes only ${TEMPLATE_REL}/ and adds no container files. To set up the container tooling, run: ./${TEMPLATE_REL}/init.sh"
     return 0
   fi
   if _init_repo_is_existing || _init_is_upgrade; then
