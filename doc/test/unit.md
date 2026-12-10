@@ -9957,7 +9957,7 @@ handing the extractor exactly them.
 | `toml-fixture: has a lint-static CI join` | One plain-runner lint group, no docker -- and exactly one, because none gates nothing and two pays twice |
 | `toml-fixture: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 
-### test/bats/unit/tool_image_spec.bats (16)
+### test/bats/unit/tool_image_spec.bats (21)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -9988,6 +9988,11 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: docker that is not installed is named with its fix (base#2700)` | - |
 | `tool-image: a base image that cannot be downloaded is named with its fix (base#2700)` | - |
 | `tool-image: a pinned parser image that cannot be downloaded names the pin and the fix (base#2700)` | - |
+| `tool-image: the docker access message names the address docker was asked at (base#2700)` | - |
+| `tool-image: docker refusing access during the build is named instead of the parser (base#2700)` | - |
+| `tool-image: a docker error nobody recognises still reaches the build (base#2700)` | - |
+| `tool-image: a failed merge with a pinned parser image names the pin (base#2700)` | - |
+| `tool-image: a failed parser run is not blamed on the download when the image is there (base#2700)` | - |
 | `tool-image: the docker access messages exist in every supported language (base#2700)` | - |
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |

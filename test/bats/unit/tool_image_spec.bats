@@ -302,6 +302,63 @@ toml_bridge_parse '${BATS_TEST_TMPDIR}/in.toml' --kv"
   assert_logged_event docker_pull_failed "image=pinned/bridge:1" "TOML_BRIDGE_IMAGE"
 }
 
+@test "tool-image: the docker access message names the address docker was asked at (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error any "failed to connect to the docker API at unix:///run/user/1000/docker.sock; check if the path is correct and if the daemon is running: dial unix /run/user/1000/docker.sock: connect: no such file or directory"
+  LOG_FORMAT=text run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+_toml_bridge_resolve_image"
+  assert_failure
+  assert_stderr_contains "unix:///run/user/1000/docker.sock cannot be reached"
+}
+
+@test "tool-image: docker refusing access during the build is named instead of the parser (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error build "ERROR: permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+_toml_bridge_resolve_image"
+  assert_refusal 1 docker_permission "docker group"
+  refute_stderr_contains toml_bridge_build_failed TOML_BRIDGE_IMAGE
+}
+
+@test "tool-image: a docker error nobody recognises still reaches the build (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error image "Error response from daemon: something new"
+  LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+_toml_bridge_resolve_image && docker_access_require build"
+  assert_success
+  refute_stderr_contains docker_permission docker_daemon docker_missing
+  run grep -c '^build' "${DOCKER_LOG}"
+  assert_output 1
+}
+
+@test "tool-image: a failed merge with a pinned parser image names the pin (base#2700)" {
+  _seed_demo_subtree
+  _mock_docker_error run "docker: Error response from daemon: pull access denied for pinned/bridge" 125
+  printf '[gui]\nmode = "auto"\n' > "${BATS_TEST_TMPDIR}/in.toml"
+  LOG_FORMAT=json run --separate-stderr bash -c "export TOML_BRIDGE_IMAGE=pinned/bridge:1
+source '${LIB}/toml_bridge.sh'
+toml_bridge_merge --kv '${BATS_TEST_TMPDIR}/in.toml'"
+  assert_equal "${status}" 125
+  assert_logged_event docker_pull_failed "image=pinned/bridge:1" "variable=TOML_BRIDGE_IMAGE"
+}
+
+@test "tool-image: a failed parser run is not blamed on the download when the image is there (base#2700)" {
+  _seed_demo_subtree
+  local _toml="${BATS_TEST_TMPDIR}/in.toml"
+  printf '[gui]\nmode = "auto"\n' > "${_toml}"
+  create_mock_dir
+  mock_cmd "docker" '[[ "$1" == run ]] && exit "${RUN_RC}"; exit 0'
+  LOG_FORMAT=json run --separate-stderr env RUN_RC=125 TOML_BRIDGE_IMAGE=pinned/bridge:1 \
+    bash -c "source '${LIB}/toml_bridge.sh'; toml_bridge_parse '${_toml}' --kv"
+  assert_equal "${status}" 125
+  refute_stderr_contains docker_pull_failed
+  _mock_docker_error run "toml-bridge: not valid TOML" 1
+  LOG_FORMAT=json run --separate-stderr env TOML_BRIDGE_IMAGE=pinned/bridge:1 \
+    bash -c "source '${LIB}/toml_bridge.sh'; toml_bridge_parse '${_toml}' --kv"
+  assert_equal "${status}" 1
+  refute_stderr_contains docker_pull_failed
+}
+
 @test "tool-image: the docker access messages exist in every supported language (base#2700)" {
   _seed_demo_subtree
   run bash -c "source '${LIB}/toml_bridge.sh'
