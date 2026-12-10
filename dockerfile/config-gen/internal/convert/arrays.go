@@ -13,8 +13,8 @@ func Arrays(section string, in []Entry) (string, error) {
 			continue
 		}
 		n, err := strconv.Atoi(index)
-		if err != nil {
-			return "", err
+		if err != nil || n < 1 || strconv.Itoa(n) != index {
+			return "", &IndexError{Key: section + "." + e.Key}
 		}
 		if values[path] == nil {
 			values[path] = map[int]string{}
