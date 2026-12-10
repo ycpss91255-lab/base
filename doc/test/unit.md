@@ -6787,7 +6787,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (64)
+### test/bats/unit/release_test_tools_yaml_spec.bats (66)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -6902,6 +6902,8 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch selects the digest whose content equals matrix.platform (base#1849)` | the job has to test the digest built for ITS platform, and refuse when none matches rather than pull nothing (base#1849). |
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
+| `release-test-tools.yaml: merge runs when approval is skipped and only after every other upstream succeeded (base#2676)` | - |
+| `release-test-tools.yaml: a run whose merge job did not succeed fails (base#2676)` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
@@ -11384,7 +11386,7 @@ than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
-### test/bats/unit/workflow_failure_surface_spec.bats (21)
+### test/bats/unit/workflow_failure_surface_spec.bats (23)
 
 Five properties of the workflow tree, four of them about what a reader
 learns from a failed run and the fifth about what the tree itself records. A
@@ -11430,6 +11432,8 @@ before reading an empty result as a clean one.
 | `workflows: no concurrency group cancels a run whose verdict is the record (#1014)` | Cancellation is only free where the cancelled run's verdict no longer matters. On a PR branch a superseded push replaces it; on a main push or a tag the run IS the record, and on the publish path a cancelled `imagetools create` is how a rolling tag loses an arch. So a group may cancel a pull_request and nothing else -- and an `if: always()` aggregator turns whatever it cancels into a red required check. |
 | `workflows: every job that runs steps bounds them (#1014)` | A hung buildx burns GitHub's six-hour default before anyone sees it. The population is every workflow file, not the reusable workers alone: the workers were bounded first because a worker spends the CALLER's minutes, but the jobs that actually run a build here are self-test's eight-shard coverage matrix and its two-arch `acceptance` matrix, both self-hosted-eligible and both unbounded -- so the hazard the rule names lived entirely outside the set the rule scanned. The bound is per job rather than per workflow because that is the only place GitHub accepts one, and the roster is derived from the directory so the ninth workflow cannot land unbounded. |
 | `workflows: every workflow a trigger can start declares its own default permission (#1116)` | The posture is correct and nothing in the tree says so. Both the repo and the org report `default_workflow_permissions: read`, so the fourteen jobs of base's own CI workflow that declare no block of their own are read-only -- held entirely by a checkbox on a settings page, which no diff, no review and no spec can see. Flip it and those jobs get write on contents, packages, actions, issues and pull-requests, on a workflow that checks out fourteen times with a persisted token and then runs the whole suite and scaffolds a repo. The caller-token question is a different one, asked of the reusable workers in reusable_worker_permissions_spec.bats over exactly the complement of this population; this is the repository default, so it is asked here, of the workflows a trigger can start. Five of the six already declare one, so the exception was a house convention nothing enforced. |
+| `workflows: no job behind a skippable job is left to the implicit success() (base#2676)` | - |
+| `workflows: the skippable-upstream scan reads indirect needs and both needs spellings (base#2676)` | - |
 
 ### test/bats/unit/workflow_run_name_lint_spec.bats (14)
 

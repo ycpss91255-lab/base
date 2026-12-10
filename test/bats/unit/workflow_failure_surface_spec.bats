@@ -576,3 +576,76 @@ _triggerable_workflows_without_a_declared_default() {
   assert_success
   assert_output ''
 }
+
+_implicit_success_behind_skippable() {
+    local _f _json _out _rc=0
+    while IFS= read -r _f; do
+        [[ -n "${_f}" ]] || continue
+        _json="$(yq -o=json '.' "${_f}" 2>&1)" \
+            && _out="$(jq -r --arg file "${_f##*/}" '
+                .jobs as $jobs
+                | def needs($j): [$jobs[$j].needs // empty] | flatten;
+                  def upstream($j):
+                    reduce range($jobs | length) as $_ (needs($j);
+                      . + (map(needs(.)) | add // []) | unique);
+                  $jobs | keys_unsorted[] as $j
+                | select(upstream($j) | any($jobs[.] | has("if")))
+                | ($jobs[$j].if // "" | tostring) as $if
+                | select($if | test("(always|cancelled|failure)\\(\\)") | not)
+                | "\($file) \($j) \(if $if == "" then "no-if" else "if" end)"' \
+                <<< "${_json}" 2>&1)" || {
+            printf 'BUG: could not read the job graph of %s: %s\n' "${_f}" "${_out:-${_json}}"
+            _rc=1
+            continue
+        }
+        [[ -z "${_out}" ]] || printf '%s\n' "${_out}"
+    done < <(workflow_files "${1}")
+    return "${_rc}"
+}
+
+@test "workflows: no job behind a skippable job is left to the implicit success() (base#2676)" {
+  run _implicit_success_behind_skippable "${WF_DIR}"
+  assert_success
+  assert_output 'self-test.yaml coverage-gate if
+self-test.yaml acceptance if
+self-test.yaml release if'
+}
+
+@test "workflows: the skippable-upstream scan reads indirect needs and both needs spellings (base#2676)" {
+  local _dir="${BATS_TEST_TMPDIR}/wf"
+  mkdir -p "${_dir}"
+  cat > "${_dir}/graph.yaml" <<'YAML'
+on: [push]
+jobs:
+  gate:
+    if: github.event_name == 'pull_request'
+  build:
+    needs: gate
+    if: "!cancelled()"
+  direct:
+    needs: gate
+  indirect:
+    needs: [build]
+  deeper:
+    needs: [indirect]
+  explicit-success:
+    needs: [build]
+    if: success()
+  guarded:
+    needs: [build]
+    if: "!cancelled() && needs.build.result == 'success'"
+  root: {}
+  plain:
+    needs: root
+YAML
+  run _implicit_success_behind_skippable "${_dir}"
+  assert_success
+  assert_output 'graph.yaml direct no-if
+graph.yaml indirect no-if
+graph.yaml deeper no-if
+graph.yaml explicit-success if'
+  printf 'jobs: [\n' > "${_dir}/broken.yaml"
+  run _implicit_success_behind_skippable "${_dir}"
+  assert_failure
+  assert_output --partial 'BUG: could not read the job graph of'
+}
