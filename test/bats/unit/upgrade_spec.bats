@@ -1272,3 +1272,39 @@ STUB
   assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
+
+@test "main: a version without the v prefix exits 1 and suggests the v-prefixed form (base#2617)" {
+  local _version
+  for _version in 0.42.0 0.42.0-rc1; do
+    _run_main --lang en "${_version}"
+    assert_failure 1
+    assert_output "[upgrade] ERROR: upgrade_unknown_arg Unknown argument: ${_version} (did you mean v${_version}?)"
+    assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+  done
+}
+
+@test "main: the missing-v hint follows --lang in the other three languages (base#2617)" {
+  _run_main --lang zh-TW 0.42.0
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg 未知的參數：0.42.0（你是不是要輸入 v0.42.0？）"
+
+  _run_main --lang zh-CN 0.42.0
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg 未知的参数：0.42.0（你是不是要输入 v0.42.0？）"
+
+  _run_main --lang ja 0.42.0
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg 不明な引数: 0.42.0（v0.42.0 のことですか？）"
+}
+
+@test "main: other unknown arguments keep the plain message without a hint (base#2617)" {
+  local _lang _arg
+  for _lang in en zh-TW; do
+    for _arg in --bogus latest 0.42 x0.42.0; do
+      _run_main --lang "${_lang}" "${_arg}"
+      assert_failure 1
+      assert_output "[upgrade] ERROR: upgrade_unknown_arg Unknown argument: ${_arg}"
+      assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+    done
+  done
+}

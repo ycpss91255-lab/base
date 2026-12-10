@@ -10981,7 +10981,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (71)
+### test/bats/unit/upgrade_spec.bats (74)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11086,6 +11086,9 @@ back is in upgrade_migration_reachability_spec.bats.
 | `main: --gen-conf --force forwards --force to init.sh (base#2616)` | - |
 | `main: an unknown argument after --gen-conf --force exits 1 without calling init.sh (base#2616)` | - |
 | `main: an argument after an empty first argument is refused, not upgraded to latest (base#2536)` | - |
+| `main: a version without the v prefix exits 1 and suggests the v-prefixed form (base#2617)` | - |
+| `main: the missing-v hint follows --lang in the other three languages (base#2617)` | - |
+| `main: other unknown arguments keep the plain message without a hint (base#2617)` | - |
 
 ### test/bats/unit/upstream_spec.bats (10)
 
