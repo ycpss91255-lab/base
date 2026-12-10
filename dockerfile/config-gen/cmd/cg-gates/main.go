@@ -79,9 +79,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -247,11 +249,11 @@ func mutation(args []string, _, stderr io.Writer) int {
 
 func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.Verdicts) buildgate.Verdicts {
 	sound := map[string]bool{}
-	return v.Rejudge(func(m buildgate.Mutant) string {
+	out := v.Rejudge(func(m buildgate.Mutant) string {
 		pkg := "./" + filepath.Join(rel, filepath.Dir(m.File))
 		ok, seen := sound[pkg]
 		if !seen {
-			ok = testAlone(limit, pkg) == buildgate.Lived
+			ok = testAlone(w, limit, pkg) == buildgate.Lived
 			sound[pkg] = ok
 		}
 		if !ok {
@@ -263,10 +265,20 @@ func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.V
 			_, _ = fmt.Fprintf(w, "alone %s %s: %v\n", buildgate.TimedOut, m, err)
 			return buildgate.TimedOut
 		}
-		got := testAlone(limit, "-overlay", overlay, pkg)
+		got := testAlone(w, limit, "-overlay", overlay, pkg)
 		_, _ = fmt.Fprintf(w, "alone %s %s\n", got, m)
 		return got
 	})
+	if out.Efficacy() < buildgate.MutationFloor {
+		return out
+	}
+	for _, pkg := range slices.Sorted(maps.Keys(sound)) {
+		if testAlone(w, limit, pkg) != buildgate.Lived {
+			_, _ = fmt.Fprintf(w, "alone verdicts dropped: %s no longer passes unmutated\n", pkg)
+			return v
+		}
+	}
+	return out
 }
 
 func mutantOverlay(rel, dir string, m buildgate.Mutant) (string, error) {
@@ -285,16 +297,18 @@ func mutantOverlay(rel, dir string, m buildgate.Mutant) (string, error) {
 	return overlay, errors.Join(os.WriteFile(file, mutated, 0o644), os.WriteFile(overlay, ov, 0o644))
 }
 
-func testAlone(limit time.Duration, args ...string) string {
+func testAlone(w io.Writer, limit time.Duration, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	err := exec.CommandContext(ctx, "go", append([]string{"test", "-count=1", "-failfast",
-		"-timeout", (limit + 2*time.Second).String()}, args...)...).Run()
-	var exit *exec.ExitError
+	cmd := exec.CommandContext(ctx, "go", append([]string{"test", "-json", "-count=1", "-failfast",
+		"-timeout", (limit + 2*time.Second).String()}, args...)...)
+	var failed buildgate.TestFailure
+	cmd.Stdout, cmd.Stderr = &failed, w
+	err := cmd.Run()
 	switch {
 	case err == nil:
 		return buildgate.Lived
-	case errors.As(err, &exit) && exit.ExitCode() == 1:
+	case ctx.Err() == nil && failed.ByMutant():
 		return buildgate.Killed
 	}
 	return buildgate.TimedOut
