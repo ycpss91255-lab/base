@@ -125,7 +125,6 @@ _verify() {
   [[ -n "${stderr}" ]]
 }
 
-# ── the release jobs' guard step ─────────────────────────────────────────────
 
 _GUARD_STEP='Verify the tagged commit is on main'
 _SELF_TEST_WF='/source/.github/workflows/self-test.yaml'
