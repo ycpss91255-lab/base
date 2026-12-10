@@ -13,11 +13,14 @@ func init() {
 	Register("drift", driftCmd)
 }
 
-const driftUsage = "usage: config-gen drift stored <env-file>"
+const driftUsage = "usage: config-gen drift stored <env-file> | conf-hash <layer>..."
 
 func driftCmd(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 2 && args[0] == "stored" {
 		return driftStored(args[1], stdout, stderr)
+	}
+	if len(args) > 1 && args[0] == "conf-hash" {
+		return driftConfHash(args[1:], stdout, stderr)
 	}
 	return driftFail(stderr, exitUsage, "config_gen_usage_invalid", "", errors.New(driftUsage))
 }
@@ -31,6 +34,20 @@ func driftStored(path string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	return driftAnswer(stdout, stderr, path, drift.ReadStored(string(env)).Records())
+}
+
+func driftConfHash(paths []string, stdout, stderr io.Writer) error {
+	var layers [][]byte
+	for _, path := range paths {
+		src, ok, err := readIfRegular(path)
+		if err != nil {
+			return driftFail(stderr, exitOutput, "config_gen_input_unreadable", path, err)
+		}
+		if ok {
+			layers = append(layers, src)
+		}
+	}
+	return driftAnswer(stdout, stderr, "", drift.ConfHash(layers)+"\n")
 }
 
 func readIfRegular(path string) ([]byte, bool, error) {

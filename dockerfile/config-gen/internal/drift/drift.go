@@ -1,6 +1,10 @@
 package drift
 
-import "strings"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+)
 
 type Values struct {
 	ConfHash, DockerfileHash, GUI, GPU, UID string
@@ -35,4 +39,12 @@ func (v Values) Records() string {
 		"\x00SETUP_GUI_DETECTED=" + v.GUI +
 		"\x00GPU_ENABLED=" + v.GPU +
 		"\x00USER_UID=" + v.UID + "\x00"
+}
+
+func ConfHash(layers [][]byte) string {
+	h := sha256.New()
+	for _, layer := range layers {
+		h.Write(layer)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
