@@ -39,6 +39,7 @@ setup() {
   # under test.
   export GIT_CONFIG_GLOBAL=/dev/null
   export GIT_CONFIG_NOSYSTEM=1
+  unset LINT_GROUP
 
   SCRATCH="$(mktemp -d)"
   REPO_ROOT="${SCRATCH}"
@@ -136,6 +137,28 @@ _track() {
   [[ "${output}" == *"dir with space/my file.txt: stored with crlf line endings"* ]]
 }
 
+@test "_run_tracked_crlf: names git would C-quote are reported verbatim (base#2251)" {
+  local _tab=$'tab\there.txt' _quote='quo"te.txt' _utf8='換行.txt'
+  _plant "${_tab}" 'x\r\n'
+  _plant "${_quote}" 'x\r\n'
+  _plant "${_utf8}" 'x\r\n'
+  _track "${_tab}" "${_quote}" "${_utf8}"
+  run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  assert_line "${_tab}: stored with crlf line endings"
+  assert_line "${_quote}: stored with crlf line endings"
+  assert_line "${_utf8}: stored with crlf line endings"
+  [[ "${output}" == *"3 of 3 tracked files"* ]]
+}
+
+@test "_run_tracked_crlf: a finding is logged under its event id (base#2251)" {
+  _plant bad.sh 'one\r\n'
+  _track bad.sh
+  LOG_FORMAT=json run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"ci_tracked_crlf"* ]]
+}
+
 # ── The exemption ──────────────────────────────────────────────────────────
 
 # why: A byte-exact CRLF fixture marked `-text` is content, not a finding
@@ -214,6 +237,16 @@ _track() {
   [ "${status}" -eq 0 ]
 }
 
+@test "_run_tracked_crlf: CRLF mixed with a lone CR reads as binary to git and is not reported (base#2251)" {
+  _plant lone.txt 'one\r\ntwo\rthree\r\n'
+  _track lone.txt
+  run git -C "${SCRATCH}" ls-files --eol
+  [[ "${output}" == "i/-text "* ]]
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"1 tracked files"* ]]
+}
+
 # why: An empty tracked file is a real file with nothing to judge
 @test "_run_tracked_crlf: an empty tracked file is counted and not reported (base#2246)" {
   : > "${SCRATCH}/.gitkeep"
@@ -263,6 +296,79 @@ _track() {
   [[ "${output}" == *"tracked CRLF lint: NOT RUN"* ]]
   [[ "${output}" == *"--tracked-crlf-only"* ]]
   [[ "${output}" != *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_run_tracked_crlf: an unreachable worktree gitdir FAILS a CI lint group (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: /nonexistent/main/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  LOG_FORMAT=json LINT_GROUP=1/4 run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"ci_tracked_crlf"* ]]
+  [[ "${output}" == *"NO file was examined"* ]]
+  [[ "${output}" != *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_run_tracked_crlf: a CI lint group over a readable index still passes (base#2250)" {
+  _plant a.sh 'one\n'
+  _track a.sh
+  LINT_GROUP=1/4 run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_tracked_crlf_gitdir_unreachable: a Windows drive path that exists is reachable (base#2250)" {
+  local _cwd="${SCRATCH}/cwd" _wt="${SCRATCH}/wt"
+  mkdir -p "${_cwd}/C:/main/.git/worktrees/wt" "${_wt}"
+  printf 'gitdir: C:/main/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  cd "${_cwd}"
+  run _tracked_crlf_gitdir_unreachable
+  [ "${status}" -eq 1 ]
+}
+
+@test "_run_tracked_crlf: NOT RUN names the gitdir exactly as the pointer spells a drive path (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: D:/nonexistent/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"NOT RUN"* ]]
+  [[ "${output}" == *"'D:/nonexistent/.git/worktrees/wt'"* ]]
+}
+
+@test "_run_tracked_crlf: NOT RUN also says how to fix a stale worktree pointer (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: ../gone/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"'${_wt}/../gone/.git/worktrees/wt'"* ]]
+  [[ "${output}" == *"--tracked-crlf-only"* ]]
+  [[ "${output}" == *"git worktree repair"* ]]
+}
+
+@test "_run_tracked_crlf: a run ended by a signal leaves no temporary file (base#2251)" {
+  local _bin="${SCRATCH}/bin" _tmp="${SCRATCH}/tmp"
+  mkdir -p "${_bin}" "${_tmp}"
+  cat > "${_bin}/git" <<'SH'
+#!/usr/bin/env bash
+kill -TERM "${LINT_PID}"
+SH
+  chmod +x "${_bin}/git"
+  run env PATH="${_bin}:${PATH}" TMPDIR="${_tmp}" REPO_ROOT="${SCRATCH}" bash -c '
+    export LINT_PID=$$
+    source /source/script/test/drivers/tracked_crlf.sh
+    _die() { return 1; }
+    _run_tracked_crlf
+    exit 0
+  '
+  [ "${status}" -eq 143 ]
+  run find "${_tmp}" -type f
+  assert_output ""
 }
 
 # why: The NOT RUN branch is for a pointer that does not resolve; a `.git`

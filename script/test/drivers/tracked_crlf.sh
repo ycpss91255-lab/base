@@ -74,9 +74,18 @@
 # lints and for the previous-release tags). Dying there would fail the
 # whole local lint phase for every worktree, over a question the container
 # cannot ask. So the driver says, in so many words, that it examined
-# nothing and names the host arm that can. A CI checkout's `.git` is a
-# directory, so that branch is unreachable on a runner, which is where
-# this lint gates.
+# nothing and names the host arm that can.
+
+_tracked_crlf_gitdir() {
+  local _dotgit="${REPO_ROOT}/.git" _line="" _target
+  [[ -f "${_dotgit}" ]] || return 1
+  IFS= read -r _line < "${_dotgit}" || [[ -n "${_line}" ]] || return 1
+  [[ "${_line}" == "gitdir: "* ]] || return 1
+  _target="${_line#gitdir: }"
+  [[ "${_target}" == /* || "${_target}" == [A-Za-z]:[/\\]* ]] \
+    || _target="${REPO_ROOT}/${_target}"
+  printf '%s\n' "${_target}"
+}
 
 # _tracked_crlf_gitdir_unreachable
 #   Succeed when ${REPO_ROOT}/.git is a worktree pointer FILE whose gitdir
@@ -84,18 +93,14 @@
 #   for no `.git` at all and for a pointer that resolves -- every one of
 #   which git itself must answer for.
 _tracked_crlf_gitdir_unreachable() {
-  local _dotgit="${REPO_ROOT}/.git" _line="" _target
-  [[ -f "${_dotgit}" ]] || return 1
-  IFS= read -r _line < "${_dotgit}" || [[ -n "${_line}" ]] || return 1
-  [[ "${_line}" == "gitdir: "* ]] || return 1
-  _target="${_line#gitdir: }"
-  [[ "${_target}" == /* ]] || _target="${REPO_ROOT}/${_target}"
+  local _target
+  _target="$(_tracked_crlf_gitdir)" || return 1
   [[ ! -d "${_target}" ]]
 }
 
-# _tracked_crlf_listing <out_file>
-#   Write `git ls-files --eol -z` for ${REPO_ROOT} to <out_file> and return
-#   git's own status. `-z` because a path with a tab, a quote or a
+# _tracked_crlf_listing
+#   Print `git ls-files --eol -z` for ${REPO_ROOT} and return git's own
+#   status. `-z` because a path with a tab, a quote or a
 #   non-ASCII byte is C-quoted without it, and the report has to name the
 #   path a reader can pass straight back to git.
 #
@@ -106,31 +111,36 @@ _tracked_crlf_gitdir_unreachable() {
 #   the index and runs nothing from the tree, so the guard has nothing to
 #   protect here.
 _tracked_crlf_listing() {
-  local _out="${1:?BUG: _tracked_crlf_listing expects an output file}"
-  git -c "safe.directory=*" -C "${REPO_ROOT}" ls-files --eol -z > "${_out}"
+  git -c "safe.directory=*" -C "${REPO_ROOT}" ls-files --eol -z
+}
+
+_tracked_crlf_not_run() {
+  local _unread
+  _unread="${REPO_ROOT}/.git names the worktree gitdir '$(_tracked_crlf_gitdir)', which is not a directory this process can see, so the index could not be read and NO file was examined."
+  if [[ -n "${LINT_GROUP:-}" ]]; then
+    _die ci_tracked_crlf \
+      "${_unread} Lint group ${LINT_GROUP} is a CI gate, where an unread index is a failure: check the repository out with its own .git directory."
+    return 1
+  fi
+  echo "tracked CRLF lint: NOT RUN -- ${_unread} A container that" \
+       "bind-mounts only the checkout cannot see it: run" \
+       "'./script/test/test.sh --tracked-crlf-only' on the host that" \
+       "created the worktree. If that host reports this too, the pointer" \
+       "is stale: run 'git worktree repair <this worktree>' from the" \
+       "main checkout."
 }
 
 _run_tracked_crlf() {
   echo "--- Running tracked CRLF lint ---"
 
   if _tracked_crlf_gitdir_unreachable; then
-    echo "tracked CRLF lint: NOT RUN -- ${REPO_ROOT}/.git names a worktree" \
-         "gitdir this process cannot see (the checkout is bind-mounted" \
-         "without it), so the index could not be read and NO file was" \
-         "examined. Run './script/test/test.sh --tracked-crlf-only' on" \
-         "the host for the real answer."
-    return 0
+    _tracked_crlf_not_run
+    return
   fi
 
-  local _listing
-  _listing="$(mktemp)" || {
-    _die ci_tracked_crlf \
-      "could not create a temporary file for the 'git ls-files --eol' listing, so no tracked path was examined."
-    return 1
-  }
-
-  if ! _tracked_crlf_listing "${_listing}"; then
-    rm -f -- "${_listing}"
+  local -a _records=()
+  mapfile -d '' -t _records < <(_tracked_crlf_listing || exit)
+  if ! wait "$!"; then
     _die ci_tracked_crlf \
       "'git ls-files --eol' failed under ${REPO_ROOT} -- git's own message is above. The lint reads line endings from the index, so a tree that is not a git work tree (or whose index cannot be read) has nothing to examine, and passing here would be passing vacuously."
     return 1
@@ -143,9 +153,8 @@ _run_tracked_crlf() {
   # the FIRST tab -- a path may contain later ones -- and the attribute
   # field is whatever follows `attr/`.
   local -a _offenders=()
-  local _rec _meta _path _index _attr _total=0
-  while IFS= read -r -d '' _rec; do
-    _total=$(( _total + 1 ))
+  local _rec _meta _path _index _attr _total="${#_records[@]}"
+  for _rec in "${_records[@]}"; do
     _meta="${_rec%%$'\t'*}"
     _path="${_rec#*$'\t'}"
     _index="${_meta%% *}"
@@ -154,8 +163,7 @@ _run_tracked_crlf() {
     # Padded both sides so `-text` is matched as a whole word.
     [[ " ${_attr} " == *" -text "* ]] && continue
     _offenders+=("${_index#i/}"$'\t'"${_path}")
-  done < "${_listing}"
-  rm -f -- "${_listing}"
+  done
 
   if (( _total == 0 )); then
     _die ci_tracked_crlf \
