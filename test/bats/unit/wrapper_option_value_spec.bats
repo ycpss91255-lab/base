@@ -107,6 +107,10 @@ _assert_missing_value() {
   run bash "${REPO}/script/prune.sh" --images --until 5h --lang zh-TW -C "${ALT}" --dry-run
   assert_success
   assert_line --regexp '^\[dry-run\] docker image prune -f --filter until=5h$'
+  run bash "${REPO}/script/exec.sh" --dry-run -t devel -C "${ALT}" tool
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker compose -p tester-alt .* devel tool$'
+  _assert_missing_value exec --lang -t devel --lang --dry-run
 }
 
 @test "options after -- or inside the container CMD are not checked (base#2787 regression)" {
