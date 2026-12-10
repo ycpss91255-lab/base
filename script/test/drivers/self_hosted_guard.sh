@@ -178,11 +178,23 @@ function unquote(s) {
   if (s ~ /^".*"$/ || s ~ /^'"'"'.*'"'"'$/) s = substr(s, 2, length(s) - 2)
   return s
 }
-BEGIN { injobs = 0; mode = ""; mkey = ""; inon = 0 }
+function is_event(s) { return unquote(trim(s)) ~ /^[a-z_]+$/ }
+function events_read(s,   n, i, parts) {
+  if (s !~ /^\[.*\]$/) return is_event(s)
+  n = split(substr(s, 2, length(s) - 2), parts, ",")
+  for (i = 1; i <= n; i++) if (!is_event(parts[i])) return 0
+  return n > 0
+}
+BEGIN { injobs = 0; mode = ""; mkey = ""; inon = 0; onseen = 0; onbad = 0; ntrig = 0 }
+END { if (onseen == 1 && onbad == 0) print "TRIGGERSREAD" }
+inon == 1 && /^-/ { onbad = 1 }
+inon == 1 && /^[ \t]*[^ \t#]/ && !/^[^ \t]/ && !/^  [A-Za-z0-9_-]+:/ && (!/^   / || ntrig == 0) { onbad = 1 }
 # base#2501: the workflow triggers, read from the top-level `on:` key.
 /^[^ \t#]/ { inon = 0 }
 /^(on|"on"|'"'"'on'"'"'):/ {
-  inon = 1
+  inon = 1; onseen++; ntrig = 0
+  val = $0; sub(/^[^:]*:/, "", val); sub(/(^|[ \t]+)#.*$/, "", val); val = trim(val)
+  if (val != "" && !events_read(val)) onbad = 1
   val = $0; sub(/^[^:]*:/, "", val); val = trim(val)
   sub(/[ \t]+#.*$/, "", val)
   gsub(/[\[\]{}]/, "", val)
@@ -193,6 +205,7 @@ BEGIN { injobs = 0; mode = ""; mkey = ""; inon = 0 }
   next
 }
 inon == 1 && /^  [A-Za-z0-9_-]+:/ {
+  ntrig++
   t = $0; sub(/^  /, "", t); sub(/:.*$/, "", t); print "TRIGGER\t" t; next
 }
 # `jobs:` opens the only region read here; any other column-0 key closes it.
@@ -225,6 +238,7 @@ injobs != 1     { next }
       for (i = 1; i <= n; i++) { p = unquote(trim(parts[i])); if (p != "") print "NEED\t" p }
     }
   } else if (key == "if") {
+    if (val ~ /^[>|]/ && val !~ /^[>|][0-9]*-/) print "IFNEWLINE"
     if (val == "" || val ~ /^[>|]/) { mode = "if" } else { print "IF\t" val }
   } else if (key == "strategy") {
     mode = "strategy"
@@ -299,9 +313,11 @@ _SHG_USES=""
 _SHG_ENV=""
 _SHG_NEEDS=""
 _SHG_IF=""
+_SHG_IF_NEWLINE=0
 _SHG_GATES=""
 _SHG_PENDING=()
 _SHG_TRIGGERS=""
+_SHG_TRIGGERS_READ=0
 _SHG_RUNSON_ITEMS=()
 _SHG_TERMS=()
 # `-g` because this file is SOURCED, and a bare `declare -A` inside a
@@ -328,6 +344,7 @@ _shg_reset_job() {
   _SHG_ENV=""
   _SHG_NEEDS=""
   _SHG_IF=""
+  _SHG_IF_NEWLINE=0
   _SHG_RUNSON_ITEMS=()
   _SHG_MATRIX=()
 }
@@ -359,6 +376,7 @@ _shg_reads_approval_required() {
 
 _shg_merge_group_can_run() {
   local _t
+  (( _SHG_TRIGGERS_READ == 1 )) || return 0
   for _t in ${_SHG_TRIGGERS}; do
     [[ "${_t}" =~ ${_SHG_MERGE_GROUP_TRIGGER_RE} ]] && return 0
   done
@@ -375,8 +393,8 @@ _shg_split_and() {
       1*) ;;
       0[[:space:]]) _c="" ;;
       "0'") _quoted=1 ;;
-      '0(') _depth=$(( _depth + 1 )) ;;
-      '0)')
+      '0(' | '0[') _depth=$(( _depth + 1 )) ;;
+      '0)' | '0]')
         _depth=$(( _depth - 1 ))
         (( _depth >= 0 )) || return 1
         ;;
@@ -398,7 +416,7 @@ _shg_split_and() {
 }
 
 _shg_read_terms() {
-  local _expr="${1}"
+  local _expr="${1}" _newline="${2}"
   _SHG_TERMS=()
   _expr="${_expr#"${_expr%%[![:space:]]*}"}"
   _expr="${_expr%"${_expr##*[![:space:]]}"}"
@@ -406,9 +424,10 @@ _shg_read_terms() {
     _expr="${_expr:1:${#_expr}-2}"
   fi
   if [[ "${_expr}" == "${_SHG_EXPR_OPEN}"*'}}' ]]; then
+    (( _newline == 0 )) || return 0
     _expr="${_expr:3:${#_expr}-5}"
   fi
-  [[ "${_expr}" != *"${_SHG_EXPR_OPEN}"* ]] || return 0
+  [[ "${_expr}" != *"${_SHG_EXPR_OPEN}"* && "${_expr}" != *'}}'* ]] || return 0
   _shg_split_and "${_expr}" || _SHG_TERMS=()
 }
 
@@ -630,7 +649,7 @@ _shg_classify_job() {
     else
       # Whether a gate job is among its needs is known only once the whole
       # file is read, so the verdict is deferred to _shg_resolve_pending.
-      _SHG_PENDING+=("${_SHG_JOB}"$'\x1f'"${_SHG_NEEDS}"$'\x1f'"${_why}"$'\x1f'"${_SHG_IF}")
+      _SHG_PENDING+=("${_SHG_JOB}"$'\x1f'"${_SHG_NEEDS}"$'\x1f'"${_why}"$'\x1f'"${_SHG_IF_NEWLINE}"$'\x1f'"${_SHG_IF}")
     fi
   elif _shg_binds_approval_env; then
     # A hosted job bound to the environment is the approval gate; it only
@@ -655,9 +674,9 @@ _shg_classify_job() {
 # Score the self-hosted jobs of the file just read: each must need a gate job
 # of the same file, base#2501.
 _shg_resolve_pending() {
-  local _rec _job _needs _why _if _n _gate _cls _norm _verdict
+  local _rec _job _needs _why _if _n _gate _cls _norm _verdict _newline
   for _rec in "${_SHG_PENDING[@]}"; do
-    IFS=$'\x1f' read -r _job _needs _why _if <<<"${_rec}"
+    IFS=$'\x1f' read -r _job _needs _why _newline _if <<<"${_rec}"
     _gate=""
     for _n in ${_needs}; do
       [[ "${_SHG_GATES}" == *" ${_n} "* ]] && _gate="${_n}"
@@ -684,7 +703,7 @@ _shg_resolve_pending() {
       continue
     fi
     _verdict="${_SHG_GATE_VERDICT["${_gate}"]:-${_cls}}"
-    _shg_read_terms "${_if}"
+    _shg_read_terms "${_if}" "${_newline}"
     if ! _shg_approval_is_top_level "${_verdict}" "${_gate}"; then
       printf "%s: job %s: needs the %s gate but another term can open its if:; these must each be a top-level && term with no || beside them: !cancelled(), needs.%s.result == 'success', and (needs.%s.outputs.approval_required != 'true' || needs.%s.result == 'success')\n" \
         "${_SHG_FILE}" "${_job}" "${_gate}" "${_verdict}" "${_verdict}" "${_gate}"
@@ -734,6 +753,7 @@ _run_self_hosted_guard() {
     _SHG_FILE="${_file#"${REPO_ROOT}"/}"
     _shg_reset_job ""
     _SHG_TRIGGERS=""
+    _SHG_TRIGGERS_READ=0
     _SHG_PENDING=()
     _SHG_GATES=""
     while IFS=$'\t' read -r _tag _a _b; do
@@ -750,6 +770,8 @@ _run_self_hosted_guard() {
         USES)        _SHG_USES="${_a}" ;;
         ENV)         _SHG_ENV="${_a}" ;;
         NEED)        _SHG_NEEDS+=" ${_a}" ;;
+        IFNEWLINE)   _SHG_IF_NEWLINE=1 ;;
+        TRIGGERSREAD) _SHG_TRIGGERS_READ=1 ;;
         IF)          _SHG_IF+=" ${_a}" ;;
         TRIGGER)     _SHG_TRIGGERS+=" ${_a}" ;;
       esac
