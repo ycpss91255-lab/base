@@ -85,6 +85,26 @@ _init_names_subtree() {
   [[ "${_text}" == "${TEMPLATE_REL}/"* || "${_text}" == *"/${TEMPLATE_REL}/"* ]]
 }
 
+_init_same_exec_bit() {
+  [[ -x "$1" ]] || { [[ ! -x "$2" ]]; return; }
+  [[ -x "$2" ]]
+}
+
+_init_is_past_base_file() {
+  local _oid _mode=100644 _old_mode _new_mode _old _new _rest
+  [[ ! -x "$1" ]] || _mode=100755
+  _oid="$(git hash-object --no-filters -- "$1" 2>/dev/null)" || return 1
+  while read -r _old_mode _new_mode _old _new _rest; do
+    if [[ "${_old_mode#:} ${_old}" == "${_mode} ${_oid}" \
+      || "${_new_mode} ${_new}" == "${_mode} ${_oid}" ]]; then
+      return 0
+    fi
+  done < <(git log -m --first-parent --no-renames --raw --no-abbrev \
+    --format= --find-object="${_oid}" HEAD \
+    -- ":(glob)${TEMPLATE_REL}/**/${2##*/}" 2>/dev/null)
+  return 1
+}
+
 _init_is_user_path() {
   local _target="$1" _link="$2"
   [[ -e "${_link}" ]] || return 1
@@ -95,16 +115,25 @@ _init_is_user_path() {
   fi
   [[ -f "${_link}" ]] || return 0
   ! cmp -s -- "${_link}" <(printf '%s' "${_target}") || return 1
-  ! cmp -s -- "${_link}" "$(dirname -- "${_link}")/${_target}"
+  local _base
+  _base="$(dirname -- "${_link}")/${_target}"
+  if cmp -s -- "${_link}" "${_base}" \
+    && _init_same_exec_bit "${_link}" "${_base}"; then
+    return 1
+  fi
+  ! _init_is_past_base_file "${_link}" "${_target}"
 }
 
 declare -gA _INIT_KEPT=()
 
 _init_keep_user_path() {
   _INIT_KEPT["$1"]=1
-  _log_warn init init_user_file_kept \
-    "display=  Keeping your own $1: it is not base's version, so init leaves it alone and it will not follow base updates. To use base's version, delete it and run just base init (or ./${TEMPLATE_REL}/init.sh)." \
-    "path=$1"
+  local _text="Keeping your own $1: it is not base's version, so init leaves it alone and it will not follow base updates. To use base's version, delete it and run ./${TEMPLATE_REL}/init.sh."
+  if [[ -f "$1" && ! -L "$1" ]] \
+    && [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+    _text="Keeping $1: this shallow clone lacks the history that tells base's old files from yours, so it may be an untouched copy of an older base version. It will not follow base updates. If you did not write it, delete it and run ./${TEMPLATE_REL}/init.sh to get the current version."
+  fi
+  _log_warn init init_user_file_kept "display=  ${_text}" "path=$1"
 }
 
 _symlink() {
@@ -112,6 +141,9 @@ _symlink() {
   if _init_is_user_path "${target}" "${link}"; then
     _init_keep_user_path "${link}"
     return 0
+  fi
+  if [[ -f "${link}" && ! -L "${link}" ]]; then
+    _log "  Replacing ${link}: it is an unchanged copy of base's file, so the link takes its place"
   fi
   if [[ -L "${link}" || -f "${link}" ]]; then
     rm -f "${link}"
@@ -186,7 +218,8 @@ _create_symlinks() {
     || diff -q .hadolint.yaml "${TEMPLATE_REL}/dist/.hadolint.yaml" \
       >/dev/null 2>&1; then
     _symlink "${TEMPLATE_REL}/dist/.hadolint.yaml" ".hadolint.yaml"
-    _init_record_write ".hadolint.yaml"
+    [[ -n "${_INIT_KEPT[.hadolint.yaml]:-}" ]] \
+      || _init_record_write ".hadolint.yaml"
   else
     _log "  Keeping custom .hadolint.yaml (differs from template)"
   fi
