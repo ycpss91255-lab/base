@@ -18,44 +18,22 @@ The heading, the count, the blurb and one row per `@test` are produced by
 themselves, and validated by its read-only twin
 `script/test/check_test_md_drift.sh` (`just test sync-docs-check`).
 
-**A description is authored in the spec file, above the test it describes.**
-It is a `# why:` comment block on the lines immediately above the `@test`; a
-spec file's own blurb is a `# why:` block in the file's opening comment run.
-You write it where you are already typing, in the same keystroke run as the
-test:
+**New tests have no description.** The reason a test exists goes in the commit
+message, and the test name says what it checks; the row shows `-`. Do not add
+a `# why:` block: new code and tests carry no comments, see
+[commit-and-pr-sizing.md](../agents/commit-and-pr-sizing.md).
 
-```bash
-# why: an empty scan root is how this lint silently stopped covering
-# anything -- it must fail, not pass over nothing.
-@test "just provenance: a missing scan root fails rather than passing vacuously" {
-```
-
-Continuation lines are joined with a single space, so wrap them at the file's
-normal width. A bare `#` line between the `# why:` line and the `@test`
-detaches the description from its test and is a lint finding; so is a `# why:`
-block with no `@test` beneath it, which is what a rename used to leave behind.
-A `|` is typed raw -- the generator escapes it when it renders the row.
-
-**What a description says: WHY THIS CASE MATTERS** -- what it defends, whether
-it is the load-bearing one, what breaks without it. NOT what the test does;
-the name already says that, at length. Compare:
-
-```text
-name: build.sh test: a fully CACHED verification stage is not reported as a pass
-desc: The load-bearing case: every check CACHED reports that nothing ran
-```
-
-A field people do not know how to fill produces filler that restates the name,
-which is worse than no description because it looks like information
-and passes every mechanical check.
+**The descriptions still shown come from older specs.** They are `# why:`
+blocks above the `@test`, or in the file's opening comment run, and they are
+being removed (#2182, #2624). Until a block is gone it has to stay well
+formed: a bare `#` line between it and its `@test`, or a block with no `@test`
+beneath it, is a lint finding.
 
 **Editing the generated region does nothing.** Everything between
 `<!-- generated: catalogue sections -->` and `<!-- /generated -->` is replaced
 wholesale on every run: a row you delete here comes back byte-for-byte, a
 description you reword here is overwritten, and a description you delete from a
-spec turns its row into `-` and fails the drift gate. Renaming a test now
-carries its description with it, because the description moved with the lines
-above it.
+spec turns its row into `-` once you run `just test sync-docs`.
 
 **Rows follow spec file order; sections follow the level's glob order.** The
 catalogue reads the way the tree reads, and neither ordering is a placement
