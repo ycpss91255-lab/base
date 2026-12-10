@@ -172,3 +172,46 @@ _assert_ini_in() {
   assert [ ! -e "${TEMP_DIR}/.setup.conf.bak" ]
   assert [ ! -e "${TEMP_DIR}/.setup.conf.local" ]
 }
+
+@test "a failed conversion names the settings that are not in effect and how to set them (base#2853)" {
+  _old_local
+  printf '[environment]\nenv_1 = MY_TOKEN=secret-value\n' >> "${TEMP_DIR}/.setup.conf.local"
+  _ini_to_toml_convert() { return 1; }
+  run main apply --quiet --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "resources.shm_size, environment.env_1"
+  assert_output --partial "setup set --local"
+  assert_output --partial "setup.local.toml"
+  refute_output --partial "secret-value"
+  refute_output --partial "777m"
+}
+
+@test "apply --output names the settings that are not in effect (base#2853)" {
+  _old_local
+  run main apply --base-path "${TEMP_DIR}" --output "${BATS_TEST_TMPDIR}/out"
+  assert_success
+  assert_output --partial "resources.shm_size"
+}
+
+@test "with both local files the settings only in the older one are named (base#2853)" {
+  _old_local
+  printf '[network]\nipc = private\n' >> "${TEMP_DIR}/.setup.conf.local"
+  printf '[resources]\nshm_size = "555m"\n' > "${TEMP_DIR}/setup.local.toml"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "network.ipc"
+  refute_output --partial "resources.shm_size"
+}
+
+@test "the steps in the failure message clear it (base#2853)" {
+  _old_local
+  _ini_to_toml_convert() { return 1; }
+  run main set --local resources.shm_size 777m --base-path "${TEMP_DIR}"
+  assert_success
+  rm "${TEMP_DIR}/.setup.conf.local"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  refute_output --partial "not in effect"
+  run grep -F 'shm_size = "777m"' "${TEMP_DIR}/setup.local.toml"
+  assert_success
+}

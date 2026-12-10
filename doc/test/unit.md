@@ -8564,7 +8564,7 @@ has one, and `apply` (also run by build and run) replaced it without a copy.
 | `apply refuses when another apply holds the lock too long (base#2843)` | - |
 | `apply still runs on a host without flock (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (14)
+### test/bats/unit/setup_local_conf_handover_spec.bats (18)
 
 the personal `.setup.conf.local` of v0.42.0 and earlier in a clone that only
 pulled somebody else's upgrade (base#2853). Only init.sh converted it, so
@@ -8586,6 +8586,10 @@ build and run went on without it and said nothing.
 | `two applies at the same time convert .setup.conf.local once (base#2853)` | - |
 | `apply converts .setup.conf.local when setup.local.toml is a dangling link (base#2853)` | - |
 | `apply converts the personal file only, not the repo's .setup.conf (base#2853)` | - |
+| `a failed conversion names the settings that are not in effect and how to set them (base#2853)` | - |
+| `apply --output names the settings that are not in effect (base#2853)` | - |
+| `with both local files the settings only in the older one are named (base#2853)` | - |
+| `the steps in the failure message clear it (base#2853)` | - |
 
 ### test/bats/unit/setup_spec.bats (141)
 
