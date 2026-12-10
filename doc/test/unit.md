@@ -767,7 +767,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (87)
+### test/bats/unit/build_worker_yaml_spec.bats (88)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -929,6 +929,7 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: a git diff that FAILS fails the classifier, it does not read as doc-only (#1013)` | The load-bearing case of the three. A failed diff used to deliver zero lines through a process substitution the loop's status hides, so the step said doc-only and the REQUIRED docker-build check went green having built nothing. It asserts the step's OWN status, not merely non-zero, so a harness that could not lift a script cannot stand in for the step failing. |
 | `build-worker.yaml: a diff of only allowlisted paths classifies doc-only (#1013)` | The guard against buying safety by classifying everything as code. Without this the failed-diff case is satisfied by a step that never says doc-only at all, and every doc PR pays for a full image build. |
 | `build-worker.yaml: a diff carrying one non-allowlisted path classifies as code (#1013)` | The mixed diff, which is the shape most PRs have. One code path among documentation must carry the whole change into a build; an allowlist evaluated per file rather than per change-set would skip it. |
+| `workflows: no unquoted name: is cut short by a # (base#2123)` | - |
 | `build-worker.yaml: doc-only allowlist case-glob covers all 6 documented paths (#273)` | - |
 | `build-worker.yaml: compute-matrix and build are gated on code_changed (#273)` | - |
 | `build-worker.yaml: docker-build aggregator short-circuits to success on doc-only (#273)` | - |

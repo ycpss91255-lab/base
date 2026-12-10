@@ -947,6 +947,17 @@ _classify() {
   assert_output --partial 'code_changed=true'
 }
 
+@test "workflows: no unquoted name: is cut short by a # (base#2123)" {
+  local _re="^[[:space:]]*(- )?name:[[:space:]]+[^\"'|>[:space:]].*[[:space:]]#"
+  run grep -cE "${_re}" <<< '      - name: Classify (gate, #1)'
+  assert_output "1"
+  run grep -cE "${_re}" <<< '      - name: "Classify (gate, #1)"'
+  assert_output "0"
+  run grep -nE "${_re}" /source/.github/workflows/*.yaml
+  assert_output ''
+  assert_failure 1
+}
+
 @test "build-worker.yaml: doc-only allowlist case-glob covers all 6 documented paths (#273)" {
   # **/*.md, doc/**, LICENSE, .gitignore, .github/CODEOWNERS,
   # .github/dependabot.yml — match the issue body / design comment.
