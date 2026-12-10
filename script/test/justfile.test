@@ -498,6 +498,15 @@ go:
 go-gates:
     ./script/test/config_gen_gates.sh
 
+# Upgrade throwaway downstream repos to HEAD, build and run them, print one table
+downstream-upgrade *scenarios:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    CI_RUN_KEY="${CI_RUN_KEY:-$(date +%s)-$$}"
+    export CI_RUN_KEY
+    trap './script/ci/reclaim.sh --run "${CI_RUN_KEY}" || true' EXIT
+    ./script/ci/downstream_upgrade.sh {{ scenarios }}
+
 # just test go-redpath [<n>/<N>] -> the redpath alone (base#1547): with a
 # shard, the cases config_gen_redpath_shards.tsv puts on shard n of N, the
 # hosted `config-gen-redpath` matrix job; without one, every case.

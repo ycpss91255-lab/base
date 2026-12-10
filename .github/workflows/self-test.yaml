@@ -244,6 +244,7 @@ jobs:
       select_hadolint: ${{ steps.diff.outputs.select_hadolint }}
       select_bats_fragile: ${{ steps.diff.outputs.select_bats_fragile }}
       select_mutation_roster: ${{ steps.diff.outputs.select_mutation_roster }}
+      select_downstream_upgrade: ${{ steps.diff.outputs.select_downstream_upgrade }}
       select_test_tools_image_arm64: ${{ steps.diff.outputs.select_test_tools_image_arm64 }}
     steps:
       - uses: actions/checkout@v7
@@ -331,7 +332,7 @@ jobs:
           fi
           # The release-only jobs (ADR-00000042): the event and the ref alone
           # decide, and one the case does not name runs them.
-          release_jobs=(mutation_roster config_gen_redpath)
+          release_jobs=(mutation_roster config_gen_redpath downstream_upgrade)
           release_run=true
           case "${EVENT_NAME}:${EVENT_REF:-}" in
             pull_request:* | merge_group:* | push:refs/heads/*) release_run=false ;;
@@ -2472,6 +2473,55 @@ jobs:
           CONFIG_GEN_REDPATH_JOBS: 2
         run: just test go-redpath ${{ matrix.shard }}/5
 
+  downstream-upgrade:
+    needs: [actionlint, classify, test-tools-image-amd64]
+    if: needs.classify.outputs.select_downstream_upgrade == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Put TMPDIR under RUNNER_TEMP (job_env.sh)
+        env:
+          JOB_KEY: downstream-upgrade
+        run: ./script/ci/job_env.sh >> "${GITHUB_ENV}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker
+
+      - name: Download this run's test-tools image
+        if: needs.test-tools-image-amd64.outputs.produced == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: test-tools-amd64
+          path: ${{ runner.temp }}/tt
+
+      - name: Obtain the run-scoped test-tools image (#317 P2 3-layer fallback)
+        env:
+          TESTTOOLS_CHANGED: ${{ needs.classify.outputs.testtools_changed }}
+          TT_ARTIFACT: ${{ needs.test-tools-image-amd64.outputs.produced == 'true' && format('{0}/tt/test-tools.tar', runner.temp) || '' }}
+        run: ./script/ci/obtain_test_tools.sh "${TEST_TOOLS_IMAGE}" --platform linux/amd64 --local-build inline ${TT_ARTIFACT:+--artifact "${TT_ARTIFACT}"}
+
+      - name: Resolve the pinned just version
+        id: just-pin
+        run: |
+          set -euo pipefail
+          version="$(./dist/script/base/just-version.sh)"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install just (container-ops entry point)
+        env:
+          JUST_VERSION: ${{ steps.just-pin.outputs.version }}
+        run: ./script/ci/install-just.sh "${JUST_VERSION}"
+
+      - name: Upgrade downstream repos to this commit, then build and run them
+        run: just test downstream-upgrade
+
   commit-attribution:
     # Fails a pull request or merge group whose own commits carry AI
     # attribution (base#1989). Only the range is walked: commits already on
@@ -2544,7 +2594,7 @@ jobs:
     # failure cascaded into two skips and the required check went green
     # with the whole unit suite and the coverage floor never run. Those
     # two skips fail too, because classify selected both jobs.
-    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, downstream-upgrade, commit-attribution, worker-selftest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2594,6 +2644,7 @@ jobs:
               "worker-selftest": "select_worker_selftest",
               "config-gen-gates": "select_config_gen",
               "config-gen-redpath": "select_config_gen_redpath",
+              "downstream-upgrade": "select_downstream_upgrade",
               "mutation-roster": "select_mutation_roster",
               "test-tools-image-arm64": "select_test_tools_image_arm64",
               "doc-counts": "full_run",
@@ -2655,12 +2706,12 @@ jobs:
 
   release-gate:
     # The check the `v*` tag ruleset requires (ADR-00000042).
-    # - Named `release-checks` only on a run that selects both release-only
-    #   jobs. A PR, merge group or push to main never shows that name, not
+    # - Named `release-checks` only on a run that selects every release-only
+    #   job. A PR, merge group or push to main never shows that name, not
     #   even as a skip, which GitHub would count as a pass.
     # - always(): a failed need must fail this job, not skip it.
-    name: ${{ needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true' && 'release-checks' || 'release-gate (not a release run)' }}
-    needs: [classify, ci-rollup, mutation-roster, config-gen-redpath]
+    name: ${{ needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true' && needs.classify.outputs.select_downstream_upgrade == 'true' && 'release-checks' || 'release-gate (not a release run)' }}
+    needs: [classify, ci-rollup, mutation-roster, config-gen-redpath, downstream-upgrade]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2672,14 +2723,14 @@ jobs:
           set -euo pipefail
           # The same keys as the job name.
           release="$(jq -r '.classify.outputs // {}
-            | (.select_mutation_roster == "true" and .select_config_gen_redpath == "true")' \
+            | (.select_mutation_roster == "true" and .select_config_gen_redpath == "true" and .select_downstream_upgrade == "true")' \
             <<<"${NEEDS_JSON}")"
           if [[ "${release}" != "true" ]]; then
             echo "::notice::Not a release run: the release-only jobs were not selected, so this is not release-checks."
             exit 0
           fi
           fail=0
-          for job in ci-rollup mutation-roster config-gen-redpath; do
+          for job in ci-rollup mutation-roster config-gen-redpath downstream-upgrade; do
             result="$(jq -r --arg j "${job}" '.[$j].result // ""' <<<"${NEEDS_JSON}")"
             printf '%-20s%s\n' "${job}:" "${result}"
             if [[ "${result}" != "success" ]]; then
@@ -2695,7 +2746,7 @@ jobs:
     # named in this list -- and `coverage-gate` was not, which left the
     # coverage FLOOR enforced on PRs and unenforced on the one path that
     # produces an artifact users consume.
-    needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, downstream-upgrade, commit-attribution, worker-selftest]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
