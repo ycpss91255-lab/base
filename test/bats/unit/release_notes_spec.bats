@@ -619,7 +619,7 @@ _notes_with_lossy_assembler() (
   assert_output --partial 'v0.9.0'
 }
 
-# why: Measured on the real tree: v0.42's RC union is 326,932 characters
+# why: Measured on the real tree: v0.42's RC union is 325,979 characters
 # against GitHub's 125,000 cap, so the API answers the tag push with a 422
 # after every gate has gone green. Refusing here fails the release with
 # our message and both numbers, and refuses rather than truncates because
@@ -627,7 +627,7 @@ _notes_with_lossy_assembler() (
 # stop.
 @test "release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers" {
   # Found by running the assembler over the real v0.42.0: the union of
-  # rc1..rc4 is 326,932 characters, and GitHub caps a release body at
+  # rc1..rc4 is 325,979 characters, and GitHub caps a release body at
   # 125,000. Handing that to action-gh-release is a 422 at tag push, after
   # every gate has passed, with the API's message and not ours. Refusing
   # here says which release, how big, and against what limit -- and it is a
@@ -681,7 +681,7 @@ _notes_with_lossy_assembler() (
 # not about this script.
 @test "release_notes.sh: a real released tag assembles from the live tree" {
   # v0.41.0 rather than .version: v0.42's sections predate the 700-character
-  # entry cap, and its RC union measures 326,932 characters against
+  # entry cap, and its RC union measures 325,979 characters against
   # GitHub's 125,000 limit, so it is refused by the case above -- a fact
   # about released text nobody may rewrite, not about this script. v0.41.0
   # is a real single-version tag in the real tree and exercises the same
@@ -702,7 +702,7 @@ _notes_with_lossy_assembler() (
 # body, which the cap is deliberately not measured over. Pinning it here
 # makes the quoted figure a thing that fails rather than a thing that
 # drifts: the case above asserts only on '125000', so nothing measured the
-# other number in the same message. It has moved once since, to 326,932,
+# other number in the same message. It has moved once since, to 326,932 bytes,
 # when publishing the final section's lead paragraph added that paragraph
 # to the union -- caught in all four places by this case.
 @test "release_notes.sh: the v0.42 RC union is the size the comments quote (#926)" {
@@ -713,6 +713,343 @@ _notes_with_lossy_assembler() (
   # what says so.
   run "${NOTES}" v0.42.0
   [ "${status}" -ne 0 ]
-  assert_output --partial '326932 bytes'
+  assert_output --partial '325979 characters'
   assert_output --partial '125000'
+}
+
+_final_series() {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-01-09' \
+    '' \
+    'The summary of this release.' \
+    '' \
+    '**下游升級步驟**（從舊版升級）' \
+    '' \
+    '1. Commit what the first stage left behind.' \
+    '' \
+    '### Fixed' \
+    '- the final-only fix (#40, PR #41)' \
+    '' \
+    '## [v0.9.0-rc2] - 2026-01-08' \
+    '' \
+    '### BREAKING' \
+    '- the rc2 break (#36, PR #37)' \
+    '  with its migration line' \
+    '' \
+    '### Added' \
+    '- the rc2 addition (#38, PR #39)' \
+    '' \
+    '## [v0.9.0-rc1] - 2026-01-07' \
+    '' \
+    '### BREAKING' \
+    '- the rc1 break (#34, PR #35)' \
+    '' \
+    '[v0.9.1]: https://example.invalid/compare/v0.9.0-rc2...v0.9.1'
+  _series v0.8 \
+    '## [v0.8.0] - 2025-12-01' \
+    '' \
+    '### BREAKING' \
+    '- the break already released (#20, PR #21)'
+}
+
+@test "release_notes.sh --page: a final page holds its lead and a changelog link, not the merged entries (#2132)" {
+  _final_series
+
+  run env GITHUB_REPOSITORY=owner/repo "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  [ "${lines[0]}" = 'The summary of this release.' ]
+  assert_line '**下游升級步驟**（從舊版升級）'
+  assert_line '1. Commit what the first stage left behind.'
+  assert_output --partial '[v0.9.md](https://github.com/owner/repo/blob/v0.9.1/doc/changelog/v0.9.md)'
+  refute_output --partial 'the final-only fix'
+  refute_output --partial 'the rc2 addition'
+}
+
+@test "release_notes.sh --page: the length is reported beside the page, not in it (#2132)" {
+  _final_series
+  local _chars
+
+  run --separate-stderr "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  _chars="$(printf '%s' "${output}" | LC_ALL=C tr -d '\200-\277' | wc -c)"
+  [ "${stderr}" = "[release-notes] v0.9.1: ${_chars} of 125000 characters" ]
+}
+
+@test "release_notes.sh --page: every BREAKING entry since the previous final is on the page, oldest first (#2132)" {
+  _final_series
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  [ "$(grep -c '^### BREAKING$' <<< "${output}")" -eq 1 ]
+  [ "$(grep '^- ' <<< "${output}" | paste -sd'|')" \
+    = '- the rc1 break (#34, PR #35)|- the rc2 break (#36, PR #37)' ]
+  assert_line '  with its migration line'
+}
+
+@test "release_notes.sh --page: a new series links and collects the series it supersedes (#2132)" {
+  _final_series
+  _series v0.10 \
+    '## [v0.11.0-rc1] - 2026-03-01' \
+    '' \
+    '### BREAKING' \
+    '- the break of a later release (#50, PR #51)' \
+    '' \
+    '## [v0.10.0] - 2026-02-01' \
+    '' \
+    'The new series.' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. Upgrade.' \
+    '' \
+    '### BREAKING' \
+    '- the break of the final itself (#42, PR #43)'
+  sed -i 's/^## \[v0\.9\.1\].*/## [v0.9.0-rc3] - 2026-01-09/' "${CL}/v0.9.md"
+
+  run "${NOTES}" --page v0.10.0 "${CL}"
+  assert_success
+  [ "$(grep '^- ' <<< "${output}" | paste -sd'|')" \
+    = '- the rc1 break (#34, PR #35)|- the rc2 break (#36, PR #37)|- the break of the final itself (#42, PR #43)' ]
+  assert_output --partial 'doc/changelog/v0.9.md)'
+  assert_output --partial 'doc/changelog/v0.10.md)'
+  refute_output --partial 'doc/changelog/v0.8.md)'
+}
+
+@test "release_notes.sh --page: versions compare by number, so v0.10.0 is the previous final of v0.11.0 (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### BREAKING' \
+    '- the v0.9 break (#1, PR #2)'
+  _series v0.10 \
+    '## [v0.11.0] - 2026-03-01' \
+    '' \
+    'Summary.' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. Upgrade.' \
+    '' \
+    '### Fixed' \
+    '- a fix (#5, PR #6)' \
+    '' \
+    '## [v0.10.0] - 2026-02-01' \
+    '' \
+    '### BREAKING' \
+    '- the v0.10 break (#3, PR #4)'
+
+  run "${NOTES}" --page v0.11.0 "${CL}"
+  assert_success
+  refute_output --partial 'BREAKING'
+}
+
+@test "release_notes.sh --page: a break named outside a BREAKING heading is on the page (#2132)" {
+  _final_series
+  _series v0.9-more \
+    '## [v0.9.0-rc3] - 2026-01-08' \
+    '' \
+    '### Changed (BREAKING)' \
+    '- a break under a qualified heading (#60, PR #61)' \
+    '' \
+    '### Changed' \
+    '- **BREAKING (config):** a break named in the lead bullet (#62, PR #63)' \
+    '- a change whose text says so later (#64, PR #65). BREAKING: a caller' \
+    '  must drop the line.' \
+    '- a change that wraps before the word (#66, PR #67)' \
+    '  and then BREAKING: drop the input.' \
+    '- the roster lists seven categories (#68, PR #69)' \
+    '  (BREAKING plus six).'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial 'a break under a qualified heading'
+  assert_output --partial 'a break named in the lead bullet'
+  assert_output --partial 'a change whose text says so later'
+  assert_line '  must drop the line.'
+  assert_line '  and then BREAKING: drop the input.'
+  refute_output --partial 'the roster lists seven categories'
+}
+
+@test "release_notes.sh --page: a final without a summary is refused, naming the file and the place (#2132)" {
+  _final_series
+  sed -i '/^The summary of this release\.$/d' "${CL}/v0.9.md"
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'v0.9.1 has no summary'
+  assert_output --partial "${CL}/v0.9.md"
+  assert_output --partial "'## [v0.9.1]'"
+}
+
+@test "release_notes.sh --page: a final without upgrade steps is refused, naming the file and the place (#2132)" {
+  _final_series
+  sed -i -e '/^\*\*下游升級步驟/d' -e '/^1\. Commit/d' "${CL}/v0.9.md"
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'v0.9.1 has no upgrade steps'
+  assert_output --partial "${CL}/v0.9.md"
+  assert_output --partial '**下游升級步驟**'
+}
+
+@test "release_notes.sh --page: an upgrade heading with no numbered step of its own is refused (#2132)" {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-01-09' \
+    '' \
+    'The summary of this release.' \
+    '' \
+    '1. A numbered line above the heading.' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '1. A known problem is not an upgrade step.' \
+    '' \
+    '### Fixed' \
+    '- a fix (#40, PR #41)'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'v0.9.1 has no upgrade steps'
+}
+
+@test "release_notes.sh --page: an upgrade heading below the first category is not the lead (#2132)" {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-01-09' \
+    '' \
+    'The summary of this release.' \
+    '' \
+    '### Fixed' \
+    '- a fix (#40, PR #41)' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. Upgrade.'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'v0.9.1 has no upgrade steps'
+}
+
+@test "release_notes.sh --page: an RC page is the RC's own notes, unchanged (#2132)" {
+  _final_series
+  local _plain
+  _plain="$("${NOTES}" v0.9.0-rc2 "${CL}")"
+
+  run --separate-stderr "${NOTES}" --page v0.9.0-rc2 "${CL}"
+  assert_success
+  [ "${output}" = "${_plain}" ]
+  assert_output --partial 'the rc2 addition'
+}
+
+@test "release_notes.sh --page: an entry the changelog scan loses in any covered section refuses the page (#2132)" {
+  _final_series
+  _series v0.9-more \
+    '## [v0.9.0-rc3] - 2026-01-08' \
+    '' \
+    '### Added' \
+    '- above (#60, PR #61)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '### Fixed' \
+    '- below (#62, PR #63)'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.1 carry 5 of the 6 entry bullets'
+}
+
+@test "release_notes.sh --page: an unclosed fence in a covered section refuses the page (#2132)" {
+  _final_series
+  _series v0.9-more \
+    '## [v0.9.0-rc3] - 2026-01-08' \
+    '' \
+    '### Added' \
+    '- an addition (#60, PR #61)' \
+    '' \
+    '```markdown' \
+    '' \
+    '### BREAKING' \
+    '- the break nobody would see (#62, PR #63)'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'v0.9.0-rc3 has an unclosed code fence'
+  assert_output --partial "${CL}/v0.9-more.md"
+}
+
+@test "release_notes.sh --page: a fenced heading inside a BREAKING entry does not end it (#2132)" {
+  _final_series
+  _series v0.9-more \
+    '## [v0.9.0-rc3] - 2026-01-08' \
+    '' \
+    '### BREAKING' \
+    '- the format break (#60, PR #61)' \
+    '' \
+    '```markdown' \
+    '### Added' \
+    '```' \
+    '' \
+    '- the break after the fence (#62, PR #63)'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial '- the break after the fence (#62, PR #63)'
+}
+
+@test "release_notes.sh --page: merged entries over the limit do not refuse a short final page (#2132)" {
+  _final_series
+  {
+    printf '## [v0.9.0-rc3] - 2026-01-08\n\n### Added\n- '
+    printf 'x%.0s' $(seq 1 126000)
+    printf '\n'
+  } > "${CL}/v0.9-more.md"
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial 'The summary of this release.'
+}
+
+@test "release_notes.sh --page: a final page over the limit is refused (#2132)" {
+  _final_series
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 125000))"
+  sed -i "s/^The summary of this release\.\$/${_pad}/" "${CL}/v0.9.md"
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_failure 1
+  assert_output --partial '125000-character'
+}
+
+_sized_rc() {
+  {
+    printf '## [v0.9.0-rc1] - 2026-01-01\n\n### Added\n- '
+    printf "${1}%.0s" $(seq 1 "${2}")
+    printf '\n'
+  } > "${CL}/v0.9.md"
+}
+
+@test "release_notes.sh: the limit is measured in characters, not bytes (#2132)" {
+  _sized_rc 字 60000
+
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_success
+}
+
+@test "release_notes.sh: a body of exactly the limit passes and one character more is refused (#2132)" {
+  _sized_rc 字 124988
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_success
+
+  _sized_rc 字 124989
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  assert_output --partial 'are 125001 characters'
+}
+
+@test "release_notes.sh --page: the version in .version has a page that can be published (#2132)" {
+  run "${NOTES}" --page "$(< /source/.version)"
+  assert_success
 }

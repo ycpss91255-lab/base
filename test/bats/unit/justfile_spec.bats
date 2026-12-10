@@ -600,7 +600,7 @@ _just_release_sandbox() {
   cp /source/justfile "${_dir}/justfile"
   cp /source/script/release/justfile.release "${_dir}/script/release/justfile.release"
   local _s
-  for _s in coverage_badge changelog_index; do
+  for _s in coverage_badge changelog_index release_notes; do
     cat > "${_dir}/script/release/${_s}.sh" <<STUB
 #!/usr/bin/env bash
 printf 'n=%s\n' "\$#" >> '${_dir}/.dispatch_log'
@@ -681,6 +681,20 @@ _just_release_dispatch() {
     || fail "a bare coverage-badge failed: [${_dispatch_output}]"
   [[ "${_dispatched}" == "n=0"$'\n'"ARG[]" ]] \
     || fail "a bare coverage-badge dispatched [${_dispatched}]"
+}
+
+@test "just release notes asks for the release page of the given tag (base#2132)" {
+  command -v just > /dev/null 2>&1 \
+    || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
+  local _dispatched='' _dispatch_status=0 _dispatch_output=''
+  JUST_RELEASE_SANDBOX="$(mktemp -d)"
+  _just_release_sandbox "${JUST_RELEASE_SANDBOX}"
+
+  _just_release_dispatch "${JUST_RELEASE_SANDBOX}" notes v0.43.1 'a dir'
+  [[ "${_dispatch_status}" -eq 0 ]] \
+    || fail "notes failed: [${_dispatch_output}]"
+  [[ "${_dispatched}" == "n=3"$'\n'"ARG[--page]"$'\n'"ARG[v0.43.1]"$'\n'"ARG[a dir]" ]] \
+    || fail "notes dispatched [${_dispatched}]"
 }
 
 # why: a transliteration that reintroduces {{ is how this comes back

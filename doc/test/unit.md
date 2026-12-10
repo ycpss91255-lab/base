@@ -4922,7 +4922,7 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `self-test.yaml: the just install is pinned from the accessor, not left to install latest (#948)` | - |
 | `release-test-tools.yaml: the just smoke check asserts the version, not exit 0 (#948)` | - |
 
-### test/bats/unit/justfile_spec.bats (33)
+### test/bats/unit/justfile_spec.bats (34)
 
 Static content checks for the layered just entry (ADR-00000005 / #545,
 ADR-00000010; ADR-00000011: docker + base are `mod?` namespaces, not a
@@ -4958,6 +4958,7 @@ what reaches a wrapper.
 | `base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)` | base's own entry imports the same justfile.docker; its start --dry-run must not run a container either (base#2537) |
 | `no forwarding line in justfile.docker interpolates {{ (base#1289)` | a transliteration that reintroduces {{ on a forwarding line is the way this comes back (base#1289) |
 | `just release forwards a flag as ONE argument (base#1289)` | the release namespace re-read the flags it forwarded, same shape as base#1284 and base#1289's docker slice |
+| `just release notes asks for the release page of the given tag (base#2132)` | - |
 | `no live line in justfile.release interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{ is how this comes back |
 | `just template new hands the scaffolder ONE argument (base#1299)` | an unquoted single interpolation re-split the group name, and new.sh's own validator could not see it (base#1299) |
 | `justfile.template forwards the name through quote() (base#1299)` | the quote is one character and a later edit can drop it (base#1299) |
@@ -6709,7 +6710,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (26)
+### test/bats/unit/release_notes_spec.bats (45)
 
 | Test | Description |
 |------|-------------|
@@ -6735,10 +6736,29 @@ naming the path and what its absence costs.
 | `release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)` | - |
 | `release_notes.sh: the completeness count stops at the next section after a link definition (#1034)` | - |
 | `release_notes.sh: a tag present in two series files is refused` | The split's own failure mode: a section copied rather than moved leaves two answers to what shipped in this tag. Picking either silently puts one of them on a page nobody can correct afterwards, so the ambiguity is refused instead of ordered away. |
-| `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | Measured on the real tree: v0.42's RC union is 326,932 characters against GitHub's 125,000 cap, so the API answers the tag push with a 422 after every gate has gone green. Refusing here fails the release with our message and both numbers, and refuses rather than truncates because a page silently missing entries is the failure this script exists to stop. |
+| `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | Measured on the real tree: v0.42's RC union is 325,979 characters against GitHub's 125,000 cap, so the API answers the tag push with a 422 after every gate has gone green. Refusing here fails the release with our message and both numbers, and refuses rather than truncates because a page silently missing entries is the failure this script exists to stop. |
 | `release_notes.sh: the version being released has exactly one section in the live tree` | The regression stated as a property of the REAL tree rather than of a fixture, so it still holds for a version whose notes are too large to assemble. This is the assertion that would have caught a doc-only heading rename before the release job ran on it. |
 | `release_notes.sh: a real released tag assembles from the live tree` | Every other case drives a scratch fixture, so without this the spec could pass in full against a changelog shaped nothing like the one that ships. v0.41.0 rather than `.version`, because v0.42's released text predates the entry cap and is refused for size -- a fact about history, not about this script. |
-| `release_notes.sh: the v0.42 RC union is the size the comments quote (#926)` | The figure this file and release_notes.sh quote in four places -- the size of v0.42's RC union -- is the one part of the refusal a reader cannot check by reading, and every copy of it said 326,638 for a script that printed 326,637. The extra character is the newline printf adds after the body, which the cap is deliberately not measured over. Pinning it here makes the quoted figure a thing that fails rather than a thing that drifts: the case above asserts only on '125000', so nothing measured the other number in the same message. It has moved once since, to 326,932, when publishing the final section's lead paragraph added that paragraph to the union -- caught in all four places by this case. |
+| `release_notes.sh: the v0.42 RC union is the size the comments quote (#926)` | The figure this file and release_notes.sh quote in four places -- the size of v0.42's RC union -- is the one part of the refusal a reader cannot check by reading, and every copy of it said 326,638 for a script that printed 326,637. The extra character is the newline printf adds after the body, which the cap is deliberately not measured over. Pinning it here makes the quoted figure a thing that fails rather than a thing that drifts: the case above asserts only on '125000', so nothing measured the other number in the same message. It has moved once since, to 326,932 bytes, when publishing the final section's lead paragraph added that paragraph to the union -- caught in all four places by this case. |
+| `release_notes.sh --page: a final page holds its lead and a changelog link, not the merged entries (#2132)` | - |
+| `release_notes.sh --page: the length is reported beside the page, not in it (#2132)` | - |
+| `release_notes.sh --page: every BREAKING entry since the previous final is on the page, oldest first (#2132)` | - |
+| `release_notes.sh --page: a new series links and collects the series it supersedes (#2132)` | - |
+| `release_notes.sh --page: versions compare by number, so v0.10.0 is the previous final of v0.11.0 (#2132)` | - |
+| `release_notes.sh --page: a break named outside a BREAKING heading is on the page (#2132)` | - |
+| `release_notes.sh --page: a final without a summary is refused, naming the file and the place (#2132)` | - |
+| `release_notes.sh --page: a final without upgrade steps is refused, naming the file and the place (#2132)` | - |
+| `release_notes.sh --page: an upgrade heading with no numbered step of its own is refused (#2132)` | - |
+| `release_notes.sh --page: an upgrade heading below the first category is not the lead (#2132)` | - |
+| `release_notes.sh --page: an RC page is the RC's own notes, unchanged (#2132)` | - |
+| `release_notes.sh --page: an entry the changelog scan loses in any covered section refuses the page (#2132)` | - |
+| `release_notes.sh --page: an unclosed fence in a covered section refuses the page (#2132)` | - |
+| `release_notes.sh --page: a fenced heading inside a BREAKING entry does not end it (#2132)` | - |
+| `release_notes.sh --page: merged entries over the limit do not refuse a short final page (#2132)` | - |
+| `release_notes.sh --page: a final page over the limit is refused (#2132)` | - |
+| `release_notes.sh: the limit is measured in characters, not bytes (#2132)` | - |
+| `release_notes.sh: a body of exactly the limit passes and one character more is refused (#2132)` | - |
+| `release_notes.sh --page: the version in .version has a page that can be published (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 
@@ -7525,7 +7545,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
-### test/bats/unit/self_test_yaml_spec.bats (218)
+### test/bats/unit/self_test_yaml_spec.bats (219)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7968,6 +7988,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: the release job assembles no source archive of its own (#924)` | - |
 | `self-test.yaml: the release upload attaches no hand-built asset (#924)` | - |
 | `self-test.yaml: the release body is assembled by a script that can refuse (#926)` | The extraction has to live somewhere a spec can drive it AND somewhere that can exit non-zero; inline in the workflow it was neither. This is what stops it drifting back into a `run:` block where a no-match is a silent success. |
+| `self-test.yaml: the release job publishes the page form of the notes (#2132)` | - |
 | `self-test.yaml: the release page carries the curated notes alone (#926)` | With both sources the larger drowns the smaller: the measured v0.42.0 body was 26,690 characters of which the curated part was five lines and the rest raw PR titles. The workflow input is the only place that choice is expressed, so it is the only place it can regress. |
 | `self-test.yaml: the release job verifies the tagged commit is on main before creating the Release (base#1712)` | The release job's needs: are test gates, which a green PR head also passes, so a v* tag pushed on a commit that is not on main would publish a Release. The base#1143 guard ran only in the reusable worker (release-worker.yaml); base's own tag path had none (base#1712). |
 | `self-test.yaml: the release job refuses a tag name outside vX.Y.Z / vX.Y.Z-rcN before publishing` | The release job runs on every `v*` tag push and on a dispatch from any tag. Only a name check before the notes and the publish keeps a `v1.0` or `v1.2.3-rc.1` tag from shipping. |
