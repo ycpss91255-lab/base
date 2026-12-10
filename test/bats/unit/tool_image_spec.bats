@@ -274,11 +274,13 @@ _toml_bridge_resolve_image"
 
 @test "tool-image: docker that is not installed is named with its fix (base#2700)" {
   _seed_demo_subtree
+  _mock_docker absent
   LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
 command() { [[ \"\$*\" == '-v docker' ]] && return 1; builtin command \"\$@\"; }
 _toml_bridge_resolve_image"
   assert_refusal 1 docker_missing "install Docker"
   refute_stderr_contains TOML_BRIDGE_IMAGE
+  assert_equal "$(cat "${DOCKER_LOG}")" ""
 }
 
 @test "tool-image: a base image that cannot be downloaded is named with its fix (base#2700)" {
@@ -356,6 +358,17 @@ toml_bridge_merge --kv '${BATS_TEST_TMPDIR}/in.toml'"
   LOG_FORMAT=json run --separate-stderr env TOML_BRIDGE_IMAGE=pinned/bridge:1 \
     bash -c "source '${LIB}/toml_bridge.sh'; toml_bridge_parse '${_toml}' --kv"
   assert_equal "${status}" 1
+  refute_stderr_contains docker_pull_failed
+}
+
+@test "tool-image: a failed run of the parser image built here is not blamed on a pin (base#2700)" {
+  _seed_demo_subtree
+  printf '[gui]\nmode = "auto"\n' > "${BATS_TEST_TMPDIR}/in.toml"
+  create_mock_dir
+  mock_cmd "docker" '[[ "$1" == run ]] && exit 125; [[ "$1" == image && -z "${3:-}" ]] && exit 1; exit 0'
+  LOG_FORMAT=json run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh'
+toml_bridge_parse '${BATS_TEST_TMPDIR}/in.toml' --kv"
+  assert_equal "${status}" 125
   refute_stderr_contains docker_pull_failed
 }
 
