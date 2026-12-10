@@ -362,3 +362,19 @@ Closes issue 7
 Fix https://github.com/octo/alpha/pull/7
 EOF
 }
+
+@test "single_issue_pr.sh: inline code between a keyword and a reference does not join them (base#1695)" {
+  assert_equal "$(_refs_of 'Fix `upgrade.sh` #7 idempotency')" none
+  assert_equal "$(_refs_of '`Closes` #7')" none
+  assert_equal "$(_refs_of 'Closes `x` #7, closes #8')" "#8"
+}
+
+@test "single_issue_pr.sh: a closing keyword inside a tilde code fence is ignored (base#1695)" {
+  assert_equal "$(_refs_of $'~~~\nCloses #7\n~~~')" none
+  assert_equal "$(_refs_of $'~~~\n```\nCloses #7\n~~~\nCloses #8')" "#8"
+  assert_equal "$(_refs_of $'```\n~~~\nCloses #7\n```\nCloses #8')" "#8"
+}
+
+@test "single_issue_pr.sh: an HTML comment in a one-line message is ignored (base#1695)" {
+  assert_equal "$(_refs_of 'Closes #8 <!-- Closes #7 -->')" "#8"
+}
