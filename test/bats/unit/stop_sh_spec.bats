@@ -520,3 +520,57 @@ _self_managed_sandbox() {
   assert_success
   assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans --timeout 5$'
 }
+
+@test "stop.sh --prune -- --dry-run: previews down and prune, runs neither hooks nor docker (base#2573)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" --prune -- --dry-run
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans --dry-run$'
+  assert_line --regexp '^\[dry-run\] docker network prune '
+  assert_line --regexp '^\[dry-run\] docker image prune '
+  refute_line --regexp '^docker '
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
+
+@test "stop.sh -- -v --dry-run: previews down -v, runs neither hooks nor docker (base#2573)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" -- -v --dry-run
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans -v --dry-run$'
+  refute_line --regexp '^docker '
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
+
+@test "stop.sh -- --dry-run=true: previews like --dry-run (base#2573)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" -- --dry-run=true
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans --dry-run=true$'
+  refute_line --regexp '^docker '
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+}
+
+@test "stop.sh --timeout 1 -- args: keeps flags before -- and each argument intact (base#2573 regression)" {
+  run bash "${SANDBOX}/stop.sh" --dry-run --timeout 1 -- "a b" ""
+  assert_success
+  assert_line --regexp "^\[dry-run\] docker compose .* down --remove-orphans --timeout 1 a\\\\ b ''\$"
+}
+
+@test "stop.sh --help documents -- and that -- -v deletes volumes, in every language (base#2573)" {
+  local _lang _want
+  while IFS='|' read -r _lang _want; do
+    run bash "${SANDBOX}/stop.sh" --lang "${_lang}" --help
+    assert_success
+    assert_line --partial "[-- COMPOSE_ARGS...]"
+    assert_line --regexp '^  -- COMPOSE_ARGS'
+    assert_line --partial "./stop.sh -- -v"
+    assert_line --partial "${_want}"
+  done <<'ROWS'
+en|permanently deletes
+zh-TW|永久刪除
+zh-CN|永久删除
+ja|完全に削除
+ROWS
+}
