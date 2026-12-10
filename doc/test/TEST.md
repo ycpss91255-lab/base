@@ -226,14 +226,14 @@ tool therefore needs its own join to `.github/workflows/self-test.yaml`:
 | `tracked-crlf` | no tracked file is stored with CRLF line endings in the git index unless `.gitattributes` marks its path `-text` -- the root rule `* text=auto eol=lf` fixes the checkout side, and this reads the index side, which `text=auto` leaves alone for a file already committed with a CR | `lint-static` (one group) | `full_run` |
 | `workflow-run-name` | every `.github/workflows/*.yaml` / `*.yml` sets a top-level `run-name` holding a `${{ }}` expression that reads `github.event.merge_group.head_ref`, so each run in the Actions list names its PR, push or tag instead of the bare workflow name. Missing, static, without the merge queue ref, commented-out or job-level only fails; zero workflow files fails too | `lint-static` (one group) | `full_run` |
 
-`lint-static` is a matrix of GROUPS, not of lints (base#1071): each entry is a
-position (`1/4` ... `4/4`) and `test.sh --lint --group N/T` computes which lints
-fall in it from `_LINT_TOOLS`, so a lint added to that table joins a group with
-no workflow edit -- and the row here is kept true by a guard rather than by
-somebody remembering (see below). The trade is the checks list: a
-red check names a group, and the group's own output names every lint that
-failed in it, because the phase enumerates rather than stopping at the first
-(#1059). `test.sh --lint-group-members N/T` answers which group holds a lint.
+`lint-static` is one job that runs every lint in the rows above at the same
+time, one per core (base#2655). Its matrix holds one group position (`1/1`), and
+`test.sh --lint --group N/T` computes which lints fall in it from `_LINT_TOOLS`,
+so a lint added to that table joins with no workflow edit -- and the row here is
+kept true by a guard rather than by somebody remembering (see below). A red
+check names no lint; the job's output prints every lint's report in table order
+and ends by naming every lint that failed (#1059). `test.sh
+--lint-group-members N/T` answers which group holds a lint.
 
 It has no diff gate because two of the lints it runs (`adr-numbering`,
 `readme-sync`) are breakable by a change `classify` scores as doc-only -- a

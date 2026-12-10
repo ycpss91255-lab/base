@@ -1012,64 +1012,6 @@ jobs:
     #                     run-name holding a ${{ }} expression, so each run
     #                     in the Actions list names its PR, push or tag
     #
-    # GROUPED, not one job per driver, and not one job for the phase
-    # (base#1071). One job per driver read best in the checks list -- the
-    # entry named the failing lint -- and cost the most of any shape: 20
-    # jobs, each paying a fixed runner startup before it does anything,
-    # spent MORE time being born than the drivers spent working, and asked
-    # for up to 20 of the free plan's ~20 org-wide concurrent slots in the
-    # same second the coverage shards -- the run's critical path -- asked
-    # for theirs. Shards started late because lint jobs were being created.
-    #
-    # WHY FOUR AND NOT ONE, AND NOT TWENTY. Two figures bound the choice:
-    #
-    #   the FLOOR   no partition finishes faster than its LONGEST SINGLE
-    #               driver. Whichever group that driver lands in cannot
-    #               finish before it does, however many groups there are.
-    #   the SHARE   G groups divide the phase's total work G ways -- what
-    #               the slowest group would cost if the split were even.
-    #
-    # While the share is above the floor, the split is what costs; below
-    # it, the driver is. Measured once on run 33965580692 the phase's
-    # total was a little over three times its longest driver, so G=3 still
-    # had the share on top and G=4 put the floor on top. Four is the
-    # smallest count at which splitting further stops being the thing that
-    # pays, and each further group costs one more of the concurrent slots
-    # this change exists to give back.
-    #
-    # THE SHARE IS NOT WHAT THIS PARTITION ACTUALLY DELIVERS, and the rule
-    # above would be dishonest without saying so. Round-robin is blind to
-    # cost (see `_lint_group_members`), so the slowest group is the
-    # longest driver PLUS whatever else the deal put beside it -- always
-    # above the floor, and not even monotonic in G: raising the count
-    # re-deals every driver, and two expensive ones that fell in different
-    # groups at one count can collide at the next. So the floor is a bound
-    # the shape approaches, never a wall clock it reaches, and "one more
-    # group" is not a lever that reliably shortens anything. G is chosen
-    # where the share stops binding and is then left alone.
-    #
-    # The ratio is a measurement of one run and nothing re-derives it
-    # (ADR-00000028), which is why the count is written as the RULE --
-    # smallest G whose share falls under the floor -- and not as a tuned
-    # constant. Re-measure before moving the number
-    # (`./script/test/test.sh --<tool>-only` times one driver,
-    # `--lint --group N/T` times a whole group as CI runs it); a phase whose
-    # longest driver got faster wants fewer groups, not more.
-    #
-    # ONE JOB WAS REJECTED for the same arithmetic, not for the checks
-    # list: the whole phase in one job runs for its total, which is
-    # survivable against today's coverage shard and becomes the run's
-    # critical path the moment the shards get faster. Making the run
-    # slower later is not an improvement now.
-    #
-    # WHAT THE GROUPING COSTS. A check-list entry names a group, not a
-    # lint, so a reader who scanned the list to see WHICH lint failed now
-    # reads the job's output instead. base#1059 is what makes that
-    # acceptable: the phase enumerates every failing driver rather than
-    # stopping at the first, and reports them together in phase order, so
-    # one group names all of its own failures in one round trip.
-    # fail-fast: false keeps that true across groups as well as within one.
-    #
     # THE MEMBERSHIP IS NOT WRITTEN HERE. `--lint --group N/T` computes it
     # from test.sh's _LINT_TOOLS table, so a lint added to the phase lands
     # in a group with this file untouched. A list of which driver goes in
@@ -1102,7 +1044,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ['1/4', '2/4', '3/4', '4/4']
+        group: ['1/1']
     steps:
       - name: Checkout
         uses: actions/checkout@v7

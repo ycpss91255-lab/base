@@ -492,6 +492,166 @@ teardown() {
   refute_output --partial "ci_lint_phase_failed"
 }
 
+_two_lints_that_meet() {
+  run env LOG_FORMAT=json MEET="${BATS_TEST_TMPDIR}" bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    nproc() { echo 2; }
+    _await() {
+      local _try
+      for _try in $(seq 1 100); do
+        [[ ! -e "${MEET}/$1" ]] || return 0
+        sleep 0.1
+      done
+      echo "never saw $1 running"
+      return 1
+    }
+    _run_adr_numbering() { : > "${MEET}/adr"; _await arch; _await arch-done; echo "adr report"; '"${1}"'; }
+    _run_arch_literal()  { : > "${MEET}/arch"; _await adr; echo "arch report"; : > "${MEET}/arch-done"; '"${1}"'; }
+    _run_lint_tools adr-numbering arch-literal
+  '
+}
+
+@test "_run_lint_tools: two lints run at the same time (base#2655)" {
+  _two_lints_that_meet true
+  assert_success
+  refute_output --partial "never saw"
+}
+
+@test "_run_lint_tools: lints that run together report in phase order and are all named when they fail (base#2655)" {
+  _two_lints_that_meet false
+  assert_failure
+  refute_output --partial "never saw"
+  assert_output --partial "2 of 2 lint tools failed: adr-numbering arch-literal."
+  run grep -oE '(adr|arch) report' <<< "${output}"
+  assert_output $'adr report\narch report'
+}
+
+@test "_run_lint_tools: no more lints run at once than there are cores (base#2655)" {
+  run env LOG_FORMAT=json BUSY="${BATS_TEST_TMPDIR}/busy" bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    nproc() { echo 1; }
+    _alone() { mkdir "${BUSY}"; sleep 0.3; rmdir "${BUSY}"; }
+    _run_adr_numbering()   { _alone; }
+    _run_arch_literal()    { _alone; }
+    _run_pin_coverage()    { _alone; }
+    _run_lint_tools adr-numbering arch-literal pin-coverage
+  '
+  assert_success
+}
+
+@test "_run_lint_tools: a lint killed by a signal fails the phase and is named, the others still report (base#2655)" {
+  run env LOG_FORMAT=json bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    _run_adr_numbering() { echo "adr ok"; }
+    _run_arch_literal()  { kill -KILL "${BASHPID}"; }
+    _run_pin_coverage()  { echo "pin ok"; }
+    _run_lint_tools adr-numbering arch-literal pin-coverage
+  '
+  assert_failure
+  assert_output --partial "adr ok"
+  assert_output --partial "pin ok"
+  assert_output --partial "1 of 3 lint tools failed: arch-literal."
+}
+
+@test "_run_lint_tools: lints that never report an exit code are all named as failed (base#2655)" {
+  run env LOG_FORMAT=json bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    nproc() { echo 4; }
+    wait() { return 127; }
+    _run_adr_numbering() { :; }
+    _run_arch_literal()  { :; }
+    _run_pin_coverage()  { :; }
+    _run_lint_tools adr-numbering arch-literal pin-coverage
+  '
+  assert_failure
+  assert_output --partial "3 of 3 lint tools failed: adr-numbering arch-literal pin-coverage."
+}
+
+@test "_run_lint_tools: without nproc, stderr stays in the report and no temporary file is left (base#2655)" {
+  mkdir "${BATS_TEST_TMPDIR}/tmp"
+  run env LOG_FORMAT=json TMPDIR="${BATS_TEST_TMPDIR}/tmp" bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    nproc() { return 1; }
+    _run_adr_numbering() { echo "adr out"; echo "adr err" >&2; }
+    _run_arch_literal()  { echo "arch out"; }
+    _run_lint_tools adr-numbering arch-literal 2>/dev/null
+  '
+  assert_success
+  assert_output $'adr out\nadr err\narch out'
+  run ls -A "${BATS_TEST_TMPDIR}/tmp"
+  assert_output ''
+}
+
+_stop_the_phase() {
+  local _dir="${BATS_TEST_TMPDIR}/$1" _pid _try _state
+  mkdir -p "${_dir}/tmp"
+  run env --default-signal=INT LOG_FORMAT=json SIG="$1" DIR="${_dir}" TMPDIR="${_dir}/tmp" bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    nproc() { echo 2; }
+    _hang() { echo "$1 began"; sleep 300 & echo "$!" > "${DIR}/$1.pid"; wait; }
+    _run_adr_numbering() { echo "adr ok"; }
+    _run_arch_literal()  { _hang arch; }
+    _run_pin_coverage()  { echo "pin bad"; false; }
+    _run_issueref()      { _hang issueref; }
+    _run_home_literal()  { echo "home-literal ran"; }
+    { for _try in $(seq 1 100); do
+        [[ ! -s "${DIR}/arch.pid" || ! -s "${DIR}/issueref.pid" ]] || break
+        sleep 0.1
+      done
+      kill -s "${SIG}" "$$"; } &
+    _run_lint_tools adr-numbering arch-literal pin-coverage issueref home-literal
+    echo "PHASE WENT ON"
+  '
+  for _pid in $(cat "${_dir}/arch.pid" "${_dir}/issueref.pid"); do
+    for _try in $(seq 1 50); do
+      _state="$(sed "s/.*) //; s/ .*//" "/proc/${_pid}/stat" 2>/dev/null)" || true
+      [[ -n "${_state}" && "${_state}" != Z ]] || break
+      sleep 0.1
+    done
+    [[ -z "${_state}" || "${_state}" == Z ]] || { kill -KILL "${_pid}"; fail "a hung lint outlived the phase"; }
+  done
+}
+
+@test "_run_lint_tools: a phase stopped by a signal names the lints that did not finish and prints the reports it has (base#2655)" {
+  local _sig
+  for _sig in TERM INT; do
+    _stop_the_phase "${_sig}"
+    assert_failure
+    refute_output --partial "PHASE WENT ON"
+    refute_output --partial "home-literal ran"
+    assert_output --partial "adr ok"
+    assert_output --partial "arch began"
+    assert_output --partial "pin bad"
+    assert_output --partial "issueref began"
+    assert_output --partial "stopped by SIG${_sig}; not finished: arch-literal issueref home-literal; failed: pin-coverage."
+  done
+}
+
+@test "_run_lint_tools: a phase stopped by a signal stops its lints and leaves no temporary file (base#2655)" {
+  _stop_the_phase TERM
+  run ls -A "${BATS_TEST_TMPDIR}/TERM/tmp"
+  assert_output ''
+}
+
+@test "_run_lint_tools: the caller's own signal traps are back after the phase (base#2655)" {
+  run env --default-signal=INT LOG_FORMAT=json bash -c '
+    source /source/script/test/test.sh
+    set -eo pipefail
+    trap "echo mine" TERM
+    _run_adr_numbering() { :; }
+    _run_lint_tools adr-numbering
+    trap -p INT TERM
+  '
+  assert_success
+  assert_output "trap -- 'echo mine' SIGTERM"
+}
+
 # why: The population is the whole _LINT_TOOLS table, read out of the tree
 # rather than restated here, so a tool added to the table is covered by
 # this guard the day it lands. A failure at the FIRST entry must not hide
