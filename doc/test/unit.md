@@ -1144,7 +1144,7 @@ Pure git + filesystem, no docker.
 | `_run_changelog_entry_fix: a write that did not take is REFUSED, not reported as done (#1103)` | The guard that stops the repair reporting its own success. Driven by neutralising the write, because a write that did not take is the one failure the fold cannot see from the array it assembled -- the file on disk is what the next reader gets, and the next reader is the lint on the next cycle. |
 | `_run_changelog_entry: the refusal names the command that folds the duplicate (#1103)` | The refusal is where somebody meets this problem, so it is the only place the repair can be documented without being remembered. A message that names the defect and not the verb is the chore this issue is about. |
 
-### test/bats/unit/changelog_generate_spec.bats (46)
+### test/bats/unit/changelog_generate_spec.bats (49)
 
 | Test | Description |
 |------|-------------|
@@ -1186,6 +1186,9 @@ Pure git + filesystem, no docker.
 | `changelog_generate: PRs that entered inside others are listed once each, by number (base#2206)` | - |
 | `changelog_generate: a PR merged into an earlier or a later version is not in the range (base#2206)` | - |
 | `changelog_generate: without GitHub's whole list of merged PRs it refuses (base#2206)` | - |
+| `changelog_generate: every way the list of merged PRs can fail refuses print, write and verify (base#2206)` | - |
+| `changelog_generate: an empty list refuses a range of unnumbered commits too (base#2206)` | - |
+| `changelog_generate check: reads no list from GitHub (base#2206)` | - |
 | `changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)` | - |
 | `changelog_generate: a commit that names no PR is identified by its hash (base#2206)` | - |
 | `changelog_generate: a heading GitHub shows as Changelog fails the check and the release (base#2206)` | - |

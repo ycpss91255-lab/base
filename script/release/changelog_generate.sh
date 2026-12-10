@@ -265,6 +265,10 @@ _cg_collect_carried() {
       "that entered inside another one would go unseen."
     return 1
   fi
+  if [[ -z "${_list}" ]]; then
+    _cg_err "REFUSING: GitHub's list of merged PRs is empty."
+    return 1
+  fi
   while read -r _head; do _commits["${_head}"]=1; done < <(git rev-list "${1}")
   for _num in "${_CG_NUMS[@]}"; do
     _own["${_num}"]=1
