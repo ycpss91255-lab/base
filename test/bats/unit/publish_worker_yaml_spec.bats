@@ -1112,6 +1112,59 @@ merge: packages: write'
   (( _checkout_idx < _resolve_idx ))
 }
 
+_classifier_checkout_misses() {
+  local _wf="${1}" _with _ref _sparse _misses=''
+  _with='.jobs.merge.steps[] | select((.uses // "" | test("^actions/checkout@")) and .with.path == ".worker-base") | .with'
+  _ref="$(yq -r "${_with} | .ref" "${_wf}")" || return 2
+  _sparse="$(yq -r "${_with} | .\"sparse-checkout\"" "${_wf}")" || return 2
+  [[ "${_ref}" == '${{ github.job_workflow_sha }}' ]] || _misses+=$'ref\n'
+  [[ "${_sparse}" == 'script/ci/release-ref.sh' ]] || _misses+=$'sparse-checkout\n'
+  if [[ -n "${_misses}" ]]; then
+    printf '%s' "${_misses}"
+    return 1
+  fi
+}
+
+_classifier_variant() {
+  cp -- "${WF}" "${SCRATCH}/variant.yaml"
+  yq -i "(.jobs.merge.steps[] | select(.with.path == \".worker-base\") | .with) |= (${1})" \
+    "${SCRATCH}/variant.yaml"
+}
+
+@test "publish-worker.yaml: the classifier checkout check accepts equivalent spellings of ref and sparse-checkout (base#1956)" {
+  local _expr
+  for _expr in \
+      '.ref = "${{github.job_workflow_sha}}"' \
+      '.ref = "${{   github.job_workflow_sha   }}"' \
+      '."sparse-checkout" = "script/ci/release-ref.sh\n"' \
+      '."sparse-checkout" = "script/ci/testtools_image.sh\nscript/ci/release-ref.sh\n"'; do
+    _classifier_variant "${_expr}"
+    run _classifier_checkout_misses "${SCRATCH}/variant.yaml"
+    [[ "${status}" -eq 0 && -z "${output}" ]] \
+      || fail "refused ${_expr}: status ${status}, output ${output}"
+  done
+}
+
+@test "publish-worker.yaml: the classifier checkout check names a missing or wrong input (base#1956)" {
+  local _want _expr
+  while IFS='|' read -r _want _expr; do
+    _classifier_variant "${_expr}"
+    run _classifier_checkout_misses "${SCRATCH}/variant.yaml"
+    [[ "${status}" -eq 1 && "${output}" == "${_want}" ]] \
+      || fail "${_expr}: expected ${_want}, got status ${status}, output ${output}"
+  done <<'CASES'
+ref|del(.ref)
+ref|.ref = "main"
+ref|.ref = "${{ github.sha }}"
+ref|.ref = "${{ github.job_workflow_sha }}-x"
+sparse-checkout|del(."sparse-checkout")
+sparse-checkout|."sparse-checkout" = "script/ci/testtools_image.sh\n"
+sparse-checkout|."sparse-checkout" = "script/ci/release-ref.sh.bak\n"
+sparse-checkout-cone-mode|del(."sparse-checkout-cone-mode")
+sparse-checkout-cone-mode|."sparse-checkout-cone-mode" = true
+CASES
+}
+
 # _resolve_tags_for <ref> <is_latest> [suffix] -- RUN the merge job's own
 # "Resolve tags" step body (read out of the workflow with yq, not restated)
 # and print what it wrote to GITHUB_OUTPUT followed by its stdout. The
