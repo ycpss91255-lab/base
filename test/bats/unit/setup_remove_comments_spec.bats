@@ -254,7 +254,8 @@ EOF
   local _path _key
   while read -r _path _key _fields; do
     printf '[[%s]]\n%b\n\n[[%s]]\n%b\n\n# about the next table\n[gui]\nmode = "auto"\n' \
-      "${_path}" "${_fields}" "${_path}" "${_fields}" > "${TEMP_DIR}/setup.toml"
+      "${_path}" "${_fields}" "${_path}" "${_fields}" > "${TEMP_DIR}/start"
+    cp "${TEMP_DIR}/start" "${TEMP_DIR}/setup.toml"
     _remove "${_key}"
     printf '[[%s]]\n%b\n\n# about the next table\n[gui]\nmode = "auto"\n' \
       "${_path}" "${_fields}" > "${TEMP_DIR}/expected"
