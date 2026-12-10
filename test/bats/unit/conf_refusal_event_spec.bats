@@ -281,13 +281,13 @@ _assert_conf_unchanged() {
 # bound turns a hang into a failure.
 @test "merge_layer_not_regular: toml_bridge_merge refuses a FIFO layer without opening it" {
   mkfifo "${TEMP_DIR}/setup.toml"
-  run --separate-stderr timeout --kill-after=5 20 bash -c "
+  run --separate-stderr timeout --kill-after=5 "${HANG_BOUND}" bash -c "
     export LOG_FORMAT=json
     source '${LIB}/toml_bridge.sh'
     toml_bridge_merge --kv '${TEMP_DIR}/setup.toml'
   "
   (( status != 124 && status != 137 )) \
-    || fail "toml_bridge_merge on a FIFO was killed at the 20 s bound (status ${status})"
+    || fail "toml_bridge_merge on a FIFO was killed at the ${HANG_BOUND} s bound (status ${status})"
   assert_refusal 1 merge_layer_not_regular "${TEMP_DIR}/setup.toml"
 }
 

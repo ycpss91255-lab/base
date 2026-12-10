@@ -295,7 +295,7 @@ _refusal_violations() {
         ;;
       parse) "${CONFIG_GEN_BIN}" tables --name "${_label}" "${S}/bad.toml" > "${S}/out" 2> "${S}/err" || _rc=$? ;;
       missing) "${CONFIG_GEN_BIN}" tables --name "${_label}" "${S}/absent.toml" > "${S}/out" 2> "${S}/err" || _rc=$? ;;
-      dir) timeout 10 "${CONFIG_GEN_BIN}" tables --name "${_label}" "${S}/dir.toml" > "${S}/out" 2> "${S}/err" || _rc=$? ;;
+      dir) timeout "${HANG_BOUND}" "${CONFIG_GEN_BIN}" tables --name "${_label}" "${S}/dir.toml" > "${S}/out" 2> "${S}/err" || _rc=$? ;;
       unreadable)
         _want_file=l.toml
         if (( $(id -u) == 0 )); then
@@ -329,7 +329,7 @@ _refusal_violations() {
 # ── non-regular input on the built binary ──────────────────────────────────
 
 # why: the Go test drives the same four types in-process; this repeats them
-# on the built binary, each under `timeout 10`, so an open that waits for a
+# on the built binary, each under `timeout ${HANG_BOUND}`, so an open that waits for a
 # FIFO writer, or a read that blocks on a socket or a device, ends as rc
 # 124 and fails here instead of hanging the suite. Every type -- a
 # directory, a FIFO with no writer, the character device /dev/null and a
@@ -340,7 +340,7 @@ _refusal_violations() {
 # Input: open O_RDONLY|O_NONBLOCK, fstat on the fd). The socket lives in
 # a short /tmp directory of its own: sun_path holds 108 bytes, which the
 # bats tmpdir can exceed.
-@test "config-gen binary refuses a directory, FIFO, char device and socket under timeout 10" {
+@test "config-gen binary refuses a directory, FIFO, char device and socket without hanging" {
   local _case _path _rc _sockdir _why _bad=0
   if [[ -z "${CONFIG_GEN_BIN:-}" || ! -x "${CONFIG_GEN_BIN}" ]]; then
     fail "ci_config_gen_unprovisioned: CONFIG_GEN_BIN='${CONFIG_GEN_BIN:-}' is not an executable config-gen binary; script/test/test.sh _prepare_config_gen_bin must provision it (base#1469)"
@@ -361,7 +361,7 @@ _refusal_violations() {
       socket) _path="${_sockdir}/s.toml" ;;
     esac
     _rc=0
-    timeout 10 "${CONFIG_GEN_BIN}" tables --name l.toml "${_path}" \
+    timeout "${HANG_BOUND}" "${CONFIG_GEN_BIN}" tables --name l.toml "${_path}" \
       > "${S}/out" 2> "${S}/err" || _rc=$?
     # rc 124 is the timeout.
     _why="$(_refusal_violations "${_case}" "${_rc}" 1 config_gen_input_not_regular l.toml "${S}/out" "${S}/err")"

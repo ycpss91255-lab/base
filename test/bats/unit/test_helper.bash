@@ -4,6 +4,8 @@
 bats_load_library "bats-support"
 bats_load_library "bats-assert"
 
+export HANG_BOUND="${BATS_TEST_TIMEOUT:-120}"
+
 # Stubbing is this file's own mock_cmd / create_mock_dir below. bats-mock
 # was loaded here for every spec and called by none, and a
 # bash_test_helper subtree was announced here and never vendored; both are

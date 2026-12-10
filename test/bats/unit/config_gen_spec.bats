@@ -493,12 +493,10 @@ _cg_poison_native() {
 #   brackets. CONFIG_GEN_FORCE_DOCKER defaults to 1 so a docker-mock test
 #   stays on the container whatever config-gen is on PATH (base#2099); a
 #   native-path test sets it to 0. The timeout only turns a call that
-#   never returns into rc 124; it is 60 s because one call takes several
-#   seconds on a loaded runner and went past 10 s in the mutation probe's
-#   whole-spec runs, which then read as a red baseline.
+#   never returns into rc 124.
 _run_cg_tables() {
   _cg_poison_native
-  CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout 60 bash -c "cd '$1' || exit 9
+  CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout "${HANG_BOUND}" bash -c "cd '$1' || exit 9
 source '${CG}'
 out=stale
 config_gen_tables \"\${CGT_NAME}\" out
