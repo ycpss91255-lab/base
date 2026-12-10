@@ -262,8 +262,7 @@ func (d *decoder) checkSpellings(b *bound, path []string) {
 				}
 				k := append(append([]string{}, p...), s.node.Key)
 				d.refusals = slices.DeleteFunc(d.refusals, func(r Refusal) bool {
-					unknownTable := r.Event == "conf_unknown_table" && len(r.Path) < len(k) && slices.Equal(r.Path, k[:len(r.Path)])
-					return unknownTable || slices.Equal(r.Path, k)
+					return len(r.Path) <= len(k) && slices.Equal(r.Path, k[:len(r.Path)])
 				})
 				line, col := s.declPos()
 				d.refuse("conf_family_two_spellings", k, line, col)
