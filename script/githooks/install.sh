@@ -108,7 +108,14 @@ dir="${0%/*}"
 hook="${0##*/}"
 IFS= read -r -d '' original < "${dir}/.original-path"
 root="$(git rev-parse --show-toplevel 2>/dev/null || git rev-parse --absolute-git-dir)"
-[[ "${original}" == /* ]] || original="${root}/${original}"
+if [[ "${original}" != /* ]]; then
+  base=''
+  caller="$(cat -- "/proc/${PPID}/comm" 2>/dev/null || true)"
+  case "${caller}" in
+    git|git-*) base="$(readlink -- "/proc/${PPID}/cwd" || true)" ;;
+  esac
+  original="${base:-${root}}/${original}"
+fi
 
 tracked="${root}/.githooks/${hook}"
 existing="${original}/${hook}"
