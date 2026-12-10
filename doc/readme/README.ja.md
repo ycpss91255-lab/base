@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 a3d53a03c049 -->
+<!-- sync: per-repo-runtime-configuration bcf8b282e604 2075950e4e0d -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -309,7 +309,8 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 されるファイルはマシンに依存しません。以降の実行は `mount_1` を正とし、空にすれば workspace の
 マウントをやめられます。`./.base/dist/script/base/init.sh --gen-conf` も同じ
 単純コピーを行い、ファイルが既にあれば拒否します（`--force` は
-`setup.toml.bak` にバックアップ）。
+既存の `setup.toml`、`.env`、`.env.generated` を先に `setup.toml.bak`、
+`.env.bak`、`.env.generated.bak` へバックアップ）。
 
 <!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
 ### 単一 conf、15 個の section

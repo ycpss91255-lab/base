@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 daa2a397292e -->
+<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -295,7 +295,8 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 寫進 `.env.generated` 的 `WS_PATH`，所以提交的檔案與機器無關。後續執行以
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
-會拒絕（`--force` 會先備份成 `setup.toml.bak`）。
+會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
 
 <!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
 ### 單一 conf、15 個 section

@@ -294,7 +294,8 @@ itself goes to `WS_PATH` in `.env.generated`, so the committed file stays
 machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
-(`--force` backs it up to `setup.toml.bak`).
+(`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
 
 ### One conf, 15 sections
 
