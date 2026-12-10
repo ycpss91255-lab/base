@@ -462,8 +462,9 @@ _row() { printf '%s\t%s\n' "$1" "$2" >> "${DOCKER_PS_A_FILE}"; }
   _row cid-other "${TEMP_DIR}/other checkout"
   run bash "${SANDBOX}/stop.sh"
   assert_success
-  assert_output --partial "in use by the checkout at ${TEMP_DIR}/other checkout,"
+  assert_output --partial "belong to another checkout: ${TEMP_DIR}/other checkout"
   assert_output --partial "just docker setup set --local project.name mockuser-mockimg-2"
+  assert_output --partial "cd ${TEMP_DIR}/other\\ checkout && just docker stop"
   refute_output --partial "down --remove-orphans"
   refute_line --regexp '^docker (stop|rm)'
 }
@@ -491,7 +492,7 @@ _row() { printf '%s\t%s\n' "$1" "$2" >> "${DOCKER_PS_A_FILE}"; }
   run bash "${SANDBOX}/stop.sh"
   assert_success
   assert_output --partial "down --remove-orphans"
-  refute_output --partial "in use by the checkout at"
+  refute_output --partial "another checkout"
 }
 
 @test "stop.sh removes nothing when it cannot ask who owns the containers (base#1550)" {
@@ -540,4 +541,19 @@ EOS
   assert_failure
   assert_line "docker stop cid-own"
   refute_line --regexp '^docker rm'
+}
+
+@test "stop.sh names the other checkout and both commands in every language (base#1550)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-other "${TEMP_DIR}/other"
+  local _lang _seen=""
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/stop.sh" --lang "${_lang}"
+    assert_success
+    assert_output --partial ": ${TEMP_DIR}/other"
+    assert_line --regexp 'just docker setup set --local project.name mockuser-mockimg-2$'
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    [[ "${_seen}" != *"${lines[0]}"* ]]
+    _seen+="${lines[0]}"
+  done
 }

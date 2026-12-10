@@ -9199,7 +9199,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (38)
+### test/bats/unit/stop_sh_spec.bats (39)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9261,6 +9261,7 @@ runs).
 | `stop.sh removes nothing when it cannot ask who owns the containers (base#1550)` | - |
 | `stop.sh --dry-run only previews, whoever owns the containers (base#1550)` | - |
 | `stop.sh keeps a container it failed to stop and reports the failure (base#1550)` | - |
+| `stop.sh names the other checkout and both commands in every language (base#1550)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 

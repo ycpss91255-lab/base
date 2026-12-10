@@ -77,6 +77,11 @@ _ids() { docker ps -aq --no-trunc --filter "label=com.docker.compose.project=${P
   run "${B}/script/stop.sh"
   echo "${output}"
   [ "$(_ids --filter status=exited)" = "${_a}" ]
+  run "${B}/script/run.sh" -d
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"cd ${A} && just docker stop"* ]]
+  [ "$(_ids)" = "${_a}" ]
 }
 
 @test "a project name of its own lets B run and stop beside A (base#1550)" {
@@ -111,4 +116,31 @@ _ids() { docker ps -aq --no-trunc --filter "label=com.docker.compose.project=${P
   echo "${output}"
   [ "${status}" -eq 0 ]
   [ -z "$(_ids)" ]
+}
+
+@test "a symlink, a vanished checkout, a container without the label and a git worktree do not block run (base#1550)" {
+  local _old="${A}-moved" _w="${TMP_ROOT}/w/${UNIQ}" _git=(git -c user.name=t -c user.email=t@example.invalid)
+  docker run -d --label "com.docker.compose.project=${PROJECT}" alpine:3.20 sleep 600 >/dev/null
+  run "${_old}/script/run.sh" -d
+  [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+  ln -s "${_old}" "${TMP_ROOT}/link"
+  run "${TMP_ROOT}/link/script/run.sh" -d
+  [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+
+  "${_git[@]}" -C "${_old}" init -q
+  "${_git[@]}" -C "${_old}" add -A
+  "${_git[@]}" -C "${_old}" commit -q -m init
+  "${_git[@]}" -C "${_old}" worktree add -q "${_w}"
+  rm "${TMP_ROOT}/link"
+  mv "${_old}" "${A}"
+  local _i
+  for _i in first again; do
+    run "${_w}/script/run.sh" -d
+    [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+  done
+  [ -n "$(_ids --filter "label=com.docker.compose.project.working_dir=${_w}" --filter status=running)" ]
+  run "${A}/script/run.sh" -d
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"cd ${_w} && just docker stop"* ]]
 }
