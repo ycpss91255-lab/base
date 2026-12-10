@@ -2056,6 +2056,50 @@ EOF
   [ "$(grep -c '# hadolint ignore=DL3006' "${DF}")" = "1" ]
 }
 
+_ignore_pragma_cases() {
+  local _rule="$1" _instruction="$2" _before _after _n=0
+  while IFS='|' read -r _before _after; do
+    _before="${_before//RULE/${_rule}}"
+    _after="${_after//RULE/${_rule}}"
+    printf '%s\n' 'FROM busybox AS devel-test' "${_before}" "${_instruction}" > "${DF}"
+    run bash -c "$(_src); apply_migrations '${DF}'"
+    assert_success
+    run cat "${DF}"
+    assert_output "FROM busybox AS devel-test
+$(printf '%b' "${_after}")
+${_instruction}" || fail "from: ${_before}"
+    run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+    assert_failure 1 || fail "not settled: ${_before}"
+    (( ++_n ))
+  done <<'EOF'
+# hadolint ignore=DL3002, DL3059|# hadolint ignore=DL3002,RULE, DL3059
+# hadolint ignore=DL3002,DL3059|# hadolint ignore=DL3002,DL3059,RULE
+# hadolint ignore=DL3059, RULE|# hadolint ignore=DL3059, RULE
+# hadolint ignore=DL3059,RULE|# hadolint ignore=DL3059,RULE
+# hadolint ignore=RULE , DL3059|# hadolint ignore=RULE , DL3059
+# hadolint ignore = RULE|# hadolint ignore = RULE
+# hadolint ignore = DL3059|# hadolint ignore = DL3059,RULE
+#  hadolint  ignore= DL3059|#  hadolint  ignore= DL3059,RULE
+# hadolint ignore=DL3059 # not RULE|# hadolint ignore=DL3059,RULE # not RULE
+# hadolint ignore=RULE because|# hadolint ignore=RULE because\n# hadolint ignore=RULE
+# hadolint ignore=DL3059 RULE|# hadolint ignore=DL3059 RULE\n# hadolint ignore=RULE
+# hadolint ignore=DL3059,|# hadolint ignore=DL3059,\n# hadolint ignore=RULE
+# hadolint ignore=RULE1|# hadolint ignore=RULE1,RULE
+# see hadolint ignore=RULE|# see hadolint ignore=RULE\n# hadolint ignore=RULE
+# hadolint global ignore=DL3059|# hadolint global ignore=DL3059\n# hadolint ignore=RULE
+RUN echo "hadolint ignore=RULE"|RUN echo "hadolint ignore=RULE"\n# hadolint ignore=RULE
+EOF
+  [ "${_n}" -eq 16 ]
+}
+
+@test "migration 5 (hadolint): DL3006 reads a pragma the way hadolint does (base#2156)" {
+  _ignore_pragma_cases DL3006 'FROM ${BASE_IMAGE} AS sys'
+}
+
+@test "migration 5 (hadolint): DL3066 reads a pragma the way hadolint does (base#2156)" {
+  _ignore_pragma_cases DL3066 'USER root'
+}
+
 # why: Several rules feed this one detect; any of them matching a file with
 # no finding would fire it on every repo.
 @test "migration 5 (hadolint): detect false on a clean Dockerfile (#567)" {
