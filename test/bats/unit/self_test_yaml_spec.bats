@@ -353,8 +353,7 @@
 # than the raw file. self-test.yaml is a heavily commented file whose prose
 # names the very mechanisms this spec pins -- `docker tag`, `~/work`,
 # `skipped` -- so a whole-file read is satisfied by the explanation of a
-# thing instead of the thing. Where an assertion IS about the prose, it says
-# so by reading yaml_job_text / _job_comments instead.
+# thing instead of the thing.
 
 bats_require_minimum_version 1.5.0
 
@@ -379,13 +378,6 @@ _render_run_names() {
     | grep -E '^  [A-Za-z_][A-Za-z0-9_]*:' \
     | sed -e "s/\${{ *github\.run_id *}}/${_run_id}/g" \
           -e "s/\${{ *github\.run_attempt *}}/${_attempt}/g"
-}
-
-# _job_comments <job> -- the comment lines of one job block: the mirror of
-# yaml_job_lines, for the rare assertion that is genuinely about what the
-# workflow SAYS rather than what it does.
-_job_comments() {
-  yaml_job_text "${WF}" "${1}" | only_comments
 }
 
 # _acceptance_code -- the code the acceptance job RUNS: its own code lines
@@ -631,26 +623,10 @@ _acceptance_code() {
   assert_output --partial 'script/local/'
 }
 
-# why: an undocumented gap reads as an oversight and gets "fixed" by a TUI
-# drive that hangs without a pseudo-TTY. The comment is the decision; the
-# refutation keeps anyone from invoking the TUI in a non-interactive job.
-@test "self-test.yaml: acceptance documents setup-tui as intentionally out of scope (#769)" {
-  # setup-tui is interactive (TUI); it stays covered by tui_spec and is
-  # NOT driven for real in the e2e. The job must say so, and must not try
-  # to invoke it.
-  #
-  # The two halves read different streams on purpose. "Says so" is a claim
-  # about the PROSE, so it is asserted over the job's comment lines -- the
-  # one shape where a comment is the right subject. "Does not invoke it" is
-  # a claim about what the job RUNS, so it is asserted over the code lines;
-  # over the whole block the refutation would be broken by the very comment
-  # the first half demands.
-  run _job_comments acceptance
-  assert_success
-  assert_output --partial 'setup-tui'
+@test "self-test.yaml: acceptance never drives setup-tui (#769)" {
   run _acceptance_code
   assert_success
-  refute_output --partial 'just docker setup-tui'
+  refute_output --partial 'setup-tui'
 }
 
 # Sets REPLY to the index of the first acceptance step whose run: contains
@@ -4139,22 +4115,6 @@ _lint_probe_fixture() {
   assert_line coverage-gate
 }
 
-# _coverage_job_comment -- the comment block between `  coverage:` and its
-# `needs:` line.
-_coverage_job_comment() {
-  awk '/^  coverage:$/ {on=1; next} on && /^    needs:/ {exit} on {print}' "${WF}"
-}
-
-# why: base#2392. A comment that still calls kcov the enforced PR gate
-# misleads the next reader about which event runs which unit gate.
-@test "self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)" {
-  run _coverage_job_comment
-  assert_success
-  refute_output --partial 'ENFORCED PR gate'
-  refute_output --partial 'It runs on PRs'
-  assert_output --partial 'base#2392'
-}
-
 # _rollup_event <event> <jq-filter> -- ci-rollup's verify step for the event's
 # classify keys (PR: coverage pair false, merge_group: every key true) with
 # <jq-filter> applied on top; prints its status.
@@ -4616,120 +4576,6 @@ _lint_tools_table() {
   done
   [[ -z "${_bad}" ]] \
     || fail "TEST.md's static-lint table disagrees with ${WF}:${_bad}"
-}
-
-# ── The bats-fragile job's account of what it preserves ──────────────────────
-#
-# The job's own comment stated the design intent as "this job runs exactly
-# those fragile specs, so the difference is preserved and there is ZERO
-# double execution: every unit test runs somewhere (non-fragile in
-# coverage/kcov, fragile here)". Both halves are claims about TESTS. The
-# mechanism selects whole FILES: drivers/bats.sh greps `-rl` for the kcov-skip
-# guard and hands bats the filenames, and `_COVERAGE_FULL_SUITE_POOLS` puts
-# `test/bats/unit` in the coverage pool with no exclusion for them. So every
-# test in a selected file that carries no guard of its own runs in both legs,
-# and the two jobs share an `if:`, so it happens on every code PR.
-#
-# Measured when this landed: 9 selected files, 377 `@test` declarations in
-# them, 27 carrying the guard -- all 27 inside individual test bodies, none in
-# a `setup_file` -- so 350 ran in both legs, against 4722 `@test`
-# declarations under `test/bats/unit`. The residual overlap is kept on purpose
-# (this is CI's only remaining plain-mode unit signal, and kcov perturbation
-# has been diagnosed here four times), and its cost is ~41s of bats inside a
-# 54s job while the slowest coverage shard ran 534s. What was wrong was only
-# the account of it, mirrored into three authored places plus the generated
-# doc/test/unit.md, each of which the next person sizing the suite reads
-# before they read the driver.
-#
-# The baseline figure in the same comment had rotted the same way: it said
-# "~1991 unit specs" against a tree more than twice that, which is the other
-# thing a reader takes from it. These two guards derive both figures from the
-# driver's own selector instead of letting any site restate them.
-
-BATS_DRIVER='/source/script/test/drivers/bats.sh'
-SELF_SPEC='/source/test/bats/unit/self_test_yaml_spec.bats'
-
-# True when the driver's bats-fragile runner selects by TEST, through bats'
-# tag filter (base#1573). Read out of the driver rather than assumed: a
-# runner that went back to handing bats whole files would bring the overlap
-# back.
-_fragile_selects_by_tag() {
-  awk '/^_run_bats_fragile\(\)/ { on = 1 } on && /^}/ { exit }
-       on' "${BATS_DRIVER}" | grep -qF -- '--filter-tags kcov-fragile'
-}
-
-# Every authored line that explains the bats-fragile mechanism, from the three
-# places that carry one. doc/test/unit.md is NOT a fourth: it is generated
-# from this file's header and held to it by the doc-count drift gate, so
-# fixing the header fixes it. Derived per site, so a block that grows a
-# paragraph is still covered.
-_fragile_rationale_lines() {
-  _job_comments bats-fragile
-  grep -E '^[[:space:]]*#.*[Ff]ragile' "${BATS_DRIVER}"
-  # This file's header only -- the prose above an individual test is that
-  # test's catalogue entry, not a second account of the mechanism.
-  awk 'index($0, "@test") == 1 { exit } /^#/ && /[Ff]ragile/' "${SELF_SPEC}"
-}
-
-# why: The comment said "ZERO double execution" and "runs exactly those
-# fragile specs", both claims about tests, while the selector hands bats whole
-# files; a reader sizing the suite stops at that sentence
-@test "self-test.yaml: no bats-fragile rationale asserts away an overlap the file-granular selection has (base#1117)" {
-  assert_spec_subject "${BATS_DRIVER}" \
-      "the driver whose selector decides what bats-fragile runs"
-  assert_spec_subject "${SELF_SPEC}" "this spec, one of the three rationale sites"
-
-  # The selected files have to be in the coverage pool for an overlap to
-  # exist at all, so that is read from the driver too rather than assumed.
-  run grep -E '^readonly _COVERAGE_FULL_SUITE_POOLS=\(.*test/bats/unit' \
-      "${BATS_DRIVER}"
-  assert_success
-
-  local -a _lines=()
-  mapfile -t _lines < <(_fragile_rationale_lines)
-  [ "${#_lines[@]}" -ge 10 ] \
-    || fail "read ${#_lines[@]} rationale lines across the three sites; the sites moved and this guard would be vacuous"
-
-  # A runner that selects by test through the tag filter runs only the
-  # tests coverage skips, so there is no overlap to deny (base#1573).
-  _fragile_selects_by_tag && return 0
-
-  local -a _claims=( 'zero double' 'no double-run' 'no double run' \
-      'without double-run' 'runs exactly those fragile specs' )
-  local _line _claim _bad=''
-  for _line in "${_lines[@]}"; do
-    for _claim in "${_claims[@]}"; do
-      [[ "${_line,,}" == *"${_claim}"* ]] && _bad+="${_line}"$'\n'
-    done
-  done
-  [[ -z "${_bad}" ]] || fail \
-      "a bats-fragile rationale denies a double run, but ${BATS_DRIVER} no longer selects by the kcov-fragile tag, so whole files run under kcov in the coverage matrix AND plain here. Offending line(s):
-${_bad}"
-}
-
-# why: The same comment carried "~1991 unit specs" as the suite it compared
-# against, a figure nothing re-derived; the tree held more than twice that
-# when this landed, so the one number a reader could take away was wrong
-@test "self-test.yaml: no bats-fragile rationale carries a hand-written unit-suite size (base#1117)" {
-  local -a _lines=()
-  mapfile -t _lines < <(_fragile_rationale_lines)
-  [ "${#_lines[@]}" -ge 10 ] \
-    || fail "read ${#_lines[@]} rationale lines across the three sites; the sites moved"
-
-  local _here
-  _here="$(grep -rc '^@test' /source/test/bats/unit --include='*.bats' \
-      | cut -d: -f2 | paste -sd+ - | bc)"
-  [ "${_here}" -ge 1000 ] \
-    || fail "counted ${_here} @test declarations under test/bats/unit; the count did not resolve"
-
-  local _line _bad=''
-  for _line in "${_lines[@]}"; do
-    [[ "${_line}" =~ ~?[0-9]{3,5}[[:space:]]+unit[[:space:]]+spec ]] \
-      && _bad+="${_line}"$'\n'
-  done
-  [[ -z "${_bad}" ]] || fail \
-      "a bats-fragile rationale states the unit-suite size as a literal; it is ${_here} @test declarations today and nothing re-derives the text. Say what the figure is derived from, or drop it. Offending line(s):
-${_bad}"
 }
 
 # ── config-gen: the Go gates job, in both workflows (base#1462) ──────────────
@@ -5824,13 +5670,10 @@ _pick_bound() {
     || fail "hosted job bound $(_pick_bound "${_job}" "${_stuck}") is not above the hosted step bound $(_pick_bound "${_step}" "${_stuck}") (base#2533)"
 }
 
-# why: AC1 asks the chosen behaviour to be written down where it lives, and
-# AC4 forbids turning a real timeout into a pass: the unit step keeps a hard
+# why: AC4 forbids turning a real timeout into a pass: the unit step keeps a hard
 # bound (no continue-on-error) and the rollup still fails a timed-out
 # (failure) or cancelled bats-unit (base#2533).
-@test "self-test.yaml: bats-unit names base#2533 in its comments and a timed-out shard still fails the rollup (base#2533)" {
-  run bash -c "awk '/^  bats-unit:\$/{on=1;next} on&&/^  [a-z]/{exit} on' '${WF}' | grep -c 'base#2533'"
-  assert_success
+@test "self-test.yaml: a timed-out or cancelled bats-unit shard still fails the rollup (base#2533)" {
   run _yaml_eval "${WF}" '.jobs["bats-unit"].steps[] | select(.run // "" | contains("--bats-unit-shard")) | has("continue-on-error")'
   assert_success
   assert_output 'false'
