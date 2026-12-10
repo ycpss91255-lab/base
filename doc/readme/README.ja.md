@@ -656,7 +656,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo e7e40c8d5ca5 275891250f4d -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 9b3dfd960052 cad28fcab94d -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -706,8 +706,11 @@ upgrade.sh が **触れない**もの：`setup.toml` のうち上記マイグレ
 `script/*/justfile.*`）も残ります。通常ファイル、または自分のファイルを指す
 symlink はそのまま残り、警告がファイル名を示します。base の wrapper を置き換える
 方法はこれです。そのファイルは以後 base の更新に追従しません。元に戻すには、
-削除して `just base init` を実行してください。wrapper の前後に手順を足すだけなら
-`script/hooks/` を使ってください。
+削除して `./.base/init.sh` を実行してください。wrapper の前後に手順を足すだけなら
+`script/hooks/` を使ってください。変更していない base のファイルのコピーは、現在の
+バージョンでも repo の履歴にある古いバージョンでも、自分のファイルとは見なされず、
+リンクに戻ります。shallow clone ではその履歴がない場合があり、そのときコピーは
+自分のファイルとして残り、警告が表示されます。
 
 **ルートに `Dockerfile` がなく、`script/` に base へのリンクもない** repo は、
 CI スクリプトなど subtree だけを使います。この場合のアップグレードは resync を
