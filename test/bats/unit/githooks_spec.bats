@@ -606,9 +606,19 @@ _overwrite_chained_hook() {
     _git_commit "${MARKED_MSG}"
     assert_failure
   done
+  rm -f "${_dir}/.dispatch" "${_dir}/commit-msg" "${_dir}/post-commit"
+  ln -s .dispatch "${_dir}/commit-msg"
+  ln -s .dispatch "${_dir}/post-commit"
+  _install_in_repo
+  assert_success
+  refute_output --partial "commit-msg"
+  run find "${_dir}" -type l
+  assert_output ""
+  _git_commit "${MARKED_MSG}"
+  assert_failure
   _git_commit "fixture: clean message"
   assert_success
-  _assert_ran pre-commit 3
+  _assert_ran pre-commit 4
 }
 
 _use_absolute_push_to_checkout() {
