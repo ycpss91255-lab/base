@@ -325,6 +325,7 @@ _setup_write_target() {
   local -n _swt_out="${3:?}"
 
   if (( _is_local )); then
+    _local_conf_handover setup "${_base_path}"
     _swt_out="$(_setup_conf_local_path "${_base_path}")"
   else
     _swt_out="${_base_path}/setup.toml"
@@ -1418,7 +1419,10 @@ _setup_remove() {
   # nothing to remove -- neither the template baseline nor the other layer
   # is a removable input from here.
   local _conf="${_base_path}/setup.toml"
-  (( _is_local )) && _conf="$(_setup_conf_local_path "${_base_path}")"
+  if (( _is_local )); then
+    _local_conf_handover setup "${_base_path}"
+    _conf="$(_setup_conf_local_path "${_base_path}")"
+  fi
   if [[ ! -f "${_conf}" ]]; then
     _log_err setup conf_key_not_found "display=$(_setup_msg errors key_not_found): ${_spec}" "key=${_spec}"
     return 1
@@ -1861,6 +1865,14 @@ _setup_apply() {
     _CONFIG_GEN_NATIVE_PINNED=1
   else
     config_gen_resolve || return 1
+  fi
+
+  if (( _output_set )); then
+    _local_conf_handover setup "${_base_path}" 0
+  else
+    _setup_apply_lock "${_base_path}" || return 1
+    _local_conf_handover setup "${_base_path}"
+    _setup_apply_unlock
   fi
 
   # One merge per layer chain for the whole command: _conf_load_layers keeps

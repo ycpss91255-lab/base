@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
+<!-- sync: per-repo-runtime-configuration 6984e98a2d35 1436b2622ce8 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -494,7 +494,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 只印 help：v0.11.0 拿掉隱式 `apply` 的紀錄見
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored a3a31b52be28 aa89eb3d4fc7 -->
+<!-- sync: derived-artifacts-gitignored e9c7e6ad15ad 61a0c605e53b -->
 ### 衍生檔（gitignored）
 
 - `.env.generated` — compose 插值用的變數（含解析後的 `PROJECT_NAME`）
@@ -522,6 +522,10 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 `setup.local.toml` 在上一層是同樣的形狀：gitignored、屬於你、工具永不改寫。
 它是設定的*輸入*而不是產出 —— 見
 [三層設定](#三層設定第三層是你的setuplocaltoml)。
+
+這個檔案在 v0.43.0 之前叫 `.setup.conf.local`。還沒有 `setup.local.toml` 時，setup
+會自動轉換它（只拉取別人升級結果的 clone 也一樣），原檔留在
+`.setup.conf.local.bak`。兩個檔案都在時，只會讀 `setup.local.toml`。
 
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級

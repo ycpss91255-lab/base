@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 2075950e4e0d -->
+<!-- sync: per-repo-runtime-configuration 6984e98a2d35 796282e4114e -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -518,7 +518,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 `setup.sh` はヘルプを表示します：v0.11.0 で暗黙の `apply` を廃止した経緯は
 [doc/deprecations.md](../deprecations.md) にあります。
 
-<!-- sync: derived-artifacts-gitignored a3a31b52be28 1e630a8f6e59 -->
+<!-- sync: derived-artifacts-gitignored e9c7e6ad15ad 993503389d69 -->
 ### 生成物（gitignored）
 
 - `.env.generated` — compose 補間用の変数（解決済みの `PROJECT_NAME` を
@@ -551,6 +551,11 @@ setup が生成したものではない `.env` は上書きされません。`ap
 あなたのもの、ツールが書き換えることはありません。設定の*入力*であって
 生成物ではありません ——
 [3 レイヤ](#3-レイヤ3-枚目はあなたのものsetuplocaltoml)参照。
+
+このファイルは v0.43.0 より前は `.setup.conf.local` という名前でした。
+`setup.local.toml` がまだない場合、setup が自動で変換し（他の人のアップグレードを
+pull しただけの clone でも同じです）、元のファイルは `.setup.conf.local.bak` に残します。
+両方ある場合は `setup.local.toml` だけを読み込みます。
 
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード

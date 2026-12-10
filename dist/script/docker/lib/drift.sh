@@ -72,6 +72,10 @@ _check_setup_drift() {
   [[ -n "${_stored_uid}"     && "${_now_uid}"     != "${_stored_uid}"     ]] \
     && _drift+=("USER_UID changed: ${_stored_uid} → ${_now_uid}")
 
+  # stale-path-lint: allow-begin -- names the retired file the user still has
+  ! _local_conf_pending "${_base}" || _drift+=(".setup.conf.local is not converted to setup.local.toml yet")
+  # stale-path-lint: allow-end
+
   if (( ${#_drift[@]} > 0 )); then
     local _d
     _log_warn setup env_drift_detected "display=drift detected since last setup.sh run:"

@@ -537,6 +537,11 @@ variables that are no longer in effect.
 never rewritten by tooling. It is a config *input*, not an artifact -- see
 [Three layers](#three-layers-the-third-is-yours-setuplocaltoml).
 
+Before v0.43.0 that file was `.setup.conf.local`. Setup converts it when
+`setup.local.toml` does not exist yet, also in a clone that only pulled
+somebody else's upgrade, and keeps the original as `.setup.conf.local.bak`.
+When both exist, only `setup.local.toml` is read.
+
 ## Upgrading
 
 ### Updating

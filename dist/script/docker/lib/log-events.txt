@@ -259,8 +259,9 @@ init_rollback
 init_rollback_failed
 
 # ini_to_toml_migrate.sh (INI-to-TOML format migration; emitted under
-# the init service because init.sh is the only caller)
+# the service that runs it: init, or setup for the personal layer)
 ini_to_toml_migrated
+local_conf_not_in_effect
 env_local_to_toml_migrated
 ini_to_toml_migration_declined
 ini_to_toml_index_unrepresentable
