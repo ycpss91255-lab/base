@@ -318,7 +318,7 @@ _check_lead() {
 
 _check_versions() {
   local _tag="${1}" _lead="${2}" _where="${_RN_FILE["${1}"]}" _stale
-  _stale="$(grep -oE '(upgrade(\.sh)? +|@|:)v[0-9.]+-rc[0-9]+|本候選版' \
+  _stale="$(grep -oE '(upgrade(\.sh)? +|[^[:space:]`]*[@:])v[0-9.]+-rc[0-9]+|本候選版' \
     <<< "${_lead}" | sort -u | paste -sd'|' || true)"
   if [[ -n "${_stale}" ]]; then
     err "REFUSING: ${_tag} still describes a release candidate in ${_where}:" \
