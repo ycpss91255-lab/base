@@ -4,12 +4,16 @@
 // :imagesdir: images
 
 == Install
-run install script
+
+The devel image runs `setup.sh` while it builds, so a container already has
+this configuration. `setup.sh` needs `tmux` and `git`. It installs the plugin
+manager and the plugins, then copies `tmux.conf` to
+`~/.config/tmux/tmux.conf`. To install it again by hand, run it from this
+directory:
 
 [source, shell]
 ----
-chmod +x install.sh
-./install.sh
+./setup.sh
 ----
 
 == Description
@@ -30,88 +34,140 @@ pkill tmux # kill all tmux sessions
 
 ==== Keyboard shortcuts
 
-// TODO: review list
+The prefix key is kbd:[Ctrl + s].
 
-|kbd:[prefix], kbd:[d]
-|.
+Shortcuts written with kbd:[prefix] need the prefix key first, then the second
+key. The others work on their own.
 
 |===
-|shortcut |description
+|shortcut |tmux command |description
 
-|kbd:[Ctrl], kbd:[w]
-|*prefix key*.
+3+^.^|*session*
 
-|kbd:[prefix + d] or kbd:[Ctrl], kbd:[d]
-|detach client.
-
-|kbd:[prefix + r]
-|reload tmux config.
-
-|kbd:[prefix + w]
-|choose tree.
-
-|kbd:[prefix + D]
-|choose client.
-
-|kbd:[prefix + "]
-|choose session.
-
-|kbd:[prefix + S]
+|kbd:[prefix], kbd:[C]
+|`new-session`
 |new session.
 
-|kbd:[prefix] + kbd:[Alt], kbd:[r]
+|kbd:[prefix], kbd:[R]
+|`command-prompt -I "rename-session "`
 |rename session.
 
-|kbd:[prefix + R]
+|kbd:[prefix], kbd:[Ctrl + d]
+|`detach`
+|detach client.
+
+|kbd:[prefix], kbd:[d]
+|`detach-client`
+|detach client (tmux default).
+
+|kbd:[prefix], kbd:[D]
+|`choose-client`
+|choose client (tmux default).
+
+|kbd:[prefix], kbd:["]
+|`choose-tree`
+|choose session or window from a tree.
+
+|kbd:[prefix], kbd:[w]
+|`choose-tree`
+|choose window from a tree (tmux default).
+
+|kbd:[Alt + Ctrl + j]
+|`switch-client -n`
+|next session.
+
+|kbd:[Alt + Ctrl + k]
+|`switch-client -p`
+|previous session.
+
+3+^.^|*window*
+
+|kbd:[prefix], kbd:[c]
+|`new-window`
+|new window.
+
+|kbd:[prefix], kbd:[r]
+|`command-prompt -I "rename-window "`
 |rename window.
 
-|kbd:[prefix] + <kbd:[c] or kbd:[Ctrl + c]>
-|new session.
+|kbd:[prefix], kbd:[']
+|`choose-window`
+|choose window from a list.
 
-|kbd:[prefix] + <kbd:[h] or kbd:[l]> or <kbd:[Ctrl], kbd:[h] or kbd:[Ctrl], kbd:[l]>
-|switch window to previous kbd:[h] or next kbd:[l].
+|kbd:[Ctrl + h]
+|`select-window -t :-`
+|previous window.
 
-|kbd:[prefix] + <kbd:[H] or kbd:[L]>
-|switch client previous kbd:[H] or next kbd:[L].
+|kbd:[Ctrl + l]
+|`select-window -t :+`
+|next window.
 
-|kbd:[prefix] + kbd:[Ctrl], kbd:[l]
-|clear window.
+|kbd:[prefix], kbd:[h]
+|`swap-window -t :-`
+|move window to the left.
 
-|kbd:[prefix] + <kbd:[Ctrl], kbd:[s] or kbd:[Ctrl], kbd:[r]>
-|save kbd:[s] or restore kbd:[r] work status.
+|kbd:[prefix], kbd:[l]
+|`swap-window -t :+`
+|move window to the right.
 
-|kbd:[prefix + ']
-|choose window.
+3+^.^|*pane*
 
-2+^.^|*session*
+|kbd:[prefix], kbd:[s]
+|`split-window -v`
+|split pane, new pane below.
 
-2+^.^|*window*
+|kbd:[prefix], kbd:[v]
+|`split-window -h`
+|split pane, new pane on the right.
 
-2+^.^|*pane*
+|kbd:[Ctrl + k]
+|`select-pane -t :.-`
+|previous pane.
 
-|kbd:[prefix] + <kbd:[s] or kbd:[v]>
-|split window vertical kbd:[s], horizontal kbd:[v].
+|kbd:[Ctrl + j]
+|`select-pane -t :.+`
+|next pane.
 
-|kbd:[prefix] + <kbd:[+] or kbd:[=] or kbd:[<] or kbd:[>]>
-|resize pane to the up kbd:[+] or down kbd:[=] left kbd:[<] or right kbd:[>].
+|kbd:[prefix], kbd:[k]
+|`swap-pane -s :.-`
+|swap with the previous pane.
 
-|kbd:[prefix] + <kbd:[j] or kbd:[k]> or <kbd:[Ctrl], kbd:[j] or kbd:[Ctrl], kbd:[k]>
-|switch pane to previous kbd:[j] or next kbd:[k].
+|kbd:[prefix], kbd:[j]
+|`swap-pane -s :.+`
+|swap with the next pane.
 
-|kbd:[prefix] + <kbd:[J] or kbd:[K]>
-|swap pane with previous kbd:[J] or next kbd:[K].
+|kbd:[Alt + h]
+|`resize-pane -L`
+|resize pane to the left.
 
-|kbd:[prefix + F12]
-|vertical split window and open htop.
+|kbd:[Alt + l]
+|`resize-pane -R`
+|resize pane to the right.
+
+|kbd:[Alt + k]
+|`resize-pane -U`
+|resize pane upwards.
+
+|kbd:[Alt + j]
+|`resize-pane -D`
+|resize pane downwards.
+
+|kbd:[prefix], kbd:[Ctrl + l]
+|`send-keys C-l`
+|clear the screen.
+
+3+^.^|*other*
+
+|kbd:[prefix], kbd:[:]
+|`source-file`
+|reload tmux.conf.
+
+|kbd:[prefix], kbd:[Ctrl + s]
+|`send-prefix`
+|send the prefix key to the program in the pane.
+
+|kbd:[F1]
+|`split-window -v "htop"`
+|open htop in a new pane below.
 
 |===
-
-== Remove
-
-run remove script
-
-[source, shell]
-----
-chmod +x ./remove.sh
-./remove.sh
-----
