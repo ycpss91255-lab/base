@@ -1499,12 +1499,29 @@ _setup_remove() {
   _setup_warn_shadowed_write "${_base_path}" "${_section}" "${_is_local}"
 }
 
+_reset_conf_backup_targets() {
+  local _root="${1%/}"
+  local _target
+  for _target in "${_root}/setup.toml" "${_root}/.env" "${_root}/.env.generated"; do
+    if [[ -f "${_target}" ]]; then
+      printf '%s\n' "${_target}"
+    fi
+  done
+}
+
+_reset_conf_backup() {
+  local _target
+  while IFS= read -r _target; do
+    cp -f -- "${_target}" "${_target}.bak" || return 1
+  done < <(_reset_conf_backup_targets "$1")
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_reset
 #
 # Subcommand handler for `setup.sh reset [--yes]`. Overwrites the
 # repo's setup.toml with the template default, archiving the prior
-# setup.toml to setup.toml.bak and the prior .env to .env.bak so the
+# setup.toml, .env and .env.generated to their *.bak siblings so the
 # user has a one-shot rollback path. Mirrors what `build.sh
 # --reset-conf` does today, but exposes it as a setup.sh subcommand
 # for scripted use.
@@ -1563,7 +1580,6 @@ _setup_reset() {
   # bootstrap path on the next apply. `.env.local` is the operator's file
   # and is intentionally left untouched by reset.
   local _conf="${_base_path}/setup.toml"
-  local _env="${_base_path}/.env.generated"
   local _tpl_conf="${_SETUP_SCRIPT_DIR}/../../../setup.toml"
   if [[ ! -f "${_tpl_conf}" ]]; then
     _log_err setup conf_template_missing "display=template setup.toml not found at ${_tpl_conf}" "path=${_tpl_conf}"
@@ -1587,14 +1603,8 @@ _setup_reset() {
     esac
   fi
 
-  # Backup the existing per-repo override and the .env snapshot.
-  if [[ -f "${_conf}" ]]; then
-    cp -f "${_conf}" "${_conf}.bak"
-    rm -f "${_conf}"
-  fi
-  if [[ -f "${_env}" ]]; then
-    cp -f "${_env}" "${_env}.bak"
-  fi
+  _reset_conf_backup "${_base_path}" || return 1
+  rm -f -- "${_conf}" || return 1
 
   if [[ "${_quiet}" -eq 0 ]]; then
     _log_info setup conf_reset "display=$(_setup_msg reset "done")"
