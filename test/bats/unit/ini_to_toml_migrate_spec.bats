@@ -1101,6 +1101,15 @@ EOF
   assert [ ! -e "${TEMP_DIR}/.env.local" ]
 }
 
+@test "_migrate_env_local_to_toml fails and keeps .env.local when the backup fails (base#2732)" {
+  printf 'KEY=VALUE\n' > "${TEMP_DIR}/.env.local"
+  mkdir "${TEMP_DIR}/.env.local.bak"
+  run bash -c "$(_src); _migrate_env_local_to_toml '${TEMP_DIR}'"
+  assert_failure
+  assert_equal "$(cat "${TEMP_DIR}/.env.local")" "KEY=VALUE"
+  refute_output --partial "MIGRATION"
+}
+
 # ── .setup.conf.local -> setup.local.toml ──────────────────────────────
 
 # why: The per-instance override is converted the same way

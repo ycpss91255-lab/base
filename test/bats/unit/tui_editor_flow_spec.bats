@@ -1425,6 +1425,16 @@ EOF
   done
 }
 
+@test "reset.confirm says that a taken .bak name gets a number, in every locale (base#2732)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    _LANG="${_lang}"
+    _tui_init_lang
+    run _tui_msg reset.confirm
+    assert_output --partial ".bak.1"
+  done
+}
+
 # why: reset means "go back to the template". That is three things at once
 # -- drop this repo's own layer, re-seed it from the template, and throw
 # away the pending edits -- and leaving any one of them out gives the user
