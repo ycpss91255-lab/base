@@ -3178,6 +3178,29 @@ _df_enable_runtime() {
   assert_success
 }
 
+_df_runs_without_root() {
+  awk '
+    /^FROM / { stage = $4; user = "the image user"; next }
+    stage != "sys" && stage != "runtime-base" { next }
+    /^USER / { user = $2 }
+    /^RUN / {
+      runs[stage]++
+      if (user != "0" && user != "root") print stage " RUN " runs[stage] " runs as " user
+    }
+    END {
+      if (!runs["sys"]) print "sys: no RUN found"
+      if (!runs["runtime-base"]) print "runtime-base: no RUN found"
+    }
+  '
+}
+
+@test "Dockerfile.example sys and runtime-base run every RUN as root (base#2796)" {
+  assert_spec_subject /source/dist/dockerfile/Dockerfile \
+      "the shipped template Dockerfile this spec pins"
+  run _df_runs_without_root < <(_df_enable_runtime /source/dist/dockerfile/Dockerfile)
+  assert_output ""
+}
+
 @test "Dockerfile.example runtime scaffold declares every variable its stages use (base#2796)" {
   local _df="/source/dist/dockerfile/Dockerfile"
   assert_spec_subject "${_df}" \
