@@ -521,6 +521,40 @@ _self_managed_sandbox() {
   assert_line --regexp '^\[dry-run\] docker compose .* down --remove-orphans --timeout 5$'
 }
 
+_record_docker_calls() {
+  DOCKER_CALLS="${TEMP_DIR}/docker.calls"
+  export DOCKER_CALLS
+  : > "${DOCKER_CALLS}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_CALLS}"
+EOS
+}
+
+_acting_docker_calls() {
+  grep -oE '^(compose .* down|network prune|image prune|(network|image|volume) rm|rmi|rm|stop|kill)\b' "${DOCKER_CALLS}" \
+    | sed 's/^compose .* //' | sort | paste -sd, -
+}
+
+@test "stop.sh: --dry-run anywhere after -- makes no acting docker call and runs no hook (base#2573)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  _record_docker_calls
+  local _args
+  for _args in "--dry-run" "-v --dry-run" "--dry-run -v" "--dry-run=true" "--timeout 1 --dry-run"; do
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/stop.sh" --prune -- ${_args}
+    assert_success
+    assert_equal "$(_acting_docker_calls)" ""
+    assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+    assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+  done
+  run bash "${SANDBOX}/stop.sh" --prune -- -v
+  assert_success
+  assert_equal "$(_acting_docker_calls)" "down,image prune,network prune"
+  assert_hook_argv pre --prune -- -v
+  assert_hook_argv post --prune -- -v
+}
+
 @test "stop.sh --prune -- --dry-run: previews down and prune, runs neither hooks nor docker (base#2573)" {
   seed_argv_hooks "${SANDBOX}" stop
   run bash "${SANDBOX}/stop.sh" --prune -- --dry-run
