@@ -214,6 +214,11 @@ main() {
         _sanitize_lang _LANG "stop"
         shift 2
         ;;
+      --)
+        shift
+        PASSTHROUGH+=("$@")
+        break
+        ;;
       *)
         PASSTHROUGH+=("$1")
         shift
