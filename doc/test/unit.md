@@ -3020,6 +3020,25 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
+### test/bats/unit/deploy_compose_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `_generate_resolved_compose: self-contained -- no variable interpolation, restart present, image pinned (#832)` | resolved + self-contained |
+| `_generate_resolved_compose: strips the dev-host workspace bind and bakes env (no -v/-e) (#832)` | dev-host strip |
+| `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
+| `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
+| `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
+| `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
+| `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
+| `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
+| `_generate_resolved_compose: the watchdog env leaves environment: for the bundle .env (#868)` | - |
+| `_generate_bundle_env writes the field .env with watchdog + [environment] defaults (#868)` | - |
+| `_generate_resolved_compose: no environment: block when the watchdog is off and gui is off (#840)` | - |
+| `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
+| `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
+| `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
+
 ### test/bats/unit/deploy_hint_spec.bats (6)
 
 Covers the "regenerate this artifact" hints stamped into what the deploy
@@ -3073,24 +3092,24 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (81)
+### test/bats/unit/deploy_spec.bats (67)
 
-Covers the self-contained field-deploy generator (#832; ADR-3 amended by
-ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
-self-contained `docker compose` (superseding the #497 raw `docker run`
-tar.xz): `_resolve_deploy_version` (the `<repo>:<stage>-<version>` image
-stamp), `_resolve_deploy_context` (the conf-resolution shared with apply),
-`_generate_resolved_compose` (the resolved `compose.yaml` -- no variable
-interpolation, no `setup.conf`/`.env` dependency, dev-host workspace bind
-stripped, `restart: unless-stopped` added, tunable-manifest paths bound,
-per-stage params carried, follows the stage for GUI/X11),
-`_generate_deploy_launcher` (the thin up/down/logs `deploy.sh`), and
-`_generate_deploy_bundle` (the folder orchestrator; docker/xz/cp steps
-mocked via `_dry_run_cmd`, no real daemon). Also covers `_setup_deploy`'s
-stage-eligibility guard (#841): the `--stage` a user names must satisfy
-`_is_deployable_stage` (PRD invariant 8 / ADR-00000023 sec.4), so the
-template-managed baseline, the legacy aliases and any `*-test` stage are
-refused before any build or bundle step.
+With deploy_compose_spec.bats, covers the self-contained field-deploy
+generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
+FOLDER run via a fully-resolved, self-contained `docker compose`
+(superseding the #497 raw `docker run` tar.xz): `_resolve_deploy_version`
+(the `<repo>:<stage>-<version>` image stamp), `_resolve_deploy_context` (the
+conf-resolution shared with apply), `_generate_resolved_compose` (the
+resolved `compose.yaml` -- no variable interpolation, no `setup.conf`/`.env`
+dependency, dev-host workspace bind stripped, `restart: unless-stopped`
+added, tunable-manifest paths bound, per-stage params carried, follows the
+stage for GUI/X11), `_generate_deploy_launcher` (the thin up/down/logs
+`deploy.sh`), and `_generate_deploy_bundle` (the folder orchestrator;
+docker/xz/cp steps mocked via `_dry_run_cmd`, no real daemon). Also covers
+`_setup_deploy`'s stage-eligibility guard (#841): the `--stage` a user names
+must satisfy `_is_deployable_stage` (PRD invariant 8 / ADR-00000023 sec.4),
+so the template-managed baseline, the legacy aliases and any `*-test` stage
+are refused before any build or bundle step.
 
 | Test | Description |
 |------|-------------|
@@ -3105,20 +3124,6 @@ refused before any build or bundle step.
 | `_resolve_deploy_context: legacy [deploy] runtime alias resolves gpu_runtime_mode (#506/#481)` | legacy alias |
 | `_resolve_deploy_context: dri_groups auto resolves host GIDs via the SETUP_DETECT_DRI_GROUPS operator override (#506/#496)` | dri auto |
 | `_resolve_deploy_context: dri_groups off yields empty (#506/#496)` | dri off |
-| `_generate_resolved_compose: self-contained -- no variable interpolation, restart present, image pinned (#832)` | resolved + self-contained |
-| `_generate_resolved_compose: strips the dev-host workspace bind and bakes env (no -v/-e) (#832)` | dev-host strip |
-| `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
-| `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
-| `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
-| `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
-| `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
-| `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
-| `_generate_resolved_compose: the watchdog env leaves environment: for the bundle .env (#868)` | - |
-| `_generate_bundle_env writes the field .env with watchdog + [environment] defaults (#868)` | - |
-| `_generate_resolved_compose: no environment: block when the watchdog is off and gui is off (#840)` | - |
-| `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
-| `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
-| `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
 | `_generate_deploy_launcher: writes an executable up/down/logs launcher (#832)` | launcher shape |
 | `_generate_deploy_launcher: a no-arg invocation defaults to up without a set -e early exit (#832)` | no-arg default up |
 | `_generate_deploy_launcher: generated launcher is ShellCheck-clean (#832)` | shellcheck-clean output |
