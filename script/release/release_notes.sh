@@ -316,6 +316,22 @@ _check_lead() {
   fi
 }
 
+_check_versions() {
+  local _tag="${1}" _lead="${2}" _where="${_RN_FILE["${1}"]}" _stale
+  _stale="$(grep -oE '(upgrade(\.sh)? +|@|:)v[0-9.]+-rc[0-9]+|本候選版' \
+    <<< "${_lead}" | sort -u | paste -sd'|' || true)"
+  if [[ -n "${_stale}" ]]; then
+    err "REFUSING: ${_tag} still describes a release candidate in ${_where}:" \
+        "${_stale}. Name ${_tag} there instead."
+    return 1
+  fi
+  if ! grep -qE "${_tag//./\\.}([^0-9-]|\$)" <<< "${_lead#*"${_RN_STEPS}"}"; then
+    err "REFUSING: the upgrade steps of ${_tag} never name ${_tag} in" \
+        "${_where}. Say which version to upgrade to."
+    return 1
+  fi
+}
+
 _print_if_breaking() {
   local _heading="${1}" _entry="${2}"
   [[ -n "${_entry}" ]] || return 0
@@ -366,6 +382,7 @@ _final_page() {
   local _tag="${1}" _lead _source _part _breaking=''
   _lead="$(_section_lead "${_tag}")"
   _check_lead "${_tag}" "${_lead}" || return 1
+  _check_versions "${_tag}" "${_lead}" || return 1
   for _source in "${@:2}"; do
     _part="$(_breaking_entries "${_source}" "${_tag}")" || return 1
     [[ -z "${_part}" ]] || _breaking+="${_part}"$'\n'
