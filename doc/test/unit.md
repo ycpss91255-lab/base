@@ -10347,7 +10347,7 @@ call begin + detach
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
 
-### test/bats/unit/triage_label_yaml_spec.bats (11)
+### test/bats/unit/triage_label_yaml_spec.bats (13)
 
 | Test | Description |
 |------|-------------|
@@ -10362,6 +10362,8 @@ call begin + detach
 | `triage-label: a label set with no state label gets needs-triage, one with a state label does not` | The rule is "exactly one state label" and the roster is the doc's table, so the predicate is a count of roster names in the label set the issue carries NOW. No state label, whatever else is there (a kind label set at creation, or the last state just removed), gets the intake role; any one role from the doc -- read here, not from the step's own copy -- gets nothing. An unconditional add, an inverted gate, a counter that only looks for needs-triage and a hand-copied roster missing a role all fail one half of this (base#1713) |
 | `triage-label: needs-triage left beside another state label is removed` | The rule is "exactly one state label", and the common way to break it is moving an issue on without taking the intake role off: adding ready-for-agent while needs-triage is still set leaves two states, and an agent picking ready-for-agent work is handed an issue that is also still untriaged. needs-triage next to ANY other role from the doc's table -- read here, not from the step's own copy -- is the leftover, so the step removes it and makes no other edit; the later role is the decision (base#1713) |
 | `triage-label: a failed label read adds nothing` | The step decides from a label read, and an API error is not an answer. Reading a failed `gh api` as an empty set (`\|\| true`, `\|\| echo '[]'`) would see "no state label" on an issue that carries ready-for-agent and add needs-triage to it, breaking the very rule this net enforces. A failed read fails the step and edits nothing (base#1713) |
+| `triage-label: two state labels without needs-triage fail the step and name both (base#1976)` | - |
+| `triage-label: needs-triage beside two other state labels is removed and the rest is reported (base#1976)` | - |
 
 ### test/bats/unit/tui_backend_spec.bats (30)
 

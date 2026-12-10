@@ -360,3 +360,39 @@ STUB
   run grep -c '^issue edit' "${BATS_TEST_TMPDIR}/gh.log"
   assert_output '0'
 }
+
+@test "triage-label: two state labels without needs-triage fail the step and name both (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  local _roles _a _b _n=0
+  _roles="$(_state_roles | grep -vxF needs-triage)"
+  [ -n "${_roles}" ]
+  while IFS= read -r _a; do
+    while IFS= read -r _b; do
+      [[ "${_a}" < "${_b}" ]] || continue
+      _n=$((_n + 1))
+      run _triage_step_for "[{\"name\":\"enhancement\"},{\"name\":\"${_a}\"},{\"name\":\"${_b}\"}]"
+      assert_failure
+      [ "${status}" -ne 2 ]
+      assert_output --partial '::error'
+      assert_output --partial 'issue #4242 carries 2 state labels'
+      assert_output --partial "${_a}"
+      assert_output --partial "${_b}"
+      refute_output --partial 'enhancement'
+      refute_output --partial 'nothing to change'
+      run cat "${BATS_TEST_TMPDIR}/gh.log"
+      assert_output 'api --paginate repos/ycpss91255-lab/base/issues/4242/labels'
+    done <<< "${_roles}"
+  done <<< "${_roles}"
+  [ "${_n}" -eq 10 ]
+}
+
+@test "triage-label: needs-triage beside two other state labels is removed and the rest is reported (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  run _triage_step_for '[{"name":"needs-triage"},{"name":"ready-for-agent"},{"name":"wontfix"}]'
+  assert_failure
+  [ "${status}" -ne 2 ]
+  assert_output --partial '::error'
+  assert_output --partial 'issue #4242 carries 2 state labels: ready-for-agent wontfix'
+  run grep -v '^api ' "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output 'issue edit 4242 --repo ycpss91255-lab/base --remove-label needs-triage'
+}
