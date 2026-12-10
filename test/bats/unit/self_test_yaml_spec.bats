@@ -2717,7 +2717,7 @@ EOF
   # the guard follows a change to the group count instead of pinning it.
   local -a _groups=()
   mapfile -t _groups < <(lint_static_groups "${WF}")
-  [ "${#_groups[@]}" -ge 2 ] \
+  [ "${#_groups[@]}" -ge 1 ] \
     || fail "the lint-static matrix declares ${#_groups[@]} group entries; the grouped lints below would all be reported unrun"
 
   local -a _grouped=()
@@ -2767,8 +2767,8 @@ EOF
 @test "self-test.yaml: the lint-static matrix names group positions, never drivers (base#1071)" {
   local -a _groups=()
   mapfile -t _groups < <(lint_static_groups "${WF}")
-  [ "${#_groups[@]}" -ge 2 ] \
-    || fail "the lint-static matrix declares ${#_groups[@]} group entries; it is not the grouped form (or the matrix key is not 'group')"
+  [ "${#_groups[@]}" -eq 1 ] \
+    || fail "the lint-static matrix declares ${#_groups[@]} group entries, expected the one group that runs every lint at once (base#2655)"
 
   local _total="" _g _index
   local -a _indices=()
@@ -2807,7 +2807,7 @@ EOF
       "the self-test dispatcher that lists a lint group's members"
   local -a _groups=()
   mapfile -t _groups < <(lint_static_groups "${WF}")
-  [ "${#_groups[@]}" -ge 2 ] \
+  [ "${#_groups[@]}" -ge 1 ] \
     || fail "the lint-static matrix declares ${#_groups[@]} group entries"
 
   local _name
@@ -3546,8 +3546,8 @@ _lint_probe_gating_errors() {
   local _group
   local -a _groups=()
   mapfile -t _groups < <(yq '.jobs.lint-static.strategy.matrix.group[]' "${WF}")
-  (( ${#_groups[@]} > 1 )) \
-    || fail "self-test.yaml's lint-static has no multi-leg group matrix; this check has nothing to see"
+  (( ${#_groups[@]} > 0 )) \
+    || fail "self-test.yaml's lint-static has no group matrix; this check has nothing to see"
   for _group in "${_groups[@]}"; do
     grep -qF "self-test.yaml:lint-static#" <<< "$(grep -F "\"group\":\"${_group}\"" <<< "${output}" | grep "^ran"$'\t')" \
       || fail "the probe never ran lint-static's '${_group}' leg:"$'\n'"${output}"
