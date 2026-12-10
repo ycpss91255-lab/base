@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
+<!-- sync: per-repo-runtime-configuration 26d203a2d820 962a39e960c5 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -296,7 +296,15 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
 會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
-`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`；既有備份內容不同時會保留，
+新備份改名為 `<name>.bak.1`、`.bak.2`…）。
+
+備份不會自動刪除，`just docker prune` 也不會清。確定全部不需要後，在 repo 根目錄
+自行刪除（拿掉最後的 `xargs` 那段只會列出檔名）：
+
+```bash
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
 ### 單一 conf、15 個 section

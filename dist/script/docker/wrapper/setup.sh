@@ -138,18 +138,18 @@ _setup_msg_usage() {
 
 _setup_msg_reset() {
   case "${_LANG}:${1:?}" in
-    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak）。繼續嗎？" ;;
-    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak）。继续吗？" ;;
-    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ）。続行しますか？" ;;
-    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak)" ;;
+    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak，檔名已被使用時加編號，例如 .bak.1）。繼續嗎？" ;;
+    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak，文件名已被使用时加编号，例如 .bak.1）。继续吗？" ;;
+    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ。名前が使用済みなら .bak.1 のように番号を付けます）。続行しますか？" ;;
+    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak; a name already in use gets a number, such as .bak.1)" ;;
     zh-TW:aborted)   echo "已取消，未變更任何檔案" ;;
     zh-CN:aborted)   echo "已取消，未更改任何文件" ;;
     ja:aborted)      echo "中断されました。ファイルは変更されていません" ;;
     *:aborted)       echo "Aborted; no files changed" ;;
-    zh-TW:done)      echo "setup.toml 已重設為模板預設值（先前內容備份於 .bak）" ;;
-    zh-CN:done)      echo "setup.toml 已重置为模板默认值（之前内容备份至 .bak）" ;;
-    ja:done)         echo "setup.toml をテンプレートのデフォルトにリセットしました（旧内容は .bak に保存）" ;;
-    *:done)          echo "setup.toml reset to template default (prior contents saved to .bak)" ;;
+    zh-TW:done)      echo "setup.toml 已重設為模板預設值（先前內容備份於 .bak，檔名已被使用時為 .bak.1、.bak.2…）" ;;
+    zh-CN:done)      echo "setup.toml 已重置为模板默认值（之前内容备份至 .bak，文件名已被使用时为 .bak.1、.bak.2…）" ;;
+    ja:done)         echo "setup.toml をテンプレートのデフォルトにリセットしました（旧内容は .bak に保存。名前が使用済みなら .bak.1、.bak.2…）" ;;
+    *:done)          echo "setup.toml reset to template default (prior contents saved to .bak, or .bak.1, .bak.2, ... when that name was in use)" ;;
     zh-TW:needs_yes) echo "非互動模式：請加 --yes 才會執行 reset（避免誤刪）" ;;
     zh-CN:needs_yes) echo "非交互模式：请加 --yes 才会执行 reset（避免误删）" ;;
     ja:needs_yes)    echo "非対話モード: --yes を指定しないと reset は実行されません（誤削除防止）" ;;
@@ -307,6 +307,8 @@ Subcommands:
                 Overwrite setup.toml with the template default. Existing
                 setup.toml, .env, and .env.generated are saved to
                 setup.toml.bak, .env.bak, and .env.generated.bak.
+                An existing backup with other content is kept; the new
+                one becomes .bak.1, .bak.2, and so on.
                 Without --yes, prompts for confirmation; non-tty
                 without --yes refuses to proceed.
   deploy [--stage S] [--output D] [--dry-run] [-y|--yes]

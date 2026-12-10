@@ -1425,6 +1425,16 @@ EOF
   done
 }
 
+@test "reset.confirm says that a taken .bak name gets a number, in every locale (base#2732)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    _LANG="${_lang}"
+    _tui_init_lang
+    run _tui_msg reset.confirm
+    assert_output --partial ".bak.1"
+  done
+}
+
 # why: reset means "go back to the template". That is three things at once
 # -- drop this repo's own layer, re-seed it from the template, and throw
 # away the pending edits -- and leaving any one of them out gives the user
@@ -1454,6 +1464,23 @@ EOF
   [ "${#_TUI_REMOVED[@]}" -eq 0 ]
   assert_equal "${_TUI_CURRENT[network.mode]}" "none"
   warned "$(_tui_msg reset.done)"
+}
+
+@test "_do_reset: twice keeps the first backup and names each one (base#2732)" {
+  stub_chain
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[network]\nmode = "host"\n' > "${_CHAIN_REPO}/setup.toml"
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  _TUI_SCRIPT_DIR=/source/dist/script/docker/wrapper
+  queue "0|"
+  _do_reset
+  warned "${_CHAIN_REPO}/setup.toml.bak"
+  printf '[network]\nmode = "bridge"\n' > "${_CHAIN_REPO}/setup.toml"
+  queue "0|"
+  _do_reset
+  warned "${_CHAIN_REPO}/setup.toml.bak.1"
+  grep -q '"host"' "${_CHAIN_REPO}/setup.toml.bak"
+  grep -q '"bridge"' "${_CHAIN_REPO}/setup.toml.bak.1"
 }
 
 # why: a failed reset is not a reset. The status used to be swallowed with

@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **711 tests**.
+Integration specs under `test/bats/integration/`: **741 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -79,6 +79,46 @@ because the text is not what decides which image a run pulls.
 | `compose.yaml: an unset TEST_TOOLS_IMAGE fails naming the just recipe to run (#896)` | #896 loud, and actionable |
 | `compose.yaml: ci-system hands the container the TEST_TOOLS_IMAGE it runs (base#2173)` | a tag the caller pinned cannot be derived inside the container |
 | `compose.yaml: ci-system forwards GITHUB_ACTIONS when it is set, and nothing when it is not (base#2173)` | GITHUB_ACTIONS is how _run_system knows a CI runner from a local run |
+
+### test/bats/integration/config_backup_links_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `init.sh --gen-conf --force does not take a link for a backup (base#2732)` | - |
+| `setup.sh reset --yes does not take a link for a backup (base#2732)` | - |
+| `build.sh --reset-conf -y does not take a link for a backup (base#2732)` | - |
+| `the INI migration does not take a link for a backup (base#2732)` | - |
+| `a backup name that is a link elsewhere is left alone (base#2732)` | - |
+| `a dangling link as backup name is skipped, not followed (base#2732)` | - |
+
+### test/bats/integration/config_backup_rollback_spec.bats (24)
+
+| Test | Description |
+|------|-------------|
+| `a rolled back upgrade leaves .setup.conf and its backup as they were (base#2732)` | - |
+| `a rolled back upgrade leaves .setup.conf as it was without an older backup (base#2732)` | - |
+| `a rolled back upgrade leaves .setup.conf.local and its backup as they were (base#2732)` | - |
+| `a rolled back upgrade leaves an old .env cache and its backup as they were (base#2732)` | - |
+| `a tracked .setup.conf is still converted and removed by the upgrade (base#2732)` | - |
+| `the first setup apply after the upgrade retires .setup.conf (base#2732)` | - |
+| `the first build after the upgrade finishes it without another command (base#2732)` | - |
+| `a .setup.conf changed after the upgrade is kept and reported (base#2732)` | - |
+| `an old .env cache is moved by the first build after the upgrade (base#2732)` | - |
+| `init keeps the files when only one sign of an upgrade is there (base#2732)` | - |
+| `the converted file is recognised without the record in the git directory (base#2732)` | - |
+| `a record left by a rolled back upgrade does not hide a later change (base#2732)` | - |
+| `settings changed in both files keep setup.toml and the old file (base#2732)` | - |
+| `a build that fails after the upgrade can be repeated without a second backup (base#2732)` | - |
+| `two commands that finish the upgrade at the same time make one backup (base#2732)` | - |
+| `a backup that cannot be made keeps the old file and the build (base#2732)` | - |
+| `an upgrade without files to move still updates the generated files (base#2732)` | - |
+| `init says whether it recognised the upgrade (base#2732)` | - |
+| `stop, exec and prune act on the same containers before the first build (base#2732)` | - |
+| `just base init on top of the upgrade merge says what is left and what to run (base#2732)` | - |
+| `each first command finishes the upgrade while the merge is still HEAD (base#2732)` | - |
+| `init --gen-conf --force waits for the repo lock before it replaces setup.toml (base#2732)` | - |
+| `init outside an upgrade still moves .setup.conf to its backup (base#2732)` | - |
+| `an upgrade in a linked worktree keeps its state apart from the main one (base#2732)` | - |
 
 ### test/bats/integration/config_gen_admit_spec.bats (5)
 

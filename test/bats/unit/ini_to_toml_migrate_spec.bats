@@ -1067,6 +1067,49 @@ EOF
   assert [ -f "${TEMP_DIR}/.setup.conf.local.bak" ]
 }
 
+@test "_migrate_ini_to_toml keeps existing backups of both INI layers (base#2732)" {
+  local _f
+  for _f in .setup.conf .setup.conf.local; do
+    printf '[gui]\nmode = off\n' > "${TEMP_DIR}/${_f}"
+    printf 'older\n' > "${TEMP_DIR}/${_f}.bak"
+  done
+  run bash -c "$(_src); _migrate_ini_to_toml '${TEMP_DIR}'"
+  assert_success
+  for _f in .setup.conf .setup.conf.local; do
+    assert_output --partial "${_f}.bak.1"
+    assert_equal "$(cat "${TEMP_DIR}/${_f}.bak")" "older"
+    assert_equal "$(cat "${TEMP_DIR}/${_f}.bak.1")" "$(printf '[gui]\nmode = off')"
+    assert [ ! -e "${TEMP_DIR}/${_f}" ]
+  done
+}
+
+@test "_migrate_ini_to_toml keeps the INI source when its backup cannot be written (base#2732)" {
+  printf '[gui]\nmode = off\n' > "${TEMP_DIR}/.setup.conf"
+  mkdir "${TEMP_DIR}/.setup.conf.bak"
+  run bash -c "$(_src); _migrate_ini_to_toml '${TEMP_DIR}'"
+  assert_failure
+  assert [ -f "${TEMP_DIR}/.setup.conf" ]
+}
+
+@test "_migrate_env_local_to_toml keeps an existing .env.local.bak (base#2732)" {
+  printf 'KEY=VALUE\n' > "${TEMP_DIR}/.env.local"
+  printf 'older\n' > "${TEMP_DIR}/.env.local.bak"
+  run bash -c "$(_src); _migrate_env_local_to_toml '${TEMP_DIR}'"
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/.env.local.bak")" "older"
+  assert_equal "$(cat "${TEMP_DIR}/.env.local.bak.1")" "KEY=VALUE"
+  assert [ ! -e "${TEMP_DIR}/.env.local" ]
+}
+
+@test "_migrate_env_local_to_toml fails and keeps .env.local when the backup fails (base#2732)" {
+  printf 'KEY=VALUE\n' > "${TEMP_DIR}/.env.local"
+  mkdir "${TEMP_DIR}/.env.local.bak"
+  run bash -c "$(_src); _migrate_env_local_to_toml '${TEMP_DIR}'"
+  assert_failure
+  assert_equal "$(cat "${TEMP_DIR}/.env.local")" "KEY=VALUE"
+  refute_output --partial "MIGRATION"
+}
+
 # ── .setup.conf.local -> setup.local.toml ──────────────────────────────
 
 # why: The per-instance override is converted the same way

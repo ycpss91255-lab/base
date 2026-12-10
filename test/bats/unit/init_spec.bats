@@ -577,6 +577,72 @@ REMOTE
   assert_output "USER_NAME=existing"
 }
 
+_seed_force_fixture() {
+  mkdir -p "${TMP_REPO}/.base/dist"
+  printf '[[image.rules]]\nrule = "@basename"\n' > "${TMP_REPO}/.base/dist/setup.toml"
+  printf '# mine\n' > "${TMP_REPO}/setup.toml"
+  printf 'MINE=1\n' > "${TMP_REPO}/.env"
+  printf 'IMAGE_NAME=mine\n' > "${TMP_REPO}/.env.generated"
+}
+
+_force_gen_conf() {
+  ( cd "${TMP_REPO}" && bash .base/dist/script/base/init.sh "$@" --gen-conf --force )
+}
+
+@test "init.sh --gen-conf --force twice keeps the user's first backup (base#2732)" {
+  _seed_force_fixture
+  run _force_gen_conf
+  assert_success
+  printf 'REGENERATED=1\n' > "${TMP_REPO}/.env"
+  printf 'IMAGE_NAME=regenerated\n' > "${TMP_REPO}/.env.generated"
+  run _force_gen_conf
+  assert_success
+  assert_equal "$(cat "${TMP_REPO}/setup.toml.bak")" "# mine"
+  assert_equal "$(cat "${TMP_REPO}/.env.bak")" "MINE=1"
+  assert_equal "$(cat "${TMP_REPO}/.env.generated.bak")" "IMAGE_NAME=mine"
+  cmp "${TMP_REPO}/.base/dist/setup.toml" "${TMP_REPO}/setup.toml.bak.1"
+  assert_equal "$(cat "${TMP_REPO}/.env.bak.1")" "REGENERATED=1"
+  assert_equal "$(cat "${TMP_REPO}/.env.generated.bak.1")" "IMAGE_NAME=regenerated"
+}
+
+@test "init.sh --gen-conf --force adds no backup for content already backed up (base#2732)" {
+  _seed_force_fixture
+  local _i
+  for _i in 1 2 3 4; do
+    run _force_gen_conf
+    assert_success
+  done
+  run bash -c "cd '${TMP_REPO}' && LC_ALL=C ls -A | grep -F .bak"
+  assert_output "$(printf '%s\n' .env.bak .env.generated.bak setup.toml.bak setup.toml.bak.1)"
+}
+
+@test "init.sh --gen-conf --force prints a restore command that works, in every locale (base#2732)" {
+  local _lang _cmd
+  for _lang in en zh-TW zh-CN ja; do
+    _seed_force_fixture
+    printf 'older\n' > "${TMP_REPO}/setup.toml.bak"
+    rm -f "${TMP_REPO}"/setup.toml.bak.*
+    run _force_gen_conf --lang "${_lang}"
+    assert_success
+    assert_output --partial "${TMP_REPO}/setup.toml.bak.1"
+    _cmd="$(grep -oE "cp -- [^ ]*/setup\.toml\.bak\.1 [^ ]*/setup\.toml" <<< "${output}" | head -n 1)"
+    [[ -n "${_cmd}" ]] || fail "${_lang}: no restore command: ${output}"
+    bash -c "${_cmd}"
+    assert_equal "$(cat "${TMP_REPO}/setup.toml")" "# mine"
+    assert_equal "$(cat "${TMP_REPO}/setup.toml.bak")" "older"
+  done
+}
+
+@test "init.sh --gen-conf --force changes nothing when a backup cannot be written (base#2732)" {
+  _seed_force_fixture
+  mkdir "${TMP_REPO}/setup.toml.bak"
+  run _force_gen_conf
+  assert_failure
+  assert_equal "$(cat "${TMP_REPO}/setup.toml")" "# mine"
+  run ls -A "${TMP_REPO}/setup.toml.bak"
+  assert_output ""
+}
+
 # why: #692 missing-template _error
 @test "_gen_setup_conf errors when the template setup.conf is absent (#692)" {
   # A broken/partial subtree has no template setup.conf -- the exact

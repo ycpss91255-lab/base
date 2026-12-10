@@ -1966,15 +1966,13 @@ _gen_setup_conf() {
     _error "Template setup.toml not found at ${_src}"
   fi
   if [[ "${_force}" == "true" ]]; then
-    _reset_conf_backup "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
-    local _target
-    while IFS= read -r _target; do
-      _log "Backed up existing ${_target##*/} → ${_target}.bak"
-    done < <(_reset_conf_backup_targets "${REPO_ROOT}")
+    _setup_lock "${REPO_ROOT}" || _error "Could not lock ${REPO_ROOT}"
+    _reset_conf_backup init "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
   elif [[ -f "${_dst}" ]]; then
     _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
   fi
   cp -f "${_src}" "${_dst}"
+  _setup_unlock
   _log "Created ${_dst}"
   _log "Edit it to customize runtime settings for this repo."
 }
@@ -2007,6 +2005,10 @@ _call_setup() {
   local _setup="${TEMPLATE_DIR}/dist/script/docker/wrapper/setup.sh"
   if [[ ! -f "${_setup}" ]]; then
     _log "Skipping setup.sh (${_setup} not found)"
+    return 0
+  fi
+  if _upgrade_is_running && _upgrade_apply_moves_files "${REPO_ROOT}"; then
+    _upgrade_apply_deferred_notice init
     return 0
   fi
   _log "Running setup.sh to generate .env + compose.yaml"
@@ -2217,6 +2219,8 @@ Options:
                      Overwrite existing setup.toml,
                      backing up existing setup.toml, .env, and .env.generated
                      to setup.toml.bak, .env.bak, and .env.generated.bak first.
+                     An existing backup with other content is kept; the new
+                     one becomes <name>.bak.1, .bak.2, and so on.
   --list-installed-paths
                      Print, one per line, every repo-relative path an
                      existing-repo resync guarantees a consumer carries,
@@ -2311,6 +2315,8 @@ EOF
     _bootstrap_just
   fi
 
+  _upgrade_detect "${REPO_ROOT}" "${TEMPLATE_REL}"
+
   local template_version=""
   template_version="$(_detect_template_version)"
 
@@ -2333,6 +2339,7 @@ EOF
   fi
 
   _call_setup
+  _upgrade_sources_notice init "${REPO_ROOT}"
 
   # AFTER _call_setup, not at the end of _init_existing_repo, because
   # `setup.toml` is written there and it is one of the paths
