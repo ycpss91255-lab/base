@@ -1439,7 +1439,7 @@ buildx imagetools inspect --raw ${_image}@sha256:${_FX_SHARD_AMD64}"
 # why: Every later read goes through `${IMAGE}@<answer>`, so an answer that is
 # not a digest would make the step read a reference nobody resolved. The
 # step refuses it at the source, naming the tag, before any comparison. An
-# empty answer is one way; a nonempty answer outside `^sha256:[0-9a-f]+$` is
+# empty answer is one way; a nonempty answer outside `^sha256:[0-9a-f]{64}$` is
 # the rest: no algorithm, another algorithm, no hex, uppercase or non-hex
 # digits, and a real digest with text before or after it.
 @test "release-test-tools.yaml: the tag confirmation refuses a tag that does not resolve to a digest (base#1510)" {
@@ -1453,6 +1453,9 @@ buildx imagetools inspect --raw ${_image}@sha256:${_FX_SHARD_AMD64}"
     'sha256:not-a-hex-digest'
     "x sha256:${_FX_MAIN}"
     "sha256:${_FX_MAIN} x"
+    'sha256:abc'
+    "sha256:${_FX_MAIN%?}"
+    "sha256:${_FX_MAIN}0"
   )
   for _answer in "${_answers[@]}"; do
     printf 'answer: [%s]\n' "${_answer}"
