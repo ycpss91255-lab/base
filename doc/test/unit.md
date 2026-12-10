@@ -5957,7 +5957,7 @@ cache output a run leaves behind.
 | `org name: every excluded run or editor directory is one .gitignore lists (base#2119)` | A directory may be passed over because git ignores it and for no other reason; an excluded name .gitignore does not list could be a tracked directory, and the scan would silently stop covering it (base#2119) |
 | `org name: the tree outside the historical record names no retired org (base#2106)` | The live tree names only the current org: no file outside the historical record carries a retired one. |
 
-### test/bats/unit/per_test_timeout_spec.bats (10)
+### test/bats/unit/per_test_timeout_spec.bats (13)
 
 Nothing in the repo set BATS_TEST_TIMEOUT, so one hung test was unbounded
 locally and, in CI, became a job-level cancellation that names no test
@@ -5985,6 +5985,9 @@ the outer run's value, which is the wrong mode's value.
 | `per-test timeout: the local compose run forwards PER_TEST_TIMEOUT, ci and coverage` | PER_TEST_TIMEOUT is the documented knob, but `just test` and `just test coverage` read it on the HOST while the driver that honours it runs inside `docker compose run`. A dispatch that does not forward it leaves the override silently ignored on the user-facing path, while the knob tests above, which call the driver directly, still pass (base#1413). |
 | `unit shard timing: a passing test's ok line ends with its duration in ms` | CI shows no per-test duration for a unit shard, so a shard that nears the per-test bound cannot be traced to a test (base#2413). bats 1.13.0 `--timing` ends each result line with ` in <N>ms`. |
 | `unit shard timing: a failing test still exits 1 and is reported as 'not ok N <name>' plus the duration` | --timing must only add the suffix: the exit code and the failure line's name stay what they are without it (base#2413). |
+| `per-test timeout: no spec bounds a command with a fixed number of seconds (base#2865)` | - |
+| `per-test timeout: the fixed-bound scan finds every spelling and skips a bound that follows the driver (base#2865)` | - |
+| `per-test timeout: HANG_BOUND is the bound the driver gave this test (base#2865)` | - |
 
 ### test/bats/unit/pin_checksum_lint_spec.bats (5)
 

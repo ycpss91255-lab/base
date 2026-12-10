@@ -455,3 +455,76 @@ ${TIMING_OUT}"
   assert_line --regexp '^not ok [0-9]+ fixture timing fails in [0-9]+ms$'
   assert_line --regexp '^ok [0-9]+ fixture timing passes'
 }
+
+_fixed_bounds() {
+  local _f _line
+  while IFS= read -r _f; do
+    while IFS= read -r _line; do
+      printf '%s|%s\n' "${_f#"${1}/"}" "${_line}"
+    done < <(code_lines "${_f}" | grep -E \
+      '(^|[^[:alnum:]_-])timeout +((-k|-s) +[^ ]+ +|-[^ ]+ +)*([0-9]+(\.[0-9]*)?|\.[0-9]+)[smhd]?( |$)')
+  done < <(find "${1}" -type f \( -name '*.bats' -o -name '*.bash' \) | LC_ALL=C sort)
+}
+
+@test "per-test timeout: no spec bounds a command with a fixed number of seconds (base#2865)" {
+  local -a _allowed=(
+    'unit/conf_abnormal_input_spec.bats|timeout --kill-after=5 60 bash -c'
+    'unit/config_gen_gates_spec.bats|timeout 120 "${_runner}" >/dev/null'
+    'unit/config_gen_gates_spec.bats|timeout -k 5 --foreground 2m "${_runner}" >/dev/null'
+    'unit/config_gen_gates_spec.bats|timeout 480 "${_runner}" >/dev/null'
+    "unit/config_gen_gates_spec.bats|the redpath ran under 'timeout 120 "
+    'unit/config_gen_gates_spec.bats|"timeout 480 ${_runner}"'
+    'unit/watchdog_supervision_spec.bats|run timeout 5 %s -c'
+  )
+  local _hit _entry _i _bad=""
+  local -a _used=()
+  while IFS= read -r _hit; do
+    [[ -n "${_hit}" && "${_hit}" != unit/per_test_timeout_spec.bats\|* ]] || continue
+    for _i in "${!_allowed[@]}"; do
+      _entry="${_allowed[_i]}"
+      if [[ "${_hit%%|*}" == "${_entry%%|*}" && "${_hit#*|}" == *"${_entry#*|}"* ]]; then
+        _used[_i]=1
+        continue 2
+      fi
+    done
+    _bad+="${_hit}"$'\n'
+  done < <(_fixed_bounds /source/test/bats)
+  for _i in "${!_allowed[@]}"; do
+    [[ -n "${_used[_i]:-}" ]] || _bad+="unused exception: ${_allowed[_i]}"$'\n'
+  done
+  [[ -z "${_bad}" ]] || fail "use HANG_BOUND, which follows PER_TEST_TIMEOUT:"$'\n'"${_bad}"
+}
+
+@test "per-test timeout: the fixed-bound scan finds every spelling and skips a bound that follows the driver (base#2865)" {
+  local _root="${BATS_TEST_TMPDIR}/scan"
+  mkdir -p "${_root}/unit"
+  cat > "${_root}/unit/a_spec.bats" <<'SPEC'
+  run timeout 60 one
+  timeout --kill-after=5 20 two
+  timeout -k 5 --foreground 2m three
+  (cd x; timeout 0.5s four)
+  run timeout "${HANG_BOUND}" five
+  # run timeout 60 six
+  BATS_TEST_TIMEOUT=7 seven
+SPEC
+  printf 'timeout 9 eight\n' > "${_root}/unit/h.bash"
+  run _fixed_bounds "${_root}"
+  assert_success
+  assert_output 'unit/a_spec.bats|  run timeout 60 one
+unit/a_spec.bats|  timeout --kill-after=5 20 two
+unit/a_spec.bats|  timeout -k 5 --foreground 2m three
+unit/a_spec.bats|  (cd x; timeout 0.5s four)
+unit/h.bash|timeout 9 eight'
+}
+
+@test "per-test timeout: HANG_BOUND is the bound the driver gave this test (base#2865)" {
+  local _bound
+  for _bound in 7 4321; do
+    run env BATS_TEST_TIMEOUT="${_bound}" bash -c 'bats_load_library() { :; }; source "$1"; printf "%s" "${HANG_BOUND:-unset}"' _ "${BATS_TEST_DIRNAME}/test_helper.bash"
+    assert_success
+    assert_output "${_bound}"
+  done
+  run env -u BATS_TEST_TIMEOUT bash -c 'bats_load_library() { :; }; source "$1"; printf "%s" "${HANG_BOUND:-unset}"' _ "${BATS_TEST_DIRNAME}/test_helper.bash"
+  assert_success
+  assert_output 120
+}
