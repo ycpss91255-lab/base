@@ -13,9 +13,10 @@ sibling docs below.
 > released version's figure belongs to that release.
 >
 > The `just test` self-test suite is **Unit + Integration** -- what CI runs
-> in the `bats-unit` matrix on a pull request, and elsewhere in the
-> `coverage` matrix (under kcov) plus the `bats-fragile` job (the
-> kcov-fragile tests, uninstrumented). System and smoke specs are
+> in the `bats-unit` matrix on a pull request, and in the merge queue, on a
+> dispatch and on a tag not yet verified in the `coverage` matrix (under
+> kcov) plus the `bats-fragile` job (the kcov-fragile tests,
+> uninstrumented). A push to `main` runs the `coverage` matrix alone. System and smoke specs are
 > catalogued here too but are **not** part of it: System specs need host
 > docker access and are opt-in, and smoke specs are Dockerfile
 > `test`-stage build-time assertions, not self-tests. Acceptance is a
@@ -635,10 +636,11 @@ The release steps:
 3. Tag that commit and push the tag.
 
 The tag's own run does not repeat that CI (base#2190). `classify` runs
-`script/ci/release_verified.sh`, which looks for a dispatched run of the same
-commit in which both `ci-rollup` and `release-checks` succeeded. When it finds
-one, the run only does what the `release` job needs, then publishes. When it
-finds none, or the API cannot be read, the tag runs the whole CI and `release`
+`script/ci/release_verified.sh`, which reads the latest dispatched run of the
+same commit. When both `ci-rollup` and `release-checks` succeeded in it, the
+tag's run only does what the `release` job needs, then publishes. When that
+latest run failed, was cancelled or has not ended, when there is none, or when
+the API cannot be read, the tag runs the whole CI and `release`
 waits for all of it. The `classify` log says which of the two happened.
 
 **Tag names.** A version tag is `vX.Y.Z` or `vX.Y.Z-rcN`: no leading zeros,
