@@ -29,13 +29,28 @@ What changed, who is affected, and whether it breaks anything.
   an edit to a merged PR has no effect. The `single-issue-pr` job checks the
   section; after editing only the body or the title, re-run that job.
 
-`just release changelog-generate <version>` collects the entries when a
-version is released.
-
 **During the switch**, a PR that already hand-wrote its entry in
 `[Unreleased]` stays valid and needs no change. One PR uses one of the two,
 never both: the check refuses a section plus an edit to these files. The rules
 below still hold for those hand-written entries.
+
+## When a version is released
+
+1. `release-bump.sh <version>` turns `[Unreleased]` into the version's section.
+2. `just release changelog-generate <version>` merges the entry of every PR
+   since the previous tag into that section. It prints two lists: PRs without
+   an entry, and PRs whose section it could not use. Put both in the release
+   PR's body, and write the second list's entries by hand, each ending in the
+   PR number, `(#NNN)`. Running it again adds only what merged since and keeps
+   edited text.
+3. `just release changelog-index` refreshes the index.
+4. After the release PR merges, run the release checks on that commit. They
+   refuse it when a PR with a section has no entry ending in its number, which
+   happens when a PR merges after step 2. Fix it with a PR before tagging: a
+   tag cannot be moved, so the same refusal after tagging costs the version
+   number.
+
+The release PR itself carries no changelog section.
 
 ## What an entry says
 
