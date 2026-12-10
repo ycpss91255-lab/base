@@ -128,3 +128,21 @@ setup() {
   assert_success
   assert_output --partial "base.checkout.path: /some/where/else"
 }
+
+@test "compose.yaml: no service the test run starts needs a network compose would create (#2635)" {
+  local _model _services _service
+  _model="$(env HOST_UID=1 HOST_GID=1 TEST_TOOLS_IMAGE="${PINNED_IMAGE}" \
+    BASE_CHECKOUT_PATH="${PINNED_CHECKOUT}" \
+    docker compose -f "${ROOT}/compose.yaml" config --format json)"
+  _services="$(jq -r '.services | to_entries[] | select(.value.build == null) | .key' <<< "${_model}")"
+  [[ -n "${_services}" ]] || fail "compose.yaml declares no service that is run"
+  while IFS= read -r _service; do
+    _model="$(env HOST_UID=1 HOST_GID=1 TEST_TOOLS_IMAGE="${PINNED_IMAGE}" \
+      BASE_CHECKOUT_PATH="${PINNED_CHECKOUT}" \
+      docker compose -f "${ROOT}/compose.yaml" config --format json "${_service}")"
+    run jq -r --arg s "${_service}" \
+      '"\($s): \((.networks // {}) | keys | join(","))"' <<< "${_model}"
+    assert_success
+    assert_output "${_service}: "
+  done <<< "${_services}"
+}
