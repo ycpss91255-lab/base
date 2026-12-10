@@ -490,3 +490,65 @@ STUB
     assert_output --partial 'nothing to change'
   done <<< "${_roles}"
 }
+
+_backfill_command() {
+  awk '
+    $0 == "### Backfill: open issues with no state label" { inside = 1; next }
+    inside && /^#/ { exit }
+    inside && $0 == "```bash" { code = 1; next }
+    code && $0 == "```" { exit }
+    code { print }
+  ' "${LABEL_DOC}"
+}
+
+_backfill_run() {
+  local _dir="${BATS_TEST_TMPDIR}/backfill"
+  mkdir -p "${_dir}/bin"
+  _backfill_command > "${_dir}/backfill.sh"
+  [ -s "${_dir}/backfill.sh" ] || {
+    printf 'BUG: %s documents no backfill command\n' "${LABEL_DOC}"
+    return 2
+  }
+  : > "${BATS_TEST_TMPDIR}/gh.log"
+  cat > "${_dir}/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${STUB_GH_LOG}"
+case "${1:-} ${2:-}" in
+  'issue list')
+    [[ -z "${STUB_GH_LIST_FAIL:-}" ]] || exit 1
+    printf '%s' "${STUB_NUMBERS}"
+    ;;
+  'issue edit') ;;
+  *) exit 64 ;;
+esac
+STUB
+  chmod +x "${_dir}/bin/gh"
+  PATH="${_dir}/bin:${PATH}" STUB_GH_LOG="${BATS_TEST_TMPDIR}/gh.log" \
+    STUB_NUMBERS="${1}" bash "${_dir}/backfill.sh" 2>&1
+}
+
+@test "triage-label: the documented backfill adds needs-triage once to every listed issue (base#1959)" {
+  run _backfill_run $'11\n12\n'
+  assert_success
+  run grep -v '^issue list ' "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output 'issue edit 11 -R ycpss91255-lab/base --add-label needs-triage
+issue edit 12 -R ycpss91255-lab/base --add-label needs-triage'
+}
+
+@test "triage-label: the documented backfill lists open issues that carry none of the doc's state roles (base#1959)" {
+  run _backfill_run ''
+  assert_success
+  run cat "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output --partial 'issue list -R ycpss91255-lab/base --state open --limit 1000 '
+  [ "${#lines[@]}" -eq 1 ]
+  local _excluded
+  _excluded="$(grep -oE -- '-label:[a-z-]+' "${BATS_TEST_TMPDIR}/gh.log" | sed 's/^-label://' | sort)"
+  assert_equal "${_excluded}" "$(_state_roles | sort)"
+}
+
+@test "triage-label: the documented backfill edits nothing when the list fails (base#1959)" {
+  STUB_GH_LIST_FAIL=1 run _backfill_run $'11\n'
+  [ "${status}" -ne 2 ]
+  run grep -c '^issue edit' "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output '0'
+}

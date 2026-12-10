@@ -10347,7 +10347,7 @@ call begin + detach
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
 
-### test/bats/unit/triage_label_yaml_spec.bats (16)
+### test/bats/unit/triage_label_yaml_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -10367,6 +10367,9 @@ call begin + detach
 | `triage-label: needs-triage beside two other state labels is removed and the rest is reported (base#1976)` | - |
 | `triage-label: the step's role list is exactly the doc's table (base#1976)` | - |
 | `triage-label: one state label reports that nothing changes (base#1976)` | - |
+| `triage-label: the documented backfill adds needs-triage once to every listed issue (base#1959)` | - |
+| `triage-label: the documented backfill lists open issues that carry none of the doc's state roles (base#1959)` | - |
+| `triage-label: the documented backfill edits nothing when the list fails (base#1959)` | - |
 
 ### test/bats/unit/tui_backend_spec.bats (30)
 
