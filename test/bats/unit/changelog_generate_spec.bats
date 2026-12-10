@@ -457,3 +457,40 @@ ${_before}"
   assert_success
   assert_output '<verify><v1.0.0><HEAD>'
 }
+
+@test "changelog_generate verify: refuses an entry a union merge filed under the previous release (base#2227)" {
+  printf 'doc/changelog/v[0-9]*.md merge=union\n' > .gitattributes
+  _changelog v1.0 '## [Unreleased]' '' '### Fixed' '' '- 一。 (#2)' '' \
+    '## [v1.0.0-rc1] - 2026-01-01' '' '### Fixed' '' '- shipped (#1)'
+  _pr 2 'fix: two' 'Closes #9'
+  git branch topic
+  _changelog v1.0 '## [Unreleased]' '' '## [v1.0.0-rc2] - 2026-02-02' '' \
+    '### Fixed' '' '- 一。 (#2)' '' \
+    '## [v1.0.0-rc1] - 2026-01-01' '' '### Fixed' '' '- shipped (#1)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  git tag v1.0.0-rc2
+  git checkout -q topic
+  _changelog v1.0 '## [Unreleased]' '' '### Fixed' '' '- 一。 (#2)' '- 手寫、晚合併的條目 (#4)' '' \
+    '## [v1.0.0-rc1] - 2026-01-01' '' '### Fixed' '' '- shipped (#1)'
+  git commit -qam 'entry'
+  git checkout -q main
+  printf 'fix: four (#4)\n\nCloses #9\n' > "${BATS_TEST_TMPDIR}/m"
+  git merge -q --no-ff -F "${BATS_TEST_TMPDIR}/m" topic
+  run sed -n '/^## \[v1.0.0-rc2\]/,/^## \[v1.0.0-rc1\]/p' doc/changelog/v1.0.md
+  assert_output --partial '手寫、晚合併的條目'
+  sed -i 's/^## \[Unreleased\]$/&\n\n## [v1.0.0-rc3] - 2026-03-03\n\n### Added\n\n- 別的。 (#8)/' doc/changelog/v1.0.md
+  _pr 5 'chore: release v1.0.0-rc3' 'release'
+  run "${GEN}" verify v1.0.0-rc3 HEAD
+  assert_failure
+  assert_output --partial 'v1.0.0-rc2'
+  assert_output --partial '- 手寫、晚合併的條目 (#4)'
+  refute_output --partial '  - 一。 (#2)'
+}
+
+@test "changelog_generate verify: rewording a released section without adding an entry passes (base#2227)" {
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  sed -i 's/^- shipped (#1)$/&\n  補充說明。/' doc/changelog/v1.0.md
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+}
