@@ -370,35 +370,25 @@ _shg_split_and() {
   local -a _parts=()
   for (( _i = 0; _i < ${#_in}; _i++ )); do
     _c="${_in:_i:1}"
-    if (( _quoted == 1 )); then
-      [[ "${_c}" == "'" ]] && _quoted=0
-      _cur+="${_c}"
-      continue
-    fi
-    case "${_c}" in
-      [[:space:]]) continue ;;
-      "'") _quoted=1 ;;
-      '(') _depth=$(( _depth + 1 )) ;;
-      ')')
+    case "${_quoted}${_c}" in
+      "1'") _quoted=0 ;;
+      1*) ;;
+      0[[:space:]]) _c="" ;;
+      "0'") _quoted=1 ;;
+      '0(') _depth=$(( _depth + 1 )) ;;
+      '0)')
         _depth=$(( _depth - 1 ))
         (( _depth >= 0 )) || return 1
         ;;
-      '|') (( _depth > 0 )) || return 1 ;;
-      '&')
-        if (( _depth == 0 )); then
-          if [[ -n "${_cur}" ]]; then
-            _parts+=("${_cur}")
-            _cur=""
-          fi
-          continue
-        fi
-        ;;
+      '0|') (( _depth > 0 )) || return 1 ;;
+      '0&') (( _depth > 0 )) || _c=$'\x1f' ;;
     esac
     _cur+="${_c}"
   done
   (( _depth == 0 && _quoted == 0 )) || return 1
-  [[ -z "${_cur}" ]] || _parts+=("${_cur}")
+  mapfile -t -d $'\x1f' _parts < <(printf '%s' "${_cur}")
   for _part in "${_parts[@]}"; do
+    [[ -n "${_part}" ]] || continue
     if [[ "${_part}" == '('*')' ]] && _shg_split_and "${_part:1:${#_part}-2}"; then
       continue
     fi
