@@ -4974,7 +4974,7 @@ what reaches a wrapper.
 | `set positional-arguments does not disturb template new (base#1289)` | base#1299's quote() fix must survive the setting this slice adds |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
-### test/bats/unit/justfile_user_spec.bats (40)
+### test/bats/unit/justfile_user_spec.bats (44)
 
 Executable tests for the user-facing layered entry + namespaces (#546 /
 ADR-00000005; ADR-00000011: docker is a namespace, `just docker build`).
@@ -5028,6 +5028,10 @@ status).
 | `repo-local group via script/local/justfile.local resolves as a top-level namespace (#632)` | #632 `import?` registry + `mod?` group |
 | `just template new <name> scaffolds a working repo-local group (#633, closes #594)` | #633 / closes #594 -- scaffold + immediately usable |
 | `bare just template prints help (#633)` | #633 -- module default recipe |
+| `just base init / upgrade / update reach their scripts when the subtree is not named .base (base#2548)` | - |
+| `just base update runs the check when the subtree is not named .base (base#2548)` | - |
+| `just base init and upgrade keep the repo root as cwd and pass arguments unsplit (base#2548)` | - |
+| `just base init and upgrade keep the same cwd and arguments with the standard .base (base#2548)` | - |
 
 ### test/bats/unit/kcov_bash_instrumentation_spec.bats (4)
 
