@@ -92,11 +92,43 @@ _reset_conf_backup_plan() {
   done < <(_reset_conf_backup_targets "$1")
 }
 
+_SETUP_LOCK_FD=""
+
+_setup_unlock() {
+  [[ -n "${_SETUP_LOCK_FD}" ]] || return 0
+  exec {_SETUP_LOCK_FD}<&-
+  _SETUP_LOCK_FD=""
+}
+
+_setup_lock() {
+  local _dir="${1:?"${FUNCNAME[0]}: missing dir"}" _rc=0
+  command -v flock > /dev/null 2>&1 || return 0
+  if ! { exec {_SETUP_LOCK_FD}< "${_dir}"; } 2>/dev/null; then
+    _SETUP_LOCK_FD=""
+    return 0
+  fi
+  flock -w 60 -E 75 "${_SETUP_LOCK_FD}" 2>/dev/null || _rc=$?
+  (( _rc == 75 )) || return 0
+  _setup_unlock
+  local _message
+  case "${_LANG:-en}" in
+    zh-TW) _message="另一個 setup 寫入 ${_dir} 已超過 60 秒，這次沒有寫入任何檔案。等它完成後再重新執行" ;;
+    zh-CN) _message="另一个 setup 写入 ${_dir} 已超过 60 秒，这次没有写入任何文件。等它完成后再重新执行" ;;
+    ja) _message="別の setup が 60 秒以上 ${_dir} に書き込んでいるため、何も書き込みませんでした。完了してから、もう一度実行してください" ;;
+    *) _message="another setup has been writing ${_dir} for over 60 seconds; nothing was written. Wait for it to finish and re-run" ;;
+  esac
+  _log_err setup setup_locked "display=${_message}" "path=${_dir}"
+  return 1
+}
+
 _reset_conf_backup() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}"
   local _root="${2:?"${FUNCNAME[0]}: missing repo root"}"
-  local _quiet="${3:-0}" _target
+  local _quiet="${3:-0}" _target _rc=0
+  _setup_lock "${_root}" || return 1
   while IFS= read -r _target; do
-    _config_backup "${_service}" "${_target}" "${_quiet}" || return 1
+    _config_backup "${_service}" "${_target}" "${_quiet}" || { _rc=1; break; }
   done < <(_reset_conf_backup_targets "${_root}")
+  _setup_unlock
+  return "${_rc}"
 }

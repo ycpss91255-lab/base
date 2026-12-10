@@ -32,7 +32,10 @@ _upgrade_detect() {
   local _rc=0
   _upgrade_state "$@" || _rc=$?
   unset _BASE_UPGRADE_RUNNING
-  (( _rc == 1 )) || export _BASE_UPGRADE_RUNNING=1
+  case "${_rc}" in
+    0) export _BASE_UPGRADE_RUNNING=upgrade ;;
+    2) export _BASE_UPGRADE_RUNNING=unknown ;;
+  esac
 }
 
 _upgrade_apply_moves_files() {
@@ -48,7 +51,8 @@ _upgrade_apply_deferred_notice() {
     ja) _message="アップグレード中は setup apply を実行しません。あなた自身のファイルを移動するため、失敗時に元へ戻せなくなるからです。生成ファイルはまだ更新されていません。次の just docker build、run、setup apply が処理します" ;;
     *) _message="setup apply does not run during an upgrade, because it would move files of your own that a failed upgrade could not put back. The generated files are not updated yet; the next just docker build, run or setup apply does it" ;;
   esac
-  _log_warn "${1:?"${FUNCNAME[0]}: missing service"}" setup_apply_deferred "display=${_message}"
+  _log_warn "${1:?"${FUNCNAME[0]}: missing service"}" setup_apply_deferred \
+    "display=${_message}" "upgrade_state=${_BASE_UPGRADE_RUNNING:-}"
 }
 
 _upgrade_source_sum() {
@@ -83,7 +87,8 @@ _upgrade_source_keep() {
     ja) _message="${_src} を ${_dst} に変換しました。今後は ${_dst} が有効なので、設定はそちらを変更してください。アップグレード中は ${_src} に触れません。次の just docker build、run、setup apply がバックアップへ移します" ;;
     *) _message="MIGRATION: ${_src} was converted to ${_dst}, which is in effect from now on; change settings there. ${_src} is not touched during the upgrade; the next just docker build, run or setup apply moves it to a backup" ;;
   esac
-  _log_warn "${_service}" upgrade_source_kept "display=${_message}" "path=${_root}/${_src}" "target=${_root}/${_dst}"
+  _log_warn "${_service}" upgrade_source_kept "display=${_message}" "path=${_root}/${_src}" \
+    "target=${_root}/${_dst}" "upgrade_state=${_BASE_UPGRADE_RUNNING:-}"
 }
 
 _upgrade_source_is_converted() {
@@ -113,10 +118,17 @@ _upgrade_source_ignored_notice() {
 }
 
 _upgrade_source_retire() {
-  local _service="${1:?}" _file="${2:?}"
-  if _config_backup "${_service}" "${_file}" >&2; then
-    rm -f -- "${_file}"
+  local _service="${1:?}" _file="${2:?}" _target="${3:?}" _message
+  if _config_backup "${_service}" "${_file}" >&2 && rm -f -- "${_file}"; then
+    return 0
   fi
+  case "${_LANG:-en}" in
+    zh-TW) _message="${_file} 還留在原處。這次的指令照常繼續，使用 ${_target##*/} 的設定；排除上面的問題後，下一次 build、run 或 setup apply 會再試一次" ;;
+    zh-CN) _message="${_file} 还留在原处。这次的命令照常继续，使用 ${_target##*/} 的设置；排除上面的问题后，下一次 build、run 或 setup apply 会再试一次" ;;
+    ja) _message="${_file} は元の場所に残っています。このコマンドは ${_target##*/} の設定で続行します。上の問題を解決すると、次の build、run、setup apply がもう一度試します" ;;
+    *) _message="${_file} stays where it is. This command goes on with the settings in ${_target##*/}; once the problem above is fixed, the next build, run or setup apply tries again" ;;
+  esac
+  _log_warn "${_service}" upgrade_source_not_moved "display=${_message}" "path=${_file}"
 }
 
 _upgrade_sources_pending() {
@@ -138,7 +150,7 @@ _upgrade_sources_finish() {
     if ! _upgrade_source_is_converted "${_root}" "${_src}" "${_dst}"; then
       _upgrade_source_ignored_notice "${_service}" "${_root}/${_src}" "${_root}/${_dst}"
     elif (( _retire )); then
-      _upgrade_source_retire "${_service}" "${_root}/${_src}"
+      _upgrade_source_retire "${_service}" "${_root}/${_src}" "${_dst}"
     fi
   done < <(_ini_to_toml_conversions)
 }

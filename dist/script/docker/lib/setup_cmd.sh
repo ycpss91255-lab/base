@@ -1936,8 +1936,6 @@ _setup_apply() {
   local _prior_env_file="${_env_file}"
   local _legacy_cache=0
 
-  [[ "${_out_dir}" != "${_base_path}" ]] || _upgrade_sources_finish setup "${_base_path}"
-
   # Migrate a layout where .env WAS the cache: if no
   # .env.generated exists yet but .env carries the setup.sh auto-gen
   # marker, it is a stale cache, not a user overlay. Its values are the
@@ -2480,8 +2478,8 @@ _setup_apply() {
     "${_stg_compose_file}" \
     || { local _gcy_rc=$?; rm -rf -- "${_stage_dir}"; return "${_gcy_rc}"; }
 
-  # Every emitter succeeded: commit the set as one unit. The legacy
-  # cache's backup is staged too, so it lands with the set or not at all.
+  _setup_lock "${_out_dir}" || { rm -rf -- "${_stage_dir}"; return 1; }
+  [[ ! -f "${_env_file}" ]] || _legacy_cache=0
   local -a _commit=()
   local _legacy_backup=""
   if (( _legacy_cache )); then
@@ -2492,6 +2490,7 @@ _setup_apply() {
       _log_err setup apply_commit_failed \
         "display=[setup] apply: could not back up the legacy cache ${_container_env_file}; nothing was written" \
         "path=${_container_env_file}"
+      _setup_unlock
       rm -rf -- "${_stage_dir}"
       return 1
     fi
@@ -2505,7 +2504,10 @@ _setup_apply() {
   _commit+=("${_stg_compose_file}" "${_compose_file}")
   local _commit_rc=0
   _setup_apply_commit "${_stage_dir}" "${_commit[@]}" || _commit_rc=$?
-  # On 2 the staging dir holds the only copy of the previous set.
+  if (( _commit_rc == 0 )) && [[ "${_out_dir}" == "${_base_path}" ]]; then
+    _upgrade_sources_finish setup "${_base_path}"
+  fi
+  _setup_unlock
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
   if [[ -n "${_legacy_backup}" && "${_quiet}" -eq 0 ]]; then
