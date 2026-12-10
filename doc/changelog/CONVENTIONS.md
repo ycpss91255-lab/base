@@ -117,8 +117,14 @@ both parts in the release PR, in this order:
    the steps its RC sections introduced.
 
 Before tagging, run `just release notes vX.Y.Z`. It prints the page and its
-length in characters (GitHub allows 125,000). It refuses when the summary or
-the steps are missing, and says which file to add them to.
+length in characters (GitHub allows 125,000). It refuses, and says which file
+to fix, when:
+
+- the summary or the steps are missing;
+- the steps never name the version being released;
+- a command, workflow ref or image tag still points at an `-rcN` version, or
+  the text still says `本候選版`. Steps copied from the last RC need this.
+  Naming an RC as the version to upgrade *from* is fine.
 
 An entry counts as BREAKING when it is under a `### BREAKING` or
 `### ... (BREAKING)` heading, when its first line contains `BREAKING`, or when
