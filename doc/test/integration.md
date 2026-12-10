@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **655 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -917,6 +917,18 @@ s43_wcopy_, not s43_migrate_ (that is the base#2055 partition).
 | `s43 wcopy golden: dist files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
 | `s43 wcopy golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
 | `s43 wcopy golden: every fixture has exactly its three goldens and no extra` | each wcopy fixture has exactly the three goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s72_cbv_golden_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `s72 cbv: the strip and gt corpora each have a golden and no cbv file lacks its pair` | - |
+| `s72 cbv: the strip corpus holds the issue's six inputs` | - |
+| `s72 cbv: the strip golden holds the issue's results` | - |
+| `s72 cbv: the gt corpus holds the issue's nine pairs` | - |
+| `s72 cbv: the gt golden holds the issue's exit codes` | - |
+| `s72 cbv: _strip_v output matches the golden` | - |
+| `s72 cbv: semver_gt exit codes match the golden` | - |
 
 ### test/bats/integration/config_gen_s72_interval_golden_spec.bats (6)
 
