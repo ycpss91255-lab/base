@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (73)
+### test/bats/unit/build_sh_spec.bats (77)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -599,6 +599,10 @@ build` never runs).
 | `build.sh --reset-conf is mentioned in usage help` | - |
 | `build.sh --reset-conf with no existing setup.toml / .env skips prompt` | - |
 | `build.sh --reset-conf without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
+| `build.sh --reset-conf: every .bak the confirm prompt lists exists after --reset-conf -y (base#2541)` | - |
+| `build --reset-conf and setup reset write the same .bak set (base#2541)` | - |
+| `build.sh --reset-conf -y backs up the env files when setup.toml is absent (base#2541)` | - |
+| `build.sh --help names every --reset-conf backup in every locale (base#2541)` | - |
 | `build.sh -C <dir> redirects FILE_PATH to <dir>` | - |
 | `build.sh --chdir <dir> long form is equivalent to -C` | - |
 | `build.sh -C without a value exits 2` | - |
@@ -8054,7 +8058,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (229)
+### test/bats/unit/setup_cmd_spec.bats (230)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8191,6 +8195,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `main reset --yes clears setup.conf + setup.conf so next apply rebuilds (#174)` | - |
 | `main reset --yes backs up prior setup.conf to .local.bak (#174)` | - |
 | `main reset --yes backs up prior .env.generated to .env.generated.bak` | - |
+| `main reset --yes fails and leaves setup.toml as it was when a backup cannot be written (base#2541)` | - |
 | `main reset --yes does NOT regenerate .env` | - |
 | `main reset without --yes refuses non-tty (no confirmation possible)` | - |
 | `main reset rejects unknown flag` | - |
@@ -8476,7 +8481,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_spec.bats (136)
+### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8603,6 +8608,8 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `setup.sh remove: prints 3-line confirmation by default` | - |
 | `setup.sh remove --quiet: produces empty stdout` | - |
 | `setup.sh reset --yes: prints next: hint and file: by default` | - |
+| `setup.sh reset --yes backs up .env as well as setup.toml and .env.generated (base#2541)` | - |
+| `setup.sh reset confirm prompt + help name every backup in every locale (base#2541)` | - |
 | `setup.sh reset --yes --quiet: produces empty stdout` | - |
 | `setup.sh apply --quiet: suppresses the env_done + USER=... summary` | - |
 | `apply --gui off overrides [gui] mode via print-resolved (#338)` | - |
@@ -10416,7 +10423,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (108)
+### test/bats/unit/tui_editor_flow_spec.bats (109)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10575,6 +10582,7 @@ the shipped tree rather than kept as a roster
 | `_tui_aot_families_touched: derives the families from the array table` | which keys a save has to carry WHOLE is the array question, and the answer has to come off `_conf_toml_aot_section`'s `<prefix>=<path>` table rather than a roster here -- a test naming today's families passes forever while a new one silently loses its siblings on every save (base#1089 / base#1112 / base#1214). So the population is DERIVED: every section the schema has, every family that table gives it, one touched key each, and the family's path has to come back. `[environment]`'s `env_N` is excluded by having no row, which is the state base#1235 leaves open. |
 | `_tui_aot_families_touched: a scalar key touches no family` | a scalar key must NOT drag its section's list into the save -- that is the other half of the rule, and an implementation that answers "every family of the touched section" would pass the derivation above and still rewrite [volumes] every time the user edits a mount's neighbour. |
 | `_do_reset: declining the confirmation changes nothing` | reset is destructive, so declining the confirmation has to change nothing at all -- nothing run, no loss of the edits in progress. |
+| `reset.confirm names exactly the .bak files setup reset writes, in every locale (base#2541)` | - |
 | `_do_reset: confirmed, it resets through setup.sh, re-applies and clears edits` | reset means "go back to the template". That is three things at once -- drop this repo's own layer, re-seed it from the template, and throw away the pending edits -- and leaving any one of them out gives the user a menu that still shows values the chain no longer resolves. The drop is delegated to `setup.sh reset`, which IS "replace the repo's setup.toml with the template baseline" and archives the file it replaces; a second `rm -f` here would be a second meaning for Reset. So the assertions are that the subcommand was dispatched, that apply followed it, and that the baseline afterwards is what the REAL merge answers -- the template's value, not the override the user had pending. |
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |
 | `_do_reset: the per-worktree layer survives a reset and still shows` | reset drops THIS REPO's layer and the operator's per-worktree file is not this repo's -- it is gitignored, never touched by tooling, and `setup.sh reset` leaves it alone. So a reset on a machine carrying one does not go "back to template defaults" there, and the menus have to keep showing what is actually in force rather than the template. |

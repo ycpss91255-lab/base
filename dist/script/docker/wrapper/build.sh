@@ -84,8 +84,10 @@ usage() {
   -s, --setup    強制重跑 setup.sh（互動式 TTY 開 TUI，否則非互動式 apply）。
                  預設（無此旗標）：當 setup.toml / Dockerfile stages / GPU /
                  GUI / USER_UID 漂移時，.env / .env.generated / compose.yaml 自動重新生成 (#88)。
-  --reset-conf   用 template 預設值覆蓋 setup.toml（先備份到 setup.toml.bak
-                 + .env.bak；需確認，可用 -y 跳過）。之後會自動重跑 setup。
+  --reset-conf   用 template 預設值覆蓋 setup.toml。先備份存在的檔案：
+                 setup.toml → setup.toml.bak、.env → .env.bak、
+                 .env.generated → .env.generated.bak。
+                 需確認，可用 -y 跳過。之後會自動重跑 setup。
   -y, --yes      略過 --reset-conf 的互動確認
   --no-cache     強制不使用 cache 重建
   --no-prune     關閉成功 build 後自動清掉被取代的舊 image (#387)。預設行為:
@@ -135,8 +137,10 @@ EOF
   -s, --setup    强制重跑 setup.sh（交互式 TTY 开 TUI，否则非交互式 apply）。
                  默认（无此旗标）：当 setup.toml / Dockerfile stages / GPU /
                  GUI / USER_UID 漂移时，.env / .env.generated / compose.yaml 自动重新生成 (#88)。
-  --reset-conf   用 template 默认值覆盖 setup.toml（先备份到 setup.toml.bak
-                 + .env.bak；需确认，可用 -y 跳过）。之后会自动重跑 setup。
+  --reset-conf   用 template 默认值覆盖 setup.toml。先备份存在的文件：
+                 setup.toml → setup.toml.bak、.env → .env.bak、
+                 .env.generated → .env.generated.bak。
+                 需确认，可用 -y 跳过。之后会自动重跑 setup。
   -y, --yes      跳过 --reset-conf 的交互确认
   --no-cache     强制不使用 cache 重建
   --no-prune     关闭成功 build 后自动清掉被取代的旧 image (#387)。默认行为:
@@ -187,8 +191,11 @@ EOF
                  非インタラクティブ apply）。デフォルト（フラグ無し）：setup.toml
                  / Dockerfile stages / GPU / GUI / USER_UID が drift した時、
                  .env / .env.generated / compose.yaml が自動再生成されます (#88)。
-  --reset-conf   setup.toml をテンプレのデフォルトで上書き（setup.toml.bak
-                 + .env.bak にバックアップ；確認プロンプト、-y でスキップ）。
+  --reset-conf   setup.toml をテンプレのデフォルトで上書き。
+                 既存ファイルを先にバックアップ：
+                 setup.toml → setup.toml.bak、.env → .env.bak、
+                 .env.generated → .env.generated.bak。
+                 確認プロンプトは -y でスキップ。
                  その後 setup を再実行。
   -y, --yes      --reset-conf の確認プロンプトをスキップ
   --no-cache     キャッシュを使わず強制リビルド
@@ -245,9 +252,10 @@ Options:
                  otherwise non-interactive apply). Default (no flag):
                  auto-regenerate .env / .env.generated / compose.yaml when setup.toml /
                  Dockerfile stages / GPU / GUI / USER_UID drift (#88).
-  --reset-conf   Overwrite setup.toml with template defaults (backs up the
-                 existing setup.toml → setup.toml.bak and .env → .env.bak
-                 first). Prompts for confirmation; pass -y to skip. Triggers
+  --reset-conf   Overwrite setup.toml with template defaults. Backs up
+                 existing files first: setup.toml → setup.toml.bak,
+                 .env → .env.bak, .env.generated → .env.generated.bak.
+                 Prompts for confirmation; pass -y to skip. Triggers
                  a setup.sh rerun afterward so .env / .env.generated / compose.yaml follow
                  the fresh conf.
   -y, --yes      Skip the --reset-conf confirmation prompt
@@ -441,19 +449,20 @@ main() {
   export DRY_RUN
 
   # --reset-conf: delegate to init.sh --gen-conf --force. Confirms unless
-  # -y/--yes is passed. Backs up the existing setup.toml + .env to
+  # -y/--yes is passed. Backs up the existing config files to
   # *.bak siblings (git-ignored) before overwriting, so the reset is
   # recoverable. Runs before the normal bootstrap/drift flow below so
   # subsequent setup.sh invocation regenerates .env / .env.generated / compose.yaml from
   # the fresh conf.
   if [[ "${RESET_CONF}" == true ]]; then
-    local _conf="${FILE_PATH}/setup.toml"
-    local _env="${FILE_PATH}/.env.generated"
-    if [[ -f "${_conf}" || -f "${_env}" ]]; then
+    local _backup_targets _target
+    _backup_targets="$(_reset_conf_backup_targets "${FILE_PATH}")"
+    if [[ -n "${_backup_targets}" ]]; then
       if [[ "${ASSUME_YES}" != true && "${DRY_RUN}" != true ]]; then
         printf "[build] --reset-conf will overwrite:\n" >&2
-        [[ -f "${_conf}" ]] && printf "  %s (backup → %s.bak)\n" "${_conf}" "${_conf}" >&2
-        [[ -f "${_env}"  ]] && printf "  %s (backup → %s.bak)\n" "${_env}" "${_env}" >&2
+        while IFS= read -r _target; do
+          printf "  %s (backup → %s.bak)\n" "${_target}" "${_target}" >&2
+        done <<< "${_backup_targets}"
         printf "[build] proceed? [y/N] " >&2
         local _reply
         # `read` returns non-zero on EOF (closed/non-tty stdin without
