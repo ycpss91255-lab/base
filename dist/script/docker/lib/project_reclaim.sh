@@ -500,7 +500,7 @@ _reclaim_tool_digest_stream() {
 _reclaim_tool_digest_batch() {
   local _tmp="${1-}" _context="${2:?_reclaim_tool_digest_batch requires <context_root>}"
   shift 2
-  local _r _i=0
+  local _r _i=0 _err=""
   local -a _inputs=()
   if [[ -n "${_tmp}" ]]; then
     for _r in "$@"; do
@@ -510,12 +510,15 @@ _reclaim_tool_digest_batch() {
     done
   fi
   if (( ${#_inputs[@]} > 0 )); then
-    cat -- "${_inputs[@]}" 2>/dev/null && return 0
+    { _err="$(cat -- "${_inputs[@]}" 2>&1 >&3)"; } 3>&1 && return 0
     for _r in "$@"; do
       cat -- "${_context%/}/${_r}" > /dev/null && continue
       _reclaim_tool_digest_unreadable "${_context%/}/${_r}"
       return 1
     done
+    _log_err reclaim reclaim_tool_input_unreadable \
+      "display=${_err%%$'\n'*} -- every build input could be read again right after; refusing a digest that may leave one out. Run the command again." \
+      "path=${_context%/}"
     return 1
   fi
   for _r in "$@"; do
