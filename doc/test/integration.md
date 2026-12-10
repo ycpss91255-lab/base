@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **656 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1386,7 +1386,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (57)
+### test/bats/integration/upgrade_spec.bats (65)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1461,6 +1461,14 @@ run.
 | `upgrade.sh names a vendored edit on a path upstream did not touch (#1092)` | A squashed subtree pull reports a hand edit only where upstream touched the same path, so an edit to a path base shipped identically across the interval rides through the upgrade with no conflict and no message; the one real instance in the org sat in a vendored tree across seven releases and an upgrade before a byte-exact census found it, and silence is what invariant 2 exists to forbid |
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
+| `refusing an older version changes nothing, and its steps undo the upgrade (base#2825)` | - |
+| `the undo steps keep later commits and push without force (base#2825)` | - |
+| `the undo steps stop at an uncommitted edit, and work once it is stashed (base#2825)` | - |
+| `the undo steps work when the upgrade was squash-merged (base#2825)` | - |
+| `the undo steps work when the upgrade came in through a merge commit (base#2825)` | - |
+| `an upgrade undone before does not leak into the steps of a later one (base#2825)` | - |
+| `with no upgrade commit to undo, no step is printed (base#2825)` | - |
+| `the four READMEs give the same undo commands, and they work (base#2825)` | - |
 
 ### test/bats/integration/verify_tag_on_main_spec.bats (6)
 

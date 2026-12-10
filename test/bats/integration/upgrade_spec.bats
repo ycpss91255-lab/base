@@ -1888,3 +1888,224 @@ _path_unchanged_between_tags() {
   [ -n "${_split}" ]
   assert_equal "$(git rev-parse "${_split}^{tree}")" "$(git rev-parse 'HEAD:.base')"
 }
+
+_undo_steps() {
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade from v0.9.7 to v0.9.5"
+  refute_output --partial ".version manually"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\necho "$*" >> "%s"\n' "${BATS_TEST_TMPDIR}/just.log" > "${BATS_TEST_TMPDIR}/bin/just"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/just"
+  printf '%s\n' "${output}" | sed -n 's/^    //p' > "${BATS_TEST_TMPDIR}/steps"
+  [ -s "${BATS_TEST_TMPDIR}/steps" ]
+}
+
+_tick() {
+  _TICK=$(( ${_TICK:-$(date +%s)} + 60 ))
+  export GIT_COMMITTER_DATE="${_TICK} +0000"
+}
+
+_run_steps() {
+  _tick
+  run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" bash "${BATS_TEST_TMPDIR}/steps"
+}
+
+_assert_undone() {
+  assert_success
+  assert_equal "$(git rev-parse 'HEAD^{tree}')" "$1"
+  assert_equal "$(cat .base/.version)" "v0.9.5"
+  assert_equal "$(cat "${BATS_TEST_TMPDIR}/just.log")" "docker setup apply"
+  run git status --porcelain
+  assert_output ""
+}
+
+_assert_upgrades_again() {
+  _tick
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_equal "$(cat .base/.version)" "v0.9.7"
+}
+
+_upgrade_to_v097() {
+  _tick
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+}
+
+_squash_upgrade() {
+  git reset -q --soft "$1"
+  git commit -q -F "$2"
+}
+
+@test "refusing an older version changes nothing, and its steps undo the upgrade (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _head
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _head="$(git rev-parse HEAD)"
+  _undo_steps
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  assert_equal "$(git status --porcelain)" ""
+  _run_steps
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
+
+@test "the undo steps keep later commits and push without force (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _origin="${BATS_TEST_TMPDIR}/origin.git" _want
+  git init -q --bare "${_origin}"
+  echo later > NOTES.md
+  git add NOTES.md
+  _want="$(git write-tree)"
+  git rm -q --cached NOTES.md
+  mv NOTES.md "${BATS_TEST_TMPDIR}/NOTES.md"
+  _upgrade_to_v097
+  mv "${BATS_TEST_TMPDIR}/NOTES.md" NOTES.md
+  git add NOTES.md
+  git commit -q -m "chore: update template references to v0.9.70"
+  git commit -q --allow-empty -m "note chore: update template references to v0.9.7"
+  git push -q "${_origin}" HEAD:main
+  _undo_steps
+  _run_steps
+  _assert_undone "${_want}"
+  git push -q "${_origin}" HEAD:main
+  git clone -q -b main "${_origin}" "${BATS_TEST_TMPDIR}/clone"
+  cd "${BATS_TEST_TMPDIR}/clone"
+  git config user.email t@t
+  git config user.name t
+  _assert_upgrades_again
+}
+
+@test "the undo steps stop at an uncommitted edit, and work once it is stashed (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _head
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _head="$(git rev-parse HEAD)"
+  sed -i '1i # mine' .github/workflows/main.yaml
+  _undo_steps
+  assert_output --partial "commit or stash"
+  _run_steps
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  assert_equal "$(git status --porcelain)" " M .github/workflows/main.yaml"
+  assert_equal "$(head -n 1 .github/workflows/main.yaml)" "# mine"
+  git stash -q
+  _run_steps
+  _assert_undone "${_pre}"
+  git stash pop -q
+  assert_equal "$(head -n 1 .github/workflows/main.yaml)" "# mine"
+}
+
+@test "the undo steps work when the upgrade was squash-merged (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _base _body
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _base="$(git rev-parse HEAD)"
+  for _body in without with; do
+    rm -f "${BATS_TEST_TMPDIR}/just.log"
+    git reset -q --hard "${_base}"
+    _upgrade_to_v097
+    printf 'chore: upgrade .base subtree to v0.9.7 (#61)\n\n' > "${BATS_TEST_TMPDIR}/msg"
+    [[ "${_body}" == without ]] || git log --reverse --format='* %B' "${_base}..HEAD" >> "${BATS_TEST_TMPDIR}/msg"
+    _squash_upgrade "${_base}" "${BATS_TEST_TMPDIR}/msg"
+    _undo_steps
+    refute grep -q -- '-m 1' "${BATS_TEST_TMPDIR}/steps"
+    _run_steps
+    _assert_undone "${_pre}"
+    _assert_upgrades_again
+  done
+}
+
+@test "the undo steps work when the upgrade came in through a merge commit (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _title
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  for _title in "chore: upgrade .base subtree to v0.9.7" "bump base"; do
+    rm -f "${BATS_TEST_TMPDIR}/just.log"
+    git checkout -q -B up
+    _upgrade_to_v097
+    git checkout -q main
+    _tick
+    git merge -q --no-ff -m "Merge pull request #5 from x/up" -m "${_title}" up
+    _undo_steps
+    assert_equal "$(grep -c 'git revert' "${BATS_TEST_TMPDIR}/steps")" 2
+    _run_steps
+    _assert_undone "${_pre}"
+  done
+  _assert_upgrades_again
+}
+
+@test "an upgrade undone before does not leak into the steps of a later one (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _base
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _undo_steps
+  _run_steps
+  _assert_undone "${_pre}"
+  rm -f "${BATS_TEST_TMPDIR}/just.log"
+  _base="$(git rev-parse HEAD)"
+  _upgrade_to_v097
+  printf 'chore: upgrade .base subtree to v0.9.7 (#62)\n' > "${BATS_TEST_TMPDIR}/msg"
+  _squash_upgrade "${_base}" "${BATS_TEST_TMPDIR}/msg"
+  _undo_steps
+  assert_equal "$(grep -c 'git revert' "${BATS_TEST_TMPDIR}/steps")" 1
+  _run_steps
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
+
+@test "with no upgrade commit to undo, no step is printed (base#2825)" {
+  cd "${DOWN_DIR}"
+  echo v0.9.9 > .base/.version
+  git commit -q -am edited
+  local _title
+  for _title in "chore: upgrade .base subtree to v0.9.90" "chore: upgrade .base subtree to v0-9.9" \
+    "chore: upgrade xbase subtree to v0.9.9" "note chore: upgrade .base subtree to v0.9.9"; do
+    echo v0.0.1 > .base/.version
+    git commit -q -am reset
+    echo v0.9.9 > .base/.version
+    git commit -q -am "${_title}"
+  done
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade from v0.9.9 to v0.9.7"
+  assert_output --partial "no commit that upgraded .base to v0.9.9"
+  refute_output --partial "git revert"
+}
+
+_readme_undo_block() {
+  awk '/^```/ { if (inside && body ~ /git revert/) { printf "%s", body; exit } inside = !inside; body = ""; next }
+    inside && !/^#/ && NF { body = body $0 "\n" }' "$1"
+}
+
+@test "the four READMEs give the same undo commands, and they work (base#2825)" {
+  local _f _block _pre _c _m
+  _block="$(_readme_undo_block /source/README.md)"
+  [ -n "${_block}" ]
+  for _f in /source/doc/readme/README.zh-TW.md /source/doc/readme/README.zh-CN.md /source/doc/readme/README.ja.md; do
+    assert_equal "$(_readme_undo_block "${_f}")" "${_block}"
+  done
+  ! grep -nE 'Edit \.base/\.version manually|手改 \.base/\.version|\.base/\.version を手動編集' \
+    /source/README.md /source/doc/readme/README.zh-TW.md /source/doc/readme/README.zh-CN.md /source/doc/readme/README.ja.md
+  cd "${DOWN_DIR}"
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _undo_steps
+  run bash -c "$(head -n 1 <<< "${_block}")"
+  assert_success
+  _c="$(sed -n 's/ chore: update template references to v0\.9\.7$//p' <<< "${output}")"
+  _m="$(sed -n 's/ chore: upgrade \.base subtree to v0\.9\.7$//p' <<< "${output}")"
+  [ -n "${_c}" ]
+  [ -n "${_m}" ]
+  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+    | sed -e "s|<references-commit>|${_c}|" -e "s|<subtree-commit>|${_m}|" \
+      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  refute grep -q '<' "${BATS_TEST_TMPDIR}/steps"
+  _run_steps
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
