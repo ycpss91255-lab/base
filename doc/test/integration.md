@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **714 tests**.
+Integration specs under `test/bats/integration/`: **716 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1410,11 +1410,13 @@ months later, which is exactly how this was found.
 | `the migrated repo's per-stage placeholders match a created one byte for byte (#1044)` | Placeholders come from one definition, so they cannot drift |
 | `migrating twice is the same as migrating once (#1044)` | Idempotent end to end, not only per function |
 
-### test/bats/integration/support_floor_spec.bats (18)
+### test/bats/integration/support_floor_spec.bats (20)
 
 | Test | Description |
 |------|-------------|
 | `an upgrade from v0.41.0 is refused and the repo is put back (base#2818)` | - |
+| `the steps are printed when the old base has its own event list (base#2818)` | - |
+| `the steps say to stop at the first error and where to read more (base#2818)` | - |
 | `the refusal comes before any rewrite (base#2818)` | - |
 | `a tracked edit made after the pull stops the undo and survives the printed steps (base#2818)` | - |
 | `an edit that is only staged stops the undo (base#2818)` | - |

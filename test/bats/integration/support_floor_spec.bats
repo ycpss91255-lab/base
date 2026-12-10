@@ -34,6 +34,10 @@ _release() {
   else
     mkdir -p "${UP}/dist/script/base"
     printf 'exit 0\n' > "${UP}/dist/script/base/init.sh"
+    if [[ -n "${OLD_EVENTS:-}" ]]; then
+      mkdir -p "${UP}/dist/script/docker/lib"
+      printf '%s\n' ${OLD_EVENTS} > "${UP}/dist/script/docker/lib/log-events.txt"
+    fi
     printf 'old\n' > "${UP}/old.txt"
   fi
   cp /source/init.sh "${UP}/init.sh"
@@ -101,6 +105,29 @@ _assert_kept() {
   assert_output --partial "./.base/dist/script/base/upgrade.sh ${TO}"
   assert_output --partial "The upgrade was undone"
   _assert_restored
+}
+
+@test "the steps are printed when the old base has its own event list (base#2818)" {
+  OLD_EVENTS="upgrade_rollback upgrade_rollback_failed" _consumer_at v0.42.0
+  _release "${TO}" payload
+  _upgrade
+  assert_failure
+  refute_output --partial "unregistered log body"
+  assert_output --partial "v0.42.0"
+  assert_output --partial "${FLOOR}"
+  assert_output --partial "upgrade.sh ${STEP}"
+  assert_output --partial "./.base/dist/script/base/upgrade.sh ${TO}"
+  assert_output --partial "The upgrade was undone"
+  _assert_restored
+}
+
+@test "the steps say to stop at the first error and where to read more (base#2818)" {
+  _consumer_at v0.41.0
+  _release "${TO}" payload
+  _upgrade
+  assert_failure
+  assert_output --partial "If a step reports an error, run nothing else"
+  assert_output --partial "https://github.com/ycpss91255-lab/base/blob/main/doc/deprecations.md"
 }
 
 @test "the refusal comes before any rewrite (base#2818)" {
