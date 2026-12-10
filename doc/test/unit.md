@@ -6940,6 +6940,24 @@ false.
 | `release-version: refuses when neither input nor ref is supplied` | Neither source supplied is the caller-contract error, and it must be named as such rather than producing an empty version. |
 | `release-version: a refusal prints nothing on stdout` | The fail-closed property the whole design rests on. The workflow appends this script's stdout to GITHUB_OUTPUT; a refusal that printed a partial `version=` line would leave a value for a later step to release under. A refusal writes to stderr only, so there is no output key and every `if:` reading it is false. |
 
+### test/bats/unit/release_worker_refs_spec.bats (13)
+
+| Test | Description |
+|------|-------------|
+| `worker_refs.sh: the real workflows follow a changed .version and nothing else moves (base#2196)` | - |
+| `worker_refs.sh: the checked-in workflows are already at .version (base#2196)` | - |
+| `worker_refs.sh: moves between a release and an rc in both directions, and twice is the same as once (base#2196)` | - |
+| `worker_refs.sh: rewrites quoted, commented, list-item and .yml refs (base#2196)` | - |
+| `worker_refs.sh: leaves other repositories, local calls, comments and run text alone (base#2196)` | - |
+| `worker_refs.sh: a ref that is not a version tag is refused and no file changes (base#2196)` | - |
+| `worker_refs.sh: a missing or malformed .version is refused and no file changes (base#2196)` | - |
+| `worker_refs.sh: finding no base workflow ref is an error, not a silent pass (base#2196)` | - |
+| `worker_refs.sh: a workflow that cannot be read is an error and no file changes (base#2196)` | - |
+| `worker_refs.sh: without an argument it works on its own checkout (base#2196)` | - |
+| `worker_refs.sh: an unknown option or a second argument exits 2 (base#2196)` | - |
+| `just release worker-refs runs worker_refs.sh with its arguments unsplit (base#2196)` | - |
+| `the release order moves the workflow refs after .version and before the release commit (base#2196)` | - |
+
 ### test/bats/unit/release_worker_yaml_spec.bats (16)
 
 Structural assertions for `.github/workflows/release-worker.yaml`'s archive
