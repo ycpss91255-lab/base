@@ -90,19 +90,25 @@ _init_same_exec_bit() {
   [[ -x "$2" ]]
 }
 
+_init_load_past_base_files() {
+  [[ -z "${_INIT_PAST_BASE_FILES:-}" ]] || return 0
+  _INIT_PAST_BASE_FILES=$'\n'"$(git log -m --first-parent --no-renames --raw \
+    --no-abbrev --format= HEAD -- "${TEMPLATE_REL}" 2>/dev/null \
+    | awk -F '\t' '{
+        sub(/^:/, "", $1)
+        split($1, f, " ")
+        sub(/.*\//, "", $2)
+        print f[1], f[3], $2
+        print f[2], f[4], $2
+      }')"$'\n' || true
+}
+
 _init_is_past_base_file() {
-  local _oid _mode=100644 _old_mode _new_mode _old _new _rest
+  local _oid _mode=100644
   [[ ! -x "$1" ]] || _mode=100755
   _oid="$(git hash-object --no-filters -- "$1" 2>/dev/null)" || return 1
-  while read -r _old_mode _new_mode _old _new _rest; do
-    if [[ "${_old_mode#:} ${_old}" == "${_mode} ${_oid}" \
-      || "${_new_mode} ${_new}" == "${_mode} ${_oid}" ]]; then
-      return 0
-    fi
-  done < <(git log -m --first-parent --no-renames --raw --no-abbrev \
-    --format= --find-object="${_oid}" HEAD \
-    -- ":(glob)${TEMPLATE_REL}/**/${2##*/}" 2>/dev/null)
-  return 1
+  _init_load_past_base_files
+  [[ "${_INIT_PAST_BASE_FILES}" == *$'\n'"${_mode} ${_oid} ${2##*/}"$'\n'* ]]
 }
 
 _init_is_user_path() {
