@@ -310,3 +310,17 @@ printf "%s\n" "${MOCK_REPLY}"
   assert_success
   assert_output "same_repo=false"
 }
+
+@test "merge_group_trust.sh: an entry marked cross-repository under this repository's own name leaves the group untrusted (base#1600)" {
+  MOCK_REPLY="$(_queue \
+    "$(_entry 1 1111111111111111111111111111111111111111 101 false ycpss91255-lab/base)" \
+    "$(_entry 2 2222222222222222222222222222222222222222 102 true ycpss91255-lab/base)" \
+    "$(_entry 3 3333333333333333333333333333333333333333 103 false ycpss91255-lab/base)")"
+  export MOCK_REPLY
+  export HEAD_SHA="3333333333333333333333333333333333333333"
+  export HEAD_REF="refs/heads/gh-readonly-queue/main/pr-103-a61b898dd898e4c4bf5c5cf00b3ef76076d0a1d3"
+
+  run --separate-stderr bash "${TRUST}"
+  assert_success
+  assert_output "same_repo=false"
+}
