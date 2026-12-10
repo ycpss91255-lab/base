@@ -774,7 +774,7 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests 549910696633 40b03e3d0e1a -->
+<!-- sync: development-and-tests c4811be4f1db 5131b2a6b261 -->
 ## 開発とテスト
 
 base の checkout 内で（`script/test/justfile.test`）：
@@ -804,12 +804,12 @@ push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒�
 で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で
 ゲートされます（`just test go`）。計測方法は
 [ADR-00000008](../adr/00000008-coverage-sharded-pr-gate.md)、テスト索引は
-[TEST.md](../test/TEST.md)（カテゴリ別一覧：[unit](../test/unit.md) /
+[TEST.md](../test/TEST.md)（レベル別の説明：[unit](../test/unit.md) /
 [integration](../test/integration.md) / [system](../test/system.md) /
 [acceptance](../test/acceptance.md) / [smoke](../test/smoke.md)）、全 recipe は
 `script/test/justfile.test` を参照。
 
-<!-- sync: directory-structure ab00213e0736 418ed8cb85d5 -->
+<!-- sync: directory-structure 7c4f94cd0f79 46ef8fdb3457 -->
 ## ディレクトリ構造
 
 ```
@@ -831,7 +831,7 @@ push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒�
 │   ├── readme/                         # README の翻訳（zh-TW / zh-CN / ja）
 │   ├── adr/                            # Architecture Decision Records
 │   ├── arch/                           # アーキテクチャ図（自己完結 HTML）
-│   ├── test/                           # テスト索引 + レベル別 spec 一覧
+│   ├── test/                           # テスト索引 + レベル別の説明
 │   ├── changelog/                      # 生成される索引の下に 0.Y シリーズごと 1 ファイル
 │   └── deprecations.md
 ├── CONTEXT.md

@@ -780,7 +780,7 @@ suite, measured once per release; Go packages are gated by per-package
 floors (`just test go`). See
 [ADR-00000008](doc/adr/00000008-coverage-sharded-pr-gate.md) for how the
 figure is measured, [TEST.md](doc/test/TEST.md) for the test index
-(per-category catalogs: [unit](doc/test/unit.md) /
+(per-level notes: [unit](doc/test/unit.md) /
 [integration](doc/test/integration.md) / [system](doc/test/system.md) /
 [acceptance](doc/test/acceptance.md) / [smoke](doc/test/smoke.md)), and
 `script/test/justfile.test` for every recipe.
@@ -806,7 +806,7 @@ figure is measured, [TEST.md](doc/test/TEST.md) for the test index
 │   ├── readme/                         # README translations (zh-TW / zh-CN / ja)
 │   ├── adr/                            # Architecture Decision Records
 │   ├── arch/                           # Architecture diagrams (self-contained HTML)
-│   ├── test/                           # Test index + per-level spec catalogs
+│   ├── test/                           # Test index + per-level notes
 │   ├── changelog/                      # One file per 0.Y series behind a generated index
 │   └── deprecations.md
 ├── CONTEXT.md
