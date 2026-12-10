@@ -1716,3 +1716,15 @@ SH
   assert_output ""
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: the bundle holds no container ID file (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run ls -A "${_d}/deploy/out"
+  assert_output --partial "compose.yaml"
+  refute_output --partial "container-id"
+  rm -rf "${_d}"
+}
