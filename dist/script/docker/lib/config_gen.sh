@@ -224,7 +224,7 @@ config_gen_tables() {
     return 1
   fi
   local _cgt_tmp _cgt_rc=0
-  if ! _cgt_tmp="$(mktemp -d 2> /dev/null)" || [[ -z "${_cgt_tmp}" ]]; then
+  if ! _cgt_tmp="$(mktemp -d 2> /dev/null)"; then
     _log_err config_gen config_gen_run_failed \
       "display=config_gen_tables: cannot create a temporary directory for the run on $1 (mktemp -d failed; check TMPDIR)" \
       "file=$1" "reason=mktemp"
