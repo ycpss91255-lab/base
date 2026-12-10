@@ -348,12 +348,28 @@ _is_stale_workspace_mount() {
   [[ "${_host}" == /* && "${_host}" != *'$'* && ! -e "${_host}" ]]
 }
 
+_first_mount_file() {
+  local _base="${1:?}" _mount="${2-}" _own=""
+  local -n _fmf_out="${3:?}"
+  local -a _fmf_k=() _fmf_v=()
+  _fmf_out="$(_setup_conf_local_path "${_base}")"
+  _parse_conf_section "${_fmf_out}" volumes _fmf_k _fmf_v
+  _get_conf_value _fmf_k _fmf_v mount_1 "" _own
+  [[ -n "${_own}" && "${_own}" == "${_mount}" ]] || _fmf_out="${_base}/setup.toml"
+}
+
+_is_stale_committed_mount() {
+  local -n _iscm_file="${3:?}"
+  _first_mount_file "${1:?}" "${2-}" _iscm_file
+  [[ "${_iscm_file}" == "${1}/setup.toml" ]] && _is_stale_workspace_mount "${2-}"
+}
+
 _keep_first_mount() {
-  local _mount="${1:?}" _ws="${2-}"
-  local _note="WS_PATH is auto-detected as '${_ws}'."
+  local _mount="${1:?}" _ws="${2-}" _file="${3:?}"
+  local _note="It comes from ${_file}. WS_PATH is auto-detected as '${_ws}'."
   _warn_mount_source_missing volumes.mount_1 "${_mount}" "${_note}" && return 0
   _log_info setup conf_mount_ws_detected \
-    "display=volumes.mount_1 '${_mount}' is kept as written. Its source is not a directory setup can resolve, so ${_note}" \
+    "display=volumes.mount_1 '${_mount}' is kept as written. Its source is not a directory setup can resolve, so nothing was changed. ${_note}" \
     "mount=${_mount}" "ws_path=${_ws}"
 }
 
@@ -408,7 +424,7 @@ _reconcile_workspace_path() {
       _get_conf_value _rwp_vk _rwp_vv "mount_1" "" _mount_1
     fi
   elif [[ -n "${_mount_1}" ]]; then
-    local _mount_1_host=""
+    local _mount_1_host="" _mount_1_file=""
     _mount_host_path "${_mount_1}" _mount_1_host
     # SC2016: literal ${WS_PATH} / $WS_PATH substrings are intentional
     # — we are matching the variable reference stored in setup.toml,
@@ -421,7 +437,7 @@ _reconcile_workspace_path() {
     elif [[ -d "${_mount_1_host}" ]]; then
       # User pinned an absolute path that exists locally — honor it.
       _rwp_ws="${_mount_1_host}"
-    elif _is_stale_workspace_mount "${_mount_1}"; then
+    elif _is_stale_committed_mount "${_rwp_base}" "${_mount_1}" _mount_1_file; then
       _redetect_ws_path _rwp_ws "${_rwp_base}"
       _upsert_conf_value "${_rwp_repo_conf}" "volumes" "mount_1" \
         "${_ws_portable_form}"
@@ -433,7 +449,7 @@ _reconcile_workspace_path() {
       _get_conf_value _rwp_vk _rwp_vv "mount_1" "" _mount_1
     else
       _redetect_ws_path _rwp_ws "${_rwp_base}"
-      _keep_first_mount "${_mount_1}" "${_rwp_ws}"
+      _keep_first_mount "${_mount_1}" "${_rwp_ws}" "${_mount_1_file}"
     fi
   else
     # setup.toml exists but user cleared mount_1: best-effort detection
