@@ -265,7 +265,7 @@ _check_known_events() {
   local _dir=/source/dockerfile/config-gen/testdata/corpus/s6/sections
   local _table=/source/dockerfile/config-gen/testdata/corpus/s6/s6_sections.tsv
   local _f _base _want _got _files=0 _bad=()
-  local -x _CONFIG_GEN_NATIVE_PINNED
+  local -x _CONFIG_GEN_NATIVE_PINNED=""
   count_sha256sum_runs
   _CONFIG_GEN_NATIVE_PINNED="$(bash -c 'source "$1/_lib.sh" || exit; _config_gen_use_native && echo 1 || echo 0' _ "${LIB}")"
   for _f in "${_dir}"/*.toml; do

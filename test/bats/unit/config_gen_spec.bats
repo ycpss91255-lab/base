@@ -922,7 +922,7 @@ config_gen_tables ${_call}"
   mkdir -p "${_wd}"
   printf '[a]\n[b.c]\n' > "${_wd}/layer.toml"
   local _name
-  local -x _CONFIG_GEN_NATIVE_PINNED _CONFIG_GEN_RESOLVED
+  local -x _CONFIG_GEN_NATIVE_PINNED="" _CONFIG_GEN_RESOLVED=""
   count_sha256sum_runs
   _CONFIG_GEN_NATIVE_PINNED="$(bash -c "source '${CG}' || exit; _config_gen_use_native && echo 1 || echo 0")"
   _CONFIG_GEN_RESOLVED="$(bash -c "source '${CG}' && config_gen_resolve && printf '%s' \"\${_CONFIG_GEN_RESOLVED}\"")"
