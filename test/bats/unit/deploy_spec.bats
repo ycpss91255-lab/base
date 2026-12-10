@@ -1636,3 +1636,117 @@ _interrupt_deploy_in_cp() {
   run _deploy_owner_gone "1:${_uid}:1:1:0-0:${_ns}:-:${_host}"
   assert_failure 2
 }
+
+_write_busy_child() {
+  cat > "${1}/busy-child" <<'SH'
+#!/usr/bin/env bash
+trap 'sleep 0.5; exit 143' TERM
+trap 'sleep 0.5; exit 130' INT
+trap 'sleep 0.5; exit 129' HUP
+echo "$$" > "${BUSY_MARKER:?}"
+for (( i = 0; i < 300; i++ )); do sleep 0.1; done
+SH
+  chmod +x "${1}/busy-child"
+}
+
+_signal_deploy_in_step() {
+  local _d="${1}" _step="${2}" _sig="${3}" _target="${4}"
+  local _marker="${_d}/busy.pid" _pid _i _status=0
+  mkdir -p "${_d}/tmp"
+  _write_busy_child "${_d}"
+  set -m
+  BUSY_MARKER="${_marker}" STEP="${_step}" TMPDIR="${_d}/tmp" \
+    env --default-signal=INT bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    set -euo pipefail
+    _dry_run_cmd() {
+      [[ "$*" != "$STEP"* ]] || "$1x" "$REPO/busy-child"
+    }
+    dockerx() { "$@"; }
+    xzx() { "$@"; }
+    rm() {
+      local _line=""
+      { read -r _line < "/proc/$(< "$BUSY_MARKER")/stat"; } 2>/dev/null || true
+      if [[ -n "$_line" && "${_line##*) }" != Z* ]]; then
+        echo "rm: Directory not empty" >&2
+        return 1
+      fi
+      command rm "$@"
+    }
+    trap "echo CALLER_RAN" EXIT
+    REPO="$1"
+    SETUP_DETECT_DRI_GROUPS="" _generate_deploy_bundle "$1" runtime "$1/deploy/out"
+  ' _ "${_d}" > "${_d}/run.log" 2>&1 3>&- &
+  _pid=$!
+  set +m
+  for _i in $(seq 1 100); do
+    [[ -s "${_marker}" ]] && break
+    sleep 0.1
+  done
+  [[ -s "${_marker}" ]]
+  if [[ "${_target}" == group ]]; then
+    kill "-${_sig}" -- "-${_pid}"
+  else
+    kill "-${_sig}" "${_pid}"
+  fi
+  wait "${_pid}" || _status=$?
+  SIGNALLED_STATUS="${_status}"
+}
+
+@test "_generate_deploy_bundle: a signal during docker save or xz leaves no work dir and runs the caller trap (base#2661)" {
+  local _d _step _sig
+  for _step in "docker save" "xz"; do
+    for _sig in TERM INT HUP; do
+      _d="$(mktemp -d)"
+      _write_deploy_repo "${_d}"
+      _signal_deploy_in_step "${_d}" "${_step}" "${_sig}" group
+      case "${_sig}" in
+        TERM) assert_equal "${SIGNALLED_STATUS}" 143 ;;
+        INT) assert_equal "${SIGNALLED_STATUS}" 130 ;;
+        HUP) assert_equal "${SIGNALLED_STATUS}" 129 ;;
+      esac
+      run cat "${_d}/run.log"
+      assert_output --partial "CALLER_RAN"
+      run ls -A "${_d}/tmp"
+      assert_output ""
+      rm -rf "${_d}"
+    done
+  done
+}
+
+@test "_generate_deploy_bundle: TERM sent to the deploy shell alone also ends the running docker save and xz (base#2661)" {
+  local _d _step
+  for _step in "docker save" "xz"; do
+    _d="$(mktemp -d)"
+    _write_deploy_repo "${_d}"
+    _signal_deploy_in_step "${_d}" "${_step}" TERM shell
+    assert_equal "${SIGNALLED_STATUS}" 143
+    run kill -0 "$(< "${_d}/busy.pid")"
+    assert_failure
+    run ls -A "${_d}/tmp"
+    assert_output ""
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: a work dir that cannot be removed is named and the caller trap still runs (base#2661)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  run _run_deploy_child_1662 "${_d}" \
+    'trap "echo CALLER_RC=\$?" EXIT; set -e; rm() { echo "rm: device busy" >&2; return 1; }; _generate_deploy_launcher() { return 4; }'
+  assert_failure 4
+  assert_output --partial "CALLER_RC=4"
+  assert_output --partial "device busy"
+  assert_output --partial "${_d}/tmp/"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: the caller trap runs when the work dir removal fails and nobody reads the output (base#2661)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  _run_deploy_child_1662 "${_d}" \
+    'trap ": > \"$1/caller-ran\"" EXIT; set -e; rm() { return 1; }; _generate_deploy_launcher() { sleep 1; return 4; }' \
+    | true
+  assert [ -e "${_d}/caller-ran" ]
+  rm -rf "${_d}"
+}
