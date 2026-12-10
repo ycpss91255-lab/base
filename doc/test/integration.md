@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **654 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1462,7 +1462,7 @@ run.
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
 
-### test/bats/integration/verify_tag_on_main_spec.bats (6)
+### test/bats/integration/verify_tag_on_main_spec.bats (12)
 
 Tests for `script/ci/verify-tag-on-main.sh`, the guard the release worker
 runs before cutting a Release. The org's tag rulesets (base#1124) admit any
@@ -1491,6 +1491,12 @@ stubs.
 | `verify-tag-on-main: an unset GITHUB_SHA is refused` | No commit to check is a caller-contract error, not a pass. The release job always has GITHUB_SHA; its absence means this was wired wrong, and guessing "on main" would defeat the guard. |
 | `verify-tag-on-main: an unresolvable main ref is refused, not treated as off-main` | The fail-closed property. If main was never fetched the ref does not resolve, and "not an ancestor of nothing" must NOT read as off-main -- it is refused by name so a missing fetch step fails loudly rather than quietly blocking every release or, worse, passing one it never checked. |
 | `verify-tag-on-main: a refusal prints nothing on stdout` | The release step must never mistake a refusal for a pass. A refusal writes to stderr and prints nothing on stdout, so no wiring that keys off this step's stdout can misread it. |
+| `self-test.yaml: the release on-main guard step has no if: and no continue-on-error: (base#1738)` | - |
+| `release-worker.yaml: the release on-main guard step has no if: and no continue-on-error: (base#1738)` | - |
+| `self-test.yaml: the guard step's run body admits light and annotated tags on main from a depth-1 tag checkout (base#1738)` | - |
+| `self-test.yaml: the guard step's run body refuses light and annotated tags off main from a depth-1 tag checkout (base#1738)` | - |
+| `release-worker.yaml: the guard step's run body admits light and annotated tags on main from a depth-1 tag checkout (base#1738)` | - |
+| `release-worker.yaml: the guard step's run body refuses light and annotated tags off main from a depth-1 tag checkout (base#1738)` | - |
 
 ### test/bats/integration/wrapper_compose_dispatch_spec.bats (10)
 
