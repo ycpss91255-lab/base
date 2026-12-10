@@ -2249,7 +2249,7 @@ docker interaction from inside the test.
 | `_write_setup_conf: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | The template-rewrite writer behind TUI Save and `setup.sh remove` lands its rewrite the same way, so the same mode contract holds. |
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
 
-### test/bats/unit/config_backup_spec.bats (15)
+### test/bats/unit/config_backup_spec.bats (22)
 
 | Test | Description |
 |------|-------------|
@@ -2268,6 +2268,13 @@ docker interaction from inside the test.
 | `a copy that differs from the file is not taken as a backup (base#2732)` | - |
 | `a command that cannot get the repo lock stops and changes nothing (base#2732)` | - |
 | `a filesystem without locks is reported and the command goes on (base#2732)` | - |
+| `reset fails and keeps setup.toml when only .env cannot be backed up (base#2732)` | - |
+| `reset and apply again and again add no backup when only the time differs (base#2732)` | - |
+| `a file that differs in more than the time is backed up again (base#2732)` | - |
+| `the time is only ignored in the files setup generates (base#2732)` | - |
+| `the README command removes every backup and nothing else (base#2732)` | - |
+| `the reset texts say that a taken .bak name gets a number, in four languages (base#2732)` | - |
+| `the failed backup and INI messages follow the language (base#2732)` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (2)
 
@@ -4593,7 +4600,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (77)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (78)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4656,6 +4663,7 @@ the source INI where it was, writes no target, and says so
 | `_migrate_ini_to_toml keeps existing backups of both INI layers (base#2732)` | - |
 | `_migrate_ini_to_toml keeps the INI source when its backup cannot be written (base#2732)` | - |
 | `_migrate_env_local_to_toml keeps an existing .env.local.bak (base#2732)` | - |
+| `_migrate_env_local_to_toml fails and keeps .env.local when the backup fails (base#2732)` | - |
 | `_migrate_ini_to_toml converts .setup.conf.local to setup.local.toml (#1137)` | The per-instance override is converted the same way |
 | `_migrate_ini_to_toml is inert when there is no INI file (#1137)` | No INI file means no conversion and no output file |
 | `_migrate_env_local_to_toml converts .env.local to env.local.toml (#1137)` | Flat KEY=VALUE wraps under [environment] |
@@ -10455,7 +10463,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (110)
+### test/bats/unit/tui_editor_flow_spec.bats (111)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10615,6 +10623,7 @@ the shipped tree rather than kept as a roster
 | `_tui_aot_families_touched: a scalar key touches no family` | a scalar key must NOT drag its section's list into the save -- that is the other half of the rule, and an implementation that answers "every family of the touched section" would pass the derivation above and still rewrite [volumes] every time the user edits a mount's neighbour. |
 | `_do_reset: declining the confirmation changes nothing` | reset is destructive, so declining the confirmation has to change nothing at all -- nothing run, no loss of the edits in progress. |
 | `reset.confirm names exactly the .bak files setup reset writes, in every locale (base#2541)` | - |
+| `reset.confirm says that a taken .bak name gets a number, in every locale (base#2732)` | - |
 | `_do_reset: confirmed, it resets through setup.sh, re-applies and clears edits` | reset means "go back to the template". That is three things at once -- drop this repo's own layer, re-seed it from the template, and throw away the pending edits -- and leaving any one of them out gives the user a menu that still shows values the chain no longer resolves. The drop is delegated to `setup.sh reset`, which IS "replace the repo's setup.toml with the template baseline" and archives the file it replaces; a second `rm -f` here would be a second meaning for Reset. So the assertions are that the subcommand was dispatched, that apply followed it, and that the baseline afterwards is what the REAL merge answers -- the template's value, not the override the user had pending. |
 | `_do_reset: twice keeps the first backup and names each one (base#2732)` | - |
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |

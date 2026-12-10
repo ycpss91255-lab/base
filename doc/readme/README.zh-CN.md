@@ -267,7 +267,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 6984e98a2d35 3d687d533e47 -->
+<!-- sync: per-repo-runtime-configuration 26d203a2d820 e7762a8fee8f -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
@@ -300,10 +300,10 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
 新备份改名为 `<name>.bak.1`、`.bak.2`…）。
 
 备份不会自动删除，`just docker prune` 也不会清。确定全部不需要后，在 repo 根目录
-自行删除：
+自行删除（去掉最后的 `xargs` 那段只会列出文件名）：
 
 ```bash
-rm -f setup.toml.bak* .env*.bak*
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->

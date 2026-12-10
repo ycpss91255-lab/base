@@ -723,7 +723,7 @@ _migrate_ini_to_toml() {
       _ini_to_toml_record "${_dst}"
       _ini_to_toml_record "${_src}"
       _log_warn init ini_to_toml_migrated \
-        "display=MIGRATION: ${_src} -> ${_dst}. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to ${_bak##*/}." \
+        "display=$(_ini_to_toml_migrated_message "${_src}" "${_dst}" "${_bak##*/}")" \
         "path=${_toml}"
     else
       _rc=1
@@ -731,6 +731,15 @@ _migrate_ini_to_toml() {
   done < <(_ini_to_toml_conversions)
 
   return "${_rc}"
+}
+
+_ini_to_toml_migrated_message() {
+  case "${_LANG:-en}" in
+    zh-TW) printf 'MIGRATION: %s -> %s。設定檔格式已從 INI 改為 TOML（ADR-00000037）。設定已轉換，原檔備份在 %s。' "$@" ;;
+    zh-CN) printf 'MIGRATION: %s -> %s。配置文件格式已从 INI 改为 TOML（ADR-00000037）。设置已转换，原文件备份在 %s。' "$@" ;;
+    ja) printf 'MIGRATION: %s -> %s。設定ファイルの形式が INI から TOML に変わりました（ADR-00000037）。設定は変換済みで、元のファイルは %s にバックアップしました。' "$@" ;;
+    *) printf 'MIGRATION: %s -> %s. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to %s.' "$@" ;;
+  esac
 }
 
 # _migrate_env_local_to_toml <repo_root>

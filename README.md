@@ -299,10 +299,11 @@ clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 with other content is kept and the new one becomes `<name>.bak.1`, `.bak.2`, …).
 
 Backups are never deleted for you, not even by `just docker prune`. Once you no
-longer need any of them, remove them from the repo root:
+longer need any of them, remove them from the repo root (without the last
+`xargs` part it only lists them):
 
 ```bash
-rm -f setup.toml.bak* .env*.bak*
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 ### One conf, 15 sections
