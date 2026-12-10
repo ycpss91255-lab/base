@@ -1399,12 +1399,6 @@ _wsc_close_aot() {
   fi
 }
 
-# _wsc_flush_empty_arrays <table>
-#
-# Declare, as `<key> = []`, each array path this rewrite leaves with no
-# blocks whose declaration belongs in <table> (the empty string for the
-# document root). Called at the point <table>'s key scope ends, so the
-# line lands inside the table it belongs to; each path is declared once.
 _wsc_flush_empty_arrays() {
   local _table="${1-}"
   local __fea_p __fea_t __fea_k
@@ -1419,13 +1413,6 @@ _wsc_flush_empty_arrays() {
   done
 }
 
-# _wsc_emit <line>
-#
-# Write one non-blank line of the walk: the blank lines held back before
-# it first, then the line. Blank lines are held back so that what a
-# table's end appends (added keys, emptied-array declarations) lands
-# after the table's last line and before the blank lines that separate
-# it from the next header, not after them (base#1363).
 _wsc_emit() {
   _wsc_emit_blanks
   printf '%s\n' "${1}" >> "${_out}"
@@ -1433,14 +1420,24 @@ _wsc_emit() {
   __wsc_tail_removed=0
 }
 
-# _wsc_emit_blanks
-#
-# Write the blank lines the walk is holding back.
 _wsc_emit_blanks() {
   while (( __wsc_blank > 0 )); do
     printf '\n' >> "${_out}"
     __wsc_blank=$(( __wsc_blank - 1 ))
   done
+  (( ${#__wsc_held[@]} == 0 )) || printf '%s\n' "${__wsc_held[@]}" >> "${_out}"
+  __wsc_held=()
+}
+
+_wsc_hold_comment() {
+  __wsc_held+=("${1}")
+  __wsc_nw=$(( __wsc_nw + 1 ))
+  __wsc_tail_removed=0
+}
+
+_wsc_hold_blank() {
+  (( ${#__wsc_held[@]} == 0 )) || _wsc_emit_blanks
+  __wsc_blank=$(( __wsc_blank + 1 ))
 }
 
 _wsc_skip_line() {
@@ -1448,7 +1445,7 @@ _wsc_skip_line() {
     if (( __wsc_tail_removed )); then
       __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
     else
-      __wsc_blank=$(( __wsc_blank + 1 ))
+      _wsc_hold_blank
     fi
     return 0
   fi
@@ -1457,15 +1454,16 @@ _wsc_skip_line() {
     __wsc_tail_removed=1
     return 0
   fi
+  if (( __wsc_skip_blank > 0 && ${#__wsc_held[@]} > 0 )); then
+    _wsc_emit_blanks
+  fi
   if (( __wsc_nw > 0 && __wsc_skip_blank > __wsc_blank )); then
     __wsc_blank="${__wsc_skip_blank}"
   fi
   __wsc_skip_blank=0
-  _wsc_emit "${1}"
+  _wsc_hold_comment "${1}"
 }
 
-# _wsc_end_table
-#
 # _wsc_end_table [eof]
 #
 # Close the `[table]` whose keys are in scope: append its added keys and
@@ -1507,6 +1505,7 @@ _wsc_end_table() {
 # carries _CONF_ADD_TABLE_NOTE.
 _wsc_begin_table() {
   __wsc_tbl_sep=0
+  (( ${#__wsc_held[@]} == 0 )) || _wsc_emit_blanks
   if (( __wsc_blank > 0 )); then
     __wsc_blank=$(( __wsc_blank - 1 ))
     _wsc_emit_blanks
@@ -1809,6 +1808,7 @@ _write_setup_conf() {
   # (see _wsc_end_table).
   local __wsc_blank=0 __wsc_nw=0 __wsc_tbl_off=0 __wsc_tbl_nw=0 __wsc_tbl_removed=0
   local __wsc_tbl_sep=0 __wsc_tbl_noted=0
+  local -a __wsc_held=()
   # __wsc_tail_removed: the last thing read was a removed `[[...]]` block;
   # __wsc_skip_blank: blank lines that ended it, read and not written.
   local __wsc_tail_removed=0 __wsc_skip_blank=0
@@ -1882,7 +1882,7 @@ _write_setup_conf() {
       continue
     fi
     if [[ -z "${__line}" ]]; then
-      __wsc_blank=$(( __wsc_blank + 1 ))
+      _wsc_hold_blank
       continue
     fi
     # A declaration `setup add` retired (see _CONF_ADD_DECL_NOTE) comes
@@ -1900,7 +1900,7 @@ _write_setup_conf() {
       fi
     fi
     if [[ "${__line}" =~ ^[[:space:]]*# ]]; then
-      _wsc_emit "${__line}"
+      _wsc_hold_comment "${__line}"
       continue
     fi
     # An explicit empty-array declaration is re-decided: it is kept, in
@@ -1934,7 +1934,7 @@ _write_setup_conf() {
     _wsc_emit "${__line}"
   done
 
-  # Flush leftovers belonging to the final section / final block kind
+  (( ${#__wsc_held[@]} == 0 )) || _wsc_emit_blanks
   if [[ -n "${__current}" ]]; then
     # No header follows, so no separator is owed to one: the file keeps
     # the trailing blank lines it had.
@@ -2391,11 +2391,31 @@ _CONF_ADD_DECL_NOTE="# setup remove restores this once the list is empty: "
 # `<section>.<key>` set. A `[[...]]` header ends the section's scope
 # like a `[...]` one does, so an appended key lands inside its table.
 # A TOML table this creates gets <note> as a comment on its header.
+_conf_toml_note_start() {
+  local -n _cns_lines="${1:?}" _cns_at="${2:?}"
+  while (( _cns_at > 0 )) && [[ "${_cns_lines[_cns_at-1]}" =~ ^[[:space:]]*# ]]; do
+    _cns_at=$(( _cns_at - 1 ))
+  done
+}
+
+_conf_insert_before_note() {
+  local -n _cib_lines="${1:?}"
+  local _at="${#_cib_lines[@]}" _end="${#_cib_lines[@]}"
+  _conf_toml_note_start "${1}" _at
+  if (( _at < _end )); then
+    while (( _at > 0 )) && [[ -z "${_cib_lines[_at-1]}" ]]; do
+      _at=$(( _at - 1 ))
+    done
+  fi
+  _cib_lines=("${_cib_lines[@]:0:_at}" "${2-}" "${_cib_lines[@]:_at}")
+}
+
 _conf_upsert_scalar() {
   local _src="${1:?}" _dst="${2:?}" _toml="${3:?}"
   local _section="${4:?}" _key="${5:?}" _value="${6-}" _note="${7-}"
 
   local __line __hline __current="" __raw __rest __kv __hdr __matched=0 __in_sect=0 __sect_found=0
+  local -a __out=()
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
     __hline="${__line}"
@@ -2404,7 +2424,7 @@ _conf_upsert_scalar() {
       __raw="${BASH_REMATCH[1]}"
       # Leaving target section without finding key → append key before next section
       if (( __in_sect && !__matched )); then
-        printf '%s\n' "${__kv}" >> "${_dst}"
+        _conf_insert_before_note __out "${__kv}"
         __matched=1
       fi
       __in_sect=0
@@ -2422,7 +2442,7 @@ _conf_upsert_scalar() {
           __sect_found=1
         fi
       fi
-      printf '%s\n' "${__line}" >> "${_dst}"
+      __out+=("${__line}")
       continue
     fi
     # A line is a comment when `#` is its FIRST non-blank character --
@@ -2438,17 +2458,17 @@ _conf_upsert_scalar() {
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
         _conf_replace_kv "${_toml}" "${__line}" "${_key}" "${_value}" __kv
-        printf '%s\n' "${__kv}" >> "${_dst}"
+        __out+=("${__kv}")
         __matched=1
         continue
       fi
     fi
-    printf '%s\n' "${__line}" >> "${_dst}"
+    __out+=("${__line}")
   done < "${_src}"
 
   # Still in target section at EOF and key not matched → append
   if (( __in_sect && !__matched )); then
-    printf '%s\n' "${__kv}" >> "${_dst}"
+    __out+=("${__kv}")
     __matched=1
   fi
 
@@ -2456,11 +2476,12 @@ _conf_upsert_scalar() {
   if (( !__sect_found )); then
     _conf_fmt_header "${_toml}" "${_section}" __hdr
     (( _toml )) && [[ -n "${_note}" ]] && __hdr+=" ${_note}"
-    printf '\n%s\n%s\n' "${__hdr}" "${__kv}" >> "${_dst}"
+    __out+=("" "${__hdr}" "${__kv}")
   fi
+  printf '%s\n' "${__out[@]}" > "${_dst}"
 }
 
-# _conf_toml_aot_pad <dst> <path> <total> <index>
+# _conf_toml_aot_pad <path> <total> <index>
 #
 # Append the FIELD-LESS `[[<path>]]` blocks that have to stand between
 # the <total> blocks the file already holds and the <index>-th one about
@@ -2488,10 +2509,10 @@ _conf_upsert_scalar() {
 # Rendering an empty VALUE instead produces the bogus `":"` / `"="` that
 # `_conf_list_sorted` does not skip.
 _conf_toml_aot_pad() {
-  local _d="${1:?}" _p="${2:?}" _total="${3:?}" _idx="${4:?}"
+  local _p="${1:?}" _total="${2:?}" _idx="${3:?}"
   local _i
   for (( _i = _total + 1; _i < _idx; _i++ )); do
-    printf '[[%s]]\n\n' "${_p}" >> "${_d}"
+    printf '[[%s]]\n\n' "${_p}"
   done
 }
 
@@ -2624,6 +2645,44 @@ _conf_toml_aot_replace() {
     ${_rest[@]+"${_rest[@]}"})
 }
 
+_conf_toml_insert_aot() {
+  local _path="${2:?}" _total="${3:?}" _index="${4:?}" _fields="${5-}" _first _at
+  local -n _cia_lines="${1:?}"
+  _conf_toml_aot_range "${1}" "${_path}" "${_total}" _first _at
+  if (( _at == ${#_cia_lines[@]} )); then
+    printf '%s\n' "${_cia_lines[@]}" ""
+    _conf_toml_aot_pad "${_path}" "${_total}" "${_index}"
+    printf '[[%s]]\n%s\n' "${_path}" "${_fields}"
+    return 0
+  fi
+  local _header="${_at}" _sep=$'\n'
+  _conf_toml_note_start "${1}" _at
+  if (( _at < _header )) && [[ -n "${_cia_lines[_at-1]}" ]]; then
+    _sep=""
+  fi
+  printf '%s\n' "${_cia_lines[@]:0:_at}"
+  _conf_toml_aot_pad "${_path}" "${_total}" "${_index}"
+  printf '[[%s]]\n%s\n%s' "${_path}" "${_fields}" "${_sep}"
+  printf '%s\n' "${_cia_lines[@]:_at}"
+}
+
+_conf_toml_retire_decl() {
+  local -n _crd_lines="${1:?}"
+  local _path="${2:?}" _i _hline _table="" _empty
+  for (( _i = 0; _i < ${#_crd_lines[@]}; _i++ )); do
+    _conf_toml_header_uncomment "${_crd_lines[_i]}" _hline
+    if [[ "${_hline}" =~ ^[[:space:]]*\[\[.+\]\][[:space:]]*$ ]]; then
+      _table="[["
+    elif [[ "${_hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
+      _conf_header_name "${BASH_REMATCH[1]}" _table
+    elif [[ "${_table}" != "[[" ]] \
+         && _conf_toml_empty_array_decl "${_crd_lines[_i]}" "${_table}" _empty \
+         && [[ "${_empty}" == "${_path}" ]]; then
+      _crd_lines[_i]="${_CONF_ADD_DECL_NOTE}${_crd_lines[_i]}"
+    fi
+  done
+}
+
 # _conf_toml_upsert_aot <src> <dst> <path> <index> <value>
 #
 # The array-of-tables half of _upsert_conf_value: rewrite <src> into
@@ -2643,66 +2702,23 @@ _conf_toml_upsert_aot() {
     return 0
   fi
 
-  local __fields
+  local __fields __total=0 __first __at
   _conf_toml_aot_fields "${_path}" "${_value}" __fields
-
-  local __line __hline __p __total=0 __seen=0 __in_block=0 __matched=0
-  local __cur_table="" __in_aot=0 __eap=""
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
-    _conf_toml_header_uncomment "${__line}" __hline
-    if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
-      _conf_header_name "${BASH_REMATCH[1]}" __p
-      [[ "${__p}" == "${_path}" ]] && __total=$(( __total + 1 ))
-    fi
-  done < "${_src}"
-
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
-    _conf_toml_header_uncomment "${__line}" __hline
-    if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
-      _conf_header_name "${BASH_REMATCH[1]}" __p
-      if (( __in_block && !__matched && __seen == __total )); then
-        _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
-        printf '[[%s]]\n%s\n\n' "${_path}" "${__fields}" >> "${_dst}"
-        __matched=1
-      fi
-      __in_block=0
-      __in_aot=1
-      __cur_table=""
-      if [[ "${__p}" == "${_path}" ]]; then
-        __seen=$(( __seen + 1 ))
-        __in_block=1
-        printf '%s\n' "${__line}" >> "${_dst}"
-        continue
-      fi
-    elif [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
-      if (( __in_block && !__matched && __seen == __total )); then
-        _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
-        printf '[[%s]]\n%s\n\n' "${_path}" "${__fields}" >> "${_dst}"
-        __matched=1
-      fi
-      __in_block=0
-      __in_aot=0
-      _conf_header_name "${BASH_REMATCH[1]}" __cur_table
-    elif (( ! __in_aot )) \
-         && _conf_toml_empty_array_decl "${__line}" "${__cur_table}" __eap \
-         && [[ "${__eap}" == "${_path}" ]]; then
-      # This write gives the array an entry, so the declaration that said
-      # it had none cannot stay: TOML refuses to extend a key already
-      # bound to an array, and the whole file would stop parsing. It
-      # stays, commented out behind _CONF_ADD_DECL_NOTE, where it stood,
-      # so the remove that empties the list again puts back these exact
-      # bytes in this place (base#1363).
-      printf '%s%s\n' "${_CONF_ADD_DECL_NOTE}" "${__line}" >> "${_dst}"
-      continue
-    fi
-    printf '%s\n' "${__line}" >> "${_dst}"
-  done < "${_src}"
-
-  if (( !__matched )); then
-    printf '\n' >> "${_dst}"
-    _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
-    printf '[[%s]]\n%s\n' "${_path}" "${__fields}" >> "${_dst}"
+  while _conf_toml_aot_range __lines "${_path}" "$(( __total + 1 ))" __first __at; do
+    __total=$(( __total + 1 ))
+  done
+  if (( __total > 0 )); then
+    _conf_toml_insert_aot __lines "${_path}" "${__total}" "${_index}" "${__fields}" \
+      > "${_dst}"
+    return 0
   fi
+
+  _conf_toml_retire_decl __lines "${_path}"
+  {
+    printf '%s\n' ${__lines[@]+"${__lines[@]}"} ""
+    _conf_toml_aot_pad "${_path}" 0 "${_index}"
+    printf '[[%s]]\n%s\n' "${_path}" "${__fields}"
+  } > "${_dst}"
 }
 
 # ════════════════════════════════════════════════════════════════════
