@@ -1414,7 +1414,7 @@ between them can be asserted at all.
 | `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
 | `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
-### test/bats/unit/ci_release_verified_spec.bats (10)
+### test/bats/unit/ci_release_verified_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -1427,7 +1427,12 @@ between them can be asserted at all.
 | `release_verified.sh: a run no one dispatched does not verify the commit (base#2190)` | - |
 | `release_verified.sh: this run's own checks do not verify the commit (base#2190)` | - |
 | `release_verified.sh: no run, a failed API call and an unreadable reply ask for the full run (base#2190)` | - |
-| `release_verified.sh: a later run that qualifies verifies the commit after one that does not (base#2190)` | - |
+| `release_verified.sh: a run that passed does not verify the commit once a newer one has not (base#2190)` | - |
+| `release_verified.sh: the run that started last decides, whatever its number or place in the list (base#2190)` | - |
+| `release_verified.sh: a run with no start time asks for the full run (base#2190)` | - |
+| `release_verified.sh: runs and jobs past the first page count (base#2190)` | - |
+| `release_verified.sh: one failed call is retried and its cut-off reply is dropped (base#2190)` | - |
+| `release_verified.sh: two jobs of one check must both pass, and an earlier attempt does not count (base#2190)` | - |
 
 ### test/bats/unit/ci_retry_spec.bats (6)
 
@@ -1659,7 +1664,7 @@ reads the output the step writes.
 | `classify: a pull request changing one unit spec selects the code checks only, coverage stays off (base#1584, base#2392)` | cycle 22 (RR3-F1), amended by base#2392. A unit spec is a leaf (row E1): the code checks run; config-gen, acceptance, system and worker-selftest do not. The map still selects coverage for it, but the classify step overrides that on a pull request: the unit gate there is bats-unit, and kcov runs from the merge queue on. |
 | `classify: a pull request that runs bats-unit writes bats-fragile false, once (base#2656)` | - |
 | `classify: a pull request that does not run bats-unit keeps the map's answer for bats-fragile (base#2656)` | - |
-| `classify: a run that has coverage and no bats-unit selects bats-fragile (base#2656)` | - |
+| `classify: a merge group, an unverified tag, a dispatch and a push to master select bats-fragile with coverage (base#2656)` | - |
 | `classify: a pull request never selects coverage or coverage-gate, whatever the diff or the base (base#2392)` | base#2392. kcov coverage and its gate leave the pull_request event, so the answer is the event's, never the diff's: a code PR, an unknown path, a workflow edit, a fork PR and a PR into a non-default branch all write `false`. The worked literals come from the issue's acceptance list. |
 | `classify: a base selection that selects every job still leaves coverage off on a pull request (base#2392)` | base#2392. The override is not the map's answer carried through: a base selection that says `true` for coverage still gives `false` on a PR. |
 | `classify: push to main, tag push, merge_group and workflow_dispatch still select coverage and coverage-gate (base#2392)` | base#2392. Only the pull_request event drops coverage; the rest keep the `true` the issue lists (push to main, tag push, merge_group, dispatch). |

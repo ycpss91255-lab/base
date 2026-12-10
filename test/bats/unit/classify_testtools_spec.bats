@@ -511,7 +511,7 @@ _base_selects_fragile_without_coverage() {
   assert_line 'select_bats_fragile=true'
 }
 
-@test "classify: a run that has coverage and no bats-unit selects bats-fragile (base#2656)" {
+@test "classify: a merge group, an unverified tag, a dispatch and a push to master select bats-fragile with coverage (base#2656)" {
   local _run _out
   for _run in merge_group tag dispatch branch; do
     case "${_run}" in
@@ -1153,6 +1153,8 @@ VERIFIED_TAG_JOBS="actionlint classify test-tools-image-amd64 compute-shards ci-
   done <<< "${_results}"
   run _chain_rollup "${_out}" "${_results}"
   assert_success
+  assert_output --partial '::notice::Passed on a tag whose commit already passed the release checks'
+  refute_output --partial 'doc-only change'
 }
 
 @test "chain: a tag whose commit is not proven to have passed runs the whole CI before the release (base#2190)" {
@@ -1173,7 +1175,8 @@ VERIFIED_TAG_JOBS="actionlint classify test-tools-image-amd64 compute-shards ci-
 @test "chain: a job that fails on a verified tag still stops the release (base#2190)" {
   local _out _j
   _out="$(RELEASE_VERIFIED=true CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
-  for _j in classify test-tools-image-amd64; do
+  for _j in ${VERIFIED_TAG_JOBS}; do
+    [[ " ci-rollup release-gate release " != *" ${_j} "* ]] || continue
     CHAIN_REF=refs/tags/v1.2.3 CHAIN_FAIL="${_j}" run _chain_results "${_out}"
     assert_success
     _chain_check "${output}" "${_j}=failure" release=skipped
@@ -1205,6 +1208,8 @@ VERIFIED_TAG_JOBS="actionlint classify test-tools-image-amd64 compute-shards ci-
   assert_line 'REPO=${{ github.repository }}'
   assert_line 'HEAD_SHA=${{ github.sha }}'
   assert_line 'RUN_ID=${{ github.run_id }}'
+  run yq -p=json 'has("continue-on-error")' <<< "${_step}"
+  assert_output false
   run yq '.jobs.classify.steps[] | select(.id == "diff") | .env.RELEASE_VERIFIED' "${SELF_WF}"
   assert_output '${{ steps.verified.outputs.verified }}'
   run yq '.jobs.classify.permissions.actions' "${SELF_WF}"

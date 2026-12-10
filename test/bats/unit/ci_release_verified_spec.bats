@@ -19,12 +19,20 @@ setup() {
     printf "%s\n" "$*" >> "'"${CALLS}"'"
     for _arg in "$@"; do
       case "${_arg}" in
+        --paginate) _pages=all ;;
         */workflows/self-test.yaml/runs*) _file="'"${API}"'/runs" ;;
-        */actions/runs/*/jobs*) _id="${_arg#*/actions/runs/}"; _file="'"${API}"'/jobs-${_id%%/*}" ;;
+        */actions/runs/*/jobs*)
+          _id="${_arg#*/actions/runs/}"; _file="'"${API}"'/jobs-${_id%%/*}"
+          [[ "${_arg}" != *filter=all* ]] || _attempts=all ;;
       esac
     done
     [[ -f "${_file:-}" ]] || exit 1
-    cat "${_file}"'
+    if [[ -f "${_file}.cut" ]]; then
+      cat "${_file}.cut"; rm "${_file}.cut"; exit 1
+    fi
+    cat "${_file}"
+    [[ ! -f "${_file}.page2" || "${_pages:-}" != all ]] || cat "${_file}.page2"
+    [[ ! -f "${_file}.attempt1" || "${_attempts:-}" != all ]] || cat "${_file}.attempt1"'
 }
 
 teardown() {
@@ -32,7 +40,10 @@ teardown() {
 }
 
 _run_json() {
-  printf '{"id":%s,"event":"%s","head_sha":"%s","status":"completed","conclusion":"%s"}' "$1" "$2" "$3" "$4"
+  local _status=completed _conclusion="\"$4\""
+  [[ -n "$4" ]] || { _status=in_progress; _conclusion=null; }
+  printf '{"id":%s,"event":"%s","head_sha":"%s","status":"%s","conclusion":%s,"run_started_at":"2026-01-01T%s:00Z"}' \
+    "$1" "$2" "$3" "${_status}" "${_conclusion}" "${5:-10:00}"
 }
 
 _runs() {
@@ -148,11 +159,87 @@ _assert_full_run() {
   _assert_full_run
 }
 
-@test "release_verified.sh: a later run that qualifies verifies the commit after one that does not (base#2190)" {
-  _runs "$(_run_json 10 workflow_dispatch "${SHA}" success)" "$(_run_json 11 workflow_dispatch "${SHA}" success)"
-  _jobs 10 ci-rollup=success release-checks=failure
-  _jobs 11 ci-rollup=success release-checks=success
+@test "release_verified.sh: a run that passed does not verify the commit once a newer one has not (base#2190)" {
+  local _newer _old
+  _old="$(_run_json 10 workflow_dispatch "${SHA}" success 10:00)"
+  _jobs 10 ci-rollup=success release-checks=success
+  _runs "${_old}"
   _verify
-  assert_success
+  assert_output 'verified=true'
+  for _newer in failure cancelled ''; do
+    _runs "$(_run_json 11 workflow_dispatch "${SHA}" "${_newer}" 11:00)" "${_old}"
+    _jobs 11 ci-rollup=success release-checks="${_newer}"
+    _verify
+    _assert_full_run
+    [[ "${stderr}" == *"run 11"* ]] || fail "the newer run is not named: ${stderr}"
+  done
+}
+
+@test "release_verified.sh: the run that started last decides, whatever its number or place in the list (base#2190)" {
+  local _first _second
+  _jobs 10 ci-rollup=success release-checks=success
+  _jobs 11 ci-rollup=success release-checks=success
+  _first="$(_run_json 10 workflow_dispatch "${SHA}" failure 12:00)"
+  _second="$(_run_json 11 workflow_dispatch "${SHA}" success 11:00)"
+  _runs "${_second}" "${_first}"
+  _verify
+  _assert_full_run
+  _runs "${_first}" "${_second}"
+  _verify
+  _assert_full_run
+  _first="$(_run_json 10 workflow_dispatch "${SHA}" failure 10:00)"
+  _runs "${_first}" "${_second}"
+  _verify
+  assert_output 'verified=true'
+  _runs "${_second}" "${_first}"
+  _verify
+  assert_output 'verified=true'
+}
+
+@test "release_verified.sh: a run with no start time asks for the full run (base#2190)" {
+  _runs "$(_run_json 10 workflow_dispatch "${SHA}" success)" \
+    "{\"id\":11,\"event\":\"workflow_dispatch\",\"head_sha\":\"${SHA}\",\"conclusion\":\"failure\"}"
+  _jobs 10 ci-rollup=success release-checks=success
+  _verify
+  _assert_full_run
+}
+
+@test "release_verified.sh: runs and jobs past the first page count (base#2190)" {
+  _runs "$(_run_json 11 workflow_dispatch "${SHA}" failure 11:00)"
+  mv "${API}/runs" "${API}/runs.page2"
+  _runs "$(_run_json 10 workflow_dispatch "${SHA}" success 10:00)"
+  _jobs 10 ci-rollup=success release-checks=success
+  _verify
+  _assert_full_run
+  rm "${API}/runs.page2"
+  _jobs 10 release-checks=success
+  mv "${API}/jobs-10" "${API}/jobs-10.page2"
+  _jobs 10 ci-rollup=success
+  _verify
+  assert_output 'verified=true'
+}
+
+@test "release_verified.sh: one failed call is retried and its cut-off reply is dropped (base#2190)" {
+  local _file
+  _runs "$(_run_json 10 workflow_dispatch "${SHA}" success)"
+  _jobs 10 ci-rollup=success release-checks=success
+  for _file in runs jobs-10; do
+    printf '{"message":"502' > "${API}/${_file}.cut"
+    _verify
+    assert_success
+    assert_output 'verified=true'
+    [[ ! -e "${API}/${_file}.cut" ]] || fail "${_file} was never asked for"
+  done
+}
+
+@test "release_verified.sh: two jobs of one check must both pass, and an earlier attempt does not count (base#2190)" {
+  _runs "$(_run_json 10 workflow_dispatch "${SHA}" success)"
+  _jobs 10 ci-rollup=success ci-rollup=failure release-checks=success
+  _verify
+  _assert_full_run
+  _jobs 10 ci-rollup=failure release-checks=failure
+  mv "${API}/jobs-10" "${API}/jobs-10.attempt1"
+  _jobs 10 ci-rollup=success release-checks=success
+  _verify
   assert_output 'verified=true'
 }
