@@ -6710,7 +6710,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (51)
+### test/bats/unit/release_notes_spec.bats (52)
 
 | Test | Description |
 |------|-------------|
@@ -6760,6 +6760,7 @@ naming the path and what its absence costs.
 | `release_notes.sh --page: an entry the changelog scan loses in any covered section refuses the page (#2132)` | - |
 | `release_notes.sh --page: an unclosed fence in a covered section refuses the page (#2132)` | - |
 | `release_notes.sh --page: a fenced heading inside a BREAKING entry does not end it (#2132)` | - |
+| `release_notes.sh --page: a fenced list inside a BREAKING entry does not cut the entry short (#2132)` | - |
 | `release_notes.sh --page: merged entries over the limit do not refuse a short final page (#2132)` | - |
 | `release_notes.sh --page: a final page over the limit is refused (#2132)` | - |
 | `release_notes.sh: the limit is measured in characters, not bytes (#2132)` | - |

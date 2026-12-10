@@ -1091,6 +1091,24 @@ _final_series() {
   assert_output --partial '- the break after the fence (#62, PR #63)'
 }
 
+@test "release_notes.sh --page: a fenced list inside a BREAKING entry does not cut the entry short (#2132)" {
+  _final_series
+  _series v0.9-more \
+    '## [v0.9.0-rc3] - 2026-01-08' \
+    '' \
+    '### Changed' \
+    '- BREAKING: the list format changed (#64, PR #65)' \
+    '```yaml' \
+    '- the new form' \
+    '```' \
+    '  Rewrite every list before upgrading.'
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  assert_line -- '- the new form'
+  assert_line '  Rewrite every list before upgrading.'
+}
+
 @test "release_notes.sh --page: merged entries over the limit do not refuse a short final page (#2132)" {
   _final_series
   {
