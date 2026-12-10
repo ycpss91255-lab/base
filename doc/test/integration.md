@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **662 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -795,6 +795,25 @@ script/entrypoint.sh.
 | `s43 sc1090 golden: indent entrypoint golden line 2 keeps its spaces` | the issue gives the indent line with its exact spaces. |
 | `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
 | `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `s43 scdecl golden: a retired spec is left alone and warned` | - |
+| `s43 scdecl golden: an ambiguous spec is left alone and warned` | - |
+| `s43 scdecl golden: retired dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: ambiguous dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: both fixtures equal the issue's literal inputs` | - |
+| `s43 scdecl golden: both events goldens equal the issue's literal events` | - |
+| `s43 scdecl golden: both files goldens are 0 bytes` | - |
+| `s43 scdecl golden: the trees match the issue's tables` | - |
+| `s43 scdecl golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 scdecl golden: the partition check passes on an untouched copy` | - |
+| `s43 scdecl golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 scdecl golden: an extra golden file for a case fails the partition check` | - |
+| `s43 scdecl golden: a failing apply_migrations fails the case` | - |
+| `s43 scdecl golden: an unparsable raw event fails the case` | - |
 
 ### test/bats/integration/config_gen_s43_smoke_path_golden_spec.bats (12)
 
