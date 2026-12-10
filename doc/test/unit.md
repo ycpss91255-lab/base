@@ -215,7 +215,7 @@ warned.
 | `_run_adr_numbering: does NOT flag a gap as a duplicate or malformed (#808)` | Gaps are advisory, not failures |
 | `_run_adr_numbering: an early-closing reader cannot abort the min/max scan (#898)` | No pipeline status owned by a departing reader |
 | `_run_adr_numbering: min/max stay correct with sort/head unusable (#898)` | In-shell range still bounds the gap scan |
-| `doc/adr/README.md: every unused ADR number is explained under Anomalies (base#2554)` | - |
+| `doc/adr/README.md: ADR number 00000034 is explained under Anomalies while no record uses it (base#2554)` | - |
 
 ### test/bats/unit/adr_structure_spec.bats (27)
 
