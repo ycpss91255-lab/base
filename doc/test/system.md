@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **27 tests**.
+System specs under `test/bats/system/`: **30 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -207,12 +207,15 @@ it the second invocation reports success having executed no specs at all.
 |------|-------------|
 | `lint-tools build fails when the hadolint sha256 pin is wrong` | a wrong pinned sha256 must fail the lint-tools build (base#1672) |
 
-### test/bats/system/test_tools_just_pin_spec.bats (2)
+### test/bats/system/test_tools_just_pin_spec.bats (5)
 
 | Test | Description |
 |------|-------------|
 | `just-runner build fails when the just sha256 pin is wrong` | a wrong pinned sha256 must fail the just-runner build (base#1673) |
 | `just-runner build fails when the other arch's just sha256 pin is wrong (base#1720)` | - |
+| `the shipped just sha256 pins match upstream's SHA256SUMS for both arches (base#1720)` | - |
+| `just-runner verifies the amd64 asset with the shipped amd64 pin (base#1720)` | - |
+| `just-runner verifies the arm64 asset with the shipped arm64 pin (base#1720)` | - |
 
 ### test/bats/system/test_tools_shellcheck_pin_spec.bats (1)
 
