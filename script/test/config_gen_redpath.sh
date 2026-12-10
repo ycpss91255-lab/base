@@ -1419,12 +1419,12 @@ _rp_green_case() {
   return 1
 }
 
-# _rp_after_admit_verdict <rc> <out> <err> <gate> <event> <file> -- empty
+# _rp_after_admit_verdict <rc> <root> <gate> <event> <file> -- empty
 # when <gate> refused the case (exit exactly 1) after exactly the six ok
 # lines, with exactly one <event> record, naming <file>, else the reason
 # it did not.
 _rp_after_admit_verdict() {
-  local rc="${1}" out="${2}" err="${3}" gate="${4}" event="${5}" file="${6}" first after_exit
+  local rc="${1}" out="${2}.out" err="${2}.err" gate="${3}" event="${4}" file="${5}" first after_exit
   after_exit="$(_rp_exit_one "${rc}")"
   [[ -z "${after_exit}" ]] || { echo "${after_exit}"; return 0; }
   printf '%s\n' "${_RP_RERUN_OUT}" | cmp -s - "${out}" || { echo stdout_mismatch; return 0; }
@@ -1446,7 +1446,7 @@ _rp_after_admit() {
   _rp_plant "${2}" "${root}"
   _rp_reuse_check "${root}" "${2}" || return 1
   _rp_gates "${root}" "${2}" || rc=$?
-  reason="$(_rp_after_admit_verdict "${rc}" "${root}.out" "${root}.err" "${3}" "${4}" "${5}")"
+  reason="$(_rp_after_admit_verdict "${rc}" "${root}" "${3}" "${4}" "${5}")"
   [[ -z "${reason}" ]] && return 0
   cat "${root}.err" >&2
   _log_err "${_RP_SERVICE}" config_gen_redpath_case_failed "case=${2}" "reason=${reason}" "gate=${3}" \
@@ -1524,12 +1524,12 @@ _rp_retro() {
   return 1
 }
 
-# _rp_coverage_verdict <rc> <out> <err> <event> <pkg> <file> -- empty when
+# _rp_coverage_verdict <rc> <root> <event> <pkg> <file> -- empty when
 # the coverage ratchet refused the case (exit exactly 1) with <event> naming
 # <pkg> and <file> after exactly the five earlier ok lines, else the reason
 # it did not.
 _rp_coverage_verdict() {
-  local rc="${1}" out="${2}" err="${3}" event="${4}" pkg="${5}" file="${6}" first coverage_exit
+  local rc="${1}" out="${2}.out" err="${2}.err" event="${3}" pkg="${4}" file="${5}" first coverage_exit
   coverage_exit="$(_rp_exit_one "${rc}")"
   [[ -z "${coverage_exit}" ]] || { echo "${coverage_exit}"; return 0; }
   printf '%s\n' "${_RP_PRE_COVERAGE_OUT}" | cmp -s - "${out}" || { echo stdout_mismatch; return 0; }
@@ -1550,7 +1550,7 @@ _rp_coverage() {
   _rp_plant "${2}" "${root}"
   _rp_reuse_check "${root}" "${2}" || return 1
   _rp_gates "${root}" "${2}" || rc=$?
-  reason="$(_rp_coverage_verdict "${rc}" "${root}.out" "${root}.err" "${3}" "${4}" "${5}")"
+  reason="$(_rp_coverage_verdict "${rc}" "${root}" "${3}" "${4}" "${5}")"
   [[ -z "${reason}" ]] && return 0
   cat "${root}.err" >&2
   _log_err "${_RP_SERVICE}" config_gen_redpath_case_failed "case=${2}" "reason=${reason}" "event=${3}" \
