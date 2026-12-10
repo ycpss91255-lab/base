@@ -232,9 +232,9 @@ ARG BASE_IMAGE
 # with `-u`, and an unsupplied bare ARG is what turns a missing optional
 # record into a failed build.
 ARG BASE_IMAGE_DIGEST=""
-
+# hadolint ignore=DL3002
+USER 0
 SHELL ["/bin/bash", "-x", "-euo", "pipefail", "-c"]
-
 # Every apt layer of this file installs through this helper: each attempt
 # runs a fresh `apt-get update` before the install, so one failed fetch
 # from a skewed mirror is retried rather than final; after the last
@@ -714,6 +714,9 @@ RUN bats /smoke_test/
 # ARG USER_GID=1000
 # ARG USER_UID=1000
 # ARG USER_GROUP="user"
+#
+# # hadolint ignore=DL3002
+# USER 0
 #
 # # The same fresh FROM drops `ARG TARGETARCH` too. A runtime stage that
 # # fetches a per-architecture artifact declares and maps it here again,

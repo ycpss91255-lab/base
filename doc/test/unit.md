@@ -9358,7 +9358,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (180)
+### test/bats/unit/template_spec.bats (181)
 
 | Test | Description |
 |------|-------------|
@@ -9523,6 +9523,7 @@ Unit tests for the repo-local command-group scaffolder
 | `Dockerfile.example runtime documents 3-process-kinds env rationale (#657)` | PID 1 / interactive / non-interactive complementary mechanisms |
 | `Dockerfile.example runtime shows commented /etc/bash.bashrc source example (#657)` | opt-in interactive-exec env source, consumer supplies ROS line |
 | `Dockerfile.example runtime does NOT bake ROS env into ENV (#657 fragility guard)` | no ENV LD_LIBRARY_PATH / PYTHONPATH baked |
+| `Dockerfile.example sys and runtime-base switch to root before their first RUN (base#2591)` | - |
 | `template no longer ships dockerfile/setup/ (#407, reverses #261)` | - |
 | `template no longer ships config/pip/ (#261 relocation regression guard)` | - |
 | `Dockerfile.example has no SETUP_DIR or pip references (#407)` | - |
