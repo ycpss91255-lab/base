@@ -209,15 +209,16 @@ _assert_runnability() {
   just docker exec rm -f "${work}/.e2e_probe"
 }
 
-# _assert_no_leftovers <what> -- no container and no project network of
-# this run survive.
+# _assert_no_leftovers <what> -- no container, no project network and no
+# named volume of this run survive.
 _assert_no_leftovers() {
   # Each listing is captured whole before it is searched: piping it into
   # `grep -q` lets grep exit at the first match, the writer takes SIGPIPE,
   # and pipefail turns a FOUND leftover into "not found".
-  local names networks
+  local names networks volumes
   names="$(docker ps -a --format '{{.Names}}')"
   networks="$(docker network ls --format '{{.Name}}')"
+  volumes="$(docker volume ls --format '{{.Name}}')"
   # (5a) no project container remains.
   if grep -q "${REPO_NAME}" <<< "${names}"; then
     echo "ERROR: ${1} left a ${REPO_NAME} container behind"
@@ -230,6 +231,11 @@ _assert_no_leftovers() {
   if grep -q "${REPO_NAME}_default" <<< "${networks}"; then
     echo "ERROR: ${1} left a ${REPO_NAME} project network behind"
     docker network ls
+    return 1
+  fi
+  if grep -q "${REPO_NAME}" <<< "${volumes}"; then
+    echo "ERROR: ${1} left a ${REPO_NAME} volume behind"
+    docker volume ls
     return 1
   fi
 }
@@ -261,6 +267,94 @@ _assert_foreground_run() {
     return 1
   fi
   _assert_no_leftovers "foreground run"
+}
+
+_expect_one_container() {
+  local names count
+  names="$(docker ps -a --filter "name=${REPO_NAME}" --format '{{.Names}}')"
+  count="$(grep -c . <<< "${names}" || true)"
+  echo "containers after ${1}: ${count}"
+  if [[ "${count}" != 1 ]]; then
+    echo "ERROR: ${count} ${REPO_NAME} containers after ${1}, expected 1"
+    docker ps -a
+    return 1
+  fi
+}
+
+_assert_repeated_run() {
+  _step "Run again while the container is up (base#2707)"
+  just docker run -d
+  _expect_one_container "a second just docker run -d"
+  local out rc=0
+  out="$(just docker run --lang en true </dev/null 2>&1)" || rc=$?
+  echo "foreground run while up: exit ${rc}"
+  if [[ "${rc}" == 0 ]]; then
+    echo "ERROR: a foreground run succeeded while the container was already up"
+    echo "${out}"
+    return 1
+  fi
+  if [[ "${out}" != *"is already running"* || "${out}" != *"just docker stop"* ]]; then
+    echo "ERROR: the refused foreground run does not say it is already running and how to stop it"
+    echo "${out}"
+    return 1
+  fi
+  _expect_one_container "the refused foreground run"
+}
+
+_foreground_command_up() {
+  local id procs
+  id="$(docker ps -q --filter "name=${REPO_NAME}")"
+  [[ -n "${id}" ]] || return 1
+  procs="$(docker top "${id}" 2>/dev/null)" || return 1
+  grep -q 'sleep 600' <<< "${procs}"
+}
+
+_interrupt_foreground_run() {
+  local log="${TMP_ROOT}/interrupt.log" pid rc=0 _
+  set -m
+  just docker run sleep 600 </dev/null >"${log}" 2>&1 &
+  pid=$!
+  set +m
+  for _ in {1..240}; do
+    ! _foreground_command_up || break
+    kill -0 "${pid}" 2>/dev/null || break
+    sleep 0.5
+  done
+  if ! _foreground_command_up; then
+    echo "ERROR: the foreground run never started its command"
+    cat "${log}"
+    kill -KILL -- "-${pid}" 2>/dev/null || true
+    return 1
+  fi
+  kill -INT -- "-${pid}"
+  for _ in {1..120}; do
+    kill -0 -- "-${pid}" 2>/dev/null || break
+    sleep 0.5
+  done
+  if kill -0 -- "-${pid}" 2>/dev/null; then
+    echo "ERROR: the foreground run is still alive 60s after SIGINT"
+    cat "${log}"
+    kill -KILL -- "-${pid}" 2>/dev/null || true
+    return 1
+  fi
+  wait "${pid}" || rc=$?
+  echo "interrupted foreground run: exit ${rc}"
+  if [[ "${rc}" != 130 ]]; then
+    echo "ERROR: the interrupted foreground run exited ${rc}, expected 130"
+    cat "${log}"
+    return 1
+  fi
+}
+
+_assert_interrupted_run() {
+  _step "Interrupt a foreground run and assert it cleans up (base#2707)"
+  _interrupt_foreground_run
+  _assert_no_leftovers "the interrupted foreground run"
+  just docker run -d
+  _expect_one_container "just docker run -d after the interrupt"
+  just docker stop -t 0
+  just docker stop
+  _assert_no_leftovers "just docker stop with nothing to stop"
 }
 
 # _assert_start -- `just docker start` is build (cached here) + a
@@ -432,6 +526,95 @@ _assert_template_new() {
   fi
 }
 
+_free_port() {
+  local port _
+  for _ in {1..50}; do
+    port="$(( 20000 + RANDOM % 10000 ))"
+    if ! (exec 3<> "/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then
+      echo "${port}"
+      return 0
+    fi
+  done
+  echo "ERROR: no free port found" >&2
+  return 1
+}
+
+_container_value() {
+  QUIET=1 just docker exec "$@" </dev/null 2>/dev/null | tr -d ' \r' | tail -n1
+}
+
+_assert_user_setting() {
+  local what="$1" got="$2" want="$3"
+  echo "${what}: ${got}"
+  if [[ "${got}" != "${want}" ]]; then
+    echo "ERROR: ${what} is '${got}', expected '${want}'"
+    docker ps -a --filter "name=${REPO_NAME}"
+    return 1
+  fi
+}
+
+_add_headless_stage() {
+  # shellcheck disable=SC2016
+  local anchor='FROM ${TEST_TOOLS_IMAGE} AS test-tools-stage'
+  if ! grep -qxF "${anchor}" Dockerfile; then
+    echo "ERROR: the shipped Dockerfile no longer has '${anchor}'"
+    return 1
+  fi
+  local stage
+  stage="$(printf '%s\n' 'FROM devel AS headless' 'ENV E2E_STAGE=headless' \
+             'CMD ["sleep", "infinity"]')"
+  awk -v anchor="${anchor}" -v stage="${stage}" \
+    '$0 == anchor { print stage; print "" } { print }' Dockerfile > Dockerfile.new
+  mv Dockerfile.new Dockerfile
+}
+
+_configure_user_settings() {
+  _step "Change the user's settings via just docker setup (base#2706)"
+  local data_dir="${TMP_ROOT}/data"
+  USER_PORT="$(_free_port)"
+  mkdir -p "${data_dir}"
+  echo "from-host" > "${data_dir}/probe"
+  echo "E2E_LOCAL=from-env-local" >> .env.local
+  _add_headless_stage
+  just docker setup add environment.env E2E_SETUP=from-setup-toml
+  just docker setup add volumes.mount "${data_dir}:/data"
+  just docker setup set network.mode bridge
+  just docker setup add network.port "${USER_PORT}:8080"
+  just docker setup set network.ipc private
+  just docker setup set resources.shm_size 256m
+}
+
+_assert_user_settings() {
+  _step "Assert the user's settings reach the running container (base#2706)"
+  local cname
+  just docker build --no-prune -t headless
+
+  just docker run -d
+  _assert_user_setting "environment entry" \
+    "$(_container_value printenv E2E_SETUP)" "from-setup-toml"
+  _assert_user_setting ".env.local entry" \
+    "$(_container_value printenv E2E_LOCAL)" "from-env-local"
+  _assert_user_setting "mounted host file" \
+    "$(_container_value cat /data/probe)" "from-host"
+  _assert_user_setting "/dev/shm size in MiB" \
+    "$(_container_value df -m --output=size /dev/shm)" "256"
+  cname="$(docker ps --filter "name=${REPO_NAME}" --format '{{.Names}}')"
+  _assert_user_setting "published port" \
+    "$(docker port "${cname}" 8080/tcp | sed -n '1s/.*://p')" "${USER_PORT}"
+  just docker stop -t 0
+
+  _step "Assert a repo-defined stage stays up under run -d (base#2706)"
+  just docker run -t headless -d
+  sleep 3
+  cname="$(docker ps -a --filter "name=${REPO_NAME}" --format '{{.Names}}')"
+  _assert_user_setting "headless state and restarts" \
+    "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "${cname}")" "running 0"
+  _assert_user_setting "headless stage" \
+    "$(_container_value -t headless printenv E2E_STAGE)" "headless"
+  just docker stop -t 0
+  _assert_no_leftovers "just docker stop"
+}
+
 # _cleanup_tmp -- drop the scaffold tree. Its docker artifacts are not
 # touched here: they carry the run key in their names, and
 # script/ci/reclaim.sh --run <key> is what proves and removes them.
@@ -455,10 +638,14 @@ main() {
   _build_unpinned_tooling
   _build_stages
   _assert_runnability
+  _assert_repeated_run
   _assert_teardown
   _assert_foreground_run
+  _assert_interrupted_run
   _assert_start
+  _configure_user_settings
   _assert_setup_apply
+  _assert_user_settings
   _assert_prune
   _assert_base_update
   _assert_completions
