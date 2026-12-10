@@ -46,6 +46,20 @@ _assert_list_parses_back() {
   done
 }
 
+_assert_scalar_parses_back() {
+  local _file="$1" _path="$2" _want="$3"
+  run yq "${_path} | tag" "${_file}"
+  assert_success
+  assert_output '!!str'
+  run yq "${_path}" "${_file}"
+  assert_success
+  assert_output "${_want}"
+}
+
+_save_fragment() {
+  printf 's:\n%s\n' "$1" > "${BATS_TEST_TMPDIR}/c.yaml"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _emit_gpu_deploy_block <gui> <count> <caps_yaml>
 # ════════════════════════════════════════════════════════════════════
@@ -64,6 +78,14 @@ _assert_list_parses_back() {
   assert_line --partial "count: 2"
   assert_line --partial "capabilities: [gpu, compute]"
   assert_line --partial "driver: nvidia"
+}
+
+@test "_emit_gpu_deploy_block: an unknown count parses back as the exact input string (base#1974)" {
+  run _emit_gpu_deploy_block true '2: x #y' "[gpu]"
+  assert_success
+  _save_fragment "${output}"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" \
+    '.s.deploy.resources.reservations.devices[0].count' '2: x #y'
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -143,6 +165,42 @@ _assert_list_parses_back() {
   assert_equal "$(grep -c '^      - "1:30"$' <<< "${output}")" 2
 }
 
+@test "_emit_caps_block: every implicit non-string form is quoted and parses back as the exact input string (base#1974)" {
+  local -a _want=('False' 'off' 'y' '-1' '.5' '0x1F' '2001-12-14' '-.inf' '.NaN' '=' '<<')
+  run _emit_caps_block "" "" "$(printf '%s\n' "${_want[@]}")"
+  assert_success
+  _save_fragment "${output}"
+  local _v
+  for _v in "${_want[@]}"; do
+    assert_line "      - \"${_v}\""
+  done
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" security_opt "${_want[@]}"
+}
+
+@test "_emit_device_as_volume: source and target parse back as the exact input string (base#1974)" {
+  local _v
+  for _v in 'null' '0755' '/a #b' '"c'; do
+    run _emit_device_as_volume "${_v}:${_v}:ro,rslave"
+    assert_success
+    printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+    _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.[0].source' "${_v}"
+    _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.[0].target' "${_v}"
+  done
+}
+
+@test "_emit_device_as_volume: read_only and propagation take only the known mount options (base#1974)" {
+  run _emit_device_as_volume '/dev:/dev:rw,nosuch,rshared'
+  assert_success
+  assert_output - <<'EXPECTED'
+      - type: bind
+        source: /dev
+        target: /dev
+        read_only: false
+        bind:
+          propagation: rshared
+EXPECTED
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _emit_env_file_block  (constant)
 # ════════════════════════════════════════════════════════════════════
@@ -185,12 +243,47 @@ EXPECTED
   assert_output "      network: host"
 }
 
+@test "_emit_build_network_line: the value parses back as the exact input string (base#1974)" {
+  run _emit_build_network_line 'a: b #c'
+  assert_success
+  _save_fragment "${output}"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.s.network' 'a: b #c'
+}
+
 # why: runtime
 @test "_emit_runtime_line: empty omits; set emits runtime line" {
   run _emit_runtime_line ""
   assert_output ""
   run _emit_runtime_line "nvidia"
   assert_output "    runtime: nvidia"
+}
+
+@test "_emit_runtime_line: the value parses back as the exact input string (base#1974)" {
+  run _emit_runtime_line 'a: b #c'
+  assert_success
+  _save_fragment "${output}"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.s.runtime' 'a: b #c'
+}
+
+@test "_emit_hostname_line: the value parses back as the exact input string (base#1974)" {
+  local _v
+  for _v in '0755' 'a: b #c'; do
+    run _emit_hostname_line true bridge "${_v}"
+    assert_success
+    _save_fragment "${output}"
+    _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.s.hostname' "${_v}"
+  done
+}
+
+@test "_emit_volumes_block: a volume name parses back as the exact input string (base#1974)" {
+  local -A _vols=(['a #b']=1 ['*c']=1)
+  run _emit_volumes_block _vols
+  assert_success
+  printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  run yq '.volumes | keys | .[]' "${BATS_TEST_TMPDIR}/c.yaml"
+  assert_success
+  assert_line 'a #b'
+  assert_line '*c'
 }
 
 # why: #478 restart
@@ -272,6 +365,13 @@ EXPECTED
   assert_line "        lib: ./lib"
 }
 
+@test "_emit_additional_contexts_block: a context name parses back as the exact input string (base#1974)" {
+  run _emit_additional_contexts_block 'a #b=./lib'
+  assert_success
+  printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.additional_contexts["a #b"]' './lib'
+}
+
 # why: cgroup rules
 @test "_emit_cgroup_rules_block: empty omits; entries emit quoted rules" {
   run _emit_cgroup_rules_block ""
@@ -323,6 +423,13 @@ EXPECTED
   assert_line '        BAR: ${BAR}'
 }
 
+@test "_emit_user_build_args: an arg name parses back as the exact input string (base#1974)" {
+  run _emit_user_build_args 'a #b=1'
+  assert_success
+  printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.["a #b"]' '${a #b}'
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Logging family (hoisted): now take the [logging] strings + repo
 # name + base path explicitly instead of closing over them.
@@ -369,6 +476,19 @@ EXPECTED
   run _emit_logging_block test $'driver=json-file' $'test:max_size=5m'
   assert_line "      driver: json-file"
   assert_line '        max-size: "5m"'
+}
+
+@test "_emit_logging_block: driver and options parse back as the exact input string (base#1974)" {
+  local _v='a: b #c "d\e'
+  run _emit_logging_block devel \
+    $'driver='"${_v}"$'\nmax_size='"${_v}"$'\nmax_file='"${_v}"$'\ncompress='"${_v}" ""
+  assert_success
+  _save_fragment "${output}"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.s.logging.driver' "${_v}"
+  local _k
+  for _k in max-size max-file compress; do
+    _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" ".s.logging.options[\"${_k}\"]" "${_v}"
+  done
 }
 
 # why: #328 off
@@ -474,6 +594,68 @@ _mk_ctx() {
   )
   run _emit_stage_service _ctx _res sim sim 1
   assert_line "    deploy:"
+  assert_line "              count: 2"
+  assert_line "              capabilities: [gpu, compute]"
+}
+
+@test "_emit_stage_service: every overridden scalar parses back as the exact input string (base#1974)" {
+  local -A _ctx=(); _mk_ctx _ctx
+  _ctx[shm_size]='2g #x'
+  local -A _res=(
+    [gui]=false [gpu]=true [gpu_count]='all #x' [gpu_caps]='gpu a]"b' [runtime]='a: b #c'
+    [net_mode]='container:n #x' [ipc_mode]='container:i #x' [pid_mode]='container:p #x'
+    [net_name]="" [privileged]='true #x' [volumes]="" [environment]="" [ports]=""
+    [cap_add]="" [cap_drop]="" [security_opt]=""
+  )
+  run --separate-stderr _emit_stage_service _ctx _res sim sim 1
+  assert_success
+  printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  local _f="${BATS_TEST_TMPDIR}/c.yaml" _dev='.sim.deploy.resources.reservations.devices[0]'
+  _assert_scalar_parses_back "${_f}" '.sim.runtime' 'a: b #c'
+  _assert_scalar_parses_back "${_f}" '.sim.network_mode' 'container:n #x'
+  _assert_scalar_parses_back "${_f}" '.sim.ipc' 'container:i #x'
+  _assert_scalar_parses_back "${_f}" '.sim.pid' 'container:p #x'
+  _assert_scalar_parses_back "${_f}" '.sim.privileged' 'true #x'
+  _assert_scalar_parses_back "${_f}" '.sim.shm_size' '2g #x'
+  _assert_scalar_parses_back "${_f}" "${_dev}.count" 'all #x'
+  _assert_scalar_parses_back "${_f}" "${_dev}.capabilities[0]" 'gpu'
+  _assert_scalar_parses_back "${_f}" "${_dev}.capabilities[1]" 'a]"b'
+}
+
+@test "_emit_stage_service: network name and ports parse back as the exact input string (base#1974)" {
+  local -A _ctx=(); _mk_ctx _ctx
+  local -A _res=(
+    [gui]=false [gpu]=false [gpu_count]=0 [gpu_caps]=gpu [runtime]=""
+    [net_mode]=bridge [ipc_mode]=host [pid_mode]=private [net_name]='n #x'
+    [privileged]="" [volumes]="" [environment]="" [ports]=$'80:80\n1"2\\3:4'
+    [cap_add]="" [cap_drop]="" [security_opt]=""
+  )
+  run --separate-stderr _emit_stage_service _ctx _res sim sim 1
+  assert_success
+  printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.sim.networks[0]' 'n #x'
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.sim.ports[0]' '${PORT_1:-80:80}'
+  _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.sim.ports[1]' '${PORT_2:-1"2\3:4}'
+}
+
+@test "_emit_stage_service: accepted typed values stay unquoted (base#1974)" {
+  local -A _ctx=(); _mk_ctx _ctx
+  _ctx[shm_size]=16g
+  local -A _res=(
+    [gui]=false [gpu]=true [gpu_count]=2 [gpu_caps]="gpu compute" [runtime]=nvidia
+    [net_mode]=none [ipc_mode]=private [pid_mode]=host [net_name]=""
+    [privileged]=false [volumes]="" [environment]="" [ports]=""
+    [cap_add]="" [cap_drop]="" [security_opt]=""
+  )
+  _ctx[pid_mode]=private
+  run _emit_stage_service _ctx _res sim sim 1
+  assert_success
+  assert_line "    privileged: false"
+  assert_line "    ipc: private"
+  assert_line "    pid: host"
+  assert_line "    runtime: nvidia"
+  assert_line "    network_mode: none"
+  assert_line "    shm_size: 16g"
   assert_line "              count: 2"
   assert_line "              capabilities: [gpu, compute]"
 }
