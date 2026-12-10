@@ -8546,6 +8546,27 @@ has one, and `apply` (also run by build and run) replaced it without a copy.
 | `apply refuses when another apply holds the lock too long (base#2843)` | - |
 | `apply still runs on a host without flock (base#2843)` | - |
 
+### test/bats/unit/setup_local_conf_handover_spec.bats (12)
+
+the personal `.setup.conf.local` of v0.42.0 and earlier in a clone that only
+pulled somebody else's upgrade (base#2853). Only init.sh converted it, so
+build and run went on without it and said nothing.
+
+| Test | Description |
+|------|-------------|
+| `apply converts .setup.conf.local and uses its settings (base#2853)` | - |
+| `apply --quiet still says the local settings were converted (base#2853)` | - |
+| `apply keeps an earlier .setup.conf.local.bak (base#2853)` | - |
+| `apply with both local files changes neither and names the one in effect (base#2853)` | - |
+| `apply goes on and keeps .setup.conf.local when it cannot be converted (base#2853)` | - |
+| `apply --output does not change the repo but says the settings are not in effect (base#2853)` | - |
+| `apply --local-conf leaves .setup.conf.local alone (base#2853)` | - |
+| `apply says nothing without a .setup.conf.local (base#2853)` | - |
+| `set --local converts .setup.conf.local before it writes (base#2853)` | - |
+| `remove --local finds a key that is still in .setup.conf.local (base#2853)` | - |
+| `check-drift reports a .setup.conf.local that was not converted yet (base#2853)` | - |
+| `two applies at the same time convert .setup.conf.local once (base#2853)` | - |
+
 ### test/bats/unit/setup_spec.bats (141)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`

@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **706 tests**.
+Integration specs under `test/bats/integration/`: **709 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1375,6 +1375,17 @@ costs this repo nothing.
 | `kcov: two slices of one subject cover different lines (#726)` | the guard that keeps every other case in this file from being vacuous. If both slices covered the same lines, a merge that dropped one input entirely -- or that intersected rather than unioned -- would still produce the right answer, and the union assertion would prove nothing. So: the two slices must genuinely disagree, in both directions. |
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
+
+### test/bats/integration/local_conf_handover_spec.bats (3)
+
+the first build or run after a pull is what meets an old
+`.setup.conf.local`, because nobody runs init.sh there (base#2853).
+
+| Test | Description |
+|------|-------------|
+| `the first build uses the settings of .setup.conf.local (base#2853)` | - |
+| `the first run uses the settings of .setup.conf.local (base#2853)` | - |
+| `a build in a clone that was already set up converts it too (base#2853)` | - |
 
 ### test/bats/integration/prev_release_upgrade_spec.bats (19)
 
