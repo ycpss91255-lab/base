@@ -265,6 +265,60 @@ _old_conf() {
   done
 }
 
+@test "just base init on top of the upgrade merge says what is left and what to run (base#2732)" {
+  _old_conf
+  _upgrade_init
+  run bash .base/dist/script/base/init.sh
+  assert_success
+  assert [ -f .setup.conf ]
+  assert_output --partial ".setup.conf is not touched during the upgrade"
+  assert_output --partial "just docker build"
+}
+
+@test "each first command finishes the upgrade while the merge is still HEAD (base#2732)" {
+  local _command _merge
+  _old_conf
+  cp .setup.conf "${TMP_ROOT}/mine"
+  for _command in "setup.sh apply" "build.sh --dry-run" "run.sh --dry-run"; do
+    cp "${TMP_ROOT}/mine" .setup.conf
+    rm -f .setup.conf.bak setup.toml
+    _upgrade_init
+    _merge="$(git rev-parse HEAD)"
+    git cat-file -e 'HEAD^2'
+    # shellcheck disable=SC2086
+    run bash script/${_command}
+    assert_success
+    assert_equal "$(git rev-parse HEAD)" "${_merge}"
+    assert [ ! -e .setup.conf ]
+    run cmp "${TMP_ROOT}/mine" .setup.conf.bak
+    assert_success
+  done
+}
+
+@test "init --gen-conf --force waits for the repo lock before it replaces setup.toml (base#2732)" {
+  local _pid
+  printf '[network]\nipc = "private"\n' > setup.toml
+  cp setup.toml "${TMP_ROOT}/mine"
+  (
+    exec {_fd}< .
+    flock "${_fd}"
+    : > "${TMP_ROOT}/held"
+    while [[ ! -e "${TMP_ROOT}/release" ]]; do
+      sleep 0.05
+    done
+  ) &
+  until [[ -e "${TMP_ROOT}/held" ]]; do
+    sleep 0.05
+  done
+  bash .base/dist/script/base/init.sh --gen-conf --force > /dev/null 2>&1 &
+  _pid=$!
+  sleep 2
+  _kept setup.toml
+  : > "${TMP_ROOT}/release"
+  wait "${_pid}"
+  _kept setup.toml.bak
+}
+
 @test "init outside an upgrade still moves .setup.conf to its backup (base#2732)" {
   _old_conf
   cp .setup.conf "${TMP_ROOT}/mine"

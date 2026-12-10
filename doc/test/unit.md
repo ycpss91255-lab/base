@@ -2249,7 +2249,7 @@ docker interaction from inside the test.
 | `_write_setup_conf: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | The template-rewrite writer behind TUI Save and `setup.sh remove` lands its rewrite the same way, so the same mode contract holds. |
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
 
-### test/bats/unit/config_backup_spec.bats (10)
+### test/bats/unit/config_backup_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -2263,6 +2263,11 @@ docker interaction from inside the test.
 | `apply writes nothing while another command holds the repo lock (base#2732)` | - |
 | `reset takes its backups while it holds the repo lock (base#2732)` | - |
 | `applies at the same time keep one backup of an old .env cache (base#2732)` | - |
+| `a failed copy does not remove the backup another command just made (base#2732)` | - |
+| `a backup works on a filesystem without hard links (base#2732)` | - |
+| `a copy that differs from the file is not taken as a backup (base#2732)` | - |
+| `a command that cannot get the repo lock stops and changes nothing (base#2732)` | - |
+| `a filesystem without locks is reported and the command goes on (base#2732)` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (2)
 

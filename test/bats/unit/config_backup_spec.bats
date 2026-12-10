@@ -182,3 +182,88 @@ _hold_lock() {
   assert_success
   assert [ ! -e "${TEMP_DIR}/.env.bak.1" ]
 }
+
+_slow_broken_cp() {
+  cp() {
+    local _i
+    printf 'half' > "${@: -1}"
+    : > "${BATS_TEST_TMPDIR}/copying"
+    for _i in {1..400}; do
+      [[ ! -e "${BATS_TEST_TMPDIR}/other-done" ]] || break
+      sleep 0.05
+    done
+    return 1
+  }
+}
+
+@test "a failed copy does not remove the backup another command just made (base#2732)" {
+  local _pid _rc=0
+  printf 'A=1\n' > "${TEMP_DIR}/conf"
+  (
+    _slow_broken_cp
+    _config_backup setup "${TEMP_DIR}/conf" 1
+  ) > /dev/null 2>&1 &
+  _pid=$!
+  until [[ -e "${BATS_TEST_TMPDIR}/copying" ]]; do
+    sleep 0.05
+  done
+  run _config_backup setup "${TEMP_DIR}/conf" 1
+  assert_success
+  : > "${BATS_TEST_TMPDIR}/other-done"
+  wait "${_pid}" || _rc=$?
+  assert_equal "${_rc}" 1
+  assert_equal "$(cat "${TEMP_DIR}/conf.bak")" "A=1"
+}
+
+@test "a backup works on a filesystem without hard links (base#2732)" {
+  ln() {
+    return 1
+  }
+  printf 'A=1\n' > "${TEMP_DIR}/conf"
+  chmod 640 "${TEMP_DIR}/conf"
+  echo OLD > "${TEMP_DIR}/conf.bak"
+  run _config_backup setup "${TEMP_DIR}/conf" 1
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/conf.bak")" "OLD"
+  assert_equal "$(cat "${TEMP_DIR}/conf.bak.1")" "A=1"
+  assert_equal "$(stat -c %a "${TEMP_DIR}/conf.bak.1")" "640"
+  run compgen -G "${TEMP_DIR}/conf*"
+  assert_output "${TEMP_DIR}/conf
+${TEMP_DIR}/conf.bak
+${TEMP_DIR}/conf.bak.1"
+}
+
+@test "a copy that differs from the file is not taken as a backup (base#2732)" {
+  cp() {
+    printf 'half' > "${@: -1}"
+  }
+  printf 'A=1\n' > "${TEMP_DIR}/conf"
+  run _config_backup setup "${TEMP_DIR}/conf"
+  assert_failure
+  assert [ ! -e "${TEMP_DIR}/conf.bak" ]
+  assert_equal "$(cat "${TEMP_DIR}/conf")" "A=1"
+}
+
+@test "a command that cannot get the repo lock stops and changes nothing (base#2732)" {
+  printf '[network]\nipc = "private"\n' > "${TEMP_DIR}/setup.toml"
+  _hold_lock
+  _SETUP_LOCK_WAIT=1 run main reset --yes --base-path "${TEMP_DIR}"
+  : > "${BATS_TEST_TMPDIR}/release"
+  assert_failure
+  assert_output --partial "nothing was written"
+  assert_equal "$(cat "${TEMP_DIR}/setup.toml")" $'[network]\nipc = "private"'
+  assert [ ! -e "${TEMP_DIR}/setup.toml.bak" ]
+  run find "${TEMP_DIR}" -iname '*lock*'
+  assert_output ""
+}
+
+@test "a filesystem without locks is reported and the command goes on (base#2732)" {
+  flock() {
+    return 71
+  }
+  printf '[network]\nipc = "private"\n' > "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "cannot be locked"
+  assert [ -f "${TEMP_DIR}/setup.toml.bak" ]
+}
