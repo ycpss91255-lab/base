@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
 #
-# Unit tests for script/test/drivers/catalog_description.sh -- the "a test
-# says why its case matters" lint.
+# Unit tests for script/test/drivers/catalog_description.sh.
 #
 # why: The rule is base#922's and the first implementation was base#976's,
 # which scanned the RENDERED catalogue. That made the rule opt-outable by
