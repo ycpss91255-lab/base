@@ -45,6 +45,7 @@ coauthor="Co-Authored-By:[[:space:]]*${model}"
 # fails; prose that names it, or an address that only contains it, does
 # not, base#1989.
 addr="noreply@""anthropic.com"
+bot_addr="([0-9]+\\+)?cla""ude\\[bot\\]@users\\.noreply\\.github\\.com"
 # One email-shaped token: the run around an @ up to white space, an angle
 # bracket, a comma, a semicolon, a colon, a quote or a parenthesis, so the
 # address is read whole wherever a trailer value puts it, base#1989.
@@ -74,6 +75,15 @@ _is_noreply() {
   _match "$1" -qixF "${addr}"
 }
 
+_scan_addresses() {
+  if _is_noreply "$2"; then
+    _hit "$1" "noreply address $3"
+  fi
+  if _match "$2" -qixE "${bot_addr}"; then
+    _hit "$1" "tool bot address $3"
+  fi
+}
+
 _scan_text() {
   local where="$1" text="$2" trailers msg emails
   trailers="$(git interpret-trailers --parse --no-divider <<<"${text}")"
@@ -85,9 +95,7 @@ _scan_text() {
     _hit "${where}" "co-author trailer naming the model in message"
   fi
   emails="$(_match "${trailers}" -oE "${email_token}")" || [[ $? -eq 1 ]] || exit 2
-  if _is_noreply "${emails}"; then
-    _hit "${where}" "noreply address in message"
-  fi
+  _scan_addresses "${where}" "${emails}" "in message"
 }
 
 if [[ "${EVENT_NAME}" == pull_request && -n "${GITHUB_EVENT_PATH:-}" ]]; then
@@ -114,14 +122,10 @@ while IFS= read -r sha; do
   _scan_text "commit ${sha}" "$(git log -1 --format='%B' "${sha}")"
   # The address as the author identity is attribution even when the message
   # is clean, base#1989.
-  if _is_noreply "$(git log -1 --format='%ae' "${sha}")"; then
-    _hit "commit ${sha}" "noreply address as author email"
-  fi
+  _scan_addresses "commit ${sha}" "$(git log -1 --format='%ae' "${sha}")" "as author email"
   # The committer identity is read on its own: a commit can keep a human
   # author while the address commits it, base#1989.
-  if _is_noreply "$(git log -1 --format='%ce' "${sha}")"; then
-    _hit "commit ${sha}" "noreply address as committer email"
-  fi
+  _scan_addresses "commit ${sha}" "$(git log -1 --format='%ce' "${sha}")" "as committer email"
 done <<<"${shas}"
 
 if [[ "${hits}" -gt 0 ]]; then
