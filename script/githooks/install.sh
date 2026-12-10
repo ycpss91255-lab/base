@@ -10,7 +10,6 @@
 set -euo pipefail
 
 readonly _HOOKS_PATH='.githooks'
-readonly _PRESENCE_HOOK='push-to-checkout'
 readonly -a _CHAIN_HOOKS=(
   applypatch-msg pre-applypatch post-applypatch
   pre-commit pre-merge-commit prepare-commit-msg commit-msg post-commit
@@ -18,6 +17,7 @@ readonly -a _CHAIN_HOOKS=(
   reference-transaction sendemail-validate fsmonitor-watchman
   p4-changelist p4-prepare-changelist p4-post-changelist p4-pre-submit
   post-index-change post-update pre-receive update proc-receive post-receive
+  push-to-checkout
 )
 
 _current_hooks_path() {
@@ -92,17 +92,10 @@ _place_dispatcher() {
 }
 
 _write_chain_hooks() {
-  local _stage="${1}" _chain="${2}" _original _name
+  local _stage="${1}" _chain="${2}" _name
   for _name in "${_CHAIN_HOOKS[@]}"; do
     _place_dispatcher "${_stage}" "${_chain}" "${_name}"
   done
-  IFS= read -r -d '' _original < "${_chain}/.original-path"
-  _original="$(_absolute_path "${_original}")"
-  if [[ -x "${_original}/${_PRESENCE_HOOK}" ]]; then
-    _place_dispatcher "${_stage}" "${_chain}" "${_PRESENCE_HOOK}"
-  elif cmp -s -- "${_chain}/${_PRESENCE_HOOK}" "${_chain}/.dispatch"; then
-    rm -f -- "${_chain}/${_PRESENCE_HOOK}"
-  fi
   _place_dispatcher "${_stage}" "${_chain}" .dispatch
 }
 
@@ -123,8 +116,35 @@ hooks=()
 [[ -f "${tracked}" && -x "${tracked}" && ! "${tracked}" -ef "$0" ]] && hooks+=("${tracked}")
 [[ -f "${existing}" && -x "${existing}" && ! "${existing}" -ef "$0" && ! "${existing}" -ef "${tracked}" ]] && hooks+=("${existing}")
 
+update_worktree() {
+  local head=HEAD
+  cd -- "${GIT_WORK_TREE}"
+  unset GIT_WORK_TREE
+  if ! git update-index -q --ignore-submodules --refresh; then
+    echo "Up-to-date check failed"
+    return 1
+  fi
+  if ! git diff-files --quiet --ignore-submodules --; then
+    echo "Working directory has unstaged changes"
+    return 1
+  fi
+  git rev-parse --quiet --verify HEAD > /dev/null || head="$(git hash-object -t tree /dev/null)"
+  if ! git diff-index --quiet --cached --ignore-submodules "${head}" --; then
+    echo "Working directory has staged changes"
+    return 1
+  fi
+  if ! git read-tree -u -m "${1}"; then
+    echo "Could not update working tree to new HEAD"
+    return 1
+  fi
+}
+
 case "${#hooks[@]}" in
-  0) exit 0 ;;
+  0)
+    [[ "${hook}" == push-to-checkout ]] || exit 0
+    update_worktree "$@" >&2
+    exit
+    ;;
   1) exec "${hooks[0]}" "$@" ;;
 esac
 
