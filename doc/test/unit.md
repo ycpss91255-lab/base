@@ -459,6 +459,17 @@ from the scan.
 | `a stale row fails the spec and names its file:line` | proves a row whose call site is gone is reported, so the doc cannot rot after a refactor. |
 | `a duplicate row fails the spec` | proves one site cannot be listed twice, which would hide a missing neighbour behind a matching count. |
 
+### test/bats/unit/build/options_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `build.sh --no-cache reaches compose build (base#2649)` | - |
+| `build.sh --no-cache reaches compose build for a verification target (base#2649)` | - |
+| `build.sh --no-cache reaches the test-tools build (base#2649)` | - |
+| `build.sh without --no-cache builds both images with the cache (base#2649)` | - |
+| `build.sh --clean-tools removes the test-tools image after the build (base#2649)` | - |
+| `build.sh without --clean-tools keeps the test-tools image (base#2649)` | - |
+
 ### test/bats/unit/build_sh_base_self_spec.bats (2)
 
 build.sh in the base self-use topology (#713): base is the template SOURCE,
