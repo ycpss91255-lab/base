@@ -29,7 +29,8 @@
 #   3. an exact config_gen_paths.sh entry: every job but config-gen.
 #   4. a unit or integration `*_spec.bats` leaf: coverage and the code
 #      checks; a system `*_spec.bats` leaf also selects system.
-#   5. anything else: every job. A new, renamed or moved file, a symlink,
+#   5. anything else: every job, but none for a workflow whose diff is only
+#      its top-level `name:` line. A new, renamed or moved file, a symlink,
 #      a reader tree and the selection's own files all land here.
 #
 # Fail closed: input this file cannot read as a list of changed paths
@@ -108,6 +109,66 @@ _cs_classify() {
   esac
 }
 
+_cs_name_value_ok() {
+  local _line="$1"
+  local _plain='^name: [A-Za-z][A-Za-z0-9 _./()&+,-]*$'
+  local _double='^name: "[^"\\$[:cntrl:]]+"$'
+  local _single="^name: '[^'\$[:cntrl:]]+'\$"
+  case "${_line}" in
+    *$'\xc2\x85'* | *$'\xe2\x80\xa8'* | *$'\xe2\x80\xa9'*) return 1 ;;
+  esac
+  [[ ! "${_line,,}" =~ ^name:\ (null|true|false)\ *$ ]] || return 1
+  [[ "${_line}" =~ ${_plain} || "${_line}" =~ ${_double} || "${_line}" =~ ${_single} ]]
+}
+
+_cs_name_line_only() {
+  local _old="$1" _new="$2" _old_line _new_line _next
+  IFS= read -r _old_line <"${_old}" || return 1
+  IFS= read -r _new_line <"${_new}" || return 1
+  _cs_name_value_ok "${_old_line}" || return 1
+  _cs_name_value_ok "${_new_line}" || return 1
+  { printf '%s\n' "${_new_line}"; tail -n +2 "${_old}"; } | cmp -s - "${_new}" || return 1
+  { printf '%s\n' "${_old_line}"; tail -n +2 "${_new}"; } | cmp -s - "${_old}" || return 1
+  _next="$(sed -n '2,${/^[[:space:]]*$/d;p;q;}' "${_new}")" || return 1
+  [[ "${_next}" == [![:space:]]* ]]
+}
+
+_cs_name_unread() {
+  local _group="  group: \${{ github.workflow }}-\${{ github.ref }}"
+  local _reads _rc=0
+  _reads="$(git grep -ahiE 'workflow_run|github_[w]orkflow|github[[:space:]]*[.][[:space:]]*(workflow|[*])|github[[:space:]]*\[|tojson[[:space:]]*\([[:space:]]*github[[:space:]]*\)' \
+    HEAD -- :/.github 2>/dev/null)" || _rc=$?
+  [[ "${_rc}" -le 1 ]] || return 2
+  [[ -z "${_reads}" || "${_reads}" == "${_group}" ]] || return 1
+  _rc=0
+  git grep -qiE 'github_[w]orkflow' HEAD -- :/script :/dist :/dockerfile 2>/dev/null || _rc=$?
+  case "${_rc}" in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) return 2 ;;
+  esac
+}
+
+_cs_name_only() {
+  local _path="$1" _dir _rc=0
+  [[ "$2" == 100644 && "$3" == 100644 ]] || return 1
+  case "${_path}" in
+    .github/workflows/*/*) return 1 ;;
+    .github/workflows/*.yaml | .github/workflows/*.yml) ;;
+    *) return 1 ;;
+  esac
+  _dir="$(mktemp -d)" || return 2
+  if git cat-file blob "$4" >"${_dir}/old" 2>/dev/null \
+    && git cat-file blob "$5" >"${_dir}/new" 2>/dev/null; then
+    _cs_name_line_only "${_dir}/old" "${_dir}/new" || _rc=1
+  else
+    _rc=2
+  fi
+  rm -rf "${_dir}"
+  [[ "${_rc}" -eq 0 ]] || return "${_rc}"
+  _cs_name_unread
+}
+
 # _cs_load_deny -- reads config_gen_paths.sh beside this file into the
 #   caller's _deny map; fails when it exits non-zero or prints nothing.
 _cs_load_deny() {
@@ -145,13 +206,19 @@ _cs_diff() {
 _cs_read_raw() {
   local _meta _path _n=0
   while IFS= read -r -d '' _meta; do
-    [[ "${_meta}" =~ ^:([0-7]{6})\ ([0-7]{6})\ [0-9a-f]+\ [0-9a-f]+\ [ADMT]$ ]] \
+    [[ "${_meta}" =~ ^:([0-7]{6})\ ([0-7]{6})\ ([0-9a-f]+)\ ([0-9a-f]+)\ [ADMT]$ ]] \
       || { echo bad_record; return 1; }
     local _old="${BASH_REMATCH[1]}" _new="${BASH_REMATCH[2]}"
+    local _old_oid="${BASH_REMATCH[3]}" _new_oid="${BASH_REMATCH[4]}" _name_rc=0
     IFS= read -r -d '' _path && [[ -n "${_path}" && "${_path}" != *[[:cntrl:]]* ]] \
       || { echo bad_record; return 1; }
     _n=$((_n + 1))
-    _cs_classify "${_path}" "${_old}" "${_new}"
+    _cs_name_only "${_path}" "${_old}" "${_new}" "${_old_oid}" "${_new_oid}" || _name_rc=$?
+    case "${_name_rc}" in
+      0) continue ;;
+      1) _cs_classify "${_path}" "${_old}" "${_new}" ;;
+      *) echo workflow_unreadable; return 1 ;;
+    esac
   done
   [[ -z "${_meta}" ]] || { echo bad_record; return 1; }
   [[ "${_n}" -gt 0 ]] || { echo no_paths; return 1; }
