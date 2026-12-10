@@ -218,7 +218,7 @@ tool therefore needs its own join to `.github/workflows/self-test.yaml`:
 | `action-ref-agreement` | every call site of the same GitHub Action agrees on one ref | `lint-static` (one group) | `full_run` |
 | `generated-workflow-actions` | a workflow `init.sh` / `upgrade.sh` writes into a consumer keeps its action refs in lockstep with this repo's own | `lint-static` (one group) | `full_run` |
 | `just-provenance` | every site that obtains the `just` runner names the one pinned version | `lint-static` (one group) | `full_run` |
-| `catalog-description` | every `@test` says why its case matters, in the `# why:` marker the catalogues render | `lint-static` (one group) | `full_run` |
+| `catalog-description` | every `# why:` marker the catalogues render is attached to an `@test` and says something; a `@test` without one is counted, not refused | `lint-static` (one group) | `full_run` |
 | `spec-repo-root` | a spec's `REPO_ROOT` is a fixture, never the live checkout | `lint-static` (one group) | `full_run` |
 | `test-name-backtick` | a `@test` name is a literal -- a backtick in one is executed by bats at collection time | `lint-static` (one group) | `full_run` |
 | `toml-fixture` | every fixture body a spec writes to a `*.toml` path parses as TOML -- a body the bridge refuses leaves an empty config handle, so a test asserting a schema default passes without its fixture ever being read | `lint-static` (one group) | `full_run` |
@@ -678,6 +678,8 @@ catalogue, and the drift gate fails on it. Renaming a test carries its
 description, because the description moved with the lines above it.
 `just test lint --catalog-description` is the rule at its source: it reads
 `^@test` over the spec trees, so no section shape can take a test out of it.
+A `@test` without a marker is allowed: the lint prints how many there are and
+does not fail on the number.
 
 **Where the check is enforced (one rule, three entry points).** All three run
 the same `script/test/check_test_md_drift.sh`; they differ only in when they
