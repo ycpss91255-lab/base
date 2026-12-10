@@ -501,16 +501,16 @@ _reclaim_tool_digest_batch() {
   local _tmp="${1-}" _context="${2:?_reclaim_tool_digest_batch requires <context_root>}"
   shift 2
   local _r _i=0
-  local -a _args=()
+  local -a _inputs=()
   if [[ -n "${_tmp}" ]]; then
     for _r in "$@"; do
-      { printf '\0%s\0' "${_r}" > "${_tmp}/${_i}"; } 2>/dev/null || { _args=(); break; }
-      _args+=("${_tmp}/${_i}" "${_context%/}/${_r}")
+      { printf '\0%s\0' "${_r}" > "${_tmp}/${_i}"; } 2>/dev/null || { _inputs=(); break; }
+      _inputs+=("${_tmp}/${_i}" "${_context%/}/${_r}")
       _i=$((_i + 1))
     done
   fi
-  if (( ${#_args[@]} > 0 )); then
-    cat -- "${_args[@]}" 2>/dev/null && return 0
+  if (( ${#_inputs[@]} > 0 )); then
+    cat -- "${_inputs[@]}" 2>/dev/null && return 0
     for _r in "$@"; do
       cat -- "${_context%/}/${_r}" > /dev/null && continue
       _reclaim_tool_digest_unreadable "${_context%/}/${_r}"
