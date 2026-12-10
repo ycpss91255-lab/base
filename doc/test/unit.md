@@ -11509,6 +11509,14 @@ wrong reason.
 | `every workflow in this repo reads its producers checked` | The rule applied to the live tree, over a population derived from the directory rather than listed here -- which is what makes a workflow added tomorrow scanned the day it lands instead of the day somebody remembers to add it. |
 | `the scan really walked this repo's workflows, so a clean result means something` | The non-vacuity case, and the one that keeps the live-tree case honest: an empty result satisfies "nothing found" whether the scan read every workflow or none of them, so the population and the run blocks it read are asserted rather than assumed. |
 
+### test/bats/unit/workspace_slot_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `workspace slot: after a refused remove --local of slot 1, apply keeps the workspace (base#1233)` | - |
+| `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
+| `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
+
 ### test/bats/unit/wrapper_lib_lookup_spec.bats (5)
 
 Locks how the wrappers locate `_lib.sh` (#282): `--help` paths source it
