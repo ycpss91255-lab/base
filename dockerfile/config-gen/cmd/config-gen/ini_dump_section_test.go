@@ -72,6 +72,8 @@ func TestIniDumpSectionLineRules(t *testing.T) {
 		name, body, section, want string
 	}{
 		{"exact_header_only", "[a ]\nx = 1\n[ a]\ny = 2\n[a]\nz = 3\n", "a", "z = 3\n"},
+		{"padded_header_does_not_open", " [a]\nx = 1\n[a] \ny = 2\n[a]\nz = 3\n", "a", "z = 3\n"},
+		{"indented_header_does_not_close", "[a]\nx = 1\n [b]\ny = 2\n", "a", "x = 1\n [b]\ny = 2\n"},
 		{"incomplete_header_closes", "[a]\nx = 1\n[b\ny = 2\n[a]\nz = 3\n", "a", "x = 1\nz = 3\n"},
 		{"comments_and_blanks", "[a]\n# c\n   # d\n\n   \nx = 1\n", "a", "x = 1\n"},
 		{"empty_values", "[a]\nk =\nk2 =   \nk3 = v\n", "a", "k3 = v\n"},
