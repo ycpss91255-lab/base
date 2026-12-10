@@ -9358,7 +9358,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (181)
+### test/bats/unit/template_spec.bats (182)
 
 | Test | Description |
 |------|-------------|
@@ -9501,6 +9501,7 @@ Unit tests for the repo-local command-group scaffolder
 | `Dockerfile.example states what the UNPINNED default does not record (#951)` | read from the note's own window: the digest half AC1 asks for is empty in the shipped default, the note says so, and the recipe it gives strips to `sha256:<hex>` so both routes record the same shape |
 | `Dockerfile.example sys stage records the base ref it resolved (#951)` | bare in-stage `ARG BASE_IMAGE` re-declaration, `base-image.env` write, digest-pin flag, the digest on both routes it can be known, OCI base-name/base-digest labels |
 | `Dockerfile.example rewrites the package manifest after every apt layer (#951)` | a relation over the apt layers, not a tally: every RUN block that installs apt packages (`apt-get install`, `apt install` or `rosdep install`, indented or not, live or commented-for-uncommenting) must refresh `packages.txt` |
+| `Dockerfile.example with the runtime scaffold enabled passes hadolint (base#2796)` | - |
 | `Dockerfile.example runtime scaffold declares every variable its stages use (base#2796)` | - |
 | `Dockerfile.example runtime scaffold creates the configured user (base#2796)` | - |
 | `Dockerfile.example create-user: a group name the image already uses with another GID does not fail the build (base#2602)` | - |

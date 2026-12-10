@@ -3154,6 +3154,30 @@ _df_runtime_create_user_run() {
     sh -c "${_script}"
 }
 
+_df_enable_runtime() {
+  awk '
+    /^# FROM \$\{BASE_IMAGE\} AS runtime-base$/ { print "FROM devel-base AS builder\n"; on = 1 }
+    /^#+ runtime-test \(optional\) #+$/ { on = 0 }
+    /^# FROM runtime AS runtime-test$/ { on = 1 }
+    /^# # Style \(b\)/ { on = 0 }
+    on { sub(/^# ?/, "") }
+    { print }
+  ' "${1:?_df_enable_runtime: missing file}"
+}
+
+@test "Dockerfile.example with the runtime scaffold enabled passes hadolint (base#2796)" {
+  command -v hadolint >/dev/null 2>&1 \
+    || fail "hadolint is not on PATH; this spec runs in the test-tools image"
+  local _out="${BATS_TEST_TMPDIR}/Dockerfile"
+  _df_enable_runtime /source/dist/dockerfile/Dockerfile > "${_out}"
+  run grep -E '^FROM ' "${_out}"
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  run hadolint --config /source/dist/.hadolint.yaml "${_out}"
+  assert_output ""
+  assert_success
+}
+
 @test "Dockerfile.example runtime scaffold declares every variable its stages use (base#2796)" {
   local _df="/source/dist/dockerfile/Dockerfile"
   assert_spec_subject "${_df}" \
