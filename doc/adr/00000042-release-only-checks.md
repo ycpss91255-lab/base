@@ -132,6 +132,22 @@ can be pushed, not after.
 This replaces the Consequences bullet above on a red release-only check
 after the tag: with the ruleset in place, that tag is refused.
 
+## Amendment: a tag does not repeat the checks it needed (2026-12-11, #2190)
+
+With that ruleset, a tag exists only on a commit that already passed the
+whole CI in a dispatched run, so the tag's run repeated it: 246 machine
+minutes on v0.43.0-rc9, of which the `release` job was 0.4.
+
+- On a tag push, `classify` asks the API for a dispatched `self-test.yaml`
+  run of the same commit, other than its own run, in which `ci-rollup` and
+  `release-checks` both succeeded. If there is one, it deselects the gated
+  jobs, the release-only ones included, and `release` runs.
+- If there is none, or the API call fails, the tag runs everything and
+  `release` needs all of it, as decision 3 says. A failed job stops the
+  release in both cases.
+- The ruleset stays the gate. This check only decides whether to run the
+  same jobs a second time.
+
 ## Alternatives
 
 - **Keep blocking every merge.** Rejected by the owner on the figures above.

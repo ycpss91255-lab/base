@@ -353,9 +353,10 @@ buildx cache (the `worker-selftest-*` GHA scopes `build-worker.yaml` writes);
 a pull request reads what `main` last wrote. Its fixture is a minimal alpine
 image, so a stale cache costs little.
 
-Only `push` to `refs/heads/main` is narrowed. A pull request, a merge group, a
-push to `master`, a tag and `workflow_dispatch` run what they ran before, and
-an event or ref `classify` does not name runs everything.
+Besides `push` to `refs/heads/main`, only a tag whose commit already passed the
+release checks is narrowed (see the release steps below). A pull request, a
+merge group, a push to `master`, any other tag and `workflow_dispatch` run what
+they ran before, and an event or ref `classify` does not name runs everything.
 
 ## Breaking the behaviour on purpose: `just test mutation-probe`
 
@@ -631,6 +632,13 @@ The release steps:
    that only on a run that selected both release-only jobs, and it passes only
    when `ci-rollup` and both of them succeeded.
 3. Tag that commit and push the tag.
+
+The tag's own run does not repeat that CI (base#2190). `classify` runs
+`script/ci/release_verified.sh`, which looks for a dispatched run of the same
+commit in which both `ci-rollup` and `release-checks` succeeded. When it finds
+one, the run only does what the `release` job needs, then publishes. When it
+finds none, or the API cannot be read, the tag runs the whole CI and `release`
+waits for all of it. The `classify` log says which of the two happened.
 
 **Tag names.** A version tag is `vX.Y.Z` or `vX.Y.Z-rcN`: no leading zeros,
 and `N` starts at 1 (`v0.43.0`, `v0.43.0-rc9`). The release notes, the RC
