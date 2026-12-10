@@ -1523,10 +1523,10 @@ _deploy_with_fake_docker() {
 
 _interrupt_deploy_in_cp() {
   local _d="${1}" _sig="${2}" _step="${3:-cp}" _pid _i _status=0
-  local _marker="${_d}/in-${_step}" _cp="" _create=""
-  if [[ "${_step}" == create ]]; then _create="${_marker}"; else _cp="${_marker}"; fi
+  local _marker="${_d}/in-${_step}"
+  local -x "FAKE_${_step^^}_MARKER=${_marker}"
   set -m
-  FAKE_CP_MARKER="${_cp}" FAKE_CREATE_MARKER="${_create}" FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
+  FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
     PATH="${_d}/bin:${PATH}" env --default-signal=INT \
     bash -c "${_FAKE_DEPLOY}" _ "${_d}" > "${_d}/run.log" 2>&1 3>&- &
   _pid=$!
@@ -1906,4 +1906,149 @@ SH
   run ls -A "${_d}/tmp"
   assert_output ""
   rm -rf "${_d}"
+}
+
+_write_image_docker() {
+  _write_fake_docker "${1}"
+  mkdir -p "${1}/images"
+  mv -- "${1}/bin/docker" "${1}/bin/docker-containers"
+  cat > "${1}/bin/docker" <<'SH'
+#!/usr/bin/env bash
+images="${FAKE_DAEMON:?}/../images"
+case "$1" in
+  build)
+    while [[ $# -gt 0 ]]; do [[ "$1" == "-t" ]] && tag="$2"; shift; done
+    [[ -z "${FAKE_BUILD_RC:-}" ]] || exit "${FAKE_BUILD_RC}"
+    echo "sha256:built" > "${images}/${tag}" ;;
+  save)
+    [[ -z "${FAKE_SAVE_RC:-}" ]] || exit "${FAKE_SAVE_RC}"
+    if [[ -n "${FAKE_SAVE_MARKER:-}" ]]; then
+      : > "${FAKE_SAVE_MARKER}"
+      exec sleep 30
+    fi
+    [[ -z "${FAKE_RETAG:-}" ]] || echo "sha256:other" > "${images}/${!#}"
+    exec docker-containers "$@" ;;
+  image) cat "${images}/${!#}" ;;
+  rmi)
+    [[ -z "${FAKE_RMI_RC:-}" ]] || { echo "rmi refused" >&2; exit "${FAKE_RMI_RC}"; }
+    rm -- "${images}/$2" ;;
+  ps)
+    if [[ "$*" == *ancestor=* ]]; then
+      [[ -z "${FAKE_IMAGE_USER:-}" ]] || echo "${FAKE_IMAGE_USER}"
+      exit 0
+    fi
+    exec docker-containers "$@" ;;
+  *) exec docker-containers "$@" ;;
+esac
+SH
+  chmod +x "${1}/bin/docker"
+}
+
+_deploy_image_tag() {
+  local _name=""
+  BASE_PATH="${1}" detect_image_name _name "${1}"
+  printf '%s:runtime-%s' "${_name}" "$(_resolve_deploy_version "${1}")"
+}
+
+_image_repo() {
+  _write_deploy_repo "${1}"
+  _write_image_docker "${1}"
+}
+
+@test "_generate_deploy_bundle: the image it built is gone after success, a failed build and a failed save (base#2664)" {
+  local _d _case
+  for _case in "0 FAKE_NONE=" "3 FAKE_BUILD_RC=3" "4 FAKE_SAVE_RC=4"; do
+    _d="$(mktemp -d)"
+    _image_repo "${_d}"
+    export "${_case#* }"
+    run _deploy_with_fake_docker "${_d}"
+    unset FAKE_NONE FAKE_BUILD_RC FAKE_SAVE_RC
+    assert_equal "${status}" "${_case%% *}"
+    run ls -A "${_d}/images"
+    assert_output ""
+    run ls -A "${_d}/daemon"
+    assert_output ""
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: an interrupt during docker save removes the image it built (base#2664)" {
+  local _d _sig
+  for _sig in TERM INT HUP; do
+    _d="$(mktemp -d)"
+    _image_repo "${_d}"
+    _interrupt_deploy_in_cp "${_d}" "${_sig}" save
+    run ls -A "${_d}/images"
+    assert_output ""
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: the next deploy removes the image a SIGKILLed deploy left (base#2664)" {
+  local _d; _d="$(mktemp -d)"
+  _image_repo "${_d}"
+  _interrupt_deploy_in_cp "${_d}" KILL save
+  run ls -A "${_d}/images"
+  refute_output ""
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run ls -A "${_d}/images"
+  assert_output ""
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: a tag that existed before, was moved, or is in use stays (base#2664)" {
+  local _d _tag
+  _d="$(mktemp -d)"
+  _image_repo "${_d}"
+  _tag="$(_deploy_image_tag "${_d}")"
+  echo "sha256:mine" > "${_d}/images/${_tag}"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  assert_output --partial "kept image ${_tag}"
+  assert [ -e "${_d}/images/${_tag}" ]
+
+  command rm -- "${_d}/images/${_tag}"
+  FAKE_RETAG=1 run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run cat "${_d}/images/${_tag}"
+  assert_output "sha256:other"
+
+  command rm -- "${_d}/images/${_tag}"
+  FAKE_IMAGE_USER=running1 run _deploy_with_fake_docker "${_d}"
+  assert_success
+  assert_output --partial "kept image ${_tag}"
+  assert [ -e "${_d}/images/${_tag}" ]
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: an image that cannot be removed is named and the deploy still succeeds (base#2664)" {
+  local _d; _d="$(mktemp -d)"
+  _image_repo "${_d}"
+  FAKE_RMI_RC=1 run _deploy_with_fake_docker "${_d}"
+  assert_success
+  assert_output --partial "rmi refused"
+  assert_output --partial "$(_deploy_image_tag "${_d}")"
+  rm -rf "${_d}"
+}
+
+@test "_setup_deploy: --keep-image and [deploy] keep_image keep the image and print its name (base#2664)" {
+  local _d _tag _how
+  for _how in flag conf; do
+    _d="$(mktemp -d)"
+    _image_repo "${_d}"
+    local -a _args=(--base-path "${_d}" --stage runtime -y -q)
+    if [[ "${_how}" == flag ]]; then
+      _args+=(--keep-image)
+    else
+      sed -i 's/^\[deploy\]$/&\nkeep_image = true/' "${_d}/setup.toml"
+    fi
+    _tag="$(_deploy_image_tag "${_d}")"
+    FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" PATH="${_d}/bin:${PATH}" \
+      run _setup_deploy "${_args[@]}"
+    assert_success
+    assert_output --partial "${_tag}"
+    assert [ -e "${_d}/images/${_tag}" ]
+    rm -rf "${_d}"
+  done
 }

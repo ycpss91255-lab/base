@@ -3064,7 +3064,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (98)
+### test/bats/unit/deploy_spec.bats (104)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3183,6 +3183,12 @@ refused before any build or bundle step.
 | `_generate_deploy_bundle: a work dir that another deploy is still starting is not reported (base#2663)` | - |
 | `_generate_deploy_bundle: the work dir names its owner before any slow step (base#2663)` | - |
 | `_generate_deploy_bundle: stops when its private work dir cannot be created (base#2663)` | - |
+| `_generate_deploy_bundle: the image it built is gone after success, a failed build and a failed save (base#2664)` | - |
+| `_generate_deploy_bundle: an interrupt during docker save removes the image it built (base#2664)` | - |
+| `_generate_deploy_bundle: the next deploy removes the image a SIGKILLed deploy left (base#2664)` | - |
+| `_generate_deploy_bundle: a tag that existed before, was moved, or is in use stays (base#2664)` | - |
+| `_generate_deploy_bundle: an image that cannot be removed is named and the deploy still succeeds (base#2664)` | - |
+| `_setup_deploy: --keep-image and [deploy] keep_image keep the image and print its name (base#2664)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
