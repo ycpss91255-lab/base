@@ -778,19 +778,57 @@ jobs:
           # The tag resolves, and the manifest under it carries every platform
           # this run built. The expected platform list is the digest
           # artifacts' own, so an arch added to the build matrix is checked
-          # without this step being edited. The shape read is buildx's own
-          # `Platform:  <os>/<arch>` listing, which the spec's stub derives
-          # from the same raw index the comparison below reads.
-          listing="$(docker buildx imagetools inspect "${pinned}")"
+          # without this step being edited.
+          _child() {
+            local _ref="${1}" _want="${2}" _raw="${3}"
+            local _os _arch _variant _found _n _digest _got_variant
+            IFS='/' read -r _os _arch _variant <<< "${_want}"
+            _found="$(jq -c --arg os "${_os}" --arg arch "${_arch}" \
+                --arg variant "${_variant}" '
+              [(.manifests // [])[]
+              | select((.annotations // {})["vnd.docker.reference.type"]
+                  != "attestation-manifest")
+              | select(.platform.os == $os
+                  and .platform.architecture == $arch
+                  and ($variant == "" or .platform.variant == $variant))]' \
+              <<< "${_raw}")" \
+              && _n="$(jq 'length' <<< "${_found}")" \
+              && _digest="$(jq -r '.[0].digest' <<< "${_found}")" \
+              && _got_variant="$(jq -r '.[0].platform.variant // ""' \
+                <<< "${_found}")" || {
+              echo "::error::could not parse the index ${_ref} names." >&2
+              return 1
+            }
+            if [[ "${_n}" != 1 ]]; then
+              echo "::error::${_ref} carries ${_n:-0} image manifests for" \
+                "${_want}; exactly one is required." >&2
+              return 1
+            fi
+            if [[ "${_got_variant}" != "${_variant}" ]]; then
+              echo "::error::${_ref} carries variant '${_got_variant}'" \
+                "where ${_want} was built." >&2
+              return 1
+            fi
+            if [[ ! "${_digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::${_ref} carries an image manifest for" \
+                "${_want} whose digest is missing or invalid" \
+                "('${_digest}')." >&2
+              return 1
+            fi
+            printf '%s\n' "${_digest}"
+          }
+          tag_raw="$(docker buildx imagetools inspect --raw "${pinned}")" || {
+            echo "::error::could not read the index ${pinned} names." >&2
+            exit 1
+          }
           for _d in *; do
             built="$(cat "${_d}")"
-            if ! grep -qE "Platform:[[:space:]]+${built}[[:space:]]*$" \
-                <<< "${listing}"; then
-              echo "::error::${IMAGE_TAG} carries no manifest for ${built}," \
-                "which this run built. The tag is not the multi-arch list" \
-                "this job assembled." >&2
+            _child "${pinned}" "${built}" "${tag_raw}" > /dev/null || {
+              echo "::error::${IMAGE_TAG} carries no usable manifest for" \
+                "${built}, which this run built. The tag is not the" \
+                "multi-arch list this job assembled." >&2
               exit 1
-            fi
+            }
             echo "${IMAGE_TAG} carries a manifest for ${built}"
           done
           # And for THIS runner's platform the tag names the very image the
@@ -809,42 +847,14 @@ jobs:
           # The platform is the one the verify step matched to this host: the
           # artifact file named by the verified digest.
           platform="$(cat "${VERIFIED_REF##*sha256:}")"
-          IFS='/' read -r p_os p_arch p_variant <<< "${platform}"
-          _child() {
-            local _ref="${1}" _found _n _digest
-            _found="$(docker buildx imagetools inspect --raw "${_ref}")" || {
-              echo "::error::could not read the index ${_ref} names." >&2
-              return 1
-            }
-            _found="$(jq -c --arg os "${p_os}" --arg arch "${p_arch}" \
-                --arg variant "${p_variant:-}" '
-              [(.manifests // [])[]
-              | select((.annotations // {})["vnd.docker.reference.type"]
-                  != "attestation-manifest")
-              | select(.platform.os == $os
-                  and .platform.architecture == $arch
-                  and ($variant == "" or .platform.variant == $variant))]' \
-              <<< "${_found}")" \
-              && _n="$(jq 'length' <<< "${_found}")" \
-              && _digest="$(jq -r '.[0].digest' <<< "${_found}")" || {
-              echo "::error::could not parse the index ${_ref} names." >&2
-              return 1
-            }
-            if [[ "${_n}" != 1 ]]; then
-              echo "::error::${_ref} carries ${_n:-0} image manifests for" \
-                "${platform}; exactly one is required." >&2
-              return 1
-            fi
-            if [[ ! "${_digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "::error::${_ref} carries an image manifest for" \
-                "${platform} whose digest is missing or invalid" \
-                "('${_digest}')." >&2
-              return 1
-            fi
-            printf '%s\n' "${_digest}"
+          verified_raw="$(docker buildx imagetools inspect --raw \
+            "${VERIFIED_REF}")" || {
+            echo "::error::could not read the index ${VERIFIED_REF} names." >&2
+            exit 1
           }
-          want="$(_child "${VERIFIED_REF}")" || exit 1
-          got="$(_child "${pinned}")" || exit 1
+          want="$(_child "${VERIFIED_REF}" "${platform}" "${verified_raw}")" \
+            || exit 1
+          got="$(_child "${pinned}" "${platform}" "${tag_raw}")" || exit 1
           if [[ "${want}" != "${got}" ]]; then
             echo "::error::${IMAGE_TAG} names ${got} for ${platform}, but" \
               "the image this job verified is ${want}. The tags were" \
