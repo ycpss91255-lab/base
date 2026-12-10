@@ -218,15 +218,78 @@ _applied_labels() {
 # label being removed, so an issue whose last state label is taken off
 # stays stateless for good; `labeled` alone misses that same removal.
 # Only all three keep the net in front of every change (base#1713)
-@test "triage-label: the safety net runs on opened, labeled and unlabeled" {
+@test "triage-label: the safety net runs on opened, reopened, labeled and unlabeled" {
   local _wf="${WF_DIR}/triage-label.yaml"
   assert_spec_subject "${_wf}" "the safety net that keeps a state label on every issue"
   run yq '.on.issues.types[]' "${_wf}"
   assert_success
   assert_line 'opened'
+  assert_line 'reopened'
   assert_line 'labeled'
   assert_line 'unlabeled'
-  [ "${#lines[@]}" -eq 3 ]
+  [ "${#lines[@]}" -eq 4 ]
+}
+
+_gate_reads() {
+  printf '%s\n' "${1}" | grep -oE 'github(\.[A-Za-z_*-]+)*' | sort -u
+}
+
+_gate_verdicts() {
+  local _expr="${1}" _state _action _labels _verdict
+  _expr="$(printf '%s\n' "${_expr}" | tr '\n' ' ' \
+    | sed -e 's/^[[:space:]]*${{//' -e 's/}}[[:space:]]*$//' \
+      -e "s/'/\"/g" -e 's/&&/ and /g' -e 's/||/ or /g' -e 's/github\./.github./g')"
+  for _state in open closed; do
+    for _action in opened reopened labeled unlabeled; do
+      for _labels in '[]' '[{"name":"enhancement"}]' '[{"name":"needs-triage"}]'; do
+        _verdict="$(jq -nc --arg state "${_state}" --arg action "${_action}" \
+          --argjson labels "${_labels}" \
+          '{github: {event_name: "issues", event: {action: $action, issue: {state: $state, labels: $labels}}}}' \
+          | jq -r "${_expr}")" || return 1
+        printf '%s %s %s %s\n' "${_state}" "${_action}" "${_labels}" "${_verdict}"
+      done
+    done
+  done
+}
+
+_open_only_verdicts() {
+  local _action _labels _state _verdict
+  for _state in open closed; do
+    _verdict=false
+    [[ "${_state}" == open ]] && _verdict=true
+    for _action in opened reopened labeled unlabeled; do
+      for _labels in '[]' '[{"name":"enhancement"}]' '[{"name":"needs-triage"}]'; do
+        printf '%s %s %s %s\n' "${_state}" "${_action}" "${_labels}" "${_verdict}"
+      done
+    done
+  done
+}
+
+@test "triage-label: the gate check accepts equivalent spellings and refuses other gates (base#1965)" {
+  local _expr _want
+  _want="$(_open_only_verdicts)"
+  for _expr in \
+    "github.event.issue.state == 'open'" \
+    "\${{ github.event.issue.state == 'open' }}" \
+    "'open' == github.event.issue.state" \
+    "github.event.issue.state != 'closed'"; do
+    run _gate_verdicts "${_expr}"
+    assert_success
+    assert_output "${_want}"
+  done
+  for _expr in \
+    "github.event.issue.state == 'closed'" \
+    "github.event.issue.labels[0] == null" \
+    "github.event.issue.state == 'open' && github.event.action == 'opened'" \
+    "github.event.issue.state == 'open' || github.event.action == 'labeled'" \
+    "!github.event.issue.labels[0]" \
+    "toJSON(github.event.issue.labels) == '[]'" \
+    'true' 'null'; do
+    run _gate_verdicts "${_expr}"
+    [ "${output}" != "${_want}" ]
+  done
+  run _gate_reads "github.event.issue.state == 'open' && github.actor != 'someone'"
+  refute_output 'github.event.issue.state'
 }
 
 # why: The old gate asked "any label at all?" while the rule is about STATE
@@ -242,9 +305,13 @@ _applied_labels() {
   run yq '.jobs | length' "${_wf}"
   assert_success
   assert_output '1'
-  run yq '.jobs.label.if' "${_wf}"
+  local _gate
+  _gate="$(yq '.jobs.label.if' "${_wf}")"
+  run _gate_reads "${_gate}"
+  assert_output 'github.event.issue.state'
+  run _gate_verdicts "${_gate}"
   assert_success
-  assert_output "github.event.issue.state == 'open'"
+  assert_output "$(_open_only_verdicts)"
   run yq '[.jobs.label.steps[] | select(has("if"))] | length' "${_wf}"
   assert_success
   assert_output '0'
@@ -278,6 +345,10 @@ _triage_step_for() {
 printf '%s\n' "$*" >> "${STUB_GH_LOG}"
 if [[ "${1:-}" == 'api' ]]; then
   [[ -z "${STUB_GH_API_FAIL:-}" ]] || exit 1
+  if [[ "$*" != "api --paginate repos/${REPO}/issues/${ISSUE}/labels" ]]; then
+    printf 'STUB: refused gh %s\n' "$*" >&2
+    exit 64
+  fi
   cat "${STUB_LABELS}"
 fi
 exit 0
@@ -315,8 +386,8 @@ STUB
   while IFS= read -r _role; do
     run _triage_step_for "[{\"name\":\"enhancement\"},{\"name\":\"${_role}\"}]"
     assert_success
-    run grep -c '^issue edit' "${BATS_TEST_TMPDIR}/gh.log"
-    assert_output '0'
+    run cat "${BATS_TEST_TMPDIR}/gh.log"
+    assert_output 'api --paginate repos/ycpss91255-lab/base/issues/4242/labels'
   done <<< "${_roles}"
 }
 
@@ -356,6 +427,127 @@ STUB
   assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
   STUB_GH_API_FAIL=1 run _triage_step_for '[{"name":"ready-for-agent"}]'
   assert_failure
+  [ "${status}" -ne 2 ]
+  run grep -c '^issue edit' "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output '0'
+}
+
+@test "triage-label: two state labels without needs-triage fail the step and name both (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  local _roles _a _b _n=0
+  _roles="$(_state_roles | grep -vxF needs-triage)"
+  [ -n "${_roles}" ]
+  while IFS= read -r _a; do
+    while IFS= read -r _b; do
+      [[ "${_a}" < "${_b}" ]] || continue
+      _n=$((_n + 1))
+      run _triage_step_for "[{\"name\":\"enhancement\"},{\"name\":\"${_a}\"},{\"name\":\"${_b}\"}]"
+      assert_failure
+      [ "${status}" -ne 2 ]
+      assert_output --partial '::error'
+      assert_output --partial 'issue #4242 carries 2 state labels'
+      assert_output --partial "${_a}"
+      assert_output --partial "${_b}"
+      refute_output --partial 'enhancement'
+      refute_output --partial 'nothing to change'
+      run cat "${BATS_TEST_TMPDIR}/gh.log"
+      assert_output 'api --paginate repos/ycpss91255-lab/base/issues/4242/labels'
+    done <<< "${_roles}"
+  done <<< "${_roles}"
+  [ "${_n}" -eq 10 ]
+}
+
+@test "triage-label: needs-triage beside two other state labels is removed and the rest is reported (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  run _triage_step_for '[{"name":"needs-triage"},{"name":"ready-for-agent"},{"name":"wontfix"}]'
+  assert_failure
+  [ "${status}" -ne 2 ]
+  assert_output --partial '::error'
+  assert_output --partial 'issue #4242 carries 2 state labels: ready-for-agent wontfix'
+  run grep -v '^api ' "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output 'issue edit 4242 --repo ycpss91255-lab/base --remove-label needs-triage'
+}
+
+@test "triage-label: the step's role list is exactly the doc's table (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  local _listed
+  _listed="$(yaml_step_run "${WF_DIR}/triage-label.yaml" label "${_TRIAGE_STEP}" \
+    | tr '\n' ' ' | grep -oE 'states=\([^)]*\)' \
+    | sed -e 's/^states=(//' -e 's/)$//' | tr -s '[:space:]' '\n' \
+    | sed -e "s/['\"]//g" -e '/^$/d' | sort)"
+  [ -n "${_listed}" ]
+  assert_equal "${_listed}" "$(_state_roles | sort)"
+}
+
+@test "triage-label: one state label reports that nothing changes (base#1976)" {
+  assert_spec_subject "${WF_DIR}/triage-label.yaml" "the safety net that keeps a state label on every issue"
+  local _role _roles
+  _roles="$(_state_roles)"
+  [ -n "${_roles}" ]
+  while IFS= read -r _role; do
+    run _triage_step_for "[{\"name\":\"enhancement\"},{\"name\":\"${_role}\"}]"
+    assert_success
+    assert_output --partial 'nothing to change'
+  done <<< "${_roles}"
+}
+
+_backfill_command() {
+  awk '
+    $0 == "### Backfill: open issues with no state label" { inside = 1; next }
+    inside && /^#/ { exit }
+    inside && $0 == "```bash" { code = 1; next }
+    code && $0 == "```" { exit }
+    code { print }
+  ' "${LABEL_DOC}"
+}
+
+_backfill_run() {
+  local _dir="${BATS_TEST_TMPDIR}/backfill"
+  mkdir -p "${_dir}/bin"
+  _backfill_command > "${_dir}/backfill.sh"
+  [ -s "${_dir}/backfill.sh" ] || {
+    printf 'BUG: %s documents no backfill command\n' "${LABEL_DOC}"
+    return 2
+  }
+  : > "${BATS_TEST_TMPDIR}/gh.log"
+  cat > "${_dir}/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${STUB_GH_LOG}"
+case "${1:-} ${2:-}" in
+  'issue list')
+    [[ -z "${STUB_GH_LIST_FAIL:-}" ]] || exit 1
+    printf '%s' "${STUB_NUMBERS}"
+    ;;
+  'issue edit') ;;
+  *) exit 64 ;;
+esac
+STUB
+  chmod +x "${_dir}/bin/gh"
+  PATH="${_dir}/bin:${PATH}" STUB_GH_LOG="${BATS_TEST_TMPDIR}/gh.log" \
+    STUB_NUMBERS="${1}" bash "${_dir}/backfill.sh" 2>&1
+}
+
+@test "triage-label: the documented backfill adds needs-triage once to every listed issue (base#1959)" {
+  run _backfill_run $'11\n12\n'
+  assert_success
+  run grep -v '^issue list ' "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output 'issue edit 11 -R ycpss91255-lab/base --add-label needs-triage
+issue edit 12 -R ycpss91255-lab/base --add-label needs-triage'
+}
+
+@test "triage-label: the documented backfill lists open issues that carry none of the doc's state roles (base#1959)" {
+  run _backfill_run ''
+  assert_success
+  run cat "${BATS_TEST_TMPDIR}/gh.log"
+  assert_output --partial 'issue list -R ycpss91255-lab/base --state open --limit 1000 '
+  [ "${#lines[@]}" -eq 1 ]
+  local _excluded
+  _excluded="$(grep -oE -- '-label:[a-z-]+' "${BATS_TEST_TMPDIR}/gh.log" | sed 's/^-label://' | sort)"
+  assert_equal "${_excluded}" "$(_state_roles | sort)"
+}
+
+@test "triage-label: the documented backfill edits nothing when the list fails (base#1959)" {
+  STUB_GH_LIST_FAIL=1 run _backfill_run $'11\n'
   [ "${status}" -ne 2 ]
   run grep -c '^issue edit' "${BATS_TEST_TMPDIR}/gh.log"
   assert_output '0'
