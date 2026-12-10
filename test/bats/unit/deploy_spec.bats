@@ -1469,6 +1469,10 @@ case "${verb}" in
       exit 1
     fi
     printf '%s\n' "${label}" > "${db}/${id}"
+    if [[ -n "${FAKE_CREATE_SAYS+set}" ]]; then
+      printf '%b' "${FAKE_CREATE_SAYS}"
+      exit "${FAKE_CREATE_EXIT:-0}"
+    fi
     if [[ -n "${FAKE_CREATE_MARKER:-}" ]]; then
       : > "${FAKE_CREATE_MARKER}"
       exec sleep 30
@@ -1482,6 +1486,7 @@ case "${verb}" in
     fi
     printf 'baked-default\n' > "$2" ;;
   ps)
+    [[ -z "${FAKE_PS_RC:-}" ]] || exit "${FAKE_PS_RC}"
     want=""
     while [[ $# -gt 0 ]]; do
       [[ "$1" == "--filter" ]] && want="${2#label=}"
@@ -1905,5 +1910,198 @@ SH
   assert [ ! -e "${_d}/deploy/out" ]
   run ls -A "${_d}/tmp"
   assert_output ""
+  rm -rf "${_d}"
+}
+
+_hold_deploy_step() {
+  mv -- "${1}/bin/docker" "${1}/bin/docker-daemon"
+  mv -- "${1}/bin/xz" "${1}/bin/xz-plain"
+  cat > "${1}/bin/docker" <<'SH'
+#!/usr/bin/env bash
+if [[ "$1" == "${HOLD_STEP}" ]]; then
+  [[ -z "${HOLD_IGNORES_TERM:-}" ]] || trap '' TERM
+  echo "$$" > "${HOLD_MARKER:?}"
+  exec sleep 30
+fi
+exec docker-daemon "$@"
+SH
+  cat > "${1}/bin/xz" <<'SH'
+#!/usr/bin/env bash
+if [[ "${HOLD_STEP}" == xz ]]; then
+  [[ -z "${HOLD_IGNORES_TERM:-}" ]] || trap '' TERM
+  echo "$$" > "${HOLD_MARKER:?}"
+  exec sleep 30
+fi
+exec xz-plain "$@"
+SH
+  chmod +x "${1}/bin/docker" "${1}/bin/xz"
+}
+
+_write_piping_post_hook() {
+  mkdir -p "${1}/script/hooks/post"
+  cat > "${1}/script/hooks/post/setup.sh" <<SH
+#!/usr/bin/env bash
+yes 2>/dev/null | head -n 1 > /dev/null
+echo "\${PIPESTATUS[*]}" > "${1}/hook-status"
+echo "post hook ran"
+SH
+  chmod +x "${1}/script/hooks/post/setup.sh"
+}
+
+_assert_signalled_run_log_is_finished() {
+  local _target="${1}" _d _step _sig _want _pid _i _status
+  for _step in build create save xz cp; do
+    for _sig in TERM HUP; do
+      _want=143
+      [[ "${_sig}" == TERM ]] || _want=129
+      _d="$(mktemp -d)"
+      _write_tunable_repo "${_d}"
+      _write_fake_docker "${_d}"
+      _hold_deploy_step "${_d}"
+      _write_piping_post_hook "${_d}"
+      set -m
+      ( cd "${_d}" && HOLD_STEP="${_step}" HOLD_MARKER="${_d}/held" \
+          FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
+          PATH="${_d}/bin:${PATH}" SETUP_DETECT_DRI_GROUPS="" \
+          WRAPPER_TRANSCRIPT=true \
+          exec env --default-signal=INT,PIPE bash \
+          /source/dist/script/docker/wrapper/setup.sh deploy \
+          --base-path "${_d}" --stage runtime -y ) > "${_d}/run.log" 2>&1 3>&- &
+      _pid=$!
+      set +m
+      for _i in $(seq 1 300); do
+        [[ -s "${_d}/held" ]] && break
+        sleep 0.1
+      done
+      assert [ -s "${_d}/held" ]
+      if [[ "${_target}" == group ]]; then
+        kill "-${_sig}" -- "-${_pid}"
+      else
+        kill "-${_sig}" "${_pid}"
+      fi
+      _status=0
+      wait "${_pid}" || _status=$?
+      run find "${_d}/log/setup" -name '*.log.raw'
+      assert_output ""
+      run grep -rl "transcript_complete" "${_d}/log/setup"
+      assert_success
+      assert_equal "${_step} ${_sig} ${_status}" "${_step} ${_sig} ${_want}"
+      run ls -A "${_d}/tmp"
+      assert_output ""
+      run cat "${_d}/hook-status"
+      assert_output "141 0"
+      rm -rf "${_d}"
+    done
+  done
+}
+
+@test "setup deploy: TERM or HUP to the whole process group finishes the run log and keeps the exit status (base#2661)" {
+  _assert_signalled_run_log_is_finished group
+}
+
+@test "setup deploy: TERM or HUP to the deploy process alone finishes the run log and keeps the exit status (base#2661)" {
+  _assert_signalled_run_log_is_finished shell
+}
+
+@test "_generate_deploy_bundle: an interrupt ends the running step even when it ignores TERM, and no child that was there before (base#2661)" {
+  local _d _pid _i _status=0
+  _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  _hold_deploy_step "${_d}"
+  HOLD_STEP=save HOLD_MARKER="${_d}/held" HOLD_IGNORES_TERM=1 \
+    FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" PATH="${_d}/bin:${PATH}" \
+    bash -c '
+      source /source/dist/script/docker/wrapper/setup.sh
+      set -euo pipefail
+      sleep 120 &
+      echo "$!" > "$1/earlier"
+      SETUP_DETECT_DRI_GROUPS="" _generate_deploy_bundle "$1" runtime "$1/deploy/out"
+    ' _ "${_d}" > "${_d}/run.log" 2>&1 3>&- &
+  _pid=$!
+  for _i in $(seq 1 300); do
+    [[ -s "${_d}/held" ]] && break
+    sleep 0.1
+  done
+  kill -TERM "${_pid}"
+  wait "${_pid}" || _status=$?
+  run kill -0 "$(< "${_d}/earlier")"
+  assert_success
+  kill "$(< "${_d}/earlier")"
+  run kill -0 "$(< "${_d}/held")"
+  assert_failure
+  assert_equal "${_status}" 143
+  run ls -A "${_d}/tmp"
+  assert_output ""
+  rm -rf "${_d}"
+}
+
+_write_nfs_like_rm() {
+  cat > "${1}/bin/rm" <<SH
+#!/usr/bin/env bash
+if [[ "\$1" == -rf ]] && ls -l "/proc/\${PPID}/fd" | grep -q -- "-> \${!#}/"; then
+  echo "rm: cannot remove '\${!#}': Directory not empty" >&2
+  exit 1
+fi
+exec $(command -v rm) "\$@"
+SH
+  chmod +x "${1}/bin/rm"
+}
+
+@test "_generate_deploy_bundle: HUP before docker create returns is cleaned up every time (base#2662)" {
+  local _d _try
+  for _try in {1..12}; do
+    _d="$(mktemp -d)"
+    _write_tunable_repo "${_d}"
+    _write_fake_docker "${_d}"
+    _write_nfs_like_rm "${_d}"
+    _interrupt_deploy_in_cp "${_d}" HUP create
+    run ls -A "${_d}/daemon" "${_d}/tmp"
+    assert_output "$(printf '%s:\n\n%s:' "${_d}/daemon" "${_d}/tmp")"
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: an incomplete container ID fails the deploy and removes only its own container (base#2662)" {
+  local _d _case
+  for _case in "1 0 " "1 0 other" "7 7 other\\n"; do
+    _d="$(mktemp -d)"
+    _write_tunable_repo "${_d}"
+    _write_fake_docker "${_d}"
+    printf 'unrelated=1\n' > "${_d}/daemon/other"
+    export FAKE_CREATE_SAYS="${_case#* * }" FAKE_CREATE_EXIT="${_case:2:1}"
+    run _deploy_with_fake_docker "${_d}"
+    unset FAKE_CREATE_SAYS FAKE_CREATE_EXIT
+    assert_equal "${status}" "${_case:0:1}"
+    run ls -A "${_d}/daemon"
+    assert_output "other"
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: an interrupt that cannot list containers says how to find and remove them (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  export FAKE_PS_RC=1
+  _interrupt_deploy_in_cp "${_d}" TERM
+  unset FAKE_PS_RC
+  run cat "${_d}/run.log"
+  assert_output --partial "docker ps -a --filter label=base.deploy.owner="
+  assert_output --partial "docker rm -f"
+  run ls -A "${_d}/tmp"
+  assert_output ""
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: the bundle holds no container ID file (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run ls -A "${_d}/deploy/out"
+  assert_output --partial "compose.yaml"
+  refute_output --partial "container-id"
   rm -rf "${_d}"
 }
