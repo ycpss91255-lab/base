@@ -1160,7 +1160,7 @@ _spec_prose() {
 }
 
 @test "release-test-tools.yaml: a tag outside vX.Y.Z / vX.Y.Z-rcN is refused before anything is built or pushed (base#2285)" {
-  local _check _if _run _build_if _ref
+  local _check _if _run _build_if _merge_if _merge_top _ref
   _check="$(yq '.jobs.compute-matrix.steps | to_entries | .[] | select((.value.run // "") | test("script/release/tag_format\\.sh")) | .key' "${WF}" | head -n 1)"
   [ -n "${_check}" ] || fail "no compute-matrix step runs script/release/tag_format.sh"
   run yq '.jobs.compute-matrix.steps[0].uses' "${WF}"
@@ -1180,8 +1180,15 @@ _spec_prose() {
     || fail "the build job does not require compute-matrix to succeed: ${_build_if}"
   run yq '.jobs.merge.needs | contains(["build"])' "${WF}"
   assert_output 'true'
-  run yq '.jobs.merge.if // "absent"' "${WF}"
-  assert_output 'absent'
+  _merge_if="$(yq '.jobs.merge.if // "success()"' "${WF}")"
+  if [[ "${_merge_if}" != 'success()' ]]; then
+    _merge_top="${_merge_if//()/}"
+    while [[ "${_merge_top}" =~ \([^()]*\) ]]; do
+      _merge_top="${_merge_top/"${BASH_REMATCH[0]}"/group}"
+    done
+    [[ "${_merge_top}" != *'||'* && "&& ${_merge_top} &&" == *"&& needs.build.result == 'success' &&"* ]] \
+      || fail "the merge job does not require build to succeed: ${_merge_if}"
+  fi
 
   _run="$(LP_I="${_check}" yq '.jobs.compute-matrix.steps[env(LP_I)].run' "${WF}")"
   printf 'cd /source\n%s\n' "${_run}" > "${SCRATCH}/step.sh"
