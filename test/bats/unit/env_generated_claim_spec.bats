@@ -34,25 +34,25 @@ setup() {
 @test "just docker help: en setup summary names .env + .env.generated (#868)" {
   run bash "${HELP_SH}" docker --lang en
   assert_success
-  assert_output --partial "Regenerate .env / .env.generated / compose.yaml from setup.toml"
+  assert_output --partial "just docker setup apply regenerates .env / .env.generated / compose.yaml from setup.toml"
 }
 
 @test "just docker help: zh-TW setup summary names .env + .env.generated (#868)" {
   run bash "${HELP_SH}" docker --lang zh-TW
   assert_success
-  assert_output --partial "重新產生 .env / .env.generated 與 compose.yaml"
+  assert_output --partial "重新產生 .env / .env.generated 與 compose.yaml 請用 just docker setup apply"
 }
 
 @test "just docker help: zh-CN setup summary names .env + .env.generated (#868)" {
   run bash "${HELP_SH}" docker --lang zh-CN
   assert_success
-  assert_output --partial "重新生成 .env / .env.generated 与 compose.yaml"
+  assert_output --partial "重新生成 .env / .env.generated 与 compose.yaml 请用 just docker setup apply"
 }
 
 @test "just docker help: ja setup summary names .env + .env.generated (#868)" {
   run bash "${HELP_SH}" docker --lang ja
   assert_success
-  assert_output --partial ".env / .env.generated と compose.yaml を再生成"
+  assert_output --partial ".env / .env.generated と compose.yaml を再生成するには just docker setup apply"
 }
 
 # ════════════════════════════════════════════════════════════════════

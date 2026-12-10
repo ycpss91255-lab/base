@@ -4449,7 +4449,7 @@ its reason so a guard that goes quiet fails here by name.
 | `_pin_go_mod_set_line: refuses a line that is not a require entry and rewrites only the version token (base#1463)` | The bump rewrites only a line the scanner emitted; asked for the go directive it refuses rather than editing a line no pin can name, and on an entry it replaces the version token alone, not the same string in the comment (review round 2, base#1463). |
 | `_pin_is_declaration: go.mod with no line number is rc 2 (base#1463)` | A go.mod line with no line number cannot be answered from the scanner; it is a caller error (2), not a "no". |
 
-### test/bats/unit/help_lang_spec.bats (20)
+### test/bats/unit/help_lang_spec.bats (24)
 
 --help / --lang coverage across the recipe-backing scripts (#655,
 ADR-00000011 §6). Runs each script directly (no `just`): asserts the
@@ -4482,6 +4482,10 @@ live in justfile_user_spec.bats.
 | `init.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `completions.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `test.sh rejects --lang (test namespace is English-only, #655)` | machine/CI namespace, no i18n |
+| `help.sh docker --lang en: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang zh-TW: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang zh-CN: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang ja: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
 
 ### test/bats/unit/home_literal_lint_spec.bats (17)
 
