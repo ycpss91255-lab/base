@@ -303,3 +303,62 @@ _two_refs_exempt() {
   assert_success
   [[ "${stderr}" != *"not the CI verdict"* ]]
 }
+
+_refs_of() {
+  export PR_CLOSING_REFS="octo/probe#9001"
+  export PR_COMMITS="$1"
+  run --separate-stderr bash "${CHECK}"
+  [[ "${status}" -eq 0 ]] && { printf 'none\n'; return 0; }
+  grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+' <<<"${stderr}" \
+    | grep -vxF 'octo/probe#9001' | sort | paste -sd ' ' -
+}
+
+@test "single_issue_pr.sh: every documented closing keyword is read, in lower, title and upper case (base#1683)" {
+  local _kw _form
+  for _kw in close closes closed fix fixes fixed resolve resolves resolved; do
+    for _form in "${_kw}" "${_kw^}" "${_kw^^}"; do
+      assert_equal "${_form}: $(_refs_of "${_form} #7")" "${_form}: #7"
+    done
+  done
+}
+
+@test "single_issue_pr.sh: each supported spelling of a closing reference yields exactly its issues (base#1683)" {
+  local _row _text
+  while IFS='|' read -r _text _row; do
+    assert_equal "${_text} => $(_refs_of "$(printf '%b' "${_text}")")" "${_text} => ${_row}"
+  done <<'EOF'
+Closes: #7|#7
+**Closes** #7|#7
+**Closes:** #7|#7
+**Closes**: #7|#7
+__Closes__ #7|#7
+Closes #7, #8|#7 #8
+Closes #7, octo/alpha#8|#7 octo/alpha#8
+Closes #7, closes #8|#7 #8
+- Closes #7\n- Fixes #8|#7 #8
+* Closes #7|#7
+> Closes #7|#7
+(closes #7)|#7
+Closes octo/alpha#7|octo/alpha#7
+Closes: octo/alpha.b_c-d#7|octo/alpha.b_c-d#7
+Closes https://github.com/octo/alpha/issues/7|octo/alpha#7
+Closes: http://github.com/octo/alpha/issues/7|octo/alpha#7
+EOF
+}
+
+@test "single_issue_pr.sh: text that is not a closing reference yields no issue (base#1683)" {
+  local _text
+  while IFS= read -r _text; do
+    assert_equal "${_text} => $(_refs_of "$(printf '%b' "${_text}")")" "${_text} => none"
+  done <<'EOF'
+Refs #7
+See #7
+#7
+prefix #7
+closing #7
+Fixing #7
+Closes the gap in #7
+Closes issue 7
+Fix https://github.com/octo/alpha/pull/7
+EOF
+}
