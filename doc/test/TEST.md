@@ -624,6 +624,17 @@ gh workflow run self-test.yaml --ref main   # hosted: the whole CI, both include
 `just test go` runs the Go gates and then the redpath; a pull request and the
 pre-PR mirror run the gates alone (`just test go-gates`).
 
+Outside a push to `main`, the gates compare the Go files with the merge-base of
+`HEAD` and `origin/main`, so the clone needs the `refs/remotes/origin/main` ref.
+A clone without it (`--single-branch` on another branch, or a bundle) is refused
+as `config_gen_mutation_base_unreachable`. Add the ref, or name the base
+yourself with a commit that is an ancestor of `HEAD`:
+
+```bash
+git fetch origin main:refs/remotes/origin/main
+CONFIG_GEN_MUTATION_BASE=<commit> just test go
+```
+
 The release steps:
 
 1. Run the hosted CI on `main`, the third command above.
