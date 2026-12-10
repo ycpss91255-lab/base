@@ -3063,7 +3063,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (81)
+### test/bats/unit/deploy_spec.bats (108)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3165,6 +3165,33 @@ refused before any build or bundle step.
 | `_generate_deploy_bundle: restores the caller EXIT trap on a normal return (base#1662)` | the trap is scoped to the call; the caller's own trap comes back |
 | `_generate_deploy_bundle: leaves no EXIT trap when the caller had none (base#1662)` | with no caller trap there must be none left behind either |
 | `_generate_deploy_bundle: success and failing-build returns leave no work dir (base#1662)` | normal return and a failing build both leave the work dir removed |
+| `_generate_deploy_bundle: an interrupt during docker cp leaves no container behind (base#2662)` | - |
+| `_generate_deploy_bundle: an interrupt before docker create returns leaves no container behind (base#2662)` | - |
+| `_generate_deploy_bundle: succeeds beside a container holding the old fixed name and keeps it (base#2662)` | - |
+| `_generate_deploy_bundle: a failed docker create removes no container (base#2662)` | - |
+| `_generate_deploy_bundle: reclaims the container a SIGKILLed deploy left (base#2662)` | - |
+| `_generate_deploy_bundle: keeps a container whose owner is alive or cannot be proved gone (base#2662)` | - |
+| `_deploy_owner_gone: after a reboot only a record of this same machine counts as gone (base#2662)` | - |
+| `_generate_deploy_bundle: a signal during docker save or xz leaves no work dir and runs the caller trap (base#2661)` | - |
+| `_generate_deploy_bundle: TERM sent to the deploy shell alone also ends the running docker save and xz (base#2661)` | - |
+| `_generate_deploy_bundle: a work dir that cannot be removed is named and the caller trap still runs (base#2661)` | - |
+| `_generate_deploy_bundle: the caller trap runs when the work dir removal fails and nobody reads the output (base#2661)` | - |
+| `_generate_deploy_bundle: the next deploy removes the work dir a SIGKILLed deploy left (base#2663)` | - |
+| `_generate_deploy_bundle: keeps a work dir whose owner is alive or cannot be proved gone (base#2663)` | - |
+| `_generate_deploy_bundle: reclaiming a work dir does not follow a symlink inside it (base#2663)` | - |
+| `_generate_deploy_bundle: a work dir that another deploy is still starting is not reported (base#2663)` | - |
+| `_generate_deploy_bundle: the work dir names its owner before any slow step (base#2663)` | - |
+| `_generate_deploy_bundle: stops when its private work dir cannot be created (base#2663)` | - |
+| `setup deploy: TERM or HUP to the whole process group finishes the run log and keeps the exit status (base#2661)` | - |
+| `setup deploy: TERM or HUP to the deploy process alone finishes the run log and keeps the exit status (base#2661)` | - |
+| `_generate_deploy_bundle: an interrupt ends the running step even when it ignores TERM, and no child that was there before (base#2661)` | - |
+| `_generate_deploy_bundle: HUP before docker create returns is cleaned up every time (base#2662)` | - |
+| `_generate_deploy_bundle: an incomplete container ID fails the deploy and removes only its own container (base#2662)` | - |
+| `_generate_deploy_bundle: an interrupt that cannot list containers says how to find and remove them (base#2662)` | - |
+| `_generate_deploy_bundle: the bundle holds no container ID file (base#2662)` | - |
+| `_generate_deploy_bundle: keeps a work dir or an owner file that belongs to another user (base#2663)` | - |
+| `_generate_deploy_bundle: a new output folder is not readable by other users (base#2663)` | - |
+| `_generate_deploy_bundle: --dry-run reclaims nothing (base#2663)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
