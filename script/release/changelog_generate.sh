@@ -4,6 +4,12 @@ _CG_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" &> /dev/null && pwd)"
 readonly _CG_DIR
 readonly _CG_MAX=700
 readonly _CG_WIDTH=79
+readonly _CG_HEADING_RE='^#{1,6}[[:space:]]*changelog[[:space:]]*(:|：)?$'
+readonly _CG_SUBJECT_RE='^(.*) \(#([0-9]+)\)$'
+readonly _CG_GLUE_RE='^([-+*]|[>|].*|#{1,6}|[0-9]+[.)])$'
+readonly _CG_ENTRY_END_RE='^[[:space:]]*($|[-+*][[:space:]]|#{1,6}[[:space:]]|[0-9]+[.)][[:space:]])'
+readonly _CG_NUMBERS_RE='\(#[0-9]+(, *#[0-9]+)*\)$'
+readonly _CG_BLOCK_RE='^[[:space:]]*(#{1,6}[[:space:]]|\||[-+*][[:space:]]|[0-9]+[.)][[:space:]])'
 
 # shellcheck source=script/release/changelog_categories.sh
 source "${_CG_DIR}/changelog_categories.sh"
@@ -77,7 +83,7 @@ _cg_extract_section() {
   local _line _inside=0 _seen=0 _CG_FENCE=''
   local -a _lines=()
   _CG_SECTION=''
-  mapfile -t _lines <<< "${1//$'\r'/}"
+  mapfile -t _lines <<< "${1}"
   for _line in "${_lines[@]}"; do
     _line="${_line%"${_line##*[![:space:]]}"}"
     [[ "${_inside}" -eq 1 && "${_line}" == '## '* ]] && _inside=0
@@ -86,7 +92,7 @@ _cg_extract_section() {
       continue
     fi
     _cg_fence_step "${_line}" && continue
-    [[ "${_line,,}" =~ ^#{1,6}[[:space:]]*changelog[[:space:]]*(:|：)?$ ]] \
+    [[ "${_line,,}" =~ ${_CG_HEADING_RE} ]] \
       || continue
     if [[ -n "${_CG_FENCE}" ]]; then
       [[ "${_line}" == '## Changelog' ]] || continue
@@ -108,7 +114,6 @@ _cg_strip_comments() {
   local _text="${_CG_SECTION}" _rest
   while [[ "${_text}" == *'<!--'*'-->'* ]]; do
     _rest="${_text#*'<!--'}"
-    [[ "${_rest}" == *'-->'* ]] || break
     _text="${_text%%'<!--'*}${_rest#*'-->'}"
   done
   _CG_SECTION="${_text}"
@@ -217,7 +222,7 @@ _cg_collect() {
     _record="${_record#*$'\n'}"
     _subject="${_record%%$'\n'*}"
     _CG_BODIES+=("${_record#"${_subject}"}")
-    if [[ "${_subject}" =~ ^(.*)\ \(#([0-9]+)\)$ ]]; then
+    if [[ "${_subject}" =~ ${_CG_SUBJECT_RE} ]]; then
       _CG_NUMS[-1]="${BASH_REMATCH[2]}"
       _subject="${BASH_REMATCH[1]}"
     else
@@ -236,7 +241,7 @@ _cg_wrap() {
     _chars="${_line} ${_word}"
     _chars="${_chars//[$'\x80'-$'\xbf']/}"
     if [[ "${_line}" == '-' ]] || (( ${#_chars} <= _CG_WIDTH )) \
-      || [[ "${_word}" =~ ^([-+*]|[>|].*|#{1,6}|[0-9]+[.\)])$ ]]; then
+      || [[ "${_word}" =~ ${_CG_GLUE_RE} ]]; then
       _line+=" ${_word}"
       continue
     fi
@@ -268,8 +273,8 @@ _cg_entry_numbers() {
   local -a _body=()
   mapfile -t _body
   for _line in "${_body[@]}" ''; do
-    if [[ -n "${_entry}" && "${_line}" =~ ^[[:space:]]*($|[-+*][[:space:]]|#{1,6}[[:space:]]|[0-9]+[.\)][[:space:]]) ]]; then
-      [[ "${_entry}" =~ \(#[0-9]+(,\ *#[0-9]+)*\)$ ]] \
+    if [[ -n "${_entry}" && "${_line}" =~ ${_CG_ENTRY_END_RE} ]]; then
+      [[ "${_entry}" =~ ${_CG_NUMBERS_RE} ]] \
         && grep -oE '[0-9]+' <<< "${BASH_REMATCH[0]}"
       _entry=''
     fi
@@ -471,7 +476,7 @@ _cg_verify() {
 _cg_check_lines() {
   local _line
   while IFS= read -r _line; do
-    [[ "${_line}" =~ ^[[:space:]]*(#{1,6}[[:space:]]|\||[-+*][[:space:]]|[0-9]+[.\)][[:space:]]) ]] \
+    [[ "${_line}" =~ ${_CG_BLOCK_RE} ]] \
       || continue
     _cg_bad "the line '${_line}' starts like a heading, list or table; an entry is one plain paragraph"
     return 0
