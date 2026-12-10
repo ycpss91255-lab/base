@@ -562,7 +562,7 @@ _get_latest_version() {
 # v<MAJOR>.<MINOR>.<PATCH>[-<PRERELEASE>] — and applies §11 explicitly:
 #   - core compared via `sort -V` (purely numeric, no `-` involved)
 #   - same-core final beats same-core pre-release
-#   - same-core pre-releases compared lexicographically (rc1 < rc2 etc.)
+#   - same-core pre-releases compared via `sort -V` (rc9 < rc10)
 #
 # Returns: 0 = equal, 1 = a < b, 2 = a > b.
 _semver_cmp() {
@@ -585,9 +585,10 @@ _semver_cmp() {
   [[ -z "${_a_pre}" ]] && return 2
   [[ -z "${_b_pre}" ]] && return 1
 
-  if [[ "${_a_pre}" < "${_b_pre}" ]]; then return 1; fi
-  if [[ "${_a_pre}" > "${_b_pre}" ]]; then return 2; fi
-  return 0
+  [[ "${_a_pre}" == "${_b_pre}" ]] && return 0
+  local _newer_pre
+  _newer_pre="$(printf '%s\n%s\n' "${_a_pre}" "${_b_pre}" | sort -V | tail -1)"
+  [[ "${_newer_pre}" == "${_a_pre}" ]] && return 2 || return 1
 }
 
 # ── Check mode ───────────────────────────────────────────────────────────────
