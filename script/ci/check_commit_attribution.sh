@@ -40,7 +40,7 @@ done
 # guards do not fire on this file, base#1989.
 model="Cla""ude"
 footer="Generated with (\\[)?${model} Code"
-coauthor="Co-Authored-By:[[:space:]]*${model}"
+coauthor="Co-Authored-By:[[:space:]]*[\"']?${model}"
 # The model vendor's noreply address. A trailer under any key that uses it
 # fails; prose that names it, or an address that only contains it, does
 # not, base#1989.
