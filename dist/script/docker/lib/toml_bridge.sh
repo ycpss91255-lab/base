@@ -138,7 +138,10 @@ toml_bridge_parse() {
   fi
 
   _toml_bridge_resolve_image || return 1
-  docker run --rm -i "${_TOML_BRIDGE_RESOLVED}" "$@" < "${_file}"
+  local _rc=0
+  docker run --rm -i "${_TOML_BRIDGE_RESOLVED}" "$@" < "${_file}" || _rc=$?
+  (( _rc == 0 )) || tool_image_run_failed toml_bridge "${_rc}"
+  return "${_rc}"
 }
 
 # toml_bridge_merge [--kv] <toml-file>...
@@ -218,5 +221,8 @@ toml_bridge_merge() {
     _bridge_args+=("${_file}")
   done
 
-  docker "${_docker_args[@]}" "${_TOML_BRIDGE_RESOLVED}" "${_bridge_args[@]}"
+  local _rc=0
+  docker "${_docker_args[@]}" "${_TOML_BRIDGE_RESOLVED}" "${_bridge_args[@]}" || _rc=$?
+  (( _rc == 0 )) || tool_image_run_failed toml_bridge "${_rc}"
+  return "${_rc}"
 }

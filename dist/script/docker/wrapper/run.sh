@@ -483,6 +483,8 @@ main() {
     exit 2
   fi
 
+  [[ "${DRY_RUN}" == true ]] || docker_access_require run || exit 1
+
   # shared setup/drift orchestration (build + run). Same lifecycle
   # as build.sh: bootstrap vs drift-regen vs interactive setup, setup.sh
   # run as a subprocess (avoids the _msg shadow), exit 1 on missing

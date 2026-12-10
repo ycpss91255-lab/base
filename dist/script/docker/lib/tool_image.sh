@@ -52,6 +52,100 @@ source "${_tool_image_dir}/log.sh"
 source "${_tool_image_dir}/project_reclaim.sh"
 unset _tool_image_dir
 
+_docker_access_msg() {
+  local _at="${2:-${DOCKER_HOST:-/var/run/docker.sock}}" _image="${3:-}" _var="${4:-}"
+  case "${_LANG:-en}:${1:?"${FUNCNAME[0]}: missing cause"}" in
+    zh-TW:missing)
+      printf '%s' "沒有安裝 Docker，或 PATH 找不到 docker 指令。修正方式：安裝 Docker（https://docs.docker.com/engine/install/），再重新執行。" ;;
+    zh-CN:missing)
+      printf '%s' "没有安装 Docker，或 PATH 找不到 docker 命令。修正方式：安装 Docker（https://docs.docker.com/engine/install/），再重新运行。" ;;
+    ja:missing)
+      printf '%s' "Docker がインストールされていないか、PATH に docker コマンドがありません。対処：Docker をインストール（https://docs.docker.com/engine/install/）してから再実行してください。" ;;
+    *:missing)
+      printf '%s' "Docker is not installed, or the docker command is not on PATH. Fix: install Docker (https://docs.docker.com/engine/install/), then run this again." ;;
+    zh-TW:permission)
+      printf '%s' "這個帳號沒有使用 Docker 的權限（${_at}：permission denied）。修正方式：執行 'sudo usermod -aG docker \$USER' 加入 docker 群組，登出再登入後重新執行。" ;;
+    zh-CN:permission)
+      printf '%s' "这个账号没有使用 Docker 的权限（${_at}：permission denied）。修正方式：执行 'sudo usermod -aG docker \$USER' 加入 docker 组，注销再登录后重新运行。" ;;
+    ja:permission)
+      printf '%s' "このアカウントには Docker を使う権限がありません（${_at}：permission denied）。対処：'sudo usermod -aG docker \$USER' で docker グループに追加し、ログインし直してから再実行してください。" ;;
+    *:permission)
+      printf '%s' "this account has no permission to use Docker (${_at}: permission denied). Fix: add it to the docker group with 'sudo usermod -aG docker \$USER', log out and in again, then run this again." ;;
+    zh-TW:daemon)
+      printf '%s' "Docker daemon 沒有啟動，或連不到 ${_at}。修正方式：啟動 Docker（Linux 用 'sudo systemctl start docker'，Docker Desktop 則開啟程式；有設定 DOCKER_HOST 時先確認它正確），再重新執行。" ;;
+    zh-CN:daemon)
+      printf '%s' "Docker daemon 没有启动，或连不到 ${_at}。修正方式：启动 Docker（Linux 用 'sudo systemctl start docker'，Docker Desktop 则打开程序；有设置 DOCKER_HOST 时先确认它正确），再重新运行。" ;;
+    ja:daemon)
+      printf '%s' "Docker daemon が起動していないか、${_at} に接続できません。対処：Docker を起動（Linux は 'sudo systemctl start docker'、Docker Desktop はアプリを起動。DOCKER_HOST を設定している場合は値も確認）してから再実行してください。" ;;
+    *:daemon)
+      printf '%s' "the Docker daemon is not running, or ${_at} cannot be reached. Fix: start Docker ('sudo systemctl start docker' on Linux, or open Docker Desktop; if DOCKER_HOST is set, check it first), then run this again." ;;
+    zh-TW:pull)
+      printf '%s' "下載不到建置所需的映像 ${_image}。修正方式：確認這台機器的網路與 proxy，'docker pull ${_image}' 成功後再重新執行。" ;;
+    zh-CN:pull)
+      printf '%s' "下载不到构建所需的镜像 ${_image}。修正方式：确认这台机器的网络与 proxy，'docker pull ${_image}' 成功后再重新运行。" ;;
+    ja:pull)
+      printf '%s' "ビルドに必要なイメージ ${_image} をダウンロードできません。対処：このマシンのネットワークと proxy を確認し、'docker pull ${_image}' が成功してから再実行してください。" ;;
+    *:pull)
+      printf '%s' "cannot download the image ${_image}, which the build needs. Fix: check this machine's network and proxy until 'docker pull ${_image}' works, then run this again." ;;
+    zh-TW:pinned)
+      printf '%s' "下載不到 ${_var} 指定的映像 ${_image}。修正方式：改正或取消設定 ${_var}，或讓 'docker pull ${_image}' 成功後再重新執行。" ;;
+    zh-CN:pinned)
+      printf '%s' "下载不到 ${_var} 指定的镜像 ${_image}。修正方式：改正或取消设置 ${_var}，或让 'docker pull ${_image}' 成功后再重新运行。" ;;
+    ja:pinned)
+      printf '%s' "${_var} で指定されたイメージ ${_image} をダウンロードできません。対処：${_var} を修正または解除するか、'docker pull ${_image}' が成功してから再実行してください。" ;;
+    *:pinned)
+      printf '%s' "cannot download the image ${_image} set by ${_var}. Fix: correct or unset ${_var}, or make 'docker pull ${_image}' work, then run this again." ;;
+  esac
+}
+
+_docker_access_refuse() {
+  local _service="${1:?"${FUNCNAME[0]}: missing service"}"
+  local _text="${2-}" _cause="" _at=""
+  case "${_text,,}" in
+    *"permission denied while trying to connect"*) _cause=permission ;;
+    *"cannot connect to the docker daemon"*) _cause=daemon ;;
+    *"failed to connect to the docker api"*) _cause=daemon ;;
+    *) return 1 ;;
+  esac
+  if [[ "${_text}" =~ ((unix|tcp|ssh|npipe|https?)://[^[:space:]\;]+) ]]; then
+    _at="${BASH_REMATCH[1]%[.:]}"
+  fi
+  _log_err "${_service}" "docker_${_cause}" \
+    "display=$(_docker_access_msg "${_cause}" "${_at}")" "detail=${_text//$'\n'/ }"
+}
+
+_docker_access_installed() {
+  command -v docker > /dev/null 2>&1 && return 0
+  _log_err "${1:?"${FUNCNAME[0]}: missing service"}" docker_missing \
+    "display=$(_docker_access_msg missing)"
+  return 1
+}
+
+docker_access_require() {
+  local _service="${1:?"${FUNCNAME[0]}: missing service"}" _err=""
+  _docker_access_installed "${_service}" || return 1
+  _err="$(docker version --format '{{.Server.Version}}' 2>&1 > /dev/null)" && return 0
+  ! _docker_access_refuse "${_service}" "${_err}"
+}
+
+_docker_access_pull_failed() {
+  local -n _dap_image="${2:?"${FUNCNAME[0]}: missing outvar"}"
+  _dap_image=""
+  [[ "${1-}" =~ failed\ to\ resolve\ source\ metadata\ for\ ([^[:space:]]+): ]] || return 1
+  _dap_image="${BASH_REMATCH[1]}"
+}
+
+tool_image_run_failed() {
+  local _ns="${1:?"${FUNCNAME[0]}: missing ns"}" _rc="${2:?"${FUNCNAME[0]}: missing status"}"
+  local _override="${_TOOL_IMAGE_OVERRIDE[${_ns}]}"
+  [[ "${_rc}" == 125 && -n "${!_override:-}" ]] || return 0
+  docker_access_require docker || return 0
+  docker image inspect "${!_override}" > /dev/null 2>&1 && return 0
+  _log_err docker docker_pull_failed \
+    "display=$(_docker_access_msg pinned "" "${!_override}" "${_override}")" \
+    "image=${!_override}" "variable=${_override}"
+}
+
 declare -gA _TOOL_IMAGE_REPO=() _TOOL_IMAGE_LIB=() _TOOL_IMAGE_DOCKERFILE=() \
   _TOOL_IMAGE_CONTEXT=() _TOOL_IMAGE_OVERRIDE=() _TOOL_IMAGE_MEMO=() \
   _TOOL_IMAGE_ARGS=()
@@ -180,9 +274,10 @@ tool_image_derive() {
 tool_image_ensure() {
   local _ns="${1:?"${FUNCNAME[0]}: missing ns"}"
   local _image="${2:?"${FUNCNAME[0]}: missing image"}"
-  docker image inspect "${_image}" > /dev/null 2>&1 && return 0
-
-  local _dockerfile _context _out="" _rc=0
+  _docker_access_installed docker || return 1
+  local _dockerfile _context _out="" _rc=0 _base=""
+  _out="$(docker image inspect "${_image}" 2>&1 > /dev/null)" && return 0
+  _docker_access_refuse docker "${_out}" && return 1
   _dockerfile="$(tool_image_dockerfile "${_ns}")" || return 1
   _context="$(_tool_image_context "${_ns}")" || return 1
   local -a _args=()
@@ -208,6 +303,17 @@ tool_image_ensure() {
       "image=${_image}" \
       "path=${_dockerfile}" >&2
     return 0
+  fi
+
+  _docker_access_refuse docker "${_out}" && return 1
+  if _docker_access_pull_failed "${_out}" _base; then
+    _log_err "${_ns}" "${_ns}_build_failed" \
+      "display=$(_docker_access_msg pull "" "${_base}")" \
+      "image=${_image}" \
+      "path=${_dockerfile}" \
+      "status=${_rc}" \
+      "detail=${_out//$'\n'/ }"
+    return 1
   fi
 
   _out="${_out//$'\n'/ }"

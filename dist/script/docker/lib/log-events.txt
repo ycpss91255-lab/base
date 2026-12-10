@@ -427,6 +427,10 @@ toml_bridge_building
 toml_bridge_build_failed
 toml_bridge_built_concurrently
 toml_bridge_unprovisionable
+docker_missing
+docker_permission
+docker_daemon
+docker_pull_failed
 
 # general
 dry_run_cmd

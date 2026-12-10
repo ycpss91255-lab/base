@@ -199,6 +199,46 @@ teardown() {
   rm -rf "${TEMP_DIR}"
 }
 
+_seed_unreachable_docker() {
+  cat > "${BIN_DIR}/docker" <<EOS
+#!/usr/bin/env bash
+printf 'docker %s\n' "\$*" >> "${TEMP_DIR}/docker-access.log"
+printf '%s\n' "${1}" >&2
+exit 1
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+@test "run.sh names missing docker permission and its fix on the first line (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh"
+  assert_failure
+  assert_line --index 0 --partial "permission denied"
+  assert_line --index 0 --partial "docker group"
+  refute_output --partial "TOML"
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+  run grep -c sudo "${TEMP_DIR}/docker-access.log"
+  assert_output 0
+}
+
+@test "run.sh names a stopped docker daemon and its fix on the first line (base#2700)" {
+  _seed_unreachable_docker "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
+  run bash "${SANDBOX}/run.sh"
+  assert_failure
+  assert_line --index 0 --partial "start Docker"
+  refute_line --index 0 --partial "docker group"
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+}
+
+@test "run.sh --help and --dry-run do not need a reachable docker (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh" --help
+  assert_success
+  run bash "${SANDBOX}/run.sh" --dry-run
+  assert_success
+  refute_output --partial "docker group"
+}
+
 @test "run.sh --help exits 0 and shows usage" {
   run bash "${SANDBOX}/run.sh" --help
   assert_success
