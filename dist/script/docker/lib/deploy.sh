@@ -1428,7 +1428,7 @@ _install_deploy_bundle() {
   local _work="${1:?"${FUNCNAME[0]}: missing work dir"}"
   local _out="${2:?"${FUNCNAME[0]}: missing out dir"}"
   local _pid="${3:?"${FUNCNAME[0]}: missing owner pid"}"
-  local _rel _dst _traps _suffix
+  local _rel _dst _traps _suffix _owner
   local -a _rels=() _install=()
 
   [[ -e "${_out}" || -L "${_out}" ]] || _DEPLOY_NEW_OUT_DIR="${_out}"
@@ -1436,9 +1436,10 @@ _install_deploy_bundle() {
   [[ -z "${_DEPLOY_NEW_OUT_DIR}" ]] || chmod 700 -- "${_out}" || return 1
   _suffix="$(od -An -N5 -tx1 /dev/urandom | tr -d ' \n')"
   [[ "${_suffix}" =~ ^[0-9a-f]{10}$ ]] || return 1
+  _owner="$(_deploy_owner_record "${_pid}")" || _owner="unverified"
   mkdir -m 700 -- "${_out}/base-deploy.${_suffix}" || return 1
   _DEPLOY_STAGE_DIR="${_out}/base-deploy.${_suffix}"
-  _deploy_owner_record "${_pid}" > "${_DEPLOY_STAGE_DIR}/owner" || true
+  printf '%s' "${_owner}" > "${_DEPLOY_STAGE_DIR}/owner" || true
   mkdir -- "${_DEPLOY_STAGE_DIR}/new" "${_DEPLOY_STAGE_DIR}/old" || return 1
   cp -a "${_work}/." "${_DEPLOY_STAGE_DIR}/new" || return 1
 
