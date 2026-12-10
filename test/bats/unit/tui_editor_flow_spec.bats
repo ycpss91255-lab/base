@@ -965,6 +965,21 @@ effective_family() {
   assert_equal "$(effective gui mode)" "force"
 }
 
+@test "_commit_and_setup: removing an entry keeps the comment of the next table (base#2968)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[[build.args]]\nkey = "A"\nvalue = "1"\n\n# about B\n[[build.args]]\nkey = "B"\nvalue = "2"\n\n# about the network\n[network]\nmode = "host"\n' \
+    > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _mark_removed build.arg_2
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_equal "$(effective_family build build.args)" "A=1"
+  run grep -c '^# about B$\|^# about the network$' "${_CHAIN_REPO}/setup.toml"
+  assert_output 2
+}
+
 # why: the menus have to open on the values IN FORCE. _load_current used to
 # take two paths and read whichever existed first, so with a repo layer
 # present the template's keys were invisible and with a per-worktree layer

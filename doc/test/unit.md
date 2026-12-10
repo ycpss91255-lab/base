@@ -8481,6 +8481,24 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
+### test/bats/unit/setup_remove_comments_spec.bats (13)
+
+| Test | Description |
+|------|-------------|
+| `remove of the first block of a file keeps the comments before the next block (base#2968)` | - |
+| `remove of a middle block keeps the comment of the next table (base#2968)` | - |
+| `remove of the last block of a file keeps the comments after it (base#2968)` | - |
+| `remove keeps a comment with blank lines on both sides and its spacing (base#2968)` | - |
+| `remove does not join the comment above the block to the next block's comment (base#2968)` | - |
+| `remove keeps a comment between the keys of the removed block (base#2968)` | - |
+| `removing two blocks in a row keeps every comment (base#2968)` | - |
+| `one save that removes two blocks keeps every comment (base#2968)` | - |
+| `remove --local keeps the comments of setup.local.toml and leaves setup.toml alone (base#2968)` | - |
+| `remove keeps the next block's comment for every list (base#2968)` | - |
+| `remove of each entry of the shipped setup.toml keeps all of its comments (base#2968)` | - |
+| `setup.toml still parses to the remaining entries after a remove that keeps comments (base#2968)` | - |
+| `add then remove gives back the same file when the next table has a comment (base#2968)` | - |
+
 ### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
@@ -10423,7 +10441,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (109)
+### test/bats/unit/tui_editor_flow_spec.bats (110)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10564,6 +10582,7 @@ the shipped tree rather than kept as a roster
 | `_edit_stage_list: an entry the top-level list refuses is refused per-stage (base#1268)` | base#1268 -- the per-stage LIST path DID call the validator, and the call could not resolve its section, so it accepted everything. The same entry the top-level mount list refuses has to be refused here, and the error box has to carry text: `_edit_stage_list` passed no error key at all, so a rejection would have opened an EMPTY message box |
 | `_edit_stage_volumes / _edit_stage_environment: each writes under its own section` | volumes and environment are the same list editor with different arguments; each must keep its own section and prefix. |
 | `_commit_and_setup: a saved value is the one the readers resolve` | the value the user typed is the whole reason the TUI exists, and "reached a file" is not the claim -- the editor wrote <repo>/.setup.conf for the whole of ADR-00000037's freeze while every reader resolved the setup.toml chain, so a save printed its confirmation over a setting with no effect (base#1232). The assertion is therefore on what the REAL merge answers afterwards, through the same accessor setup.sh and the emitters use, not on a line in a file: a filename is not the property, the effective configuration is. |
+| `_commit_and_setup: removing an entry keeps the comment of the next table (base#2968)` | - |
 | `_load_current: the baseline is the whole chain merged, not one file` | the menus have to open on the values IN FORCE. _load_current used to take two paths and read whichever existed first, so with a repo layer present the template's keys were invisible and with a per-worktree layer present its values were silently absent from the screen -- an editor whose baseline is one layer cannot show the user what is configured. Three layers, each contributing one key, is the smallest fixture in which reading any single file gives the wrong answer. |
 | `_load_current: a reload drops a key the chain no longer resolves` | a reload has to REPLACE the baseline. _do_reset reloads after dropping this repo's layer, and a merge into the previous map would keep showing keys the chain no longer resolves -- the user reads a value off a menu that nothing will emit. |
 | `_commit_and_setup: an inherited scalar is not pinned into the repo layer` | the baseline is now the EFFECTIVE configuration, so a save that wrote all of it would copy every inherited value down into this repo's committed file and the repo would stop tracking the template. Measured through the merge in BOTH directions, because either half alone passes on a wrong implementation: the key the user changed resolves to the new value, and the key the user never opened still resolves to the template's -- while this repo's own file does not name it. |
