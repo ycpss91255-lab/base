@@ -1,0 +1,77 @@
+package gitignore
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const markerPrefix = "# managed by template"
+
+var (
+	createTemp = os.CreateTemp
+	chmod      = os.Chmod
+	rename     = os.Rename
+)
+
+func Prune(path string, retired []string) error {
+	if len(retired) == 0 {
+		return nil
+	}
+	st, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	marker := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, markerPrefix) {
+			marker = i
+			break
+		}
+	}
+	if marker < 0 {
+		return nil
+	}
+	drop := make(map[string]struct{}, len(retired))
+	for _, r := range retired {
+		drop[r] = struct{}{}
+	}
+	out := append([]string(nil), lines[:marker+1]...)
+	for _, l := range lines[marker+1:] {
+		if _, ok := drop[l]; !ok {
+			out = append(out, l)
+		}
+	}
+	tmp, err := createTemp(filepath.Dir(path), ".gitignore.prune.*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	if _, err := tmp.WriteString(strings.Join(out, "\n") + "\n"); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := chmod(name, st.Mode().Perm()); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
+}

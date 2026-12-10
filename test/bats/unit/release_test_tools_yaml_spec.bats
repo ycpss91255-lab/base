@@ -2038,3 +2038,33 @@ _merge_needs() {
   assert_output --partial 'linux/arm64'
   assert_output --partial 'binary architecture confirmed'
 }
+
+@test "release-test-tools.yaml: merge runs when approval is skipped and only after every other upstream succeeded (base#2676)" {
+  run yq '.jobs.merge.needs | sort | join(",")' "${WF}"
+  assert_output 'approval,approval-classify,build,compute-matrix,smoke-arch'
+  run yq '.jobs.merge.if' "${WF}"
+  assert_success
+  assert_output "!cancelled() && needs.compute-matrix.result == 'success' && needs.build.result == 'success' && needs.smoke-arch.result == 'success' && needs.approval-classify.result == 'success' && (needs.approval-classify.outputs.approval_required != 'true' || needs.approval.result == 'success') && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)"
+}
+
+@test "release-test-tools.yaml: a run whose merge job did not succeed fails (base#2676)" {
+  local _result
+  run yq '.jobs.publish-check.if' "${WF}"
+  assert_output 'always()'
+  run yq '[.jobs.publish-check.needs] | flatten | join(",")' "${WF}"
+  assert_output 'merge'
+  run yq '[.jobs.publish-check, .jobs.publish-check.steps[0]] | map(.continue-on-error // false) | join(",")' "${WF}"
+  assert_output 'false,false'
+  run yq '.jobs.publish-check.steps | length' "${WF}"
+  assert_output '1'
+  run yq '.jobs.publish-check.steps[0].env.MERGE_RESULT' "${WF}"
+  assert_output '${{ needs.merge.result }}'
+  yq '.jobs.publish-check.steps[0].run' "${WF}" > "${SCRATCH}/check.sh"
+  for _result in skipped failure cancelled ''; do
+    run env MERGE_RESULT="${_result}" bash --noprofile --norc -eo pipefail "${SCRATCH}/check.sh"
+    assert_failure 1
+    assert_output --partial '::error::no test-tools tag was published'
+  done
+  run env MERGE_RESULT=success bash --noprofile --norc -eo pipefail "${SCRATCH}/check.sh"
+  assert_success
+}

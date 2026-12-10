@@ -6709,7 +6709,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (20)
+### test/bats/unit/release_notes_spec.bats (26)
 
 | Test | Description |
 |------|-------------|
@@ -6728,6 +6728,12 @@ naming the path and what its absence costs.
 | `release_notes.sh: a '## [' inside a fenced block does not end the section` | The entry most likely to quote a section heading is the entry about the changelog's own format. A scan with no fence state truncates there and drops every entry after it, so the release documenting the split is the release the split silently shortens. |
 | `release_notes.sh: entries under an unclosed fence still reach the page` | The fence reader is a state machine over a thing a human gets wrong: an example that opens ```markdown and never closes it. Everything below it -- the `### ` heading and its entries -- then reads as fence content, so the merge filed none of it and dropped the lead that held it, and the postcondition subtracted the same lines from the SOURCE count with the same reader, so the release shipped short at exit 0. No file in the tree has an unbalanced fence today; this pins that the day one does, its entries are on the page or the release refuses. |
 | `release_notes.sh: the compare-link block is not part of the notes` | In a series file the link definitions follow the section directly, so a section that ends only at the next `## [` publishes reference data as page content. The split is what moved those definitions inside the span the assembler reads. |
+| `release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)` | - |
+| `release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)` | - |
+| `release_notes.sh: the completeness count ignores where sections of other series files start (#1034)` | - |
+| `release_notes.sh: an empty final section directly above its RC does not count the RC twice (#1034)` | - |
+| `release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)` | - |
+| `release_notes.sh: the completeness count stops at the next section after a link definition (#1034)` | - |
 | `release_notes.sh: a tag present in two series files is refused` | The split's own failure mode: a section copied rather than moved leaves two answers to what shipped in this tag. Picking either silently puts one of them on a page nobody can correct afterwards, so the ambiguity is refused instead of ordered away. |
 | `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | Measured on the real tree: v0.42's RC union is 326,932 characters against GitHub's 125,000 cap, so the API answers the tag push with a 422 after every gate has gone green. Refusing here fails the release with our message and both numbers, and refuses rather than truncates because a page silently missing entries is the failure this script exists to stop. |
 | `release_notes.sh: the version being released has exactly one section in the live tree` | The regression stated as a property of the REAL tree rather than of a fixture, so it still holds for a version whose notes are too large to assemble. This is the assertion that would have caught a doc-only heading rename before the release job ran on it. |
@@ -6787,7 +6793,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (64)
+### test/bats/unit/release_test_tools_yaml_spec.bats (66)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -6902,6 +6908,8 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch selects the digest whose content equals matrix.platform (base#1849)` | the job has to test the digest built for ITS platform, and refuse when none matches rather than pull nothing (base#1849). |
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
+| `release-test-tools.yaml: merge runs when approval is skipped and only after every other upstream succeeded (base#2676)` | - |
+| `release-test-tools.yaml: a run whose merge job did not succeed fails (base#2676)` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
@@ -11004,7 +11012,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (68)
+### test/bats/unit/upgrade_spec.bats (77)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11072,6 +11080,8 @@ back is in upgrade_migration_reachability_spec.bats.
 | `_semver_cmp: rc2 > rc1` | Pre-release order |
 | `_semver_cmp: pre-release of newer beats older final (0.12.0-rc1 > 0.11.0)` | Cross-core |
 | `_semver_cmp: older final < pre-release of newer (0.11.0 < 0.12.0-rc1)` | Cross-core |
+| `_semver_cmp: every pair in version_order.txt compares in the listed order (base#2680)` | - |
+| `_check: rc9 is behind rc10 and rc10 is ahead of rc9 (base#2680)` | - |
 | `_check: equal versions report up-to-date and exit 0` | Happy equal |
 | `_check: behind latest reports update available and exits 1` | Behind |
 | `_check: prerelease ahead of latest stable exits 0 (issue #156 case)` | Regression #156 |
@@ -11080,6 +11090,7 @@ back is in upgrade_migration_reachability_spec.bats.
 | `_get_latest_version: returns 0 with an empty result when the remote is unreachable` | - |
 | `_get_latest_version: an early-closing reader cannot empty the tag scan (#905)` | - |
 | `_get_latest_version: empty result feeds _check's 'Could not fetch' guard` | Empty result still surfaces real fetch failures |
+| `_upgrade: rc10 passes the downgrade guard from rc9, and rc9 is refused from rc10 (base#2680)` | - |
 | `_upgrade refuses to downgrade from a newer local version` | Implicit-downgrade guard |
 | `_collect_subtree_local_drift finds an edit to a vendored path (#1092)` | The silence base#1092 is about -- an edit to a path upstream left alone -- is invisible to the merge, so the only thing that can report it is a tree comparison; this is the arm that proves the comparison finds the edit at all, from the metadata the pull itself recorded |
 | `_collect_subtree_local_drift finds nothing on a byte-exact vendored tree (#1092)` | A clean tree has to produce an EMPTY finding set, because a report that fires on every upgrade names nothing; this arm fails if the comparison ever picks up the subtree prefix itself or the consumer files that live outside it |
@@ -11106,6 +11117,12 @@ back is in upgrade_migration_reachability_spec.bats.
 | `main: --check still runs the check (base#2536)` | - |
 | `main: --gen-conf alone still calls init.sh --gen-conf (base#2536)` | - |
 | `main: --help still prints usage and runs nothing (base#2536)` | - |
+| `main: --gen-conf --force forwards --force to init.sh (base#2616)` | - |
+| `main: an unknown argument after --gen-conf --force exits 1 without calling init.sh (base#2616)` | - |
+| `main: an argument after an empty first argument is refused, not upgraded to latest (base#2536)` | - |
+| `main: a version without the v prefix exits 1 and suggests the v-prefixed form (base#2617)` | - |
+| `main: the missing-v hint follows --lang in the other three languages (base#2617)` | - |
+| `main: other unknown arguments keep the plain message without a hint (base#2617)` | - |
 
 ### test/bats/unit/upstream_spec.bats (10)
 
@@ -11396,7 +11413,7 @@ than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
-### test/bats/unit/workflow_failure_surface_spec.bats (21)
+### test/bats/unit/workflow_failure_surface_spec.bats (23)
 
 Five properties of the workflow tree, four of them about what a reader
 learns from a failed run and the fifth about what the tree itself records. A
@@ -11442,6 +11459,8 @@ before reading an empty result as a clean one.
 | `workflows: no concurrency group cancels a run whose verdict is the record (#1014)` | Cancellation is only free where the cancelled run's verdict no longer matters. On a PR branch a superseded push replaces it; on a main push or a tag the run IS the record, and on the publish path a cancelled `imagetools create` is how a rolling tag loses an arch. So a group may cancel a pull_request and nothing else -- and an `if: always()` aggregator turns whatever it cancels into a red required check. |
 | `workflows: every job that runs steps bounds them (#1014)` | A hung buildx burns GitHub's six-hour default before anyone sees it. The population is every workflow file, not the reusable workers alone: the workers were bounded first because a worker spends the CALLER's minutes, but the jobs that actually run a build here are self-test's eight-shard coverage matrix and its two-arch `acceptance` matrix, both self-hosted-eligible and both unbounded -- so the hazard the rule names lived entirely outside the set the rule scanned. The bound is per job rather than per workflow because that is the only place GitHub accepts one, and the roster is derived from the directory so the ninth workflow cannot land unbounded. |
 | `workflows: every workflow a trigger can start declares its own default permission (#1116)` | The posture is correct and nothing in the tree says so. Both the repo and the org report `default_workflow_permissions: read`, so the fourteen jobs of base's own CI workflow that declare no block of their own are read-only -- held entirely by a checkbox on a settings page, which no diff, no review and no spec can see. Flip it and those jobs get write on contents, packages, actions, issues and pull-requests, on a workflow that checks out fourteen times with a persisted token and then runs the whole suite and scaffolds a repo. The caller-token question is a different one, asked of the reusable workers in reusable_worker_permissions_spec.bats over exactly the complement of this population; this is the repository default, so it is asked here, of the workflows a trigger can start. Five of the six already declare one, so the exception was a house convention nothing enforced. |
+| `workflows: no job behind a skippable job is left to the implicit success() (base#2676)` | - |
+| `workflows: the skippable-upstream scan reads indirect needs and both needs spellings (base#2676)` | - |
 
 ### test/bats/unit/workflow_run_name_lint_spec.bats (14)
 

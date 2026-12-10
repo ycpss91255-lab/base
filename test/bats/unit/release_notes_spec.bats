@@ -468,6 +468,133 @@ _notes_with_lossy_assembler() (
   refute_output --partial 'example.invalid'
 }
 
+@test "release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Added' \
+    '- the entry above the link definition (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '### Fixed' \
+    '- the entry below the link definition (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+  assert_output --partial 'link definition'
+}
+
+@test "release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Added' \
+    '- the entry above the link definition (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '```markdown' \
+    '## [v0.0.0] - 1970-01-01' \
+    '```' \
+    '' \
+    '### Fixed' \
+    '- the entry below the fenced heading (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+}
+
+@test "release_notes.sh: the completeness count ignores where sections of other series files start (#1034)" {
+  _series v0.8 \
+    '## [v0.8.1] - 2025-12-02' \
+    '' \
+    '### Added' \
+    '- another series entry (#20, PR #21)' \
+    '' \
+    '### Fixed' \
+    '- another series fix (#22, PR #23)' \
+    '' \
+    '## [v0.8.0] - 2025-12-01'
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Added' \
+    '- the entry above the link definition (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '### Fixed' \
+    '' \
+    '- the entry below the link definition (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+}
+
+@test "release_notes.sh: an empty final section directly above its RC does not count the RC twice (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-02' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
+    '' \
+    '### Fixed' \
+    '- the candidate entry (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  assert_output --partial '- the candidate entry (#32, PR #33)'
+}
+
+@test "release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)" {
+  local _near _far
+  for _near in v0.9.1 v0.9.0; do
+    _far=v0.9.0
+    [[ "${_near}" == v0.9.0 ]] && _far=v0.9.1
+    _series v0.9 \
+      '## [v0.9.2] - 2026-01-03' \
+      '' \
+      '### Added' \
+      '- the released entry (#34, PR #35)' \
+      '' \
+      "## [${_near}] - 2026-01-02" \
+      '' \
+      '### Fixed' \
+      '- the nearest entry (#32, PR #33)' \
+      '' \
+      "## [${_far}] - 2026-01-01" \
+      '' \
+      '### Fixed' \
+      '- the farthest entry (#30, PR #31)'
+
+    run "${NOTES}" v0.9.2 "${CL}"
+    assert_success
+    refute_output --partial 'the nearest entry'
+  done
+}
+
+@test "release_notes.sh: the completeness count stops at the next section after a link definition (#1034)" {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-01-02' \
+    '' \
+    '### Added' \
+    '- the newer entry (#34, PR #35)' \
+    '' \
+    '[v0.9.1]: https://example.invalid/compare/v0.9.0...v0.9.1' \
+    '' \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Fixed' \
+    '- the older entry (#32, PR #33)'
+
+  run "${NOTES}" v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial '- the newer entry (#34, PR #35)'
+  refute_output --partial 'the older entry'
+}
+
 # why: The split's own failure mode: a section copied rather than moved leaves
 # two answers to what shipped in this tag. Picking either silently puts
 # one of them on a page nobody can correct afterwards, so the ambiguity is

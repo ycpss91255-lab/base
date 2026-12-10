@@ -392,7 +392,18 @@ jobs:
   # window between "pushed" and "verified" belongs to no consumer. The tag
   # is what consumers read, and it is attached last.
   merge:
-    needs: [build, smoke-arch]
+    needs: [compute-matrix, build, smoke-arch, approval-classify, approval]
+    if: >-
+      !cancelled() &&
+      needs.compute-matrix.result == 'success' &&
+      needs.build.result == 'success' &&
+      needs.smoke-arch.result == 'success' &&
+      needs.approval-classify.result == 'success' &&
+      (needs.approval-classify.outputs.approval_required != 'true' ||
+      needs.approval.result == 'success') &&
+      (github.event_name != 'pull_request' &&
+      github.event_name != 'merge_group' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -846,3 +857,20 @@ jobs:
             exit 1
           fi
           echo "${IMAGE_TAG} names the verified ${platform} image (${got})"
+
+  publish-check:
+    needs: merge
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the tags to be published
+        env:
+          MERGE_RESULT: ${{ needs.merge.result }}
+        run: |
+          if [[ "${MERGE_RESULT}" != 'success' ]]; then
+            echo "::error::no test-tools tag was published: the merge job" \
+              "ended as '${MERGE_RESULT}'." >&2
+            exit 1
+          fi
