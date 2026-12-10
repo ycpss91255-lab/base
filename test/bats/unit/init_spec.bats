@@ -414,7 +414,8 @@ REMOTE
   run _create_symlinks
   assert_success
   assert_output --partial "Keeping your own script/run.sh"
-  assert_output --partial "just base init"
+  assert_output --partial "run ./.base/init.sh"
+  refute_output --partial "just base init"
   assert [ ! -L "${TMP_REPO}/script/run.sh" ]
   assert_equal "$(cat "${TMP_REPO}/script/run.sh")" $'#!/usr/bin/env bash\necho mine'
   assert_equal "$(stat -c '%a' "${TMP_REPO}/script/run.sh")" "750"
@@ -454,6 +455,25 @@ REMOTE
   assert_equal "$(readlink "${TMP_REPO}/script/stop.sh")" "../.base/dist/script/docker/wrapper/stop.sh"
 }
 
+@test "_create_symlinks: a second run over base's own links keeps them and warns about none (base#2682)" {
+  _source_init
+  _create_symlinks
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/justfile")" "script/justfile"
+}
+
+@test "_create_symlinks: re-points a root link whose text starts with .base/ (base#2682)" {
+  ln -s ".base/dist/script/justfile" "${TMP_REPO}/justfile"
+  assert [ -e "${TMP_REPO}/justfile" ]
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/justfile")" "script/justfile"
+}
+
 @test "_create_symlinks: replaces a link checked out as a text file (base#2682)" {
   mkdir -p "${TMP_REPO}/script"
   printf '%s' "../.base/dist/script/docker/wrapper/run.sh" > "${TMP_REPO}/script/run.sh"
@@ -462,6 +482,16 @@ REMOTE
   assert_success
   refute_output --partial "Keeping your own"
   assert [ -L "${TMP_REPO}/script/run.sh" ]
+}
+
+@test "_populate_config: replaces a config symlink into the subtree with a real directory (base#2682)" {
+  mkdir -p "${TMP_REPO}/.base/dist/config"
+  ln -s ".base/dist/config" "${TMP_REPO}/config"
+  _source_init
+  run _populate_config
+  assert_success
+  assert [ ! -L "${TMP_REPO}/config" ]
+  assert [ -f "${TMP_REPO}/config/.gitkeep" ]
 }
 
 @test "_populate_config: keeps a config symlink to the user's own directory (base#2682)" {
