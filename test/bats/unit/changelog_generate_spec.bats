@@ -708,9 +708,47 @@ ${_before}"
   run "${GEN}" print v1.0.0-rc2 main
   assert_failure
   export GH_EXIT=0 GH_ONLY_EXTRA=1
+  printf '99 %040d eA== eA==\n' 0 > "${MERGED}"
   run "${GEN}" verify v1.0.0-rc2 HEAD
   assert_failure
   assert_output --partial 'holds none of the PRs'
+}
+
+@test "changelog_generate: every way the list of merged PRs can fail refuses print, write and verify (base#2206)" {
+  local _row _case _exit _rows _mode
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  cp doc/changelog/v1.0.md "${BATS_TEST_TMPDIR}/before"
+  for _row in 'not logged in|4|' 'network down|1|' 'rate limit|1|{"message":"API rate limit exceeded"}' \
+      'a later page fails|1|2 aa eA== eA==' 'no gh|127|' 'empty list|0|'; do
+    IFS='|' read -r _case _exit _rows <<< "${_row}"
+    export GH_EXIT="${_exit}" GH_ONLY_EXTRA=1
+    [[ "${_exit}" == 1 && "${_rows}" == 2* ]] && export GH_ONLY_EXTRA=
+    printf '%s' "${_rows:+${_rows}$'\n'}" > "${MERGED}"
+    for _mode in print write verify; do
+      run "${GEN}" "${_mode}" v1.0.0-rc2 main
+      [[ "${status}" -eq 1 && "${output}" == *REFUSING* ]] \
+        || fail "${_mode}, ${_case}: exited ${status}: ${output}"
+    done
+  done
+  run diff "${BATS_TEST_TMPDIR}/before" doc/changelog/v1.0.md
+  assert_success
+}
+
+@test "changelog_generate: an empty list refuses a range of unnumbered commits too (base#2206)" {
+  git commit -q --allow-empty -m 'fix: direct push'
+  export GH_ONLY_EXTRA=1
+  run "${GEN}" print v1.0.0-rc2 main
+  assert_failure
+  assert_output --partial 'is empty'
+}
+
+@test "changelog_generate check: reads no list from GitHub (base#2206)" {
+  export GH_EXIT=1
+  _check 'fix: a' "$(_section '文字。')"
+  assert_success
+  assert_output --partial '- 文字。'
 }
 
 @test "changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)" {
