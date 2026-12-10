@@ -352,3 +352,31 @@ key = "B"
 value = "2"
 EOF
 }
+
+@test "remove keeps every blank line that stood before the block (base#2968)" {
+  _write <<'EOF'
+[network]
+mode = "host"
+
+
+[[build.args]]
+key = "A"
+value = "1"
+
+# about B
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  _remove build.arg A=1
+  _assert_file <<'EOF'
+[network]
+mode = "host"
+
+
+# about B
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+}
