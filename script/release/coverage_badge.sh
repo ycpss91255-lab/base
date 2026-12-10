@@ -111,6 +111,14 @@
 #   harness release bump is tracked in docker_harness#289; until that
 #   lands it is `just release coverage-badge`, run by hand at bump time.
 #
+# Release order:
+#   1. `just test coverage`, the full run, on the unmodified tree
+#   2. bump `.version` and promote the CHANGELOG section
+#   3. `just release coverage-badge`
+#   4. make the `chore: release vX.Y.Z` commit
+#   Bumping before step 1 fails coverage_badge_spec's "the committed badge
+#   names the released version", and a failed run leaves no usable report.
+#
 # Exit:
 #   0 = badge written
 #   1 = refused (no usable measurement of the commit being released)
