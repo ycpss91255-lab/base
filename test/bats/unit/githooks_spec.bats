@@ -418,6 +418,9 @@ _push_to_checked_out_branch() {
   assert_success
   [ "$(git -C "${REPO}" config --local --list | sort)" = "${_first}" ] \
     || fail "local config changed on the second install"
+  assert_output --partial "already active"
+  run find "${REPO}/.git/base-hooks-chain" -name '*.installing.*' -o -name '*.replaced.*'
+  assert_output ""
   _git_commit "fixture: clean message"
   assert_success
   _assert_ran pre-commit 1
@@ -452,6 +455,15 @@ _push_to_checked_out_branch() {
   _assert_ran pre-commit 1
   _git_commit "${MARKED_MSG}"
   assert_failure
+  git -C "${REPO}" config --local core.hooksPath .git/base-hooks-chain
+  _install_in_repo --check
+  assert_success
+  git -C "${REPO}" config --local core.hooksPath other-hooks
+  mv "${REPO}/.git/base-hooks-chain" "${SCRATCH}/moved-chain"
+  ln -s "${SCRATCH}/moved-chain" "${REPO}/.git/base-hooks-chain"
+  _install_in_repo
+  assert_failure
+  assert_output --partial "is a symlink"
 }
 
 @test "install --check: fails when the chained commit-msg link is missing (base#2486)" {
@@ -491,6 +503,11 @@ _push_to_checked_out_branch() {
   _push_to_checked_out_branch
   assert_success
   [ -f "${REPO}/pushed.txt" ] || fail "the push did not update the checked-out files"
+  git -C "${REPO}" checkout -q --orphan empty
+  git -C "${REPO}" rm -rqf .
+  run git -C "${SCRATCH}/clone" push -q origin HEAD:empty
+  assert_success
+  [ -f "${REPO}/pushed.txt" ] || fail "the push did not fill a checkout without commits"
 }
 
 @test "install: an existing push-to-checkout hook still runs after chaining (base#2486)" {
@@ -550,6 +567,36 @@ _overwrite_chained_hook() {
   _install_in_repo --check
   assert_failure
   assert_output --partial "pre-push"
+  _install_in_repo
+  assert_success
+  local _dir _bad
+  _dir="$(dirname "$(_chained_hook pre-rebase)")"
+  mv "${_dir}/pre-rebase" "${_dir}/real"
+  ln -s real "${_dir}/pre-rebase"
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial "pre-rebase"
+  _install_in_repo
+  assert_success
+  echo changed >> "${_dir}/.dispatch"
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial ".dispatch"
+  _install_in_repo
+  assert_success
+  for _bad in 'other-hooks' '\0' remove; do
+    if [[ "${_bad}" == remove ]]; then
+      rm -rf "${_dir}"
+    else
+      printf "${_bad}" > "${_dir}/.original-path"
+    fi
+    _install_in_repo --check
+    assert_failure
+    assert_output --partial ".original-path"
+    _install_in_repo
+    assert_failure
+    assert_output --partial "incomplete dispatcher"
+  done
 }
 
 @test "install: re-running repairs an overwritten chained hook and keeps the replaced file (base#2486)" {
@@ -573,6 +620,11 @@ _overwrite_chained_hook() {
   assert_success
   _assert_ran pre-commit 2
   _assert_ran third-party 0
+  echo "second version" > "$(_chained_hook commit-msg)"
+  _install_in_repo
+  assert_success
+  cmp "${SCRATCH}/third-party" "${_kept}" || fail "the first replaced hook was lost"
+  grep -rqx "second version" "$(dirname "${_kept}")" || fail "the second replaced hook was not kept"
 }
 
 @test "install: re-running updates an older dispatcher and keeps its file (base#2486)" {
@@ -681,6 +733,20 @@ _push_file() {
   [ "$(git -C "${REPO}" rev-parse HEAD)" = "${_head}" ] || fail "the refused push moved HEAD"
   [ "$(cat "${REPO}/tracked.txt")" = dirty ] || fail "the refused push changed the files"
   [ ! -e "${REPO}/unstaged" ] || fail "the refused push wrote files"
+  git -C "${REPO}" reset -q --hard
+  echo mine > "${REPO}/untracked"
+  _push_file untracked
+  assert_failure
+  assert_output --partial "Could not update working tree to new HEAD"
+  [ "$(cat "${REPO}/untracked")" = mine ] || fail "the refused push overwrote an untracked file"
+  rm "${REPO}/untracked"
+  local _blob
+  _blob="$(git -C "${REPO}" rev-parse HEAD:tracked.txt)"
+  printf '0 %s\ttracked.txt\n100644 %s 1\ttracked.txt\n100644 %s 2\ttracked.txt\n' \
+    "${ZERO_SHA}" "${_blob}" "${_blob}" | git -C "${REPO}" update-index --index-info
+  _push_file conflicted
+  assert_failure
+  assert_output --partial "Up-to-date check failed"
 }
 
 @test "install: a push-to-checkout hook added after chaining runs without re-installing (base#2486)" {
@@ -711,6 +777,9 @@ _push_file() {
   cp -a "${REPO}/other-hooks" "${SCRATCH}/after/other-hooks"
   git -C "${SCRATCH}/after" worktree add -q "${SCRATCH}/nested" -b nested
   _assert_ran post-checkout 3
+  run bash -c 'cd "$1" && exec "$2"' _ "${REPO}" "$(_chained_hook pre-commit)"
+  assert_success
+  _assert_ran pre-commit 2
 }
 
 @test "install: a relative push-to-checkout that git never found stays unused after chaining (base#2486)" {
