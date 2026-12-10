@@ -3183,12 +3183,13 @@ refused before any build or bundle step.
 | `setup_tui --help names the distinction in all four locales (#879)` | - |
 | `setup.sh --help distinguishes the deploy subcommand from the section (#879)` | - |
 
-### test/bats/unit/deprecations_doc_spec.bats (2)
+### test/bats/unit/deprecations_doc_spec.bats (3)
 
 | Test | Description |
 |------|-------------|
 | `doc/deprecations.md: the [deploy] runtime removal list names every file that reads the alias (base#2564)` | - |
 | `doc/deprecations.md: every file in the [deploy] runtime removal list exists (base#2564)` | - |
+| `doc/deprecations.md: every name in the [deploy] runtime removal list is in the code of its file (base#2564)` | - |
 
 ### test/bats/unit/derived_figures_lint_spec.bats (121)
 
