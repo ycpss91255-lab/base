@@ -1653,3 +1653,29 @@ _interrupt_deploy_in_cp() {
   run _deploy_owner_gone "1:${_uid}:1:1:0-0:${_ns}:-:${_host}"
   assert_failure 2
 }
+
+_write_nfs_like_rm() {
+  cat > "${1}/bin/rm" <<SH
+#!/usr/bin/env bash
+if [[ "\$1" == -rf ]] && ls -l "/proc/\${PPID}/fd" | grep -q -- "-> \${!#}/"; then
+  echo "rm: cannot remove '\${!#}': Directory not empty" >&2
+  exit 1
+fi
+exec $(command -v rm) "\$@"
+SH
+  chmod +x "${1}/bin/rm"
+}
+
+@test "_generate_deploy_bundle: HUP before docker create returns is cleaned up every time (base#2662)" {
+  local _d _try
+  for _try in {1..12}; do
+    _d="$(mktemp -d)"
+    _write_tunable_repo "${_d}"
+    _write_fake_docker "${_d}"
+    _write_nfs_like_rm "${_d}"
+    _interrupt_deploy_in_cp "${_d}" HUP create
+    run ls -A "${_d}/daemon" "${_d}/tmp"
+    assert_output "$(printf '%s:\n\n%s:' "${_d}/daemon" "${_d}/tmp")"
+    rm -rf "${_d}"
+  done
+}

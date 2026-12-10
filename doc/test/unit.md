@@ -3063,7 +3063,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (88)
+### test/bats/unit/deploy_spec.bats (89)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3172,6 +3172,7 @@ refused before any build or bundle step.
 | `_generate_deploy_bundle: reclaims the container a SIGKILLed deploy left (base#2662)` | - |
 | `_generate_deploy_bundle: keeps a container whose owner is alive or cannot be proved gone (base#2662)` | - |
 | `_deploy_owner_gone: after a reboot only a record of this same machine counts as gone (base#2662)` | - |
+| `_generate_deploy_bundle: HUP before docker create returns is cleaned up every time (base#2662)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
