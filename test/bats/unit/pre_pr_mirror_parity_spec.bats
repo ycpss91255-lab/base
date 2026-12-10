@@ -976,10 +976,10 @@ ${_recipe}"
   assert_output select:hadolint
   WF="${_wf}" run _ci_gate actionlint
   assert_output always
-  WF="${_wf}" run _ci_gate doc-counts
+  WF="${_wf}" run _ci_gate lint-static
   assert_output always
-  yq -i '.jobs."doc-counts".if += " && false"' "${_wf}"
-  WF="${_wf}" run _ci_gate doc-counts
+  yq -i '.jobs."lint-static".if += " && false"' "${_wf}"
+  WF="${_wf}" run _ci_gate lint-static
   assert_output "unknown:${FULL_RUN_GATE} && false"
 }
 

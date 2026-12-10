@@ -507,7 +507,7 @@ _kcov_slice_mock() {
 # --lint with several tool flags (base#2566)
 #
 # Every `--<tool>` flag used to overwrite one variable, so
-# `--lint --changelog-entry --doc-counts` ran doc-counts alone and exited
+# `--lint --changelog-entry --readme-sync` ran readme-sync alone and exited
 # 0 having silently dropped changelog-entry. Several tool flags now
 # combine: each named tool runs, in order, and the run fails if any one
 # does. The cases below stand `_run_via_compose` in by re-entering
@@ -533,11 +533,11 @@ STUB
   run bash -c '
     source /source/script/test/test.sh
     '"$(_stub_lint_drivers)"'
-    main --lint --changelog-entry --doc-counts
+    main --lint --changelog-entry --readme-sync
   '
   assert_success
   assert_output --partial "CALLED:_run_changelog_entry"
-  assert_output --partial "CALLED:_run_doc_counts"
+  assert_output --partial "CALLED:_run_readme_sync"
 }
 
 # why: base#2566. A failing tool among several fails the run, and the
@@ -548,11 +548,11 @@ STUB
     source /source/script/test/test.sh
     '"$(_stub_lint_drivers)"'
     _run_changelog_entry() { echo CALLED:_run_changelog_entry; return 1; }
-    main --lint --changelog-entry --doc-counts
+    main --lint --changelog-entry --readme-sync
   '
   assert_failure
   assert_output --partial "CALLED:_run_changelog_entry"
-  assert_output --partial "CALLED:_run_doc_counts"
+  assert_output --partial "CALLED:_run_readme_sync"
 }
 
 # why: base#2566. The LINT_TOOL hand-off is the one channel that reaches
@@ -564,19 +564,19 @@ STUB
   run bash -c '
     source /source/script/test/test.sh
     _run_via_compose() { printf "LINT_TOOL=[%s]\n" "${LINT_TOOL}"; }
-    main --lint --doc-counts
+    main --lint --readme-sync
   '
   assert_success
-  assert_output "LINT_TOOL=[doc-counts]"
+  assert_output "LINT_TOOL=[readme-sync]"
 
   run bash -c '
     source /source/script/test/test.sh
     _run_via_compose() { printf "LINT_TOOL=[%s]\n" "${LINT_TOOL}"; }
-    main --lint --changelog-entry --doc-counts
+    main --lint --changelog-entry --readme-sync
   '
   assert_success
   assert_output --partial "changelog-entry"
-  assert_output --partial "doc-counts"
+  assert_output --partial "readme-sync"
 }
 
 # why: base#2566 AC3. One tool flag behaves exactly as before: only that
@@ -586,19 +586,19 @@ STUB
   run bash -c '
     source /source/script/test/test.sh
     '"$(_stub_lint_drivers)"'
-    main --lint --doc-counts
+    main --lint --readme-sync
   '
   assert_success
-  assert_output "CALLED:_run_doc_counts"
+  assert_output "CALLED:_run_readme_sync"
 
   run bash -c '
     source /source/script/test/test.sh
     '"$(_stub_lint_drivers)"'
-    _run_doc_counts() { echo CALLED:_run_doc_counts; return 1; }
-    main --lint --doc-counts
+    _run_readme_sync() { echo CALLED:_run_readme_sync; return 1; }
+    main --lint --readme-sync
   '
   assert_failure
-  assert_output --partial "CALLED:_run_doc_counts"
+  assert_output --partial "CALLED:_run_readme_sync"
   refute_output --partial "lint tools failed"
 }
 
@@ -612,7 +612,7 @@ STUB
   assert_success
   assert_output --partial "CALLED:_run_shellcheck"
   assert_output --partial "CALLED:_run_changelog_entry"
-  assert_output --partial "CALLED:_run_doc_counts"
+  assert_output --partial "CALLED:_run_readme_sync"
   assert_output --partial "CALLED:_run_workflow_run_name"
 }
 
@@ -695,10 +695,10 @@ STUB
 @test "_run_lint_tool: every host lint entry point is refused on a CI runner (base#1412)" {
   local _entry
   local -a _entries=(
-    'main --doc-counts-only'
+    'main --readme-sync-only'
     'main --hadolint-only'
     'main --lint-group 1/4'
-    'LINT_ONLY=1 LINT_TOOL=doc-counts main --ci'
+    'LINT_ONLY=1 LINT_TOOL=readme-sync main --ci'
     'LINT_ONLY=1 LINT_TOOL= LINT_GROUP= main --ci'
   )
   for _entry in "${_entries[@]}"; do
@@ -708,7 +708,7 @@ STUB
       for _f in $(declare -f _run_lint_tool | grep -oE "\b_run_[a-z_]+" | sort -u | grep -vx _run_lint_tool); do
         eval "${_f}() { echo REACHED-DRIVER; }"
       done
-      [ "$(_run_doc_counts)" = REACHED-DRIVER ] && [ "$(_run_hadolint)" = REACHED-DRIVER ] \
+      [ "$(_run_readme_sync)" = REACHED-DRIVER ] && [ "$(_run_hadolint)" = REACHED-DRIVER ] \
         || { echo "BUG: the drivers were not stubbed"; exit 0; }
       export GITHUB_ACTIONS=true
       '"${_entry}"'
@@ -725,9 +725,9 @@ STUB
 @test "_run_lint_tool: off a CI runner a host arm still reaches its driver (base#1412)" {
   run bash -c '
     source /source/script/test/test.sh
-    _run_doc_counts() { echo REACHED-DRIVER; }
+    _run_readme_sync() { echo REACHED-DRIVER; }
     unset GITHUB_ACTIONS
-    main --doc-counts-only
+    main --readme-sync-only
   '
   assert_success
   assert_output --partial "REACHED-DRIVER"
@@ -771,41 +771,8 @@ STUB
   assert_output --partial "localized README sync lint: clean"
 }
 
-# why: #864 doc/test count drift gate reaches the CI gate
-@test "main --ci: LINT_TOOL=doc-counts runs the doc/test count drift gate (#864)" {
-  # Wiring guard: the doc-count drift gate must reach the CI gate, not only
-  # `just test sync-docs-check` and the advisory harness hook. An unwired
-  # tool falls through to the ci_unknown_lint_tool branch, so a passing run
-  # here proves the dispatch case exists.
-  run bash -c '
-    source /source/script/test/test.sh
-    LINT_ONLY=1 LINT_TOOL=doc-counts main --ci
-  '
-  assert_success
-  assert_output --partial "doc/test count drift gate: clean"
-}
-
-# why: #864 host-direct primitive so a CI job can run the gate without
-# compose
-@test "main --doc-counts-only: runs the drift gate on the host, no compose (#864)" {
-  # The host-direct arm is kept to time one driver; CI runs the gate with
-  # --lint --doc-counts inside the test-tools image instead (base#1412).
-  # Docker must not be touched on this path.
-  mock_cmd "docker" 'echo "docker should not be called"; exit 1'
-  mock_cmd "id" 'echo 1000'
-
-  run bash -c '
-    source /source/script/test/test.sh
-    export PATH="'"${MOCK_DIR}"':${PATH}"
-    main --doc-counts-only
-  '
-  assert_success
-  assert_output --partial "doc/test count drift gate: clean"
-  refute_output --partial "docker should not be called"
-}
-
 @test "main --issueref-only: runs the issue-ref comment lint on the host, no compose (#866)" {
-  # CI-reachability guard, same shape as --doc-counts-only / --shellcheck-only.
+  # CI-reachability guard, same shape as --readme-sync-only / --shellcheck-only.
   # The lint phase is what enforces ADR-00000013, and no CI job ran that
   # phase, so the rule gated nothing on a PR. A lint-static group runs this
   # driver on a plain ubuntu-latest runner; docker must not be touched on
@@ -959,7 +926,6 @@ STUB
   assert_line "adr-structure"
   assert_line "stale-setup-conf"
   assert_line "readme-sync"
-  assert_line "doc-counts"
   assert_line "home-literal"
   assert_line "changelog-entry"
   assert_line "action-ref-agreement"

@@ -453,8 +453,7 @@ _seed_test_sh() {
     "${SCRATCH}/dist/script/docker"
   cp -a /source/script/test/test.sh /source/script/test/drivers \
     "${SCRATCH}/script/test/"
-  for _f in spec-markers.sh check_test_md_drift.sh sync-doc-counts.sh \
-    sync-readme-hashes.sh toml_fixture_lint.sh; do
+  for _f in spec-markers.sh sync-readme-hashes.sh toml_fixture_lint.sh; do
     cp -a "/source/script/test/${_f}" "${SCRATCH}/script/test/"
   done
   cp -a /source/script/watch/lib.sh "${SCRATCH}/script/watch/"
