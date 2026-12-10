@@ -44,3 +44,25 @@ setup_file() {
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"sha256 mismatch"* ]]
 }
+
+@test "just-runner build fails when the other arch's just sha256 pin is wrong (base#1720)" {
+  local _other
+  case "$(uname -m)" in
+    x86_64) _other=arm64 ;;
+    aarch64 | arm64) _other=amd64 ;;
+    *) skip "unsupported host arch $(uname -m)" ;;
+  esac
+
+  run docker buildx build \
+    --builder template-system \
+    --target just-runner \
+    --build-arg "TARGETARCH=${_other}" \
+    --build-arg "JUST_SHA256_${_other^^}=0000000000000000000000000000000000000000000000000000000000000000" \
+    --progress=plain \
+    --no-cache-filter just-runner \
+    -f /source/dockerfile/Dockerfile.test-tools \
+    /source 2>&1
+
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"sha256 mismatch for /tmp/just.tar.gz"* ]]
+}
