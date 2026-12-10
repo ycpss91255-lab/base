@@ -377,6 +377,24 @@ HOOK
   assert_output --partial "POST_RUN_HOOK_FIRED"
 }
 
+@test "run.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  _hook_fixture
+  seed_argv_hooks "${SANDBOX}" run
+  run bash "${SANDBOX}/run.sh" -t test -d
+  assert_success
+  assert_hook_argv pre -t test -d
+  assert_hook_argv post -t test -d
+}
+
+@test "run.sh --dry-run still skips both hooks (base#2540)" {
+  _hook_fixture
+  seed_argv_hooks "${SANDBOX}" run
+  run bash "${SANDBOX}/run.sh" --dry-run -t test -d
+  assert_success
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
+
 # why: The detach branch is the one place the wrapper hands compose a target
 # and nothing read it back. The foreground paths are pinned at argv level
 # ("up test"), and the two existing detached cases assert a post-run hook
