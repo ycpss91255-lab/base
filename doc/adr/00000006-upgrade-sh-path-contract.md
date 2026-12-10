@@ -388,6 +388,15 @@
   that the ones outside the interval did not, and that what it wrote is in the
   commit the driver made. Measured on the unfixed tree it cannot even seed:
   nothing in the published release declares one.
+- **Amended:** 2026-12-11 by base#2682 -- the resync re-points a link only
+  when what is there is base's: a link into the subtree, a dangling link, or
+  an untouched copy of the file the link would name. Anything else is the
+  consumer's own file. It is kept, a warning names it, and it is left out of
+  the upgrade commit. Two consumers carry their own `script/run.sh` because
+  hooks cannot change a wrapper's arguments. This follows what the resync
+  already did for `.hadolint.yaml`, the hook stubs and `script/local/`. The
+  cost is that a kept file stops following base; the warning says how to go
+  back.
 
 ## Context
 
