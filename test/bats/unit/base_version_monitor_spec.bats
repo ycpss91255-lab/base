@@ -104,6 +104,26 @@ esac
   assert_success
 }
 
+@test "compare: every pair in the shared version order (base#2683)" {
+  local -a _versions
+  mapfile -t _versions < /source/test/fixtures/version_order.txt
+  (( ${#_versions[@]} >= 24 ))
+  local _i _j _want _got _bad=0
+  for _i in "${!_versions[@]}"; do
+    for _j in "${!_versions[@]}"; do
+      _want=1
+      (( _j > _i )) && _want=0
+      _got=0
+      bash "${SCRIPT}" compare "${_versions[_i]}" "${_versions[_j]}" || _got=$?
+      if (( _got != _want )); then
+        echo "compare ${_versions[_i]} ${_versions[_j]}: exit ${_got}, want ${_want}"
+        _bad=$((_bad + 1))
+      fi
+    done
+  done
+  assert_equal "${_bad}" 0
+}
+
 # ════════════════════════════════════════════════════════════════════
 # run — end-to-end with stubbed gh
 # ════════════════════════════════════════════════════════════════════
@@ -135,6 +155,27 @@ esac
 
 @test "run: up to date -> no issue created" {
   echo "v0.42.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING=""
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  [ ! -s "${MOCK_CALLS}" ]
+}
+
+@test "run: a repo on an rc is told when that version is released (base#2683)" {
+  echo "v0.43.0-rc9" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.43.0" MOCK_EXISTING=""
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  run cat "${MOCK_CALLS}"
+  assert_output --partial "upgrade v0.43.0-rc9 -> v0.43.0"
+}
+
+@test "run: a repo on an rc ahead of the latest release gets no issue (base#2683)" {
+  echo "v0.43.0-rc7" > "${VERSION_FILE}"
   export MOCK_LATEST="v0.42.0" MOCK_EXISTING=""
   _stub_gh
 
