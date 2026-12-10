@@ -236,7 +236,7 @@ _emit_device_as_volume() {
   done
   echo "${_indent}  - type: bind"
   echo "${_indent}    source: $(_compose_yaml_scalar "${_src}")"
-  echo "${_indent}    target: ${_tgt}"
+  echo "${_indent}    target: $(_compose_yaml_scalar "${_tgt}")"
   [[ -n "${_read_only}" ]] && echo "${_indent}    read_only: ${_read_only}"
   echo "${_indent}    bind:"
   echo "${_indent}      propagation: ${_propagation}"
@@ -382,6 +382,27 @@ _compose_yaml_scalar() {
   _v="${_v//\\/\\\\}"
   _v="${_v//\"/\\\"}"
   printf '"%s"' "${_v}"
+}
+
+_compose_yaml_typed() {
+  local _validator="$1" _value="${2-}"
+  if "${_validator}" "${_value}"; then
+    printf '%s' "${_value}"
+  else
+    _compose_yaml_scalar "${_value}"
+  fi
+}
+
+_compose_gpu_caps_yaml() {
+  local -a _caps=()
+  read -ra _caps <<< "${1-}"
+  local _cap _item _out=""
+  for _cap in "${_caps[@]}"; do
+    _item="${_cap}"
+    _validate_gpu_capabilities "${_cap}" || _yaml_dq "${_cap}" _item
+    _out+="${_out:+, }${_item}"
+  done
+  printf '[%s]' "${_out}"
 }
 
 _compose_rebase_path() {
@@ -571,7 +592,7 @@ _emit_volumes_block() {
   printf '\nvolumes:\n'
   local _k
   while IFS= read -r _k; do
-    printf '  %s:\n' "${_k}"
+    printf '  %s:\n' "$(_compose_yaml_scalar "${_k}")"
   done < <(printf '%s\n' "${!_evb_set[@]}" | sort)
 }
 
@@ -596,7 +617,7 @@ _emit_additional_contexts_block() {
   local _ac _name _path
   while IFS= read -r _ac; do
     [[ -z "${_ac}" ]] && continue
-    _name="${_ac%%=*}"
+    _name="$(_compose_yaml_scalar "${_ac%%=*}")"
     _path="$(_compose_yaml_scalar "${_ac#*=}")"
     printf '        %s: %s\n' "${_name}" "${_path}"
   done <<< "${_additional_contexts_str}"
@@ -619,7 +640,7 @@ _emit_target_arch_line() {
 _emit_build_network_line() {
   local _build_network="${1-}"
   [[ -z "${_build_network}" ]] && return 0
-  printf '      network: %s\n' "${_build_network}"
+  printf '      network: %s\n' "$(_compose_yaml_scalar "${_build_network}")"
 }
 
 # runtime emitter: Jetson / csv-mode nvidia-container-toolkit hosts
@@ -630,7 +651,7 @@ _emit_build_network_line() {
 _emit_runtime_line() {
   local _runtime="${1-}"
   [[ -z "${_runtime}" ]] && return 0
-  printf '    runtime: %s\n' "${_runtime}"
+  printf '    runtime: %s\n' "$(_compose_yaml_scalar "${_runtime}")"
 }
 
 # restart emitter: [lifecycle] restart policy, DEPLOY-scoped.
@@ -744,8 +765,8 @@ _emit_user_build_args() {
     _k="${_ub%%=*}"
     # Emit literal compose substitution `${KEY}` into compose.yaml;
     # the ${} is consumed by docker compose at runtime, not bash.
-    # shellcheck disable=SC2016
-    printf '        %s: ${%s}\n' "${_k}" "${_k}"
+    printf '        %s: %s\n' "$(_compose_yaml_scalar "${_k}")" \
+      "$(_compose_yaml_scalar "\${${_k}}")"
   done <<< "${_user_build_args_str}"
 }
 
@@ -807,7 +828,7 @@ _emit_group_add_block() {
 _emit_hostname_line() {
   local _g="$1" _nm="$2" _host="${3-}"
   [[ "${_g}" == "true" && "${_nm}" == "bridge" && -n "${_host}" ]] || return 0
-  echo "    hostname: ${_host}"
+  echo "    hostname: $(_compose_yaml_scalar "${_host}")"
 }
 
 # device_cgroup_rules from [devices] cgroup_rule_* (enclosing scope).
@@ -834,6 +855,18 @@ _emit_tmpfs_block() {
   done <<< "${_tmpfs_str}"
 }
 
+_emit_ports_block() {
+  local _ports_str="$1"
+  echo "    ports:"
+  local _p _p_dq _pi=1
+  while IFS= read -r _p; do
+    [[ -z "${_p}" ]] && continue
+    _yaml_dq "\${PORT_${_pi}:-${_p}}" _p_dq
+    echo "      - ${_p_dq}"
+    _pi=$(( _pi + 1 ))
+  done <<< "${_ports_str}"
+}
+
 # deploy GPU reservation: caller passes the effective gpu flag, count,
 # and pre-built capabilities YAML array (devel's globals or a stage's
 # resolved values).
@@ -846,7 +879,7 @@ _emit_gpu_deploy_block() {
         reservations:
           devices:
             - driver: nvidia
-              count: ${_count}
+              count: $(_compose_yaml_typed _validate_gpu_count "${_count}")
               capabilities: ${_caps}
 YAML
 }
@@ -910,16 +943,19 @@ _emit_logging_block() {
   done
   (( _have_opts == 0 )) && return 0
   echo "    logging:"
-  [[ -n "${_kv[driver]:-}" ]] && echo "      driver: ${_kv[driver]}"
+  [[ -n "${_kv[driver]:-}" ]] && echo "      driver: $(_compose_yaml_scalar "${_kv[driver]}")"
   local _opts=0
   for _k in max_size max_file compress; do
     [[ -n "${_kv[${_k}]:-}" ]] && _opts=1 && break
   done
   if (( _opts )); then
     echo "      options:"
-    [[ -n "${_kv[max_size]:-}" ]] && echo "        max-size: \"${_kv[max_size]}\""
-    [[ -n "${_kv[max_file]:-}" ]] && echo "        max-file: \"${_kv[max_file]}\""
-    [[ -n "${_kv[compress]:-}" ]] && echo "        compress: \"${_kv[compress]}\""
+    local _opt_dq
+    for _k in max_size max_file compress; do
+      [[ -n "${_kv[${_k}]:-}" ]] || continue
+      _yaml_dq "${_kv[${_k}]}" _opt_dq
+      echo "        ${_k//_/-}: ${_opt_dq}"
+    done
   fi
   return 0
 }
@@ -1218,7 +1254,7 @@ YAML
   # privileged: literal when stage overrides; else env-var ref
   # (same shape devel emits — .env's PRIVILEGED applies).
   if [[ -n "${_eff_privileged}" ]]; then
-    echo "    privileged: ${_eff_privileged}"
+    echo "    privileged: $(_compose_yaml_typed _validate_privileged "${_eff_privileged}")"
   else
     echo "    privileged: \${PRIVILEGED}"
   fi
@@ -1229,7 +1265,7 @@ YAML
   # mirrors _emit_restart_line).
   if [[ "${_eff_ipc_mode}" != "${_ipc_mode}" ]] \
      && _validate_ipc_mode "${_eff_ipc_mode}"; then
-    echo "    ipc: ${_eff_ipc_mode}"
+    echo "    ipc: $(_compose_yaml_scalar "${_eff_ipc_mode}")"
   else
     echo "    ipc: \${IPC_MODE}"
   fi
@@ -1240,7 +1276,7 @@ YAML
   if _pid_mode_emits "${_eff_pid_mode}"; then
     if [[ "${_eff_pid_mode}" != "${_pid_mode}" ]] \
        && _validate_pid_mode "${_eff_pid_mode}"; then
-      echo "    pid: ${_eff_pid_mode}"
+      echo "    pid: $(_compose_yaml_scalar "${_eff_pid_mode}")"
     else
       echo "    pid: \${PID_MODE}"
     fi
@@ -1249,7 +1285,7 @@ YAML
   if [[ -n "${_eff_runtime}" ]] && \
      [[ "${_eff_runtime}" != "off" ]] && \
      [[ "${_eff_runtime}" != "auto" ]]; then
-    echo "    runtime: ${_eff_runtime}"
+    echo "    runtime: $(_compose_yaml_scalar "${_eff_runtime}")"
   fi
   # restart / init: the standalone block has no `extends: devel` to
   # inherit from, so re-emit the [lifecycle] toggles. restart is dropped
@@ -1270,13 +1306,13 @@ YAML
     _NETWORK_NAME_JOINED=1
     cat <<YAML
     networks:
-      - ${_eff_net_name}
+      - $(_compose_yaml_scalar "${_eff_net_name}")
 YAML
   elif [[ "${_eff_net_mode}" != "${_net_mode}" ]] \
        && _validate_network_mode "${_eff_net_mode}"; then
     # apply-time guard: a bogus hand-edited [stage:*] network.mode drops
     # to the env-var ref rather than emit a malformed literal.
-    echo "    network_mode: ${_eff_net_mode}"
+    echo "    network_mode: $(_compose_yaml_scalar "${_eff_net_mode}")"
   else
     echo "    network_mode: \${NETWORK_MODE}"
   fi
@@ -1356,14 +1392,7 @@ YAML
   # indexed-key convention (port_1 / mount_1 / arg_1).
   _warn_ports_inert "${_eff_ports}" "${_eff_net_mode}"
   if [[ -n "${_eff_ports}" ]] && [[ "${_eff_net_mode}" == "bridge" ]]; then
-    echo "    ports:"
-    local _sp _spi=1
-    while IFS= read -r _sp; do
-      [[ -z "${_sp}" ]] && continue
-      # shellcheck disable=SC2016  # literal ${} consumed by compose, not bash
-      printf '      - "${PORT_%d:-%s}"\n' "${_spi}" "${_sp}"
-      _spi=$(( _spi + 1 ))
-    done <<< "${_eff_ports}"
+    _emit_ports_block "${_eff_ports}"
   fi
   # volumes: GUI baseline (effective gui) + effective volume list
   # + [logging] local_path per-stage bind mount. _stage_llp was
@@ -1416,21 +1445,13 @@ YAML
   # sets ipc = "host", so this was the default (base#1094).
   _warn_shm_size_inert "${_shm_size}" "${_eff_ipc_mode}"
   if [[ -n "${_shm_size}" ]] && [[ "${_eff_ipc_mode}" != "host" ]]; then
-    echo "    shm_size: ${_shm_size}"
+    echo "    shm_size: $(_compose_yaml_typed _validate_shm_size "${_shm_size}")"
   fi
   # deploy / GPU block (shared emitter): build the effective caps
   # YAML (per-stage resolution differs from devel), then emit.
   if [[ "${_eff_gpu}" == "true" ]]; then
-    local -a _eff_caps_arr=()
-    read -ra _eff_caps_arr <<< "${_eff_gpu_caps}"
-    local _eff_caps_yaml="["
-    local _ef=1 _ec
-    for _ec in "${_eff_caps_arr[@]}"; do
-      if (( _ef )); then _eff_caps_yaml+="${_ec}"; _ef=0
-      else _eff_caps_yaml+=", ${_ec}"; fi
-    done
-    _eff_caps_yaml+="]"
-    _emit_gpu_deploy_block "${_eff_gpu}" "${_eff_gpu_count}" "${_eff_caps_yaml}"
+    _emit_gpu_deploy_block "${_eff_gpu}" "${_eff_gpu_count}" \
+      "$(_compose_gpu_caps_yaml "${_eff_gpu_caps}")"
   fi
   # Stage emits a standalone block (no `extends: devel`), so it carries no
   # inherited logging — always emit the effective logging block when
@@ -1644,20 +1665,8 @@ generate_compose_yaml() {
     fi
   done
 
-  # Convert space-separated caps to YAML array form [a, b, c]
-  local -a _caps_arr=()
-  read -ra _caps_arr <<< "${_gpu_caps}"
-  local _caps_yaml="["
-  local _first=1 _cap
-  for _cap in "${_caps_arr[@]}"; do
-    if (( _first )); then
-      _caps_yaml+="${_cap}"
-      _first=0
-    else
-      _caps_yaml+=", ${_cap}"
-    fi
-  done
-  _caps_yaml+="]"
+  local _caps_yaml
+  _caps_yaml="$(_compose_gpu_caps_yaml "${_gpu_caps}")"
 
   {
     cat <<'HEADER'
@@ -1737,7 +1746,7 @@ YAML
       _NETWORK_NAME_JOINED=1
       cat <<YAML
     networks:
-      - ${_net_name}
+      - $(_compose_yaml_scalar "${_net_name}")
 YAML
     else
       echo "    network_mode: \${NETWORK_MODE}"
@@ -1790,14 +1799,7 @@ YAML
     # indexed-key convention (port_1 / mount_1 / arg_1).
     _warn_ports_inert "${_ports_str}" "${_net_mode}"
     if [[ -n "${_ports_str}" ]] && [[ "${_net_mode}" == "bridge" ]]; then
-      echo "    ports:"
-      local _p _pi=1
-      while IFS= read -r _p; do
-        [[ -z "${_p}" ]] && continue
-        # shellcheck disable=SC2016  # literal ${} consumed by compose, not bash
-        printf '      - "${PORT_%d:-%s}"\n' "${_pi}" "${_p}"
-        _pi=$(( _pi + 1 ))
-      done <<< "${_ports_str}"
+      _emit_ports_block "${_ports_str}"
     fi
     # volumes block (GUI baseline conditional; workspace + extras from
     # [volumes] mount_* — mount_1 is the workspace, auto-populated by
@@ -1859,7 +1861,7 @@ YAML
     # it). Reported when it is dropped (base#1094).
     _warn_shm_size_inert "${_shm_size}" "${_ipc_mode}"
     if [[ -n "${_shm_size}" ]] && [[ "${_ipc_mode}" != "host" ]]; then
-      echo "    shm_size: ${_shm_size}"
+      echo "    shm_size: $(_compose_yaml_typed _validate_shm_size "${_shm_size}")"
     fi
     _emit_gpu_deploy_block "${_gpu}" "${_gpu_count}" "${_caps_yaml}"
     _emit_logging_block devel "${_logging_global_str}" "${_logging_per_svc_str}"
@@ -2011,7 +2013,7 @@ YAML
       cat <<YAML
 
 networks:
-  ${_net_name}:
+  $(_compose_yaml_scalar "${_net_name}"):
     driver: bridge
 YAML
     fi
