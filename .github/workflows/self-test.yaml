@@ -224,8 +224,7 @@ jobs:
       runs_on_cpu_cores_2: ${{ steps.runner.outputs.runs_on_cpu_cores_2 }}
       runs_on_cpu_cores_4: ${{ steps.runner.outputs.runs_on_cpu_cores_4 }}
       runs_on_cpu_cores_all: ${{ steps.runner.outputs.runs_on_cpu_cores_all }}
-      # full_run: `false` on a push to main and on a tag whose commit already
-      # passed the release checks; both skip the jobs no diff deselects.
+      # full_run: `false` skips the jobs no diff deselects.
       full_run: ${{ steps.diff.outputs.full_run }}
       release_verified: ${{ steps.diff.outputs.release_verified }}
       # select_<job>: whether the diff can affect each classify-gated job
@@ -434,8 +433,7 @@ jobs:
           # map is judged by the map as it was before the edit, to which
           # the edited file is an unknown path. Fails CLOSED: a selection
           # that exits non-zero, leaves a job out, or writes anything but
-          # `false` for it selects that job; the only `false` written here
-          # is the selection's own.
+          # `false` for it selects that job.
           # A fork's pull request, or one into a branch that is not the
           # default one (it can be retargeted without a new run), asks as
           # another event, which selects every job; so does a run that
@@ -2538,8 +2536,7 @@ jobs:
     #
     # doc-counts / lint-static / single-issue-pr / commit-attribution have
     # no diff gate, because a doc-only edit can break them; they read
-    # classify's full_run, which is `false` only on a push to main and on a
-    # tag whose commit already passed the release checks.
+    # classify's full_run.
     #
     # Conditionally-gated jobs (shellcheck / hadolint / bats-fragile /
     # coverage / coverage-gate / acceptance / system / worker-selftest /
@@ -2667,7 +2664,9 @@ jobs:
             doc_only="$(jq -r '[(.classify.outputs // {}) | to_entries[]
                 | select(.key | startswith("select_")) | .value]
                 | (length > 0 and all(. == "false"))' <<<"${NEEDS_JSON}")"
-            if [[ "${doc_only}" == "true" ]]; then
+            if jq -e '.classify.outputs.release_verified == "true"' <<<"${NEEDS_JSON}" >/dev/null; then
+              echo "::notice::Passed on a tag whose commit already passed the release checks, so the jobs classify deselected did not run again:${deselected}"
+            elif [[ "${doc_only}" == "true" ]]; then
               echo "::notice::Passed as a doc-only change: the diff touched nothing but Markdown under doc/, README.md, LICENSE and CONTEXT.md, so every gated job above skipped by design. This green means the classification held, not that the suite ran."
             else
               echo "::notice::Passed with jobs classify deselected for this run, skipped by design:${deselected}"
@@ -2717,7 +2716,7 @@ jobs:
     # named in this list -- and `coverage-gate` was not, which left the
     # coverage FLOOR enforced on PRs and unenforced on the one path that
     # produces an artifact users consume.
-    needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, classify, worker-selftest]
+    needs: [actionlint, classify, compute-shards, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
     if: startsWith(github.ref, 'refs/tags/') && (success() || !cancelled() && needs.classify.outputs.release_verified == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
