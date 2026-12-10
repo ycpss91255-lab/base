@@ -7,6 +7,7 @@ import (
 	"go/scanner"
 	"go/token"
 	"slices"
+	"strings"
 )
 
 const (
@@ -60,6 +61,7 @@ func ReadVerdicts(body []byte) (Verdicts, error) {
 			}
 		}
 	}
+	slices.SortStableFunc(v.TimedOut, func(a, b Mutant) int { return strings.Compare(a.File, b.File) })
 	if v.judged() == 0 {
 		return v, errors.New("report holds no KILLED, LIVED or TIMED OUT mutant")
 	}
