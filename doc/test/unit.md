@@ -1414,6 +1414,21 @@ between them can be asserted at all.
 | `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
 | `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
+### test/bats/unit/ci_release_verified_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `release_verified.sh: a dispatched run of the same commit with both checks green verifies it (base#2190)` | - |
+| `release_verified.sh: only one of the two checks does not verify the commit (base#2190)` | - |
+| `release_verified.sh: the two checks from two different runs do not verify the commit (base#2190)` | - |
+| `release_verified.sh: a check that failed, was skipped or has not ended does not verify the commit (base#2190)` | - |
+| `release_verified.sh: a run that did not succeed does not verify the commit (base#2190)` | - |
+| `release_verified.sh: a run of another commit does not verify this one (base#2190)` | - |
+| `release_verified.sh: a run no one dispatched does not verify the commit (base#2190)` | - |
+| `release_verified.sh: this run's own checks do not verify the commit (base#2190)` | - |
+| `release_verified.sh: no run, a failed API call and an unreadable reply ask for the full run (base#2190)` | - |
+| `release_verified.sh: a later run that qualifies verifies the commit after one that does not (base#2190)` | - |
+
 ### test/bats/unit/ci_retry_spec.bats (6)
 
 A CI job failed on one upstream 5xx (a Docker Hub 502 on the actionlint
@@ -1603,7 +1618,7 @@ code, base#1562.
 | `_run_via_compose: the real ids are in the environment compose interpolates (#895)` | - |
 | `_fix_permissions: refuses a non-numeric id instead of handing it to chown (#895)` | - |
 
-### test/bats/unit/classify_testtools_spec.bats (48)
+### test/bats/unit/classify_testtools_spec.bats (53)
 
 `testtools_changed` tells every image-consuming job whether to rebuild the
 tooling image from source instead of pulling the rolling `:main`. On a pull
@@ -1661,6 +1676,11 @@ reads the output the step writes.
 | `chain: a job no diff deselects runs on a PR, and its skip there fails the rollup (base#2190)` | the jobs no diff deselects run on every run but a push to main, so a skip of one anywhere else is a workflow bug the rollup must fail. |
 | `chain: config-gen-gates keeps its own selection where the redpath skips (base#2176, base#2190)` | the two config-gen keys must not be crossed, or skipping the redpath would skip the gates too, or the gates' selection would run the redpath. |
 | `chain: a tag push and workflow_dispatch run the release-only jobs, and only the tag releases (base#2176, base#2177)` | the tag is where the release-only jobs block, and a dispatch on a branch is how they are checked before the tag exists, with nothing published. |
+| `chain: a tag on a commit that already passed the release checks runs only the release, and the rollup passes (base#2190)` | - |
+| `chain: a tag whose commit is not proven to have passed runs the whole CI before the release (base#2190)` | - |
+| `chain: a job that fails on a verified tag still stops the release (base#2190)` | - |
+| `classify: the answer about a tag narrows no run but a tag push (base#2190)` | - |
+| `self-test.yaml: classify asks about the tagged commit on a tag push alone and excludes its own run (base#2190)` | - |
 | `chain: a tag on which a release-only job fails or never runs publishes no release (base#2176, base#2177)` | the rollup excuses a job classify deselected, so `release` cannot rest on the rollup: it must need each release-only job itself. |
 | `chain: the gated jobs, the map's job list, classify's loop and the release-only jobs are one set, and each selected skip fails the rollup (base#1584, base#2177)` | cycle 4. One source for every gate: the map's names, the map's --jobs and classify's loop list are the same set, and with the release-only jobs the keys the gated jobs' `if:`s read. Each gated job reads exactly one select_* key, the one its `if:` names; config-gen-gates reads select_config_gen. The rollup must resolve each gated job to that same key: its skip fails while the key is `true` and passes once that key alone is `false`. The key comes from the job's `if:`, never from a rewrite of the job's name, so a rollup that guesses the key from the name fails here. |
 | `chain: a tag push or workflow_dispatch with every job green passes release-checks (base#2205)` | the tag ruleset requires the `release-checks` check, so it must go green on a release run in which every job, both release-only ones included, succeeded. |

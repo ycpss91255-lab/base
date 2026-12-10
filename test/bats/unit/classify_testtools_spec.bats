@@ -724,6 +724,9 @@ _chain_classify_outputs() {
   done < <(yq '.jobs.classify.outputs | to_entries[] | .key + " " + .value' "${SELF_WF}")
 }
 
+TAG_IF="startsWith(github.ref, 'refs/tags/')"
+VERIFIED_TAG_IF="${TAG_IF} && (success() || !cancelled() && needs.classify.outputs.release_verified == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))"
+
 # _chain_results <classify-output>
 #   Prints `<job> <success|failure|skipped>` for every job of the workflow,
 #   in file order, for a run on CHAIN_REF (unset: a ref that is no tag)
@@ -757,7 +760,13 @@ _chain_results() {
       [[ "${_cls[${BASH_REMATCH[1]}]:-}" == "true" ]] || _ok=0
     elif [[ "${_if}" == "always()" ]]; then
       _ok=1
-    elif [[ "${_if}" == "startsWith(github.ref, 'refs/tags/')" ]]; then
+    elif [[ "${_if}" == "${TAG_IF}" || "${_if}" == "${VERIFIED_TAG_IF}" ]]; then
+      if [[ "${_if}" == "${VERIFIED_TAG_IF}" && "${_cls[release_verified]:-}" == "true" ]]; then
+        _ok=1
+        while IFS= read -r _n; do
+          [[ "${_res[${_n}]}" != "failure" ]] || _ok=0
+        done < <(yaml_job_needs "${SELF_WF}" "${_j}")
+      fi
       [[ "${CHAIN_REF:-}" == refs/tags/* ]] || _ok=0
     else
       echo "BUG: ${_j} has an if: this reader cannot evaluate: ${_if}"
@@ -1083,6 +1092,81 @@ _chain_config_gen() {
   run _chain_rollup "${_out}" "${output}"
   assert_success
   assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
+}
+
+VERIFIED_TAG_JOBS="actionlint classify test-tools-image-amd64 compute-shards ci-rollup release-gate release"
+
+@test "chain: a tag on a commit that already passed the release checks runs only the release, and the rollup passes (base#2190)" {
+  local _out _results _j _bad=""
+  _out="$(RELEASE_VERIFIED=true CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
+  CHAIN_REF=refs/tags/v1.2.3 run _chain_results "${_out}"
+  assert_success
+  _results="${output}"
+  while read -r _j _; do
+    if [[ " ${VERIFIED_TAG_JOBS} " == *" ${_j} "* ]]; then
+      _chain_check "${_results}" "${_j}=success"
+    else
+      _chain_check "${_results}" "${_j}=skipped"
+    fi
+  done <<< "${_results}"
+  run _chain_rollup "${_out}" "${_results}"
+  assert_success
+}
+
+@test "chain: a tag whose commit is not proven to have passed runs the whole CI before the release (base#2190)" {
+  local _v _out
+  for _v in false '' TRUE; do
+    _out="$(RELEASE_VERIFIED="${_v}" CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
+    _assert_keys "${_out}" true
+    _assert_keys "${_out}" true full_run
+    CHAIN_REF=refs/tags/v1.2.3 run _chain_results "${_out}"
+    assert_success
+    _chain_gated "${output}" success skipped
+    _chain_check "${output}" release=success
+    CHAIN_REF=refs/tags/v1.2.3 CHAIN_FAIL=shellcheck run _chain_results "${_out}"
+    _chain_check "${output}" shellcheck=failure release=skipped
+  done
+}
+
+@test "chain: a job that fails on a verified tag still stops the release (base#2190)" {
+  local _out _j
+  _out="$(RELEASE_VERIFIED=true CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
+  for _j in classify test-tools-image-amd64; do
+    CHAIN_REF=refs/tags/v1.2.3 CHAIN_FAIL="${_j}" run _chain_results "${_out}"
+    assert_success
+    _chain_check "${output}" "${_j}=failure" release=skipped
+  done
+}
+
+@test "classify: the answer about a tag narrows no run but a tag push (base#2190)" {
+  local _out
+  _out="$(RELEASE_VERIFIED=true CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)"
+  _assert_all_but_release "${_out}"
+  _out="$(RELEASE_VERIFIED=true CLASSIFY_REF=refs/heads/master _classify_push zz-new/thing.txt)"
+  _assert_all_but_release "${_out}"
+  _out="$(RELEASE_VERIFIED=true CLASSIFY_REF=refs/tags/v1.2.3 _classify_event workflow_dispatch zz-new/thing.txt)"
+  _assert_keys "${_out}" true
+  _out="$(RELEASE_VERIFIED=true _classify_pr zz-new/thing.txt)"
+  _assert_pr_all_but_release "${_out}"
+}
+
+@test "self-test.yaml: classify asks about the tagged commit on a tag push alone and excludes its own run (base#2190)" {
+  local _step
+  _step="$(yq -o=json '.jobs.classify.steps[] | select(.id == "verified")' "${SELF_WF}")"
+  [[ -n "${_step}" ]] || fail "classify has no step with id 'verified'"
+  run yq -p=json '.if' <<< "${_step}"
+  assert_output "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')"
+  run yq -p=json '.run' <<< "${_step}"
+  assert_output 'bash ./script/ci/release_verified.sh >> "${GITHUB_OUTPUT}"'
+  run yq -p=json '.env | to_entries | .[] | .key + "=" + .value' <<< "${_step}"
+  assert_line 'GH_TOKEN=${{ github.token }}'
+  assert_line 'REPO=${{ github.repository }}'
+  assert_line 'HEAD_SHA=${{ github.sha }}'
+  assert_line 'RUN_ID=${{ github.run_id }}'
+  run yq '.jobs.classify.steps[] | select(.id == "diff") | .env.RELEASE_VERIFIED' "${SELF_WF}"
+  assert_output '${{ steps.verified.outputs.verified }}'
+  run yq '.jobs.classify.permissions.actions' "${SELF_WF}"
+  assert_output read
 }
 
 # why: the rollup excuses a job classify deselected, so `release` cannot rest
