@@ -1154,17 +1154,30 @@ readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("^a
 # list names, one per line, and fail when there is one (base#1656). Both
 # sides are read from the parsed YAML with yq, not from the text.
 _merge_sparse_misses() {
-  local _wf="${1}" _runs _sparse _path _misses=''
+  local _wf="${1}" _runs _sparse _elsewhere _ref _path _misses=''
+  local _readable="^\\.worker-base/([A-Za-z0-9_./-]+)[\"']?\$"
   _runs="$(yq '.jobs.merge.steps[].run // ""' "${_wf}")" || return 2
   _sparse="$(yq "${_MERGE_CHECKOUTS}"' | .with."sparse-checkout" // ""' \
       "${_wf}")" || return 2
-  while IFS= read -r _path; do
-    [[ -n "${_path}" ]] || continue
+  _elsewhere="$(yq "del(${_MERGE_CHECKOUTS}"' | select(.with.path == ".worker-base") | .with.path)
+      | del(.jobs.merge.steps[].run)
+      | [.env, .defaults, .jobs.merge] | .. | select(tag == "!!str")
+      | select(test("\.worker-base"))' "${_wf}")" || return 2
+  while IFS= read -r _ref; do
+    [[ -n "${_ref}" ]] || continue
+    _misses+="unreadable .worker-base reference: ${_ref}"$'\n'
+  done <<< "${_elsewhere}"
+  while IFS= read -r _ref; do
+    [[ -n "${_ref}" ]] || continue
+    if [[ ! "${_ref}" =~ ${_readable} ]]; then
+      _misses+="unreadable .worker-base reference: ${_ref}"$'\n'
+      continue
+    fi
+    _path="${BASH_REMATCH[1]}"
     if ! grep -qxF -- "${_path}" <<< "${_sparse}"; then
       _misses+="${_path}"$'\n'
     fi
-  done < <(grep -o '\.worker-base/[A-Za-z0-9_./-]*' <<< "${_runs}" \
-      | sed 's|^\.worker-base/||' | sort -u)
+  done < <(grep -oE '\.worker-base[^][:space:];|&<>()`]*' <<< "${_runs}" | sort -u)
   if [[ -n "${_misses}" ]]; then
     printf '%s' "${_misses}"
     return 1
