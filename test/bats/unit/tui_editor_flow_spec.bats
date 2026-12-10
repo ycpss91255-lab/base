@@ -386,10 +386,24 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
 # _edit_section_security
 # ════════════════════════════════════════════════════════════════════
 
-# why: privileged defaults to true in this tree, and the row is the only
-# place the user sees that before deciding. A blank row would read as "not
-# set" over a container that runs privileged.
+# why: privileged defaults to false in this tree, and the row is the only
+# place the user sees that before deciding. A row reading true would claim a
+# privilege the container does not have.
 @test "_edit_section_security: the privileged row shows the effective default" {
+  queue "0|__back"
+  _edit_section_security
+  menu_row "privileged = false"
+}
+
+@test "_edit_section_security: an empty privileged value shows the effective default (base#2652)" {
+  _TUI_CURRENT[security.privileged]=""
+  queue "0|__back"
+  _edit_section_security
+  menu_row "privileged = false"
+}
+
+@test "_edit_section_security: a configured privileged=true is shown as true (base#2652)" {
+  _TUI_CURRENT[security.privileged]="true"
   queue "0|__back"
   _edit_section_security
   menu_row "privileged = true"
@@ -405,7 +419,7 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
 }
 
 # why: the other half of the same mapping -- declining must write the
-# explicit false, not leave the key absent and inherit true.
+# explicit false, not leave the key absent and inherit a lower layer's true.
 @test "_edit_section_security: answering no writes privileged=false" {
   queue "0|privileged" "1|" "0|__back"
   _edit_section_security
