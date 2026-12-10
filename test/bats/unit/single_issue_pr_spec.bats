@@ -285,3 +285,21 @@ _two_refs_exempt() {
   [[ "${stderr}" == *"exempt: first"* ]]
   [[ "${stderr}" != *"second"* ]]
 }
+
+@test "single_issue_pr.sh: with PR_CLOSING_REFS unset the output says the result is not the CI verdict (base#1683)" {
+  export PR_BODY="Closes #1"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" == *"PR_CLOSING_REFS is not set"* ]]
+  [[ "${stderr}" == *"not the CI verdict"* ]]
+}
+
+@test "single_issue_pr.sh: with PR_CLOSING_REFS set, even empty, no best-effort notice is printed (base#1683)" {
+  export PR_CLOSING_REFS=""
+  export PR_BODY="Closes #1"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" != *"not the CI verdict"* ]]
+}
