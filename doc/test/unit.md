@@ -5648,7 +5648,7 @@ builds nothing and pushes nothing)
 | `multi-distro-build-worker.yaml: declares a merge_group_same_repo string input that defaults to 'false' (base#2378)` | base#2378. The input must exist with a 'false' default so existing callers keep today's behaviour; without the declaration a caller passing it fails workflow validation. |
 | `multi-distro-build-worker.yaml: call-build forwards inputs.merge_group_same_repo to every build-worker shard (base#2378)` | base#2378. Declaring the input is not enough: if call-build does not forward it to every shard, merge_group runs on same-repo branches still take the wrong path on the shards that miss it. |
 
-### test/bats/unit/mutation_probe_spec.bats (70)
+### test/bats/unit/mutation_probe_spec.bats (72)
 
 A green suite says every assertion ran. It does not say any of them would
 have noticed a wrong answer, and the v0.43 retrospective measured how far
@@ -5756,6 +5756,8 @@ Faking that comparison would test a control this repo does not ship.
 | `_mutation_probe: a --filter mutant that stays green falls back to the whole spec (base#1571)` | a witness filter can be too narrow -- the pinned witnesses come from an older run, and a mutant the named witnesses miss can still be caught by another @test in the spec. A filtered green is therefore not a verdict: the probe falls back to the whole spec, so a row is never reported as surviving only because the filter left out the test that notices (base#1571). Here the filtered pass stays green and the whole-spec pass has a red, so the answer is PINNED, the red comes from the fallback run, and the last runner call had no filter. |
 | `_mutation_probe: a --filter fall-back whose whole-spec baseline is red is refused (base#1582)` | the fall-back judges the whole-spec run against a whole-spec baseline (base#1582). A spec already red outside the filter before any mutation is red the same way under it, so that red says nothing about the mutation: the probe refuses rather than report PINNED, and puts the subject back. Here the whole spec is red both mutated and clean. |
 | `_mutation_probe: a red whole-spec baseline is refused with what each red test printed (base#2225)` | a red whole-spec baseline is a fault of the suite in the probe's sandbox, and the names of the red tests do not say what went wrong in them. The refusal quotes what bats printed under each red test, so the reader can tell a failed assertion from a test that never finished without a second run. What a passing test printed is left out. |
+| `_mutation_probe_red_output: one red test that prints more than 200 lines is cut at 200 (base#2262)` | - |
+| `_mutation_probe_red_output: more than 200 red tests are cut at 200 names (base#2262)` | - |
 | `_mutation_probe: a --filter fall-back whose whole-spec baseline has no results is refused (base#1582)` | a whole-spec baseline that printed no test result is no baseline, so the fall-back has nothing to compare its whole-spec run against and refuses (base#1582). |
 | `_mutation_probe: a --filter fall-back whose whole-spec baseline did not finish is refused (base#1582)` | a whole-spec baseline that printed only greens and then exited non-zero did not finish, so its count is not a baseline and the fall-back refuses (base#1582). |
 
