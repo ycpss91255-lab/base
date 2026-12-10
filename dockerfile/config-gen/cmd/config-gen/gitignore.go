@@ -12,16 +12,21 @@ func init() {
 	Register("gitignore", gitignoreCmd)
 }
 
-const gitignoreUsage = "usage: config-gen gitignore prune <path>"
+const gitignoreUsage = "usage: config-gen gitignore prune|sync <path>"
 
 var pruneGitignore = gitignore.Prune
 
 func gitignoreCmd(args []string, _, stderr io.Writer) error {
-	if len(args) != 2 || args[0] != "prune" {
+	if len(args) != 2 || args[0] != "prune" && args[0] != "sync" {
 		return gitignoreFail(stderr, exitUsage, "config_gen_usage_invalid", "", errors.New(gitignoreUsage))
 	}
 	path := args[1]
-	err := pruneGitignore(path, gitignore.Retired())
+	var err error
+	if args[0] == "sync" {
+		err = gitignore.Sync(path, gitignore.Canonical(), gitignore.Retired())
+	} else {
+		err = pruneGitignore(path, gitignore.Retired())
+	}
 	if err == nil {
 		return nil
 	}
