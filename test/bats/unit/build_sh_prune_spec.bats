@@ -503,3 +503,13 @@ EOS
     _seen+="${_line}"
   done
 }
+
+@test "build.sh --dry-run keeps no image and records no path (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
+  : > "${DOCKER_RMI_LOG}.tag"
+  run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  assert [ ! -s "${DOCKER_RMI_LOG}.tag" ]
+  assert [ ! -s "${DOCKER_RMI_LOG}" ]
+  assert [ ! -e "${XDG_STATE_HOME}" ]
+}

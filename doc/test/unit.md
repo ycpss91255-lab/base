@@ -472,7 +472,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (14)
+### test/bats/unit/build_sh_prune_spec.bats (15)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -509,6 +509,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh hands compose a checkout id that does not reveal the path (base#1551)` | - |
 | `build.sh regenerates a compose.yaml that predates the checkout label (base#1551)` | - |
 | `build.sh explains the kept image and prints the command in every language (base#1551)` | - |
+| `build.sh --dry-run keeps no image and records no path (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (77)
 
@@ -4577,6 +4578,19 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: DIES when no translation yields a single scanned token (#902)` | - |
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
+
+### test/bats/unit/image_owner_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `a checkout id is stable, differs per path, and follows a symlink (base#1551)` | - |
+| `a checkout id differs per host (base#1551)` | - |
+| `without a usable state directory nothing is written and nothing fails (base#1551)` | - |
+| `only this checkout's label, or one whose directory is gone, counts as built here (base#1551)` | - |
+| `an image docker could not keep is reported, not listed as kept (base#1551)` | - |
+| `an image that keeps another tag, or is absent, needs no kept tag (base#1551)` | - |
+| `a build releases kept tags of its own and of the current image only (base#1551)` | - |
+| `prune removes what this directory built or kept and lists the rest (base#1551)` | - |
 
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 
