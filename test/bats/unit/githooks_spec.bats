@@ -716,3 +716,38 @@ _push_file() {
   [ -f "${REPO}/pushed.txt" ] || fail "the push did not update the checked-out files"
   _assert_ran push-to-checkout 0
 }
+
+_plant_args_hook() {
+  mkdir -p "${REPO}/${1}"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$#" "$@" > "%s/%s-%s.args"\n' \
+    "${SCRATCH}" "${1}" "${2}" > "${REPO}/${1}/${2}"
+  chmod +x "${REPO}/${1}/${2}"
+}
+
+@test "install: the tracked and the existing hook both get every argument (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  local _dir _old _new
+  local _url="${SCRATCH}/remote repo.git"
+  for _dir in .githooks other-hooks; do
+    _plant_args_hook "${_dir}" pre-push
+    _plant_args_hook "${_dir}" post-checkout
+  done
+  _install_in_repo
+  assert_success
+  _old="$(_commit)"
+  git init -q --bare "${_url}"
+  git -C "${REPO}" remote add origin "${_url}"
+  run git -C "${REPO}" push -q origin "${_old}:refs/heads/main"
+  assert_success
+  _git_commit "fixture: clean message"
+  assert_success
+  _new="$(git -C "${REPO}" rev-parse HEAD)"
+  git -C "${REPO}" checkout -q --detach "${_old}"
+  for _dir in .githooks other-hooks; do
+    run cat "${SCRATCH}/${_dir}-pre-push.args"
+    assert_output "$(printf '%s\n' 2 origin "${_url}")"
+    run cat "${SCRATCH}/${_dir}-post-checkout.args"
+    assert_output "$(printf '%s\n' 3 "${_new}" "${_old}" 1)"
+  done
+}
