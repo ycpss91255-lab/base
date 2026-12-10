@@ -10256,7 +10256,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (40)
+### test/bats/unit/transcript_spec.bats (51)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10350,6 +10350,17 @@ call begin + detach
 | `transcript: a recovered raw capture counts toward wrapper_transcript_keep (base#2666)` | - |
 | `transcript: a raw capture with no owner record goes only after the retention days (base#2666)` | - |
 | `transcript: the raw capture of a run still in progress is left alone (base#2666)` | - |
+| `transcript: releasing the raw capture lock keeps later error messages visible (base#2666)` | - |
+| `transcript: the stderr of a command run under the raw capture lock reaches the user (base#2666)` | - |
+| `transcript: a recovered raw capture leaves the log of another run with the same name alone (base#2666)` | - |
+| `transcript: a recovered raw capture completes the partial log of its own run (base#2666)` | - |
+| `transcript: a raw capture is kept when it cannot be converted or renamed (base#2666)` | - |
+| `transcript: a raw capture replaced while its lock is being taken is left alone (base#2666)` | - |
+| `transcript: an expired raw capture that another process still holds is left alone (base#2666)` | - |
+| `transcript: an expired raw capture with an owner record is never deleted unconverted (base#2666)` | - |
+| `transcript: without a usable flock the record says so and nothing is recovered (base#2666)` | - |
+| `transcript: a symlinked raw capture is left alone (base#2666)` | - |
+| `transcript: the raw capture lock is gone once capture ends (base#2666)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (11)
 
