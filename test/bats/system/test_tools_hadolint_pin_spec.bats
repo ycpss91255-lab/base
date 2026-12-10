@@ -31,7 +31,7 @@ setup_file() {
   esac
 
   run docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target lint-tools \
     --build-arg "HADOLINT_SHA256_${_arch}=0000000000000000000000000000000000000000000000000000000000000000" \
     --progress=plain \
