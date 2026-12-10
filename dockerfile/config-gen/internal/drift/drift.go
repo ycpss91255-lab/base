@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/tables"
 )
 
 type Values struct {
@@ -71,4 +73,25 @@ func Compare(stored, now Values) []string {
 
 func differs(stored, now string) bool {
 	return stored != "" && stored != now
+}
+
+type Notice struct {
+	Event, Text string
+}
+
+func RepoConfNotice(src []byte, present bool) (Notice, error) {
+	if !present {
+		return Notice{
+			Event: "conf_no_repo_conf",
+			Text:  "no per-repo setup.toml — using template defaults for all sections",
+		}, nil
+	}
+	list, err := tables.Emit(src)
+	if err != nil || len(list) > 0 {
+		return Notice{}, err
+	}
+	return Notice{
+		Event: "conf_empty_repo_conf",
+		Text:  "per-repo setup.toml has no section overrides — using template defaults for all sections",
+	}, nil
 }

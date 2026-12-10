@@ -5,6 +5,9 @@ import (
 	"flag"
 	"io"
 	"os"
+	"strconv"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/diag"
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/drift"
@@ -14,12 +17,15 @@ func init() {
 	Register("drift", driftCmd)
 }
 
-const driftUsage = "usage: config-gen drift stored <env-file> | conf-hash <layer>... |" +
+const driftUsage = "usage: config-gen drift stored <env-file> | conf-hash <layer>... | repo-conf <setup.toml> |" +
 	" compare --conf-hash <v> --dockerfile-hash <v> --gpu <v> --gui <v> --uid <v> <env-file>"
 
 func driftCmd(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 2 && args[0] == "stored" {
 		return driftStored(args[1], stdout, stderr)
+	}
+	if len(args) == 2 && args[0] == "repo-conf" {
+		return driftRepoConf(args[1], stderr)
 	}
 	if len(args) > 1 && args[0] == "conf-hash" {
 		return driftConfHash(args[1:], stdout, stderr)
@@ -84,10 +90,31 @@ func driftCompare(args []string, stderr io.Writer) error {
 	for _, detail := range details {
 		out = append(out, driftWarn("env_drift_detail", path, "  - "+detail)...)
 	}
-	if _, err := stderr.Write(out); err != nil {
+	return driftFrame(stderr, exitError, errors.New("drift detected"), out)
+}
+
+func driftRepoConf(path string, stderr io.Writer) error {
+	src, present, err := readIfRegular(path)
+	if err != nil {
+		return driftFail(stderr, exitOutput, "config_gen_input_unreadable", path, err)
+	}
+	notice, err := drift.RepoConfNotice(src, present)
+	if err != nil {
+		var parse toml.ParseError
+		errors.As(err, &parse)
+		return driftFrame(stderr, exitError, err, diag.Encode(diag.Frame{
+			Sev: "error", Event: "conf_toml_parse_failed", File: path,
+			Line: strconv.Itoa(parse.Position.Line), Col: strconv.Itoa(parse.Position.Col),
+			Text: err.Error(),
+		}))
+	}
+	if notice.Event == "" {
+		return nil
+	}
+	if _, err := stderr.Write(driftWarn(notice.Event, path, notice.Text)); err != nil {
 		return reported(exitOutput, err)
 	}
-	return reported(exitError, errors.New("drift detected"))
+	return nil
 }
 
 func driftWarn(event, path, text string) []byte {
@@ -110,8 +137,11 @@ func driftAnswer(stdout, stderr io.Writer, path, answer string) error {
 }
 
 func driftFail(stderr io.Writer, status int, event, path string, cause error) error {
-	f := diag.Frame{Sev: "error", Event: event, File: path, Text: cause.Error()}
-	if _, err := stderr.Write(diag.Encode(f)); err != nil {
+	return driftFrame(stderr, status, cause, diag.Encode(diag.Frame{Sev: "error", Event: event, File: path, Text: cause.Error()}))
+}
+
+func driftFrame(stderr io.Writer, status int, cause error, frame []byte) error {
+	if _, err := stderr.Write(frame); err != nil {
 		return reported(exitOutput, err)
 	}
 	return reported(status, cause)
