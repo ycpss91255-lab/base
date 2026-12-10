@@ -13,6 +13,40 @@ unset _image_owner_dir
 _HELD_IMAGES=()
 _HELD_REFS=()
 
+_image_owner_msg() {
+  local _key="${1:?_image_owner_msg requires key}"
+  case "${_LANG:-en}:${_key}" in
+    zh-TW:kept) echo "以下映像不是這個 checkout build 的，但這裡的 build 會使用同樣的 tag，因此改用另一個 tag 保留：" ;;
+    zh-CN:kept) echo "以下镜像不是这个 checkout build 的，但这里的 build 会使用同样的 tag，因此改用另一个 tag 保留：" ;;
+    ja:kept) echo "次のイメージはこの checkout が build したものではありませんが、ここでの build が同じ tag を使うため、別の tag で残しました：" ;;
+    *:kept) echo "This checkout did not build these images, and its builds reuse their tags, so they were kept under another tag:" ;;
+    zh-TW:cleanup) echo "確定沒有人需要時，執行：" ;;
+    zh-CN:cleanup) echo "确定没有人需要时，运行：" ;;
+    ja:cleanup) echo "不要であれば次を実行してください：" ;;
+    *:cleanup) echo "If nothing needs them, run:" ;;
+    zh-TW:keep_failed) echo "無法保留這個 checkout 沒有 build 的映像 %s；%s 移走後 docker 可能會刪除它。" ;;
+    zh-CN:keep_failed) echo "无法保留这个 checkout 没有 build 的镜像 %s；%s 移走后 docker 可能会删除它。" ;;
+    ja:keep_failed) echo "この checkout が build していないイメージ %s を残せませんでした。%s が移ると docker が削除する可能性があります。" ;;
+    *:keep_failed) echo "Could not keep image %s, which this checkout did not build; docker may drop it once %s moves." ;;
+    zh-TW:left) echo "以下映像可能還有其他目錄需要，沒有刪除（要刪除請執行 docker rmi <tag>）：" ;;
+    zh-CN:left) echo "以下镜像可能还有其他目录需要，没有删除（要删除请运行 docker rmi <tag>）：" ;;
+    ja:left) echo "次のイメージは別のディレクトリが必要としている可能性があるため残しました（削除するには docker rmi <tag>）：" ;;
+    *:left) echo "Left alone, because another directory may still need them (remove one with docker rmi <tag>):" ;;
+    zh-TW:unrecorded) echo "沒有記錄由哪個目錄 build" ;;
+    zh-CN:unrecorded) echo "没有记录由哪个目录 build" ;;
+    ja:unrecorded) echo "build したディレクトリの記録なし" ;;
+    *:unrecorded) echo "does not record which directory built it" ;;
+    zh-TW:elsewhere) echo "由另一個目錄 build" ;;
+    zh-CN:elsewhere) echo "由另一个目录 build" ;;
+    ja:elsewhere) echo "別のディレクトリが build" ;;
+    *:elsewhere) echo "built by another directory" ;;
+    zh-TW:from) echo "由 %s build" ;;
+    zh-CN:from) echo "由 %s build" ;;
+    ja:from) echo "%s が build" ;;
+    *:from) echo "built by %s" ;;
+  esac
+}
+
 _checkout_path() {
   (cd -- "${FILE_PATH:-.}" 2>/dev/null && pwd -P) || printf '%s\n' "${FILE_PATH:-}"
 }
@@ -77,11 +111,12 @@ _built_here() {
 _owner_text() {
   local _kind="" _path=""
   _image_owner "${1:?_owner_text requires an image}" _kind _path
-  if [[ "${_kind}" == unrecorded ]]; then
-    printf 'does not record which directory built it'
-  else
-    printf 'built by %s' "${_path:-another directory}"
+  if [[ -z "${_path}" ]]; then
+    _image_owner_msg "${_kind}"
+    return
   fi
+  # shellcheck disable=SC2059
+  printf "$(_image_owner_msg from)" "${_path}"
 }
 
 _image_id() {
@@ -109,8 +144,9 @@ _hold_image() {
   local _held="${_ref}-kept-${_id:7:12}"
   [[ -z "$(_other_tags_of "${_ref}" "${_id}")" ]] || return 0
   if ! docker tag "${_id}" "${_held}"; then
+    # shellcheck disable=SC2059
     _log_warn build build_keep_image_failed \
-      "display=could not keep image ${_id:7:12}, which ${_ref} points at and this checkout did not build; docker may drop it once a build moves the tag." \
+      "display=$(printf "$(_image_owner_msg keep_failed)" "${_id:7:12}" "${_ref}")" \
       "image_id=${_id:7:12}"
     return 0
   fi
@@ -137,8 +173,9 @@ _report_held_images() {
   local _list
   printf -v _list '\n  %s' "${_HELD_IMAGES[@]}"
   _log_warn build build_kept_images \
-    "display=This checkout did not build these images, and its builds reuse their tags, so they were kept under another tag:${_list}
-If nothing needs them: docker rmi ${_HELD_REFS[*]}" \
+    "display=$(_image_owner_msg kept)${_list}
+$(_image_owner_msg cleanup)
+  docker rmi ${_HELD_REFS[*]}" \
     "count=${#_HELD_REFS[@]}" "tags=${_HELD_REFS[*]}"
 }
 
@@ -188,6 +225,6 @@ _prune_held_images() {
   local _list
   printf -v _list '\n  %s' "${_left[@]}"
   _log_info prune prune_kept_images_left \
-    "display=Left alone, because another directory may still need them (remove one with 'docker rmi <tag>'):${_list}" \
+    "display=$(_image_owner_msg left)${_list}" \
     "count=${#_left[@]}"
 }
