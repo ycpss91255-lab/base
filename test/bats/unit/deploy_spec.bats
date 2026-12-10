@@ -1469,6 +1469,10 @@ case "${verb}" in
       exit 1
     fi
     printf '%s\n' "${label}" > "${db}/${id}"
+    if [[ -n "${FAKE_CREATE_SAYS+set}" ]]; then
+      printf '%b' "${FAKE_CREATE_SAYS}"
+      exit "${FAKE_CREATE_EXIT:-0}"
+    fi
     if [[ -n "${FAKE_CREATE_MARKER:-}" ]]; then
       : > "${FAKE_CREATE_MARKER}"
       exec sleep 30
@@ -1482,6 +1486,7 @@ case "${verb}" in
     fi
     printf 'baked-default\n' > "$2" ;;
   ps)
+    [[ -z "${FAKE_PS_RC:-}" ]] || exit "${FAKE_PS_RC}"
     want=""
     while [[ $# -gt 0 ]]; do
       [[ "$1" == "--filter" ]] && want="${2#label=}"
@@ -1678,4 +1683,36 @@ SH
     assert_output "$(printf '%s:\n\n%s:' "${_d}/daemon" "${_d}/tmp")"
     rm -rf "${_d}"
   done
+}
+
+@test "_generate_deploy_bundle: an incomplete container ID fails the deploy and removes only its own container (base#2662)" {
+  local _d _case
+  for _case in "1 0 " "1 0 other" "7 7 other\\n"; do
+    _d="$(mktemp -d)"
+    _write_tunable_repo "${_d}"
+    _write_fake_docker "${_d}"
+    printf 'unrelated=1\n' > "${_d}/daemon/other"
+    export FAKE_CREATE_SAYS="${_case#* * }" FAKE_CREATE_EXIT="${_case:2:1}"
+    run _deploy_with_fake_docker "${_d}"
+    unset FAKE_CREATE_SAYS FAKE_CREATE_EXIT
+    assert_equal "${status}" "${_case:0:1}"
+    run ls -A "${_d}/daemon"
+    assert_output "other"
+    rm -rf "${_d}"
+  done
+}
+
+@test "_generate_deploy_bundle: an interrupt that cannot list containers says how to find and remove them (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  export FAKE_PS_RC=1
+  _interrupt_deploy_in_cp "${_d}" TERM
+  unset FAKE_PS_RC
+  run cat "${_d}/run.log"
+  assert_output --partial "docker ps -a --filter label=base.deploy.owner="
+  assert_output --partial "docker rm -f"
+  run ls -A "${_d}/tmp"
+  assert_output ""
+  rm -rf "${_d}"
 }
