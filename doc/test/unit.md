@@ -1232,7 +1232,7 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
-### test/bats/unit/changelog_release_spec.bats (6)
+### test/bats/unit/changelog_release_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -1242,6 +1242,9 @@ Pure git + filesystem, no docker.
 | `self-test.yaml: release-checks refuses the missing entry before any tag exists (base#2206)` | - |
 | `self-test.yaml: release-checks has nothing to check between releases (base#2206)` | - |
 | `self-test.yaml: release-gate reads the changelog on a release run only, with full history (base#2206)` | - |
+| `self-test.yaml: release refuses when a PR that entered inside another PR lacks its entry (base#2206)` | - |
+| `self-test.yaml: both release jobs may read pull requests and nothing more (base#2206)` | - |
+| `self-test.yaml: release-checks verifies again on the tagged commit, and refuses a version it cannot read (base#2206)` | - |
 
 ### test/bats/unit/changelog_workflow_spec.bats (4)
 
