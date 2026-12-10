@@ -246,6 +246,7 @@ init_completed
 init_missing_required_arg
 init_progress
 init_user_file_kept
+init_container_setup_skipped
 init_just_missing
 init_bootstrap_just
 init_failed
