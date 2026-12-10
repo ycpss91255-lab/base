@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **704 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1529,6 +1529,19 @@ run.
 | `upgrade.sh names a vendored edit on a path upstream did not touch (#1092)` | A squashed subtree pull reports a hand edit only where upstream touched the same path, so an edit to a path base shipped identically across the interval rides through the upgrade with no conflict and no message; the one real instance in the org sat in a vendored tree across seven releases and an upgrade before a byte-exact census found it, and silence is what invariant 2 exists to forbid |
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
+
+### test/bats/integration/verify_tag_current_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `verify_tag_current.sh: a tag that still points at the checked commit is admitted (base#2856)` | - |
+| `verify_tag_current.sh: a tag that now points at another commit is refused, naming both commits (base#2856)` | - |
+| `verify_tag_current.sh: a deleted tag is refused, even when a branch ends in the same name (base#2856)` | - |
+| `verify_tag_current.sh: tags that cannot be read are refused, not taken as unchanged (base#2856)` | - |
+| `verify_tag_current.sh: the tags are asked for three times before it gives up (base#2856)` | - |
+| `verify_tag_current.sh: a reply cut off by a failure is dropped before the retry (base#2856)` | - |
+| `verify_tag_current.sh: a ref that is not a tag is refused (base#2856)` | - |
+| `self-test.yaml: the last step before the Release asks whether the tag moved, and its refusal stops the job (base#2856)` | - |
 
 ### test/bats/integration/verify_tag_on_main_spec.bats (6)
 
