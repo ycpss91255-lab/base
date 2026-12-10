@@ -3718,7 +3718,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
 | `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
-### test/bats/unit/env_generated_claim_spec.bats (13)
+### test/bats/unit/env_generated_claim_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -3728,6 +3728,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `just docker help: ja setup summary names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment says the bare recipe prints help and names setup apply (base#1355)` | `just --list docker` prints this line as what `just docker setup` does, and a bare `setup` prints the subcommand help and writes nothing (wrapper/setup.sh main: no argument -> usage). A summary that says the bare recipe regenerates sends the consumer to a help screen; the line has to say what the bare recipe does and name the subcommand that writes (base#1355) |
+| `setup.sh with no argument prints the help and writes no derived file (base#2549)` | - |
 | `setup.sh --help: usage names .env + .env.generated (#868)` | - |
 | `setup.sh set: the next hint names .env + .env.generated (#868)` | - |
 | `setup.sh add: the next hint names .env + .env.generated (#868)` | - |

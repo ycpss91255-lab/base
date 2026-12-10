@@ -79,6 +79,22 @@ setup() {
   refute_line --index 0 --regexp '^# Regenerate'
 }
 
+@test "setup.sh with no argument prints the help and writes no derived file (base#2549)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo"
+  mkdir -p "${_repo}/.base/dist/script/docker"
+  cp -a /source/dist/script/docker/lib /source/dist/script/docker/wrapper \
+    "${_repo}/.base/dist/script/docker/"
+  cd "${_repo}"
+  local _before _after
+  _before="$(find . -path ./.base -prune -o -print | sort)"
+  run bash "${_repo}/.base/dist/script/docker/wrapper/setup.sh"
+  assert_success
+  assert_output --partial "Usage:"
+  assert_output --partial "apply"
+  _after="$(find . -path ./.base -prune -o -print | sort)"
+  assert_equal "${_after}" "${_before}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # setup.sh usage + the post-mutation "next:" hint
 # ════════════════════════════════════════════════════════════════════
