@@ -269,7 +269,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 | `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply、#338） |
 | `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply、#338） |
 | `--print-resolved` | — | — | — | — | yes（apply、#338） |
-| `--` 区切り | — | yes | yes（#289） | — | yes（サブコマンドごと） |
+| `--` 区切り | — | yes | yes（#289） | yes（#2573） | yes（サブコマンドごと） |
 | positional の意味 | TARGET | CMD | CMD | `docker compose down` への pass-through | サブコマンド名 |
 
 表の背後にある 3 つの形の決定（`build.sh` の positional と `-t` の併用、
