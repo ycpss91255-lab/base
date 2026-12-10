@@ -703,3 +703,17 @@ _bot_addr() { printf '%s+%s[bot]@users.noreply.github.com' "209825114" "cla""ude
   assert_equal "${status}" 0
   assert_output --partial "no AI attribution in 3 commit(s)"
 }
+
+@test "check_commit_attribution.sh: a co-author trailer with the model name in quotes fails (base#1991)" {
+  local _q _shas=() _sha
+  for _q in '"' "'"; do
+    _commit "$(printf 'feat: x\n\n%s: %s%s%s <x@example.com>' "$(_cab)" "${_q}" "$(_model)" "${_q}")"
+    _shas+=("$(git -C "${REPO}" rev-parse HEAD)")
+  done
+
+  _run_pr
+  assert_equal "${status}" 1
+  for _sha in "${_shas[@]}"; do
+    assert_line "::error::commit ${_sha}: co-author trailer naming the model in message"
+  done
+}
