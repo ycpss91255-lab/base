@@ -7471,7 +7471,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (55)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (68)
 
 | Test | Description |
 |------|-------------|
@@ -7530,6 +7530,19 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES a gated job with the fork guard where a merge group can run it (base#1594)` | - |
 | `self-hosted guard: PASSES the fork guard widened by the proven merge group term, nested in another group (base#1594)` | - |
 | `self-hosted guard: FAILS the fork guard widened by any other \|\| term (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms inside an index expression (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms in a group compared with another group (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms followed by an unclosed group (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms between two expressions (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms after an expression that already closed (base#1594)` | - |
+| `self-hosted guard: FAILS an expression whose block scalar keeps its last newline (base#1594)` | - |
+| `self-hosted guard: PASSES an expression whose block scalar strips its last newline (base#1594)` | - |
+| `self-hosted guard: FAILS a !cancelled() term widened with \|\| (base#1594)` | - |
+| `self-hosted guard: FAILS a classify success term widened with \|\| (base#1594)` | - |
+| `self-hosted guard: FAILS a gated job with no fork guard when the triggers cannot be read (base#1594)` | - |
+| `self-hosted guard: PASSES a gated job with no fork guard when every trigger is read and none runs a merge group (base#1594)` | - |
+| `self-hosted guard: PASSES an index expression beside the fail-closed terms (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms inside an expression that never closes (base#1594)` | - |
 
 ### test/bats/unit/self_test_yaml_spec.bats (218)
 

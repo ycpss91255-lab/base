@@ -1103,3 +1103,129 @@ _fork_guard_if() {
     done
   done
 }
+
+_GUARD_TERMS="!cancelled() && needs.classify.result == 'success' && needs.approval.result == 'success'"
+
+_if_line() {
+  _gated_job pull_request '    if: >-' "      ${1}"
+}
+
+@test "self-hosted guard: FAILS fail-closed terms inside an index expression (base#1594)" {
+  _if_line "!github.event['action' && ${_GUARD_TERMS} && 'action']"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS fail-closed terms in a group compared with another group (base#1594)" {
+  _if_line "(github.ref && ${_GUARD_TERMS} && github.ref) == (false)"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS fail-closed terms followed by an unclosed group (base#1594)" {
+  _if_line "${_GUARD_TERMS} && (github.ref"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS fail-closed terms between two expressions (base#1594)" {
+  _if_line "\${{ github.ref }} && ${_GUARD_TERMS} && \${{ github.ref }}"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS fail-closed terms after an expression that already closed (base#1594)" {
+  _if_line "\${{ github.ref }} && ${_GUARD_TERMS} && github.ref }}"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS an expression whose block scalar keeps its last newline (base#1594)" {
+  local _style
+  for _style in '|' '>' '|+' '>+' '|2' '>2+'; do
+    _gated_job pull_request "    if: ${_style}" "      \${{ ${_GUARD_TERMS} }}"
+    _assert_guard_refuses_heavy "top-level &&"
+  done
+}
+
+@test "self-hosted guard: PASSES an expression whose block scalar strips its last newline (base#1594)" {
+  local _style
+  for _style in '|-' '>-' '>2-' '>-2'; do
+    _gated_job pull_request "    if: ${_style}" "      \${{ ${_GUARD_TERMS} }}"
+    run _run_self_hosted_guard
+    [ "${status}" -eq 0 ]
+  done
+  _gated_job pull_request '    if: |' "      ${_GUARD_TERMS}"
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+}
+
+@test "self-hosted guard: FAILS a !cancelled() term widened with || (base#1594)" {
+  _if_line "(!cancelled() || always()) && needs.classify.result == 'success' && needs.approval.result == 'success'"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS a classify success term widened with || (base#1594)" {
+  _if_line "!cancelled() && (needs.classify.result == 'success' || always()) && needs.approval.result == 'success'"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+_gated_on() {
+  _workflow "wf.yaml" \
+    "${1}" \
+    'jobs:' \
+    "$(_gate_lines)" \
+    '  heavy:' \
+    '    needs: [classify, approval]' \
+    "$(_fail_closed_if)" \
+    '    runs-on: self-hosted' \
+    '    steps:' \
+    '      - run: make'
+}
+
+@test "self-hosted guard: FAILS a gated job with no fork guard when the triggers cannot be read (base#1594)" {
+  local _on
+  for _on in \
+    $'on:\n  - merge_group' \
+    $'on:\n- merge_group' \
+    $'on:\n    merge_group:' \
+    $'on:\n    push:\n    merge_group:' \
+    $'on:\n  "merge_group":' \
+    $'on:\n  push:\n  "merge_group":' \
+    $'on:\n  push:\n  ? merge_group' \
+    $'on:\n  push:\n  merge_group :' \
+    $'on:\n  [push,\n   merge_group]' \
+    $'on: [push,\n  merge_group]' \
+    $'on: [push,\n     merge_group]' \
+    $'on:\n  merge_group' \
+    $'on: {push: {}, "merge_group": {}}' \
+    $'on: *triggers' \
+    $'on: !!str merge_group' \
+    $'on : merge_group' \
+    $'? on\n: merge_group' \
+    $'name: ci'; do
+    _gated_on "${_on}"
+    echo "# ${_on//$'\n'/ / }"
+    _assert_guard_refuses_heavy "fork guard"
+  done
+}
+
+@test "self-hosted guard: PASSES a gated job with no fork guard when every trigger is read and none runs a merge group (base#1594)" {
+  local _on
+  for _on in \
+    $'on: push' \
+    $'"on": "push"' \
+    $'on: [push, \'workflow_dispatch\'] # two' \
+    $'on: # both\n  # first\n  push:\n    branches:\n      - main\n\n  workflow_dispatch:'; do
+    _gated_on "${_on}"
+    echo "# ${_on//$'\n'/ / }"
+    run _run_self_hosted_guard
+    [ "${status}" -eq 0 ]
+  done
+}
+
+@test "self-hosted guard: PASSES an index expression beside the fail-closed terms (base#1594)" {
+  _if_line "github.event['action'] != 'closed' && ${_GUARD_TERMS}"
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+}
+
+@test "self-hosted guard: FAILS fail-closed terms inside an expression that never closes (base#1594)" {
+  _if_line "\${{ github.ref && ${_GUARD_TERMS} && github.ref"
+  _assert_guard_refuses_heavy "top-level &&"
+}
