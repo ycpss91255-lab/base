@@ -279,7 +279,7 @@ _check_known_events() {
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
   [ "${_files}" -gt 0 ]
-  assert_sha256sum_runs_at_most 1
+  assert_sha256sum_runs 1
 }
 
 # _probe_kind <canonical key> -- print int, bool or string: how

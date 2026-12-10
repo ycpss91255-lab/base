@@ -53,11 +53,11 @@ count_sha256sum_runs() {
 exec $(command -v sha256sum) \"\$@\""
 }
 
-assert_sha256sum_runs_at_most() {
-  local _max="${1}" _runs
+assert_sha256sum_runs() {
+  local _want="${1}" _runs
   _runs="$(wc -l < "${SHA256SUM_RUNS}")"
-  (( _runs <= _max )) && return 0
-  printf 'sha256sum ran %s times, at most %s expected\n' "${_runs}" "${_max}"
+  (( _runs == _want )) && return 0
+  printf 'sha256sum ran %s times, expected %s\n' "${_runs}" "${_want}"
   return 1
 }
 
