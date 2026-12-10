@@ -6787,7 +6787,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (66)
+### test/bats/unit/release_test_tools_yaml_spec.bats (68)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -6867,6 +6867,8 @@ each moved `:latest`.
 | `release-test-tools.yaml: the tag confirmation fails when the verified index carries more than one image for the runner platform (base#1510)` | Exactly one image per side, on BOTH sides. A verified index carrying two images for the runner platform leaves no single answer to what the smoke step ran; taking its first match would pass whenever that one is the tag's. |
 | `release-test-tools.yaml: the tag confirmation refuses a selected image whose digest is missing or invalid (base#1511)` | - |
 | `release-test-tools.yaml: the tag confirmation counts a matching image that has no digest as a match (base#1511)` | - |
+| `release-test-tools.yaml: the tag confirmation fails when another built platform appears only on an attestation manifest (base#1511)` | - |
+| `release-test-tools.yaml: the tag confirmation resolves the tag once and reads each raw index once, nothing else (base#1511)` | - |
 | `release-test-tools.yaml: the tag confirmation refuses a tag that does not resolve to a digest (base#1510)` | Every later read goes through `${IMAGE}@<answer>`, so an answer that is not a digest would make the step read a reference nobody resolved. The step refuses it at the source, naming the tag, before any comparison. An empty answer is one way; a nonempty answer outside `^sha256:[0-9a-f]+$` is the rest: no algorithm, another algorithm, no hex, uppercase or non-hex digits, and a real digest with text before or after it. |
 | `release-test-tools.yaml: the smoke step derives its version assertions from the pin roster (#1012)` | One loop over the pins the Dockerfile declares, rather than fourteen hand-written comparisons that leave the next tool unasserted the day it is pinned. |
 | `release-test-tools.yaml: the smoke step refuses an empty pin roster (#1012)` | A loop fed by a command that failed simply gets no input and passes, which is fail-open for a step whose whole assertion is that the versions were checked. |

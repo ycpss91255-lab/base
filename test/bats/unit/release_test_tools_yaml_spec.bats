@@ -1419,6 +1419,23 @@ _spec_prose() {
   assert_output --partial "test-tools@sha256:${_FX_EDIT_SHARD} carries 2 image manifests for linux/amd64"
 }
 
+@test "release-test-tools.yaml: the tag confirmation fails when another built platform appears only on an attestation manifest (base#1511)" {
+  run _confirm_step_for edited '(.manifests[] | select(.platform.architecture == "arm64")).annotations = {"vnd.docker.reference.type": "attestation-manifest"}'
+  assert_failure
+  assert_output --partial "test-tools@sha256:${_FX_EDIT_TAG} carries 0 image manifests for linux/arm64"
+  refute_output --partial 'names the verified'
+}
+
+@test "release-test-tools.yaml: the tag confirmation resolves the tag once and reads each raw index once, nothing else (base#1511)" {
+  local _image='ghcr.io/ycpss91255-lab/test-tools'
+  run _confirm_step_for agree
+  assert_success
+  run cat "${SCRATCH}/calls"
+  assert_output "buildx imagetools inspect ${_image}:main --format {{.Manifest.Digest}}
+buildx imagetools inspect --raw ${_image}@sha256:${_FX_MAIN}
+buildx imagetools inspect --raw ${_image}@sha256:${_FX_SHARD_AMD64}"
+}
+
 # why: Every later read goes through `${IMAGE}@<answer>`, so an answer that is
 # not a digest would make the step read a reference nobody resolved. The
 # step refuses it at the source, naming the tag, before any comparison. An
