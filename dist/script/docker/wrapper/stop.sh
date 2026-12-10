@@ -151,7 +151,7 @@ _down_project() {
       _log_info stop stop_no_containers "display=No containers found for project ${_project_name}" "project=${_project_name}"
     fi
   fi
-  COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
+  _wrapper_down_project stop "${PASSTHROUGH[@]}"
 }
 
 main() {

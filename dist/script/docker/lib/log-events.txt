@@ -410,6 +410,8 @@ project_rename_write_failed
 project_rename_deferred
 project_rename_deferred_volumes
 project_rename_probe_failed
+project_in_use_elsewhere
+project_owner_probe_failed
 
 # setup_tui.sh (the interactive editor). The list editors' screen labels
 # are a table keyed by (section, prefix); a list with no complete row is

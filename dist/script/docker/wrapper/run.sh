@@ -330,10 +330,9 @@ _app_cleanup() {
   local _post_rc=0
   _run_post_hook run "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || _post_rc=$?
   if [[ "${DRY_RUN:-false}" == true ]]; then
-    COMPOSE_PROFILES='*' _compose_project down --remove-orphans -t 0 || true
+    _wrapper_down_project run -t 0 || true
   else
-    COMPOSE_PROFILES='*' _compose_project down --remove-orphans -t 0 \
-      >/dev/null 2>&1 || true
+    _wrapper_down_project run -t 0 >/dev/null 2>&1 || true
   fi
   if (( _post_rc != 0 )); then
     exit "${_post_rc}"
@@ -499,6 +498,10 @@ main() {
   # Mute with QUIET=1 for piped / CI logs; documented in `--help` (all
   # four locales), not only here.
   [[ "${QUIET:-0}" != "1" ]] && _print_config_summary run
+
+  if [[ "${DRY_RUN}" != true ]]; then
+    _wrapper_require_own_project run || exit 1
+  fi
 
   # ──pre-run hook (after env prep, before build delegate) ──
   # Fires once env validation + drift resolution + config summary are
