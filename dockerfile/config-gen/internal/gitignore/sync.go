@@ -12,8 +12,9 @@ const markerLine = markerPrefix + " (do not remove)\n"
 var openFile = os.OpenFile
 
 func Sync(path string, entries, retired []string) error {
-	if err := Prune(path, retired); err != nil {
-		return err
+	pruned := Prune(path, retired)
+	if pruned != nil && !errors.Is(pruned, ErrSkipped) {
+		return pruned
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -23,12 +24,12 @@ func Sync(path string, entries, retired []string) error {
 	lines := strings.Split(body, "\n")
 	var missing strings.Builder
 	for _, e := range entries {
-		if !slices.Contains(lines, e) {
+		if e != "" && !slices.Contains(lines, e) {
 			missing.WriteString(e + "\n")
 		}
 	}
 	if missing.Len() == 0 {
-		return nil
+		return pruned
 	}
 	var add strings.Builder
 	if body != "" && !strings.HasSuffix(body, "\n") {
@@ -43,5 +44,8 @@ func Sync(path string, entries, retired []string) error {
 		return err
 	}
 	_, werr := f.WriteString(add.String())
-	return errors.Join(werr, f.Close())
+	if err := errors.Join(werr, f.Close()); err != nil {
+		return err
+	}
+	return pruned
 }
