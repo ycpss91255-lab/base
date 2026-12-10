@@ -304,6 +304,49 @@ _transcript_prune() {
   _logrotate_prune "${_dir}" "latest.log" "${_keep}" "${_days}"
 }
 
+_transcript_hold_raw() {
+  local _raw="${1:?}"
+  local -n _thr_state="${2:?}"
+  _thr_state="none"
+  _TRANSCRIPT_LOCK_FD=""
+  command -v flock >/dev/null 2>&1 || return 0
+  { exec {_TRANSCRIPT_LOCK_FD}>>"${_raw}"; } 2>/dev/null || return 0
+  flock -n "${_TRANSCRIPT_LOCK_FD}" 2>/dev/null || return 0
+  _thr_state="held"
+}
+
+_transcript_release_raw() {
+  [[ -n "${_TRANSCRIPT_LOCK_FD:-}" ]] || return 0
+  exec {_TRANSCRIPT_LOCK_FD}>&- 2>/dev/null || true
+  _TRANSCRIPT_LOCK_FD=""
+}
+
+_transcript_recover_raw() {
+  local _raw="${1:?}" _days="${2:?}"
+  local _log="${_raw%.raw}" _first=""
+  exec 9<"${_raw}" || return 0
+  flock -n 9 2>/dev/null || return 0
+  [[ -f "${_raw}" ]] || return 0
+  IFS= read -r _first < "${_raw}" || true
+  if [[ "${_first}" != *" transcript_started "*" raw_lock=held" ]]; then
+    find "${_raw}" -maxdepth 0 -type f -mtime "+${_days}" \
+      -exec rm -f -- {} + 2>/dev/null || true
+    return 0
+  fi
+  _transcript_strip_ansi "${_raw}" "${_log}" 2>/dev/null || return 0
+  touch -r "${_raw}" -- "${_log}" 2>/dev/null || true
+  rm -f -- "${_raw}" 2>/dev/null || true
+}
+
+_transcript_recover() {
+  local _dir="${1:?}" _days="${2:-14}" _raw
+  command -v flock >/dev/null 2>&1 || return 0
+  for _raw in "${_dir}"/*.log.raw; do
+    [[ -f "${_raw}" && ! -L "${_raw}" ]] || continue
+    ( _transcript_recover_raw "${_raw}" "${_days}" ) 2>/dev/null || true
+  done
+}
+
 # ── EXIT handler ────────────────────────────────────────────────────
 
 # _transcript_exit_handler
@@ -379,6 +422,8 @@ _transcript_finalize() {
       _logrotate_repoint "${_TRANSCRIPT_FILE}" "latest.log"
     fi
   fi
+  _transcript_release_raw
+  _transcript_recover "$(dirname -- "${_TRANSCRIPT_FILE}")" "${_TRANSCRIPT_DAYS:-14}"
   _transcript_prune "$(dirname -- "${_TRANSCRIPT_FILE}")" \
     "${_TRANSCRIPT_KEEP:-20}" "${_TRANSCRIPT_DAYS:-14}"
   _TRANSCRIPT_ACTIVE=""
@@ -462,9 +507,12 @@ _transcript_begin() {
   [[ "${_TRANSCRIPT_DAYS}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_DAYS=14
   _TRANSCRIPT_START="$(date +%s 2>/dev/null || printf '0')"
 
+  local _raw_lock=""
+  _transcript_hold_raw "${_TRANSCRIPT_RAW}" _raw_lock
+
   # Header meta lines: written directly to the capture (file only).
   {
-    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
+    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid} raw_lock=${_raw_lock}"
     _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
   } >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
 
