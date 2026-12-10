@@ -987,3 +987,17 @@ printf 'rc=%s sects=%s keys=%s vals=%s\n' \"\$?\" \"\${#s[@]}\" \"\${#k[@]}\" \"
   assert_output "rc=1 sects=0 keys=0 vals=0"
   assert_logged_event conf_toml_parse_failed "path=${TEMP_DIR}/setup.toml"
 }
+
+@test "setup.local.toml: CONTEXT.md and setup_conf.sh name what writes it instead of calling it untouched (base#2597)" {
+  local _entry _comment _text
+  _entry="$(awk '/^\*\*/ { inside = /^\*\*Local conf override\*\*/ } inside' /source/CONTEXT.md | tr -s '[:space:]' ' ')"
+  _comment="$(awk '/^# The conf layer chain$/ { inside = 1 } inside && !/^#/ { exit } inside { sub(/^# */, ""); print }' \
+    /source/dist/script/docker/lib/setup_conf.sh | tr -s '[:space:]' ' ')"
+  for _text in "${_entry}" "${_comment}"; do
+    [ -n "${_text}" ] || fail "the setup.local.toml description was not found"
+    [[ "${_text}" != *"never touched by tooling"* ]] || fail "calls the file untouched: ${_text}"
+    [[ "${_text}" != *"section-replace"* ]] || fail "describes the retired INI merge rule: ${_text}"
+    [[ "${_text}" == *"--local"* ]] || fail "does not name the --local writes: ${_text}"
+    [[ "${_text}" == *"INI migration"* ]] || fail "does not name the INI migration: ${_text}"
+  done
+}
