@@ -56,7 +56,7 @@ _runtime_alias_files() {
     while IFS= read -r _name; do
       [ -n "${_name}" ] || continue
       _seen=$(( _seen + 1 ))
-      [[ "${_code}" == *"${_name}"* ]] || _missing+=" ${_path}:${_name}"
+      grep -qwF -- "${_name}" <<< "${_code}" || _missing+=" ${_path}:${_name}"
     done < <(grep -oE '`[^`]+`' <<< "${_line}" | tr -d '`')
   done < <(_runtime_removal_list)
   [ "${_seen}" -gt 0 ] || fail "the removal list names nothing; the guard checked nothing"
