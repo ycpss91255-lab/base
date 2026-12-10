@@ -246,3 +246,42 @@ _two_refs_exempt() {
   assert_success
   [[ ! -s "${GITHUB_STEP_SUMMARY}" ]]
 }
+
+@test "single_issue_pr.sh: an exemption marker inside a code fence or an HTML comment is not an exemption (base#1683)" {
+  local _body
+  for _body in $'```\nSingle-issue-exempt: quoted\n```' \
+    $'<!--\nSingle-issue-exempt: hidden\n-->' \
+    $'<!-- a > b\nSingle-issue-exempt: hidden\n-->'; do
+    _two_refs_exempt "${_body}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+    [[ "${stderr}" != *"exempt:"* ]] || fail "accepted: ${_body}"
+  done
+}
+
+@test "single_issue_pr.sh: an exemption marker counts after a closed fence and comment, backticks kept (base#1683)" {
+  _two_refs_exempt $'<!-- note -->\n```\ncode\n```\nSingle-issue-exempt: rename `a` to `b`'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" == *'exempt: rename `a` to `b`'* ]]
+}
+
+@test "single_issue_pr.sh: an exemption marker needs its own line and a reason (base#1683)" {
+  local _body
+  for _body in 'see Single-issue-exempt: inline' '> Single-issue-exempt: quoted' \
+    '- Single-issue-exempt: listed' 'Single-issue-exempt:' $'Single-issue-exempt:  \r'; do
+    _two_refs_exempt "${_body}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+  done
+}
+
+@test "single_issue_pr.sh: only the first of two exemption reasons is used (base#1683)" {
+  _two_refs_exempt $'Single-issue-exempt: first\nSingle-issue-exempt: second'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ "${stderr}" == *"exempt: first"* ]]
+  [[ "${stderr}" != *"second"* ]]
+}

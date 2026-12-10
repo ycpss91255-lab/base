@@ -8701,7 +8701,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_run_shell_metrics: reports all three metrics in one run (#994)` | The combined report is what `just test metrics` runs, so it has to say all three states in one pass rather than stopping at the first -- a report that stopped would hide two thirds of the tree behind whichever metric ran first. |
 | `_run_shell_metrics: FAILS when ONE metric is past its ceiling (#994)` | The combined report has three verdicts to reconcile and one exit status to say them in. Failing when ANY metric is past its own ceiling is what keeps it from being the loosest of the three -- the shape a caller would reach for if it reported the union but judged by the minimum. |
 
-### test/bats/unit/single_issue_pr_spec.bats (17)
+### test/bats/unit/single_issue_pr_spec.bats (21)
 
 Nothing read what a PR will close, so "Closes #1 Closes #2" passed every
 check. These specs pin the verdict at the script's public interface,
@@ -8726,6 +8726,10 @@ base#1629.
 | `single_issue_pr.sh: closing keywords followed by issue URLs count (base#1629)` | GitHub accepts a full issue URL after a closing keyword, and a squash body that carries one closes that issue. A parser that read only `#N` forms would pass a PR closing two issues by URL (base#1629). |
 | `single_issue_pr.sh: an accepted exemption appends its reason to the job summary (base#1683)` | - |
 | `single_issue_pr.sh: a PR that closes one issue leaves the job summary alone (base#1683)` | - |
+| `single_issue_pr.sh: an exemption marker inside a code fence or an HTML comment is not an exemption (base#1683)` | - |
+| `single_issue_pr.sh: an exemption marker counts after a closed fence and comment, backticks kept (base#1683)` | - |
+| `single_issue_pr.sh: an exemption marker needs its own line and a reason (base#1683)` | - |
+| `single_issue_pr.sh: only the first of two exemption reasons is used (base#1683)` | - |
 
 ### test/bats/unit/smoke_harness_spec.bats (15)
 
