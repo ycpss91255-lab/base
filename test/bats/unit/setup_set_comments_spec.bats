@@ -262,3 +262,15 @@ EOF
 source = "" # s
 EOF
 }
+
+@test "set tells a value with two backslashes from one with a single backslash (base#2982)" {
+  _write <<'EOF'
+[lifecycle]
+watchdog_check = "a\\b" # escaped
+EOF
+  _set lifecycle.watchdog_check 'a\\b'
+  _assert_file <<'EOF'
+[lifecycle]
+watchdog_check = "a\\\\b" # escaped
+EOF
+}
