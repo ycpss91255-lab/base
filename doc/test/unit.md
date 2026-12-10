@@ -7354,6 +7354,28 @@ the ldd-skip + accumulate-all behaviour (#692).
 | `smoke.sh: documented behaviour -- a .so whose ldd exits non-zero is skipped (#692)` | ldd-fail skip |
 | `smoke.sh: accumulates _exit=1 and reports every bad .so (#692)` | Accumulate-all reporting |
 
+### test/bats/unit/safe_file_spec.bats (14)
+
+the one place that decides whether a file is the tool's own and replaces it
+without losing a user's content (base#2843, base#2851, base#2852).
+
+| Test | Description |
+|------|-------------|
+| `_file_is_generated looks at the first line of a readable regular file only (base#2843)` | - |
+| `_file_replace backs a user's file up, then replaces it (base#2843)` | - |
+| `_file_replace keeps every earlier backup (base#2843)` | - |
+| `_file_replace takes no backup of a generated, empty or absent file (base#2843)` | - |
+| `_file_replace without a marker backs up any content, also its own (base#2843)` | - |
+| `_file_replace does nothing when the content is already there (base#2843)` | - |
+| `_file_replace replaces a link, not the file behind it (base#2843)` | - |
+| `_file_replace leaves the other name of a hard link alone (base#2843)` | - |
+| `_file_replace does not take a link to the file for its backup (base#2843)` | - |
+| `_file_replace writes nothing when the backup fails (base#2843)` | - |
+| `_file_replace refuses a directory and a dangling link (base#2843)` | - |
+| `_file_replace keeps the file when the write or the rename fails (base#2843)` | - |
+| `_file_replace keeps the mode of the file it replaces (base#2843)` | - |
+| `_file_preserve with quiet backs up and says nothing (base#2843)` | - |
+
 ### test/bats/unit/schema_coverage_spec.bats (13)
 
 Registry drift guards (#562, schema epic #559 phase 3): the registry must
