@@ -35,3 +35,17 @@ _assert_not_template_source() {
   fi
   return 0
 }
+
+_subtree_git_root() {
+  local _consumer="${1:?"${FUNCNAME[0]}: missing consumer_root"}"
+  local _subtree="${2:?"${FUNCNAME[0]}: missing subtree_name"}"
+  local _top
+  _top="$(git -C "${_consumer}" rev-parse --show-toplevel 2>/dev/null)" || _top=""
+  if [[ -n "${_top}" && "${_top}" != "${_consumer}" ]] \
+    && git -C "${_consumer}" ls-files --error-unmatch \
+      -- "${_subtree}/.version" >/dev/null 2>&1; then
+    printf '%s' "${_top}"
+    return 0
+  fi
+  printf '%s' "${_consumer}"
+}

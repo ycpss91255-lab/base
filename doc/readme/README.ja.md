@@ -30,7 +30,7 @@
 
 ---
 
-<!-- sync: tldr bd7bd82eb318 9531d75ba0d2 -->
+<!-- sync: tldr 8261d6592f46 2bf0ce9adea9 -->
 ## TL;DR
 
 ```bash
@@ -56,6 +56,11 @@ just                # 全 namespace を表示
 ない repo では `ambiguous argument 'HEAD'` と `working tree has
 modifications` で失敗します。空コミットで `HEAD` を作ると subtree が
 merge できるようになります。
+
+`.base` はサブディレクトリにも置けます。たとえば Docker 関連ファイルを
+`docker/` にまとめる repo では `docker/.base` にします。`git subtree add
+--prefix=docker/.base ...` は repo の最上位で、`just` コマンドは `docker/` で
+実行します。
 
 <!-- sync: prerequisites d2be58cfe3eb eeb76083b8b3 -->
 ## 前提条件
@@ -656,7 +661,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 79ef7c510eaf -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo e7e40c8d5ca5 275891250f4d -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -701,6 +706,19 @@ upgrade.sh が **触れない**もの：`setup.toml` のうち上記マイグレ
 上流の `.base/dist/config/` や `.base/dist/setup.toml` が前回 pull 以降
 変わっていれば、upgrade.sh は `diff -ruN .base/dist/config config` のヒントを
 表示するだけで、あなたの代わりにマージはしません。
+
+**init がリンクを作るパスに置いた自分のファイル**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）も残ります。通常ファイル、または自分のファイルを指す
+symlink はそのまま残り、警告がファイル名を示します。base の wrapper を置き換える
+方法はこれです。そのファイルは以後 base の更新に追従しません。元に戻すには、
+削除して `just base init` を実行してください。wrapper の前後に手順を足すだけなら
+`script/hooks/` を使ってください。
+
+**ルートに `Dockerfile` がなく、`script/` に base へのリンクもない** repo は、
+CI スクリプトなど subtree だけを使います。この場合のアップグレードは resync を
+行わず、`.base/` と手順 4 のバージョン参照だけを変更します。コンテナ用ツールを
+使い始めるには、`.base/dist/dockerfile/Dockerfile` をルートにコピーして
+`./.base/init.sh` を実行してください。既存のファイルは残ります。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 61ca428999e4 -->
 #### 自動バージョン更新（任意）

@@ -12,11 +12,10 @@
 # ADR-00000011 §8 / ADR-00000006); they self-locate the subtree root via a
 # walk-up, so the deep invocation path is the only change here.
 #
-# A module recipe's default cwd is this file's own directory; the recipes
-# call ./.base/dist/script/base/<script> at the repo root, so
-# `set working-directory := '../..'` pins them to the repo root. Reached via
-# the consumer symlink (<repo>/script/base/justfile.base), `../..` resolves
-# to the repo root.
+# A module recipe's default cwd is this file's own directory;
+# `set working-directory := '../..'` pins the recipes to the repo root.
+# Reached via the consumer symlink (<repo>/script/base/justfile.base),
+# `../..` resolves to the repo root.
 set working-directory := '../..'
 
 # Arguments reach a recipe body as "$@", not as an unquoted {{args}}
@@ -64,7 +63,7 @@ help *args:
 
 # just base upgrade [vX.Y.Z] -> pull the .base subtree (empty = latest)
 upgrade *args:
-    ./.base/dist/script/base/upgrade.sh "$@"
+    "$(dirname "$(readlink -f {{quote(source_file())}})")/upgrade.sh" "$@"
 
 # `*args` on `update` is a `--help` shim only: a bare update runs the check
 # and never upgrades. An argument that IS `-h` or `--help` reaches upgrade.sh's
@@ -86,17 +85,17 @@ update *args:
       esac
     done
     if [ "${_help}" -eq 1 ]; then
-      exec ./.base/dist/script/base/upgrade.sh --help
+      exec "$(dirname "$(readlink -f {{quote(source_file())}})")/upgrade.sh" --help
     fi
     # --check exits 1 for "update available", which is not a failure here;
     # 2 and above (the check itself failed) propagate as-is (base#1370).
     _rc=0
-    ./.base/dist/script/base/upgrade.sh --check || _rc=$?
+    "$(dirname "$(readlink -f {{quote(source_file())}})")/upgrade.sh" --check || _rc=$?
     if [ "${_rc}" -ne 1 ]; then exit "${_rc}"; fi
 
 # just base init -> (re-)wire repo symlinks + .gitignore
 init *args:
-    ./.base/dist/script/base/init.sh "$@"
+    "$(dirname "$(readlink -f {{quote(source_file())}})")/init.sh" "$@"
 
 # Opt-in shell tab-completion; never edits a shell rc. The blank line
 # below detaches this note from the --list doc (base#1326).

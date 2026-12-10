@@ -527,3 +527,69 @@ ROWS
   assert_success
   assert_output --partial "just template new"
 }
+
+_rename_subtree() {
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/vendor"
+  local _link _target
+  while IFS= read -r _link; do
+    _target="$(readlink "${_link}")"
+    ln -sfn "${_target/.base\//vendor/}" "${_link}"
+  done < <(find "${TMP_REPO}" -path "${TMP_REPO}/vendor" -prune -o -type l -print)
+}
+
+_record_call() {
+  cat > "$1" <<'EOS'
+#!/usr/bin/env bash
+printf 'cwd=%s\n' "$(pwd -P)"
+printf 'argc=%s\n' "$#"
+printf 'arg=%s\n' "$@"
+EOS
+  chmod +x "$1"
+}
+
+@test "just base init / upgrade / update reach their scripts when the subtree is not named .base (base#2548)" {
+  _rename_subtree
+  local _verb _want
+  for _verb in init upgrade update; do
+    run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base "${_verb}" --help
+    assert_success
+    _want="${_verb} --help"
+    [[ "${_verb}" != update ]] || _want="upgrade --help"
+    assert_line "${_want}"
+  done
+}
+
+@test "just base update runs the check when the subtree is not named .base (base#2548)" {
+  _rename_subtree
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base update
+  assert_success
+  assert_line "upgrade --check"
+}
+
+@test "just base init and upgrade keep the repo root as cwd and pass arguments unsplit (base#2548)" {
+  local _verb
+  for _verb in init upgrade; do
+    _record_call "${TMP_REPO}/.base/dist/script/base/${_verb}.sh"
+  done
+  _rename_subtree
+  for _verb in init upgrade; do
+    run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base "${_verb}" 'a b' c
+    assert_success
+    assert_line "cwd=$(cd "${TMP_REPO}" && pwd -P)"
+    assert_line "argc=2"
+    assert_line "arg=a b"
+    assert_line "arg=c"
+  done
+}
+
+@test "just base init and upgrade keep the same cwd and arguments with the standard .base (base#2548)" {
+  local _verb
+  for _verb in init upgrade; do
+    _record_call "${TMP_REPO}/.base/dist/script/base/${_verb}.sh"
+    run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base "${_verb}" 'a b' c
+    assert_success
+    assert_line "cwd=$(cd "${TMP_REPO}" && pwd -P)"
+    assert_line "argc=2"
+    assert_line "arg=a b"
+  done
+}

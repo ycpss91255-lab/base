@@ -214,8 +214,8 @@ _assert_consumer_unchanged() {
   # below may drive the script rather than the recipe.
   run grep -A1 '^init \*args:' /source/dist/script/base/justfile.base
   assert_success
-  assert_output --partial './.base/dist/script/base/init.sh "$@"'
-  refute_output --partial './.base/dist/script/base/init.sh {{args}}'
+  assert_output --partial '/init.sh" "$@"'
+  refute_output --partial '{{args}}'
 }
 
 @test "just base init: a mid-migration failure leaves the consumer byte-identical (#937)" {
