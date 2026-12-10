@@ -295,7 +295,11 @@ ENV LANGUAGE="en_US:en"
 ENV TZ="${TZ}"
 
 # Create user (handle UID/GID conflicts)
-RUN if getent group "${USER_GID}" >/dev/null; then \
+RUN if _image_gid="$(getent group "${USER_GROUP}" | cut -d: -f3)" && \
+            [ "${_image_gid}" != "${USER_GID}" ]; then \
+        groupmod -n "imggrp${_image_gid}" "${USER_GROUP}"; \
+    fi && \
+    if getent group "${USER_GID}" >/dev/null; then \
         groupmod -n "${USER_GROUP}" "$(getent group "${USER_GID}" | cut -d: -f1)"; \
     else \
         groupadd -g "${USER_GID}" "${USER_GROUP}"; \
