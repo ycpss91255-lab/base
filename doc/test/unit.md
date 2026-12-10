@@ -11564,6 +11564,18 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `a service probe that answers cleanly stays quiet (#920)` | - |
 | `_wrapper_setup_sync: the rebuilt editor is a dispatch target again (base#1232)` | `build.sh --setup` and `run.sh --setup` on a TTY select setup_tui.sh, and for the length of ADR-00000037's freeze that editor refused on every path after argument parsing -- so the wrapper failed with status 2 BEFORE regenerating and before its main action: the one option whose job is "regenerate now" was the one that could not. The non-TTY path was unaffected, which is why nothing in CI noticed. base#1232 rebuilt the editor on the conf layer chain and lifted the freeze, so both halves move back together: the predicate says the editor MAY be dispatched to, and the shipped editor no longer refuses on the freeze. The second half asserts WHICH refusal, not success: this suite has no TTY and no dialog/whiptail, so the editor still exits 2 -- on the backend probe, which is a different fact and one that proves it got past argument parsing. The status alone would be green either way, which is how a freeze that came back would go unnoticed. And THE PREDICATE IS SOURCED, which the first spelling of this test was not. It ran a bare `run _wrapper_tui_usable` in a shell that had never sourced wrapper.sh, so `run` reported 127 -- command not found -- and `assert_failure` was satisfied by the function's ABSENCE. The gate was green for a reason that had nothing to do with the answer it claimed to pin, and would have stayed green through any change to it in either direction. Every other call in this file goes through `bash -c "source ...; <call>"` for exactly this reason. |
 
+### test/bats/unit/wrapper_option_value_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `every value-taking wrapper option is found in the parsers (base#2787)` | - |
+| `a value option followed by nothing, an empty value, another option or -- exits 2 before any docker call or hook (base#2787)` | - |
+| `prune.sh: a missing value after the target flags is rejected before anything is deleted (base#2787)` | - |
+| `stop.sh --lang -- -C DIR does not stop the current project (base#2787)` | - |
+| `an unsupported --lang value still only warns (base#2787 regression)` | - |
+| `the value of one option is not read as another option (base#2787 regression)` | - |
+| `options after -- or inside the container CMD are not checked (base#2787 regression)` | - |
+
 ### test/bats/unit/yaml_permission_surface_spec.bats (36)
 
 Unit tests for the DERIVED job and permission surfaces in
