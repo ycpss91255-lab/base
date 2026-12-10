@@ -4,12 +4,17 @@ _CG_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" &> /dev/null && pwd)"
 readonly _CG_DIR
 readonly _CG_MAX=700
 readonly _CG_WIDTH=79
-readonly _CG_HEADING_RE='^#{1,6}[[:space:]]*changelog[[:space:]]*(:|：)?$'
+readonly _CG_RULE_RE='^[[:space:]]*(-+|=+)[[:space:]]*$'
+readonly _CG_CATEGORY_RE='^[[:space:]*_]*category[[:space:]*_]*(:|：)'
 readonly _CG_SUBJECT_RE='^(.*) \(#([0-9]+)\)$'
-readonly _CG_GLUE_RE='^([-+*]|[>|].*|#{1,6}|[0-9]+[.)])$'
+readonly _CG_GLUE_RE='^([-+*]|[>|].*|::.*|#{1,6}|[0-9]+[.)])$'
 readonly _CG_ENTRY_END_RE='^[[:space:]]*($|[-+*][[:space:]]|#{1,6}[[:space:]]|[0-9]+[.)][[:space:]])'
-readonly _CG_NUMBERS_RE='\(#[0-9]+(, *#[0-9]+)*\)$'
+readonly _CG_HASH_LENGTH=10
+readonly _CG_NUMBERS_RE='\((#[0-9]+|[0-9a-f]{10})(, *(#[0-9]+|[0-9a-f]{10}))*\)$'
 readonly _CG_BLOCK_RE='^[[:space:]]*(#{1,6}[[:space:]]|\||[-+*][[:space:]]|[0-9]+[.)][[:space:]])'
+readonly _CG_MERGED_PRS='repos/{owner}/{repo}/pulls?state=closed&per_page=100'
+readonly _CG_MERGED_ROWS='.[] | select(.merged_at != null)
+  | "\(.number) \(.head.sha) \(.title | @base64) \(.body // "" | @base64)"'
 
 # shellcheck source=script/release/changelog_categories.sh
 source "${_CG_DIR}/changelog_categories.sh"
@@ -46,7 +51,8 @@ Usage:
   check   refuse a PR whose '## Changelog' section cannot become an entry
 
 base-ref defaults to origin/main, commit to the tag <version>, or to HEAD
-for pretag.
+for pretag. All but check call 'gh api' to find the PRs that were merged
+inside another PR.
 USAGE
 }
 
@@ -82,21 +88,32 @@ _cg_fence_step() {
   return 0
 }
 
+_cg_looks_like_heading() {
+  local _line="${1,,}" _next="${2}" _blank _word
+  for _blank in $'\xc2\xa0' $'\xe3\x80\x80' $'\xe2\x80\x8b' $'\xef\xbb\xbf' '：'; do
+    _line="${_line//"${_blank}"/ }"
+  done
+  _word="${_line//[[:space:][:punct:]]/}"
+  [[ "${_word}" == changelog ]] || return 1
+  _line="${_line#"${_line%%[![:space:]]*}"}"
+  [[ "${_line}" == '#'* || "${_line}" == '**'* || "${_line}" == '__'* ]] \
+    || [[ "${_next}" =~ ${_CG_RULE_RE} ]]
+}
+
 _cg_extract_section() {
-  local _line _inside=0 _seen=0 _CG_FENCE=''
+  local _line _i _inside=0 _seen=0 _CG_FENCE=''
   local -a _lines=()
   _CG_SECTION=''
   mapfile -t _lines <<< "${1}"
-  for _line in "${_lines[@]}"; do
-    _line="${_line%"${_line##*[![:space:]]}"}"
+  for _i in "${!_lines[@]}"; do
+    _line="${_lines[_i]%"${_lines[_i]##*[![:space:]]}"}"
     [[ "${_inside}" -eq 1 && "${_line}" == '## '* ]] && _inside=0
     if [[ "${_inside}" -eq 1 ]]; then
       _CG_SECTION+="${_line}"$'\n'
       continue
     fi
     _cg_fence_step "${_line}" && continue
-    [[ "${_line,,}" =~ ${_CG_HEADING_RE} ]] \
-      || continue
+    _cg_looks_like_heading "${_line}" "${_lines[_i + 1]:-}" || continue
     if [[ -n "${_CG_FENCE}" ]]; then
       [[ "${_line}" == '## Changelog' ]] || continue
       _cg_bad "'## Changelog' sits inside a code fence, so it is not a section"
@@ -128,7 +145,7 @@ _cg_strip_comments() {
 _cg_take_category() {
   local _text="${_CG_SECTION#"${_CG_SECTION%%[![:space:]]*}"}" _first _value
   _first="${_text%%$'\n'*}"
-  [[ "${_first,,}" == category:* ]] || return 0
+  [[ "${_first,,}" =~ ${_CG_CATEGORY_RE} ]] || return 0
   _value="${_first#*:}"
   _value="${_value#"${_value%%[![:space:]]*}"}"
   if [[ "${_first}" != 'Category:'* ]] || ! _cg_in_roster "${_value}"; then
@@ -214,7 +231,7 @@ _cg_collect() {
   _CG_TITLES=()
   _CG_BODIES=()
   _log="$(mktemp)"
-  if ! git log -z --first-parent --reverse --format='%h%n%B' "${1}" \
+  if ! git log -z --first-parent --reverse --format='%H%n%B' "${1}" \
       > "${_log}"; then
     rm -f -- "${_log}"
     _cg_err "REFUSING: git could not read ${1}."
@@ -229,11 +246,43 @@ _cg_collect() {
       _CG_NUMS[-1]="${BASH_REMATCH[2]}"
       _subject="${BASH_REMATCH[1]}"
     else
-      _CG_NUMS[-1]="commit ${_CG_NUMS[-1]}"
+      _CG_NUMS[-1]="${_CG_NUMS[-1]:0:_CG_HASH_LENGTH}"
     fi
     _CG_TITLES+=("${_subject}")
   done < "${_log}"
   rm -f -- "${_log}"
+}
+
+_cg_list_merged() {
+  gh api --paginate "${_CG_MERGED_PRS}" --jq "${_CG_MERGED_ROWS}" | sort -n
+}
+
+_cg_collect_carried() {
+  local _list _num _head _title _body _listed=1
+  local -A _commits=() _own=()
+  if ! _list="$(_cg_list_merged)"; then
+    _cg_err "REFUSING: cannot list the merged PRs with 'gh api', so a PR" \
+      "that entered inside another one would go unseen."
+    return 1
+  fi
+  while read -r _head; do _commits["${_head}"]=1; done < <(git rev-list "${1}")
+  for _num in "${_CG_NUMS[@]}"; do
+    _own["${_num}"]=1
+    (( ${#_num} == _CG_HASH_LENGTH )) || _listed=0
+  done
+  while read -r _num _head _title _body; do
+    [[ -n "${_num}" && -n "${_commits["${_head}"]:-}${_own["${_num}"]:-}" ]] \
+      || continue
+    _listed=1
+    [[ -z "${_own["${_num}"]:-}" ]] || continue
+    _own["${_num}"]=1
+    _CG_NUMS+=("${_num}")
+    _CG_TITLES+=("$(base64 -d <<< "${_title}")")
+    _CG_BODIES+=("$(base64 -d <<< "${_body}")")
+  done <<< "${_list}"
+  (( _listed )) && return 0
+  _cg_err "REFUSING: GitHub's list of merged PRs holds none of the PRs in ${1}."
+  return 1
 }
 
 _cg_wrap() {
@@ -277,8 +326,9 @@ _cg_entry_numbers() {
   mapfile -t _body
   for _line in "${_body[@]}" ''; do
     if [[ -n "${_entry}" && "${_line}" =~ ${_CG_ENTRY_END_RE} ]]; then
-      [[ "${_entry}" =~ ${_CG_NUMBERS_RE} ]] \
-        && grep -oE '[0-9]+' <<< "${BASH_REMATCH[0]}"
+      [[ "${_entry}" =~ ${_CG_NUMBERS_RE} \
+        && "${_entry%"${BASH_REMATCH[0]}"}" == *[![:space:]-]* ]] \
+        && grep -oE '[0-9a-f]+' <<< "${BASH_REMATCH[0]}"
       _entry=''
     fi
     _line="${_line%"${_line##*[![:space:]]}"}"
@@ -300,9 +350,9 @@ _cg_report() {
   done
 }
 
-_cg_pr_name() {
-  [[ "${1}" == commit* ]] && printf '%s' "${1}" && return 0
-  printf '#%s' "${1}"
+_cg_reference() {
+  (( ${#1} == _CG_HASH_LENGTH )) || printf '#'
+  printf '%s' "${1}"
 }
 
 _cg_bucket_prs() {
@@ -310,16 +360,14 @@ _cg_bucket_prs() {
   local -a _none=() _bad=()
   for (( _i = 0; _i < ${#_CG_NUMS[@]}; _i++ )); do
     _num="${_CG_NUMS[_i]}"
-    _name="$(_cg_pr_name "${_num}") ${_CG_TITLES[_i]}"
+    _name="$(_cg_reference "${_num}") ${_CG_TITLES[_i]}"
     _cg_parse "${_CG_TITLES[_i]}" "${_CG_BODIES[_i]}"
-    [[ "${_CG_STATE}" != none && "${_num}" == commit* ]] \
-      && _cg_bad "the subject names no PR number"
     case "${_CG_STATE}" in
       none) _none+=("${_name}") ;;
       bad) _bad+=("${_name} -- ${_CG_REASON}") ;;
       *)
         [[ " ${_known} " == *" ${_num} "* ]] && continue
-        _bucket["${_CG_CATEGORY}"]+="$(_cg_wrap "${_CG_TEXT} (#${_num})")"$'\n'
+        _bucket["${_CG_CATEGORY}"]+="$(_cg_wrap "${_CG_TEXT} ($(_cg_reference "${_num}"))")"$'\n'
         ;;
     esac
   done
@@ -343,6 +391,7 @@ _cg_range() {
   local _version="${1}" _from="${2}" _to="${3}" _tag
   _tag="$(_cg_previous_tag "${_version}" "${_from}")" || return 1
   _cg_collect "${_tag}..${_to}" || return 1
+  _cg_collect_carried "${_tag}..${_to}" || return 1
   _CG_PREVIOUS="${_tag}"
   _cg_err "${#_CG_NUMS[@]} PRs in ${_tag}..${_to}"
 }
@@ -464,7 +513,7 @@ _cg_verify() {
     [[ "${_CG_STATE}" == none ]] && continue
     _needed=$(( _needed + 1 ))
     [[ "${_known}" == *" ${_CG_NUMS[_i]} "* ]] && continue
-    _missing+=("$(_cg_pr_name "${_CG_NUMS[_i]}") ${_CG_TITLES[_i]}${_CG_REASON:+ -- ${_CG_REASON}}")
+    _missing+=("$(_cg_reference "${_CG_NUMS[_i]}") ${_CG_TITLES[_i]}${_CG_REASON:+ -- ${_CG_REASON}}")
   done
   if (( ${#_missing[@]} == 0 )); then
     _cg_err "${_version}: every one of the ${_needed} PRs with a" \
@@ -493,6 +542,10 @@ _cg_pretag() {
 _cg_check_lines() {
   local _line
   while IFS= read -r _line; do
+    if [[ "${_line,,}" =~ ${_CG_CATEGORY_RE} ]]; then
+      _cg_bad "the category line '${_line}' is not the first line of the section"
+      return 0
+    fi
     [[ "${_line}" =~ ${_CG_BLOCK_RE} ]] \
       || continue
     _cg_bad "the line '${_line}' starts like a heading, list or table; an entry is one plain paragraph"
@@ -502,6 +555,10 @@ _cg_check_lines() {
 
 _cg_check() {
   local _title="${1}" _body _edited=''
+  if [[ -n "${3:-}" && ! -r "${3}" ]]; then
+    _cg_err "cannot read ${3}"
+    return 1
+  fi
   _body="$(cat -- "${2}")"
   _cg_parse "${_title}" "${_body}"
   if [[ "${_CG_STATE}" == none ]]; then
