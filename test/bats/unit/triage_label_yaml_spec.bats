@@ -344,6 +344,10 @@ _triage_step_for() {
 printf '%s\n' "$*" >> "${STUB_GH_LOG}"
 if [[ "${1:-}" == 'api' ]]; then
   [[ -z "${STUB_GH_API_FAIL:-}" ]] || exit 1
+  if [[ "$*" != "api --paginate repos/${REPO}/issues/${ISSUE}/labels" ]]; then
+    printf 'STUB: refused gh %s\n' "$*" >&2
+    exit 64
+  fi
   cat "${STUB_LABELS}"
 fi
 exit 0
@@ -381,8 +385,8 @@ STUB
   while IFS= read -r _role; do
     run _triage_step_for "[{\"name\":\"enhancement\"},{\"name\":\"${_role}\"}]"
     assert_success
-    run grep -c '^issue edit' "${BATS_TEST_TMPDIR}/gh.log"
-    assert_output '0'
+    run cat "${BATS_TEST_TMPDIR}/gh.log"
+    assert_output 'api --paginate repos/ycpss91255-lab/base/issues/4242/labels'
   done <<< "${_roles}"
 }
 
