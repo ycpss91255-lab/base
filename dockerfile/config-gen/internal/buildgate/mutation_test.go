@@ -464,11 +464,14 @@ func TestEfficacy(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := Efficacy([]byte(c.report))
+			v, err := ReadVerdicts([]byte(c.report))
 			if (err != nil) != c.err {
-				t.Fatalf("Efficacy error %v, want error %v", err, c.err)
+				t.Fatalf("ReadVerdicts error %v, want error %v", err, c.err)
 			}
-			if got != c.want {
+			if c.err {
+				return
+			}
+			if got := v.Efficacy(); got != c.want {
 				t.Errorf("Efficacy = %d, want %d", got, c.want)
 			}
 		})

@@ -676,6 +676,20 @@ _digest_of() {
       'config_gen_gate_coverage_failed gate=coverage')"
 }
 
+@test "config_gen_gates.sh: a mutation refusal record carries the surviving and timed-out counts (base#2731)" {
+  assert_spec_subject "${RUNNER}" "the config-gen gates runner (base#1462)"
+  _root
+  _stub_docker
+  { _gate_log admission fmt vet lint race coverage
+    printf '#30 1.00 cg_event config_gen_mutation_package_failed pkg=a reason=below measured=61.9 lived=2 timed_out=67\n'
+    printf '#30 1.00 config_gen_gate_mutation_failed\n'; } > "${S}/build_test.err"
+  printf '1\n' > "${S}/build_test.rc"
+  _run_runner
+  assert_equal "${status}" 1
+  assert_equal "$(jq -rR 'fromjson? | select(.body == "config_gen_mutation_package_failed")
+    | "\(.attributes.measured) \(.attributes.lived) \(.attributes.timed_out)"' <<<"${stderr}")" "61.9 2 67"
+}
+
 # why: cg-gates sensitivity refuses a testcorpus with no top-level func
 # Glob by printing `cg_event config_gen_corpus_sensitivity_invalid
 # reason=glob_not_found` on stdout (cmd/cg-gates TestSensitivity holds
