@@ -107,17 +107,29 @@ set -euo pipefail
 dir="${0%/*}"
 hook="${0##*/}"
 IFS= read -r -d '' original < "${dir}/.original-path"
-root="$(git rev-parse --show-toplevel 2>/dev/null || git rev-parse --absolute-git-dir)"
+
+repo_root() {
+  git rev-parse --show-toplevel 2>/dev/null || git rev-parse --absolute-git-dir
+}
+
 if [[ "${original}" != /* ]]; then
   base=''
   caller="$(cat -- "/proc/${PPID}/comm" 2>/dev/null || true)"
   case "${caller}" in
     git|git-*) base="$(readlink -- "/proc/${PPID}/cwd" || true)" ;;
   esac
-  original="${base:-${root}}/${original}"
+  original="${base:-$(repo_root)}/${original}"
 fi
 
-tracked="${root}/.githooks/${hook}"
+tracked=''
+case "${hook}" in
+  pre-receive|update|proc-receive|post-receive|post-update|push-to-checkout|reference-transaction|pre-auto-gc|post-index-change)
+    export BASE_HOOKS_RECEIVING=1
+    ;;
+  commit-msg|pre-push)
+    [[ -n "${BASE_HOOKS_RECEIVING:-}" ]] || tracked="$(repo_root)/.githooks/${hook}"
+    ;;
+esac
 existing="${original}/${hook}"
 hooks=()
 [[ -f "${tracked}" && -x "${tracked}" && ! "${tracked}" -ef "$0" ]] && hooks+=("${tracked}")
@@ -155,22 +167,16 @@ case "${#hooks[@]}" in
   1) exec "${hooks[0]}" "$@" ;;
 esac
 
+input=/dev/null
+if [[ "${hook}" == pre-push ]]; then
+  input="$(mktemp "${TMPDIR:-/tmp}/base-hook-stdin.XXXXXXXX")"
+  trap 'rm -f -- "${input}"' EXIT
+  cat > "${input}"
+fi
 status=0
-case "${hook}" in
-  pre-push|pre-receive|post-receive|post-rewrite|reference-transaction)
-    input="$(mktemp "${TMPDIR:-/tmp}/base-hook-stdin.XXXXXXXX")"
-    trap 'rm -f -- "${input}"' EXIT
-    cat > "${input}"
-    for target in "${hooks[@]}"; do
-      "${target}" "$@" < "${input}" || status=$?
-    done
-    ;;
-  *)
-    for target in "${hooks[@]}"; do
-      "${target}" "$@" || status=$?
-    done
-    ;;
-esac
+for target in "${hooks[@]}"; do
+  "${target}" "$@" < "${input}" || status=$?
+done
 exit "${status}"
 DISPATCHER
 }
