@@ -9767,7 +9767,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `main copies tmux.conf to config directory` | Config copy |
 | `script runs entry_point when executed directly` | Direct-run guard |
 
-### test/bats/unit/toml_bridge_spec.bats (89)
+### test/bats/unit/toml_bridge_spec.bats (94)
 
 | Test | Description |
 |------|-------------|
@@ -9860,6 +9860,11 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `toml-bridge: --merge --kv refuses a volumes entry whose fields the writer never combines (base#1315)` | `_conf_load_layers` reads every configuration through `--merge --kv`, so a target-only volume in a layer whose array survives the merge must be refused there too (base#1315). |
 | `toml-bridge: --tables lists every declared table, including an empty one (base#1328)` | The KV view emits a row per entry, so a table with none -- an empty `[deploy2]`, or one holding only `args = []` -- has no row, and setup apply's unknown-table check walked only rows and passed both (base#1328). --tables lists every declared table, empty or not, nested ones by their dotted path, and root-level arrays by their name. |
 | `toml-bridge: --empty-families names the KV row an empty array's first entry would take (base#1328)` | An empty array declares a numbered family with no entry, so the KV view emits no row for it, and `[deploy] args = []` passed setup apply's unknown-key check though no reader consumes deploy.args -- a populated [[deploy.args]] reads back as `deploy arg_1` and is refused (base#1328 review). --empty-families names the row the first entry WOULD have, in the KV view's own section naming, so the shell can judge the declaration against the table's families the way it judges a row. |
+| `toml-bridge: --merge puts every layer's append.volumes after the resolved volumes, low to high (base#2490)` | - |
+| `toml-bridge: --merge keeps an emptied, an absent and an unappended volumes list apart (base#2490)` | - |
+| `toml-bridge: --merge drops nothing it cannot append (base#2490)` | - |
+| `toml-bridge: --merge --kv numbers the appended mounts after the base ones (base#2490)` | - |
+| `toml-bridge: --merge refuses a bad append.volumes entry by the name the file spells (base#2490)` | - |
 
 ### test/bats/unit/toml_config_template_spec.bats (21)
 

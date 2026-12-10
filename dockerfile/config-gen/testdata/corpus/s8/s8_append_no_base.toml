@@ -1,0 +1,5 @@
+[[append.volumes]]
+source = "/b"
+target = "/mb"
+[gui]
+mode = "auto"
