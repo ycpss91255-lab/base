@@ -248,7 +248,7 @@ COPY .base/dist/script/docker/build/80-base-retries /etc/apt/apt.conf.d/80-base-
 # tool-pin: unpinned sys-apt-packages -- an apt package names no version
 # here, and the base image it resolves against is itself a moving tag, so
 # there is no bound at all. Recorded so the watch says so every run.
-RUN sed -i "s@archive.ubuntu.com@${APT_MIRROR_UBUNTU}@g" /etc/apt/sources.list || true; \
+RUN sed -i "s@//archive.ubuntu.com@//${APT_MIRROR_UBUNTU}@g" /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources || true; \
     /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get install -y --no-install-recommends \
         tzdata \
         locales \
