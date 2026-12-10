@@ -521,12 +521,17 @@ scaffolded once on first apply and never rewritten afterwards. Editing it is
 safe, and running `setup` will not destroy it. compose loads it after `.env`,
 so a key named in both resolves to your value.
 
+A `.env` that setup did not generate is never overwritten: `apply`, also when
+`build` or `run` starts it, first moves the file to `.env.local`. When you
+already have a `.env.local`, or `.env` holds only comments, it becomes
+`.env.bak` (`.env.bak.1`, `.bak.2`, ... when that exists) and setup names the
+variables that are no longer in effect.
+
 > **Upgrading from before v0.43.0:** `.env` used to be the hand-authored
 > file. `just base upgrade` renames an existing hand-written `.env` to
-> `.env.local` for you, before anything can regenerate over it. If you
-> skipped that upgrade path and ran `setup` first, your values are in
-> `.env.bak` only if the file was the old interpolation cache -- otherwise
-> restore them from your own backup.
+> `.env.local` for you, before anything can regenerate over it. In a clone
+> that only pulled somebody else's upgrade, the first `build`, `run` or
+> `setup apply` does the same.
 
 `setup.local.toml` is the same shape one layer up: gitignored, yours,
 never rewritten by tooling. It is a config *input*, not an artifact -- see

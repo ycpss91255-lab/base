@@ -511,10 +511,13 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会盖掉。compose 在
 `.env` 之后才载入它，所以同名 key 以你的值为准。
 
+不是 setup 生成的 `.env` 不会被覆写：`apply`（包含 `build`、`run` 自动执行时）会先
+把它移到 `.env.local`。已经有 `.env.local`，或 `.env` 只有注释时，改存成 `.env.bak`
+（已存在就用 `.env.bak.1`、`.bak.2`…），并列出不再生效的变量。
+
 > **从 v0.43.0 之前升级**：`.env` 以前是手写文件。`just base upgrade` 会在任何
-> 东西重生它之前，先帮你把手写的 `.env` 改名成 `.env.local`。若你略过那条
-> 升级路径而先跑了 `setup`，只有当该文件是旧的插值 cache 时值才会留在
-> `.env.bak`，否则请从自己的备份还原。
+> 东西重生它之前，先帮你把手写的 `.env` 改名成 `.env.local`。只拉取别人升级
+> 结果的 clone，第一次执行 `build`、`run` 或 `setup apply` 时也会这样做。
 
 `setup.local.toml` 在上一层是同样的形状：gitignored、属于你、工具永不改写。
 它是配置的*输入*而不是产出 —— 见

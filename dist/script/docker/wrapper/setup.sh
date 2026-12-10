@@ -253,7 +253,9 @@ Usage: ./setup.sh [<subcommand>] [-h|--help] [--base-path <path>] [--lang <en|zh
 Regenerate .env / .env.generated / compose.yaml from setup.toml + system
 detection. The standard name is ours, a suffix marks a local variant:
 `.env` is regenerated here, and `.env.local` is yours -- scaffolded once,
-never rewritten, and loaded after `.env` so its keys win.
+never rewritten, and loaded after `.env` so its keys win. A `.env` that
+setup did not generate is moved to `.env.local` first, or to `.env.bak`
+(numbered when that exists) if you already have a `.env.local`.
 Normally invoked indirectly via `./build.sh --setup` or `./setup_tui.sh`
 Save; run directly for non-interactive / scripted / CI use.
 
