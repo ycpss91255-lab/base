@@ -45,8 +45,8 @@ name: build.sh test: a fully CACHED verification stage is not reported as a pass
 desc: The load-bearing case: every check CACHED reports that nothing ran
 ```
 
-A required field people do not know how to fill produces filler that restates
-the name, which is worse than no description because it looks like information
+A field people do not know how to fill produces filler that restates the name,
+which is worse than no description because it looks like information
 and passes every mechanical check.
 
 **Editing the generated region does nothing.** Everything between
@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (71)
+### test/bats/unit/build_sh_spec.bats (77)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -541,8 +541,8 @@ exports `BUILDKIT_PROGRESS=plain` so a hung `docker build`'s RUN step output
 is visible; `-vv` adds `set -x` on the wrapper itself; usage help mentions
 all four spellings), and **#690 pre-build hook abort** (a failing
 `script/hooks/pre/build.sh` makes the wrapper exit the hook's rc via
-`_run_pre_hook build "$@" || exit $?` AND `docker compose build` never
-runs).
+`_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?` AND `docker compose
+build` never runs).
 
 | Test | Description |
 |------|-------------|
@@ -599,6 +599,10 @@ runs).
 | `build.sh --reset-conf is mentioned in usage help` | - |
 | `build.sh --reset-conf with no existing setup.toml / .env skips prompt` | - |
 | `build.sh --reset-conf without -y on closed stdin aborts cleanly, no set-e crash (#702, #700)` | - |
+| `build.sh --reset-conf: every .bak the confirm prompt lists exists after --reset-conf -y (base#2541)` | - |
+| `build --reset-conf and setup reset write the same .bak set (base#2541)` | - |
+| `build.sh --reset-conf -y backs up the env files when setup.toml is absent (base#2541)` | - |
+| `build.sh --help names every --reset-conf backup in every locale (base#2541)` | - |
 | `build.sh -C <dir> redirects FILE_PATH to <dir>` | - |
 | `build.sh --chdir <dir> long form is equivalent to -C` | - |
 | `build.sh -C without a value exits 2` | - |
@@ -610,6 +614,8 @@ runs).
 | `build.sh --verbose long form is accepted (#311)` | - |
 | `build.sh -vv --dry-run enables bash trace (set -x output on stderr) (#311)` | - |
 | `build.sh aborts on a failing pre-build hook and skips docker build (#690)` | - |
+| `build.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
+| `build.sh --dry-run still skips both hooks (base#2540)` | - |
 | `build.sh --dry-run passes --build-arg CONFIG_GEN_DIGEST=<12 hex> to the test-tools build (base#2045)` | the local test-tools image can only report the digest the config-gen shim compares if the wrapper hands it over at build time; without it every native config-gen reads as stale (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST follows .base/dockerfile/config-gen edits only (base#2045)` | pins that the digest tracks the config-gen sources, so an edit there changes the image identity (base#2045). |
 | `build.sh CONFIG_GEN_DIGEST ignores Dockerfile.test-tools edits (base#2045)` | pins that the digest is not taken over the test-tools Dockerfile, which the config-gen binary does not depend on (base#2045). |
@@ -997,7 +1003,7 @@ nothing.
 | `canonical-ignore-sync: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 | `canonical-ignore-sync: the dispatcher has a case arm for it (base#1275)` | The driver must be dispatchable by the name the table carries |
 
-### test/bats/unit/catalog_description_lint_spec.bats (10)
+### test/bats/unit/catalog_description_lint_spec.bats (11)
 
 The rule is base#922's and the first implementation was base#976's, which
 scanned the RENDERED catalogue. That made the rule opt-outable by table
@@ -1006,21 +1012,20 @@ field with every gate green, 1499 of 3700 on the tree this replaced it on.
 The population here is `^@test` over the spec trees, so there is no shape to
 hide behind, and these cases exist to keep it that way.
 
-The cases split into two kinds, and the split is the design. Everything
-spec-markers.sh REPORTS -- an orphan, a detached block, an unreadable
-`@test` line, a marker that says nothing -- fails at any count, because each
-is an edit somebody made. Only the ABSENCE of a marker is under the
-transition ceiling, because that is the debt the migration inherited.
+Everything spec-markers.sh REPORTS -- an orphan, a detached block, an
+unreadable `@test` line, a marker that says nothing -- fails at any count,
+because each is an edit somebody made.
 
 Detection runs against a controlled temp REPO_ROOT so the spec is
 independent of the live tree; a final case drives the REAL tree.
 
 | Test | Description |
 |------|-------------|
-| `_run_catalog_description: a fully described tree is clean and prints the counts` | The clean line is the load-bearing part of this design, not the verdict. Slack is the cost the ceiling accepts, and a cost nobody can see is one nobody closes -- so the counts print on every run and this case pins that they do. |
-| `_run_catalog_description: an undescribed test under the ceiling counts but does not fail` | The transition, stated out loud. Moving the rule from the row to the test enlarged the debt by definition, so an undescribed test under the ceiling is REPORTED in the counts and does not fail. Anyone reading this case sees the weakening rather than discovering it from a green run. |
-| `_run_catalog_description: breaching the ceiling FAILS and names the undescribed tests` | The other half of the ceiling, and the one that makes it a guard at all. It fails, and it names every offender by `<spec>:<line>: <name>` -- uncapped, because a truncated list is one somebody's test can fall off the end of. |
-| `_run_catalog_description: a '# why:' block with no @test beneath it FAILS` | The orphan is what a rename leaves behind, and it is the check that keeps the guard non-vacuous in the other direction: without it a description that will never render reads as a described test. It is NOT under the ceiling -- somebody wrote it. |
+| `_run_catalog_description: a fully described tree is clean and prints the counts` | - |
+| `_run_catalog_description: an undescribed test counts but does not fail` | - |
+| `_run_catalog_description: any number of undescribed tests passes and prints the counts (base#2612)` | - |
+| `_run_catalog_description: a marker finding FAILS without citing a ceiling or slack (base#2612)` | - |
+| `_run_catalog_description: a '# why:' block with no @test beneath it FAILS` | The orphan is what a rename leaves behind, and it is the check that keeps the guard non-vacuous in the other direction: without it a description that will never render reads as a described test. |
 | `_run_catalog_description: a detached block FAILS` | A bare `#` inside a block detaches the description from its test while leaving prose that still looks like one in the file. Nothing renders, and nothing else would report it. |
 | `_run_catalog_description: a marker that says nothing FAILS at any count` | The non-answer floor. A cell that clears a red build without saying anything is the cheapest way out of one, so `-`, `TBD` and `...` are refused as the missing sentence wearing less ink -- and refused at any count, because writing one is an edit, not inherited debt. |
 | `_run_catalog_description: a short but real description passes the floor` | An honest six-character description says something the test name does not, and this driver's own header argues that a guard whose false positives are the good rows is worse than no guard. The floor is "has a word in it", and this pins that the line is drawn there and not at a length. |
@@ -1426,7 +1431,7 @@ code, base#1562.
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
 
-### test/bats/unit/ci_spec.bats (166)
+### test/bats/unit/ci_spec.bats (167)
 
 | Test | Description |
 |------|-------------|
@@ -1547,6 +1552,7 @@ code, base#1562.
 | `drivers: test.sh sources every driver file in drivers/ (base#1113)` | base#1113 three source lines were checked against a directory of twenty-nine driver files |
 | `_LINT_TOOLS: every lint entry point under drivers/ is in the table or stated exempt (base#1113)` | base#1113 a driver never added to the table is in no lint phase and no CI group, and the guards all read the table |
 | `_LINT_TOOLS: each stated exemption names something real and nothing the table carries (base#1113)` | base#1113 an exemption array is the one hand-written thing left, so it is held to the rule that each entry excuses something real |
+| `_UNTABLED_LINT_ENTRY_POINTS: every exemption is documented in TEST.md's untabled-lints subsection (base#2563)` | - |
 | `lint flags: every flag the justfile advertises is backed by the tree (base#1226)` | base#1226 shipped the log event registry scan as a MANUAL tool -- dispatchable, in no lint phase and no CI job -- and added `just test lint --log-event-registry` to the justfile's narrowing list, where it sat indistinguishable from the twenty-one flags that DO narrow the bare phase. The list's own closing sentence then generalised over it: "the behaviour matches the bare `lint`", which cannot hold for a tool the bare `lint` never runs. Nothing was red, because the flag dispatches and exits 0 -- the divergence was entirely in the prose, and a comment is where base#1117 and base#1175 both found a claim nothing had to keep. Three rules, each over a set derived from the tree |
 | `lint flags: every tabled lint has a host-direct --<tool>-only arm (base#1277)` | base#1277 nothing held the host-direct arms to _LINT_TOOLS. canonical-ignore-sync joined the table, ran in a lint-static group and was green everywhere; its first host-direct run died on `Unknown option: --canonical-ignore-sync-only`. The three guards that look adjacent all miss that direction: the base#1226 case above reads the justfile's advertised list (advertised subset of the table, never the arms), self_test_yaml_spec's CI-join case falls back to "in exactly one lint-static group" so a table entry with no arm anywhere takes the group branch and passes, and the dispatch-table case names "the host-direct `--<tool>-only` primitives" in its comment while asserting only that eleven names are in the table. Both populations derived from the tree, superset not equality, exemptions as data |
 | `drivers: the bats runners live in drivers/bats.sh, not test.sh` | #650 bats runners moved out |
@@ -3719,7 +3725,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
 | `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
-### test/bats/unit/env_generated_claim_spec.bats (13)
+### test/bats/unit/env_generated_claim_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -3729,6 +3735,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `just docker help: ja setup summary names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment names .env + .env.generated (#868)` | - |
 | `justfile.docker: the setup doc comment says the bare recipe prints help and names setup apply (base#1355)` | `just --list docker` prints this line as what `just docker setup` does, and a bare `setup` prints the subcommand help and writes nothing (wrapper/setup.sh main: no argument -> usage). A summary that says the bare recipe regenerates sends the consumer to a help screen; the line has to say what the bare recipe does and name the subcommand that writes (base#1355) |
+| `setup.sh with no argument prints the help and writes no derived file (base#2549)` | - |
 | `setup.sh --help: usage names .env + .env.generated (#868)` | - |
 | `setup.sh set: the next hint names .env + .env.generated (#868)` | - |
 | `setup.sh add: the next hint names .env + .env.generated (#868)` | - |
@@ -3837,7 +3844,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (68)
+### test/bats/unit/exec_sh_spec.bats (69)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -3941,6 +3948,7 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh runs the post-exec hook when the container command fails (#956)` | - |
 | `exec.sh post-exec hook failure still overrides a non-zero container rc (#956)` | - |
 | `exec.sh aborts on a failing pre-exec hook and skips compose exec (#690)` | - |
+| `exec.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 
 ### test/bats/unit/fleet_jobs_spec.bats (4)
 
@@ -4450,7 +4458,7 @@ its reason so a guard that goes quiet fails here by name.
 | `_pin_go_mod_set_line: refuses a line that is not a require entry and rewrites only the version token (base#1463)` | The bump rewrites only a line the scanner emitted; asked for the go directive it refuses rather than editing a line no pin can name, and on an entry it replaces the version token alone, not the same string in the comment (review round 2, base#1463). |
 | `_pin_is_declaration: go.mod with no line number is rc 2 (base#1463)` | A go.mod line with no line number cannot be answered from the scanner; it is a caller error (2), not a "no". |
 
-### test/bats/unit/help_lang_spec.bats (20)
+### test/bats/unit/help_lang_spec.bats (24)
 
 --help / --lang coverage across the recipe-backing scripts (#655,
 ADR-00000011 §6). Runs each script directly (no `just`): asserts the
@@ -4483,6 +4491,10 @@ live in justfile_user_spec.bats.
 | `init.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `completions.sh --lang bogus warns and falls back to en (non-fatal)` | _sanitize_lang fallback |
 | `test.sh rejects --lang (test namespace is English-only, #655)` | machine/CI namespace, no i18n |
+| `help.sh docker --lang en: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang zh-TW: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang zh-CN: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
+| `help.sh docker --lang ja: setup summary says bare setup lists subcommands and names setup apply (base#2549)` | - |
 
 ### test/bats/unit/home_literal_lint_spec.bats (17)
 
@@ -5481,7 +5493,7 @@ directory is a no-op).
 | `_logrotate_prune: never prunes a SIBLING service's symlink sharing the dir (#805)` | - |
 | `_logrotate_prune: missing dir is a no-op (best-effort) (#805)` | - |
 
-### test/bats/unit/merged_pr_comment_yaml_spec.bats (11)
+### test/bats/unit/merged_pr_comment_yaml_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -5496,6 +5508,7 @@ directory is a no-op).
 | `merged-pr-comment: a prior bot comment with the marker suppresses a second post` | A re-run of the job after a successful post must not comment twice. The fixture is the REST comment list holding a comment the bot authored that starts with the marker line (base#2012) |
 | `merged-pr-comment: a human comment quoting the marker does not suppress the post` | A human comment that quotes the marker is not the bot's earlier post, so it must not suppress the notification (base#2012) |
 | `merged-pr-comment: more than one page of closing issues fails and posts nothing` | closingIssuesReferences is read one page at a time (first:100). When more remain, a list presented as complete would drop issues silently, so the step must fail and post nothing (base#2012) |
+| `merged-pr-comment: the step writes its body inside the test's own temp dir` | - |
 
 ### test/bats/unit/moving_tag_lint_spec.bats (25)
 
@@ -6349,7 +6362,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (51)
+### test/bats/unit/prune_sh_spec.bats (52)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6456,6 +6469,7 @@ fallback is present.
 | `prune.sh --worktree-orphans without -y on closed stdin aborts cleanly, no set-e crash (#699)` | - |
 | `prune.sh --help mentions --worktree-orphans (#388)` | - |
 | `prune.sh aborts on a failing pre-prune hook and skips docker prune (#690)` | - |
+| `prune.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 | `prune.sh --all skips a kind whose prune is already running and continues (base#2329)` | CPU 主機上同一個 docker daemon 被多個 job 共用，docker 同一時間只 允許一個 prune；另一個 job 正在 prune 時，這個 job 的 prune 會回 `a prune operation is already running` 並 exit 1。這不是本 job 的失敗， prune.sh 要印 notice、略過該類別、繼續下一個類別，結束碼與沒有錯誤時 相同。假 docker 把每次呼叫記到 DOCKER_CALLS，讓測試能斷言「其餘類別仍 然被呼叫」。 |
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
@@ -7185,7 +7199,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (76)
+### test/bats/unit/run_sh_spec.bats (78)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7247,6 +7261,8 @@ down --remove-orphans` still runs).
 | `run.sh fails with clear error if setup.sh produced no .env` | - |
 | `run.sh --detach routes to 'compose up -d'` | - |
 | `run.sh -d runs the repo-local post/run hook (#537)` | - |
+| `run.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
+| `run.sh --dry-run still skips both hooks (base#2540)` | - |
 | `run.sh -d hands compose the requested target, not devel (#1115)` | The detach branch is the one place the wrapper hands compose a target and nothing read it back. The foreground paths are pinned at argv level ("up test"), and the two existing detached cases assert a post-run hook fired and what reached the build.sh stub -- all three stay green when the compose target is replaced by a literal `devel`. The consequence under PRD invariant 8 is not a loud one: `just docker run -d -t runtime` would start devel, swapping baked config for a source bind mount on a running machine with nothing saying so |
 | `run.sh devel target routes to 'compose up -d' + 'compose exec'` | - |
 | `run.sh non-devel target without CMD uses 'compose up' foreground (#458)` | - |
@@ -8043,7 +8059,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (228)
+### test/bats/unit/setup_cmd_spec.bats (230)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8180,6 +8196,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `main reset --yes clears setup.conf + setup.conf so next apply rebuilds (#174)` | - |
 | `main reset --yes backs up prior setup.conf to .local.bak (#174)` | - |
 | `main reset --yes backs up prior .env.generated to .env.generated.bak` | - |
+| `main reset --yes fails and leaves setup.toml as it was when a backup cannot be written (base#2541)` | - |
 | `main reset --yes does NOT regenerate .env` | - |
 | `main reset without --yes refuses non-tty (no confirmation possible)` | - |
 | `main reset rejects unknown flag` | - |
@@ -8247,6 +8264,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_known_section derives from SCHEMA_SECTIONS, not a copy (#561)` | - |
 | `setup.sh runs the post-setup hook when the subcommand fails (#956)` | - |
 | `setup.sh post-setup hook failure overrides a failing subcommand rc (#956)` | - |
+| `setup.sh pre/post hooks receive the wrapper's original argv, subcommand included (base#2540)` | - |
 | `setup.sh apply aborts where a handler command fails mid-apply (#956)` | - |
 | `setup.sh finalizes the transcript when the post-setup hook fails (#956)` | - |
 | `main add appends to the effective list instead of replacing it (base#1148)` | `add` means append, and under ADR-00000037 an array is replaced whole by the highest layer that defines it -- so the moment the target file declares one it owes the FULL list. The slot was chosen from the target file's OWN section whenever that section had any key at all, a rule that was true under the pre-ADR-37 blanket section-replace and is not true now. Measured: a repo `setup.toml` carrying only `[build] network = "host"` inherits the template's three build arguments, and `add build.arg FOO=bar` chose `arg_1` and wrote an array of one, which array-replace made the whole effective list. The two mirrors and the timezone were gone, from the one command whose entire job is to add. Asserted through `list`, which is the resolved view, not through the file -- the file is a layer, and the question is what the chain answers. |
@@ -8464,7 +8482,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_spec.bats (136)
+### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8591,6 +8609,8 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `setup.sh remove: prints 3-line confirmation by default` | - |
 | `setup.sh remove --quiet: produces empty stdout` | - |
 | `setup.sh reset --yes: prints next: hint and file: by default` | - |
+| `setup.sh reset --yes backs up .env as well as setup.toml and .env.generated (base#2541)` | - |
+| `setup.sh reset confirm prompt + help name every backup in every locale (base#2541)` | - |
 | `setup.sh reset --yes --quiet: produces empty stdout` | - |
 | `setup.sh apply --quiet: suppresses the env_done + USER=... summary` | - |
 | `apply --gui off overrides [gui] mode via print-resolved (#338)` | - |
@@ -9175,7 +9195,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (31)
+### test/bats/unit/stop_sh_spec.bats (32)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9225,6 +9245,7 @@ runs).
 | `stop.sh without --prune does NOT emit prune commands (#319)` | - |
 | `stop.sh --prune --dry-run runs prune after compose down (#319)` | - |
 | `stop.sh aborts on a failing pre-stop hook and skips compose down (#690)` | - |
+| `stop.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 | `stop.sh ends the project when a self-managed checkout has no .env.generated (#1015)` | the defect in its smallest form: the wrapper died on a missing file before it reached compose at all. The checkout is self-managed, which is the shape in which that file's absence is normal rather than a question. |
 | `stop.sh refuses a derived name when a configured checkout lost its cache (#1015)` | the other half of that shape, and the destructive one. A CONFIGURED checkout records its project name in the cache; with the cache gone and no name handed in, the derived `local-<basename>` is a name this checkout never ran under and, on a shared host, one another checkout may be running under right now -- so `down --remove-orphans` against it reports success having ended the wrong thing, or nothing. |
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
@@ -10403,7 +10424,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (108)
+### test/bats/unit/tui_editor_flow_spec.bats (109)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10562,6 +10583,7 @@ the shipped tree rather than kept as a roster
 | `_tui_aot_families_touched: derives the families from the array table` | which keys a save has to carry WHOLE is the array question, and the answer has to come off `_conf_toml_aot_section`'s `<prefix>=<path>` table rather than a roster here -- a test naming today's families passes forever while a new one silently loses its siblings on every save (base#1089 / base#1112 / base#1214). So the population is DERIVED: every section the schema has, every family that table gives it, one touched key each, and the family's path has to come back. `[environment]`'s `env_N` is excluded by having no row, which is the state base#1235 leaves open. |
 | `_tui_aot_families_touched: a scalar key touches no family` | a scalar key must NOT drag its section's list into the save -- that is the other half of the rule, and an implementation that answers "every family of the touched section" would pass the derivation above and still rewrite [volumes] every time the user edits a mount's neighbour. |
 | `_do_reset: declining the confirmation changes nothing` | reset is destructive, so declining the confirmation has to change nothing at all -- nothing run, no loss of the edits in progress. |
+| `reset.confirm names exactly the .bak files setup reset writes, in every locale (base#2541)` | - |
 | `_do_reset: confirmed, it resets through setup.sh, re-applies and clears edits` | reset means "go back to the template". That is three things at once -- drop this repo's own layer, re-seed it from the template, and throw away the pending edits -- and leaving any one of them out gives the user a menu that still shows values the chain no longer resolves. The drop is delegated to `setup.sh reset`, which IS "replace the repo's setup.toml with the template baseline" and archives the file it replaces; a second `rm -f` here would be a second meaning for Reset. So the assertions are that the subcommand was dispatched, that apply followed it, and that the baseline afterwards is what the REAL merge answers -- the template's value, not the override the user had pending. |
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |
 | `_do_reset: the per-worktree layer survives a reset and still shows` | reset drops THIS REPO's layer and the operator's per-worktree file is not this repo's -- it is gitignored, never touched by tooling, and `setup.sh reset` leaves it alone. So a reset on a machine carrying one does not go "back to template defaults" there, and the menus have to keep showing what is actually in force rather than the template. |
@@ -10781,7 +10803,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_render_advanced_menu: tmpfs entry no longer dispatches` | - |
 | `_render_advanced_menu: security still dispatches` | - |
 
-### test/bats/unit/tui_spec.bats (142)
+### test/bats/unit/tui_spec.bats (143)
 
 Pure-logic unit tests for the TUI support libraries (`_tui_conf.sh`). No
 dialog/whiptail invocations here — strictly validators, mount-string
@@ -10971,6 +10993,7 @@ overlay; writes no override)
 | `setup_tui.sh --bogus exits 2 and names the argument on stderr (base#2543)` | - |
 | `setup_tui.sh -h still exits 0 (base#2543)` | - |
 | `setup_tui.sh --help still exits 0 (base#2543)` | - |
+| `setup_tui.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 
 ### test/bats/unit/upgrade_migration_reachability_spec.bats (5)
 
@@ -10982,7 +11005,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (56)
+### test/bats/unit/upgrade_spec.bats (68)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11072,6 +11095,18 @@ back is in upgrade_migration_reachability_spec.bats.
 | `upgrade.sh: config / setup.toml drift lines log their drift body through the real _log (base#1364)` | The drift WARNING lines tell the consumer their config was NOT updated; logged as upgrade_started they read as the upgrade beginning |
 | `upgrade.sh: a missing subtree root emits upgrade_subtree_root_not_found under LOG_FORMAT=json (base#1382)` | With the logger reachable (dist/script/docker/lib/ beside the copy) the failure must be a structured ERROR record naming the registered event |
 | `upgrade.sh: a lone copy with no logger still names upgrade_subtree_root_not_found and exits 1 (base#1382)` | The issue's own repro copies upgrade.sh alone, so log.sh is missing too; the failure must still name the registered event and exit 1 |
+| `main: an unknown argument after a version exits 1 without upgrading (base#2536)` | - |
+| `main: --dry-run after a version is refused, not ignored (base#2536)` | - |
+| `main: an unknown argument after --check exits 1 without checking (base#2536)` | - |
+| `main: an unknown argument after --gen-conf exits 1 without calling init.sh (base#2536)` | - |
+| `main: an unknown argument after --help exits 1 without printing usage (base#2536)` | - |
+| `main: a flag given as the --lang value is refused, not used as the language (base#2536)` | - |
+| `main: no argument still upgrades to the latest version (base#2536)` | - |
+| `main: an explicit version still upgrades to it (base#2536)` | - |
+| `main: --lang after a version is still accepted (base#2536)` | - |
+| `main: --check still runs the check (base#2536)` | - |
+| `main: --gen-conf alone still calls init.sh --gen-conf (base#2536)` | - |
+| `main: --help still prints usage and runs nothing (base#2536)` | - |
 
 ### test/bats/unit/upstream_spec.bats (10)
 
