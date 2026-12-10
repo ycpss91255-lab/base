@@ -9358,7 +9358,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (175)
+### test/bats/unit/template_spec.bats (177)
 
 | Test | Description |
 |------|-------------|
@@ -9449,6 +9449,8 @@ Unit tests for the repo-local command-group scaffolder
 | `stop.sh -h works in /lint/ layout` | - |
 | `build.sh errors with a clear diagnostic when bootstrap/_lib.sh missing (issue #104, #408)` | - |
 | `Dockerfile.example copies lib/ and wrapper/ into /lint/ (#406)` | - |
+| `Dockerfile.example devel-test keeps devel's working directory after the lint (base#2152)` | - |
+| `Dockerfile.example devel-test lints /lint/Dockerfile with /lint/.hadolint.yaml (base#2152)` | - |
 | `Dockerfile.example copies the runtime helper dir into /usr/local/lib/base/ in devel stage (#971)` | - |
 | `nothing in dist/script/docker/runtime/ has a destiny other than the helper dir (#971)` | - |
 | `Dockerfile.example commented runtime stage shows the helper-dir COPY example (#971)` | - |
