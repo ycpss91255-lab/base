@@ -20,7 +20,7 @@ setup() {
   CHECK="/source/script/ci/single_issue_pr.sh"
 
   export REPO="ycpss91255-lab/base"
-  unset PR_CLOSING_REFS PR_COMMITS PR_BODY
+  unset PR_CLOSING_REFS PR_COMMITS PR_BODY GITHUB_STEP_SUMMARY
 }
 
 # why: The whole point of the check. A script that always exited 0 would
@@ -215,4 +215,34 @@ setup() {
   assert_failure 1
   [[ "${stderr}" == *"alpha#1"* ]]
   [[ "${stderr}" == *"beta#2"* ]]
+}
+
+_two_refs_exempt() {
+  export PR_CLOSING_REFS=$'ycpss91255-lab/base#1\nycpss91255-lab/base#2'
+  export PR_BODY="$1"
+}
+
+@test "single_issue_pr.sh: an accepted exemption appends its reason to the job summary (base#1683)" {
+  _two_refs_exempt $'Single-issue-exempt: one rename spans both\r\n'
+  export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary.md"
+  printf 'earlier\n' > "${GITHUB_STEP_SUMMARY}"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  run cat "${GITHUB_STEP_SUMMARY}"
+  assert_line --index 0 "earlier"
+  assert_line --index 1 --partial "one rename spans both"
+  assert_line --index 1 --partial "ycpss91255-lab/base#1"
+  assert_line --index 1 --partial "ycpss91255-lab/base#2"
+}
+
+@test "single_issue_pr.sh: a PR that closes one issue leaves the job summary alone (base#1683)" {
+  export PR_CLOSING_REFS="ycpss91255-lab/base#1"
+  export PR_BODY="Single-issue-exempt: not needed"
+  export GITHUB_STEP_SUMMARY="${BATS_TEST_TMPDIR}/summary.md"
+  : > "${GITHUB_STEP_SUMMARY}"
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  [[ ! -s "${GITHUB_STEP_SUMMARY}" ]]
 }
