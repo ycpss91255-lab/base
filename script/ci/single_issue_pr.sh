@@ -32,6 +32,9 @@ main() {
   local -A seen=()
   local -a refs=()
   local ref other dup
+  if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
+    printf '%s\n' "single-issue-pr: PR_CLOSING_REFS is not set; this result is a best-effort parse of PR_BODY, not the CI verdict" >&2
+  fi
   while IFS= read -r ref; do
     [[ -n "${ref}" ]] || continue
     seen[${ref}]=1
