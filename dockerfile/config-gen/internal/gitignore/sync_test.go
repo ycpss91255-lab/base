@@ -92,6 +92,43 @@ func TestSyncPruneFailureStopsTheSync(t *testing.T) {
 	checkBody(t, path, body)
 }
 
+func TestSyncGoesOnWhenPruneIsSkipped(t *testing.T) {
+	old := createTemp
+	createTemp = func(string, string) (*os.File, error) { return nil, errors.New("denied") }
+	t.Cleanup(func() { createTemp = old })
+	for _, c := range []struct{ name, in, want string }{
+		{"entry missing", "# managed by template\ngone\n", "# managed by template\ngone\ne1\n"},
+		{"nothing missing", "# managed by template\ngone\ne1\n", "# managed by template\ngone\ne1\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := writeBody(t, c.in)
+			if err := Sync(path, []string{"e1"}, []string{"gone"}); !errors.Is(err, ErrSkipped) {
+				t.Errorf("Sync = %v, want ErrSkipped", err)
+			}
+			checkBody(t, path, c.want)
+		})
+	}
+}
+
+func TestSyncWriteErrorOutranksSkippedPrune(t *testing.T) {
+	oldTemp, oldOpen := createTemp, openFile
+	createTemp = func(string, string) (*os.File, error) { return nil, errors.New("denied") }
+	openFile = func(name string, _ int, _ os.FileMode) (*os.File, error) { return os.Open(name) }
+	t.Cleanup(func() { createTemp, openFile = oldTemp, oldOpen })
+	path := writeBody(t, "# managed by template\ngone\n")
+	if err := Sync(path, []string{"e1"}, []string{"gone"}); err == nil || errors.Is(err, ErrSkipped) {
+		t.Errorf("Sync = %v, want the write error and not ErrSkipped", err)
+	}
+}
+
+func TestSyncIgnoresEmptyEntries(t *testing.T) {
+	path := writeBody(t, "# managed by template\na")
+	if err := Sync(path, []string{"", "a"}, nil); err != nil {
+		t.Fatalf("Sync = %v, want nil", err)
+	}
+	checkBody(t, path, "# managed by template\na")
+}
+
 func TestSyncReadErrorReturned(t *testing.T) {
 	dir := t.TempDir()
 	err := Sync(dir, []string{"e1"}, nil)
