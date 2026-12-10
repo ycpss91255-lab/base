@@ -39,6 +39,7 @@ setup() {
   # under test.
   export GIT_CONFIG_GLOBAL=/dev/null
   export GIT_CONFIG_NOSYSTEM=1
+  unset LINT_GROUP
 
   SCRATCH="$(mktemp -d)"
   REPO_ROOT="${SCRATCH}"
@@ -263,6 +264,99 @@ _track() {
   [[ "${output}" == *"tracked CRLF lint: NOT RUN"* ]]
   [[ "${output}" == *"--tracked-crlf-only"* ]]
   [[ "${output}" != *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_run_tracked_crlf: an unreachable worktree gitdir FAILS a CI lint group (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: /nonexistent/main/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  LOG_FORMAT=json LINT_GROUP=1/4 run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"ci_tracked_crlf"* ]]
+  [[ "${output}" == *"NO file was examined"* ]]
+  [[ "${output}" != *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_run_tracked_crlf: a CI lint group over a readable index still passes (base#2250)" {
+  _plant a.sh 'one\n'
+  _track a.sh
+  LINT_GROUP=1/4 run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_tracked_crlf_gitdir_unreachable: a Windows drive path that exists is reachable (base#2250)" {
+  local _cwd="${SCRATCH}/cwd" _wt="${SCRATCH}/wt"
+  mkdir -p "${_cwd}/C:/main/.git/worktrees/wt" "${_wt}"
+  printf 'gitdir: C:/main/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  cd "${_cwd}"
+  run _tracked_crlf_gitdir_unreachable
+  [ "${status}" -eq 1 ]
+}
+
+@test "_tracked_crlf_gitdir_unreachable: lower-case and backslash drive paths that exist are reachable (base#2250)" {
+  local _cwd="${SCRATCH}/cwd" _wt="${SCRATCH}/wt" _target
+  mkdir -p "${_cwd}" "${_wt}"
+  REPO_ROOT="${_wt}"
+  cd "${_cwd}"
+  for _target in 'c:/main/wt' 'C:\main\wt'; do
+    mkdir -p "${_target}"
+    printf 'gitdir: %s\n' "${_target}" > "${_wt}/.git"
+    run _tracked_crlf_gitdir_unreachable
+    [ "${status}" -eq 1 ] || fail "${_target} was read as unreachable"
+  done
+}
+
+@test "_run_tracked_crlf: a linked worktree whose gitdir is visible is examined, not NOT RUN (base#2250)" {
+  _plant a.sh 'one\n'
+  _track a.sh
+  git -C "${SCRATCH}" -c user.name=t -c user.email=t@example.com commit -q -m init
+  git -C "${SCRATCH}" worktree add -q --detach "${SCRATCH}/linked"
+  REPO_ROOT="${SCRATCH}/linked"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"tracked CRLF lint: clean (1 tracked files"* ]]
+}
+
+@test "_run_tracked_crlf: a gitdir pointer without a final newline is still read (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: /nonexistent/main/.git/worktrees/wt' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"NOT RUN"* ]]
+}
+
+@test "_tracked_crlf_gitdir: a .git directory names no pointer and prints nothing (base#2250)" {
+  run _tracked_crlf_gitdir
+  [ "${status}" -eq 1 ]
+  [ -z "${output}" ]
+}
+
+@test "_run_tracked_crlf: NOT RUN names the gitdir exactly as the pointer spells a drive path (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: D:/nonexistent/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"NOT RUN"* ]]
+  [[ "${output}" == *"'D:/nonexistent/.git/worktrees/wt'"* ]]
+}
+
+@test "_run_tracked_crlf: NOT RUN also says how to fix a stale worktree pointer (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: ../gone/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"'${_wt}/../gone/.git/worktrees/wt'"* ]]
+  [[ "${output}" == *"--tracked-crlf-only"* ]]
+  [[ "${output}" == *"git worktree repair"* ]]
 }
 
 # why: The NOT RUN branch is for a pointer that does not resolve; a `.git`

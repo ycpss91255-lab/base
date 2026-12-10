@@ -74,9 +74,18 @@
 # lints and for the previous-release tags). Dying there would fail the
 # whole local lint phase for every worktree, over a question the container
 # cannot ask. So the driver says, in so many words, that it examined
-# nothing and names the host arm that can. A CI checkout's `.git` is a
-# directory, so that branch is unreachable on a runner, which is where
-# this lint gates.
+# nothing and names the host arm that can.
+
+_tracked_crlf_gitdir() {
+  local _dotgit="${REPO_ROOT}/.git" _line="" _target
+  [[ -f "${_dotgit}" ]] || return 1
+  IFS= read -r _line < "${_dotgit}" || [[ -n "${_line}" ]] || return 1
+  [[ "${_line}" == "gitdir: "* ]] || return 1
+  _target="${_line#gitdir: }"
+  [[ "${_target}" == /* || "${_target}" == [A-Za-z]:[/\\]* ]] \
+    || _target="${REPO_ROOT}/${_target}"
+  printf '%s\n' "${_target}"
+}
 
 # _tracked_crlf_gitdir_unreachable
 #   Succeed when ${REPO_ROOT}/.git is a worktree pointer FILE whose gitdir
@@ -84,12 +93,8 @@
 #   for no `.git` at all and for a pointer that resolves -- every one of
 #   which git itself must answer for.
 _tracked_crlf_gitdir_unreachable() {
-  local _dotgit="${REPO_ROOT}/.git" _line="" _target
-  [[ -f "${_dotgit}" ]] || return 1
-  IFS= read -r _line < "${_dotgit}" || [[ -n "${_line}" ]] || return 1
-  [[ "${_line}" == "gitdir: "* ]] || return 1
-  _target="${_line#gitdir: }"
-  [[ "${_target}" == /* ]] || _target="${REPO_ROOT}/${_target}"
+  local _target
+  _target="$(_tracked_crlf_gitdir)" || return 1
   [[ ! -d "${_target}" ]]
 }
 
@@ -110,16 +115,28 @@ _tracked_crlf_listing() {
   git -c "safe.directory=*" -C "${REPO_ROOT}" ls-files --eol -z > "${_out}"
 }
 
+_tracked_crlf_not_run() {
+  local _unread
+  _unread="${REPO_ROOT}/.git names the worktree gitdir '$(_tracked_crlf_gitdir)', which is not a directory this process can see, so the index could not be read and NO file was examined."
+  if [[ -n "${LINT_GROUP:-}" ]]; then
+    _die ci_tracked_crlf \
+      "${_unread} Lint group ${LINT_GROUP} is a CI gate, where an unread index is a failure: check the repository out with its own .git directory."
+    return 1
+  fi
+  echo "tracked CRLF lint: NOT RUN -- ${_unread} A container that" \
+       "bind-mounts only the checkout cannot see it: run" \
+       "'./script/test/test.sh --tracked-crlf-only' on the host that" \
+       "created the worktree. If that host reports this too, the pointer" \
+       "is stale: run 'git worktree repair <this worktree>' from the" \
+       "main checkout."
+}
+
 _run_tracked_crlf() {
   echo "--- Running tracked CRLF lint ---"
 
   if _tracked_crlf_gitdir_unreachable; then
-    echo "tracked CRLF lint: NOT RUN -- ${REPO_ROOT}/.git names a worktree" \
-         "gitdir this process cannot see (the checkout is bind-mounted" \
-         "without it), so the index could not be read and NO file was" \
-         "examined. Run './script/test/test.sh --tracked-crlf-only' on" \
-         "the host for the real answer."
-    return 0
+    _tracked_crlf_not_run
+    return
   fi
 
   local _listing
