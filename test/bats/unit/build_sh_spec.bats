@@ -46,7 +46,7 @@
 # so a hung `docker build`'s RUN step output is visible; `-vv` adds `set -x`
 # on the wrapper itself; usage help mentions all four spellings), and **#690
 # pre-build hook abort** (a failing `script/hooks/pre/build.sh` makes the
-# wrapper exit the hook's rc via `_run_pre_hook build "$@" || exit $?` AND
+# wrapper exit the hook's rc via `_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?` AND
 # `docker compose build` never runs).
 
 bats_require_minimum_version 1.5.0
@@ -1004,7 +1004,7 @@ EOS
 # ════════════════════════════════════════════════════════════════════
 # Pre-build hook abort
 #
-# build.sh guards its main work with `_run_pre_hook build "$@" || exit $?`
+# build.sh guards its main work with `_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?`
 # (after env prep, before `_compose_project build`). A failing pre-hook
 # must abort the wrapper with the hook's rc AND must NOT run docker build.
 # The `|| exit $?` idiom is fragile under set -e + ||-chaining, so a
@@ -1032,6 +1032,36 @@ HOOK
   # invocation to DOCKER_LOG; assert no `docker compose build` reached it.
   refute_output --partial "docker compose"
   assert [ ! -s "${DOCKER_LOG}" ] || ! grep -q 'compose .* build' "${DOCKER_LOG}"
+}
+
+@test "build.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  seed_argv_hooks "${SANDBOX}" build
+  run bash "${SANDBOX}/build.sh" --no-cache --no-prune -t devel
+  assert_success
+  assert_hook_argv pre --no-cache --no-prune -t devel
+  assert_hook_argv post --no-cache --no-prune -t devel
+}
+
+@test "build.sh --dry-run still skips both hooks (base#2540)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  seed_argv_hooks "${SANDBOX}" build
+  run bash "${SANDBOX}/build.sh" --dry-run --no-cache -t devel
+  assert_success
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
 }
 
 # ── config-gen digest build-arg (base#2045, part of base#2037 / base#1848) ──

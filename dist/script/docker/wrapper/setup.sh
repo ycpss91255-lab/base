@@ -449,8 +449,7 @@ _setup_dispatch() {
   esac
 }
 
-# The argv the post-setup hook is handed: main's args with the subcommand
-# already shifted off, exactly as the inline call used to pass them. A
+# The argv the post-setup hook is handed: main's args, subcommand included. A
 # global because the EXIT-trap callback below runs outside main's scope.
 _SETUP_POST_HOOK_ARGV=()
 
@@ -503,6 +502,7 @@ _setup_post_hook_atexit() {
 #   subcommands: apply | check-drift | set | show | list | add | remove | reset
 # ════════════════════════════════════════════════════════════════════
 main() {
+  local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
   local _subcmd=""
   # B-4 BREAKING: no-arg → help (was: silently aliased to apply).
@@ -531,13 +531,13 @@ main() {
   # pre-setup hook fires before any subcommand runs. Skipped
   # under --dry-run. Captured here (not per-subcommand) so all
   # subcommands get uniform pre/post coverage.
-  _run_pre_hook setup "$@" || exit $?
+  _run_pre_hook setup "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   # post-setup hook: registered on the EXIT trap rather than called after
   # the dispatch, so it fires on the failure path too WITHOUT a `||` guard
   # on the dispatch -- which would disable errexit inside every handler.
   # See _setup_post_hook_atexit.
-  _SETUP_POST_HOOK_ARGV=("$@")
+  _SETUP_POST_HOOK_ARGV=("${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}")
   _atexit _setup_post_hook_atexit
 
   # Deliberately unguarded: errexit must stay in force inside the handlers.
