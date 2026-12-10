@@ -156,6 +156,17 @@ func TestGitignorePruneModeFailure(t *testing.T) {
 	checkGitignoreFile(t, path, gitignoreGolden{mode: 0o664, file: body})
 }
 
+func TestGitignorePruneSkippedIsWarning(t *testing.T) {
+	path := t.TempDir()
+	stubPrune(t, func(p string, _ []string) error { return gitignore.Prune(p, []string{"old1"}) })
+	rc, stdout, stderr := cli(t, "gitignore", "prune", path)
+	want := "D\x00warn\x00gitignore_prune_skipped\x00" + path +
+		"\x00\x00\x00\x00retired entries were not pruned: not a regular file\x00"
+	if rc != 0 || len(stdout) != 0 || string(stderr) != want {
+		t.Errorf("gitignore prune = %d, stdout %q, stderr %q; want 0, empty and %q", rc, stdout, stderr, want)
+	}
+}
+
 func TestGitignorePruneOtherFailureIsIO(t *testing.T) {
 	path := stageGitignore(t, "x\n", 0o644)
 	stubPrune(t, func(string, []string) error { return errors.New("disk full") })
