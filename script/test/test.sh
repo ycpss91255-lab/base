@@ -595,14 +595,19 @@ _run_lint_tool() {
 # silently left `set +e` behind would disarm every check after it.
 _run_lint_tools() {
   _refuse_suppressed_errexit "the lint phase"
-  local _caller_opts="$-"
+  local _caller_opts="$-" _caller_traps
+  _caller_traps="$(trap -p INT TERM)"
   local -a _tools=( "$@" ) _running=() _status=() _failed=()
   local _cores _reports _i _pid _rc _next=0
   _cores="$(nproc 2>/dev/null)" || _cores=1
   _reports="$(mktemp -d)"
+  trap '_stop_lint_phase INT' INT
+  trap '_stop_lint_phase TERM' TERM
   set +e
   for _i in "${!_tools[@]}"; do
-    ( set -e; _run_lint_tool "${_tools[_i]}" ) > "${_reports}/${_i}" 2>&1 &
+    set -m
+    ( set -e; _run_lint_tool "${_tools[_i]}" ) < /dev/null > "${_reports}/${_i}" 2>&1 &
+    set +m
     _running[$!]="${_i}"
     while (( ${#_running[@]} >= _cores || ( ${#_running[@]} > 0 && _i == ${#_tools[@]} - 1 ) )); do
       _pid=""
@@ -620,9 +625,31 @@ _run_lint_tools() {
   done
   _failed+=( "${_tools[@]:_next}" )
   rm -rf "${_reports}"
+  trap - INT TERM
+  eval "${_caller_traps}"
   [[ "${_caller_opts}" != *e* ]] || set -e
   (( ${#_failed[@]} == 0 )) || _die ci_lint_phase_failed \
     "${#_failed[@]} of $# lint tools failed: ${_failed[*]}. Each report is above, in phase order; this run enumerated all of them."
+}
+
+_stop_lint_phase() {
+  local _pid
+  local -a _unfinished=()
+  trap '' INT TERM
+  for _pid in $(jobs -pr); do
+    kill -TERM -- "-${_pid}" 2>/dev/null
+  done
+  for (( ; _next < ${#_tools[@]}; _next++ )); do
+    [[ ! -e "${_reports}/${_next}" ]] || cat "${_reports}/${_next}"
+    case "${_status[_next]:-}" in
+      "") _unfinished+=( "${_tools[_next]}" ) ;;
+      0) ;;
+      *) _failed+=( "${_tools[_next]}" ) ;;
+    esac
+  done
+  rm -rf "${_reports}"
+  _die ci_lint_phase_failed \
+    "the lint phase was stopped by SIG${1}; not finished: ${_unfinished[*]:-none}; failed: ${_failed[*]:-none}. The reports written so far are above."
 }
 
 # Run the whole lint phase, in table order.
