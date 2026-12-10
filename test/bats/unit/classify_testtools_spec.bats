@@ -1203,8 +1203,8 @@ _gate_keys() {
 #   Runs release-gate's OWN step, lifted from the YAML, with
 #   `toJSON(needs)` built from <chain-results> and classify's outputs.
 #   ci-rollup's result is not taken from <chain-results>: the real rollup
-#   step runs on the same input, and its exit status is the result. Any
-#   other env binding returns 2.
+#   step runs on the same input, and its exit status is the result, unless
+#   CHAIN_ROLLUP names one. Any other env binding returns 2.
 _chain_gate() {
   local _results="${2}" _k _v _j _o _json="" _rollup=success
   local -A _cls=() _res=()
@@ -1214,7 +1214,7 @@ _chain_gate() {
     [[ -n "${_j}" ]] && _res["${_j}"]="${_v}"
   done <<< "${_results}"
   _chain_rollup "${1}" "${_results}" >/dev/null 2>&1 || _rollup=failure
-  _res[ci-rollup]="${_rollup}"
+  _res[ci-rollup]="${CHAIN_ROLLUP:-${_rollup}}"
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] || continue
     _o="{}"
@@ -1295,6 +1295,40 @@ _release_outputs() {
       run _chain_gate "${_out}" "${_results}"
       assert_failure 1
     done
+  done
+}
+
+# why: ci-rollup fails with a release-only job, which hides whether the gate
+# reads that job itself; a green rollup must not be enough to tag.
+@test "chain: release-checks names the release-only job that failed even when the rollup passed (base#772)" {
+  local _out _results _j
+  _out="$(_release_outputs dispatch)"
+  CHAIN_REF=refs/heads/main run _chain_results "${_out}"
+  assert_success
+  _results="${output}"
+  for _j in ${RELEASE_JOBS}; do
+    CHAIN_ROLLUP=success run _chain_gate "${_out}" \
+      "$(sed -E "s/^${_j} .*/${_j} failure/" <<< "${_results}")"
+    assert_failure 1
+    assert_output --partial "${_j} did not succeed (failure)"
+  done
+}
+
+# why: the step decides from the same keys as the job name, so a run that
+# left one release-only job out must not be judged as a release run.
+@test "chain: the release-gate step judges a run only when every release-only job was selected (base#772)" {
+  local _out _results _j
+  _out="$(_release_outputs dispatch)"
+  CHAIN_REF=refs/heads/main run _chain_results "${_out}"
+  assert_success
+  _results="${output}"
+  run _chain_gate "${_out}" "${_results}"
+  assert_success
+  refute_output --partial 'Not a release run'
+  for _j in ${RELEASE_JOBS}; do
+    run _chain_gate "${_out}"$'\n'"select_${_j//-/_}=false" "${_results}"
+    assert_success
+    assert_output --partial 'Not a release run'
   done
 }
 
