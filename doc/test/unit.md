@@ -6226,7 +6226,7 @@ local mode with it.
 | `prepare-prev-release: a tree .version that is not vX.Y.Z fails with no window (base#1729)` | a .version that is not vX.Y.Z cannot be placed against the floor, so no owed set can be derived from it. Reading it as "nothing owed" writes an empty window and goes green; the run must refuse, naming the bad version. |
 | `prepare-prev-release: with upstream unreachable a tree past 0.x still fails with no window (base#1729)` | a bad .version must refuse before upstream is asked anything, so an unreachable upstream cannot mask it behind a different failure. |
 
-### test/bats/unit/prev_release_gating_spec.bats (14)
+### test/bats/unit/prev_release_gating_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -6244,6 +6244,7 @@ local mode with it.
 | `prev-release gate: a shard a --shard-weights file takes the spec away from dispatches with no release tags` | the converse pin for the local form; a gate that ignored --shard-weights and used the `@test` count would refuse here. |
 | `prev-release gate: the unit shard a CI weights blob gives the spec refuses to start when the tags cannot be resolved` | base#2434. CI's bats-unit 1/12 ran prev_release_upgrade_spec with no .prev-release/ because the host decided from the checkout's weights while the container partitioned by compute-shards' blob. A gate that ignores the blob for a unit shard passes every test above; this is the case it fails. |
 | `prev-release gate: a unit shard a CI weights blob takes the spec away from dispatches with no release tags` | base#2434, the converse pin. Without it a gate that always answers yes for a unit shard would pass the test above while every unit shard pays a tag fetch for a spec it does not run. |
+| `prev-release gate: no spec lets a host dispatch write .prev-release into the mounted checkout (base#2166)` | - |
 
 ### test/bats/unit/probe_test_tools_spec.bats (29)
 
