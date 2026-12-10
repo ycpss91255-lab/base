@@ -1287,7 +1287,7 @@ _DEPLOY_PRIOR_CHILDREN=""
 
 _deploy_list_children() {
   local -n _dlc_out="${1:?"${FUNCNAME[0]}: missing out array"}"
-  local _parent="${2:?"${FUNCNAME[0]}: missing pid"}"
+  local _ancestor="${2:?"${FUNCNAME[0]}: missing pid"}"
   local -A _kids=()
   local _file _line _rest _pid
   _dlc_out=()
@@ -1299,11 +1299,11 @@ _deploy_list_children() {
     _rest="${_rest#* }"
     _kids["${_rest%% *}"]+=" ${_line%% *}"
   done
-  local -a _queue=("${_parent}")
+  local -a _queue=("${_ancestor}")
   while (( ${#_queue[@]} > 0 )); do
-    _parent="${_queue[0]}"
+    _ancestor="${_queue[0]}"
     _queue=("${_queue[@]:1}")
-    for _pid in ${_kids["${_parent}"]:-}; do
+    for _pid in ${_kids["${_ancestor}"]:-}; do
       [[ "${_DEPLOY_PRIOR_CHILDREN}" != *" ${_pid} "* ]] || continue
       _dlc_out+=("${_pid}")
       _queue+=("${_pid}")
