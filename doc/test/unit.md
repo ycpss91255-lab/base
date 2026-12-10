@@ -11192,7 +11192,7 @@ never heard of it.
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 3 of 4 (base#1094)` | base#1094 -- part 3 of the reach gate split by base#2003. Part 1 carries the rationale. |
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 4 of 4 (base#1094)` | base#1094 -- part 4 of the reach gate split by base#2003. Part 1 carries the rationale. |
-| `the four reach parts are registered once each (base#2003)` | base#2003 -- a part @test only runs if it is registered. Bats refuses two tests with one title in a file, and every part takes its part from an exact title, so 4 registered exact titles are parts 1..4 once each. Counted through bats' own --count and --filter, so a deleted part makes the count 3. |
+| `the four reach parts are registered once each (base#2003)` | base#2003 -- a part @test only runs if it is registered. Every part takes its part from an exact title, counted over every reach spec through bats' own --count and --filter, so a deleted part makes the count 3. |
 
 ### test/bats/unit/verify_extract_spec.bats (9)
 

@@ -66,13 +66,21 @@ load "${BATS_TEST_DIRNAME}/validated_key_reach_gate_helper"
   _reach_check_part
 }
 
-# why: base#2003 -- a part @test only runs if it is registered. Bats
-# refuses two tests with one title in a file, and every part takes its
-# part from an exact title, so 4 registered exact titles are parts 1..4
-# once each. Counted through bats' own --count and --filter, so a
-# deleted part makes the count 3.
+# why: base#2003 -- a part @test only runs if it is registered. Every part
+# takes its part from an exact title, counted over every reach spec through
+# bats' own --count and --filter, so a deleted part makes the count 3.
 @test "the four reach parts are registered once each (base#2003)" {
-  run bats --count --filter "^${_REACH_TITLE}, part [1-4] of 4 \\(base#1094\\)\$" "${BATS_TEST_FILENAME}"
+  local _n
+  local -a _specs=("${BATS_TEST_DIRNAME}"/validated_key_reach*_spec.bats)
+  run bats --count --filter "^${_REACH_TITLE}, part [1-4] of 4 \\(base#1094\\)\$" "${_specs[@]}"
   assert_success
   assert_output "4"
+  for _n in 1 2 3 4; do
+    run bats --count --filter "^${_REACH_TITLE}, part ${_n} of 4 \\(base#1094\\)\$" "${_specs[@]}"
+    assert_success
+    assert_output "1"
+  done
+  run grep -rlF --include='*.bats' --exclude='validated_key_reach*_spec.bats' \
+    "@test \"${_REACH_TITLE}, part " "${BATS_TEST_DIRNAME}/.."
+  assert_equal "${status}" 1
 }
