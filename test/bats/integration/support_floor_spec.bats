@@ -195,9 +195,9 @@ _assert_kept() {
   assert_equal "$(git -C "${REPO}" rev-parse HEAD)" "${HEAD_AFTER}"
 }
 
-@test "versions from v0.39.0 get the upgrade steps and older ones the re-create steps (base#2818)" {
+@test "versions from v0.41.0 get the upgrade steps and older ones the re-create steps (base#2818)" {
   local _from
-  for _from in v0.39.0 v0.38.99; do
+  for _from in v0.41.0 v0.40.99; do
     UP="${BATS_TEST_TMPDIR}/up-${_from}"
     REPO="${BATS_TEST_TMPDIR}/repo-${_from}"
     _git_repo "${UP}"
@@ -206,7 +206,7 @@ _assert_kept() {
     _pull "${TO}"
     _check "${TO}"
     assert_failure
-    if [[ "${_from}" == v0.39.0 ]]; then
+    if [[ "${_from}" == v0.41.0 ]]; then
       assert_output --partial "./.base/upgrade.sh ${STEP}"
       refute_output --partial "git subtree add"
     else
@@ -215,6 +215,22 @@ _assert_kept() {
       refute_output --partial "./.base/upgrade.sh ${STEP}"
     fi
   done
+}
+
+@test "the first step names the upgrade script the old version really has (base#2818)" {
+  _release v0.42.0
+  git -C "${UP}" mv upgrade.sh dist/script/base/upgrade.sh
+  git -C "${UP}" commit -q -m "the v0.42.0 layout"
+  git -C "${UP}" tag -f v0.42.0 > /dev/null
+  _git_repo "${REPO}"
+  git -C "${REPO}" commit -q --allow-empty -m "consumer"
+  git -C "${REPO}" subtree add -q --prefix=.base "${UP}" v0.42.0 --squash
+  _release "${TO}"
+  _pull "${TO}"
+  _check "${TO}"
+  assert_failure
+  assert_output --partial " ./.base/dist/script/base/upgrade.sh ${STEP}"
+  refute_output --partial "./.base/upgrade.sh"
 }
 
 @test "a source version that is missing or malformed is refused as unknown (base#2818)" {

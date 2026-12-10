@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **712 tests**.
+Integration specs under `test/bats/integration/`: **713 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1410,7 +1410,7 @@ months later, which is exactly how this was found.
 | `the migrated repo's per-stage placeholders match a created one byte for byte (#1044)` | Placeholders come from one definition, so they cannot drift |
 | `migrating twice is the same as migrating once (#1044)` | Idempotent end to end, not only per function |
 
-### test/bats/integration/support_floor_spec.bats (16)
+### test/bats/integration/support_floor_spec.bats (17)
 
 | Test | Description |
 |------|-------------|
@@ -1422,7 +1422,8 @@ months later, which is exactly how this was found.
 | `a pull that is already on a remote is not undone (base#2818)` | - |
 | `the floor admits its own release candidates and nothing older (base#2818)` | - |
 | `an upgrade that stays below the floor is left alone (base#2818)` | - |
-| `versions from v0.39.0 get the upgrade steps and older ones the re-create steps (base#2818)` | - |
+| `versions from v0.41.0 get the upgrade steps and older ones the re-create steps (base#2818)` | - |
+| `the first step names the upgrade script the old version really has (base#2818)` | - |
 | `a source version that is missing or malformed is refused as unknown (base#2818)` | - |
 | `a target version that is missing or malformed leaves the repo alone (base#2818)` | - |
 | `a shallow clone whose history ends at the pull is not refused (base#2818)` | - |

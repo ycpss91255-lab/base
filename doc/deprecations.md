@@ -63,8 +63,11 @@ is `_SUPPORT_STEP` in `dist/script/docker/lib/version_migrate.sh`.
 
 Known problems on the way:
 
-- From `v0.39.0` or `v0.40.0` the first step can leave uncommitted files.
-  The second step refuses a dirty tree, so commit them first (#2142).
+- The upgrade scripts of `v0.40.0` and older stop on their own, before
+  this check runs. They report a failed integrity check that names
+  `setup.sh`, and put the repo back (#1049). From `v0.39.0` or `v0.40.0`
+  go to `v0.41.0` first, commit the files it leaves behind (#2142), then
+  take the two steps.
 - `v0.43.0-rc9` cannot upgrade to `v0.43.0-rc10` or a later release
   candidate of `v0.43.0` with two digits. It compares them as text and
   reads the target as older (#2680). `v0.43.0` and everything after it
@@ -72,8 +75,8 @@ Known problems on the way:
 - `v0.43.0-rc9` rewrites every `.base/script/` path in the `Dockerfile`,
   including `.base/script/ci/`, which did not move. If yours copies a file
   from there, change that line back before you build (#2681).
-- An upgrade from below `v0.39.0` is not tested. The printed steps add
-  `.base` again at `v0.43.0-rc9` instead.
+- From below `v0.39.0` no upgrade path is tested. Remove `.base`, add it
+  again at `v0.43.0-rc9`, then upgrade.
 
 ## Removed in v0.11.0: `setup.sh` without a subcommand (BREAKING, no alias)
 

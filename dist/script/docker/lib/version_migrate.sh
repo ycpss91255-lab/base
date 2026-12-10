@@ -253,7 +253,7 @@ _vm_from_version() {
 
 _SUPPORT_FLOOR="v0.43.0"
 _SUPPORT_STEP="v0.43.0-rc9"
-_SUPPORT_STEP_FROM="v0.39.0"
+_SUPPORT_STEP_FROM="v0.41.0"
 
 _vm_below() {
   (( 10#$(_vm_key "$1") < 10#$(_vm_key "$2") ))
