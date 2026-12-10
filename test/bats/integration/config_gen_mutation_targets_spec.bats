@@ -251,6 +251,18 @@ _assert_manifest() {
     "A	${MOD}/b.go" "A	${MOD}/c.go"
 }
 
+@test "base: a refusal the origin/main fetch cannot repair does not name it (base#2116)" {
+  _stale_main
+  git -C "${W}" checkout -q -B main "${M0}"
+  CONFIG_GEN_MUTATION_CONTEXT=main-push _run_cgm --repo "${W}" "${S}/out"
+  _assert_cgm_refusal 1 config_gen_mutation_base_unreachable ref=HEAD^1 reason=missing
+  [[ "${stderr}" != *"git fetch"* ]] || fail "HEAD^1 refusal names a fetch: ${stderr}"
+  git clone -q --depth 1 "file://${W}" "${S}/c"
+  _run_cgm --repo "${S}/c" "${S}/out"
+  _assert_cgm_refusal 1 config_gen_mutation_base_unreachable ref=origin/main reason=shallow
+  [[ "${stderr}" != *"git fetch"* ]] || fail "shallow refusal names a fetch: ${stderr}"
+}
+
 # why: In a --depth 1 clone merge-base exits 0 and prints HEAD, which would
 # be a false "none"; the shallow clone is refused by name before any rule.
 @test "base: a --depth 1 clone is refused by name, in either context (base#1464)" {
