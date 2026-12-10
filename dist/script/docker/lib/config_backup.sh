@@ -83,9 +83,11 @@ _config_backup() {
   local _quiet="${3:-0}" _dst _rc=2
   while (( _rc == 2 )); do
     _dst="$(_config_backup_path "${_src}")" || return 1
-    [[ ! -f "${_dst}" ]] || break
-    _rc=1
-    if [[ ! -e "${_dst}" && ! -L "${_dst}" ]]; then
+    ! _config_backup_is_copy "${_src}" "${_dst}" || break
+    _rc=2
+    if [[ -e "${_dst}" && ! -f "${_dst}" ]]; then
+      _rc=1
+    elif [[ ! -e "${_dst}" && ! -L "${_dst}" ]]; then
       _rc=0
       _config_backup_place "${_src}" "${_dst}" || _rc=$?
     fi
