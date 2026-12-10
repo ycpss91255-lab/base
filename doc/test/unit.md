@@ -8650,6 +8650,30 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
 
+### test/bats/unit/setup_workspace_slot_spec.bats (19)
+
+| Test | Description |
+|------|-------------|
+| `add volumes.mount after clearing the workspace: an existing directory keeps WS_PATH (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a missing directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a file survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a named volume survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a relative directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a ${HOME} source survives apply (#2929)` | - |
+| `add volumes.mount after removing the only mount leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount to a setup.toml without [[volumes]] leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount after clearing slot 1 of two mounts appends as the third (#2929)` | - |
+| `add --local after clearing the workspace leaves setup.toml byte-identical (#2929)` | - |
+| `a data mount alone in slot 1 of setup.local.toml leaves setup.toml byte-identical (#2929)` | - |
+| `add warns when the source directory is missing and names the whole mount (#2929)` | - |
+| `add does not warn for a file, named volume, relative or variable source (#2929)` | - |
+| `add still reuses an empty slot of the other lists (#2929)` | - |
+| `apply keeps a custom container path in slot 1 and still takes WS_PATH from it (#2929)` | - |
+| `apply keeps a missing source mounted at a custom container path and says what it did (#2929)` | - |
+| `apply keeps a file, named volume, relative or variable source in slot 1 and prints WS_PATH (#2929)` | - |
+| `apply says nothing about the portable workspace mount or a cleared slot 1 (#2929)` | - |
+| `apply rewrites a stale workspace mount, naming the whole mount and the replacement (#2929)` | - |
+
 ### test/bats/unit/shell_metrics_spec.bats (59)
 
 | Test | Description |
@@ -10640,7 +10664,7 @@ the shipped tree rather than kept as a roster
 | `_edit_stage_list: an entry already in the config is offered and can be edited` | a stage list built only from pending overrides would not OFFER the entries already in setup.conf, and the user would have to retype a mount to change it. The row has to be rendered -- asserted here, because the queue would dispatch the click either way -- and editing it has to replace the value rather than append a second entry. |
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
 
-### test/bats/unit/tui_flow_spec.bats (106)
+### test/bats/unit/tui_flow_spec.bats (107)
 
 Interactive-flow tests for `setup_tui.sh` (#189). Sources `setup_tui.sh`
 directly and overrides `_tui_menu` / `_tui_select` / `_tui_inputbox` /
@@ -10744,6 +10768,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_swap_image_rule: source empty — moves target into source slot` | - |
 | `_swap_image_rule: both empty is a no-op` | - |
 | `_edit_list_section env_: add then back writes env_1` | - |
+| `_edit_list_section mount_: add keeps a cleared slot 1 empty and fills slot 2 (#2929)` | - |
 | `_edit_list_section env_: invalid value shows msgbox + retries` | - |
 | `_edit_list_section env_: empty input on existing entry marks removed` | - |
 | `_edit_list_section env_: add → next free index is max+1` | - |
