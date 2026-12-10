@@ -14,6 +14,7 @@ full_run() {
 }
 
 read_pages() {
+  # shellcheck disable=SC2016
   "${retry}" 3 5 -- bash -c 'out="$(gh api --paginate "$1")" || exit; printf "%s\n" "${out}"' _ "$1"
 }
 
