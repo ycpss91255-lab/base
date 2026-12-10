@@ -541,8 +541,8 @@ exports `BUILDKIT_PROGRESS=plain` so a hung `docker build`'s RUN step output
 is visible; `-vv` adds `set -x` on the wrapper itself; usage help mentions
 all four spellings), and **#690 pre-build hook abort** (a failing
 `script/hooks/pre/build.sh` makes the wrapper exit the hook's rc via
-`_run_pre_hook build "$@" || exit $?` AND `docker compose build` never
-runs).
+`_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?` AND `docker compose
+build` never runs).
 
 | Test | Description |
 |------|-------------|

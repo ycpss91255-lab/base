@@ -46,7 +46,7 @@
 # so a hung `docker build`'s RUN step output is visible; `-vv` adds `set -x`
 # on the wrapper itself; usage help mentions all four spellings), and **#690
 # pre-build hook abort** (a failing `script/hooks/pre/build.sh` makes the
-# wrapper exit the hook's rc via `_run_pre_hook build "$@" || exit $?` AND
+# wrapper exit the hook's rc via `_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?` AND
 # `docker compose build` never runs).
 
 bats_require_minimum_version 1.5.0
@@ -1004,7 +1004,7 @@ EOS
 # ════════════════════════════════════════════════════════════════════
 # Pre-build hook abort
 #
-# build.sh guards its main work with `_run_pre_hook build "$@" || exit $?`
+# build.sh guards its main work with `_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?`
 # (after env prep, before `_compose_project build`). A failing pre-hook
 # must abort the wrapper with the hook's rc AND must NOT run docker build.
 # The `|| exit $?` idiom is fragile under set -e + ||-chaining, so a

@@ -336,7 +336,7 @@ teardown() {
 # ════════════════════════════════════════════════════════════════════
 # Pre-stop hook abort
 #
-# stop.sh guards its teardown with `_run_pre_hook stop "$@" || exit $?`
+# stop.sh guards its teardown with `_run_pre_hook stop "${ORIG_ARGV[@]}" || exit $?`
 # (after env load, before `_down_project` → `docker compose down`). A
 # failing pre-hook must abort with the hook's rc AND must NOT run
 # compose down. Locked here so a refactor that drops/reorders the

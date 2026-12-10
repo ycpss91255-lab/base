@@ -806,7 +806,7 @@ EOS
 }
 
 @test "exec.sh post-exec hook failure overrides the forwarded rc (#690)" {
-  # exec.sh: `_run_post_hook exec "$@" || exit $?` (after capturing
+  # exec.sh: `_run_post_hook exec "${ORIG_ARGV[@]}" || exit $?` (after capturing
   # _exec_rc). A failing post-hook must override the container rc so the
   # wrapper surfaces the hook failure. Container command succeeds (rc 0);
   # the post-hook exits 9 → wrapper must exit 9, not 0.
@@ -858,7 +858,7 @@ HOOK
 }
 
 @test "exec.sh aborts on a failing pre-exec hook and skips compose exec (#690)" {
-  # exec.sh: `_run_pre_hook exec "$@" || exit $?` fires AFTER the
+  # exec.sh: `_run_pre_hook exec "${ORIG_ARGV[@]}" || exit $?` fires AFTER the
   # not-running guard, BEFORE `_compose_project exec`. A pre-hook that
   # exits 7 must abort the wrapper (status 7) and the docker `exec`
   # command must NEVER run. Real mode (pre-hook no-ops under --dry-run).

@@ -639,7 +639,7 @@ EOS
 # ════════════════════════════════════════════════════════════════════
 # Pre-prune hook abort
 #
-# prune.sh guards its prune work with `_run_pre_hook prune "$@" || exit $?`
+# prune.sh guards its prune work with `_run_pre_hook prune "${ORIG_ARGV[@]}" || exit $?`
 # (after arg parsing + target selection, before any `docker ... prune`).
 # A failing pre-hook must abort with the hook's rc AND must NOT run any
 # docker prune. Locked here so a refactor that drops/reorders the
