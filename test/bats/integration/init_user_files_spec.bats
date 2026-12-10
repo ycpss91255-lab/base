@@ -105,7 +105,7 @@ _assert_own_files_unchanged() {
 }
 
 _link_paths() {
-  printf '%s\n' justfile script/justfile \
+  printf '%s\n' .hadolint.yaml justfile script/justfile \
     script/{build,run,exec,stop,prune,setup,setup_tui}.sh \
     script/docker/justfile.docker script/base/justfile.base \
     script/base/completions.sh script/template/justfile.template \
@@ -114,6 +114,7 @@ _link_paths() {
 
 _base_file() {
   case "$1" in
+    .hadolint.yaml) printf 'dist/.hadolint.yaml' ;;
     justfile|script/justfile) printf 'dist/script/justfile' ;;
     script/*/*) printf 'dist/%s' "$1" ;;
     *) printf 'dist/script/docker/wrapper/%s' "${1##*/}" ;;
