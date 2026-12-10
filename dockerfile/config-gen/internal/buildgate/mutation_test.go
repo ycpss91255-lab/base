@@ -40,7 +40,8 @@ func TestTargets(t *testing.T) {
 	}
 }
 
-// testdata/golist-testcorpus.json is the live output of
+// testdata/golist-testcorpus.json is the module's own packages, one per
+// line and without their standard library Deps, from the output of
 // `go list -json=ImportPath,ForTest,Standard,Deps -test -deps ./...`
 // (go1.27.2) over a fixture module with this module's path:
 // internal/testcorpus (with a test), internal/helper (imports testcorpus,
