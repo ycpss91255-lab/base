@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **741 tests**.
+Integration specs under `test/bats/integration/`: **751 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1327,7 +1327,7 @@ the unit `tui_spec`.
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
 
-### test/bats/integration/init_no_dockerfile_spec.bats (4)
+### test/bats/integration/init_no_dockerfile_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -1335,6 +1335,16 @@ the unit `tui_spec`.
 | `upgrading a repo with no Dockerfile and no base links changes nothing outside the subtree (base#1737)` | - |
 | `upgrading a repo with base links but no Dockerfile refreshes the links and adds no container files (base#1737)` | - |
 | `the first subtree add still scaffolds a repo without a Dockerfile (base#1737)` | - |
+| `the first init scaffolds even with an upgrade variable left in the environment (base#1737)` | - |
+| `the first init after merging another branch scaffolds, upgrade variable or not (base#1737)` | - |
+| `the first init in a shallow clone scaffolds, upgrade variable or not (base#1737)` | - |
+| `init run by hand after a subtree-only upgrade scaffolds (base#1737)` | - |
+| `upgrading a repo whose only base link is a retired root one refreshes the links (base#1737)` | - |
+| `upgrading a repo whose script links are its own changes nothing outside the subtree (base#1737)` | - |
+| `upgrading a repo with a Dockerfile and no links still runs the resync (base#1737)` | - |
+| `scaffolding writes through no dangling symlink and leaves the entrypoint mode alone (base#1737)` | - |
+| `this tree's own upgrade.sh leaves a subtree-only repo alone, and init then sets it up (base#1737)` | - |
+| `this tree's own upgrade.sh adds no container files in a shallow clone (base#1737)` | - |
 
 ### test/bats/integration/init_protected_paths_spec.bats (2)
 
