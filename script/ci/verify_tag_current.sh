@@ -11,6 +11,7 @@ refuse() {
 
 [[ "${GITHUB_REF}" == refs/tags/* ]] || refuse "${GITHUB_REF} is not a tag"
 
+# shellcheck disable=SC2016
 refs="$("$(dirname "${BASH_SOURCE[0]:-$0}")/retry.sh" 3 5 -- \
   bash -c 'out="$("$@")" || exit; printf "%s\n" "${out}"' _ \
   git ls-remote origin "${GITHUB_REF}" "${GITHUB_REF}^{}")" \
