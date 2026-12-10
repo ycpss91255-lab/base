@@ -3078,6 +3078,88 @@ EOF
   assert_success
 }
 
+@test "migration 8 (nounset-source): a command written over several lines is bracketed as a whole (base#2151)" {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _before _after _n
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    _n=0
+    while IFS='@' read -r _before _after; do
+      printf '#!/usr/bin/env bash\nset -euo pipefail\n%b\necho end\n' "${_before}" \
+        > "${TEMP_DIR}/script/entrypoint.sh"
+      run bash -c "$(_src); apply_migrations '${DF}'"
+      assert_success
+      run cat "${TEMP_DIR}/script/entrypoint.sh"
+      assert_output "$(printf '#!/usr/bin/env bash\nset -euo pipefail\n%b\necho end\n' "${_after}")" \
+        || fail "${_engine}: from: ${_before}"
+      _m8_run
+      assert_success
+      assert_output --partial $'sourced\nend'
+      run bash -c "$(_src); _migrate_nounset_source_detect '${DF}'"
+      assert_failure 1 || fail "${_engine}: not settled: ${_before}"
+      (( ++_n ))
+    done <<'EOF'
+[[ -f /opt/ros/a/setup.bash ]] \\\n  && source /opt/ros/a/setup.bash@set +u\n[[ -f /opt/ros/a/setup.bash ]] \\\n  && source /opt/ros/a/setup.bash\nset -u
+source /opt/ros/a/setup.bash \\\n  --@set +u\nsource /opt/ros/a/setup.bash \\\n  --\nset -u
+# shellcheck source=/dev/null\nsource /opt/ros/a/setup.bash \\\n  --@set +u\n# shellcheck source=/dev/null\nsource /opt/ros/a/setup.bash \\\n  --\nset -u
+[[ -d / ]] &&\n  source /opt/ros/a/setup.bash@set +u\n[[ -d / ]] &&\n  source /opt/ros/a/setup.bash\nset -u
+[[ -e /none ]] || # note\n\n  # shellcheck source=/dev/null\n  source /opt/ros/a/setup.bash@set +u\n[[ -e /none ]] || # note\n\n  # shellcheck source=/dev/null\n  source /opt/ros/a/setup.bash\nset -u
+export A=1 \\\n  B=2\nsource /opt/ros/a/setup.bash@export A=1 \\\n  B=2\nset +u\nsource /opt/ros/a/setup.bash\nset -u
+: a\\\\\nsource /opt/ros/a/setup.bash@: a\\\\\nset +u\nsource /opt/ros/a/setup.bash\nset -u
+# note \\\nsource /opt/ros/a/setup.bash@# note \\\nset +u\nsource /opt/ros/a/setup.bash\nset -u
+set +u; \\\n  source /opt/ros/a/setup.bash; \\\n  set -u@set +u; \\\n  source /opt/ros/a/setup.bash; \\\n  set -u
+EOF
+    [ "${_n}" -eq 9 ]
+  done <<< "${_engines}"
+}
+
+@test "migration 8 (nounset-source): a guarded one-line case branch is left alone (base#2151)" {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  cat > "${TEMP_DIR}/script/entrypoint.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case x in
+  y|x) set +u; source /opt/ros/a/setup.bash; set -u ;;
+esac
+echo end
+EOF
+  cp "${TEMP_DIR}/script/entrypoint.sh" "${TEMP_DIR}/ep.orig"
+  run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+  assert_success
+  refute_output --partial 'entrypoint unchanged'
+  diff "${TEMP_DIR}/ep.orig" "${TEMP_DIR}/script/entrypoint.sh"
+  _m8_run
+  assert_success
+  assert_output $'sourced\nend'
+  run bash -c "$(_src); _migrate_nounset_source_detect '${DF}'"
+  assert_failure 1
+}
+
+@test "migration 8 (nounset-source): a rewrite that would not parse is declined with a warning (base#2151)" {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  cat > "${TEMP_DIR}/script/entrypoint.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case x in
+  x) source /opt/ros/a/setup.bash ;;
+esac
+EOF
+  cp "${TEMP_DIR}/script/entrypoint.sh" "${TEMP_DIR}/ep.orig"
+  run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+  assert_success
+  assert_output --partial 'entrypoint unchanged'
+  assert_output --partial '(base#2151)'
+  refute_output --partial 'entrypoint patched'
+  diff "${TEMP_DIR}/ep.orig" "${TEMP_DIR}/script/entrypoint.sh"
+  run bash -n "${TEMP_DIR}/script/entrypoint.sh"
+  assert_success
+}
+
 # why: where a function body stands in the file says nothing about when it
 # runs. One written above the `set -u` is called below it.
 @test "migration 8 (nounset-source): a function written before nounset is turned on is still bracketed (base#2149)" {
