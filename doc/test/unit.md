@@ -2249,6 +2249,16 @@ docker interaction from inside the test.
 | `_write_setup_conf: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | The template-rewrite writer behind TUI Save and `setup.sh remove` lands its rewrite the same way, so the same mode contract holds. |
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
 
+### test/bats/unit/config_backup_spec.bats (5)
+
+| Test | Description |
+|------|-------------|
+| `_config_backup fails when the copy fails and leaves the file alone (base#2732)` | - |
+| `_config_backup removes a half-written copy (base#2732)` | - |
+| `reset deletes nothing and fails when the backup fails (base#2732)` | - |
+| `apply takes no second backup of the same old .env cache (base#2732)` | - |
+| `the restore command works for a path with spaces (base#2732)` | - |
+
 ### test/bats/unit/config_gen_array_homes_spec.bats (2)
 
 The Go generator's schema tests iterate schema.Homes() and take each home's
