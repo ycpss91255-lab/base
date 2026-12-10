@@ -870,6 +870,9 @@ suffix marks the local variant that is yours. To retune an env value
 (a watchdog threshold, a component default), copy its line out of .env
 into .env.local and edit it there -- compose loads .env first and
 .env.local second, so yours wins, and .env.local survives a bundle update.
+A file under config/ is replaced when this folder is generated again; a copy
+that differs from the new one is saved first as config/<file>.bak (then
+.bak.1, .bak.2, ...).
 
 Caution: compose.yaml is machine-generated and fully resolved. To adjust a
 tunable value in the field, edit the matching file under config/ (a mounted
@@ -1338,12 +1341,31 @@ _deploy_stop_children() {
   done
 }
 
+_DEPLOY_STAGE_DIR=""
+_DEPLOY_NEW_OUT_DIR=""
+
+_drop_deploy_stage() {
+  local _why=""
+  if [[ -n "${_DEPLOY_STAGE_DIR}" ]] \
+     && ! _why="$(rm -rf -- "${_DEPLOY_STAGE_DIR}" 2>&1)"; then
+    _log_err setup deploy_work_rm_failed \
+      "display=[setup] deploy: could not remove the work dir ${_DEPLOY_STAGE_DIR}: ${_why}" \
+      "path=${_DEPLOY_STAGE_DIR}" || true
+  fi
+  if [[ -n "${_DEPLOY_NEW_OUT_DIR}" ]]; then
+    rmdir -- "${_DEPLOY_NEW_OUT_DIR}/config" "${_DEPLOY_NEW_OUT_DIR}" 2>/dev/null || true
+  fi
+  _DEPLOY_STAGE_DIR=""
+  _DEPLOY_NEW_OUT_DIR=""
+}
+
 _deploy_abort_cleanup() {
   local _work="${1:?"${FUNCNAME[0]}: missing work dir"}"
   local _why=""
   trap '' PIPE
   _deploy_stop_children
   _remove_own_extract_containers
+  _drop_deploy_stage
   if ! _why="$(rm -rf -- "${_work}" 2>&1)"; then
     _log_err setup deploy_work_rm_failed \
       "display=[setup] deploy: could not remove the work dir ${_work}: ${_why}" \
@@ -1354,7 +1376,14 @@ _deploy_abort_cleanup() {
 }
 
 _reclaim_work_dirs() {
-  local _root="${TMPDIR:-/tmp}"
+  local _root
+  for _root in "$@"; do
+    _reclaim_work_dirs_in "${_root}"
+  done
+}
+
+_reclaim_work_dirs_in() {
+  local _root="${1:?"${FUNCNAME[0]}: missing root"}"
   local _dir _owner _gone _why
   for _dir in "${_root}"/base-deploy.*; do
     [[ "${_dir##*/}" =~ ^base-deploy\.[A-Za-z0-9]{10}$ ]] || continue
@@ -1382,6 +1411,108 @@ _reclaim_work_dirs() {
           "path=${_dir}" ;;
     esac
   done
+}
+
+_install_deploy_bundle() {
+  local _work="${1:?"${FUNCNAME[0]}: missing work dir"}"
+  local _out="${2:?"${FUNCNAME[0]}: missing out dir"}"
+  local _pid="${3:?"${FUNCNAME[0]}: missing owner pid"}"
+  local _rel _dst _traps
+  local -a _rels=() _install=()
+
+  [[ -e "${_out}" || -L "${_out}" ]] || _DEPLOY_NEW_OUT_DIR="${_out}"
+  mkdir -p -- "${_out}" || return 1
+  [[ -z "${_DEPLOY_NEW_OUT_DIR}" ]] || chmod 700 -- "${_out}" || return 1
+  _DEPLOY_STAGE_DIR="$(mktemp -d "${_out}/base-deploy.XXXXXXXXXX")" || return 1
+  _deploy_owner_record "${_pid}" > "${_DEPLOY_STAGE_DIR}/owner" || true
+  mkdir -- "${_DEPLOY_STAGE_DIR}/new" "${_DEPLOY_STAGE_DIR}/old" || return 1
+  cp -a "${_work}/." "${_DEPLOY_STAGE_DIR}/new" || return 1
+
+  while IFS= read -r -d '' _rel; do
+    _rels+=("${_rel}")
+  done < <(find "${_DEPLOY_STAGE_DIR}/new" -type f -printf '%P\0' | sort -z)
+  for _rel in "${_rels[@]}"; do
+    _dst="${_out}/${_rel}"
+    if [[ -e "${_dst}" || -L "${_dst}" ]] && [[ ! -f "${_dst}" ]]; then
+      _log_err setup deploy_output_blocked \
+        "display=[setup] deploy: ${_dst} exists but is not a file, so the bundle was not written. Move it away and deploy again." \
+        "path=${_dst}"
+      return 1
+    fi
+  done
+  mkdir -p -- "${_out}/config" "${_DEPLOY_STAGE_DIR}/old/config" || return 1
+
+  for _rel in "${_rels[@]}"; do
+    _dst="${_out}/${_rel}"
+    if [[ ! -f "${_dst}" ]]; then
+      _install+=("${_rel}")
+      continue
+    fi
+    case "${_rel}" in
+      .env.local)
+        cmp -s -- "${_DEPLOY_STAGE_DIR}/new/${_rel}" "${_dst}" \
+          || _log_info setup deploy_env_local_kept \
+               "display=[setup] deploy: kept your ${_dst}; it was not changed" \
+               "path=${_dst}"
+        ;;
+      config/*)
+        ! cmp -s -- "${_DEPLOY_STAGE_DIR}/new/${_rel}" "${_dst}" || continue
+        [[ ! -s "${_dst}" ]] || _config_backup setup "${_dst}" || return 1
+        chmod --reference="${_dst}" -- "${_DEPLOY_STAGE_DIR}/new/${_rel}" || return 1
+        _install+=("${_rel}")
+        ;;
+      *) _install+=("${_rel}") ;;
+    esac
+  done
+
+  _traps="$(trap -p INT TERM HUP)"
+  trap '' INT TERM HUP
+  local _rc=0
+  _swap_deploy_files "${_out}" "${_install[@]}" || _rc=$?
+  trap - INT TERM HUP
+  eval "${_traps}"
+  return "${_rc}"
+}
+
+_swap_deploy_files() {
+  local _out="${1:?"${FUNCNAME[0]}: missing out dir"}"; shift
+  local _stage="${_DEPLOY_STAGE_DIR}"
+  local _rel _failed=0
+  local -a _placed=()
+  for _rel in "$@"; do
+    if [[ -e "${_out}/${_rel}" || -L "${_out}/${_rel}" ]] \
+       && ! mv -T -- "${_out}/${_rel}" "${_stage}/old/${_rel}"; then
+      _failed=1
+      break
+    fi
+    _placed+=("${_rel}")
+    if ! mv -T -- "${_stage}/new/${_rel}" "${_out}/${_rel}"; then
+      _failed=1
+      break
+    fi
+  done
+  (( _failed )) || return 0
+
+  local _stuck=0
+  for _rel in "${_placed[@]}"; do
+    if [[ -e "${_stage}/old/${_rel}" || -L "${_stage}/old/${_rel}" ]]; then
+      mv -fT -- "${_stage}/old/${_rel}" "${_out}/${_rel}" || _stuck=1
+    else
+      rm -f -- "${_out}/${_rel}" || _stuck=1
+    fi
+  done
+  if (( _stuck )); then
+    rm -f -- "${_stage}/owner"
+    _log_err setup deploy_restore_failed \
+      "display=[setup] deploy: could not put the previous bundle back into ${_out}. Its files are in ${_stage}/old; move them back by hand." \
+      "path=${_stage}/old"
+    _DEPLOY_STAGE_DIR=""
+    return 1
+  fi
+  _log_err setup deploy_install_failed \
+    "display=[setup] deploy: could not write the bundle into ${_out}; the previous files were put back" \
+    "path=${_out}"
+  return 1
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -1430,7 +1561,7 @@ _generate_deploy_bundle() {
 
   local _deploy_pid="${BASHPID}"
   if [[ "${DRY_RUN:-false}" != "true" ]]; then
-    _reclaim_work_dirs
+    _reclaim_work_dirs "${TMPDIR:-/tmp}" "$(dirname -- "${_out_dir}")"/*
   fi
 
   local _work_root _work
@@ -1566,11 +1697,12 @@ _generate_deploy_bundle() {
   fi
 
   # Install the assembled bundle into the output folder.
-  if (( _rc == 0 )); then
-    _dry_run_cmd mkdir -p "${_out_dir}" || _rc=$?
-  fi
-  if (( _rc == 0 )); then
-    _dry_run_cmd cp -a "${_work}/." "${_out_dir}/" || _rc=$?
+  if (( _rc == 0 )) && [[ "${DRY_RUN:-false}" == "true" ]]; then
+    _dry_run_cmd mkdir -p "${_out_dir}"
+    _dry_run_cmd cp -a "${_work}/." "${_out_dir}/"
+  elif (( _rc == 0 )); then
+    _install_deploy_bundle "${_work}" "${_out_dir}" "${_deploy_pid}" || _rc=$?
+    _drop_deploy_stage
   fi
 
   # base#1661: only remove a real child of the temp root; anything else is

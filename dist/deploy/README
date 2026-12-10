@@ -55,6 +55,11 @@ operator-tunable (`config/<component>/deploy.manifest`). Edit a file under
 image's baked default. Files NOT under `config/` are baked-only and require
 a rebuild to change.
 
+Generating the bundle into this same folder again replaces the files under
+`config/`. A copy that differs from the new one is saved first as
+`config/<file>.bak` (then `.bak.1`, `.bak.2`, ...), and the command prints how
+to restore it.
+
 **You edit these on the host; the container only reads them.** Each bind in
 `compose.yaml` ends in its access mode, and it is `:ro` unless the component
 explicitly declared that path writable (`<path> rw` in its manifest):
