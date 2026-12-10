@@ -13,10 +13,19 @@ It comes from a line-by-line search of the shell scripts and justfiles under
 `date`, `sort`, `sed`, `readlink`, `realpath`, `find`, `xargs`, `mktemp`,
 `cp`, `mv`, `ln`, `chmod` and `base64`, and for the commands `sha256sum`,
 `nproc`, `timeout`, `flock`, `setsid` and `tac`. `find`, `xargs`, `mktemp`,
-`cp` and `ln` use no GNU-only option, and the last three commands are not
-used. A call whose option sits on a continuation line is not found this way.
-No site was run on a macOS or BSD host: whether each form fails there is not
+`cp` and `ln` use no GNU-only option, and no host script uses the last three
+commands. A call whose option sits on a continuation line is not found this
+way. No site was run on a macOS or BSD host: whether each form fails there is not
 tested here.
+
+Two things are outside this list:
+
+- Programs that run in a container, because the image supplies their tools:
+  `dist/test/` and `dist/script/docker/runtime/`, except `logrotate.sh` there,
+  which `transcript.sh` also runs on the host and which uses none of these.
+  For example, `watchdog.sh` there uses `setsid` and `timeout`.
+- GNU extensions inside a pattern or a script text, such as `\t` in `sed` or
+  `\b` in `grep`. Only options and commands were searched.
 
 Each place is named by file and function, never by line number: a line number
 is wrong as soon as a line is added above it. "top level" is code outside any
@@ -195,6 +204,15 @@ says so.
 | `script/test/drivers/stale_setup_conf.sh` | `_run_stale_setup_conf` |
 | `script/test/drivers/test_name_backtick.sh` | `_tnb_collect` |
 | `script/test/drivers/tool_provenance.sh` | `_run_tool_provenance` |
+
+### `grep -lIZ`
+
+`-Z` ends each file name with a NUL byte. BSD and macOS `grep` read `-Z` as
+"decompress the input".
+
+| File | Function |
+|------|----------|
+| `script/test/drivers/just_provenance.sh` | `_jp_candidates` |
 
 ### `sort -zu`
 
