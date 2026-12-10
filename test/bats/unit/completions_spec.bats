@@ -215,3 +215,169 @@ teardown() {
   assert_output --partial "unsupported --lang value xx"
   assert [ -f "${BASH_TARGET}" ]
 }
+
+_mine() {
+  mkdir -p "$(dirname "$1")"
+  printf 'mine: %s\n' "$1" > "$1"
+}
+
+@test "install backs a user's own file up and prints where, for every shell (base#2956)" {
+  local _sh _file
+  while read -r _sh _file; do
+    _mine "${_file}"
+    LOG_FORMAT=text run "${COMPLETIONS}" install --shell "${_sh}"
+    assert_success
+    assert_equal "$(cat "${_file}.bak" 2>/dev/null)" "mine: ${_file}"
+    assert_output --partial "${_file}.bak"
+    run grep -c "JUST_COMPLETE=bash\|dynamic-completer" "${_file}"
+    assert_output 1
+  done <<< "bash ${BASH_TARGET}
+fish ${FISH_TARGET}
+zsh ${ZSH_TARGET}"
+}
+
+@test "installing again adds no backup and keeps the first one (base#2956)" {
+  local _file
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do _mine "${_file}"; done
+  "${COMPLETIONS}" install --shell all
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "${_file}.bak" 2>/dev/null)" "mine: ${_file}"
+    assert [ ! -e "${_file}.bak.1" ]
+    printf 'second edit\n' > "${_file}"
+  done
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "${_file}.bak")" "mine: ${_file}"
+    assert_equal "$(cat "${_file}.bak.1")" "second edit"
+  done
+}
+
+@test "installing over its own file makes no backup (base#2956)" {
+  "${COMPLETIONS}" install --shell all
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  run find "${SANDBOX}" -name '*.bak*'
+  assert_output ""
+}
+
+@test "uninstall keeps a user's own file and prints where and why, for every shell (base#2956)" {
+  local _sh _file
+  while read -r _sh _file; do
+    _mine "${_file}"
+    run "${COMPLETIONS}" uninstall --shell "${_sh}"
+    assert_success
+    assert_equal "$(cat "${_file}" 2>/dev/null)" "mine: ${_file}"
+    assert_output --partial "kept ${_file}"
+    assert_output --partial "older just"
+    assert_output --partial "rm -- ${_file}"
+  done <<< "bash ${BASH_TARGET}
+fish ${FISH_TARGET}
+zsh ${ZSH_TARGET}"
+}
+
+@test "uninstall keeps an installed file the user added a line to (base#2956)" {
+  local _file
+  "${COMPLETIONS}" install --shell all
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do echo "# mine" >> "${_file}"; done
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(tail -n 1 "${_file}" 2>/dev/null)" "# mine"
+  done
+}
+
+@test "install replaces a symbolic link and leaves the linked file alone (base#2956)" {
+  _mine "${SANDBOX}/dotfiles/just"
+  mkdir -p "$(dirname "${BASH_TARGET}")"
+  ln -s "${SANDBOX}/dotfiles/just" "${BASH_TARGET}"
+  run "${COMPLETIONS}" install --shell bash
+  assert_success
+  assert_equal "$(cat "${SANDBOX}/dotfiles/just")" "mine: ${SANDBOX}/dotfiles/just"
+  assert_equal "$(cat "${BASH_TARGET}.bak")" "mine: ${SANDBOX}/dotfiles/just"
+  assert [ ! -L "${BASH_TARGET}" ]
+  assert_equal "$(cat "${BASH_TARGET}")" 'eval "$(JUST_COMPLETE=bash just)"'
+}
+
+@test "uninstall keeps a symbolic link, even to the same content (base#2956)" {
+  mkdir -p "${SANDBOX}/dotfiles" "$(dirname "${BASH_TARGET}")"
+  printf 'eval "$(JUST_COMPLETE=bash just)"\n' > "${SANDBOX}/dotfiles/just"
+  ln -s "${SANDBOX}/dotfiles/just" "${BASH_TARGET}"
+  run "${COMPLETIONS}" uninstall --shell bash
+  assert_success
+  assert [ -L "${BASH_TARGET}" ]
+  assert_output --partial "symbolic link"
+}
+
+@test "install leaves the other name of a hard-linked file alone (base#2956)" {
+  _mine "${BASH_TARGET}"
+  ln "${BASH_TARGET}" "${SANDBOX}/other"
+  run "${COMPLETIONS}" install --shell bash
+  assert_success
+  assert_equal "$(cat "${SANDBOX}/other")" "mine: ${BASH_TARGET}"
+}
+
+@test "a just that fails changes nothing on install or uninstall (base#2956)" {
+  mock_cmd "just" 'echo partial; exit 1'
+  _mine "${FISH_TARGET}"
+  run "${COMPLETIONS}" install --shell fish
+  assert_failure
+  assert_output --partial "${FISH_TARGET}"
+  assert_equal "$(cat "${FISH_TARGET}")" "mine: ${FISH_TARGET}"
+  assert [ ! -e "${FISH_TARGET}.bak" ]
+  printf 'partial\n' > "${FISH_TARGET}"
+  run "${COMPLETIONS}" uninstall --shell fish
+  assert_success
+  assert_equal "$(cat "${FISH_TARGET}" 2>/dev/null)" "partial"
+  run "${COMPLETIONS}" install --shell zsh
+  assert_failure
+  assert [ ! -e "${ZSH_TARGET}" ]
+}
+
+@test "install changes nothing when the backup cannot be written (base#2956)" {
+  _mine "${BASH_TARGET}"
+  mkdir "${BASH_TARGET}.bak"
+  run "${COMPLETIONS}" install --shell bash
+  assert_failure
+  assert_equal "$(cat "${BASH_TARGET}")" "mine: ${BASH_TARGET}"
+}
+
+@test "install refuses a dangling link and a directory (base#2956)" {
+  mkdir -p "$(dirname "${BASH_TARGET}")"
+  ln -s "${SANDBOX}/absent" "${BASH_TARGET}"
+  run "${COMPLETIONS}" install --shell bash
+  assert_failure
+  assert [ -L "${BASH_TARGET}" ]
+  assert [ ! -e "${SANDBOX}/absent" ]
+  rm "${BASH_TARGET}"
+  mkdir "${BASH_TARGET}"
+  run "${COMPLETIONS}" install --shell bash
+  assert_failure
+  run ls -A "${BASH_TARGET}"
+  assert_output ""
+}
+
+@test "install zsh prints nothing but the fpath hint on stdout, also with a backup (base#2956)" {
+  _mine "${ZSH_TARGET}"
+  run --separate-stderr "${COMPLETIONS}" install --shell zsh
+  assert_success
+  assert_output "fpath+=(${XDG_DATA_HOME}/zsh/site-functions); autoload -U compinit; compinit"
+  assert [ -f "${ZSH_TARGET}.bak" ]
+}
+
+@test "a new loader gets the permissions of the umask (base#2956)" {
+  umask 022
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  run stat -c %a "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"
+  assert_output $'644\n644\n644'
+}
+
+@test "--help says what happens to a user's own file (base#2956)" {
+  run "${COMPLETIONS}" --help
+  assert_success
+  assert_output --partial ".bak"
+  assert_output --partial "is kept"
+}

@@ -1749,7 +1749,7 @@ still arrive as 1.
 | `yaml_step_run: a step that carries no run: yields NOTHING, not 'null' (#1013)` | The load-bearing case for every caller's `[ -s ... ]` guard. yq answers a missing key with the literal `null` at status 0, which is a one-line script the guard accepts and bash runs as a command -- so a spec asserting "this step fails" passes on `null: command not found` against a workflow whose step runs no shell at all. |
 | `yaml_step_run: a step name that matches nothing yields nothing (#1013)` | The other end of the same contract -- a step name that resolves to nothing (a rename, a typo) must be empty output, which is what turns a caller's guard into a loud failure instead of a silently empty run. |
 
-### test/bats/unit/completions_spec.bats (17)
+### test/bats/unit/completions_spec.bats (31)
 
 Unit tests for the opt-in shell tab-completion installer
 `dist/script/base/completions.sh` (#653, ADR-00000011), reached as `just
@@ -1778,6 +1778,20 @@ hint, default `$SHELL` detection, and uninstall.
 | `--shell with no value is a usage error, not an infinite loop (#955)` | missing flag value -> exit 2, no arg-loop spin |
 | `completions: an option without a value exits 2 and installs nothing (base#2860)` | - |
 | `completions: an unsupported --lang value still only warns and installs (base#2860 regression)` | - |
+| `install backs a user's own file up and prints where, for every shell (base#2956)` | - |
+| `installing again adds no backup and keeps the first one (base#2956)` | - |
+| `installing over its own file makes no backup (base#2956)` | - |
+| `uninstall keeps a user's own file and prints where and why, for every shell (base#2956)` | - |
+| `uninstall keeps an installed file the user added a line to (base#2956)` | - |
+| `install replaces a symbolic link and leaves the linked file alone (base#2956)` | - |
+| `uninstall keeps a symbolic link, even to the same content (base#2956)` | - |
+| `install leaves the other name of a hard-linked file alone (base#2956)` | - |
+| `a just that fails changes nothing on install or uninstall (base#2956)` | - |
+| `install changes nothing when the backup cannot be written (base#2956)` | - |
+| `install refuses a dangling link and a directory (base#2956)` | - |
+| `install zsh prints nothing but the fpath hint on stdout, also with a backup (base#2956)` | - |
+| `a new loader gets the permissions of the umask (base#2956)` | - |
+| `--help says what happens to a user's own file (base#2956)` | - |
 
 ### test/bats/unit/compose_emit/blocks_spec.bats (38)
 
