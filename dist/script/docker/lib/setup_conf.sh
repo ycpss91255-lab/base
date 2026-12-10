@@ -57,16 +57,13 @@ unset _setup_conf_lib_dir
 #                                 shared, what CI and every other checkout
 #                                 of this repo uses
 #   <repo>/setup.local.toml       the operator's per-worktree override --
-#                                 gitignored, written only by an explicit
-#                                 --local or by the one-time INI migration,
 #                                 visible only on this machine
 #
 # The `local` infix means exactly what the repo's file-naming convention
 # says it means: the standard name is ours, the `.local.` infix marks the
 # operator's local variant. `setup.local.toml` is the local variant OF
-# `setup.toml` and therefore shares its grammar -- same tables, same keys,
-# same merge rule (tables key by key, arrays whole) -- rather than being a
-# second schema.
+# `setup.toml` and therefore shares its grammar -- same tables, same keys --
+# rather than being a second schema.
 #
 # It acts BEFORE compose.yaml is generated (one compose.yaml per worktree),
 # which is what distinguishes it from the ADR-00000022 runtime `.env`
