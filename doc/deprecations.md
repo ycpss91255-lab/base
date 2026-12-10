@@ -44,12 +44,12 @@ v1.0.0** and remove every entry's legacy path.
   `test/bats/unit/deprecations_doc_spec.bats` fails when a file that reads
   the alias is missing from this list.
   - `dist/script/docker/lib/deploy.sh`: the legacy fallback in
-    `_resolve_deploy_config`.
+    `_resolve_deploy_context`.
   - `dist/script/docker/lib/stage.sh`: the per-stage fallback that reads
     `deploy.runtime`, and `deploy.runtime` in
     `_validate_stage_override_key`.
-  - `dist/script/docker/lib/schema.sh`: the `deploy.runtime` rows marked
-    `legacy alias` in `SCHEMA_VALIDATOR` and `SCHEMA_I18N`.
+  - `dist/script/docker/lib/schema.sh`: the `deploy.runtime` rows in
+    `SCHEMA_VALIDATOR` and `SCHEMA_I18N`.
   - `dist/script/docker/wrapper/setup.sh`: the `runtime_deprecated` message
     in every language.
   - `dist/script/docker/wrapper/setup_tui.sh`: the `deploy.runtime.migrate`
@@ -73,8 +73,14 @@ v1.0.0** and remove every entry's legacy path.
   `dist/script/docker/lib/ini_to_toml_migrate.sh` and
   `dockerfile/config-gen/internal/convert/runtime.go` until the converters
   themselves are removed.
-- **After removal:** a `setup.toml` that still carries `runtime` errors. The
-  v1.0.0 downstream-upgrade workflow must rewrite the key first.
+- **After removal:** the old key fails differently in the two tables.
+  - `runtime` under `[deploy]`: `apply` stops with an error.
+  - `deploy.runtime` under `[stage:<name>]`: `apply` succeeds and prints one
+    warning that the key is not allowed. The key is ignored, so
+    `compose.yaml` loses `runtime: nvidia` for that stage and its GPU setting
+    stops working.
+- **Before removal:** the v1.0.0 downstream-upgrade workflow must rewrite both
+  keys, `[deploy] runtime` and every `[stage:<name>] deploy.runtime`.
 
 ## Removed in v0.11.0: `setup.sh` without a subcommand (BREAKING, no alias)
 
