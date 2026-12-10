@@ -1311,7 +1311,26 @@ _generate_deploy_bundle() {
   local _rc=0
   # Build the image tagged <repo>:<stage>-<version> so the field docker load
   # aligns with the compose image ref.
+  #
+  # #2696: the template Dockerfile evaluates `FROM ${TEST_TOOLS_IMAGE} AS
+  # test-tools-stage` unconditionally (line 542), even when building only the
+  # `runtime` target. Without the build-arg it expands to an empty base name
+  # and the whole deploy build dies. Resolve it through the checkout's own
+  # producer (`script/test/test.sh --test-tools-image`, the same one
+  # build.sh/compose.sh use) and pass it explicitly; a caller-pinned
+  # TEST_TOOLS_IMAGE wins verbatim. Still no default: if neither source can
+  # say what it is, the build fails exactly as before, loudly.
+  local -a _build_args=()
+  if [[ -z "${TEST_TOOLS_IMAGE:-}" && -x "${_base}/script/test/test.sh" ]]; then
+    local _tti=""
+    _tti="$("${_base}/script/test/test.sh" --test-tools-image 2>/dev/null)" || _tti=""
+    [[ -n "${_tti}" ]] && export TEST_TOOLS_IMAGE="${_tti}"
+  fi
+  if [[ -n "${TEST_TOOLS_IMAGE:-}" ]]; then
+    _build_args+=(--build-arg "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}")
+  fi
   _dry_run_cmd docker build --target "${_stage}" \
+    ${_build_args[@]+"${_build_args[@]}"} \
     -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
   # Save + xz-compress into the bundle (deploy.sh unxz | docker loads it).
   if (( _rc == 0 )); then
