@@ -61,7 +61,6 @@ readonly _MOVING_TAG_DEFAULT_RE='^[[:space:]]*default:[[:space:]]*["'"'"']?(late
 # per sanctioned occurrence. An occurrence is suppressed only when its path,
 # kind and scope match an entry and its line carries the entry's non-empty
 # token.
-# Scope 'comment': the line starts with optional blanks then '#'.
 # Scope 'line:<anchor>': the line contains the fixed string <anchor>.
 # An entry covers exactly <count> occurrences: one more is a new consumer,
 # one fewer is a stale entry. Both fail, as do a <count> that is not a
@@ -72,7 +71,6 @@ readonly _MOVING_TAG_ALLOWLIST=(
   "script/test/test.sh|indirect|line:printf 'test-tools:%s|1|test-tools:%s|the local tag: a content hash of the tooling inputs"
   'script/ci/obtain_test_tools.sh|moving|line:_OBTAIN_ROLLING_TAG=|1|ghcr.io/ycpss91255-lab/test-tools:main|bootstrap pull, retagged to the local content tag only when its hash matches'
   'script/ci/obtain_test_tools.sh|moving|line:::warning::the pulled test-tools:main|1|test-tools:main|warning text naming the bootstrap tag'
-  '.github/workflows/release-test-tools.yaml|untagged|comment|1|ghcr.io/ycpss91255-lab/test-tools|header comment naming the published repository'
   '.github/workflows/release-test-tools.yaml|untagged|line:IMAGE: |1|ghcr.io/ycpss91255-lab/test-tools|the publish job: the repository the release tags (:<ver>, :latest, :main) are pushed to'
   'script/ci/testtools_image.sh|untagged|line:readonly _TESTTOOLS_IMAGE_REPO=|1|ghcr.io/ycpss91255-lab/test-tools|the repository the version-scoped tag is built from'
   'dist/script/docker/wrapper/build.sh|indirect|line:_test_tools_image=|1|test-tools:${_tt_ver}|the local tag for the pinned .base/.version'
@@ -81,9 +79,6 @@ readonly _MOVING_TAG_ALLOWLIST=(
   "script/ci/job_env.sh|indirect|line:printf 'TEST_TOOLS_IMAGE=test-tools:ci-%s|1|test-tools:ci-%s|the per-job local tag, base#2321"
   '.github/workflows/self-test.yaml|indirect|line:TEST_TOOLS_IMAGE: |1|test-tools:ci-${{|a per-run local tag'
   '.github/workflows/self-test.yaml|indirect|line:TEST_TOOLS_ARTIFACT_TAG: |1|test-tools:artifact-${{|a per-run artifact tag'
-  '.github/workflows/release-worker.yaml|moving|comment|1|test-tools:latest|history comment (the rc tags moved :latest)'
-  'script/ci/release-ref.sh|moving|comment|1|test-tools:latest|comment naming the rolling tag a human pulls'
-  'script/ci/testtools_paths.sh|moving|comment|1|test-tools:main|comment naming the rolling tag'
 )
 
 # The driver itself: its allow-list table spells out every sanctioned token,
@@ -113,7 +108,6 @@ _moving_tag_allowed() {
     [[ "${_path}" == "${_rel}" && "${_ekind}" == "${_kind}" ]] || continue
     [[ -n "${_token}" && "${_line}" == *"${_token}"* ]] || continue
     case "${_scope}" in
-      comment) [[ "${_line}" =~ ^[[:space:]]*# ]] && return 0 ;;
       line:?*) [[ "${_line}" == *"${_scope#line:}"* ]] && return 0 ;;
     esac
   done
@@ -178,6 +172,7 @@ _run_moving_tag() {
     _lineno=0
     while IFS= read -r _line || [[ -n "${_line}" ]]; do
       _lineno=$(( _lineno + 1 ))
+      [[ ! "${_line}" =~ ^[[:space:]]*# ]] || continue
       _kind=""
       if [[ "${_line}" =~ ${_MOVING_TAG_RE} ]]; then
         _kind=moving
@@ -208,6 +203,11 @@ _run_moving_tag() {
     if [[ -z "${_reason//[[:space:]]/}" ]]; then
       printf '%s: allow-list entry has an empty reason; say why the reference is sanctioned\n' \
         "${_path}"
+      _violations=$(( _violations + 1 ))
+    fi
+    if [[ "${_scope}" != line:* ]]; then
+      printf '%s: allow-list entry scope must be line:<anchor>, got %s\n' \
+        "${_path}" "${_scope:-<empty>}"
       _violations=$(( _violations + 1 ))
     fi
     if [[ "${_scope}" == line: ]]; then
