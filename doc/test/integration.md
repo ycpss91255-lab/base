@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **657 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -346,6 +346,20 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: continuation events golden equals the issue's literal events` | the issue gives the continuation events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_parser_golden_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: crlf` | - |
+| `s43 arg_user golden: escaped_quote` | - |
+| `s43 arg_user golden: join_nospace` | - |
+| `s43 arg_user golden: unknown_directive` | - |
+| `s43 arg_user golden: crlf events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: crlf fixture keeps carriage returns` | - |
+| `s43 arg_user golden: every fixture equals the bytes its source unit test writes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
 ### test/bats/integration/config_gen_s43_arg_user_scope_golden_spec.bats (10)
 
