@@ -28,6 +28,10 @@ set -euo pipefail
 _completions_self="$(readlink -f -- "${BASH_SOURCE[0]:-$0}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]:-$0}")"
 # shellcheck source=dist/script/docker/lib/i18n.sh
 source "$(dirname -- "${_completions_self}")/../docker/lib/i18n.sh"
+# shellcheck source=dist/script/docker/lib/log.sh
+source "$(dirname -- "${_completions_self}")/../docker/lib/log.sh"
+# shellcheck source=dist/script/docker/lib/config_backup.sh
+source "$(dirname -- "${_completions_self}")/../docker/lib/config_backup.sh"
 unset _completions_self
 
 # ── messaging ───────────────────────────────────────────────────────────────
@@ -49,8 +53,11 @@ Usage: completions.sh <install|uninstall> [--shell bash|zsh|fish|all]
 Opt-in shell tab-completion for `just`. Writes the dynamic completion loader
 into the shell's standard auto-load directory; never edits a shell rc.
 
-  install     write the completion loader for the selected shell(s)
-  uninstall   remove the completion loader for the selected shell(s)
+  install     write the completion loader for the selected shell(s); a file
+              of yours that is already there is backed up first, as
+              <file>.bak, <file>.bak.1, and so on
+  uninstall   remove the completion loader for the selected shell(s); a file
+              with other content is kept
 
   --shell     bash | zsh | fish | all  (default: detect from $SHELL)
   --lang      en | zh-TW | zh-CN | ja  (default: auto-detect from
@@ -97,33 +104,28 @@ _detect_shell() {
 
 # ── install ─────────────────────────────────────────────────────────────────
 
-_install_bash() {
-  local target
-  target="$(_bash_target)"
-  mkdir -p "$(dirname "${target}")"
-  # The bash loader is written verbatim -- the $(...) must reach the file so it
-  # evaluates the dynamic completer at shell startup, not here.
+_loader() {
+  if [[ "$1" != bash ]]; then
+    JUST_COMPLETE="$1" just
+    return
+  fi
   # shellcheck disable=SC2016
-  printf 'eval "$(JUST_COMPLETE=bash just)"\n' > "${target}"
-  _msg "installed bash completions -> ${target}"
+  printf 'eval "$(JUST_COMPLETE=bash just)"\n'
 }
 
-_install_fish() {
-  local target
-  target="$(_fish_target)"
-  mkdir -p "$(dirname "${target}")"
-  JUST_COMPLETE=fish just > "${target}"
-  _msg "installed fish completions -> ${target}"
-}
-
-_install_zsh() {
-  local dir target
-  dir="$(_zsh_dir)"
-  target="$(_zsh_target)"
-  mkdir -p "${dir}"
-  JUST_COMPLETE=zsh just > "${target}"
-  _msg "installed zsh completions -> ${target}"
-  _zsh_fpath_hint "${dir}"
+_install_one() {
+  local shell="$1" target="$2" tmp rc=0
+  tmp="$(mktemp -d)"
+  if ! _loader "${shell}" > "${tmp}/loader"; then
+    _err "just could not generate the ${shell} completions; ${target} was not changed"
+    rc=1
+  else
+    mkdir -p "$(dirname "${target}")" \
+      && _file_replace completions "${tmp}/loader" "${target}" >&2 || rc=1
+  fi
+  rm -rf -- "${tmp}"
+  (( rc == 0 )) || return 1
+  _msg "installed ${shell} completions -> ${target}"
 }
 
 # Print a one-line hint (stdout) telling the user how to put the zsh
@@ -156,35 +158,33 @@ _zsh_fpath_hint() {
 # ── uninstall ───────────────────────────────────────────────────────────────
 
 _uninstall_one() {
-  local target="$1"
-  if [[ -e "${target}" || -L "${target}" ]]; then
-    rm -f "${target}"
-    _msg "removed ${target}"
-  else
+  local shell="$1" target="$2" reason
+  if [[ ! -e "${target}" && ! -L "${target}" ]]; then
     _msg "nothing to remove at ${target}"
+    return 0
   fi
+  if [[ -L "${target}" ]]; then
+    reason="it is a symbolic link, which install never creates"
+  elif _loader "${shell}" 2> /dev/null | cmp -s - "${target}"; then
+    rm -f -- "${target}"
+    _msg "removed ${target}"
+    return 0
+  else
+    reason="its content is not what install writes now: it was edited, or an older just or another tool wrote it"
+  fi
+  _msg "kept ${target}: ${reason}"
+  _msg "$(printf 'to remove it yourself: rm -- %q' "${target}")"
 }
 
 # ── dispatch ────────────────────────────────────────────────────────────────
 
 _do() {
-  local action="$1" shell="$2"
-  case "${action}" in
-    install)
-      case "${shell}" in
-        bash) _install_bash ;;
-        zsh) _install_zsh ;;
-        fish) _install_fish ;;
-      esac
-      ;;
-    uninstall)
-      case "${shell}" in
-        bash) _uninstall_one "$(_bash_target)" ;;
-        zsh) _uninstall_one "$(_zsh_target)" ;;
-        fish) _uninstall_one "$(_fish_target)" ;;
-      esac
-      ;;
-  esac
+  local action="$1" shell="$2" target
+  target="$("_${shell}_target")"
+  "_${action}_one" "${shell}" "${target}"
+  if [[ "${action}" == install && "${shell}" == zsh ]]; then
+    _zsh_fpath_hint "$(_zsh_dir)"
+  fi
 }
 
 main() {
@@ -203,11 +203,13 @@ main() {
         # single positional left FAILS and shifts nothing, so the
         # swallowed failure left $1 as --shell and spun this loop
         # forever; a missing value is a usage error, not a hang.
-        shell="${2:?"--shell requires a value (bash|zsh|fish|all)"}"
+        _require_option_value completions "$@"
+        shell="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value completions "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "completions"
         shift 2
         ;;
