@@ -294,8 +294,7 @@ _wrapper_probe() {
 
 _wrapper_is_other_checkout() {
   local _path="${1-}"
-  [[ "${_path}" == /* && "${_path}" != "${FILE_PATH}" && -d "${_path}" ]] \
-    && [[ ! "${_path}" -ef "${FILE_PATH}" ]]
+  [[ "${_path}" == /* && -d "${_path}" && ! "${_path}" -ef "${FILE_PATH}" ]]
 }
 
 _wrapper_project_owners() {
@@ -310,9 +309,9 @@ _wrapper_project_owners() {
       --format '{{.ID}}{{"\t"}}{{.Label "com.docker.compose.project.working_dir"}}'; then
     # shellcheck disable=SC2059
     printf -v _wpo_body "$(_wrapper_msg project_owner_probe_failed)" "${PROJECT_NAME}"
+    [[ -z "${_wpo_diag}" ]] || _wpo_body+=$'\n'"${_wpo_diag}"
     _log_err "${_verb}" project_owner_probe_failed \
-      "display=${_wpo_body}${_wpo_diag:+
-${_wpo_diag}}" "project=${PROJECT_NAME}"
+      "display=${_wpo_body}" "project=${PROJECT_NAME}"
     return 1
   fi
   while IFS=$'\t' read -r _wpo_id _wpo_path; do
