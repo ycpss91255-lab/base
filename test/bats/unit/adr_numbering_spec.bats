@@ -232,3 +232,25 @@ EOF
   [[ "${output}" != *"gap at 00000005"* ]]
   [[ "${output}" == *"clean"* ]]
 }
+
+@test "doc/adr/README.md: every unused ADR number is explained under Anomalies (base#2554)" {
+  local _dir=/source/doc/adr _section _file _name _n _max=0 _missing="" _gaps=0
+  local -A _used=()
+  for _file in "${_dir}"/[0-9]*.md; do
+    _name="${_file##*/}"
+    _n=$(( 10#${_name%%-*} ))
+    _used[${_n}]=1
+    if (( _n > _max )); then _max="${_n}"; fi
+  done
+  (( _max > 0 )) || fail "no ADR found in ${_dir}"
+  _section="$(awk '/^## / { inside = /^## Anomalies/ } inside' "${_dir}/README.md")"
+  [ -n "${_section}" ] || fail "${_dir}/README.md has no Anomalies section"
+  for (( _n = 1; _n <= _max; _n++ )); do
+    [[ -z "${_used[${_n}]:-}" ]] || continue
+    _gaps=$(( _gaps + 1 ))
+    printf -v _name '%08d' "${_n}"
+    [[ "${_section}" == *"- **\`${_name}\` is "* ]] || _missing+=" ${_name}"
+  done
+  (( _gaps > 0 )) || fail "no gap found in ${_dir}; the guard checked nothing"
+  [ -z "${_missing}" ] || fail "unused ADR numbers with no explanation under Anomalies:${_missing}"
+}
