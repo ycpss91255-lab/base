@@ -562,7 +562,7 @@ _get_latest_version() {
 # v<MAJOR>.<MINOR>.<PATCH>[-<PRERELEASE>] — and applies §11 explicitly:
 #   - core compared via `sort -V` (purely numeric, no `-` involved)
 #   - same-core final beats same-core pre-release
-#   - same-core pre-releases compared lexicographically (rc1 < rc2 etc.)
+#   - same-core pre-releases compared via `sort -V` (rc9 < rc10)
 #
 # Returns: 0 = equal, 1 = a < b, 2 = a > b.
 _semver_cmp() {
@@ -585,9 +585,10 @@ _semver_cmp() {
   [[ -z "${_a_pre}" ]] && return 2
   [[ -z "${_b_pre}" ]] && return 1
 
-  if [[ "${_a_pre}" < "${_b_pre}" ]]; then return 1; fi
-  if [[ "${_a_pre}" > "${_b_pre}" ]]; then return 2; fi
-  return 0
+  [[ "${_a_pre}" == "${_b_pre}" ]] && return 0
+  local _newer_pre
+  _newer_pre="$(printf '%s\n%s\n' "${_a_pre}" "${_b_pre}" | sort -V | tail -1)"
+  [[ "${_newer_pre}" == "${_a_pre}" ]] && return 2 || return 1
 }
 
 # ── Check mode ───────────────────────────────────────────────────────────────
@@ -1232,17 +1233,20 @@ _warn_setup_conf_drift() {
 
 _usage() {
   cat >&2 <<EOF
-Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf]
+Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf [--force]]
        (or, preferred: just base upgrade [VERSION])
 
 Upgrade ${TEMPLATE_REL} subtree to the latest (or specified) version.
 
 Arguments:
-  VERSION       Target version (e.g. v0.5.0). Defaults to latest tag.
+  VERSION       Target version, v prefix required (e.g. v0.5.0).
+                Defaults to latest tag.
   --check       Check if an update is available (no changes made)
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
+  --force       Only after --gen-conf: overwrite an existing setup.toml,
+                backing it up to setup.toml.bak and .env to .env.bak first
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
@@ -1273,7 +1277,8 @@ main() {
 
   # upgrade.sh is a human-facing `base` namespace recipe, so it
   # accepts --lang and honors SETUP_LANG/$LANG via i18n.sh (sourced by
-  # _lib.sh). Its own messages are English-only pending the localized pass
+  # _lib.sh). Its own messages, apart from the missing-v hint, are
+  # English-only pending the localized pass
   # --lang is validated here so the flag is accepted, not an error,
   # uniformly with the docker wrappers. Strip --lang <code> from argv
   # before the positional dispatch below.
@@ -1298,10 +1303,14 @@ main() {
   done
   set -- "${_args[@]+"${_args[@]}"}"
 
+  local _extra=2
+  if [[ "${1:-}" == --gen-conf && "${2:-}" == --force ]]; then
+    _extra=3
+  fi
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
-      if (( $# > 1 )); then
-        _error upgrade_unknown_arg "Unknown argument: $2"
+      if (( $# >= _extra )); then
+        _error upgrade_unknown_arg "Unknown argument: ${!_extra}"
       fi
       ;;
   esac
@@ -1323,7 +1332,7 @@ main() {
 
   case "${1:-}" in
     --check) _check ;;
-    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf ;;
+    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf "${@:2}" ;;
     v*)
       _upgrade "$1"
       ;;
@@ -1333,7 +1342,18 @@ main() {
       [[ -z "${latest}" ]] && _error upgrade_fetch_failed "Could not fetch latest version"
       _upgrade "${latest}"
       ;;
-    *) _error upgrade_unknown_arg "Unknown argument: $1" ;;
+    *)
+      local _message="Unknown argument: $1"
+      if [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+        case "${_LANG}" in
+          zh-TW) _message="未知的參數：$1（你是不是要輸入 v$1？）" ;;
+          zh-CN) _message="未知的参数：$1（你是不是要输入 v$1？）" ;;
+          ja) _message="不明な引数: $1（v$1 のことですか？）" ;;
+          *) _message+=" (did you mean v$1?)" ;;
+        esac
+      fi
+      _error upgrade_unknown_arg "${_message}"
+      ;;
   esac
 }
 

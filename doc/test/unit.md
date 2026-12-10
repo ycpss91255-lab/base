@@ -11010,7 +11010,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (68)
+### test/bats/unit/upgrade_spec.bats (77)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11078,6 +11078,8 @@ back is in upgrade_migration_reachability_spec.bats.
 | `_semver_cmp: rc2 > rc1` | Pre-release order |
 | `_semver_cmp: pre-release of newer beats older final (0.12.0-rc1 > 0.11.0)` | Cross-core |
 | `_semver_cmp: older final < pre-release of newer (0.11.0 < 0.12.0-rc1)` | Cross-core |
+| `_semver_cmp: every pair in version_order.txt compares in the listed order (base#2680)` | - |
+| `_check: rc9 is behind rc10 and rc10 is ahead of rc9 (base#2680)` | - |
 | `_check: equal versions report up-to-date and exit 0` | Happy equal |
 | `_check: behind latest reports update available and exits 1` | Behind |
 | `_check: prerelease ahead of latest stable exits 0 (issue #156 case)` | Regression #156 |
@@ -11086,6 +11088,7 @@ back is in upgrade_migration_reachability_spec.bats.
 | `_get_latest_version: returns 0 with an empty result when the remote is unreachable` | - |
 | `_get_latest_version: an early-closing reader cannot empty the tag scan (#905)` | - |
 | `_get_latest_version: empty result feeds _check's 'Could not fetch' guard` | Empty result still surfaces real fetch failures |
+| `_upgrade: rc10 passes the downgrade guard from rc9, and rc9 is refused from rc10 (base#2680)` | - |
 | `_upgrade refuses to downgrade from a newer local version` | Implicit-downgrade guard |
 | `_collect_subtree_local_drift finds an edit to a vendored path (#1092)` | The silence base#1092 is about -- an edit to a path upstream left alone -- is invisible to the merge, so the only thing that can report it is a tree comparison; this is the arm that proves the comparison finds the edit at all, from the metadata the pull itself recorded |
 | `_collect_subtree_local_drift finds nothing on a byte-exact vendored tree (#1092)` | A clean tree has to produce an EMPTY finding set, because a report that fires on every upgrade names nothing; this arm fails if the comparison ever picks up the subtree prefix itself or the consumer files that live outside it |
@@ -11112,6 +11115,12 @@ back is in upgrade_migration_reachability_spec.bats.
 | `main: --check still runs the check (base#2536)` | - |
 | `main: --gen-conf alone still calls init.sh --gen-conf (base#2536)` | - |
 | `main: --help still prints usage and runs nothing (base#2536)` | - |
+| `main: --gen-conf --force forwards --force to init.sh (base#2616)` | - |
+| `main: an unknown argument after --gen-conf --force exits 1 without calling init.sh (base#2616)` | - |
+| `main: an argument after an empty first argument is refused, not upgraded to latest (base#2536)` | - |
+| `main: a version without the v prefix exits 1 and suggests the v-prefixed form (base#2617)` | - |
+| `main: the missing-v hint follows --lang in the other three languages (base#2617)` | - |
+| `main: other unknown arguments keep the plain message without a hint (base#2617)` | - |
 
 ### test/bats/unit/upstream_spec.bats (10)
 

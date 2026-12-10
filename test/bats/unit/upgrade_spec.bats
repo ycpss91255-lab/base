@@ -604,6 +604,47 @@ _mk_subtree_repo() {
   assert_output "1"
 }
 
+@test "_semver_cmp: every pair in version_order.txt compares in the listed order (base#2680)" {
+  local _order=/source/test/fixtures/version_order.txt
+  assert_spec_subject "${_order}" "the released version order"
+  run bash -c "
+    source '${HARNESS}'
+    mapfile -t _v < '${_order}'
+    for _i in \"\${!_v[@]}\"; do
+      for _j in \"\${!_v[@]}\"; do
+        _want=0
+        (( _i < _j )) && _want=1
+        (( _i > _j )) && _want=2
+        _rc=0; _semver_cmp \"\${_v[_i]}\" \"\${_v[_j]}\" || _rc=\$?
+        (( _rc == _want )) || echo \"\${_v[_i]} \${_v[_j]}: got \${_rc}, want \${_want}\"
+      done
+    done
+    echo \"versions=\${#_v[@]}\"
+  "
+  assert_success
+  assert_output "versions=24"
+}
+
+@test "_check: rc9 is behind rc10 and rc10 is ahead of rc9 (base#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    _get_local_version()  { echo v0.43.0-rc9; }
+    _get_latest_version() { echo v0.43.0-rc10; }
+    _check
+  "
+  assert_failure 1
+  assert_output --partial "Update available: v0.43.0-rc9 →v0.43.0-rc10"
+  run bash -c "
+    source '${HARNESS}'
+    _get_local_version()  { echo v0.43.0-rc10; }
+    _get_latest_version() { echo v0.43.0-rc9; }
+    _check
+  "
+  assert_success
+  assert_output --partial "ahead"
+  refute_output --partial "Update available"
+}
+
 # ── _check (semver-aware) ────────────────────────────────────────────────────
 #
 # _check exits 0 when there's nothing to do (already current, or local
@@ -794,6 +835,33 @@ EOS
 # tree should refuse and exit non-zero before touching the working
 # tree. The user can still recover deliberately (e.g., set the version
 # file by hand or rerun with a clear --force flag if we ever add one).
+
+@test "_upgrade: rc10 passes the downgrade guard from rc9, and rc9 is refused from rc10 (base#2680)" {
+  local _body
+  _body="$(sed -n '/^_upgrade() {$/,/^}$/p' "${UPGRADE}")"
+  [[ -n "${_body}" ]]
+  run bash -c "
+    source '${HARNESS}'
+    ${_body}
+    TEMPLATE_REL=.base
+    _require_git_identity() { echo GUARD_PASSED; exit 0; }
+    _get_local_version() { echo v0.43.0-rc9; }
+    _upgrade v0.43.0-rc10
+  "
+  assert_success
+  assert_output --partial "GUARD_PASSED"
+  run bash -c "
+    source '${HARNESS}'
+    ${_body}
+    TEMPLATE_REL=.base
+    _require_git_identity() { echo GUARD_PASSED; exit 0; }
+    _get_local_version() { echo v0.43.0-rc10; }
+    _upgrade v0.43.0-rc9
+  "
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade from v0.43.0-rc10 to v0.43.0-rc9"
+  refute_output --partial "GUARD_PASSED"
+}
 
 # why: Implicit-downgrade guard
 @test "_upgrade refuses to downgrade from a newer local version" {
@@ -1251,4 +1319,60 @@ STUB
   assert_success
   assert_output --partial "Usage:"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: --gen-conf --force forwards --force to init.sh (base#2616)" {
+  _run_main --gen-conf --force
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "init --gen-conf --force"
+}
+
+@test "main: an unknown argument after --gen-conf --force exits 1 without calling init.sh (base#2616)" {
+  _run_main --gen-conf --force --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an argument after an empty first argument is refused, not upgraded to latest (base#2536)" {
+  _run_main "" --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: a version without the v prefix exits 1 and suggests the v-prefixed form (base#2617)" {
+  local _version
+  for _version in 0.42.0 0.42.0-rc1; do
+    _run_main --lang en "${_version}"
+    assert_failure 1
+    assert_output "[upgrade] ERROR: upgrade_unknown_arg Unknown argument: ${_version} (did you mean v${_version}?)"
+    assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+  done
+}
+
+@test "main: the missing-v hint follows --lang in the other three languages (base#2617)" {
+  _run_main --lang zh-TW 0.42.0
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg 未知的參數：0.42.0（你是不是要輸入 v0.42.0？）"
+
+  _run_main --lang zh-CN 0.42.0
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg 未知的参数：0.42.0（你是不是要输入 v0.42.0？）"
+
+  _run_main --lang ja 0.42.0
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg 不明な引数: 0.42.0（v0.42.0 のことですか？）"
+}
+
+@test "main: other unknown arguments keep the plain message without a hint (base#2617)" {
+  local _lang _arg
+  for _lang in en zh-TW; do
+    for _arg in --bogus latest 0.42 x0.42.0; do
+      _run_main --lang "${_lang}" "${_arg}"
+      assert_failure 1
+      assert_output "[upgrade] ERROR: upgrade_unknown_arg Unknown argument: ${_arg}"
+      assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+    done
+  done
 }
