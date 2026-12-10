@@ -64,6 +64,11 @@
   全部以 `(#N)` 結尾，沒有空的內文，也沒有 `## Changelog` 標題。其中 14 個標題
   沒有 conventional 類型（例如 `修正 ...`），比例比之前高，所以第 5 節讓
   `Category:` 也能用在這種標題。
+- 不是每個已合併的 PR 都有自己的 merge commit。分支若含有另一個 PR 的 commit，
+  合併時 GitHub 把那個 PR 也標成已合併，first-parent 歷史卻只有外層 PR。
+  v0.43.0-rc1 到 2026-12-11 的 main 有 442 個 first-parent commit，另有 3 個這種
+  PR：#2459、#2467 隨 #2488 進入，#2461 隨 #2479 進入。git 歷史沒有記下它們的
+  編號。
 - tag 打在 release bump PR 的 merge commit 上（例如 `v0.43.0-rc7` 指向
   #2167 的 merge）。正式版不是最後一個 RC 的同一個 commit：`v0.42.0` 與
   `v0.42.0-rc4` 是不同的 commit，中間只有 `chore: release v0.42.0` 一個 PR。
@@ -114,6 +119,7 @@ PR 編號，若有編號不在該 tag 的章節中就拒絕發布。
   它不會造成誤擋。
 - 章節中的編號只認條目結尾的 `(#N)`。條目文字中間提到的 `#N` 不算，否則別的條目
   提到某個 PR，就會遮住那個 PR 漏掉的條目。
+- 隨別的 PR 進入 main 的 PR 也算在範圍內（第 8 節）。
 - 第 6 節的待處理 PR 也要有條目：它寫了段落，只是無法自動處理，必須有人在
   release PR 上補。
 - 只看 PR 編號，不比對文字，因為文字允許在 release PR 上修改。
@@ -204,9 +210,15 @@ PR 多執行一個 recipe 即可；步驟 5 移除 `[Unreleased]` 之前，它�
    上限）。
 5. 段落有內容，同時又修改 `doc/changelog/` 的系列檔或索引：失敗。這條只在
    過渡期有用（第 4 節），步驟 5 移除。只手寫、沒有段落的 PR 照舊通過。
-6. 看起來是段落、但不會被當成段落的寫法：失敗並說明正確寫法。包括層級、大小寫或
-   冒號不同的標題（例如 `### changelog`）、code fence 裡的 `## Changelog`，以及出現
-   兩次的 `## Changelog`。否則作者以為寫了條目，實際上沒有。
+6. 看起來是段落、但不會被當成段落的寫法：失敗並說明正確寫法。否則作者以為寫了
+   條目，實際上沒有。包括：
+   - 去掉標點與空白後只剩 changelog 的標題，例如 `### changelog`、
+     `## Changelog:`、`## Changelog ##`、`## **Changelog**`、前面有空白，或結尾
+     帶不換行空白；
+   - 下一行是 `---` 或 `===` 的 `Changelog`（GitHub 也顯示成標題），以及單獨一行
+     的 `**Changelog**`；
+   - code fence 裡的 `## Changelog`，以及出現兩次的 `## Changelog`；
+   - 寫法不同的 `Category:`，例如全形冒號、粗體，或不在第一行。
 
 這個檢查不保證合併時的內容。`pull_request` 事件沒有設定 `types:`，只在開啟、
 推送與重新開啟時觸發；檢查通過後再改標題或內文，不會重新檢查，修改會直接進入
@@ -275,9 +287,11 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
 
 ### 7. 條目文字的來源與格式
 
-- 來源是 main first-parent 歷史中 merge commit 的內文，不是 GitHub API。它可以
-  離線產生，結果固定，bats 可以用 fixture repo 測。代價：合併後改 PR 內文不會
-  生效，內文是折行後的文字，以及依賴上述 repo 設定（`PR_TITLE`、`PR_BODY`）。
+- 來源是 main first-parent 歷史中 merge commit 的內文，不是 GitHub API。結果固定，
+  bats 可以用 fixture repo 測。代價：合併後改 PR 內文不會生效，內文是折行後的
+  文字，以及依賴上述 repo 設定（`PR_TITLE`、`PR_BODY`）。
+- 例外是隨別的 PR 進入 main 的 PR（第 8 節）。它沒有 merge commit，只能用 GitHub
+  上目前的標題與內文。
 - 步驟 2 的 fixture 用折行後的內文，取自真實的 merge commit（例如 #2098），
   不用 PR 原文；否則測試通過，實際資料卻不同。
 - 段落是 `## Changelog` 標題到下一個 `## ` 標題之間的文字，
@@ -298,8 +312,18 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
   找到的版本不低於這次的版本、找不到任何 tag，或歷史是淺的時拒絕。
 - 範圍：`<上一個 tag>..<基準 commit>` 的 first-parent commit。上一個 release
   PR 的 merge 正是上一個 tag，所以 release PR 自己不會進入範圍。
-- 範圍內有 commit 的主旨不以 `(#N)` 結尾時，不猜它屬於哪個 PR，列入第 6 節的
-  待處理清單。main 的 ruleset 只允許經 PR 合併，所以正常情況不會出現。
+- 範圍內有 commit 的主旨不以 `(#N)` 結尾時，不猜它屬於哪個 PR，用 commit 的前
+  10 碼代替 PR 編號，其餘規則相同：有段落就要有以 `(<10 碼>)` 結尾的條目，沒有
+  段落就列入「沒有條目」。比對認得這個寫法，所以條目補得上，不會永遠擋住發布。
+  main 的 ruleset 只允許經 PR 合併，所以正常情況不會出現。
+- 隨別的 PR 進入 main 的 PR（Context）要另外找。產生與比對都用 GitHub API 讀取
+  已合併的 PR 清單，head commit 在 `<上一個 tag>..<基準 commit>` 內、又不在
+  first-parent 主旨裡的，就是這種 PR，之後和其他 PR 一樣處理。
+  - 比對 head commit，不比對合併時間：它只看這個 commit 有沒有進入這個版本，不受
+    打 tag 的時間影響。
+  - 查詢失敗，或範圍內有 PR、清單卻一個都沒有時拒絕，不當成沒有這種 PR。
+  - 關閉但沒有合併的 PR 不算。它通常被另一個 PR 取代，由那個 PR 寫條目。
+  - 2026-12-11 用真實資料驗證：v0.43.0-rc1 之後剛好找出上述 3 個，沒有誤報。
 
 ### 9. RC
 
@@ -344,6 +368,9 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
   版本章節的開頭段落。
 - tag 時的比對若拒絕，同一個版本號不能重打（tag ruleset），只能發下一個版本。
 - 步驟 5 依賴 `docker_harness` 的 `release-bump.sh` 不再需要 `[Unreleased]`。
+- 產生與比對需要網路與能讀 PR 的 token，`release` 與 `release-gate` job 因此要
+  有 `pull-requests: read`。GitHub API 故障時會拒絕發布，恢復後重跑 job 即可，
+  不必換版本號。
 - 產生腳本依賴 repo 的 merge commit 設定（`PR_TITLE`、`PR_BODY`）。設定改變
   時，所有 PR 都讀不到段落，release PR 的清單會列出範圍內所有 PR，審查者可以
   看出來。
@@ -361,6 +388,9 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
 - **GitHub 的自動 release notes（`.github/release.yml`，以標籤分類）。** 標籤
   不是可靠的訊號（ADR-00000027 第 3 節），而且只列 PR 標題，沒有條目文字；這是
   `software_factory#4` 的方向，留到對齊時再決定。現在不採用。
-- **release 時從 GitHub API 讀 PR。** 可以反映合併後的內文修改，但需要 token、
-  結果會隨時間改變、測試要模擬 API。改用 merge commit 內文（第 7 節）。
+- **release 時從 GitHub API 讀所有 PR 的內文。** 可以反映合併後的內文修改，但
+  結果會隨時間改變，審過的條目與發布時的來源可能不同。改用 merge commit 內文
+  （第 7 節），API 只用來找沒有 merge commit 的 PR（第 8 節）。
+- **不處理隨別的 PR 進入 main 的 PR，只在 `CONVENTIONS.md` 要求外層 PR 代寫。**
+  沒有檢查會發現漏寫，違反 invariant 2。不採用。
 - **只產生 release 說明，不寫 `doc/changelog/`。** 見第 1 節選項 A。不採用。
