@@ -110,8 +110,7 @@
 #
 # One family is the host-direct lint entry, reaching THIS SAME SHAPE
 # through `--<tool>-only` rather than through an assignment:
-# `--pin-coverage-only`, `--readme-sync-only`. Measured at 174 tests and 6.8% of instrumented
-# time on the run that landed this lint.
+# `--pin-coverage-only`, `--readme-sync-only`.
 #
 # It is NOT the largest survivor, and the two that are carry no assignment
 # either: `_sync_readme_hashes: is a no-op on the REAL tree` in
