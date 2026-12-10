@@ -1151,6 +1151,30 @@ config_gen_tables layer.toml ${_name}"
   done
 }
 
+@test "config-gen: tables refuses a failed mktemp as config_gen_run_failed and runs nothing (base#1969)" {
+  _seed_cg_subtree
+  _mock_docker_tables_exec
+  local _wd="${BATS_TEST_TMPDIR}/wd" _absent="${BATS_TEST_TMPDIR}/absent"
+  mkdir -p "${_wd}"
+  printf '[a]\n' > "${_wd}/layer.toml"
+
+  TMPDIR="${_absent}" _run_cg_tables "${_wd}" layer.toml
+  assert_refusal 1 config_gen_run_failed "file=layer.toml" "reason=mktemp"
+  assert_equal "$(log_event_ids "${stderr}")" config_gen_run_failed
+  assert_equal "$(_cg_tables_seen)" "[]"
+  assert_cg_calls image
+
+  _cg_reset_calls
+  _cg_native_tables_stub 'printf "a\n"'
+  TMPDIR="${_absent}" PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 \
+    _run_cg_tables "${_wd}" layer.toml
+  assert_refusal 1 config_gen_run_failed "file=layer.toml" "reason=mktemp"
+  assert_equal "$(_cg_tables_seen)" "[]"
+  assert_cg_calls
+  run grep -c '^tables' "${CG_NATIVE_RUNS}"
+  assert_output 0
+}
+
 # _cg_native_stub <version-body>
 #   A native `config-gen` placed first on PATH. Every run appends its argv
 #   to ${CG_NATIVE_RUNS}; `version` then runs <version-body>.
