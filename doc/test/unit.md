@@ -1431,7 +1431,7 @@ code, base#1562.
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
 
-### test/bats/unit/ci_spec.bats (171)
+### test/bats/unit/ci_spec.bats (176)
 
 | Test | Description |
 |------|-------------|
@@ -1457,6 +1457,11 @@ code, base#1562.
 | `_run_lint_tools: lints that run together report in phase order and are all named when they fail (base#2655)` | - |
 | `_run_lint_tools: no more lints run at once than there are cores (base#2655)` | - |
 | `_run_lint_tools: a lint killed by a signal fails the phase and is named, the others still report (base#2655)` | - |
+| `_run_lint_tools: lints that never report an exit code are all named as failed (base#2655)` | - |
+| `_run_lint_tools: without nproc, stderr stays in the report and no temporary file is left (base#2655)` | - |
+| `_run_lint_tools: a phase stopped by a signal names the lints that did not finish and prints the reports it has (base#2655)` | - |
+| `_run_lint_tools: a phase stopped by a signal stops its lints and leaves no temporary file (base#2655)` | - |
+| `_run_lint_tools: the caller's own signal traps are back after the phase (base#2655)` | - |
 | `_run_all_lint_tools: an early failure does not hide the tools behind it (#1059)` | The population is the whole _LINT_TOOLS table, read out of the tree rather than restated here, so a tool added to the table is covered by this guard the day it lands. A failure at the FIRST entry must not hide the twenty-two behind it. |
 | `main --ci: a lint phase that collected failures never reaches bats (#1059)` | The full gate keeps its fail-fast where fail-fast is worth having. Collecting happens WITHIN the lint phase; a phase that failed still ends the run before bats, so a tree that does not lint never spends the suite's minutes to be told so. |
 | `_LINT_TOOLS: the ordering rationale is present to be read (#1059)` | The anchor, and the reason it is a test of its own. The figure guard below reads the same block, so a comment that was deleted or reworded past its opening sentence would leave that guard scanning an empty set and passing -- a lint that has quietly stopped linting. This one fails loudly instead, naming the sentence it looks for. |
