@@ -274,3 +274,167 @@ SH
   [ -f "${_sentinel}/marker" ]
   [[ "${output}" == *"refusing to remove unexpected work dir"* ]]
 }
+
+_deploy_again() {
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y "$@"
+}
+
+_new_build_content() {
+  sed -i "s/fake-image-archive/image-${1}/; s/baked-default/default-${1}/" "${SHIM}/docker"
+}
+
+_bundle_state() {
+  ( cd "${BUNDLE}" && find . -type f ! -name '*.bak*' ! -path './base-deploy.*' -exec sha256sum {} + | sort -k 2 )
+}
+
+_assert_no_staging() {
+  run find "${REPO}/deploy" -name 'base-deploy.*'
+  assert_output ""
+}
+
+@test "deploy flow: deploying again keeps an edited .env.local and says so (base#2851)" {
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  _new_build_content 2
+  _deploy_again
+  assert_success
+  assert_output --partial "${BUNDLE}/.env.local"
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${BUNDLE}/image.tar.xz")" "image-2"
+}
+
+@test "deploy flow: deploying again saves an edited config file under a new name each time (base#2851)" {
+  local _file="${BUNDLE}/config/camera.yaml"
+  printf 'site: mine\n' > "${_file}"
+  _deploy_again
+  assert_success
+  assert_output --partial "${_file}.bak"
+  assert_equal "$(cat "${_file}.bak")" "site: mine"
+  assert_equal "$(cat "${_file}")" "baked-default"
+
+  printf 'site: again\n' > "${_file}"
+  _deploy_again
+  assert_success
+  assert_output --partial "${_file}.bak.1"
+  assert_equal "$(cat "${_file}.bak.1")" "site: again"
+  assert_equal "$(cat "${_file}.bak")" "site: mine"
+}
+
+@test "deploy flow: deploying again updates an unedited bundle without a backup (base#2851)" {
+  sed -i 's/fake-image-archive/image-2/' "${SHIM}/docker"
+  _deploy_again
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/image.tar.xz")" "image-2"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  run find "${BUNDLE}" -name '*.bak*'
+  assert_output ""
+  _new_build_content 3
+  sed -i 's/image-2/image-3/' "${SHIM}/docker"
+  _deploy_again
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/image.tar.xz")" "image-3"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "default-3"
+}
+
+@test "deploy flow: nothing in the bundle changes when a backup cannot be written (base#2851)" {
+  local _before
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  mkdir "${BUNDLE}/config/camera.yaml.bak"
+  _before="$(_bundle_state)"
+  _new_build_content 2
+  _deploy_again
+  assert_failure
+  assert_equal "$(_bundle_state)" "${_before}"
+  _assert_no_staging
+}
+
+@test "deploy flow: a target that is not a file is refused before anything changes (base#2851)" {
+  local _before
+  rm "${BUNDLE}/README"
+  mkdir "${BUNDLE}/README"
+  printf 'notes\n' > "${BUNDLE}/README/notes"
+  _before="$(_bundle_state)"
+  _new_build_content 2
+  _deploy_again
+  assert_failure
+  assert_output --partial "${BUNDLE}/README"
+  assert_equal "$(_bundle_state)" "${_before}"
+  _assert_no_staging
+}
+
+@test "deploy flow: a failure while replacing files puts the old files back (base#2851)" {
+  local _before _name
+  for _name in compose.yaml README image.tar.xz; do
+    cat > "${SHIM}/mv" <<SH
+#!/usr/bin/env bash
+if [[ "\${!#}" == "${BUNDLE}/${_name}" && "\${*: -2:1}" == */new/* ]]; then
+  echo "mv: no space left" >&2
+  exit 1
+fi
+exec /usr/bin/mv "\$@"
+SH
+    chmod +x "${SHIM}/mv"
+    _new_build_content 2
+    printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+    _before="$(_bundle_state)"
+    _deploy_again
+    assert_failure
+    assert_output --partial "no space left"
+    assert_equal "$(_bundle_state)" "${_before}"
+    _assert_no_staging
+  done
+}
+
+@test "deploy flow: TERM or KILL while the new bundle is copied leaves the old one whole (base#2851)" {
+  local _before _sig
+  cat > "${SHIM}/cp" <<'SH'
+#!/usr/bin/env bash
+if [[ -n "${CP_SIGNAL:-}" && "$1" == "-a" ]]; then
+  src="${*: -2:1}"
+  /usr/bin/cp -a "${src%/.}/compose.yaml" "${src%/.}/image.tar.xz" "${!#}"
+  kill -s "${CP_SIGNAL}" "${PPID}"
+  sleep 1
+  exit 1
+fi
+exec /usr/bin/cp "$@"
+SH
+  chmod +x "${SHIM}/cp"
+  _new_build_content 2
+  _before="$(_bundle_state)"
+  for _sig in TERM KILL; do
+    run env CP_SIGNAL="${_sig}" bash -c '
+      source /source/dist/script/docker/wrapper/setup.sh
+      set -euo pipefail
+      _setup_deploy --base-path "$1" --stage runtime -y' _ "${REPO}"
+    assert_failure
+    assert_equal "$(_bundle_state)" "${_before}"
+  done
+  _deploy_again
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/image.tar.xz")" "image-2"
+  _assert_no_staging
+}
+
+@test "deploy flow: a first deploy that fails while copying leaves no output folder (base#2851)" {
+  cat > "${SHIM}/cp" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" != "-a" ]] || exit 1
+exec /usr/bin/cp "$@"
+SH
+  chmod +x "${SHIM}/cp"
+  _deploy_again --output "${REPO}/deploy/fresh"
+  assert_failure
+  assert [ ! -e "${REPO}/deploy/fresh" ]
+}
+
+@test "deploy flow: the bundle README says where an edited config file is kept (base#2851)" {
+  run cat "${BUNDLE}/README"
+  assert_output --partial "config/<file>.bak"
+}
+
+@test "deploy flow: a new output folder is private and an existing one keeps its mode (base#2851)" {
+  assert_equal "$(stat -c %a "${BUNDLE}")" "700"
+  chmod 750 "${BUNDLE}"
+  _deploy_again
+  assert_success
+  assert_equal "$(stat -c %a "${BUNDLE}")" "750"
+}
