@@ -630,3 +630,46 @@ _event() {
   assert_not_equal "${status}" 0
   refute_output --partial "no AI attribution in"
 }
+
+_stale_base() {
+  git -C "${REPO}" checkout -q -b topic
+  _commit "feat: x"
+  git -C "${REPO}" checkout -q main
+  _commit "$(printf 'feat: old\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  OLD="$(git -C "${REPO}" rev-parse HEAD)"
+  git -C "${REPO}" update-ref refs/remotes/origin/main main
+  git -C "${REPO}" checkout -q topic
+  git -C "${REPO}" merge -q --no-edit main
+  export GITHUB_BASE_REF=main
+}
+
+@test "check_commit_attribution.sh: a base branch commit merged into the branch is outside the range when the base sha is stale (base#1991, base#1993)" {
+  _stale_base
+
+  _run_pr
+  assert_equal "${status}" 0
+  refute_output --partial "${OLD}"
+  assert_output --partial "no AI attribution in 2 commit(s)"
+}
+
+@test "check_commit_attribution.sh: the branch's own attributed commit still fails when the base sha is stale (base#1991, base#1993)" {
+  _stale_base
+  _commit "$(printf 'fix: y\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  local _sha
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: co-author trailer naming the model in message"
+  refute_output --partial "${OLD}"
+}
+
+@test "check_commit_attribution.sh: a base branch that is not fetched leaves the range at the base sha and says so (base#1991)" {
+  _stale_base
+  git -C "${REPO}" update-ref -d refs/remotes/origin/main
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::notice::origin/main is not fetched"
+  assert_output --partial "::error::commit ${OLD}: "
+}
