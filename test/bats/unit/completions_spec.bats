@@ -182,7 +182,7 @@ teardown() {
   assert_output 'eval "$(JUST_COMPLETE=bash just)"'
 }
 
-# why: missing flag value -> exit 1, no arg-loop spin
+# why: missing flag value -> exit 2, no arg-loop spin
 @test "--shell with no value is a usage error, not an infinite loop (#955)" {
   # `shift 2` with a single positional left fails and shifts NOTHING, so a
   # swallowed failure left `$1` as `--shell` and the arg loop spun
@@ -190,6 +190,28 @@ teardown() {
   # two flags must fail the same way.
   # A 124 here is the timeout firing, i.e. the loop is still infinite.
   run timeout 10 "${COMPLETIONS}" install --shell
-  assert_equal "${status}" 1
+  assert_equal "${status}" 2
   assert_output --partial "--shell requires a value"
+}
+
+@test "completions: an option without a value exits 2 and installs nothing (base#2860)" {
+  local _option _value
+  for _option in --shell --lang; do
+    run timeout 10 "${COMPLETIONS}" install "${_option}"
+    assert_failure 2
+    assert_output "[completions] ERROR: ${_option} requires a value"
+    for _value in "" --help --lang --; do
+      run timeout 10 "${COMPLETIONS}" install "${_option}" "${_value}"
+      assert_failure 2
+      assert_output "[completions] ERROR: ${_option} requires a value"
+    done
+  done
+  assert_equal "$(find "${SANDBOX}" -type f)" ""
+}
+
+@test "completions: an unsupported --lang value still only warns and installs (base#2860 regression)" {
+  run "${COMPLETIONS}" install --shell bash --lang xx
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert [ -f "${BASH_TARGET}" ]
 }
