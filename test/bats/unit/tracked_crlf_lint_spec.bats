@@ -351,6 +351,26 @@ _track() {
   [[ "${output}" == *"git worktree repair"* ]]
 }
 
+@test "_run_tracked_crlf: a run ended by a signal leaves no temporary file (base#2251)" {
+  local _bin="${SCRATCH}/bin" _tmp="${SCRATCH}/tmp"
+  mkdir -p "${_bin}" "${_tmp}"
+  cat > "${_bin}/git" <<'SH'
+#!/usr/bin/env bash
+kill -TERM "${LINT_PID}"
+SH
+  chmod +x "${_bin}/git"
+  run env PATH="${_bin}:${PATH}" TMPDIR="${_tmp}" REPO_ROOT="${SCRATCH}" bash -c '
+    export LINT_PID=$$
+    source /source/script/test/drivers/tracked_crlf.sh
+    _die() { return 1; }
+    _run_tracked_crlf
+    exit 0
+  '
+  [ "${status}" -eq 143 ]
+  run find "${_tmp}" -type f
+  assert_output ""
+}
+
 # why: The NOT RUN branch is for a pointer that does not resolve; a `.git`
 # file that is not a pointer at all must still be refused
 @test "_run_tracked_crlf: a .git file that is not a gitdir pointer DIES rather than being skipped (base#2246)" {
