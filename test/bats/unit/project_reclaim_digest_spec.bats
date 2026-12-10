@@ -150,3 +150,21 @@ exec $(PATH="${PATH#"${MOCK_DIR}:"}" command -v cat) \"\$@\""
   [[ "${stderr}" == *"${CTX}/d/one is COPYed from the build context but its bytes could not be read"* ]] \
     || fail "the refusal does not name the path: ${stderr}"
 }
+
+@test "tool image digest: a file missing during the batch read and back right after is still refused by name (base#2783)" {
+  _files 200
+  local _cat
+  _cat="$(command -v cat)"
+  mock_cmd cat "[ \"\$#\" -gt 3 ] || exec ${_cat} \"\$@\"
+mv '${CTX}/d/f150' '${BATS_TEST_TMPDIR}/away'
+${_cat} \"\$@\"
+_rc=\$?
+mv '${BATS_TEST_TMPDIR}/away' '${CTX}/d/f150'
+exit \"\${_rc}\""
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_failure
+  [[ "${stderr}" == *"${CTX}/d/f150"*"could be read again right after"* ]] \
+    || fail "the refusal does not name the file: ${stderr}"
+  assert_equal "$(grep -c 'could be read again right after' <<< "${stderr}")" 1
+  [[ "${stderr}" != *"is COPYed from the build context"* ]] || fail "a readable file is called unreadable: ${stderr}"
+}
