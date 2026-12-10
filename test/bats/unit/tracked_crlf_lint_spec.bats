@@ -286,6 +286,39 @@ _track() {
   [[ "${output}" == *"tracked CRLF lint: clean"* ]]
 }
 
+@test "_tracked_crlf_gitdir_unreachable: a Windows drive path that exists is reachable (base#2250)" {
+  local _cwd="${SCRATCH}/cwd" _wt="${SCRATCH}/wt"
+  mkdir -p "${_cwd}/C:/main/.git/worktrees/wt" "${_wt}"
+  printf 'gitdir: C:/main/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  cd "${_cwd}"
+  run _tracked_crlf_gitdir_unreachable
+  [ "${status}" -eq 1 ]
+}
+
+@test "_run_tracked_crlf: NOT RUN names the gitdir exactly as the pointer spells a drive path (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: D:/nonexistent/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"NOT RUN"* ]]
+  [[ "${output}" == *"'D:/nonexistent/.git/worktrees/wt'"* ]]
+}
+
+@test "_run_tracked_crlf: NOT RUN also says how to fix a stale worktree pointer (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: ../gone/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"'${_wt}/../gone/.git/worktrees/wt'"* ]]
+  [[ "${output}" == *"--tracked-crlf-only"* ]]
+  [[ "${output}" == *"git worktree repair"* ]]
+}
+
 # why: The NOT RUN branch is for a pointer that does not resolve; a `.git`
 # file that is not a pointer at all must still be refused
 @test "_run_tracked_crlf: a .git file that is not a gitdir pointer DIES rather than being skipped (base#2246)" {
