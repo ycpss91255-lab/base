@@ -231,17 +231,6 @@ _tag_line() {
   assert_output ".githooks"
 }
 
-# why: A hooks path already set elsewhere is not overwritten, so hooks the
-# contributor already relies on keep running
-@test "install: refuses to replace another core.hooksPath" {
-  git -C "${REPO}" config --local core.hooksPath other-hooks
-  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
-  assert_failure
-  assert_output --partial "other-hooks"
-  run git -C "${REPO}" config --local --get core.hooksPath
-  assert_output "other-hooks"
-}
-
 # why: Setting core.hooksPath stops .git/hooks from running, so an active
 # hook there is a refusal unless --force says it may stop
 @test "install: refuses when .git/hooks has an active hook, --force overrides" {
@@ -276,4 +265,243 @@ _tag_line() {
   git init -q "${SCRATCH}/other"
   run git -C "${SCRATCH}/other" config --get core.hooksPath
   assert_failure
+}
+
+_plant_tracked_hooks() {
+  cp -a /source/.githooks "${REPO}/.githooks"
+  mkdir -p "${REPO}/script"
+  copy_source_distinct /source/script/githooks "${REPO}/script/githooks"
+  MARKED_MSG="$(printf 'fixture\n\nCo-Authored-By: %s Opus 5 <%s>' \
+    "Cl""aude" "noreply@""anthropic"".com")"
+}
+
+_plant_other_hook() {
+  mkdir -p "${REPO}/other-hooks"
+  printf '#!/bin/sh\necho ran >> "%s/%s.log"\n%s\n' \
+    "${SCRATCH}" "${1}" "${2:-}" > "${REPO}/other-hooks/${1}"
+  chmod +x "${REPO}/other-hooks/${1}"
+}
+
+_use_other_hooks() {
+  _plant_other_hook pre-commit
+  git -C "${REPO}" config --local core.hooksPath other-hooks
+}
+
+_git_commit() {
+  local _f="f-${RANDOM}${RANDOM}"
+  echo x > "${REPO}/${_f}"
+  git -C "${REPO}" add "${_f}"
+  run git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    -c commit.gpgSign=false commit -q -m "${1}"
+}
+
+_install_in_repo() {
+  run bash -c 'cd "$1" && shift && "$@"' _ "${REPO}" "${INSTALL}" "$@"
+}
+
+_assert_ran() {
+  local _n=0
+  if [[ -f "${SCRATCH}/${1}.log" ]]; then
+    _n="$(grep -c . "${SCRATCH}/${1}.log")"
+  fi
+  [ "${_n}" = "${2}" ] || fail "other-hooks/${1} ran ${_n} times, want ${2}"
+}
+
+_push_to_checked_out_branch() {
+  git -C "${REPO}" config --local receive.denyCurrentBranch updateInstead
+  git clone -q "${REPO}" "${SCRATCH}/clone"
+  echo pushed > "${SCRATCH}/clone/pushed.txt"
+  git -C "${SCRATCH}/clone" add pushed.txt
+  git -C "${SCRATCH}/clone" -c user.name=fixture \
+    -c user.email=fixture@example.invalid -c commit.gpgSign=false \
+    commit -q -m pushed
+  run git -C "${SCRATCH}/clone" push -q origin HEAD
+}
+
+@test "install: fresh repo activates .githooks and commit-msg refuses a marked commit (base#2486)" {
+  _plant_tracked_hooks
+  _install_in_repo
+  assert_success
+  assert_output "git hooks: active (core.hooksPath=.githooks)"
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+}
+
+@test "install: chains an existing core.hooksPath, its pre-commit still runs (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 1
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+@test "install: chaining keeps the existing commit-msg running (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook commit-msg
+  local _orig
+  _orig="$(cat "${REPO}/other-hooks/commit-msg")"
+  _install_in_repo
+  assert_success
+  [ "$(cat "${REPO}/other-hooks/commit-msg")" = "${_orig}" ] \
+    || fail "other-hooks/commit-msg was rewritten"
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran commit-msg 1
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+@test "install: a failing commit-msg in the chained dir still blocks the commit (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook commit-msg 'exit 3'
+  _install_in_repo
+  assert_success
+  _git_commit "fixture: clean message"
+  assert_failure
+  _assert_ran commit-msg 1
+}
+
+@test "install: a chained pre-push and the tracked one both read the pushed refs (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook pre-push "{ echo \"\$1\"; cat; } > \"${SCRATCH}/pre-push.in\""
+  _install_in_repo
+  assert_success
+  mkdir -p "${REPO}/script/test"
+  copy_source_distinct /source/script/release "${REPO}/script/release"
+  copy_source_distinct /source/script/test/drivers "${REPO}/script/test/drivers"
+  local _sha
+  _sha="$(_good_commit)"
+  git init -q --bare "${SCRATCH}/remote.git"
+  git -C "${REPO}" remote add origin "${SCRATCH}/remote.git"
+  run git -C "${REPO}" push -q origin "${_sha}:refs/tags/release-1"
+  assert_failure
+  assert_output --partial "'release-1' is not a version tag"
+  run cat "${SCRATCH}/pre-push.in"
+  assert_line --index 0 "origin"
+  assert_line --index 1 "${_sha} ${_sha} refs/tags/release-1 ${ZERO_SHA}"
+  run git -C "${REPO}" push -q origin "${_sha}:refs/heads/main"
+  assert_success
+  _assert_ran pre-push 2
+}
+
+@test "install --check: passes after chaining an existing core.hooksPath (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo --check
+  assert_failure
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  assert_output --partial "active"
+  refute_output --partial "not active"
+}
+
+@test "install: re-running on a chained repo is idempotent (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook commit-msg
+  _install_in_repo
+  assert_success
+  local _first
+  _first="$(git -C "${REPO}" config --local --list | sort)"
+  _install_in_repo
+  assert_success
+  [ "$(git -C "${REPO}" config --local --list | sort)" = "${_first}" ] \
+    || fail "local config changed on the second install"
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 1
+  _assert_ran commit-msg 1
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+@test "install: a hook added to the existing dir after chaining still runs (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  _plant_other_hook post-commit
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran post-commit 1
+}
+
+@test "install: re-chains after core.hooksPath is set back to the original dir (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  git -C "${REPO}" config --local core.hooksPath other-hooks
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 1
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+}
+
+@test "install --check: fails when the chained commit-msg link is missing (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  rm -f "${REPO}/.git/base-hooks-chain/commit-msg"
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial "not active"
+}
+
+@test "install: re-running restores a missing chained commit-msg link (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  rm -f "${REPO}/.git/base-hooks-chain/commit-msg"
+  _install_in_repo
+  assert_success
+  _install_in_repo --check
+  assert_success
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 2
+}
+
+@test "install: chaining keeps updateInstead updating the checked-out files (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  _commit
+  _push_to_checked_out_branch
+  assert_success
+  [ -f "${REPO}/pushed.txt" ] || fail "the push did not update the checked-out files"
+}
+
+@test "install: an existing push-to-checkout hook still runs after chaining (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook push-to-checkout
+  git -C "${REPO}" config --local core.hooksPath "${REPO}/other-hooks"
+  _install_in_repo
+  assert_success
+  _commit
+  _push_to_checked_out_branch
+  assert_success
+  _assert_ran push-to-checkout 1
 }

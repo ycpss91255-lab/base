@@ -4224,7 +4224,7 @@ hold the hook to leaving ordinary messages alone.
 | `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
 | `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
 
-### test/bats/unit/githooks_spec.bats (19)
+### test/bats/unit/githooks_spec.bats (31)
 
 Unit tests for the local git hooks (`.githooks/pre-push`) and their
 installer (`script/githooks/install.sh`). The pre-push hook is the first,
@@ -4250,10 +4250,22 @@ silently disable hooks that are already in use.
 | `pre-push: is tracked as an executable file` | The hook must be executable in the index, or git skips it on Linux and macOS checkouts |
 | `install: sets core.hooksPath to .githooks in the local config` | One command turns the hooks on, in this repo's own config only |
 | `install: is idempotent` | Running the installer twice is harmless |
-| `install: refuses to replace another core.hooksPath` | A hooks path already set elsewhere is not overwritten, so hooks the contributor already relies on keep running |
 | `install: refuses when .git/hooks has an active hook, --force overrides` | Setting core.hooksPath stops .git/hooks from running, so an active hook there is a refusal unless --force says it may stop |
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
+| `install: fresh repo activates .githooks and commit-msg refuses a marked commit (base#2486)` | - |
+| `install: chains an existing core.hooksPath, its pre-commit still runs (base#2486)` | - |
+| `install: chaining keeps the existing commit-msg running (base#2486)` | - |
+| `install: a failing commit-msg in the chained dir still blocks the commit (base#2486)` | - |
+| `install: a chained pre-push and the tracked one both read the pushed refs (base#2486)` | - |
+| `install --check: passes after chaining an existing core.hooksPath (base#2486)` | - |
+| `install: re-running on a chained repo is idempotent (base#2486)` | - |
+| `install: a hook added to the existing dir after chaining still runs (base#2486)` | - |
+| `install: re-chains after core.hooksPath is set back to the original dir (base#2486)` | - |
+| `install --check: fails when the chained commit-msg link is missing (base#2486)` | - |
+| `install: re-running restores a missing chained commit-msg link (base#2486)` | - |
+| `install: chaining keeps updateInstead updating the checked-out files (base#2486)` | - |
+| `install: an existing push-to-checkout hook still runs after chaining (base#2486)` | - |
 
 ### test/bats/unit/gitignore_spec.bats (55)
 
