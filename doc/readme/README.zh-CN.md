@@ -494,7 +494,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 只印 help：v0.11.0 拿掉隐式 `apply` 的纪录见
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored d739e5f357d8 854d9e04b831 -->
+<!-- sync: derived-artifacts-gitignored b1885da4dde2 05b1f099c99e -->
 ### 衍生文件（gitignored）
 
 - `.env.generated` — compose 插值用的变数（含解析后的 `PROJECT_NAME`）
