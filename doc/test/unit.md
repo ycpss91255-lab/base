@@ -9736,7 +9736,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `testtools paths: an unreadable tooling Dockerfile refuses, not a short list (#1171)` | The same silent partial answer the local tag's derivation was fixed for, in the one input that used to skip the readability rule its own COPY sources are held to. A guard that tests EXISTENCE alone lets an unreadable Dockerfile fall through to a reader that writes to stderr and yields no instruction at all, so the derivation prints the Dockerfile's own path, exits 0, and reports a tooling image with no context inputs. A consumer reading stdout sees a well-formed list, diffs against it, and reports the image unchanged -- which is this issue, reintroduced by the thing fixing it. |
 | `testtools paths: its set is the set the local tag hashes (#1171)` | The criterion the shared derivation exists for: the set CI treats as inputs has to be the set the LOCAL tag hashes. Asserted behaviourally rather than by both calling the same function -- every path the signal emits moves the tag when its bytes change, and a path it does not emit leaves the tag alone. Two rules for one question is how they come to disagree, and the disagreement is a CI run that pulls an image the local derivation would have rebuilt. |
 
-### test/bats/unit/tmux_conf_spec.bats (12)
+### test/bats/unit/tmux_conf_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -9752,6 +9752,9 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `sets status bar position` | Status bar position |
 | `declares tpm plugin` | tpm plugin |
 | `initializes tpm at end of file` | tpm init |
+| `README.adoc: the documented prefix key is the one tmux.conf sets (base#2562)` | - |
+| `README.adoc: every documented shortcut runs the command tmux binds it to (base#2562)` | - |
+| `README.adoc: every script it names ships next to it (base#2562)` | - |
 
 ### test/bats/unit/tmux_setup_spec.bats (9)
 
