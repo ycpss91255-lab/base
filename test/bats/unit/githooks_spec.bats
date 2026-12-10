@@ -727,12 +727,15 @@ _plant_args_hook() {
 @test "install: the tracked and the existing hook both get every argument (base#2486)" {
   _plant_tracked_hooks
   _use_other_hooks
-  local _dir _old _new
+  local _dir _hook _old _new
   local _url="${SCRATCH}/remote repo.git"
+  local -a _tracked=(/source/.githooks/*)
   for _dir in .githooks other-hooks; do
-    _plant_args_hook "${_dir}" pre-push
-    _plant_args_hook "${_dir}" post-checkout
+    for _hook in "${_tracked[@]##*/}"; do
+      _plant_args_hook "${_dir}" "${_hook}"
+    done
   done
+  _plant_args_hook other-hooks post-checkout
   _install_in_repo
   assert_success
   _old="$(_commit)"
@@ -745,9 +748,92 @@ _plant_args_hook() {
   _new="$(git -C "${REPO}" rev-parse HEAD)"
   git -C "${REPO}" checkout -q --detach "${_old}"
   for _dir in .githooks other-hooks; do
+    for _hook in "${_tracked[@]##*/}"; do
+      [ -s "${SCRATCH}/${_dir}-${_hook}.args" ] || fail "${_dir}/${_hook} did not run"
+    done
+    run cat "${SCRATCH}/${_dir}-commit-msg.args"
+    assert_output "$(printf '%s\n' 1 .git/COMMIT_EDITMSG)"
     run cat "${SCRATCH}/${_dir}-pre-push.args"
     assert_output "$(printf '%s\n' 2 origin "${_url}")"
-    run cat "${SCRATCH}/${_dir}-post-checkout.args"
-    assert_output "$(printf '%s\n' 3 "${_new}" "${_old}" 1)"
+  done
+  run cat "${SCRATCH}/other-hooks-post-checkout.args"
+  assert_output "$(printf '%s\n' 3 "${_new}" "${_old}" 1)"
+}
+
+_plant_log_hooks() {
+  local _dir="${1}" _log="${2}" _hook
+  shift 2
+  mkdir -p "${_dir}"
+  for _hook in "$@"; do
+    printf '#!/bin/sh\necho %s >> "%s/%s.log"\n' \
+      "${_hook}" "${SCRATCH}" "${_log}" > "${_dir}/${_hook}"
+    chmod +x "${_dir}/${_hook}"
+  done
+}
+
+_use_receiver() {
+  REPO="${SCRATCH}/receiver-${1}-${2}"
+  git init -q "${REPO}"
+  git -C "${REPO}" config user.name fixture
+  git -C "${REPO}" config user.email fixture@example.invalid
+  git -C "${REPO}" config commit.gpgSign false
+  git -C "${REPO}" config receive.denyCurrentBranch "${1}"
+  git -C "${REPO}" config receive.procReceiveRefs refs/for
+  git -C "${REPO}" config receive.unpackLimit 1
+  git -C "${REPO}" config gc.autoPackLimit 1
+  git -C "${REPO}" config gc.autoDetach false
+  _plant_tracked_hooks
+  _plant_log_hooks "${REPO}.hooks" receiver "${RECEIVE_HOOKS[@]}"
+  if [[ "${2}" == own-worktree ]]; then
+    git -C "${REPO}" config core.worktree "${REPO}"
+    rm "${REPO}.hooks/push-to-checkout"
+  else
+    printf 'cd "$GIT_WORK_TREE" && git read-tree -u -m HEAD "$1"\n' \
+      >> "${REPO}.hooks/push-to-checkout"
+  fi
+  {
+    printf '[ -e "%s/nested" ] || exit 0\nunset GIT_DIR\n' "${SCRATCH}"
+    printf 'cd "%s" && git commit -q --allow-empty -m nested\n' "${REPO}"
+    printf 'git push -q "%s.mirror" HEAD:refs/heads/nested\n' "${REPO}"
+  } >> "${REPO}.hooks/post-receive"
+  git init -q --bare "${REPO}.mirror"
+  git -C "${REPO}" config core.hooksPath "${REPO}.hooks"
+  _install_in_repo
+  assert_success
+  _commit > /dev/null
+  rm -rf "${SCRATCH}/clone" "${SCRATCH}/receiver.log" "${SCRATCH}/pushed.log" "${SCRATCH}/nested"
+  git clone -q "${REPO}" "${SCRATCH}/clone"
+}
+
+@test "install: a push runs the receiver's own hooks and never the pushed .githooks files (base#2486)" {
+  local -a RECEIVE_HOOKS=(
+    pre-receive update proc-receive post-receive post-update push-to-checkout
+    reference-transaction pre-auto-gc post-index-change
+  )
+  local _mode _layout _hook
+  for _mode in updateInstead ignore; do
+    for _layout in plain own-worktree; do
+      _use_receiver "${_mode}" "${_layout}"
+      _plant_log_hooks "${SCRATCH}/clone/.githooks" pushed "${RECEIVE_HOOKS[@]}" \
+        commit-msg pre-commit post-commit pre-push post-checkout
+      git -C "${SCRATCH}/clone" add -A
+      _push_file first
+      assert_success
+      [[ "${_mode}" == updateInstead ]] || git -C "${REPO}" reset -q --hard
+      [ -x "${REPO}/.githooks/post-update" ] || fail "${_mode} ${_layout}: the pushed hooks are not checked out"
+      touch "${SCRATCH}/nested"
+      _push_file second
+      assert_success
+      run git -C "${REPO}.mirror" log -1 --format=%s nested
+      assert_output nested
+      run git -C "${SCRATCH}/clone" push -q origin HEAD:refs/for/review
+      [ ! -e "${SCRATCH}/pushed.log" ] \
+        || fail "${_mode} ${_layout}: ran pushed $(sort -u "${SCRATCH}/pushed.log" | tr '\n' ' ')"
+      for _hook in "${RECEIVE_HOOKS[@]}"; do
+        [[ "${_hook}" != push-to-checkout || "${_mode} ${_layout}" == "updateInstead plain" ]] || continue
+        grep -qx "${_hook}" "${SCRATCH}/receiver.log" \
+          || fail "${_mode} ${_layout}: the receiver's ${_hook} did not run"
+      done
+    done
   done
 }
