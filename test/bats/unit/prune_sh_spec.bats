@@ -169,6 +169,125 @@ teardown() {
   assert_output --partial "unknown flag"
 }
 
+@test "prune.sh accepts -v and --verbose and still prunes (base#2545)" {
+  local _flag
+  for _flag in -v --verbose; do
+    run bash "${SANDBOX}/prune.sh" "${_flag}" --networks --dry-run
+    assert_success
+    assert_output --partial "docker network prune -f --filter until=10m"
+    run bash "${SANDBOX}/prune.sh" --networks --dry-run "${_flag}"
+    assert_success
+    assert_output --partial "docker network prune -f --filter until=10m"
+  done
+}
+
+@test "prune.sh -v sets BUILDKIT_PROGRESS=plain, and only -v does (base#2545)" {
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'progress=[%s]\n' "${BUILDKIT_PROGRESS:-}"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  unset BUILDKIT_PROGRESS
+  run bash "${SANDBOX}/prune.sh" -v --builder
+  assert_success
+  assert_output --partial "progress=[plain]"
+  run bash "${SANDBOX}/prune.sh" --builder
+  assert_success
+  assert_output --partial "progress=[]"
+}
+
+@test "prune.sh accepts -vv and --very-verbose and traces the wrapper (base#2545)" {
+  local _flag
+  for _flag in -vv --very-verbose; do
+    run bash "${SANDBOX}/prune.sh" "${_flag}" --networks --dry-run
+    assert_success
+    assert_output --partial "+ DO_NETWORKS=true"
+    assert_output --partial "docker network prune -f --filter until=10m"
+  done
+  run bash "${SANDBOX}/prune.sh" -v --networks --dry-run
+  assert_success
+  refute_output --partial "+ DO_NETWORKS=true"
+}
+
+@test "prune.sh -vv sets BUILDKIT_PROGRESS=plain (base#2545)" {
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'progress=[%s]\n' "${BUILDKIT_PROGRESS:-}"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  unset BUILDKIT_PROGRESS
+  run bash "${SANDBOX}/prune.sh" -vv --builder
+  assert_success
+  assert_output --partial "progress=[plain]"
+}
+
+@test "prune.sh -v is not --volumes: every mode makes the same docker calls with and without it (base#2545)" {
+  local _mode _flag _plain _status
+  local -a _args=()
+  export DOCKER_CALLS="${TEMP_DIR}/docker_calls"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_CALLS}"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  for _mode in "" "--networks" "--images" "--builder" "--all" "--volumes -y" \
+      "--all --until 1h" "--orphan-projects" "--tool-tags" "--reclaim" \
+      "--worktree-orphans --workspace ${TEMP_DIR} --owner tester -y"; do
+    read -r -a _args <<< "${_mode}"
+    : > "${DOCKER_CALLS}"
+    run bash "${SANDBOX}/prune.sh" "${_args[@]}"
+    _status="${status}"
+    _plain="$(< "${DOCKER_CALLS}")"
+    [[ -z "${_mode}" || -n "${_plain}" ]] || fail "[${_mode}] called no docker command"
+    for _flag in -v --verbose -vv --very-verbose; do
+      : > "${DOCKER_CALLS}"
+      run bash "${SANDBOX}/prune.sh" "${_flag}" "${_args[@]}"
+      assert_equal "${status}" "${_status}"
+      assert_equal "$(< "${DOCKER_CALLS}")" "${_plain}"
+    done
+  done
+}
+
+@test "prune.sh -v alone still reports that no target is selected (base#2545)" {
+  run bash "${SANDBOX}/prune.sh" -v
+  assert_failure 2
+  assert_output --partial "No prune target selected"
+}
+
+@test "prune.sh --help lists -v and -vv in all four languages (base#2545)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/prune.sh" --lang "${_lang}" --help
+    assert_success
+    assert_output --partial "[-v|--verbose] [-vv|--very-verbose]"
+    assert_output --regexp $'\n  -v, --verbose '
+    assert_output --regexp $'\n  -vv, --very-verbose\n'
+  done
+}
+
+@test "prune.sh no-target hint names every flag that selects a target, in all four languages (base#2545)" {
+  local _lang _flag _hint
+  local -a _flags=()
+  mapfile -t _flags < <(awk '
+    /^      --[a-z-]+\)$/ { flag = $1; sub(/\)$/, "", flag); next }
+    /^        DO_[A-Z_]+=true$/ && flag != "" { print flag; flag = "" }
+  ' /source/dist/script/docker/wrapper/prune.sh)
+  for _flag in --networks --images --volumes --builder --all --reclaim \
+      --orphan-projects --tool-tags --worktree-orphans; do
+    [[ " ${_flags[*]} " == *" ${_flag} "* ]] \
+      || fail "${_flag} was not read from the parser: ${_flags[*]}"
+  done
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/prune.sh" --lang "${_lang}"
+    assert_failure 2
+    _hint="${output//[^a-z-]/ }"
+    for _flag in "${_flags[@]}"; do
+      [[ " ${_hint} " == *" ${_flag} "* ]] \
+        || fail "${_lang} hint does not name ${_flag}: ${output}"
+    done
+  done
+}
+
 # ── individual target flags + default until grace ──────────────────────────
 
 @test "prune.sh --networks --dry-run prints network prune with default 10m filter" {

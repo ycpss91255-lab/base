@@ -6361,7 +6361,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (52)
+### test/bats/unit/prune_sh_spec.bats (60)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6429,6 +6429,14 @@ fallback is present.
 | `prune.sh --until without a value exits non-zero` | - |
 | `prune.sh --lang without a value exits non-zero` | - |
 | `prune.sh unknown flag exits 2 with error` | - |
+| `prune.sh accepts -v and --verbose and still prunes (base#2545)` | - |
+| `prune.sh -v sets BUILDKIT_PROGRESS=plain, and only -v does (base#2545)` | - |
+| `prune.sh accepts -vv and --very-verbose and traces the wrapper (base#2545)` | - |
+| `prune.sh -vv sets BUILDKIT_PROGRESS=plain (base#2545)` | - |
+| `prune.sh -v is not --volumes: every mode makes the same docker calls with and without it (base#2545)` | - |
+| `prune.sh -v alone still reports that no target is selected (base#2545)` | - |
+| `prune.sh --help lists -v and -vv in all four languages (base#2545)` | - |
+| `prune.sh no-target hint names every flag that selects a target, in all four languages (base#2545)` | - |
 | `prune.sh --networks --dry-run prints network prune with default 10m filter` | - |
 | `prune.sh --images --dry-run prints image prune with default 24h filter` | - |
 | `prune.sh --builder --dry-run prints builder prune with default 24h filter` | - |
