@@ -3359,7 +3359,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (194)
+### test/bats/unit/dockerfile_migrate_spec.bats (195)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3446,6 +3446,7 @@ force-rewrite).
 | `migration (flat-to-dist): idempotent — detect false on an already-dist Dockerfile (#915)` | The rewrite inserts dist/ after .base/, so a pattern loose enough to match its own output would insert it again on the next upgrade. |
 | `migration (flat-to-dist): dispatcher run twice rewrites exactly once (#915)` | - |
 | `migration (flat-to-dist): a COPY of .base/script/ci is left alone, the tree never moved to dist/` | - |
+| `migration (flat-to-dist): a Dockerfile naming only .base/config is migrated by the dispatcher (base#2681)` | - |
 | `migration (flat-to-dist): detect false when only a path that never moved is named` | - |
 | `migration (flat-to-dist): every file base ships under script/ still resolves after the migrations` | - |
 | `apply_migrations leaves no .base COPY source behind on the v0.41.0 shape (#915)` | - |

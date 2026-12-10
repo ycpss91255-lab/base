@@ -1546,6 +1546,16 @@ EOF
   assert grep -Fxq 'COPY --chmod=0755 .base/script/ci/check_commit_attribution.sh /base-ci/check_commit_attribution.sh' "${DF}"
 }
 
+@test "migration (flat-to-dist): a Dockerfile naming only .base/config is migrated by the dispatcher (base#2681)" {
+  cat > "${DF}" <<'DOCKERFILE'
+FROM busybox AS devel
+COPY .base/config /tmp/config
+DOCKERFILE
+  run bash -c "$(_src); apply_migrations '${DF}'"
+  assert_success
+  assert grep -Fxq 'COPY .base/dist/config /tmp/config' "${DF}"
+}
+
 @test "migration (flat-to-dist): detect false when only a path that never moved is named" {
   cat > "${DF}" <<'EOF'
 FROM busybox AS devel-test
