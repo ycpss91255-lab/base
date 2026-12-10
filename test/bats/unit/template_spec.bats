@@ -3719,6 +3719,68 @@ FIXTURE
 # tz resolution paths), but new repos should match the fleet.
 # ════════════════════════════════════════════════════════════════════
 
+_df_apt_mirror_script() {
+  _df_sys_block "${1:?_df_apt_mirror_script: missing file}" | awk '
+    /^RUN / && /\/etc\/apt\/sources\.list/ { in_r = 1; sub(/^RUN /, "") }
+    in_r && /apt-retry\.sh/                { exit }
+    in_r
+  '
+}
+
+_df_apt_mirror_run() {
+  local _root="$1" _mirror="$2" _script
+  _script="$(_df_apt_mirror_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *APT_MIRROR_UBUNTU* ]] \
+    || fail "apt mirror rewrite not found in the sys stage"
+  _script="${_script//\/etc\/apt/${_root}}"
+  run env APT_MIRROR_UBUNTU="${_mirror}" bash -euo pipefail -c "${_script}:"
+  assert_success
+}
+
+@test "Dockerfile.example apt mirror: rewriting sources.list twice equals rewriting it once (base#2590)" {
+  local _root
+  _root="$(mktemp -d)"
+  mkdir -p "${_root}/sources.list.d"
+  printf '%s\n' \
+    'deb http://archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main' \
+    > "${_root}/sources.list"
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  run cat "${_root}/sources.list"
+  assert_output "$(printf '%s\n' \
+    'deb http://tw.archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main')"
+  rm -rf "${_root}"
+}
+
+@test "Dockerfile.example apt mirror: rewrites deb822 ubuntu.sources, twice equals once (base#2590)" {
+  local _root
+  _root="$(mktemp -d)"
+  mkdir -p "${_root}/sources.list.d"
+  echo '# Ubuntu sources have moved to ubuntu.sources' > "${_root}/sources.list"
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://archive.ubuntu.com/ubuntu/' \
+    'Suites: noble noble-updates noble-backports' \
+    '' \
+    'Types: deb' \
+    'URIs: http://security.ubuntu.com/ubuntu/' \
+    'Suites: noble-security' \
+    > "${_root}/sources.list.d/ubuntu.sources"
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  run grep '^URIs:' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output "$(printf '%s\n' \
+    'URIs: http://tw.archive.ubuntu.com/ubuntu/' \
+    'URIs: http://security.ubuntu.com/ubuntu/')"
+  rm "${_root}/sources.list"
+  _df_apt_mirror_run "${_root}" mirror.example.org
+  run grep -c 'tw.archive.ubuntu.com' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output 1
+  rm -rf "${_root}"
+}
+
 # why: runtime $TZ alignment
 @test "Dockerfile.example declares ENV TZ (matches downstream fleet, #210)" {
   local _df="/source/dist/dockerfile/Dockerfile"

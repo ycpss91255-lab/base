@@ -9358,7 +9358,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (175)
+### test/bats/unit/template_spec.bats (177)
 
 | Test | Description |
 |------|-------------|
@@ -9521,6 +9521,8 @@ Unit tests for the repo-local command-group scaffolder
 | `template no longer ships dockerfile/setup/ (#407, reverses #261)` | - |
 | `template no longer ships config/pip/ (#261 relocation regression guard)` | - |
 | `Dockerfile.example has no SETUP_DIR or pip references (#407)` | - |
+| `Dockerfile.example apt mirror: rewriting sources.list twice equals rewriting it once (base#2590)` | - |
+| `Dockerfile.example apt mirror: rewrites deb822 ubuntu.sources, twice equals once (base#2590)` | - |
 | `Dockerfile.example declares ENV TZ (matches downstream fleet, #210)` | runtime $TZ alignment |
 | `Dockerfile.example declares ENV LANGUAGE=en_US:en (matches downstream fleet, #210)` | runtime $LANGUAGE alignment |
 | `release-test-tools.yaml exists and pushes to ghcr.io/ycpss91255-lab/test-tools` | GHCR publisher |
