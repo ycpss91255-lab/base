@@ -23,7 +23,7 @@ _site_body() {
   if [[ "${_where}" == "top level" ]]; then
     awk '/^[A-Za-z_][A-Za-z0-9_]*\(\) \{/ { inside = 1 } !inside && !/^[[:space:]]*#/ { print } /^\}/ { inside = 0 }' "${_file}"
   else
-    awk -v head="${_where}() {" 'index($0, head) == 1 { inside = 1 } inside && !/^[[:space:]]*#/ { print } /^\}/ { inside = 0 }' "${_file}"
+    awk -v head="${_where}() {" '/^[A-Za-z_][A-Za-z0-9_]*\(\) \{/ { inside = (index($0, head) == 1) } inside && !/^[[:space:]]*#/ { print }' "${_file}"
   fi
 }
 
