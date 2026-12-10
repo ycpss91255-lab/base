@@ -6710,7 +6710,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (50)
+### test/bats/unit/release_notes_spec.bats (51)
 
 | Test | Description |
 |------|-------------|
@@ -6745,6 +6745,7 @@ naming the path and what its absence costs.
 | `release_notes.sh --page: a final page holds its lead and a changelog link, not the merged entries (#2132)` | - |
 | `release_notes.sh --page: the length is reported beside the page, not in it (#2132)` | - |
 | `release_notes.sh --page: every BREAKING entry since the previous final is on the page, oldest first (#2132)` | - |
+| `release_notes.sh --page: a break the summary itself lists is not repeated below it (#2132)` | - |
 | `release_notes.sh --page: a new series links and collects the series it supersedes (#2132)` | - |
 | `release_notes.sh --page: versions compare by number, so v0.10.0 is the previous final of v0.11.0 (#2132)` | - |
 | `release_notes.sh --page: a break named outside a BREAKING heading is on the page (#2132)` | - |

@@ -801,6 +801,7 @@ _final_series() {
   assert_line '**下游升級步驟**（從舊版升級）'
   assert_line '1. Commit what the first stage left behind.'
   assert_output --partial '[v0.9.md](https://github.com/owner/repo/blob/v0.9.1/doc/changelog/v0.9.md)'
+  [ "$(grep -o '\[v0\.9\.md\]' <<< "${output}" | wc -l)" -eq 1 ]
   refute_output --partial 'the final-only fix'
   refute_output --partial 'the rc2 addition'
 }
@@ -824,6 +825,16 @@ _final_series() {
   [ "$(grep '^- ' <<< "${output}" | paste -sd'|')" \
     = '- the rc1 break (#34, PR #35)|- the rc2 break (#36, PR #37)' ]
   assert_line '  with its migration line'
+}
+
+@test "release_notes.sh --page: a break the summary itself lists is not repeated below it (#2132)" {
+  _final_series
+  sed -i 's/^The summary of this release\.$/&\n\n- BREAKING: the break the summary names (#44, PR #45)/' "${CL}/v0.9.md"
+
+  run "${NOTES}" --page v0.9.1 "${CL}"
+  assert_success
+  [ "$(grep -c 'the break the summary names' <<< "${output}")" -eq 1 ]
+  assert_output --partial 'the rc1 break (#34, PR #35)'
 }
 
 @test "release_notes.sh --page: a new series links and collects the series it supersedes (#2132)" {
