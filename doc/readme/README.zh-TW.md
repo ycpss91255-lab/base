@@ -515,7 +515,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating fd94f9918e1b 6b7869b38cee -->
+<!-- sync: updating da49e28ca96b a78196685b24 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -575,17 +575,11 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 `git subtree` 本來就拒絕在 dirty tree 上啟動，所以 pull 之後出現的每個
 變更都是這次升級自己造成的。
 
-> **從 `v0.41.0`（或更早）升級到已經搬過檔案的 tree。** 驅動升級的腳本
-> 是你自己 `.base/` 裡 vendored 的那一份，所以實際跑的是舊 release 的版
-> 本。`v0.41.0` 以前的 release 呼叫 `./.base/init.sh`，而 `dist/` 重整
-> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。如果你已經踩到這個失
-> 敗（`.base/.version` 已經跳版、`just --list` 說找不到 justfile），沒
-> 有任何東西損壞 — 只是 resync 沒跑到。手動跑一次並 commit：
->
-> ```bash
-> ./.base/dist/script/base/init.sh
-> git add -A && git commit -m "chore: resync .base wrappers"
-> ```
+> **從低於 `v0.43.0` 的版本升級。** 可以直接升級的最舊版本是 `v0.43.0`，
+> 包含它的 rc。從更舊的版本升級時，會在改動你的檔案之前停下、把 repo 還原，
+> 並印出改用的指令：先升到 `v0.43.0-rc9`，再升到你要的版本。如果有未提交的
+> 修改，就不會自動還原，而是印出不會遺失修改的還原方法。過程中的已知問題
+> 列在 [doc/deprecations.md](../deprecations.md#upgrading-from-below-v0430)。
 
 <!-- sync: pointing-base-at-a-different-upstream 301e742abfa0 79aad17d1f51 -->
 #### 把 `.base` 指到別的 upstream

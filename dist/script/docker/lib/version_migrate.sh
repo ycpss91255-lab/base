@@ -251,6 +251,88 @@ _vm_from_version() {
   printf '%s' "${_raw}"
 }
 
+_SUPPORT_FLOOR="v0.43.0"
+_SUPPORT_STEP="v0.43.0-rc9"
+_SUPPORT_STEP_FROM="v0.39.0"
+
+_vm_below() {
+  (( 10#$(_vm_key "$1") < 10#$(_vm_key "$2") ))
+}
+
+_vm_tracked_changes() {
+  git -C "$1" update-index -q --refresh >/dev/null 2>&1 || true
+  ! { git -C "$1" diff-index --quiet HEAD -- \
+    && git -C "$1" diff-index --quiet --cached HEAD --; }
+}
+
+_vm_undo_pull() {
+  local _root="$1" _pre="$2" _flags _remotes
+  _flags="$(git -C "${_root}" ls-files -v)" || return 1
+  [[ -z "$(grep -v '^H ' <<< "${_flags}")" ]] || return 1
+  _remotes="$(git -C "${_root}" branch -r --contains HEAD)" || return 1
+  [[ -z "${_remotes}" ]] || return 1
+  git -C "${_root}" reset -q --keep "${_pre}" || return 1
+  [[ "$(git -C "${_root}" rev-parse HEAD)" == "${_pre}" ]] || return 1
+  ! _vm_tracked_changes "${_root}"
+}
+
+_vm_floor_steps() {
+  local _from="$1" _prefix="$2" _to="$3" _root="$4" _pre="$5"
+  local _driver="./${_prefix}/upgrade.sh"
+  git -C "${_root}" cat-file -e "${_pre}:${_prefix}/dist/script/base/upgrade.sh" 2>/dev/null \
+    && _driver="./${_prefix}/dist/script/base/upgrade.sh"
+  printf 'Upgrade in two steps instead:\n'
+  if _vm_is_semver "${_from}" && ! _vm_below "${_from}" "${_SUPPORT_STEP_FROM}"; then
+    printf '  TEMPLATE_REMOTE=%s %s %s\n' "${BASE_UPSTREAM_REMOTE}" "${_driver}" "${_SUPPORT_STEP}"
+    printf '  (build and test the repo, and commit anything git status still lists)\n'
+    printf '  ./%s/dist/script/base/upgrade.sh %s\n' "${_prefix}" "${_to}"
+    return 0
+  fi
+  printf '  git rm -rq %s && git commit -m "chore: remove the old base"\n' "${_prefix}"
+  printf '  git subtree add --prefix=.base %s %s --squash\n' "${BASE_UPSTREAM_REMOTE}" "${_SUPPORT_STEP}"
+  printf '  ./.base/dist/script/base/init.sh\n'
+  printf '  (build and test the repo, and commit anything git status still lists)\n'
+  printf '  ./.base/dist/script/base/upgrade.sh %s\n' "${_to}"
+}
+
+require_support_floor() {
+  local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
+  local _prefix="${2:?"${FUNCNAME[0]}: missing subtree_prefix"}"
+  local _to="${3:-}"
+  _vm_is_semver "${_to}" || return 0
+  ! _vm_below "${_to}" "${_SUPPORT_FLOOR}" || return 0
+
+  local _from="" _rc=0
+  _from="$(_vm_from_version "${_root}" "${_prefix}")" || _rc=$?
+  case "${_rc}" in
+    0) _vm_below "${_from}" "${_SUPPORT_FLOOR}" || return 0 ;;
+    2) _from="unknown" ;;
+    *) return 0 ;;
+  esac
+  git -C "${_root}" cat-file -e "HEAD^2:dist/script/base/init.sh" 2>/dev/null || return 0
+
+  local _pre _steps _undo
+  _pre="$(git -C "${_root}" rev-parse HEAD^1)"
+  _steps="$(_vm_floor_steps "${_from}" "${_prefix}" "${_to}" "${_root}" "${_pre}")"
+  if _vm_tracked_changes "${_root}"; then
+    _undo="The upgrade was NOT undone, because there are uncommitted changes. Undo it and keep them with:
+  git stash
+  git reset --keep ${_pre}
+  git stash pop --index"
+  elif _vm_undo_pull "${_root}" "${_pre}"; then
+    _undo="The upgrade was undone: the repo is back at ${_pre}."
+  else
+    _undo="The upgrade was NOT undone, because it could not be confirmed safe. Check git status and git log, then undo it with:
+  git reset --keep ${_pre}"
+  fi
+  _log_err init support_floor_refused \
+    "display=This repo is on base ${_from}. Upgrading to ${_to} needs ${_SUPPORT_FLOOR} or newer.
+${_undo}
+${_steps}" \
+    "from=${_from}" "to=${_to}" "floor=${_SUPPORT_FLOOR}"
+  return 1
+}
+
 # ── Selection ──────────────────────────────────────────────────────────────
 
 # interval_migrations <from> <to>

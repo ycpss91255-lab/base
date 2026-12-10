@@ -250,6 +250,7 @@ init_bootstrap_just
 init_failed
 init_rollback
 init_rollback_failed
+support_floor_refused
 
 # ini_to_toml_migrate.sh (INI-to-TOML format migration; emitted under
 # the init service because init.sh is the only caller)

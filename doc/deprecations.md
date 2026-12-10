@@ -49,6 +49,32 @@ v1.0.0** and remove every entry's legacy path.
   then error -- the v1.0.0 downstream-upgrade workflow must rewrite the
   key first.
 
+## Upgrading from below v0.43.0
+
+The support floor is `v0.43.0`, release candidates included (#1055,
+#1949). `init.sh` refuses an upgrade that starts below it, undoes the
+pull, and prints the two steps to take instead (#2818).
+
+The first step goes to `v0.43.0-rc9`. It is the last release that still
+rewrites every older layout and does not refuse. **Never delete the
+`v0.43.0-rc9` tag, its GitHub release, or the `test-tools:v0.43.0-rc9`
+image**: without them no repo below the floor can be upgraded. The value
+is `_SUPPORT_STEP` in `dist/script/docker/lib/version_migrate.sh`.
+
+Known problems on the way:
+
+- From `v0.39.0` or `v0.40.0` the first step can leave uncommitted files.
+  The second step refuses a dirty tree, so commit them first (#2142).
+- `v0.43.0-rc9` cannot upgrade to `v0.43.0-rc10` or a later release
+  candidate of `v0.43.0` with two digits. It compares them as text and
+  reads the target as older (#2680). `v0.43.0` and everything after it
+  work.
+- `v0.43.0-rc9` rewrites every `.base/script/` path in the `Dockerfile`,
+  including `.base/script/ci/`, which did not move. If yours copies a file
+  from there, change that line back before you build (#2681).
+- An upgrade from below `v0.39.0` is not tested. The printed steps add
+  `.base` again at `v0.43.0-rc9` instead.
+
 ## Removed in v0.11.0: `setup.sh` without a subcommand (BREAKING, no alias)
 
 Not a kept alias, so it has no row in the table above; it is recorded here

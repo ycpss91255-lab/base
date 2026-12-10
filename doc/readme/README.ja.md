@@ -543,7 +543,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating fd94f9918e1b 3a426a8863f9 -->
+<!-- sync: updating da49e28ca96b a69abf229f63 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -609,19 +609,13 @@ resync、sed、マイグレーションの手順は忘れがちです。
 そもそも dirty tree では起動を拒否するため、pull 後に存在する変更はすべ
 てそのアップグレード自身が作ったものです。
 
-> **`v0.41.0` 以前から、ファイルが移動した後のツリーへ上げる場合。**
-> アップグレードを駆動するのは自分の `.base/` に vendor されたスクリプト
-> なので、実際に走るのは旧リリースの版です。`v0.41.0` までのリリースは
-> `./.base/init.sh` を呼びますが、`dist/` 再編でその位置から移動しました。
-> 旧パスに置いた互換フォワーダがそれらを動き続けさせます。すでにこの失敗
-> を踏んでいる場合（`.base/.version` は上がっているのに `just --list` が
-> justfile を見つけられない）、壊れているものは何もありません — resync
-> が走らなかっただけです。手動で走らせて commit してください:
->
-> ```bash
-> ./.base/dist/script/base/init.sh
-> git add -A && git commit -m "chore: resync .base wrappers"
-> ```
+> **`v0.43.0` より古いバージョンからのアップグレード。** 直接アップグレード
+> できる最も古いバージョンは `v0.43.0` で、その rc も含みます。それより古い
+> 場合は、ファイルを変更する前に停止して repo を元に戻し、代わりに実行する
+> コマンドを表示します。まず `v0.43.0-rc9` へ、次に目的のバージョンへ
+> 上げます。コミットしていない変更がある場合は自動では戻さず、変更を失わずに
+> 戻す方法を表示します。途中の既知の問題は
+> [doc/deprecations.md](../deprecations.md#upgrading-from-below-v0430) にあります。
 
 <!-- sync: pointing-base-at-a-different-upstream 301e742abfa0 c2691d8ade0c -->
 #### `.base` を別の upstream に向ける
