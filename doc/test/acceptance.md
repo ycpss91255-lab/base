@@ -49,6 +49,12 @@ each time:
   `/usr/local/lib/base/entrypoint.sh`, which sources the repo-owned
   bringup at `/entrypoint.sh` (ADR-00000032) -- writable `~/work`, full
   teardown of container + project network). Issues #579 / #603 / #945.
+- **User settings** -- `just docker setup set` / `add` change the network
+  mode, a published port, the IPC mode, `shm_size`, a volume and an
+  environment entry, and `.env.local` gets one more; each value is then read
+  back from the running container. A stage the repo adds to its own
+  Dockerfile stays up, without a restart, under `run -t <stage> -d`.
+  Issue #2706.
 - **Remaining container-ops verbs** -- the foreground `run` variant with
   #386 auto-cleanup, `just docker start` (build + run), a real `just
   docker prune --networks`, `just docker setup apply` (regenerates
