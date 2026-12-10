@@ -58,6 +58,7 @@ source "${_CGM_SCRIPT_DIR}/config_gen_mutation_lang.sh"
 readonly _CGM_SERVICE='config-gen'
 readonly _CGM_MOD='dockerfile/config-gen/'
 readonly _CGM_NONE='none: no-go-change'
+readonly _CGM_ORIGIN_MAIN_REMEDY='run: git fetch origin main:refs/remotes/origin/main -- or set CONFIG_GEN_MUTATION_BASE to a commit that is an ancestor of HEAD'
 
 # The scratch directory a refusal must remove; cleared once installed.
 _CGM_TMP=""
@@ -75,8 +76,12 @@ _cgm_usage() {
 
 # _cgm_unreachable <ref> <reason> -- refuse the base, rc 1.
 _cgm_unreachable() {
+  local remedy=""
+  if [[ "${1}:${2}" == origin/main:missing ]]; then
+    remedy="; ${_CGM_ORIGIN_MAIN_REMEDY}"
+  fi
   _log_err "${_CGM_SERVICE}" config_gen_mutation_base_unreachable "ref=${1}" "reason=${2}" \
-    "display=config-gen mutation base ${1} is unreachable (${2}); refusing rather than reporting no change"
+    "display=config-gen mutation base ${1} is unreachable (${2}); refusing rather than reporting no change${remedy}"
   exit 1
 }
 
