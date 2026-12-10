@@ -46,6 +46,21 @@ esac'
   export CONFIG_GEN_IMAGE=config-gen:setup-spec
 }
 
+count_sha256sum_runs() {
+  export SHA256SUM_RUNS="${MOCK_DIR}/sha256sum.runs"
+  : > "${SHA256SUM_RUNS}"
+  mock_cmd sha256sum "echo run >> \"\${SHA256SUM_RUNS}\"
+exec $(command -v sha256sum) \"\$@\""
+}
+
+assert_sha256sum_runs_at_most() {
+  local _max="${1}" _runs
+  _runs="$(wc -l < "${SHA256SUM_RUNS}")"
+  (( _runs <= _max )) && return 0
+  printf 'sha256sum ran %s times, at most %s expected\n' "${_runs}" "${_max}"
+  return 1
+}
+
 cleanup_mock_dir() {
     [[ -n "${MOCK_DIR:-}" ]] && rm -rf "${MOCK_DIR}"
 }
