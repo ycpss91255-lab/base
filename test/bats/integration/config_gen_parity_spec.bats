@@ -4,8 +4,9 @@
 # effective --format json` against `toml_bridge.py --merge`, driven by
 # `.expect` sidecars (base#1857, task S8d of base#1395).
 #
-# why: Every fixture `<name>.toml` in a parity corpus is one single-layer
-# chain and carries a sidecar `<name>.toml.expect` beside it, one line:
+# why: Every fixture `<name>.toml` in a parity corpus is one chain, its
+# upper layers in `<name>.toml.upper1` to `.upper9`, and carries a
+# sidecar `<name>.toml.expect` beside it, one line:
 #
 #   accept                  both engines accept; the JSON is byte-identical
 #   refuse                  both engines refuse
@@ -104,4 +105,22 @@ _fix() {
   run bash "${HARNESS}" "${TESTDATA}/corpus/s8"
   assert_success
   assert_output ""
+}
+
+@test "parity harness: a fixture's .upperN files join its chain, lowest first (base#2490)" {
+  _fix chained $'[gui]\nmode = "auto"\n' accept
+  printf '[deploy]\ngpu_runtime = "nvidia"\n' > "${S}/c/chained.toml.upper1"
+  run bash "${HARNESS}" "${S}/c"
+  assert_success
+  assert_output ""
+
+  printf '[deploy]\nbogus = 1\n' > "${S}/c/chained.toml.upper2"
+  run bash "${HARNESS}" "${S}/c"
+  assert_failure
+  assert_output "chained.toml: declared accept but observed differs:unknown-key"
+
+  printf '[deploy\n' > "${S}/c/chained.toml.upper1"
+  run bash "${HARNESS}" "${S}/c"
+  assert_failure
+  assert_output "chained.toml: declared accept but observed refuse"
 }

@@ -2590,3 +2590,114 @@ deploy	arg_1	deploy.args
 devices	cgroup_rule_1	devices.cgroup_rules
 logging.web	rule_1	logging.web.rules"
 }
+
+_mounts_at() {
+  local _header="${1}" _name
+  shift
+  for _name in "$@"; do
+    printf '[[%s]]\nsource = "/%s"\ntarget = "/m%s"\n' \
+      "${_header}" "${_name}" "${_name}"
+  done
+}
+
+_mounts_json() {
+  local _name _sep=""
+  printf '['
+  for _name in "$@"; do
+    printf '%s{"source": "/%s", "target": "/m%s"}' \
+      "${_sep}" "${_name}" "${_name}"
+    _sep=", "
+  done
+  printf ']'
+}
+
+_assert_merges_to() {
+  local _want="${1}" _text _n=0
+  shift
+  local -a _files=()
+  for _text in "$@"; do
+    _n=$((_n + 1))
+    printf '%s\n' "${_text}" > "${BATS_TEST_TMPDIR}/layer${_n}.toml"
+    _files+=("${BATS_TEST_TMPDIR}/layer${_n}.toml")
+  done
+  run --separate-stderr python3 "${BRIDGE_PY}" --merge "${_files[@]}"
+  assert_success
+  assert_equal "${stderr}" ""
+  assert_equal "${output}" "${_want}"
+}
+
+@test "toml-bridge: --merge puts every layer's append.volumes after the resolved volumes, low to high (base#2490)" {
+  local _gui=$'[gui]\nmode = "auto"'
+
+  _assert_merges_to "{\"volumes\": $(_mounts_json a b)}" \
+    "$(_mounts_at volumes a)" "$(_mounts_at append.volumes b)"
+  _assert_merges_to "{\"volumes\": $(_mounts_json a b c)}" \
+    "$(_mounts_at volumes a)" "$(_mounts_at append.volumes b)" \
+    "$(_mounts_at append.volumes c)"
+  _assert_merges_to "{\"volumes\": $(_mounts_json x b)}" \
+    "$(_mounts_at append.volumes b)" "$(_mounts_at volumes x)"
+  _assert_merges_to "{\"volumes\": $(_mounts_json x b c)}" \
+    "$(_mounts_at volumes a; _mounts_at append.volumes b)" \
+    "$(_mounts_at volumes x; _mounts_at append.volumes c)"
+  _assert_merges_to "{\"volumes\": $(_mounts_json a c b)}" \
+    "$(_mounts_at append.volumes c b; _mounts_at volumes a)"
+  _assert_merges_to \
+    "{\"volumes\": $(_mounts_json a b), \"gui\": {\"mode\": \"auto\"}}" \
+    "$(_mounts_at volumes a)"$'\n'"${_gui}" "$(_mounts_at append.volumes b)"
+  _assert_merges_to \
+    "{\"gui\": {\"mode\": \"auto\"}, \"volumes\": $(_mounts_json b)}" \
+    "$(_mounts_at append.volumes b)"$'\n'"${_gui}"
+}
+
+@test "toml-bridge: --merge keeps an emptied, an absent and an unappended volumes list apart (base#2490)" {
+  _assert_merges_to "{\"volumes\": $(_mounts_json b)}" \
+    "$(_mounts_at volumes a)" \
+    $'volumes = []\n'"$(_mounts_at append.volumes b)"
+  _assert_merges_to '{"volumes": []}' \
+    "$(_mounts_at volumes a)" 'volumes = []'
+  _assert_merges_to "{\"volumes\": $(_mounts_json a)}" \
+    "$(_mounts_at volumes a)" $'[append]\nvolumes = []'
+  _assert_merges_to '{"gui": {"mode": "auto"}}' \
+    $'[append]\nvolumes = []\n[gui]\nmode = "auto"'
+  _assert_merges_to '{"append": {}}' '[append]'
+}
+
+@test "toml-bridge: --merge drops nothing it cannot append (base#2490)" {
+  _assert_merges_to \
+    "{\"volumes\": {\"mount_1\": \"/a:/ma\"}, \"append\": {\"volumes\": $(_mounts_json b c)}}" \
+    $'[volumes]\nmount_1 = "/a:/ma"' \
+    "$(_mounts_at append.volumes b)" "$(_mounts_at append.volumes c)"
+  _assert_merges_to \
+    "{\"append\": {\"bogus\": 1}, \"volumes\": $(_mounts_json b)}" \
+    $'[append]\nbogus = 1\n'"$(_mounts_at append.volumes b)"
+  _assert_merges_to '{"append": {"volumes": "/a:/b"}}' \
+    $'[append]\nvolumes = "/a:/b"'
+}
+
+@test "toml-bridge: --merge --kv numbers the appended mounts after the base ones (base#2490)" {
+  local _lower="${BATS_TEST_TMPDIR}/lower.toml"
+  local _upper="${BATS_TEST_TMPDIR}/upper.toml"
+  _mounts_at volumes a x > "${_lower}"
+  { _mounts_at append.volumes b; printf 'mode = "ro"\n'; } > "${_upper}"
+  run --separate-stderr python3 "${BRIDGE_PY}" --merge --kv "${_lower}" "${_upper}"
+  assert_success
+  assert_equal "${stderr}" ""
+  assert_equal "${output}" $'volumes\tmount_1\t/a:/ma
+volumes\tmount_2\t/x:/mx
+volumes\tmount_3\t/b:/mb:ro'
+}
+
+@test "toml-bridge: --merge refuses a bad append.volumes entry by the name the file spells (base#2490)" {
+  local _lower="${BATS_TEST_TMPDIR}/lower.toml"
+  local _upper="${BATS_TEST_TMPDIR}/upper.toml"
+  _mounts_at volumes a > "${_lower}"
+  local _entry
+  for _entry in 'target = "/b"' 'bogus = "/b"' \
+    $'source = "/b"\nfrom = "/c"' 'source = ["/b"]'; do
+    printf '[[append.volumes]]\n%s\n' "${_entry}" > "${_upper}"
+    _bridge_refuses "entry 1 of append.volumes" --merge "${_lower}" "${_upper}"
+    _bridge_refuses "entry 1 of append.volumes" --merge --kv "${_lower}" "${_upper}"
+  done
+  printf '[append]\nvolumes = ["/b:/c"]\n' > "${_upper}"
+  _bridge_refuses "entry 1 of append.volumes" --merge "${_lower}" "${_upper}"
+}

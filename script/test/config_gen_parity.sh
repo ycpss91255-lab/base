@@ -7,8 +7,9 @@
 # usage: config_gen_parity.sh <corpus-dir>
 # env:   CONFIG_GEN_BIN  the config-gen binary (required)
 #
-# Every <corpus-dir>/<name>.toml is one single-layer chain and carries a
-# one-line sidecar <name>.toml.expect:
+# Every <corpus-dir>/<name>.toml is one chain, with its upper layers in
+# <name>.toml.upper1 to .upper9, and carries a one-line sidecar
+# <name>.toml.expect:
 #
 #   accept                  both engines accept and print the same JSON
 #   refuse                  both engines refuse
@@ -56,10 +57,18 @@ for _f in "${_dir}"/*.toml; do
   fi
   IFS= read -r _declared < "${_f}.expect" || true
 
+  _layers=("${_f}")
+  _query_layers=(--layers "${_f}")
+  for _upper in "${_f}".upper[1-9]; do
+    [[ -e "${_upper}" ]] || continue
+    _layers+=("${_upper}")
+    _query_layers+=(--layers "${_upper}")
+  done
+
   _brc=0
-  python3 "${_bridge}" --merge "${_f}" > "${_scratch}/b.out" 2> /dev/null || _brc=$?
+  python3 "${_bridge}" --merge "${_layers[@]}" > "${_scratch}/b.out" 2> /dev/null || _brc=$?
   _grc=0
-  "${CONFIG_GEN_BIN}" query --layers "${_f}" effective --format json \
+  "${CONFIG_GEN_BIN}" query "${_query_layers[@]}" effective --format json \
     > "${_scratch}/g.out" 2> "${_scratch}/g.err" || _grc=$?
 
   if ((_brc == 0 && _grc == 0)); then

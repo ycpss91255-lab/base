@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/load"
@@ -52,16 +53,22 @@ func (t *table) find(key string) int {
 
 // Merge folds layers, lowest precedence first, into one Result. A table
 // present on both sides merges key by key at every depth; any other value,
-// an array included, is replaced whole by the higher layer, in the place
-// the lower layer gave its key. A layer that spells only the legacy key of
-// an alias pair drops the canonical key it would inherit.
+// an array but append.volumes included, is replaced whole by the higher
+// layer, in the place the lower layer gave its key. A layer that spells
+// only the legacy key of an alias pair drops the canonical key it would
+// inherit.
 func Merge(layers []load.Layer) Result {
 	root := &table{}
+	var appended []schema.Value
 	for _, l := range layers {
 		cfg := l.Config
 		for _, c := range cfg.Tree.Nodes[0].Children {
 			if c.Kind != schema.ChildNode {
 				put(root, toEntry(cfg, c))
+				continue
+			}
+			if items, ok := appendedVolumes(cfg, c); ok {
+				appended = append(appended, items...)
 				continue
 			}
 			i := root.find(c.Key)
@@ -80,9 +87,48 @@ func Merge(layers []load.Layer) Result {
 			mergeInto(dst, cfg, c.Node)
 		}
 	}
+	if len(appended) > 0 {
+		root.appendVolumes(appended)
+	}
 	var out Result
 	emit(&out, root)
 	return out
+}
+
+func appendedVolumes(cfg *schema.Config, c schema.Child) ([]schema.Value, bool) {
+	if c.Key != "append" {
+		return nil, false
+	}
+	for _, a := range cfg.Tree.Nodes[c.Node].Children {
+		if a.Kind == schema.ChildDeferred && a.Key == "volumes" {
+			return cfg.Deferred[a.Defer].Value.Items, true
+		}
+	}
+	return nil, false
+}
+
+func (t *table) appendVolumes(items []schema.Value) {
+	e := &entry{key: "volumes", kind: schema.ChildDeferred, def: schema.Deferred{
+		Path:  []string{"volumes"},
+		Type:  "ArrayHash",
+		Line:  items[0].Line,
+		Value: schema.Value{Kind: schema.VArray, Line: items[0].Line},
+	}}
+	i := t.find("volumes")
+	if i >= 0 && t.entries[i].kind != schema.ChildDeferred {
+		e.def.Path = []string{"append", "volumes"}
+		e.def.Value.Items = items
+		put(t, &entry{key: "append", kind: schema.ChildNode, node: &table{
+			meta:    schema.Node{Path: []string{"append"}, Text: "append", Line: e.def.Line, Implicit: true},
+			entries: []*entry{e},
+		}})
+		return
+	}
+	if i >= 0 {
+		e.def = t.entries[i].def
+	}
+	e.def.Value.Items = slices.Concat(e.def.Value.Items, items)
+	put(t, e)
 }
 
 func hasKey(n schema.Node, key string) bool {

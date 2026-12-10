@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **695 tests**.
+Integration specs under `test/bats/integration/`: **696 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -292,10 +292,11 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `publish: an install that fails with no previous output refuses and leaves nothing (base#1464)` | With no previous output there is nothing to restore; a failed install must still refuse by name and leave neither the destination nor any scratch behind. |
 | `publish: an install and a restore that both fail keep the backup and name it (base#1464)` | When the restore fails too, the bytes must survive somewhere named: the backup is kept and the event says where. |
 
-### test/bats/integration/config_gen_parity_spec.bats (6)
+### test/bats/integration/config_gen_parity_spec.bats (7)
 
-Every fixture `<name>.toml` in a parity corpus is one single-layer chain and
-carries a sidecar `<name>.toml.expect` beside it, one line:
+Every fixture `<name>.toml` in a parity corpus is one chain, its upper
+layers in `<name>.toml.upper1` to `.upper9`, and carries a sidecar
+`<name>.toml.expect` beside it, one line:
 
 accept both engines accept; the JSON is byte-identical refuse both engines
 refuse differs:<exception> the bridge accepts, config-gen refuses
@@ -315,6 +316,7 @@ one, so a divergence can never pass unnamed.
 | `parity harness: a divergence declared as accept fails, naming it` | differs:unknown-key declares the bridge accepts and config-gen refuses. The bridge answers {"deploy": {"bogus": 1}} rc 0 for this chain (observed), so the declaration is stated wrongly here as accept and the harness must report the divergence instead of passing it. |
 | `parity harness: every sidecar matching its observed outcome passes` | the control for the failures above: sidecars that match what both engines do (accept, refuse, differs:unknown-key) pass silently, so the failures are the rule firing and not a harness that refuses everything. |
 | `parity harness: the s8 corpus passes, every file carrying its sidecar` | the same harness over the real s8 corpus, so a fixture added without a sidecar, or one whose verdict drifts from its sidecar, fails here. |
+| `parity harness: a fixture's .upperN files join its chain, lowest first (base#2490)` | - |
 
 ### test/bats/integration/config_gen_s43_arg_user_basic_golden_spec.bats (7)
 

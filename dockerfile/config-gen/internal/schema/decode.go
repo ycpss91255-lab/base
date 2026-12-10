@@ -398,6 +398,7 @@ func (d *decoder) judge(b *bound, k []string) scope {
 		// `[[k]]` headers.
 		switch prefix, ok := arrayFamily[key]; {
 		case d.refused[pathID(k)]:
+		case slices.Equal(k, appendVolumes):
 		case ok && knownKey(section, prefix+"_1"):
 		case ok, !knownKey(section, key):
 			d.refuse("conf_unknown_key", k, line, col)
@@ -520,14 +521,16 @@ func attributed(lines *locate.Map, line, col int) Refusal {
 
 // accepted reports whether the table at p is one the shell accepts, judged
 // on its section text, the dotted path the bridge names it by: a text
-// _setup_known_section knows, or one starting with `stage:`, which
+// _setup_known_section knows, `append`, or one starting with `stage:`, which
 // _setup_conf_check_known skips. So `[logging.""]` is the text
 // `logging.` and refused, while `["logging.web"]` and `[logging.web.x]`
 // name a service.
 func accepted(p []string) bool {
 	text := strings.Join(p, ".")
-	return strings.HasPrefix(text, "stage:") || knownSection(text)
+	return text == appendVolumes[0] || strings.HasPrefix(text, "stage:") || knownSection(text)
 }
+
+var appendVolumes = []string{"append", "volumes"}
 
 // knownSection is _setup_known_section (dist/script/docker/lib/
 // setup_cmd.sh): a SCHEMA_SECTIONS name, or `logging.` followed by at
