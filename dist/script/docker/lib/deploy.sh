@@ -1353,6 +1353,37 @@ _deploy_abort_cleanup() {
   return 0
 }
 
+_reclaim_work_dirs() {
+  local _root="${TMPDIR:-/tmp}"
+  local _dir _owner _gone _why
+  for _dir in "${_root}"/base-deploy.*; do
+    [[ "${_dir##*/}" =~ ^base-deploy\.[A-Za-z0-9]{10}$ ]] || continue
+    [[ -d "${_dir}" && ! -L "${_dir}" && -O "${_dir}" ]] || continue
+    _owner=""
+    if [[ -f "${_dir}/owner" && ! -L "${_dir}/owner" && -O "${_dir}/owner" ]]; then
+      { read -r _owner < "${_dir}/owner"; } 2>/dev/null || true
+    fi
+    _gone=0
+    _deploy_owner_gone "${_owner}" || _gone=$?
+    case "${_gone}" in
+      0)
+        if _why="$(rm -rf -- "${_dir}" 2>&1)"; then
+          _log_info setup deploy_work_reclaimed \
+            "display=[setup] deploy: removed ${_dir}, left by a deploy that was killed" \
+            "path=${_dir}"
+        else
+          _log_warn setup deploy_work_rm_failed \
+            "display=[setup] deploy: could not remove the work dir ${_dir}: ${_why}" \
+            "path=${_dir}"
+        fi ;;
+      2)
+        _log_info setup deploy_work_kept \
+          "display=[setup] deploy: kept ${_dir}: cannot tell whether the deploy that created it is still running. If it is not, delete that directory." \
+          "path=${_dir}" ;;
+    esac
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1397,11 +1428,16 @@ _generate_deploy_bundle() {
   local -A _binds=() _bind_modes=()
   _collect_deploy_binds "${_base}" "${_stage}" _binds _bind_modes || return 1
 
-  local _work
+  local _deploy_pid="${BASHPID}"
+  if [[ "${DRY_RUN:-false}" != "true" ]]; then
+    _reclaim_work_dirs
+  fi
+
+  local _work_root _work
   # base#1652: a failed or empty mktemp must abort before any path is built
   # from ${_work}, otherwise the next mkdir targets /config.
-  _work="$(mktemp -d)" || _work=""
-  if [[ -z "${_work}" ]]; then
+  _work_root="$(mktemp -d "${TMPDIR:-/tmp}/base-deploy.XXXXXXXXXX")" || _work_root=""
+  if [[ -z "${_work_root}" ]]; then
     _log_err setup deploy_mktemp_failed \
       "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed)"
     return 1
@@ -1426,7 +1462,10 @@ _generate_deploy_bundle() {
   _deploy_list_children _prior "${BASHPID}"
   _DEPLOY_PRIOR_CHILDREN=" ${_prior[*]-} "
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
-  trap "__s=\$?; _deploy_abort_cleanup $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  trap "__s=\$?; _deploy_abort_cleanup $(printf '%q' "${_work_root}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  _deploy_owner_record "${_deploy_pid}" > "${_work_root}/owner" || true
+  _work="${_work_root}/bundle"
+  mkdir -p -m 700 "${_work}"
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
@@ -1469,7 +1508,6 @@ _generate_deploy_bundle() {
   _render_deploy_readme "${_work}/README" "${_name}" "${_stage}" "${_image}" \
     "${_gdb_local_sections[*]-}"
 
-  local _deploy_pid="${BASHPID}"
   if [[ "${DRY_RUN:-false}" != "true" ]]; then
     _reclaim_extract_containers
   fi
@@ -1496,7 +1534,7 @@ _generate_deploy_bundle() {
   if (( _rc == 0 )) && (( ${#_binds[@]} > 0 )); then
     local _xc="" _owner=""
     _owner="$(_deploy_owner_record "${_deploy_pid}")" \
-      || _owner="unverified:${_work##*/}:$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+      || _owner="unverified:${_work_root##*/}:$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
     local -a _create=(docker create --label "${_DEPLOY_OWNER_LABEL}=${_owner}" "${_image}")
     if [[ "${DRY_RUN:-false}" == "true" ]]; then
       _dry_run_cmd "${_create[@]}"
@@ -1537,11 +1575,11 @@ _generate_deploy_bundle() {
 
   # base#1661: only remove a real child of the temp root; anything else is
   # logged and left in place (the bundle result stays as computed).
-  if _deploy_work_dir_safe "${_work}"; then
-    rm -rf "${_work}"
+  if _deploy_work_dir_safe "${_work_root}"; then
+    rm -rf "${_work_root}"
   else
     _log_err setup deploy_work_rm_refused \
-      "display=[setup] deploy: refusing to remove unexpected work dir '${_work}'"
+      "display=[setup] deploy: refusing to remove unexpected work dir '${_work_root}'"
   fi
   if [[ -n "${_prev_trap}" ]]; then
     eval "${_prev_trap}"
