@@ -1144,6 +1144,36 @@ Pure git + filesystem, no docker.
 | `_run_changelog_entry_fix: a write that did not take is REFUSED, not reported as done (#1103)` | The guard that stops the repair reporting its own success. Driven by neutralising the write, because a write that did not take is the one failure the fold cannot see from the array it assembled -- the file on disk is what the next reader gets, and the next reader is the lint on the next cycle. |
 | `_run_changelog_entry: the refusal names the command that folds the duplicate (#1103)` | The refusal is where somebody meets this problem, so it is the only place the repair can be documented without being remembered. A message that names the defect and not the verb is the chore this issue is about. |
 
+### test/bats/unit/changelog_generate_spec.bats (25)
+
+| Test | Description |
+|------|-------------|
+| `changelog_generate: a PR title type maps to one category (base#2206)` | - |
+| `changelog_generate print: one entry per PR, in category then merge order (base#2206)` | - |
+| `changelog_generate print: only first-parent merges count, not branch commits (base#2206)` | - |
+| `changelog_generate print: a body GitHub re-wrapped gives the entry the raw body gives (base#2206)` | - |
+| `changelog_generate print: PRs without an entry are named on stderr (base#2206)` | - |
+| `changelog_generate print: a section it cannot use is reported, never dropped in silence (base#2206)` | - |
+| `changelog_generate: Category: overrides the title and serves one without a type (base#2206)` | - |
+| `changelog_generate write: merges into the promoted section and keeps the handwritten entries (base#2206)` | - |
+| `changelog_generate write: a second run adds only what merged since, and keeps edited text (base#2206)` | - |
+| `changelog_generate write: refuses without the version's section, and a version with no entry (base#2206)` | - |
+| `changelog_generate write: a final promoted from its RC unchanged says so (base#2206)` | - |
+| `changelog_generate: refuses a range it cannot know (base#2206)` | - |
+| `changelog_generate verify: passes when every section has its entry (base#2206)` | - |
+| `changelog_generate verify: refuses when a PR has no entry of its own (base#2206)` | - |
+| `changelog_generate verify: refuses a PR merged after the section was written (base#2206)` | - |
+| `changelog_generate verify: the tagged commit itself is in the range (base#2206)` | - |
+| `changelog_generate verify: an entry the generator lost refuses the release (base#2206)` | - |
+| `changelog_generate check: a good section passes and shows its entry (base#2206)` | - |
+| `changelog_generate check: text that is not one plain paragraph fails (base#2206)` | - |
+| `changelog_generate check: a heading that only looks like the section fails (base#2206)` | - |
+| `changelog_generate check: the cap is 700 characters, not bytes (base#2206)` | - |
+| `changelog_generate check: a title without a type needs a Category line (base#2206)` | - |
+| `changelog_generate check: a section and a changelog edit together fail, either alone passes (base#2206)` | - |
+| `changelog_generate: a wrong call prints the usage and exits 2 (base#2206)` | - |
+| `just release: changelog-generate writes and changelog-verify verifies (base#2206)` | - |
+
 ### test/bats/unit/changelog_index_spec.bats (11)
 
 | Test | Description |

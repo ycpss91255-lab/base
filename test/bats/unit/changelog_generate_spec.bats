@@ -1,0 +1,459 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  GEN=/source/script/release/changelog_generate.sh
+  CATEGORIES=/source/script/release/changelog_categories.sh
+  assert_spec_subject "${GEN}" "the changelog generator"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  REPO="${BATS_TEST_TMPDIR}/repo"
+  git init -q -b main "${REPO}"
+  cd "${REPO}" || return 1
+  mkdir -p doc/changelog
+  _changelog v1.0 '## [Unreleased]' '' '## [v1.0.0-rc1] - 2026-01-01' '' \
+    '### Fixed' '' '- shipped (#1)' '' \
+    '[Unreleased]: https://example.invalid/a' \
+    '[v1.0.0-rc1]: https://example.invalid/b'
+  _pr 1 'chore: release v1.0.0-rc1' 'Relates to #1'
+  git tag v1.0.0-rc1
+}
+
+_changelog() {
+  local _name="${1}"
+  shift
+  printf '%s\n' "$@" > "doc/changelog/${_name}.md"
+}
+
+_pr() {
+  printf '%s (#%s)\n\n%s\n' "${2}" "${1}" "${3}" > "${BATS_TEST_TMPDIR}/msg"
+  git add -A
+  git commit -q --allow-empty -F "${BATS_TEST_TMPDIR}/msg"
+}
+
+_section() {
+  printf 'Closes #9\n\n## 變更\n\n- 內容\n\n## Changelog\n\n%s\n\n## Red 證據\n\n- 輸出\n' "${1}"
+}
+
+_release() {
+  local _version="${1}"
+  shift
+  _changelog v1.0 '## [Unreleased]' '' "## [${_version}] - 2026-02-02" '' "$@" '' \
+    '## [v1.0.0-rc1] - 2026-01-01' '' '### Fixed' '' '- shipped (#1)' '' \
+    '[Unreleased]: https://example.invalid/a' \
+    '[v1.0.0-rc1]: https://example.invalid/b'
+}
+
+_check() {
+  printf '%s\n' "${2}" > "${BATS_TEST_TMPDIR}/body"
+  run "${GEN}" check "${1}" "${BATS_TEST_TMPDIR}/body" "${@:3}"
+}
+
+@test "changelog_generate: a PR title type maps to one category (base#2206)" {
+  source "${CATEGORIES}"
+  local _row _title _want
+  for _row in 'feat: x|Added' 'feat(ci): x|Added' 'fix(a/b): x|Fixed' \
+      'perf: x|Changed' 'refactor: x|Changed' 'revert: x|Changed' \
+      'docs: x|Changed' 'test: x|Changed' 'ci: x|Changed' 'build(deps): x|Changed' \
+      'chore: x|Changed' 'style: x|Changed' 'feat!: x|BREAKING' \
+      'fix(ci)!: x|BREAKING' 'chore!: x|BREAKING'; do
+    _title="${_row%|*}"
+    _want="${_row##*|}"
+    run changelog_category_for_title "${_title}"
+    [[ "${status}" -eq 0 && "${output}" == "${_want}" ]] \
+      || fail "'${_title}' gave ${status} '${output}', want ${_want}"
+  done
+  for _title in '修正 x' 'setup: x' 'test harness: x' 'test：x' 'fix x' 'wip!: x' 'fix:x' ''; do
+    run changelog_category_for_title "${_title}"
+    [[ "${status}" -ne 0 && -z "${output}" ]] \
+      || fail "'${_title}' mapped to '${output}'"
+  done
+}
+
+@test "changelog_generate print: one entry per PR, in category then merge order (base#2206)" {
+  _pr 2 'fix(a): two' "$(_section '第二個修正。')"
+  _pr 3 'feat: three' "$(_section '第三個功能。')"
+  _pr 4 'fix: four' "$(_section '第四個修正。')"
+  _pr 5 'feat!: five' "$(_section '第五個不相容。')"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output '### BREAKING
+
+- 第五個不相容。 (#5)
+
+### Added
+
+- 第三個功能。 (#3)
+
+### Fixed
+
+- 第二個修正。 (#2)
+- 第四個修正。 (#4)'
+}
+
+@test "changelog_generate print: only first-parent merges count, not branch commits (base#2206)" {
+  git checkout -q -b topic
+  _pr 77 'fix: branch commit' "$(_section '分支上的 commit。')"
+  git checkout -q main
+  printf 'fix: merged (#8)\n\n%s\n' "$(_section '合併的 PR。')" > "${BATS_TEST_TMPDIR}/m"
+  git merge -q --no-ff -F "${BATS_TEST_TMPDIR}/m" topic
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output --partial '- 合併的 PR。 (#8)'
+  refute_output --partial '分支上的 commit'
+}
+
+@test "changelog_generate print: a body GitHub re-wrapped gives the entry the raw body gives (base#2206)" {
+  local _raw _folded
+  _raw="$(_section 'release worker 的 `publish image` 現在會重試，見 docs 的 - 清單與 #2122 的說明，升級後 1. 不用改設定，也不用重新執行 setup apply 指令。')"
+  _folded='Closes #9
+
+## 變更
+
+- b1c07892 test(config-gen): _ini_tokenize 對 s25 語料的 golden 比對 (red,
+base#2053)
+- 只影響下游呼叫的 matrix（見
+#2122）。
+
+## Changelog
+
+release worker 的 `publish
+image` 現在會重試，見 docs 的
+- 清單與
+#2122 的說明，升級後
+1. 不用改設定，也不用重新執行 setup
+apply 指令。
+
+## Red 證據
+
+- 輸出'
+  _pr 2 'fix: a' "${_raw}"
+  _pr 3 'fix: b' "${_folded}"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  local _flat="${output//$'\n' /}"
+  [[ "${_flat}" == *'release worker 的 `publish image` 現在會重試，見 docs 的 - 清單與 #2122 的說明，升級後 1. 不用改設定，也不用重新執行 setup apply 指令。 (#2)'* ]] \
+    || fail "raw body: ${output}"
+  [[ "${_flat}" == *'release worker 的 `publish image` 現在會重試，見 docs 的 - 清單與 #2122 的說明，升級後 1. 不用改設定，也不用重新執行 setup apply 指令。 (#3)'* ]] \
+    || fail "folded body: ${output}"
+  ! grep -qE '^ +([-+*]|[0-9]+[.)]|#+) ' <<< "${output}" \
+    || fail "a wrapped line opens a list or heading: ${output}"
+}
+
+@test "changelog_generate print: PRs without an entry are named on stderr (base#2206)" {
+  _pr 2 'fix: no section' 'Closes #9'
+  _pr 3 'fix: template left as is' "$(_section '<!-- 寫一段話
+說明 -->')"
+  _pr 4 'fix: kept' "$(_section '<!-- 說明 -->
+有條目。')"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output '### Fixed
+
+- 有條目。 (#4)'
+  [[ "${stderr}" == *'no changelog entry: 2'* ]] || fail "${stderr}"
+  [[ "${stderr}" == *'#2 fix: no section'* ]] || fail "${stderr}"
+  [[ "${stderr}" == *'#3 fix: template left as is'* ]] || fail "${stderr}"
+  [[ "${stderr}" != *'#4 '* ]] || fail "${stderr}"
+}
+
+@test "changelog_generate print: a section it cannot use is reported, never dropped in silence (base#2206)" {
+  _pr 2 '修正 x' "$(_section '沒有類型。')"
+  _pr 3 'fix: a' "$(_section '一段
+```
+code
+```')"
+  _pr 4 'fix: b' "$(_section '文字 ### 標題')"
+  _pr 5 'fix: c' '### changelog
+
+寫錯層級。'
+  _pr 6 'fix: d' '```
+## Changelog
+
+在 fence 裡。
+```'
+  _pr 7 'fix: e' "$(_section '一')
+$(_section '二')"
+  _pr 8 'fix: f' "$(_section '沒關的 <!-- 註解')"
+  _pr 10 'fix: g' "$(_section 'Category: Nothing
+文字')"
+  printf 'fix: direct push\n\n%s\n' "$(_section '沒有編號。')" > "${BATS_TEST_TMPDIR}/m"
+  git commit -q --allow-empty -F "${BATS_TEST_TMPDIR}/m"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output ''
+  [[ "${stderr}" == *'needs an entry written by hand: 9'* ]] || fail "${stderr}"
+  [[ "${stderr}" == *'no changelog entry: 0'* ]] || fail "${stderr}"
+}
+
+@test "changelog_generate: Category: overrides the title and serves one without a type (base#2206)" {
+  _pr 2 'fix: a' "$(_section 'Category: Removed
+移除舊旗標。')"
+  _pr 3 '修正 b' "$(_section 'Category: Security
+
+補上檢查。')"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output '### Removed
+
+- 移除舊旗標。 (#2)
+
+### Security
+
+- 補上檢查。 (#3)'
+}
+
+@test "changelog_generate write: merges into the promoted section and keeps the handwritten entries (base#2206)" {
+  _pr 2 'fix: two' "$(_section '產生的修正。')"
+  _pr 3 'feat: three' "$(_section '產生的功能。')"
+  _release v1.0.0-rc2 '開頭說明。' '' '### Fixed' '' \
+    '- **手寫的條目 (#1234)** -- 第一行' '  第二行。'
+  local _before
+  _before="$(sed -n '/^## \[v1.0.0-rc1\]/,$p' doc/changelog/v1.0.md)"
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run cat doc/changelog/v1.0.md
+  assert_output "## [Unreleased]
+
+## [v1.0.0-rc2] - 2026-02-02
+
+開頭說明。
+
+### Added
+
+- 產生的功能。 (#3)
+
+### Fixed
+
+- **手寫的條目 (#1234)** -- 第一行
+  第二行。
+- 產生的修正。 (#2)
+
+${_before}"
+}
+
+@test "changelog_generate write: a second run adds only what merged since, and keeps edited text (base#2206)" {
+  _pr 2 'fix: two' "$(_section '產生的修正。')"
+  _release v1.0.0-rc2
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  sed -i 's/^- 產生的修正。/- 審查後改寫的文字，提到 #3。/' doc/changelog/v1.0.md
+  cp doc/changelog/v1.0.md "${BATS_TEST_TMPDIR}/once"
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run diff "${BATS_TEST_TMPDIR}/once" doc/changelog/v1.0.md
+  assert_success
+  git stash -q
+  _pr 3 'fix: three' "$(_section '晚到的修正。')"
+  git stash pop -q
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run grep -c '(#[23])$' doc/changelog/v1.0.md
+  assert_output 2
+}
+
+@test "changelog_generate write: refuses without the version's section, and a version with no entry (base#2206)" {
+  _pr 2 'fix: two' 'Closes #9'
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_failure
+  assert_output --partial "no '## [v1.0.0-rc2]' section"
+  _release v1.0.0-rc2
+  cp doc/changelog/v1.0.md "${BATS_TEST_TMPDIR}/before"
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_failure
+  assert_output --partial 'would hold no entry'
+  run diff "${BATS_TEST_TMPDIR}/before" doc/changelog/v1.0.md
+  assert_success
+}
+
+@test "changelog_generate write: a final promoted from its RC unchanged says so (base#2206)" {
+  _release v1.0.0
+  run "${GEN}" write v1.0.0 main
+  assert_success
+  run sed -n '3,6p' doc/changelog/v1.0.md
+  assert_output '## [v1.0.0] - 2026-02-02
+
+`v1.0.0-rc1` 原樣升為正式版。'
+}
+
+@test "changelog_generate: refuses a range it cannot know (base#2206)" {
+  run "${GEN}" print v1.0.0-rc1 main
+  assert_failure
+  assert_output --partial 'is not older than v1.0.0-rc1'
+  run "${GEN}" print v0.9.0 main
+  assert_failure
+  run "${GEN}" print v1.0.0-rc10 main
+  assert_success
+  _pr 2 'fix: two' "$(_section '文字。')"
+  git clone -q --depth 1 "file://${REPO}" "${BATS_TEST_TMPDIR}/shallow"
+  cd "${BATS_TEST_TMPDIR}/shallow"
+  run "${GEN}" print v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial 'the clone is shallow'
+  cd "${REPO}"
+  git tag -d v1.0.0-rc1
+  run "${GEN}" print v1.0.0-rc2 main
+  assert_failure
+  assert_output --partial 'no version tag is reachable'
+}
+
+@test "changelog_generate verify: passes when every section has its entry (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _pr 3 'fix: three' "$(_section '二。')"
+  _pr 4 'fix: four' 'Closes #9'
+  _release v1.0.0-rc2 '### Fixed' '' '- 兩個合寫成一條，' '  換行後結束 (#2, #3)' '  - 子項目'
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+  git tag v1.0.0-rc2
+  run "${GEN}" verify v1.0.0-rc2
+  assert_success
+  assert_output --partial 'every one of the 2 PRs'
+}
+
+@test "changelog_generate verify: refuses when a PR has no entry of its own (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _pr 3 'fix: three' "$(_section '二。')"
+  _pr 4 '修正 four' "$(_section '無法分類。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 一，順便提到 (#3) 的內容 (#2)'
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial '#3 fix: three'
+  assert_output --partial '#4 修正 four'
+  refute_output --partial '#2 fix: two'
+}
+
+@test "changelog_generate verify: refuses a PR merged after the section was written (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  git stash -q
+  _pr 3 'fix: before the release merge' "$(_section '晚到。')"
+  git stash pop -q
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial '#3 fix: before the release merge'
+}
+
+@test "changelog_generate verify: the tagged commit itself is in the range (base#2206)" {
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  _pr 6 'fix: tagged by mistake' "$(_section '漏掉。')"
+  git tag v1.0.0-rc2
+  run "${GEN}" verify v1.0.0-rc2
+  assert_failure
+  assert_output --partial '#6 fix: tagged by mistake'
+}
+
+@test "changelog_generate verify: an entry the generator lost refuses the release (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _pr 3 'feat: three' "$(_section '二。')"
+  _release v1.0.0-rc2
+  (
+    source "${GEN}"
+    changelog_category_for_title() { [[ "${1}" == feat* ]] && printf 'Lost' || printf 'Fixed'; }
+    main write v1.0.0-rc2 main
+  )
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial '#3 feat: three'
+}
+
+@test "changelog_generate check: a good section passes and shows its entry (base#2206)" {
+  _check 'fix: a' "$(_section $'修正 a\r\n的行為。\r')"
+  assert_success
+  assert_output 'changelog: this PR adds one entry under Fixed:
+- 修正 a 的行為。'
+  _check '修正 a' 'Closes #9'
+  assert_success
+  assert_output --partial 'adds no changelog entry'
+  _check '修正 a' "$(_section '<!-- 說明 -->')"
+  assert_success
+  assert_output --partial 'adds no changelog entry'
+}
+
+@test "changelog_generate check: text that is not one plain paragraph fails (base#2206)" {
+  local _text
+  for _text in '- 清單' '* 清單' '+ 清單' '1. 清單' '1) 清單' '| a | b |' \
+      '# 標題' '### 標題' '文字 ## 標題' '文字 ``` code' '~~~' \
+      $'文字\n  - 子項目' 'Category: Nothing' 'Category: Removed 文字' \
+      'category: Removed' 'Category: Removed' '文字 <!-- 沒關'; do
+    _check 'fix: a' "$(_section "${_text}")"
+    [[ "${status}" -eq 1 ]] || fail "'${_text}' exited ${status}: ${output}"
+  done
+}
+
+@test "changelog_generate check: a heading that only looks like the section fails (base#2206)" {
+  local _heading
+  for _heading in '### Changelog' '## changelog' '## CHANGELOG' '# Changelog' \
+      '## Changelog:' '## Changelog：' '##Changelog'; do
+    _check 'fix: a' "${_heading}"$'\n\n文字。'
+    [[ "${status}" -eq 1 && "${output}" == *"write '## Changelog'"* ]] \
+      || fail "'${_heading}' exited ${status}: ${output}"
+  done
+  _check 'fix: a' $'```\n## Changelog\n```'
+  assert_failure
+  _check 'fix: a' "$(_section '一')"$'\n'"$(_section '二')"
+  assert_failure
+  assert_output --partial 'appears 2 times'
+}
+
+@test "changelog_generate check: the cap is 700 characters, not bytes (base#2206)" {
+  local _text
+  printf -v _text '%700s' ''
+  _check 'fix: a' "$(_section "${_text// /字}")"
+  assert_success
+  _check 'fix: a' "$(_section "${_text// /字}字")"
+  assert_failure
+  assert_output --partial '701 characters'
+}
+
+@test "changelog_generate check: a title without a type needs a Category line (base#2206)" {
+  _check '修正 a' "$(_section '文字。')"
+  assert_failure
+  assert_output --partial "the title '修正 a' maps to no category"
+  _check '修正 a' "$(_section $'Category: Fixed\n文字。')"
+  assert_success
+}
+
+@test "changelog_generate check: a section and a changelog edit together fail, either alone passes (base#2206)" {
+  local _files="${BATS_TEST_TMPDIR}/files"
+  printf 'script/a.sh\ndoc/changelog/v1.0.md\n' > "${_files}"
+  _check 'fix: a' "$(_section '文字。')" "${_files}"
+  assert_failure
+  assert_output --partial 'doc/changelog/v1.0.md'
+  _check '修正 a' 'Closes #9' "${_files}"
+  assert_success
+  printf 'doc/changelog/CONVENTIONS.md\n' > "${_files}"
+  _check 'fix: a' "$(_section '文字。')" "${_files}"
+  assert_success
+}
+
+@test "changelog_generate: a wrong call prints the usage and exits 2 (base#2206)" {
+  run "${GEN}"
+  [[ "${status}" -eq 2 ]]
+  run "${GEN}" bogus v1.0.0
+  [[ "${status}" -eq 2 ]]
+  run "${GEN}" check 'fix: a'
+  [[ "${status}" -eq 2 ]]
+  run "${GEN}" print 1.0
+  assert_failure
+}
+
+@test "just release: changelog-generate writes and changelog-verify verifies (base#2206)" {
+  local _box="${BATS_TEST_TMPDIR}/box"
+  mkdir -p "${_box}/script/release"
+  cp /source/script/release/justfile.release "${_box}/script/release/justfile.release"
+  printf '#!/usr/bin/env bash\nprintf "<%%s>" "$@"\n' > "${_box}/script/release/changelog_generate.sh"
+  chmod +x "${_box}/script/release/changelog_generate.sh"
+  run --separate-stderr just --justfile "${_box}/script/release/justfile.release" changelog-generate v1.0.0 'a b'
+  assert_success
+  assert_output '<write><v1.0.0><a b>'
+  run --separate-stderr just --justfile "${_box}/script/release/justfile.release" changelog-verify v1.0.0 HEAD
+  assert_success
+  assert_output '<verify><v1.0.0><HEAD>'
+}
