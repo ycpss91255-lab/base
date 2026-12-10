@@ -203,11 +203,13 @@ main() {
         # single positional left FAILS and shifts nothing, so the
         # swallowed failure left $1 as --shell and spun this loop
         # forever; a missing value is a usage error, not a hang.
-        shell="${2:?"--shell requires a value (bash|zsh|fish|all)"}"
+        _require_option_value completions "$@"
+        shell="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value completions "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "completions"
         shift 2
         ;;

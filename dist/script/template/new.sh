@@ -51,7 +51,8 @@ main() {
     case "$1" in
       -h|--help) _usage ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value "template new" "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "template new"
         shift 2
         ;;

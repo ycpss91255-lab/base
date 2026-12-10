@@ -724,6 +724,20 @@ _mount_host_path() {
   _mhp_out="${_v%%:*}"
 }
 
+_mount_container_path() {
+  local _v="${1-}"
+  local -n _mcp_out="${2:?}"
+  [[ "${_v}" == *:* ]] || _v=""
+  _v="${_v#*:}"
+  _mcp_out="${_v%%:*}"
+}
+
+_mount_first_add_slot() {
+  local -n _mfas_out="${3:?}"
+  _mfas_out=1
+  [[ "${1-}.${2-}" != volumes.mount_ ]] || _mfas_out=2
+}
+
 # _detect_mig
 #
 # Returns 0 when the host has NVIDIA MIG mode enabled on at least one

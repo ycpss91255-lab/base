@@ -106,11 +106,13 @@ _setup_check_drift() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
