@@ -5,7 +5,7 @@
 > invariant 2 (never fail silently)：沒有條目的 PR 在 release PR 上列出，
 > 不會悄悄漏掉。
 
-- **Date:** 2026-11-26
+- **Date:** 2026-11-26，2026-12-11 補上維護者的決定
 - **Status:** Accepted
 - **Relates to:** issue #2206（本決定與五個步驟；本 ADR 是步驟 1），#926
   （每個 0.Y 一個檔案、鎖定的分類），#1039（跨 RC 的 PR 條目落在錯的版本），
@@ -17,8 +17,8 @@
 
 維護者已在 #2206 選定方向：分類來自 PR 標題的 conventional commit 類型，
 條目文字來自 PR 內文的固定段落，release 時產生。本 ADR 決定其中的四個設計
-問題，並列出留給維護者的問題。狀態是 Accepted，指方向與下列建議；待決問題
-回答後直接寫進本檔。
+問題。初稿是 PR #2207，當時列出七個待決問題；維護者在 2026-12-11 決定全部照
+建議採用（#2206 的留言），結果記在「已決定的問題」。
 
 ## Context
 
@@ -60,6 +60,10 @@
   `chore` 8、`refactor` 5、`perf` 4、`revert` 2，另有 6 個不是 conventional
   格式（例如 `setup:`、`readme:`、`test harness:`）。
 - 同一範圍內沒有任何 commit 內文含 `## Changelog` 標題。
+- 2026-12-11 重新量測 v0.43.0-rc9 之後的 124 個 first-parent commit：主旨仍
+  全部以 `(#N)` 結尾，沒有空的內文，也沒有 `## Changelog` 標題。其中 14 個標題
+  沒有 conventional 類型（例如 `修正 ...`），比例比之前高，所以第 5 節讓
+  `Category:` 也能用在這種標題。
 - tag 打在 release bump PR 的 merge commit 上（例如 `v0.43.0-rc7` 指向
   #2167 的 merge）。正式版不是最後一個 RC 的同一個 commit：`v0.42.0` 與
   `v0.42.0-rc4` 是不同的 commit，中間只有 `chore: release v0.42.0` 一個 PR。
@@ -102,11 +106,21 @@
 
 比對防護：release PR 產生後到合併前，main 可能又合併了其他 PR，這些 PR 會落在
 tag 的範圍裡，卻不在章節裡。所以 tag 的 `release` job 重新算出範圍內有段落的
-PR 編號，若有編號不在該 tag 的章節中就拒絕發布。比對範圍是
-`<上一個 tag>..<tag>^1`，也就是排除 tag 指向的 release PR merge 本身；release
-PR 的內文另外規定不放 `## Changelog`。比對只看 PR 編號，不比對文字，
-因為文字允許在 release PR 上修改。`release` job 現在的 checkout 是淺的，比對需要
-取得到上一個 tag 為止的歷史。拒絕或只警告，是待決問題 5。細節在步驟 4。
+PR 編號，若有編號不在該 tag 的章節中就拒絕發布。
+
+- 比對範圍是 `<上一個 tag>..<tag>`，包含 tag 指向的 commit。初稿排除它，前提是
+  tag 一定打在 release PR 的 merge 上；若有人把 tag 打在之後的 merge，那個 PR
+  的條目就會漏掉而且沒有人知道。release PR 的內文不放 `## Changelog`，所以包含
+  它不會造成誤擋。
+- 章節中的編號只認條目結尾的 `(#N)`。條目文字中間提到的 `#N` 不算，否則別的條目
+  提到某個 PR，就會遮住那個 PR 漏掉的條目。
+- 第 6 節的待處理 PR 也要有條目：它寫了段落，只是無法自動處理，必須有人在
+  release PR 上補。
+- 只看 PR 編號，不比對文字，因為文字允許在 release PR 上修改。
+- `release` job 的 checkout 是淺的，比對需要取得到上一個 tag 為止的歷史。歷史
+  不完整時拒絕，不當成範圍是空的。
+- tag 打出後才拒絕，就要換一個版本號。所以同一個檢查可以在打 tag 之前，對
+  release PR 的 merge commit 執行。
 
 ### 2. 現有工具的去留
 
@@ -123,7 +137,7 @@ PR 的內文另外規定不放 `## Changelog`。比對只看 PR 編號，不比�
 | `script/test/test.sh` 的 `changelog-entry` 登錄與說明 | 隨 driver 移除 | 5 |
 | `.gitattributes` 的兩行 `merge=union` | 移除：只剩 release PR 寫這些檔案，union 只會把真的衝突藏起來 | 5 |
 | `doc/changelog/CONVENTIONS.md` | 改寫：說明 PR 段落怎麼寫，指向對應表的位置；移除 `changelog-categories` 標記區塊，不再抄一份分類清單 | 3、5 |
-| `.github/pull_request_template.md` | 修改：加入固定段落（見待決問題 3） | 3 |
+| `.github/pull_request_template.md` | 修改：加入固定段落 | 3 |
 | `.github/workflows/self-test.yaml` | 修改：`single-issue-pr` job 加一個步驟（第 3 節）；`release` job 加比對防護 | 3、4 |
 | `script/ci/config_gen_paths.sh` | 修改：產生腳本若放在 `script/release/`，與其他 release 腳本一樣列入 | 2 |
 | specs：`changelog_entry_lint_spec`、`changelog_layout_lint_spec`、`changelog_index_spec`、`release_notes_spec`、`gitattributes_spec`、`self_test_yaml_spec`、`justfile_spec` | 第一個隨 driver 移除；layout、gitattributes、self-test、justfile 的 spec 隨對應修改更新；index 與 release notes 的 spec 不變 | 2–5 |
@@ -134,8 +148,11 @@ PR 的內文另外規定不放 `## Changelog`。比對只看 PR 編號，不比�
 release bump 目前由 `docker_harness` repo 的 `.claude/scripts/release-bump.sh`
 執行，不在本 repo（`justfile.release` 的 coverage-badge 說明，以
 `docker_harness#289` 追蹤同一個 bump 的接線）。它改為呼叫新的 recipe，是那個
-repo 的修改，不在本 ADR 範圍。步驟 4 依賴這項修改：在它完成前，release PR 要
-手動執行新的 recipe。追蹤用的 issue 在步驟 4 之前開。
+repo 的修改，不在本 ADR 範圍。兩者的分工是：`release-bump.sh` 照舊改
+`.version`、把 `[Unreleased]` 改名為版本章節並重建 compare link，產生腳本接著把
+條目併進這個已存在的章節，找不到章節時拒絕。所以步驟 4 不需要先改它，release
+PR 多執行一個 recipe 即可；步驟 5 移除 `[Unreleased]` 之前，它必須先改成自己建立
+章節，追蹤用的 issue 在步驟 5 之前開。
 
 ### 3. PR 段落在哪裡檢查：`single-issue-pr` job 加一個步驟
 
@@ -178,18 +195,23 @@ repo 的修改，不在本 ADR 範圍。步驟 4 依賴這項修改：在它完�
 1. 段落不存在，或去掉 HTML 註解與空白後是空的：通過，並印出「本 PR 不產生
    changelog 條目」。
 2. 段落有內容：只能是一般文字（上述兩類規則），否則失敗並印出該行。
-3. 段落有內容：標題必須能對應到一個分類，否則失敗並印出標題。
+3. 段落有內容：必須能得到一個分類，來自標題或段落第一行的 `Category:`，否則
+   失敗並印出標題。`Category:` 的值不在分類清單內，或同一行還有其他文字，也失敗。
 4. 段落有內容：去掉多餘空白後不超過 700 字元（原 `changelog_entry.sh` 的
    上限）。
-5. 段落有內容，同時又修改 `doc/changelog/` 的 `[Unreleased]`：失敗。這條只在
-   過渡期有用（第 4 節），步驟 5 移除。
+5. 段落有內容，同時又修改 `doc/changelog/` 的系列檔或索引：失敗。這條只在
+   過渡期有用（第 4 節），步驟 5 移除。只手寫、沒有段落的 PR 照舊通過。
+6. 看起來是段落、但不會被當成段落的寫法：失敗並說明正確寫法。包括層級、大小寫或
+   冒號不同的標題（例如 `### changelog`）、code fence 裡的 `## Changelog`，以及出現
+   兩次的 `## Changelog`。否則作者以為寫了條目，實際上沒有。
 
 這個檢查不保證合併時的內容。`pull_request` 事件沒有設定 `types:`，只在開啟、
 推送與重新開啟時觸發；檢查通過後再改標題或內文，不會重新檢查，修改會直接進入
 merge commit。merge commit 無法再改，所以產生腳本不能因為這種 PR 永久擋住
 release，處理方式見第 6 節。
 
-job 名稱不再只描述「一個 issue」，是否改名是待決問題 4。
+job 名稱不再只描述「一個 issue」，但不改名：改名要同步修改 `ci-rollup` 與
+`release` 的 `needs:` 及相關 spec。
 
 ### 4. 現有手寫的 `[Unreleased]` 條目如何銜接：過渡版本兩者合併
 
@@ -209,8 +231,8 @@ job 名稱不再只描述「一個 issue」，是否改名是待決問題 4。
 - 從步驟 3 合併起，PR 寫段落，不再寫 `[Unreleased]`。第 3 節第 5 項防止同一個
   PR 兩邊都寫。
 
-過渡版本之後 `[Unreleased]` 是空的，步驟 5 移除它與相關規則。若維護者打算在
-步驟 3 之前先發一個版本，A 也成立，兩者擇一是待決問題 6。
+過渡版本之後 `[Unreleased]` 是空的，步驟 5 移除它與相關規則。步驟 5 要等兩件事：
+過渡版本已發布，而且沒有還開著的手寫 PR。
 
 ### 5. 類型到分類的對應，放在一處
 
@@ -225,20 +247,23 @@ job 名稱不再只描述「一個 issue」，是否改名是待決問題 4。
 | `feat` | `Added` |
 | `fix` | `Fixed` |
 | `perf`、`refactor`、`revert`、`docs`、`test`、`ci`、`build`、`chore`、`style` | `Changed` |
-| 其他類型，或不是 `type(scope): ...` 格式 | 無法對應：有段落時 PR 檢查失敗；產生腳本不拒絕，列為待處理（第 6 節） |
+| 其他類型，或不是 `type(scope): ...` 格式 | 標題無法對應，要由段落第一行的 `Category:` 指定；沒有指定時 PR 檢查失敗，產生腳本不拒絕，列為待處理（第 6 節） |
+
+段落第一行可以寫 `Category: <分類>`，值必須是 `CHANGELOG_CATEGORIES` 其中之一，
+大小寫相同。它優先於標題，這一行不會出現在條目裡。
 
 - BREAKING 只看標題的 `!`，不看內文的 `BREAKING CHANGE:`，來源只有一個。
-- `Deprecated`、`Removed`、`Security` 無法從類型得到（待決問題 1）。
-- 非使用者可見的類型對應到 `Changed`，因為有沒有條目已由段落決定（待決問題 2）。
+- `Deprecated`、`Removed`、`Security` 無法從類型得到，用 `Category:` 指定。
+- 非使用者可見的類型對應到 `Changed`，因為有沒有條目已由段落決定。
 
 ### 6. 沒有段落的 PR，與無法自動處理的 PR
 
 沒有段落的 PR 不產生條目。產生腳本把範圍內的 PR 分成兩份清單印在 stderr：
 
 - **沒有條目**：沒有段落，或段落是空的。
-- **待處理**：有段落，但標題無法對應分類、段落含 `## ` 或 code fence，或段落
-  超過 700 字元。這種 PR 是在檢查通過後才修改的（第 3 節）。它的條目不寫進
-  章節。
+- **待處理**：有段落，但無法得到分類、段落含 `## ` 或 code fence、段落超過 700
+  字元，或是第 3 節第 6 項的寫法。這種 PR 是在檢查通過後才修改的（第 3 節）。它的
+  條目不寫進章節，而且在有人補上之前，第 1 節的比對會拒絕發布。
 
 release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，並在 release PR 裡
 直接加上或改寫條目。合併後改 PR 內文不會改到 merge commit，所以這是唯一的補救
@@ -252,14 +277,14 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
   生效，內文是折行後的文字，以及依賴上述 repo 設定（`PR_TITLE`、`PR_BODY`）。
 - 步驟 2 的 fixture 用折行後的內文，取自真實的 merge commit（例如 #2098），
   不用 PR 原文；否則測試通過，實際資料卻不同。
-- 段落是 `## Changelog` 標題到下一個 `## ` 標題之間的文字（標題名稱見待決
-  問題 3），去掉 HTML 註解。標題比對是完全相同的一整行：第 2 層、大小寫相同，
+- 段落是 `## Changelog` 標題到下一個 `## ` 標題之間的文字，
+  去掉 HTML 註解。標題比對是完全相同的一整行：第 2 層、大小寫相同，
   fenced code block 內的不算。
 - 一個 PR 一個條目：段落的行先接成一行、合併空白（第 3 節），輸出為
   `- <段落文字> (#N)`，再照 `CONVENTIONS.md` 的寬度折行、續行縮排。
 - 條目結尾的編號改變：現在手寫的條目寫 issue，例如 `(closes #2184)`；產生的
   條目寫 PR，例如 `(#2186)`。PR 連到它的 issue，所以讀者仍找得到。這是讀者看得
-  到的格式改變（待決問題 7）。
+  到的格式改變。
 - 同一分類內按合併順序排列；分類按 `CHANGELOG_CATEGORIES` 的順序輸出。
 
 ### 8. 版本範圍
@@ -267,7 +292,7 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
 - 上一個 tag：從 release PR 的基準 commit（它最後合併的 main）沿 first-parent
   往回找最近的 `v*` tag，RC 也算。等同
   `git describe --tags --abbrev=0 --first-parent --match 'v[0-9]*' <base>`。
-  找到的版本不低於這次的版本時拒絕。
+  找到的版本不低於這次的版本、找不到任何 tag，或歷史是淺的時拒絕。
 - 範圍：`<上一個 tag>..<基準 commit>` 的 first-parent commit。上一個 release
   PR 的 merge 正是上一個 tag，所以 release PR 自己不會進入範圍。
 - 範圍內有 commit 的主旨不以 `(#N)` 結尾時，不猜它屬於哪個 PR，列入第 6 節的
@@ -285,26 +310,23 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
 - 沒有 RC 的版本，例如修補版，範圍從上一個正式版開始。
 - 條目落在合併後的第一個 tag，與作者何時開 PR 無關，#1039 的情形不再發生。
 
-### 待決問題（維護者決定）
+### 已決定的問題（維護者，2026-12-11）
 
-1. **`Deprecated`、`Removed`、`Security` 怎麼表達。** 選項：段落第一行可寫
-   `Category: Removed` 覆蓋分類，只接受清單內的值；或從清單移除這三個，用於
-   新條目時歸到 `Changed`。建議前者。現在的 `[Unreleased]` 中，#2203、#2200、
-   #2186 的標題都是 `fix(...)`，卻寫在 `Changed` 下，說明作者的判斷與類型會不同，
-   覆蓋也能處理這種情形。
-2. **非使用者可見的類型有段落時。** 歸到 `Changed`（建議），或檢查失敗要求改
-   類型。
-3. **段落標題與範本。** 建議 `## Changelog`（ASCII，與 #2206 的例子相同）。
-   PR 範本是否預先放這個標題與一段註解說明；預先放的空段落視為沒有段落。
-4. **`single-issue-pr` 是否改名。** 改名要同步修改 `ci-rollup` 與 `release`
-   的 `needs:` 及相關 spec。建議不改名，在 job 註解說明多了一個步驟。
-5. **tag 時的比對防護是拒絕還是警告。** 建議拒絕，與 `release_notes.sh` 一致。
-   代價是 tag 已經存在才發現（ADR-00000042 同樣的取捨），而且 tag 的 ruleset
-   禁止刪除與 non-fast-forward、沒有 bypass，所以同一個版本號不能重打，只能補
-   一個 PR 再發下一個版本（例如下一個 RC）。
-6. **過渡方式。** 第 4 節的 B（建議），或在步驟 3 前先發一個版本（A）。
-7. **條目結尾的編號。** 只寫 PR 編號（建議），或另外從內文的 `Closes #N` 取出
-   issue 編號一起寫。
+| 問題 | 決定 | 沒有採用的選項 |
+|---|---|---|
+| `Deprecated`、`Removed`、`Security` 怎麼表達 | 段落第一行寫 `Category: Removed` 覆蓋分類，只接受清單內的值 | 從清單移除這三個，新條目歸到 `Changed` |
+| 非使用者可見的類型有段落時 | 歸到 `Changed` | 檢查失敗，要求改類型 |
+| 段落標題與範本 | `## Changelog`；PR 範本預先放標題與一段註解，空段落視為沒有段落 | 其他標題 |
+| `single-issue-pr` 是否改名 | 不改名 | 改名並同步 `needs:` 與 spec |
+| tag 時的比對不符 | 拒絕發布，與 `release_notes.sh` 一致。代價是同一個版本號不能重打（tag ruleset），所以打 tag 前先執行同一個檢查 | 只警告 |
+| 過渡方式 | 第 4 節的 B | 步驟 3 前先發一個版本 |
+| 條目結尾的編號 | 只寫 PR 編號 | 另外取出 `Closes #N` 的 issue 編號 |
+
+覆蓋分類的依據：手寫時期的 `[Unreleased]` 中，#2203、#2200、#2186 的標題都是
+`fix(...)`，卻寫在 `Changed` 下，說明作者的判斷與類型會不同。
+
+`Category:` 也能用在沒有類型的標題，是由第一項決定推得的：覆蓋既然優先於標題，
+標題是否有類型就不影響結果。
 
 ## Consequences
 
@@ -318,12 +340,10 @@ release bump PR 的內文附上這兩份清單。審查者可以看出漏寫，�
 - 條目只能是一段文字。BREAKING 的遷移步驟清單要在 release PR 上補，或寫在
   版本章節的開頭段落。
 - tag 時的比對若拒絕，同一個版本號不能重打（tag ruleset），只能發下一個版本。
-- 步驟 4 依賴 `docker_harness` 的 `release-bump.sh` 改為呼叫新的 recipe。
+- 步驟 5 依賴 `docker_harness` 的 `release-bump.sh` 不再需要 `[Unreleased]`。
 - 產生腳本依賴 repo 的 merge commit 設定（`PR_TITLE`、`PR_BODY`）。設定改變
   時，所有 PR 都讀不到段落，release PR 的清單會列出範圍內所有 PR，審查者可以
   看出來。
-- `Deprecated`、`Removed`、`Security` 在待決問題 1 回答前只能在 release PR 上
-  手改。
 - 125,000 字元的 release 說明上限仍然適用；#2132（v0.43.0 正式版過長）不因本
   決定改變。
 - 與 `software_factory#4` 對齊時只替換第 5 節的函式與對應表。
