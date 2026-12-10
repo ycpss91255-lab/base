@@ -8483,6 +8483,17 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
+### test/bats/unit/setup_option_value_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `every value-taking option of setup.sh is found in the parsers (base#2858)` | - |
+| `setup set, show, list, add, remove: an option without a value exits 2 and changes nothing (base#2858)` | - |
+| `setup check-drift, reset, apply, deploy: an option without a value exits 2 and changes nothing (base#2858)` | - |
+| `setup set --lang --local KEY VALUE does not write the committed setup.toml (base#2858)` | - |
+| `an unsupported --lang value still only warns and continues (base#2858 regression)` | - |
+| `setup set KEY -1 still reaches the value check (base#2858 regression)` | - |
+
 ### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
