@@ -105,6 +105,18 @@ _assert_conf_unchanged() {
   _assert_conf_unchanged
 }
 
+@test "conf_write_ws_slot_refused: the message says how to proceed and points at no issue (base#2984)" {
+  printf '[[volumes]]\nsource = "/a"\ntarget = "/work"\n\n[[volumes]]\nsource = "/b"\ntarget = "/data"\n' > "${CONF}"
+  run --separate-stderr bash -c "
+    export LOG_FORMAT=json
+    source '${SETUP_SH}'
+    main remove volumes.mount_1 --base-path '${TEMP_DIR}'
+  "
+  assert_refusal 2 conf_write_ws_slot_refused "is unchanged" \
+    "setup.sh set volumes.mount_1" "remove them by their own index"
+  refute_stderr_contains "base#1233"
+}
+
 # bats test_tags=kcov-fragile
 # why: A temp file that cannot be created must stop the rewrite before the
 # destination is touched. FORCED by shadowing `mktemp` with a shell

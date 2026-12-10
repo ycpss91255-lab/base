@@ -2170,7 +2170,7 @@ order, plain `[logging]` global handling, and empty-when-absent behaviour.
 | `_collect_logging: a header with a trailing comment still names its service` | The service SET was matched off the physical header text (`^\[logging\.<svc>\]$`), which is one of several ways TOML spells the same table. A trailing comment after the bracket is part of a VALID header -- the bridge reads `[logging.runtime] # rotation settings` as `logging.runtime` -- and the matcher saw nothing, so `_collect_logging` returned an empty per-service string and that service's driver, rotation and host-log mount settings were dropped out of the generated compose with nothing said. The set comes from the merged, parsed sections now, which is also the union across the chain this code was written to build. |
 | `_collect_logging: an inline table still names its service` | The other spelling, and the one no header matcher could ever see. `runtime = { max_size = "100m" }` inside `[logging]` is the same table as `[logging.runtime]` and the bridge emits it as the same section, so a reader that derives the set from the parse gets it for free while one that greps for a header cannot. |
 
-### test/bats/unit/conf_refusal_event_spec.bats (18)
+### test/bats/unit/conf_refusal_event_spec.bats (19)
 
 A refusal is identified by its event id, and only the JSON log sink prints
 one: the text sink prints the `display=` string instead, so the specs that
@@ -2188,6 +2188,7 @@ filesystem, the case says how it forces it.
 | `conf_toml_merge_failed: a malformed layer stops _conf_load_layers, naming the file` | A layer that does not parse must stop the load by name rather than hand back an empty configuration that reads as the template defaults. |
 | `conf_write_index_rejected: a set on mount_0 is refused, naming the file and the key` | An index of a numbered family with no 1-based slot would land the value in another block -- `mount_0` became the workspace bind. The writer refuses before any temp file exists. |
 | `conf_write_ws_slot_refused: setup remove volumes.mount_1 is refused, naming the file and the slot` | Removing slot 1 of [volumes] compacts the array and promotes the next mount into the workspace bind, so the remove verb refuses it. |
+| `conf_write_ws_slot_refused: the message says how to proceed and points at no issue (base#2984)` | - |
 | `conf_write_tmp_failed: _write_setup_conf refuses when its temp file cannot be created` | A temp file that cannot be created must stop the rewrite before the destination is touched. FORCED by shadowing `mktemp` with a shell function that fails: as root (the test-tools image) no directory mode stops a create, so a read-only directory cannot provoke it. |
 | `conf_write_not_applied: a removal the rewrite did not make is refused, naming the file and the key` | A removal the line writer cannot reach (an inline table) leaves a file the parse gate accepts with the value still in it; the save is refused instead of reported as done. |
 | `conf_write_mode_failed: _write_setup_conf refuses when the mode cannot be carried over` | The rewrite must take the destination's mode before it lands, or a user's setup.toml is left at 0600. FORCED by shadowing `chmod` with a shell function that fails: root's chmod does not fail on a real file. |
