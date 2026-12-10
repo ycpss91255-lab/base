@@ -79,7 +79,22 @@ _step_index() {
   _tag light "${CHECKED}"
   git remote set-url origin "file://${BATS_TEST_TMPDIR}/missing"
   _verify
-  _assert_refused 'could not be read'
+  assert_failure 1
+  assert_output ''
+  [[ "${stderr}" == *"::error::"*"could not be read"*"re-run this run"* ]] \
+    || fail "the refusal does not say to re-run: ${stderr}"
+  [[ "${stderr}" != *"not a re-run"* ]] || fail "the refusal says the tag moved: ${stderr}"
+}
+
+@test "verify_tag_current.sh: the tags are asked for three times before it gives up (base#2856)" {
+  _tag light "${CHECKED}"
+  mock_cmd git '
+    [[ "$1" != ls-remote ]] || echo asked >> "'"${BATS_TEST_TMPDIR}"'/calls"
+    exit 128'
+  _verify
+  assert_failure 1
+  run cat "${BATS_TEST_TMPDIR}/calls"
+  assert_output $'asked\nasked\nasked'
 }
 
 @test "verify_tag_current.sh: a reply cut off by a failure is dropped before the retry (base#2856)" {
