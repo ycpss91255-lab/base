@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
+<!-- sync: per-repo-runtime-configuration 6984e98a2d35 1436b2622ce8 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -296,7 +296,15 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
 會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
-`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`；既有備份內容不同時會保留，
+新備份改名為 `<name>.bak.1`、`.bak.2`…）。
+
+備份不會自動刪除，`just docker prune` 也不會清。確定全部不需要後，在 repo 根目錄
+自行刪除：
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
 ### 單一 conf、15 個 section
@@ -486,7 +494,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 只印 help：v0.11.0 拿掉隱式 `apply` 的紀錄見
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored a3a31b52be28 aa89eb3d4fc7 -->
+<!-- sync: derived-artifacts-gitignored 00b2480c6a66 4cb1ea7f5a62 -->
 ### 衍生檔（gitignored）
 
 - `.env.generated` — compose 插值用的變數（含解析後的 `PROJECT_NAME`）
@@ -503,14 +511,24 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會蓋掉。compose 在
 `.env` 之後才載入它，所以同名 key 以你的值為準。
 
+不是 setup 產生的 `.env` 不會被覆寫：`apply`（包含 `build`、`run` 自動執行時）會先
+把它移到 `.env.local`。已經有 `.env.local`，或 `.env` 只有註解時，改存成 `.env.bak`
+（已存在就用 `.env.bak.1`、`.bak.2`…），並列出不再生效的變數。
+
+不是 setup 產生的 `compose.yaml` 會先備份成 `compose.yaml.bak`（已存在就用
+`.bak.1`、`.bak.2`…）再被取代。裡面的設定之後不再生效，需要的請寫到 `setup.toml`。
+
 > **從 v0.43.0 之前升級**：`.env` 以前是手寫檔。`just base upgrade` 會在任何
-> 東西重生它之前，先幫你把手寫的 `.env` 改名成 `.env.local`。若你略過那條
-> 升級路徑而先跑了 `setup`，只有當該檔是舊的插值 cache 時值才會留在
-> `.env.bak`，否則請從自己的備份還原。
+> 東西重生它之前，先幫你把手寫的 `.env` 改名成 `.env.local`。只拉取別人升級
+> 結果的 clone，第一次執行 `build`、`run` 或 `setup apply` 時也會這樣做。
 
 `setup.local.toml` 在上一層是同樣的形狀：gitignored、屬於你、工具永不改寫。
 它是設定的*輸入*而不是產出 —— 見
 [三層設定](#三層設定第三層是你的setuplocaltoml)。
+
+這個檔案在 v0.43.0 之前叫 `.setup.conf.local`。還沒有 `setup.local.toml` 時，setup
+會自動轉換它（只拉取別人升級結果的 clone 也一樣），原檔留在
+`.setup.conf.local.bak`。兩個檔案都在時，只會讀 `setup.local.toml`。
 
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級

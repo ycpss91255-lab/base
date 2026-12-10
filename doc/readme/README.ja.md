@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration bcf8b282e604 2075950e4e0d -->
+<!-- sync: per-repo-runtime-configuration 6984e98a2d35 796282e4114e -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -310,7 +310,15 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 マウントをやめられます。`./.base/dist/script/base/init.sh --gen-conf` も同じ
 単純コピーを行い、ファイルが既にあれば拒否します（`--force` は
 既存の `setup.toml`、`.env`、`.env.generated` を先に `setup.toml.bak`、
-`.env.bak`、`.env.generated.bak` へバックアップ）。
+`.env.bak`、`.env.generated.bak` へバックアップ。内容の異なる既存のバックアップは残し、
+新しいものは `<name>.bak.1`、`.bak.2`… になる）。
+
+バックアップは自動では削除されない（`just docker prune` も対象外）。すべて不要に
+なったら、リポジトリのルートで削除する：
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
 ### 単一 conf、15 個の section
@@ -510,7 +518,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 `setup.sh` はヘルプを表示します：v0.11.0 で暗黙の `apply` を廃止した経緯は
 [doc/deprecations.md](../deprecations.md) にあります。
 
-<!-- sync: derived-artifacts-gitignored a3a31b52be28 1e630a8f6e59 -->
+<!-- sync: derived-artifacts-gitignored 00b2480c6a66 90bb7dbf86d6 -->
 ### 生成物（gitignored）
 
 - `.env.generated` — compose 補間用の変数（解決済みの `PROJECT_NAME` を
@@ -529,16 +537,29 @@ override は `setup.toml` に書きます。
 実行で消えることはありません。compose は `.env` の後にこれを読み込むので、
 両方にあるキーはあなたの値が使われます。
 
+setup が生成したものではない `.env` は上書きされません。`apply`（`build` や `run` が
+自動実行する場合も含む）は先にそれを `.env.local` へ移動します。`.env.local` が既に
+ある場合や `.env` がコメントだけの場合は `.env.bak`（既にあれば `.env.bak.1`、
+`.bak.2`…）として残し、有効ではなくなった変数名を表示します。
+
+setup が生成したものではない `compose.yaml` は、置き換える前に `compose.yaml.bak`
+（既にあれば `.bak.1`、`.bak.2`…）へバックアップされます。その設定は以後有効では
+なくなるので、必要なものは `setup.toml` に書いてください。
+
 > **v0.43.0 より前からのアップグレード**：`.env` は以前は手書きファイルでした。
 > `just base upgrade` は何かが再生成する前に、手書きの `.env` を `.env.local`
-> へリネームします。そのアップグレード経路を飛ばして先に `setup` を実行した
-> 場合、値が `.env.bak` に残るのはそのファイルが旧い補間キャッシュだったとき
-> だけです。それ以外は自分のバックアップから復元してください。
+> へリネームします。他の人のアップグレードを pull しただけの clone では、最初の
+> `build`、`run`、`setup apply` が同じことを行います。
 
 `setup.local.toml` は 1 つ上のレイヤで同じ形をしています：gitignored、
 あなたのもの、ツールが書き換えることはありません。設定の*入力*であって
 生成物ではありません ——
 [3 レイヤ](#3-レイヤ3-枚目はあなたのものsetuplocaltoml)参照。
+
+このファイルは v0.43.0 より前は `.setup.conf.local` という名前でした。
+`setup.local.toml` がまだない場合、setup が自動で変換し（他の人のアップグレードを
+pull しただけの clone でも同じです）、元のファイルは `.setup.conf.local.bak` に残します。
+両方ある場合は `setup.local.toml` だけを読み込みます。
 
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード

@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **712 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -53,6 +53,17 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
 
+### test/bats/integration/compose_handover_spec.bats (3)
+
+build, run and init run `setup apply` by themselves, so a hand-written
+`compose.yaml` was replaced without being asked (base#2852).
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs by itself keeps a hand-written compose.yaml (base#2852)` | - |
+| `the setup run runs by itself keeps a hand-written compose.yaml (base#2852)` | - |
+| `init in a repo that has its own compose.yaml keeps it (base#2852)` | - |
+
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
 | Test | Description |
@@ -79,6 +90,21 @@ because the text is not what decides which image a run pulls.
 | `compose.yaml: an unset TEST_TOOLS_IMAGE fails naming the just recipe to run (#896)` | #896 loud, and actionable |
 | `compose.yaml: ci-system hands the container the TEST_TOOLS_IMAGE it runs (base#2173)` | a tag the caller pinned cannot be derived inside the container |
 | `compose.yaml: ci-system forwards GITHUB_ACTIONS when it is set, and nothing when it is not (base#2173)` | GITHUB_ACTIONS is how _run_system knows a CI runner from a local run |
+
+### test/bats/integration/config_backup_links_spec.bats (6)
+
+a `.bak` that is a link to the file being replaced has the same content but
+is not a copy; reporting it as the backup loses the file (base#2732). Every
+entry point runs for real against a vendored `.base`.
+
+| Test | Description |
+|------|-------------|
+| `init.sh --gen-conf --force does not take a link for a backup (base#2732)` | - |
+| `setup.sh reset --yes does not take a link for a backup (base#2732)` | - |
+| `build.sh --reset-conf -y does not take a link for a backup (base#2732)` | - |
+| `the INI migration does not take a link for a backup (base#2732)` | - |
+| `a backup name that is a link elsewhere is left alone (base#2732)` | - |
+| `a dangling link as backup name is skipped, not followed (base#2732)` | - |
 
 ### test/bats/integration/config_gen_admit_spec.bats (5)
 
@@ -1124,6 +1150,19 @@ second case drives that, and asserts nothing is staged.
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
 
+### test/bats/integration/env_handover_spec.bats (4)
+
+the clone of somebody who only pulled an upgrade (base#2843). No one ran
+`init.sh` there, so the first build or run is what meets the hand-written
+`.env`.
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs by itself keeps a hand-written .env (base#2843)` | - |
+| `the setup run runs by itself keeps a hand-written .env (base#2843)` | - |
+| `the setup build runs on drift keeps a hand-written .env (base#2843)` | - |
+| `init with both files ends with the hand-written .env in .env.bak (base#2843)` | - |
+
 ### test/bats/integration/fresh_clone_portability_spec.bats (2)
 
 End-to-end verification for the fresh-clone-on-a-different-machine scenario:
@@ -1347,6 +1386,17 @@ costs this repo nothing.
 | `kcov: two slices of one subject cover different lines (#726)` | the guard that keeps every other case in this file from being vacuous. If both slices covered the same lines, a merge that dropped one input entirely -- or that intersected rather than unioned -- would still produce the right answer, and the union assertion would prove nothing. So: the two slices must genuinely disagree, in both directions. |
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
+
+### test/bats/integration/local_conf_handover_spec.bats (3)
+
+the first build or run after a pull is what meets an old
+`.setup.conf.local`, because nobody runs init.sh there (base#2853).
+
+| Test | Description |
+|------|-------------|
+| `the first build uses the settings of .setup.conf.local (base#2853)` | - |
+| `the first run uses the settings of .setup.conf.local (base#2853)` | - |
+| `a build in a clone that was already set up converts it too (base#2853)` | - |
 
 ### test/bats/integration/prev_release_upgrade_spec.bats (19)
 

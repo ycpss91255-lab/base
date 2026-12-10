@@ -212,7 +212,7 @@ _ini_to_toml_emit_aot() {
 _ini_to_toml_commit() {
   local _src="${1:?"${FUNCNAME[0]}: missing source file"}"
   local _tmp="${2:?"${FUNCNAME[0]}: missing tmp file"}"
-  local _toml="${3:?"${FUNCNAME[0]}: missing toml file"}"
+  local _toml="${3:?"${FUNCNAME[0]}: missing toml file"}" _service="${4:-init}"
 
   local _why=""
   if _why="$(toml_bridge_parse "${_tmp}" --kv 2>&1 >/dev/null)"; then
@@ -222,7 +222,7 @@ _ini_to_toml_commit() {
 
   rm -f -- "${_tmp}"
   _why="${_why//$'\n'/ }"
-  _log_warn init ini_to_toml_migration_declined \
+  _log_warn "${_service}" ini_to_toml_migration_declined \
     "display=MIGRATION DECLINED for ${_src}: the INI-to-TOML conversion (ADR-00000037) produced a file the TOML parser refuses, so nothing was written and nothing was renamed -- your configuration is still at ${_src}, unchanged. Parser said: ${_why:-the TOML parser could not be run}. Convert the file into ${_toml} by hand and re-run \`just base init\`, or report the file on the base issue tracker." \
     "path=${_src}" \
     "target=${_toml}" \
@@ -241,7 +241,7 @@ _ini_to_toml_commit() {
 # not.
 _ini_to_toml_convert() {
   local _ini="${1:?"${FUNCNAME[0]}: missing ini file"}"
-  local _toml="${2:?"${FUNCNAME[0]}: missing toml file"}"
+  local _toml="${2:?"${FUNCNAME[0]}: missing toml file"}" _service="${3:-init}"
 
   local -a _sects=() _es=() _keys=() _vals=()
   _ini_tokenize "${_ini}" _sects _es _keys _vals
@@ -585,7 +585,7 @@ _ini_to_toml_convert() {
   # becomes the configuration.
   local _tmp="${_toml}.$$"
   printf '%s' "${_result}" > "${_tmp}"
-  _ini_to_toml_commit "${_ini}" "${_tmp}" "${_toml}"
+  _ini_to_toml_commit "${_ini}" "${_tmp}" "${_toml}" "${_service}"
 }
 
 # ── The conversions this module performs ──────────────────────────────
@@ -690,16 +690,22 @@ _ini_to_toml_record() {
 # safe because nothing later writes the smoke tree.
 _migrate_ini_to_toml() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
+  local _service="${2:-init}" _only="${3-}"
   local _rc=0
 
-  local _src _dst _ini _toml
+  local _src _dst _ini _toml _bak
   while IFS=$'\t' read -r _src _dst; do
     [[ -n "${_src}" && -n "${_dst}" ]] || continue
+    [[ -z "${_only}" || "${_src}" == "${_only}" ]] || continue
     _ini="${_root%/}/${_src}"
     _toml="${_root%/}/${_dst}"
     [[ -f "${_ini}" && ! -f "${_toml}" ]] || continue
-    if _ini_to_toml_convert "${_ini}" "${_toml}"; then
-      mv -- "${_ini}" "${_ini}.bak"
+    if _ini_to_toml_convert "${_ini}" "${_toml}" "${_service}"; then
+      _bak="$(_config_backup_path "${_ini}")"
+      if ! _config_backup "${_service}" "${_ini}" 1 || ! rm -f -- "${_ini}"; then
+        _rc=1
+        continue
+      fi
       # stale-path-lint: allow-begin -- the staging note names the tracked INI whose deletion is this run's output (base#1036)
       # BOTH sides of the conversion, or the upgrade commit describes a
       # tree it does not carry: the TOML file this run wrote, and the
@@ -713,8 +719,8 @@ _migrate_ini_to_toml() {
       # stale-path-lint: allow-end
       _ini_to_toml_record "${_dst}"
       _ini_to_toml_record "${_src}"
-      _log_warn init ini_to_toml_migrated \
-        "display=MIGRATION: ${_src} -> ${_dst}. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to ${_src}.bak." \
+      _log_warn "${_service}" ini_to_toml_migrated \
+        "display=MIGRATION: ${_src} -> ${_dst}. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to ${_bak##*/}." \
         "path=${_toml}"
     else
       _rc=1
@@ -722,6 +728,102 @@ _migrate_ini_to_toml() {
   done < <(_ini_to_toml_conversions)
 
   return "${_rc}"
+}
+
+_local_conf_pending() {
+  # stale-path-lint: allow-begin -- the retired file this function looks for
+  [[ -f "${1:?}/.setup.conf.local" && ! -e "$1/setup.local.toml" ]]
+  # stale-path-lint: allow-end
+}
+
+_local_conf_unread_keys() {
+  # stale-path-lint: allow-begin -- the retired file whose settings are listed
+  local _old="${1:?}/.setup.conf.local" _new="$1/setup.local.toml"
+  # stale-path-lint: allow-end
+  local -a _sects=() _es=() _keys=() _vals=()
+  local -A _read=()
+  local _i _k _list=""
+  [[ -r "${_old}" ]] || return 0
+  _ini_tokenize "${_old}" _sects _es _keys _vals
+  if [[ -f "${_new}" ]] && _conf_load "${_new}" _LCUK_NEW 2>/dev/null; then
+    local -n _lcuk_es=_LCUK_NEW__es _lcuk_keys=_LCUK_NEW__keys
+    for (( _i = 0; _i < ${#_lcuk_keys[@]}; _i++ )); do
+      _read["${_lcuk_es[_i]}.${_lcuk_keys[_i]}"]=1
+    done
+  fi
+  for (( _i = 0; _i < ${#_keys[@]}; _i++ )); do
+    _k="${_es[_i]}.${_keys[_i]}"
+    [[ -z "${_read[${_k}]+x}" ]] || continue
+    _read["${_k}"]=1
+    _list+="${_list:+, }${_k}"
+  done
+  printf '%s' "${_list}"
+}
+
+_local_conf_handover() {
+  local _service="${1:?"${FUNCNAME[0]}: missing service"}"
+  local _root="${2:?"${FUNCNAME[0]}: missing repo root"}" _convert="${3:-1}"
+  # stale-path-lint: allow-begin -- the messages name the retired file the user still has
+  local _old=".setup.conf.local" _message _keys _why=both
+  [[ -z "${_SETUP_CONF_LOCAL:-}" && -f "${_root}/${_old}" ]] || return 0
+  if _local_conf_pending "${_root}"; then
+    if (( _convert )) && _migrate_ini_to_toml "${_root}" "${_service}" "${_old}"; then
+      return 0
+    fi
+    ! _local_conf_pending "${_root}" || { _why=failed; (( _convert )) || _why=output; }
+  fi
+  _keys="$(_local_conf_unread_keys "${_root}")"
+  case "${_LANG:-en}:${_why}" in
+    zh-TW:both) _message="目前生效的是 setup.local.toml；舊格式的 ${_root}/${_old} 不會被讀取" ;;
+    zh-TW:output) _message="${_root}/${_old} 裡的個人設定沒有生效，因為 --output 不會改動 repo。檔案沒有改變" ;;
+    zh-TW:*) _message="${_root}/${_old} 無法轉成 setup.local.toml，所以裡面的個人設定沒有生效。檔案沒有改變" ;;
+    zh-CN:both) _message="目前生效的是 setup.local.toml；旧格式的 ${_root}/${_old} 不会被读取" ;;
+    zh-CN:output) _message="${_root}/${_old} 里的个人设置没有生效，因为 --output 不会改动 repo。文件没有改变" ;;
+    zh-CN:*) _message="${_root}/${_old} 无法转成 setup.local.toml，所以里面的个人设置没有生效。文件没有改变" ;;
+    ja:both) _message="有効なのは setup.local.toml です。旧形式の ${_root}/${_old} は読み込まれません" ;;
+    ja:output) _message="--output は repo を変更しないため、${_root}/${_old} の個人設定は有効ではありません。ファイルは変更していません" ;;
+    ja:*) _message="${_root}/${_old} は setup.local.toml に変換できなかったため、その個人設定は有効ではありません。ファイルは変更していません" ;;
+    *:both) _message="setup.local.toml is in effect; the older ${_root}/${_old} is not read" ;;
+    *:output) _message="the personal settings in ${_root}/${_old} are not in effect, because --output does not change the repo. The file was not changed" ;;
+    *) _message="${_root}/${_old} could not be converted to setup.local.toml, so its personal settings are not in effect. The file was not changed" ;;
+  esac
+  case "${_LANG:-en}" in
+    zh-TW)
+      [[ -z "${_keys}" ]] || _message+="。沒有生效的設定：${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+="。處理方式：在 repo 內執行 just docker setup apply 轉換它，再重新執行"
+      else
+        _message+="。處理方式：把還需要的設定寫到 setup.local.toml（例如 just docker setup set --local <section>.<key> <值>），再刪除 ${_old}"
+      fi
+      ;;
+    zh-CN)
+      [[ -z "${_keys}" ]] || _message+="。没有生效的设置：${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+="。处理方式：在 repo 内执行 just docker setup apply 转换它，再重新执行"
+      else
+        _message+="。处理方式：把还需要的设置写到 setup.local.toml（例如 just docker setup set --local <section>.<key> <值>），再删除 ${_old}"
+      fi
+      ;;
+    ja)
+      [[ -z "${_keys}" ]] || _message+="。有効ではない設定: ${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+="。対処: repo 内で just docker setup apply を実行して変換し、もう一度実行してください"
+      else
+        _message+="。対処: 必要な設定を setup.local.toml に書き（例: just docker setup set --local <section>.<key> <値>）、${_old} を削除してください"
+      fi
+      ;;
+    *)
+      [[ -z "${_keys}" ]] || _message+=". Settings not in effect: ${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+=". To fix it: run just docker setup apply in the repo to convert the file, then run this again"
+      else
+        _message+=". To fix it: put the settings you still need in setup.local.toml (for example just docker setup set --local <section>.<key> <value>), then delete ${_old}"
+      fi
+      ;;
+  esac
+  _log_warn "${_service}" local_conf_not_in_effect \
+    "display=${_message}" "path=${_root}/${_old}"
+  # stale-path-lint: allow-end
 }
 
 # _migrate_env_local_to_toml <repo_root>
@@ -770,8 +872,11 @@ _migrate_env_local_to_toml() {
   local _tmp="${_toml}.$$"
   printf '%s' "${_result}" > "${_tmp}"
   _ini_to_toml_commit "${_env}" "${_tmp}" "${_toml}" || return 1
-  mv -- "${_env}" "${_env}.bak"
+  local _bak
+  _bak="$(_config_backup_path "${_env}")"
+  _config_backup init "${_env}" 1 || return 1
+  rm -f -- "${_env}" || return 1
   _log_warn init env_local_to_toml_migrated \
-    "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to .env.local.bak." \
+    "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to ${_bak##*/}." \
     "path=${_toml}"
 }
