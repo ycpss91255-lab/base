@@ -1384,6 +1384,30 @@ DOCK
   assert_output "0"
 }
 
+@test "generate_compose_yaml: devel network name, ports, shm_size and GPU values parse back as the exact input string (base#1974)" {
+  local _extras=()
+  generate_compose_yaml "${COMPOSE_OUT}" "myrepo" \
+    "false" "true" "all #x" 'gpu a]"b' _extras \
+    'n #x' "" "" "" $'80:80\n1"2\\3:4' '2g #x' "bridge" "private"
+  _assert_gen_scalar '.services.devel.networks[0]' 'n #x'
+  _assert_gen_scalar '.networks | keys | .[0]' 'n #x'
+  _assert_gen_scalar '.services.devel.ports[0]' '${PORT_1:-80:80}'
+  _assert_gen_scalar '.services.devel.ports[1]' '${PORT_2:-1"2\3:4}'
+  _assert_gen_scalar '.services.devel.shm_size' '2g #x'
+  local _dev='.services.devel.deploy.resources.reservations.devices[0]'
+  _assert_gen_scalar "${_dev}.count" 'all #x'
+  _assert_gen_scalar "${_dev}.capabilities[1]" 'a]"b'
+}
+
+_assert_gen_scalar() {
+  run yq "$1 | tag" "${COMPOSE_OUT}"
+  assert_success
+  assert_output '!!str'
+  run yq "$1" "${COMPOSE_OUT}"
+  assert_success
+  assert_output "$2"
+}
+
 # ── P3: per-stage device propagation redirect ───────────────
 
 @test "generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)" {

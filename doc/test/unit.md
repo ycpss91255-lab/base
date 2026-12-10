@@ -1776,7 +1776,7 @@ hint, default `$SHELL` detection, and uninstall.
 | `install is idempotent: a re-run overwrites cleanly` | overwrite-on-reinstall |
 | `--shell with no value is a usage error, not an infinite loop (#955)` | missing flag value -> exit 1, no arg-loop spin |
 
-### test/bats/unit/compose_emit/blocks_spec.bats (41)
+### test/bats/unit/compose_emit/blocks_spec.bats (52)
 
 Covers the per-service compose emitter (`_emit_stage_service`) and its
 shared leaf-emitter sub-seams, hoisted out of `generate_compose_yaml`
@@ -1788,6 +1788,7 @@ whole ~900-line generator and grepping its YAML output.
 |------|-------------|
 | `_emit_gpu_deploy_block: gui=false emits nothing` | GPU off |
 | `_emit_gpu_deploy_block: gui=true emits deploy reservation with count + caps` | GPU on |
+| `_emit_gpu_deploy_block: an unknown count parses back as the exact input string (base#1974)` | - |
 | `_emit_caps_block: all empty emits nothing` | caps off |
 | `_emit_caps_block: cap_add list emits cap_add block` | cap_add |
 | `_emit_caps_block: cap_drop + security_opt emit their blocks` | cap_drop/sec_opt |
@@ -1795,12 +1796,17 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_caps_block: security_opt items that resolve to a non-string type parse back as the exact input string (base#1651)` | base#1651 -- a plain scalar also gets an implicit tag: `~` / `null` resolve to null, `true` to bool, `0755` / `1e3` / `.inf` to numbers, and compose-go then refuses the file ("security_opt.0 must be a string"). `yes` (bool) and `1:30` (sexagesimal) are YAML 1.1-only, so yq (1.2) cannot tell; those two are checked against the spec's double-quoted form. |
 | `_emit_caps_block: cap_add and cap_drop items parse back as the exact input string (base#1651)` | base#1651 -- cap_add and cap_drop are written by their own loops, so the same values (YAML syntax and implicit non-string types) must parse back as the exact input string in both lists, not only in security_opt. |
 | `_emit_caps_block: every implicit non-string form is quoted and parses back as the exact input string (base#1974)` | - |
+| `_emit_device_as_volume: source and target parse back as the exact input string (base#1974)` | - |
 | `_emit_device_as_volume: read_only and propagation take only the known mount options (base#1974)` | - |
 | `_emit_env_file_block: emits the generated .env then the operator's .env.local (#868)` | - |
 | `_emit_env_file_block: 'own' drops the shared .env, keeping .env.local (#868)` | - |
 | `_emit_target_arch_line: empty omits the line; set emits literal TARGET_ARCH ref` | - |
 | `_emit_build_network_line: empty omits; set emits network line` | build.network |
+| `_emit_build_network_line: the value parses back as the exact input string (base#1974)` | - |
 | `_emit_runtime_line: empty omits; set emits runtime line` | runtime |
+| `_emit_runtime_line: the value parses back as the exact input string (base#1974)` | - |
+| `_emit_hostname_line: the value parses back as the exact input string (base#1974)` | - |
+| `_emit_volumes_block: a volume name parses back as the exact input string (base#1974)` | - |
 | `_emit_restart_line: 'no' omits; plain value plain; on-failure:N quoted` | #478 restart |
 | `_emit_restart_line: invalid value warns naming key and value, still omits the field (base#1651)` | base#1651 -- an invalid restart was dropped with no output at all. |
 | `_emit_init_line: default/true emits init: true; false omits (#792)` | - |
@@ -1808,16 +1814,19 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_restart_line: invalid value warns once per emit, again after reset (base#1651)` | base#1651 -- a repo with N stages calls the emitter N times; the invalid-restart warning must print once per emit, and again after a reset. |
 | `_emit_init_line: invalid value warns once per emit, again after reset (base#1660)` | base#1660 -- _emit_init_line runs once per stage plus once for devel; the invalid-init warning must print once per emit, and again after a reset. |
 | `_emit_additional_contexts_block: empty omits; entries emit block` | additional_contexts |
+| `_emit_additional_contexts_block: a context name parses back as the exact input string (base#1974)` | - |
 | `_emit_cgroup_rules_block: empty omits; entries emit quoted rules` | cgroup rules |
 | `_emit_tmpfs_block: empty omits; entries emit tmpfs list` | tmpfs |
 | `_emit_tmpfs_block: items parse back as the exact input string (base#1651)` | base#1651 -- tmpfs items are written by their own loop, so a value with YAML syntax in it or an implicit non-string type must also parse back as the exact input string, not only the caps lists. |
 | `_emit_group_add_block: gated on gui AND non-empty groups; emits quoted gids` | #496 group_add |
 | `_emit_user_build_args: empty omits; entries emit KEY: ${KEY} pairs` | build args |
+| `_emit_user_build_args: an arg name parses back as the exact input string (base#1974)` | - |
 | `_logging_svc_kv: seeds from global then overlays per-service (key-level merge)` | logging merge |
 | `_logging_svc_kv: a different service does not pick up another svc overlay` | svc keying |
 | `_emit_logging_block: empty global + per-svc emits nothing` | logging off |
 | `_emit_logging_block: driver + rotation maps to compose options block` | logging opts |
 | `_emit_logging_block: keys off the service name for per-svc overrides` | per-svc |
+| `_emit_logging_block: driver and options parse back as the exact input string (base#1974)` | - |
 | `_logging_svc_local_path_mount: empty local_path yields empty mount` | #328 off |
 | `_logging_svc_local_path_mount: relative path resolves against base, mounts /var/log/<name>` | rel path |
 | `_logging_svc_local_path_mount: absolute path passed verbatim (trailing slash stripped)` | abs path |
@@ -1825,10 +1834,12 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: zero-diff stage with per-svc logging override emits logging block` | zero-diff logging |
 | `_emit_stage_service: stage with overrides emits a standalone block (no extends)` | #220 standalone |
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
+| `_emit_stage_service: every overridden scalar parses back as the exact input string (base#1974)` | - |
+| `_emit_stage_service: network name and ports parse back as the exact input string (base#1974)` | - |
 | `_emit_stage_service: accepted typed values stay unquoted (base#1974)` | - |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (89)
+### test/bats/unit/compose_emit/gen_spec.bats (90)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -1928,6 +1939,7 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml emits restart: on a deployable stage that carries overrides (#840)` | - |
 | `generate_compose_yaml quotes an on-failure:N policy on the deployable stage (#840)` | - |
 | `generate_compose_yaml emits no restart: field at all for restart = no (#840)` | - |
+| `generate_compose_yaml: devel network name, ports, shm_size and GPU values parse back as the exact input string (base#1974)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
 
