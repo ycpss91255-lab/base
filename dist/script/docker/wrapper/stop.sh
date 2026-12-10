@@ -167,6 +167,7 @@ main() {
   # designed, documented or named privately. `local` is visible to
   # _down_project (bash scopes dynamically), which is the only reader.
   local VERBOSE=false
+  local _arg
   DRY_RUN=false
 
   while [[ $# -gt 0 ]]; do
@@ -216,6 +217,11 @@ main() {
         ;;
       --)
         shift
+        for _arg in "$@"; do
+          case "${_arg}" in
+            --dry-run|--dry-run=true) DRY_RUN=true ;;
+          esac
+        done
         PASSTHROUGH+=("$@")
         break
         ;;
