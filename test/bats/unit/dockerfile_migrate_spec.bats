@@ -1221,6 +1221,9 @@ COPY .base/script/docker/build.sh \
      .base/script/docker/run.sh \
      /lint/
 COPY .base/script/docker/lib /lint/lib
+RUN cd /lint && hadolint Dockerfile
+# hadolint ignore=DL3059
+RUN cd /lint && hadolint Dockerfile.b
 FROM sys AS devel-test
 COPY .base/test/smoke/ /smoke_test/
 COPY .base/test/smoke/test_helper.bash \
@@ -1231,6 +1234,12 @@ DOCKERFILE
   cat > "${TEMP_DIR}/script/entrypoint.sh" <<'ENTRY'
 #!/usr/bin/env bash
 set -euo pipefail
+set +u
+# shellcheck disable=SC1091
+source /opt/ros/noetic/setup.bash
+# shellcheck disable=SC1091
+source /opt/ros/jazzy/setup.bash
+set -u
 # shellcheck disable=SC1091
 source /opt/ros/humble/setup.bash
 exec "$@"
@@ -1275,8 +1284,22 @@ $(diff <(printf '%s\n' "${_want}") <(printf '%s\n' "${_got}"))"
   assert_output --partial 'useradd -l -m'
   assert_output --partial '# hadolint ignore=DL3006'
   assert_output --partial 'DL3002,DL3066'
+  assert_output --partial $'# hadolint ignore=DL3003\nRUN cd /lint && hadolint Dockerfile\n# hadolint ignore=DL3059,DL3003\nRUN cd /lint && hadolint Dockerfile.b\n'
   run cat "${TEMP_DIR}/script/entrypoint.sh"
   assert_line 'set +u'
+  assert_output '#!/usr/bin/env bash
+set -euo pipefail
+set +u
+# shellcheck disable=SC1090,SC1091
+source /opt/ros/noetic/setup.bash
+# shellcheck disable=SC1090,SC1091
+source /opt/ros/jazzy/setup.bash
+set -u
+set +u
+# shellcheck disable=SC1090,SC1091
+source /opt/ros/humble/setup.bash
+set -u
+exec "$@"'
 }
 
 # why: base#2138 -- the line said a Dockerfile was patched when no byte had
