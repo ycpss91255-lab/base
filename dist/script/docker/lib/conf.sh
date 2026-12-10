@@ -1373,6 +1373,17 @@ _wsc_flush_aot() {
   done < <(printf '%s\n' "${_pending[@]}" | sort -n -k1,1)
 }
 
+_wsc_replace_aot() {
+  local _nskey="${1:?}" _path="${2:?}" _index="${3:?}"
+  if [[ -n "${__removed[${_nskey}]+x}" ]]; then
+    return 0
+  fi
+  if _conf_toml_aot_replace __tpl_lines "${_path}" "${_index}" \
+      "${__override[${_nskey}]}"; then
+    __emitted["${_nskey}"]=1
+  fi
+}
+
 # _wsc_close_aot <path>
 #
 # Append <path>'s added blocks where the walk leaves its run of
@@ -1682,6 +1693,7 @@ _write_setup_conf() {
       if _conf_toml_aot_slot "${__ovk_sect}" "${__ovk_key}" __p __n; then
         __aot_of["${__ovk}"]="${__p}"
         __aot_idx_of["${__ovk}"]="${__n}"
+        _wsc_replace_aot "${__ovk}" "${__p}" "${__n}"
       fi
     done
     local __pp_table="" __pp_in_aot=0
@@ -1789,9 +1801,8 @@ _write_setup_conf() {
   # Walk state: __current is the table whose scalar keys are in scope;
   # __aot_cur the array-of-tables path whose block is in scope (one of
   # the two is always empty); __aot_skip says what to do with the body of
-  # the current block: 0 copy, 1 drop (removed), 2 drop its key lines
-  # (replaced, the new fields already written).
-  local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv __fields
+  # the current block: 0 copy, 1 drop (removed).
+  local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv
   # __wsc_blank: blank lines read and not yet written (see _wsc_emit);
   # __wsc_nw: non-blank lines written so far; __wsc_tbl_*: where the
   # current `[table]` started and whether this save removed a key of it
@@ -1838,14 +1849,6 @@ _write_setup_conf() {
           __wsc_skip_blank=0
           continue
         fi
-        _wsc_emit "${__line}"
-        if [[ -n "${__override[${__nskey}]+x}" ]]; then
-          _conf_toml_aot_fields "${__p}" "${__override[${__nskey}]}" __fields
-          _wsc_emit "${__fields}"
-          __emitted[${__nskey}]=1
-          __aot_skip=2
-        fi
-        continue
       fi
       _wsc_emit "${__line}"
       continue
@@ -1876,9 +1879,6 @@ _write_setup_conf() {
     fi
     if (( __aot_skip == 1 )); then
       _wsc_skip_line "${__line}"
-      continue
-    fi
-    if (( __aot_skip == 2 )) && _conf_is_kv_line "${__line}"; then
       continue
     fi
     if [[ -z "${__line}" ]]; then
@@ -1925,7 +1925,7 @@ _write_setup_conf() {
         continue
       fi
       if [[ -n "${__override[${__nskey}]+x}" ]]; then
-        _conf_fmt_kv "${__toml}" "${__rest}" "${__override[${__nskey}]}" __kv
+        _conf_replace_kv "${__toml}" "${__line}" "${__rest}" "${__override[${__nskey}]}" __kv
         _wsc_emit "${__kv}"
         __emitted[${__nskey}]=1
         continue
@@ -2438,6 +2438,7 @@ _conf_upsert_scalar() {
     if (( __in_sect )) && _conf_is_kv_line "${__line}"; then
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
+        _conf_replace_kv "${_toml}" "${__line}" "${_key}" "${_value}" __kv
         printf '%s\n' "${__kv}" >> "${_dst}"
         __matched=1
         continue
@@ -2495,6 +2496,135 @@ _conf_toml_aot_pad() {
   done
 }
 
+_conf_toml_split_kv() {
+  local _line="${1-}"
+  local -n _cts_prefix="${2:?}" _cts_value="${3:?}" _cts_tail="${4:?}"
+  local _basic='"([^"\\]|\\.)*"' _literal="'[^']*'" _flat _nested _value
+  _flat="([^][{}\"'#]|${_basic}|${_literal})*"
+  _nested="([^][{}\"'#]|${_basic}|${_literal}|\\[${_flat}\\]|\\{${_flat}\\})*"
+  _value="\"\"\"([^\"\\\\]|\\\\.)*\"\"\"|'''[^']*'''|${_basic}|${_literal}"
+  _value+="|\\[${_nested}\\]|\\{${_nested}\\}"
+  _value+="|[^][{}\"'#[:space:]]([^\"'#]*[^\"'#[:space:]])?"
+  [[ "${_line}" =~ ^([^=]*=[[:space:]]*)(${_value})[[:space:]]*(#.*)?$ ]] \
+    || return 1
+  _cts_prefix="${BASH_REMATCH[1]}"
+  _cts_value="${BASH_REMATCH[2]}"
+  _cts_tail="${_line:${#_cts_prefix}+${#_cts_value}}"
+}
+
+_conf_toml_same_value() {
+  local _old="${1-}" _new="${2-}" _text _str _scalar
+  [[ "${_old}" == "${_new}" ]] && return 0
+  case "${_old}" in
+    \"\"\"* | \'\'\'* | \"*\\*) return 1 ;;
+    \"*\" | \'*\') _text="${_old:1:${#_old}-2}" ;;
+    *) return 1 ;;
+  esac
+  _conf_toml_str "${_text}" _str
+  _conf_toml_scalar "${_text}" _scalar
+  [[ "${_new}" == "${_str}" || "${_new}" == "${_scalar}" ]]
+}
+
+_conf_toml_replace_value() {
+  local _line="${1-}" _rendered="${2-}"
+  local -n _ctrv_out="${3:?}"
+  local _prefix _old _tail
+  _conf_toml_split_kv "${_line}" _prefix _old _tail || return 1
+  _conf_toml_same_value "${_old}" "${_rendered}" && _rendered="${_old}"
+  _ctrv_out="${_prefix}${_rendered}${_tail}"
+}
+
+_conf_replace_kv() {
+  local _rk_toml="${1:?}" _rk_line="${2-}" _rk_key="${3-}" _rk_value="${4-}"
+  local -n _crk_out="${5:?}"
+  local _rk_rendered
+  if (( _rk_toml )); then
+    _conf_toml_scalar "${_rk_value}" _rk_rendered
+    _conf_toml_replace_value "${_rk_line}" "${_rk_rendered}" _crk_out && return 0
+  fi
+  _conf_fmt_kv "${_rk_toml}" "${_rk_key}" "${_rk_value}" _crk_out
+}
+
+_conf_toml_aot_range() {
+  local -n _car_lines="${1:?}" _car_first="${4:?}" _car_end="${5:?}"
+  local _path="${2:?}" _index="${3:?}" _i _hline _name _seen=0
+  _car_first=""
+  for (( _i = 0; _i < ${#_car_lines[@]}; _i++ )); do
+    _conf_toml_header_uncomment "${_car_lines[_i]}" _hline
+    [[ "${_hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]] || continue
+    if [[ -n "${_car_first}" ]]; then
+      _car_end="${_i}"
+      return 0
+    fi
+    [[ "${BASH_REMATCH[1]}" =~ ^\[(.+)\]$ ]] || continue
+    _conf_header_name "${BASH_REMATCH[1]}" _name
+    [[ "${_name}" == "${_path}" ]] || continue
+    _seen=$(( _seen + 1 ))
+    if (( _seen == _index )); then _car_first=$(( _i + 1 )); fi
+  done
+  _car_end="${#_car_lines[@]}"
+  [[ -n "${_car_first}" ]]
+}
+
+_conf_toml_aot_merge_body() {
+  local -n _cmb_body="${1:?}"
+  local _fields="${2-}" _line _key _new _last=0 _field
+  local -A _want=()
+  local -a _out=()
+  while IFS= read -r _field; do
+    _want["${_field%% = *}"]="${_field#* = }"
+  done <<< "${_fields}"
+  for _line in ${_cmb_body[@]+"${_cmb_body[@]}"}; do
+    if _conf_is_kv_line "${_line}"; then
+      _conf_line_key "${_line}" _key
+      [[ -n "${_want[${_key}]+x}" ]] || continue
+      _conf_toml_replace_value "${_line}" "${_want[${_key}]}" _new \
+        || _new="${_key} = ${_want[${_key}]}"
+      unset "_want[${_key}]"
+      _out+=("${_new}")
+      _last="${#_out[@]}"
+    else
+      _out+=("${_line}")
+    fi
+  done
+  _cmb_body=(${_out[@]+"${_out[@]:0:_last}"})
+  while IFS= read -r _field; do
+    [[ -z "${_want[${_field%% = *}]+x}" ]] || _cmb_body+=("${_field}")
+  done <<< "${_fields}"
+  _cmb_body+=(${_out[@]+"${_out[@]:_last}"})
+}
+
+_conf_toml_aot_split_size() {
+  local _path="${1:?}" _value="${2-}"
+  local -n _cas_body="${3:?}" _cas_fields="${4:?}"
+  local _line _key _p _s
+  [[ "${_path}" == tmpfs && "${_value}" =~ ^([^:]+):size=([^,:]+)$ ]] || return 0
+  _p="${BASH_REMATCH[1]}"
+  _s="${BASH_REMATCH[2]}"
+  for _line in ${_cas_body[@]+"${_cas_body[@]}"}; do
+    _conf_is_kv_line "${_line}" || continue
+    _conf_line_key "${_line}" _key
+    [[ "${_key}" == size ]] || continue
+    _conf_toml_str "${_p}" _p
+    _conf_toml_str "${_s}" _s
+    _cas_fields="path = ${_p}"$'\n'"size = ${_s}"
+    return 0
+  done
+}
+
+_conf_toml_aot_replace() {
+  local -n _ctar_lines="${1:?}"
+  local _path="${2:?}" _index="${3:?}" _value="${4-}" _first _end _fields
+  _conf_toml_aot_range "${1}" "${_path}" "${_index}" _first _end || return 1
+  local -a _body=("${_ctar_lines[@]:_first:_end-_first}")
+  local -a _rest=("${_ctar_lines[@]:_end}")
+  _conf_toml_aot_fields "${_path}" "${_value}" _fields
+  _conf_toml_aot_split_size "${_path}" "${_value}" _body _fields
+  _conf_toml_aot_merge_body _body "${_fields}"
+  _ctar_lines=("${_ctar_lines[@]:0:_first}" ${_body[@]+"${_body[@]}"} \
+    ${_rest[@]+"${_rest[@]}"})
+}
+
 # _conf_toml_upsert_aot <src> <dst> <path> <index> <value>
 #
 # The array-of-tables half of _upsert_conf_value: rewrite <src> into
@@ -2507,10 +2637,17 @@ _conf_toml_aot_pad() {
 _conf_toml_upsert_aot() {
   local _src="${1:?}" _dst="${2:?}" _path="${3:?}" _index="${4:?}" _value="${5-}"
 
+  local -a __lines=()
+  mapfile -t __lines < "${_src}"
+  if _conf_toml_aot_replace __lines "${_path}" "${_index}" "${_value}"; then
+    printf '%s\n' "${__lines[@]}" > "${_dst}"
+    return 0
+  fi
+
   local __fields
   _conf_toml_aot_fields "${_path}" "${_value}" __fields
 
-  local __line __hline __p __total=0 __seen=0 __in_block=0 __replacing=0 __matched=0
+  local __line __hline __p __total=0 __seen=0 __in_block=0 __matched=0
   local __cur_table="" __in_aot=0 __eap=""
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
     _conf_toml_header_uncomment "${__line}" __hline
@@ -2530,18 +2667,12 @@ _conf_toml_upsert_aot() {
         __matched=1
       fi
       __in_block=0
-      __replacing=0
       __in_aot=1
       __cur_table=""
       if [[ "${__p}" == "${_path}" ]]; then
         __seen=$(( __seen + 1 ))
         __in_block=1
         printf '%s\n' "${__line}" >> "${_dst}"
-        if (( __seen == _index )); then
-          printf '%s\n' "${__fields}" >> "${_dst}"
-          __replacing=1
-          __matched=1
-        fi
         continue
       fi
     elif [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
@@ -2551,11 +2682,8 @@ _conf_toml_upsert_aot() {
         __matched=1
       fi
       __in_block=0
-      __replacing=0
       __in_aot=0
       _conf_header_name "${BASH_REMATCH[1]}" __cur_table
-    elif (( __replacing )) && _conf_is_kv_line "${__line}"; then
-      continue
     elif (( ! __in_aot )) \
          && _conf_toml_empty_array_decl "${__line}" "${__cur_table}" __eap \
          && [[ "${__eap}" == "${_path}" ]]; then
