@@ -1369,8 +1369,29 @@ EOS
   run bash "${SANDBOX}/run.sh" -d
   assert_success
   run cat "${DOCKER_LOG}"
+  assert_output --partial "label=com.docker.compose.project=mockuser-mockimg "
   assert_output --partial " down"
   assert_output --partial " up -d devel"
+}
+
+@test "run.sh starts nothing when it cannot ask who owns the containers (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  ps) .*/  ps) echo "daemon says no" >\&2; exit 1 ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "daemon says no"
+  run grep -E ' (up|down|run|exec) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh --dry-run still previews while another checkout holds the project (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" --dry-run -d
+  assert_success
+  assert_output --partial " up -d devel"
+  run grep -E ' (up|down|run|exec) |^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
 }
 
 @test "run.sh foreground exit spares a checkout that joined the project meanwhile (base#1550)" {
