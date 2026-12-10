@@ -298,6 +298,13 @@ clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 `setup.toml.bak`, `.env.bak` and `.env.generated.bak` first; an existing backup
 with other content is kept and the new one becomes `<name>.bak.1`, `.bak.2`, …).
 
+Backups are never deleted for you, not even by `just docker prune`. Once you no
+longer need any of them, remove them from the repo root:
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
+
 ### One conf, 15 sections
 
 The section list below is not prose: it is `SCHEMA_SECTIONS`

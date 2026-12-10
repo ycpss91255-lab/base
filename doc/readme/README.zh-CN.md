@@ -299,6 +299,13 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
 `setup.toml.bak`、`.env.bak`、`.env.generated.bak`；既有备份内容不同时会保留，
 新备份改名为 `<name>.bak.1`、`.bak.2`…）。
 
+备份不会自动删除，`just docker prune` 也不会清。确定全部不需要后，在 repo 根目录
+自行删除：
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
+
 <!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->
 ### 单一 conf、15 个 section
 

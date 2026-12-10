@@ -313,6 +313,13 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `.env.bak`、`.env.generated.bak` へバックアップ。内容の異なる既存のバックアップは残し、
 新しいものは `<name>.bak.1`、`.bak.2`… になる）。
 
+バックアップは自動では削除されない（`just docker prune` も対象外）。すべて不要に
+なったら、リポジトリのルートで削除する：
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
+
 <!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
 ### 単一 conf、15 個の section
 
