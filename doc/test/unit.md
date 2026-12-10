@@ -647,7 +647,7 @@ build` never runs).
 | `build.sh smoke: base's own smoke harness IS a verification target` | base's `just test smoke` had the identical hole |
 | `build.sh --dry-run test: no build ran, so nothing is reported about one` | Nothing executed, so nothing is claimed about execution |
 
-### test/bats/unit/build_worker_cache_export_warn_spec.bats (6)
+### test/bats/unit/build_worker_cache_export_warn_spec.bats (8)
 
 With ignore-error=true a failed cache export no longer fails the build, so
 without this step it would also leave no trace. These specs pin that a good
@@ -662,6 +662,8 @@ base#1602.
 | `cache_export_warn: a record with no cache export vertex prints one ::warning:: and exits 0 (base#1602)` | The build asked for a cache export; a record without one cannot show it ran, so the script warns rather than stay silent, base#1602. |
 | `cache_export_warn: metadata with no buildx.build.ref prints one ::warning:: and exits 0 (base#1602)` | Without a ref the script cannot read this build's own record; it must warn, not fall back to some other record that ended DONE, base#1602. |
 | `cache_export_warn: a docker buildx history call that exits 1 prints one ::warning:: and exits 0 (base#1602)` | A failed history replay cannot vouch for the record, so the exit code wins over any DONE line it printed, and the step still exits 0, base#1602. |
+| `cache_export_warn: BUILD_REF alone names the build record whose export is checked (base#2608)` | - |
+| `cache_export_warn: an empty BUILD_REF with no metadata prints one ::warning:: and exits 0 (base#2608)` | - |
 
 ### test/bats/unit/build_worker_cache_scope_spec.bats (4)
 
@@ -767,7 +769,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (87)
+### test/bats/unit/build_worker_yaml_spec.bats (90)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -920,6 +922,9 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: an extra stage with no -test companion gets one cache-export warn call, labelled with the stage (base#1602)` | The extra-stages loop drives buildx itself, so its warn calls are not steps the outcome gate can reach: each build that RUNS is followed by one cache_export_warn.sh call labelled with its stage, and a -test companion the Dockerfile does not declare is neither built nor warned about (base#1602). The warn script runs for real against the stubbed docker; its `::warning` lines are what a job log would show. |
 | `build-worker.yaml: an extra stage and its -test companion each get one cache-export warn call, labelled with their own stage (base#1602)` | The -test companion is a build of its own with its own cache export, so when the Dockerfile declares it and it RUNS, it is followed by its own warn call labelled with its own stage, not folded into the stage's (base#1602). Two builds ran, so the log carries two warn lines. |
 | `build-worker.yaml + self-test.yaml: every cache-to build step is followed by a warn step gated on its own outcome (base#1602)` | ignore-error=true turns a failed cache export green, so each build that requests one must be followed by a step that reads that build's own record and warns (base#1602). The warn step is gated on the build's outcome: GitHub's steps context gives a skipped step outcome `skipped` and a failed one `failure`, so `steps.<id>.outcome == 'success'` runs the warn only after a build that ran and passed, never after a build skipped by its own `if:` and never on top of a red build. The 6-line roster is the enumeration of every step with `with.cache-to` in both files (the four build-worker steps and the two test-tools builders, base#1588), so a new producer without a warn step, or a gate naming another step, fails here. |
+| `build-worker.yaml: an extra stage build whose metadata exceeds one environment string still gets its cache-export warn call (base#2608)` | - |
+| `build-worker.yaml: the 4 warn steps take only the build record ref from the build metadata (base#2608)` | - |
+| `build-worker.yaml: no env value carries a whole outputs.metadata (base#2608)` | - |
 | `build-worker.yaml: the buildx cache has exactly one backend, chosen by no input (#980)` | The deletion asserted as a property rather than as the absence of one string. `cache_backend: registry` could never work -- its cache export needed `packages: write` on a job that declares a read-only block, and a called job gets exactly the block it declares (#957) -- so every line reachable only through it was unreachable from the day it shipped. What must not come back is any SECOND cache backend selected by an input, because `permissions:` accepts no expression and the next one is unreachable for the same reason. |
 | `build-worker.yaml: cache_variant default preserves zero-diff for single-call callers (#272)` | - |
 | `build-worker.yaml: declares path-filter job (#273)` | - |

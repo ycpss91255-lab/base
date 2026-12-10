@@ -172,3 +172,28 @@ EOS
   assert_equal "${#lines[@]}" 1
   assert_output --regexp '^::warning title=cache export::devel-test: .+$'
 }
+
+@test "cache_export_warn: BUILD_REF alone names the build record whose export is checked (base#2608)" {
+  cat > "${STUB_BIN}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '#26 exporting to GitHub Actions Cache\n#26 ERROR: export failed for record %s\n' "${!#}"
+EOS
+  unset BUILD_METADATA
+  export BUILD_REF='builder-1/builder-10/pb63qejbo0000000000000000'
+  run bash "${SCRIPT}"
+  assert_success
+  assert_output "::warning title=cache export::devel-test: export failed for record pb63qejbo0000000000000000"
+}
+
+@test "cache_export_warn: an empty BUILD_REF with no metadata prints one ::warning:: and exits 0 (base#2608)" {
+  cat > "${RECORD}" <<'EOS'
+#63 exporting to GitHub Actions Cache
+#63 DONE 2056.9s
+EOS
+  unset BUILD_METADATA
+  export BUILD_REF=''
+  run bash "${SCRIPT}"
+  assert_success
+  assert_equal "${#lines[@]}" 1
+  assert_output --regexp '^::warning title=cache export::devel-test: .+$'
+}
