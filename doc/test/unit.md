@@ -6293,6 +6293,20 @@ here with no daemon.
 | `probe: end to end, an image reporting a STALE version is refused (#947)` | The whole point of the probe, asserted end to end: present but out of date is a refusal, not a pass |
 | `probe: the Dockerfile defaults to this checkout's, not the caller's cwd (#947)` | A cwd change must not silently turn the comparison into an unreadable-pin refusal |
 
+### test/bats/unit/project_reclaim_digest_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `tool image digest: 600 context files start at most 10 cat processes (base#2783)` | - |
+| `tool image digest: equals the reference byte stream for odd names, bytes and symlinks (base#2783)` | - |
+| `tool image digest: a path COPYed twice enters the stream twice (base#2783)` | - |
+| `tool image digest: equals the reference at every batch edge (base#2783)` | - |
+| `tool image digest: equals the reference when no temporary directory can be made (base#2783)` | - |
+| `tool image digest: equals the reference when the temporary directory is full (base#2783)` | - |
+| `tool image digest: a file that disappears before it is read is refused by name (base#2783)` | - |
+| `tool image digest: a name holding a newline is refused, not hashed as two names (base#2783)` | - |
+| `tool image digest: a file missing during the batch read and back right after is still refused by name (base#2783)` | - |
+
 ### test/bats/unit/project_reclaim_spec.bats (44)
 
 | Test | Description |

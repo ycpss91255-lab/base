@@ -1,0 +1,170 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  export LOG_FORMAT=text
+  # shellcheck disable=SC1091
+  source /source/dist/script/docker/lib/project_reclaim.sh
+  CTX="${BATS_TEST_TMPDIR}/ctx"
+  DF="${BATS_TEST_TMPDIR}/Dockerfile"
+  create_mock_dir
+  export TMPDIR="${BATS_TEST_TMPDIR}/tmp"
+  mkdir -p "${CTX}/d" "${TMPDIR}"
+  printf 'FROM scratch\nCOPY d /d\n' > "${DF}"
+}
+
+teardown() {
+  cleanup_mock_dir
+}
+
+_files() {
+  local _i
+  rm -rf "${CTX}/d"
+  mkdir "${CTX}/d"
+  for (( _i = 0; _i < ${1}; _i++ )); do
+    printf 'content %s\n' "${_i}" > "${CTX}/d/f${_i}"
+  done
+}
+
+_odd_names() {
+  mkdir -p "${CTX}/d/sub/deep" "${CTX}/d/emptydir"
+  : > "${CTX}/d/empty"
+  printf 'no newline' > "${CTX}/d/nonl"
+  printf '\n\n\n' > "${CTX}/d/only newlines"
+  printf 'dash' > "${CTX}/d/-n"
+  printf 'hidden' > "${CTX}/d/.hidden"
+  printf 'quotes' > "${CTX}/d/q\"'\$x;*?[a]"
+  printf 'format' > "${CTX}/d/%s\\n"
+  printf 'utf8' > "${CTX}/d/中文"
+  printf 'tab' > "${CTX}/d/a"$'\t'"b"
+  printf 'not utf8' > "${CTX}/d/"$'\377\376'
+  printf 'deep' > "${CTX}/d/sub/deep/f"
+  python3 -c 'import sys; open(sys.argv[1], "wb").write(bytes(range(256)) * 600)' "${CTX}/d/bytes"
+  ln -s nonl "${CTX}/d/link"
+  ln -s ../../bytes "${CTX}/d/sub/deep/uplink"
+  ln -s sub "${CTX}/d/dirlink"
+  ln -s nowhere "${CTX}/d/dangling"
+}
+
+_reference_digest() {
+  _reclaim_tool_context_files "${CTX}" d > "${BATS_TEST_TMPDIR}/list"
+  python3 - "${DF}" "${CTX}" "${BATS_TEST_TMPDIR}/list" "${1:-1}" <<'PY'
+import hashlib, os, sys
+df, ctx, listing, times = sys.argv[1:]
+h = hashlib.sha256(open(df, "rb").read())
+names = open(listing, "rb").read().split(b"\n")[:-1] * int(times)
+for n in names:
+    h.update(b"\0" + n + b"\0" + open(os.path.join(os.fsencode(ctx), n), "rb").read())
+print(h.hexdigest())
+PY
+}
+
+_assert_reference() {
+  local _want
+  _want="$(_reference_digest "${1:-1}")"
+  [[ "${_want}" =~ ^[0-9a-f]{64}$ ]] || fail "no reference digest: ${_want}"
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_success
+  assert_output "${_want}"
+  [[ -z "${stderr}" ]] || fail "unexpected stderr: ${stderr}"
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}
+
+_count_cat() {
+  export CAT_RUNS="${MOCK_DIR}/cat.runs"
+  mock_cmd cat "echo run >> \"\${CAT_RUNS}\"
+exec $(command -v cat) \"\$@\""
+}
+
+@test "tool image digest: 600 context files start at most 10 cat processes (base#2783)" {
+  _files 600
+  _count_cat
+  run _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_success
+  local _runs
+  _runs="$(wc -l < "${CAT_RUNS}")"
+  (( _runs >= 1 && _runs <= 10 )) || fail "cat ran ${_runs} times for 600 files"
+}
+
+@test "tool image digest: equals the reference byte stream for odd names, bytes and symlinks (base#2783)" {
+  _odd_names
+  _assert_reference
+}
+
+@test "tool image digest: a path COPYed twice enters the stream twice (base#2783)" {
+  _odd_names
+  printf 'COPY d /again\n' >> "${DF}"
+  _assert_reference 2
+}
+
+@test "tool image digest: equals the reference at every batch edge (base#2783)" {
+  local _n
+  for _n in 0 1 127 128 129 255 256 257; do
+    _files "${_n}"
+    _assert_reference
+  done
+}
+
+@test "tool image digest: equals the reference when no temporary directory can be made (base#2783)" {
+  _odd_names
+  local _want
+  _want="$(_reference_digest)"
+  TMPDIR="${BATS_TEST_TMPDIR}/absent" run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_success
+  assert_output "${_want}"
+}
+
+@test "tool image digest: equals the reference when the temporary directory is full (base#2783)" {
+  _files 200
+  local _want
+  _want="$(_reference_digest)"
+  mock_cmd mktemp "_d=\"\$($(command -v mktemp) \"\$@\")\"; ln -s /dev/full \"\${_d}/3\"; printf '%s\n' \"\${_d}\""
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_success
+  assert_output "${_want}"
+}
+
+@test "tool image digest: a file that disappears before it is read is refused by name (base#2783)" {
+  local _tmp
+  for _tmp in "${TMPDIR}" "${BATS_TEST_TMPDIR}/absent"; do
+    _files 200
+    mock_cmd cat "rm -f '${CTX}/d/f150'
+exec $(PATH="${PATH#"${MOCK_DIR}:"}" command -v cat) \"\$@\""
+    TMPDIR="${_tmp}" run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+    assert_failure
+    [[ "${stderr}" == *"${CTX}/d/f150 is COPYed from the build context but its bytes could not be read"* ]] \
+      || fail "the missing file is not named: ${stderr}"
+    assert_equal "$(grep -c 'could not be read' <<< "${stderr}")" 1
+  done
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}
+
+@test "tool image digest: a name holding a newline is refused, not hashed as two names (base#2783)" {
+  printf 'x' > "${CTX}/d/one"$'\n'"two"
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_failure
+  [[ "${stderr}" == *"${CTX}/d/one is COPYed from the build context but its bytes could not be read"* ]] \
+    || fail "the refusal does not name the path: ${stderr}"
+}
+
+@test "tool image digest: a file missing during the batch read and back right after is still refused by name (base#2783)" {
+  _files 200
+  local _cat
+  _cat="$(command -v cat)"
+  mock_cmd cat "[ \"\$#\" -gt 3 ] || exec ${_cat} \"\$@\"
+mv '${CTX}/d/f150' '${BATS_TEST_TMPDIR}/away'
+${_cat} \"\$@\"
+_rc=\$?
+mv '${BATS_TEST_TMPDIR}/away' '${CTX}/d/f150'
+exit \"\${_rc}\""
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_failure
+  [[ "${stderr}" == *"${CTX}/d/f150"*"could be read again right after"* ]] \
+    || fail "the refusal does not name the file: ${stderr}"
+  assert_equal "$(grep -c 'could be read again right after' <<< "${stderr}")" 1
+  [[ "${stderr}" != *"is COPYed from the build context"* ]] || fail "a readable file is called unreadable: ${stderr}"
+}

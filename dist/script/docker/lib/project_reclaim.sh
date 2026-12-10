@@ -480,17 +480,59 @@ _reclaim_tool_digest_stream() {
   local _context="${2:?_reclaim_tool_digest_stream requires <context_root>}"
   local _relpaths="${3-}"
   cat -- "${_dockerfile}" || return 1
-  local _r
+  local _tmp _r _rc=0
+  local -a _batch=()
+  _tmp="$(mktemp -d 2>/dev/null)" || _tmp=""
   while IFS= read -r _r; do
     [[ -n "${_r}" ]] || continue
-    printf '\0%s\0' "${_r}"
-    if ! cat -- "${_context%/}/${_r}"; then
-      _log_err reclaim reclaim_tool_input_unreadable \
-        "display=${_context%/}/${_r} is COPYed from the build context but its bytes could not be read; refusing a digest that would leave it out." \
-        "path=${_context%/}/${_r}"
-      return 1
-    fi
+    _batch+=("${_r}")
+    (( ${#_batch[@]} < 128 )) && continue
+    _reclaim_tool_digest_batch "${_tmp}" "${_context}" "${_batch[@]}" || { _rc=1; break; }
+    _batch=()
   done <<< "${_relpaths}"
+  if (( _rc == 0 && ${#_batch[@]} > 0 )); then
+    _reclaim_tool_digest_batch "${_tmp}" "${_context}" "${_batch[@]}" || _rc=1
+  fi
+  [[ -z "${_tmp}" ]] || rm -rf -- "${_tmp}"
+  return "${_rc}"
+}
+
+_reclaim_tool_digest_batch() {
+  local _tmp="${1-}" _context="${2:?_reclaim_tool_digest_batch requires <context_root>}"
+  shift 2
+  local _r _i=0 _err=""
+  local -a _inputs=()
+  if [[ -n "${_tmp}" ]]; then
+    for _r in "$@"; do
+      { printf '\0%s\0' "${_r}" > "${_tmp}/${_i}"; } 2>/dev/null || { _inputs=(); break; }
+      _inputs+=("${_tmp}/${_i}" "${_context%/}/${_r}")
+      _i=$((_i + 1))
+    done
+  fi
+  if (( ${#_inputs[@]} > 0 )); then
+    { _err="$(cat -- "${_inputs[@]}" 2>&1 >&3)"; } 3>&1 && return 0
+    for _r in "$@"; do
+      cat -- "${_context%/}/${_r}" > /dev/null && continue
+      _reclaim_tool_digest_unreadable "${_context%/}/${_r}"
+      return 1
+    done
+    _log_err reclaim reclaim_tool_input_unreadable \
+      "display=${_err%%$'\n'*} -- every build input could be read again right after; refusing a digest that may leave one out. Run the command again." \
+      "path=${_context%/}"
+    return 1
+  fi
+  for _r in "$@"; do
+    printf '\0%s\0' "${_r}"
+    cat -- "${_context%/}/${_r}" && continue
+    _reclaim_tool_digest_unreadable "${_context%/}/${_r}"
+    return 1
+  done
+}
+
+_reclaim_tool_digest_unreadable() {
+  _log_err reclaim reclaim_tool_input_unreadable \
+    "display=${1} is COPYed from the build context but its bytes could not be read; refusing a digest that would leave it out." \
+    "path=${1}"
 }
 
 # _reclaim_tool_tag_for_path <repo_root>
