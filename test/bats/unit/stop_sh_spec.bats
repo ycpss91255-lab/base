@@ -454,3 +454,53 @@ _self_managed_sandbox() {
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+_row() { printf '%s\t%s\n' "$1" "$2" >> "${DOCKER_PS_A_FILE}"; }
+
+@test "stop.sh leaves another checkout's containers alone and names its path (base#1550)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-other "${TEMP_DIR}/other"
+  run bash "${SANDBOX}/stop.sh"
+  assert_success
+  assert_output --partial "in use by the checkout at ${TEMP_DIR}/other"
+  assert_output --partial "just docker setup set --local project.name mockuser-mockimg-2"
+  refute_output --partial "down --remove-orphans"
+  refute_output --regexp 'docker (stop|rm) .*cid-other'
+}
+
+@test "stop.sh removes only its own containers when another checkout shares the project (base#1550)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-other "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-plain ""
+  run bash "${SANDBOX}/stop.sh"
+  assert_success
+  assert_output --partial "docker stop cid-own"
+  assert_output --partial "docker rm cid-own"
+  refute_output --partial "down --remove-orphans"
+  refute_output --regexp 'docker (stop|rm).*cid-(other|plain)'
+}
+
+@test "stop.sh tears the whole project down when every container is this checkout's (base#1550)" {
+  ln -s "${SANDBOX}" "${TEMP_DIR}/link"
+  _row cid-own "${SANDBOX}"
+  _row cid-link "${TEMP_DIR}/link"
+  _row cid-moved "${TEMP_DIR}/moved-away"
+  _row cid-plain ""
+  run bash "${SANDBOX}/stop.sh"
+  assert_success
+  assert_output --partial "down --remove-orphans"
+  refute_output --partial "in use by the checkout at"
+}
+
+@test "stop.sh removes nothing when it cannot ask who owns the containers (base#1550)" {
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1" == ps ]]; then echo "daemon says no" >&2; exit 1; fi
+echo "docker $*"
+EOS
+  run bash "${SANDBOX}/stop.sh"
+  assert_failure
+  assert_output --partial "daemon says no"
+  refute_output --partial "down --remove-orphans"
+}
