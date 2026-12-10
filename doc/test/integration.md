@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **650 tests**.
+Integration specs under `test/bats/integration/`: **654 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1219,6 +1219,15 @@ the unit `tui_spec`.
 | `init.sh refuses to run when the subtree root carries .git (base template source)` | Self-run guard (ADR-00000011 sec.8): .git at subtree root -> refuse, no scaffold |
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
+
+### test/bats/integration/init_no_dockerfile_spec.bats (4)
+
+| Test | Description |
+|------|-------------|
+| `scaffolding a repo without a Dockerfile keeps every file it already has (base#1737)` | - |
+| `upgrading a repo with no Dockerfile and no base links changes nothing outside the subtree (base#1737)` | - |
+| `upgrading a repo with base links but no Dockerfile refreshes the links and adds no container files (base#1737)` | - |
+| `the first subtree add still scaffolds a repo without a Dockerfile (base#1737)` | - |
 
 ### test/bats/integration/init_protected_paths_spec.bats (2)
 
