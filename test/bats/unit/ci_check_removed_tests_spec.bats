@@ -348,7 +348,10 @@ _check() {
 @test "check_removed_tests.sh: a carriage return in the spec or in the declaration changes nothing (base#2690)" {
   sed -i 's/$/\r/' "${B}"
   _spec "${A}" one three
-  _commit "$(printf 'test: x\r\n\r\nRemoved-tests: %s 1\r\nreason\r' "${A}")"
+  git add -A
+  printf 'test: x\r\n\r\nRemoved-tests: %s 1\r\nreason\r\n' "${A}" \
+    | git commit -q --cleanup=verbatim -F -
+  git log -1 --format=%B | grep -q "${A} 1"$'\r'
 
   _check
   assert_success
