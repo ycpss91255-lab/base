@@ -176,8 +176,13 @@ The table name says which condition applies. A bare table name is for
 Compose fields, so an operator can look the key up in the Compose
 documentation. A new table for condition 2 is named `[base.<name>]`.
 
-Some shipped tables predate this and keep their names. `[project]`,
-`[[image.rules]]` and `[gui]` hold base settings under a bare name.
+Two forms carry keys that other tables already define, so they are judged
+by those keys and take no `base.` prefix. `[[append.<array>]]` adds
+entries to an array, as the #1669 amendment below defines for
+`[[append.volumes]]`. `["stage:<name>"]` overrides keys for one stage.
+
+Some shipped tables predate this and keep their names. `[[image.rules]]`
+and `[gui]` hold base settings under a bare name.
 `[lifecycle]` holds the Compose fields `restart` and `init` beside the
 base `watchdog_*` keys, and `[deploy]` and `[logging]` mix the two kinds
 as well. A new key of an existing family goes beside its siblings. Moving
