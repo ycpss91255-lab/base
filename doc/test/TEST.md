@@ -632,6 +632,11 @@ The release steps:
    when `ci-rollup` and both of them succeeded.
 3. Tag that commit and push the tag.
 
+Just before it publishes, the `release` job reads the tag from GitHub again
+(base#2856). If the tag was moved to another commit or deleted after the run
+started, the job stops without publishing. Publish from the run that the
+current tag started, not a re-run of the old one.
+
 **Tag names.** A version tag is `vX.Y.Z` or `vX.Y.Z-rcN`: no leading zeros,
 and `N` starts at 1 (`v0.43.0`, `v0.43.0-rc9`). The release notes, the RC
 lookup and the downstream upgrade read tags in that shape. Check a name
