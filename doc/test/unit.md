@@ -5509,7 +5509,7 @@ directory is a no-op).
 | `merged-pr-comment: more than one page of closing issues fails and posts nothing` | closingIssuesReferences is read one page at a time (first:100). When more remain, a list presented as complete would drop issues silently, so the step must fail and post nothing (base#2012) |
 | `merged-pr-comment: the step writes its body inside the test's own temp dir` | - |
 
-### test/bats/unit/moving_tag_lint_spec.bats (25)
+### test/bats/unit/moving_tag_lint_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
@@ -5524,7 +5524,9 @@ directory is a no-op).
 | `_run_moving_tag: PASSES on pinned, placeholder and local test-tools tags and on names that only contain test-tools (base#1647)` | Only a moving, untagged or run-time tag is a finding. A pinned version or digest, a documentation placeholder, a local content tag and a name that merely contains test-tools (a workflow file, a Dockerfile, a compose service key) are not consumers of a moving tag. |
 | `_run_moving_tag: an allow-list entry suppresses only its own path, kind, token and anchored line (base#1647)` | The table is read through _moving_tag_allowlist (one entry per line, '<path>\|<kind>\|<scope>\|<count>\|<token>\|<reason>'); the spec overrides it. |
 | `_run_moving_tag: FAILS when an entry's anchored occurrences outnumber its count, naming every matched line (base#1647)` | An entry pins how many occurrences it covers: a copy of the sanctioned hint is a new consumer, not a second exception. |
-| `_run_moving_tag: a comment-scoped entry suppresses only a comment line, never code carrying its token (base#1647)` | Scope 'comment': the line starts with optional blanks then '#'. Code under a comment entry is a new consumer. |
+| `_run_moving_tag: a moving tag on a whole-line comment needs no entry, the code line under it still fails (base#2723)` | - |
+| `_run_moving_tag: FAILS on a code line that carries a trailing comment or a hash (base#2723)` | - |
+| `_run_moving_tag: FAILS on an allow-list entry whose scope is not line:<anchor>, even when its file is absent (base#2723)` | - |
 | `_run_moving_tag: an allow-list entry cannot suppress a tag fed by an input defaulting to latest (base#1647)` | The base#1122 shape is never a sanctioned exception: an entry naming its path, kind, scope and token leaves it a violation. |
 | `_run_moving_tag: an allow-list entry cannot suppress a tag fed by an input defaulting to an unquoted main (base#1647)` | An input defaulting to main moves with every push to main just as latest moves with every release: an unquoted `default: main` is the same base#1122 shape, and an entry naming it as an indirect tag leaves it a violation. |
 | `_run_moving_tag: an allow-list entry cannot suppress a tag whose variable defaults to latest (base#1647)` | ${TAG:-latest} resolves to the moving tag whenever TAG is unset: it is never a sanctioned exception, whichever kind an entry names for it. |

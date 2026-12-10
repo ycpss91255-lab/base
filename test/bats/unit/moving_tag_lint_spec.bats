@@ -258,15 +258,14 @@ _write() {
   [[ "${output}" == *"script/ci/a.sh:2"* ]]
 }
 
-# why: Scope 'comment': the line starts with optional blanks then '#'. Code
-# under a comment entry is a new consumer.
-@test "_run_moving_tag: a comment-scoped entry suppresses only a comment line, never code carrying its token (base#1647)" {
-  _moving_tag_allowlist() {
-    printf '%s\n' '.github/workflows/w.yaml|moving|comment|1|test-tools:latest|fixture'
-  }
+@test "_run_moving_tag: a moving tag on a whole-line comment needs no entry, the code line under it still fails (base#2723)" {
+  _moving_tag_allowlist() { :; }
   _write ".github/workflows/w.yaml" \
     'jobs:' \
     '  # moved test-tools:latest'
+  _write "script/ci/a.sh" \
+    '# pulls ghcr.io/ycpss91255-lab/test-tools' \
+    '  # test-tools:${v}, test-tools:${TAG:-latest}'
   run _run_moving_tag
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"moving test-tools tag lint: clean"* ]]
@@ -279,6 +278,27 @@ _write() {
   [ "${status}" -ne 0 ]
   [[ "${output}" == *".github/workflows/w.yaml:3: moving"* ]]
   [[ "${output}" != *".github/workflows/w.yaml:2:"* ]]
+}
+
+@test "_run_moving_tag: FAILS on a code line that carries a trailing comment or a hash (base#2723)" {
+  _moving_tag_allowlist() { :; }
+  _write "script/ci/a.sh" \
+    'docker pull "${ORG}/test-tools:latest" # rolling' \
+    'n=${#a[@]}; docker pull "${ORG}/test-tools:main"'
+  run _run_moving_tag
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"script/ci/a.sh:1: moving"* ]]
+  [[ "${output}" == *"script/ci/a.sh:2: moving"* ]]
+}
+
+@test "_run_moving_tag: FAILS on an allow-list entry whose scope is not line:<anchor>, even when its file is absent (base#2723)" {
+  _moving_tag_allowlist() {
+    printf '%s\n' 'script/ci/absent.sh|moving|comment|1|test-tools:latest|fixture'
+  }
+  _write "script/ci/a.sh" 'true'
+  run _run_moving_tag
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"script/ci/absent.sh"*"scope"*"comment"* ]]
 }
 
 # why: The base#1122 shape is never a sanctioned exception: an entry naming its
