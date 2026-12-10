@@ -268,7 +268,7 @@ _vm_tracked_changes() {
 _vm_undo_pull() {
   local _root="$1" _pre="$2" _flags _remotes
   _flags="$(git -C "${_root}" ls-files -v)" || return 1
-  [[ -z "$(grep -v '^H ' <<< "${_flags}")" ]] || return 1
+  if grep -qv '^H ' <<< "${_flags}"; then return 1; fi
   _remotes="$(git -C "${_root}" branch -r --contains HEAD)" || return 1
   [[ -z "${_remotes}" ]] || return 1
   git -C "${_root}" reset -q --keep "${_pre}" || return 1
