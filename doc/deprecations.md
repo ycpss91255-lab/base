@@ -75,6 +75,22 @@ Known problems on the way:
 - `v0.43.0-rc9` rewrites every `.base/script/` path in the `Dockerfile`,
   including `.base/script/ci/`, which did not move. If yours copies a file
   from there, change that line back before you build (#2681).
+- If `v0.43.0-rc9` rejects the settings file, the first step stops after
+  the pull was committed and before your settings were
+  converted to `setup.toml` (#2923). **Do not build or run anything in this state**:
+  that writes a `setup.toml` with default values, and the team's settings
+  stop applying. Running the same upgrade again only says it is already at
+  that version. To finish the step:
+  1. Correct the line the error names, in `.setup.conf` (from `v0.42.0`)
+     or `config/docker/setup.conf` (from `v0.41.0`).
+  2. If a `setup.toml` was already written and nobody edited it, remove
+     it.
+  3. Run `./.base/dist/script/base/init.sh`, check that your settings are
+     in `setup.toml`, and commit the result.
+
+  To give up instead, from `v0.42.0`: check that `HEAD` is the upgrade
+  merge and that `git status` lists nothing, then run
+  `git reset --hard HEAD^1`.
 - From below `v0.39.0` no upgrade path is tested. Remove `.base`, add it
   again at `v0.43.0-rc9`, then upgrade.
 

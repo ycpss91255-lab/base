@@ -311,7 +311,11 @@ require_support_floor() {
   esac
   git -C "${_root}" cat-file -e "HEAD^2:dist/script/base/init.sh" 2>/dev/null || return 0
 
-  local _pre _steps _undo
+  _log_err init support_floor_refused \
+    "display=This repo is on base ${_from}. Upgrading to ${_to} needs ${_SUPPORT_FLOOR} or newer." \
+    "from=${_from}" "to=${_to}" "floor=${_SUPPORT_FLOOR}"
+
+  local _pre _steps _undo _event=upgrade_rollback_failed
   _pre="$(git -C "${_root}" rev-parse HEAD^1)"
   _steps="$(_vm_floor_steps "${_from}" "${_prefix}" "${_to}" "${_root}" "${_pre}")"
   if _vm_tracked_changes "${_root}"; then
@@ -320,16 +324,16 @@ require_support_floor() {
   git reset --keep ${_pre}
   git stash pop --index"
   elif _vm_undo_pull "${_root}" "${_pre}"; then
+    _event=upgrade_rollback
     _undo="The upgrade was undone: the repo is back at ${_pre}."
   else
     _undo="The upgrade was NOT undone, because it could not be confirmed safe. Check git status and git log, then undo it with:
   git reset --keep ${_pre}"
   fi
-  _log_err init support_floor_refused \
-    "display=This repo is on base ${_from}. Upgrading to ${_to} needs ${_SUPPORT_FLOOR} or newer.
-${_undo}
-${_steps}" \
-    "from=${_from}" "to=${_to}" "floor=${_SUPPORT_FLOOR}"
+  _log_err init "${_event}" "display=${_undo}
+${_steps}
+If a step reports an error, run nothing else and read ${BASE_UPSTREAM_REMOTE%.git}/blob/main/doc/deprecations.md first." \
+    "from=${_from}" "to=${_to}"
   return 1
 }
 
