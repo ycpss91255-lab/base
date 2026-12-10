@@ -124,7 +124,7 @@ _build_harness() {
 }
 
 _image_tag() {
-  printf 'base-smoke-%s:test\n' "$1"
+  printf 'base-smoke-%s-%s:test\n' "$1" "${CONTEXT_DIR##*-}" | tr '[:upper:]' '[:lower:]'
 }
 
 teardown() {
