@@ -1290,7 +1290,7 @@ _DEPLOY_PRIOR_CHILDREN=""
 
 _deploy_list_children() {
   local -n _dlc_out="${1:?"${FUNCNAME[0]}: missing out array"}"
-  local _parent="${2:?"${FUNCNAME[0]}: missing pid"}"
+  local _ancestor="${2:?"${FUNCNAME[0]}: missing pid"}"
   local -A _kids=()
   local _file _line _rest _pid
   _dlc_out=()
@@ -1302,11 +1302,11 @@ _deploy_list_children() {
     _rest="${_rest#* }"
     _kids["${_rest%% *}"]+=" ${_line%% *}"
   done
-  local -a _queue=("${_parent}")
+  local -a _queue=("${_ancestor}")
   while (( ${#_queue[@]} > 0 )); do
-    _parent="${_queue[0]}"
+    _ancestor="${_queue[0]}"
     _queue=("${_queue[@]:1}")
-    for _pid in ${_kids["${_parent}"]:-}; do
+    for _pid in ${_kids["${_ancestor}"]:-}; do
       [[ "${_DEPLOY_PRIOR_CHILDREN}" != *" ${_pid} "* ]] || continue
       _dlc_out+=("${_pid}")
       _queue+=("${_pid}")
@@ -1596,7 +1596,7 @@ _generate_deploy_bundle() {
   trap "__s=\$?; _deploy_abort_cleanup $(printf '%q' "${_work_root}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
   _deploy_owner_record "${_deploy_pid}" > "${_work_root}/owner" || true
   _work="${_work_root}/bundle"
-  mkdir -p -m 700 "${_work}"
+  mkdir -m 700 "${_work}"
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
