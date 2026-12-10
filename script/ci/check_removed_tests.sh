@@ -19,22 +19,38 @@ for end in BASE_SHA HEAD_SHA; do
   fi
 done
 
-if ! fork="$(git merge-base "${BASE_SHA}" "${HEAD_SHA}")"; then
+if ! fork="$(git merge-base --all "${BASE_SHA}" "${HEAD_SHA}")"; then
   printf '::error::%s and %s share no commit to compare from\n' "${BASE_SHA}" "${HEAD_SHA}"
   exit 1
 fi
 
+mapfile -t forks <<< "${fork}"
+if ((${#forks[@]} > 1)); then
+  printf '::error::the branch and its base have %d common ancestors, so a removal cannot be attributed; merge the base branch into this one and check again\n' "${#forks[@]}"
+  exit 1
+fi
+
+suites=(
+  ':(top,glob)test/bats/unit/**/*.bats'
+  ':(top,glob)test/bats/integration/**/*.bats'
+  ':(top,glob)test/bats/system/**/*.bats'
+  ':(top,glob)dist/test/bats/smoke/**/*.bats'
+)
+
 _tests_at() {
   local rc=0
-  git grep --full-name --text -E '^@test[[:space:]]' "$1" -- ':(top,glob)**/*.bats' \
+  git grep --full-name --text --no-line-number --no-column --no-color \
+    -E '^@test[[:space:]]' "$1" -- "${suites[@]}" \
     | sed -E "s/^$1:([^:]+):/\\1\\t/; s/[[:space:]]*\\{?[[:space:]]*\$//" || rc=$?
   ((rc <= 1))
 }
 
 before="$(_tests_at "${fork}")"
 after="$(_tests_at "${HEAD_SHA}")"
-declared="$(git log --format='%B' "${BASE_SHA}..${HEAD_SHA}" \
-  | sed -nE 's/^Removed-tests:[[:space:]]+([^[:space:]]+\.bats)[[:space:]]+([0-9]+)[[:space:]]*$/\1\t\2/p')"
+messages="$(git log --format='%B' "${BASE_SHA}..${HEAD_SHA}")"
+line='^Removed-tests:[[:space:]]+([^[:space:]]+\.bats)[[:space:]]+([0-9]+)([[:space:]].*)?$'
+declared="$(sed -nE "s/${line}/\\1\\t\\2/p" <<< "${messages}")"
+sed -nE "/${line}/d; s/^Removed-tests:/::warning::not a declaration this check can read: &/p" <<< "${messages}"
 
 awk -F '\t' '
   FILENAME == ARGV[1] { if (NF) declared[$1] += $2; next }
@@ -57,10 +73,13 @@ awk -F '\t' '
       want[f] = count[f] - declared[f]
     }
     if (bad) {
-      print "Restore them, or state the removal in a commit message of this branch, with the reason:"
+      print "Restore them, or state the removal and its reason in a commit message of this branch."
+      print "A new commit can carry it (git commit --allow-empty); pushed history stays as it is:"
       for (i = 1; i <= m; i++) if (files[i] in want) printf "Removed-tests: %s %d\n", files[i], want[files[i]]
       exit 1
     }
+    for (f in declared) if (declared[f] > count[f])
+      printf "::notice file=%s::%d declared, %d removed or renamed\n", f, declared[f], count[f]
     printf "%d test(s) at the fork point, %d removed or renamed, all declared\n", total, removed
   }
 ' <(printf '%s\n' "${declared}") <(printf '%s\n' "${after}") <(printf '%s\n' "${before}")
