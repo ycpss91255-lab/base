@@ -9358,7 +9358,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (175)
+### test/bats/unit/template_spec.bats (178)
 
 | Test | Description |
 |------|-------------|
@@ -9501,6 +9501,9 @@ Unit tests for the repo-local command-group scaffolder
 | `Dockerfile.example states what the UNPINNED default does not record (#951)` | read from the note's own window: the digest half AC1 asks for is empty in the shipped default, the note says so, and the recipe it gives strips to `sha256:<hex>` so both routes record the same shape |
 | `Dockerfile.example sys stage records the base ref it resolved (#951)` | bare in-stage `ARG BASE_IMAGE` re-declaration, `base-image.env` write, digest-pin flag, the digest on both routes it can be known, OCI base-name/base-digest labels |
 | `Dockerfile.example rewrites the package manifest after every apt layer (#951)` | a relation over the apt layers, not a tally: every RUN block that installs apt packages (`apt-get install`, `apt install` or `rosdep install`, indented or not, live or commented-for-uncommenting) must refresh `packages.txt` |
+| `Dockerfile.example create-user: a group name the image already uses with another GID does not fail the build (base#2602)` | - |
+| `Dockerfile.example create-user: group name and GID taken by two different image groups does not fail the build (base#2602)` | - |
+| `Dockerfile.example create-user: an existing GID is renamed and an unused pair is added, as before (base#2602)` | - |
 | `Dockerfile.example runs every apt install through apt-retry.sh 4 15 (base#1602)` | an image build failed on one `404 Not Found` from a skewed apt mirror (base run 42770963035, devel-base layer) because the layer ran one update and one install, so the first failed fetch was final. Every apt layer -- live, and commented for a consumer to uncomment -- runs its install through the bounded retry helper, which refreshes the index before each attempt, base#1602. The call `apt-retry.sh 4 15 --` is the literal of the approved design; the install has to be the helper's own argument, not a sibling command the helper never retries. |
 | `Dockerfile.example: every apt-retry.sh call sits on a FROM chain that copies the helper and 80-base-retries (base#1602)` | the retry helper and the `Acquire::Retries` config only help a layer whose image has them: a stage built from a fresh ${BASE_IMAGE} (the commented runtime-base) inherits nothing sys copied in, so its apt layer could not run the helper, base#1602. Every helper call, live and commented, must sit on a FROM chain that COPYs both files first; the design's config literal is `Acquire::Retries "3";`. The fixture is the negative control: a fresh `FROM ${BASE_IMAGE} AS r` calling the helper without the COPYs is flagged. |
 | `_df_apt_run_blocks sees a BuildKit heredoc apt layer (#951)` | pins the helper behind that relation against a scratch fixture: `RUN <<EOF` / `<<-'EOF'` carries no backslash continuations, so the block must be closed by its delimiter -- live and commented, order enforced inside it, and `<<<` opening nothing |

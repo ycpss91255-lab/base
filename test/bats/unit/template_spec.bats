@@ -3056,6 +3056,112 @@ _df_sweep_batch() {
   (( _n >= 3 )) || fail "expected >= 3 commented apt RUN examples in ${_df}, found ${_n}"
 }
 
+_df_create_user_script() {
+  _df_sys_block "${1:?_df_create_user_script: missing file}" | awk '
+    !in_r && /^RUN / { in_r = 1; buf = ""; sub(/^RUN /, "") }
+    in_r {
+      buf = buf $0 "\n"
+      if ($0 !~ /\\$/) { if (buf ~ /useradd/) printf "%s", buf; in_r = 0 }
+    }
+  '
+}
+
+_df_create_user_setup() {
+  _CU_DIR="$(mktemp -d)"
+  mkdir -p "${_CU_DIR}/bin"
+  printf '%s\n' 'root:x:0:' 'dialout:x:20:' 'staff:x:50:' 'users:x:100:' 'ubuntu:x:1000:' \
+    > "${_CU_DIR}/group"
+  printf '%s\n' 'root:x:0:0::/root:/bin/bash' 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' \
+    > "${_CU_DIR}/passwd"
+  : > "${_CU_DIR}/sudoers"
+  cat > "${_CU_DIR}/bin/getent" <<'STUB'
+#!/usr/bin/env bash
+awk -F: -v k="$2" '$1 == k || $3 == k { print; f = 1; exit } END { exit f ? 0 : 2 }' "${CU_DIR}/$1"
+STUB
+  cat > "${_CU_DIR}/bin/groupadd" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == -g && $# -eq 3 ]] || exit 2
+if cut -d: -f1 "${CU_DIR}/group" | grep -qxF -- "$3"; then
+  echo "groupadd: group '$3' already exists" >&2
+  exit 9
+fi
+if cut -d: -f3 "${CU_DIR}/group" | grep -qxF -- "$2"; then
+  echo "groupadd: GID '$2' already exists" >&2
+  exit 4
+fi
+echo "$3:x:$2:" >> "${CU_DIR}/group"
+STUB
+  cat > "${_CU_DIR}/bin/groupmod" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == -n && $# -eq 3 ]] || exit 2
+if [[ "$2" != "$3" ]] && cut -d: -f1 "${CU_DIR}/group" | grep -qxF -- "$2"; then
+  echo "groupmod: group '$2' already exists" >&2
+  exit 9
+fi
+awk -F: -v OFS=: -v n="$2" -v o="$3" '$1 == o { $1 = n } 1' "${CU_DIR}/group" > "${CU_DIR}/group.new"
+mv "${CU_DIR}/group.new" "${CU_DIR}/group"
+STUB
+  cat > "${_CU_DIR}/bin/useradd" <<'STUB'
+#!/usr/bin/env bash
+echo "useradd $*" >> "${CU_DIR}/calls"
+STUB
+  cat > "${_CU_DIR}/bin/usermod" <<'STUB'
+#!/usr/bin/env bash
+echo "usermod $*" >> "${CU_DIR}/calls"
+STUB
+  chmod +x "${_CU_DIR}"/bin/*
+}
+
+_df_create_user_run() {
+  local _script
+  _script="$(_df_create_user_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *groupadd*useradd*/etc/sudoers* ]] \
+    || fail "create-user RUN not found in the sys stage"
+  _script="${_script//\/etc\/sudoers/${_CU_DIR}/sudoers}"
+  run env PATH="${_CU_DIR}/bin:${PATH}" CU_DIR="${_CU_DIR}" \
+    USER_NAME=alice USER_GROUP="$1" USER_GID="$2" USER_UID="$3" \
+    bash -euo pipefail -c "${_script}"
+}
+
+@test "Dockerfile.example create-user: a group name the image already uses with another GID does not fail the build (base#2602)" {
+  _df_create_user_setup
+  _df_create_user_run users 1000001 1000001
+  assert_success
+  run cat "${_CU_DIR}/group"
+  assert_line 'users:x:1000001:'
+  assert_line 'imggrp100:x:100:'
+  run cat "${_CU_DIR}/calls"
+  assert_output 'useradd -m -l -s /bin/bash -u 1000001 -g 1000001 alice'
+  rm -rf "${_CU_DIR}"
+}
+
+@test "Dockerfile.example create-user: group name and GID taken by two different image groups does not fail the build (base#2602)" {
+  _df_create_user_setup
+  _df_create_user_run staff 20 501
+  assert_success
+  run cat "${_CU_DIR}/group"
+  assert_line 'staff:x:20:'
+  assert_line 'imggrp50:x:50:'
+  refute_line --partial 'dialout:'
+  rm -rf "${_CU_DIR}"
+}
+
+@test "Dockerfile.example create-user: an existing GID is renamed and an unused pair is added, as before (base#2602)" {
+  _df_create_user_setup
+  _df_create_user_run devs 1000 1000
+  assert_success
+  _df_create_user_run team 2000 2000
+  assert_success
+  _df_create_user_run users 100 3000
+  assert_success
+  run cat "${_CU_DIR}/group"
+  assert_output "$(printf '%s\n' 'root:x:0:' 'dialout:x:20:' 'staff:x:50:' \
+    'users:x:100:' 'devs:x:1000:' 'team:x:2000:')"
+  run cat "${_CU_DIR}/calls"
+  assert_line --index 0 'usermod -l alice -d /home/alice -m ubuntu'
+  rm -rf "${_CU_DIR}"
+}
+
 # why: an image build failed on one `404 Not Found` from a skewed apt
 # mirror (base run 42770963035, devel-base layer) because the layer ran
 # one update and one install, so the first failed fetch was final. Every
