@@ -5048,7 +5048,7 @@ the coverage number by a plausible margin.
 | `kcov: lines after a [[ ]] record holding a lone quote operand are recorded (base#1415)` | A record whose printed text has an odd count of unescaped quotes must not outlive its own line (base#1415) |
 | `kcov: the coverage run site and this acceptance pass the same --bash-method (PS4)` | The cases above are only the acceptance for the coverage run if they measure with the instrument the run uses; a run site and an acceptance that pick different `--bash-method` values would leave this file green over a method the gate never reads (base#1030) |
 
-### test/bats/unit/kcov_shard_concurrency_spec.bats (3)
+### test/bats/unit/kcov_shard_concurrency_spec.bats (4)
 
 A coverage shard runs its specs concurrently, and the instrument must not
 notice. kcov's bash engine reads coverage out of the xtrace stream (PS4
@@ -5083,6 +5083,7 @@ the hosted hang is established only by its timeout and the log gaps
 | `kcov shard fixture: the driver ran the four heavy specs concurrently and passed` | The shard must be concurrent and must finish green, or the two assertions below would compare a run that never raced, or nothing. The label is the driver's claim; the rendezvous is the proof -- all four specs were running at the same moment, so their slices overlapped. |
 | `kcov shard: a concurrent shard's kcov writes no stderr, and no output line reaches 1 KiB` | kcov echoes every marker-less trace line to its stderr, and on CI that stderr is the step's output -- megabyte lines a hosted runner masks at quadratic cost (base#1414). The fragments are not only the payload: a split record leaves a lone tail, and a multi-line record leaves lines of any length. So the assertion reads each slice's RAW stderr, not the bounded tail the driver replays, and admits 0 B of it; the driver's own output must also hold no line of 1 KiB or more. |
 | `kcov shard: a concurrent shard covers exactly the lines a serial run covers` | kcov credits only the FIRST marker on an interleaved line, so a shared pipe loses lines that ran with every test green. The concurrent shard's covered set must equal a serial run's, line for line. |
+| `_coverage_slice_workdir: the kcov scratch dir is 0755, so a spec run as nobody is traced (base#2556)` | - |
 
 ### test/bats/unit/lib_spec.bats (75)
 

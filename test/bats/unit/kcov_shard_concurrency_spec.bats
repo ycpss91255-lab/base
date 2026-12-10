@@ -274,3 +274,16 @@ ${_report}"
 $(printf '%s\n' "${output}" | head -40)"
   fi
 }
+
+@test "_coverage_slice_workdir: the kcov scratch dir is 0755, so a spec run as nobody is traced (base#2556)" {
+  run env TMPDIR="${BATS_TEST_TMPDIR}" bash -c '
+    source /source/script/test/drivers/bats.sh
+    _coverage_slice_workdir
+  '
+  assert_success
+  local _dir="${output}"
+  [[ "${_dir}" == "${BATS_TEST_TMPDIR}/"* ]] || \
+    fail "expected a dir under ${BATS_TEST_TMPDIR}, got: ${_dir}"
+  run stat -c %a "${_dir}"
+  assert_output "755"
+}
