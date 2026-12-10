@@ -39,10 +39,15 @@ Every change that alters behaviour is developed test first:
 The test must catch the original mistake if it comes back. Do not delete or
 weaken an existing test to make a change pass.
 
-Some work has no natural red: a missing test for behaviour that is already
-correct, or a document. Do not invent a red commit. Break the implementation
-temporarily, show that the test fails, restore it, and write what was broken
-and the output in the PR.
+Some work has no natural red. Do not invent a red commit:
+
+- **A missing test for behaviour that is already correct**: break the
+  implementation temporarily, show that the test fails, restore it, and write
+  what was broken and the output in the PR.
+- **A document that a test checks**: do the same with the document.
+- **A document that no test checks**: write in the PR that there is no test,
+  and how each statement was checked, such as the file, the command or the
+  issue it was compared with.
 
 ## Atomic commits
 
@@ -54,17 +59,23 @@ messages scoped to that one change.
 ## No comments in code
 
 New code has no comments, and neither do new tests: no `# why:` either. The
-reason goes in the commit message, where `git blame` finds it. Exceptions:
+reason goes in the commit message, where `git blame` finds it. These stay,
+because something breaks or a user is left without help if they go:
 
-- tool directives: the shebang, `shellcheck disable`, `hadolint ignore`, the
-  `allow` markers of the lints;
-- comments in environment configuration files that a user reads to fill them
-  in, such as `setup.toml`.
+- tool directives: the shebang, `shellcheck disable`, `hadolint ignore`,
+  `nolint`, `//go:`, the `allow` markers of the lints;
+- comments a program or a spec reads: the recipe descriptions `just --list`
+  prints, the file header a script prints for `--help`, markers such as
+  `# lifecycle:`;
+- explanations in configuration files a user edits, such as `setup.toml`;
+- short notes in the template `dist/dockerfile/Dockerfile` and `entrypoint.sh`
+  that say what a downstream repo fills in.
 
 When a change makes an existing comment wrong, delete the comment or correct
-it. Removing the other existing comments is separate work. This rule dates
-from 2026-12-08 and replaces the earlier one that kept `# why:` (point 4 of
-the 2026-11-26 revision in ADR-00000013, point 5 of the standard in #2182).
+it. The other existing comments, `# why:` included, are being removed in
+separate pull requests that change nothing else (#2182). This rule dates from
+2026-12-08 (#2623) and 2026-12-10 (#2182). It replaces point 4 of the
+2026-11-26 revision in ADR-00000013.
 
 ## Record decisions and evidence
 
@@ -94,9 +105,14 @@ the green run, and breaks the fix to see that the tests notice.
 
 A PR merges only after both of these, and neither replaces the other:
 
-- the full test suite has passed on its last commit, in CI or in a complete
-  run whose result is recorded in the PR;
+- every check CI requires has passed on the exact commit to be merged. That is
+  the lints, actionlint, the Go gates and the rest, not only the tests;
 - the independent review has passed.
+
+CI is the normal way to meet the first one, and contributors cannot skip it.
+When CI cannot give a result, a maintainer may merge on a complete run done
+elsewhere instead, if it ran all of those checks on that same commit and its
+result is recorded in the PR. The required checks on GitHub are unchanged.
 
 ## Merge commit
 
