@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **713 tests**.
+Integration specs under `test/bats/integration/`: **714 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1410,7 +1410,7 @@ months later, which is exactly how this was found.
 | `the migrated repo's per-stage placeholders match a created one byte for byte (#1044)` | Placeholders come from one definition, so they cannot drift |
 | `migrating twice is the same as migrating once (#1044)` | Idempotent end to end, not only per function |
 
-### test/bats/integration/support_floor_spec.bats (17)
+### test/bats/integration/support_floor_spec.bats (18)
 
 | Test | Description |
 |------|-------------|
@@ -1419,6 +1419,7 @@ months later, which is exactly how this was found.
 | `a tracked edit made after the pull stops the undo and survives the printed steps (base#2818)` | - |
 | `an edit that is only staged stops the undo (base#2818)` | - |
 | `an edit git was told to ignore stops the undo, with no stash step (base#2818)` | - |
+| `an untracked file the undo would overwrite stops the undo and is kept (base#2818)` | - |
 | `a pull that is already on a remote is not undone (base#2818)` | - |
 | `the floor admits its own release candidates and nothing older (base#2818)` | - |
 | `an upgrade that stays below the floor is left alone (base#2818)` | - |

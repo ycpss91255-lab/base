@@ -34,6 +34,7 @@ _release() {
   else
     mkdir -p "${UP}/dist/script/base"
     printf 'exit 0\n' > "${UP}/dist/script/base/init.sh"
+    printf 'old\n' > "${UP}/old.txt"
   fi
   cp /source/init.sh "${UP}/init.sh"
   cat > "${UP}/upgrade.sh" <<'DRIVER'
@@ -152,6 +153,17 @@ _assert_kept() {
   assert_equal "$(cat "${REPO}/notes.txt")" "hidden"
   assert_output --partial "git reset --keep ${PRE}"
   refute_output --partial "git stash"
+}
+
+@test "an untracked file the undo would overwrite stops the undo and is kept (base#2818)" {
+  _consumer_at v0.41.0
+  _release "${TO}" payload
+  AFTER_PULL='printf mine > .base/old.txt' _upgrade
+  assert_failure
+  _assert_kept
+  assert_equal "$(cat "${REPO}/.base/old.txt")" "mine"
+  assert_output --partial "git reset --keep ${PRE}"
+  refute_output --partial "The upgrade was undone"
 }
 
 @test "a pull that is already on a remote is not undone (base#2818)" {
