@@ -64,7 +64,8 @@ _strip_v() {
 }
 
 # semver_gt <a> <b> -> exit 0 iff a > b, comparing major.minor.patch
-# numerically (so 0.10.0 > 0.9.7, which a lexical compare gets wrong).
+# numerically (so 0.10.0 > 0.9.7, which a lexical compare gets wrong),
+# then a release over its own -rcN, then rcN by number.
 semver_gt() {
   local _a _b
   _a="$(_strip_v "${1}")"
@@ -82,7 +83,11 @@ semver_gt() {
     (( _ai > _bi )) && return 0
     (( _ai < _bi )) && return 1
   done
-  return 1
+  [[ "${2}" == *-* ]] || return 1
+  [[ "${1}" == *-* ]] || return 0
+  local _rc_a="${1##*-rc}" _rc_b="${2##*-rc}"
+  [[ "${_rc_a}" =~ ^[0-9]+$ && "${_rc_b}" =~ ^[0-9]+$ ]] || return 1
+  (( 10#${_rc_a} > 10#${_rc_b} ))
 }
 
 # _local_version -> the base version this repo is pinned to.
