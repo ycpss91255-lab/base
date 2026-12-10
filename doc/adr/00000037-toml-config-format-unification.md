@@ -223,10 +223,24 @@ writes the resolved value into `compose.yaml` and `.env`. The accepted
 answer is pinned by `ini_to_toml_migrate_spec`, which measures both
 chains over this same `[security]` fixture.
 
-The `env_N` half of #1235 is NOT settled by this and stays open:
-`[environment]`'s numbered entries are read as a list, have no
-array-of-tables home, and the Decision above splits that section along
-the service boundary without classifying an arbitrary `KEY=VALUE`.
+**Amendment (#1235, 2026-12-11): `env_N` keeps the key-level merge.**
+`[environment]` is a `[table]`, so its numbered entries follow the scalar
+rule: an upper layer replaces only the `env_N` keys it defines. A repo
+layer with `env_1 = "A=1"` and `env_2 = "B=2"` under a local layer with
+`env_1 = "A=local"` resolves to `A=local` and `B=2`, where section-replace
+resolved to `A=local` alone. An entry the local layer used to mask
+therefore comes back after the migration. That is accepted on the same
+ground as the masked scalar above, and the same `setup.sh list`
+comparison shows it. An upper layer drops an inherited entry by setting
+that `env_N` to `""`.
+
+Downstream use points the same way. On 2026-12-11, 8 of the 33 active
+repos on base set `env_N` in their repo layer, and the `isaac` README
+tells users to add one key to the local layer, which section-replace would
+turn into losing every other entry. No interim array form is added:
+service env moves to `env.toml` (#1168), whose `[environment]` is a table
+and merges the same way. `ini_to_toml_migrate_spec` pins both chains over
+this fixture.
 
 **Amendment (#1669, 2026-11-29): `[[append.volumes]]` opts in to
 appending mounts after the base volumes list is resolved.** Each entry
