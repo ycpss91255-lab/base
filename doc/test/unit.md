@@ -6474,7 +6474,7 @@ fallback is present.
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
-### test/bats/unit/publish_worker_yaml_spec.bats (40)
+### test/bats/unit/publish_worker_yaml_spec.bats (43)
 
 Structural assertions for the `.github/workflows/publish-worker.yaml`
 reusable `call-publish` workflow (foundational image repos push their
@@ -6516,6 +6516,9 @@ acquiring it, and to any other scope beside it
 | `publish-worker.yaml: stays a reusable workflow_call workflow` | - |
 | `publish-worker.yaml: preserves the registry-parameterised inputs` | - |
 | `publish-worker.yaml: compute-matrix maps platforms to native runners` | - |
+| `publish-worker.yaml: a comma-separated platforms input spread over several lines keeps every platform (base#2161)` | - |
+| `publish-worker.yaml: a platforms input separated by newlines alone fails instead of dropping platforms (base#2161)` | - |
+| `publish-worker.yaml: compute-matrix checks out base at the worker sha before it builds the matrix (base#2161)` | - |
 | `publish-worker.yaml: build shards run on the matrix runner` | - |
 | `publish-worker.yaml: build shards push per-platform BY DIGEST (#602)` | - |
 | `publish-worker.yaml: shards do NOT push the same tag per shard (#602 regression guard)` | - |

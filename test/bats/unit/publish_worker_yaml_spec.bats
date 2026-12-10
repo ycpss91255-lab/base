@@ -114,11 +114,13 @@ _compute_matrix_for() {
   fi
   _dir="${SCRATCH}/matrix"
   mkdir -p "${_dir}"
+  ln -sfn /source "${_dir}/.worker-base"
   printf '%s\n' "${_body}" > "${_dir}/step.sh"
   : > "${_dir}/output"
   (
+    cd -- "${_dir}" || exit 2
     PLATFORMS="${_platforms}" GITHUB_OUTPUT="${_dir}/output" \
-      bash "${_dir}/step.sh" >/dev/null
+      bash -e "${_dir}/step.sh" >/dev/null
   ) || return 1
   sed -n 's/^matrix=//p' "${_dir}/output"
 }
@@ -619,10 +621,44 @@ _confirm_step_for() {
 @test "publish-worker.yaml: compute-matrix maps platforms to native runners" {
   run code_grep -E '^  compute-matrix:' "${WF}"
   assert_success
-  run code_grep -F 'ubuntu-24.04-arm' "${WF}"
+  run _compute_matrix_for 'linux/amd64,linux/arm64'
   assert_success
-  run code_grep -F 'ubuntu-latest' "${WF}"
+  assert_output '{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","hardware":"x86_64"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","hardware":"aarch64"}]}'
+}
+
+@test "publish-worker.yaml: a comma-separated platforms input spread over several lines keeps every platform (base#2161)" {
+  run _compute_matrix_for $'linux/amd64,\nlinux/arm64\n'
   assert_success
+  assert_output '{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","hardware":"x86_64"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","hardware":"aarch64"}]}'
+}
+
+@test "publish-worker.yaml: a platforms input separated by newlines alone fails instead of dropping platforms (base#2161)" {
+  run _compute_matrix_for $'linux/amd64\nlinux/arm64\n'
+  assert_failure 1
+  assert_output --partial "unsupported platform 'linux/amd64linux/arm64'"
+  refute_output --partial '"include"'
+}
+
+@test "publish-worker.yaml: compute-matrix checks out base at the worker sha before it builds the matrix (base#2161)" {
+  local _steps='.jobs.compute-matrix.steps | to_entries | .[]'
+  local _checkout="${_steps} | select(.value.with.path == \".worker-base\")"
+  run yq -r "[${_checkout}] | length" "${WF}"
+  assert_success
+  assert_output '1'
+  run yq -r "${_checkout} | .value.uses" "${WF}"
+  assert_success
+  assert_output --regexp '^actions/checkout@'
+  run yq -r "${_checkout} | .value.with.repository" "${WF}"
+  assert_success
+  assert_output 'ycpss91255-lab/base'
+  run yq -r "${_checkout} | .value.with.ref" "${WF}"
+  assert_success
+  assert_output '${{ github.job_workflow_sha }}'
+  local _checkout_idx _set_idx
+  _checkout_idx="$(yq -r "${_checkout} | .key" "${WF}")"
+  _set_idx="$(yq -r "${_steps} | select(.value.id == \"set\") | .key" "${WF}")"
+  [[ -n "${_set_idx}" ]]
+  (( _checkout_idx < _set_idx ))
 }
 
 @test "publish-worker.yaml: build shards run on the matrix runner" {
