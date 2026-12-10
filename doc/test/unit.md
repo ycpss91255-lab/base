@@ -3950,6 +3950,21 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 | `exec.sh with the transcript on delivers container and post-hook stderr (base#2751)` | - |
 
+### test/bats/unit/exec_stderr_null_lint_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `_run_exec_stderr_null: FAILS on every spelling that silences the shell (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS on a redirection split by a backslash, naming the first line (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS on a statement whose continuation ends the file (base#2758)` | - |
+| `_run_exec_stderr_null: PASSES forms that do not silence the shell by accident (base#2758)` | - |
+| `_run_exec_stderr_null: scans script/ and counts each offending file (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS when a scan root is missing (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS when there is no script to check (base#2758)` | - |
+| `_run_exec_stderr_null: FAILS when the scan itself fails (base#2758)` | - |
+| `_run_exec_stderr_null: PASSES against the live tree (base#2758)` | - |
+| `lint exec-stderr-null is dispatched from both flags (base#2758)` | - |
+
 ### test/bats/unit/fleet_jobs_spec.bats (4)
 
 | Test | Description |
