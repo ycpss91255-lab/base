@@ -308,6 +308,7 @@ COVERAGE_JOBS=2 _run_coverage 1/2 >/dev/null 2>&1'
     source /source/script/test/test.sh
     _invalidate_coverage_head() { :; }
     _stamp_coverage_head() { :; }
+    _prepare_prev_release() { :; }
     export PATH="'"${MOCK_DIR}"':${PATH}"
     main --coverage-shard 1/2
   '
@@ -502,6 +503,7 @@ COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
     source /source/script/test/test.sh
     _invalidate_coverage_head() { :; }
     _stamp_coverage_head() { :; }
+    _prepare_prev_release() { :; }
     export PATH="'"${MOCK_DIR}"':${PATH}"
     main --coverage-shard 2/3 "$@"
   '
@@ -570,6 +572,7 @@ COVERAGE_JOBS=4 _run_coverage 2/2 >/dev/null 2>&1'
     source /source/script/test/test.sh
     _invalidate_coverage_head() { :; }
     _stamp_coverage_head() { :; }
+    _prepare_prev_release() { :; }
     export PATH="'"${MOCK_DIR}"':${PATH}"
     main --coverage-shard 2/3 --shard-weights "$1"
   ' _ "${_empty}"
