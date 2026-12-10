@@ -1750,3 +1750,89 @@ _signal_deploy_in_step() {
   assert [ -e "${_d}/caller-ran" ]
   rm -rf "${_d}"
 }
+
+_reclaim_fixture() {
+  local _d="${1}"
+  _write_deploy_repo "${_d}"
+  _write_fake_docker "${_d}"
+}
+
+_put_work_dir() {
+  mkdir -p "${1}/bundle"
+  : > "${1}/bundle/image.tar"
+  [[ $# -lt 2 ]] || printf '%s' "${2}" > "${1}/owner"
+}
+
+@test "_generate_deploy_bundle: the next deploy removes the work dir a SIGKILLed deploy left (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  _interrupt_deploy_in_cp "${_d}" KILL
+  run ls -A "${_d}/tmp"
+  assert_output --regexp '^base-deploy\.[A-Za-z0-9]{10}$'
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  run ls -A "${_d}/tmp"
+  assert_output ""
+  run ls -A "${_d}/deploy/out"
+  refute_output --partial "owner"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: keeps a work dir whose owner is alive or cannot be proved gone (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  sleep 60 3>&- &
+  local _sleeper=$!
+  local _live _uid _boot _ns _machine _host _dead=4194999
+  _live="$(_deploy_owner_record "${_sleeper}")"
+  IFS=: read -r _ _uid _ _ _boot _ns _machine _host <<< "${_live}"
+  local _t="${_d}/tmp" _gone
+  _gone="1:${_uid}:${_dead}:1:${_boot}:${_ns}:${_machine}:${_host}"
+  _put_work_dir "${_t}/base-deploy.aaaaaaaaa1" "${_gone}"
+  _put_work_dir "${_t}/base-deploy.alive00001" "${_live}"
+  _put_work_dir "${_t}/base-deploy.norecord01"
+  _put_work_dir "${_t}/base-deploy.garbled001" "junk"
+  _put_work_dir "${_t}/base-deploy.otherns001" "1:${_uid}:${_dead}:1:${_boot}:1${_ns}:${_machine}:${_host}"
+  _put_work_dir "${_t}/base-deploy.otheruid01" "1:$(( _uid + 1 )):${_dead}:1:${_boot}:${_ns}:${_machine}:${_host}"
+  _put_work_dir "${_t}/base-deploy.otherhost1" "1:${_uid}:${_dead}:1:0-0:${_ns}:${_machine}:x${_host}"
+  _put_work_dir "${_t}/base-deploy.mine" "${_gone}"
+  _put_work_dir "${_t}/tmp.aaaaaaaaaa" "${_gone}"
+  _put_work_dir "${_d}/elsewhere" "${_gone}"
+  ln -s "${_d}/elsewhere" "${_t}/base-deploy.symlink001"
+  _put_work_dir "${_t}/base-deploy.linkowner1"
+  printf '%s' "${_gone}" > "${_d}/owner-target"
+  ln -s "${_d}/owner-target" "${_t}/base-deploy.linkowner1/owner"
+  run _deploy_with_fake_docker "${_d}"
+  kill "${_sleeper}"
+  assert_success
+  assert_output --partial "base-deploy.garbled001"
+  assert [ ! -e "${_t}/base-deploy.aaaaaaaaa1" ]
+  local _kept
+  for _kept in base-deploy.alive00001 base-deploy.norecord01 base-deploy.garbled001 \
+    base-deploy.otherns001 base-deploy.otheruid01 base-deploy.otherhost1 \
+    base-deploy.mine tmp.aaaaaaaaaa base-deploy.linkowner1; do
+    assert [ -f "${_t}/${_kept}/bundle/image.tar" ]
+  done
+  assert [ -L "${_t}/base-deploy.symlink001" ]
+  assert [ -f "${_d}/elsewhere/bundle/image.tar" ]
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: reclaiming a work dir does not follow a symlink inside it (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  local _live _uid _boot _ns _machine _host
+  _live="$(_deploy_owner_record "$$")"
+  IFS=: read -r _ _uid _ _ _boot _ns _machine _host <<< "${_live}"
+  mkdir -p "${_d}/elsewhere"
+  : > "${_d}/elsewhere/keep"
+  _put_work_dir "${_d}/tmp/base-deploy.aaaaaaaaa1" \
+    "1:${_uid}:4194999:1:${_boot}:${_ns}:${_machine}:${_host}"
+  ln -s "${_d}/elsewhere" "${_d}/tmp/base-deploy.aaaaaaaaa1/bundle/link"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  assert [ ! -e "${_d}/tmp/base-deploy.aaaaaaaaa1" ]
+  assert [ -f "${_d}/elsewhere/keep" ]
+  rm -rf "${_d}"
+}
