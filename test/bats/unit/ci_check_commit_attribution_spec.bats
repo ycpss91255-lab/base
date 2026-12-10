@@ -717,3 +717,20 @@ _bot_addr() { printf '%s+%s[bot]@users.noreply.github.com' "209825114" "cla""ude
     assert_line "::error::commit ${_sha}: co-author trailer naming the model in message"
   done
 }
+
+@test "check_commit_attribution.sh: one trailer is reported once per marker (base#1991)" {
+  _commit "$(printf 'feat: x\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_equal "$(grep -c 'co-author trailer' <<<"${output}")" 1
+  assert_equal "$(grep -c 'noreply address' <<<"${output}")" 1
+}
+
+@test "check_commit_attribution.sh: a failure prints no text taken from the commit (base#1991)" {
+  _commit "$(printf '::warning::from-the-commit\n\n%s: %s from-the-commit <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 1
+  refute_output --partial "from-the-commit"
+}

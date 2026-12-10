@@ -1258,7 +1258,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (45)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (47)
 
 | Test | Description |
 |------|-------------|
@@ -1307,6 +1307,8 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: the tool's GitHub app bot address fails as author, committer and trailer (base#1991)` | - |
 | `check_commit_attribution.sh: another bot and a person whose address ends like the tool's bot pass (base#1991)` | - |
 | `check_commit_attribution.sh: a co-author trailer with the model name in quotes fails (base#1991)` | - |
+| `check_commit_attribution.sh: one trailer is reported once per marker (base#1991)` | - |
+| `check_commit_attribution.sh: a failure prints no text taken from the commit (base#1991)` | - |
 
 ### test/bats/unit/ci_install_just_spec.bats (2)
 
