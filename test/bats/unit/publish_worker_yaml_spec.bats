@@ -1099,12 +1099,9 @@ merge: packages: write'
   run yq -r "${_checkout} | .value.with.repository" "${WF}"
   assert_success
   assert_output 'ycpss91255-lab/base'
-  run yq -r "${_checkout} | .value.with.ref" "${WF}"
+  run _classifier_checkout_misses "${WF}"
   assert_success
-  assert_output '${{ github.job_workflow_sha }}'
-  run yq -r "${_checkout} | .value.with.\"sparse-checkout\"" "${WF}"
-  assert_success
-  assert_output 'script/ci/release-ref.sh'
+  assert_output ''
   local _checkout_idx _resolve_idx
   _checkout_idx="$(yq -r "${_checkout} | .key" "${WF}")"
   _resolve_idx="$(yq -r "${_steps} | select(.value.name == \"Resolve tags\") | .key" "${WF}")"
@@ -1113,12 +1110,16 @@ merge: packages: write'
 }
 
 _classifier_checkout_misses() {
-  local _wf="${1}" _with _ref _sparse _misses=''
+  local _wf="${1}" _with _ref _sparse _cone _misses=''
   _with='.jobs.merge.steps[] | select((.uses // "" | test("^actions/checkout@")) and .with.path == ".worker-base") | .with'
   _ref="$(yq -r "${_with} | .ref" "${_wf}")" || return 2
+  _ref="$(sed -E 's/\$\{\{[[:space:]]*/${{ /g; s/[[:space:]]*\}\}/ }}/g' <<< "${_ref}")"
   _sparse="$(yq -r "${_with} | .\"sparse-checkout\"" "${_wf}")" || return 2
+  _sparse="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${_sparse}")"
+  _cone="$(yq -r "${_with} | .\"sparse-checkout-cone-mode\" | tostring" "${_wf}")" || return 2
   [[ "${_ref}" == '${{ github.job_workflow_sha }}' ]] || _misses+=$'ref\n'
-  [[ "${_sparse}" == 'script/ci/release-ref.sh' ]] || _misses+=$'sparse-checkout\n'
+  grep -qxF -- 'script/ci/release-ref.sh' <<< "${_sparse}" || _misses+=$'sparse-checkout\n'
+  [[ "${_cone}" == 'false' ]] || _misses+=$'sparse-checkout-cone-mode\n'
   if [[ -n "${_misses}" ]]; then
     printf '%s' "${_misses}"
     return 1
