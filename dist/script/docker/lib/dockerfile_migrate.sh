@@ -986,17 +986,6 @@ _dfm_needs_dl4006() {
     && ! grep -Fq 'SHELL ["/bin/ash", "-o", "pipefail", "-c"]' "${_file}"
 }
 
-# _dfm_needs_dl3006 <file>
-#   True when a parameterized `FROM ${IMAGE}` lacks a preceding inline ignore.
-_dfm_needs_dl3006() {
-  local _file="$1"
-  awk '
-    /^FROM \$\{[A-Za-z_]+\}/ && prev !~ /hadolint ignore=DL3006/ { found=1 }
-    { prev=$0 }
-    END { exit (found ? 0 : 1) }
-  ' "${_file}"
-}
-
 # _DFM_AWK_PRAGMA
 #   awk functions reading a hadolint pragma as hadolint does: alone in its
 #   comment, with optional blanks around `=` and the commas.
@@ -1013,7 +1002,48 @@ _DFM_AWK_PRAGMA='
   function lint_run(text) {
     return text ~ /^[ \t]*RUN[ \t]+cd[ \t]+\/lint[ \t]+&&[ \t]+hadolint[ \t]/
   }
+  function answered_by_ignore(text, rule) {
+    if (rule == "DL3006") { return text ~ /^FROM \$\{[A-Za-z_]+\}/ }
+    if (rule == "DL3066") { return text ~ /^[[:space:]]*USER[[:space:]]+"?root"?[[:space:]]*$/ }
+    return 0
+  }
 '
+
+_dfm_lacks_ignore() {
+  local _file="$1" _rule="$2"
+  awk -v rule="${_rule}" "${_DFM_AWK_PRAGMA}"'
+    answered_by_ignore($0, rule) && !ignores(prev, rule) { found = 1 }
+    { prev = $0 }
+    END { exit (found ? 0 : 1) }
+  ' "${_file}"
+}
+
+_dfm_add_ignore() {
+  local _file="$1" _rule="$2"
+  local _tmp
+  _tmp="$(mktemp)"
+  awk -v rule="${_rule}" "${_DFM_AWK_PRAGMA}"'
+    function flush() { if (have) { print held; have = 0 } }
+    answered_by_ignore($0, rule) && pragma(held) && !ignores(held, rule) {
+      sub(/=[ \t]*[A-Z0-9]+(,[A-Z0-9]+)*/, "&," rule, held)
+    }
+    answered_by_ignore($0, rule) && !pragma(held) {
+      flush()
+      match($0, /^[ \t]*/)
+      held = substr($0, 1, RLENGTH) "# hadolint ignore=" rule
+      have = 1
+    }
+    { flush(); held = $0; have = 1 }
+    END { flush() }
+  ' "${_file}" > "${_tmp}"
+  _dfm_install "${_file}" "${_tmp}"
+}
+
+# _dfm_needs_dl3006 <file>
+#   True when a parameterized `FROM ${IMAGE}` lacks a preceding inline ignore.
+_dfm_needs_dl3006() {
+  _dfm_lacks_ignore "$1" DL3006
+}
 
 # _dfm_needs_dl3003 <file>
 #   True when a `RUN cd /lint && hadolint ...` is present whose preceding
@@ -1038,13 +1068,7 @@ _dfm_needs_dl3003() {
 #   -- the identity these images actually ship with -- is a parameter
 #   hadolint does not evaluate. Neither is touched.
 _dfm_needs_dl3066() {
-  local _file="$1"
-  awk '
-    /^[[:space:]]*USER[[:space:]]+"?root"?[[:space:]]*$/ &&
-      prev !~ /hadolint ignore=[A-Za-z0-9,]*DL3066/ { found=1 }
-    { prev=$0 }
-    END { exit (found ? 0 : 1) }
-  ' "${_file}"
+  _dfm_lacks_ignore "$1" DL3066
 }
 
 _migrate_hadolint_apply() {
@@ -1143,13 +1167,7 @@ _migrate_hadolint_apply() {
 
   # DL3006: inline ignore before each unguarded parameterized FROM.
   if _dfm_needs_dl3006 "${_file}"; then
-    local _tmp
-    _tmp="$(mktemp)"
-    awk '
-      /^FROM \$\{[A-Za-z_]+\}/ && prev !~ /hadolint ignore=DL3006/ { print "# hadolint ignore=DL3006" }
-      { print; prev=$0 }
-    ' "${_file}" > "${_tmp}"
-    _dfm_install "${_file}" "${_tmp}"
+    _dfm_add_ignore "${_file}" DL3006
   fi
   # DL3066: inline ignore before each unguarded literal `USER root`.
   #
@@ -1161,33 +1179,7 @@ _migrate_hadolint_apply() {
   # `USER root`). The inserted line copies the USER line's own indentation
   # so the pragma cannot land outside a block it was meant to sit in.
   if _dfm_needs_dl3066 "${_file}"; then
-    local _tmp3066
-    _tmp3066="$(mktemp)"
-    awk '
-      function flush(  ) { if (have) { print held; have = 0 } }
-      {
-        if ($0 ~ /^[[:space:]]*USER[[:space:]]+"?root"?[[:space:]]*$/) {
-          if (have && held ~ /hadolint ignore=/) {
-            if (held !~ /hadolint ignore=[A-Za-z0-9,]*DL3066/) {
-              sub(/hadolint ignore=[A-Za-z0-9,]+/, "&,DL3066", held)
-            }
-            print held
-            have = 0
-          } else {
-            flush()
-            match($0, /^[[:space:]]*/)
-            print substr($0, 1, RLENGTH) "# hadolint ignore=DL3066"
-          }
-          print $0
-          next
-        }
-        flush()
-        held = $0
-        have = 1
-      }
-      END { flush() }
-    ' "${_file}" > "${_tmp3066}"
-    _dfm_install "${_file}" "${_tmp3066}"
+    _dfm_add_ignore "${_file}" DL3066
   fi
   if _dfm_take_changed "${_file}"; then
     _log_info upgrade dockerfile_patched "display=  Dockerfile patched: hadolint DL3007/DL3046/DL3003/DL3042/DL4006/DL3006/DL3066 (#567 m5, #946)"
