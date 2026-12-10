@@ -95,6 +95,8 @@ _assert_every_option() {
   _assert_every_option _setup_reset "${LIB}/setup_cmd.sh" "${SETUP}" reset -y
   _assert_every_option _setup_apply "${LIB}/setup_cmd.sh" "${SETUP}" apply
   _assert_every_option _setup_deploy "${LIB}/setup_cmd.sh" "${SETUP}" deploy -y
+  _assert_missing_value --lang "${SETUP}" reset -y --lang -q
+  _assert_missing_value --output "${SETUP}" deploy -y --output -q
 }
 
 @test "setup set --lang --local KEY VALUE does not write the committed setup.toml (base#2858)" {
