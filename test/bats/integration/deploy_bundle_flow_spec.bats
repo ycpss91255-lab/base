@@ -443,3 +443,18 @@ SH
   assert_success
   assert_equal "$(stat -c %a "${BUNDLE}")" "750"
 }
+
+@test "deploy flow: deploy fails when the new files cannot be listed (base#2851)" {
+  local _before _rc
+  _new_build_content 2
+  _before="$(_bundle_state)"
+  for _rc in 1 0; do
+    printf '#!/usr/bin/env bash\nexit %s\n' "${_rc}" > "${SHIM}/find"
+    chmod +x "${SHIM}/find"
+    _deploy_again
+    rm "${SHIM}/find"
+    assert_failure
+    assert_equal "$(_bundle_state)" "${_before}"
+    _assert_no_staging
+  done
+}
