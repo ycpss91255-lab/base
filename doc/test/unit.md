@@ -9282,6 +9282,16 @@ runs).
 | `prereq: single fault: an empty tags.txt with both ids reaches the suite (base#1423)` | the control row: an empty tags.txt is "no release owed", not a fault, so with both ids set main reaches the suite. |
 | `prereq: each missing host id's hint names its own id command (base#1423)` | the refusal tells a bare container run how to supply each id, and HOST_UID is the uid (`id -u`) while HOST_GID is the gid (`id -g`). One hint naming `$(id -u\|-g)` for both is not a command anyone can paste. |
 
+### test/bats/unit/system_builder_spec.bats (5)
+
+| Test | Description |
+|------|-------------|
+| `a system run leaves no BuildKit container or state volume, pass or fail (base#2660)` | - |
+| `an interrupted system run stops its suite, then removes its builder (base#2660)` | - |
+| `two system runs use different builders and the first to end leaves the other's alone (base#2660)` | - |
+| `a system run reclaims only the builders whose run has ended (base#2660)` | - |
+| `just test system stops the container it started when the recipe is terminated (base#2660)` | - |
+
 ### test/bats/unit/system_paths_spec.bats (9)
 
 `system_relevant` decides whether the docker.sock-mounted system job runs at

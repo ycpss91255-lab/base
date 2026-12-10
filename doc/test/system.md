@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **26 tests**.
+System specs under `test/bats/system/`: **28 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -192,6 +192,13 @@ it the second invocation reports success having executed no specs at all.
 | `a digest-pinned BASE_IMAGE lands in the manifest and the OCI annotation as one value (#951)` | Builds the harness with a digest-bearing `BASE_IMAGE`; a fixture spec reads `base-image.env` from inside the build and `docker inspect` reads the OCI annotation from outside, so the two sinks are compared on one real image |
 | `a digest-carrying BASE_IMAGE alone BUILDS, recording the pin without inventing a digest (#951)` | The documented pin-by-reference call, with no second argument, must produce an image: `base_image_pin=digest`, an empty digest field, an empty OCI `base.digest` and the digest still on `base.name` |
 | `the shipped spec FAILS a build whose digest arg contradicts the reference (#951)` | Negative case: the one combination that is false -- both halves stated, naming different digests -- fails in the `-test` stage from the shipped smoke spec, not from a refusal in `sys` |
+
+### test/bats/system/system_builder_lifecycle_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `a system run leaves nothing of its builder on the daemon, pass or fail (base#2660)` | - |
+| `a killed run's builder is reclaimed by the next run, a live run's is not (base#2660)` | - |
 
 ### test/bats/system/test_tools_clone_sha_pin_spec.bats (3)
 
