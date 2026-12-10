@@ -73,6 +73,7 @@ _gone() { if _exists "$1"; then echo "still present: $1"; return 1; fi; }
 
   _build "${A}" fourth
   _gone "${_a}"
+  [[ "${output}" != *"skip prune"* ]]
 }
 
 @test "identical Dockerfiles in A and B do not let B delete what A built (base#1551)" {

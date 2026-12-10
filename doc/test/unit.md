@@ -472,7 +472,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (15)
+### test/bats/unit/build_sh_prune_spec.bats (18)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -510,6 +510,9 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh regenerates a compose.yaml that predates the checkout label (base#1551)` | - |
 | `build.sh explains the kept image and prints the command in every language (base#1551)` | - |
 | `build.sh --dry-run keeps no image and records no path (base#1551)` | - |
+| `build.sh does not prune a foreign predecessor it failed to keep (base#1551)` | - |
+| `build.sh releases its own kept tag after building (base#1551)` | - |
+| `build.sh leaves a compose.yaml that has the checkout label as it is (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (77)
 

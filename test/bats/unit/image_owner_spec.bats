@@ -87,6 +87,9 @@ _state() {
     run _lib _built_here t:own
     assert_failure
   done
+  _image t:own sha256:aaaaaaaaaaaa1 "${HERE}0"
+  run _lib _owner_text t:own
+  assert_output "does not record which directory built it"
   _image t:own sha256:aaaaaaaaaaaa1 "${HERE}"
   _lib _built_here t:own
   _image t:own sha256:aaaaaaaaaaaa1 "${THERE}"

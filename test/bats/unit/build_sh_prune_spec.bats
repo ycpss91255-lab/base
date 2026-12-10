@@ -284,6 +284,7 @@ if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${
   exit 0
 fi
 if [[ "${1:-}" == "tag" ]]; then
+  [[ -z "${DOCKER_TAG_FAILS:-}" ]] || exit 1
   printf '%s %s\n' "$2" "$3" >> "${DOCKER_RMI_LOG}.tag"
   exit 0
 fi
@@ -512,4 +513,40 @@ EOS
   assert [ ! -s "${DOCKER_RMI_LOG}.tag" ]
   assert [ ! -s "${DOCKER_RMI_LOG}" ]
   assert [ ! -e "${XDG_STATE_HOME}" ]
+}
+
+@test "build.sh does not prune a foreign predecessor it failed to keep (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb000000000000000000000000000000000000000000000000000000000000"
+  DOCKER_TAG_FAILS=1 run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert_output --partial "Could not keep image aaaa00000000"
+  assert [ ! -s "${DOCKER_RMI_LOG}" ]
+}
+
+@test "build.sh releases its own kept tag after building (base#1551)" {
+  DOCKER_PRE_ID_CHECKOUT="$(_owner_id "${SANDBOX}")"
+  export DOCKER_PRE_ID_CHECKOUT
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+case "$*" in
+  "image ls"*) echo mockuser/mockimg:devel-kept-aaaaaaaaaaaa ;;
+  "image inspect"*Labels*) echo "${DOCKER_PRE_ID_CHECKOUT}" ;;
+  rmi*) echo "$*" >> "${DOCKER_RMI_LOG}" ;;
+esac
+EOS
+  run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert_equal "$(cat "${DOCKER_RMI_LOG}")" "rmi mockuser/mockimg:devel-kept-aaaaaaaaaaaa"
+}
+
+@test "build.sh leaves a compose.yaml that has the checkout label as it is (base#1551)" {
+  bash "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" apply --base-path "${SANDBOX}"
+  : > "${SANDBOX}/setup.toml"
+  printf '%s\n' 'services:' '  devel:' '    build:' '      labels:' \
+    '        base.image.checkout: "${BASE_CHECKOUT_ID:-}"' > "${SANDBOX}/compose.yaml"
+  : > "${MOCK_SETUP_LOG}"
+  run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
 }
