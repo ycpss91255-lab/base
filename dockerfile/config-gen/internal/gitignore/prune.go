@@ -17,7 +17,7 @@ var (
 	rename     = os.Rename
 )
 
-var ErrSkipped = errors.New("retired entries were not pruned and the file is unchanged")
+var ErrSkipped = errors.New("retired entries were not pruned")
 
 var errNotRegular = errors.New("not a regular file")
 

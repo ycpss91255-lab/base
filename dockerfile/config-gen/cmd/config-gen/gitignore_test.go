@@ -160,7 +160,7 @@ func TestGitignorePruneSkippedIsWarning(t *testing.T) {
 	stubPrune(t, func(p string, _ []string) error { return gitignore.Prune(p, []string{"old1"}) })
 	rc, stdout, stderr := cli(t, "gitignore", "prune", path)
 	want := "D\x00warn\x00gitignore_prune_skipped\x00" + path +
-		"\x00\x00\x00\x00retired entries were not pruned and the file is unchanged: not a regular file\x00"
+		"\x00\x00\x00\x00retired entries were not pruned: not a regular file\x00"
 	if rc != 0 || len(stdout) != 0 || string(stderr) != want {
 		t.Errorf("gitignore prune = %d, stdout %q, stderr %q; want 0, empty and %q", rc, stdout, stderr, want)
 	}
