@@ -421,11 +421,13 @@ _setup_set() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -581,11 +583,13 @@ _setup_show() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -696,11 +700,13 @@ _setup_list() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -1033,11 +1039,13 @@ _setup_add() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -1351,11 +1359,13 @@ _setup_remove() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -1555,11 +1565,13 @@ _setup_reset() {
         shift
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -1755,11 +1767,13 @@ _setup_apply() {
         usage
         ;;
       --base-path)
-        _base_path="${2:?"--base-path requires a value"}"
+        _require_option_value setup "$@"
+        _base_path="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value setup "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "setup"
         shift 2
         ;;
@@ -1768,7 +1782,8 @@ _setup_apply() {
         shift
         ;;
       --gui)
-        _gui_override="${2:?"--gui requires a value (auto|force|off)"}"
+        _require_option_value setup "$@"
+        _gui_override="$2"
         shift 2
         ;;
       --gui=*)
@@ -1784,7 +1799,8 @@ _setup_apply() {
         shift
         ;;
       --output|-o)
-        _output="${2:?"--output requires a value"}"
+        _require_option_value setup "$@"
+        _output="$2"
         _output_set=1
         shift 2
         ;;
@@ -1794,7 +1810,8 @@ _setup_apply() {
         shift
         ;;
       --local-conf)
-        _local_conf="${2:?"--local-conf requires a value"}"
+        _require_option_value setup "$@"
+        _local_conf="$2"
         _local_conf_set=1
         shift 2
         ;;
@@ -2564,13 +2581,13 @@ _setup_deploy() {
     case "$1" in
       -h|--help)     usage ;;
       --allow-local-override) _allow_local=1; shift ;;
-      --local-conf)  _local_conf="${2:?"--local-conf requires a value"}"; _local_conf_set=1; shift 2 ;;
+      --local-conf)  _require_option_value setup "$@"; _local_conf="$2"; _local_conf_set=1; shift 2 ;;
       --local-conf=*) _local_conf="${1#--local-conf=}"; _local_conf_set=1; shift ;;
-      --base-path)   _base_path="${2:?"--base-path requires a value"}"; shift 2 ;;
-      --lang)        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"; _sanitize_lang _LANG "setup"; shift 2 ;;
-      --stage)       _stage="${2:?"--stage requires a value"}"; shift 2 ;;
+      --base-path)   _require_option_value setup "$@"; _base_path="$2"; shift 2 ;;
+      --lang)        _require_option_value setup "$@"; _LANG="$2"; _sanitize_lang _LANG "setup"; shift 2 ;;
+      --stage)       _require_option_value setup "$@"; _stage="$2"; shift 2 ;;
       --stage=*)     _stage="${1#--stage=}"; shift ;;
-      --output|-o)   _output="${2:?"--output requires a value"}"; shift 2 ;;
+      --output|-o)   _require_option_value setup "$@"; _output="$2"; shift 2 ;;
       --output=*)    _output="${1#--output=}"; shift ;;
       --dry-run)     _dry=1; shift ;;
       -y|--yes)      _yes=1; shift ;;
