@@ -616,7 +616,7 @@ export。
 每週的升級「提醒」（`check-base-version.sh`）讀的是另一個變數 `BASE_REPO`；
 見 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo 64f6aaf095b2 68cc7e936ace -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo e7e40c8d5ca5 396d563858a7 -->
 #### upgrade.sh 會改寫你 repo 裡的哪些檔案
 
 `.base/` 是 base 的，其他都是你的。即使如此，升級對 `.base/` 以外**並非**
@@ -664,6 +664,11 @@ reconcile，而不是替你合併。
 原樣，並印出警告指名該檔。要取代 base 的 wrapper 就用這個方式。之後該檔不會再
 跟著 base 更新；要改回來，刪掉它再跑 `just base init`。只想在 wrapper 前後加
 步驟，請改用 `script/hooks/`。
+
+**根目錄沒有 `Dockerfile`、`script/` 下也沒有 base 連結**的 repo 只使用
+subtree，例如只用它的 CI 腳本。這種 repo 升級時會略過 resync，只改 `.base/` 與
+步驟 4 的版本號。要開始使用容器工具，把 `.base/dist/dockerfile/Dockerfile` 複製到
+根目錄再跑 `./.base/init.sh`；已有的檔案都會保留。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 24ce5bf1f0fd -->
 #### 自動升版（選用）

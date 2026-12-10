@@ -656,7 +656,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo 64f6aaf095b2 f6d8aedff4f5 -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo e7e40c8d5ca5 275891250f4d -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -708,6 +708,12 @@ symlink はそのまま残り、警告がファイル名を示します。base �
 方法はこれです。そのファイルは以後 base の更新に追従しません。元に戻すには、
 削除して `just base init` を実行してください。wrapper の前後に手順を足すだけなら
 `script/hooks/` を使ってください。
+
+**ルートに `Dockerfile` がなく、`script/` に base へのリンクもない** repo は、
+CI スクリプトなど subtree だけを使います。この場合のアップグレードは resync を
+行わず、`.base/` と手順 4 のバージョン参照だけを変更します。コンテナ用ツールを
+使い始めるには、`.base/dist/dockerfile/Dockerfile` をルートにコピーして
+`./.base/init.sh` を実行してください。既存のファイルは残ります。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 61ca428999e4 -->
 #### 自動バージョン更新（任意）

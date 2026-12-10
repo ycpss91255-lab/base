@@ -688,6 +688,12 @@ base's wrappers. The file then no longer follows base updates; to go back,
 delete it and run `just base init`. To only add steps before or after a
 wrapper, use `script/hooks/` instead.
 
+A repo with **no root `Dockerfile` and no base links under `script/`** uses
+only the subtree, for example for its CI scripts. An upgrade there skips the
+resync and changes nothing but `.base/` and the step-4 version refs. To start
+using the container tooling, copy `.base/dist/dockerfile/Dockerfile` to the
+repo root and run `./.base/init.sh`; files you already have are kept.
+
 #### Automated version bumps (optional)
 
 Dependabot can open a PR whenever a new base tag ships: add a
