@@ -66,11 +66,12 @@ if ! reply="$("${retry}" 3 5 -- gh api graphql \
 fi
 
 if ! jq -es '
+  def integer: type == "number" and . == floor;
   length == 1 and (.[0] | type == "object")
   and (.[0].data.repository.mergeQueue | . == null or all(.entries.nodes[];
-    (.position | type == "number")
-    and ([.headCommit.oid, .pullRequest.number,
-      .pullRequest.headRepository.nameWithOwner] | length == 3)))
+    (.position | integer) and (.pullRequest.number | integer)
+    and ([.headCommit.oid, .pullRequest.headRepository.nameWithOwner]
+      | length == 2)))
   ' <<<"${reply}" >/dev/null 2>&1; then
   untrusted "the merge queue reply could not be read"
 fi
