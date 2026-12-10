@@ -4908,6 +4908,14 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `just provenance: a tree where nothing is pinned fails vacuously-closed (#948)` | - |
 | `just provenance: pin evidence on a backslash continuation still counts (#948)` | - |
 
+### test/bats/unit/just_version_shell_only_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `ADR-00000041 section 2 names just-version.sh among what stays in shell (base#2686)` | - |
+| `just-version.sh: prints the pin without docker or config-gen (base#2686)` | - |
+| `_just_pinned_version: sourced, prints the pin without docker or config-gen (base#2686)` | - |
+
 ### test/bats/unit/just_version_spec.bats (9)
 
 | Test | Description |
