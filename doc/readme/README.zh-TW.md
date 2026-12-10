@@ -372,6 +372,9 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆蓋放
 just docker setup set --local project.name myrepo-wt2
 ```
 
+另一個 checkout 在同一個 project 還有容器時（執行中或已停止），`run` 會拒絕並
+指出是哪個 checkout，`stop` 只移除這個 checkout 的容器。以前的版本會移除對方的。
+
 清單是整份取代而不是逐項合併，因為對有序清單做半套覆蓋，永遠無法移除某一項，
 還會拼出哪一層都沒寫過的組合。由此衍生三件事，而且全都會出聲、不會默默發生：
 
