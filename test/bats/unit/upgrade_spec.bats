@@ -1212,8 +1212,27 @@ STUB
 @test "main: a flag given as the --lang value is refused, not used as the language (base#2536)" {
   _run_main v0.43.0 --lang --bogus
   assert_failure 1
-  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_output --partial "upgrade_arg_missing_value --lang requires a value"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: --lang without a value names --lang and neither checks nor upgrades (base#2788)" {
+  local _args
+  for _args in "--lang" "--lang --check" "--lang -h" "--lang --"; do
+    # shellcheck disable=SC2086
+    _run_main ${_args}
+    assert_failure 1
+    assert_output --partial "upgrade_arg_missing_value --lang requires a value"
+    assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+    cd "${BATS_TEST_DIRNAME}"
+  done
+}
+
+@test "main: an unsupported --lang value still only warns and checks (base#2788 regression)" {
+  _run_main --lang xx --check
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "check "
 }
 
 @test "main: no argument still upgrades to the latest version (base#2536)" {
