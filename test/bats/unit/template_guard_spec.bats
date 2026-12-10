@@ -50,3 +50,40 @@ setup() {
   assert_success
   refute_output --partial "template source"
 }
+
+_enclosing_repo() {
+  OUTER="$(cd -P -- "${BATS_TEST_TMPDIR}" && pwd -P)/outer"
+  mkdir -p "${OUTER}/docker/.base"
+  git -C "${OUTER}" init -q -b main
+  printf 'v0.0.0-test\n' > "${OUTER}/docker/.base/.version"
+}
+
+@test "_subtree_git_root: names the top of the repo that tracks the subtree (base#2281)" {
+  _enclosing_repo
+  git -C "${OUTER}" add -A
+  run bash -c "source '${LIB}'; source '${GUARD}'; _subtree_git_root '${OUTER}/docker' .base"
+  assert_success
+  assert_output "${OUTER}"
+}
+
+@test "_subtree_git_root: stays at the consumer root when the enclosing repo does not track the subtree (base#2281)" {
+  _enclosing_repo
+  run bash -c "source '${LIB}'; source '${GUARD}'; _subtree_git_root '${OUTER}/docker' .base"
+  assert_success
+  assert_output "${OUTER}/docker"
+}
+
+@test "_subtree_git_root: is the consumer root when the subtree is at the top, or outside any repo (base#2281)" {
+  _enclosing_repo
+  mkdir -p "${OUTER}/.base"
+  printf 'v0.0.0-test\n' > "${OUTER}/.base/.version"
+  git -C "${OUTER}" add -A
+  run bash -c "source '${LIB}'; source '${GUARD}'; _subtree_git_root '${OUTER}' .base"
+  assert_success
+  assert_output "${OUTER}"
+
+  rm -rf "${OUTER}/.git"
+  run bash -c "source '${LIB}'; source '${GUARD}'; _subtree_git_root '${OUTER}/docker' .base"
+  assert_success
+  assert_output "${OUTER}/docker"
+}

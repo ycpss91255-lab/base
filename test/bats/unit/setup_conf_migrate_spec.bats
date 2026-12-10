@@ -348,3 +348,20 @@ CONF
   assert [ ! -e "${TEMP_DIR}/config/docker/setup.conf" ]
   assert [ -f "${TEMP_DIR}/config/docker/setup.conf.real" ]
 }
+
+@test "_setup_conf_git_can_stage accepts docker/ only when the enclosing repo tracks its subtree (base#2281)" {
+  local _outer="${TEMP_DIR}/outer"
+  mkdir -p "${_outer}/docker/.base"
+  git -C "${_outer}" init -q -b main
+  printf 'v0.0.0-test\n' > "${_outer}/docker/.base/.version"
+
+  run bash -c "$(_src); TEMPLATE_REL=.base; _setup_conf_git_can_stage '${_outer}/docker'"
+  assert_failure
+
+  git -C "${_outer}" add -A
+  run bash -c "$(_src); TEMPLATE_REL=.base; _setup_conf_git_can_stage '${_outer}/docker'"
+  assert_success
+
+  run bash -c "$(_src); unset TEMPLATE_REL; _setup_conf_git_can_stage '${_outer}/docker'"
+  assert_failure
+}

@@ -805,3 +805,23 @@ EOS
   run _probe
   assert_output ""
 }
+
+@test "run_interval_migrations reads the crossed interval when the subtree is at docker/.base (base#2281)" {
+  _git_repo "${REPO}"
+  mkdir -p "${REPO}/docker/.base"
+  printf 'v0.41.0\n' > "${REPO}/docker/.base/.version"
+  git -C "${REPO}" add -A
+  git -C "${REPO}" commit -q -m "consumer at v0.41.0"
+  _side_branch
+  git -C "${REPO}" merge -q --no-ff --no-commit incoming
+  printf 'v0.43.0\n' > "${REPO}/docker/.base/.version"
+  git -C "${REPO}" add -A
+  git -C "${REPO}" commit -q -m "upgrade"
+  local _decl
+  _decl="$(_declarations v0.42.0 crossed)"
+
+  run bash -c "$(_src); source '${_decl}'; run_interval_migrations '${REPO}/docker' .base v0.43.0"
+  assert_success
+  refute_output --partial "no-prior-subtree"
+  assert_equal "$(cat "${REPO}/docker/${PROBE}")" "crossed"
+}

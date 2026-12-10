@@ -30,7 +30,7 @@
 
 ---
 
-<!-- sync: tldr bd7bd82eb318 9531d75ba0d2 -->
+<!-- sync: tldr 8261d6592f46 2bf0ce9adea9 -->
 ## TL;DR
 
 ```bash
@@ -56,6 +56,11 @@ just                # 全 namespace を表示
 ない repo では `ambiguous argument 'HEAD'` と `working tree has
 modifications` で失敗します。空コミットで `HEAD` を作ると subtree が
 merge できるようになります。
+
+`.base` はサブディレクトリにも置けます。たとえば Docker 関連ファイルを
+`docker/` にまとめる repo では `docker/.base` にします。`git subtree add
+--prefix=docker/.base ...` は repo の最上位で、`just` コマンドは `docker/` で
+実行します。
 
 <!-- sync: prerequisites d2be58cfe3eb eeb76083b8b3 -->
 ## 前提条件

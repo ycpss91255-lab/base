@@ -30,7 +30,7 @@
 
 ---
 
-<!-- sync: tldr bd7bd82eb318 d6a373087d32 -->
+<!-- sync: tldr 8261d6592f46 1514a1adde97 -->
 ## TL;DR
 
 ```bash
@@ -55,6 +55,10 @@ just                # 列出所有 namespace
 `git subtree add` 需要 `HEAD` 存在。在刚 `git init` 且没有任何 commit 的
 repo 上会报错 `ambiguous argument 'HEAD'` 与 `working tree has
 modifications`；空 commit 建立 `HEAD` 后，subtree 才能 merge 进来。
+
+`.base` 也可以放在子目录，例如把 Docker 文件集中在 `docker/` 的 repo 用
+`docker/.base`。`git subtree add --prefix=docker/.base ...` 在 repo 最上层执行，
+`just` 指令在 `docker/` 执行。
 
 <!-- sync: prerequisites d2be58cfe3eb fe0bd802950e -->
 ## 必要条件
