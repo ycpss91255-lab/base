@@ -883,3 +883,22 @@ HOOK
   assert_hook_argv pre -C "${SANDBOX}" -T -t devel -- echo "hi there"
   assert_hook_argv post -C "${SANDBOX}" -T -t devel -- echo "hi there"
 }
+
+@test "exec.sh with the transcript on delivers container and post-hook stderr (base#2751)" {
+  _exec_rc_fixture
+  sed -i 's/^(( _has_exec )) .*/(( _has_exec )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
+    "${BIN_DIR}/docker"
+  mkdir -p "${SANDBOX}/script/hooks/post"
+  printf '#!/usr/bin/env bash\necho POST_HOOK_ERR >&2\n' \
+    > "${SANDBOX}/script/hooks/post/exec.sh"
+  chmod +x "${SANDBOX}/script/hooks/post/exec.sh"
+  WRAPPER_TRANSCRIPT=true run -7 --separate-stderr \
+    bash "${SANDBOX}/exec.sh" sh -c 'exit 7'
+  refute_output --partial "_ERR"
+  # shellcheck disable=SC2154
+  assert_equal "$(grep '_ERR$' <<< "${stderr}")" "CONTAINER_ERR
+POST_HOOK_ERR"
+  run cat "${SANDBOX}/log/exec/"*.log
+  assert_output --partial "transcript_detached"
+  refute_output --partial "_ERR"
+}

@@ -1324,3 +1324,28 @@ HOOK
   assert_output --partial "down --remove-orphans"
 }
 
+@test "run.sh foreground with the transcript on delivers container and post-hook stderr (base#2751)" {
+  local _args
+  for _args in "sh -c true" "-t test -- true" "-t test"; do
+    _exit_code_fixture
+    rm -rf "${SANDBOX}/log"
+    sed -i -e 's/^(( _has_exec )) .*/(( _has_exec )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
+      -e 's/^(( _has_run )) .*/(( _has_run )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
+      -e 's/^(( _has_up .*/(( _has_up \&\& ! _has_d )) \&\& { echo CONTAINER_ERR >\&2; exit 7; }/' \
+      "${BIN_DIR}/docker"
+    mkdir -p "${SANDBOX}/script/hooks/post"
+    printf '#!/usr/bin/env bash\necho POST_HOOK_ERR >&2\n' \
+      > "${SANDBOX}/script/hooks/post/run.sh"
+    chmod +x "${SANDBOX}/script/hooks/post/run.sh"
+    # shellcheck disable=SC2086
+    WRAPPER_TRANSCRIPT=true run -7 --separate-stderr \
+      bash "${SANDBOX}/run.sh" ${_args}
+    refute_output --partial "_ERR"
+    # shellcheck disable=SC2154
+    assert_equal "$(grep -c '^CONTAINER_ERR$' <<< "${stderr}")" 1
+    assert_equal "$(grep -c '^POST_HOOK_ERR$' <<< "${stderr}")" 1
+    run cat "${SANDBOX}/log/run/"*.log
+    assert_output --partial "transcript_detached"
+    refute_output --partial "_ERR"
+  done
+}
