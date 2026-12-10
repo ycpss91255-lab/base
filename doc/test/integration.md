@@ -82,10 +82,6 @@ because the text is not what decides which image a run pulls.
 
 ### test/bats/integration/config_backup_links_spec.bats (6)
 
-a `.bak` that is a link to the file being replaced has the same content but
-is not a copy; reporting it as the backup loses the file (base#2732). Every
-entry point runs for real against a vendored `.base`.
-
 | Test | Description |
 |------|-------------|
 | `init.sh --gen-conf --force does not take a link for a backup (base#2732)` | - |

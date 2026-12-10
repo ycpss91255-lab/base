@@ -82,6 +82,7 @@ _upgrade_then_rollback() {
   assert_output "${_want}"
   run git status --porcelain
   refute_output --partial ".bak"
+  refute_output --partial "setup.toml"
   _upgrade_init
   run _fingerprint "$@"
   assert_output "${_want}"

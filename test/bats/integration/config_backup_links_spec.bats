@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-#
-# why: a `.bak` that is a link to the file being replaced has the same
-# content but is not a copy; reporting it as the backup loses the file
-# (base#2732). Every entry point runs for real against a vendored `.base`.
 
 setup() {
   export LOG_FORMAT=text

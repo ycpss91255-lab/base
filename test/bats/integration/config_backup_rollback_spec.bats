@@ -26,7 +26,6 @@ _old_conf() {
   echo OLD > .setup.conf.bak
   _upgrade_then_rollback .setup.conf .setup.conf.bak
   assert [ ! -e .setup.conf.bak.1 ]
-  assert [ ! -e setup.toml ]
 }
 
 @test "a rolled back upgrade leaves .setup.conf as it was without an older backup (base#2732)" {
