@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/diag"
@@ -35,7 +36,7 @@ func gitignoreCmd(args []string, _, stderr io.Writer) error {
 	}
 	var modeErr *gitignore.ModeError
 	if errors.As(err, &modeErr) {
-		return gitignoreReport(stderr, "error", exitError, "gitignore_prune_mode_failed", path, err)
+		return gitignoreReport(stderr, "error", exitError, "gitignore_prune_mode_failed", path, fmt.Errorf("%w: %w", err, modeErr.Err))
 	}
 	return gitignoreReport(stderr, "error", exitOutput, "config_gen_output_failed", path, err)
 }

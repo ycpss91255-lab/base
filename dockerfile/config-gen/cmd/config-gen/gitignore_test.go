@@ -149,7 +149,7 @@ func TestGitignorePruneModeFailure(t *testing.T) {
 	}
 	f := refusal(t, stderr, "gitignore_prune_mode_failed", path)
 	want := "could not give the rewrite the mode of " + path +
-		"; retired entries were not pruned and the file is unchanged"
+		"; retired entries were not pruned and the file is unchanged: denied"
 	if f[7] != want {
 		t.Errorf("display = %q, want %q", f[7], want)
 	}

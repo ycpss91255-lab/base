@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+func checkNotModeError(t *testing.T, err error) {
+	t.Helper()
+	var me *ModeError
+	if errors.As(err, &me) {
+		t.Errorf("Prune = %v, want no *ModeError: the mode step did not fail", err)
+	}
+}
+
 func TestPruneSkippedWhenNothingCanBeRewritten(t *testing.T) {
 	boom := errors.New("boom")
 	failCreate := func(string, string) (*os.File, error) { return nil, boom }
@@ -40,6 +48,7 @@ func TestPruneSkippedWhenNothingCanBeRewritten(t *testing.T) {
 			if c.cause != nil && !errors.Is(err, c.cause) {
 				t.Errorf("Prune = %v, want the cause %v kept", err, c.cause)
 			}
+			checkNotModeError(t, err)
 		})
 	}
 }
@@ -54,6 +63,7 @@ func TestPruneRenameFailureIsNotSkipped(t *testing.T) {
 	if !errors.Is(err, boom) || errors.Is(err, ErrSkipped) {
 		t.Errorf("Prune = %v, want the rename error and not ErrSkipped", err)
 	}
+	checkNotModeError(t, err)
 }
 
 func TestPruneReadFailureIsNotSkipped(t *testing.T) {
@@ -94,5 +104,45 @@ func TestPruneIgnoresEmptyRetiredEntries(t *testing.T) {
 				t.Errorf("file = %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestPruneUsesTheFirstMarker(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".gitignore")
+	if err := os.WriteFile(path, []byte("old1\n# managed by template\nold1\n# managed by template: x\nold1\nkeep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prune(path, []string{"old1"}); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "old1\n# managed by template\n# managed by template: x\nkeep\n"; string(got) != want {
+		t.Errorf("file = %q, want %q", got, want)
+	}
+}
+
+func TestPruneEmptyRetiredListTouchesNothing(t *testing.T) {
+	if err := Prune(t.TempDir(), nil); err != nil {
+		t.Errorf("Prune = %v, want nil before the path is looked at", err)
+	}
+}
+
+func TestPruneTempFileIsBesideTheTarget(t *testing.T) {
+	path, _ := pruneInput(t)
+	var dir string
+	old := createTemp
+	createTemp = func(d, p string) (*os.File, error) {
+		dir = d
+		return os.CreateTemp(d, p)
+	}
+	t.Cleanup(func() { createTemp = old })
+	if err := Prune(path, []string{"old1"}); err != nil {
+		t.Fatalf("Prune = %v, want nil", err)
+	}
+	if dir != filepath.Dir(path) {
+		t.Errorf("temp dir = %q, want %q", dir, filepath.Dir(path))
 	}
 }
