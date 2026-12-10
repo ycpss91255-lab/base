@@ -5,10 +5,15 @@ if [[ -n "${_DOCKER_LIB_CONFIG_BACKUP_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_CONFIG_BACKUP_SOURCED=1
 
+_config_backup_is_copy() {
+  [[ -f "${2:?}" && ! -L "$2" && ! "$2" -ef "${1:?}" ]] || return 1
+  [[ "$(stat -c %h -- "$2" 2>/dev/null)" == 1 ]] && cmp -s -- "$1" "$2"
+}
+
 _config_backup_path() {
   local _src="${1:?"${FUNCNAME[0]}: missing file"}"
   local _dst="${_src}.bak" _n=0
-  while [[ -f "${_dst}" ]] && ! cmp -s -- "${_src}" "${_dst}"; do
+  while [[ -L "${_dst}" || -f "${_dst}" ]] && ! _config_backup_is_copy "${_src}" "${_dst}"; do
     _n=$(( _n + 1 ))
     _dst="${_src}.bak.${_n}"
   done
