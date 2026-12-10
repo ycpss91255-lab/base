@@ -174,7 +174,8 @@ EOF
 @test "set keeps the comments of every list (base#2982)" {
   local _path _key _value _fields _want
   while read -r _path _key _value _fields _want; do
-    printf '[[%s]]\n%b\n' "${_path}" "${_fields}" > "${TEMP_DIR}/setup.toml"
+    printf '[[%s]]\n%b\n' "${_path}" "${_fields}" > "${TEMP_DIR}/start"
+    cp "${TEMP_DIR}/start" "${TEMP_DIR}/setup.toml"
     _set "${_key}" "${_value}"
     printf '[[%s]]\n%b\n' "${_path}" "${_want}" > "${TEMP_DIR}/expected"
     run diff -u "${TEMP_DIR}/expected" "${TEMP_DIR}/setup.toml"
