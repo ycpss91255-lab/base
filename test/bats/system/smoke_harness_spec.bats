@@ -123,6 +123,10 @@ _build_harness() {
     "${_ctx}" 2>&1
 }
 
+_image_tag() {
+  printf 'base-smoke-%s:test\n' "$1"
+}
+
 teardown() {
   [[ -n "${CONTEXT_DIR:-}" && -d "${CONTEXT_DIR}" ]] && rm -rf "${CONTEXT_DIR}"
   # A case that tagged its build sets IMAGE_TAG; the image is this file's
@@ -244,7 +248,7 @@ PINNED_DIGEST="sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789
     "  run grep -x 'base_image_digest=${PINNED_DIGEST}' /usr/local/share/base/base-image.env" \
     '  [ "${status}" -eq 0 ]' \
     '}'
-  IMAGE_TAG="base-smoke-pinned-digest:test"
+  IMAGE_TAG="$(_image_tag pinned-digest)"
   run _build_harness "${CONTEXT_DIR}" \
     -t "${IMAGE_TAG}" \
     --build-arg "BASE_IMAGE=ubuntu@${PINNED_DIGEST}" \
@@ -288,7 +292,7 @@ OTHER_DIGEST="sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba98765
     "  run grep -x 'base_image_digest=' /usr/local/share/base/base-image.env" \
     '  [ "${status}" -eq 0 ]' \
     '}'
-  IMAGE_TAG="base-smoke-pin-only:test"
+  IMAGE_TAG="$(_image_tag pin-only)"
   run _build_harness "${CONTEXT_DIR}" \
     -t "${IMAGE_TAG}" \
     --build-arg "BASE_IMAGE=ubuntu@${PINNED_DIGEST}"
@@ -330,4 +334,17 @@ OTHER_DIGEST="sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba98765
   # running -- body emptied, or the manifest RUN dropped so all four
   # repro specs skip -- as long as anything else in the harness fails.
   echo "${output}" | grep -qE '(^|[[:space:]])not ok [0-9]+ .*does not contradict'
+}
+
+@test "two runs on one host tag their images differently, and a run keeps its own tag (base#2939)" {
+  local _first _second
+  _make_context CONTEXT_DIR
+  _first="$(_image_tag pinned-digest)"
+  [ "$(_image_tag pinned-digest)" = "${_first}" ]
+  [ "$(_image_tag pin-only)" != "${_first}" ]
+  rm -rf "${CONTEXT_DIR}"
+  _make_context CONTEXT_DIR
+  _second="$(_image_tag pinned-digest)"
+  [ "${_first}" != "${_second}" ]
+  [[ "${_second}" =~ ^base-smoke-[a-z0-9-]+:test$ ]]
 }

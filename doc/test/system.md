@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **26 tests**.
+System specs under `test/bats/system/`: **27 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -166,7 +166,7 @@ concurrent `deploy.sh up` calls would race for that name.
 | `runtime-test build succeeds with bash [[ test operator override (#249)` | `[[` works (sister bash-only regression guard) |
 | `runtime-test build FAILS when smoke command exits non-zero (gate-fires assertion)` | Negative case: the gate actually gates |
 
-### test/bats/system/smoke_harness_spec.bats (6)
+### test/bats/system/smoke_harness_spec.bats (7)
 
 The behavioural half of the `just test smoke` harness (see
 [smoke.md](smoke.md) for what the harness is and how to run it); the static
@@ -192,6 +192,7 @@ it the second invocation reports success having executed no specs at all.
 | `a digest-pinned BASE_IMAGE lands in the manifest and the OCI annotation as one value (#951)` | Builds the harness with a digest-bearing `BASE_IMAGE`; a fixture spec reads `base-image.env` from inside the build and `docker inspect` reads the OCI annotation from outside, so the two sinks are compared on one real image |
 | `a digest-carrying BASE_IMAGE alone BUILDS, recording the pin without inventing a digest (#951)` | The documented pin-by-reference call, with no second argument, must produce an image: `base_image_pin=digest`, an empty digest field, an empty OCI `base.digest` and the digest still on `base.name` |
 | `the shipped spec FAILS a build whose digest arg contradicts the reference (#951)` | Negative case: the one combination that is false -- both halves stated, naming different digests -- fails in the `-test` stage from the shipped smoke spec, not from a refusal in `sys` |
+| `two runs on one host tag their images differently, and a run keeps its own tag (base#2939)` | - |
 
 ### test/bats/system/test_tools_clone_sha_pin_spec.bats (3)
 
