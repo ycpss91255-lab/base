@@ -8415,7 +8415,7 @@ heredocs must advertise `setup.toml`, and no shipped text may still say
 | `_setup_conf_chain_changed reports a layer the call created (base#1087)` | A chain that moved must be reported as moved, and one that did not must not -- the second half matters as much, because a detector that always fires would make every --output call refuse and the whole parameterised API unusable. |
 | `_setup_conf_chain_changed reports no change over an untouched chain (base#1087)` | - |
 | `_load_setup_conf_full answers non-zero with nothing loaded when the TOML parse fails (base#1398)` | The projection every key-level reader goes through. Without the refusal a malformed setup.toml loads as zero keys with success, so a broken file is indistinguishable from an empty one (base#1398). |
-| `setup.local.toml: CONTEXT.md and setup_conf.sh name what writes it instead of calling it untouched (base#2597)` | - |
+| `setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)` | - |
 
 ### test/bats/unit/setup_detect_spec.bats (53)
 
