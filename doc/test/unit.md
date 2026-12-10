@@ -2483,6 +2483,23 @@ stderr line `cg_event config_gen_manifest_stale file=<f> reason=<r>`.
 | `config_gen_mutation_lang: _cgm_hash_line prints spelling TAB sha256 for a regular file and rc 1 for anything else (base#1465)` | A sha256 line binds a spelling to the bytes of a regular file; a path [[ -f ]] refuses (a dangling symlink, a fifo) has no bytes to bind. (base#1465) |
 | `config_gen_mutation_lang: _cgm_stale writes file= as one word, %XX outside ! to ~ and for % (base#1465)` | A refusal value is one word whatever the name holds: each byte outside ! to ~, and the % itself, is %XX. (base#1465) |
 
+### test/bats/unit/config_gen_native_spec.bats (12)
+
+| Test | Description |
+|------|-------------|
+| `config-gen: native predicate is false with no config-gen on PATH, silently (base#2035)` | the native binary is used only when it was built from the same sources as the shim (base#1848); with none on PATH the shim stays on the image and says nothing. |
+| `config-gen: native predicate honours CONFIG_GEN_FORCE_DOCKER=1 without running the binary (base#2035)` | CONFIG_GEN_FORCE_DOCKER=1 is the caller's veto; the binary is not even asked for its version. |
+| `config-gen: native predicate accepts a binary carrying the shim's own digest (base#2035)` | a binary whose version line carries the shim's own digest was built from this checkout's module; it may be used. |
+| `config-gen: native predicate refuses a stale digest with one record per shell (base#2035)` | a different digest is a stale binary: fall back to the image and say so once per shell, not once per call. |
+| `config-gen: native predicate refuses a failing or silent version with a stale record (base#2035)` | a binary that cannot say its digest is as unusable as a stale one. |
+| `config-gen: config_gen_native_stale is registered in log-events.txt under base#1848 (base#2035)` | every log event id is registered (base#1848 names this one). |
+| `config-gen: tables runs the native binary with no docker call (base#2036)` | with a native binary built from the shim's own sources, tables runs it and never the container: no docker call at all, not even the image resolve. The list is the one the container gives for the same file (`[a]` and `[b.c]` give a, b, b.c). |
+| `config-gen: tables re-emits the native binary's frame with its status (base#2036)` | a native failure speaks the same way the container's does: its frame is re-emitted as its own event and its status is the answer. |
+| `config-gen: tables refuses a native failure with no frame as config_gen_run_failed (base#2036)` | a native failure with no frame is refused as config_gen_run_failed with the binary's status, as the container path does. |
+| `config-gen: tables stays on the container with CONFIG_GEN_FORCE_DOCKER=1 (base#2036)` | CONFIG_GEN_FORCE_DOCKER=1 keeps the container path exactly as before even with a matching binary present, and that binary is not run for tables. |
+| `config-gen: tables falls back to the container on a stale native digest with one record (base#2036)` | a binary built from other sources is refused once and the container answers. |
+| `config-gen: tables refuses a missing file with no_such_file on the native path (base#2036)` | the stat check comes before the native/container choice. |
+
 ### test/bats/unit/config_gen_paths_spec.bats (10)
 
 script/ci/config_gen_paths.sh is the config-gen DENY list: an exact path on
@@ -2607,7 +2624,7 @@ the shell's word and not the Go package's.
 | `s6_sections: every source=shell row is what _setup_conf_check_known reports` | The Go half (TestCheckSectionsCorpus) holds config-gen check on every corpus/s6/sections/ file equal to s6_sections.tsv. This half holds the table's source=shell rows equal to what the real _setup_conf_check_known reports for the same file, so the section-text classification ([logging.""], stage tables, empty arrays judged by their first entry's row) is the shell's, not the Go package's (base#1442 review round 3 finding 1). |
 | `s6_kinds: the int and bool keys are the keys _schema_validate types, each with every wrong-kind row` | The Go half (TestCheckKinds) refuses a value of another TOML kind at every key s6_kinds.tsv marks int or bool. This half holds that set equal to the keys schema.sh itself types, read off _schema_validate on a pinned probe set for every SCHEMA_VALIDATOR key, in both directions: a typed key added to schema.sh with no rows fails here, and so does a row marking a key the shell does not type. Each typed key must also carry every wrong-kind row for its kind (int: "3", 3.0, true, 1979-05-27; bool: "true", 1, 1.0) and an accept row (base#1442 review round 3). |
 
-### test/bats/unit/config_gen_spec.bats (51)
+### test/bats/unit/config_gen_spec.bats (17)
 
 the config generator ships as a Go module under dockerfile/config-gen with
 dockerfile/Dockerfile.config-gen, and nothing on a consumer host builds it.
@@ -2639,6 +2656,11 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: an empty digest refuses with config_gen_unprovisionable` | a digest that exits 0 with no output is the second way to have no identity; it must refuse the same as a failed one. |
 | `config-gen: docker missing from PATH refuses with config_gen_docker_missing` | without docker the bridge path logs a build and then a build failure whose output is "command not found" -- nothing names the cause. config_gen_resolve names it. |
 | `config-gen: toml_bridge.sh and config_gen.sh in one shell keep separate tags and memos` | the two shims share one helper; their profiles and memos must not. |
+
+### test/bats/unit/config_gen_tables_spec.bats (22)
+
+| Test | Description |
+|------|-------------|
 | `config-gen: tables publishes nothing when the binary fails after a valid prefix (rc 4)` | the binary can write a valid prefix of its answer and then fail (rc 4). A shim that publishes whatever stdout carried would hand the caller a truncated table list as if it were complete. The outvar is cleared on entry (a stale value does not survive) and set only on rc 0; the refusal is the binary's own frame re-emitted. |
 | `config-gen: tables publishes the binary's table list on rc 0` | on rc 0 the outvar carries the binary's answer, byte for byte: the table list of the mounted file, `[a]` and `[b.c]` giving a, b and b.c (the binary's own output for that input, observed by running it on the file). The run gives the file on stdin as the caller's uid:gid and names it to the binary by the caller's text. |
 | `config-gen: tables runs the image CONFIG_GEN_IMAGE pins in the caller's shell` | the image resolves in the caller's shell, so the run names what resolve published there. With CONFIG_GEN_IMAGE pinned in the caller's shell, the run carries that literal and nothing is inspected; a resolve run in a subshell publishes nothing to the caller and the run would name an empty image. |
@@ -2661,18 +2683,6 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: tables refuses with resolve's refusal and starts no container when the image cannot be provisioned` | the image resolves in the caller's shell before any run; when it cannot (the build fails, or the subtree cannot name the image) the shim answers 1 with resolve's own refusal and starts no container. |
 | `config-gen: tables reads the file the kernel opens for a name with .. after a symlink` | the file read must be the one the kernel opens for the caller's name. With `lnk -> real/sub`, `lnk/../layer.toml` is real/layer.toml to the kernel (each `..` applies to the physical directory), while a lexical reading drops `lnk/..` and names ./layer.toml, another file. The expected answer is the kernel's own walk (`cat` of the name in this test), not the shim's resolve: the outvar holds that file's table list. |
 | `config-gen: tables removes its temp directory on success and on refusal` | config_gen_tables keeps the binary's stdout and stderr in a temp directory; one left behind per call would fill TMPDIR over a long shell. It is removed whether the run publishes or refuses. |
-| `config-gen: native predicate is false with no config-gen on PATH, silently (base#2035)` | the native binary is used only when it was built from the same sources as the shim (base#1848); with none on PATH the shim stays on the image and says nothing. |
-| `config-gen: native predicate honours CONFIG_GEN_FORCE_DOCKER=1 without running the binary (base#2035)` | CONFIG_GEN_FORCE_DOCKER=1 is the caller's veto; the binary is not even asked for its version. |
-| `config-gen: native predicate accepts a binary carrying the shim's own digest (base#2035)` | a binary whose version line carries the shim's own digest was built from this checkout's module; it may be used. |
-| `config-gen: native predicate refuses a stale digest with one record per shell (base#2035)` | a different digest is a stale binary: fall back to the image and say so once per shell, not once per call. |
-| `config-gen: native predicate refuses a failing or silent version with a stale record (base#2035)` | a binary that cannot say its digest is as unusable as a stale one. |
-| `config-gen: config_gen_native_stale is registered in log-events.txt under base#1848 (base#2035)` | every log event id is registered (base#1848 names this one). |
-| `config-gen: tables runs the native binary with no docker call (base#2036)` | with a native binary built from the shim's own sources, tables runs it and never the container: no docker call at all, not even the image resolve. The list is the one the container gives for the same file (`[a]` and `[b.c]` give a, b, b.c). |
-| `config-gen: tables re-emits the native binary's frame with its status (base#2036)` | a native failure speaks the same way the container's does: its frame is re-emitted as its own event and its status is the answer. |
-| `config-gen: tables refuses a native failure with no frame as config_gen_run_failed (base#2036)` | a native failure with no frame is refused as config_gen_run_failed with the binary's status, as the container path does. |
-| `config-gen: tables stays on the container with CONFIG_GEN_FORCE_DOCKER=1 (base#2036)` | CONFIG_GEN_FORCE_DOCKER=1 keeps the container path exactly as before even with a matching binary present, and that binary is not run for tables. |
-| `config-gen: tables falls back to the container on a stale native digest with one record (base#2036)` | a binary built from other sources is refused once and the container answers. |
-| `config-gen: tables refuses a missing file with no_such_file on the native path (base#2036)` | the stat check comes before the native/container choice. |
 
 ### test/bats/unit/config_summary_spec.bats (2)
 
