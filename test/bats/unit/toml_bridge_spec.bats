@@ -2590,3 +2590,18 @@ deploy	arg_1	deploy.args
 devices	cgroup_rule_1	devices.cgroup_rules
 logging.web	rule_1	logging.web.rules"
 }
+
+@test "toml-bridge: every private function of the shim is used outside its own definition (base#2561)" {
+  local _name _unused="" _count=0
+  local -a _names=()
+  mapfile -t _names < <(sed -nE 's/^(_toml_bridge_[a-z_]+)\(\).*/\1/p' "${SHIM}")
+  for _name in "${_names[@]}"; do
+    _count=$((_count + 1))
+    [[ "${_name}" == _toml_bridge_tool_image_* ]] && continue
+    grep -rwhF --include='*.sh' --include='*.bats' -- "${_name}" \
+      "${ROOT}/dist" "${ROOT}/test/bats" \
+      | grep -qvE "^${_name}\(\)|^[[:space:]]*#" || _unused+="${_name} "
+  done
+  ((_count > 0)) || fail "no private function found in ${SHIM}"
+  assert_equal "${_unused}" ""
+}
