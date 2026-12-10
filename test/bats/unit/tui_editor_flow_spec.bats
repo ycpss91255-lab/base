@@ -1456,6 +1456,23 @@ EOF
   warned "$(_tui_msg reset.done)"
 }
 
+@test "_do_reset: twice keeps the first backup and names each one (base#2732)" {
+  stub_chain
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[network]\nmode = "host"\n' > "${_CHAIN_REPO}/setup.toml"
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  _TUI_SCRIPT_DIR=/source/dist/script/docker/wrapper
+  queue "0|"
+  _do_reset
+  warned "${_CHAIN_REPO}/setup.toml.bak"
+  printf '[network]\nmode = "bridge"\n' > "${_CHAIN_REPO}/setup.toml"
+  queue "0|"
+  _do_reset
+  warned "${_CHAIN_REPO}/setup.toml.bak.1"
+  grep -q '"host"' "${_CHAIN_REPO}/setup.toml.bak"
+  grep -q '"bridge"' "${_CHAIN_REPO}/setup.toml.bak.1"
+}
+
 # why: a failed reset is not a reset. The status used to be swallowed with
 # `|| true`, so the editor went on to throw away every pending edit,
 # reload a configuration that had not changed, and report that all

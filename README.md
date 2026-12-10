@@ -295,7 +295,15 @@ machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
 (`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
-`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first; an existing backup
+with other content is kept and the new one becomes `<name>.bak.1`, `.bak.2`, …).
+
+Backups are never deleted for you, not even by `just docker prune`. Once you no
+longer need any of them, remove them from the repo root:
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
 
 ### One conf, 15 sections
 

@@ -61,6 +61,14 @@ records in the bundle's own `README` which sections came from the untracked
 file, because the person running the bundle in the field is not the person
 who chose to bypass the gate.
 
+**Deploying into a folder that already holds a bundle** keeps your changes.
+An existing `.env.local` is never touched. A file under `config/` that differs
+from the new one is saved as `config/<file>.bak` (then `.bak.1`, `.bak.2`, ...)
+before it is replaced, and the command prints how to restore it. Any other file
+in the bundle is generated and is replaced. If writing fails or is interrupted,
+the previous bundle stays as it was; this needs room for a second copy of the
+bundle while the files are exchanged.
+
 **On the field machine** -- copy the folder over, then drive it with the
 `deploy.sh` launcher (it loads the image and drives `docker compose`; no
 `docker run`, no `setup.toml`, no base toolchain):

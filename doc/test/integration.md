@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **713 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -79,6 +79,21 @@ because the text is not what decides which image a run pulls.
 | `compose.yaml: an unset TEST_TOOLS_IMAGE fails naming the just recipe to run (#896)` | #896 loud, and actionable |
 | `compose.yaml: ci-system hands the container the TEST_TOOLS_IMAGE it runs (base#2173)` | a tag the caller pinned cannot be derived inside the container |
 | `compose.yaml: ci-system forwards GITHUB_ACTIONS when it is set, and nothing when it is not (base#2173)` | GITHUB_ACTIONS is how _run_system knows a CI runner from a local run |
+
+### test/bats/integration/config_backup_links_spec.bats (6)
+
+a `.bak` that is a link to the file being replaced has the same content but
+is not a copy; reporting it as the backup loses the file (base#2732). Every
+entry point runs for real against a vendored `.base`.
+
+| Test | Description |
+|------|-------------|
+| `init.sh --gen-conf --force does not take a link for a backup (base#2732)` | - |
+| `setup.sh reset --yes does not take a link for a backup (base#2732)` | - |
+| `build.sh --reset-conf -y does not take a link for a backup (base#2732)` | - |
+| `the INI migration does not take a link for a backup (base#2732)` | - |
+| `a backup name that is a link elsewhere is left alone (base#2732)` | - |
+| `a dangling link as backup name is skipped, not followed (base#2732)` | - |
 
 ### test/bats/integration/config_gen_admit_spec.bats (5)
 
@@ -1078,7 +1093,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (8)
+### test/bats/integration/deploy_bundle_flow_spec.bats (19)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1099,6 +1114,17 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: [environment] is baked as ENV into a stage that is not named runtime (#840)` | - |
 | `deploy flow: the README names the versioned image + the tunable config workflow (field-deploy)` | README template |
 | `deploy flow: a work dir outside TMPDIR is refused, not removed (base#1661)` | work-dir rm guard (base#1661) |
+| `deploy flow: deploying again keeps an edited .env.local and says so (base#2851)` | - |
+| `deploy flow: deploying again saves an edited config file under a new name each time (base#2851)` | - |
+| `deploy flow: deploying again updates an unedited bundle without a backup (base#2851)` | - |
+| `deploy flow: nothing in the bundle changes when a backup cannot be written (base#2851)` | - |
+| `deploy flow: a target that is not a file is refused before anything changes (base#2851)` | - |
+| `deploy flow: a failure while replacing files puts the old files back (base#2851)` | - |
+| `deploy flow: TERM or KILL while the new bundle is copied leaves the old one whole (base#2851)` | - |
+| `deploy flow: a first deploy that fails while copying leaves no output folder (base#2851)` | - |
+| `deploy flow: the bundle README says where an edited config file is kept (base#2851)` | - |
+| `deploy flow: a new output folder is private and an existing one keeps its mode (base#2851)` | - |
+| `deploy flow: deploy fails when the new files cannot be listed (base#2851)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 

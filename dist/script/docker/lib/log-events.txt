@@ -17,6 +17,8 @@ conf_set
 conf_added
 conf_removed
 conf_reset
+conf_backed_up
+conf_backup_failed
 conf_invalid_value
 conf_key_not_found
 conf_section_not_found
@@ -103,6 +105,14 @@ deploy_manifest_dup_basename
 deploy_manifest_no_baked_default
 deploy_mktemp_failed
 deploy_work_rm_refused
+deploy_restore_failed
+deploy_output_blocked
+deploy_install_failed
+deploy_env_local_kept
+deploy_work_reclaimed
+deploy_work_kept
+deploy_work_rm_failed
+deploy_container_kept
 deploy_stage_absent
 
 # build.sh
