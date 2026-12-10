@@ -8,17 +8,24 @@ setup() {
 
 _AGGREGATE_FIGURE_RE='\*\*[0-9]+ tests?\*\*|\*\*[0-9]+\*\*|\| Count \||in the [0-9]+ figure|System \([0-9]+\) and smoke \([0-9]+\)'
 _REMOVED_FIGURE_POINTER_RE='grand total|System \([0-9N]+\) and smoke|in the [0-9N]+ figure'
-_CATALOGUE_RE='<!-- /?generated|^#+ .*\.bats`? \([0-9]+\)|^\| *(Test|`[^`]+`) *\| *(Description|-) *\|'
+_CATALOGUE_RE='<!-- /?generated|^#+ .*\([0-9]+( tests?)?\)|^\| *Test *\| *Description *\||\b[0-9]+ tests?\b'
+_TEST_ROW_RE='^\| *`[^`]+` *\|'
 
 _catalogue_hits() {
-  grep -nE "${_CATALOGUE_RE}|${_AGGREGATE_FIGURE_RE}" "$@" || true
+  local _doc _re
+  for _doc in "$@"; do
+    _re="${_CATALOGUE_RE}|${_AGGREGATE_FIGURE_RE}"
+    [[ "${_doc##*/}" == TEST.md ]] || _re+="|${_TEST_ROW_RE}"
+    grep -HnE "${_re}" "${_doc}" || true
+  done
 }
 
 @test "doc/test: no document carries a per-test catalogue or a test count (base#2643)" {
   local -a _docs=(/source/doc/test/*.md)
   [ "${#_docs[@]}" -ge 6 ] || fail "read ${#_docs[@]} documents under doc/test"
   run _catalogue_hits "${_docs[@]}"
-  assert_output ''
+  [ -z "${output}" ] || fail "$(printf '%s\n' "${lines[@]:0:10}")
+${#lines[@]} line(s) of a test catalogue or a test count are in doc/test. After a merge conflict, take main's version of the file and re-apply only your own prose. A list or a count is read from the specs: see 'Listing the tests' in doc/test/TEST.md."
 }
 
 @test "doc/test: each shape the removed catalogue had is recognised (base#2643)" {
@@ -26,13 +33,16 @@ _catalogue_hits() {
   while IFS= read -r _line; do
     printf '%s\n' "${_line}" > "${_doc}"
     run _catalogue_hits "${_doc}"
-    assert_output "1:${_line}"
+    assert_output "${_doc}:1:${_line}"
   done <<'EOF'
 <!-- generated: catalogue sections -->
 <!-- /generated -->
 ### test/bats/unit/lib_spec.bats (54)
 | Test | Description |
+### test/bats/unit/lib_spec.bats (5 tests)
 | `a test` | - |
+| `a test` | what it protects |
+Unit specs: 648 tests.
 Integration specs under `test/bats/integration/`: **648 tests**.
 EOF
 }
