@@ -49,6 +49,11 @@ each time:
   `/usr/local/lib/base/entrypoint.sh`, which sources the repo-owned
   bringup at `/entrypoint.sh` (ADR-00000032) -- writable `~/work`, full
   teardown of container + project network). Issues #579 / #603 / #945.
+- **Repeated and interrupted runs** -- a second `run -d` leaves exactly one
+  container, a foreground `run` beside it is refused with a pointer to
+  `just docker stop`, and a SIGINT to a foreground `run` exits 130 with no
+  container, network or volume left; the next `run -d` works, and `stop`
+  with nothing to stop succeeds. Issue #2707.
 - **User settings** -- `just docker setup set` / `add` change the network
   mode, a published port, the IPC mode, `shm_size`, a volume and an
   environment entry, and `.env.local` gets one more; each value is then read
