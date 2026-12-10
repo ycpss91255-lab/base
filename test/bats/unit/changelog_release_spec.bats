@@ -45,10 +45,12 @@ _run_block() {
 
 _checkout_tag() {
   git tag -a -m release v1.0.0-rc2
-  git clone -q --depth 1 --branch v1.0.0-rc2 "file://${REPO}" "${BATS_TEST_TMPDIR}/ci"
-  cd "${BATS_TEST_TMPDIR}/ci" || return 1
-  git tag -f v1.0.0-rc2 'v1.0.0-rc2^{commit}' > /dev/null
   GITHUB_SHA="$(git rev-parse HEAD)"
+  git init -q "${BATS_TEST_TMPDIR}/ci"
+  cd "${BATS_TEST_TMPDIR}/ci" || return 1
+  git remote add origin "file://${REPO}"
+  git fetch -q --no-tags --depth 1 origin "+${GITHUB_SHA}:refs/tags/v1.0.0-rc2"
+  git checkout -q v1.0.0-rc2
   export GITHUB_REF_NAME=v1.0.0-rc2 GITHUB_SHA
 }
 
