@@ -488,3 +488,18 @@ EOS
   assert_success
   assert [ -s "${MOCK_SETUP_LOG}" ]
 }
+
+@test "build.sh explains the kept image and prints the command in every language (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb000000000000000000000000000000000000000000000000000000000000"
+  local _lang _line _seen=""
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${INSPECT_CALL_COUNTER}"
+    run bash "${SANDBOX}/build.sh" --lang "${_lang}"
+    assert_success
+    assert_line --regexp '^  docker rmi mockuser/mockimg:devel-kept-aaaa00000000$'
+    _line="$(grep -F 'devel-kept-aaaa00000000 (' <<< "${output}")"
+    [[ "${_seen}" != *"${_line}"* ]]
+    _seen+="${_line}"
+  done
+}
