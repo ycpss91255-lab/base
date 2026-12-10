@@ -132,7 +132,7 @@ services:
     entrypoint: /bin/bash
     command:
       - -c
-      - ./script/test/test.sh --ci
+      - timeout -k 60s "$${BASE_CONTAINER_TIMEOUT:-6h}" ./script/test/test.sh --ci
 
   # System: same image as `ci` but with the host docker
   # socket mounted so test/bats/system/*.bats can drive
@@ -174,7 +174,7 @@ services:
     entrypoint: /bin/bash
     command:
       - -c
-      - ./script/test/test.sh --ci --system
+      - timeout -k 60s "$${BASE_CONTAINER_TIMEOUT:-6h}" ./script/test/test.sh --ci --system
 
   # Coverage: same pre-baked test-tools image as `ci`, plus kcov
   # instrumentation. kcov is now source-built INTO the test-tools
@@ -198,7 +198,7 @@ services:
     entrypoint: /bin/bash
     command:
       - -c
-      - ./script/test/test.sh --ci
+      - timeout -k 60s "$${BASE_CONTAINER_TIMEOUT:-6h}" ./script/test/test.sh --ci
 
 # The default network. No service that is run attaches to it. It is declared
 # here for one reason: to stamp the ABSOLUTE PATH of the checkout that ran

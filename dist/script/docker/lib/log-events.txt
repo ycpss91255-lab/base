@@ -193,6 +193,10 @@ ci_project_ready
 ci_project_wedged
 ci_suite_timeout
 ci_invalid_suite_timeout
+ci_killed_run_unreadable
+ci_killed_run_removed
+ci_killed_run_rm_failed
+ci_killed_run_unproven
 
 # hook.sh
 hook_not_executable

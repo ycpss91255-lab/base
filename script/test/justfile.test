@@ -422,7 +422,8 @@ system:
     export HOST_UID HOST_GID
     ./script/test/test.sh --await-project
     just docker build --target test-tools
-    docker compose run --rm ci-system
+    mapfile -d '' -t labels < <(./script/test/test.sh --run-labels "$$")
+    docker compose run --rm "${labels[@]}" ci-system
 
 # lifecycle: RECLAIMS ITS OWN RUN. Like `system` it drives compose
 # directly (the tooling build) and so carries its own --orphan-projects

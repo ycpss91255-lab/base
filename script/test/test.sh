@@ -1042,10 +1042,17 @@ Options:
                           exit 0; exit non-zero -- naming the container and
                           the verb that clears it -- when it is still held
                           after the window (BASE_PROJECT_WAIT, default 2m).
-                          A query that mints nothing, for the flows that
+                          Before waiting it removes the container of a run
+                          of this checkout that was killed. It creates
+                          nothing. For the flows that
                           drive compose themselves (`just test system` /
                           `just test smoke`); the ordinary dispatch asks on
                           its own
+  --run-labels PID        Print, NUL-separated, the `docker compose run`
+                          arguments that label a container with this
+                          checkout and with process PID as the run that
+                          owns it, then exit. For the recipes that drive
+                          compose themselves
   --changelog-entry-fix   Fold every repeated '### <category>' heading in
                           doc/changelog's '## [Unreleased]' into that
                           category's first occurrence, rewrite the file and
@@ -1913,8 +1920,11 @@ _clean_coverage() {
   # and this one carries no docker socket. The status is captured rather
   # than left to errexit because it is EVIDENCE for the message below, not
   # the verdict -- the verdict is whether the directory is still there.
+  local -a _labels=()
+  _sweep_killed_runs "${_project}" "${_root}"
+  _run_label_args "$$" _labels
   docker compose -p "${_project}" -f "${_root}/compose.yaml" \
-    run --rm --entrypoint /bin/sh ci -c "${_COVERAGE_CLEAN_COMMAND}" || _rc=$?
+    run --rm "${_labels[@]}" --entrypoint /bin/sh ci -c "${_COVERAGE_CLEAN_COMMAND}" || _rc=$?
 
   if [[ -e "${_target}" ]]; then
     _die ci_coverage_not_reclaimed \
@@ -2648,6 +2658,109 @@ _await_project_quiescent() {
   return 1
 }
 
+# ── The container of a run that was killed ───────────────────────────────
+
+readonly _RUN_OWNER_LABEL='base.test.owner'
+
+_process_state_and_start() {
+  local _line
+  { IFS= read -r _line < "/proc/${1}/stat"; } 2>/dev/null || return 1
+  local -a _fields=()
+  read -r -a _fields <<< "${_line##*) }"
+  [[ "${_fields[19]:-}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s %s\n' "${_fields[0]}" "${_fields[19]}"
+}
+
+_run_owner_scope() {
+  local _boot _ns
+  { IFS= read -r _boot < /proc/sys/kernel/random/boot_id; } 2>/dev/null || return 1
+  _ns="$(readlink /proc/self/ns/pid 2>/dev/null)" || return 1
+  _ns="${_ns//[^0-9]/}"
+  [[ -n "${_boot}" && -n "${_ns}" ]] || return 1
+  printf '%s:%s:%s\n' "${_boot}" "${_ns}" "${EUID}"
+}
+
+_run_owner_of() {
+  local _scope _process
+  _scope="$(_run_owner_scope)" || return 1
+  _process="$(_process_state_and_start "${1}")" || return 1
+  printf '%s:%s:%s\n' "${_scope}" "${1}" "${_process#* }"
+}
+
+_run_owner_verdict() {
+  local _scope _process _start="${1##*:}" _rest="${1%:*}"
+  local _pid="${_rest##*:}"
+  if ! _scope="$(_run_owner_scope)" \
+    || ! [[ "${_pid}" =~ ^[1-9][0-9]*$ && "${_start}" =~ ^[0-9]+$ ]] \
+    || [[ "${1}" != "${_scope}:${_pid}:${_start}" ]] \
+    || ! _process_state_and_start "${BASHPID}" >/dev/null; then
+    printf 'unknown\n'
+    return 0
+  fi
+  if ! _process="$(_process_state_and_start "${_pid}")"; then
+    if [[ -e "/proc/${_pid}" ]]; then printf 'unknown\n'; else printf 'gone\n'; fi
+    return 0
+  fi
+  if [[ "${_process#* }" != "${_start}" ]]; then
+    printf 'unknown\n'
+  elif [[ "${_process%% *}" == [ZX] ]]; then
+    printf 'gone\n'
+  else
+    printf 'alive\n'
+  fi
+}
+
+_run_label_args() {
+  local _pid="${1:?_run_label_args requires <pid>}"
+  local -n _rla_out="${2:?_run_label_args requires <outvar>}"
+  local _owner
+  _rla_out=(--label "${_RECLAIM_CHECKOUT_LABEL}=${REPO_ROOT}")
+  _owner="$(_run_owner_of "${_pid}")" || return 0
+  _rla_out+=(--label "${_RUN_OWNER_LABEL}=${_owner}")
+}
+
+_sweep_killed_runs() {
+  local _project="${1:?_sweep_killed_runs requires <project>}"
+  local _checkout="${2:?_sweep_killed_runs requires <checkout>}"
+  local _ids _id _facts _name
+  if ! _ids="$(docker ps -aq --no-trunc \
+    --filter "label=${_RECLAIM_PROJECT_LABEL}=${_project}" \
+    --filter "label=${_RECLAIM_CHECKOUT_LABEL}=${_checkout}" \
+    --filter "label=${_RUN_OWNER_LABEL}" 2>/dev/null)"; then
+    _log_warn ci ci_killed_run_unreadable \
+      "display=could not list the containers of project ${_project}; starting without checking for a killed run's container." \
+      "project=${_project}"
+    return 0
+  fi
+  while IFS= read -r _id; do
+    [[ -n "${_id}" ]] || continue
+    _facts="$(docker inspect --format \
+      "{{.Name}} {{index .Config.Labels \"${_RUN_OWNER_LABEL}\"}}" "${_id}" 2>/dev/null)" || continue
+    _name="${_facts%% *}"
+    _name="${_name#/}"
+    case "$(_run_owner_verdict "${_facts#* }")" in
+      alive) ;;
+      gone)
+        if docker rm -f "${_id}" >/dev/null 2>&1; then
+          _log_info ci ci_killed_run_removed \
+            "display=removed container ${_name}: the test run that started it was killed and can no longer clean up after itself." \
+            "container=${_name}" "project=${_project}"
+        elif docker inspect --format '{{.Name}}' "${_id}" >/dev/null 2>&1; then
+          _log_warn ci ci_killed_run_rm_failed \
+            "display=could not remove container ${_name}, left by a test run that was killed. It still has this checkout mounted. Clear it with 'just test stop'." \
+            "container=${_name}" "project=${_project}"
+        fi
+        ;;
+      *)
+        _log_warn ci ci_killed_run_unproven \
+          "display=container ${_name} belongs to another test run of this checkout, and whether that run is still alive cannot be established from here. It is left alone. If no other run is in progress, clear it with 'just test stop'." \
+          "container=${_name}" "project=${_project}"
+        ;;
+    esac
+  done <<< "${_ids}"
+  return 0
+}
+
 # ── Docker compose wrapper ───────────────────────────────────────────────────
 
 # _pin_tracked_handoff
@@ -2758,9 +2871,7 @@ _run_via_compose() {
   # because compose may put the terminal in raw mode: without it the run
   # is in a background process group, and a raw-mode change from there
   # stops it on SIGTTOU until the bound fires. `-k` follows with SIGKILL
-  # if the TERM is not enough. The bound stops compose, not the container
-  # compose started: that one runs on until it ends or `just test stop`
-  # removes it, which the timeout message says. Resolved here, with the
+  # if the TERM is not enough. Resolved here, with the
   # other refusals that mint nothing, so a bad value is refused before any
   # compose call.
   local _suite_timeout="${SUITE_TIMEOUT:-}"
@@ -2781,7 +2892,10 @@ _run_via_compose() {
   # before asking compose to use it. ABOVE the arm, because a refusal here
   # mints nothing: the project it names already exists, and a sweep for
   # dead checkouts has nothing to say about a checkout that is right here.
+  _sweep_killed_runs "${_project}" "${REPO_ROOT}"
   _await_project_quiescent "${_project}" "${REPO_ROOT}" || return 1
+  local -a _labels=()
+  _run_label_args "$$" _labels
   # Arm the end-of-run reclaim. BELOW everything that can still refuse the
   # dispatch and ABOVE the first compose call, because those are the two
   # things arming has to separate. A run that dies mid-compose is exactly
@@ -2829,6 +2943,8 @@ _run_via_compose() {
   timeout --foreground -k 60s "${_suite_timeout}" \
     docker compose -p "${_project}" \
     -f "${REPO_ROOT}/compose.yaml" run --rm \
+    "${_labels[@]}" \
+    -e BASE_CONTAINER_TIMEOUT="${_suite_timeout}" \
     -e COVERAGE="${_coverage}" \
     -e COVERAGE_SHARD="${COVERAGE_SHARD:-}" \
     -e COVERAGE_PATH="${COVERAGE_PATH:-}" \
@@ -2903,6 +3019,7 @@ main() {
   # `--await-project`. Recorded rather than answered on the spot: see the
   # dispatch below the flag-combination guards.
   local name_query="" repair=""
+  local run_labels_pid=""
   # `--selection [--base <ref>] [--paths]` (base#1584): the per-job
   # selection CI's classify job computes, judged by <ref>'s map, for the
   # diff <ref>...HEAD or the NUL-separated paths on stdin. A query like the
@@ -2923,6 +3040,10 @@ main() {
       --ci) mode="ci"; shift ;;
       --lint) lint=1; shift ;;
       --await-project) name_query="await-project"; shift ;;
+      --run-labels)
+        name_query="run-labels"
+        run_labels_pid="${2:?--run-labels expects <pid>}"
+        shift 2 ;;
       --clean-coverage) repair="clean-coverage"; shift ;;
       --changelog-entry-fix) repair="changelog-entry-fix"; shift ;;
       --shellcheck) lint_tool="${lint_tool:+${lint_tool} }shellcheck"; shift ;;
@@ -3097,8 +3218,15 @@ main() {
       test-tools-image) _resolve_test_tools_image; return 0 ;;
       compose-project-name) _resolve_compose_project_name; return 0 ;;
       await-project)
+        _sweep_killed_runs "$(_resolve_compose_project_name)" "${REPO_ROOT}"
         _await_project_quiescent "$(_resolve_compose_project_name)" "${REPO_ROOT}"
         exit $?
+        ;;
+      run-labels)
+        local -a _labels=()
+        _run_label_args "${run_labels_pid}" _labels
+        printf '%s\0' "${_labels[@]}"
+        return 0
         ;;
     esac
   fi
