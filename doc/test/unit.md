@@ -1294,7 +1294,7 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
 
-### test/bats/unit/ci_check_removed_tests_spec.bats (18)
+### test/bats/unit/ci_check_removed_tests_spec.bats (31)
 
 | Test | Description |
 |------|-------------|
@@ -1316,6 +1316,19 @@ fail on the next formatting change for a reason none of them is about.
 | `check_removed_tests.sh: a push event has no range and passes with a notice (base#2690)` | - |
 | `check_removed_tests.sh: a sha that does not resolve fails and names it (base#2690)` | - |
 | `check_removed_tests.sh: histories with no common commit fail instead of passing (base#2690)` | - |
+| `check_removed_tests.sh: a test moved to a directory no suite runs counts as deleted (base#2690)` | - |
+| `check_removed_tests.sh: every directory of this repo that holds a spec is checked (base#2690)` | - |
+| `check_removed_tests.sh: two common ancestors fail and ask for a merge of the base (base#2690)` | - |
+| `check_removed_tests.sh: one move covers one deletion, not every one of that name (base#2690)` | - |
+| `check_removed_tests.sh: a declaration may carry its reason on the same line (base#2690)` | - |
+| `check_removed_tests.sh: a declaration it cannot read is named, not dropped in silence (base#2690)` | - |
+| `check_removed_tests.sh: a declaration quoted inside a line does not count (base#2690)` | - |
+| `check_removed_tests.sh: declaring more than was removed passes with a notice (base#2690)` | - |
+| `check_removed_tests.sh: the failure says a new empty commit can carry the line (base#2690)` | - |
+| `check_removed_tests.sh: a carriage return in the spec or in the declaration changes nothing (base#2690)` | - |
+| `check_removed_tests.sh: a spec git takes for binary is still read (base#2690)` | - |
+| `check_removed_tests.sh: git grep output settings of the user change nothing (base#2690)` | - |
+| `check_removed_tests.sh: a git grep that fails fails the check (base#2690)` | - |
 
 ### test/bats/unit/ci_install_just_spec.bats (2)
 
