@@ -505,3 +505,108 @@ _push_to_checked_out_branch() {
   assert_success
   _assert_ran push-to-checkout 1
 }
+
+_chained_hook() {
+  printf '%s/%s\n' \
+    "$(cd "${REPO}" && git rev-parse --path-format=absolute --git-path hooks)" "${1}"
+}
+
+_overwrite_chained_hook() {
+  printf '#!/bin/sh\necho ran >> "%s/third-party.log"\n' "${SCRATCH}" \
+    > "${SCRATCH}/third-party"
+  chmod +x "${SCRATCH}/third-party"
+  cp "${SCRATCH}/third-party" "$(_chained_hook "${1}")"
+}
+
+@test "install: overwriting one chained hook file leaves the other hooks alone (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _plant_other_hook post-commit
+  _install_in_repo
+  assert_success
+  _overwrite_chained_hook post-commit
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 2
+  _assert_ran third-party 1
+}
+
+@test "install --check: fails and names a chained hook that was changed (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  _overwrite_chained_hook commit-msg
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial "not active"
+  assert_output --partial "commit-msg"
+  refute_output --partial "pre-commit"
+  _install_in_repo
+  assert_success
+  chmod -x "$(_chained_hook pre-push)"
+  _install_in_repo --check
+  assert_failure
+  assert_output --partial "pre-push"
+}
+
+@test "install: re-running repairs an overwritten chained hook and keeps the replaced file (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  _overwrite_chained_hook commit-msg
+  _install_in_repo
+  assert_success
+  local _kept
+  _kept="$(printf '%s\n' "${output}" | sed -n "s/.*kept as '\([^']*\)'.*/\1/p")"
+  [ -n "${_kept}" ] || fail "the output does not say where the replaced hook is: ${output}"
+  cmp "${SCRATCH}/third-party" "${_kept}" || fail "the replaced hook was not kept"
+  assert_output --partial "'other-hooks'"
+  _install_in_repo --check
+  assert_success
+  _git_commit "${MARKED_MSG}"
+  assert_failure
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 2
+  _assert_ran third-party 0
+}
+
+@test "install: re-running updates an older dispatcher and keeps its file (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  _install_in_repo
+  assert_success
+  local _dir _layout _hook
+  _dir="$(dirname "$(_chained_hook commit-msg)")"
+  for _layout in symlink copy; do
+    rm -f "${_dir}/.dispatch"
+    printf '#!/bin/sh\necho %s > /dev/null\n' "${_layout}" > "${_dir}/.dispatch"
+    chmod +x "${_dir}/.dispatch"
+    for _hook in pre-commit commit-msg post-commit; do
+      rm -f "${_dir:?}/${_hook}"
+      if [[ "${_layout}" == symlink ]]; then
+        ln -s .dispatch "${_dir}/${_hook}"
+      else
+        cp -p "${_dir}/.dispatch" "${_dir}/${_hook}"
+      fi
+    done
+    _install_in_repo --check
+    assert_failure
+    _install_in_repo
+    assert_success
+    refute_output --partial "commit-msg"
+    grep -rqF "echo ${_layout} " "${_dir}" \
+      || fail "the older ${_layout} dispatcher was not kept"
+    _install_in_repo --check
+    assert_success
+    _git_commit "${MARKED_MSG}"
+    assert_failure
+  done
+  _git_commit "fixture: clean message"
+  assert_success
+  _assert_ran pre-commit 3
+}
