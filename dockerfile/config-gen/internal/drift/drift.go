@@ -48,3 +48,27 @@ func ConfHash(layers [][]byte) string {
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
+
+func Compare(stored, now Values) []string {
+	var details []string
+	if differs(stored.ConfHash, now.ConfHash) {
+		details = append(details, "setup.toml modified since last setup")
+	}
+	if differs(stored.DockerfileHash, now.DockerfileHash) {
+		details = append(details, "Dockerfile stage list changed since last setup (added/removed FROM ... AS <stage>)")
+	}
+	if differs(stored.GPU, now.GPU) {
+		details = append(details, "GPU detection changed: "+stored.GPU+" → "+now.GPU)
+	}
+	if differs(stored.GUI, now.GUI) {
+		details = append(details, "GUI detection changed: "+stored.GUI+" → "+now.GUI)
+	}
+	if differs(stored.UID, now.UID) {
+		details = append(details, "USER_UID changed: "+stored.UID+" → "+now.UID)
+	}
+	return details
+}
+
+func differs(stored, now string) bool {
+	return stored != "" && stored != now
+}
