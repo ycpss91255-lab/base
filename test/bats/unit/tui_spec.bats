@@ -2090,3 +2090,22 @@ _517_stub_deploy() {
   _edit_section_deploy
   [ "$(_override_get "deploy.gpu_runtime" "")" == "nvidia" ]
 }
+
+@test "setup_tui.sh --bogus exits 2 and names the argument on stderr (base#2543)" {
+  run --separate-stderr bash /source/dist/script/docker/wrapper/setup_tui.sh --bogus
+  assert_equal "${status}" "2"
+  [[ "${stderr}" == *"--bogus"* ]] || fail "stderr does not name --bogus: ${stderr}"
+  [[ "${stderr}" == *"setup_tui.sh"* ]] || fail "stderr carries no usage: ${stderr}"
+}
+
+@test "setup_tui.sh -h still exits 0 (base#2543)" {
+  run --separate-stderr bash /source/dist/script/docker/wrapper/setup_tui.sh -h
+  assert_equal "${status}" "0"
+  [[ "${stderr}" == *"setup_tui.sh"* ]] || fail "-h printed no usage: ${stderr}"
+}
+
+@test "setup_tui.sh --help still exits 0 (base#2543)" {
+  run --separate-stderr bash /source/dist/script/docker/wrapper/setup_tui.sh --help
+  assert_equal "${status}" "0"
+  [[ "${stderr}" == *"setup_tui.sh"* ]] || fail "--help printed no usage: ${stderr}"
+}
