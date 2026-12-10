@@ -20,9 +20,17 @@
 
 bats_require_minimum_version 1.5.0
 
+setup_file() {
+  local _src="/source/dockerfile/config-gen/testdata" _t="${BATS_FILE_TMPDIR}/testdata"
+  mkdir -p "${_t}/corpus" "${_t}/golden"
+  cp -R "${_src}/corpus/s1" "${_t}/corpus/"
+  cp -R "${_src}/golden/s1" "${_t}/golden/"
+  bash "${_src}/large_tables.sh" "${_t}"
+}
+
 setup() {
   load "${BATS_TEST_DIRNAME}/../unit/test_helper"
-  TESTDATA="/source/dockerfile/config-gen/testdata"
+  TESTDATA="${BATS_FILE_TMPDIR}/testdata"
   S="${BATS_TEST_TMPDIR}"
 }
 
