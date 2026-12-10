@@ -55,9 +55,9 @@ v1.0.0** and remove every entry's legacy path.
   - `dist/script/docker/wrapper/setup_tui.sh`: the `deploy.runtime.migrate`
     message in every language, the message box that shows it, the read
     that falls back to `deploy.runtime`, and the per-stage menu item that
-    still edits `deploy.runtime` (switch it to `gpu_runtime`). The `deploy.runtime.prompt`
-    / `.auto` / `.nvidia` / `.off` messages belong to `gpu_runtime` and
-    stay.
+    still edits `deploy.runtime` (switch it to `gpu_runtime`). The messages
+    `deploy.runtime.prompt`, `deploy.runtime.auto`, `deploy.runtime.nvidia`
+    and `deploy.runtime.off` belong to `gpu_runtime` and stay.
   - `dockerfile/toml_bridge.py`: the pairs in `_LEGACY_ALIASES`.
   - `dockerfile/config-gen/internal/merge/merge.go`: the pairs in
     `aliases`.
