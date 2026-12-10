@@ -1209,6 +1209,22 @@ jobs:
           export PR_CLOSING_REFS PR_COMMITS PR_BODY
           bash script/ci/single_issue_pr.sh
 
+      - name: Check the PR's changelog section
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")"
+          jq -r '.body // ""' <<< "${pr}" > "${RUNNER_TEMP}/pr-body.md"
+          gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+            --jq '.[].filename' > "${RUNNER_TEMP}/pr-files.txt"
+          script/release/changelog_generate.sh check \
+            "$(jq -r '.title' <<< "${pr}")" \
+            "${RUNNER_TEMP}/pr-body.md" "${RUNNER_TEMP}/pr-files.txt"
+
   mutation-roster:
     # The required-kill mutation roster: `just test mutation-required`. It ran
     # inside the lint-static legs until base#1571, where it took most of
