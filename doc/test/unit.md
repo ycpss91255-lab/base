@@ -3063,7 +3063,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (95)
+### test/bats/unit/deploy_spec.bats (99)
 
 Covers the self-contained field-deploy generator (#832; ADR-3 amended by
 ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
@@ -3179,6 +3179,10 @@ refused before any build or bundle step.
 | `setup deploy: TERM or HUP to the whole process group finishes the run log and keeps the exit status (base#2661)` | - |
 | `setup deploy: TERM or HUP to the deploy process alone finishes the run log and keeps the exit status (base#2661)` | - |
 | `_generate_deploy_bundle: an interrupt ends the running step even when it ignores TERM, and no child that was there before (base#2661)` | - |
+| `_generate_deploy_bundle: HUP before docker create returns is cleaned up every time (base#2662)` | - |
+| `_generate_deploy_bundle: an incomplete container ID fails the deploy and removes only its own container (base#2662)` | - |
+| `_generate_deploy_bundle: an interrupt that cannot list containers says how to find and remove them (base#2662)` | - |
+| `_generate_deploy_bundle: the bundle holds no container ID file (base#2662)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 

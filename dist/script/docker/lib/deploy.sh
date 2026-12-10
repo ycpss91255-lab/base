@@ -1252,13 +1252,26 @@ _deploy_owner_gone() {
 
 _list_extract_containers() {
   docker ps -a --no-trunc --filter "label=${1}" \
-    --format "{{.ID}} {{.Label \"${_DEPLOY_OWNER_LABEL}\"}}" 2>/dev/null || true
+    --format "{{.ID}} {{.Label \"${_DEPLOY_OWNER_LABEL}\"}}" 2>/dev/null
+}
+
+_DEPLOY_STDOUT=""
+
+_end_container_id_capture() {
+  [[ -n "${_DEPLOY_STDOUT}" ]] || return 0
+  exec 1>&"${_DEPLOY_STDOUT}" {_DEPLOY_STDOUT}>&-
+  _DEPLOY_STDOUT=""
 }
 
 _remove_own_extract_containers() {
+  _end_container_id_capture
   [[ -n "${_DEPLOY_EXTRACT_OWNER}" ]] || return 0
-  local _list _id
-  _list="$(_list_extract_containers "${_DEPLOY_OWNER_LABEL}=${_DEPLOY_EXTRACT_OWNER}")"
+  local _list="" _id _label="${_DEPLOY_OWNER_LABEL}=${_DEPLOY_EXTRACT_OWNER}"
+  if ! _list="$(_list_extract_containers "${_label}")"; then
+    _log_warn setup deploy_container_list_failed \
+      "display=[setup] deploy: could not check for a leftover container. Find it with: docker ps -a --filter label=${_label} -- and remove it with: docker rm -f <id>" \
+      "label=${_label}" || true
+  fi
   while read -r _id _; do
     [[ -n "${_id}" ]] || continue
     docker rm -f "${_id}" >/dev/null 2>&1 || true
@@ -1268,7 +1281,7 @@ _remove_own_extract_containers() {
 
 _reclaim_extract_containers() {
   local _list _id _owner _gone
-  _list="$(_list_extract_containers "${_DEPLOY_OWNER_LABEL}")"
+  _list="$(_list_extract_containers "${_DEPLOY_OWNER_LABEL}")" || return 0
   while read -r _id _owner; do
     [[ -n "${_id}" ]] || continue
     _gone=0
@@ -1503,13 +1516,23 @@ _generate_deploy_bundle() {
       _xc="CONTAINER"
     else
       _DEPLOY_EXTRACT_OWNER="${_owner}"
-      _xc="$(_dry_run_cmd "${_create[@]}")" || _rc=$?
+      exec {_DEPLOY_STDOUT}>&1 1> "${_work}/container-id"
+      _dry_run_cmd "${_create[@]}" || _rc=$?
+      _end_container_id_capture
+      if ! read -r _xc < "${_work}/container-id" || (( _rc != 0 )); then
+        _xc=""
+      fi
+      rm -f -- "${_work}/container-id"
+      if (( _rc == 0 )) && [[ -z "${_xc}" ]]; then
+        _log_err setup deploy_container_id_missing \
+          "display=[setup] deploy: docker create did not return a complete container ID"
+      fi
     fi
     local _bn _cp_ok
     for _bn in "${!_binds[@]}"; do
       (( _rc == 0 )) || break
       _cp_ok=1
-      _dry_run_cmd docker cp "${_xc}:${_binds["${_bn}"]}" "${_work}/config/${_bn}" || _cp_ok=0
+      [[ -n "${_xc}" ]] && _dry_run_cmd docker cp "${_xc}:${_binds["${_bn}"]}" "${_work}/config/${_bn}" || _cp_ok=0
       # A real run must land a regular file. DRY_RUN only plans (docker cp is
       # echoed, nothing is written), so skip the existence check there.
       if [[ "${DRY_RUN:-false}" != "true" ]] \
@@ -1524,7 +1547,7 @@ _generate_deploy_bundle() {
     if [[ -n "${_xc}" ]]; then
       _dry_run_cmd docker rm -f "${_xc}" || true
     fi
-    _DEPLOY_EXTRACT_OWNER=""
+    _remove_own_extract_containers
   fi
 
   # Install the assembled bundle into the output folder.
