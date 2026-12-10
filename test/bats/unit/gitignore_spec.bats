@@ -83,6 +83,8 @@ teardown() {
 .env.local.bak.[0-9]*
 env.local.toml
 compose.yaml
+compose.yaml.bak
+compose.yaml.bak.[0-9]*
 .setup.conf.bak
 .setup.conf.bak.[0-9]*
 setup.toml.bak
@@ -389,6 +391,8 @@ EOF
 .env.local.bak.[0-9]*
 env.local.toml
 compose.yaml
+compose.yaml.bak
+compose.yaml.bak.[0-9]*
 .setup.conf.bak
 .setup.conf.bak.[0-9]*
 setup.toml.bak

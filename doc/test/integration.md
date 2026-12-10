@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **706 tests**.
+Integration specs under `test/bats/integration/`: **709 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -52,6 +52,17 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `build manifest --list: self-describes the contract, and demands no permission (#980)` | - |
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
+
+### test/bats/integration/compose_handover_spec.bats (3)
+
+build, run and init run `setup apply` by themselves, so a hand-written
+`compose.yaml` was replaced without being asked (base#2852).
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs by itself keeps a hand-written compose.yaml (base#2852)` | - |
+| `the setup run runs by itself keeps a hand-written compose.yaml (base#2852)` | - |
+| `init in a repo that has its own compose.yaml keeps it (base#2852)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
