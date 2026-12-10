@@ -58,6 +58,9 @@ func TestSlotCoversSchemaHomes(t *testing.T) {
 		if !ok || path != want || index != "7" {
 			t.Errorf("Slot(%q, %q) = (%q, %q, %v), want (%q, \"7\", true)", h.Path[0], h.Spec.Prefix+"_7", path, index, ok, want)
 		}
+		if BlockFields(want, "x") == "" {
+			t.Errorf("BlockFields(%q, \"x\") has no field", want)
+		}
 	}
 }
 
@@ -83,32 +86,50 @@ func readSection(t *testing.T, file string) (string, []Entry) {
 	return section, entries
 }
 
+func holdsListEntry(section string, in []Entry) bool {
+	for _, e := range in {
+		if _, _, ok := Slot(section, e.Key); ok && e.Value != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func TestArraysMatchesShellGolden(t *testing.T) {
-	populated := 0
+	declined := map[string]bool{
+		"s32_clear_after_fill": true,
+		"s32_duplicate_index":  true,
+		"s32_padded_index":     true,
+		"s32_zero_index":       true,
+	}
+	compared := 0
 	for _, ini := range testcorpus.Glob(t, "corpus/s32/*.ini") {
 		stem := strings.TrimSuffix(filepath.Base(ini), ".ini")
-		golden := testcorpus.Glob(t, "golden/s32/"+stem+".*")[0]
-		if filepath.Ext(golden) == ".declined" {
+		section, entries := readSection(t, ini)
+		if declined[stem] || !holdsListEntry(section, entries) {
 			continue
 		}
+		compared++
 		t.Run(stem, func(t *testing.T) {
-			b, err := os.ReadFile(golden)
+			b, err := os.ReadFile(testcorpus.Glob(t, "golden/s32/"+stem+".toml")[0])
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := ""
-			if i := strings.Index(string(b), "[["); i >= 0 {
-				want = string(b)[i:]
-				populated++
+			at := strings.Index(string(b), "[[")
+			if at < 0 {
+				t.Fatalf("golden %q holds no block", b)
 			}
-			section, entries := readSection(t, ini)
+			table, want := string(b[:at]), string(b[at:])
+			if table != "" && !strings.HasPrefix(table, "["+section+"]\n") {
+				t.Errorf("golden opens with %q, want the [%s] table or a block", table, section)
+			}
 			got, err := Arrays(section, entries)
 			if err != nil || got != want {
 				t.Errorf("Arrays(%q, %v) = (%q, %v), want (%q, nil)", section, entries, got, err, want)
 			}
 		})
 	}
-	if populated < 11 {
-		t.Errorf("compared %d goldens with blocks, want at least 11", populated)
+	if compared < 11 {
+		t.Errorf("compared %d goldens, want at least 11", compared)
 	}
 }
