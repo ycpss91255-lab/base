@@ -1770,11 +1770,12 @@ _edit_section_security() {
 
     case "${_choice}" in
       privileged)
-        if _tui_yesno "$(_tui_msg security.title)" "$(_tui_msg security.privileged.prompt)"; then
-          _override_set "security.privileged" "true"
-        else
-          _override_set "security.privileged" "false"
-        fi
+        local _answer=0
+        _tui_yesno "$(_tui_msg security.title)" "$(_tui_msg security.privileged.prompt)" || _answer=$?
+        case "${_answer}" in
+          0) _override_set "security.privileged" "true" ;;
+          1) _override_set "security.privileged" "false" ;;
+        esac
         ;;
       cap_add)
         _edit_list_section security cap_add_
@@ -2394,12 +2395,12 @@ _edit_logging_keys() {
         _override_set "${_section}.max_file" "${_new}"
         ;;
       compress)
-        if _tui_yesno "${_title}" \
-            "$(_tui_msg logging.compress.prompt)"; then
-          _override_set "${_section}.compress" "true"
-        else
-          _override_set "${_section}.compress" "false"
-        fi
+        local _answer=0
+        _tui_yesno "${_title}" "$(_tui_msg logging.compress.prompt)" || _answer=$?
+        case "${_answer}" in
+          0) _override_set "${_section}.compress" "true" ;;
+          1) _override_set "${_section}.compress" "false" ;;
+        esac
         ;;
       local_path)
         local _new
