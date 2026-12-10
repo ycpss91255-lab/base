@@ -3589,6 +3589,16 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
+### test/bats/unit/downstream_upgrade_spec.bats (5)
+
+| Test | Description |
+|------|-------------|
+| `downstream_upgrade: no argument upgrades from every listed release and exits 0 (base#772)` | The release check is one command whose table covers every start version |
+| `downstream_upgrade: a setting missing in the container fails that row and the run (base#772)` | The table must name the broken setting while later checks still run |
+| `downstream_upgrade: a failed scenario does not hide the next one (base#772)` | One run has to report every start version, not stop at the first |
+| `downstream_upgrade: the table is appended to GITHUB_STEP_SUMMARY (base#772)` | A release run is read from its summary page |
+| `downstream_upgrade: bad usage, no run key and an absent tag exit 2 (base#772)` | A check that could not run must never read as a passed one |
+
 ### test/bats/unit/drift_spec.bats (6)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
