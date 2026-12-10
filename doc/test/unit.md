@@ -8501,6 +8501,21 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `remove of the first block does not leave a blank line at the top of the file (base#2968)` | - |
 | `remove leaves one blank line where a key stood between two of them (base#2968)` | - |
 
+### test/bats/unit/setup_set_comments_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `set keeps the comment, spacing and indentation around the value (base#2982)` | - |
+| `set does not read a hash inside a quoted value as a comment (base#2982)` | - |
+| `set to the value already there leaves setup.toml byte-identical (base#2982)` | - |
+| `set of a list entry keeps each key's comment and the order of the keys (base#2982)` | - |
+| `set of a list entry drops only the fields the new value does not have (base#2982)` | - |
+| `set fills an empty list entry right after its header (base#2982)` | - |
+| `set keeps the comments of every list (base#2982)` | - |
+| `set next to an array keeps the array and its comments (base#2982)` | - |
+| `set --local keeps the comments of setup.local.toml and leaves setup.toml alone (base#2982)` | - |
+| `set environment.env keeps its comment when the value has a hash (base#2982)` | - |
+
 ### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
@@ -10443,7 +10458,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (110)
+### test/bats/unit/tui_editor_flow_spec.bats (111)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10585,6 +10600,7 @@ the shipped tree rather than kept as a roster
 | `_edit_stage_volumes / _edit_stage_environment: each writes under its own section` | volumes and environment are the same list editor with different arguments; each must keep its own section and prefix. |
 | `_commit_and_setup: a saved value is the one the readers resolve` | the value the user typed is the whole reason the TUI exists, and "reached a file" is not the claim -- the editor wrote <repo>/.setup.conf for the whole of ADR-00000037's freeze while every reader resolved the setup.toml chain, so a save printed its confirmation over a setting with no effect (base#1232). The assertion is therefore on what the REAL merge answers afterwards, through the same accessor setup.sh and the emitters use, not on a line in a file: a filename is not the property, the effective configuration is. |
 | `_commit_and_setup: removing an entry keeps the comment of the next table (base#2968)` | - |
+| `_commit_and_setup: a saved value keeps the comment at the end of its line (base#2982)` | - |
 | `_load_current: the baseline is the whole chain merged, not one file` | the menus have to open on the values IN FORCE. _load_current used to take two paths and read whichever existed first, so with a repo layer present the template's keys were invisible and with a per-worktree layer present its values were silently absent from the screen -- an editor whose baseline is one layer cannot show the user what is configured. Three layers, each contributing one key, is the smallest fixture in which reading any single file gives the wrong answer. |
 | `_load_current: a reload drops a key the chain no longer resolves` | a reload has to REPLACE the baseline. _do_reset reloads after dropping this repo's layer, and a merge into the previous map would keep showing keys the chain no longer resolves -- the user reads a value off a menu that nothing will emit. |
 | `_commit_and_setup: an inherited scalar is not pinned into the repo layer` | the baseline is now the EFFECTIVE configuration, so a save that wrote all of it would copy every inherited value down into this repo's committed file and the repo would stop tracking the template. Measured through the merge in BOTH directions, because either half alone passes on a wrong implementation: the key the user changed resolves to the new value, and the key the user never opened still resolves to the template's -- while this repo's own file does not name it. |

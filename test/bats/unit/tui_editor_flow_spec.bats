@@ -980,6 +980,23 @@ effective_family() {
   assert_output 2
 }
 
+@test "_commit_and_setup: a saved value keeps the comment at the end of its line (base#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[gui]\nmode = "auto" # why # auto\n\n[[build.args]]\n# in A\nkey = "A" # ka\nvalue = "1" # va\n\n[network]\nmode = "host"#h\n' \
+    > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set gui.mode force
+  _override_set build.arg_1 A=2
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  printf '[gui]\nmode = "force" # why # auto\n\n[[build.args]]\n# in A\nkey = "A" # ka\nvalue = "2" # va\n\n[network]\nmode = "host"#h\n' \
+    > "${BATS_TEST_TMPDIR}/expected"
+  run diff -u "${BATS_TEST_TMPDIR}/expected" "${_CHAIN_REPO}/setup.toml"
+  assert_output ""
+}
+
 # why: the menus have to open on the values IN FORCE. _load_current used to
 # take two paths and read whichever existed first, so with a repo layer
 # present the template's keys were invisible and with a per-worktree layer
