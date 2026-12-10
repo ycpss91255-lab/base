@@ -49,6 +49,43 @@ Some work has no natural red. Do not invent a red commit:
   and how each statement was checked, such as the file, the command or the
   issue it was compared with.
 
+## Break every new condition before review
+
+A test that catches the bug in the issue often misses the other limits the
+same PR adds: the code is right, but breaking it leaves the tests green.
+Before asking for review:
+
+1. List every acceptance criterion, and every condition the PR adds or
+   changes: an `if`, a match, a boundary value, a rejected input, how an error
+   or an exit code is passed on, the `if:` and `needs:` of a workflow job.
+2. Break them one at a time, run the spec that covers each, and check that it
+   fails. Restore the file and confirm with `git diff` that nothing is left.
+3. If the tests still pass, add the missing test. If you decide not to, write
+   the reason in the table.
+
+Easy to miss:
+
+- `|| true` or `continue-on-error` hiding a failure;
+- spaces before or after a value, and an empty list;
+- boundary values tested at only one length or count: use at least two, such
+  as `01` and `001`;
+- an entry added to one list but not to the table it must match;
+- a result that depends on map or file order: the test must fail every time,
+  not only in some runs.
+
+Put the table in the PR body. A PR that changes only documents or the
+changelog does not need one. This example is for
+`script/ci/single_issue_pr.sh`, run with
+`just test bats-path test/bats/unit/single_issue_pr_spec.bats`:
+
+| Condition | How it was broken | Test that failed |
+|---|---|---|
+| More than one issue is rejected | `> 1` changed to `> 2` | `two closing references fail and the message names both`, and 10 more |
+| The check exits 1 | `return 1` changed to `return 0` | the same test, and 9 more |
+| A keyword inside a code fence does not count | the fence filter prints every line | `a closing keyword inside a fenced code block is ignored` |
+| An exemption needs a reason | `-n` changed to `-z` | `an exemption marker with a reason passes and prints the reason`, and 10 more |
+| Spaces after the reason are dropped | the trailing-space match removed | none; not added, because only the spacing of one log line changes |
+
 ## Atomic commits
 
 A commit is the minimum logical unit: one cohesive change that builds and
