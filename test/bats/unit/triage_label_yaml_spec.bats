@@ -218,15 +218,16 @@ _applied_labels() {
 # label being removed, so an issue whose last state label is taken off
 # stays stateless for good; `labeled` alone misses that same removal.
 # Only all three keep the net in front of every change (base#1713)
-@test "triage-label: the safety net runs on opened, labeled and unlabeled" {
+@test "triage-label: the safety net runs on opened, reopened, labeled and unlabeled" {
   local _wf="${WF_DIR}/triage-label.yaml"
   assert_spec_subject "${_wf}" "the safety net that keeps a state label on every issue"
   run yq '.on.issues.types[]' "${_wf}"
   assert_success
   assert_line 'opened'
+  assert_line 'reopened'
   assert_line 'labeled'
   assert_line 'unlabeled'
-  [ "${#lines[@]}" -eq 3 ]
+  [ "${#lines[@]}" -eq 4 ]
 }
 
 _gate_reads() {
@@ -239,7 +240,7 @@ _gate_verdicts() {
     | sed -e 's/^[[:space:]]*${{//' -e 's/}}[[:space:]]*$//' \
       -e "s/'/\"/g" -e 's/&&/ and /g' -e 's/||/ or /g' -e 's/github\./.github./g')"
   for _state in open closed; do
-    for _action in opened labeled unlabeled; do
+    for _action in opened reopened labeled unlabeled; do
       for _labels in '[]' '[{"name":"enhancement"}]' '[{"name":"needs-triage"}]'; do
         _verdict="$(jq -nc --arg state "${_state}" --arg action "${_action}" \
           --argjson labels "${_labels}" \
@@ -256,7 +257,7 @@ _open_only_verdicts() {
   for _state in open closed; do
     _verdict=false
     [[ "${_state}" == open ]] && _verdict=true
-    for _action in opened labeled unlabeled; do
+    for _action in opened reopened labeled unlabeled; do
       for _labels in '[]' '[{"name":"enhancement"}]' '[{"name":"needs-triage"}]'; do
         printf '%s %s %s %s\n' "${_state}" "${_action}" "${_labels}" "${_verdict}"
       done
