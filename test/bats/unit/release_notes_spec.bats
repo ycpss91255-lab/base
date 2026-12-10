@@ -468,6 +468,65 @@ _notes_with_lossy_assembler() (
   refute_output --partial 'example.invalid'
 }
 
+@test "release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Added' \
+    '- the entry above the link definition (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '### Fixed' \
+    '- the entry below the link definition (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+  assert_output --partial 'link definition'
+}
+
+@test "release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Added' \
+    '- the entry above the link definition (#30, PR #31)' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '```markdown' \
+    '## [v0.0.0] - 1970-01-01' \
+    '```' \
+    '' \
+    '### Fixed' \
+    '- the entry below the fenced heading (#32, PR #33)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+}
+
+@test "release_notes.sh: the completeness count stops at the next section after a link definition (#1034)" {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-01-02' \
+    '' \
+    '### Added' \
+    '- the newer entry (#34, PR #35)' \
+    '' \
+    '[v0.9.1]: https://example.invalid/compare/v0.9.0...v0.9.1' \
+    '' \
+    '## [v0.9.0] - 2026-01-01' \
+    '' \
+    '### Fixed' \
+    '- the older entry (#32, PR #33)'
+
+  run "${NOTES}" v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial '- the newer entry (#34, PR #35)'
+  refute_output --partial 'the older entry'
+}
+
 # why: The split's own failure mode: a section copied rather than moved leaves
 # two answers to what shipped in this tag. Picking either silently puts
 # one of them on a page nobody can correct afterwards, so the ambiguity is

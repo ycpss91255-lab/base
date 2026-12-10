@@ -6709,7 +6709,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (20)
+### test/bats/unit/release_notes_spec.bats (23)
 
 | Test | Description |
 |------|-------------|
@@ -6728,6 +6728,9 @@ naming the path and what its absence costs.
 | `release_notes.sh: a '## [' inside a fenced block does not end the section` | The entry most likely to quote a section heading is the entry about the changelog's own format. A scan with no fence state truncates there and drops every entry after it, so the release documenting the split is the release the split silently shortens. |
 | `release_notes.sh: entries under an unclosed fence still reach the page` | The fence reader is a state machine over a thing a human gets wrong: an example that opens ```markdown and never closes it. Everything below it -- the `### ` heading and its entries -- then reads as fence content, so the merge filed none of it and dropped the lead that held it, and the postcondition subtracted the same lines from the SOURCE count with the same reader, so the release shipped short at exit 0. No file in the tree has an unbalanced fence today; this pins that the day one does, its entries are on the page or the release refuses. |
 | `release_notes.sh: the compare-link block is not part of the notes` | In a series file the link definitions follow the section directly, so a section that ends only at the next `## [` publishes reference data as page content. The split is what moved those definitions inside the span the assembler reads. |
+| `release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)` | - |
+| `release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)` | - |
+| `release_notes.sh: the completeness count stops at the next section after a link definition (#1034)` | - |
 | `release_notes.sh: a tag present in two series files is refused` | The split's own failure mode: a section copied rather than moved leaves two answers to what shipped in this tag. Picking either silently puts one of them on a page nobody can correct afterwards, so the ambiguity is refused instead of ordered away. |
 | `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | Measured on the real tree: v0.42's RC union is 326,932 characters against GitHub's 125,000 cap, so the API answers the tag push with a 422 after every gate has gone green. Refusing here fails the release with our message and both numbers, and refuses rather than truncates because a page silently missing entries is the failure this script exists to stop. |
 | `release_notes.sh: the version being released has exactly one section in the live tree` | The regression stated as a property of the REAL tree rather than of a fixture, so it still holds for a version whose notes are too large to assemble. This is the assertion that would have caught a doc-only heading rename before the release job ran on it. |
