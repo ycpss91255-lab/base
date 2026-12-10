@@ -1,0 +1,75 @@
+package drift
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/testcorpus"
+)
+
+func TestReadStoredMatchesTheShellOnEveryS82Input(t *testing.T) {
+	want := map[string]Values{
+		"s82_drift_all":      {ConfHash: "old", DockerfileHash: "old", GUI: "true", GPU: "true", UID: "99999"},
+		"s82_drift_dup_gpu":  {ConfHash: "HASHNOW", DockerfileHash: "DFNOW", GUI: "false", GPU: "false\ntrue", UID: "<UID>"},
+		"s82_drift_dup_hash": {ConfHash: "HASHNOW\nHASHNOW", DockerfileHash: "DFNOW", GUI: "false", GPU: "false", UID: "<UID>"},
+		"s82_drift_insync":   {ConfHash: "HASHNOW", DockerfileHash: "DFNOW", GUI: "false", GPU: "false", UID: "<UID>"},
+		"s82_drift_nokeys":   {},
+	}
+	files := testcorpus.Glob(t, "corpus/s82/s82_drift_*.env")
+	if len(files) != len(want) {
+		t.Fatalf("corpus/s82/s82_drift_*.env matched %d files, want %d: %q", len(files), len(want), files)
+	}
+	for _, f := range files {
+		stem := strings.TrimSuffix(filepath.Base(f), ".env")
+		t.Run(stem, func(t *testing.T) {
+			w, ok := want[stem]
+			if !ok {
+				t.Fatalf("no shell result recorded for %s", stem)
+			}
+			env, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ReadStored(string(env)); got != w {
+				t.Errorf("ReadStored = %+v, want %+v", got, w)
+			}
+		})
+	}
+}
+
+func TestReadStoredReadsLinesLikeTheShellGrep(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		want      Values
+	}{
+		{"empty file", "", Values{}},
+		{"empty value then a value", "SETUP_CONF_HASH=\nSETUP_CONF_HASH=a\n", Values{ConfHash: "a"}},
+		{"empty value between two values", "SETUP_CONF_HASH=a\nSETUP_CONF_HASH=\nSETUP_CONF_HASH=b\n", Values{ConfHash: "a\nb"}},
+		{"no final newline", "SETUP_CONF_HASH=a", Values{ConfHash: "a"}},
+		{"key not at the line start", " SETUP_CONF_HASH=a\n#SETUP_CONF_HASH=b\nXSETUP_CONF_HASH=c\n", Values{}},
+		{"longer or lower case key", "SETUP_CONF_HASH_X=d\nsetup_conf_hash=e\n", Values{}},
+		{"space before the equals sign", "SETUP_CONF_HASH = a\n", Values{}},
+		{"spaces and equals sign in the value", "SETUP_CONF_HASH= a b=c \n", Values{ConfHash: " a b=c "}},
+		{"carriage return kept", "SETUP_CONF_HASH=\r\nUSER_UID=1\r\n", Values{ConfHash: "\r", UID: "1\r"}},
+		{"quotes kept", "SETUP_CONF_HASH=\"q\"\n", Values{ConfHash: "\"q\""}},
+		{"a NUL makes the whole file unreadable", "SETUP_CONF_HASH=a\x00b\nUSER_UID=1\n", Values{}},
+		{"keys in any order", "USER_UID=1\nSETUP_CONF_HASH=é\nGPU_ENABLED=true\nSETUP_GUI_DETECTED=false\nSETUP_DOCKERFILE_HASH=d\n",
+			Values{ConfHash: "é", DockerfileHash: "d", GUI: "false", GPU: "true", UID: "1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ReadStored(tc.env); got != tc.want {
+				t.Errorf("ReadStored(%q) = %+v, want %+v", tc.env, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRecordsAreFiveNULTerminatedPairsInAFixedOrder(t *testing.T) {
+	v := Values{ConfHash: "c", DockerfileHash: "d", GUI: "u", GPU: "p\nq", UID: ""}
+	want := "SETUP_CONF_HASH=c\x00SETUP_DOCKERFILE_HASH=d\x00SETUP_GUI_DETECTED=u\x00GPU_ENABLED=p\nq\x00USER_UID=\x00"
+	if got := v.Records(); got != want {
+		t.Errorf("Records = %q, want %q", got, want)
+	}
+}
