@@ -1748,7 +1748,7 @@ _edit_section_network() {
 _edit_section_security() {
   while :; do
     local _priv_cur
-    _priv_cur="$(_override_get "security.privileged" "true")"
+    _priv_cur="$(_override_get "security.privileged" "false")"
     local _cap_add_cnt=0 _cap_drop_cnt=0 _sec_opt_cnt=0
     local _k
     # shellcheck disable=SC2154
