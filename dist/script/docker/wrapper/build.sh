@@ -447,6 +447,7 @@ main() {
     esac
   done
   export DRY_RUN
+  [[ "${DRY_RUN}" == true ]] || docker_access_require build || exit 1
 
   # --reset-conf: delegate to init.sh --gen-conf --force. Confirms unless
   # -y/--yes is passed. Backs up the existing config files to
