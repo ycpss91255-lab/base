@@ -19,7 +19,7 @@ _reach_part_of() {
 }
 
 # The reach gate's title, without its part suffix (base#2003). The 4 part
-# @tests below spell it out literally, because the catalogue, count and
+# @tests spell it out literally, because the catalogue, count and
 # issueref tools read `@test` lines as text.
 _REACH_TITLE='every deploy-context field can change the generated bundle compose, or is a declared exemption'
 

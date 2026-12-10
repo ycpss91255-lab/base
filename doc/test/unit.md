@@ -11153,6 +11153,24 @@ key on the dev compose and the field-deploy bundle.
 | `the shipped [logging] defaults reach a bundle that configures nothing (base#1094)` | base#1094 item 5 -- the shipped template sets driver / max_size / max_file / compress, so "configure nothing" is not "no logging options": it is the template's bounds. Those are the ones that matter, because the repo that never thought about logging is the one whose device disk fills. This asserts the DEFAULT reaches the bundle, not just an explicitly configured value. |
 | `the bundle's logging block is the same block the dev compose emits (base#1094)` | base#1094 item 5 -- the defect was two emitters over one config disagreeing, so the assertion that holds the fix is agreement, not presence. Both tiers are handed the same _collect_logging result and their `logging:` blocks are compared line for line; a future change to one emitter's block that the other does not get fails here. |
 
+### test/bats/unit/validated_key_reach_part2_spec.bats (1)
+
+| Test | Description |
+|------|-------------|
+| `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
+
+### test/bats/unit/validated_key_reach_part3_spec.bats (1)
+
+| Test | Description |
+|------|-------------|
+| `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 3 of 4 (base#1094)` | base#1094 -- part 3 of the reach gate split by base#2003. Part 1 carries the rationale. |
+
+### test/bats/unit/validated_key_reach_part4_spec.bats (1)
+
+| Test | Description |
+|------|-------------|
+| `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 4 of 4 (base#1094)` | base#1094 -- part 4 of the reach gate split by base#2003. Part 1 carries the rationale. |
+
 ### test/bats/unit/validated_key_reach_rules_spec.bats (9)
 
 | Test | Description |
@@ -11167,7 +11185,7 @@ key on the dev compose and the field-deploy bundle.
 | `a reach part fails when its field selection fails or selects nothing (base#2003)` | base#2003 -- a part whose field selection fails, or selects nothing, has checked nothing, so it has to fail rather than report a pass over zero fields. The selection's last stage is replaced here by one that prints a valid field and then fails -- so only its exit status can fail the part -- and by one that prints nothing. |
 | `every reach exemption names a deploy-context field and carries a reason (base#1094)` | base#1094 -- an exemption is a claim about where the value goes, and an unexplained one is the hole this gate exists to close. Mirrors schema.sh's SCHEMA_FREEFORM reason rule. |
 
-### test/bats/unit/validated_key_reach_spec.bats (5)
+### test/bats/unit/validated_key_reach_spec.bats (2)
 
 Covers base#1094 -- the keys that validate and then never reach the emitted
 artifact. The DERIVED gate here is the one that matters:
@@ -11189,9 +11207,6 @@ never heard of it.
 | Test | Description |
 |------|-------------|
 | `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 1 of 4 (base#1094)` | base#1094 -- the defect's exact shape: a key validates, the resolver reads it into the context, and the emitter never consumes it, so the operator's setting does nothing and nothing says so. `pid_mode` and the two `[logging]` fields were in that state. The population is derived from the context record, so a field added tomorrow and then dropped by the emitter fails here; the alternative -- naming today's fields -- is the assertion that would have passed all through base#1094. Split into 4 parts (base#2003) so no one @test runs past the per-test timeout under coverage. Each part checks the fields `_reach_part_of` assigns it; a field with no probe is the probe-completeness test's job. |
-| `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 2 of 4 (base#1094)` | base#1094 -- part 2 of the reach gate split by base#2003. Part 1 carries the rationale. |
-| `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 3 of 4 (base#1094)` | base#1094 -- part 3 of the reach gate split by base#2003. Part 1 carries the rationale. |
-| `every deploy-context field can change the generated bundle compose, or is a declared exemption, part 4 of 4 (base#1094)` | base#1094 -- part 4 of the reach gate split by base#2003. Part 1 carries the rationale. |
 | `the four reach parts are registered once each (base#2003)` | base#2003 -- a part @test only runs if it is registered. Every part takes its part from an exact title, counted over every reach spec through bats' own --count and --filter, so a deleted part makes the count 3. |
 
 ### test/bats/unit/verify_extract_spec.bats (9)
