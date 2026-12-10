@@ -38,12 +38,30 @@ _call_sites() {
 }
 
 _site_body() {
-  local _file="${1:?}" _where="${2:?}"
-  if [[ "${_where}" == "top level" ]]; then
-    awk '/^[A-Za-z_][A-Za-z0-9_]*\(\) \{/ { inside = 1 } !inside && !/^[[:space:]]*#/ { print } /^\}/ { inside = 0 }' "${_file}"
-  else
-    awk -v head="${_where}() {" '/^[A-Za-z_][A-Za-z0-9_]*\(\) \{/ { inside = (index($0, head) == 1) } inside && !/^[[:space:]]*#/ { print }' "${_file}"
-  fi
+  awk -v where="${2:?}" '
+    {
+      if (!inside && match($0, /^[A-Za-z_][A-Za-z0-9_]*\(\) \{/)) {
+        inside = 1
+        name = substr($0, 1, index($0, "(") - 1)
+        oneline = ($0 ~ /\}[[:space:]]*$/)
+      }
+      if ((inside ? name : "top level") == where && $0 !~ /^[[:space:]]*#/) print
+      if (heredoc != "") {
+        text = $0
+        sub(/^[[:space:]]+/, "", text)
+        if (text == heredoc) heredoc = ""
+        next
+      }
+      if (inside && (oneline || $0 ~ /^\}/)) inside = 0
+      text = $0
+      gsub(/<<</, "", text)
+      if (text !~ /^[[:space:]]*#/ && text !~ /\(\(/ && match(text, /<<-?[[:space:]]*["\047\\]?[A-Za-z_][A-Za-z0-9_]*/)) {
+        heredoc = substr(text, RSTART, RLENGTH)
+        sub(/^<<-?[[:space:]]*["\047\\]?/, "", heredoc)
+      }
+    }
+    END { if (heredoc != "") { print FILENAME ": unterminated heredoc " heredoc > "/dev/stderr"; exit 1 } }
+  ' "${1:?}"
 }
 
 @test "host-portability.md and overview.html: no code is cited by line number (base#2128)" {
@@ -84,4 +102,44 @@ _site_body() {
   done < <(_call_sites)
   [ "${_seen}" -gt 0 ] || fail "${DOC} lists no call site; the guard checked nothing"
   [ -z "${_bad}" ] || fail "${_bad}"
+}
+
+@test "_site_body: a function ends at its own closing brace and the rest is top level (base#1665)" {
+  local _file="${BATS_TEST_TMPDIR}/sample.sh"
+  cat > "${_file}" <<'SAMPLE'
+first() {
+  cat <<'EOF'
+}
+EOF
+  in_first
+  # commented
+}
+after_first
+short() { in_short; }
+after_short
+words() {
+  read -r x <<<word
+}
+after_words
+shift_bits() {
+  (( y = x << bits ))
+}
+after_shift
+SAMPLE
+  run _site_body "${_file}" first
+  assert_success
+  assert_output "$(printf '%s\n' 'first() {' "  cat <<'EOF'" '}' 'EOF' '  in_first' '}')"
+  run _site_body "${_file}" short
+  assert_success
+  assert_output "short() { in_short; }"
+  run _site_body "${_file}" "top level"
+  assert_success
+  assert_output "$(printf '%s\n' after_first after_short after_words after_shift)"
+}
+
+@test "_site_body: a heredoc with no end is an error (base#1665)" {
+  printf 'cat <<EOF\n' > "${BATS_TEST_TMPDIR}/open.sh"
+  run _site_body "${BATS_TEST_TMPDIR}/open.sh" "top level"
+  assert_failure 1
+  assert_output --partial "unterminated heredoc EOF"
 }
