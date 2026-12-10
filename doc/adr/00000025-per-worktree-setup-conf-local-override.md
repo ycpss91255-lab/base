@@ -133,8 +133,8 @@ spells the chain `.setup.toml`; no file of that name exists. The chain is
 Outside that amendment, `.setup.conf` and `.setup.conf.local` in this
 record, its title included, are the INI names it was written with; for the
 current chain read them as `setup.toml` and `setup.local.toml`. This ADR's
-own filename is kept, because other documents link to it. The merge rule is
-unchanged.
+own filename is kept, because `doc/guide/field-deploy.md` links to it. The
+merge rule is unchanged.
 
 ### 4. `[project] name`, and one resolved project name
 
