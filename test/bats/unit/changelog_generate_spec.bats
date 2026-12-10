@@ -708,6 +708,7 @@ ${_before}"
   run "${GEN}" print v1.0.0-rc2 main
   assert_failure
   export GH_EXIT=0 GH_ONLY_EXTRA=1
+  printf '99 %040d eA== eA==\n' 0 > "${MERGED}"
   run "${GEN}" verify v1.0.0-rc2 HEAD
   assert_failure
   assert_output --partial 'holds none of the PRs'
