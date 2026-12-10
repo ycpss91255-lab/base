@@ -86,6 +86,28 @@ changelog does not need one. This example is for
 | An exemption needs a reason | `-n` changed to `-z` | `an exemption marker with a reason passes and prints the reason`, and 10 more |
 | Spaces after the reason are dropped | the trailing-space match removed | none; not added, because only the spacing of one log line changes |
 
+## Check what a document says against the code
+
+A document copied from an issue or an older document repeats its mistakes.
+When a PR changes a document, a help text, or the reason given in its own
+body, the body lists each statement and how it was checked:
+
+- **Names** of functions, files, flags and configuration keys: search for
+  them. If the issue has the wrong name, correct the issue too.
+- **Behaviour**, such as "fails with an error", "makes a backup" or the order
+  of steps: run it once. Reading the code is not enough: a path that looks
+  like an error may only print a warning.
+- **A decision** taken from an ADR or an issue: open it and check that it says
+  so, then link the section or the comment.
+
+Write down what was only read and not run. An example, from #2737:
+
+| Statement | How it was checked |
+|---|---|
+| The legacy fallback is in `_resolve_deploy_context` | Searched `lib/deploy.sh`; the name in the issue did not exist |
+| After removal, `[stage:<name>] deploy.runtime` only prints a warning | Removed the alias and ran `apply`: exit 0, one warning, no `runtime: nvidia` in `compose.yaml` |
+| The INI converters keep renaming the key | #1327 added the rename for this reason |
+
 ## Atomic commits
 
 A commit is the minimum logical unit: one cohesive change that builds and
