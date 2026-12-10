@@ -458,6 +458,160 @@ ${_before}"
   assert_output '<verify><v1.0.0><HEAD>'
 }
 
+@test "changelog_generate check: only a real code fence hides the section (base#2206)" {
+  local _body
+  for _body in $'  ```\n## Changelog\n\n文字。\n  ```' $'~~~\n## Changelog\n\n文字。\n~~~' \
+      $'````\n```\n## Changelog\n\n文字。\n````' $'~~~\n```\n## Changelog\n\n文字。\n~~~' \
+      $'```\n``` x\n## Changelog\n\n文字。\n```'; do
+    _check 'fix: a' "${_body}"
+    [[ "${status}" -eq 1 && "${output}" == *'inside a code fence'* ]] \
+      || fail "'${_body}' exited ${status}: ${output}"
+  done
+  _check 'fix: a' $'```a``` 是行內程式碼\n\n## Changelog\n\n文字。'
+  assert_success
+  assert_output --partial '- 文字。'
+}
+
+@test "changelog_generate check: stray markers, a mis-cased Category and the index are refused, #N is not (base#2206)" {
+  _check 'fix: a' "$(_section '文字 --> 後面')"
+  assert_failure
+  assert_output --partial 'unpaired HTML comment'
+  _check 'fix: a' "$(_section $'category: Removed\n文字。')"
+  assert_failure
+  assert_output --partial 'is not a category line'
+  _check 'fix: a' "$(_section $'修正\n#2122 的問題。')"
+  assert_success
+  assert_output --partial '- 修正 #2122 的問題。'
+  printf 'doc/changelog/CHANGELOG.md\n' > "${BATS_TEST_TMPDIR}/files"
+  _check 'fix: a' "$(_section '文字。')" "${BATS_TEST_TMPDIR}/files"
+  assert_failure
+  assert_output --partial 'doc/changelog/CHANGELOG.md'
+}
+
+@test "changelog_generate: the previous tag is the nearest version on the first-parent line (base#2206)" {
+  git checkout -q -b topic
+  git commit -q --allow-empty -m topic-1
+  git commit -q --allow-empty -m topic-2
+  git commit -q --allow-empty -m topic-3
+  git tag v1.0.0-rc5
+  git checkout -q main
+  git merge -q --no-ff -m 'fix: merged (#2)' topic
+  run "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output --partial 'PRs in v1.0.0-rc1..main'
+  git tag v1.0.0-rc9
+  run "${GEN}" print v1.0.0-rc10 main
+  assert_success
+  git commit -q --allow-empty -m 'fix: later (#3)'
+  git tag v1
+  run "${GEN}" print v1.0.0-rc10 main
+  assert_failure
+  assert_output --partial 'the previous tag v1 is not older'
+}
+
+@test "changelog_generate: a git log that fails is refused, not read as an empty range (base#2206)" {
+  local _git
+  _git="$(command -v git)"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/usr/bin/env bash\n[[ "$1" == log ]] && exit 128\nexec %s "$@"\n' "${_git}" \
+    > "${BATS_TEST_TMPDIR}/bin/git"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/git"
+  run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" "${GEN}" print v1.0.0-rc2 main
+  assert_failure
+  assert_output --partial 'git could not read v1.0.0-rc1..main'
+}
+
+@test "changelog_generate: wrapping stops at 79 characters and never opens a list, heading, quote or table (base#2206)" {
+  source "${GEN}"
+  local LC_ALL=C _n _word _pad _line _plain
+  for _word in '-' '+' '*' '#' '1.' '2)' '> x' '| x'; do
+    for _n in 70 74 75 76 77 78; do
+      printf -v _pad '%*s' "${_n}" ''
+      run _cg_wrap "${_pad// /a} ${_word} 尾"
+      ! grep -qE '^ +([-+*]|#+|[0-9]+[.)]|[>|].*)( |$)' <<< "${output}" \
+        || fail "'${_word}' after ${_n} characters opens a line: ${output}"
+    done
+  done
+  printf -v _pad '%40s' ''
+  run _cg_wrap "${_pad// /字字字 }"
+  (( ${#lines[@]} > 1 )) || fail "not wrapped: ${output}"
+  for _line in "${lines[@]}"; do
+    _plain="${_line//[$'\x80'-$'\xbf']/}"
+    (( ${#_plain} <= 79 )) || fail "${#_plain} characters: ${_line}"
+  done
+}
+
+@test "changelog_generate write: headings inside a code fence are text, not structure (base#2206)" {
+  _pr 2 'fix: two' "$(_section '產生的修正。')"
+  _changelog v1.0 '## [Unreleased]' '' '```' '## [v1.0.0-rc2]' '```' '' \
+    '## [v1.0.0-rc2] - 2026-02-02' '' '### Changed' '' '- 手寫：' '  ```' \
+    '### Fixed' '  ```' ''
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run cat doc/changelog/v1.0.md
+  assert_output '## [Unreleased]
+
+```
+## [v1.0.0-rc2]
+```
+
+## [v1.0.0-rc2] - 2026-02-02
+
+### Changed
+
+- 手寫：
+  ```
+### Fixed
+  ```
+
+### Fixed
+
+- 產生的修正。 (#2)'
+}
+
+@test "changelog_generate write: entries go above the link definitions that end the file (base#2206)" {
+  _pr 2 'fix: two' "$(_section '產生的修正。')"
+  _changelog v1.0 '## [Unreleased]' '' '## [v1.0.0-rc2] - 2026-02-02' '' \
+    '### Fixed' '' '- 手寫。' '' '[Unreleased]: https://example.invalid/a'
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run tail -n 6 doc/changelog/v1.0.md
+  assert_output '### Fixed
+
+- 手寫。
+- 產生的修正。 (#2)
+
+[Unreleased]: https://example.invalid/a'
+}
+
+@test "changelog_generate: write and verify fail on a bad range, a missing section and a bad version name (base#2206)" {
+  cp doc/changelog/v1.0.md "${BATS_TEST_TMPDIR}/before"
+  run "${GEN}" write v1.0.0-rc1 main
+  assert_failure
+  assert_output --partial 'is not older than v1.0.0-rc1'
+  run diff "${BATS_TEST_TMPDIR}/before" doc/changelog/v1.0.md
+  assert_success
+  _pr 2 'fix: two' 'Closes #9'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial "no '## [v1.0.0-rc2]' section at HEAD"
+  run "${GEN}" print 1.0 main
+  assert_failure
+  assert_output --partial "'1.0' is not a version tag"
+  refute_output --partial 'REFUSING'
+}
+
+@test "changelog_generate verify: takes a full tag ref and runs from a subdirectory (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  _pr 5 'chore: release v1.0.0-rc2' 'release'
+  git tag v1.0.0-rc2
+  cd doc
+  run "${GEN}" verify refs/tags/v1.0.0-rc2
+  assert_success
+  assert_output --partial 'v1.0.0-rc2: every one of the 1 PRs'
+}
+
 @test "changelog_generate verify: refuses an entry a union merge filed under the previous release (base#2227)" {
   printf 'doc/changelog/v[0-9]*.md merge=union\n' > .gitattributes
   _changelog v1.0 '## [Unreleased]' '' '### Fixed' '' '- 一。 (#2)' '' \
