@@ -15,6 +15,16 @@ _config_backup_path() {
   printf '%s\n' "${_dst}"
 }
 
+_config_backup_free_path() {
+  local _src="${1:?"${FUNCNAME[0]}: missing file"}"
+  local _dst="${_src}.bak" _n=0
+  while [[ -e "${_dst}" || -L "${_dst}" ]]; do
+    _n=$(( _n + 1 ))
+    _dst="${_src}.bak.${_n}"
+  done
+  printf '%s\n' "${_dst}"
+}
+
 _config_backup_notice() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}"
   local _src="${2:?"${FUNCNAME[0]}: missing file"}"

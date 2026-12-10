@@ -9,6 +9,10 @@ env_regenerated
 env_drift_detected
 drift_grep_p_unsupported
 env_migrated_to_local
+env_set_aside
+env_handover_failed
+env_handover_undone
+apply_locked
 env_local_migration_conflict
 setup_conf_migrated_to_root
 setup_conf_migration_conflict

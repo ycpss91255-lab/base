@@ -1596,6 +1596,30 @@ _setup_reset() {
   fi
 }
 
+_SETUP_APPLY_LOCK_FD=""
+
+_setup_apply_unlock() {
+  [[ -n "${_SETUP_APPLY_LOCK_FD}" ]] || return 0
+  exec {_SETUP_APPLY_LOCK_FD}<&-
+  _SETUP_APPLY_LOCK_FD=""
+}
+
+_setup_apply_lock() {
+  local _dir="${1:?"${FUNCNAME[0]}: missing output dir"}" _rc=0
+  command -v flock >/dev/null 2>&1 || return 0
+  if ! { exec {_SETUP_APPLY_LOCK_FD}<"${_dir}"; } 2>/dev/null; then
+    _SETUP_APPLY_LOCK_FD=""
+    return 0
+  fi
+  flock -w 60 -E 75 "${_SETUP_APPLY_LOCK_FD}" 2>/dev/null || _rc=$?
+  (( _rc == 75 )) || return 0
+  _setup_apply_unlock
+  _log_err setup apply_locked \
+    "display=[setup] apply: another setup has been writing ${_dir} for over 60 seconds; nothing was written. Wait for it to finish and re-run" \
+    "path=${_dir}"
+  return 1
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_apply_commit <stage_dir> <staged> <target> [<staged> <target>]...
 #
@@ -2480,6 +2504,13 @@ _setup_apply() {
 
   # Every emitter succeeded: commit the set as one unit. The legacy
   # cache's backup is staged too, so it lands with the set or not at all.
+  local _env_moved_to=""
+  _setup_apply_lock "${_out_dir}" || { rm -rf -- "${_stage_dir}"; return 1; }
+  if (( ! _legacy_cache )) && ! _env_handover setup "${_out_dir}" _env_moved_to; then
+    _setup_apply_unlock
+    rm -rf -- "${_stage_dir}"
+    return 1
+  fi
   local -a _commit=()
   local _legacy_backup=""
   if (( _legacy_cache )); then
@@ -2490,6 +2521,7 @@ _setup_apply() {
       _log_err setup apply_commit_failed \
         "display=[setup] apply: could not back up the legacy cache ${_container_env_file}; nothing was written" \
         "path=${_container_env_file}"
+      _setup_apply_unlock
       rm -rf -- "${_stage_dir}"
       return 1
     fi
@@ -2497,12 +2529,16 @@ _setup_apply() {
   fi
   _commit+=("${_stg_env_file}" "${_env_file}")
   _commit+=("${_stg_container_env_file}" "${_container_env_file}")
-  if [[ -e "${_stg_env_local_file}" ]]; then
+  if [[ -e "${_stg_env_local_file}" && ! -e "${_env_local_file}" ]]; then
     _commit+=("${_stg_env_local_file}" "${_env_local_file}")
   fi
   _commit+=("${_stg_compose_file}" "${_compose_file}")
   local _commit_rc=0
   _setup_apply_commit "${_stage_dir}" "${_commit[@]}" || _commit_rc=$?
+  if (( _commit_rc != 0 )) && [[ -n "${_env_moved_to}" ]]; then
+    _env_handover_undo setup "${_out_dir}" "${_env_moved_to}"
+  fi
+  _setup_apply_unlock
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
