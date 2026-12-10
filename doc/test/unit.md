@@ -2607,7 +2607,7 @@ the shell's word and not the Go package's.
 | `s6_sections: every source=shell row is what _setup_conf_check_known reports` | The Go half (TestCheckSectionsCorpus) holds config-gen check on every corpus/s6/sections/ file equal to s6_sections.tsv. This half holds the table's source=shell rows equal to what the real _setup_conf_check_known reports for the same file, so the section-text classification ([logging.""], stage tables, empty arrays judged by their first entry's row) is the shell's, not the Go package's (base#1442 review round 3 finding 1). |
 | `s6_kinds: the int and bool keys are the keys _schema_validate types, each with every wrong-kind row` | The Go half (TestCheckKinds) refuses a value of another TOML kind at every key s6_kinds.tsv marks int or bool. This half holds that set equal to the keys schema.sh itself types, read off _schema_validate on a pinned probe set for every SCHEMA_VALIDATOR key, in both directions: a typed key added to schema.sh with no rows fails here, and so does a row marking a key the shell does not type. Each typed key must also carry every wrong-kind row for its kind (int: "3", 3.0, true, 1979-05-27; bool: "true", 1, 1.0) and an accept row (base#1442 review round 3). |
 
-### test/bats/unit/config_gen_spec.bats (51)
+### test/bats/unit/config_gen_spec.bats (53)
 
 the config generator ships as a Go module under dockerfile/config-gen with
 dockerfile/Dockerfile.config-gen, and nothing on a consumer host builds it.
@@ -2661,6 +2661,8 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: tables refuses with resolve's refusal and starts no container when the image cannot be provisioned` | the image resolves in the caller's shell before any run; when it cannot (the build fails, or the subtree cannot name the image) the shim answers 1 with resolve's own refusal and starts no container. |
 | `config-gen: tables reads the file the kernel opens for a name with .. after a symlink` | the file read must be the one the kernel opens for the caller's name. With `lnk -> real/sub`, `lnk/../layer.toml` is real/layer.toml to the kernel (each `..` applies to the physical directory), while a lexical reading drops `lnk/..` and names ./layer.toml, another file. The expected answer is the kernel's own walk (`cat` of the name in this test), not the shim's resolve: the outvar holds that file's table list. |
 | `config-gen: tables removes its temp directory on success and on refusal` | config_gen_tables keeps the binary's stdout and stderr in a temp directory; one left behind per call would fill TMPDIR over a long shell. It is removed whether the run publishes or refuses. |
+| `config-gen: tables refuses a failed mktemp as config_gen_run_failed and runs nothing (base#1969)` | - |
+| `config-gen: tables publishes an rc 0 list and logs a malformed frame beside it (base#1969)` | - |
 | `config-gen: native predicate is false with no config-gen on PATH, silently (base#2035)` | the native binary is used only when it was built from the same sources as the shim (base#1848); with none on PATH the shim stays on the image and says nothing. |
 | `config-gen: native predicate honours CONFIG_GEN_FORCE_DOCKER=1 without running the binary (base#2035)` | CONFIG_GEN_FORCE_DOCKER=1 is the caller's veto; the binary is not even asked for its version. |
 | `config-gen: native predicate accepts a binary carrying the shim's own digest (base#2035)` | a binary whose version line carries the shim's own digest was built from this checkout's module; it may be used. |

@@ -1151,6 +1151,53 @@ config_gen_tables layer.toml ${_name}"
   done
 }
 
+@test "config-gen: tables refuses a failed mktemp as config_gen_run_failed and runs nothing (base#1969)" {
+  _seed_cg_subtree
+  _mock_docker_tables_exec
+  local _wd="${BATS_TEST_TMPDIR}/wd" _absent="${BATS_TEST_TMPDIR}/absent"
+  mkdir -p "${_wd}"
+  printf '[a]\n' > "${_wd}/layer.toml"
+
+  TMPDIR="${_absent}" _run_cg_tables "${_wd}" layer.toml
+  assert_refusal 1 config_gen_run_failed "file=layer.toml" "reason=mktemp"
+  assert_equal "$(log_event_ids "${stderr}")" config_gen_run_failed
+  assert_equal "$(_cg_tables_seen)" "[]"
+  assert_cg_calls image
+
+  _cg_reset_calls
+  _cg_native_tables_stub 'printf "a\n"'
+  TMPDIR="${_absent}" PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 \
+    _run_cg_tables "${_wd}" layer.toml
+  assert_refusal 1 config_gen_run_failed "file=layer.toml" "reason=mktemp"
+  assert_equal "$(_cg_tables_seen)" "[]"
+  assert_cg_calls
+  run grep -c '^tables' "${CG_NATIVE_RUNS}"
+  assert_output 0
+}
+
+@test "config-gen: tables publishes an rc 0 list and logs a malformed frame beside it (base#1969)" {
+  _seed_cg_subtree
+  local _wd="${BATS_TEST_TMPDIR}/wd"
+  mkdir -p "${_wd}"
+  printf '[a]\n' > "${_wd}/layer.toml"
+  _cg_mock_docker \
+    'case "$1" in
+       image) exit 0 ;;
+       run)
+         printf "a\n"
+         printf "D\0error\0conf_toml_parse_failed\0layer.toml\0" >&2
+         exit 0 ;;
+       *) exit 1 ;;
+     esac'
+
+  _run_cg_tables "${_wd}" layer.toml
+  assert_success
+  assert_output ""
+  assert_equal "$(_cg_tables_seen)" "$(printf '[a\n]')"
+  assert_logged_event config_gen_diag_malformed "file=layer.toml" "reason=count"
+  assert_equal "$(log_event_ids "${stderr}")" config_gen_diag_malformed
+}
+
 # _cg_native_stub <version-body>
 #   A native `config-gen` placed first on PATH. Every run appends its argv
 #   to ${CG_NATIVE_RUNS}; `version` then runs <version-body>.
