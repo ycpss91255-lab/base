@@ -112,3 +112,33 @@ EOF
   assert_failure 2
   assert_output --partial 'CI_RUN_KEY is required'
 }
+
+# desc: The recipe forwards its scenarios, sets a run key and reclaims by it
+# why: The release check has to work as one command on a developer host
+@test "just test downstream-upgrade: passes the scenarios on and reclaims its own run key (base#772)" {
+  local _r="${BATS_TEST_TMPDIR}/j" _key
+  mkdir -p "${_r}/script/test" "${_r}/script/ci"
+  cp /source/justfile "${_r}/justfile"
+  cp /source/script/test/justfile.test "${_r}/script/test/justfile.test"
+  printf '#!/usr/bin/env bash\necho "run key=${CI_RUN_KEY:-} args=$*" >> calls\nexit 1\n' > "${_r}/script/ci/downstream_upgrade.sh"
+  printf '#!/usr/bin/env bash\necho "reclaim $*" >> calls\n' > "${_r}/script/ci/reclaim.sh"
+  chmod +x "${_r}"/script/ci/*.sh
+  unset CI_RUN_KEY
+  run bash -c "cd '${_r}' && just test downstream-upgrade from:v1.0.0 from:v2.0.0"
+  assert_failure
+  _key="$(sed -n 's/^run key=\([0-9]*-[0-9]*\) args=.*/\1/p' "${_r}/calls")"
+  assert [ -n "${_key}" ]
+  run cat "${_r}/calls"
+  assert_line --index 0 "run key=${_key} args=from:v1.0.0 from:v2.0.0"
+  assert_line --index 1 "reclaim --run ${_key}"
+}
+
+# desc: The hosted job checks out every tag and runs the recipe with no argument
+# why: A shallow checkout has no release to start from, and an argument would drop scenarios
+@test "self-test.yaml: downstream-upgrade fetches the tags and runs every scenario (base#772)" {
+  local _job='.jobs."downstream-upgrade"'
+  run yq -r "${_job}.steps[] | select(.uses == \"actions/checkout*\") | .with.\"fetch-depth\"" /source/.github/workflows/self-test.yaml
+  assert_output 0
+  run yq -r "${_job}.steps[-1].run" /source/.github/workflows/self-test.yaml
+  assert_output 'just test downstream-upgrade'
+}
