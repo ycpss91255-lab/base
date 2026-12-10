@@ -736,38 +736,91 @@ _local_conf_pending() {
   # stale-path-lint: allow-end
 }
 
+_local_conf_unread_keys() {
+  # stale-path-lint: allow-begin -- the retired file whose settings are listed
+  local _old="${1:?}/.setup.conf.local" _new="$1/setup.local.toml"
+  # stale-path-lint: allow-end
+  local -a _sects=() _es=() _keys=() _vals=()
+  local -A _read=()
+  local _i _k _list=""
+  [[ -r "${_old}" ]] || return 0
+  _ini_tokenize "${_old}" _sects _es _keys _vals
+  if [[ -f "${_new}" ]] && _conf_load "${_new}" _LCUK_NEW 2>/dev/null; then
+    local -n _lcuk_es=_LCUK_NEW__es _lcuk_keys=_LCUK_NEW__keys
+    for (( _i = 0; _i < ${#_lcuk_keys[@]}; _i++ )); do
+      _read["${_lcuk_es[_i]}.${_lcuk_keys[_i]}"]=1
+    done
+  fi
+  for (( _i = 0; _i < ${#_keys[@]}; _i++ )); do
+    _k="${_es[_i]}.${_keys[_i]}"
+    [[ -z "${_read[${_k}]+x}" ]] || continue
+    _read["${_k}"]=1
+    _list+="${_list:+, }${_k}"
+  done
+  printf '%s' "${_list}"
+}
+
 _local_conf_handover() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}"
   local _root="${2:?"${FUNCNAME[0]}: missing repo root"}" _convert="${3:-1}"
   # stale-path-lint: allow-begin -- the messages name the retired file the user still has
-  local _old=".setup.conf.local" _message
+  local _old=".setup.conf.local" _message _keys _why=both
   [[ -z "${_SETUP_CONF_LOCAL:-}" && -f "${_root}/${_old}" ]] || return 0
   if _local_conf_pending "${_root}"; then
     if (( _convert )) && _migrate_ini_to_toml "${_root}" "${_service}" "${_old}"; then
       return 0
     fi
+    ! _local_conf_pending "${_root}" || { _why=failed; (( _convert )) || _why=output; }
   fi
-  if _local_conf_pending "${_root}"; then
-    case "${_LANG:-en}" in
-      zh-TW) _message="${_root}/${_old} 裡的個人設定沒有生效，setup 只讀 setup.local.toml。檔案沒有改變；在 repo 內執行 setup apply 會轉換它" ;;
-      zh-CN) _message="${_root}/${_old} 里的个人设置没有生效，setup 只读 setup.local.toml。文件没有改变；在 repo 内执行 setup apply 会转换它" ;;
-      ja) _message="${_root}/${_old} の個人設定は有効ではありません。setup が読むのは setup.local.toml だけです。ファイルは変更していません。repo 内で setup apply を実行すると変換されます" ;;
-      *) _message="the personal settings in ${_root}/${_old} are not in effect: setup reads setup.local.toml only. The file was not changed; setup apply in the repo converts it" ;;
-    esac
-    (( ! _convert )) || case "${_LANG:-en}" in
-      zh-TW) _message="${_root}/${_old} 裡的個人設定沒有生效，因為無法轉成 setup.local.toml。檔案沒有改變；請自行把設定寫到 setup.local.toml" ;;
-      zh-CN) _message="${_root}/${_old} 里的个人设置没有生效，因为无法转成 setup.local.toml。文件没有改变；请自行把设置写到 setup.local.toml" ;;
-      ja) _message="${_root}/${_old} の個人設定は setup.local.toml に変換できなかったため有効ではありません。ファイルは変更していません。設定を setup.local.toml に書いてください" ;;
-      *) _message="the personal settings in ${_root}/${_old} are not in effect: the file could not be converted. It was not changed; put the settings in setup.local.toml yourself" ;;
-    esac
-  else
-    case "${_LANG:-en}" in
-      zh-TW) _message="目前生效的是 setup.local.toml；舊格式的 ${_root}/${_old} 不會被讀取。請把還需要的設定寫到 setup.local.toml，再刪除舊檔" ;;
-      zh-CN) _message="目前生效的是 setup.local.toml；旧格式的 ${_root}/${_old} 不会被读取。请把还需要的设置写到 setup.local.toml，再删除旧文件" ;;
-      ja) _message="有効なのは setup.local.toml です。旧形式の ${_root}/${_old} は読み込まれません。必要な設定を setup.local.toml に書いてから、旧ファイルを削除してください" ;;
-      *) _message="setup.local.toml is in effect; the older ${_root}/${_old} is not read. Put the settings you still need in setup.local.toml, then delete the older file" ;;
-    esac
-  fi
+  _keys="$(_local_conf_unread_keys "${_root}")"
+  case "${_LANG:-en}:${_why}" in
+    zh-TW:both) _message="目前生效的是 setup.local.toml；舊格式的 ${_root}/${_old} 不會被讀取" ;;
+    zh-TW:output) _message="${_root}/${_old} 裡的個人設定沒有生效，因為 --output 不會改動 repo。檔案沒有改變" ;;
+    zh-TW:*) _message="${_root}/${_old} 無法轉成 setup.local.toml，所以裡面的個人設定沒有生效。檔案沒有改變" ;;
+    zh-CN:both) _message="目前生效的是 setup.local.toml；旧格式的 ${_root}/${_old} 不会被读取" ;;
+    zh-CN:output) _message="${_root}/${_old} 里的个人设置没有生效，因为 --output 不会改动 repo。文件没有改变" ;;
+    zh-CN:*) _message="${_root}/${_old} 无法转成 setup.local.toml，所以里面的个人设置没有生效。文件没有改变" ;;
+    ja:both) _message="有効なのは setup.local.toml です。旧形式の ${_root}/${_old} は読み込まれません" ;;
+    ja:output) _message="--output は repo を変更しないため、${_root}/${_old} の個人設定は有効ではありません。ファイルは変更していません" ;;
+    ja:*) _message="${_root}/${_old} は setup.local.toml に変換できなかったため、その個人設定は有効ではありません。ファイルは変更していません" ;;
+    *:both) _message="setup.local.toml is in effect; the older ${_root}/${_old} is not read" ;;
+    *:output) _message="the personal settings in ${_root}/${_old} are not in effect, because --output does not change the repo. The file was not changed" ;;
+    *) _message="${_root}/${_old} could not be converted to setup.local.toml, so its personal settings are not in effect. The file was not changed" ;;
+  esac
+  case "${_LANG:-en}" in
+    zh-TW)
+      [[ -z "${_keys}" ]] || _message+="。沒有生效的設定：${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+="。處理方式：在 repo 內執行 just docker setup apply 轉換它，再重新執行"
+      else
+        _message+="。處理方式：把還需要的設定寫到 setup.local.toml（例如 just docker setup set --local <section>.<key> <值>），再刪除 ${_old}"
+      fi
+      ;;
+    zh-CN)
+      [[ -z "${_keys}" ]] || _message+="。没有生效的设置：${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+="。处理方式：在 repo 内执行 just docker setup apply 转换它，再重新执行"
+      else
+        _message+="。处理方式：把还需要的设置写到 setup.local.toml（例如 just docker setup set --local <section>.<key> <值>），再删除 ${_old}"
+      fi
+      ;;
+    ja)
+      [[ -z "${_keys}" ]] || _message+="。有効ではない設定: ${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+="。対処: repo 内で just docker setup apply を実行して変換し、もう一度実行してください"
+      else
+        _message+="。対処: 必要な設定を setup.local.toml に書き（例: just docker setup set --local <section>.<key> <値>）、${_old} を削除してください"
+      fi
+      ;;
+    *)
+      [[ -z "${_keys}" ]] || _message+=". Settings not in effect: ${_keys}"
+      if [[ "${_why}" == output ]]; then
+        _message+=". To fix it: run just docker setup apply in the repo to convert the file, then run this again"
+      else
+        _message+=". To fix it: put the settings you still need in setup.local.toml (for example just docker setup set --local <section>.<key> <value>), then delete ${_old}"
+      fi
+      ;;
+  esac
   _log_warn "${_service}" local_conf_not_in_effect \
     "display=${_message}" "path=${_root}/${_old}"
   # stale-path-lint: allow-end
