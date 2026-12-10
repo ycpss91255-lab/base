@@ -28,6 +28,12 @@ _detect_lang() {
   esac
 }
 
+_require_option_value() {
+  [[ -z "${3:-}" || "${3}" == -* ]] || return 0
+  printf '[%s] ERROR: %s requires a value\n' "${1}" "${2}" >&2
+  exit 2
+}
+
 # _sanitize_lang <outvar_name> [<script_name>]
 #
 # Reads the current value of the nameref, and if it's not in
