@@ -926,7 +926,7 @@ _chain_gated() {
       _want+=("${_j}=success")
     fi
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 13 ]] || fail "expected thirteen gated jobs, read ${#_want[@]}"
+  [[ "${#_want[@]}" -eq 14 ]] || fail "expected fourteen gated jobs, read ${#_want[@]}"
   for _j in ${FULL_RUN_JOBS}; do
     _want+=("${_j}=success")
   done
@@ -1253,7 +1253,7 @@ _release_outputs() {
 }
 
 # why: the tag ruleset requires the `release-checks` check, so it must go
-# green on a release run in which every job, every release-only ones
+# green on a release run in which every job, the release-only ones
 # included, succeeded.
 @test "chain: a tag push or workflow_dispatch with every job green passes release-checks (base#2205)" {
   local _run _out _results
@@ -1320,7 +1320,7 @@ _release_outputs() {
   done
 }
 
-# why: every release-only jobs must be selected, not one, for the run to be a
+# why: every release-only job must be selected, not one, for the run to be a
 # release run.
 @test "chain: a run that selects only one release-only job does not carry the release-checks name (base#2205)" {
   local _out _j
@@ -1336,7 +1336,7 @@ _release_outputs() {
 # why: a skipped job is shown under its id or its unexpanded name, so
 # neither may be the required name; and only `always()` keeps a failed
 # need from skipping it on a release run.
-@test "self-test.yaml: release-gate runs always, needs the rollup and every release-only jobs, and reads their keys (base#2205)" {
+@test "self-test.yaml: release-gate runs always, needs the rollup and every release-only job, and reads their keys (base#2205)" {
   local _needs _j _keys
   run yq '.jobs."release-gate".if // ""' "${SELF_WF}"
   assert_output 'always()'
