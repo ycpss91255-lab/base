@@ -8058,7 +8058,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (230)
+### test/bats/unit/setup_cmd_spec.bats (245)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8305,6 +8305,21 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `show tells a dotless spec from a split it could not make (base#1185)` | base#1185 -- the splitter gained a second way to answer non-zero, and `show` was reading both as "this spec names a whole section" |
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
+| `setup.sh apply leaves nothing in TMPDIR when .env.generated already exists (base#2658)` | - |
+| `setup.sh apply does not report its own memo directory as unwritable (base#2658)` | - |
+| `setup.sh apply merges each layer chain once across the .env.generated source (base#2658)` | - |
+| `setup.sh apply removes the memo directory when it fails (base#2658)` | - |
+| `setup.sh apply removes the memo directory on INT and TERM (base#2658)` | - |
+| `setup.sh apply reclaims the memo directory a killed apply left behind (base#2658)` | - |
+| `setup.sh apply keeps the memo directory of an apply that is still running (base#2658)` | - |
+| `memo reclaim removes only what a finished process of this host and namespace left (base#2658)` | - |
+| `memo reclaim keeps the directory of another user (base#2658)` | - |
+| `memo reclaim keeps everything when the owner cannot be judged (base#2658)` | - |
+| `memo open gives up a path it did not create and leaves it in place (base#2658)` | - |
+| `memo open still works when the process cannot be identified (base#2658)` | - |
+| `memo open registers its cleanup once however often it runs (base#2658)` | - |
+| `memo scope names the host and the PID namespace, or nothing (base#2658)` | - |
+| `setup.sh apply cleans its memo and passes on the status of a failed generation (base#2658)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
