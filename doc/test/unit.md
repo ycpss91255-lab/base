@@ -1825,7 +1825,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (89)
+### test/bats/unit/compose_emit/gen_spec.bats (93)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -1925,6 +1925,10 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml emits restart: on a deployable stage that carries overrides (#840)` | - |
 | `generate_compose_yaml quotes an on-failure:N policy on the deployable stage (#840)` | - |
 | `generate_compose_yaml emits no restart: field at all for restart = no (#840)` | - |
+| `generate_compose_yaml does not warn about restart for a non-deployable stage when the policy is valid (base#2148)` | - |
+| `generate_compose_yaml does not warn about restart for a non-deployable stage with overrides when the policy is valid (base#2148)` | - |
+| `generate_compose_yaml names the invalid restart value when a non-deployable stage comes first (base#2148)` | - |
+| `generate_compose_yaml names the invalid restart value when a non-deployable stage with overrides comes first (base#2148)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
 
