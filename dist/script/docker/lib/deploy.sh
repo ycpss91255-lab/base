@@ -1349,7 +1349,7 @@ _deploy_abort_cleanup() {
       "display=[setup] deploy: could not remove the work dir ${_work}: ${_why}" \
       "path=${_work}" || true
   fi
-  trap - PIPE
+  trap : PIPE
   return 0
 }
 
