@@ -1196,6 +1196,106 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_DEPLOY_OWNER_LABEL="base.deploy.owner"
+_DEPLOY_EXTRACT_OWNER=""
+
+_deploy_machine_id() {
+  local _id=""
+  { read -r _id < /etc/machine-id; } 2>/dev/null || true
+  printf '%s' "${_id:--}"
+}
+
+_deploy_proc_start() {
+  local _stat=""
+  { _stat="$(< "/proc/${1}/stat")"; } 2>/dev/null || return 1
+  local -a _fields=()
+  read -r -a _fields <<< "${_stat##*) }"
+  [[ "${_fields[19]:-}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${_fields[19]}"
+}
+
+_deploy_owner_record() {
+  local _pid="${1:?"${FUNCNAME[0]}: missing pid"}"
+  local _start="" _boot="" _ns="" _host=""
+  [[ /proc/self -ef "/proc/${BASHPID}" ]] || return 1
+  _start="$(_deploy_proc_start "${_pid}")" || return 1
+  { read -r _boot < /proc/sys/kernel/random/boot_id; } 2>/dev/null || return 1
+  _ns="$(readlink /proc/self/ns/pid)" || return 1
+  _ns="${_ns//[!0-9]/}"
+  _host="$(uname -n)" || return 1
+  [[ -n "${_boot}" && -n "${_ns}" && -n "${_host}" ]] || return 1
+  printf '1:%s:%s:%s:%s:%s:%s:%s' "${EUID}" "${_pid}" "${_start}" \
+    "${_boot}" "${_ns}" "$(_deploy_machine_id)" "${_host}"
+}
+
+_deploy_owner_gone() {
+  local _pattern='^1:[0-9]+:[0-9]+:[0-9]+:[0-9a-f-]+:[0-9]+:[^:]+:[^:]+$'
+  [[ "${1:-}" =~ ${_pattern} ]] || return 2
+  local _uid _pid _start _boot _ns _machine _host
+  IFS=: read -r _ _uid _pid _start _boot _ns _machine _host <<< "${1}"
+  [[ "${_uid}" == "${EUID}" ]] || return 1
+  local _self _self_boot _self_ns _self_machine _self_host
+  _self="$(_deploy_owner_record "$$")" || return 2
+  IFS=: read -r _ _ _ _ _self_boot _self_ns _self_machine _self_host <<< "${_self}"
+  if [[ "${_boot}" != "${_self_boot}" ]]; then
+    [[ "${_machine}" != "-" && "${_machine}" == "${_self_machine}" \
+       && "${_host}" == "${_self_host}" ]] && return 0
+    return 2
+  fi
+  [[ "${_ns}" == "${_self_ns}" ]] || return 2
+  [[ -e "/proc/${_pid}" ]] || return 0
+  local _now
+  _now="$(_deploy_proc_start "${_pid}")" || return 2
+  [[ "${_now}" == "${_start}" ]] && return 1
+  return 0
+}
+
+_list_extract_containers() {
+  docker ps -a --no-trunc --filter "label=${1}" \
+    --format "{{.ID}} {{.Label \"${_DEPLOY_OWNER_LABEL}\"}}" 2>/dev/null
+}
+
+_DEPLOY_STDOUT=""
+
+_end_container_id_capture() {
+  [[ -n "${_DEPLOY_STDOUT}" ]] || return 0
+  exec 1>&"${_DEPLOY_STDOUT}" {_DEPLOY_STDOUT}>&-
+  _DEPLOY_STDOUT=""
+}
+
+_remove_own_extract_containers() {
+  _end_container_id_capture
+  [[ -n "${_DEPLOY_EXTRACT_OWNER}" ]] || return 0
+  local _list="" _id _label="${_DEPLOY_OWNER_LABEL}=${_DEPLOY_EXTRACT_OWNER}"
+  if ! _list="$(_list_extract_containers "${_label}")"; then
+    _log_warn setup deploy_container_list_failed \
+      "display=[setup] deploy: could not check for a leftover container. Find it with: docker ps -a --filter label=${_label} -- and remove it with: docker rm -f <id>" \
+      "label=${_label}" || true
+  fi
+  while read -r _id _; do
+    [[ -n "${_id}" ]] || continue
+    docker rm -f "${_id}" >/dev/null 2>&1 || true
+  done <<< "${_list}"
+  _DEPLOY_EXTRACT_OWNER=""
+}
+
+_reclaim_extract_containers() {
+  local _list _id _owner _gone
+  _list="$(_list_extract_containers "${_DEPLOY_OWNER_LABEL}")" || return 0
+  while read -r _id _owner; do
+    [[ -n "${_id}" ]] || continue
+    _gone=0
+    _deploy_owner_gone "${_owner}" || _gone=$?
+    case "${_gone}" in
+      0) docker rm -f "${_id}" >/dev/null 2>&1 || true ;;
+      2)
+        _log_info setup deploy_container_kept \
+          "display=[setup] deploy: kept container ${_id}: cannot tell whether the deploy that created it is still running. If it is not, remove it with: docker rm -f ${_id}" \
+          "container=${_id}" ;;
+    esac
+  done <<< "${_list}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1265,7 +1365,7 @@ _generate_deploy_bundle() {
     _caller_trap="${_pt[0]}"
   fi
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
-  trap "__s=\$?; rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  trap "__s=\$?; _remove_own_extract_containers; rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
@@ -1308,6 +1408,11 @@ _generate_deploy_bundle() {
   _render_deploy_readme "${_work}/README" "${_name}" "${_stage}" "${_image}" \
     "${_gdb_local_sections[*]-}"
 
+  local _deploy_pid="${BASHPID}"
+  if [[ "${DRY_RUN:-false}" != "true" ]]; then
+    _reclaim_extract_containers
+  fi
+
   local _rc=0
   # Build the image tagged <repo>:<stage>-<version> so the field docker load
   # aligns with the compose image ref.
@@ -1328,13 +1433,32 @@ _generate_deploy_bundle() {
   # file" error. Catch it here at generate time with a clear, actionable
   # message instead (never-fail-silently, PRD invariant 2).
   if (( _rc == 0 )) && (( ${#_binds[@]} > 0 )); then
-    local _xc="${_container}-cfgextract"
-    _dry_run_cmd docker create --name "${_xc}" "${_image}" || _rc=$?
+    local _xc="" _owner=""
+    _owner="$(_deploy_owner_record "${_deploy_pid}")" \
+      || _owner="unverified:${_work##*/}:$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+    local -a _create=(docker create --label "${_DEPLOY_OWNER_LABEL}=${_owner}" "${_image}")
+    if [[ "${DRY_RUN:-false}" == "true" ]]; then
+      _dry_run_cmd "${_create[@]}"
+      _xc="CONTAINER"
+    else
+      _DEPLOY_EXTRACT_OWNER="${_owner}"
+      exec {_DEPLOY_STDOUT}>&1 1> "${_work}/container-id"
+      _dry_run_cmd "${_create[@]}" || _rc=$?
+      _end_container_id_capture
+      if ! read -r _xc < "${_work}/container-id" || (( _rc != 0 )); then
+        _xc=""
+      fi
+      rm -f -- "${_work}/container-id"
+      if (( _rc == 0 )) && [[ -z "${_xc}" ]]; then
+        _log_err setup deploy_container_id_missing \
+          "display=[setup] deploy: docker create did not return a complete container ID"
+      fi
+    fi
     local _bn _cp_ok
     for _bn in "${!_binds[@]}"; do
       (( _rc == 0 )) || break
       _cp_ok=1
-      _dry_run_cmd docker cp "${_xc}:${_binds["${_bn}"]}" "${_work}/config/${_bn}" || _cp_ok=0
+      [[ -n "${_xc}" ]] && _dry_run_cmd docker cp "${_xc}:${_binds["${_bn}"]}" "${_work}/config/${_bn}" || _cp_ok=0
       # A real run must land a regular file. DRY_RUN only plans (docker cp is
       # echoed, nothing is written), so skip the existence check there.
       if [[ "${DRY_RUN:-false}" != "true" ]] \
@@ -1346,7 +1470,10 @@ _generate_deploy_bundle() {
         break
       fi
     done
-    _dry_run_cmd docker rm -f "${_xc}" || true
+    if [[ -n "${_xc}" ]]; then
+      _dry_run_cmd docker rm -f "${_xc}" || true
+    fi
+    _remove_own_extract_containers
   fi
 
   # Install the assembled bundle into the output folder.
