@@ -1534,6 +1534,45 @@ EOF
   refute grep -q '\.base/dist/dist/' "${DF}"
 }
 
+@test "migration (flat-to-dist): a COPY of .base/script/ci is left alone, the tree never moved to dist/" {
+  cat > "${DF}" <<'EOF'
+FROM busybox AS devel-test
+COPY .base/script/docker/lib /lint/lib
+COPY --chmod=0755 .base/script/ci/check_commit_attribution.sh /base-ci/check_commit_attribution.sh
+EOF
+  run bash -c "$(_src); apply_migrations '${DF}'"
+  assert_success
+  assert grep -Fxq 'COPY .base/dist/script/docker/lib /lint/lib' "${DF}"
+  assert grep -Fxq 'COPY --chmod=0755 .base/script/ci/check_commit_attribution.sh /base-ci/check_commit_attribution.sh' "${DF}"
+}
+
+@test "migration (flat-to-dist): detect false when only a path that never moved is named" {
+  cat > "${DF}" <<'EOF'
+FROM busybox AS devel-test
+COPY .base/script/ci/check_commit_attribution.sh /base-ci/
+EOF
+  run bash -c "$(_src); _migrate_flat_to_dist_detect '${DF}'"
+  assert_failure 1
+}
+
+@test "migration (flat-to-dist): every file base ships under script/ still resolves after the migrations" {
+  local _path _count=0 _missing=""
+  printf 'FROM busybox AS devel-test\n' > "${DF}"
+  while IFS= read -r _path; do
+    printf 'COPY .base/%s /x/\n' "${_path#/source/}" >> "${DF}"
+    _count=$((_count + 1))
+  done < <(find /source/script -type f | LC_ALL=C sort)
+  assert [ "${_count}" -gt 10 ]
+
+  run bash -c "$(_src); apply_migrations '${DF}'"
+  assert_success
+  while IFS= read -r _path; do
+    [[ -e "/source/${_path}" ]] || _missing+="${_path}"$'\n'
+  done < <(sed -n 's#^COPY \.base/\([^ ]*\) /x/$#\1#p' "${DF}")
+  assert_equal "${_missing}" ""
+  assert_equal "$(grep -c '^COPY \.base/[^ ]* /x/$' "${DF}")" "${_count}"
+}
+
 # ── dispatcher over the whole v0.41.0 shape ─────────────────────────────────
 # The unit tests above drive one {detect, transform} pair each. This one
 # drives the dispatcher over the shape a real v0.41.0 consumer carries,
