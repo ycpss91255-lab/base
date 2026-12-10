@@ -727,7 +727,7 @@ tag 時把 Dockerfile 的某個 target stage 推到 registry；它的參數、�
 範例，以及 base release 的 source archive 與下游 release 有何不同，見
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests 8f7fde362d74 af513416b76f -->
+<!-- sync: development-and-tests f90eb38680ef 8f12dbd4e991 -->
 ## 開發與測試
 
 在 base checkout 內（`script/test/justfile.test`）：
@@ -752,7 +752,9 @@ just githooks check     # 確認 hook 已啟用（啟用時 exit 0）
 不需要 Docker；CI 也跑同樣的檢查，仍是真正的關卡。
 `commit-msg` hook 會拒絕含有 AI 歸屬標記的 commit 訊息。
 若 `core.hooksPath` 已指向其他目錄，install 會串接而不是取代它：`.git/` 底下的
-dispatcher 先跑 repo 追蹤的 hook，再跑你原本的 hook，你的目錄不會被修改。
+dispatcher 先跑 repo 的 `commit-msg` 與 `pre-push`，再跑你原本的；其他 hook 只跑你的。
+這個 clone 接收 push 時不會執行 `.githooks/` 的檔案，因為內容由推送者決定。
+你的目錄不會被修改。
 新的 hook 請放在你自己的目錄：直接寫進 dispatcher 目錄會取代該 hook 的檢查。
 這時 `just githooks check` 會失敗並指出是哪個 hook；重跑 install 會恢復檢查，
 被換下的檔案留在同一個目錄。
