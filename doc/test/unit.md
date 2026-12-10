@@ -4224,7 +4224,7 @@ hold the hook to leaving ordinary messages alone.
 | `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
 | `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
 
-### test/bats/unit/githooks_spec.bats (35)
+### test/bats/unit/githooks_spec.bats (38)
 
 Unit tests for the local git hooks (`.githooks/pre-push`) and their
 installer (`script/githooks/install.sh`). The pre-push hook is the first,
@@ -4270,6 +4270,9 @@ silently disable hooks that are already in use.
 | `install --check: fails and names a chained hook that was changed (base#2486)` | - |
 | `install: re-running repairs an overwritten chained hook and keeps the replaced file (base#2486)` | - |
 | `install: re-running updates an older dispatcher and keeps its file (base#2486)` | - |
+| `install: a push still updates the files once push-to-checkout stops being runnable (base#2486)` | - |
+| `install: a push to a dirty checkout is refused once push-to-checkout stops being runnable (base#2486)` | - |
+| `install: a push-to-checkout hook added after chaining runs without re-installing (base#2486)` | - |
 
 ### test/bats/unit/gitignore_spec.bats (55)
 

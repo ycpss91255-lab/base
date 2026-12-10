@@ -610,3 +610,78 @@ _overwrite_chained_hook() {
   assert_success
   _assert_ran pre-commit 3
 }
+
+_use_absolute_push_to_checkout() {
+  _plant_tracked_hooks
+  _use_other_hooks
+  echo other-hooks/ >> "${REPO}/.git/info/exclude"
+  _plant_other_hook push-to-checkout "git read-tree -u -m HEAD \"\$1\""
+  git -C "${REPO}" config --local core.hooksPath "${REPO}/other-hooks"
+}
+
+_push_file() {
+  echo "${1}" > "${SCRATCH}/clone/${1}"
+  git -C "${SCRATCH}/clone" add "${1}"
+  git -C "${SCRATCH}/clone" -c user.name=fixture \
+    -c user.email=fixture@example.invalid -c commit.gpgSign=false \
+    commit -q -m "${1}"
+  run git -C "${SCRATCH}/clone" push -q origin HEAD
+}
+
+@test "install: a push still updates the files once push-to-checkout stops being runnable (base#2486)" {
+  _use_absolute_push_to_checkout
+  _install_in_repo
+  assert_success
+  _commit
+  _push_to_checked_out_branch
+  assert_success
+  _assert_ran push-to-checkout 1
+  chmod -x "${REPO}/other-hooks/push-to-checkout"
+  _push_file not-executable
+  assert_success
+  [ -f "${REPO}/not-executable" ] || fail "the push did not update the checked-out files"
+  rm "${REPO}/other-hooks/push-to-checkout"
+  _push_file removed
+  assert_success
+  [ -f "${REPO}/removed" ] || fail "the push did not update the checked-out files"
+  run git -C "${REPO}" diff --cached --name-only
+  assert_output ""
+  _assert_ran push-to-checkout 1
+}
+
+@test "install: a push to a dirty checkout is refused once push-to-checkout stops being runnable (base#2486)" {
+  _use_absolute_push_to_checkout
+  _install_in_repo
+  assert_success
+  echo clean > "${REPO}/tracked.txt"
+  _commit
+  _push_to_checked_out_branch
+  assert_success
+  chmod -x "${REPO}/other-hooks/push-to-checkout"
+  local _head
+  _head="$(git -C "${REPO}" rev-parse HEAD)"
+  echo dirty > "${REPO}/tracked.txt"
+  _push_file unstaged
+  assert_failure
+  assert_output --partial "Working directory has unstaged changes"
+  git -C "${REPO}" add tracked.txt
+  _push_file staged
+  assert_failure
+  assert_output --partial "Working directory has staged changes"
+  [ "$(git -C "${REPO}" rev-parse HEAD)" = "${_head}" ] || fail "the refused push moved HEAD"
+  [ "$(cat "${REPO}/tracked.txt")" = dirty ] || fail "the refused push changed the files"
+  [ ! -e "${REPO}/unstaged" ] || fail "the refused push wrote files"
+}
+
+@test "install: a push-to-checkout hook added after chaining runs without re-installing (base#2486)" {
+  _plant_tracked_hooks
+  _use_other_hooks
+  git -C "${REPO}" config --local core.hooksPath "${REPO}/other-hooks"
+  _install_in_repo
+  assert_success
+  _commit
+  _plant_other_hook push-to-checkout 'exit 1'
+  _push_to_checked_out_branch
+  assert_failure
+  _assert_ran push-to-checkout 1
+}
