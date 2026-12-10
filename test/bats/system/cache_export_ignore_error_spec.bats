@@ -12,7 +12,7 @@
 # network or a credential. The image itself builds.
 #
 # Requires the ci-system compose service (host /var/run/docker.sock and
-# the template-system builder that test.sh _system_setup creates and
+# the builder that test.sh _system_setup creates and
 # `use`s). Skips when the socket is absent.
 
 bats_require_minimum_version 1.5.0
@@ -43,7 +43,7 @@ teardown_file() {
 # _build_with_cache_to <cache-to> <metadata-file>
 _build_with_cache_to() {
   docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target probe \
     --cache-to "${1}" \
     --metadata-file "${2}" \

@@ -412,7 +412,16 @@ mutation-required *args:
 system:
     #!/usr/bin/env bash
     set -euo pipefail
-    trap './script/prune.sh --orphan-projects || true' EXIT
+    run=""
+    finish() {
+      pkill -TERM -P "$$" 2>/dev/null || true
+      if [[ -n "${run}" ]]; then
+        docker stop --time 60 "${run}" >/dev/null 2>&1 || true
+        docker rm -f "${run}" >/dev/null 2>&1 || true
+      fi
+      ./script/prune.sh --orphan-projects || true
+    }
+    trap finish EXIT
     TEST_TOOLS_IMAGE="${TEST_TOOLS_IMAGE:-$(./script/test/test.sh --test-tools-image)}"
     export TEST_TOOLS_IMAGE
     COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(./script/test/test.sh --compose-project-name)}"
@@ -422,7 +431,8 @@ system:
     export HOST_UID HOST_GID
     ./script/test/test.sh --await-project
     just docker build --target test-tools
-    docker compose run --rm ci-system
+    run="${COMPOSE_PROJECT_NAME}-system-$$"
+    docker compose run --rm --name "${run}" ci-system
 
 # lifecycle: RECLAIMS ITS OWN RUN. Like `system` it drives compose
 # directly (the tooling build) and so carries its own --orphan-projects

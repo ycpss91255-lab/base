@@ -1282,7 +1282,35 @@ _coverage_parallel_merge() {
 # fixtures so the runtime smoke gate is actually exercised end-to-end,
 # not just static-grep asserted.
 
-readonly _SYSTEM_BUILDER="template-system"
+readonly _SYSTEM_OWNER_LABEL="base.system.owner"
+BASE_SYSTEM_BUILDER=""
+
+_system_state_volume() {
+  printf 'buildx_buildkit_%s0_state' "${1}"
+}
+
+_system_remove_builder() {
+  local _volume
+  _volume="$(_system_state_volume "${1}")"
+  docker buildx rm "${1}" >/dev/null 2>&1 || true
+  docker rm -f "${_volume%_state}" >/dev/null 2>&1 || true
+  docker volume rm "${_volume}" >/dev/null 2>&1 || true
+}
+
+_system_reclaim_builders() {
+  local _volume _owner _live
+  while IFS= read -r _volume; do
+    [[ "${_volume}" =~ ^buildx_buildkit_(base-system-.+)0_state$ ]] || continue
+    local _builder="${BASH_REMATCH[1]}"
+    _owner="$(docker volume inspect \
+      --format "{{index .Labels \"${_SYSTEM_OWNER_LABEL}\"}}" "${_volume}" 2>/dev/null)" || continue
+    [[ "${_owner}" =~ ^[0-9a-f]{64}$ ]] || continue
+    _live="$(docker ps -q --no-trunc --filter "id=${_owner}" 2>/dev/null)" || continue
+    [[ -z "${_live}" ]] || continue
+    echo "Reclaiming ${_builder}: the run that created it has ended."
+    _system_remove_builder "${_builder}"
+  done < <(docker volume ls -q --filter "label=${_SYSTEM_OWNER_LABEL}" 2>/dev/null)
+}
 
 _system_setup() {
   # Socket path is overridable via SYSTEM_DOCKER_SOCK (default the real
@@ -1296,26 +1324,54 @@ _system_setup() {
   command -v docker >/dev/null 2>&1 \
     || _die ci_no_docker_cli "system mode requires docker CLI in the test-tools image (test-tools < v0.23.2 lacks it)."
 
-  # Dedicated buildx builder isolates the cache from the host's default
-  # context, so prune at the end only touches our cache (not the user's
-  # other docker work). `--use` switches active builder for this process.
-  if ! docker buildx inspect "${_SYSTEM_BUILDER}" >/dev/null 2>&1; then
-    docker buildx create --name "${_SYSTEM_BUILDER}" --driver docker-container --bootstrap >/dev/null
-  fi
-  docker buildx use "${_SYSTEM_BUILDER}"
+  _system_reclaim_builders
+
+  local _owner
+  _owner="$(docker inspect --type container --format '{{.Id}}' "${HOSTNAME}" 2>/dev/null)" || _owner=""
+  [[ -n "${_owner}" ]] \
+    || echo "No container is named ${HOSTNAME}: a killed run would leave its builder behind." >&2
+  BASE_SYSTEM_BUILDER="base-system-${HOSTNAME}-$$"
+  export BASE_SYSTEM_BUILDER
+  docker volume create --label "${_SYSTEM_OWNER_LABEL}=${_owner}" \
+    "$(_system_state_volume "${BASE_SYSTEM_BUILDER}")" >/dev/null
+  docker buildx create --name "${BASE_SYSTEM_BUILDER}" --driver docker-container --bootstrap >/dev/null
+  docker buildx use "${BASE_SYSTEM_BUILDER}"
 }
 
 _system_teardown() {
-  # Prune only the dedicated builder's cache. Leaves the host's default
-  # context untouched so the user's other docker workflows aren't
-  # disturbed. `|| true` because builder may already be gone if
-  # something earlier aborted partway through.
-  docker buildx prune --builder "${_SYSTEM_BUILDER}" -af >/dev/null 2>&1 || true
+  [[ -n "${BASE_SYSTEM_BUILDER}" ]] || return 0
+  _system_remove_builder "${BASE_SYSTEM_BUILDER}"
+}
+
+_system_descendants() {
+  local _pid
+  for _pid in $(pgrep -P "${1}"); do
+    printf '%s\n' "${_pid}"
+    _system_descendants "${_pid}"
+  done
+}
+
+_system_interrupted() {
+  trap '' INT TERM
+  local _pids
+  local _deadline=$(( SECONDS + 30 ))
+  _pids="$(_system_descendants "$$")"
+  # shellcheck disable=SC2086
+  kill -INT ${_pids} 2>/dev/null || true
+  while [[ -n "$(pgrep -P "$$")" ]] && (( SECONDS < _deadline )); do
+    sleep 0.2
+  done
+  _pids="$(_system_descendants "$$")"
+  # shellcheck disable=SC2086
+  kill -KILL ${_pids} 2>/dev/null || true
+  exit "${1}"
 }
 
 _run_system() {
-  _system_setup
   trap _system_teardown EXIT
+  trap '_system_interrupted 130' INT
+  trap '_system_interrupted 143' TERM
+  _system_setup
 
   # The same helper every other bats run in this driver uses. Its own
   # nproc probe and its own flag list were a second copy of a decision
@@ -1328,8 +1384,11 @@ _run_system() {
   echo "--- Running Bats System Runtime Tests (${_label}) ---"
   local _report_dir _rc=0 _ran _skipped
   _report_dir="$(mktemp -d)"
+  set -m
   bats "${_bats_args[@]}" --report-formatter junit --output "${_report_dir}" \
-    "${REPO_ROOT}/test/bats/system/" || _rc=$?
+    "${REPO_ROOT}/test/bats/system/" &
+  set +m
+  wait "$!" || _rc=$?
   _ran="$(_junit_case_pairs "${_report_dir}/report.xml" all)"
   _skipped="$(_junit_case_pairs "${_report_dir}/report.xml" skipped \
     | tr '\t' ' ' | paste -sd ';' -)"

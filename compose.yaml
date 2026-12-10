@@ -140,8 +140,8 @@ services:
   # default `just test` flow. Local users run via
   # `just test system`; CI runs via a dedicated
   # System Test job
-  # in self-test.yaml. The dedicated buildx builder (template-system)
-  # is created/pruned per test.sh --system run so this service does
+  # in self-test.yaml. The dedicated buildx builder
+  # is created/removed per test.sh --system run so this service does
   # NOT pollute the host's default buildx context or shared image cache.
   ci-system:
     image: ${TEST_TOOLS_IMAGE:?set by 'just test' / 'just docker build --target test-tools' -- run one of those instead of driving docker compose directly}

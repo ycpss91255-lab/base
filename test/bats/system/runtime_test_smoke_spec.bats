@@ -18,7 +18,7 @@
 #
 # Each @test invokes one `docker buildx build` call (~5-15s amd64,
 # ~30-60s arm64 QEMU). The dedicated buildx builder
-# (template-system, set up by test.sh _system_setup) isolates
+# (set up by test.sh _system_setup) isolates
 # the cache from the user's other docker work.
 
 setup_file() {
@@ -56,7 +56,7 @@ teardown_file() {
 _build_runtime_test() {
   local _cmd="$1"
   docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target runtime-test \
     --build-arg "RUNTIME_SMOKE_CMD=${_cmd}" \
     --progress=plain \
