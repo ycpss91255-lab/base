@@ -4545,7 +4545,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_pre_hook: DRY_RUN=true -> hook skipped silently (#440)` | DRY_RUN skip (pre) |
 | `_run_post_hook: DRY_RUN=true -> hook skipped silently (#440)` | DRY_RUN skip (post) |
 
-### test/bats/unit/host_portability_doc_spec.bats (4)
+### test/bats/unit/host_portability_doc_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
@@ -4553,6 +4553,8 @@ forwarding for caller abort, and DRY_RUN skip.
 | `overview.html: every function named after a script is defined in that script (base#2128)` | - |
 | `host-portability.md: every call has a row and every row names a file and a function (base#2128)` | - |
 | `host-portability.md: every listed place still makes the call it is listed under (base#2128)` | - |
+| `_site_body: a function ends at its own closing brace and the rest is top level (base#1665)` | - |
+| `_site_body: a heredoc with no end is an error (base#1665)` | - |
 
 ### test/bats/unit/i18n_orphan_lint_spec.bats (21)
 
