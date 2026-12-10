@@ -58,23 +58,33 @@ _hit() {
   printf '::error::%s: %s\n' "$1" "$2"
   hits=$((hits + 1))
 }
+_match() {
+  local text="$1" rc=0
+  shift
+  grep "$@" <<<"${text}" || rc=$?
+  if [[ "${rc}" -gt 1 ]]; then
+    printf '::error::grep failed with status %d\n' "${rc}" >&2
+    exit 2
+  fi
+  return "${rc}"
+}
 # _is_noreply <text>: true when a line of <text> is the noreply address,
 # compared whole and without regard to case, base#1989.
 _is_noreply() {
-  grep -qixF "${addr}" <<<"$1"
+  _match "$1" -qixF "${addr}"
 }
 
 _scan_text() {
   local where="$1" text="$2" trailers msg emails
   trailers="$(git interpret-trailers --parse --no-divider <<<"${text}")"
   msg="${text}"$'\n'"${trailers}"
-  if grep -qiE "${footer}" <<<"${msg}"; then
+  if _match "${msg}" -qiE "${footer}"; then
     _hit "${where}" "generated-with footer in message"
   fi
-  if grep -qiE "${coauthor}" <<<"${msg}"; then
+  if _match "${msg}" -qiE "${coauthor}"; then
     _hit "${where}" "co-author trailer naming the model in message"
   fi
-  emails="$(grep -oE "${email_token}" <<<"${trailers}" || true)"
+  emails="$(_match "${trailers}" -oE "${email_token}")" || [[ $? -eq 1 ]] || exit 2
   if _is_noreply "${emails}"; then
     _hit "${where}" "noreply address in message"
   fi
@@ -89,7 +99,9 @@ if [[ "${EVENT_NAME}" == pull_request && -n "${GITHUB_EVENT_PATH:-}" ]]; then
   _scan_text "pull request text" "${pr_text}"
 fi
 
+shas="$(git rev-list "${BASE_SHA}..${HEAD_SHA}")"
 while IFS= read -r sha; do
+  [[ -n "${sha}" ]] || continue
   count=$((count + 1))
   _scan_text "commit ${sha}" "$(git log -1 --format='%B' "${sha}")"
   # The address as the author identity is attribution even when the message
@@ -102,7 +114,7 @@ while IFS= read -r sha; do
   if _is_noreply "$(git log -1 --format='%ce' "${sha}")"; then
     _hit "commit ${sha}" "noreply address as committer email"
   fi
-done < <(git rev-list "${BASE_SHA}..${HEAD_SHA}")
+done <<<"${shas}"
 
 if [[ "${hits}" -gt 0 ]]; then
   exit 1
