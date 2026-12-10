@@ -10256,7 +10256,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (36)
+### test/bats/unit/transcript_spec.bats (40)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10346,6 +10346,10 @@ call begin + detach
 | `transcript: _transcript_detach is a no-op when the transcript never began (#608)` | - |
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
+| `transcript: the next run recovers the raw capture a killed run left behind (base#2666)` | - |
+| `transcript: a recovered raw capture counts toward wrapper_transcript_keep (base#2666)` | - |
+| `transcript: a raw capture with no owner record goes only after the retention days (base#2666)` | - |
+| `transcript: the raw capture of a run still in progress is left alone (base#2666)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (11)
 

@@ -618,3 +618,85 @@ STUB
     assert_success
   done
 }
+
+_kill_transcript_run() {
+  run bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'output before the kill\n'
+    kill -KILL \$\$
+  "
+  assert_failure
+}
+
+_count_transcripts() {
+  find "${TMP_DIR}/log/build" -type f -name "$1" | wc -l
+}
+
+@test "transcript: the next run recovers the raw capture a killed run left behind (base#2666)" {
+  _kill_transcript_run
+  assert_equal "$(_count_transcripts '*.log.raw')" 1
+  _run_transcript_harness build
+  assert_success
+  assert_equal "$(_count_transcripts '*.log.raw')" 0
+  assert_equal "$(_count_transcripts '*.log')" 2
+  run grep -rlF "output before the kill" "${TMP_DIR}/log/build"
+  assert_success
+  assert_equal "${#lines[@]}" 1
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+}
+
+@test "transcript: a recovered raw capture counts toward wrapper_transcript_keep (base#2666)" {
+  printf '[logging]\nwrapper_transcript_keep = 1\n' > "${TMP_DIR}/setup.toml"
+  _kill_transcript_run
+  touch -d '1 hour ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_harness build
+  assert_success
+  assert_equal "$(_count_transcripts '*')" 1
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+}
+
+@test "transcript: a raw capture with no owner record goes only after the retention days (base#2666)" {
+  mkdir -p "${TMP_DIR}/log/build"
+  printf 'recent\n' > "${TMP_DIR}/log/build/recent.log.raw"
+  printf 'expired\n' > "${TMP_DIR}/log/build/expired.log.raw"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/expired.log.raw"
+  _run_transcript_harness build
+  assert_success
+  assert [ -f "${TMP_DIR}/log/build/recent.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/expired.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/expired.log" ]
+}
+
+@test "transcript: the raw capture of a run still in progress is left alone (base#2666)" {
+  bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'first half\n'
+    : > '${TMP_DIR}/ready'
+    while [[ ! -e '${TMP_DIR}/go' ]]; do sleep 0.05; done
+    printf 'second half\n'
+  " > /dev/null 2>&1 3>&- &
+  local _pid=$! _i
+  for (( _i = 0; _i < 600; _i++ )); do
+    [[ -e "${TMP_DIR}/ready" ]] && break
+    sleep 0.05
+  done
+  assert [ -e "${TMP_DIR}/ready" ]
+  touch -d '30 days ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_harness build
+  local _during
+  _during="$(_count_transcripts '*.log.raw')"
+  : > "${TMP_DIR}/go"
+  wait "${_pid}"
+  assert_equal "${_during}" 1
+  assert_equal "$(_count_transcripts '*.log.raw')" 0
+  run grep -rlF "second half" "${TMP_DIR}/log/build"
+  assert_success
+  run grep -F "first half" "${output}"
+  assert_success
+}
