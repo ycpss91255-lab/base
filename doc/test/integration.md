@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **650 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -104,7 +104,7 @@ config_gen_manifest_stale file=<f> reason=<r>
 | `config_gen_admit: a baseline the producer cannot write for the module on disk is refused with the rule's file and reason (base#1465)` | Each row is bytes the producer cannot write for the module on disk: a value its constructors refuse, a spelling it does not write, a record set no git state yields, or a list that is not its listing of the disk. Each was let through or wrongly refused by an earlier checker (base#1465 redesign r1 §1, r2 §1); add-over-src is the green twin of modify-over-src. (base#1465) |
 | `config_gen_admit: a refusal reaches the runner as rc 1, no stdout, and JSON stale and admission records naming its file and reason (base#1465)` | The checker's line is not the contract a caller reads; the runner's JSON record is, and its file attribute must survive a name holding a space, a % or a byte past 0x7e intact. (base#1465) |
 
-### test/bats/integration/config_gen_bridge_golden_spec.bats (10)
+### test/bats/integration/config_gen_bridge_golden_spec.bats (12)
 
 Every fixture under dockerfile/config-gen/testdata/corpus/s1 carries one
 explicit expectation class in testdata/golden/s1/EXPECT, one row per
@@ -121,6 +121,8 @@ stated expectation and a stale row can never stand for a deleted one.
 
 | Test | Description |
 |------|-------------|
+| `large_tables.sh writes the large fixture and its golden with the pinned sha256 (base#2639)` | - |
+| `large_tables is generated, so neither of its files sits in the config-gen module (base#2639)` | - |
 | `partition: a fixture with no EXPECT row fails` | a fixture read with no stated expectation would be judged by whatever class a default picked; the partition check must name it. |
 | `partition: an EXPECT row with no fixture fails` | a stale row for a deleted fixture would stand for a case nothing runs any more; the partition check must name it. |
 | `partition: bridge-refused-go-accepted on a non-toml11_* fixture fails` | the divergent class is today's known TOML 1.1 gap and nothing else; on any other name it would excuse a real parity break. Exactly the offending row is reported, the toml11_* one is not. |

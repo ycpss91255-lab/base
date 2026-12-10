@@ -26,6 +26,23 @@ setup() {
   S="${BATS_TEST_TMPDIR}"
 }
 
+@test "large_tables.sh writes the large fixture and its golden with the pinned sha256 (base#2639)" {
+  mkdir -p "${S}/gen/corpus/s1" "${S}/gen/golden/s1"
+  run bash /source/dockerfile/config-gen/testdata/large_tables.sh "${S}/gen"
+  assert_success
+  assert_output ""
+  assert_equal "$(sha256sum < "${S}/gen/corpus/s1/large_tables.toml")" \
+    "11cdb313bce55ed9a7a5a174d9240a5bb0a0b4e372fff7a902ea40ce86dbcd1c  -"
+  assert_equal "$(sha256sum < "${S}/gen/golden/s1/large_tables.golden")" \
+    "1b98066016149275e6e5e0ef5784f763a8f657d99e244f8bed668560d465c733  -"
+}
+
+@test "large_tables is generated, so neither of its files sits in the config-gen module (base#2639)" {
+  run find /source/dockerfile/config-gen -name 'large_tables.toml' -o -name 'large_tables.golden'
+  assert_success
+  assert_output ""
+}
+
 # ── the partition check ─────────────────────────────────────────────────────
 
 # _expect_partition <corpus-dir> <expect-file> -- succeed only when every

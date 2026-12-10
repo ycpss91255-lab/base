@@ -219,6 +219,37 @@ _df_instructions() {
     || fail "the coverage RUN does not hand ${_prof} to coverage.sh --profile"
 }
 
+_race_run() {
+  local _a="${S}/race" _body
+  rm -rf "${_a}"
+  mkdir -p "${_a}/src/testdata/corpus/s1" "${_a}/src/testdata/golden/s1" "${_a}/bin"
+  printf '%s\n' "${1}" > "${_a}/src/testdata/large_tables.sh"
+  _df_instructions > "${S}/df"
+  _body="$(awk -F'\t' '$1 == "test" && $2 ~ /^RUN / && /gate=race ok/ {print $2}' "${S}/df" \
+      | sed -E -e 's/^RUN //' -e 's/--mount=[^ ]+ +//g' \
+        -e "s#/tmp/(config-gen-corpus-root|cg-cover)#${_a}/\1#g")"
+  [[ -n "${_body}" ]] || fail "no test-stage RUN prints gate=race ok"
+  printf '#!%s\n[[ "$*" == "list -m" ]] && { echo example.com/m; exit 0; }\necho "go $1" >> "%s/go.calls"\n' \
+    "$(command -v bash)" "${_a}" > "${_a}/bin/go"
+  chmod +x "${_a}/bin/go"
+  run --separate-stderr env TMPDIR="${_a}" PATH="${_a}/bin:${PATH}" bash -c \
+    'cd "$1" && _w() { set -euo pipefail; eval "$2"; }; _w "$@"' _ "${_a}/src" "${_body}"
+}
+
+@test "Dockerfile.config-gen: the race RUN generates large_tables into testdata before it moves the corpus, and fails as race when it cannot (base#2639)" {
+  assert_spec_subject "${DOCKERFILE}" "the config generator's build/test/final Dockerfile (base#1462)"
+  _race_run 'echo t > "$1/corpus/s1/large_tables.toml"; echo g > "$1/golden/s1/large_tables.golden"'
+  assert_equal "${status}:${output}:${stderr}" "0:gate=race ok:"
+  local _root
+  _root="$(sed 's/^[^=]*=//' "${S}/race/config-gen-corpus-root")"
+  assert_equal "$(cat "${_root}/corpus/s1/large_tables.toml" "${_root}/golden/s1/large_tables.golden")" $'t\ng'
+  assert_equal "$(cat "${S}/race/go.calls")" "go test"
+  [[ ! -e "${S}/race/src/testdata" ]] || fail "the race RUN left testdata in the module"
+  _race_run 'exit 3'
+  assert_equal "${status}:${output}:${stderr}" "1::config_gen_gate_race_failed"
+  [[ ! -e "${S}/race/go.calls" ]] || fail "go test ran without the generated files"
+}
+
 # why: The shipped stage holds only the binary; the runner's binary contract
 # runs that stage, so a final stage built on the toolchain would let the
 # contract pass on a binary nobody ships.
