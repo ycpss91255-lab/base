@@ -309,7 +309,6 @@ _transcript_hold_raw() {
   local -n _thr_state="${2:?}"
   _thr_state="none"
   _TRANSCRIPT_LOCK_FD=""
-  command -v flock >/dev/null 2>&1 || return 0
   { exec {_TRANSCRIPT_LOCK_FD}>>"${_raw}"; } 2>/dev/null || return 0
   flock -n "${_TRANSCRIPT_LOCK_FD}" 2>/dev/null || return 0
   _thr_state="held"
@@ -317,34 +316,57 @@ _transcript_hold_raw() {
 
 _transcript_release_raw() {
   [[ -n "${_TRANSCRIPT_LOCK_FD:-}" ]] || return 0
-  exec {_TRANSCRIPT_LOCK_FD}>&- 2>/dev/null || true
+  { exec {_TRANSCRIPT_LOCK_FD}>&-; } 2>/dev/null || true
   _TRANSCRIPT_LOCK_FD=""
 }
 
+_transcript_raw_recorded() {
+  local _first=""
+  IFS= read -r _first < "${1:?}" || true
+  [[ "${_first}" == *" transcript_started "*" raw_lock=held" ]]
+}
+
+_transcript_claim_raw() {
+  local _raw="${1:?}"
+  exec 9<"${_raw}" || return 1
+  flock -n 9 || return 1
+  [[ "${_raw}" -ef /proc/self/fd/9 ]]
+}
+
 _transcript_recover_raw() {
-  local _raw="${1:?}" _days="${2:?}"
-  local _log="${_raw%.raw}" _first=""
-  exec 9<"${_raw}" || return 0
-  flock -n 9 2>/dev/null || return 0
-  [[ -f "${_raw}" ]] || return 0
-  IFS= read -r _first < "${_raw}" || true
-  if [[ "${_first}" != *" transcript_started "*" raw_lock=held" ]]; then
-    find "${_raw}" -maxdepth 0 -type f -mtime "+${_days}" \
-      -exec rm -f -- {} + 2>/dev/null || true
-    return 0
-  fi
-  _transcript_strip_ansi "${_raw}" "${_log}" 2>/dev/null || return 0
-  touch -r "${_raw}" -- "${_log}" 2>/dev/null || true
-  rm -f -- "${_raw}" 2>/dev/null || true
+  local _raw="${1:?}"
+  local _log="${_raw%.raw}" _part="${_raw}.part" _n=0
+  _transcript_claim_raw "${_raw}" || return 0
+  _transcript_raw_recorded "${_raw}" || return 0
+  _transcript_strip_ansi "${_raw}" "${_part}" || return 0
+  while [[ -s "${_log}" ]] \
+      && ! cmp -s -n "$(stat -c %s -- "${_log}")" -- "${_log}" "${_part}"; do
+    _n=$(( _n + 1 ))
+    _log="${_raw%.log.raw}.${_n}.log"
+  done
+  touch -r "${_raw}" -- "${_part}" || true
+  mv -f -- "${_part}" "${_log}" || return 0
+  rm -f -- "${_raw}" || true
+}
+
+_transcript_expire_raw() {
+  local _raw="${1:?}"
+  _transcript_claim_raw "${_raw}" || return 0
+  _transcript_raw_recorded "${_raw}" && return 0
+  rm -f -- "${_raw}" || true
 }
 
 _transcript_recover() {
   local _dir="${1:?}" _days="${2:-14}" _raw
-  command -v flock >/dev/null 2>&1 || return 0
   for _raw in "${_dir}"/*.log.raw; do
     [[ -f "${_raw}" && ! -L "${_raw}" ]] || continue
-    ( _transcript_recover_raw "${_raw}" "${_days}" ) 2>/dev/null || true
+    _transcript_raw_recorded "${_raw}" 2>/dev/null || continue
+    ( _transcript_recover_raw "${_raw}" ) 2>/dev/null || true
   done
+  while IFS= read -r -d '' _raw; do
+    ( _transcript_expire_raw "${_raw}" ) 2>/dev/null || true
+  done < <(find "${_dir}" -maxdepth 1 -type f -name '*.log.raw' \
+    -mtime "+${_days}" -print0 2>/dev/null)
 }
 
 # ── EXIT handler ────────────────────────────────────────────────────
