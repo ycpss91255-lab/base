@@ -269,6 +269,94 @@ _assert_foreground_run() {
   _assert_no_leftovers "foreground run"
 }
 
+_expect_one_container() {
+  local names count
+  names="$(docker ps -a --filter "name=${REPO_NAME}" --format '{{.Names}}')"
+  count="$(grep -c . <<< "${names}" || true)"
+  echo "containers after ${1}: ${count}"
+  if [[ "${count}" != 1 ]]; then
+    echo "ERROR: ${count} ${REPO_NAME} containers after ${1}, expected 1"
+    docker ps -a
+    return 1
+  fi
+}
+
+_assert_repeated_run() {
+  _step "Run again while the container is up (base#2707)"
+  just docker run -d
+  _expect_one_container "a second just docker run -d"
+  local out rc=0
+  out="$(just docker run --lang en true </dev/null 2>&1)" || rc=$?
+  echo "foreground run while up: exit ${rc}"
+  if [[ "${rc}" == 0 ]]; then
+    echo "ERROR: a foreground run succeeded while the container was already up"
+    echo "${out}"
+    return 1
+  fi
+  if [[ "${out}" != *"is already running"* || "${out}" != *"just docker stop"* ]]; then
+    echo "ERROR: the refused foreground run does not say it is already running and how to stop it"
+    echo "${out}"
+    return 1
+  fi
+  _expect_one_container "the refused foreground run"
+}
+
+_foreground_command_up() {
+  local id procs
+  id="$(docker ps -q --filter "name=${REPO_NAME}")"
+  [[ -n "${id}" ]] || return 1
+  procs="$(docker top "${id}" 2>/dev/null)" || return 1
+  grep -q 'sleep 600' <<< "${procs}"
+}
+
+_interrupt_foreground_run() {
+  local log="${TMP_ROOT}/interrupt.log" pid rc=0 _
+  set -m
+  just docker run sleep 600 </dev/null >"${log}" 2>&1 &
+  pid=$!
+  set +m
+  for _ in {1..240}; do
+    ! _foreground_command_up || break
+    kill -0 "${pid}" 2>/dev/null || break
+    sleep 0.5
+  done
+  if ! _foreground_command_up; then
+    echo "ERROR: the foreground run never started its command"
+    cat "${log}"
+    kill -KILL -- "-${pid}" 2>/dev/null || true
+    return 1
+  fi
+  kill -INT -- "-${pid}"
+  for _ in {1..120}; do
+    kill -0 -- "-${pid}" 2>/dev/null || break
+    sleep 0.5
+  done
+  if kill -0 -- "-${pid}" 2>/dev/null; then
+    echo "ERROR: the foreground run is still alive 60s after SIGINT"
+    cat "${log}"
+    kill -KILL -- "-${pid}" 2>/dev/null || true
+    return 1
+  fi
+  wait "${pid}" || rc=$?
+  echo "interrupted foreground run: exit ${rc}"
+  if [[ "${rc}" != 130 ]]; then
+    echo "ERROR: the interrupted foreground run exited ${rc}, expected 130"
+    cat "${log}"
+    return 1
+  fi
+}
+
+_assert_interrupted_run() {
+  _step "Interrupt a foreground run and assert it cleans up (base#2707)"
+  _interrupt_foreground_run
+  _assert_no_leftovers "the interrupted foreground run"
+  just docker run -d
+  _expect_one_container "just docker run -d after the interrupt"
+  just docker stop -t 0
+  just docker stop
+  _assert_no_leftovers "just docker stop with nothing to stop"
+}
+
 # _assert_start -- `just docker start` is build (cached here) + a
 # foreground `run` in one step (base#769). Assert the devel image is present
 # (build half ran) and nothing leaks (foreground half cleaned up).
@@ -550,8 +638,10 @@ main() {
   _build_unpinned_tooling
   _build_stages
   _assert_runnability
+  _assert_repeated_run
   _assert_teardown
   _assert_foreground_run
+  _assert_interrupted_run
   _assert_start
   _assert_setup_apply
   _assert_prune
