@@ -1066,9 +1066,8 @@ _emit_stage_service() {
 
   # [lifecycle] restart is DEPLOY-scoped: emitted here, on the qualifying
   # stage services, and never on devel for `extends: devel` to inherit
-  # (see _emit_restart_line / _is_deployable_stage). A non-deployable
-  # stage resolves to the empty policy, which every emit path drops.
-  _is_deployable_stage "${_emit_stage}" || _restart=""
+  # (see _emit_restart_line / _is_deployable_stage).
+  _is_deployable_stage "${_emit_stage}" || _restart="no"
   local _logging_global_str="${_ess_ctx[logging_global]-}"
   local _logging_per_svc_str="${_ess_ctx[logging_per_svc]-}"
   local _net_mode="${_ess_ctx[net_mode]-host}"
@@ -1252,8 +1251,7 @@ YAML
     echo "    runtime: ${_eff_runtime}"
   fi
   # restart / init: the standalone block has no `extends: devel` to
-  # inherit from, so re-emit the [lifecycle] toggles. restart is dropped
-  # for a non-deployable stage (resolved to the empty policy above).
+  # inherit from, so re-emit the [lifecycle] toggles.
   _emit_restart_line "${_restart}"
   _emit_init_line "${_init}"
   # cap_add / cap_drop / security_opt: effective per-stage lists —
