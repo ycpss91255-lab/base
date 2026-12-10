@@ -77,6 +77,21 @@ leaves `cancelled` runs in the Actions list. No change is lost: each run reads
 the labels when its step runs, not from the event, so the newest run sees the
 final set.
 
+### Backfill: open issues with no state label
+
+The workflow acts only on an event. An open issue that lost its state label
+before the workflow covered that case, or whose run failed (for example on a
+GitHub API timeout), keeps no state label until its next event. This command
+gives every such issue `needs-triage`. Leave out the `xargs` line to only list
+them.
+
+```bash
+gh issue list -R ycpss91255-lab/base --state open --limit 1000 \
+  --search '-label:needs-triage -label:needs-info -label:ready-for-agent -label:ready-for-human -label:wontfix -label:needs-decision' \
+  --json number --jq '.[].number' \
+  | xargs -I{} gh issue edit {} -R ycpss91255-lab/base --add-label needs-triage
+```
+
 ## Labels that are NOT triage states
 
 Three other axes exist, and none of them substitutes for a state label.
