@@ -30,7 +30,7 @@
 
 ---
 
-<!-- sync: tldr bd7bd82eb318 48033accfaba -->
+<!-- sync: tldr 8261d6592f46 b13e32f22e9e -->
 ## TL;DR
 
 ```bash
@@ -55,6 +55,10 @@ just                # 列出所有 namespace
 `git subtree add` 需要 `HEAD` 存在。在剛 `git init` 且沒有任何 commit 的
 repo 上會報錯 `ambiguous argument 'HEAD'` 與 `working tree has
 modifications`；空 commit 建立 `HEAD` 後，subtree 才能 merge 進來。
+
+`.base` 也可以放在子目錄，例如把 Docker 檔案集中在 `docker/` 的 repo 用
+`docker/.base`。`git subtree add --prefix=docker/.base ...` 在 repo 最上層執行，
+`just` 指令在 `docker/` 執行。
 
 <!-- sync: prerequisites d2be58cfe3eb 797049a17d96 -->
 ## 必要條件
@@ -616,7 +620,7 @@ export。
 每週的升級「提醒」（`check-base-version.sh`）讀的是另一個變數 `BASE_REPO`；
 見 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 b50d281ea1d7 -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo e7e40c8d5ca5 396d563858a7 -->
 #### upgrade.sh 會改寫你 repo 裡的哪些檔案
 
 `.base/` 是 base 的，其他都是你的。即使如此，升級對 `.base/` 以外**並非**
@@ -658,6 +662,17 @@ upgrade.sh **不會**動的：`setup.toml` 裡除了上面這些 migration 以�
 若上游 `.base/dist/config/` 或 `.base/dist/setup.toml` 自上次 pull 後有變動，
 upgrade.sh 會印出 `diff -ruN .base/dist/config config` 提示，由你自行
 reconcile，而不是替你合併。
+
+**init 會建立連結的路徑上，你自己的檔案**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）也會保留：一般檔案，或指向你自己檔案的 symlink，都維持
+原樣，並印出警告指名該檔。要取代 base 的 wrapper 就用這個方式。之後該檔不會再
+跟著 base 更新；要改回來，刪掉它再跑 `just base init`。只想在 wrapper 前後加
+步驟，請改用 `script/hooks/`。
+
+**根目錄沒有 `Dockerfile`、`script/` 下也沒有 base 連結**的 repo 只使用
+subtree，例如只用它的 CI 腳本。這種 repo 升級時會略過 resync，只改 `.base/` 與
+步驟 4 的版本號。要開始使用容器工具，把 `.base/dist/dockerfile/Dockerfile` 複製到
+根目錄再跑 `./.base/init.sh`；已有的檔案都會保留。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 24ce5bf1f0fd -->
 #### 自動升版（選用）

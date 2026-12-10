@@ -137,7 +137,11 @@ _setup_conf_git_can_stage() {
   [[ -n "${_top}" ]] || return 1
   _top="$(cd -P -- "${_top}" 2> /dev/null && pwd -P)" || return 1
   _abs="$(cd -P -- "${_root}" 2> /dev/null && pwd -P)" || return 1
-  [[ -n "${_abs}" && "${_top}" == "${_abs}" ]]
+  [[ -n "${_abs}" ]] || return 1
+  [[ "${_top}" == "${_abs}" ]] && return 0
+  [[ -n "${TEMPLATE_REL:-}" ]] || return 1
+  git -C "${_abs}" ls-files --error-unmatch -- "${TEMPLATE_REL}/.version" \
+    > /dev/null 2>&1
 }
 
 # _setup_conf_sections_of <handle> <outarray>

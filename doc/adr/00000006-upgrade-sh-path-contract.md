@@ -388,6 +388,35 @@
   that the ones outside the interval did not, and that what it wrote is in the
   commit the driver made. Measured on the unfixed tree it cannot even seed:
   nothing in the published release declares one.
+- **Amended:** 2026-12-11 by base#2682 -- the resync re-points a link only
+  when what is there is base's: a link into the subtree, a dangling link, or
+  an untouched copy of the file the link would name. Anything else is the
+  consumer's own file. It is kept, a warning names it, and it is left out of
+  the upgrade commit. Two consumers carry their own `script/run.sh` because
+  hooks cannot change a wrapper's arguments. This follows what the resync
+  already did for `.hadolint.yaml`, the hook stubs and `script/local/`. The
+  cost is that a kept file stops following base; the warning says how to go
+  back.
+
+- **Amended:** 2026-12-11 by #2281 -- the subtree may sit below the top of
+  the git repository (`docker/.base`), and this ADR had equated two things
+  that differ there. The 2026-06-24 amendment says `TEMPLATE_REL` is the
+  `basename` of the subtree root. That is right only when the subtree is at
+  the top: `git subtree --prefix`, `<rev>:<path>` and the
+  `git-subtree-dir:` trailer all count from the top of the repository.
+  There are two roots. The CONSUMER root is the directory holding `.base/`;
+  the Dockerfile, `setup.toml`, `script/`, `log/` and the build context stay
+  relative to it, unchanged. The GIT root is the repository's top;
+  `upgrade.sh` runs every git command and reads `.github/workflows/` there,
+  and its `TEMPLATE_REL` is the subtree's path from it. With the subtree at
+  the top the two are one directory and every path in this ADR is spelled
+  as before. An enclosing repository counts as the git root only when it
+  tracks `.base/.version`, so a hand-bootstrapped tree inside somebody
+  else's checkout is still refused rather than written to.
+  `init.sh` follows the same split (#2147): the `.github/workflows/` files
+  it generates go to the git root, and their paths carry the prefix.
+  Released drivers keep the old behaviour: a nested consumer's first
+  upgrade into a release carrying this amendment is done by hand.
 
 ## Context
 

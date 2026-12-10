@@ -75,10 +75,7 @@ fi
 # relocated in  ADR-00000011 §8 / ADR-00000006). Walk up from the
 # script's own directory to the subtree root -- the directory carrying the
 # subtree markers `.version` + `dist/` -- so SUBTREE_ROOT is the
-# subtree root regardless of how deep the script is nested. The subtree
-# prefix is its basename, used DIRECTLY as the subtree-pull --prefix= flag
-# and every filesystem reference, so a downstream rename still works
-# without code changes.
+# subtree root regardless of how deep the script is nested.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 readonly SCRIPT_DIR
 SUBTREE_ROOT="${SCRIPT_DIR}"
@@ -124,8 +121,6 @@ done
 readonly SUBTREE_ROOT
 REPO_ROOT="$(cd -- "${SUBTREE_ROOT}/.." && pwd -P)"
 readonly REPO_ROOT
-TEMPLATE_REL="$(basename "${SUBTREE_ROOT}")"
-readonly TEMPLATE_REL
 # Where .base/ is pulled from. The default is the one shared upstream
 # constant (upstream.sh), not a literal repeated per script. Export
 # TEMPLATE_REMOTE=git@github.com:... to opt into SSH (needed for private
@@ -137,7 +132,7 @@ readonly TEMPLATE_REL
 source "${SCRIPT_DIR}/upstream.sh"
 TEMPLATE_REMOTE="${TEMPLATE_REMOTE:-${BASE_UPSTREAM_REMOTE}}"
 readonly TEMPLATE_REMOTE
-VERSION_FILE="${REPO_ROOT}/${TEMPLATE_REL}/.version"
+VERSION_FILE="${SUBTREE_ROOT}/.version"
 readonly VERSION_FILE
 
 # upgrade.sh sources _lib.sh directly (not via _bootstrap), so set
@@ -157,7 +152,14 @@ if [[ -n "${_UPGRADE_CHECK_MODE}" ]]; then
   _atexit _upgrade_check_exit_atexit
 fi
 
-cd "${REPO_ROOT}"
+GIT_ROOT="$(_subtree_git_root "${REPO_ROOT}" "${SUBTREE_ROOT##*/}")"
+readonly GIT_ROOT
+TEMPLATE_REL="${SUBTREE_ROOT#"${GIT_ROOT%/}/"}"
+readonly TEMPLATE_REL
+CONSUMER_REL="${TEMPLATE_REL%"${SUBTREE_ROOT##*/}"}"
+readonly CONSUMER_REL
+
+cd "${GIT_ROOT}"
 
 # _log <event> <message...>
 #   INFO line under the upgrade service; <event> is the registered body
@@ -238,6 +240,14 @@ _require_clean_merge_state() {
       _error upgrade_git_operation_in_progress "${_state} present in ${_git_dir} — resolve or abort it before upgrading."
     fi
   done
+}
+
+_require_subtree_tracked() {
+  local _top
+  _top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  if [[ -n "${_top}" && "${_top}" != "${GIT_ROOT}" ]]; then
+    _error upgrade_subtree_not_tracked "${SUBTREE_ROOT}/ is not tracked by the git repository it sits in (${_top}), so there is no subtree to upgrade. This is not a merge conflict. Add it with 'git subtree add' from ${_top}, or run the upgrade from the repo that tracks it."
+  fi
 }
 
 # _verify_subtree_intact <pre_head_sha>
@@ -364,7 +374,7 @@ _remove_untracked_since_snapshot() {
     fi
     # `:?` rather than a bare expansion: an unset root would make this
     # `rm -f /<path>`, and a sweep is not a place to guess.
-    if ! rm -f -- "${REPO_ROOT:?}/${_path}"; then
+    if ! rm -f -- "${GIT_ROOT:-${REPO_ROOT:?}}/${_path}"; then
       _failed=1
     fi
   done
@@ -448,9 +458,10 @@ _abort_failed_subtree_pull() {
       exit 1
     fi
     _log_warn upgrade upgrade_merge_aborted "display=subtree pull left a conflicted merge in progress; aborted it so the repo is not left mid-merge." "status=${_rc}"
+    _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. A conflict here means ${TEMPLATE_REL}/ carries local edits that clash with ${_target} — the subtree is upstream-managed, so move those edits out of it and retry."
   fi
 
-  _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. A conflict here means ${TEMPLATE_REL}/ carries local edits that clash with ${_target} — the subtree is upstream-managed, so move those edits out of it and retry."
+  _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. This is not a conflict: no merge was started. The git message above says why -- for example uncommitted changes, ${_target} missing from ${TEMPLATE_REMOTE}, or no network."
 }
 
 # _upgrade_dfm_ran_file_cleanup
@@ -763,6 +774,7 @@ _upgrade() {
   # touching the working tree.
   _require_git_identity
   _require_clean_merge_state
+  _require_subtree_tracked
 
   # NOTE: retiring the stale devel-scoped `[lifecycle] restart = no` is NOT
   # called from here. It used to be, and that is base#1110: the migration
@@ -885,7 +897,7 @@ _upgrade() {
 
   # Step 4: update main.yaml @tag references
   _log upgrade_step "Step 4/5: update workflow @tag references"
-  local main_yaml="${REPO_ROOT}/.github/workflows/main.yaml"
+  local main_yaml="${GIT_ROOT}/.github/workflows/main.yaml"
   local _ref_note="not present, so there was no workflow @ref to update"
   if [[ -f "${main_yaml}" ]]; then
     # Replace @vX.Y.Z(-prerelease)? with the new version in every ref into
@@ -1193,7 +1205,7 @@ _warn_config_drift() {
   _log upgrade_config_drift "         Your <repo>/config/ is user-owned and was NOT updated."
   _log upgrade_config_drift "         Review the diff and port any upstream changes you want:"
   _log upgrade_config_drift ""
-  _log upgrade_config_drift "           diff -ruN ${TEMPLATE_REL}/dist/config config"
+  _log upgrade_config_drift "           diff -ruN ${TEMPLATE_REL}/dist/config ${CONSUMER_REL:-}config"
   if [[ -n "${_pre}" ]]; then
     _log upgrade_config_drift ""
     _log upgrade_config_drift "         Upstream-only diff (what moved in ${TEMPLATE_REL}/dist/config/):"
@@ -1220,7 +1232,7 @@ _warn_setup_conf_drift() {
   _log upgrade_setup_conf_drift "         Your setup.toml is the user override and was NOT updated."
   _log upgrade_setup_conf_drift "         Review the diff and copy any new sections / keys you want:"
   _log upgrade_setup_conf_drift ""
-  _log upgrade_setup_conf_drift "           diff -u ${TEMPLATE_REL}/dist/setup.toml setup.toml"
+  _log upgrade_setup_conf_drift "           diff -u ${TEMPLATE_REL}/dist/setup.toml ${CONSUMER_REL:-}setup.toml"
   if [[ -n "${_pre}" ]]; then
     _log upgrade_setup_conf_drift ""
     _log upgrade_setup_conf_drift "         Upstream-only diff (what moved in ${TEMPLATE_REL}/dist/setup.toml):"
@@ -1232,17 +1244,20 @@ _warn_setup_conf_drift() {
 
 _usage() {
   cat >&2 <<EOF
-Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf]
+Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf [--force]]
        (or, preferred: just base upgrade [VERSION])
 
 Upgrade ${TEMPLATE_REL} subtree to the latest (or specified) version.
 
 Arguments:
-  VERSION       Target version (e.g. v0.5.0). Defaults to latest tag.
+  VERSION       Target version, v prefix required (e.g. v0.5.0).
+                Defaults to latest tag.
   --check       Check if an update is available (no changes made)
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
+  --force       Only after --gen-conf: overwrite an existing setup.toml,
+                backing it up to setup.toml.bak and .env to .env.bak first
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
@@ -1273,7 +1288,8 @@ main() {
 
   # upgrade.sh is a human-facing `base` namespace recipe, so it
   # accepts --lang and honors SETUP_LANG/$LANG via i18n.sh (sourced by
-  # _lib.sh). Its own messages are English-only pending the localized pass
+  # _lib.sh). Its own messages, apart from the missing-v hint, are
+  # English-only pending the localized pass
   # --lang is validated here so the flag is accepted, not an error,
   # uniformly with the docker wrappers. Strip --lang <code> from argv
   # before the positional dispatch below.
@@ -1298,10 +1314,14 @@ main() {
   done
   set -- "${_args[@]+"${_args[@]}"}"
 
+  local _extra=2
+  if [[ "${1:-}" == --gen-conf && "${2:-}" == --force ]]; then
+    _extra=3
+  fi
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
-      if (( $# > 1 )); then
-        _error upgrade_unknown_arg "Unknown argument: $2"
+      if (( $# >= _extra )); then
+        _error upgrade_unknown_arg "Unknown argument: ${!_extra}"
       fi
       ;;
   esac
@@ -1323,7 +1343,7 @@ main() {
 
   case "${1:-}" in
     --check) _check ;;
-    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf ;;
+    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf "${@:2}" ;;
     v*)
       _upgrade "$1"
       ;;
@@ -1333,7 +1353,18 @@ main() {
       [[ -z "${latest}" ]] && _error upgrade_fetch_failed "Could not fetch latest version"
       _upgrade "${latest}"
       ;;
-    *) _error upgrade_unknown_arg "Unknown argument: $1" ;;
+    *)
+      local _message="Unknown argument: $1"
+      if [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+        case "${_LANG}" in
+          zh-TW) _message="未知的參數：$1（你是不是要輸入 v$1？）" ;;
+          zh-CN) _message="未知的参数：$1（你是不是要输入 v$1？）" ;;
+          ja) _message="不明な引数: $1（v$1 のことですか？）" ;;
+          *) _message+=" (did you mean v$1?)" ;;
+        esac
+      fi
+      _error upgrade_unknown_arg "${_message}"
+      ;;
   esac
 }
 

@@ -54,6 +54,11 @@ with no commits it fails with `ambiguous argument 'HEAD'` and `working tree
 has modifications`; the empty commit creates `HEAD` so subtree can merge
 into it.
 
+`.base` may also sit in a subdirectory, for example `docker/.base` in a repo
+that keeps its Docker files apart from its source. Run `git subtree add
+--prefix=docker/.base ...` from the top of the repo, and the `just` commands
+from `docker/`.
+
 ## Prerequisites
 
 Container operations run through [`just`](https://github.com/casey/just) (the
@@ -680,6 +685,19 @@ migrations above, and `<repo>/config/` (bashrc / tmux / terminator …) at
 all — if upstream `.base/dist/config/` or `.base/dist/setup.toml` moved
 since the last pull, upgrade.sh prints a `diff -ruN .base/dist/config
 config` hint so you can reconcile manually, rather than merging for you.
+
+It also keeps **your own file at a path init links** (`script/*.sh`,
+`justfile`, `script/*/justfile.*`): a regular file, or a symlink to a file of
+yours, stays as it is and a warning names it. That is how you replace one of
+base's wrappers. The file then no longer follows base updates; to go back,
+delete it and run `just base init`. To only add steps before or after a
+wrapper, use `script/hooks/` instead.
+
+A repo with **no root `Dockerfile` and no base links under `script/`** uses
+only the subtree, for example for its CI scripts. An upgrade there skips the
+resync and changes nothing but `.base/` and the step-4 version refs. To start
+using the container tooling, copy `.base/dist/dockerfile/Dockerfile` to the
+repo root and run `./.base/init.sh`; files you already have are kept.
 
 #### Automated version bumps (optional)
 
