@@ -253,6 +253,9 @@ _assert_links_followed() {
   sed -i '1s/$/ /' "${CONSUMER}/script/stop.sh"
   git -C "${CONSUMER}" add -A
   git -C "${CONSUMER}" commit -q -m "small edits"
+  printf '* text=auto\n' > "${CONSUMER}/.gitattributes"
+  git -C "${CONSUMER}" add .gitattributes
+  git -C "${CONSUMER}" commit -q -m "normalize line endings"
   local _want _p
   _want="$(cd "${CONSUMER}" && stat -c '%a %n' script/{build,run,stop}.sh && sha256sum script/{build,run,stop}.sh)"
   _pull_release v0.2.0
