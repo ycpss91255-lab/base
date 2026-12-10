@@ -10423,7 +10423,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (111)
+### test/bats/unit/tui_editor_flow_spec.bats (115)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10531,6 +10531,8 @@ the shipped tree rather than kept as a roster
 | `_edit_section_security: a configured privileged=true is shown as true (base#2652)` | - |
 | `_edit_section_security: answering yes writes privileged=true` | the yes/no answer is the whole decision; mapping it to a literal string is what compose reads. An inverted mapping silently grants privilege. |
 | `_edit_section_security: answering no writes privileged=false` | the other half of the same mapping -- declining must write the explicit false, not leave the key absent and inherit a lower layer's true. |
+| `_edit_section_security: Esc on the privileged prompt keeps the value (base#2670)` | - |
+| `_edit_section_security: Esc keeps a privileged answer given earlier in the session (base#2670)` | - |
 | `_edit_section_security: each capability list counts only its own entries` | three separate lists share one menu, and their badges are counted in one pass over the same array. A prefix that matched too broadly would report cap_add's entries under cap_drop. |
 | `_edit_section_security: cap_add refuses a lower-case capability, accepts the canonical one` | Linux capability names are upper case; docker rejects the lower-case spelling, so the editor has to refuse it at the prompt and still accept the canonical one on the retry. |
 | `_edit_section_security: cap_drop and security_opt write under their own prefixes` | cap_drop and security_opt route through the same generic editor as cap_add; each has to land under its own prefix or two lists collapse into one. |
@@ -10541,6 +10543,8 @@ the shipped tree rather than kept as a roster
 | `_edit_logging_keys: max_size without a unit is refused, then accepted with one` | `max-size` without a unit is not a size docker accepts; the editor has to send the user back and then take the corrected value. |
 | `_edit_logging_keys: max_file rejects zero and takes a positive count` | `max-file` is a count of rotated files; 0 would mean "keep no logs", which docker rejects outright. |
 | `_edit_logging_keys: compress writes the boolean the user answered` | compress is a compose boolean, so the yes/no answer has to become the literal `true` / `false` and not the shell's exit status. |
+| `_edit_logging_keys: Esc on the compress prompt keeps the value, global and per service (base#2670)` | - |
+| `_edit_logging_keys: Esc keeps a compress answer given earlier in the session (base#2670)` | - |
 | `_edit_logging_keys: a whitespace-only local_path is refused` | a whitespace-only path would be created by the apply step as a directory whose name is a space, and the emitted compose YAML would carry an empty bind source. |
 | `_edit_logging_keys: a real local_path is stored` | a real path has to get through, or the whole local_path feature is unreachable from the TUI. |
 | `_edit_logging_keys: refuses to open without a section` | the section is the namespace every write is keyed on. Defaulting it would write `.driver` into no section at all, so the editor refuses instead of guessing. |

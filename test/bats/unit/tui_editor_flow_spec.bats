@@ -426,6 +426,28 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
   [[ "$(ovr_get security.privileged)" == "false" ]]
 }
 
+@test "_edit_section_security: Esc on the privileged prompt keeps the value (base#2670)" {
+  local _rc _val
+  for _rc in 255 2; do
+    for _val in true false ""; do
+      _TUI_CURRENT=()
+      [[ -z "${_val}" ]] || _TUI_CURRENT[security.privileged]="${_val}"
+      : > "${_MFILE}"
+      queue "0|privileged" "${_rc}|" "0|__back"
+      _edit_section_security
+      run ovr_get security.privileged
+      assert_failure
+      [ "$(grep -Fxc -- "privileged = ${_val:-false}" "${_MFILE}")" -eq 2 ]
+    done
+  done
+}
+
+@test "_edit_section_security: Esc keeps a privileged answer given earlier in the session (base#2670)" {
+  queue "0|privileged" "0|" "0|privileged" "255|" "0|__back"
+  _edit_section_security
+  [[ "$(ovr_get security.privileged)" == "true" ]]
+}
+
 # why: three separate lists share one menu, and their badges are counted in
 # one pass over the same array. A prefix that matched too broadly would
 # report cap_add's entries under cap_drop.
@@ -534,6 +556,30 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
   queue "0|compress" "1|" "0|__back"
   _edit_logging_keys logging
   [[ "$(ovr_get logging.compress)" == "false" ]]
+}
+
+@test "_edit_logging_keys: Esc on the compress prompt keeps the value, global and per service (base#2670)" {
+  local _section _rc _val
+  for _section in logging logging.devel logging.test logging.runtime; do
+    for _rc in 255 2; do
+      for _val in true false ""; do
+        _TUI_CURRENT=()
+        [[ -z "${_val}" ]] || _TUI_CURRENT["${_section}.compress"]="${_val}"
+        : > "${_MFILE}"
+        queue "0|compress" "${_rc}|" "0|__back"
+        _edit_logging_keys "${_section}"
+        run ovr_get "${_section}.compress"
+        assert_failure
+        [ "$(grep -Fxc -- "$(_tui_msg logging.compress.label) = ${_val:-(inherit)}" "${_MFILE}")" -eq 2 ]
+      done
+    done
+  done
+}
+
+@test "_edit_logging_keys: Esc keeps a compress answer given earlier in the session (base#2670)" {
+  queue "0|compress" "0|" "0|compress" "255|" "0|__back"
+  _edit_logging_keys logging
+  [[ "$(ovr_get logging.compress)" == "true" ]]
 }
 
 # why: a whitespace-only path would be created by the apply step as a
