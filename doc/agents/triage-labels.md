@@ -66,6 +66,10 @@ is opened, labeled or unlabeled:
 - **`needs-triage` beside another state label**: it removes `needs-triage`.
 - **Two or more state labels other than `needs-triage`**: it cannot tell which one is right, so it leaves them, names them in an error and fails the run. Remove the wrong one by hand.
 
+Changing the state in two edits also ends with one state label. If
+`needs-triage` is removed first, the run may add it back before the new state
+label arrives; the `labeled` run for the new label then removes it again.
+
 Runs for one issue share a concurrency group, and `cancel-in-progress: false`
 protects only the run that is already in progress. When a newer run queues, GitHub
 cancels the older one still pending, so one edit that changes several labels
@@ -153,8 +157,9 @@ two open issues (`#1192` and `#1193`) and by nothing else, while this file
 still said no such label remained.
 
 **The producer was in the tree, not in anybody's typing.**
-`.github/workflows/triage-label.yaml` is the safety net for
-externally-filed unlabeled issues, and it called
+`.github/workflows/triage-label.yaml` is now the safety net
+for the one-state-label rule on every open issue (see the discipline above). At the
+time it ran only on newly opened issues with no label, and it called
 `github.rest.issues.addLabels` with `labels: ['triage']`. The REST API
 **creates** a label the repository does not have when `addLabels` names it,
 so every unlabeled issue that reached the workflow minted the retired name
