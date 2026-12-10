@@ -1143,3 +1143,112 @@ if src == "fallback" and "code.filepath" in attrs:
   assert_failure 1
   _assert_root_record "${output}" "$(cd -- "${_fx}" && pwd -P)" fallback
 }
+
+_run_main() {
+  local _ws="${TEMP_DIR}/ws"
+  mkdir -p "${_ws}/.base/dist/script/base"
+  cat > "${_ws}/.base/dist/script/base/init.sh" <<STUB
+#!/usr/bin/env bash
+printf 'init %s\n' "\$*" >> '${TEMP_DIR}/calls'
+STUB
+  chmod +x "${_ws}/.base/dist/script/base/init.sh"
+  : > "${TEMP_DIR}/calls"
+  sed -n '/^main() {$/,/^}$/p' "${UPGRADE}" > "${TEMP_DIR}/main_fn.sh"
+  sed -n '/^_usage() {$/,/^}$/p' "${UPGRADE}" > "${TEMP_DIR}/usage_fn.sh"
+  cd "${_ws}"
+  run bash -c '
+    source "$1"; shift
+    source /source/dist/script/docker/lib/i18n.sh
+    source "$1"; shift
+    source "$1"; shift
+    calls="$1"; shift
+    SUBTREE_ROOT="$(pwd -P)/.base"
+    _transcript_begin()           { :; }
+    _assert_not_template_source() { :; }
+    _upgrade()                    { printf "upgrade %s\n" "$*" >> "${calls}"; }
+    _check()                      { printf "check %s\n" "$*" >> "${calls}"; }
+    _get_latest_version()         { printf "latest\n" >> "${calls}"; echo v9.9.9; }
+    main "$@"
+  ' _ "${HARNESS}" "${TEMP_DIR}/usage_fn.sh" "${TEMP_DIR}/main_fn.sh" \
+      "${TEMP_DIR}/calls" "$@"
+}
+
+@test "main: an unknown argument after a version exits 1 without upgrading (base#2536)" {
+  _run_main v0.43.0 --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: --dry-run after a version is refused, not ignored (base#2536)" {
+  _run_main v0.43.0 --dry-run
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --dry-run"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an unknown argument after --check exits 1 without checking (base#2536)" {
+  _run_main --check --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an unknown argument after --gen-conf exits 1 without calling init.sh (base#2536)" {
+  _run_main --gen-conf --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an unknown argument after --help exits 1 without printing usage (base#2536)" {
+  _run_main --help --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  refute_output --partial "Usage:"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: a flag given as the --lang value is refused, not used as the language (base#2536)" {
+  _run_main v0.43.0 --lang --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: no argument still upgrades to the latest version (base#2536)" {
+  _run_main
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "$(printf 'latest\nupgrade v9.9.9')"
+}
+
+@test "main: an explicit version still upgrades to it (base#2536)" {
+  _run_main v0.43.0
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "upgrade v0.43.0"
+}
+
+@test "main: --lang after a version is still accepted (base#2536)" {
+  _run_main v0.43.0 --lang en
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "upgrade v0.43.0"
+}
+
+@test "main: --check still runs the check (base#2536)" {
+  _run_main --check
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "check "
+}
+
+@test "main: --gen-conf alone still calls init.sh --gen-conf (base#2536)" {
+  _run_main --gen-conf
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "init --gen-conf"
+}
+
+@test "main: --help still prints usage and runs nothing (base#2536)" {
+  _run_main --help
+  assert_success
+  assert_output --partial "Usage:"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
