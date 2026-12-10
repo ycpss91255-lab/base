@@ -933,6 +933,20 @@ def _merge_tables(base, layer):
             base[key] = value
 
 
+def _take_appended(layer):
+    table = layer.get("append")
+    if not isinstance(table, dict) or not isinstance(table.get("volumes"), list):
+        return []
+    items = table.pop("volumes")
+    if not table:
+        del layer["append"]
+    _, _, fields, also_read = _ARRAY_SPEC["volumes"]
+    for i, elem in enumerate(items, 1):
+        _check_entry("append.volumes", i, elem, fields, fields + also_read,
+                     _FIELD_NEEDS["volumes"])
+    return items
+
+
 def _merge_toml(paths):
     """Merge multiple TOML files with type-aware semantics.
 
@@ -944,8 +958,8 @@ def _merge_toml(paths):
     lower layer, and a nested table merges the same way rather than being
     replaced wholesale.
 
-    Arrays of tables (list): replace -- the entire array from the highest
-    layer that defines it wins.
+    Arrays of tables (list), `append.volumes` excepted: replace -- the
+    entire array from the highest layer that defines it wins.
 
     Deprecated aliases (_LEGACY_ALIASES): a layer supplying only the
     legacy spelling of a pair un-inherits the canonical one, so absence
@@ -959,6 +973,7 @@ def _merge_toml(paths):
     ADR-37 sec. Merge semantics.
     """
     merged = {}
+    appended = []
     for path in paths:
         try:
             with open(path, "rb") as fh:
@@ -968,6 +983,7 @@ def _merge_toml(paths):
         except Exception as exc:
             print(f"toml-bridge: {path}: {exc}", file=sys.stderr)
             raise SystemExit(1)
+        appended.extend(_take_appended(layer))
         for section, entries in layer.items():
             if isinstance(entries, dict):
                 # Table: key-level merge.
@@ -993,6 +1009,12 @@ def _merge_toml(paths):
             else:
                 # Array of tables, or a top-level scalar: replace.
                 merged[section] = entries
+    if appended:
+        base = merged.get("volumes", [])
+        if isinstance(base, list):
+            merged["volumes"] = base + appended
+        else:
+            _merge_tables(merged, {"append": {"volumes": appended}})
     return merged
 
 
