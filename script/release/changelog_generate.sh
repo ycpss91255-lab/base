@@ -430,7 +430,7 @@ _cg_write() {
   _cg_err "wrote ${_version} in ${_file#"${_CG_ROOT}"/}"
 }
 
-_cg_committed_numbers() {
+_cg_committed_section() {
   local _version="${1}" _commit="${2}" _path _found=0
   local -a _paths=()
   mapfile -t _paths < <(git ls-tree --name-only "${_commit}" doc/changelog/)
@@ -439,11 +439,24 @@ _cg_committed_numbers() {
     mapfile -t _CG_LINES < <(git show "${_commit}:${_path}")
     _cg_locate "${_version}" || continue
     _found=1
-    printf '%s\n' "${_CG_LINES[@]:_CG_START:_CG_END - _CG_START}" \
-      | _cg_entry_numbers
+    printf '%s\n' "${_CG_LINES[@]:_CG_START:_CG_END - _CG_START}"
   done
   (( _found )) && return 0
   _cg_err "REFUSING: no '## [${_version}]' section at ${_commit}."
+  return 1
+}
+
+_cg_check_released() {
+  local _tag="${1}" _commit="${2}" _then _now
+  local -a _added=()
+  _then="$(_cg_committed_section "${_tag}" "refs/tags/${_tag}")" || return 1
+  _now="$(_cg_committed_section "${_tag}" "${_commit}")" || return 1
+  mapfile -t _added < <(comm -13 \
+    <(grep '^- ' <<< "${_then}" | sort -u) \
+    <(grep '^- ' <<< "${_now}" | sort -u))
+  (( ${#_added[@]} == 0 )) && return 0
+  _cg_report "REFUSING: ${_tag} is released, yet its section gained entries. Move them to the section of the version being released" \
+    "${_added[@]}"
   return 1
 }
 
@@ -452,7 +465,9 @@ _cg_verify() {
   local _known _i _needed=0
   local -a _missing=()
   _cg_range "${_version}" "${_commit}^1" "${_commit}" || return 1
-  _known="$(_cg_committed_numbers "${_version}" "${_commit}")" || return 1
+  _cg_check_released "${_CG_PREVIOUS}" "${_commit}" || return 1
+  _known="$(_cg_committed_section "${_version}" "${_commit}")" || return 1
+  _known="$(_cg_entry_numbers <<< "${_known}")"
   _known=" ${_known//$'\n'/ } "
   for (( _i = 0; _i < ${#_CG_NUMS[@]}; _i++ )); do
     _cg_parse "${_CG_TITLES[_i]}" "${_CG_BODIES[_i]}"
