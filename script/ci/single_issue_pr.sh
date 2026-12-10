@@ -60,6 +60,10 @@ main() {
       head -n 1)"
     if [[ -n "${reason}" ]]; then
       printf 'single-issue-pr: exempt: %s\n' "${reason}" >&2
+      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        printf 'single-issue-pr: exempt: %s (closes %s)\n' \
+          "${reason}" "${refs[*]}" >> "${GITHUB_STEP_SUMMARY}"
+      fi
       return 0
     fi
     printf 'single-issue-pr: this PR closes %d issues: %s\n' \
