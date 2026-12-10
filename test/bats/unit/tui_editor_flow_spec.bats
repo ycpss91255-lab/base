@@ -2297,7 +2297,9 @@ ${_why}"
 @test "_edit_section_volumes / _edit_section_tmpfs: each opens its own list" {
   queue "0|add" "0|/tmp:/tmp" "0|back"
   _edit_section_volumes
-  [[ "$(ovr_get volumes.mount_1)" == "/tmp:/tmp" ]]
+  [[ "$(ovr_get volumes.mount_2)" == "/tmp:/tmp" ]]
+  run ovr_get volumes.mount_1
+  assert_failure
   queue "0|add" "0|/run:size=64m" "0|back"
   _edit_section_tmpfs
   [[ "$(ovr_get tmpfs.tmpfs_1)" == "/run:size=64m" ]]

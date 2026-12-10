@@ -330,26 +330,58 @@ detect_ws_path() {
   _outvar="${_base_path}"
 }
 
-# ════════════════════════════════════════════════════════════════════
-# _reconcile_workspace_path <base_path> <repo_conf> <vol_keys> <vol_values> <ws_path>
-#
-# Reconcile the workspace bind (`[volumes] mount_1`) + WS_PATH for one
-# apply. Deep module: the state machine that was inlined in
-# _setup_apply. mount_1 can be:
-#   - absent repo conf  -> first-time bootstrap: copy the template, write
-#     mount_1 in the portable `${WS_PATH}:...` form, reload [volumes]
-#   - portable form     -> detect WS_PATH locally; mount_1 untouched
-#   - absolute, exists  -> honor the pinned host path as WS_PATH
-#   - absolute, stale   -> warn, rewrite mount_1 to portable, re-detect
-#   - empty mount_1     -> best-effort WS_PATH detection only; conf untouched
-#
-# Mutates <vol_keys>/<vol_values> in place (reloaded after any mount_1
-# rewrite so the caller's extra_volumes pickup sees the new value) and
-# writes the resolved absolute path into <ws_path> (seeded by the caller
-# from ${WS_PATH:-}). setup.toml is written only on bootstrap / stale
-# rewrite. The detection-dependent steps reuse detect_ws_path, same as
-# apply, so behaviour is identical to the prior inline block.
-# ════════════════════════════════════════════════════════════════════
+_warn_mount_source_missing() {
+  local _slot="${1:?}" _mount="${2:?}" _note="${3-}"
+  local _host=""
+  _mount_host_path "${_mount}" _host
+  [[ "${_host}" == /* && "${_host}" != *'$'* && ! -e "${_host}" ]] || return 1
+  _log_warn setup conf_mount_source_missing \
+    "display=${_slot} '${_mount}': ${_host} was not found on this machine. The mount is kept as written; Docker creates an empty directory there when the container starts.${_note:+ ${_note}}" \
+    "path=${_host}" "mount=${_mount}"
+}
+
+_is_stale_workspace_mount() {
+  local _host="" _target=""
+  _mount_host_path "${1-}" _host
+  _mount_container_path "${1-}" _target
+  [[ "${_target%/}" == /work || "${_target%/}" =~ ^/home/[^/]+/work$ ]] || return 1
+  [[ "${_host}" == /* && "${_host}" != *'$'* && ! -e "${_host}" ]]
+}
+
+_first_mount_file() {
+  local _base="${1:?}" _mount="${2-}" _own=""
+  local -n _fmf_out="${3:?}"
+  local -a _fmf_k=() _fmf_v=()
+  _fmf_out="$(_setup_conf_local_path "${_base}")"
+  _parse_conf_section "${_fmf_out}" volumes _fmf_k _fmf_v
+  _get_conf_value _fmf_k _fmf_v mount_1 "" _own
+  [[ -n "${_own}" && "${_own}" == "${_mount}" ]] || _fmf_out="${_base}/setup.toml"
+}
+
+_is_stale_committed_mount() {
+  local -n _iscm_file="${3:?}"
+  _first_mount_file "${1:?}" "${2-}" _iscm_file
+  [[ "${_iscm_file}" == "${1}/setup.toml" ]] && _is_stale_workspace_mount "${2-}"
+}
+
+_keep_first_mount() {
+  local _mount="${1:?}" _ws="${2-}" _file="${3:?}"
+  local _note="It comes from ${_file}. WS_PATH is auto-detected as '${_ws}'."
+  _warn_mount_source_missing volumes.mount_1 "${_mount}" "${_note}" && return 0
+  _log_info setup conf_mount_ws_detected \
+    "display=volumes.mount_1 '${_mount}' is kept as written. Its source is not a directory setup can resolve, so nothing was changed. ${_note}" \
+    "mount=${_mount}" "ws_path=${_ws}"
+}
+
+_redetect_ws_path() {
+  local -n _rdw_out="${1:?}"
+  _rdw_out=""
+  detect_ws_path _rdw_out "${2:?}"
+  if [[ -d "${_rdw_out}" ]]; then
+    _rdw_out="$(cd "${_rdw_out}" && pwd -P)"
+  fi
+}
+
 _reconcile_workspace_path() {
   local _rwp_base="${1:?"${FUNCNAME[0]}: missing base_path"}"
   local _rwp_repo_conf="${2:?"${FUNCNAME[0]}: missing repo_conf"}"
@@ -392,7 +424,7 @@ _reconcile_workspace_path() {
       _get_conf_value _rwp_vk _rwp_vv "mount_1" "" _mount_1
     fi
   elif [[ -n "${_mount_1}" ]]; then
-    local _mount_1_host=""
+    local _mount_1_host="" _mount_1_file=""
     _mount_host_path "${_mount_1}" _mount_1_host
     # SC2016: literal ${WS_PATH} / $WS_PATH substrings are intentional
     # — we are matching the variable reference stored in setup.toml,
@@ -401,28 +433,23 @@ _reconcile_workspace_path() {
     if [[ "${_mount_1_host}" == *'${WS_PATH}'* ]] \
         || [[ "${_mount_1_host}" == *'$WS_PATH'* ]]; then
       # Portable form — detect ws_path locally; mount_1 stays untouched.
-      _rwp_ws=""
-      detect_ws_path _rwp_ws "${_rwp_base}"
-      [[ -d "${_rwp_ws}" ]] && _rwp_ws="$(cd "${_rwp_ws}" && pwd -P)"
+      _redetect_ws_path _rwp_ws "${_rwp_base}"
     elif [[ -d "${_mount_1_host}" ]]; then
       # User pinned an absolute path that exists locally — honor it.
       _rwp_ws="${_mount_1_host}"
-    else
-      # Absolute path that doesn't exist on this machine — almost always
-      # a stale bake from another contributor's clone. Warn loudly so
-      # the user understands the rewrite, then migrate mount_1 back to
-      # the portable form.
-      _log_warn setup conf_mount_stale_path "display=the first [[volumes]] entry (volumes.mount_1) has host path '${_mount_1_host}', which does not exist on this machine. This is usually a stale absolute path committed from a different machine. Rewriting volumes.mount_1 to the portable '\${WS_PATH}:/home/\${USER_NAME}/work' form and re-detecting WS_PATH locally. Commit the updated setup.toml to share." "path=${_mount_1_host}"
-      _rwp_ws=""
-      detect_ws_path _rwp_ws "${_rwp_base}"
-      [[ -d "${_rwp_ws}" ]] && _rwp_ws="$(cd "${_rwp_ws}" && pwd -P)"
+    elif _is_stale_committed_mount "${_rwp_base}" "${_mount_1}" _mount_1_file; then
+      _redetect_ws_path _rwp_ws "${_rwp_base}"
       _upsert_conf_value "${_rwp_repo_conf}" "volumes" "mount_1" \
         "${_ws_portable_form}"
+      _log_warn setup conf_mount_stale_path "display=the first [[volumes]] entry (volumes.mount_1) '${_mount_1}' mounts the workspace from a path that does not exist on this machine, usually a stale absolute path committed from a different machine. Replaced it in ${_rwp_repo_conf} with '${_ws_portable_form}' and auto-detected WS_PATH as '${_rwp_ws}'. Commit the updated setup.toml to share." "path=${_mount_1_host}" "mount=${_mount_1}"
       # Single-section reload after the stale-path rewrite (see the bootstrap
       # branch above for why this stays a per-section load, not the handle).
       _rwp_vk=(); _rwp_vv=()
       _load_setup_conf "${_rwp_base}" "volumes" _rwp_vk _rwp_vv
       _get_conf_value _rwp_vk _rwp_vv "mount_1" "" _mount_1
+    else
+      _redetect_ws_path _rwp_ws "${_rwp_base}"
+      _keep_first_mount "${_mount_1}" "${_rwp_ws}" "${_mount_1_file}"
     fi
   else
     # setup.toml exists but user cleared mount_1: best-effort detection

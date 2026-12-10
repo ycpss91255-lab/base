@@ -2228,11 +2228,8 @@ _edit_list_section() {
     case "${_choice}" in
       back|"") return 0 ;;
       add)
-        # Pick the lowest index >= 1 that is free — either the key does
-        # not exist, or its value is empty (user cleared it = opted out,
-        # safe to reuse). Prevents `mount_2` from appearing when the
-        # user cleared `mount_1`, which would leave a confusing hole.
         local _next=1 _v
+        _mount_first_add_slot "${_section}" "${_prefix}" _next
         while :; do
           _v="$(_override_get "${_section}.${_prefix}${_next}" "")"
           [[ -z "${_v}" ]] && break

@@ -530,7 +530,8 @@ EOF
   # joins it back into the mount the user typed.
   run toml_bridge_parse "${TEMP_DIR}/setup.local.toml" --kv
   assert_success
-  assert_line 'volumes	mount_1	/tmp/wt2:/data'
+  assert_line 'volumes	mount_1	'
+  assert_line 'volumes	mount_2	/tmp/wt2:/data'
   run grep -F '/tmp/wt2' "${TEMP_DIR}/setup.toml"
   assert_failure
 }
@@ -1191,11 +1192,12 @@ EOF
   run main add volumes.mount /foo:/bar --base-path "${TEMP_DIR}"
   assert_success
   assert [ -f "${TEMP_DIR}/setup.toml" ]
-  # show reads template ← .local merge; the new mount lands in .local
-  # and the merged view surfaces it through the next mount_<N> slot.
-  run main show volumes.mount_1 --base-path "${TEMP_DIR}"
+  run main show volumes.mount_2 --base-path "${TEMP_DIR}"
   assert_success
-  assert_output --partial "/foo:/bar"
+  assert_output "/foo:/bar"
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	'
 }
 
 @test "main add picks max+1 even with gap from prior remove" {
@@ -1323,7 +1325,7 @@ EOF
 @test "main add rejects invalid mount value" {
   : > "${TEMP_DIR}/setup.toml"
   LOG_FORMAT=json run --separate-stderr main add volumes.mount not-a-mount --base-path "${TEMP_DIR}"
-  assert_refusal 2 conf_invalid_value section=volumes key=mount_1
+  assert_refusal 2 conf_invalid_value section=volumes key=mount_2
 }
 
 @test "main add rejects missing list / value" {
