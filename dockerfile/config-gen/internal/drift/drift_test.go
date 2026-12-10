@@ -3,6 +3,7 @@ package drift
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +95,38 @@ func TestConfHashIsTheSha256OfTheLayersInOrder(t *testing.T) {
 			}
 			if got := ConfHash(layers); got != tc.want {
 				t.Errorf("ConfHash(%q) = %s, want %s", tc.layers, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCompareListsEachDifferingValueInTheShellOrder(t *testing.T) {
+	now := Values{ConfHash: "c", DockerfileHash: "d", GUI: "true", GPU: "false", UID: "1000"}
+	for _, tc := range []struct {
+		name        string
+		stored, now Values
+		want        []string
+	}{
+		{"nothing stored", Values{}, now, nil},
+		{"in sync", now, now, nil},
+		{"conf hash", Values{ConfHash: "old"}, now, []string{"setup.toml modified since last setup"}},
+		{"Dockerfile hash", Values{DockerfileHash: "old"}, now,
+			[]string{"Dockerfile stage list changed since last setup (added/removed FROM ... AS <stage>)"}},
+		{"GPU", Values{GPU: "true"}, now, []string{"GPU detection changed: true → false"}},
+		{"GUI", Values{GUI: "false"}, now, []string{"GUI detection changed: false → true"}},
+		{"uid", Values{UID: "1"}, now, []string{"USER_UID changed: 1 → 1000"}},
+		{"all against empty current values", Values{ConfHash: "a", DockerfileHash: "b", GUI: "g", GPU: "p", UID: "u"}, Values{},
+			[]string{
+				"setup.toml modified since last setup",
+				"Dockerfile stage list changed since last setup (added/removed FROM ... AS <stage>)",
+				"GPU detection changed: p → ",
+				"GUI detection changed: g → ",
+				"USER_UID changed: u → ",
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Compare(tc.stored, tc.now); !slices.Equal(got, tc.want) {
+				t.Errorf("Compare(%+v, %+v) = %q, want %q", tc.stored, tc.now, got, tc.want)
 			}
 		})
 	}

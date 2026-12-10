@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -89,6 +90,12 @@ func TestDriftUsage(t *testing.T) {
 		{"drift", "stored"},
 		{"drift", "stored", "a", "b"},
 		{"drift", "conf-hash"},
+		{"drift", "compare"},
+		{"drift", "compare", "env"},
+		driftCompareArgs("a", "b"),
+		driftCompareArgs(),
+		{"drift", "compare", "--conf-hash=c", "--dockerfile-hash=d", "--gpu=g", "--gui=g", "env"},
+		driftCompareArgs("--nosuch=x", "env"),
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			rc, stdout, stderr := cli(t, args...)
@@ -189,4 +196,85 @@ func TestDriftConfHashFailedOutputIsIO(t *testing.T) {
 		t.Errorf("drift conf-hash = %d, want 4", rc)
 	}
 	refusal(t, stderr.Bytes(), "config_gen_output_failed", "")
+}
+
+func driftCompareArgs(envFiles ...string) []string {
+	return append([]string{"drift", "compare", "--conf-hash=HASHNOW", "--dockerfile-hash", "DFNOW",
+		"--gpu=false", "--gui=false", "--uid=<UID>"}, envFiles...)
+}
+
+func driftEvents(t *testing.T, stderr []byte, file string) string {
+	t.Helper()
+	quote := func(s string) string {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(s); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSuffix(b.String(), "\n")
+	}
+	fields := strings.Split(string(stderr), "\x00")
+	if len(fields)%8 != 1 || fields[len(fields)-1] != "" {
+		t.Fatalf("stderr %q is not whole 8-field frames", stderr)
+	}
+	var out strings.Builder
+	for i := 0; i+8 <= len(fields); i += 8 {
+		f := fields[i : i+8]
+		if f[0] != "D" || f[3] != file || f[4] != "" || f[5] != "" || f[6] != "" {
+			t.Fatalf("frame %q: want tag D, file %q and no position or key", f, file)
+		}
+		out.WriteString(strings.ToUpper(f[1]) + " " + f[2] + " display=" + quote(f[7]))
+		if detail, ok := strings.CutPrefix(f[7], "  - "); ok {
+			out.WriteString(" detail=" + quote(detail))
+		}
+		out.WriteString("\n")
+	}
+	return out.String()
+}
+
+func TestDriftCompareMatchesTheShellGolden(t *testing.T) {
+	files := testcorpus.Glob(t, "corpus/s82/s82_drift_*.env")
+	if len(files) != 5 {
+		t.Fatalf("corpus/s82/s82_drift_*.env matched %d files, want 5: %q", len(files), files)
+	}
+	for _, env := range append(files, filepath.Join(t.TempDir(), "s82_drift_absent.env")) {
+		stem := strings.TrimSuffix(filepath.Base(env), ".env")
+		t.Run(stem, func(t *testing.T) {
+			rc, stdout, stderr := cli(t, driftCompareArgs(env)...)
+			requireDriftGolden(t, stem, driftGoldenText(rc, string(stdout), driftEvents(t, stderr, env)))
+		})
+	}
+}
+
+func TestDriftCompareTakesEachCurrentValueFromItsFlag(t *testing.T) {
+	env := writeEnvGenerated(t, "SETUP_CONF_HASH=c\nSETUP_DOCKERFILE_HASH=d\nGPU_ENABLED=p\nSETUP_GUI_DETECTED=u\nUSER_UID=1\n")
+	rc, stdout, stderr := cli(t, "drift", "compare", "--conf-hash=c", "--dockerfile-hash=d", "--gpu=p", "--gui=u", "--uid=1", env)
+	if rc != 0 || len(stdout) != 0 || len(stderr) != 0 {
+		t.Errorf("drift compare in sync = %d, stdout %q, stderr %q; want 0 and both empty", rc, stdout, stderr)
+	}
+	rc, _, stderr = cli(t, "drift", "compare", "--conf-hash=c", "--dockerfile-hash=d", "--gpu=", "--gui=u", "--uid=1", env)
+	want := "WARN env_drift_detected display=\"drift detected since last setup.sh run:\"\n" +
+		"WARN env_drift_detail display=\"  - GPU detection changed: p → \" detail=\"GPU detection changed: p → \"\n"
+	if got := driftEvents(t, stderr, env); rc != 1 || got != want {
+		t.Errorf("drift compare with an empty --gpu = %d, events %q; want 1, %q", rc, got, want)
+	}
+}
+
+func TestDriftCompareUnreadableFileIsIO(t *testing.T) {
+	path := modeFile(t, ".env.generated", []byte("USER_UID=1\n"), 0)
+	defer asNonRoot()()
+	rc, stdout, stderr := cli(t, driftCompareArgs(path)...)
+	if rc != 4 || len(stdout) != 0 {
+		t.Errorf("drift compare = %d, stdout %q; want 4 and empty", rc, stdout)
+	}
+	refusal(t, stderr, "config_gen_input_unreadable", path)
+}
+
+func TestDriftCompareFailedEventWriteIsIO(t *testing.T) {
+	env := writeEnvGenerated(t, "USER_UID=1\n")
+	var stdout bytes.Buffer
+	if rc := run(driftCompareArgs(env), &stdout, &failingWriter{n: 1}); rc != 4 || stdout.Len() != 0 {
+		t.Errorf("drift compare = %d, stdout %q; want 4 and empty", rc, stdout.String())
+	}
 }
