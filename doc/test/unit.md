@@ -7471,7 +7471,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (43)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (55)
 
 | Test | Description |
 |------|-------------|
@@ -7518,6 +7518,18 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)` | base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過， 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
+| `self-hosted guard: FAILS a fail-closed if: with a \|\| term after it (base#1594)` | - |
+| `self-hosted guard: FAILS a fail-closed if: wrapped whole and widened with \|\| (base#1594)` | - |
+| `self-hosted guard: FAILS an approval term that carries a third \|\| term (base#1594)` | - |
+| `self-hosted guard: FAILS a negated group that only contains the fail-closed terms (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms that sit only inside a string (base#1594)` | - |
+| `self-hosted guard: FAILS an if: that is only partly inside an expression (base#1594)` | - |
+| `self-hosted guard: PASSES the fail-closed if: inside one whole expression, in double quotes (base#1594)` | - |
+| `self-hosted guard: reads the approval verdict from the job the gate names, not from its first need (base#1594)` | - |
+| `self-hosted guard: FAILS a gated job with no fork guard where a merge group can run it (base#1594)` | - |
+| `self-hosted guard: PASSES a gated job with the fork guard where a merge group can run it (base#1594)` | - |
+| `self-hosted guard: PASSES the fork guard widened by the proven merge group term, nested in another group (base#1594)` | - |
+| `self-hosted guard: FAILS the fork guard widened by any other \|\| term (base#1594)` | - |
 
 ### test/bats/unit/self_test_yaml_spec.bats (218)
 
