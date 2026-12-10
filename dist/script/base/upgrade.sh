@@ -1232,7 +1232,7 @@ _warn_setup_conf_drift() {
 
 _usage() {
   cat >&2 <<EOF
-Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf]
+Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf [--force]]
        (or, preferred: just base upgrade [VERSION])
 
 Upgrade ${TEMPLATE_REL} subtree to the latest (or specified) version.
@@ -1243,6 +1243,8 @@ Arguments:
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
+  --force       Only after --gen-conf: overwrite an existing setup.toml,
+                backing it up to setup.toml.bak and .env to .env.bak first
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
@@ -1298,10 +1300,14 @@ main() {
   done
   set -- "${_args[@]+"${_args[@]}"}"
 
+  local _extra=2
+  if [[ "${1:-}" == --gen-conf && "${2:-}" == --force ]]; then
+    _extra=3
+  fi
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
-      if (( $# > 1 )); then
-        _error upgrade_unknown_arg "Unknown argument: $2"
+      if (( $# >= _extra )); then
+        _error upgrade_unknown_arg "Unknown argument: ${!_extra}"
       fi
       ;;
   esac
@@ -1323,7 +1329,7 @@ main() {
 
   case "${1:-}" in
     --check) _check ;;
-    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf ;;
+    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf "${@:2}" ;;
     v*)
       _upgrade "$1"
       ;;
