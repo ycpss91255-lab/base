@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/gitignore"
@@ -167,11 +168,48 @@ func TestGitignorePruneOtherFailureIsIO(t *testing.T) {
 	}
 }
 
+func TestGitignoreSyncMatchesShellGolden(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	for _, c := range []struct{ golden, input string }{
+		{"s82_sync_absent", ""},
+		{"s82_sync_complete", "s82_sync_complete"},
+		{"s82_sync_lone_newline", "s82_sync_lone_newline"},
+		{"s82_sync_missing_one", "s82_sync_missing_one"},
+		{"s82_sync_mode", "s82_sync_missing_one"},
+		{"s82_sync_no_newline", "s82_sync_no_newline"},
+	} {
+		t.Run(c.golden, func(t *testing.T) {
+			g := readGitignoreGolden(t, c.golden)
+			path := filepath.Join(t.TempDir(), ".gitignore")
+			if c.input != "" {
+				path = stageGitignoreCorpus(t, c.input, g.mode)
+			}
+			rc, stdout, stderr := cli(t, "gitignore", "sync", path)
+			if rc != g.rc || len(stdout) != 0 || len(stderr) != 0 {
+				t.Errorf("gitignore sync = %d, stdout %q, stderr %q; want %d and both empty", rc, stdout, stderr, g.rc)
+			}
+			checkGitignoreFile(t, path, g)
+		})
+	}
+}
+
+func TestGitignoreSyncFailureIsIO(t *testing.T) {
+	path := t.TempDir()
+	rc, stdout, stderr := cli(t, "gitignore", "sync", path)
+	if rc != 4 || len(stdout) != 0 {
+		t.Errorf("gitignore sync = %d, stdout %q; want 4 and empty", rc, stdout)
+	}
+	refusal(t, stderr, "config_gen_output_failed", path)
+}
+
 func TestGitignoreUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{"gitignore"},
 		{"gitignore", "prune"},
 		{"gitignore", "prune", "a", "b"},
+		{"gitignore", "sync"},
+		{"gitignore", "sync", "a", "b"},
 		{"gitignore", "nosuch", "a"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
