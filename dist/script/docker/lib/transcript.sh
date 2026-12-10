@@ -304,6 +304,71 @@ _transcript_prune() {
   _logrotate_prune "${_dir}" "latest.log" "${_keep}" "${_days}"
 }
 
+_transcript_hold_raw() {
+  local _raw="${1:?}"
+  local -n _thr_state="${2:?}"
+  _thr_state="none"
+  _TRANSCRIPT_LOCK_FD=""
+  { exec {_TRANSCRIPT_LOCK_FD}>>"${_raw}"; } 2>/dev/null || return 0
+  flock -n "${_TRANSCRIPT_LOCK_FD}" 2>/dev/null || return 0
+  _thr_state="held"
+}
+
+_transcript_release_raw() {
+  [[ -n "${_TRANSCRIPT_LOCK_FD:-}" ]] || return 0
+  { exec {_TRANSCRIPT_LOCK_FD}>&-; } 2>/dev/null || true
+  _TRANSCRIPT_LOCK_FD=""
+}
+
+_transcript_raw_recorded() {
+  local _first=""
+  IFS= read -r _first < "${1:?}" || true
+  [[ "${_first}" == *" transcript_started "*" raw_lock=held" ]]
+}
+
+_transcript_claim_raw() {
+  local _raw="${1:?}"
+  exec 9<"${_raw}" || return 1
+  flock -n 9 || return 1
+  [[ "${_raw}" -ef /proc/self/fd/9 ]]
+}
+
+_transcript_recover_raw() {
+  local _raw="${1:?}"
+  local _log="${_raw%.raw}" _part="${_raw}.part" _n=0
+  _transcript_claim_raw "${_raw}" || return 0
+  _transcript_raw_recorded "${_raw}" || return 0
+  _transcript_strip_ansi "${_raw}" "${_part}" || return 0
+  while [[ -s "${_log}" ]] \
+      && ! cmp -s -n "$(stat -c %s -- "${_log}")" -- "${_log}" "${_part}"; do
+    _n=$(( _n + 1 ))
+    _log="${_raw%.log.raw}.${_n}.log"
+  done
+  touch -r "${_raw}" -- "${_part}" || true
+  mv -f -- "${_part}" "${_log}" || return 0
+  rm -f -- "${_raw}" || true
+}
+
+_transcript_expire_raw() {
+  local _raw="${1:?}"
+  _transcript_claim_raw "${_raw}" || return 0
+  _transcript_raw_recorded "${_raw}" && return 0
+  rm -f -- "${_raw}" || true
+}
+
+_transcript_recover() {
+  local _dir="${1:?}" _days="${2:-14}" _raw
+  for _raw in "${_dir}"/*.log.raw; do
+    [[ -f "${_raw}" && ! -L "${_raw}" ]] || continue
+    _transcript_raw_recorded "${_raw}" 2>/dev/null || continue
+    ( _transcript_recover_raw "${_raw}" ) 2>/dev/null || true
+  done
+  while IFS= read -r -d '' _raw; do
+    ( _transcript_expire_raw "${_raw}" ) 2>/dev/null || true
+  done < <(find "${_dir}" -maxdepth 1 -type f -name '*.log.raw' \
+    -mtime "+${_days}" -print0 2>/dev/null)
+}
+
 # ── EXIT handler ────────────────────────────────────────────────────
 
 # _transcript_exit_handler
@@ -358,8 +423,8 @@ _transcript_exit_handler() {
 _transcript_finalize() {
   local _closing="${1:-}"
   exec 1>&"${_TRANSCRIPT_ORIG_OUT}" 2>&"${_TRANSCRIPT_ORIG_ERR}"
-  exec {_TRANSCRIPT_ORIG_OUT}>&- 2>/dev/null || true
-  exec {_TRANSCRIPT_ORIG_ERR}>&- 2>/dev/null || true
+  { exec {_TRANSCRIPT_ORIG_OUT}>&-; } 2>/dev/null || true
+  { exec {_TRANSCRIPT_ORIG_ERR}>&-; } 2>/dev/null || true
   if [[ -n "${_TRANSCRIPT_TEE_OUT_PID:-}" ]]; then
     wait "${_TRANSCRIPT_TEE_OUT_PID}" 2>/dev/null || true
   fi
@@ -379,6 +444,8 @@ _transcript_finalize() {
       _logrotate_repoint "${_TRANSCRIPT_FILE}" "latest.log"
     fi
   fi
+  _transcript_release_raw
+  _transcript_recover "$(dirname -- "${_TRANSCRIPT_FILE}")" "${_TRANSCRIPT_DAYS:-14}"
   _transcript_prune "$(dirname -- "${_TRANSCRIPT_FILE}")" \
     "${_TRANSCRIPT_KEEP:-20}" "${_TRANSCRIPT_DAYS:-14}"
   _TRANSCRIPT_ACTIVE=""
@@ -462,9 +529,12 @@ _transcript_begin() {
   [[ "${_TRANSCRIPT_DAYS}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_DAYS=14
   _TRANSCRIPT_START="$(date +%s 2>/dev/null || printf '0')"
 
+  local _raw_lock=""
+  _transcript_hold_raw "${_TRANSCRIPT_RAW}" _raw_lock
+
   # Header meta lines: written directly to the capture (file only).
   {
-    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
+    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid} raw_lock=${_raw_lock}"
     _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
   } >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
 

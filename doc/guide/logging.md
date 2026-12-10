@@ -65,6 +65,17 @@ phase and then detach before the interactive session (`run -d` is
 non-interactive and is captured in full). `log/` is git- and
 docker-ignored automatically.
 
+While a verb runs, its output goes to `<UTC-ts>-<traceid8>.log.raw`, which
+becomes the `.log` when the verb ends. A verb that was killed leaves the
+`.log.raw` behind; the next run of the same verb converts it to a `.log`
+and then applies the retention above. Such a transcript has no
+`transcript_complete` line, because the run never reached its end. When
+another run already has a `.log` of that name, the recovered one is saved
+as `<UTC-ts>-<traceid8>.1.log`. A `.log.raw` written by an older base has
+no owner record and is deleted only after `wrapper_transcript_days`.
+A `.log.raw` whose run, or a process it started, is still alive is left
+alone, and so is every `.log.raw` on a host without `flock`.
+
 ```toml
 [logging]
 wrapper_transcript = true   # kill switch (default true)

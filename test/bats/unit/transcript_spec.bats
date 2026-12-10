@@ -589,6 +589,58 @@ STUB
   assert_output --partial "ok"
 }
 
+_run_split() {
+  local _rc=0
+  bash -c "$1" > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" "$2"
+}
+
+@test "transcript: stderr written after _transcript_detach reaches the caller (base#2751)" {
+  _run_split "
+    export _WRAPPER_VERB=exec FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _cleanup() { printf 'cleanup error\n' >&2; }
+    _atexit _cleanup
+    _transcript_begin
+    printf 'orchestration error\n' >&2
+    _transcript_detach
+    printf 'session output\n'
+    printf 'session error\n' >&2
+    bash -c 'printf \"child error\n\" >&2'
+    exit 7
+  " 7
+  run cat "${TMP_DIR}/out"
+  assert_output "session output"
+  run cat "${TMP_DIR}/err"
+  assert_output "orchestration error
+session error
+child error
+cleanup error"
+  run cat "${TMP_DIR}/log/exec/latest.log"
+  assert_line "orchestration error"
+  assert_output --partial "transcript_detached"
+  refute_output --partial "session output"
+  refute_output --partial "session error"
+  refute_output --partial "child error"
+  refute_output --partial "cleanup error"
+}
+
+@test "transcript: _transcript_detach closes the saved descriptors (base#2751)" {
+  _run_split "
+    export _WRAPPER_VERB=exec FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    _out=\${_TRANSCRIPT_ORIG_OUT} _err=\${_TRANSCRIPT_ORIG_ERR}
+    [[ -e /proc/\$\$/fd/\${_out} && -e /proc/\$\$/fd/\${_err} ]] || exit 3
+    _transcript_detach
+    for _fd in \${_out} \${_err}; do
+      if [[ -e /proc/\$\$/fd/\${_fd} ]]; then printf 'open %s\n' \${_fd}; fi
+    done
+  " 0
+  run cat "${TMP_DIR}/out"
+  assert_output ""
+}
+
 # ── wiring guards ───────────────────────────────────────────────────
 
 # Both wiring guards assert over `code_grep`, not the whole file. Every
@@ -617,4 +669,223 @@ STUB
       "/source/dist/script/docker/wrapper/${_w}.sh"
     assert_success
   done
+}
+
+_kill_transcript_run() {
+  run bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'output before the kill\n'
+    kill -KILL \$\$
+  "
+  assert_failure
+}
+
+_count_transcripts() {
+  find "${TMP_DIR}/log/build" -type f -name "$1" | wc -l
+}
+
+@test "transcript: the next run recovers the raw capture a killed run left behind (base#2666)" {
+  _kill_transcript_run
+  assert_equal "$(_count_transcripts '*.log.raw')" 1
+  _run_transcript_harness build
+  assert_success
+  assert_equal "$(_count_transcripts '*.log.raw')" 0
+  assert_equal "$(_count_transcripts '*.log')" 2
+  run grep -rlF "output before the kill" "${TMP_DIR}/log/build"
+  assert_success
+  assert_equal "${#lines[@]}" 1
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+}
+
+@test "transcript: a recovered raw capture counts toward wrapper_transcript_keep (base#2666)" {
+  printf '[logging]\nwrapper_transcript_keep = 1\n' > "${TMP_DIR}/setup.toml"
+  _kill_transcript_run
+  touch -d '1 hour ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_harness build
+  assert_success
+  assert_equal "$(_count_transcripts '*')" 1
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+}
+
+@test "transcript: a raw capture with no owner record goes only after the retention days (base#2666)" {
+  mkdir -p "${TMP_DIR}/log/build"
+  printf 'recent\n' > "${TMP_DIR}/log/build/recent.log.raw"
+  printf 'expired\n' > "${TMP_DIR}/log/build/expired.log.raw"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/expired.log.raw"
+  _run_transcript_harness build
+  assert_success
+  assert [ -f "${TMP_DIR}/log/build/recent.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/expired.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/expired.log" ]
+}
+
+@test "transcript: the raw capture of a run still in progress is left alone (base#2666)" {
+  bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'first half\n'
+    : > '${TMP_DIR}/ready'
+    while [[ ! -e '${TMP_DIR}/go' ]]; do sleep 0.05; done
+    printf 'second half\n'
+  " > /dev/null 2>&1 3>&- &
+  local _pid=$! _i
+  for (( _i = 0; _i < 600; _i++ )); do
+    [[ -e "${TMP_DIR}/ready" ]] && break
+    sleep 0.05
+  done
+  assert [ -e "${TMP_DIR}/ready" ]
+  touch -d '30 days ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_harness build
+  local _during
+  _during="$(_count_transcripts '*.log.raw')"
+  : > "${TMP_DIR}/go"
+  wait "${_pid}"
+  assert_equal "${_during}" 1
+  assert_equal "$(_count_transcripts '*.log.raw')" 0
+  run grep -rlF "second half" "${TMP_DIR}/log/build"
+  assert_success
+  run grep -F "first half" "${output}"
+  assert_success
+}
+
+_run_transcript_with() {
+  run bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    $1
+    _transcript_begin
+    printf 'plain stdout line\n'
+    $2
+    exit 0
+  "
+  assert_success
+}
+
+@test "transcript: releasing the raw capture lock keeps later error messages visible (base#2666)" {
+  run bash -c "
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_hold_raw '${TMP_DIR}/held.log.raw' _state
+    _transcript_release_raw
+    printf '%s after the release\n' \"\${_state}\" >&2
+  "
+  assert_success
+  assert_output "held after the release"
+}
+
+@test "transcript: the stderr of a command run under the raw capture lock reaches the user (base#2666)" {
+  _run_transcript_with "" "bash -c 'printf \"child error\\n\" >&2'"
+  assert_output --partial "child error"
+}
+
+@test "transcript: a recovered raw capture leaves the log of another run with the same name alone (base#2666)" {
+  _kill_transcript_run
+  local _raw _log
+  _raw="$(ls "${TMP_DIR}/log/build/"*.log.raw)"
+  _log="${_raw%.raw}"
+  { cat "${_raw}"; printf 'another run\n'; } > "${_log}"
+  cp "${_log}" "${TMP_DIR}/before"
+  _run_transcript_with "" ""
+  run cmp "${_log}" "${TMP_DIR}/before"
+  assert_success
+  run grep -c "output before the kill" "${_log%.log}.1.log"
+  assert_output 1
+  assert_equal "$(_count_transcripts '*.log.raw*')" 0
+}
+
+@test "transcript: a recovered raw capture completes the partial log of its own run (base#2666)" {
+  _kill_transcript_run
+  local _raw _log
+  _raw="$(ls "${TMP_DIR}/log/build/"*.log.raw)"
+  _log="${_raw%.raw}"
+  cp "${_raw}" "${TMP_DIR}/whole"
+  head -c 40 "${_raw}" > "${_log}"
+  _run_transcript_with "" ""
+  run cmp "${_log}" "${TMP_DIR}/whole"
+  assert_success
+  assert_equal "$(_count_transcripts '*')" 2
+}
+
+@test "transcript: a raw capture is kept when it cannot be converted or renamed (base#2666)" {
+  local _broken
+  for _broken in \
+      "_transcript_strip_ansi() { printf 'partial' > \"\$2\"; return 1; }" \
+      "mv() { return 1; }"; do
+    rm -rf "${TMP_DIR}/log"
+    _kill_transcript_run
+    _run_transcript_with "${_broken}" ""
+    assert_equal "$(_count_transcripts '*.log.raw')" 1
+    run cat "${TMP_DIR}/log/build/"*.log.raw
+    assert_output --partial "output before the kill"
+  done
+}
+
+@test "transcript: a raw capture replaced while its lock is being taken is left alone (base#2666)" {
+  local _swap
+  for _swap in \
+      "cp -- \"\${_raw}\" \"\${_raw}.new\"; command mv -f -- \"\${_raw}.new\" \"\${_raw}\"" \
+      ": > \"\${_raw}\""; do
+    rm -rf "${TMP_DIR}/log"
+    _kill_transcript_run
+    _run_transcript_with "
+      flock() {
+        if [[ \"\$2\" == 9 ]]; then ${_swap}; fi
+        command flock \"\$@\"
+      }
+    " ""
+    assert_equal "$(_count_transcripts '*.log.raw')" 1
+    assert_equal "$(_count_transcripts '*.log')" 1
+  done
+}
+
+@test "transcript: an expired raw capture that another process still holds is left alone (base#2666)" {
+  mkdir -p "${TMP_DIR}/log/build"
+  printf 'no record\n' > "${TMP_DIR}/log/build/held.log.raw"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/held.log.raw"
+  exec 8< "${TMP_DIR}/log/build/held.log.raw"
+  flock -n 8
+  _run_transcript_with "exec 8<&-" ""
+  assert [ -f "${TMP_DIR}/log/build/held.log.raw" ]
+  exec 8<&-
+  _run_transcript_with "" ""
+  assert [ ! -e "${TMP_DIR}/log/build/held.log.raw" ]
+}
+
+@test "transcript: an expired raw capture with an owner record is never deleted unconverted (base#2666)" {
+  _kill_transcript_run
+  touch -d '30 days ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_with "_transcript_strip_ansi() { return 1; }" ""
+  assert_equal "$(_count_transcripts '*.log.raw')" 1
+}
+
+@test "transcript: without a usable flock the record says so and nothing is recovered (base#2666)" {
+  _kill_transcript_run
+  printf 'no record\n' > "${TMP_DIR}/log/build/old.log.raw"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/old.log.raw"
+  _run_transcript_with "flock() { return 127; }" ""
+  assert_equal "$(_count_transcripts '*.log.raw')" 2
+  run head -n 1 "${TMP_DIR}/log/build/latest.log"
+  assert_output --regexp ' transcript_started .* raw_lock=none$'
+}
+
+@test "transcript: a symlinked raw capture is left alone (base#2666)" {
+  _kill_transcript_run
+  mv "${TMP_DIR}/log/build/"*.log.raw "${TMP_DIR}/recorded"
+  printf 'no record\n' > "${TMP_DIR}/old"
+  touch -d '30 days ago' "${TMP_DIR}/old"
+  ln -s "${TMP_DIR}/recorded" "${TMP_DIR}/log/build/a.log.raw"
+  ln -s "${TMP_DIR}/old" "${TMP_DIR}/log/build/b.log.raw"
+  touch -h -d '30 days ago' "${TMP_DIR}/log/build/b.log.raw"
+  _run_transcript_with "" ""
+  assert [ -L "${TMP_DIR}/log/build/a.log.raw" ]
+  assert [ -L "${TMP_DIR}/log/build/b.log.raw" ]
+}
+
+@test "transcript: the raw capture lock is gone once capture ends (base#2666)" {
+  _run_transcript_with "" "_transcript_detach; printf 'lock=[%s]\\n' \"\${_TRANSCRIPT_LOCK_FD}\""
+  assert_output --partial "lock=[]"
 }
