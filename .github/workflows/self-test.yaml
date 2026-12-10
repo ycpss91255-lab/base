@@ -1209,6 +1209,22 @@ jobs:
           export PR_CLOSING_REFS PR_COMMITS PR_BODY
           bash script/ci/single_issue_pr.sh
 
+      - name: Check the PR's changelog section
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")"
+          jq -r '.body // ""' <<< "${pr}" > "${RUNNER_TEMP}/pr-body.md"
+          gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+            --jq '.[].filename' > "${RUNNER_TEMP}/pr-files.txt"
+          script/release/changelog_generate.sh check \
+            "$(jq -r '.title' <<< "${pr}")" \
+            "${RUNNER_TEMP}/pr-body.md" "${RUNNER_TEMP}/pr-files.txt"
+
   mutation-roster:
     # The required-kill mutation roster: `just test mutation-required`. It ran
     # inside the lint-static legs until base#1571, where it took most of
@@ -2664,6 +2680,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Verify the release run
         env:
@@ -2689,6 +2708,18 @@ jobs:
           done
           exit "${fail}"
 
+      - name: Checkout with every tag
+        if: needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Refuse a changelog that lacks a merged PR
+        if: needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: script/release/changelog_generate.sh pretag HEAD
+
   release:
     # The tag path's own gate. It does NOT go through ci-rollup (ci-rollup
     # is not a `needs:` here), so every gate a tag must clear has to be
@@ -2701,6 +2732,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -2743,6 +2775,14 @@ jobs:
             > /tmp/release-notes.md
           echo "--- Assembled release notes ---"
           cat /tmp/release-notes.md
+
+      - name: Refuse a changelog that lacks a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --unshallow --force --tags origin
+          script/release/changelog_generate.sh verify \
+            "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
 
       # base's own release asks the same classifier the downstream worker
       # asks (script/ci/release-ref.sh), out of base's own checkout. The
