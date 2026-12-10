@@ -11,6 +11,8 @@ a
 .env.local.bak
 .env.local.bak.[0-9]*
 env.local.toml
+compose.yaml.bak
+compose.yaml.bak.[0-9]*
 .setup.conf.bak
 .setup.conf.bak.[0-9]*
 setup.toml.bak

@@ -494,7 +494,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 只印 help：v0.11.0 拿掉隐式 `apply` 的纪录见
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored e9c7e6ad15ad 78a37f8a165f -->
+<!-- sync: derived-artifacts-gitignored 00b2480c6a66 7e6e9b360259 -->
 ### 衍生文件（gitignored）
 
 - `.env.generated` — compose 插值用的变数（含解析后的 `PROJECT_NAME`）
@@ -514,6 +514,9 @@ scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会�
 不是 setup 生成的 `.env` 不会被覆写：`apply`（包含 `build`、`run` 自动执行时）会先
 把它移到 `.env.local`。已经有 `.env.local`，或 `.env` 只有注释时，改存成 `.env.bak`
 （已存在就用 `.env.bak.1`、`.bak.2`…），并列出不再生效的变量。
+
+不是 setup 生成的 `compose.yaml` 会先备份成 `compose.yaml.bak`（已存在就用
+`.bak.1`、`.bak.2`…）再被取代。里面的设置之后不再生效，需要的请写到 `setup.toml`。
 
 > **从 v0.43.0 之前升级**：`.env` 以前是手写文件。`just base upgrade` 会在任何
 > 东西重生它之前，先帮你把手写的 `.env` 改名成 `.env.local`。只拉取别人升级

@@ -2518,7 +2518,8 @@ _setup_apply() {
   # cache's backup is staged too, so it lands with the set or not at all.
   local _env_moved_to=""
   _setup_apply_lock "${_out_dir}" || { rm -rf -- "${_stage_dir}"; return 1; }
-  if (( ! _legacy_cache )) && ! _env_handover setup "${_out_dir}" _env_moved_to; then
+  if ! _compose_handover setup "${_compose_file}" \
+      || { (( ! _legacy_cache )) && ! _env_handover setup "${_out_dir}" _env_moved_to; }; then
     _setup_apply_unlock
     rm -rf -- "${_stage_dir}"
     return 1

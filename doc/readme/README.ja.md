@@ -518,7 +518,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 `setup.sh` はヘルプを表示します：v0.11.0 で暗黙の `apply` を廃止した経緯は
 [doc/deprecations.md](../deprecations.md) にあります。
 
-<!-- sync: derived-artifacts-gitignored e9c7e6ad15ad 993503389d69 -->
+<!-- sync: derived-artifacts-gitignored 00b2480c6a66 90bb7dbf86d6 -->
 ### 生成物（gitignored）
 
 - `.env.generated` — compose 補間用の変数（解決済みの `PROJECT_NAME` を
@@ -541,6 +541,10 @@ setup が生成したものではない `.env` は上書きされません。`ap
 自動実行する場合も含む）は先にそれを `.env.local` へ移動します。`.env.local` が既に
 ある場合や `.env` がコメントだけの場合は `.env.bak`（既にあれば `.env.bak.1`、
 `.bak.2`…）として残し、有効ではなくなった変数名を表示します。
+
+setup が生成したものではない `compose.yaml` は、置き換える前に `compose.yaml.bak`
+（既にあれば `.bak.1`、`.bak.2`…）へバックアップされます。その設定は以後有効では
+なくなるので、必要なものは `setup.toml` に書いてください。
 
 > **v0.43.0 より前からのアップグレード**：`.env` は以前は手書きファイルでした。
 > `just base upgrade` は何かが再生成する前に、手書きの `.env` を `.env.local`

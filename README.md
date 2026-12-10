@@ -527,6 +527,10 @@ already have a `.env.local`, or `.env` holds only comments, it becomes
 `.env.bak` (`.env.bak.1`, `.bak.2`, ... when that exists) and setup names the
 variables that are no longer in effect.
 
+A `compose.yaml` that setup did not generate is copied to `compose.yaml.bak`
+(`.bak.1`, `.bak.2`, ... when that exists) before it is replaced. Its settings
+are then no longer in effect; put the ones you need in `setup.toml`.
+
 > **Upgrading from before v0.43.0:** `.env` used to be the hand-authored
 > file. `just base upgrade` renames an existing hand-written `.env` to
 > `.env.local` for you, before anything can regenerate over it. In a clone
