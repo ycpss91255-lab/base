@@ -10183,7 +10183,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `watch: an unreadable tracked file exits 1, not 0 (base#1463)` | An unreadable tracked file used to print `Permission denied` and leave the reader's status 0, so the watch reported the rest as a clean week (base#1463). As root the run drops to nobody, the only user a mode-000 file applies to. |
 | `watch: an unknown option is a usage error, distinct from both` | Exit 2 keeps a typo apart from 1 (nothing compared) and 10 (drift), which is what the workflow branches on |
 
-### test/bats/unit/tracked_crlf_lint_spec.bats (28)
+### test/bats/unit/tracked_crlf_lint_spec.bats (31)
 
 Unit tests for `script/test/drivers/tracked_crlf.sh` (`_run_tracked_crlf`,
 refs base#2246), the "no tracked text file is stored with CRLF line endings"
@@ -10205,6 +10205,8 @@ having read nothing.
 | `_run_tracked_crlf: FAILS on a tracked file with mixed line endings (base#2246)` | A file with only SOME lines ending in CRLF breaks the same readers |
 | `_run_tracked_crlf: names EVERY offender, not only the first (base#2246)` | Every offender is reported, so one run is the whole list |
 | `_run_tracked_crlf: a path with a space is named verbatim, unquoted (base#2246)` | The report must name a path a reader can hand straight back to git |
+| `_run_tracked_crlf: names git would C-quote are reported verbatim (base#2251)` | - |
+| `_run_tracked_crlf: a finding is logged under its event id (base#2251)` | - |
 | `_run_tracked_crlf: a CRLF file whose path is marked -text is exempt (base#2246)` | A byte-exact CRLF fixture marked `-text` is content, not a finding |
 | `_run_tracked_crlf: a CRLF file whose path is marked binary is exempt (base#2246)` | The `binary` macro carries -text, so it exempts the same way |
 | `_run_tracked_crlf: a -text line does not exempt a different path (base#2246)` | The exemption is per path -- one -text line must not excuse a sibling |
@@ -10212,6 +10214,7 @@ having read nothing.
 | `_run_tracked_crlf: an eol=crlf file normalised on add passes although its working copy is CRLF (base#2246)` | The ordinary Windows-script case must stay green -- CRLF on disk, LF in the index |
 | `_run_tracked_crlf: an untracked CRLF file is not reported (base#2246)` | Only the index is judged; a stray untracked file is not this repo's content |
 | `_run_tracked_crlf: a file git detects as binary is not reported (base#2246)` | A file git detects as binary has no line ending to get wrong |
+| `_run_tracked_crlf: CRLF mixed with a lone CR reads as binary to git and is not reported (base#2251)` | - |
 | `_run_tracked_crlf: an empty tracked file is counted and not reported (base#2246)` | An empty tracked file is a real file with nothing to judge |
 | `_run_tracked_crlf: a tree that is not a git work tree DIES rather than passing (base#2246)` | A directory with no index has no answer, and no answer is not a pass |
 | `_run_tracked_crlf: a work tree with no tracked file DIES rather than passing (base#2246)` | A repository tracking nothing would make the loop visit nothing |

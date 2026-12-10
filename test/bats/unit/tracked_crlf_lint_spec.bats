@@ -137,6 +137,28 @@ _track() {
   [[ "${output}" == *"dir with space/my file.txt: stored with crlf line endings"* ]]
 }
 
+@test "_run_tracked_crlf: names git would C-quote are reported verbatim (base#2251)" {
+  local _tab=$'tab\there.txt' _quote='quo"te.txt' _utf8='換行.txt'
+  _plant "${_tab}" 'x\r\n'
+  _plant "${_quote}" 'x\r\n'
+  _plant "${_utf8}" 'x\r\n'
+  _track "${_tab}" "${_quote}" "${_utf8}"
+  run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  assert_line "${_tab}: stored with crlf line endings"
+  assert_line "${_quote}: stored with crlf line endings"
+  assert_line "${_utf8}: stored with crlf line endings"
+  [[ "${output}" == *"3 of 3 tracked files"* ]]
+}
+
+@test "_run_tracked_crlf: a finding is logged under its event id (base#2251)" {
+  _plant bad.sh 'one\r\n'
+  _track bad.sh
+  LOG_FORMAT=json run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"ci_tracked_crlf"* ]]
+}
+
 # ── The exemption ──────────────────────────────────────────────────────────
 
 # why: A byte-exact CRLF fixture marked `-text` is content, not a finding
@@ -213,6 +235,16 @@ _track() {
   _track a.sh img.raw
   run _run_tracked_crlf
   [ "${status}" -eq 0 ]
+}
+
+@test "_run_tracked_crlf: CRLF mixed with a lone CR reads as binary to git and is not reported (base#2251)" {
+  _plant lone.txt 'one\r\ntwo\rthree\r\n'
+  _track lone.txt
+  run git -C "${SCRATCH}" ls-files --eol
+  [[ "${output}" == "i/-text "* ]]
+  run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"1 tracked files"* ]]
 }
 
 # why: An empty tracked file is a real file with nothing to judge
