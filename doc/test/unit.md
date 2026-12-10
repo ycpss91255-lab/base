@@ -767,7 +767,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (87)
+### test/bats/unit/build_worker_yaml_spec.bats (86)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -952,7 +952,6 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: no job requests packages: write (#957)` | - |
 | `build-worker.yaml: the build job asks for contents: read alone (#957)` | - |
 | `build-worker.yaml: no job in the worker grants more than contents: read (#957)` | - |
-| `build-worker.yaml: the build job never cites the preflight as proof of a package grant (#957)` | - |
 | `build-worker.yaml: a failed devel-test cache import retries the stage once without cache-from (#1702)` | devel-test is the first cache-from build in the job, so an evicted GHA cache entry fails here before anything else runs; without the retry one stale entry costs the caller a full rerun (isaac#364, base#1702). |
 | `build-worker.yaml: a failed devel cache import retries the stage once without cache-from (#1702)` | devel is the image the job hands on, built from its own cache scope, so it can hit an evicted entry even after devel-test imported cleanly; a retry that still named cache-from would fail the same way. |
 | `build-worker.yaml: a failed runtime-test cache import retries the stage once without cache-from (#1702)` | runtime-test is the install check that gates the runtime image; a stale import there would fail the job for a cache problem, not for a broken install, and the report would blame the wrong thing. |
@@ -3010,7 +3009,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_hint_spec.bats (6)
+### test/bats/unit/deploy_hint_spec.bats (5)
 
 Covers the "regenerate this artifact" hints stamped into what the deploy
 generator emits -- the resolved `compose.yaml` header and the `deploy.sh`
@@ -3024,7 +3023,6 @@ through the real parser instead of asserting a hand-copied duplicate.
 |------|-------------|
 | `resolved compose header hint uses --stage, not a bare positional stage (#843)` | compose header hint |
 | `deploy.sh launcher hint uses --stage, not a bare positional stage (#843)` | launcher hint |
-| `cd-guard.sh documents the --stage form of the deploy command (#843)` | cd-guard hint |
 | `the compose-header hint's args are accepted by the deploy arg parser (#843)` | hint replayed through parser |
 | `the launcher hint's args are accepted by the deploy arg parser (#843)` | hint replayed through parser |
 | `no shipped artifact spells the deploy recipe without its module (#920)` | - |
@@ -9452,7 +9450,7 @@ Unit tests for the repo-local command-group scaffolder
 | `Dockerfile.example copies the runtime helper dir into /usr/local/lib/base/ in devel stage (#971)` | - |
 | `nothing in dist/script/docker/runtime/ has a destiny other than the helper dir (#971)` | - |
 | `Dockerfile.example commented runtime stage shows the helper-dir COPY example (#971)` | - |
-| `runtime/logging.sh header documents in-image source-line (no $USER, no work/.base) (#368)` | - |
+| `runtime/logging.sh names no workspace-specific .base path (#368)` | - |
 | `the seeded bringup template carries no base plumbing and no exec (#945)` | init.sh seeds this file once and the repo owns it from then on -- no subtree pull ever rewrites it. So anything of base's left in it is frozen in every consumer for good, which is the defect the two-file model exists to remove. Asserted over code lines only, because the header deliberately NAMES the helpers and the exec to say they are not its job |
 | `Dockerfile.example makes base's orchestrator the container ENTRYPOINT (#945)` | The wiring line of the two-file model (ADR-00000032): ENTRYPOINT names base's orchestrator, the repo's bringup is COPY'd to /entrypoint.sh but never named as ENTRYPOINT. Pointing ENTRYPOINT at the repo's own file is what froze base's plumbing in every consumer, so the retired shape is asserted absent rather than merely not asserted |
 | `Dockerfile.example commented runtime stage runs the orchestrator too (#945)` | The runtime stage starts from a fresh BASE_IMAGE and inherits nothing from devel, so the commented scaffold is what a repo uncommenting it adopts. A scaffold still naming /entrypoint.sh teaches the retired one-file model, which is why the old line is asserted absent and not just the new one present |

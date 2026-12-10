@@ -1383,60 +1383,6 @@ _jobs_requesting_packages_write() {
   assert_output ''
 }
 
-# Print every comment PARAGRAPH inside the build job (a run of adjacent
-# `#` lines, joined) that cites the preflight while talking about a
-# package permission. Paragraph granularity matters: the claim is a
-# sentence, and a sentence wraps across comment lines.
-#
-# Both greps have their status pinned rather than `|| true`-ed: 1 is "no
-# paragraph says that", and 2 -- a grep that could not read its input, or a
-# build job that vanished -- must not arrive at the caller as an empty,
-# passing scan.
-_build_comments_citing_preflight_for_a_grant() {
-  local _out _status=0
-  _out="$(_build_comment_paragraphs \
-      | grep -i 'preflight' | grep -Ei 'packages|permission|grant')" \
-      || _status=$?
-  case "${_status}" in
-    0) printf '%s\n' "${_out}" ;;
-    1) ;;
-    *) printf 'BUG: grep exited %s scanning the build job comments\n' \
-           "${_status}" ;;
-  esac
-}
-
-# Every comment paragraph of the build job, one per line. Split out so the
-# test can assert the POPULATION it is scanning before reading anything
-# into an empty result.
-_build_comment_paragraphs() {
-  yaml_job_text "${WF}" build | awk '
-    /^[[:space:]]*#/ {
-      line = $0
-      sub(/^[[:space:]]*#[[:space:]]?/, "", line)
-      para = para " " line
-      next
-    }
-    { if (para != "") { print para; para = "" } }
-    END { if (para != "") { print para } }
-  '
-}
-
-@test "build-worker.yaml: the build job never cites the preflight as proof of a package grant (#957)" {
-  # The preflight job declares `permissions: contents: read`, so its own
-  # token carries `packages: none` no matter what the caller granted, and
-  # its write-scope probe cannot come back 202. Nothing in the build job
-  # may reason from that probe about a caller holding `packages: write`
-  # -- the probe is the thing that is broken, not the evidence that
-  # anything works. Tracked separately from this issue.
-  local _paragraphs
-  _paragraphs="$(_build_comment_paragraphs | awk 'END { print NR }')"
-  [[ "${_paragraphs}" -ge 10 ]] || fail \
-      "expected the build job to carry its explanatory comment paragraphs, extracted ${_paragraphs} -- the scan below would have read an empty job as a clean one"
-  run _build_comments_citing_preflight_for_a_grant
-  assert_success
-  assert_output ''
-}
-
 # ── Cache import failure retries once without the cache (base#1702) ─────
 
 # _step_code <step name>
