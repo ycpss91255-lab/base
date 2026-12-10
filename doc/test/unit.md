@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (77)
+### test/bats/unit/build_sh_spec.bats (81)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -583,6 +583,10 @@ build` never runs).
 | `build.sh calls real docker build when --dry-run is not set` | - |
 | `build.sh builds the local test-tools image with the .base subtree as its context (base#1172)` | the tooling Dockerfile COPYs dockerfile/toml_bridge.py from its build context, a path only the vendored base carries -- a consumer root has no dockerfile/ -- so the context is the `.base/` subtree, not the consumer root (base#1172) |
 | `build.sh --dry-run prints the .base subtree as the test-tools build context (base#1172)` | --dry-run prints the build it would run; the printed context must be the one the real build uses (base#1172) |
+| `build.sh emits build_test_tools_started before the test-tools docker build runs (base#1740)` | - |
+| `build.sh lets the test-tools docker build output through, without -q (base#1740)` | - |
+| `build.sh emits build_test_tools_failed and keeps the exit status when the test-tools build fails (base#1740)` | - |
+| `build.sh emits no test-tools event under --dry-run or with TEST_TOOLS_IMAGE set (base#1740)` | - |
 | `build.sh fails loud when .base/.version is missing (no bare test-tools:local fallback)` | - |
 | `build.sh skips internal test-tools build when TEST_TOOLS_IMAGE is set (#317 P2)` | - |
 | `build.sh takes a self-managed repo's tooling tag from that repo's own resolver (#896)` | - |

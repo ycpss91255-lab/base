@@ -602,8 +602,7 @@ EOS
 
   bash "${SANDBOX}/build.sh"
   run cat "${DOCKER_LOG}"
-  assert_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base -q"
-  refute_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX} -q"
+  assert_line "docker build -t test-tools:v9.9.9-test -f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base"
 }
 
 # why: --dry-run prints the build it would run; the printed context must
@@ -613,6 +612,67 @@ EOS
   assert_success
   assert_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base -q"
   refute_output --partial "-f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX} -q"
+}
+
+_seed_test_tools_env() {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+}
+
+@test "build.sh emits build_test_tools_started before the test-tools docker build runs (base#1740)" {
+  _seed_test_tools_env
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$*" == *Dockerfile.test-tools* ]]; then
+  cp "${ERR_LOG}" "${ERR_AT_BUILD}"
+fi
+EOS
+  export ERR_LOG="${TEMP_DIR}/err.log"
+  export ERR_AT_BUILD="${TEMP_DIR}/err_at_build.log"
+  LOG_FORMAT=json bash "${SANDBOX}/build.sh" 2> "${ERR_LOG}"
+  run grep -F '"build_test_tools_started"' "${ERR_AT_BUILD}"
+  assert_success
+  assert_output --partial "test-tools:v9.9.9-test"
+  assert_output --partial "several minutes"
+  assert_output --partial "TEST_TOOLS_IMAGE"
+  assert_output --partial "APK_MIRROR"
+}
+
+@test "build.sh lets the test-tools docker build output through, without -q (base#1740)" {
+  _seed_test_tools_env
+  run --separate-stderr bash "${SANDBOX}/build.sh"
+  assert_success
+  assert_line "docker build -t test-tools:v9.9.9-test -f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base"
+}
+
+@test "build.sh emits build_test_tools_failed and keeps the exit status when the test-tools build fails (base#1740)" {
+  _seed_test_tools_env
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+[[ "$*" != *Dockerfile.test-tools* ]] || exit 17
+EOS
+  LOG_FORMAT=json run --separate-stderr bash "${SANDBOX}/build.sh"
+  assert_failure 17
+  local _failed
+  _failed="$(grep -F '"build_test_tools_failed"' <<< "${stderr}")"
+  assert_regex "${_failed}" 'test-tools:v9\.9\.9-test'
+  run grep -F 'compose' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "build.sh emits no test-tools event under --dry-run or with TEST_TOOLS_IMAGE set (base#1740)" {
+  _seed_test_tools_env
+  run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  refute_output --partial "building the local test-tools image"
+  TEST_TOOLS_IMAGE=test-tools:pinned run bash "${SANDBOX}/build.sh"
+  assert_success
+  refute_output --partial "building the local test-tools image"
 }
 
 @test "build.sh fails loud when .base/.version is missing (no bare test-tools:local fallback)" {
