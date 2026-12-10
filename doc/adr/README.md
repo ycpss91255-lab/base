@@ -33,8 +33,7 @@ live one and is indented too.
   and passes. Do not invent a `00000009`.
 - **`00000034` is an intentional gap.** Only an unmerged branch for #1021
   ever used the number, so no ADR-34 was accepted and no file was lost.
-  Like 9, it is not back-filled: a new record takes the next number after
-  the highest one.
+  Like 9, it is not back-filled.
 - **`ADR-00000020` is a single canonical record.** A parallel-authoring
   incident once produced two files both numbered `ADR-00000020` (the very
   case the #823 numbering lint now catches). The canonical
