@@ -44,3 +44,40 @@ setup_file() {
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"sha256 mismatch"* ]]
 }
+
+_build_lint_tools_for() {
+  run docker buildx build \
+    --builder template-system \
+    --target lint-tools \
+    --build-arg "TARGETARCH=${1}" \
+    "${@:2}" \
+    --progress=plain \
+    --no-cache-filter lint-tools \
+    -f /source/dockerfile/Dockerfile.test-tools \
+    /source 2>&1
+}
+
+@test "lint-tools build fails when the other arch's hadolint sha256 pin is wrong (base#1717)" {
+  local _other
+  case "$(uname -m)" in
+    x86_64) _other=arm64 ;;
+    aarch64 | arm64) _other=amd64 ;;
+    *) skip "unsupported host arch $(uname -m)" ;;
+  esac
+
+  _build_lint_tools_for "${_other}" --build-arg \
+    "HADOLINT_SHA256_${_other^^}=0000000000000000000000000000000000000000000000000000000000000000"
+
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"sha256 mismatch for /usr/local/bin/hadolint"* ]]
+}
+
+@test "lint-tools build accepts the shipped amd64 pins against the upstream release assets (base#1717)" {
+  _build_lint_tools_for amd64
+  [ "${status}" -eq 0 ]
+}
+
+@test "lint-tools build accepts the shipped arm64 pins against the upstream release assets (base#1717)" {
+  _build_lint_tools_for arm64
+  [ "${status}" -eq 0 ]
+}
