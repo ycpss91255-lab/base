@@ -11,11 +11,9 @@
 # there is no shape to hide behind, and these cases exist to keep it that
 # way.
 #
-# The cases split into two kinds, and the split is the design. Everything
-# spec-markers.sh REPORTS -- an orphan, a detached block, an unreadable
-# `@test` line, a marker that says nothing -- fails at any count, because
-# each is an edit somebody made. Only the ABSENCE of a marker is under the
-# transition ceiling, because that is the debt the migration inherited.
+# Everything spec-markers.sh REPORTS -- an orphan, a detached block, an
+# unreadable `@test` line, a marker that says nothing -- fails at any
+# count, because each is an edit somebody made.
 #
 # Detection runs against a controlled temp REPO_ROOT so the spec is
 # independent of the live tree; a final case drives the REAL tree.
@@ -60,10 +58,6 @@ _spec() {
   } > "${SCRATCH}/test/bats/unit/${_name}"
 }
 
-# why: The clean line is the load-bearing part of this design, not the
-# verdict. Slack is the cost the ceiling accepts, and a cost nobody can see
-# is one nobody closes -- so the counts print on every run and this case
-# pins that they do.
 @test "_run_catalog_description: a fully described tree is clean and prints the counts" {
   _spec 'a_spec.bats' '# why: a real reason' '@test "a" {' '}'
   run _run_catalog_description
@@ -72,37 +66,38 @@ _spec() {
   assert_output --partial 'catalog description lint: clean'
 }
 
-# why: The transition, stated out loud. Moving the rule from the row to the
-# test enlarged the debt by definition, so an undescribed test under the
-# ceiling is REPORTED in the counts and does not fail. Anyone reading this
-# case sees the weakening rather than discovering it from a green run.
-@test "_run_catalog_description: an undescribed test under the ceiling counts but does not fail" {
+@test "_run_catalog_description: an undescribed test counts but does not fail" {
   _spec 'a_spec.bats' '@test "a" {' '}'
   run _run_catalog_description
   assert_success
   assert_output --partial 'tests=1 described=0 undescribed=1'
 }
 
-# why: The other half of the ceiling, and the one that makes it a guard at
-# all. It fails, and it names every offender by `<spec>:<line>: <name>` --
-# uncapped, because a truncated list is one somebody's test can fall off
-# the end of.
-@test "_run_catalog_description: breaching the ceiling FAILS and names the undescribed tests" {
+@test "_run_catalog_description: any number of undescribed tests passes and prints the counts (base#2612)" {
   local _f="${SCRATCH}/test/bats/unit/big_spec.bats" _i
   : > "${_f}"
-  for (( _i = 0; _i <= _CATALOG_DESC_UNDESCRIBED_CEILING; _i++ )); do
+  for (( _i = 0; _i < 2600; _i++ )); do
     printf '@test "t%s" {\n}\n' "${_i}" >> "${_f}"
   done
   run _run_catalog_description
+  assert_success
+  assert_output --partial 'tests=2600 described=0 undescribed=2600 (1 spec file(s))'
+  assert_output --partial 'catalog description lint: clean'
+}
+
+@test "_run_catalog_description: a marker finding FAILS without citing a ceiling or slack (base#2612)" {
+  _spec 'a_spec.bats' '# why: TBD' '@test "a" {' '}' '@test "b" {' '}'
+  run _run_catalog_description
   assert_failure
-  assert_output --partial "undescribed=$(( _CATALOG_DESC_UNDESCRIBED_CEILING + 1 ))"
-  assert_output --partial 'test/bats/unit/big_spec.bats:1: t0'
+  assert_output --partial 'empty-marker'
+  assert_output --partial '1 marker finding(s)'
+  refute_output --partial 'ceiling'
+  refute_output --partial 'slack'
 }
 
 # why: The orphan is what a rename leaves behind, and it is the check that
 # keeps the guard non-vacuous in the other direction: without it a
-# description that will never render reads as a described test. It is NOT
-# under the ceiling -- somebody wrote it.
+# description that will never render reads as a described test.
 @test "_run_catalog_description: a '# why:' block with no @test beneath it FAILS" {
   _spec 'a_spec.bats' '# why: described' '@test "a" {' '}' '' \
     '# why: left behind by a rename'
