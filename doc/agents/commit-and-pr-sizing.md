@@ -44,12 +44,15 @@ behaviours is a sign it should be split into slices.
 Split before opening the PR if any of these hold:
 
 - the PR body describes a second concern;
-- the title needs "and" to be accurate;
 - the changed files include unrelated areas.
+
+An "and" in the title is a hint to check for a second concern, not a rule:
+many accurate titles contain one.
 
 ## Landing
 
-Squash merging is off in this repository
-(`allow_squash_merge=false`) and PRs land with merge commits; the merge queue
-sets the method. Every commit on the branch therefore reaches main, so do not
+Squash merging and rebase merging are both off in this repository
+(`allow_squash_merge=false`, `allow_rebase_merge=false`, read from the GitHub
+API on 2026-12-11) and PRs land with merge commits; the merge queue sets the
+method. Every commit on the branch therefore reaches main, so do not
 add empty "refactor none" or "review approved" commits.
