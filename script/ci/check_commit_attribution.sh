@@ -99,7 +99,15 @@ if [[ "${EVENT_NAME}" == pull_request && -n "${GITHUB_EVENT_PATH:-}" ]]; then
   _scan_text "pull request text" "${pr_text}"
 fi
 
-shas="$(git rev-list "${BASE_SHA}..${HEAD_SHA}")"
+range=("${BASE_SHA}..${HEAD_SHA}")
+if [[ "${EVENT_NAME}" == pull_request && -n "${GITHUB_BASE_REF:-}" ]]; then
+  if git rev-parse --quiet --verify "refs/remotes/origin/${GITHUB_BASE_REF}^{commit}" >/dev/null; then
+    range+=("^refs/remotes/origin/${GITHUB_BASE_REF}")
+  else
+    printf '::notice::origin/%s is not fetched, the range starts at BASE_SHA\n' "${GITHUB_BASE_REF}"
+  fi
+fi
+shas="$(git rev-list "${range[@]}")"
 while IFS= read -r sha; do
   [[ -n "${sha}" ]] || continue
   count=$((count + 1))
