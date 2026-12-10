@@ -1907,6 +1907,10 @@ _call_setup() {
     _log "Skipping setup.sh (${_setup} not found)"
     return 0
   fi
+  if _upgrade_is_running && _upgrade_apply_moves_files "${REPO_ROOT}"; then
+    _upgrade_apply_deferred_notice init
+    return 0
+  fi
   _log "Running setup.sh to generate .env + compose.yaml"
   if ! bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
     _log "WARNING: setup.sh exited non-zero; inspect manually and rerun just docker setup apply"
@@ -2208,6 +2212,8 @@ EOF
   if [[ "${_bootstrap_just}" == "true" ]]; then
     _bootstrap_just
   fi
+
+  _upgrade_detect "${REPO_ROOT}" "${TEMPLATE_REL}"
 
   local template_version=""
   template_version="$(_detect_template_version)"

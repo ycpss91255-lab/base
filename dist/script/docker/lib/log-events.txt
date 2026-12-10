@@ -19,6 +19,9 @@ conf_removed
 conf_reset
 conf_backed_up
 conf_backup_failed
+upgrade_source_kept
+upgrade_source_ignored
+setup_apply_deferred
 conf_invalid_value
 conf_key_not_found
 conf_section_not_found

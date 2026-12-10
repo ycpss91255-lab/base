@@ -699,6 +699,11 @@ _migrate_ini_to_toml() {
     _toml="${_root%/}/${_dst}"
     [[ -f "${_ini}" && ! -f "${_toml}" ]] || continue
     if _ini_to_toml_convert "${_ini}" "${_toml}"; then
+      if _upgrade_keeps_source "${_root}" "${_src}"; then
+        _ini_to_toml_record "${_dst}"
+        _upgrade_source_keep init "${_root%/}" "${_src}" "${_dst}"
+        continue
+      fi
       _bak="$(_config_backup_path "${_ini}")"
       if ! _config_backup init "${_ini}" 1 || ! rm -f -- "${_ini}"; then
         _rc=1

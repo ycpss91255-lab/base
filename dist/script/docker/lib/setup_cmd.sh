@@ -1936,6 +1936,8 @@ _setup_apply() {
   local _prior_env_file="${_env_file}"
   local _legacy_cache=0
 
+  [[ "${_out_dir}" != "${_base_path}" ]] || _upgrade_sources_finish setup "${_base_path}"
+
   # Migrate a layout where .env WAS the cache: if no
   # .env.generated exists yet but .env carries the setup.sh auto-gen
   # marker, it is a stale cache, not a user overlay. Its values are the
