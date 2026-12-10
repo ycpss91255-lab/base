@@ -6,8 +6,8 @@
 # fails the build. This script replays the build record and reads how each
 # cache export vertex ended, so a failed export can leave a trace.
 #
-# Input : BUILD_METADATA (the JSON docker/build-push-action emits as
-#         `outputs.metadata`; its `buildx.build.ref` names the build record)
+# Input : BUILD_REF (the `buildx.build.ref` that names the build record), or
+#         BUILD_METADATA (the JSON carrying it) when BUILD_REF is empty,
 #         and CACHE_EXPORT_LABEL (the stage name the build produced).
 # Output: nothing on stdout for an export vertex that ends in `#N DONE`;
 #         one `::warning title=cache export::<label>: <error>` line for an
@@ -26,7 +26,10 @@ warn() {
 
 main() {
   local ref record logs
-  ref="$(printf '%s' "${BUILD_METADATA:-}" | jq -r '."buildx.build.ref" // empty' 2>/dev/null)"
+  ref="${BUILD_REF:-}"
+  if [[ -z "${ref}" ]]; then
+    ref="$(printf '%s' "${BUILD_METADATA:-}" | jq -r '."buildx.build.ref" // empty' 2>/dev/null)"
+  fi
   # No build record ref: no record can be read, so a success cannot be shown.
   if [[ -z "${ref}" ]]; then
     warn "the build metadata names no build record (buildx.build.ref)"

@@ -518,7 +518,9 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [ -n "${meta}" ]; then
-  printf '{"buildx.build.ref":"builder/node/rec-%s"}\n' "${target}" > "${meta}"
+  pad="$(head -c "${METADATA_PAD_BYTES:-0}" /dev/zero | tr '\0' x)"
+  printf '{"buildx.build.provenance":"%s","buildx.build.ref":"builder/node/rec-%s"}\n' \
+    "${pad}" "${target}" > "${meta}"
 fi
 STUB
   chmod +x "${_dir}/bin/docker"
@@ -770,7 +772,7 @@ FROM debian:bookworm AS foo-test' foo
     | ($s | .[$i + 1]) as $n
     | [($f | split("/") | .[-1]) + " " + $j, .value.name, (.value.id // "-"),
        ((($n.run // "") | contains("cache_export_warn.sh")) | tostring),
-       ($n.env.BUILD_METADATA // "-"), ($n.if // "-")]
+       ($n.env.BUILD_REF // $n.env.BUILD_METADATA // "-"), ($n.if // "-")]
     | @tsv' "${WF}" "${_st}" | grep .)"
   _roster="$(cut -f1,2 <<<"${_rows}")"
   _expected="$(printf '%s\t%s\n' \
@@ -789,7 +791,7 @@ FROM debian:bookworm AS foo-test' foo
     elif [[ "${_run}" != "true" ]]; then
       _bad+="${_job} '${_name}': next step does not run cache_export_warn.sh"$'\n'
     elif [[ "${_meta}" != *"steps.${_id}.outputs.metadata"* ]]; then
-      _bad+="${_job} '${_name}': warn step BUILD_METADATA is '${_meta}'"$'\n'
+      _bad+="${_job} '${_name}': warn step build input is '${_meta}'"$'\n'
     elif [[ "${_if}" != "steps.${_id}.outcome == 'success'" \
         && "${_if}" != "steps.${_id}.outcome == 'success' && !inputs.disable_cache" ]]; then
       _bad+="${_job} '${_name}': warn step if: is '${_if}'"$'\n'
@@ -799,6 +801,40 @@ FROM debian:bookworm AS foo-test' foo
     printf '%s' "${_bad}" >&2
     return 1
   }
+}
+
+@test "build-worker.yaml: an extra stage build whose metadata exceeds one environment string still gets its cache-export warn call (base#2608)" {
+  local _warns
+  METADATA_PAD_BYTES=200000 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  refute_output --partial 'Argument list too long'
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: export failed for record rec-foo-test' \
+          '::warning title=cache export::foo: export failed for record rec-foo')"
+}
+
+@test "build-worker.yaml: the 4 warn steps take only the build record ref from the build metadata (base#2608)" {
+  local _refs _expected
+  _refs="$(yq -N '.jobs.build.steps[]
+    | select((.run // "") | contains("cache_export_warn.sh"))
+    | select(.name != "Build extra stages")
+    | .env.BUILD_REF // "-"' "${WF}")"
+  _expected="$(printf "\${{ fromJSON(steps.%s.outputs.metadata || '{}')['buildx.build.ref'] }}\n" \
+    build_devel_test build_devel build_runtime_test build_runtime)"
+  assert_equal "${_refs}" "${_expected}"
+}
+
+@test "build-worker.yaml: no env value carries a whole outputs.metadata (base#2608)" {
+  local _envs _bad
+  _envs="$(yq -N '.. | select(tag == "!!map" and has("env")) | .env | to_entries | .[] | .key + "=" + .value' "${WF}")"
+  run grep -c 'outputs\.metadata' <<<"${_envs}"
+  assert_output "4"
+  _bad="$(grep -F 'outputs.metadata' <<<"${_envs}" \
+    | grep -vF "['buildx.build.ref']" || true)"
+  assert_equal "${_bad}" ""
 }
 
 # why: The deletion asserted as a property rather than as the absence of
