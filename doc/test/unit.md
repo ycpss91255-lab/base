@@ -10183,7 +10183,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `watch: an unreadable tracked file exits 1, not 0 (base#1463)` | An unreadable tracked file used to print `Permission denied` and leave the reader's status 0, so the watch reported the rest as a clean week (base#1463). As root the run drops to nobody, the only user a mode-000 file applies to. |
 | `watch: an unknown option is a usage error, distinct from both` | Exit 2 keeps a typo apart from 1 (nothing compared) and 10 (drift), which is what the workflow branches on |
 
-### test/bats/unit/tracked_crlf_lint_spec.bats (23)
+### test/bats/unit/tracked_crlf_lint_spec.bats (25)
 
 Unit tests for `script/test/drivers/tracked_crlf.sh` (`_run_tracked_crlf`,
 refs base#2246), the "no tracked text file is stored with CRLF line endings"
@@ -10216,6 +10216,8 @@ having read nothing.
 | `_run_tracked_crlf: a tree that is not a git work tree DIES rather than passing (base#2246)` | A directory with no index has no answer, and no answer is not a pass |
 | `_run_tracked_crlf: a work tree with no tracked file DIES rather than passing (base#2246)` | A repository tracking nothing would make the loop visit nothing |
 | `_run_tracked_crlf: an unreachable worktree gitdir is reported NOT RUN, never clean (base#2246)` | A worktree checkout bind-mounted without its gitdir cannot be read at all; the driver must say it examined nothing instead of claiming clean |
+| `_run_tracked_crlf: an unreachable worktree gitdir FAILS a CI lint group (base#2250)` | - |
+| `_run_tracked_crlf: a CI lint group over a readable index still passes (base#2250)` | - |
 | `_run_tracked_crlf: a .git file that is not a gitdir pointer DIES rather than being skipped (base#2246)` | The NOT RUN branch is for a pointer that does not resolve; a `.git` file that is not a pointer at all must still be refused |
 | `tracked-crlf: is a member of the lint phase's tool table` | A lint nobody runs is a comment |
 | `tracked-crlf: has a lint-static CI join` | One lint group and exactly one, because none gates nothing and two pays twice |

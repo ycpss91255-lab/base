@@ -39,6 +39,7 @@ setup() {
   # under test.
   export GIT_CONFIG_GLOBAL=/dev/null
   export GIT_CONFIG_NOSYSTEM=1
+  unset LINT_GROUP
 
   SCRATCH="$(mktemp -d)"
   REPO_ROOT="${SCRATCH}"
@@ -263,6 +264,26 @@ _track() {
   [[ "${output}" == *"tracked CRLF lint: NOT RUN"* ]]
   [[ "${output}" == *"--tracked-crlf-only"* ]]
   [[ "${output}" != *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_run_tracked_crlf: an unreachable worktree gitdir FAILS a CI lint group (base#2250)" {
+  local _wt="${SCRATCH}/wt"
+  mkdir -p "${_wt}"
+  printf 'gitdir: /nonexistent/main/.git/worktrees/wt\n' > "${_wt}/.git"
+  REPO_ROOT="${_wt}"
+  LOG_FORMAT=json LINT_GROUP=1/4 run _run_tracked_crlf
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"ci_tracked_crlf"* ]]
+  [[ "${output}" == *"NO file was examined"* ]]
+  [[ "${output}" != *"tracked CRLF lint: clean"* ]]
+}
+
+@test "_run_tracked_crlf: a CI lint group over a readable index still passes (base#2250)" {
+  _plant a.sh 'one\n'
+  _track a.sh
+  LINT_GROUP=1/4 run _run_tracked_crlf
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"tracked CRLF lint: clean"* ]]
 }
 
 # why: The NOT RUN branch is for a pointer that does not resolve; a `.git`
