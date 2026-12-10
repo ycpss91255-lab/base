@@ -390,7 +390,8 @@
   nothing in the published release declares one.
 - **Amended:** 2026-12-11 by base#2682 -- the resync re-points a link only
   when what is there is base's: a link into the subtree, a dangling link, or
-  an untouched copy of the file the link would name. Anything else is the
+  an untouched copy of the file the link would name, in this version or any
+  version of the subtree the repo's history still holds. Anything else is the
   consumer's own file. It is kept, a warning names it, and it is left out of
   the upgrade commit. Two consumers carry their own `script/run.sh` because
   hooks cannot change a wrapper's arguments. This follows what the resync

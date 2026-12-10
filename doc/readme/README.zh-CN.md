@@ -616,7 +616,7 @@ export。
 每周的升级「提醒」（`check-base-version.sh`）读的是另一个变数 `BASE_REPO`；
 见 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo 64f6aaf095b2 5447f8955e8b -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 214f4db19407 -->
 #### upgrade.sh 会改写你 repo 里的哪些文件
 
 `.base/` 是 base 的，其他都是你的。即使如此，升级对 `.base/` 以外**并非**
@@ -662,8 +662,10 @@ reconcile，而不是替你合并。
 **init 会建立链接的路径上，你自己的文件**（`script/*.sh`、`justfile`、
 `script/*/justfile.*`）也会保留：普通文件，或指向你自己文件的 symlink，都保持
 原样，并打印警告指明该文件。要取代 base 的 wrapper 就用这个方式。之后该文件不会再
-跟着 base 更新；要改回来，删掉它再跑 `just base init`。只想在 wrapper 前后加
-步骤，请改用 `script/hooks/`。
+跟着 base 更新；要改回来，删掉它再跑 `./.base/init.sh`。只想在 wrapper 前后加
+步骤，请改用 `script/hooks/`。没改过的 base 文件副本不算你的文件，不论来自当前
+版本或 repo 历史中的旧版，都会换回链接。浅克隆可能缺少那段历史，这时副本会
+当成你的文件保留并打印警告。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 381d1c45676a -->
 #### 自动升版（选用）
