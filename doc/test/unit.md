@@ -8306,7 +8306,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
-### test/bats/unit/setup_conf_migrate_spec.bats (15)
+### test/bats/unit/setup_conf_migrate_spec.bats (16)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
 moved out of the hand-editable `config/` surface to the repo-root
@@ -8345,6 +8345,7 @@ overwritten.
 | `_migrate_legacy_setup_conf relocates outside a git work tree without staging (#1086)` | The relocation has to work for a repo that is not a git repo at all -- `just base init` on a hand-bootstrapped tree -- and it must not reach into a surrounding repository's index to do it |
 | `_migrate_legacy_setup_conf leaves a surrounding repository's index alone (#1086)` | The test above says "without staging" but stands in a directory no repository contains, so it never asks the question. `git -C <root>` answers for the nearest ENCLOSING work tree, and a hand-bootstrapped repo living inside somebody else's checkout has one -- which is the whole reason _setup_conf_git_can_stage exists (ADR-00000006). A `git mv` reached without that fence writes the relocation into a third party's index, and the person who ran `just base init` on their own tree finds it in someone else's `git status`. |
 | `_migrate_legacy_setup_conf relocates a symlinked override by content (#1086)` | A symlink is a POINTER, and a relative one is spelled against the directory it sits in. `git mv`/`mv` move the pointer, so an override reached through `config/docker/setup.conf -> setup.conf.real` arrives at the repo root still naming `setup.conf.real` -- which is not there. The repo ends up with a DANGLING `.setup.conf`, running on the template defaults, under a log line announcing that its configuration was relocated. So the CONTENT moves, and the file the link named is left exactly where its owner put it. |
+| `_setup_conf_git_can_stage accepts docker/ only when the enclosing repo tracks its subtree (base#2281)` | - |
 
 ### test/bats/unit/setup_conf_spec.bats (55)
 
@@ -9326,7 +9327,7 @@ of running out the limit.
 |------|-------------|
 | `template 951 sweep: the claim sweep starts no per-file awk, sed, tr or grep (base#2502)` | #951 掃描曾對每個檔案各啟動多次 awk / sed / tr / grep (1800 多個檔案 x 十餘次),主機空著也超過 120 秒;現在整份清單批次讀取,四種工具的啟動總次數必須遠小於檔案數,不看牆鐘 (base#2502) |
 
-### test/bats/unit/template_guard_spec.bats (2)
+### test/bats/unit/template_guard_spec.bats (5)
 
 Unit coverage for `lib/template_guard.sh` (`_assert_not_template_source`) --
 the init/upgrade self-run guard (ADR-00000011 sec.8). A vendored `.base/`
@@ -9337,6 +9338,9 @@ the resolved subtree root means "this is the base template source itself".
 |------|-------------|
 | `_assert_not_template_source: refuses when the subtree root carries .git (base self)` | `.git` present -> non-zero + actionable error |
 | `_assert_not_template_source: passes when the subtree root has no .git (vendored subtree)` | real subtree -> no-op passthrough |
+| `_subtree_git_root: names the top of the repo that tracks the subtree (base#2281)` | - |
+| `_subtree_git_root: stays at the consumer root when the enclosing repo does not track the subtree (base#2281)` | - |
+| `_subtree_git_root: is the consumer root when the subtree is at the top, or outside any repo (base#2281)` | - |
 
 ### test/bats/unit/template_new_spec.bats (9)
 
@@ -11205,7 +11209,7 @@ never heard of it.
 | `verify-extract --verify-only: a 63-character sha256 exits 2` | base#1672 -- a truncated 63-character hash is malformed, not a mismatch: exit 2 before any comparison, in verify-only mode as well. |
 | `verify-extract --verify-only: a missing sha256 argument exits 2` | base#1672 review -- --verify-only with the wrong argument count must take the usage branch (exit 2), not be read as the 3-arg archive form. |
 
-### test/bats/unit/version_migrate_spec.bats (33)
+### test/bats/unit/version_migrate_spec.bats (34)
 
 The version interval an upgrade crossed is what selects a version-bound
 migration, and every way of failing to read that interval ends in the same
@@ -11252,6 +11256,7 @@ upgrade shows one interval, not the arithmetic.
 | `_vmigrate_lifecycle_restart_default_apply is a no-op with no setup.toml (base#1110)` | The resync runs on repos that are not upgrades at all, and a migration that assumed its file existed would abort the resync of a repo that simply has no configuration yet |
 | `_vmigrate_lifecycle_restart_default_apply fails loudly when the config cannot be parsed (base#1110)` | An unreadable config is not an absent value, and conflating the two is how this migration would report success over a file it never read: the containerised parser answers non-zero with an EMPTY handle, so the value reads back as "", the `== "no"` test fails, and a plain `return 0` would have the runner log `interval_migration_applied` over a `restart = no` still in the file -- withholding the retry guidance that is the only way back once the resync has moved past. Found by codex review on base#1110 and driven red by stubbing the parser's refusal |
 | `run_interval_migrations reports the restart migration's parse failure and skips what follows (base#1110)` | The failure has to reach the RUNNER, not just the apply function. The runner calls every apply in an `\|\|` list, which suspends errexit inside it, so a non-zero return is the only signal there is -- and what the consumer needs is the runner's own MIGRATION FAILED line with the BASE_MIGRATION_FROM recipe in it, plus the later entries skipped rather than run on a repo whose state is unknown |
+| `run_interval_migrations reads the crossed interval when the subtree is at docker/.base (base#2281)` | - |
 
 ### test/bats/unit/watchdog_spec.bats (18)
 
