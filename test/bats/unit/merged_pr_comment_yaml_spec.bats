@@ -121,6 +121,7 @@ _run_step() {
   yaml_step_run "${WF}" comment "Announce the merge" >"${_script}"
   [ -s "${_script}" ]
   PATH="${STUB_BIN}:${PATH}" GH_TOKEN=t REPO=me/base PR=42 \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" \
     MERGE_SHA="${MERGE_SHA-deadbeefdeadbeefdeadbeefdeadbeefdeadbeef}" \
     run bash "${_script}"
 }
