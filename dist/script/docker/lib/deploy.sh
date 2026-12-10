@@ -1465,7 +1465,7 @@ _generate_deploy_bundle() {
   trap "__s=\$?; _deploy_abort_cleanup $(printf '%q' "${_work_root}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
   _deploy_owner_record "${_deploy_pid}" > "${_work_root}/owner" || true
   _work="${_work_root}/bundle"
-  mkdir -p -m 700 "${_work}"
+  mkdir -m 700 "${_work}"
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
