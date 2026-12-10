@@ -3589,13 +3589,15 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_upgrade_spec.bats (7)
+### test/bats/unit/downstream_upgrade_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
 | `downstream_upgrade: no argument upgrades from every listed release and exits 0 (base#772)` | The release check is one command whose table covers every start version |
 | `downstream_upgrade: a setting missing in the container fails that row and the run (base#772)` | The table must name the broken setting while later checks still run |
 | `downstream_upgrade: a failed scenario does not hide the next one (base#772)` | One run has to report every start version, not stop at the first |
+| `downstream_upgrade: v0.42.0 reaches the candidate through v0.43.0-rc9 (base#772)` | v0.43.0 is the oldest version the candidate has to upgrade directly (base#2818) |
+| `downstream_upgrade: a candidate with the support floor must refuse v0.42.0 cleanly (base#772)` | A refusal that leaves files behind, or no refusal, breaks an old downstream repo |
 | `downstream_upgrade: the table is appended to GITHUB_STEP_SUMMARY (base#772)` | A release run is read from its summary page |
 | `downstream_upgrade: bad usage, no run key and an absent tag exit 2 (base#772)` | A check that could not run must never read as a passed one |
 | `just test downstream-upgrade: passes the scenarios on and reclaims its own run key (base#772)` | The release check has to work as one command on a developer host |

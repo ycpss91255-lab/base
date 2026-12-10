@@ -35,6 +35,12 @@ chmod +x script/*.sh
 EOF
   cat > "${FAKE}/dist/script/base/upgrade.sh" <<'EOF'
 #!/usr/bin/env bash
+if [[ "$1" == v99.0.0 && "$(cat .base/.version)" != v0.43.0-rc9 ]]; then
+  case "${E2E_STUB_FLOOR:-}" in
+    refuse) exit 1 ;;
+    dirty) touch leftover; exit 1 ;;
+  esac
+fi
 echo "$1" > .base/.version
 git commit -q --no-verify -am upgrade
 EOF
@@ -84,6 +90,34 @@ EOF
   assert_failure 1
   assert_line --partial '| from:v0.43.0-rc9 | build test | FAIL (exit 7) |'
   assert_line --partial '| from:v0.42.0 | build test | FAIL (exit 7) |'
+}
+
+# desc: v0.42.0 goes to v0.43.0-rc9 first and from there to the candidate
+# why: v0.43.0 is the oldest version the candidate has to upgrade directly (base#2818)
+@test "downstream_upgrade: v0.42.0 reaches the candidate through v0.43.0-rc9 (base#772)" {
+  _fake_base
+  E2E_STUB_FLOOR=refuse run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.42.0
+  assert_success
+  assert_line --partial '| from:v0.42.0 | upgrade to v0.43.0-rc9 first | pass |'
+  assert_line --partial '| from:v0.42.0 | upgrade with the installed upgrade.sh | pass |'
+  refute_output --partial 'direct upgrade is refused'
+}
+
+# desc: A candidate with the support floor has to refuse v0.42.0 and change nothing
+# why: A refusal that leaves files behind, or no refusal, breaks an old downstream repo
+@test "downstream_upgrade: a candidate with the support floor must refuse v0.42.0 cleanly (base#772)" {
+  _fake_base
+  echo '# require_support_floor' >> "${FAKE}/dist/script/base/init.sh"
+  git -C "${FAKE}" commit -q -am floor
+  E2E_STUB_FLOOR=refuse run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.42.0
+  assert_success
+  assert_line --partial '| from:v0.42.0 | direct upgrade is refused, repo unchanged | pass |'
+  E2E_STUB_FLOOR=dirty run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.42.0
+  assert_failure 1
+  assert_line --partial '| from:v0.42.0 | direct upgrade is refused, repo unchanged | FAIL (exit 1) |'
+  run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.42.0
+  assert_failure 1
+  assert_line --partial '| from:v0.42.0 | direct upgrade is refused, repo unchanged | FAIL (exit 1) |'
 }
 
 # desc: The table is also appended to the job summary file
