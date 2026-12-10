@@ -74,9 +74,7 @@
 # lints and for the previous-release tags). Dying there would fail the
 # whole local lint phase for every worktree, over a question the container
 # cannot ask. So the driver says, in so many words, that it examined
-# nothing and names the host arm that can. A CI checkout's `.git` is a
-# directory, so that branch is unreachable on a runner, which is where
-# this lint gates.
+# nothing and names the host arm that can.
 
 # _tracked_crlf_gitdir_unreachable
 #   Succeed when ${REPO_ROOT}/.git is a worktree pointer FILE whose gitdir
@@ -110,16 +108,25 @@ _tracked_crlf_listing() {
   git -c "safe.directory=*" -C "${REPO_ROOT}" ls-files --eol -z > "${_out}"
 }
 
+_tracked_crlf_not_run() {
+  if [[ -n "${LINT_GROUP:-}" ]]; then
+    _die ci_tracked_crlf \
+      "${REPO_ROOT}/.git names a worktree gitdir this process cannot see, so the index could not be read and NO file was examined. Lint group ${LINT_GROUP} is a CI gate, where an unread index is a failure: check the repository out with its own .git directory."
+    return 1
+  fi
+  echo "tracked CRLF lint: NOT RUN -- ${REPO_ROOT}/.git names a worktree" \
+       "gitdir this process cannot see (the checkout is bind-mounted" \
+       "without it), so the index could not be read and NO file was" \
+       "examined. Run './script/test/test.sh --tracked-crlf-only' on" \
+       "the host for the real answer."
+}
+
 _run_tracked_crlf() {
   echo "--- Running tracked CRLF lint ---"
 
   if _tracked_crlf_gitdir_unreachable; then
-    echo "tracked CRLF lint: NOT RUN -- ${REPO_ROOT}/.git names a worktree" \
-         "gitdir this process cannot see (the checkout is bind-mounted" \
-         "without it), so the index could not be read and NO file was" \
-         "examined. Run './script/test/test.sh --tracked-crlf-only' on" \
-         "the host for the real answer."
-    return 0
+    _tracked_crlf_not_run
+    return
   fi
 
   local _listing
