@@ -26,6 +26,25 @@ if [[ -n "${_DOCKER_LIB_BOOTSTRAP_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_BOOTSTRAP_SOURCED=1
 
+_bootstrap_value_option() {
+  case "${1}:${2}" in
+    build:-t|build:--target|run:-t|run:--target|exec:-t|exec:--target)
+      echo "-t/--target"
+      ;;
+    build:--lang|run:--lang|exec:--lang|stop:--lang|prune:--lang|\
+    build:--gui|run:--gui|\
+    prune:--grace|prune:--keep|prune:--owner|prune:--repo|prune:--until|prune:--workspace)
+      echo "${2}"
+      ;;
+  esac
+}
+
+_bootstrap_require_value() {
+  [[ -z "${3}" || "${3}" == -* ]] || return 0
+  printf '[%s] ERROR: %s requires a value\n' "${1}" "${2}" >&2
+  exit 2
+}
+
 # _bootstrap <wrapper args...>
 #
 # Resolves and `readonly`-locks the global FILE_PATH, applies the
@@ -88,14 +107,20 @@ _bootstrap() {
   # command `./build.sh ...` intact for sandbox excludedCommands
   # matching, refs docker_harness#53). Runs before _lib.sh is sourced so
   # every path-dependent op (including the _lib.sh lookup) honors it.
-  local _i=1 _next _arg
+  local _i=1 _next _arg _option
   while (( _i <= $# )); do
+    _next=$(( _i + 1 ))
+    _option="$(_bootstrap_value_option "${_tag}" "${!_i}")"
+    if [[ -n "${_option}" ]]; then
+      _bootstrap_require_value "${_tag}" "${_option}" "${!_next:-}"
+      _i=$(( _next + 1 ))
+      continue
+    fi
     case "${!_i}" in
       --)
         break
         ;;
       -C|--chdir)
-        _next=$(( _i + 1 ))
         if (( _next > $# )) || [[ -z "${!_next:-}" ]]; then
           printf '[%s] ERROR: -C/--chdir requires a value\n' "${_tag}" >&2
           exit 2
@@ -112,9 +137,6 @@ _bootstrap() {
         # Stop at the CMD boundary so its -C stays in the container argv
         # (base#2534). Match the run/exec parsers' option lists and arity.
         case "${_tag}:${!_i}" in
-          run:-t|run:--target|run:--lang|run:--gui|exec:-t|exec:--target|exec:--lang)
-            _i=$(( _i + 2 ))
-            ;;
           run:-h|run:--help|run:-d|run:--detach|run:-s|run:--setup|run:--gui=*|\
           run:--no-x11-cookie|run:--build|run:--no-rm|run:--dry-run|\
           run:-v|run:--verbose|run:-vv|run:--very-verbose|\
