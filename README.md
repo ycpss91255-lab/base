@@ -703,8 +703,9 @@ and named like your own.
 A repo with **no root `Dockerfile` and no base links under `script/`** uses
 only the subtree, for example for its CI scripts. An upgrade there skips the
 resync and changes nothing but `.base/` and the step-4 version refs. To start
-using the container tooling, copy `.base/dist/dockerfile/Dockerfile` to the
-repo root and run `./.base/init.sh`; files you already have are kept.
+using the container tooling, run `./.base/init.sh`. It adds the missing
+template files and keeps the ones you have; setup then generates `.env` and
+`compose.yaml`.
 
 #### Automated version bumps (optional)
 

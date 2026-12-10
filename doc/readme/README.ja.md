@@ -664,7 +664,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo 9b3dfd960052 cad28fcab94d -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 5deec26f2360 d6d627519999 -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -723,8 +723,9 @@ symlink はそのまま残り、警告がファイル名を示します。base �
 **ルートに `Dockerfile` がなく、`script/` に base へのリンクもない** repo は、
 CI スクリプトなど subtree だけを使います。この場合のアップグレードは resync を
 行わず、`.base/` と手順 4 のバージョン参照だけを変更します。コンテナ用ツールを
-使い始めるには、`.base/dist/dockerfile/Dockerfile` をルートにコピーして
-`./.base/init.sh` を実行してください。既存のファイルは残ります。
+使い始めるには、`./.base/init.sh` を実行してください。足りないテンプレート
+ファイルだけを追加し、既存のものは残します。その後 setup が `.env` と
+`compose.yaml` を生成します。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 61ca428999e4 -->
 #### 自動バージョン更新（任意）
