@@ -2705,6 +2705,16 @@ jobs:
           done
           exit "${fail}"
 
+      - name: Checkout with every tag
+        if: needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Refuse a changelog that lacks a merged PR
+        if: needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true'
+        run: script/release/changelog_generate.sh pretag HEAD
+
   release:
     # The tag path's own gate. It does NOT go through ci-rollup (ci-rollup
     # is not a `needs:` here), so every gate a tag must clear has to be
@@ -2759,6 +2769,12 @@ jobs:
             > /tmp/release-notes.md
           echo "--- Assembled release notes ---"
           cat /tmp/release-notes.md
+
+      - name: Refuse a changelog that lacks a merged PR
+        run: |
+          git fetch --unshallow --force --tags origin
+          script/release/changelog_generate.sh verify \
+            "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
 
       # base's own release asks the same classifier the downstream worker
       # asks (script/ci/release-ref.sh), out of base's own checkout. The

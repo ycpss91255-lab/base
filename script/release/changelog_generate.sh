@@ -30,14 +30,17 @@ Usage:
   changelog_generate.sh print  <version> [base-ref]
   changelog_generate.sh write  <version> [base-ref]
   changelog_generate.sh verify <version> [commit]
+  changelog_generate.sh pretag [commit]
   changelog_generate.sh check  <title> <body-file> [changed-files-file]
 
   print   the entries of the PRs merged after the previous tag, on stdout
   write   merge them into the '## [<version>]' section under doc/changelog
   verify  refuse when a PR with a '## Changelog' section has no entry there
+  pretag  verify the version in .version, unless it is already tagged
   check   refuse a PR whose '## Changelog' section cannot become an entry
 
-base-ref defaults to origin/main, commit to the tag <version>.
+base-ref defaults to origin/main, commit to the tag <version>, or to HEAD
+for pretag.
 USAGE
 }
 
@@ -468,6 +471,20 @@ _cg_verify() {
   return 1
 }
 
+_cg_pretag() {
+  local _commit _version _tagged
+  _commit="$(git rev-parse --verify "${1:-HEAD}^{commit}")" || return 1
+  _version="$(git show "${_commit}:.version")" || return 1
+  _tf_main "${_version}" || return 1
+  _tagged="$(git rev-parse --quiet --verify \
+    "refs/tags/${_version}^{commit}" || true)"
+  if [[ -n "${_tagged}" && "${_tagged}" != "${_commit}" ]]; then
+    _cg_err "${_version} is already tagged, so this commit releases nothing"
+    return 0
+  fi
+  _cg_verify "${_version}" "${_commit}"
+}
+
 _cg_check_lines() {
   local _line
   while IFS= read -r _line; do
@@ -503,6 +520,10 @@ _cg_check() {
 main() {
   set -euo pipefail
   local LC_ALL=C _mode="${1:-}" _CG_ROOT=''
+  if [[ "${_mode}" == pretag ]]; then
+    _cg_pretag "${2:-HEAD}"
+    return
+  fi
   if (( $# < 2 )); then
     _cg_usage
     return 2
