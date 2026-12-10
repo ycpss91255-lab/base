@@ -423,8 +423,8 @@ _transcript_exit_handler() {
 _transcript_finalize() {
   local _closing="${1:-}"
   exec 1>&"${_TRANSCRIPT_ORIG_OUT}" 2>&"${_TRANSCRIPT_ORIG_ERR}"
-  exec {_TRANSCRIPT_ORIG_OUT}>&- 2>/dev/null || true
-  exec {_TRANSCRIPT_ORIG_ERR}>&- 2>/dev/null || true
+  { exec {_TRANSCRIPT_ORIG_OUT}>&-; } 2>/dev/null || true
+  { exec {_TRANSCRIPT_ORIG_ERR}>&-; } 2>/dev/null || true
   if [[ -n "${_TRANSCRIPT_TEE_OUT_PID:-}" ]]; then
     wait "${_TRANSCRIPT_TEE_OUT_PID}" 2>/dev/null || true
   fi

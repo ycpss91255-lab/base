@@ -589,6 +589,58 @@ STUB
   assert_output --partial "ok"
 }
 
+_run_split() {
+  local _rc=0
+  bash -c "$1" > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" "$2"
+}
+
+@test "transcript: stderr written after _transcript_detach reaches the caller (base#2751)" {
+  _run_split "
+    export _WRAPPER_VERB=exec FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _cleanup() { printf 'cleanup error\n' >&2; }
+    _atexit _cleanup
+    _transcript_begin
+    printf 'orchestration error\n' >&2
+    _transcript_detach
+    printf 'session output\n'
+    printf 'session error\n' >&2
+    bash -c 'printf \"child error\n\" >&2'
+    exit 7
+  " 7
+  run cat "${TMP_DIR}/out"
+  assert_output "session output"
+  run cat "${TMP_DIR}/err"
+  assert_output "orchestration error
+session error
+child error
+cleanup error"
+  run cat "${TMP_DIR}/log/exec/latest.log"
+  assert_line "orchestration error"
+  assert_output --partial "transcript_detached"
+  refute_output --partial "session output"
+  refute_output --partial "session error"
+  refute_output --partial "child error"
+  refute_output --partial "cleanup error"
+}
+
+@test "transcript: _transcript_detach closes the saved descriptors (base#2751)" {
+  _run_split "
+    export _WRAPPER_VERB=exec FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    _out=\${_TRANSCRIPT_ORIG_OUT} _err=\${_TRANSCRIPT_ORIG_ERR}
+    [[ -e /proc/\$\$/fd/\${_out} && -e /proc/\$\$/fd/\${_err} ]] || exit 3
+    _transcript_detach
+    for _fd in \${_out} \${_err}; do
+      if [[ -e /proc/\$\$/fd/\${_fd} ]]; then printf 'open %s\n' \${_fd}; fi
+    done
+  " 0
+  run cat "${TMP_DIR}/out"
+  assert_output ""
+}
+
 # ── wiring guards ───────────────────────────────────────────────────
 
 # Both wiring guards assert over `code_grep`, not the whole file. Every
