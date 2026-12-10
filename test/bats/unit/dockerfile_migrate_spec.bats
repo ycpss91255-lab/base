@@ -1813,6 +1813,44 @@ EOF
   [ "${_n}" -eq 1 ]
 }
 
+@test "migration (runtime-dir-copy): a CRLF Dockerfile collapses like an LF one under every awk (base#2145)" {
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    sed 's/$/\r/' > "${DF}" <<'DOCKERFILE'
+FROM busybox AS runtime
+COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh /usr/local/lib/base/logging.sh
+COPY --chmod=0755 .base/dist/script/docker/runtime/watchdog.sh /usr/local/lib/base/watchdog.sh
+FROM busybox AS devel
+COPY .base/script/docker/runtime/logging.sh "/opt/base/logging.sh"
+COPY .base/dist/script/docker/runtime/logging.sh .base/dist/script/docker/runtime/watchdog.sh /usr/local/lib/base/
+COPY .base/dist/script/docker/runtime/logrotate.sh \
+     /usr/local/lib/base/logrotate.sh
+# COPY .base/dist/script/docker/runtime/logging.sh /srv/logging.sh
+RUN echo hi
+DOCKERFILE
+    run bash -c "$(_src); _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial 'Dockerfile patched'
+    assert_output --partial 'collapse it by hand'
+    sed 's/$/\r/' > "${DF}.want" <<'DOCKERFILE'
+FROM busybox AS runtime
+COPY --chmod=0755 .base/dist/script/docker/runtime/ /usr/local/lib/base/
+FROM busybox AS devel
+COPY .base/dist/script/docker/runtime/ "/opt/base/"
+COPY .base/dist/script/docker/runtime/ /usr/local/lib/base/
+COPY .base/dist/script/docker/runtime/logrotate.sh \
+     /usr/local/lib/base/logrotate.sh
+# COPY .base/dist/script/docker/runtime/ /srv/
+RUN echo hi
+DOCKERFILE
+    run diff <(cat -A "${DF}.want") <(cat -A "${DF}")
+    assert_success || fail "under ${_engine}"
+  done <<< "${_engines}"
+}
+
 # why: Firing on a file that names no helper would put this migration in
 # every repo's report line.
 @test "migration (runtime-dir-copy): detect false when no helper COPY is present (#971)" {
