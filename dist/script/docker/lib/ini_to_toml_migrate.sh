@@ -692,14 +692,23 @@ _migrate_ini_to_toml() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
   local _rc=0
 
-  local _src _dst _ini _toml
+  local _src _dst _ini _toml _bak
   while IFS=$'\t' read -r _src _dst; do
     [[ -n "${_src}" && -n "${_dst}" ]] || continue
     _ini="${_root%/}/${_src}"
     _toml="${_root%/}/${_dst}"
     [[ -f "${_ini}" && ! -f "${_toml}" ]] || continue
     if _ini_to_toml_convert "${_ini}" "${_toml}"; then
-      mv -- "${_ini}" "${_ini}.bak"
+      if _upgrade_keeps_source "${_root}" "${_src}"; then
+        _ini_to_toml_record "${_dst}"
+        _upgrade_source_keep "${_root%/}" "${_src}"
+        continue
+      fi
+      _bak="$(_config_backup_path "${_ini}")"
+      if ! _config_backup_remove init "${_ini}" 1; then
+        _rc=1
+        continue
+      fi
       # stale-path-lint: allow-begin -- the staging note names the tracked INI whose deletion is this run's output (base#1036)
       # BOTH sides of the conversion, or the upgrade commit describes a
       # tree it does not carry: the TOML file this run wrote, and the
@@ -714,7 +723,7 @@ _migrate_ini_to_toml() {
       _ini_to_toml_record "${_dst}"
       _ini_to_toml_record "${_src}"
       _log_warn init ini_to_toml_migrated \
-        "display=MIGRATION: ${_src} -> ${_dst}. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to ${_src}.bak." \
+        "display=$(_ini_to_toml_migrated_message "${_src}" "${_dst}" "${_bak##*/}")" \
         "path=${_toml}"
     else
       _rc=1
@@ -722,6 +731,15 @@ _migrate_ini_to_toml() {
   done < <(_ini_to_toml_conversions)
 
   return "${_rc}"
+}
+
+_ini_to_toml_migrated_message() {
+  case "${_LANG:-en}" in
+    zh-TW) printf 'MIGRATION: %s -> %s。設定檔格式已從 INI 改為 TOML（ADR-00000037）。設定已轉換，原檔備份在 %s。' "$@" ;;
+    zh-CN) printf 'MIGRATION: %s -> %s。配置文件格式已从 INI 改为 TOML（ADR-00000037）。设置已转换，原文件备份在 %s。' "$@" ;;
+    ja) printf 'MIGRATION: %s -> %s。設定ファイルの形式が INI から TOML に変わりました（ADR-00000037）。設定は変換済みで、元のファイルは %s にバックアップしました。' "$@" ;;
+    *) printf 'MIGRATION: %s -> %s. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to %s.' "$@" ;;
+  esac
 }
 
 # _migrate_env_local_to_toml <repo_root>
@@ -770,8 +788,10 @@ _migrate_env_local_to_toml() {
   local _tmp="${_toml}.$$"
   printf '%s' "${_result}" > "${_tmp}"
   _ini_to_toml_commit "${_env}" "${_tmp}" "${_toml}" || return 1
-  mv -- "${_env}" "${_env}.bak"
+  local _bak
+  _bak="$(_config_backup_path "${_env}")"
+  _config_backup_remove init "${_env}" 1 || return 1
   _log_warn init env_local_to_toml_migrated \
-    "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to .env.local.bak." \
+    "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to ${_bak##*/}." \
     "path=${_toml}"
 }

@@ -72,6 +72,8 @@ _check_setup_drift() {
   [[ -n "${_stored_uid}"     && "${_now_uid}"     != "${_stored_uid}"     ]] \
     && _drift+=("USER_UID changed: ${_stored_uid} → ${_now_uid}")
 
+  ! _upgrade_sources_pending "${_base}" || _drift+=("the last upgrade left a converted settings file to move aside")
+
   if (( ${#_drift[@]} > 0 )); then
     local _d
     _log_warn setup env_drift_detected "display=drift detected since last setup.sh run:"
@@ -126,6 +128,7 @@ _setup_check_drift() {
   fi
 
   _announce_template_default_fallback "${_base_path}"
+  _upgrade_sources_finish setup "${_base_path}" 0
   _check_setup_drift "${_base_path}"
 }
 

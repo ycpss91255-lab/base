@@ -2139,7 +2139,7 @@ EOF
 @test "main reset --yes fails and leaves setup.toml as it was when a backup cannot be written (base#2541)" {
   printf '# CUSTOM_MARKER\n[network]\nmode = "bridge"\n' > "${TEMP_DIR}/setup.toml"
   cp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/before"
-  cp() { [[ "${*: -1}" == *.bak ]] && return 1; command cp "$@"; }
+  cp() { [[ "${*: -1}" == *.bak* ]] && return 1; command cp "$@"; }
   run main reset --yes --base-path "${TEMP_DIR}"
   assert_failure
   run cmp "${BATS_TEST_TMPDIR}/before" "${TEMP_DIR}/setup.toml"
