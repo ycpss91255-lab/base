@@ -543,7 +543,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating fd94f9918e1b 3a426a8863f9 -->
+<!-- sync: updating 4d8e86b8660e 9f56c80baf34 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -561,8 +561,7 @@ just base upgrade
 just base upgrade v0.3.0
 # 指定したバージョンが現在の local pin より古い場合（例：v0.12.0-rc1 から
 # v0.11.0 への巻き戻し）は SemVer §11 に従って暗黙の downgrade として
-# 拒否されます。意図的な rollback の場合は .base/.version を手動編集
-# してください。
+# 拒否されます。戻し方は下の「古いバージョンに戻す」を参照してください。
 
 # just が使えない場合のフォールバック
 ./.base/dist/script/base/upgrade.sh v0.3.0
@@ -622,6 +621,39 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > ./.base/dist/script/base/init.sh
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
+
+<!-- sync: going-back-to-an-older-version b1ce9908aaa2 3dc4ebbfbce4 -->
+#### 古いバージョンに戻す
+
+`just base upgrade` は古いバージョンをインストールしません。
+`.base/.version` を手で書き換える方法も使えません。代わりにアップグレードを
+取り消してください。新しい commit を追加するだけで履歴は書き換えないので、
+push した後でも使えます。変更をすべて commit または stash してから、repo の
+ルートで実行します：
+
+```bash
+git log --oneline -E --grep='^chore: (upgrade \.base subtree|update template references) to'
+git revert --no-edit <references-commit>
+git revert --no-edit -m 1 <subtree-commit>
+git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version"
+just docker setup apply
+```
+
+1. 最初のコマンドは、アップグレードが作った commit を新しい順に一覧表示
+   します。2 種類それぞれの最新のものを使います。
+2. アップグレードを squash マージした場合、commit は
+   `chore: upgrade .base subtree to v0.43.0 (#61)` のような 1 つだけです。
+   最初の `git revert` は飛ばし、2 つ目からは `-m 1` を外します。
+3. ここでの `git subtree pull` はファイルを変更しません。`.base/` の現在の
+   バージョンを記録するだけです。省くと、次のアップグレードが衝突で止まる
+   ことがあります。
+
+これで直前のアップグレードより前のバージョンに戻ります。さらに戻すには繰り
+返してください。Git は追跡していないファイルを元に戻しません。`v0.42.0`
+以前に戻すときは、`.env.local` を自分で `.env` に戻してください。
+
+ダウングレードとして拒否されたときのメッセージには、commit を埋めた状態で
+これらのコマンドが表示されます。
 
 <!-- sync: pointing-base-at-a-different-upstream 301e742abfa0 c2691d8ade0c -->
 #### `.base` を別の upstream に向ける

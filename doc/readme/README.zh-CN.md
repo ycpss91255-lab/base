@@ -515,7 +515,7 @@ scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会�
 <!-- sync: upgrading 56de8c94ebd2 cda6dbd6204d -->
 ## 升级
 
-<!-- sync: updating fd94f9918e1b 1b38421b8fb2 -->
+<!-- sync: updating 4d8e86b8660e fa391f61b0f8 -->
 ### 更新
 
 前置条件：`git config user.name` / `user.email` 必须有设，working tree
@@ -532,8 +532,7 @@ just base upgrade
 # 或指定版本
 just base upgrade v0.3.0
 # 指定的版本若比目前 local 还旧（例如从 v0.12.0-rc1 退回 v0.11.0）会被
-# 视为隐式 downgrade 拒绝（依 SemVer §11）。如果是刻意要 rollback，自
-# 行手改 .base/.version。
+# 视为隐式 downgrade 拒绝（依 SemVer §11），做法见下方「回到较旧的版本」。
 
 # 没有 just 时的 fallback
 ./.base/dist/script/base/upgrade.sh v0.3.0
@@ -586,6 +585,33 @@ reset 回它开始时的 commit，并把自己建立的文件清掉，失败的�
 > ./.base/dist/script/base/init.sh
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
+
+<!-- sync: going-back-to-an-older-version b1ce9908aaa2 c75f73138a20 -->
+#### 回到较旧的版本
+
+`just base upgrade` 不会安装较旧的版本，手动修改 `.base/.version` 也行不通。
+请改为还原升级。这个做法只新增 commit、不改写历史，所以已经 push 也能用。
+先把所有修改 commit 或 stash，再从 repo 根目录运行：
+
+```bash
+git log --oneline -E --grep='^chore: (upgrade \.base subtree|update template references) to'
+git revert --no-edit <references-commit>
+git revert --no-edit -m 1 <subtree-commit>
+git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version"
+just docker setup apply
+```
+
+1. 第一个命令列出升级产生的 commit，由新到旧。两种各取最新的一个。
+2. 如果升级是用 squash 合并，就只有一个 commit，例如
+   `chore: upgrade .base subtree to v0.43.0 (#61)`。跳过第一个
+   `git revert`，第二个不加 `-m 1`。
+3. `git subtree pull` 在这里不会改动任何文件，只记录 `.base/` 目前的版本；
+   少了它，下次升级可能会因为冲突而停止。
+
+这样会回到上次升级前的版本；要退得更早就重复运行。Git 不会还原它没有跟踪的
+文件：退回 `v0.42.0` 或更早的版本时，要自己把 `.env.local` 改名回 `.env`。
+
+升级因为是降版而被拒绝时，消息会列出这些命令，并填好 commit。
 
 <!-- sync: pointing-base-at-a-different-upstream 301e742abfa0 da6d98dcbde0 -->
 #### 把 `.base` 指到别的 upstream

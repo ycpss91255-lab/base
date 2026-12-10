@@ -543,7 +543,7 @@ just base upgrade
 just base upgrade v0.3.0
 # Pinning to a version OLDER than the current local pin (e.g. rolling
 # from v0.12.0-rc1 back to v0.11.0) is refused as an implicit downgrade
-# per SemVer §11. Edit .base/.version manually if intentional.
+# per SemVer §11; see "Going back to an older version" below.
 
 # Fallback if just is unavailable
 ./.base/dist/script/base/upgrade.sh v0.3.0
@@ -603,6 +603,36 @@ present after the pull is one the upgrade itself made.
 > ./.base/dist/script/base/init.sh
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
+
+#### Going back to an older version
+
+`just base upgrade` does not install an older version, and editing
+`.base/.version` by hand does not work. Undo the upgrade instead. This adds
+new commits and rewrites no history, so it also works after a push. From
+the repo root, with everything committed or stashed:
+
+```bash
+git log --oneline -E --grep='^chore: (upgrade \.base subtree|update template references) to'
+git revert --no-edit <references-commit>
+git revert --no-edit -m 1 <subtree-commit>
+git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version"
+just docker setup apply
+```
+
+1. The first command lists the commits the upgrades made, newest first. Take
+   the newest of each kind.
+2. If the upgrade was squash-merged there is only one commit, such as
+   `chore: upgrade .base subtree to v0.43.0 (#61)`. Skip the first
+   `git revert`, and drop `-m 1` from the second.
+3. `git subtree pull` changes no file here. It records which version
+   `.base/` is at; without it the next upgrade can stop on a conflict.
+
+This returns to the version before the last upgrade; repeat it to go further
+back. Git does not restore files it does not track: when you go back to
+`v0.42.0` or earlier, rename `.env.local` back to `.env` yourself.
+
+When an upgrade is refused as a downgrade, the message lists these commands
+with the commits already filled in.
 
 #### Pointing `.base` at a different upstream
 

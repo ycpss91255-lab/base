@@ -736,6 +736,23 @@ _warn_left_worker_refs() {
 
 # ── Upgrade ──────────────────────────────────────────────────────────────────
 
+_undo_upgrade_steps() {
+  local _ver="${1}" _ver_re="${1//./\\.}" _prefix_re="${TEMPLATE_REL//./\\.}" _pull _refs _mainline=""
+  _pull="$(git log -1 -E --format=%h --grep="^chore: upgrade ${_prefix_re} subtree to ${_ver_re}( \\(#[0-9]+\\))?\$" -- "${TEMPLATE_REL}/.version")"
+  if [[ -z "${_pull}" ]]; then
+    printf '  There is no commit that upgraded %s to %s, so there is no upgrade to undo.' "${TEMPLATE_REL}" "${_ver}"
+    return 0
+  fi
+  _refs="$(git log -1 -E --format=%h --grep="^chore: update template references to ${_ver_re}\$" "${_pull}..HEAD")"
+  if git rev-parse --verify --quiet "${_pull}^2" >/dev/null; then _mainline="-m 1 "; fi
+  printf '  To undo the upgrade to %s, commit or stash your changes, then run:\n' "${_ver}"
+  [[ -z "${_refs}" ]] || printf '    git revert --no-edit %s &&\n' "${_refs}"
+  printf '    git revert --no-edit %s%s &&\n' "${_mainline}" "${_pull}"
+  printf "    git subtree pull --prefix=%s %s \"\$(cat %s/.version)\" --squash -m \"chore: record the restored %s version\" &&\n" \
+    "${TEMPLATE_REL}" "${TEMPLATE_REMOTE}" "${TEMPLATE_REL}" "${TEMPLATE_REL}"
+  printf '    just docker setup apply'
+}
+
 _upgrade() {
   local target_ver="$1"
   local local_ver
@@ -754,9 +771,9 @@ _upgrade() {
     local _cmp=0
     _semver_cmp "${local_ver}" "${target_ver}" || _cmp=$?
     if (( _cmp == 2 )); then
-      _error upgrade_downgrade_refused "Refusing implicit downgrade from ${local_ver} to ${target_ver}.
-  If this is intentional (rolling back a bad release), edit
-  ${TEMPLATE_REL}/.version manually and re-run the upgrade."
+      _error upgrade_downgrade_refused "Refusing implicit downgrade from ${local_ver} to ${target_ver}; nothing was changed.
+  This command cannot install an older version, and editing ${TEMPLATE_REL}/.version by hand does not work either.
+$(_undo_upgrade_steps "${local_ver}")"
     fi
   fi
 
