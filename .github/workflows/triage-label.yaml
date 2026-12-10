@@ -71,16 +71,26 @@ jobs:
           states=(needs-triage needs-info ready-for-agent ready-for-human wontfix needs-decision)
           current="$(gh api --paginate "repos/${REPO}/issues/${ISSUE}/labels")"
           names="$(jq -r '.[].name' <<< "${current}")"
-          count=0
+          triage=0
+          others=()
           for state in "${states[@]}"; do
             if grep -qxF -- "${state}" <<< "${names}"; then
-              count=$((count + 1))
+              if [[ "${state}" == needs-triage ]]; then
+                triage=1
+              else
+                others+=("${state}")
+              fi
             fi
           done
-          if (( count == 0 )); then
+          if (( triage == 0 && ${#others[@]} == 0 )); then
             gh issue edit "${ISSUE}" --repo "${REPO}" --add-label needs-triage
-          elif (( count > 1 )) && grep -qxF -- needs-triage <<< "${names}"; then
+          elif (( triage == 1 && ${#others[@]} > 0 )); then
             gh issue edit "${ISSUE}" --repo "${REPO}" --remove-label needs-triage
-          else
-            printf 'issue #%s carries %d state label(s); nothing to change\n' "${ISSUE}" "${count}"
+          elif (( ${#others[@]} <= 1 )); then
+            printf 'issue #%s carries 1 state label; nothing to change\n' "${ISSUE}"
+          fi
+          if (( ${#others[@]} > 1 )); then
+            printf '::error::issue #%s carries %d state labels: %s. Keep exactly one.\n' \
+              "${ISSUE}" "${#others[@]}" "${others[*]}"
+            exit 1
           fi
