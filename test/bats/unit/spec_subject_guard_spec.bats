@@ -16,9 +16,8 @@
 # asserting on the TAP the inner run emits.
 #
 # The generated `@test` line is INDENTED on purpose: bats accepts leading
-# whitespace, and the doc-count sync counts `^@test` per file, so a
-# column-0 heredoc line would be counted as a test of this file and would
-# earn a phantom catalogue row in doc/test/unit.md.
+# whitespace, and script/ci/check_removed_tests.sh counts `^@test` per file,
+# so a column-0 heredoc line would be counted as a test of this file.
 #
 # why: `assert_spec_subject` (test/bats/unit/test_helper.bash), the
 # fail-closed opening 54 guards across this suite now share, plus the

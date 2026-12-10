@@ -728,7 +728,7 @@ tag 時把 Dockerfile 的某個 target stage 推到 registry；它的參數、�
 範例，以及 base release 的 source archive 與下游 release 有何不同，見
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests 549910696633 c6b6b764481c -->
+<!-- sync: development-and-tests c4811be4f1db f47ed6c0bea9 -->
 ## 開發與測試
 
 在 base checkout 內（`script/test/justfile.test`）：
@@ -756,12 +756,12 @@ just githooks check     # 確認 hook 已啟用（啟用時 exit 0）
 覆蓋率徽章是 Bats 全套對 Bash 原始碼量到的 kcov 行覆蓋率，每次 release 量一次；
 Go 套件由各自的 per-package floor 把關（`just test go`）。量測方式見
 [ADR-00000008](../adr/00000008-coverage-sharded-pr-gate.md)，測試索引見
-[TEST.md](../test/TEST.md)（各類型清單：[unit](../test/unit.md) /
+[TEST.md](../test/TEST.md)（各層級說明：[unit](../test/unit.md) /
 [integration](../test/integration.md) / [system](../test/system.md) /
 [acceptance](../test/acceptance.md) / [smoke](../test/smoke.md)），所有 recipe
 見 `script/test/justfile.test`。
 
-<!-- sync: directory-structure ab00213e0736 6357d4d54ddf -->
+<!-- sync: directory-structure 7c4f94cd0f79 f7f128a15510 -->
 ## 目錄結構
 
 ```
@@ -783,7 +783,7 @@ Go 套件由各自的 per-package floor 把關（`just test go`）。量測方�
 │   ├── readme/                         # README 翻譯（zh-TW / zh-CN / ja）
 │   ├── adr/                            # Architecture Decision Records
 │   ├── arch/                           # 架構圖（自帶式 HTML）
-│   ├── test/                           # 測試索引 + 各層級 spec 清單
+│   ├── test/                           # 測試索引 + 各層級說明
 │   ├── changelog/                      # 生成的索引之下，每個 0.Y 系列一個檔案
 │   └── deprecations.md
 ├── CONTEXT.md

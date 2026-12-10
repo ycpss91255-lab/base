@@ -122,6 +122,8 @@ repeating the audit.
   name from the config file's directory) rather than the convention.
 - Anyone reading `doc/test/` and finding four level catalogues plus a smoke
   catalogue has the two-axis model to read them with.
+  **Amendment (#2643, 2026-12-11):** these documents no longer list the tests;
+  they describe each level and what it needs. The model is unchanged.
 - **Not settled here:** whether `dist/test/bats/smoke/` should be split
   per-stage now that every repo is on the layout (#1046), and whether the
   acceptance level gets content (#1046 again). This record says what the axes

@@ -418,7 +418,6 @@ classify
 test-tools-image-amd64
 test-tools-image-arm64
 shellcheck
-doc-counts
 lint-static
 single-issue-pr
 mutation-roster
@@ -876,7 +875,7 @@ _gated_jobs() {
 @test "chain: a docs-only PR skips every gated job, mutation-roster included, and the rollup passes as doc-only (base#1584, base#2110)" {
   local _out _results _j
   local -a _want=(mutation-roster=skipped test-tools-image-arm64=skipped
-    doc-counts=success lint-static=success single-issue-pr=success
+    lint-static=success single-issue-pr=success
     commit-attribution=success)
   _out="$(_classify_pr doc/x.md)"
   run _chain_results "${_out}"
@@ -885,7 +884,7 @@ _gated_jobs() {
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] && _want+=("${_j}=skipped")
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 19 ]] || fail "expected thirteen gated jobs, read $(( ${#_want[@]} - 6 ))"
+  [[ "${#_want[@]}" -eq 18 ]] || fail "expected thirteen gated jobs, read $(( ${#_want[@]} - 5 ))"
   _chain_check "${_results}" "${_want[@]}"
   run _chain_rollup "${_out}" "${_results}"
   assert_success
@@ -900,7 +899,7 @@ RELEASE_JOBS="mutation-roster config-gen-redpath"
 PR_ONLY_JOBS="bats-unit"
 
 # The jobs no diff deselects, which a push to main alone skips.
-FULL_RUN_JOBS="doc-counts lint-static single-issue-pr commit-attribution"
+FULL_RUN_JOBS="lint-static single-issue-pr commit-attribution"
 
 # _chain_gated <results> <release-only-result> [<pr-only-result>] -- every
 # gated job and every job no diff deselects got `success`, but the
@@ -1002,10 +1001,10 @@ MAIN_PUSH_JOBS="actionlint classify test-tools-image-amd64 test-tools-image-arm6
   [[ "${_n}" -ge 22 ]] || fail "expected the workflow's jobs, read ${_n}"
   _chain_check "${_results}" "${_want[@]}"
   _chain_check "${_results}" config-gen-gates=skipped release=skipped \
-      doc-counts=skipped commit-attribution=skipped
+      lint-static=skipped commit-attribution=skipped
   run _chain_rollup "${_out}" "${_results}"
   assert_success
-  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: shellcheck doc-counts lint-static mutation-roster single-issue-pr hadolint bats-fragile bats-unit acceptance system config-gen-gates config-gen-redpath commit-attribution worker-selftest'
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: shellcheck lint-static mutation-roster single-issue-pr hadolint bats-fragile bats-unit acceptance system config-gen-gates config-gen-redpath commit-attribution worker-selftest'
 }
 
 # why: the narrowed run must still turn red: a kept job's failure, or its skip

@@ -57,10 +57,8 @@ _run_shellcheck() {
   rm -rf "${_lintdir}"
   # base-own tooling: the self-test dispatcher, the gate scripts, the
   # per-tool drivers AND the CI-side scripts under script/ci. ONE find
-  # over the whole tree rather than a hand-written list -- the list is
-  # what let check_test_md_drift.sh, lint_bare_stderr.sh and
-  # sync-readme-hashes.sh go unlinted, and the same batch that added
-  # resolve-doc-counts.sh to it forgot them. Rooting at script/ rather
+  # over the whole tree rather than a hand-written list -- a list
+  # lets a new script go unlinted. Rooting at script/ rather
   # than script/test/ closes the same hole one level up: script/ci/ was
   # outside every pass. -type f skips the script/*.sh wrapper symlinks,
   # whose targets under dist/ are already linted above (twice, once

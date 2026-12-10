@@ -228,6 +228,37 @@ transitional tool. The measurement the issue was filed on holds; the
 inference drawn from it -- that removing the five lines ends the
 conflicts -- does not.
 
+**Amendment (#2643, 2026-12-11): the per-test table, the per-spec
+`### <path> (N)` count and the per-level totals are GONE, and so are their
+generator, drift gate and conflict resolver.** This reverses what the #999
+and #978 amendments kept and restores this section's original decision. It
+was decided on the issue from existing precedent, under the owner's
+delegation.
+
+- **Why the #999 ground no longer holds.** #999 kept the table because it
+  carried text the test names did not: the `# why:` descriptions. The owner
+  decided on 2026-12-08 that every `# why:` marker goes and that reasons live
+  in commit messages (#2624). Without them a row is a copied test name again.
+- **What is removed.** The fenced regions and totals in `doc/test/*.md`,
+  `sync-doc-counts.sh`, `check_test_md_drift.sh`, `resolve-doc-counts.sh`,
+  `drivers/doc_counts.sh`, their specs, the `doc-counts` lint and CI job, and
+  `just test sync-docs`, `sync-docs-check` and `resolve-docs`.
+- **What stays.** The prose a person wrote in `doc/test/*.md`.
+  `spec-markers.sh` and the `catalog-description` lint stay until the markers
+  themselves are gone (#2645).
+- **How to get a list or a count.** Read the specs when the question is
+  asked, for example `git grep -n '^@test' -- test/bats/unit`. The result is
+  not committed, under any name. `doc_test_catalogue_spec.bats` fails if a
+  catalogue, a per-spec count or a total returns to `doc/test/`.
+- **What guards against a test disappearing.** The drift gate never did:
+  regenerating the catalogue made it pass. `script/ci/check_removed_tests.sh`
+  (#2690) compares the branch with its fork point and fails when a test is
+  removed or renamed without a `Removed-tests:` line in a commit message. It
+  stores nothing in the tree. PRD invariant 2's guard list names it in place
+  of the doc-count drift gate.
+- **Merges.** A branch that adds a test no longer writes `doc/test/`, so the
+  directory stops being a merge surface, as this section first claimed.
+
 ### 2. Test statistics exist only in the release, and come from the run
 
 A tag push already runs the full suite. `classify` returns
@@ -400,3 +431,6 @@ test, not in a document.
 > **Amendment (#999, 2026-09-03):** this alternative was TAKEN. See the
 > amendment in sec. 1 for why the evidence above measured the storage
 > site rather than the table, and what the relocation cost in practice.
+
+> **Amendment (#2643, 2026-12-11):** REVERSED. The descriptions are being
+> removed (#2624), so the generated table is too. See the amendment in sec. 1.

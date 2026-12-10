@@ -137,7 +137,7 @@ propagates to every downstream undetected. Trustworthiness is the product.
 
 *Serves / established by:* worker preflight self-validation (#800), the
 compose overlay guard (#716, ADR-00000022), the ADR-numbering guard (#808), the
-doc-count drift gate, the issue-ref / no-emoji lints.
+undeclared-test-deletion check (base#2690), the issue-ref / no-emoji lints.
 
 ### 3. Composable by construction
 
@@ -409,14 +409,12 @@ commit and the sync that follows it.
 release, sourced from the run's JUnit XML rather than from a scan of the
 source); ADR-00000027 (the release cadence this rides); the
 `derived-figures` lint, which enforces the same rule for the named
-constants it covers. Invariant 2's guard list KEEPS its doc-count drift
-gate entry (amended #978, 2026-09-04: this sentence used to say the entry
-drops when ADR-00000028's mechanism lands). That mechanism has landed and
-the gate did not go with it. The earlier reasoning assumed the gate
-existed to guard the removed figures; since #999 it validates the
-GENERATED per-test catalogue -- what keeps a description from silently
-vanishing on a rename -- so nothing was removed from under it. See
-ADR-00000028's #978 amendment. #952 (the release coverage badge, merged
+constants it covers. The per-test
+catalogue, its generator and its drift gate are gone (amended base#2643):
+nothing a machine can read out of the specs is committed beside them, so
+there is nothing left to hold in agreement. What guards against a test
+disappearing unnoticed is a comparison with the fork point, listed under
+invariant 2. #952 (the release coverage badge, merged
 as PR #974) is the case that fixes where the line falls: it names the
 version it measured, so it is stored.
 
@@ -673,8 +671,8 @@ CI job (the table itself is explicitly not the CI gate -- doc/test/TEST.md,
 mechanical half of the rule is gated by one lint); invariant 8
 (`_is_deployable_stage` is "the one predicate", and the invariant is
 stated in full precisely "so the two cannot disagree"); the
-`doc-counts` gate, described in `test.sh` as one rule with three entry
-points of which this is the blocking one.
+`commit-attribution` checks, which the CI job and `pre_pr_mirror.sh` run
+from the same scripts.
 *Serves:* invariants 2 and 6.
 
 ### P5. Zero special cases outranks a shorter invocation

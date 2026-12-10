@@ -4,8 +4,7 @@
 #
 # Sourced library (no main): test.sh sources this near the top, after
 # _lib.sh, so the _log_* / _die helpers are available. Provides
-# _run_readme_sync, the read-only twin of ../sync-readme-hashes.sh -- the
-# same relationship check_test_md_drift.sh has with sync-doc-counts.sh: the
+# _run_readme_sync, the read-only twin of ../sync-readme-hashes.sh: the
 # generator writes the derived value, this validates it and never writes.
 #
 # Contract: runs INSIDE the ci (test-tools) container where test.sh

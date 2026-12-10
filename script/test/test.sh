@@ -21,7 +21,7 @@
 #                             # / --adr-numbering-only /
 #                             # --adr-structure-only /
 #                             # --stale-setup-conf-only / --readme-sync-only
-#                             # / --doc-counts-only / --home-literal-only /
+#                             # / --home-literal-only /
 #                             # --arch-literal-only / --moving-tag-only /
 #                             # --bash-source-guard-only /
 #                             # --derived-figures-only / --i18n-orphan-only /
@@ -117,8 +117,6 @@ source "${SCRIPT_DIR}/drivers/adr_structure.sh"
 source "${SCRIPT_DIR}/drivers/stale_setup_conf.sh"
 # shellcheck source=script/test/drivers/readme_sync.sh
 source "${SCRIPT_DIR}/drivers/readme_sync.sh"
-# shellcheck source=script/test/drivers/doc_counts.sh
-source "${SCRIPT_DIR}/drivers/doc_counts.sh"
 # shellcheck source=script/test/drivers/home_literal.sh
 source "${SCRIPT_DIR}/drivers/home_literal.sh"
 # shellcheck source=script/test/drivers/arch_literal.sh
@@ -193,7 +191,6 @@ readonly _LINT_TOOLS=(
   adr-structure
   stale-setup-conf
   readme-sync
-  doc-counts
   home-literal
   arch-literal
   moving-tag
@@ -271,8 +268,8 @@ readonly _LINT_TOOLS=(
 # part of the grouped lint-static jobs. Not a schedule and not a
 # preference: each is here because something about it needs a job to
 # itself -- shellcheck is the phase's own longest driver and ci-rollup
-# reads its result by name, hadolint's binary exists only inside the
-# test-tools image, and doc-counts is likewise read by name.
+# reads its result by name, and hadolint's binary exists only inside the
+# test-tools image.
 #
 # THE OMISSION IS THE SAFE DIRECTION, which is why the roster this file no
 # longer keeps is not simply moved here. A lint added to _LINT_TOOLS and
@@ -283,7 +280,6 @@ readonly _LINT_TOOLS=(
 readonly _LINT_TOOLS_OWN_CI_JOB=(
   shellcheck
   hadolint
-  doc-counts
 )
 
 # _lint_group_members <index>/<total> -- print the lints of one group.
@@ -491,7 +487,6 @@ _run_lint_tool() {
     adr-structure)    _run_adr_structure ;;
     stale-setup-conf) _run_stale_setup_conf ;;
     readme-sync)      _run_readme_sync ;;
-    doc-counts)       _run_doc_counts ;;
     home-literal)     _run_home_literal ;;
     arch-literal)     _run_arch_literal ;;
     moving-tag)       _run_moving_tag ;;
@@ -721,13 +716,6 @@ Options:
                           itself; re-stamp with 'just test sync-readme',
                           which refuses to move an English hash while the
                           translation stands still)
-  --doc-counts            With --lint: run only the doc/test count drift
-                          gate (doc/test/*.md figures are generated from
-                          the specs; regenerate with 'just test sync-docs').
-                          Same gate as 'just test sync-docs-check' and as
-                          the advisory harness PostToolUse hook -- one rule,
-                          three entry points, this one being the blocking
-                          one
   --home-literal          With --lint: run only the hardcoded home path
                           lint (no concrete username in a home path under
                           dist/ or dockerfile/ -- the container user is a
@@ -917,7 +905,6 @@ Options:
                             --adr-structure-only     pure bash
                             --stale-setup-conf-only  pure bash
                             --readme-sync-only       pure bash
-                            --doc-counts-only        pure bash + diff
                             --home-literal-only      pure bash
                             --arch-literal-only      pure bash
                             --moving-tag-only        pure bash
@@ -1112,7 +1099,6 @@ Examples:
   just test lint --shellcheck     # ShellCheck only
   just test lint --hadolint       # Hadolint only
   just test lint --readme-sync    # Localized README sync lint only
-  just test lint --doc-counts     # doc/test count drift gate only
   just test lint --home-literal   # hardcoded home path lint only
   just test lint --arch-literal   # bare architecture literal lint only
   just test lint --moving-tag     # moving test-tools tag lint only
@@ -1128,7 +1114,6 @@ Examples:
   just test lint --tracked-crlf   # tracked CRLF lint only
   just test lint --workflow-run-name # workflow run-name lint only
   ./test.sh --shellcheck-only     # Direct shellcheck, no compose
-  ./test.sh --doc-counts-only     # Direct doc/test count drift gate, no compose
   ./test.sh --readme-sync-only    # Direct localized README sync lint, no compose
   ./test.sh --home-literal-only   # Direct hardcoded home path lint, no compose
   ./test.sh --arch-literal-only   # Direct bare architecture literal lint, no compose
@@ -2934,7 +2919,6 @@ main() {
       --adr-structure) lint_tool="${lint_tool:+${lint_tool} }adr-structure"; shift ;;
       --stale-setup-conf) lint_tool="${lint_tool:+${lint_tool} }stale-setup-conf"; shift ;;
       --readme-sync) lint_tool="${lint_tool:+${lint_tool} }readme-sync"; shift ;;
-      --doc-counts) lint_tool="${lint_tool:+${lint_tool} }doc-counts"; shift ;;
       --home-literal) lint_tool="${lint_tool:+${lint_tool} }home-literal"; shift ;;
       --arch-literal) lint_tool="${lint_tool:+${lint_tool} }arch-literal"; shift ;;
       --moving-tag) lint_tool="${lint_tool:+${lint_tool} }moving-tag"; shift ;;
@@ -2965,7 +2949,6 @@ main() {
       --adr-structure-only) host_lint="adr-structure"; shift ;;
       --stale-setup-conf-only) host_lint="stale-setup-conf"; shift ;;
       --readme-sync-only) host_lint="readme-sync"; shift ;;
-      --doc-counts-only) host_lint="doc-counts"; shift ;;
       --home-literal-only) host_lint="home-literal"; shift ;;
       --arch-literal-only) host_lint="arch-literal"; shift ;;
       --moving-tag-only) host_lint="moving-tag"; shift ;;
@@ -3134,7 +3117,7 @@ main() {
   # The host-direct lint primitives (`--<tool>-only`) short-circuit
   # before any mode dispatch and run ONE driver right here: no compose, no
   # test-tools image. They are NOT a CI join any more (base#1412). CI used
-  # to run its ShellCheck, doc-counts and lint-static jobs through these
+  # to run its ShellCheck and lint-static jobs through these
   # arms on the ubuntu runner while the local gate ran the same drivers
   # inside the test-tools image, so one commit could be judged by two sets
   # of tools. Every lint job now runs `--lint` inside the image.

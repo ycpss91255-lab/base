@@ -610,8 +610,7 @@ jobs:
     # runner as acceptance's arm64 leg is. Its cache has a scope of its own
     # so the two arches never overwrite each other's layers. Only acceptance
     # consumes it, so a docs-only pull request skips it (base#2110); the
-    # amd64 builder stays ungated because doc-counts and lint-static run in
-    # its image.
+    # amd64 builder stays ungated because lint-static runs in its image.
     needs: [actionlint, classify]
     if: needs.classify.outputs.select_test_tools_image_arm64 == 'true'
     outputs:
@@ -764,81 +763,9 @@ jobs:
         continue-on-error: true
         run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
 
-  doc-counts:
-    # Dedicated doc/test count drift gate (#864). doc/test/*.md figures and
-    # catalogue rows are GENERATED from the specs; this fails the PR when a
-    # branch adds or removes a @test without running `just test sync-docs`.
-    #
-    # Why a job of its own rather than a step in an existing one: the gate
-    # lives in the `just test` lint phase, but NO CI job runs that phase --
-    # the two lint jobs narrow to one tool (--lint --shellcheck,
-    # --lint --hadolint) and every bats job sets BATS_ONLY=1, which skips
-    # it. So the local gate and the CI gate needed an explicit join, and
-    # this is it, calling the same driver the lint phase calls.
-    #
-    # No diff gate: the catalogue can also be broken by editing
-    # doc/test/*.md by hand, which is not a code change. Only a push to main
-    # skips it, through classify's full_run.
-    #
-    # Inside the test-tools image, like every lint job (base#1412): the
-    # driver is pure bash + diff, but "pure bash" on the ubuntu runner is
-    # the runner's bash, coreutils and diff, and the local gate runs it on
-    # the image's. One host for both gates is what makes a green local
-    # gate predict this job.
-    needs: [actionlint, classify, test-tools-image-amd64]
-    if: needs.classify.outputs.full_run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Download this run's test-tools image
-        # Built once per arch by its test-tools-image builder (base#1588).
-        if: needs.test-tools-image-amd64.outputs.produced == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          name: test-tools-amd64
-          path: ${{ runner.temp }}/tt
-
-      - name: Obtain the run-scoped test-tools image (#317 P2 3-layer fallback)
-        id: obtain
-        env:
-          TESTTOOLS_CHANGED: ${{ needs.classify.outputs.testtools_changed }}
-          TT_ARTIFACT: ${{ needs.test-tools-image-amd64.outputs.produced == 'true' && format('{0}/tt/test-tools.tar', runner.temp) || '' }}
-        # The same obtain / build / reclaim shape as the hadolint job, which
-        # carries the reasoning for each step (base#1412).
-        run: ./script/ci/obtain_test_tools.sh "${TEST_TOOLS_IMAGE}" --platform linux/amd64 --local-build delegate ${TT_ARTIFACT:+--artifact "${TT_ARTIFACT}"}
-
-      - name: Set up Docker Buildx
-        if: steps.obtain.outputs.build_local == 'true'
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build the run-scoped test-tools image (with GHA cache)
-        id: testtools_build
-        if: steps.obtain.outputs.build_local == 'true'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: dockerfile/Dockerfile.test-tools
-          tags: ${{ env.TEST_TOOLS_IMAGE }}
-          labels: |
-            base.ci.run=${{ env.CI_RUN_KEY }}
-          load: true
-          cache-from: type=gha,scope=test-tools
-
-      - name: Run the doc/test count drift gate inside the test-tools image
-        run: ./script/test/test.sh --lint --doc-counts
-
-      - name: Reclaim this run's docker artifacts
-        if: always()
-        continue-on-error: true
-        run: ./script/ci/reclaim.sh --run "${CI_RUN_KEY}" --stale 12h
-
   lint-static:
-    # The rest of the `just test` lint phase (#866). doc-counts (#864) gave
-    # ONE lint of that phase a CI job; these are the others, which had
-    # none either and so gated nothing on a PR:
+    # The lints of the `just test` lint phase that have no job of their
+    # own (#866):
     #
     #   issueref          no transient #NNN in code comments (ADR-00000013)
     #   adr-numbering     doc/adr/ duplicate-free + well-formed
@@ -935,10 +862,7 @@ jobs:
     #                     series that does not exist, which is why the row
     #                     is derived and not written
     #   catalog-description
-    #                     every `# why:` block is attached to a test. The
-    #                     catalogue under doc/test/ is rendered from those
-    #                     blocks, so this is the rule at its source rather
-    #                     than over the rendered table
+    #                     every `# why:` block is attached to a test
     #   just-provenance   every site that OBTAINS the `just` runner names
     #                     the one pinned version -- the image's fetch, the
     #                     install-just.sh download, the just.systems installer's
@@ -972,17 +896,15 @@ jobs:
     #                     once per registration -- with no test selected,
     #                     in every run and in every coverage shard -- and
     #                     the name it then reports is the substitution's
-    #                     OUTPUT, which puts the TAP output and doc/test/
-    #                     out of agreement. Changing the SHELL quoting is
+    #                     OUTPUT. Changing the SHELL quoting is
     #                     not the fix: bats supplies its own, so a
     #                     single-quoted name is expanded too. Write the code
     #                     span in single quotes INSIDE the name, as 178
     #                     names here already do, which keeps it the same
-    #                     bytes in the source, the TAP output and the
-    #                     catalogue row -- an escaped backtick is inert too
+    #                     bytes in the source and the TAP output -- an escaped backtick is inert too
     #                     and goes unreported, but `--filter` matches the
-    #                     SOURCE, so its backslashes stop the catalogue row
-    #                     being pasteable into one
+    #                     SOURCE, so its backslashes stop the registered
+    #                     name being pasteable into one
     #   toml-fixture      every fixture body a spec writes to a `*.toml`
     #                     path parses as TOML. A body the bridge refuses
     #                     leaves an EMPTY config handle, so the test
@@ -1079,11 +1001,11 @@ jobs:
     # test-tools image, as the local lint phase does (base#1412): these
     # drivers are pure bash over the checkout, but on the ubuntu runner
     # that is the runner's bash and coreutils, not the image's, and the
-    # two gates could then disagree about one commit. hadolint, shellcheck
-    # and doc-counts keep jobs of their own, whose results ci-rollup reads
+    # two gates could then disagree about one commit. hadolint and
+    # shellcheck keep jobs of their own, whose results ci-rollup reads
     # by name.
     #
-    # No diff gate, like doc-counts: the ADR-numbering and ADR-structure
+    # No diff gate: the ADR-numbering and ADR-structure
     # lints read doc/adr/ and the README sync lint reads README.md +
     # doc/readme/**, both of which classify scores as a doc-only change, so
     # a code_changed gate would skip them on exactly the PR they exist to
@@ -2494,6 +2416,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: bash ./script/ci/check_commit_attribution.sh
 
+      - name: Check the range for undeclared test deletions
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: bash ./script/ci/check_removed_tests.sh
+
   ci-rollup:
     # Single aggregator required by branch protection. Every PR check
     # joins this `needs:` list so branch protection never needs to
@@ -2511,11 +2440,11 @@ jobs:
     # every failure or cancel. The job set is read from `needs` itself, so
     # a job added there is covered with no edit here; one that gains an
     # `if:` but no map entry fails on its first skip. The amd64
-    # test-tools-image builder feeds doc-counts and lint-static
+    # test-tools-image builder feeds lint-static
     # on every run but a push to main, and coverage on that push, so it
     # always runs and stays out of the map on purpose.
     #
-    # doc-counts / lint-static / single-issue-pr / commit-attribution have
+    # lint-static / single-issue-pr / commit-attribution have
     # no diff gate, because a doc-only edit can break them; they read
     # classify's full_run, which is `false` only on a push to main.
     #
@@ -2544,7 +2473,7 @@ jobs:
     # failure cascaded into two skips and the required check went green
     # with the whole unit suite and the coverage floor never run. Those
     # two skips fail too, because classify selected both jobs.
-    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2596,7 +2525,6 @@ jobs:
               "config-gen-redpath": "select_config_gen_redpath",
               "mutation-roster": "select_mutation_roster",
               "test-tools-image-arm64": "select_test_tools_image_arm64",
-              "doc-counts": "full_run",
               "lint-static": "full_run",
               "single-issue-pr": "full_run",
               "commit-attribution": "full_run"
@@ -2695,7 +2623,7 @@ jobs:
     # named in this list -- and `coverage-gate` was not, which left the
     # coverage FLOOR enforced on PRs and unenforced on the one path that
     # produces an artifact users consume.
-    needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
+    needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30

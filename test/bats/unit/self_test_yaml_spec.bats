@@ -315,10 +315,6 @@
 # code_changed == 'true'` + runs `test.sh --lint --shellcheck` inside the
 # test-tools image (#376, base#1412)
 #
-# - `doc-counts` job declared + `needs: [actionlint, classify]` + runs
-# `test.sh --lint --doc-counts` inside the test-tools image + carries no
-# diff gate, only classify's full_run
-#
 # - `hadolint` job declared + `needs: [actionlint, classify]` + `if:
 # code_changed == 'true'` + lints both template-owned Dockerfiles via
 # `hadolint-action` (#376)
@@ -1879,7 +1875,7 @@ _builder_setups_out_of_step_with_their_consumer() {
   #
   # `bats-integration` left it with base#1573: the coverage shards run
   # every integration spec, so that job ran each one a second time.
-  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
+  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
 }
 
 # why: The coverage shards already run every integration spec (the pool in
@@ -1895,11 +1891,11 @@ _builder_setups_out_of_step_with_their_consumer() {
 
   run yaml_job_lines "${WF}" ci-rollup
   assert_success
-  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
+  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64, test-tools-image-arm64, shellcheck, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, bats-unit, compute-shards, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
 
   run yaml_job_lines "${WF}" release
   assert_success
-  assert_output --partial 'needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
+  assert_output --partial 'needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
 }
 
 # why: The sharded kcov run is the primary unit gate; out of the rollup, a
@@ -1982,8 +1978,7 @@ _builder_setups_out_of_step_with_their_consumer() {
   [[ -z "${_bad}" ]] || fail "ci-rollup passes a skip of:${_bad}"
 }
 
-# why: The amd64 test-tools-image builder feeds doc-counts and
-# lint-static on every run but a push to main, and coverage on that push,
+# why: The amd64 test-tools-image builder feeds lint-static on every run but a push to main, and coverage on that push,
 # so it must run on every event -- merge_group included -- and its skip
 # must fail the rollup
 # even beside a select_* key its name could be rewritten to. The arm64
@@ -2021,7 +2016,7 @@ release'
 @test "self-test.yaml: ci-rollup treats compute-shards as hard-mandatory, not SKIPPED-tolerant (#1009)" {
   # compute-shards emits the shard list the coverage matrix expands, and it
   # carries no `if:` gate -- so a SKIPPED there is a workflow bug, exactly
-  # like doc-counts / lint-static. It is also the one job whose FAILURE is
+  # like lint-static. It is also the one job whose FAILURE is
   # otherwise invisible: coverage needs it, coverage-gate needs coverage,
   # and both sit in the rollup's skipped-tolerant bucket, so a
   # compute-shards failure used to leave the required check green with the
@@ -2371,6 +2366,22 @@ EOF
   assert_output 'commit-attribution'
 }
 
+@test "self-test.yaml: the commit-attribution job also runs check_removed_tests.sh over the same range (base#2690)" {
+  run _yaml_eval "${WF}" '.jobs["commit-attribution"].steps[] | select(.run // "" | test("check_removed_tests")) | .run'
+  assert_success
+  assert_output 'bash ./script/ci/check_removed_tests.sh'
+  run _yaml_eval "${WF}" '.jobs["commit-attribution"].steps[] | select(.run == "bash ./script/ci/check_removed_tests.sh") | .env | to_entries | .[] | .key + "=" + .value'
+  assert_success
+  assert_output - <<'EOF'
+EVENT_NAME=${{ github.event_name }}
+BASE_SHA=${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+HEAD_SHA=${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+EOF
+  run _yaml_eval "${WF}" '.jobs["commit-attribution"].steps[] | select(.run == "bash ./script/ci/check_removed_tests.sh") | has("if") or has("continue-on-error")'
+  assert_success
+  assert_output 'false'
+}
+
 # why: build-worker's merge_group_same_repo input defaults to 'false', so a
 # worker-selftest that passes nothing would skip `build` on every queue run
 # and fail the gate even for a proven same-repo group (base#1587)
@@ -2571,35 +2582,6 @@ EOF
   refute_output --regexp 'v?[0-9]+\.[0-9]+\.[0-9]+'
 }
 
-@test "self-test.yaml: declares doc-counts job (#864)" {
-  run code_grep -E '^  doc-counts:' "${WF}"
-  assert_success
-}
-
-@test "self-test.yaml: doc-counts job runs test.sh --lint --doc-counts inside the test-tools image (#864, base#1412)" {
-  # The generated doc/test catalogue has a gate, and it lives in the
-  # `just test` lint phase -- which NO CI job runs: the lint jobs narrow to
-  # one tool and every bats job sets BATS_ONLY=1. This job is the CI half,
-  # and it runs the driver in the image the local gate uses (base#1412).
-  run yaml_job_lines "${WF}" doc-counts
-  assert_success
-  assert_output --partial 'needs: [actionlint, classify, test-tools-image-amd64]'
-  assert_output --partial 'runs-on: ubuntu-latest'
-  assert_output --partial './script/test/test.sh --lint --doc-counts'
-}
-
-@test "self-test.yaml: doc-counts carries no diff gate, only full_run (#864, base#2190)" {
-  # No diff gate, unlike its sibling lint jobs: the catalogue can be
-  # broken by hand-editing doc/test/*.md, which classify scores as a
-  # doc-only change. A diff gate would skip it on exactly the PR that
-  # hand-edited a count. full_run is `false` only on a push to main.
-  run yaml_job_lines "${WF}" doc-counts
-  assert_success
-  assert_output --partial './script/test/test.sh --lint --doc-counts'
-  run yq '.jobs["doc-counts"].if' "${WF}"
-  assert_output "needs.classify.outputs.full_run == 'true'"
-}
-
 # why: base#2110. A docs-only pull request runs the jobs that carry no
 # classify gate, and none of them may run bats, coverage or a mutation row:
 # those run in the merge queue, where classify selects every job. What such
@@ -2614,20 +2596,10 @@ EOF
       | grep -E 'test\.sh|just test|(^|[[:space:];&|(])bats[[:space:]]' || true)"
     [[ -z "${_calls}" ]] || _all+="$(sed "s|^[[:space:]]*|${_job}: |" <<< "${_calls}")"$'\n'
   done < <(yq '.jobs | keys | .[]' "${WF}")
-  # Non-vacuity: the two lint jobs are read.
-  grep -q '^doc-counts: .*--lint --doc-counts' <<< "${_all}" || fail "doc-counts not read: ${_all}"
+  # Non-vacuity: the lint job is read.
   grep -q '^lint-static: .*--lint --group' <<< "${_all}" || fail "lint-static not read: ${_all}"
   run grep -vE -- '^$|test\.sh --lint( |-group-members )' <<< "${_all}"
   assert_output ''
-}
-
-@test "self-test.yaml: ci-rollup excuses a doc-counts skip only when full_run is false (#864, base#2190)" {
-  # No diff answer excuses its skip: it fails with every select_* key
-  # `false`, and passes only with full_run `false`.
-  run yaml_job_needs "${WF}" ci-rollup
-  assert_line doc-counts
-  _rollup_hard_mandatory doc-counts
-  _rollup_full_run_excused doc-counts
 }
 
 # ── lint-static groups (the rest of the lint phase) ────────────
@@ -2638,7 +2610,7 @@ EOF
 }
 
 @test "self-test.yaml: lint-static carries no diff gate, only full_run (#866, base#2190)" {
-  # No diff gate, like doc-counts. Two of the matrix entries are
+  # No diff gate. Two of the matrix entries are
   # breakable by a change classify scores as doc-only: the ADR-numbering
   # lint reads doc/adr/ filenames, and the localized README sync lint
   # reads README.md + doc/readme/**. A diff gate would skip them on
@@ -2651,7 +2623,6 @@ EOF
 }
 
 @test "self-test.yaml: ci-rollup excuses a lint-static skip only when full_run is false (#866, base#2190)" {
-  # Same contract as doc-counts.
   run yaml_job_needs "${WF}" ci-rollup
   assert_line lint-static
   _rollup_hard_mandatory lint-static
@@ -2887,7 +2858,7 @@ EOF
 # ── lint parity: every lint job runs inside the test-tools image ──
 #
 # base#1412. Locally the lint phase runs inside the test-tools image; CI
-# ran the shellcheck, doc-counts and lint-static jobs on the ubuntu runner
+# ran the shellcheck and lint-static jobs on the ubuntu runner
 # through test.sh's host-direct arms, so one commit could be judged by
 # two sets of tools. The jobs now run `test.sh --lint`, and the guards
 # below decide "does this step lint on the host" by RUNNING the step, not
@@ -3010,14 +2981,14 @@ _lint_probe_root() {
   chmod +x "${_sh}"
   for _way in executed sourced; do
     case "${_way}" in
-      executed) _cmd='./script/test/test.sh --doc-counts-only' ;;
-      sourced) _cmd='source ./script/test/test.sh; main --doc-counts-only' ;;
+      executed) _cmd='./script/test/test.sh --readme-sync-only' ;;
+      sourced) _cmd='source ./script/test/test.sh; main --readme-sync-only' ;;
     esac
     : > "${_log}"
     ( cd "${_root}" && env -i PATH="${PATH}" HOME="${HOME}" \
         LINT_PROBE_HOST_LOG="${_log}" timeout 120 \
         bash --noprofile --norc -c "${_cmd}" ) > /dev/null 2>&1 || true
-    [ "$(cat "${_log}")" = doc-counts ] \
+    [ "$(cat "${_log}")" = readme-sync ] \
       || { echo "BUG: the probe's test.sh does not record a host lint when ${_way} ('${_cmd}' logged '$(cat "${_log}")')"; return 1; }
   done
   printf '%s\n' "${_root}"
@@ -3535,9 +3506,9 @@ _lint_probe_gating_errors() {
   done
   run _lint_probe "${_root}" "${_wfs[@]}"
   assert_success
-  # Non-vacuity: the four lint jobs' steps were run.
+  # Non-vacuity: the three lint jobs' steps were run.
   local _job
-  for _job in shellcheck doc-counts lint-static hadolint; do
+  for _job in shellcheck lint-static hadolint; do
     grep -q "^ran"$'\t'"self-test.yaml:${_job}#" <<< "${output}" \
       || fail "the probe ran no step of self-test.yaml job '${_job}':"$'\n'"${output}"
   done
@@ -3588,12 +3559,12 @@ _lint_probe_gating_errors() {
   local _image="${_LP_ENV[TEST_TOOLS_IMAGE]:-}"
   [ -n "${_image}" ] || fail "self-test.yaml declares no workflow-level TEST_TOOLS_IMAGE"
 
-  # The lint jobs: the four the workflow carries today, and any job the
+  # The lint jobs: the three the workflow carries today, and any job the
   # probe saw run a lint in the image.
   local -a _jobs=()
   mapfile -t _jobs < <(
     {
-      printf '%s\n' shellcheck doc-counts lint-static hadolint
+      printf '%s\n' shellcheck lint-static hadolint
       awk -F'\t' '$1 == "image" { sub(/^self-test\.yaml:/, "", $2); sub(/#.*/, "", $2); print $2 }' <<< "${_probe}"
     } | sort -u
   )
@@ -3620,10 +3591,9 @@ _lint_probe_gating_errors() {
   local _errs
   _errs="$(
     _lint_probe_selection_errors "${_probe}" self-test.yaml:shellcheck shellcheck
-    _lint_probe_selection_errors "${_probe}" self-test.yaml:doc-counts doc-counts
     _lint_probe_selection_errors "${_probe}" self-test.yaml:hadolint hadolint
     _lint_probe_selection_errors "${_probe}" self-test.yaml:lint-static '' group
-    for _job in shellcheck doc-counts lint-static hadolint; do
+    for _job in shellcheck lint-static hadolint; do
       _lint_probe_gating_errors "${_probe}" "${WF}" "${_job}"
     done
   )"
@@ -3761,13 +3731,13 @@ _lint_probe_fixture() {
   local -a _cases=(
     './script/test/test.sh --lint --shellcheck "--shellcheck-only"'
     "./script/test/test.sh --lint --shellcheck \$'--shellcheck-only'"
-    './script/test/test.sh $"--doc-counts-only"'
+    './script/test/test.sh $"--readme-sync-only"'
     'HOST_LINT=--shellcheck-only'$'\n''./script/test/test.sh --lint --shellcheck "$HOST_LINT"'
     './script/test/test.sh --lint \'$'\n''  --issueref-only'
     "bash -c './script/test/test.sh --issueref-only'"
     './script/test/test.sh --lint-group 1/4'
-    'LINT_ONLY=1 LINT_TOOL=doc-counts ./script/test/test.sh --ci'
-    'source ./script/test/test.sh'$'\n''main --doc-counts-only'
+    'LINT_ONLY=1 LINT_TOOL=readme-sync ./script/test/test.sh --ci'
+    'source ./script/test/test.sh'$'\n''main --readme-sync-only'
     '. ./script/test/test.sh && main --lint-group 1/4'
   )
   local _case
@@ -3818,10 +3788,10 @@ _lint_probe_fixture() {
   local _m
   for _m in "${_matrices[@]}"; do
     _wf="$(LP_FIXTURE_MATRIX="${_m}" _lint_probe_fixture \
-        'if [ "${{ matrix.group }}" = 2/4 ]; then ./script/test/test.sh --doc-counts-only; fi')"
+        'if [ "${{ matrix.group }}" = 2/4 ]; then ./script/test/test.sh --readme-sync-only; fi')"
     run _lint_probe "${_root}" "${_wf}"
     assert_success
-    grep -q "^host"$'\tfixture.yaml:lint#0'".*"$'\tdoc-counts$' <<< "${output}" \
+    grep -q "^host"$'\tfixture.yaml:lint#0'".*"$'\treadme-sync$' <<< "${output}" \
       || fail "the probe did not run the 2/4 leg of matrix ${_m}:"$'\n'"${output}"
   done
 
@@ -3829,7 +3799,7 @@ _lint_probe_fixture() {
   # a host lint the runner performs.
   _wf="$(LP_FIXTURE_MATRIX="{group: ['1/4', '2/4'], exclude: [{group: '2/4'}]}" \
       _lint_probe_fixture \
-      'if [ "${{ matrix.group }}" = 2/4 ]; then ./script/test/test.sh --doc-counts-only; fi')"
+      'if [ "${{ matrix.group }}" = 2/4 ]; then ./script/test/test.sh --readme-sync-only; fi')"
   run _lint_probe "${_root}" "${_wf}"
   assert_success
   refute_output --partial $'host\t'
@@ -3849,9 +3819,9 @@ _lint_probe_fixture() {
 
   _wf="$(_lint_probe_fixture \
       'if [ "${{ needs.classify.outputs.code_changed }}" = true ]; then' \
-      '  ./script/test/test.sh --doc-counts-only' \
+      '  ./script/test/test.sh --readme-sync-only' \
       'else' \
-      '  ./script/test/test.sh --lint --doc-counts' \
+      '  ./script/test/test.sh --lint --readme-sync' \
       'fi')"
   run _lint_probe "${_root}" "${_wf}"
   assert_success
@@ -3868,15 +3838,15 @@ _lint_probe_fixture() {
     _on="${_case%|*}"
     _wf="$(LP_FIXTURE_ON="${_on}" _lint_probe_fixture \
         'if [ "${{ inputs.mode }}" = '"${_case##*|}"' ]; then' \
-        '  ./script/test/test.sh --doc-counts-only' \
+        '  ./script/test/test.sh --readme-sync-only' \
         'else' \
-        '  ./script/test/test.sh --lint --doc-counts' \
+        '  ./script/test/test.sh --lint --readme-sync' \
         'fi')"
     run _lint_probe "${_root}" "${_wf}"
     assert_success
-    grep -q "^host"$'\t'"fixture.yaml:lint#0 with=.*"$'\t'"doc-counts$" <<< "${output}" \
+    grep -q "^host"$'\t'"fixture.yaml:lint#0 with=.*"$'\t'"readme-sync$" <<< "${output}" \
       || fail "the probe did not run the host branch of on: ${_on}:"$'\n'"${output}"
-    grep -q "^image"$'\t'"fixture.yaml:lint#0 with=.*"$'\t'"doc-counts|$" <<< "${output}" \
+    grep -q "^image"$'\t'"fixture.yaml:lint#0 with=.*"$'\t'"readme-sync|$" <<< "${output}" \
       || fail "the probe did not run the image branch of on: ${_on}:"$'\n'"${output}"
   done
 }
@@ -3964,7 +3934,7 @@ _lint_probe_fixture() {
   assert_success
   #
   # `bats-integration` left it with base#1573, as it left ci-rollup.
-  assert_output --partial 'needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, doc-counts, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
+  assert_output --partial 'needs: [test-tools-image-amd64, test-tools-image-arm64, shellcheck, lint-static, mutation-roster, single-issue-pr, hadolint, bats-fragile, coverage, coverage-gate, acceptance, system, config-gen-gates, config-gen-redpath, commit-attribution, worker-selftest]'
 }
 
 @test "self-test.yaml: the release job assembles no source archive of its own (#924)" {
@@ -4461,9 +4431,7 @@ _rollup_event() {
 # never find in the checks list. The row dates from when the matrix key was
 # still a per-lint `tool:`; the group conversion left it behind.
 #
-# TEST.md is the one file in doc/test/ with no generated block (the doc-count
-# generator's TEST.md pass was removed), so nothing re-derived either half.
-# These three guards do, from the same table this spec already reads for the
+# These three guards derive both halves, from the same table this spec already reads for the
 # CI-join completeness check: the row SET is _LINT_TOOLS, every job name the
 # table cites is a job self-test.yaml actually declares, and the flags and
 # the condition a row states are that job's own. The "Enforces" column stays
@@ -4637,8 +4605,7 @@ _lint_tools_table() {
 # (this is CI's only remaining plain-mode unit signal, and kcov perturbation
 # has been diagnosed here four times), and its cost is ~41s of bats inside a
 # 54s job while the slowest coverage shard ran 534s. What was wrong was only
-# the account of it, mirrored into three authored places plus the generated
-# doc/test/unit.md, each of which the next person sizing the suite reads
+# the account of it, mirrored into three authored places, each of which the next person sizing the suite reads
 # before they read the driver.
 #
 # The baseline figure in the same comment had rotted the same way: it said
@@ -4659,9 +4626,7 @@ _fragile_selects_by_tag() {
 }
 
 # Every authored line that explains the bats-fragile mechanism, from the three
-# places that carry one. doc/test/unit.md is NOT a fourth: it is generated
-# from this file's header and held to it by the doc-count drift gate, so
-# fixing the header fixes it. Derived per site, so a block that grows a
+# places that carry one. Derived per site, so a block that grows a
 # paragraph is still covered.
 _fragile_rationale_lines() {
   _job_comments bats-fragile

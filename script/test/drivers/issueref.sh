@@ -20,14 +20,10 @@
 #
 # What it deliberately does NOT flag (per ADR-00000013):
 #   - ADR-0000xxxx references (no `#`, durable curated rationale).
-#   - `@test "..."` description strings -- test identities mirrored in
-#     doc/test/*.md, not comments; the whole `@test` line is skipped.
-#   - a `# why:` block in a `.bats` spec -- the CATALOGUE PROSE that
-#     sync-doc-counts.sh renders into doc/test/*.md. Same artifact class
-#     as the `@test` name above it, and it used to live in a document
-#     this lint does not scan: moving where a sentence is STORED must not
-#     change whether it may name the issue it came from, or the migration
-#     would have had to reword 147 authored sentences to land.
+#   - `@test "..."` description strings -- test identities, not
+#     comments; the whole `@test` line is skipped.
+#   - a `# why:` block in a `.bats` spec -- the test's
+#     description, the same artifact class as the `@test` name below it.
 #   - Word-prefixed cross-repo / upstream refs that name their tracker
 #     (`base#321`, `docker_harness#53`, `moby/buildkit#3403`) -- only a
 #     BARE `#NNN` (preceded by start-of-comment / whitespace / `(` / `/`)

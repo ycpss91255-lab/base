@@ -1,6 +1,6 @@
 # Acceptance Tests (host-driven)
 
-Acceptance specs under `test/bats/acceptance/`: **0 tests**.
+Acceptance specs under `test/bats/acceptance/`: none, by design.
 
 > **Acceptance** ISTQB level (ADR-00000018). It verifies what the
 > downstream **consumer** receives -- the scaffolded framework and its UX
@@ -80,9 +80,3 @@ each time:
   is a recorded decision (this note + #769 / #785), not a silent gap. The
   non-interactive `just docker setup apply` path -- which shares the same
   emitters -- IS driven for real in the acceptance job above.
-
-## Test Files
-
-<!-- generated: catalogue sections -->
-
-<!-- /generated -->

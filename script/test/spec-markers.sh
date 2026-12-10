@@ -4,10 +4,7 @@
 # a bats spec file carries beside its tests.
 #
 # A description of a test is authored WHERE THE TEST LIVES, on the lines
-# immediately above it, and doc/test/*.md is rendered from what this reader
-# returns. Before that, the description lived in the catalogue and the test
-# lived in the spec, a person kept the two in agreement, and a rename lost
-# the prose (doc/test/unit.md documented that loss as a rule).
+# immediately above it.
 #
 # THE GRAMMAR, in full
 # --------------------
@@ -76,11 +73,9 @@ if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
   set -euo pipefail
 fi
 
-# Nothing here is `readonly`, deliberately: this file is sourced by BOTH
-# the catalogue generator (sync-doc-counts.sh) and the description lint
-# (drivers/catalog_description.sh), and both are loaded into the one
-# process a `just test` lint phase runs in. A second source has to be a
-# no-op; re-assigning a readonly would abort the run instead.
+# Nothing here is `readonly`, deliberately: a second source in the
+# one process a `just test` lint phase runs in has to be a no-op;
+# re-assigning a readonly would abort the run instead.
 
 # The canonical `@test` line, and the OPENING anchor the per-spec counts
 # use (`grep -cE '^@test'`). Two patterns rather than one so a line that
