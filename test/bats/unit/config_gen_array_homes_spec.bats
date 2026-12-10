@@ -36,7 +36,7 @@ _rows() {
 # _spec_fields <leaf> -- print every field the bridge's _ARRAY_SPEC
 # family <leaf> reads, its third element then its fourth, one per line.
 _spec_fields() {
-  python3 - "${BRIDGE_PY}" "${1}" <<'PY'
+  python3 -B - "${BRIDGE_PY}" "${1}" <<'PY'
 import importlib.util
 import sys
 
