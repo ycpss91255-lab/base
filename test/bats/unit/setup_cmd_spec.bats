@@ -4528,3 +4528,336 @@ esac'
   ((_last_inspect < _first_run)) \
     || fail "an image inspect (line ${_last_inspect}) follows the first docker run (line ${_first_run})"
 }
+
+_seed_memo_repo() {
+  local _repo="$1"
+  mkdir -p "${_repo}"
+  cp /source/dist/setup.toml "${_repo}/setup.toml"
+  [[ -d "${TEMP_DIR}/tmp" ]] || mkdir "${TEMP_DIR}/tmp"
+  _memo_apply "${_repo}" > /dev/null 2>&1
+  [[ -f "${_repo}/.env.generated" ]]
+}
+
+_memo_apply() {
+  env --default-signal=INT TMPDIR="${TEMP_DIR}/tmp" \
+    bash /source/dist/script/docker/wrapper/setup.sh \
+    apply --base-path "$1" -q
+}
+
+_memo_leftovers() {
+  find "${TEMP_DIR}/tmp" -mindepth 1 -maxdepth 1 | wc -l
+}
+
+@test "setup.sh apply leaves nothing in TMPDIR when .env.generated already exists (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  run _memo_apply "${TEMP_DIR}/repo"
+  assert_success
+  assert_equal "$(_memo_leftovers)" 0
+}
+
+@test "setup.sh apply does not report its own memo directory as unwritable (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  LOG_FORMAT=json run _memo_apply "${TEMP_DIR}/repo"
+  assert_success
+  refute_output --partial "conf_memo_unwritable"
+}
+
+@test "setup.sh apply merges each layer chain once across the .env.generated source (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  local _real
+  _real="$(command -v toml-bridge)"
+  mkdir "${TEMP_DIR}/shim"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' \
+    "${TEMP_DIR}/bridge.log" "${_real}" > "${TEMP_DIR}/shim/toml-bridge"
+  chmod +x "${TEMP_DIR}/shim/toml-bridge"
+  PATH="${TEMP_DIR}/shim:${PATH}" run _memo_apply "${TEMP_DIR}/repo"
+  assert_success
+  run grep -c -- '--merge --kv' "${TEMP_DIR}/bridge.log"
+  assert_success
+  run bash -c "grep -- '--merge --kv' '${TEMP_DIR}/bridge.log' | sort | uniq -d"
+  assert_output ""
+}
+
+@test "setup.sh apply removes the memo directory when it fails (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  printf 'FOO=1\n((( \n' > "${TEMP_DIR}/repo/.env.generated"
+  run ! _memo_apply "${TEMP_DIR}/repo"
+  assert_equal "$(_memo_leftovers)" 0
+}
+
+@test "setup.sh apply removes the memo directory on INT and TERM (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  local _sig
+  for _sig in INT TERM; do
+    printf 'kill -%s $$\nsleep 5\n' "${_sig}" > "${TEMP_DIR}/repo/.env.generated"
+    run ! _memo_apply "${TEMP_DIR}/repo"
+    assert_equal "${_sig} $(_memo_leftovers)" "${_sig} 0"
+  done
+}
+
+@test "setup.sh apply reclaims the memo directory a killed apply left behind (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  cp "${TEMP_DIR}/repo/.env.generated" "${TEMP_DIR}/env.saved"
+  printf 'kill -KILL $$\n' > "${TEMP_DIR}/repo/.env.generated"
+  run ! _memo_apply "${TEMP_DIR}/repo"
+  assert_equal "$(_memo_leftovers)" 1
+  cp "${TEMP_DIR}/env.saved" "${TEMP_DIR}/repo/.env.generated"
+  mkdir "${TEMP_DIR}/tmp/base-conf-memo.foreign"
+  run _memo_apply "${TEMP_DIR}/repo"
+  assert_success
+  assert [ -d "${TEMP_DIR}/tmp/base-conf-memo.foreign" ]
+  assert_equal "$(_memo_leftovers)" 1
+}
+
+@test "setup.sh apply keeps the memo directory of an apply that is still running (base#2658)" {
+  _seed_memo_repo "${TEMP_DIR}/repo"
+  _seed_memo_repo "${TEMP_DIR}/held"
+  printf ': > "%s/ready"\nwhile [[ ! -e "%s/go" ]]; do sleep 0.05; done\n' \
+    "${TEMP_DIR}" "${TEMP_DIR}" >> "${TEMP_DIR}/held/.env.generated"
+  LOG_FORMAT=json _memo_apply "${TEMP_DIR}/held" > "${TEMP_DIR}/held.out" 2>&1 3>&- &
+  local _pid=$! _i
+  for (( _i = 0; _i < 600; _i++ )); do
+    [[ -e "${TEMP_DIR}/ready" ]] && break
+    sleep 0.05
+  done
+  assert [ -e "${TEMP_DIR}/ready" ]
+  run _memo_apply "${TEMP_DIR}/repo"
+  assert_success
+  local _during
+  _during="$(_memo_leftovers)"
+  : > "${TEMP_DIR}/go"
+  wait "${_pid}"
+  assert_equal "${_during}" 1
+  run cat "${TEMP_DIR}/held.out"
+  refute_output --partial "conf_memo_unwritable"
+  assert_equal "$(_memo_leftovers)" 0
+}
+
+_finished_pid() {
+  local -n _fp_out="$1"
+  sleep 0 &
+  _fp_out=$!
+  wait "${_fp_out}"
+  while [[ -e "/proc/${_fp_out}" ]]; do sleep 0.05; done
+}
+
+@test "memo reclaim removes only what a finished process of this host and namespace left (base#2658)" {
+  local _root="${TEMP_DIR}/memo" _dead _start _self="${BASHPID}"
+  mkdir -p "${_root}" "${TEMP_DIR}/elsewhere"
+  _finished_pid _dead
+  _conf_memo_start_time "${_self}" _start
+  mkdir "${_root}/base-conf-memo.hostA-1-${_dead}-5" \
+    "${_root}/base-conf-memo.hostA-1-${_self}-1${_start}" \
+    "${_root}/base-conf-memo.hostA-1-${_self}-${_start}" \
+    "${_root}/base-conf-memo.hostB-1-${_dead}-5" \
+    "${_root}/base-conf-memo.hostA-2-${_dead}-5" \
+    "${_root}/base-conf-memo.hostA-1-${_dead}-5.backup" \
+    "${_root}/base-conf-memo.my-hostA-1-${_dead}-5"
+  : > "${_root}/base-conf-memo.hostA-1-${_dead}-5.warned"
+  ln -s "${TEMP_DIR}/elsewhere" "${_root}/base-conf-memo.hostA-1-${_dead}-6"
+  _conf_memo_reclaim "${_root}" "hostA-1"
+  run ls "${_root}"
+  assert_output "$(printf '%s\n' \
+    "base-conf-memo.hostA-1-${_self}-${_start}" \
+    "base-conf-memo.hostA-1-${_dead}-5.backup" \
+    "base-conf-memo.hostA-1-${_dead}-6" \
+    "base-conf-memo.my-hostA-1-${_dead}-5" \
+    "base-conf-memo.hostA-2-${_dead}-5" \
+    "base-conf-memo.hostB-1-${_dead}-5" | sort)"
+}
+
+@test "memo reclaim keeps the directory of another user (base#2658)" {
+  [[ "$(id -u)" -eq 0 ]] || skip "only root can create a directory owned by another user"
+  local _root="${TEMP_DIR}/memo" _dead
+  _finished_pid _dead
+  mkdir -p "${_root}/base-conf-memo.hostA-1-${_dead}-5"
+  chown 12345 "${_root}/base-conf-memo.hostA-1-${_dead}-5"
+  _conf_memo_reclaim "${_root}" "hostA-1"
+  assert [ -d "${_root}/base-conf-memo.hostA-1-${_dead}-5" ]
+}
+
+@test "memo reclaim keeps everything when the owner cannot be judged (base#2658)" {
+  local _root="${TEMP_DIR}/memo" _dead
+  _finished_pid _dead
+  mkdir -p "${_root}/base-conf-memo.-${_dead}-5" \
+    "${_root}/base-conf-memo.hostA-1-${BASHPID}-5"
+  _conf_memo_reclaim "${_root}" ""
+  _conf_memo_start_time() { local -n _out="$2"; _out=""; }
+  _conf_memo_reclaim "${_root}" "hostA-1"
+  run ls "${_root}"
+  assert_equal "${#lines[@]}" 2
+}
+
+_memo_open_case() {
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    export TMPDIR='${TEMP_DIR}/memo'
+    _conf_memo_scope() { local -n _out=\"\$1\"; _out='${1}'; }
+    _conf_memo_start_time() { local -n _out=\"\$2\"; _out='${2}'; }
+    $3
+  "
+}
+
+@test "memo open gives up a path it did not create and leaves it in place (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  _memo_open_case hostA-1 5 '
+    _path="${TMPDIR}/base-conf-memo.hostA-1-${BASHPID}-5"
+    mkdir "${_path}"
+    cd "${TMPDIR}"
+    : > .warned
+    _conf_memo_open _dir _flag
+    _conf_memo_close
+    [[ -d "${_path}" && -f .warned ]] && printf "kept [%s] [%s]\n" "${_dir}" "${_flag}"
+  '
+  assert_success
+  assert_output "kept [] []"
+}
+
+@test "memo open still works when the process cannot be identified (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  local _case
+  for _case in "'' 5" "hostA-1 ''" ; do
+    eval "set -- ${_case}"
+    _memo_open_case "$1" "$2" '
+      _conf_memo_open _dir _flag
+      [[ -d "${_dir}" && "${_flag}" == "${_dir}.warned" ]] && printf "%s\n" "${_dir##*/}"
+    '
+    assert_success
+    assert_output --regexp '^base-conf-memo\.[A-Za-z0-9]{10}$'
+    run ls -A "${TEMP_DIR}/memo"
+    assert_output ""
+  done
+}
+
+@test "memo open registers its cleanup once however often it runs (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  _memo_open_case hostA-1 5 '
+    for _ in 1 2; do
+      _conf_memo_open _dir _flag
+      : > "${_flag}"
+      _conf_memo_close
+      ls -A "${TMPDIR}"
+    done
+    printf "%s\n" "${_ATEXIT_FNS[@]}" | grep -cx _conf_memo_close
+  '
+  assert_success
+  assert_output 1
+}
+
+@test "memo scope names the boot and the PID namespace, or nothing (base#2658)" {
+  local _scope _ns
+  _ns="$(readlink /proc/self/ns/pid | tr -dc '0-9')"
+  _conf_memo_scope _scope
+  assert_equal "${_scope}" "$(tr -d '-' < /proc/sys/kernel/random/boot_id)-${_ns}"
+  _conf_memo_boot_id() { local -n _out="$1"; _out=""; }
+  _conf_memo_scope _scope
+  assert_equal "${_scope}" ""
+  _conf_memo_boot_id() { local -n _out="$1"; _out="b00t"; }
+  readlink() { return 1; }
+  _conf_memo_scope _scope
+  assert_equal "${_scope}" ""
+}
+
+@test "memo reclaim keeps the directory of another host whatever its name is (base#2658)" {
+  local _root="${TEMP_DIR}/memo" _dead _pair _scope_a _scope_b _boot
+  _finished_pid _dead
+  _conf_memo_boot_id() { local -n _out="$1"; _out="${_boot}"; }
+  for _pair in "|" "host|host" "host-1|host.1"; do
+    rm -rf "${_root}"
+    _boot=aaaa
+    HOSTNAME="${_pair%|*}" _conf_memo_scope _scope_a
+    mkdir -p "${_root}/base-conf-memo.${_scope_a}-${_dead}-5"
+    _boot=bbbb
+    HOSTNAME="${_pair#*|}" _conf_memo_scope _scope_b
+    _conf_memo_reclaim "${_root}" "${_scope_b}"
+    assert_equal "${_pair} $(ls "${_root}")" \
+      "${_pair} base-conf-memo.${_scope_a}-${_dead}-5"
+    _conf_memo_reclaim "${_root}" "${_scope_a}"
+    assert_equal "${_pair} $(ls "${_root}")" "${_pair} "
+  done
+}
+
+@test "memo start time is field 22 of proc stat, whatever the command is called (base#2658)" {
+  local _name="${TEMP_DIR}/x) R 1" _pid _start _expected _uptime
+  cp "$(command -v bash)" "${_name}"
+  mkfifo "${TEMP_DIR}/wait"
+  "${_name}" -c 'read -r _ < "$1"' _ "${TEMP_DIR}/wait" 3>&- &
+  _pid=$!
+  until [[ "$(cat "/proc/${_pid}/comm")" == "x) R 1" ]]; do sleep 0.05; done
+  _conf_memo_start_time "${_pid}" _start
+  _expected="$(sed 's/.*) //' "/proc/${_pid}/stat" | cut -d ' ' -f 20)"
+  read -r _uptime _ < /proc/uptime
+  printf 'go\n' > "${TEMP_DIR}/wait"
+  wait "${_pid}"
+  assert_equal "${_start}" "${_expected}"
+  assert [ "$(( _start / $(getconf CLK_TCK) ))" -le "${_uptime%.*}" ]
+  assert [ "$(( _start / $(getconf CLK_TCK) ))" -ge "$(( ${_uptime%.*} - 60 ))" ]
+}
+
+@test "memo reclaim removes only the files a memo is made of (base#2658)" {
+  local _root="${TEMP_DIR}/memo" _dead _dir _row
+  _finished_pid _dead
+  _dir="${_root}/base-conf-memo.hostA-1-${_dead}-5"
+  _row="$(printf 'row' | sha256sum)"
+  mkdir -p "${_dir}/sub"
+  : > "${_dir}/${_row%% *}"
+  : > "${_dir}/${_row%% *}.bak"
+  : > "${_dir}/notes.txt"
+  printf 'mine\n' > "${_dir}.warned"
+  printf 'mine\n' > "${_root}/base-conf-memo.hostA-1-${_dead}-6"
+  mkdir "${TEMP_DIR}/elsewhere"
+  : > "${TEMP_DIR}/elsewhere/${_row%% *}"
+  ln -s "${TEMP_DIR}/elsewhere" "${_root}/base-conf-memo.hostA-1-${_dead}-7"
+  : > "${_root}/base-conf-memo.hostA-1-${_dead}-7.warned"
+  _conf_memo_reclaim "${_root}" "hostA-1"
+  run ls "${_root}"
+  assert_output "$(printf '%s\n' "${_dir##*/}" "${_dir##*/}.warned" \
+    "base-conf-memo.hostA-1-${_dead}-6" "base-conf-memo.hostA-1-${_dead}-7")"
+  assert [ -f "${TEMP_DIR}/elsewhere/${_row%% *}" ]
+  run ls "${_dir}"
+  assert_output "$(printf '%s\n' "${_row%% *}.bak" notes.txt sub)"
+}
+
+@test "memo open makes a private directory, and cleans it when stopped right after (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  _memo_open_case hostA-1 5 '
+    umask 022
+    _conf_memo_open _dir _flag
+    stat -c %a "${_dir}"
+  '
+  assert_success
+  assert_output 700
+  _memo_open_case hostA-1 5 '
+    mkdir() { command mkdir "$@"; exit 0; }
+    _conf_memo_open _dir _flag
+  '
+  assert_success
+  run ls -A "${TEMP_DIR}/memo"
+  assert_output ""
+}
+
+@test "memo open goes on without a memo when no name can be made (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  _memo_open_case "" "" '
+    set -e
+    mktemp() { return 1; }
+    _conf_memo_open _dir _flag
+    printf "[%s] [%s]\n" "${_dir}" "${_flag}"
+  '
+  assert_success
+  assert_output "[] []"
+}
+
+@test "setup.sh apply cleans its memo and passes on the status of a failed generation (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    set +e
+    export TMPDIR='${TEMP_DIR}/memo'
+    _setup_apply_generate() { return 7; }
+    _setup_apply --base-path '${TEMP_DIR}' > /dev/null 2>&1
+    printf 'status %s\n' \$?
+    ls -A '${TEMP_DIR}/memo'
+  "
+  assert_output "status 7"
+}

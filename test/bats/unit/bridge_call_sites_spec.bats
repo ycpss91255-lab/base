@@ -101,10 +101,10 @@ _mk_scratch() {
     [[ "${_row}" == *"${_slice}"* ]] || { echo "${_loc}: want ${_slice}, got ${_row}"; false; }
   done <<'EOF'
 conf.sh:189|#1870
-conf.sh:600|#1870
-conf.sh:2234|#1883
-conf.sh:2251|#1883
-conf.sh:2356|#1883
+conf.sh:697|#1870
+conf.sh:2331|#1883
+conf.sh:2348|#1883
+conf.sh:2453|#1883
 setup_conf.sh:338|#1872
 setup_cmd.sh:164|#1871
 config_summary.sh:267|#1881

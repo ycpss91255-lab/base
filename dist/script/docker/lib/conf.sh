@@ -497,6 +497,103 @@ _conf_list() {
   return 0
 }
 
+_CONF_MEMO_OWNED=""
+_CONF_MEMO_REGISTERED=0
+
+_conf_memo_start_time() {
+  local _cms_pid="${1:?"${FUNCNAME[0]}: missing pid"}"
+  local -n _cms_out="${2:?"${FUNCNAME[0]}: missing outvar"}"
+  _cms_out=""
+  local _cms_stat=""
+  { read -r _cms_stat < "/proc/${_cms_pid}/stat"; } 2>/dev/null || return 0
+  local -a _cms_fields=()
+  read -r -a _cms_fields <<< "${_cms_stat##*) }"
+  _cms_out="${_cms_fields[19]:-}"
+}
+
+_conf_memo_boot_id() {
+  local -n _cmb_out="${1:?"${FUNCNAME[0]}: missing outvar"}"
+  _cmb_out=""
+  { IFS= read -r _cmb_out < /proc/sys/kernel/random/boot_id; } 2>/dev/null || true
+  _cmb_out="${_cmb_out//-/}"
+}
+
+_conf_memo_scope() {
+  local -n _cmn_out="${1:?"${FUNCNAME[0]}: missing outvar"}"
+  _cmn_out=""
+  local _cmn_boot _cmn_ns
+  _conf_memo_boot_id _cmn_boot
+  _cmn_ns="$(readlink /proc/self/ns/pid 2>/dev/null)" || _cmn_ns=""
+  _cmn_ns="${_cmn_ns//[^0-9]/}"
+  [[ -n "${_cmn_boot}" && -n "${_cmn_ns}" ]] || return 0
+  _cmn_out="${_cmn_boot}-${_cmn_ns}"
+}
+
+_conf_memo_remove() {
+  local _cmx_path="${1:?"${FUNCNAME[0]}: missing path"}" _cmx_file
+  if [[ "${_cmx_path}" == *.warned ]]; then
+    [[ -s "${_cmx_path}" ]] || rm -f -- "${_cmx_path}" 2>/dev/null || true
+    return 0
+  fi
+  for _cmx_file in "${_cmx_path}"/*; do
+    [[ "${_cmx_file##*/}" =~ ^[0-9a-f]{64}$ ]] || continue
+    rm -f -- "${_cmx_file}" 2>/dev/null || true
+  done
+  rmdir -- "${_cmx_path}" 2>/dev/null || true
+}
+
+_conf_memo_reclaim() {
+  local _cmr_root="${1:?"${FUNCNAME[0]}: missing root"}"
+  local _cmr_scope="${2:-}"
+  [[ -n "${_cmr_scope}" ]] || return 0
+  local _cmr_path _cmr_token _cmr_pid _cmr_start
+  for _cmr_path in "${_cmr_root}"/base-conf-memo.*; do
+    [[ -O "${_cmr_path}" && ! -L "${_cmr_path}" ]] || continue
+    _cmr_token="${_cmr_path##*/base-conf-memo.}"
+    _cmr_token="${_cmr_token%.warned}"
+    [[ "${_cmr_token}" =~ ^${_cmr_scope}-([0-9]+)-([0-9]+)$ ]] || continue
+    _cmr_pid="${BASH_REMATCH[1]}"
+    local _cmr_recorded="${BASH_REMATCH[2]}"
+    _conf_memo_start_time "${_cmr_pid}" _cmr_start
+    [[ "${_cmr_start}" == "${_cmr_recorded}" ]] && continue
+    [[ -z "${_cmr_start}" && -e "/proc/${_cmr_pid}" ]] && continue
+    _conf_memo_remove "${_cmr_path}"
+  done
+}
+
+_conf_memo_close() {
+  [[ -n "${_CONF_MEMO_OWNED}" ]] || return 0
+  _conf_memo_remove "${_CONF_MEMO_OWNED}"
+  _conf_memo_remove "${_CONF_MEMO_OWNED}.warned"
+  _CONF_MEMO_OWNED=""
+}
+
+_conf_memo_open() {
+  local -n _cmo_dir="${1:?"${FUNCNAME[0]}: missing dir outvar"}"
+  local -n _cmo_flag="${2:?"${FUNCNAME[0]}: missing flag outvar"}"
+  _cmo_dir="" _cmo_flag=""
+  local _cmo_root="${TMPDIR:-/tmp}" _cmo_scope _cmo_start _cmo_path
+  _conf_memo_scope _cmo_scope
+  _conf_memo_start_time "${BASHPID}" _cmo_start
+  _conf_memo_reclaim "${_cmo_root}" "${_cmo_scope}"
+  if [[ -n "${_cmo_scope}" && -n "${_cmo_start}" ]]; then
+    _cmo_path="${_cmo_root}/base-conf-memo.${_cmo_scope}-${BASHPID}-${_cmo_start}"
+  else
+    _cmo_path="$(mktemp -du "${_cmo_root}/base-conf-memo.XXXXXXXXXX" 2>/dev/null)" || return 0
+  fi
+  if (( ! _CONF_MEMO_REGISTERED )); then
+    _atexit _conf_memo_close
+    _CONF_MEMO_REGISTERED=1
+  fi
+  _CONF_MEMO_OWNED="${_cmo_path}"
+  if ! mkdir -m 700 -- "${_cmo_path}" 2>/dev/null; then
+    _CONF_MEMO_OWNED=""
+    return 0
+  fi
+  _cmo_dir="${_cmo_path}"
+  _cmo_flag="${_cmo_path}.warned"
+}
+
 # _conf_load_layers <handle> <file>...
 #
 # Load the merge of an arbitrary-length layer chain into <handle>. Files
