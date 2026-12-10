@@ -1144,7 +1144,7 @@ Pure git + filesystem, no docker.
 | `_run_changelog_entry_fix: a write that did not take is REFUSED, not reported as done (#1103)` | The guard that stops the repair reporting its own success. Driven by neutralising the write, because a write that did not take is the one failure the fold cannot see from the array it assembled -- the file on disk is what the next reader gets, and the next reader is the lint on the next cycle. |
 | `_run_changelog_entry: the refusal names the command that folds the duplicate (#1103)` | The refusal is where somebody meets this problem, so it is the only place the repair can be documented without being remembered. A message that names the defect and not the verb is the chore this issue is about. |
 
-### test/bats/unit/changelog_generate_spec.bats (34)
+### test/bats/unit/changelog_generate_spec.bats (45)
 
 | Test | Description |
 |------|-------------|
@@ -1182,6 +1182,17 @@ Pure git + filesystem, no docker.
 | `changelog_generate write: entries go above the link definitions that end the file (base#2206)` | - |
 | `changelog_generate: write and verify fail on a bad range, a missing section and a bad version name (base#2206)` | - |
 | `changelog_generate verify: takes a full tag ref and runs from a subdirectory (base#2206)` | - |
+| `changelog_generate: a PR that entered main inside another PR gets its entry or refuses the release (base#2206)` | - |
+| `changelog_generate: a PR merged into an earlier or a later version is not in the range (base#2206)` | - |
+| `changelog_generate: without GitHub's whole list of merged PRs it refuses (base#2206)` | - |
+| `changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)` | - |
+| `changelog_generate: a commit that names no PR is identified by its hash (base#2206)` | - |
+| `changelog_generate: a heading GitHub shows as Changelog fails the check and the release (base#2206)` | - |
+| `changelog_generate: a Category line written another way is refused, not printed as text (base#2206)` | - |
+| `changelog_generate verify: an entry that is only a number does not count (base#2206)` | - |
+| `changelog_generate verify: reads the changelog of the commit, not of the working tree (base#2206)` | - |
+| `changelog_generate write: keeps handwritten entries under a category outside the roster (base#2206)` | - |
+| `changelog_generate check: refuses a missing file list, and no output line opens a log command (base#2206)` | - |
 
 ### test/bats/unit/changelog_index_spec.bats (11)
 

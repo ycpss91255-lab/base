@@ -19,6 +19,35 @@ setup() {
     '[v1.0.0-rc1]: https://example.invalid/b'
   _pr 1 'chore: release v1.0.0-rc1' 'Relates to #1'
   git tag v1.0.0-rc1
+  _fake_gh
+}
+
+_fake_gh() {
+  mkdir -p "${BATS_TEST_TMPDIR}/gh"
+  export MERGED="${BATS_TEST_TMPDIR}/merged" PATH="${BATS_TEST_TMPDIR}/gh:${PATH}"
+  : > "${MERGED}"
+  cat > "${BATS_TEST_TMPDIR}/gh/gh" <<'GH'
+#!/usr/bin/env bash
+[[ $# -eq 5 && "$1 $2 $3 $4" == 'api --paginate repos/{owner}/{repo}/pulls?state=closed&per_page=100 --jq' ]] \
+  || { echo "unexpected gh $*" >&2; exit 9; }
+[[ -n "${GH_ONLY_EXTRA:-}" ]] \
+  || git log --all --format='%H %s' | sed -nE 's/^([0-9a-f]+) .* \(#([0-9]+)\)$/\2 \1 eA== eA==/p'
+cat "${MERGED}"
+exit "${GH_EXIT:-0}"
+GH
+  chmod +x "${BATS_TEST_TMPDIR}/gh/gh"
+}
+
+_carry() {
+  local _outer="${1}" _inner="${2}"
+  git checkout -q -b "topic-${_inner}"
+  git commit -q --allow-empty -m 'inner work'
+  printf '%s %s %s %s\n' "${_inner}" "$(git rev-parse HEAD)" \
+    "$(printf '%s' "${3}" | base64 -w0)" "$(printf '%s' "${4}" | base64 -w0)" >> "${MERGED}"
+  git commit -q --allow-empty -m 'outer work'
+  git checkout -q main
+  printf '%s (#%s)\n\n%s\n' "${5}" "${_outer}" "${6}" > "${BATS_TEST_TMPDIR}/msg"
+  git merge -q --no-ff -F "${BATS_TEST_TMPDIR}/msg" "topic-${_inner}"
 }
 
 _changelog() {
@@ -58,7 +87,10 @@ _check() {
       'perf: x|Changed' 'refactor: x|Changed' 'revert: x|Changed' \
       'docs: x|Changed' 'test: x|Changed' 'ci: x|Changed' 'build(deps): x|Changed' \
       'chore: x|Changed' 'style: x|Changed' 'feat!: x|BREAKING' \
-      'fix(ci)!: x|BREAKING' 'chore!: x|BREAKING'; do
+      'fix(ci)!: x|BREAKING' 'chore!: x|BREAKING' \
+      'perf!: x|BREAKING' 'refactor!: x|BREAKING' 'revert!: x|BREAKING' \
+      'docs!: x|BREAKING' 'test!: x|BREAKING' 'ci!: x|BREAKING' \
+      'build!: x|BREAKING' 'style!: x|BREAKING'; do
     _title="${_row%|*}"
     _want="${_row##*|}"
     run changelog_category_for_title "${_title}"
@@ -179,12 +211,10 @@ $(_section '二')"
   _pr 8 'fix: f' "$(_section '沒關的 <!-- 註解')"
   _pr 10 'fix: g' "$(_section 'Category: Nothing
 文字')"
-  printf 'fix: direct push\n\n%s\n' "$(_section '沒有編號。')" > "${BATS_TEST_TMPDIR}/m"
-  git commit -q --allow-empty -F "${BATS_TEST_TMPDIR}/m"
   run --separate-stderr "${GEN}" print v1.0.0-rc2 main
   assert_success
   assert_output ''
-  [[ "${stderr}" == *'needs an entry written by hand: 9'* ]] || fail "${stderr}"
+  [[ "${stderr}" == *'needs an entry written by hand: 8'* ]] || fail "${stderr}"
   [[ "${stderr}" == *'no changelog entry: 0'* ]] || fail "${stderr}"
 }
 
@@ -489,6 +519,7 @@ ${_before}"
 }
 
 @test "changelog_generate: the previous tag is the nearest version on the first-parent line (base#2206)" {
+  export GIT_AUTHOR_DATE='2030-01-01T00:00:00Z' GIT_COMMITTER_DATE='2030-01-01T00:00:00Z'
   git checkout -q -b topic
   git commit -q --allow-empty -m topic-1
   git commit -q --allow-empty -m topic-2
@@ -610,4 +641,180 @@ ${_before}"
   run "${GEN}" verify refs/tags/v1.0.0-rc2
   assert_success
   assert_output --partial 'v1.0.0-rc2: every one of the 1 PRs'
+}
+
+@test "changelog_generate: a PR that entered main inside another PR gets its entry or refuses the release (base#2206)" {
+  _carry 3 2 'fix: inner' "$(_section $'內層的修正。\r')" 'feat: outer' 'Closes #9'
+  _carry 5 4 'docs: inner, silent' 'Closes #9' 'feat: outer two' 'Closes #9'
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output '### Fixed
+
+- 內層的修正。 (#2)'
+  [[ "${stderr}" == *'no changelog entry: 3'* && "${stderr}" == *'#4 docs: inner, silent'* ]] \
+    || fail "${stderr}"
+  _release v1.0.0-rc2 '### Fixed' '' '- 別的。 (#3)'
+  _pr 6 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial '#2 fix: inner'
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  _pr 7 'docs: fix the section' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+}
+
+@test "changelog_generate: a PR merged into an earlier or a later version is not in the range (base#2206)" {
+  _carry 3 2 'fix: inner' "$(_section '這一版。')" 'feat: outer' 'Closes #9'
+  git branch cut
+  _carry 5 4 'fix: later' "$(_section '下一版。')" 'feat: outer two' 'Closes #9'
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 cut
+  assert_success
+  assert_output '### Fixed
+
+- 這一版。 (#2)'
+  git tag v1.0.0-rc2 cut
+  run --separate-stderr "${GEN}" print v1.0.0-rc3 main
+  assert_success
+  assert_output '### Fixed
+
+- 下一版。 (#4)'
+}
+
+@test "changelog_generate: without GitHub's whole list of merged PRs it refuses (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+  export GH_EXIT=1
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial 'cannot list the merged PRs'
+  run "${GEN}" print v1.0.0-rc2 main
+  assert_failure
+  export GH_EXIT=0 GH_ONLY_EXTRA=1
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial 'holds none of the PRs'
+}
+
+@test "changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)" {
+  source "${GEN}"
+  assert_equal "${_CG_MERGED_PRS}" 'repos/{owner}/{repo}/pulls?state=closed&per_page=100'
+  printf '%s' '[{"number":7,"merged_at":"2026-01-01T00:00:00Z","head":{"sha":"aa"},"title":"fix: \"a\" b","body":"一\r\n二"},
+    {"number":8,"merged_at":null,"head":{"sha":"bb"},"title":"t","body":"b"},
+    {"number":9,"merged_at":"2026-01-01T00:00:00Z","head":{"sha":"cc"},"title":"t","body":null}]' > "${BATS_TEST_TMPDIR}/pulls"
+  run jq -r "${_CG_MERGED_ROWS}" "${BATS_TEST_TMPDIR}/pulls"
+  assert_success
+  assert_output "7 aa $(printf 'fix: "a" b' | base64 -w0) $(printf '一\r\n二' | base64 -w0)
+9 cc dA== "
+}
+
+@test "changelog_generate: a commit that names no PR is identified by its hash (base#2206)" {
+  local _hash
+  printf 'fix: direct push\n\n%s\n' "$(_section '沒有編號。')" > "${BATS_TEST_TMPDIR}/m"
+  git commit -q --allow-empty -F "${BATS_TEST_TMPDIR}/m"
+  _hash="$(git rev-parse HEAD)"
+  _hash="${_hash:0:10}"
+  git commit -q --allow-empty -m 'fix: silent push'
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output "### Fixed
+
+- 沒有編號。 (${_hash})"
+  [[ "${stderr}" == *'no changelog entry: 1'*' fix: silent push'* ]] || fail "${stderr}"
+  _release v1.0.0-rc2 '### Fixed' '' '- 別的。 (#8)'
+  _pr 2 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial "${_hash} fix: direct push"
+  _release v1.0.0-rc2 '### Fixed' '' "- 補上。 (#8, ${_hash})"
+  _pr 3 'docs: fix the section' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+}
+
+@test "changelog_generate: a heading GitHub shows as Changelog fails the check and the release (base#2206)" {
+  local _heading _number=1
+  local -a _headings=(' ## Changelog' '   ## Changelog' $'\t## Changelog' '## Changelog ##' '## **Changelog**'
+    '## `Changelog`' $'## Changelog ' $'## Changelog' $'## Changelog　' $'﻿## Changelog'
+    $'## ​Changelog' $'Changelog\n---' $'Changelog\n===' '**Changelog**' '__Changelog__' '**Changelog**:')
+  for _heading in "${_headings[@]}"; do
+    _check 'fix: a' "${_heading}"$'\n\n文字。'
+    [[ "${status}" -eq 1 && "${output}" == *"write '## Changelog'"* ]] \
+      || fail "'${_heading}' exited ${status}: ${output}"
+    _number=$(( _number + 1 ))
+    _pr "${_number}" "fix: ${_number}" "${_heading}"$'\n\n文字。'
+  done
+  _release v1.0.0-rc2 '### Fixed' '' '- 別的。 (#99)'
+  _pr 98 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial "for these PRs: ${#_headings[@]}"
+  for _heading in '## Changelog 的寫法' '更新 changelog' 'Changelog' '- **Changelog**' $'Changelog\n- 一'; do
+    _check 'fix: a' "${_heading}"$'\n\n文字。'
+    [[ "${status}" -eq 0 && "${output}" == *'adds no changelog entry'* ]] \
+      || fail "'${_heading}' exited ${status}: ${output}"
+  done
+}
+
+@test "changelog_generate: a Category line written another way is refused, not printed as text (base#2206)" {
+  local _line
+  for _line in 'Category：Removed' '**Category: Removed**' '**Category**: Removed' 'category : Removed'; do
+    _check 'fix: a' "$(_section "${_line}"$'\n文字。')"
+    [[ "${status}" -eq 1 && "${output}" == *'is not a category line'* ]] \
+      || fail "'${_line}' exited ${status}: ${output}"
+  done
+  _check 'fix: a' "$(_section $'文字。\nCategory: Removed')"
+  assert_failure
+  assert_output --partial 'is not the first line'
+}
+
+@test "changelog_generate verify: an entry that is only a number does not count (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- (#2)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial '#2 fix: two'
+}
+
+@test "changelog_generate verify: reads the changelog of the commit, not of the working tree (base#2206)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 別的。 (#8)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  _pr 4 'docs: fix the section' 'release'
+  _release v1.0.0-rc2 '### Fixed' '' '- 別的。 (#8)'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+}
+
+@test "changelog_generate write: keeps handwritten entries under a category outside the roster (base#2206)" {
+  _pr 2 'fix: two' "$(_section '產生的。')"
+  _release v1.0.0-rc2 '### 其他' '' '- 手寫。'
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run sed -n '/rc2\] - /,/^## \[v1.0.0-rc1\]/p' doc/changelog/v1.0.md
+  assert_output --partial '### 其他
+
+- 手寫。'
+  assert_output --partial '- 產生的。 (#2)'
+}
+
+@test "changelog_generate check: refuses a missing file list, and no output line opens a log command (base#2206)" {
+  local _n _pad
+  _check 'fix: a' "$(_section '文字。')" "${BATS_TEST_TMPDIR}/absent"
+  assert_failure
+  assert_output --partial 'cannot read'
+  for _n in 60 68 72 74 76; do
+    printf -v _pad '%*s' "${_n}" ''
+    _check 'fix: a' "$(_section "${_pad// /a} ::error::x")"
+    assert_success
+    ! grep -qE '^[[:space:]]*::' <<< "${output}" || fail "after ${_n}: ${output}"
+  done
 }
