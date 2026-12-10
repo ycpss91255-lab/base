@@ -413,6 +413,8 @@
   as before. An enclosing repository counts as the git root only when it
   tracks `.base/.version`, so a hand-bootstrapped tree inside somebody
   else's checkout is still refused rather than written to.
+  `init.sh` follows the same split (#2147): the `.github/workflows/` files
+  it generates go to the git root, and their paths carry the prefix.
   Released drivers keep the old behaviour: a nested consumer's first
   upgrade into a release carrying this amendment is done by hand.
 
