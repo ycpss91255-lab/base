@@ -311,6 +311,7 @@ EOF
 }
 
 main() {
+  local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
   # shared --lang pre-pass so usage renders in the requested
   # locale even when --help precedes --lang. The main parse loop
@@ -646,7 +647,7 @@ main() {
 
   # pre-build hook fires after env prep, before docker build.
   # Skipped under --dry-run.
-  _run_pre_hook build "$@" || exit $?
+  _run_pre_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   # A verification target's checks are BUILD LAYERS, so a cache hit
   # reproduces their result without running them -- and used to print
@@ -692,7 +693,7 @@ main() {
   fi
 
   # post-build hook fires at end of successful build path.
-  _run_post_hook build "$@"
+  _run_post_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}"
 }
 
 # ── verification-run reporting ────────────────────────────────────────
