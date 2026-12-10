@@ -3683,6 +3683,27 @@ FIXTURE
   assert_failure
 }
 
+_df_users_before_first_run() {
+  awk '
+    { sub(/^# /, "") }
+    /^USER /  { u = u (u == "" ? "" : " ") $2 }
+    /^RUN /   { print (u == "" ? "none" : u); exit }
+  '
+}
+
+@test "Dockerfile.example sys and runtime-base switch to root before their first RUN (base#2591)" {
+  local _df="/source/dist/dockerfile/Dockerfile" _block _user
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  for _block in _df_sys_block _df_runtime_base_block; do
+    _user="$("${_block}" "${_df}" | _df_users_before_first_run)"
+    case "${_user##* }" in
+      root|0) ;;
+      *) fail "${_block}: user in effect at the first RUN is ${_user}, want root" ;;
+    esac
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # pip scaffolding removed (reverses)
 #
