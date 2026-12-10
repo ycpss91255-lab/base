@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **716 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1409,6 +1409,31 @@ months later, which is exactly how this was found.
 | `the migrated repo keeps its own spec, moved rather than dropped (#1044)` | The repo own spec survives the move |
 | `the migrated repo's per-stage placeholders match a created one byte for byte (#1044)` | Placeholders come from one definition, so they cannot drift |
 | `migrating twice is the same as migrating once (#1044)` | Idempotent end to end, not only per function |
+
+### test/bats/integration/support_floor_spec.bats (20)
+
+| Test | Description |
+|------|-------------|
+| `an upgrade from v0.41.0 is refused and the repo is put back (base#2818)` | - |
+| `the steps are printed when the old base has its own event list (base#2818)` | - |
+| `the steps say to stop at the first error and where to read more (base#2818)` | - |
+| `the refusal comes before any rewrite (base#2818)` | - |
+| `a tracked edit made after the pull stops the undo and survives the printed steps (base#2818)` | - |
+| `an edit that is only staged stops the undo (base#2818)` | - |
+| `an edit git was told to ignore stops the undo, with no stash step (base#2818)` | - |
+| `an untracked file the undo would overwrite stops the undo and is kept (base#2818)` | - |
+| `a pull that is already on a remote is not undone (base#2818)` | - |
+| `the floor admits its own release candidates and nothing older (base#2818)` | - |
+| `an upgrade that stays below the floor is left alone (base#2818)` | - |
+| `versions from v0.41.0 get the upgrade steps and older ones the re-create steps (base#2818)` | - |
+| `the first step names the upgrade script the old version really has (base#2818)` | - |
+| `a source version that is missing or malformed is refused as unknown (base#2818)` | - |
+| `a target version that is missing or malformed leaves the repo alone (base#2818)` | - |
+| `a shallow clone whose history ends at the pull is not refused (base#2818)` | - |
+| `a subtree under another prefix is refused and put back (base#2818)` | - |
+| `merging a branch that already upgraded in steps is not refused (base#2818)` | - |
+| `a first install, a re-created subtree and a plain commit are not refused (base#2818)` | - |
+| `the floor is the one the released-caller window uses (base#2818)` | - |
 
 ### test/bats/integration/test_tools_pins_spec.bats (1)
 

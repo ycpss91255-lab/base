@@ -49,6 +49,51 @@ v1.0.0** and remove every entry's legacy path.
   then error -- the v1.0.0 downstream-upgrade workflow must rewrite the
   key first.
 
+## Upgrading from below v0.43.0
+
+The support floor is `v0.43.0`, release candidates included (#1055,
+#1949). `init.sh` refuses an upgrade that starts below it, undoes the
+pull, and prints the two steps to take instead (#2818).
+
+The first step goes to `v0.43.0-rc9`. It is the last release that still
+rewrites every older layout and does not refuse. **Never delete the
+`v0.43.0-rc9` tag, its GitHub release, or the `test-tools:v0.43.0-rc9`
+image**: without them no repo below the floor can be upgraded. The value
+is `_SUPPORT_STEP` in `dist/script/docker/lib/version_migrate.sh`.
+
+Known problems on the way:
+
+- The upgrade scripts of `v0.40.0` and older stop on their own, before
+  this check runs. They report a failed integrity check that names
+  `setup.sh`, and put the repo back (#1049). From `v0.39.0` or `v0.40.0`
+  go to `v0.41.0` first, commit the files it leaves behind (#2142), then
+  take the two steps.
+- `v0.43.0-rc9` cannot upgrade to `v0.43.0-rc10` or a later release
+  candidate of `v0.43.0` with two digits. It compares them as text and
+  reads the target as older (#2680). `v0.43.0` and everything after it
+  work.
+- `v0.43.0-rc9` rewrites every `.base/script/` path in the `Dockerfile`,
+  including `.base/script/ci/`, which did not move. If yours copies a file
+  from there, change that line back before you build (#2681).
+- If `v0.43.0-rc9` rejects the settings file, the first step stops after
+  the pull was committed and before your settings were
+  converted to `setup.toml` (#2923). **Do not build or run anything in this state**:
+  that writes a `setup.toml` with default values, and the team's settings
+  stop applying. Running the same upgrade again only says it is already at
+  that version. To finish the step:
+  1. Correct the line the error names, in `.setup.conf` (from `v0.42.0`)
+     or `config/docker/setup.conf` (from `v0.41.0`).
+  2. If a `setup.toml` was already written and nobody edited it, remove
+     it.
+  3. Run `./.base/dist/script/base/init.sh`, check that your settings are
+     in `setup.toml`, and commit the result.
+
+  To give up instead, from `v0.42.0`: check that `HEAD` is the upgrade
+  merge and that `git status` lists nothing, then run
+  `git reset --hard HEAD^1`.
+- From below `v0.39.0` no upgrade path is tested. Remove `.base`, add it
+  again at `v0.43.0-rc9`, then upgrade.
+
 ## Removed in v0.11.0: `setup.sh` without a subcommand (BREAKING, no alias)
 
 Not a kept alias, so it has no row in the table above; it is recorded here

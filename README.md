@@ -590,19 +590,14 @@ repo *unchanged, with an error*. Nothing you had in flight is at risk:
 `git subtree` refuses to start against a dirty tree, so every change
 present after the pull is one the upgrade itself made.
 
-> **Upgrading from `v0.41.0` or earlier, into a tree that already moved
-> on.** The script that drives an upgrade is the one vendored in *your*
-> `.base/`, so it is the old release's copy that runs. Releases up to
-> `v0.41.0` invoke `./.base/init.sh`, which the `dist/` reorganisation
-> relocated; a compatibility forwarder at that path keeps them working. If
-> you already hit the failure (`.base/.version` bumped, `just --list`
-> reporting no justfile), nothing is corrupt — the resync simply never
-> ran. Run it and commit the result:
->
-> ```bash
-> ./.base/dist/script/base/init.sh
-> git add -A && git commit -m "chore: resync .base wrappers"
-> ```
+> **Upgrading from below `v0.43.0`.** `v0.43.0` and its release candidates
+> are the oldest versions that can upgrade directly. From anything older
+> the upgrade stops before it changes your files, puts the repo back, and
+> prints the commands to run instead: first to `v0.43.0-rc9`, then to the
+> version you want. If you have uncommitted changes it does not put the
+> repo back; it prints how to do that without losing them. Known problems
+> on the way are in
+> [doc/deprecations.md](doc/deprecations.md#upgrading-from-below-v0430).
 
 #### Pointing `.base` at a different upstream
 

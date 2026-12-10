@@ -2205,14 +2205,16 @@ EOF
     return 0
   fi
 
+  local template_version=""
+  template_version="$(_detect_template_version)"
+
+  require_support_floor "${REPO_ROOT}" "${TEMPLATE_REL}" "${template_version}" || exit 1
+
   # opt-in `just` bootstrap runs first so the rest of init proceeds
   # with the runner present (and the closing preflight stays quiet).
   if [[ "${_bootstrap_just}" == "true" ]]; then
     _bootstrap_just
   fi
-
-  local template_version=""
-  template_version="$(_detect_template_version)"
 
   local _resynced=false
   if _init_repo_is_existing; then
