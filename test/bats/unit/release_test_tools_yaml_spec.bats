@@ -335,6 +335,7 @@ _docker_stub() {
   cat > "${SCRATCH}/bin/docker" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "${*}" >> "${STUB_CALLS}"
 # _hex <ref>: the stored digest a reference names, refusing any reference
 # the registry state does not hold.
 _hex() {
@@ -822,6 +823,18 @@ _fx_verified_ambiguous() {
 JSON
 }
 
+_FX_EDIT_SHARD='ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17ed17'
+_FX_EDIT_TAG='7a9ed1707a9ed1707a9ed1707a9ed1707a9ed1707a9ed1707a9ed1707a9ed170'
+_fx_edit() {
+  local _from="${1}" _to="${2}" _edit="${3}" _body
+  if [[ "${_edit}" == '='* ]]; then
+    _body="${_edit#=}"
+  else
+    _body="$(jq "${_edit}" "${SCRATCH}/fx/${_from}.json")" || return 2
+  fi
+  _fx "${_to}" <<< "${_body}"
+}
+
 # _confirm_step_node -- the WHOLE tag-confirmation step, its `env:` mapping
 # included. The two references that step reads arrive through `env:` so the
 # `run:` body is shell a spec can execute, which means the assertions about
@@ -929,6 +942,12 @@ _confirm_step_for() {
       _verified="${_FX_AMB_SHARD}" _tag="${_FX_MAIN}"
       _arts=("${_FX_AMB_SHARD}=linux/amd64" "${_FX_SHARD_ARM64}=linux/arm64")
       ;;
+    edited)
+      _fx_edit "${_FX_MAIN}" "${_FX_EDIT_TAG}" "${2:-.}" || return 2
+      _fx_edit "${_FX_SHARD_AMD64}" "${_FX_EDIT_SHARD}" "${3:-.}" || return 2
+      _verified="${_FX_EDIT_SHARD}" _tag="${_FX_EDIT_TAG}"
+      _arts=("${_FX_EDIT_SHARD}=${4:-linux/amd64}" "${_FX_SHARD_ARM64}=linux/arm64")
+      ;;
     *) printf 'BUG: unknown registry state %s\n' "${_mode}"; return 2 ;;
   esac
   for _a in "${_arts[@]}"; do
@@ -939,6 +958,7 @@ _confirm_step_for() {
     cd -- "${_dir}/digests" || exit 2
     PATH="${SCRATCH}/bin:${PATH}" \
     STUB_FX="${SCRATCH}/fx" \
+    STUB_CALLS="${SCRATCH}/calls" \
     STUB_TAG_DIGEST="${_tag}" \
     STUB_TAG_MOVED="${_moved}" \
     STUB_RAW_FAIL="${_rawfail}" \
@@ -1367,6 +1387,36 @@ _spec_prose() {
   assert_failure
   assert_output --partial "test-tools@sha256:${_FX_AMB_SHARD} carries 2 image manifests for linux/amd64"
   refute_output --partial 'names the verified'
+}
+
+@test "release-test-tools.yaml: the tag confirmation refuses a selected image whose digest is missing or invalid (base#1511)" {
+  local _edit _sel='(.manifests[] | select(.platform.architecture == "amd64"))'
+  local -a _edits=(
+    "${_sel} |= del(.digest)"
+    "${_sel}.digest = null"
+    "${_sel}.digest = \"\""
+    "${_sel}.digest = \"sha256:abc\""
+    "${_sel}.digest = \"sha256:${_FX_MAIN}0\""
+    "${_sel}.digest = \"sha512:${_FX_MAIN}\""
+    "${_sel}.digest = \"sha256:${_FX_MAIN^^}\""
+  )
+  for _edit in "${_edits[@]}"; do
+    printf 'edit: [%s]\n' "${_edit}"
+    run _confirm_step_for edited "${_edit}" "${_edit}"
+    assert_failure
+    assert_output --partial 'carries an image manifest for linux/amd64 whose digest is missing or invalid'
+    refute_output --partial 'names the verified'
+  done
+}
+
+@test "release-test-tools.yaml: the tag confirmation counts a matching image that has no digest as a match (base#1511)" {
+  local _extra='.manifests += [{"digest": "", "platform": {"os": "linux", "architecture": "amd64"}}]'
+  run _confirm_step_for edited "${_extra}"
+  assert_failure
+  assert_output --partial "test-tools@sha256:${_FX_EDIT_TAG} carries 2 image manifests for linux/amd64"
+  run _confirm_step_for edited . "${_extra}"
+  assert_failure
+  assert_output --partial "test-tools@sha256:${_FX_EDIT_SHARD} carries 2 image manifests for linux/amd64"
 }
 
 # why: Every later read goes through `${IMAGE}@<answer>`, so an answer that is
