@@ -253,7 +253,10 @@ Usage: ./setup.sh [<subcommand>] [-h|--help] [--base-path <path>] [--lang <en|zh
 Regenerate .env / .env.generated / compose.yaml from setup.toml + system
 detection. The standard name is ours, a suffix marks a local variant:
 `.env` is regenerated here, and `.env.local` is yours -- scaffolded once,
-never rewritten, and loaded after `.env` so its keys win.
+never rewritten, and loaded after `.env` so its keys win. A `.env` that
+setup did not generate is moved to `.env.local` first, or to `.env.bak`
+(numbered when that exists) if you already have a `.env.local`. A
+`compose.yaml` that setup did not generate is backed up the same way.
 Normally invoked indirectly via `./build.sh --setup` or `./setup_tui.sh`
 Save; run directly for non-interactive / scripted / CI use.
 
@@ -307,6 +310,8 @@ Subcommands:
                 Overwrite setup.toml with the template default. Existing
                 setup.toml, .env, and .env.generated are saved to
                 setup.toml.bak, .env.bak, and .env.generated.bak.
+                An existing backup with other content is kept; the new
+                one becomes .bak.1, .bak.2, and so on.
                 Without --yes, prompts for confirmation; non-tty
                 without --yes refuses to proceed.
   deploy [--stage S] [--output D] [--dry-run] [-y|--yes]

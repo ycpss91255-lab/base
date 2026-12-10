@@ -76,14 +76,22 @@ teardown() {
 .env.local.toml
 .env.generated
 .env.bak
+.env.bak.[0-9]*
 .env.generated.bak
+.env.generated.bak.[0-9]*
 .env.local.bak
+.env.local.bak.[0-9]*
 env.local.toml
 compose.yaml
+compose.yaml.bak
+compose.yaml.bak.[0-9]*
 .setup.conf.bak
+.setup.conf.bak.[0-9]*
 setup.toml.bak
+setup.toml.bak.[0-9]*
 .setup.conf.local
 .setup.conf.local.bak
+.setup.conf.local.bak.[0-9]*
 setup.local.toml
 coverage/
 .Dockerfile.generated
@@ -91,6 +99,23 @@ coverage/
 log/
 /deploy/
 EXPECTED
+}
+
+@test "a synced repo ignores every numbered backup and no near-miss name (base#2732)" {
+  git -C "${TMP_DIR}" init -q -b main
+  _sync_gitignore "${TMP_DIR}/.gitignore"
+  local _f _n
+  for _f in setup.toml .env .env.generated .env.local .setup.conf .setup.conf.local; do
+    for _n in bak bak.1 bak.12; do
+      run git -C "${TMP_DIR}" check-ignore "${_f}.${_n}"
+      assert_success
+      assert_output "${_f}.${_n}"
+    done
+  done
+  for _f in setup.toml setup.toml.bak.md setup.toml.backup; do
+    run git -C "${TMP_DIR}" check-ignore "${_f}"
+    assert_failure
+  done
 }
 
 @test "_canonical_gitignore_entries: advertises setup.local.toml again (#893)" {
@@ -359,14 +384,22 @@ EOF
 .env.local.toml
 .env.generated
 .env.bak
+.env.bak.[0-9]*
 .env.generated.bak
+.env.generated.bak.[0-9]*
 .env.local.bak
+.env.local.bak.[0-9]*
 env.local.toml
 compose.yaml
+compose.yaml.bak
+compose.yaml.bak.[0-9]*
 .setup.conf.bak
+.setup.conf.bak.[0-9]*
 setup.toml.bak
+setup.toml.bak.[0-9]*
 .setup.conf.local
 .setup.conf.local.bak
+.setup.conf.local.bak.[0-9]*
 setup.local.toml
 coverage/
 .Dockerfile.generated

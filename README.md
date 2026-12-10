@@ -295,7 +295,15 @@ machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
 (`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
-`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first; an existing backup
+with other content is kept and the new one becomes `<name>.bak.1`, `.bak.2`, …).
+
+Backups are never deleted for you, not even by `just docker prune`. Once you no
+longer need any of them, remove them from the repo root:
+
+```bash
+rm -f setup.toml.bak* .env*.bak*
+```
 
 ### One conf, 15 sections
 
@@ -513,12 +521,21 @@ scaffolded once on first apply and never rewritten afterwards. Editing it is
 safe, and running `setup` will not destroy it. compose loads it after `.env`,
 so a key named in both resolves to your value.
 
+A `.env` that setup did not generate is never overwritten: `apply`, also when
+`build` or `run` starts it, first moves the file to `.env.local`. When you
+already have a `.env.local`, or `.env` holds only comments, it becomes
+`.env.bak` (`.env.bak.1`, `.bak.2`, ... when that exists) and setup names the
+variables that are no longer in effect.
+
+A `compose.yaml` that setup did not generate is copied to `compose.yaml.bak`
+(`.bak.1`, `.bak.2`, ... when that exists) before it is replaced. Its settings
+are then no longer in effect; put the ones you need in `setup.toml`.
+
 > **Upgrading from before v0.43.0:** `.env` used to be the hand-authored
 > file. `just base upgrade` renames an existing hand-written `.env` to
-> `.env.local` for you, before anything can regenerate over it. If you
-> skipped that upgrade path and ran `setup` first, your values are in
-> `.env.bak` only if the file was the old interpolation cache -- otherwise
-> restore them from your own backup.
+> `.env.local` for you, before anything can regenerate over it. In a clone
+> that only pulled somebody else's upgrade, the first `build`, `run` or
+> `setup apply` does the same.
 
 `setup.local.toml` is the same shape one layer up: gitignored, yours,
 never rewritten by tooling. It is a config *input*, not an artifact -- see
