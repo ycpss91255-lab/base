@@ -965,6 +965,29 @@ EOF
   assert_failure
 }
 
+@test "apply over a legacy .env cache keeps an existing .env.bak (base#2732)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'IMAGE_NAME=legacycache\nSETUP_CONF_HASH=deadbeef\n' > "${TEMP_DIR}/.env"
+  printf 'PRECIOUS=1\n' > "${TEMP_DIR}/.env.bak"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "${TEMP_DIR}/.env.bak.1"
+  assert_equal "$(cat "${TEMP_DIR}/.env.bak")" "PRECIOUS=1"
+  run grep -x 'IMAGE_NAME=legacycache' "${TEMP_DIR}/.env.bak.1"
+  assert_success
+}
+
+@test "apply over a legacy .env cache reuses an identical .env.bak (base#2732)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'IMAGE_NAME=legacycache\nSETUP_CONF_HASH=deadbeef\n' > "${TEMP_DIR}/.env"
+  cp "${TEMP_DIR}/.env" "${TEMP_DIR}/.env.bak"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  run grep -x 'IMAGE_NAME=legacycache' "${TEMP_DIR}/.env.bak"
+  assert_success
+  assert [ ! -e "${TEMP_DIR}/.env.bak.1" ]
+}
+
 @test "apply emits env_file: .env then .env.local on the devel service (#868)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   run main apply --base-path "${TEMP_DIR}"
@@ -1726,6 +1749,25 @@ EOC
   assert [ -f "${TEMP_DIR}/.env.bak" ]
   run grep -x 'OLD_ENV=1' "${TEMP_DIR}/.env.bak"
   assert_success
+}
+
+@test "setup.sh reset --yes twice keeps the user's first backups (base#2732)" {
+  printf '# mine\n' > "${TEMP_DIR}/setup.toml"
+  printf 'MINE=1\n' > "${TEMP_DIR}/.env"
+  printf 'IMAGE_NAME=mine\n' > "${TEMP_DIR}/.env.generated"
+  run bash /source/dist/script/docker/wrapper/setup.sh reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "${TEMP_DIR}/setup.toml.bak"
+  printf '# regenerated\n' > "${TEMP_DIR}/setup.toml"
+  printf 'REGENERATED=1\n' > "${TEMP_DIR}/.env"
+  printf 'IMAGE_NAME=regenerated\n' > "${TEMP_DIR}/.env.generated"
+  run bash /source/dist/script/docker/wrapper/setup.sh reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "cp -- ${TEMP_DIR}/setup.toml.bak.1 ${TEMP_DIR}/setup.toml"
+  assert_equal "$(cat "${TEMP_DIR}/setup.toml.bak")" "# mine"
+  assert_equal "$(cat "${TEMP_DIR}/.env.bak")" "MINE=1"
+  assert_equal "$(cat "${TEMP_DIR}/.env.generated.bak")" "IMAGE_NAME=mine"
+  assert_equal "$(cat "${TEMP_DIR}/setup.toml.bak.1")" "# regenerated"
 }
 
 @test "setup.sh reset confirm prompt + help name every backup in every locale (base#2541)" {
