@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **721 tests**.
+Integration specs under `test/bats/integration/`: **723 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -95,7 +95,7 @@ entry point runs for real against a vendored `.base`.
 | `a backup name that is a link elsewhere is left alone (base#2732)` | - |
 | `a dangling link as backup name is skipped, not followed (base#2732)` | - |
 
-### test/bats/integration/config_backup_rollback_spec.bats (19)
+### test/bats/integration/config_backup_rollback_spec.bats (21)
 
 | Test | Description |
 |------|-------------|
@@ -116,6 +116,8 @@ entry point runs for real against a vendored `.base`.
 | `two commands that finish the upgrade at the same time make one backup (base#2732)` | - |
 | `a backup that cannot be made keeps the old file and the build (base#2732)` | - |
 | `an upgrade without files to move still updates the generated files (base#2732)` | - |
+| `init says whether it recognised the upgrade (base#2732)` | - |
+| `stop, exec and prune act on the same containers before the first build (base#2732)` | - |
 | `init outside an upgrade still moves .setup.conf to its backup (base#2732)` | - |
 | `an upgrade in a linked worktree keeps its state apart from the main one (base#2732)` | - |
 

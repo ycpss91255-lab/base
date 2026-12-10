@@ -195,7 +195,8 @@ _old_conf() {
   mkdir compose.yaml
   run bash script/setup.sh apply
   assert_failure
-  _kept .setup.conf .setup.conf.bak
+  _kept .setup.conf
+  assert [ ! -e .setup.conf.bak ]
   rmdir compose.yaml
   run bash script/build.sh --dry-run
   assert_success
@@ -224,6 +225,7 @@ _old_conf() {
   run bash script/build.sh --dry-run
   assert_success
   assert_output --partial "could not back up"
+  assert_output --partial "This command goes on with the settings in setup.toml"
   _kept .setup.conf
   run grep -F 'ipc = "private"' setup.toml
   assert_success
@@ -234,6 +236,33 @@ _old_conf() {
   _upgrade_init
   refute_output --partial "does not run during an upgrade"
   assert [ -f compose.yaml ]
+}
+
+@test "init says whether it recognised the upgrade (base#2732)" {
+  _old_conf
+  export LOG_FORMAT=json
+  _upgrade_init
+  assert_output --partial '"upgrade_state":"upgrade"'
+  rm setup.toml
+  git commit -q --allow-empty -m later
+  run env _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial '"upgrade_state":"unknown"'
+}
+
+@test "stop, exec and prune act on the same containers before the first build (base#2732)" {
+  local _verb
+  _old_conf
+  for _verb in stop exec prune; do
+    bash "script/${_verb}.sh" --dry-run > "${TMP_ROOT}/${_verb}.before" 2> /dev/null || true
+  done
+  assert [ -s "${TMP_ROOT}/stop.before" ]
+  _upgrade_init
+  for _verb in stop exec prune; do
+    bash "script/${_verb}.sh" --dry-run > "${TMP_ROOT}/${_verb}.after" 2> /dev/null || true
+    run diff "${TMP_ROOT}/${_verb}.before" "${TMP_ROOT}/${_verb}.after"
+    assert_success
+  done
 }
 
 @test "init outside an upgrade still moves .setup.conf to its backup (base#2732)" {

@@ -27,6 +27,8 @@ _broken_cp() {
   run _config_backup setup "${TEMP_DIR}/conf"
   assert_failure
   assert [ ! -e "${TEMP_DIR}/conf.bak" ]
+  run compgen -G "${TEMP_DIR}/conf*"
+  assert_output "${TEMP_DIR}/conf"
 }
 
 @test "reset deletes nothing and fails when the backup fails (base#2732)" {
@@ -105,4 +107,78 @@ _broken_cp() {
     run compgen -G 'conf*'
     assert_output $'conf\nconf.bak'
   done
+}
+
+_hold_lock() {
+  (
+    exec {_fd}< "${TEMP_DIR}"
+    flock "${_fd}"
+    : > "${BATS_TEST_TMPDIR}/held"
+    while [[ ! -e "${BATS_TEST_TMPDIR}/release" ]]; do
+      sleep 0.05
+    done
+  ) &
+  while [[ ! -e "${BATS_TEST_TMPDIR}/held" ]]; do
+    sleep 0.05
+  done
+}
+
+@test "apply writes nothing while another command holds the repo lock (base#2732)" {
+  local _pid _i=0
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  _hold_lock
+  main apply --base-path "${TEMP_DIR}" > "${BATS_TEST_TMPDIR}/out" 2>&1 &
+  _pid=$!
+  until compgen -G "${TEMP_DIR}/.setup-apply.*/compose.yaml" > /dev/null; do
+    _i=$(( _i + 1 ))
+    assert [ "${_i}" -lt 600 ]
+    sleep 0.1
+  done
+  sleep 2
+  assert [ ! -e "${TEMP_DIR}/compose.yaml" ]
+  assert [ ! -e "${TEMP_DIR}/.env.generated" ]
+  : > "${BATS_TEST_TMPDIR}/release"
+  wait "${_pid}"
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+  run compgen -G "${TEMP_DIR}/.setup-apply.*"
+  assert_failure
+}
+
+@test "reset takes its backups while it holds the repo lock (base#2732)" {
+  local _pid
+  printf '[network]\nipc = "private"\n' > "${TEMP_DIR}/setup.toml"
+  _hold_lock
+  main reset --yes --base-path "${TEMP_DIR}" > "${BATS_TEST_TMPDIR}/out" 2>&1 &
+  _pid=$!
+  sleep 2
+  assert [ ! -e "${TEMP_DIR}/setup.toml.bak" ]
+  : > "${BATS_TEST_TMPDIR}/release"
+  wait "${_pid}"
+  assert [ -f "${TEMP_DIR}/setup.toml.bak" ]
+}
+
+@test "applies at the same time keep one backup of an old .env cache (base#2732)" {
+  local _i _pid
+  local -a _pids=()
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_NAME=me\nSETUP_CONF_HASH=x\nMINE=1\n' > "${TEMP_DIR}/.env"
+  cp "${TEMP_DIR}/.env" "${BATS_TEST_TMPDIR}/mine"
+  _hold_lock
+  for _i in 1 2 3; do
+    main apply --base-path "${TEMP_DIR}" > "${BATS_TEST_TMPDIR}/out.${_i}" 2>&1 &
+    _pids+=("$!")
+  done
+  _i=0
+  until [[ "$(compgen -G "${TEMP_DIR}/.setup-apply.*/compose.yaml" | wc -l)" == 3 ]]; do
+    _i=$(( _i + 1 ))
+    assert [ "${_i}" -lt 600 ]
+    sleep 0.1
+  done
+  : > "${BATS_TEST_TMPDIR}/release"
+  for _pid in "${_pids[@]}"; do
+    wait "${_pid}"
+  done
+  run cmp "${BATS_TEST_TMPDIR}/mine" "${TEMP_DIR}/.env.bak"
+  assert_success
+  assert [ ! -e "${TEMP_DIR}/.env.bak.1" ]
 }
