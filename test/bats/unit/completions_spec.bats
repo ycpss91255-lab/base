@@ -189,7 +189,7 @@ teardown() {
   # forever. The sibling `--lang` case already required its value; the
   # two flags must fail the same way.
   # A 124 here is the timeout firing, i.e. the loop is still infinite.
-  run timeout 10 "${COMPLETIONS}" install --shell
+  run timeout "${HANG_BOUND}" "${COMPLETIONS}" install --shell
   assert_equal "${status}" 1
   assert_output --partial "--shell requires a value"
 }

@@ -4,6 +4,8 @@
 bats_load_library "bats-support"
 bats_load_library "bats-assert"
 
+export HANG_BOUND="${BATS_TEST_TIMEOUT:-120}"
+
 # Stubbing is this file's own mock_cmd / create_mock_dir below. bats-mock
 # was loaded here for every spec and called by none, and a
 # bash_test_helper subtree was announced here and never vendored; both are
@@ -44,6 +46,21 @@ mock_config_gen_docker() {
   *) exit 1 ;;
 esac'
   export CONFIG_GEN_IMAGE=config-gen:setup-spec
+}
+
+count_sha256sum_runs() {
+  export SHA256SUM_RUNS="${MOCK_DIR}/sha256sum.runs"
+  : > "${SHA256SUM_RUNS}"
+  mock_cmd sha256sum "echo run >> \"\${SHA256SUM_RUNS}\"
+exec $(command -v sha256sum) \"\$@\""
+}
+
+assert_sha256sum_runs() {
+  local _want="${1}" _runs
+  _runs="$(wc -l < "${SHA256SUM_RUNS}")"
+  (( _runs == _want )) && return 0
+  printf 'sha256sum ran %s times, expected %s\n' "${_runs}" "${_want}"
+  return 1
 }
 
 cleanup_mock_dir() {
