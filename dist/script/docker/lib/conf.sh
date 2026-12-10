@@ -2445,15 +2445,6 @@ _conf_upsert_scalar() {
       __out+=("${__line}")
       continue
     fi
-    # A line is a comment when `#` is its FIRST non-blank character --
-    # the rule `_ini_tokenize` (the canonical reader) applies, so an
-    # inline `#` is part of the value, not a comment marker. The guard
-    # used to skip any line containing a space-then-hash as well, which
-    # fired on a VALUE carrying one (a lifecycle.watchdog_check shell
-    # command, an [environment] entry): the existing key never matched,
-    # the in-place replace was skipped, and a second `key = ...` was
-    # appended at the section end. Reads are last-wins, so the duplicate
-    # corrupted the file without changing behaviour.
     if (( __in_sect )) && _conf_is_kv_line "${__line}"; then
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
