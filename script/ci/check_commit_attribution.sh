@@ -53,9 +53,9 @@ email_token="[^${sep}]+@[^${sep}]+"
 
 hits=0
 count=0
-# _hit <sha> <marker>: report one hit and count it.
+# _hit <where> <marker>: report one hit and count it.
 _hit() {
-  printf '::error::commit %s: %s\n' "$1" "$2"
+  printf '::error::%s: %s\n' "$1" "$2"
   hits=$((hits + 1))
 }
 # _is_noreply <text>: true when a line of <text> is the noreply address,
@@ -64,34 +64,43 @@ _is_noreply() {
   grep -qixF "${addr}" <<<"$1"
 }
 
-while IFS= read -r sha; do
-  count=$((count + 1))
-  # The body plus git's own unfolded trailers: git prints a trailer written
-  # with a space before the colon in canonical `key: value` form, so the
-  # marker list sees it too, base#1989.
-  msg="$(git log -1 --format='%B%n%(trailers:unfold)' "${sha}")"
+_scan_text() {
+  local where="$1" text="$2" trailers msg emails
+  trailers="$(git interpret-trailers --parse --no-divider <<<"${text}")"
+  msg="${text}"$'\n'"${trailers}"
   if grep -qiE "${footer}" <<<"${msg}"; then
-    _hit "${sha}" "generated-with footer in message"
+    _hit "${where}" "generated-with footer in message"
   fi
   if grep -qiE "${coauthor}" <<<"${msg}"; then
-    _hit "${sha}" "co-author trailer naming the model in message"
+    _hit "${where}" "co-author trailer naming the model in message"
   fi
-  # Each address in the trailer lines git parses out of the message, so a
-  # prose line inside the trailer block is left out, base#1989.
-  trailers="$(git log -1 --format='%(trailers:only)' "${sha}")"
   emails="$(grep -oE "${email_token}" <<<"${trailers}" || true)"
   if _is_noreply "${emails}"; then
-    _hit "${sha}" "noreply address in message"
+    _hit "${where}" "noreply address in message"
   fi
+}
+
+if [[ "${EVENT_NAME}" == pull_request && -n "${GITHUB_EVENT_PATH:-}" ]]; then
+  if ! pr_text="$(jq -er '.pull_request | select(.title)
+      | .title + "\n\n" + (.body // "") | gsub("\r"; "")' "${GITHUB_EVENT_PATH}")"; then
+    printf '::error::cannot read the pull request title and body from the event payload\n'
+    exit 1
+  fi
+  _scan_text "pull request text" "${pr_text}"
+fi
+
+while IFS= read -r sha; do
+  count=$((count + 1))
+  _scan_text "commit ${sha}" "$(git log -1 --format='%B' "${sha}")"
   # The address as the author identity is attribution even when the message
   # is clean, base#1989.
   if _is_noreply "$(git log -1 --format='%ae' "${sha}")"; then
-    _hit "${sha}" "noreply address as author email"
+    _hit "commit ${sha}" "noreply address as author email"
   fi
   # The committer identity is read on its own: a commit can keep a human
   # author while the address commits it, base#1989.
   if _is_noreply "$(git log -1 --format='%ce' "${sha}")"; then
-    _hit "${sha}" "noreply address as committer email"
+    _hit "commit ${sha}" "noreply address as committer email"
   fi
 done < <(git rev-list "${BASE_SHA}..${HEAD_SHA}")
 
