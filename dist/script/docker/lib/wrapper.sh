@@ -106,6 +106,12 @@ _wrapper_msg() {
       echo "compose プロジェクト '%s' のコンテナを daemon に問い合わせられなかったため、'%s' への改名を保留します。" ;;
     *:project_rename_probe_failed)
       echo "Could not ask the daemon what exists under compose project '%s', so the rename to '%s' is deferred." ;;
+  esac
+}
+
+_wrapper_owner_msg() {
+  local _key="${1:?_wrapper_owner_msg requires key}"
+  case "${_LANG:-en}:${_key}" in
     zh-TW:project_in_use_elsewhere)
       echo "compose 專案 '%s' 有屬於另一個 checkout 的容器（執行中或已停止）: %s
 沒有更動這些容器。
@@ -328,7 +334,7 @@ _wrapper_project_owners() {
       --filter "label=com.docker.compose.project=${PROJECT_NAME}" \
       --format '{{.ID}}{{"\t"}}{{.Label "com.docker.compose.project.working_dir"}}'; then
     # shellcheck disable=SC2059
-    printf -v _wpo_body "$(_wrapper_msg project_owner_probe_failed)" "${PROJECT_NAME}"
+    printf -v _wpo_body "$(_wrapper_owner_msg project_owner_probe_failed)" "${PROJECT_NAME}"
     [[ -z "${_wpo_diag}" ]] || _wpo_body+=$'\n'"${_wpo_diag}"
     _log_err "${_verb}" project_owner_probe_failed \
       "display=${_wpo_body}" "project=${PROJECT_NAME}"
@@ -346,7 +352,7 @@ _wrapper_project_owners() {
 
 _wrapper_in_use_elsewhere_text() {
   # shellcheck disable=SC2059
-  printf "$(_wrapper_msg project_in_use_elsewhere)" \
+  printf "$(_wrapper_owner_msg project_in_use_elsewhere)" \
     "${PROJECT_NAME}" "${1:?}" "${PROJECT_NAME}" "$1"
 }
 
