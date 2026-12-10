@@ -372,6 +372,10 @@ one with `--local`:
 just docker setup set --local project.name myrepo-wt2
 ```
 
+A build never removes an image another directory built under the same tag: it
+keeps that image as `<tag>-kept-<ID>`, and `just docker prune --images` removes
+the ones this directory kept.
+
 A list is replaced whole rather than merged entry by entry, because a
 half-override of an ordered list could never remove an item and would
 assemble combinations neither layer wrote. Three things follow, all of them

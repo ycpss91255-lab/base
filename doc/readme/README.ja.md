@@ -388,6 +388,10 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 just docker setup set --local project.name myrepo-wt2
 ```
 
+build は、別のディレクトリが同じ tag で作成した image を削除せず、
+`<tag>-kept-<ID>` として残します。このディレクトリが残したものは
+`just docker prune --images` で削除できます。
+
 リストは要素ごとにマージせず丸ごと置き換えます。順序付きリストを半分だけ
 上書きすると要素を削除できず、どのレイヤも書いていない組み合わせができる
 ためです。そこから次の 3 つが従い、いずれも黙って起きることはありません：

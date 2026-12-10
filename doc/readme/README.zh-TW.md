@@ -372,6 +372,9 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆蓋放
 just docker setup set --local project.name myrepo-wt2
 ```
 
+build 不會刪除其他目錄以同一個 tag 建立的 image，而是保留成 `<tag>-kept-<ID>`；
+`just docker prune --images` 會清掉這個目錄保留的。
+
 清單是整份取代而不是逐項合併，因為對有序清單做半套覆蓋，永遠無法移除某一項，
 還會拼出哪一層都沒寫過的組合。由此衍生三件事，而且全都會出聲、不會默默發生：
 
