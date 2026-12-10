@@ -2546,7 +2546,7 @@ _setup_apply() {
 # ════════════════════════════════════════════════════════════════════
 _setup_deploy() {
   local _base_path="" _stage="runtime" _output="" _yes=0 _quiet=0 _dry=0
-  local _allow_local=0
+  local _allow_local=0 _keep_image=""
   # ADR-00000036's other half for this stage: deploy already named its own
   # output directory, so an address for the chain's top layer is all it
   # was missing.
@@ -2564,6 +2564,7 @@ _setup_deploy() {
       --output|-o)   _output="${2:?"--output requires a value"}"; shift 2 ;;
       --output=*)    _output="${1#--output=}"; shift ;;
       --dry-run)     _dry=1; shift ;;
+      --keep-image)  _keep_image=true; shift ;;
       -y|--yes)      _yes=1; shift ;;
       -q|--quiet)    _quiet=1; shift ;;
       *)
@@ -2668,9 +2669,9 @@ _setup_deploy() {
 
   local _rc=0
   if (( _dry )); then
-    DRY_RUN=true _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" || _rc=$?
+    DRY_RUN=true _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" "${_keep_image}" || _rc=$?
   else
-    _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" || _rc=$?
+    _generate_deploy_bundle "${_base_path}" "${_stage}" "${_output}" "${_keep_image}" || _rc=$?
   fi
   if (( _rc != 0 )); then
     _log_err setup deploy_failed "display=[setup] deploy: bundle generation failed (rc=${_rc})." "rc=${_rc}"

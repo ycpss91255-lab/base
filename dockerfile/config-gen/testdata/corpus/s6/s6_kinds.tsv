@@ -69,6 +69,10 @@ logging	compress	"true"	bool	conf_value_type_refused	adr:l125
 logging	compress	1	bool	conf_value_type_refused	adr:l125
 logging	compress	1.0	bool	conf_value_type_refused	adr:l125
 logging	compress	true	bool	-	adr:l125
+deploy	keep_image	"true"	bool	conf_value_type_refused	adr:l125
+deploy	keep_image	1	bool	conf_value_type_refused	adr:l125
+deploy	keep_image	1.0	bool	conf_value_type_refused	adr:l125
+deploy	keep_image	true	bool	-	adr:l125
 logging	wrapper_transcript	"true"	bool	conf_value_type_refused	adr:l125
 logging	wrapper_transcript	1	bool	conf_value_type_refused	adr:l125
 logging	wrapper_transcript	1.0	bool	conf_value_type_refused	adr:l125

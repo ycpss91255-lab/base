@@ -42,8 +42,8 @@ var (
 )
 
 // validators is the scalar half of SCHEMA_VALIDATOR by canonical key.
-// The kinds are dist/setup.toml's: bool for init, privileged, compress
-// and wrapper_transcript, int for max_file, the *_keep / *_days and the
+// The kinds are dist/setup.toml's: bool for init, privileged, compress,
+// keep_image and wrapper_transcript, int for max_file, the *_keep / *_days and the
 // watchdog counts, string|int for gpu_count, string otherwise.
 var validators = map[string]rule{
 	"project.name":                    {valid: projectName.MatchString, kinds: kindsString},
@@ -53,6 +53,7 @@ var validators = map[string]rule{
 	"deploy.gpu_runtime":              {valid: validRuntime, kinds: kindsString},
 	"deploy.runtime":                  {valid: validRuntime, kinds: kindsString},
 	"deploy.dri_groups":               {valid: validDRIGroups, kinds: kindsString},
+	"deploy.keep_image":               {valid: validBool, kinds: kindsBool},
 	"gui.mode":                        {valid: validDetectMode, kinds: kindsString},
 	"security.privileged":             {valid: validBool, kinds: kindsBool},
 	"resources.shm_size":              {valid: shmSize, kinds: kindsString},

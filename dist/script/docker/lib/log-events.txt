@@ -105,6 +105,8 @@ deploy_manifest_dup_basename
 deploy_manifest_no_baked_default
 deploy_mktemp_failed
 deploy_work_rm_refused
+deploy_image_kept
+deploy_image_rm_failed
 deploy_restore_failed
 deploy_output_blocked
 deploy_install_failed

@@ -19,6 +19,8 @@ build.target_arch	riscv64	build	target_arch	"riscv64"
 deploy.dri_groups	auto	deploy	dri_groups	"auto"
 deploy.dri_groups	off	deploy	dri_groups	"off"
 deploy.dri_groups	<gids>	deploy	dri_groups	"44  109"
+deploy.keep_image	true	deploy	keep_image	true
+deploy.keep_image	false	deploy	keep_image	false
 deploy.gpu_capabilities	gpu	deploy	gpu_capabilities	"gpu compute"
 deploy.gpu_capabilities	compute	deploy	gpu_capabilities	"gpu compute"
 deploy.gpu_capabilities	utility	deploy	gpu_capabilities	"utility graphics video"

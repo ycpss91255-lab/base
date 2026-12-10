@@ -89,6 +89,9 @@ gpu_count = "all"
 gpu_capabilities = "gpu compute utility graphics"
 gpu_runtime = "auto"
 dri_groups = "auto"
+# keep_image: whether `setup deploy` leaves the image it built on this host.
+# The bundle carries the image either way.
+keep_image = false
 
 # ═════════════════════════════════════════════════════════════════════
 # [lifecycle] -- container lifecycle policy

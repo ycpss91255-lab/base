@@ -1366,6 +1366,7 @@ _deploy_abort_cleanup() {
   _deploy_stop_children
   _remove_own_extract_containers
   _drop_deploy_stage
+  _remove_own_image
   if ! _why="$(rm -rf -- "${_work}" 2>&1)"; then
     _log_err setup deploy_work_rm_failed \
       "display=[setup] deploy: could not remove the work dir ${_work}: ${_why}" \
@@ -1383,6 +1384,39 @@ _deploy_dir_is_starting() {
   done
 }
 
+_DEPLOY_IMAGE=""
+_DEPLOY_IMAGE_ID=""
+
+_deploy_image_id() {
+  docker image inspect --format '{{.Id}}' "${1}" 2>/dev/null
+}
+
+_remove_deploy_image() {
+  local _tag="${1:-}" _id="${2:-}" _now="" _users="" _why=""
+  [[ -n "${_tag}" && -n "${_id}" ]] || return 0
+  _now="$(_deploy_image_id "${_tag}")" || return 0
+  [[ "${_now}" == "${_id}" ]] || return 0
+  _users="$(docker ps -aq --filter "ancestor=${_id}" 2>/dev/null)" || _users="unknown"
+  if [[ -n "${_users}" ]]; then
+    _log_info setup deploy_image_kept \
+      "display=[setup] deploy: kept image ${_tag}: a container uses it" \
+      "image=${_tag}" || true
+    return 0
+  fi
+  if ! _why="$(docker rmi "${_tag}" 2>&1)"; then
+    _log_warn setup deploy_image_rm_failed \
+      "display=[setup] deploy: could not remove image ${_tag}: ${_why}" \
+      "image=${_tag}" || true
+  fi
+  return 0
+}
+
+_remove_own_image() {
+  _remove_deploy_image "${_DEPLOY_IMAGE}" "${_DEPLOY_IMAGE_ID}"
+  _DEPLOY_IMAGE=""
+  _DEPLOY_IMAGE_ID=""
+}
+
 _reclaim_work_dirs() {
   local _root
   for _root in "$@"; do
@@ -1392,7 +1426,7 @@ _reclaim_work_dirs() {
 
 _reclaim_work_dirs_in() {
   local _root="${1:?"${FUNCNAME[0]}: missing root"}"
-  local _dir _owner _starting _gone _why
+  local _dir _owner _starting _gone _why _tag _id
   for _dir in "${_root}"/base-deploy.*; do
     [[ "${_dir##*/}" =~ ^base-deploy\.[A-Za-z0-9]{10}$ ]] || continue
     [[ -d "${_dir}" && ! -L "${_dir}" && -O "${_dir}" ]] || continue
@@ -1407,6 +1441,11 @@ _reclaim_work_dirs_in() {
     _deploy_owner_gone "${_owner}" || _gone=$?
     case "${_gone}" in
       0)
+        _tag="" _id=""
+        if [[ -f "${_dir}/image" && ! -L "${_dir}/image" && -O "${_dir}/image" ]]; then
+          { read -r _tag _id < "${_dir}/image"; } 2>/dev/null || true
+          _remove_deploy_image "${_tag}" "${_id}"
+        fi
         if _why="$(rm -rf -- "${_dir}" 2>&1)"; then
           _log_info setup deploy_work_reclaimed \
             "display=[setup] deploy: removed ${_dir}, left by a deploy that was killed" \
@@ -1579,6 +1618,7 @@ _generate_deploy_bundle() {
 
   local _deploy_pid="${BASHPID}"
   if [[ "${DRY_RUN:-false}" != "true" ]]; then
+    _reclaim_extract_containers
     _reclaim_work_dirs "${TMPDIR:-/tmp}" "$(dirname -- "${_out_dir}")"/*
   fi
 
@@ -1662,8 +1702,12 @@ _generate_deploy_bundle() {
   _render_deploy_readme "${_work}/README" "${_name}" "${_stage}" "${_image}" \
     "${_gdb_local_sections[*]-}"
 
-  if [[ "${DRY_RUN:-false}" != "true" ]]; then
-    _reclaim_extract_containers
+  local _keep_image="${4:-}"
+  [[ -n "${_keep_image}" ]] \
+    || _conf_get_into _RDC_CONF deploy keep_image false _keep_image
+  local _had_image=false
+  if [[ "${DRY_RUN:-false}" != "true" ]] && _deploy_image_id "${_image}" >/dev/null; then
+    _had_image=true
   fi
 
   local _rc=0
@@ -1671,6 +1715,25 @@ _generate_deploy_bundle() {
   # aligns with the compose image ref.
   _dry_run_cmd docker build --target "${_stage}" \
     -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
+  if (( _rc == 0 )) && [[ "${DRY_RUN:-false}" != "true" && "${_had_image}" == false \
+     && "${_keep_image}" != true ]]; then
+    _DEPLOY_IMAGE_ID="$(_deploy_image_id "${_image}")" || _DEPLOY_IMAGE_ID=""
+    _DEPLOY_IMAGE="${_image}"
+    printf '%s %s\n' "${_DEPLOY_IMAGE}" "${_DEPLOY_IMAGE_ID}" > "${_work_root}/image"
+  fi
+  local _xc="" _owner=""
+  if (( _rc == 0 )); then
+    _owner="$(_deploy_owner_record "${_deploy_pid}")" \
+      || _owner="unverified:${_work_root##*/}:$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+    local -a _create=(docker create --label "${_DEPLOY_OWNER_LABEL}=${_owner}" "${_image}" true)
+    if [[ "${DRY_RUN:-false}" == "true" ]]; then
+      _dry_run_cmd "${_create[@]}"
+      _xc="CONTAINER"
+    else
+      _DEPLOY_EXTRACT_OWNER="${_owner}"
+      _xc="$(_dry_run_cmd "${_create[@]}")" || _rc=$?
+    fi
+  fi
   # Save + xz-compress into the bundle (deploy.sh unxz | docker loads it).
   if (( _rc == 0 )); then
     _dry_run_cmd docker save -o "${_work}/image.tar" "${_image}" || _rc=$?
@@ -1686,17 +1749,6 @@ _generate_deploy_bundle() {
   # file" error. Catch it here at generate time with a clear, actionable
   # message instead (never-fail-silently, PRD invariant 2).
   if (( _rc == 0 )) && (( ${#_binds[@]} > 0 )); then
-    local _xc="" _owner=""
-    _owner="$(_deploy_owner_record "${_deploy_pid}")" \
-      || _owner="unverified:${_work_root##*/}:$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-    local -a _create=(docker create --label "${_DEPLOY_OWNER_LABEL}=${_owner}" "${_image}")
-    if [[ "${DRY_RUN:-false}" == "true" ]]; then
-      _dry_run_cmd "${_create[@]}"
-      _xc="CONTAINER"
-    else
-      _DEPLOY_EXTRACT_OWNER="${_owner}"
-      _xc="$(_dry_run_cmd "${_create[@]}")" || _rc=$?
-    fi
     local _bn _cp_ok
     for _bn in "${!_binds[@]}"; do
       (( _rc == 0 )) || break
@@ -1713,11 +1765,11 @@ _generate_deploy_bundle() {
         break
       fi
     done
-    if [[ -n "${_xc}" ]]; then
-      _dry_run_cmd docker rm -f "${_xc}" || true
-    fi
-    _DEPLOY_EXTRACT_OWNER=""
   fi
+  if [[ -n "${_xc}" ]]; then
+    _dry_run_cmd docker rm -f "${_xc}" || true
+  fi
+  _DEPLOY_EXTRACT_OWNER=""
 
   # Install the assembled bundle into the output folder.
   if (( _rc == 0 )) && [[ "${DRY_RUN:-false}" == "true" ]]; then
@@ -1727,6 +1779,19 @@ _generate_deploy_bundle() {
     _install_deploy_bundle "${_work}" "${_out_dir}" "${_deploy_pid}" || _rc=$?
     _drop_deploy_stage
   fi
+
+  if [[ "${DRY_RUN:-false}" == "true" ]]; then
+    [[ "${_keep_image}" == true ]] || _dry_run_cmd docker rmi "${_image}"
+  elif [[ "${_had_image}" == true ]]; then
+    _log_info setup deploy_image_kept \
+      "display=[setup] deploy: kept image ${_image}: it existed before this deploy" \
+      "image=${_image}"
+  elif [[ "${_keep_image}" == true ]] && _deploy_image_id "${_image}" >/dev/null; then
+    _log_info setup deploy_image_kept \
+      "display=[setup] deploy: kept image ${_image} as requested. Remove it with: docker rmi ${_image}" \
+      "image=${_image}"
+  fi
+  _remove_own_image
 
   # base#1661: only remove a real child of the temp root; anything else is
   # logged and left in place (the bundle result stays as computed).
