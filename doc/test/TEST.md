@@ -660,6 +660,22 @@ to be tagged. It shares one concurrency group with the pushes to `main`, which
 keeps a single pending run: a later merge cancels it while it waits, and it
 cancels a push run that waits. If that happens, run it again.
 
+## Removing or renaming a test
+
+A branch that removes or renames a test must say so. The
+`commit-attribution` job, and `./script/ci/pre_pr_mirror.sh
+--commit-attribution` locally, run `script/ci/check_removed_tests.sh`. It
+compares the branch's `@test` names with those at its fork point and fails on
+any that is gone without a line like this in a commit message of the branch,
+where the number is how many tests that spec lost:
+
+```
+Removed-tests: test/bats/unit/foo_spec.bats 2
+```
+
+A test moved to another spec under the same name is not a removal. The
+failure prints the missing tests and the exact line to add.
+
 ## Maintaining these docs
 
 Every figure and every catalogue section in this directory is derived from the
