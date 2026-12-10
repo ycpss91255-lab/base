@@ -440,6 +440,12 @@ empty API answer).
 | `name_host_groups: a nameless gid triggers sudo groupadd hostgrp<gid>` | #589 behaviour (mocked) |
 | `name_host_groups: a named gid does not trigger groupadd` | #589 idempotent skip (mocked) |
 
+### test/bats/unit/bats_semaphore_wait_spec.bats (1)
+
+| Test | Description |
+|------|-------------|
+| `bats semaphore: a test waiting for a job slot looks again within half a second (base#2647)` | - |
+
 ### test/bats/unit/bridge_call_sites_spec.bats (7)
 
 the Go config-gen path replaces bridge call sites one by one while both

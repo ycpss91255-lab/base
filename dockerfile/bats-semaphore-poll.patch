@@ -1,0 +1,12 @@
+diff --git a/lib/bats-core/semaphore.bash b/lib/bats-core/semaphore.bash
+--- a/lib/bats-core/semaphore.bash
++++ b/lib/bats-core/semaphore.bash
+@@ -95,7 +95,7 @@ bats_semaphore_acquire_slot() {
+         bash -c bats_semaphore_acquire_while_locked \
+       && break
+     fi
+-    sleep 1
++    sleep 0.3
+   done
+ }
+ 
