@@ -64,6 +64,11 @@ source "${TEMPLATE_DIR}/dist/script/docker/lib/gitattributes.sh"
 source "${TEMPLATE_DIR}/dist/script/docker/lib/_lib.sh"
 # shellcheck disable=SC1091
 source "${TEMPLATE_DIR}/dist/script/docker/lib/template_guard.sh"
+GIT_ROOT="$(_subtree_git_root "${REPO_ROOT}" "${TEMPLATE_REL}")"
+readonly GIT_ROOT
+CONSUMER_REL=""
+[[ "${GIT_ROOT}" == "${REPO_ROOT}" ]] || CONSUMER_REL="${REPO_ROOT#"${GIT_ROOT%/}/"}/"
+readonly CONSUMER_REL
 # shellcheck disable=SC1091
 source "${TEMPLATE_DIR}/dist/script/docker/lib/dockerfile_migrate.sh"
 # shellcheck disable=SC1091
@@ -76,6 +81,13 @@ source "${TEMPLATE_DIR}/dist/script/docker/lib/ini_to_toml_migrate.sh"
 source "${TEMPLATE_DIR}/dist/script/docker/lib/version_migrate.sh"
 
 _log() { _log_info init init_progress "display=$*"; }
+
+_init_live_path() {
+  case "$1" in
+    .github/*) printf '%s/%s' "${GIT_ROOT:?}" "$1" ;;
+    *) printf '%s/%s' "${REPO_ROOT:?}" "$1" ;;
+  esac
+}
 
 # ── Symlink helper ──────────────────────────────────────────────────────────
 
@@ -472,7 +484,7 @@ _init_has_base_links() {
 }
 
 _detect_repo_name() {
-  basename "${REPO_ROOT}"
+  basename "${GIT_ROOT}"
 }
 
 # _smoke_test_count -- total `^@test` count across the freshly-generated
@@ -585,8 +597,14 @@ BATS
   # is delivery work tracked on its own, not this seed's; both halves of
   # the boundary are pinned in
   # test/bats/integration/init_new_repo_spec.bats.
-  mkdir -p .github/workflows
-  _init_seed_file .github/workflows/main.yaml <<YAML
+  local _main=.github/workflows/main.yaml _wf_context="" _wf_fresh=""
+  if [[ -n "${CONSUMER_REL}" ]]; then
+    _main="${GIT_ROOT}/${_main}"
+    _wf_context=$'\n'"      context_path: ${CONSUMER_REL%/}"
+    [[ -e "${_main}" || -L "${_main}" ]] || _wf_fresh=1
+  fi
+  mkdir -p "$(dirname -- "${_main}")"
+  _init_seed_file "${_main}" <<YAML
 name: Main CI/CD
 
 on:
@@ -606,7 +624,7 @@ jobs:
       contents: read
     uses: ${BASE_UPSTREAM_SLUG}/.github/workflows/build-worker.yaml@${ref}
     with:
-      image_name: ${name}
+      image_name: ${name}${_wf_context}
 
   call-release:
     needs: call-docker-build
@@ -624,6 +642,10 @@ jobs:
     with:
       archive_name_prefix: ${name}
 YAML
+  if [[ -n "${_wf_fresh}" ]]; then
+    sed -i '/^  call-release:$/,$d' "${_main}"
+    _log "  Left the release job out of ${_main}: release-worker.yaml only archives a repo whose Dockerfile is at the top"
+  fi
 
   # .github/workflows/base-version-monitor.yaml (per-repo upgrade reminder)
   _sync_base_monitor_workflow
@@ -1065,7 +1087,7 @@ _init_snapshot() {
   local _path _live _copy
   while IFS= read -r _path; do
     [[ -n "${_path}" ]] || continue
-    _live="${REPO_ROOT:?}/${_path}"
+    _live="$(_init_live_path "${_path}")"
     # `-e` follows the link, so a DANGLING symlink reads as absent. It is
     # still a path that is there and has to come back -- the retired root
     # wrappers are exactly that shape -- so test for the link itself too.
@@ -1133,7 +1155,7 @@ _init_restore_tree() {
   local _rc=0
   while IFS= read -r _path; do
     [[ -n "${_path}" ]] || continue
-    _live="${REPO_ROOT:?}/${_path}"
+    _live="$(_init_live_path "${_path}")"
     _copy="${_INIT_ROLLBACK_DIR}/tree/${_path}"
 
     _was_there=false
@@ -1445,7 +1467,7 @@ _migrate_dockerfile() {
 #   can fix with one `git add`.
 _stage_resync_output() {
   local -a _paths=()
-  local _path
+  local _path _live
 
   mapfile -t _paths < <(migrated_files)
 
@@ -1459,13 +1481,14 @@ _stage_resync_output() {
 
   while IFS= read -r _path; do
     [[ -n "${_path}" ]] || continue
-    [[ -e "${REPO_ROOT}/${_path}" || -L "${REPO_ROOT}/${_path}" ]] || continue
+    _live="$(_init_live_path "${_path}")"
+    [[ -e "${_live}" || -L "${_live}" ]] || continue
     if [[ -n "${_conditional[${_path}]:-}" \
       && -z "${_INIT_WROTE[${_path}]:-}" ]]; then
       continue
     fi
     [[ -z "${_INIT_KEPT[${_path}]:-}" ]] || continue
-    _paths+=("${REPO_ROOT}/${_path}")
+    _paths+=("${_live}")
   done < <(_init_installed_paths)
 
   # Every OTHER path this run recorded writing. The two lists above are
@@ -1492,9 +1515,10 @@ _stage_resync_output() {
   if (( ${#_INIT_WROTE[@]} > 0 )); then
     for _path in "${!_INIT_WROTE[@]}"; do
       [[ -n "${_path}" ]] || continue
-      [[ -z "${_already[${REPO_ROOT}/${_path}]:-}" ]] || continue
-      _paths+=("${REPO_ROOT}/${_path}")
-      _already["${REPO_ROOT}/${_path}"]=1
+      _live="$(_init_live_path "${_path}")"
+      [[ -z "${_already[${_live}]:-}" ]] || continue
+      _paths+=("${_live}")
+      _already["${_live}"]=1
     done
   fi
 
@@ -1633,7 +1657,7 @@ _init_lexical_path() {
 _init_drop_foreign_paths() {
   local -a _kept=() _foreign=()
   local _candidate _root
-  _init_lexical_path "${REPO_ROOT}"
+  _init_lexical_path "${GIT_ROOT}"
   _root="${_INIT_LEXICAL_PATH}"
   for _candidate in ${_paths[@]+"${_paths[@]}"}; do
     # Compared after the `.` and `..` segments are resolved, kept in the
@@ -1650,7 +1674,7 @@ _init_drop_foreign_paths() {
   done
 
   (( ${#_foreign[@]} > 0 )) \
-    && _log_warn init init_progress "display=  not staging ${#_foreign[@]} path(s) written outside ${REPO_ROOT}: ${_foreign[*]} -- commit them by hand if they belong to this repo"
+    && _log_warn init init_progress "display=  not staging ${#_foreign[@]} path(s) written outside ${GIT_ROOT}: ${_foreign[*]} -- commit them by hand if they belong to this repo"
 
   _paths=(${_kept[@]+"${_kept[@]}"})
   return 0
@@ -1806,18 +1830,19 @@ HOOK
 readonly _INIT_MONITOR_CHECKOUT_REF='actions/checkout@v7'
 
 _sync_base_monitor_workflow() {
-  local _wf="${REPO_ROOT}/.github/workflows/base-version-monitor.yaml"
+  local _wf _prefix="${CONSUMER_REL}${TEMPLATE_REL}"
+  _wf="$(_init_live_path .github/workflows/base-version-monitor.yaml)"
   [[ -e "${_wf}" ]] && return 0
-  mkdir -p "${REPO_ROOT}/.github/workflows"
+  mkdir -p "${GIT_ROOT}/.github/workflows"
   cat > "${_wf}" <<YAML
 name: Base Version Monitor
 
 # Opens a tracking issue in THIS repo when ycpss91255-lab/base ships a
-# newer stable release than the pinned subtree (${TEMPLATE_REL}/.version).
+# newer stable release than the pinned subtree (${_prefix}/.version).
 # Pull-based: each repo polls and files into itself with the default
 # GITHUB_TOKEN -- no PAT, no central repo list. Generated by init.sh; the
 # comparison logic ships in the subtree
-# (${TEMPLATE_REL}/dist/script/base/check-base-version.sh) and refreshes
+# (${_prefix}/dist/script/base/check-base-version.sh) and refreshes
 # on upgrade, so this file is just a thin weekly scheduler.
 
 on:
@@ -1838,7 +1863,7 @@ jobs:
         env:
           GH_TOKEN: \${{ github.token }}
           GH_REPO: \${{ github.repository }}
-        run: ./${TEMPLATE_REL}/dist/script/base/check-base-version.sh run
+        run: ./${_prefix}/dist/script/base/check-base-version.sh run
 YAML
   _init_record_write ".github/workflows/base-version-monitor.yaml"
   _log "  Created .github/workflows/base-version-monitor.yaml"
