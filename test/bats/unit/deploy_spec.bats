@@ -1469,6 +1469,10 @@ case "${verb}" in
       exit 1
     fi
     printf '%s\n' "${label}" > "${db}/${id}"
+    if [[ -n "${FAKE_CREATE_MARKER:-}" ]]; then
+      : > "${FAKE_CREATE_MARKER}"
+      exec sleep 30
+    fi
     echo "${id}" ;;
   cp)
     [[ -e "${db}/${1%%:*}" ]] || exit 1
@@ -1518,10 +1522,11 @@ _deploy_with_fake_docker() {
 }
 
 _interrupt_deploy_in_cp() {
-  local _d="${1}" _sig="${2}" _pid _i _status=0
-  local _marker="${_d}/in-cp"
+  local _d="${1}" _sig="${2}" _step="${3:-cp}" _pid _i _status=0
+  local _marker="${_d}/in-${_step}" _cp="" _create=""
+  if [[ "${_step}" == create ]]; then _create="${_marker}"; else _cp="${_marker}"; fi
   set -m
-  FAKE_CP_MARKER="${_marker}" FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
+  FAKE_CP_MARKER="${_cp}" FAKE_CREATE_MARKER="${_create}" FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" \
     PATH="${_d}/bin:${PATH}" env --default-signal=INT \
     bash -c "${_FAKE_DEPLOY}" _ "${_d}" > "${_d}/run.log" 2>&1 3>&- &
   _pid=$!
@@ -1542,11 +1547,23 @@ _interrupt_deploy_in_cp() {
     _d="$(mktemp -d)"
     _write_tunable_repo "${_d}"
     _write_fake_docker "${_d}"
+    printf 'base.deploy.owner=%s\n' "$(_deploy_owner_record "$$")" > "${_d}/daemon/of-another-deploy"
     _interrupt_deploy_in_cp "${_d}" "${_sig}"
     run ls -A "${_d}/daemon"
-    assert_output ""
+    assert_output "of-another-deploy"
     rm -rf "${_d}"
   done
+}
+
+@test "_generate_deploy_bundle: an interrupt before docker create returns leaves no container behind (base#2662)" {
+  local _d; _d="$(mktemp -d)"
+  _write_tunable_repo "${_d}"
+  _write_fake_docker "${_d}"
+  printf 'base.deploy.owner=%s\n' "$(_deploy_owner_record "$$")" > "${_d}/daemon/of-another-deploy"
+  _interrupt_deploy_in_cp "${_d}" TERM create
+  run ls -A "${_d}/daemon"
+  assert_output "of-another-deploy"
+  rm -rf "${_d}"
 }
 
 @test "_generate_deploy_bundle: succeeds beside a container holding the old fixed name and keeps it (base#2662)" {
