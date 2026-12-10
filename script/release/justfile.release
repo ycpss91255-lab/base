@@ -25,7 +25,7 @@ set working-directory := '../..'
 #
 # The precondition for the setting, re-established for THIS file rather
 # than inherited: `grep -nE '\$[0-9@*]'` over it matches nothing, and the
-# only recipes are `default` (no arguments) and the two `*args`
+# only recipes are `default` (no arguments) and the `*args`
 # forwarders below. Nothing here reads a positional, so the setting
 # changes the meaning of no existing line.
 set positional-arguments := true
@@ -60,8 +60,9 @@ default:
 #   1. `just test coverage` -- the FULL run, no shard argument, on the
 #      UNMODIFIED tree
 #   2. bump `.version` (and promote the CHANGELOG section)
-#   3. `just release coverage-badge`
-#   4. the `chore: release vX.Y.Z` commit
+#   3. `just release worker-refs`
+#   4. `just release coverage-badge`
+#   5. the `chore: release vX.Y.Z` commit
 #
 # Steps 1 and 2 are the pair that gets swapped, and swapping them costs a
 # whole second coverage run. Bumping first makes coverage_badge_spec's
@@ -105,3 +106,7 @@ coverage-badge *args:
 # runs:  ./script/release/changelog_index.sh doc/changelog
 changelog-index *args:
     ./script/release/changelog_index.sh --write "$@"
+
+[doc('Point the base workflow refs in .github/workflows at .version')]
+worker-refs *args:
+    ./script/release/worker_refs.sh "$@"
