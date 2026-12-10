@@ -316,8 +316,7 @@ _publish_order_violations_in() {
 #
 # The registry is fixture-driven: `${STUB_FX}/<hex>.json` is the raw index
 # stored under `sha256:<hex>`, and IMAGE_TAG resolves to
-# `sha256:${STUB_TAG_DIGEST}`. Every answer is read from those files, so the
-# `Platform:` listing and the raw JSON cannot disagree. Three switches vary
+# `sha256:${STUB_TAG_DIGEST}`. Every answer is read from those files. Three switches vary
 # that registry state: STUB_TAG_MOVED (the tag moves after its first read;
 # the step must stay pinned to the digest it first resolved and pass),
 # STUB_RAW_FAIL (a raw read exits non-zero after its body; refused) and
@@ -403,15 +402,8 @@ case "${1:-}" in
         exit 93
       fi
     else
-      # buildx's human listing, derived from the same raw index.
-      printf 'Name:      %s\n' "${_ref}"
-      printf 'MediaType: application/vnd.oci.image.index.v1+json\n'
-      printf 'Digest:    sha256:%s\n\n' "${_h}"
-      printf 'Manifests: \n'
-      _base="${_ref%@*}"
-      jq -r --arg base "${_base%:*}" '.manifests[] |
-          "  Name:        \($base)@\(.digest)\n  Platform:    \(.platform.os)/\(.platform.architecture)\(if .platform.variant then "/" + .platform.variant else "" end)\n"' \
-          "${STUB_FX}/${_h}.json"
+      printf 'stub: unexpected docker invocation: buildx imagetools inspect %s\n' "${_ref}" >&2
+      exit 90
     fi
     ;;
   pull)
@@ -835,13 +827,11 @@ _fx_edit() {
   _fx "${_to}" <<< "${_body}"
 }
 
-# _confirm_step_node -- the WHOLE tag-confirmation step, its `env:` mapping
-# included. The two references that step reads arrive through `env:` so the
-# `run:` body is shell a spec can execute, which means the assertions about
-# WHICH references it reads have to look at the step and not only at its body.
-_confirm_step_node() {
-  RTT_STEP='Confirm the published tag names the verified content' yq -r \
-      '.jobs.merge.steps[] | select(.name == strenv(RTT_STEP))' "${WF}"
+_confirm_step_env() {
+  RTT_STEP='Confirm the published tag names the verified content' \
+    RTT_KEY="${1}" yq -r \
+    '.jobs.merge.steps[] | select(.name == strenv(RTT_STEP)) | .env[strenv(RTT_KEY)]' \
+    "${WF}"
 }
 
 # _confirm_step_for <mode> -- RUN the merge job's tag-confirmation step
@@ -1256,10 +1246,16 @@ _spec_prose() {
   # reports on the stale :latest left by the previous tag. This is also the
   # one assertion that cannot be made before the publish: that the tag
   # RESOLVES, and resolves to the digests this run verified.
-  run _confirm_step_node
+  run _confirm_step_env IMAGE_TAG
   assert_success
-  assert_output --partial 'steps.tags.outputs.smoke'
-  assert_output --partial 'imagetools inspect'
+  assert_output '${{ steps.tags.outputs.smoke }}'
+  run _confirm_step_env VERIFIED_REF
+  assert_success
+  assert_output '${{ steps.verify.outputs.ref }}'
+  run _confirm_step_for agree
+  assert_success
+  run head -n 1 "${SCRATCH}/calls"
+  assert_output --partial 'buildx imagetools inspect ghcr.io/ycpss91255-lab/test-tools:main '
 }
 
 # why: An ordinary publish of this image must PASS the confirmation. Each
@@ -1362,7 +1358,7 @@ _spec_prose() {
 # why: A platform with a variant (linux/arm/v7) shares os and architecture
 # with its siblings; the selection has to read the variant the artifact
 # names, or every multi-variant arm tag reads as ambiguous.
-@test "release-test-tools.yaml: the tag confirmation selects the runner platform by its variant when it names one (base#1510)" {
+@test "release-test-tools.yaml: the tag confirmation step, run on its own, selects a platform by its variant when the artifact names one (base#1510)" {
   run _confirm_step_for variant
   assert_success
   refute_output --partial '::error::'
@@ -1434,6 +1430,60 @@ _spec_prose() {
   assert_output "buildx imagetools inspect ${_image}:main --format {{.Manifest.Digest}}
 buildx imagetools inspect --raw ${_image}@sha256:${_FX_MAIN}
 buildx imagetools inspect --raw ${_image}@sha256:${_FX_SHARD_AMD64}"
+}
+
+@test "release-test-tools.yaml: the tag confirmation refuses an index it cannot parse, on either side (base#1511)" {
+  run _confirm_step_for edited '={"manifests": ['
+  assert_failure
+  assert_output --partial "could not parse the index ghcr.io/ycpss91255-lab/test-tools@sha256:${_FX_EDIT_TAG}"
+  run _confirm_step_for edited . '={"manifests": ['
+  assert_failure
+  assert_output --partial "could not parse the index ghcr.io/ycpss91255-lab/test-tools@sha256:${_FX_EDIT_SHARD}"
+}
+
+@test "release-test-tools.yaml: the tag confirmation refuses an empty body or a bare manifest, even when both sides agree (base#1511)" {
+  local _body
+  for _body in '=' '={"schemaVersion": 2, "config": {}, "layers": []}'; do
+    run _confirm_step_for edited "${_body}" "${_body}"
+    assert_failure
+    assert_output --partial 'carries 0 image manifests for linux/'
+    run _confirm_step_for edited . "${_body}"
+    assert_failure
+    assert_output --partial "test-tools@sha256:${_FX_EDIT_SHARD} carries 0 image manifests for linux/amd64"
+  done
+}
+
+@test "release-test-tools.yaml: the tag confirmation counts two matching images under one digest as two (base#1511)" {
+  local _twice='.manifests += [.manifests[0]]'
+  run _confirm_step_for edited "${_twice}"
+  assert_failure
+  assert_output --partial "test-tools@sha256:${_FX_EDIT_TAG} carries 2 image manifests for linux/amd64"
+  run _confirm_step_for edited . "${_twice}"
+  assert_failure
+  assert_output --partial "test-tools@sha256:${_FX_EDIT_SHARD} carries 2 image manifests for linux/amd64"
+}
+
+@test "release-test-tools.yaml: the tag confirmation refuses a variant the artifact does not name, and a missing one it does (base#1511)" {
+  local _v3='.manifests[0].platform.variant = "v3"'
+  local _arm='.manifests[0].platform.architecture = "arm"'
+  run _confirm_step_for edited "${_v3}" "${_v3}"
+  assert_failure
+  assert_output --partial "carries variant 'v3' where linux/amd64 was built"
+  run _confirm_step_for edited ".manifests += [.manifests[0] | .platform.variant = \"v3\"]"
+  assert_failure
+  assert_output --partial 'carries 2 image manifests for linux/amd64'
+  run _confirm_step_for edited "${_arm}" "${_arm}" linux/arm/v7
+  assert_failure
+  assert_output --partial 'carries 0 image manifests for linux/arm/v7'
+}
+
+@test "release-test-tools.yaml: the tag confirmation accepts an image with null or unrelated annotations (base#1511)" {
+  run _confirm_step_for edited \
+    '.manifests[0].annotations = {"org.opencontainers.image.version": "1"}' \
+    '.manifests[0].annotations = null'
+  assert_success
+  refute_output --partial '::error::'
+  assert_output --partial 'names the verified linux/amd64 image (sha256:ce29e05d'
 }
 
 # why: Every later read goes through `${IMAGE}@<answer>`, so an answer that is
