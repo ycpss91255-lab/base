@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **648 tests**.
+Integration specs under `test/bats/integration/`: **703 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -346,6 +346,32 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: continuation events golden equals the issue's literal events` | the issue gives the continuation events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: heredoc` | - |
+| `s43 arg_user golden: heredoc_numeric` | - |
+| `s43 arg_user golden: heredoc_literal` | - |
+| `s43 arg_user golden: heredoc_escape_term` | - |
+| `s43 arg_user golden: heredoc events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
+
+### test/bats/integration/config_gen_s43_arg_user_parser_golden_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: crlf` | - |
+| `s43 arg_user golden: escaped_quote` | - |
+| `s43 arg_user golden: join_nospace` | - |
+| `s43 arg_user golden: unknown_directive` | - |
+| `s43 arg_user golden: crlf events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: crlf fixture keeps carriage returns` | - |
+| `s43 arg_user golden: every fixture equals the bytes its source unit test writes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
 ### test/bats/integration/config_gen_s43_arg_user_scope_golden_spec.bats (10)
 
@@ -795,6 +821,47 @@ script/entrypoint.sh.
 | `s43 sc1090 golden: indent entrypoint golden line 2 keeps its spaces` | the issue gives the indent line with its exact spaces. |
 | `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
 | `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s43_smoke_cont_golden_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `s43 sccont golden: sources on continuation lines are all rewritten` | - |
+| `s43 sccont golden: a source only on the continuation line is rewritten` | - |
+| `s43 sccont golden: a retired continuation source is kept and warned` | - |
+| `s43 sccont golden: heal dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: only dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: warn dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: the fixtures equal the issue's literal inputs` | - |
+| `s43 sccont golden: heal and only events goldens equal the issue's literal` | - |
+| `s43 sccont golden: warn events golden equals the issue's literal` | - |
+| `s43 sccont golden: all files goldens list Dockerfile` | - |
+| `s43 sccont golden: the trees match the issue's table` | - |
+| `s43 sccont golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 sccont golden: the partition check passes on an untouched copy` | - |
+| `s43 sccont golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 sccont golden: an extra golden file for a case fails the partition check` | - |
+| `s43 sccont golden: a failing apply_migrations fails the case` | - |
+| `s43 sccont golden: an unparsable raw event fails the case` | - |
+
+### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `s43 scdecl golden: a retired spec is left alone and warned` | - |
+| `s43 scdecl golden: an ambiguous spec is left alone and warned` | - |
+| `s43 scdecl golden: retired dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: ambiguous dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: both fixtures equal the issue's literal inputs` | - |
+| `s43 scdecl golden: both events goldens equal the issue's literal events` | - |
+| `s43 scdecl golden: both files goldens are 0 bytes` | - |
+| `s43 scdecl golden: the trees match the issue's tables` | - |
+| `s43 scdecl golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 scdecl golden: the partition check passes on an untouched copy` | - |
+| `s43 scdecl golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 scdecl golden: an extra golden file for a case fails the partition check` | - |
+| `s43 scdecl golden: a failing apply_migrations fails the case` | - |
+| `s43 scdecl golden: an unparsable raw event fails the case` | - |
 
 ### test/bats/integration/config_gen_s43_smoke_path_golden_spec.bats (12)
 
@@ -1386,7 +1453,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (57)
+### test/bats/integration/upgrade_spec.bats (58)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1435,6 +1502,7 @@ run.
 | `upgrade.sh --check: an unreachable remote logs upgrade_fetch_failed, not upgrade_rollback (base#1369)` | A log filtered for rollbacks must not see one on every network failure; a fetch failure under --check logs a fetch-failure body |
 | `upgrade.sh (no version): an unreachable remote logs upgrade_fetch_failed, not upgrade_rollback (base#1369)` | The bare upgrade resolves the latest tag first; failing that fetch pulled nothing, so it is a fetch failure, not a rollback |
 | `upgrade.sh: an unknown argument logs upgrade_unknown_arg, not upgrade_rollback (base#1369)` | A typo on the command line is an argument error; logging it as a rollback reports a repo restore that never happened |
+| `upgrade.sh --check: an extra argument exits 2 with upgrade_unknown_arg, not the 'update available' 1 (base#2536)` | - |
 | `upgrade.sh: --lang with no value logs upgrade_arg_missing_value (base#1369)` | `--lang` with no value is an argument error too; it used to die through a bare `${2:?}` expansion that logged no event at all |
 | `upgrade.sh: a tree that is not a git repository logs upgrade_not_a_git_repo (base#1369)` | A downstream tree copied without its .git dies on the merge-state preflight's `git rev-parse --git-dir`; under set -e that used to leave only git's own stderr and no event naming what failed |
 | `upgrade.sh: a repo with no commits logs upgrade_no_commits (base#1385)` | A downstream tree in a repo with no commits yet (git init, unborn HEAD) passed the merge-state preflight and then died under set -e on `git rev-parse HEAD` with only git's own stderr and no event |
@@ -1461,6 +1529,18 @@ run.
 | `upgrade.sh names a vendored edit on a path upstream did not touch (#1092)` | A squashed subtree pull reports a hand edit only where upstream touched the same path, so an edit to a path base shipped identically across the interval rides through the upgrade with no conflict and no message; the one real instance in the org sat in a vendored tree across seven releases and an upgrade before a byte-exact census found it, and silence is what invariant 2 exists to forbid |
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
+
+### test/bats/integration/verify_tag_current_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `verify_tag_current.sh: a tag that still points at the checked commit is admitted (base#2856)` | - |
+| `verify_tag_current.sh: a tag that now points at another commit is refused, naming both commits (base#2856)` | - |
+| `verify_tag_current.sh: a deleted tag is refused, even when a branch ends in the same name (base#2856)` | - |
+| `verify_tag_current.sh: tags that cannot be read are refused, not taken as unchanged (base#2856)` | - |
+| `verify_tag_current.sh: a reply cut off by a failure is dropped before the retry (base#2856)` | - |
+| `verify_tag_current.sh: a ref that is not a tag is refused (base#2856)` | - |
+| `self-test.yaml: the last step before the Release asks whether the tag moved, and its refusal stops the job (base#2856)` | - |
 
 ### test/bats/integration/verify_tag_on_main_spec.bats (6)
 

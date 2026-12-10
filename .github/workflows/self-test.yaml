@@ -2780,6 +2780,9 @@ jobs:
           printf 'prerelease=%s\n' "${prerelease}" >> "${GITHUB_OUTPUT}"
           echo "prerelease=${prerelease} (ref=${REF})"
 
+      - name: Verify the tag still points at the checked commit
+        run: bash script/ci/verify_tag_current.sh
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
