@@ -1306,3 +1306,37 @@ _guide_refusal_line() {
   assert_failure
   assert_output --partial 'script/ci/release-ref.sh'
 }
+
+@test "publish-worker.yaml: the sparse-path check names a second .worker-base script the sparse path leaves out (base#1985)" {
+  cp -- "${WF}" "${SCRATCH}/second.yaml"
+  yq -i '.jobs.merge.steps += [{"name": "second", "run": "bash .worker-base/script/ci/testtools_image.sh"}]' \
+    "${SCRATCH}/second.yaml"
+  run _merge_sparse_misses "${SCRATCH}/second.yaml"
+  assert_failure 1
+  assert_output 'script/ci/testtools_image.sh'
+}
+
+@test "publish-worker.yaml: the sparse-path check refuses a .worker-base reference it cannot read (base#1985)" {
+  local _expr
+  while IFS= read -r _expr; do
+    cp -- "${WF}" "${SCRATCH}/unreadable.yaml"
+    yq -i "${_expr}" "${SCRATCH}/unreadable.yaml"
+    run _merge_sparse_misses "${SCRATCH}/unreadable.yaml"
+    [[ "${status}" -eq 1 && "${output}" == *'unreadable .worker-base reference: '* ]] \
+      || fail "not refused: ${_expr}: status ${status}, output ${output}"
+  done <<'CASES'
+.jobs.merge.steps += [{"run": "bash \".worker-base/${script}\""}]
+.jobs.merge.steps += [{"run": "bash .worker-base/script/ci/${name}.sh"}]
+.jobs.merge.steps += [{"run": "bash .worker-base/script/ci/*.sh"}]
+.jobs.merge.steps += [{"run": "d=.worker-base\nbash \"${d}/script/ci/testtools_image.sh\""}]
+.jobs.merge.steps += [{"run": "cd .worker-base && bash script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "bash script/ci/testtools_image.sh", "working-directory": ".worker-base"}]
+.jobs.merge.steps += [{"run": "bash ci/testtools_image.sh", "working-directory": "./.worker-base/script"}]
+.jobs.merge.steps += [{"run": "bash \"${D}/script/ci/testtools_image.sh\"", "env": {"D": ".worker-base"}}]
+.jobs.merge.steps += [{"uses": "./.worker-base/some-action"}]
+.jobs.merge.defaults.run."working-directory" = ".worker-base"
+.jobs.merge.env.D = ".worker-base"
+.defaults.run."working-directory" = ".worker-base"
+.env.D = ".worker-base"
+CASES
+}
