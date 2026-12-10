@@ -22,15 +22,16 @@
 // in order. The first is gremlins' exit status: a non-zero exit fails the
 // package, reason gremlins_failed, and its report is not read, whatever
 // efficacy it holds. The second, after an exit of 0, is the report: the
-// efficacy is its KILLED over KILLED, LIVED and TIMED OUT, never the
+// efficacy is its KILLED over KILLED, LIVED and TIMED OUT, each TIMED OUT
+// mutant of a package under 90.0 judged again alone first, never the
 // efficacy figure gremlins writes itself, and a package fails with reason
 // report when there is no report it can read, or below when that efficacy
 // is under 90.0. A package gremlins wrote no report for after printing
 // `No results to report.` and exiting 0 prints `<pkg> no-mutants` and
 // passes. Each other package prints `<pkg> ok efficacy=<e>`, or, failed,
 // `cg_event config_gen_mutation_package_failed pkg=<pkg> reason=<r>
-// [measured=<e>]` (buildgate.PackageFailed), which the runner
-// re-emits as a record naming the package.
+// [measured=<e> lived=<n> timed_out=<n>]` (buildgate.PackageFailed),
+// which the runner re-emits as a record naming the package.
 // After the last package any failure puts
 // `config_gen_gate_mutation_failed`. Before any package, each
 // package the manifest deletes that the head tree no longer holds prints
@@ -71,6 +72,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -82,6 +84,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/buildgate"
 )
@@ -161,6 +164,7 @@ func mutation(args []string, _, stderr io.Writer) int {
 	manifest := fs.String("manifest", "", "the change manifest the 00-manifest step wrote")
 	module := fs.String("module", "", "the module path (go list -m)")
 	reports := fs.String("reports", "", "an existing directory for gremlins' reports")
+	limit := fs.Duration("alone-timeout", time.Minute, "how long a mutant gremlins timed out may run when judged alone")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 ||
 		*manifest == "" || *module == "" || *reports == "" {
 		_, _ = fmt.Fprintln(stderr, usage)
@@ -194,6 +198,7 @@ func mutation(args []string, _, stderr io.Writer) int {
 		out := filepath.Join(*reports, strconv.Itoa(i)+".json")
 		cmd := exec.Command("gremlins", "unleash", "--workers", "1", "--timeout-coefficient", "10",
 			"-o", out, "./"+rel)
+		cmd.Env = append(os.Environ(), "GOFLAGS="+strings.TrimSpace(os.Getenv("GOFLAGS")+" -count=1"))
 		var said strings.Builder
 		w := io.MultiWriter(stderr, &said)
 		cmd.Stdout, cmd.Stderr = w, w
@@ -209,18 +214,25 @@ func mutation(args []string, _, stderr io.Writer) int {
 			verdict(stderr, text, pkg+" no-mutants")
 			continue
 		}
-		eff := 0
+		var v buildgate.Verdicts
 		if err == nil {
-			eff, err = buildgate.Efficacy(rep)
+			v, err = buildgate.ReadVerdicts(rep)
 		}
 		if err != nil {
 			verdict(stderr, text, buildgate.PackageFailed(pkg, "report").String())
 			bad = true
 			continue
 		}
+		if v.Efficacy() < buildgate.MutationFloor && len(v.TimedOut) > 0 {
+			verdict(stderr, text, fmt.Sprintf("judging %d timed-out mutants alone, up to %s each: %s", len(v.TimedOut), *limit, pkg))
+			text = ""
+			v = judgeAlone(stderr, rel, *reports, *limit, v)
+		}
+		eff := v.Efficacy()
 		e := fmt.Sprintf("%d.%d", eff/10, eff%10)
 		if eff < buildgate.MutationFloor {
-			verdict(stderr, text, buildgate.PackageFailed(pkg, "below", "measured", e).String())
+			verdict(stderr, text, buildgate.PackageFailed(pkg, "below", "measured", e,
+				"lived", strconv.Itoa(v.Lived), "timed_out", strconv.Itoa(len(v.TimedOut))).String())
 			bad = true
 			continue
 		}
@@ -231,6 +243,61 @@ func mutation(args []string, _, stderr io.Writer) int {
 		return exitFail
 	}
 	return exitOK
+}
+
+func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.Verdicts) buildgate.Verdicts {
+	sound := map[string]bool{}
+	return v.Rejudge(func(m buildgate.Mutant) string {
+		pkg := "./" + filepath.Join(rel, filepath.Dir(m.File))
+		ok, seen := sound[pkg]
+		if !seen {
+			ok = testAlone(limit, pkg) == buildgate.Lived
+			sound[pkg] = ok
+		}
+		if !ok {
+			_, _ = fmt.Fprintf(w, "alone %s %s: %s does not pass unmutated\n", buildgate.TimedOut, m, pkg)
+			return buildgate.TimedOut
+		}
+		overlay, err := mutantOverlay(rel, dir, m)
+		if err != nil {
+			_, _ = fmt.Fprintf(w, "alone %s %s: %v\n", buildgate.TimedOut, m, err)
+			return buildgate.TimedOut
+		}
+		got := testAlone(limit, "-overlay", overlay, pkg)
+		_, _ = fmt.Fprintf(w, "alone %s %s\n", got, m)
+		return got
+	})
+}
+
+func mutantOverlay(rel, dir string, m buildgate.Mutant) (string, error) {
+	wd, _ := os.Getwd()
+	path := filepath.Join(wd, rel, m.File)
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	mutated, ok := buildgate.Mutate(src, m)
+	if !ok {
+		return "", errors.New("no such mutant in the source")
+	}
+	file, overlay := filepath.Join(dir, "alone.go"), filepath.Join(dir, "alone.json")
+	ov, _ := json.Marshal(map[string]map[string]string{"Replace": {path: file}})
+	return overlay, errors.Join(os.WriteFile(file, mutated, 0o644), os.WriteFile(overlay, ov, 0o644))
+}
+
+func testAlone(limit time.Duration, args ...string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	err := exec.CommandContext(ctx, "go", append([]string{"test", "-count=1", "-failfast",
+		"-timeout", (limit + 2*time.Second).String()}, args...)...).Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return buildgate.Lived
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return buildgate.Killed
+	}
+	return buildgate.TimedOut
 }
 
 // verdict writes line and a newline on w so that line starts its own
