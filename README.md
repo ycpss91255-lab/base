@@ -294,7 +294,8 @@ itself goes to `WS_PATH` in `.env.generated`, so the committed file stays
 machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
-(`--force` backs it up to `setup.toml.bak`).
+(`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
 
 ### One conf, 15 sections
 
@@ -485,7 +486,7 @@ you; invoke it directly for scripted / non-interactive use:
 | `list [<section>]` | key = value dump |
 | `add <section>.<list> <value>` | Append to list-style section (`mount_*` / `env_*` / `port_*` / …); reuses next empty slot or `max+1`. Takes `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | Delete by exact key, or by value match. Takes `--local` |
-| `reset [-y\|--yes]` | Restore template default; archives prior `setup.toml` → `setup.toml.bak`, prior `.env.generated` → `.env.generated.bak`. Leaves `.env.local` alone |
+| `reset [-y\|--yes]` | Restore template default; archives prior `setup.toml` → `setup.toml.bak`, prior `.env` → `.env.bak`, prior `.env.generated` → `.env.generated.bak`. Leaves `.env.local` alone |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | Build a field-deploy bundle; see [field-deploy.md](doc/guide/field-deploy.md) |
 
 Typed keys validate against `_tui_conf.sh` validators (the same ones the TUI

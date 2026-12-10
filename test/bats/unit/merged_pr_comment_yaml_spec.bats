@@ -121,6 +121,7 @@ _run_step() {
   yaml_step_run "${WF}" comment "Announce the merge" >"${_script}"
   [ -s "${_script}" ]
   PATH="${STUB_BIN}:${PATH}" GH_TOKEN=t REPO=me/base PR=42 \
+    RUNNER_TEMP="${BATS_TEST_TMPDIR}" \
     MERGE_SHA="${MERGE_SHA-deadbeefdeadbeefdeadbeefdeadbeefdeadbeef}" \
     run bash "${_script}"
 }
@@ -215,4 +216,15 @@ JSON
   _run_step
   [ "${status}" -ne 0 ]
   [ ! -e "${POSTED}" ]
+}
+
+@test "merged-pr-comment: the step writes its body inside the test's own temp dir" {
+  _stub_gh
+  echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' \
+    >"${GQL_FIXTURE}"
+  _run_step
+  assert_success
+  run grep '^pr comment' "${CALLS}"
+  assert_output "pr comment 42 --repo me/base --body-file ${BATS_TEST_TMPDIR}/merged-pr-comment.md"
+  cmp "${BATS_TEST_TMPDIR}/merged-pr-comment.md" "${POSTED}"
 }
