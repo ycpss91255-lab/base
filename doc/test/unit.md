@@ -247,7 +247,7 @@ warned.
 | `_run_adr_structure: REFUSES when doc/adr/ holds no ADR at all (#994)` | - |
 | `_run_adr_structure: REFUSES when doc/adr/ holds ONLY the exempt README (#994)` | - |
 | `_run_adr_structure: REFUSES when doc/adr/ does not exist (#994)` | - |
-| `doc/adr: a record the index calls superseded in part says so in its header and in the superseded section (base#2554)` | - |
+| `doc/adr: a record the index calls superseded in part names an existing replacement in its header and its Decision section (base#2554)` | - |
 
 ### test/bats/unit/alpine_eol_spec.bats (9)
 

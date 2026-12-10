@@ -435,7 +435,7 @@ _adr() {
   [[ "${output}" != *"clean"* ]]
 }
 
-@test "doc/adr: a record the index calls superseded in part says so in its header and in the superseded section (base#2554)" {
+@test "doc/adr: a record the index calls superseded in part names an existing replacement in its header and its Decision section (base#2554)" {
   local _dir=/source/doc/adr _row _old _new _record _header _section _seen=0
   local _re='^\| ([0-9]{8}) .*superseded-in-part by ADR-([0-9]{8})'
   while IFS= read -r _row; do
@@ -443,6 +443,7 @@ _adr() {
     _seen=$(( _seen + 1 ))
     _old="${BASH_REMATCH[1]}"
     _new="${BASH_REMATCH[2]}"
+    compgen -G "${_dir}/${_new}-*.md" >/dev/null || fail "ADR-${_old} is superseded by ADR-${_new}, which does not exist"
     _record="$(compgen -G "${_dir}/${_old}-*.md")"
     _header="$(awk '/^## / { exit } { print }' "${_record}")"
     _section="$(awk '/^## / { inside = /^## Decision/ } inside' "${_record}")"
