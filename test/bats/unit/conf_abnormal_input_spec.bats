@@ -249,13 +249,13 @@ EOF
 # makes the hang a failure instead of a wedged suite.
 @test "a FIFO in place of setup.toml is refused within a bound, with its event id and path" {
   mkfifo "${CONF}"
-  run --separate-stderr timeout --kill-after=5 20 bash -c "
+  run --separate-stderr timeout --kill-after=5 "${HANG_BOUND}" bash -c "
     export LOG_FORMAT=json
     source '${SETUP_SH}'
     main apply --base-path '${REPO}'
   "
   (( status != 124 && status != 137 )) \
-    || fail "apply on a FIFO layer was killed at the 20 s bound (status ${status}): it blocked opening the FIFO"
+    || fail "apply on a FIFO layer was killed at the ${HANG_BOUND} s bound (status ${status}): it blocked opening the FIFO"
   assert_refusal 1 conf_toml_merge_failed "${CONF}"
   _assert_nothing_generated
 }

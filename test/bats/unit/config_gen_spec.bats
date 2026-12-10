@@ -493,12 +493,10 @@ _cg_poison_native() {
 #   brackets. CONFIG_GEN_FORCE_DOCKER defaults to 1 so a docker-mock test
 #   stays on the container whatever config-gen is on PATH (base#2099); a
 #   native-path test sets it to 0. The timeout only turns a call that
-#   never returns into rc 124; it is 60 s because one call takes several
-#   seconds on a loaded runner and went past 10 s in the mutation probe's
-#   whole-spec runs, which then read as a red baseline.
+#   never returns into rc 124.
 _run_cg_tables() {
   _cg_poison_native
-  CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout 60 bash -c "cd '$1' || exit 9
+  CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout "${HANG_BOUND}" bash -c "cd '$1' || exit 9
 source '${CG}'
 out=stale
 config_gen_tables \"\${CGT_NAME}\" out
@@ -922,6 +920,10 @@ config_gen_tables ${_call}"
   mkdir -p "${_wd}"
   printf '[a]\n[b.c]\n' > "${_wd}/layer.toml"
   local _name
+  local -x _CONFIG_GEN_NATIVE_PINNED="" _CONFIG_GEN_RESOLVED=""
+  count_sha256sum_runs
+  _CONFIG_GEN_NATIVE_PINNED="$(bash -c "source '${CG}' || exit; _config_gen_use_native && echo 1 || echo 0")"
+  _CONFIG_GEN_RESOLVED="$(bash -c "source '${CG}' && config_gen_resolve && printf '%s' \"\${_CONFIG_GEN_RESOLVED}\"")"
   for _name in _list _tmp _rc _abs _dir; do
     LOG_FORMAT=json run --separate-stderr bash -c "cd '${_wd}' || exit 9
 source '${CG}'
@@ -933,6 +935,8 @@ exit \"\${rc}\""
     assert_success
     assert_equal "${output}" "$(printf '[a\nb\nb.c\n]')"
   done
+  assert_sha256sum_runs 2
+  unset _CONFIG_GEN_NATIVE_PINNED _CONFIG_GEN_RESOLVED
   for _name in _cgt_out _cgt_list; do
     _cg_reset_calls
     LOG_FORMAT=json run --separate-stderr bash -c "cd '${_wd}' || exit 9

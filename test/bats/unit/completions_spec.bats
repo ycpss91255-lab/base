@@ -189,7 +189,7 @@ teardown() {
   # forever. The sibling `--lang` case already required its value; the
   # two flags must fail the same way.
   # A 124 here is the timeout firing, i.e. the loop is still infinite.
-  run timeout 10 "${COMPLETIONS}" install --shell
+  run timeout "${HANG_BOUND}" "${COMPLETIONS}" install --shell
   assert_equal "${status}" 2
   assert_output --partial "--shell requires a value"
 }
@@ -197,11 +197,11 @@ teardown() {
 @test "completions: an option without a value exits 2 and installs nothing (base#2860)" {
   local _option _value
   for _option in --shell --lang; do
-    run timeout 10 "${COMPLETIONS}" install "${_option}"
+    run timeout "${HANG_BOUND}" "${COMPLETIONS}" install "${_option}"
     assert_failure 2
     assert_output "[completions] ERROR: ${_option} requires a value"
     for _value in "" --help --lang --; do
-      run timeout 10 "${COMPLETIONS}" install "${_option}" "${_value}"
+      run timeout "${HANG_BOUND}" "${COMPLETIONS}" install "${_option}" "${_value}"
       assert_failure 2
       assert_output "[completions] ERROR: ${_option} requires a value"
     done
