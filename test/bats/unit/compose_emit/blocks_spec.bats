@@ -607,7 +607,7 @@ _mk_ctx() {
     [net_name]="" [privileged]='true #x' [volumes]="" [environment]="" [ports]=""
     [cap_add]="" [cap_drop]="" [security_opt]=""
   )
-  run _emit_stage_service _ctx _res sim sim 1
+  run --separate-stderr _emit_stage_service _ctx _res sim sim 1
   assert_success
   printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
   local _f="${BATS_TEST_TMPDIR}/c.yaml" _dev='.sim.deploy.resources.reservations.devices[0]'
@@ -630,7 +630,7 @@ _mk_ctx() {
     [privileged]="" [volumes]="" [environment]="" [ports]=$'80:80\n1"2\\3:4'
     [cap_add]="" [cap_drop]="" [security_opt]=""
   )
-  run _emit_stage_service _ctx _res sim sim 1
+  run --separate-stderr _emit_stage_service _ctx _res sim sim 1
   assert_success
   printf '%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
   _assert_scalar_parses_back "${BATS_TEST_TMPDIR}/c.yaml" '.sim.networks[0]' 'n #x'
