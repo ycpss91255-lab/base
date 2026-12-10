@@ -117,6 +117,12 @@ the same state.
 change what a scalar resolves to wherever section-replace had masked a
 lower layer's value -- see ADR-00000037's masked-scalar amendment for the
 accepted cost and the check an upgrader runs.
+
+**Amendment (#1260, 2026-12-11): the TOML file is `setup.toml`, with no
+leading dot.** The ADR-37 D4 amendment above spells it `.setup.toml`; no
+file of that name exists. The template and the repo layer are both named
+`setup.toml`, and the per-worktree layer is `setup.local.toml`. The dot
+belongs only to the retired INI `.setup.conf`. The merge rule is unchanged.
 - If the same kind of customization appears in 3+ repos later,
   re-evaluate -- it may graduate into setup.conf.
 - Downstream repos can still write `compose.override.yaml` for

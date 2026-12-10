@@ -126,6 +126,16 @@ wherever this ADR's blanket section-replace had masked a lower layer's
 value -- see ADR-00000037's masked-scalar amendment for the accepted cost
 and the check an upgrader runs.
 
+**Amendment (#1260, 2026-12-11): the TOML files are `setup.toml` and
+`setup.local.toml`, with no leading dot.** The ADR-37 D4 amendment above
+spells the chain `.setup.toml`; no file of that name exists. The chain is
+`<template>/setup.toml` -> `<repo>/setup.toml` -> `<repo>/setup.local.toml`.
+Outside that amendment, `.setup.conf` and `.setup.conf.local` in this
+record, its title included, are the INI names it was written with; for the
+current chain read them as `setup.toml` and `setup.local.toml`. This ADR's
+own filename is kept, because other documents link to it. The merge rule is
+unchanged.
+
 ### 4. `[project] name`, and one resolved project name
 
 `[project]` is a real section of the shipped template with one key,
