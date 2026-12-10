@@ -672,8 +672,20 @@ where the number is how many tests that spec lost:
 Removed-tests: test/bats/unit/foo_spec.bats 2
 ```
 
-A test moved to another spec under the same name is not a removal. The
-failure prints the missing tests and the exact line to add.
+The reason may follow on the same line. A test moved to another spec under the
+same name is not a removal, unless it moved out of the directories the suites
+run: `test/bats/unit`, `test/bats/integration`, `test/bats/system` and
+`dist/test/bats/smoke`. The failure prints the missing tests and the exact
+line to add; a new empty commit can carry it. Declaring more than was removed
+passes with a notice.
+
+A branch with more than one common ancestor with `main` fails until `main` is
+merged into it. A stacked branch gets there when it synced `main` before the
+branch below it merged.
+
+The check compares test names only. It does not see an assertion that was
+deleted, an added `skip`, a test wrapped in a heredoc or in `if false`, or a
+removed Go test. Review has to catch those.
 
 ## Listing the tests
 
