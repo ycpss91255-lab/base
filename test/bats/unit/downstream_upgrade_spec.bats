@@ -19,15 +19,23 @@ _fake_base() {
   cat > "${FAKE}/dist/script/base/init.sh" <<'EOF'
 #!/usr/bin/env bash
 mkdir -p script/hooks/pre
+echo '.env*' > .gitignore
 printf '#!/usr/bin/env bash\n[[ "$2" != network.port ]] || echo "${3%%%%:*}" > .git/port\n' > script/setup.sh
-printf '#!/usr/bin/env bash\n[[ "${E2E_STUB_BREAK:-}" != build ]] || exit 7\n./script/hooks/pre/build.sh\n' > script/build.sh
-printf '#!/usr/bin/env bash\n' | tee script/run.sh > script/stop.sh
+cat > script/build.sh <<'EOS'
+#!/usr/bin/env bash
+[[ "${E2E_STUB_BREAK:-}" != build ]] || exit 7
+[[ "${E2E_STUB_BREAK:-}:$1" != devel:devel ]] || exit 7
+[[ "${E2E_STUB_BREAK:-}" == nohook ]] || ./script/hooks/pre/build.sh
+EOS
+for verb in run stop; do
+  printf '#!/usr/bin/env bash\n[[ "${E2E_STUB_BREAK:-}" != %s ]]\n' "${verb}" > "script/${verb}.sh"
+done
 cat > script/exec.sh <<'EOS'
 #!/usr/bin/env bash
 case "$*" in
-  'printenv E2E_SETUP') echo from-setup ;;
-  'printenv E2E_LOCAL') echo from-local ;;
-  'cat /data/probe') echo from-host ;;
+  'printenv E2E_SETUP') [[ "${E2E_STUB_BREAK:-}" == env ]] || echo from-setup ;;
+  'printenv E2E_LOCAL') sed -n 's/^E2E_LOCAL=//p' .env.local ;;
+  'cat /data/probe') [[ "${E2E_STUB_BREAK:-}" == mount ]] || echo from-host ;;
   df*) if [[ "${E2E_STUB_BREAK:-}" == shm ]]; then echo 64; else echo 256; fi ;;
 esac
 EOS
@@ -42,13 +50,24 @@ if [[ "$1" == v99.0.0 && "$(cat .base/.version)" != v0.43.0-rc9 ]]; then
   esac
 fi
 echo "$1" > .base/.version
+[[ "$1" != v0.43.0-rc9 || -f .env ]] || exit 1
+[[ ! -f .env ]] || mv .env .env.local
+case "${E2E_STUB_BREAK:-}:$1" in
+  via:v0.43.0-rc9) exit 1 ;;
+  viadirty:v0.43.0-rc9) touch leftover ;;
+  version:v99.0.0) echo v0.0.1 > .base/.version; touch changed; git add changed ;;
+  hook:v99.0.0) echo '# changed' >> script/hooks/pre/build.sh ;;
+esac
 git commit -q --no-verify -am upgrade
+[[ "${E2E_STUB_BREAK:-}:$1" != tree:v99.0.0 ]] || touch leftover
 EOF
   cat > "${BIN}/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1 ${2:-}" in
   'ps --filter') echo running ;;
-  'port running') echo "0.0.0.0:$(cat .git/port)" ;;
+  'port running') echo "0.0.0.0:$([[ "${E2E_STUB_BREAK:-}" == port ]] || cat .git/port)" ;;
+  'ps -a') [[ "${E2E_STUB_BREAK:-}" != container ]] || basename "$(dirname "${PWD}")" ;;
+  'network ls') [[ "${E2E_STUB_BREAK:-}" != network ]] || basename "$(dirname "${PWD}")" ;;
 esac
 EOF
   chmod +x "${FAKE}"/dist/script/base/*.sh "${FAKE}"/script/ci/*.sh "${BIN}/docker"
@@ -90,6 +109,38 @@ EOF
   assert_failure 1
   assert_line --partial '| from:v0.43.0-rc9 | build test | FAIL (exit 7) |'
   assert_line --partial '| from:v0.42.0 | build test | FAIL (exit 7) |'
+  refute_output --partial '| build devel |'
+}
+
+# desc: Every single check turns its own row to FAIL and the run to exit 1
+# why: A check that cannot fail would let a broken upgrade through to a release
+@test "downstream_upgrade: each check fails on its own defect (base#772)" {
+  local _case _break _label
+  _fake_base
+  for _case in 'version:.base is the candidate' 'tree:working tree is clean' \
+    'hook:user hook is unchanged' 'nohook:user hook ran' 'devel:build devel' \
+    'run:run -d' 'env:environment entry is in the container' \
+    'mount:mounted host file is readable' 'port:port is published' 'stop:stop' \
+    'container:nothing is left behind' 'network:nothing is left behind'; do
+    _break="${_case%%:*}" _label="${_case#*:}"
+    E2E_STUB_BREAK="${_break}" run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.43.0-rc9
+    assert_failure 1
+    assert_line --partial "| ${_label} | FAIL (exit "
+    assert_equal "$(grep -c '| FAIL' <<< "${output}")" 1
+  done
+}
+
+# desc: A failed step to v0.43.0-rc9 stops there, files it leaves are committed
+# why: The candidate upgrade needs a clean v0.43.0-rc9 repo to start from
+@test "downstream_upgrade: the v0.43.0-rc9 step commits its leftovers and stops on failure (base#772)" {
+  _fake_base
+  E2E_STUB_BREAK=viadirty run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.42.0
+  assert_success
+  assert_line --partial '| from:v0.42.0 | working tree is clean | pass |'
+  E2E_STUB_BREAK=via run "${FAKE}/script/ci/downstream_upgrade.sh" from:v0.42.0
+  assert_failure 1
+  assert_line --partial '| from:v0.42.0 | upgrade to v0.43.0-rc9 first | FAIL (exit 1) |'
+  refute_output --partial '| upgrade with the installed upgrade.sh |'
 }
 
 # desc: v0.42.0 goes to v0.43.0-rc9 first and from there to the candidate
