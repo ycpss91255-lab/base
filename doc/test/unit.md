@@ -1144,7 +1144,7 @@ Pure git + filesystem, no docker.
 | `_run_changelog_entry_fix: a write that did not take is REFUSED, not reported as done (#1103)` | The guard that stops the repair reporting its own success. Driven by neutralising the write, because a write that did not take is the one failure the fold cannot see from the array it assembled -- the file on disk is what the next reader gets, and the next reader is the lint on the next cycle. |
 | `_run_changelog_entry: the refusal names the command that folds the duplicate (#1103)` | The refusal is where somebody meets this problem, so it is the only place the repair can be documented without being remembered. A message that names the defect and not the verb is the chore this issue is about. |
 
-### test/bats/unit/changelog_generate_spec.bats (37)
+### test/bats/unit/changelog_generate_spec.bats (49)
 
 | Test | Description |
 |------|-------------|
@@ -1182,6 +1182,18 @@ Pure git + filesystem, no docker.
 | `changelog_generate write: entries go above the link definitions that end the file (base#2206)` | - |
 | `changelog_generate: write and verify fail on a bad range, a missing section and a bad version name (base#2206)` | - |
 | `changelog_generate verify: takes a full tag ref and runs from a subdirectory (base#2206)` | - |
+| `changelog_generate: a PR that entered main inside another PR gets its entry or refuses the release (base#2206)` | - |
+| `changelog_generate: PRs that entered inside others are listed once each, by number (base#2206)` | - |
+| `changelog_generate: a PR merged into an earlier or a later version is not in the range (base#2206)` | - |
+| `changelog_generate: without GitHub's whole list of merged PRs it refuses (base#2206)` | - |
+| `changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)` | - |
+| `changelog_generate: a commit that names no PR is identified by its hash (base#2206)` | - |
+| `changelog_generate: a heading GitHub shows as Changelog fails the check and the release (base#2206)` | - |
+| `changelog_generate: a Category line written another way is refused, not printed as text (base#2206)` | - |
+| `changelog_generate verify: an entry that is only a number does not count (base#2206)` | - |
+| `changelog_generate verify: reads the changelog of the commit, not of the working tree (base#2206)` | - |
+| `changelog_generate write: keeps handwritten entries under a category outside the roster (base#2206)` | - |
+| `changelog_generate check: refuses a missing file list, and no output line opens a log command (base#2206)` | - |
 | `changelog_generate verify: refuses an entry a union merge filed under the previous release (base#2227)` | - |
 | `changelog_generate verify: rewording a released section without adding an entry passes (base#2227)` | - |
 | `changelog_generate verify: refuses when the previous release's section is gone, at its tag or now (base#2227)` | - |
@@ -1223,7 +1235,7 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
-### test/bats/unit/changelog_release_spec.bats (6)
+### test/bats/unit/changelog_release_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -1233,6 +1245,9 @@ Pure git + filesystem, no docker.
 | `self-test.yaml: release-checks refuses the missing entry before any tag exists (base#2206)` | - |
 | `self-test.yaml: release-checks has nothing to check between releases (base#2206)` | - |
 | `self-test.yaml: release-gate reads the changelog on a release run only, with full history (base#2206)` | - |
+| `self-test.yaml: release refuses when a PR that entered inside another PR lacks its entry (base#2206)` | - |
+| `self-test.yaml: both release jobs may read pull requests and nothing more (base#2206)` | - |
+| `self-test.yaml: release-checks verifies again on the tagged commit, and refuses a version it cannot read (base#2206)` | - |
 
 ### test/bats/unit/changelog_workflow_spec.bats (4)
 

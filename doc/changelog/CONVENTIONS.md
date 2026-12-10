@@ -43,6 +43,8 @@ below still hold for those hand-written entries.
    PR's body, and write the second list's entries by hand, each ending in the
    PR number, `(#NNN)`. Running it again adds only what merged since and keeps
    edited text.
+   It needs `gh` with a token: a PR that entered `main` inside another PR has
+   no merge commit of its own, so it is found in GitHub's list of merged PRs.
 3. `just release changelog-index` refreshes the index.
 4. After the release PR merges, run the release checks on that commit. They
    refuse it when a PR with a section has no entry ending in its number, which

@@ -269,9 +269,9 @@ jobs:
             LINTER bump is the weaker half of the question: a linter that got
             stricter surfaces new findings rather than failing. List any new
             findings here.
-          - Add the \`[Unreleased]\` changelog entry. The watch deliberately writes
-            none: every open bump would edit the same lines and they would all
-            conflict with each other.
+          - Write the changelog entry in this PR's body, as one paragraph under a
+            level-2 \`Changelog\` heading. Do not edit \`doc/changelog/\`. Leave it
+            out when a reader need not know about the bump.
 
           To refuse this version rather than take it, record the refusal on the
           marker where the pin is declared -- append \`skip=${PIN_TO}\` to it, so it

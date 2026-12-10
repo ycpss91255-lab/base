@@ -2680,6 +2680,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Verify the release run
         env:
@@ -2713,6 +2716,8 @@ jobs:
 
       - name: Refuse a changelog that lacks a merged PR
         if: needs.classify.outputs.select_mutation_roster == 'true' && needs.classify.outputs.select_config_gen_redpath == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: script/release/changelog_generate.sh pretag HEAD
 
   release:
@@ -2727,6 +2732,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -2771,6 +2777,8 @@ jobs:
           cat /tmp/release-notes.md
 
       - name: Refuse a changelog that lacks a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --unshallow --force --tags origin
           script/release/changelog_generate.sh verify \
