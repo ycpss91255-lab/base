@@ -1541,7 +1541,7 @@ _wsc_refuse_ws_slot_move() {
   (( ${__aot_total[volumes]:-0} >= 1 )) || return 1
   [[ -z "${__aot_empty[volumes]:-}" ]] || return 1
   _log_err conf conf_write_ws_slot_refused \
-    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index. base#1233 carries how the workspace bind should be identified." \
+    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index." \
     "file=${_dst}" "key=${_slot}"
   return 0
 }
