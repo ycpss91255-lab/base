@@ -580,9 +580,8 @@ COPY script/*.sh /lint/
 # under lib/. Single COPY preserves the directory structure.
 COPY .base/dist/script/docker/lib /lint/lib
 COPY .base/dist/script/docker/wrapper /lint/wrapper
-RUN shellcheck -S warning /lint/wrapper/*.sh /lint/lib/*.sh
-WORKDIR /lint
-RUN hadolint Dockerfile
+RUN shellcheck -S warning /lint/wrapper/*.sh /lint/lib/*.sh && \
+    hadolint --config /lint/.hadolint.yaml /lint/Dockerfile
 
 # Bats (from pre-built test-tools image; see TEST_TOOLS_IMAGE at top)
 COPY --from=test-tools-stage /opt/bats /opt/bats
