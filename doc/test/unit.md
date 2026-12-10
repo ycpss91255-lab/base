@@ -8502,7 +8502,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `remove leaves one blank line where a key stood between two of them (base#2968)` | - |
 | `remove keeps every blank line that stood before the block (base#2968)` | - |
 
-### test/bats/unit/setup_set_comments_spec.bats (10)
+### test/bats/unit/setup_set_comments_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -8516,6 +8516,8 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `set next to an array keeps the array and its comments (base#2982)` | - |
 | `set --local keeps the comments of setup.local.toml and leaves setup.toml alone (base#2982)` | - |
 | `set environment.env keeps its comment when the value has a hash (base#2982)` | - |
+| `set of a tmpfs entry keeps its separate size key and its comment (base#2982)` | - |
+| `set that clears a list entry keeps the comment of the key that stays (base#2982)` | - |
 
 ### test/bats/unit/setup_spec.bats (138)
 

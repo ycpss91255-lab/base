@@ -227,3 +227,38 @@ EOF
 env_1 = "COLOR=#000" # white
 EOF
 }
+
+@test "set of a tmpfs entry keeps its separate size key and its comment (base#2982)" {
+  _write <<'EOF'
+[[tmpfs]]
+path = "/tmp" # p
+size = "64m" # s
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/before"
+  _set tmpfs.tmpfs_1 /tmp:size=64m
+  _assert_unchanged
+  _set tmpfs.tmpfs_1 /tmp:size=128m
+  _assert_file <<'EOF'
+[[tmpfs]]
+path = "/tmp" # p
+size = "128m" # s
+EOF
+  _set tmpfs.tmpfs_1 /tmp
+  _assert_file <<'EOF'
+[[tmpfs]]
+path = "/tmp" # p
+EOF
+}
+
+@test "set that clears a list entry keeps the comment of the key that stays (base#2982)" {
+  _write <<'EOF'
+[[volumes]]
+source = "/a" # s
+target = "/b"
+EOF
+  _set volumes.mount_1 ''
+  _assert_file <<'EOF'
+[[volumes]]
+source = "" # s
+EOF
+}
