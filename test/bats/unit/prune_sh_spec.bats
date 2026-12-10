@@ -209,6 +209,45 @@ EOS
   refute_output --partial "+ DO_NETWORKS=true"
 }
 
+@test "prune.sh -vv sets BUILDKIT_PROGRESS=plain (base#2545)" {
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'progress=[%s]\n' "${BUILDKIT_PROGRESS:-}"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  unset BUILDKIT_PROGRESS
+  run bash "${SANDBOX}/prune.sh" -vv --builder
+  assert_success
+  assert_output --partial "progress=[plain]"
+}
+
+@test "prune.sh -v is not --volumes: every mode makes the same docker calls with and without it (base#2545)" {
+  local _mode _flag _plain _status
+  local -a _args=()
+  export DOCKER_CALLS="${TEMP_DIR}/docker_calls"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_CALLS}"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  for _mode in "" "--networks" "--images" "--builder" "--all" "--volumes -y" \
+      "--all --until 1h" "--orphan-projects" "--tool-tags" "--reclaim" \
+      "--worktree-orphans --workspace ${TEMP_DIR} --owner tester -y"; do
+    read -r -a _args <<< "${_mode}"
+    : > "${DOCKER_CALLS}"
+    run bash "${SANDBOX}/prune.sh" "${_args[@]}"
+    _status="${status}"
+    _plain="$(< "${DOCKER_CALLS}")"
+    [[ -z "${_mode}" || -n "${_plain}" ]] || fail "[${_mode}] called no docker command"
+    for _flag in -v --verbose -vv --very-verbose; do
+      : > "${DOCKER_CALLS}"
+      run bash "${SANDBOX}/prune.sh" "${_flag}" "${_args[@]}"
+      assert_equal "${status}" "${_status}"
+      assert_equal "$(< "${DOCKER_CALLS}")" "${_plain}"
+    done
+  done
+}
+
 @test "prune.sh -v alone still reports that no target is selected (base#2545)" {
   run bash "${SANDBOX}/prune.sh" -v
   assert_failure 2
