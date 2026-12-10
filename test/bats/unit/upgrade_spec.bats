@@ -1252,3 +1252,23 @@ STUB
   assert_output --partial "Usage:"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
+
+@test "main: --gen-conf --force forwards --force to init.sh (base#2616)" {
+  _run_main --gen-conf --force
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "init --gen-conf --force"
+}
+
+@test "main: an unknown argument after --gen-conf --force exits 1 without calling init.sh (base#2616)" {
+  _run_main --gen-conf --force --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an argument after an empty first argument is refused, not upgraded to latest (base#2536)" {
+  _run_main "" --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
