@@ -673,3 +673,33 @@ _stale_base() {
   assert_output --partial "::notice::origin/main is not fetched"
   assert_output --partial "::error::commit ${OLD}: "
 }
+
+_bot_addr() { printf '%s+%s[bot]@users.noreply.github.com' "209825114" "cla""ude"; }
+
+@test "check_commit_attribution.sh: the tool's GitHub app bot address fails as author, committer and trailer (base#1991)" {
+  local _author _committer _trailer
+  GIT_AUTHOR_EMAIL="$(_bot_addr)" git -C "${REPO}" commit -q --allow-empty -m "feat: a"
+  _author="$(git -C "${REPO}" rev-parse HEAD)"
+  GIT_COMMITTER_EMAIL="$(_bot_addr)" git -C "${REPO}" commit -q --allow-empty -m "feat: b"
+  _committer="$(git -C "${REPO}" rev-parse HEAD)"
+  _commit "$(printf 'feat: c\n\n%s: Bot <%s>' "$(_cab)" "$(_bot_addr)")"
+  _trailer="$(git -C "${REPO}" rev-parse HEAD)"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_line "::error::commit ${_author}: tool bot address as author email"
+  assert_line "::error::commit ${_committer}: tool bot address as committer email"
+  assert_line "::error::commit ${_trailer}: tool bot address in message"
+}
+
+@test "check_commit_attribution.sh: another bot and a person whose address ends like the tool's bot pass (base#1991)" {
+  local _mail
+  for _mail in "49699333+dependabot[bot]@users.noreply.github.com" "1+x$(_bot_addr | cut -d+ -f2)" \
+    "1+$(_bot_addr | cut -d+ -f2 | sed 's/\[bot\]/b/')"; do
+    GIT_AUTHOR_EMAIL="${_mail}" git -C "${REPO}" commit -q --allow-empty -m "feat: x"
+  done
+
+  _run_pr
+  assert_equal "${status}" 0
+  assert_output --partial "no AI attribution in 3 commit(s)"
+}
