@@ -2109,3 +2109,27 @@ _517_stub_deploy() {
   assert_equal "${status}" "0"
   [[ "${stderr}" == *"setup_tui.sh"* ]] || fail "--help printed no usage: ${stderr}"
 }
+
+@test "setup_tui.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  local _sandbox="${TEMP_DIR}/repo"
+  mkdir -p "${_sandbox}/.base"
+  ln -s /source/dist/script/docker/wrapper/setup_tui.sh "${_sandbox}/setup_tui.sh"
+  : > "${_sandbox}/setup.toml"
+  seed_argv_hooks "${_sandbox}" setup_tui
+  # shellcheck disable=SC1091
+  source "${_sandbox}/setup_tui.sh"
+  assert_equal "${FILE_PATH}" "$(cd "${_sandbox}" && pwd -P)"
+  _transcript_begin() { :; }
+  _transcript_detach() { :; }
+  _backend_detect() { return 0; }
+  _load_current() { return 0; }
+  _tui_local_layer_notice() { :; }
+  _warn_if_lang_rejected() { :; }
+  _warn_if_deploy_word_ambiguous() { :; }
+  _edit_section_network() { :; }
+  _commit_and_setup() { :; }
+  run main --lang en network
+  assert_success
+  assert_hook_argv pre --lang en network
+  assert_hook_argv post --lang en network
+}
