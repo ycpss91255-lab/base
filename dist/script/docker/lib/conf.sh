@@ -2432,11 +2432,8 @@ _conf_upsert_scalar() {
         # `[[...]]`: an array-of-tables block, no table's scalar scope
         __current=""
       else
-        if (( _toml )); then
-          _conf_header_name "${__raw}" __current
-        else
-          __current="${__raw}"
-        fi
+        __current="${__raw}"
+        (( _toml )) && _conf_header_name "${__raw}" __current
         if [[ "${__current}" == "${_section}" ]]; then
           __in_sect=1
           __sect_found=1
