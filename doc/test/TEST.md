@@ -629,7 +629,9 @@ pre-PR mirror run the gates alone (`just test go-gates`).
 creates one throwaway downstream repo per start version, changes its settings
 the way a user would, upgrades it to this checkout's `HEAD` with the
 `upgrade.sh` that version installed, then builds it, runs it, checks that each
-setting still reaches the container, and stops it. It prints one Markdown
+setting still reaches the container, and stops it. A v0.42.x start
+version goes to v0.43.0-rc9 first, and a candidate that has the support floor
+must also refuse the direct upgrade and leave the repo unchanged. It prints one Markdown
 table and exits 1 if any row is `FAIL`. The start versions are the `_SCENARIOS`
 list in the script; add the release you just published to it. One of them
 alone runs as `just test downstream-upgrade from:v0.42.0`. The host needs
