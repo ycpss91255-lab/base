@@ -82,8 +82,10 @@ _check_site() {
   assert_failure
   run _check_site 'sort -V' 'a.sh:absent'
   assert_failure
+  assert_output 'a.sh:absent: no function absent'
   run _check_site 'sort -V' 'absent.sh'
   assert_failure
+  assert_output 'absent.sh: no such file absent.sh'
   run _check_site 'sort -V' '{a,b}.sh'
   assert_failure
   assert_output --partial 'does not call sort -V'
