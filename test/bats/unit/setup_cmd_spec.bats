@@ -4650,14 +4650,18 @@ _finished_pid() {
     "${_root}/base-conf-memo.hostA-1-${_self}-1${_start}" \
     "${_root}/base-conf-memo.hostA-1-${_self}-${_start}" \
     "${_root}/base-conf-memo.hostB-1-${_dead}-5" \
-    "${_root}/base-conf-memo.hostA-2-${_dead}-5"
+    "${_root}/base-conf-memo.hostA-2-${_dead}-5" \
+    "${_root}/base-conf-memo.hostA-1-${_dead}-5.backup" \
+    "${_root}/base-conf-memo.my-hostA-1-${_dead}-5"
   : > "${_root}/base-conf-memo.hostA-1-${_dead}-5.warned"
   ln -s "${TEMP_DIR}/elsewhere" "${_root}/base-conf-memo.hostA-1-${_dead}-6"
   _conf_memo_reclaim "${_root}" "hostA-1"
   run ls "${_root}"
   assert_output "$(printf '%s\n' \
     "base-conf-memo.hostA-1-${_self}-${_start}" \
+    "base-conf-memo.hostA-1-${_dead}-5.backup" \
     "base-conf-memo.hostA-1-${_dead}-6" \
+    "base-conf-memo.my-hostA-1-${_dead}-5" \
     "base-conf-memo.hostA-2-${_dead}-5" \
     "base-conf-memo.hostB-1-${_dead}-5" | sort)"
 }
@@ -4740,13 +4744,108 @@ _memo_open_case() {
   assert_output 1
 }
 
-@test "memo scope names the host and the PID namespace, or nothing (base#2658)" {
-  local _scope
-  HOSTNAME="host-a.example" _conf_memo_scope _scope
-  assert_equal "${_scope}" "host_a_example-$(readlink /proc/self/ns/pid | tr -dc '0-9')"
+@test "memo scope names the boot and the PID namespace, or nothing (base#2658)" {
+  local _scope _ns
+  _ns="$(readlink /proc/self/ns/pid | tr -dc '0-9')"
+  _conf_memo_scope _scope
+  assert_equal "${_scope}" "$(tr -d '-' < /proc/sys/kernel/random/boot_id)-${_ns}"
+  _conf_memo_boot_id() { local -n _out="$1"; _out=""; }
+  _conf_memo_scope _scope
+  assert_equal "${_scope}" ""
+  _conf_memo_boot_id() { local -n _out="$1"; _out="b00t"; }
   readlink() { return 1; }
   _conf_memo_scope _scope
   assert_equal "${_scope}" ""
+}
+
+@test "memo reclaim keeps the directory of another host whatever its name is (base#2658)" {
+  local _root="${TEMP_DIR}/memo" _dead _pair _scope_a _scope_b _boot
+  _finished_pid _dead
+  _conf_memo_boot_id() { local -n _out="$1"; _out="${_boot}"; }
+  for _pair in "|" "host|host" "host-1|host.1"; do
+    rm -rf "${_root}"
+    _boot=aaaa
+    HOSTNAME="${_pair%|*}" _conf_memo_scope _scope_a
+    mkdir -p "${_root}/base-conf-memo.${_scope_a}-${_dead}-5"
+    _boot=bbbb
+    HOSTNAME="${_pair#*|}" _conf_memo_scope _scope_b
+    _conf_memo_reclaim "${_root}" "${_scope_b}"
+    assert_equal "${_pair} $(ls "${_root}")" \
+      "${_pair} base-conf-memo.${_scope_a}-${_dead}-5"
+    _conf_memo_reclaim "${_root}" "${_scope_a}"
+    assert_equal "${_pair} $(ls "${_root}")" "${_pair} "
+  done
+}
+
+@test "memo start time is field 22 of proc stat, whatever the command is called (base#2658)" {
+  local _name="${TEMP_DIR}/x) R 1" _pid _start _expected _uptime
+  cp "$(command -v bash)" "${_name}"
+  mkfifo "${TEMP_DIR}/wait"
+  "${_name}" -c 'read -r _ < "$1"' _ "${TEMP_DIR}/wait" 3>&- &
+  _pid=$!
+  until [[ "$(cat "/proc/${_pid}/comm")" == "x) R 1" ]]; do sleep 0.05; done
+  _conf_memo_start_time "${_pid}" _start
+  _expected="$(sed 's/.*) //' "/proc/${_pid}/stat" | cut -d ' ' -f 20)"
+  read -r _uptime _ < /proc/uptime
+  printf 'go\n' > "${TEMP_DIR}/wait"
+  wait "${_pid}"
+  assert_equal "${_start}" "${_expected}"
+  assert [ "$(( _start / $(getconf CLK_TCK) ))" -le "${_uptime%.*}" ]
+  assert [ "$(( _start / $(getconf CLK_TCK) ))" -ge "$(( ${_uptime%.*} - 60 ))" ]
+}
+
+@test "memo reclaim removes only the files a memo is made of (base#2658)" {
+  local _root="${TEMP_DIR}/memo" _dead _dir _row
+  _finished_pid _dead
+  _dir="${_root}/base-conf-memo.hostA-1-${_dead}-5"
+  _row="$(printf 'row' | sha256sum)"
+  mkdir -p "${_dir}/sub"
+  : > "${_dir}/${_row%% *}"
+  : > "${_dir}/${_row%% *}.bak"
+  : > "${_dir}/notes.txt"
+  printf 'mine\n' > "${_dir}.warned"
+  printf 'mine\n' > "${_root}/base-conf-memo.hostA-1-${_dead}-6"
+  mkdir "${TEMP_DIR}/elsewhere"
+  : > "${TEMP_DIR}/elsewhere/${_row%% *}"
+  ln -s "${TEMP_DIR}/elsewhere" "${_root}/base-conf-memo.hostA-1-${_dead}-7"
+  : > "${_root}/base-conf-memo.hostA-1-${_dead}-7.warned"
+  _conf_memo_reclaim "${_root}" "hostA-1"
+  run ls "${_root}"
+  assert_output "$(printf '%s\n' "${_dir##*/}" "${_dir##*/}.warned" \
+    "base-conf-memo.hostA-1-${_dead}-6" "base-conf-memo.hostA-1-${_dead}-7")"
+  assert [ -f "${TEMP_DIR}/elsewhere/${_row%% *}" ]
+  run ls "${_dir}"
+  assert_output "$(printf '%s\n' "${_row%% *}.bak" notes.txt sub)"
+}
+
+@test "memo open makes a private directory, and cleans it when stopped right after (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  _memo_open_case hostA-1 5 '
+    umask 022
+    _conf_memo_open _dir _flag
+    stat -c %a "${_dir}"
+  '
+  assert_success
+  assert_output 700
+  _memo_open_case hostA-1 5 '
+    mkdir() { command mkdir "$@"; exit 0; }
+    _conf_memo_open _dir _flag
+  '
+  assert_success
+  run ls -A "${TEMP_DIR}/memo"
+  assert_output ""
+}
+
+@test "memo open goes on without a memo when no name can be made (base#2658)" {
+  mkdir -p "${TEMP_DIR}/memo"
+  _memo_open_case "" "" '
+    set -e
+    mktemp() { return 1; }
+    _conf_memo_open _dir _flag
+    printf "[%s] [%s]\n" "${_dir}" "${_flag}"
+  '
+  assert_success
+  assert_output "[] []"
 }
 
 @test "setup.sh apply cleans its memo and passes on the status of a failed generation (base#2658)" {

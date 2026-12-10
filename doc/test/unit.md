@@ -8058,7 +8058,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (245)
+### test/bats/unit/setup_cmd_spec.bats (250)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8318,7 +8318,12 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `memo open gives up a path it did not create and leaves it in place (base#2658)` | - |
 | `memo open still works when the process cannot be identified (base#2658)` | - |
 | `memo open registers its cleanup once however often it runs (base#2658)` | - |
-| `memo scope names the host and the PID namespace, or nothing (base#2658)` | - |
+| `memo scope names the boot and the PID namespace, or nothing (base#2658)` | - |
+| `memo reclaim keeps the directory of another host whatever its name is (base#2658)` | - |
+| `memo start time is field 22 of proc stat, whatever the command is called (base#2658)` | - |
+| `memo reclaim removes only the files a memo is made of (base#2658)` | - |
+| `memo open makes a private directory, and cleans it when stopped right after (base#2658)` | - |
+| `memo open goes on without a memo when no name can be made (base#2658)` | - |
 | `setup.sh apply cleans its memo and passes on the status of a failed generation (base#2658)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
