@@ -98,7 +98,7 @@ func TestMapNonGoModuleFilesTargetTheirPackages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeList: %v", err)
 	}
-	pkgs = append(pkgs, Package{ImportPath: "strings"})
+	pkgs = append(pkgs, Package{ImportPath: "strings"}, Package{ImportPath: "internal/goarch"})
 	every := []string{"cmd/x", "internal/b", "internal/c", "internal/d", "internal/helper", "internal/testcorpus"}
 	cases := []struct {
 		name     string
@@ -566,6 +566,7 @@ func TestMapAndCorpusImportersReadTheModuleRootPackage(t *testing.T) {
 		Package{ImportPath: fixtureModule + " [" + fixtureModule + ".test]"},
 		Package{ImportPath: fixtureModule + ".test", Deps: []string{fixtureModule + "/internal/testcorpus"}},
 		Package{ImportPath: "strings"},
+		Package{ImportPath: "internal/goarch"},
 	)
 	got, err := Map(header+"M\tdockerfile/config-gen/go.mod\n", fixtureModule, pkgs)
 	if err != nil {
