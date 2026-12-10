@@ -9950,6 +9950,14 @@ handing the extractor exactly them.
 | `toml-fixture: has a lint-static CI join` | One plain-runner lint group, no docker -- and exactly one, because none gates nothing and two pays twice |
 | `toml-fixture: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
 
+### test/bats/unit/tool_image_display_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `tool-image: the display callback gets kind, image, path, two empty fields and the lib dir (base#2626)` | - |
+| `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
+| `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
+
 ### test/bats/unit/tool_image_spec.bats (10)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
