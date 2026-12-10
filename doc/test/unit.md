@@ -2753,7 +2753,7 @@ three tests assert the repo's own published figure, not the generator.
 | `coverage_badge: every localized README shows the committed badge` | All three translations, by their own relative path |
 | `coverage_badge: the committed badge names the released version` | The published SVG and `.version` agree |
 | `coverage_badge: every README records the release step as hand-run, not the bump's` | - |
-| `coverage_badge: the recipe states the release order, coverage before the bump (base#1032)` | the ordering that costs a 34-minute run when it is done backwards |
+| `coverage_badge: --help states the release order, coverage before the bump (base#1032)` | - |
 
 ### test/bats/unit/coverage_gate_spec.bats (35)
 
