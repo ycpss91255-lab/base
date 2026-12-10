@@ -3118,7 +3118,8 @@ _df_create_user_run() {
   [[ "${_script}" == *groupadd*useradd*/etc/sudoers* ]] \
     || fail "create-user RUN not found in the sys stage"
   _script="${_script//\/etc\/sudoers/${_CU_DIR}/sudoers}"
-  run env PATH="${_CU_DIR}/bin:${PATH}" CU_DIR="${_CU_DIR}" \
+  run env -u BASH_ENV -u BASH_XTRACEFD -u KCOV_BASH_XTRACEFD -u LD_PRELOAD \
+    PATH="${_CU_DIR}/bin:${PATH}" CU_DIR="${_CU_DIR}" \
     USER_NAME=alice USER_GROUP="$1" USER_GID="$2" USER_UID="$3" \
     bash -euo pipefail -c "${_script}"
 }
