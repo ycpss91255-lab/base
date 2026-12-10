@@ -1265,3 +1265,10 @@ STUB
   assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
+
+@test "main: an argument after an empty first argument is refused, not upgraded to latest (base#2536)" {
+  _run_main "" --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
