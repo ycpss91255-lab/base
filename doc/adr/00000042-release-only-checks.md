@@ -55,6 +55,7 @@ longer block every change and block a release instead.
    |---|---|---|
    | `mutation-roster` | #2177 | `just test mutation-required` |
    | `config-gen-redpath` | #2176 | `just test go-redpath` |
+   | `downstream-upgrade` | #772 | `just test downstream-upgrade` |
 
 2. **The event alone decides.** The `classify` job's diff step writes the
    `select_<job>` key of each release-only job from the event and the ref,
@@ -117,8 +118,8 @@ The owner decided that the release-only checks pass before a release tag
 can be pushed, not after.
 
 - `self-test.yaml` has a `release-gate` job. Its check is named
-  `release-checks` only on a run that selected both release-only jobs, and
-  it passes only when `ci-rollup` and both of them succeeded. It runs under
+  `release-checks` only on a run that selected every release-only job, and
+  it passes only when `ci-rollup` and all of them succeeded. It runs under
   `always()`, so a failed need fails it instead of skipping it.
 - A pull request, a merge group and a push to `main` never produce that
   name, not even as a skip. GitHub counts a skipped check as passed, so a

@@ -611,25 +611,37 @@ validates every row), and the self-hosted `config-gen` job in
 no `if:` and no `continue-on-error`. No `test.sh` mode runs it, the no-flag
 `just test` included, and the pre-PR mirror lists it as excluded.
 
-**Before a release**, run both release-only checks, this roster and the config
-generator's redpath, on the commit to be tagged. The hosted run is the one the
+**Before a release**, run every release-only check on the commit to be tagged:
+this roster, the config generator's redpath and the downstream upgrade. The hosted run is the one the
 tag needs; the local commands find a failure sooner.
 
 ```bash
 just test mutation-required                 # local: the roster
 just test go-redpath                        # local: the redpath, every case
-gh workflow run self-test.yaml --ref main   # hosted: the whole CI, both included
+just test downstream-upgrade                # local: the downstream upgrade
+gh workflow run self-test.yaml --ref main   # hosted: the whole CI, all three included
 ```
 
 `just test go` runs the Go gates and then the redpath; a pull request and the
 pre-PR mirror run the gates alone (`just test go-gates`).
 
+`just test downstream-upgrade` (`script/ci/downstream_upgrade.sh`, base#772)
+creates one throwaway downstream repo per start version, changes its settings
+the way a user would, upgrades it to this checkout's `HEAD` with the
+`upgrade.sh` that version installed, then builds it, runs it, checks that each
+setting still reaches the container, and stops it. It prints one Markdown
+table and exits 1 if any row is `FAIL`. The start versions are the `_SCENARIOS`
+list in the script; add the release you just published to it. One of them
+alone runs as `just test downstream-upgrade from:v0.42.0`. The host needs
+docker, the tags, and network access to pull the base images. It covers the
+host's own arch only; the hosted job is amd64.
+
 The release steps:
 
 1. Run the hosted CI on `main`, the third command above.
 2. Wait for its `release-checks` check to pass. The `release-gate` job is named
-   that only on a run that selected both release-only jobs, and it passes only
-   when `ci-rollup` and both of them succeeded.
+   that only on a run that selected every release-only job, and it passes only
+   when `ci-rollup` and all of them succeeded.
 3. Tag that commit and push the tag.
 
 **Tag names.** A version tag is `vX.Y.Z` or `vX.Y.Z-rcN`: no leading zeros,
