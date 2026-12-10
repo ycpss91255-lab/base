@@ -515,6 +515,9 @@ scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会�
 把它移到 `.env.local`。已经有 `.env.local`，或 `.env` 只有注释时，改存成 `.env.bak`
 （已存在就用 `.env.bak.1`、`.bak.2`…），并列出不再生效的变量。
 
+不是 setup 生成的 `compose.yaml` 会先备份成 `compose.yaml.bak`（已存在就用
+`.bak.1`、`.bak.2`…）再被取代。里面的设置之后不再生效，需要的请写到 `setup.toml`。
+
 > **从 v0.43.0 之前升级**：`.env` 以前是手写文件。`just base upgrade` 会在任何
 > 东西重生它之前，先帮你把手写的 `.env` 改名成 `.env.local`。只拉取别人升级
 > 结果的 clone，第一次执行 `build`、`run` 或 `setup apply` 时也会这样做。
