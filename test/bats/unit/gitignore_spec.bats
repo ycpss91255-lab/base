@@ -76,6 +76,7 @@ teardown() {
 .env.local.toml
 .env.generated
 .env.bak
+.env.generated.bak
 .env.local.bak
 env.local.toml
 compose.yaml
@@ -358,6 +359,7 @@ EOF
 .env.local.toml
 .env.generated
 .env.bak
+.env.generated.bak
 .env.local.bak
 env.local.toml
 compose.yaml
