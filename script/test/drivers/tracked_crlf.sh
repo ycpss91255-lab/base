@@ -98,9 +98,9 @@ _tracked_crlf_gitdir_unreachable() {
   [[ ! -d "${_target}" ]]
 }
 
-# _tracked_crlf_listing <out_file>
-#   Write `git ls-files --eol -z` for ${REPO_ROOT} to <out_file> and return
-#   git's own status. `-z` because a path with a tab, a quote or a
+# _tracked_crlf_listing
+#   Print `git ls-files --eol -z` for ${REPO_ROOT} and return git's own
+#   status. `-z` because a path with a tab, a quote or a
 #   non-ASCII byte is C-quoted without it, and the report has to name the
 #   path a reader can pass straight back to git.
 #
@@ -111,8 +111,7 @@ _tracked_crlf_gitdir_unreachable() {
 #   the index and runs nothing from the tree, so the guard has nothing to
 #   protect here.
 _tracked_crlf_listing() {
-  local _out="${1:?BUG: _tracked_crlf_listing expects an output file}"
-  git -c "safe.directory=*" -C "${REPO_ROOT}" ls-files --eol -z > "${_out}"
+  git -c "safe.directory=*" -C "${REPO_ROOT}" ls-files --eol -z
 }
 
 _tracked_crlf_not_run() {
@@ -139,15 +138,9 @@ _run_tracked_crlf() {
     return
   fi
 
-  local _listing
-  _listing="$(mktemp)" || {
-    _die ci_tracked_crlf \
-      "could not create a temporary file for the 'git ls-files --eol' listing, so no tracked path was examined."
-    return 1
-  }
-
-  if ! _tracked_crlf_listing "${_listing}"; then
-    rm -f -- "${_listing}"
+  local -a _records=()
+  mapfile -d '' -t _records < <(_tracked_crlf_listing || exit)
+  if ! wait "$!"; then
     _die ci_tracked_crlf \
       "'git ls-files --eol' failed under ${REPO_ROOT} -- git's own message is above. The lint reads line endings from the index, so a tree that is not a git work tree (or whose index cannot be read) has nothing to examine, and passing here would be passing vacuously."
     return 1
@@ -160,9 +153,8 @@ _run_tracked_crlf() {
   # the FIRST tab -- a path may contain later ones -- and the attribute
   # field is whatever follows `attr/`.
   local -a _offenders=()
-  local _rec _meta _path _index _attr _total=0
-  while IFS= read -r -d '' _rec; do
-    _total=$(( _total + 1 ))
+  local _rec _meta _path _index _attr _total="${#_records[@]}"
+  for _rec in "${_records[@]}"; do
     _meta="${_rec%%$'\t'*}"
     _path="${_rec#*$'\t'}"
     _index="${_meta%% *}"
@@ -171,8 +163,7 @@ _run_tracked_crlf() {
     # Padded both sides so `-text` is matched as a whole word.
     [[ " ${_attr} " == *" -text "* ]] && continue
     _offenders+=("${_index#i/}"$'\t'"${_path}")
-  done < "${_listing}"
-  rm -f -- "${_listing}"
+  done
 
   if (( _total == 0 )); then
     _die ci_tracked_crlf \
