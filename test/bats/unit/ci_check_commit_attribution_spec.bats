@@ -25,6 +25,7 @@ setup() {
   git -C "${REPO}" config user.name t
   git -C "${REPO}" commit -q --allow-empty -m "base"
   BASE="$(git -C "${REPO}" rev-parse HEAD)"
+  unset GITHUB_BASE_REF GITHUB_EVENT_PATH
 }
 
 # Marker parts, joined at runtime.
@@ -529,4 +530,207 @@ _run_mg() {
   refute_output --partial "::error::"
   refute_output --partial "no range to check"
   assert_output --partial "no AI attribution in 2 commit(s)"
+}
+
+_event() {
+  jq -n --arg t "$1" --arg b "$2" '{pull_request: {title: $t, body: $b}}' \
+    > "${BATS_TEST_TMPDIR}/event.json"
+  export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/event.json"
+}
+
+@test "check_commit_attribution.sh: a pull request body with a co-author trailer fails though its commits are clean (base#1991)" {
+  _commit "feat: x"
+  _event "feat: x" "$(printf 'Closes #1\r\n\r\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_line "::error::pull request text: co-author trailer naming the model in message"
+  assert_line "::error::pull request text: noreply address in message"
+}
+
+@test "check_commit_attribution.sh: a pull request title with the generated-with footer fails (base#1991)" {
+  _commit "feat: x"
+  _event "$(printf '%s with %s Code' "Generated" "$(_model)")" ""
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_line "::error::pull request text: generated-with footer in message"
+}
+
+@test "check_commit_attribution.sh: a pull request body that only names the noreply address in prose passes (base#1991)" {
+  _commit "feat: x"
+  _event "feat: x" "$(printf 'Rejects %s in a trailer.\n\nCloses #1' "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 0
+  refute_output --partial "::error::"
+  assert_output --partial "no AI attribution in 1 commit(s)"
+}
+
+@test "check_commit_attribution.sh: a pull request with no body passes (base#1991)" {
+  _commit "feat: x"
+  printf '{"pull_request":{"title":"feat: x","body":null}}\n' > "${BATS_TEST_TMPDIR}/event.json"
+  export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/event.json"
+
+  _run_pr
+  assert_equal "${status}" 0
+}
+
+@test "check_commit_attribution.sh: an event payload with no readable pull request text fails (base#1991)" {
+  _commit "feat: x"
+  local _payload
+  for _payload in '' '{' '{}' '{"pull_request":{}}'; do
+    printf '%s' "${_payload}" > "${BATS_TEST_TMPDIR}/event.json"
+    export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/event.json"
+    _run_pr
+    assert_equal "${status}" 1
+    assert_output --partial "::error::cannot read the pull request title and body"
+  done
+  export GITHUB_EVENT_PATH="${BATS_TEST_TMPDIR}/absent.json"
+  _run_pr
+  assert_equal "${status}" 1
+}
+
+@test "check_commit_attribution.sh: a grep that errors fails instead of reading as no marker (base#1991)" {
+  _commit "$(printf 'feat: x\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\nexit 2\n' > "${BATS_TEST_TMPDIR}/bin/grep"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/grep"
+
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" _run_pr
+  assert_equal "${status}" 2
+  assert_output --partial "::error::grep failed with status 2"
+  refute_output --partial "no AI attribution in"
+}
+
+@test "check_commit_attribution.sh: a grep that errors only while it reads the trailer addresses fails (base#1991)" {
+  _commit "$(printf 'feat: x\n\nReviewed-by: Bot <%s>' "$(_addr)")"
+  local _real
+  _real="$(command -v grep)"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\ncase "$1" in -oE) exit 2 ;; esac\nexec %s "$@"\n' "${_real}" \
+    > "${BATS_TEST_TMPDIR}/bin/grep"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/grep"
+
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" _run_pr
+  assert_equal "${status}" 2
+  refute_output --partial "no AI attribution in"
+}
+
+@test "check_commit_attribution.sh: a commit walk that errors fails instead of reading as an empty range (base#1991)" {
+  _commit "$(printf 'feat: x\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  local _real
+  _real="$(command -v git)"
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\ncase "$1" in rev-list) exit 128 ;; esac\nexec %s "$@"\n' "${_real}" \
+    > "${BATS_TEST_TMPDIR}/bin/git"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/git"
+
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" _run_pr
+  assert_not_equal "${status}" 0
+  refute_output --partial "no AI attribution in"
+}
+
+_stale_base() {
+  git -C "${REPO}" checkout -q -b topic
+  _commit "feat: x"
+  git -C "${REPO}" checkout -q main
+  _commit "$(printf 'feat: old\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  OLD="$(git -C "${REPO}" rev-parse HEAD)"
+  git -C "${REPO}" update-ref refs/remotes/origin/main main
+  git -C "${REPO}" checkout -q topic
+  git -C "${REPO}" merge -q --no-edit main
+  export GITHUB_BASE_REF=main
+}
+
+@test "check_commit_attribution.sh: a base branch commit merged into the branch is outside the range when the base sha is stale (base#1991, base#1993)" {
+  _stale_base
+
+  _run_pr
+  assert_equal "${status}" 0
+  refute_output --partial "${OLD}"
+  assert_output --partial "no AI attribution in 2 commit(s)"
+}
+
+@test "check_commit_attribution.sh: the branch's own attributed commit still fails when the base sha is stale (base#1991, base#1993)" {
+  _stale_base
+  _commit "$(printf 'fix: y\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+  local _sha
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: co-author trailer naming the model in message"
+  refute_output --partial "${OLD}"
+}
+
+@test "check_commit_attribution.sh: a base branch that is not fetched leaves the range at the base sha and says so (base#1991)" {
+  _stale_base
+  git -C "${REPO}" update-ref -d refs/remotes/origin/main
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::notice::origin/main is not fetched"
+  assert_output --partial "::error::commit ${OLD}: "
+}
+
+_bot_addr() { printf '%s+%s[bot]@users.noreply.github.com' "209825114" "cla""ude"; }
+
+@test "check_commit_attribution.sh: the tool's GitHub app bot address fails as author, committer and trailer (base#1991)" {
+  local _author _committer _trailer
+  GIT_AUTHOR_EMAIL="$(_bot_addr)" git -C "${REPO}" commit -q --allow-empty -m "feat: a"
+  _author="$(git -C "${REPO}" rev-parse HEAD)"
+  GIT_COMMITTER_EMAIL="$(_bot_addr)" git -C "${REPO}" commit -q --allow-empty -m "feat: b"
+  _committer="$(git -C "${REPO}" rev-parse HEAD)"
+  _commit "$(printf 'feat: c\n\n%s: Bot <%s>' "$(_cab)" "$(_bot_addr)")"
+  _trailer="$(git -C "${REPO}" rev-parse HEAD)"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_line "::error::commit ${_author}: tool bot address as author email"
+  assert_line "::error::commit ${_committer}: tool bot address as committer email"
+  assert_line "::error::commit ${_trailer}: tool bot address in message"
+}
+
+@test "check_commit_attribution.sh: another bot and a person whose address ends like the tool's bot pass (base#1991)" {
+  local _mail
+  for _mail in "49699333+dependabot[bot]@users.noreply.github.com" "1+x$(_bot_addr | cut -d+ -f2)" \
+    "1+$(_bot_addr | cut -d+ -f2 | sed 's/\[bot\]/b/')"; do
+    GIT_AUTHOR_EMAIL="${_mail}" git -C "${REPO}" commit -q --allow-empty -m "feat: x"
+  done
+
+  _run_pr
+  assert_equal "${status}" 0
+  assert_output --partial "no AI attribution in 3 commit(s)"
+}
+
+@test "check_commit_attribution.sh: a co-author trailer with the model name in quotes fails (base#1991)" {
+  local _q _shas=() _sha
+  for _q in '"' "'"; do
+    _commit "$(printf 'feat: x\n\n%s: %s%s%s <x@example.com>' "$(_cab)" "${_q}" "$(_model)" "${_q}")"
+    _shas+=("$(git -C "${REPO}" rev-parse HEAD)")
+  done
+
+  _run_pr
+  assert_equal "${status}" 1
+  for _sha in "${_shas[@]}"; do
+    assert_line "::error::commit ${_sha}: co-author trailer naming the model in message"
+  done
+}
+
+@test "check_commit_attribution.sh: one trailer is reported once per marker (base#1991)" {
+  _commit "$(printf 'feat: x\n\n%s: %s X <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_equal "$(grep -c 'co-author trailer' <<<"${output}")" 1
+  assert_equal "$(grep -c 'noreply address' <<<"${output}")" 1
+}
+
+@test "check_commit_attribution.sh: a failure prints no text taken from the commit (base#1991)" {
+  _commit "$(printf '::warning::from-the-commit\n\n%s: %s from-the-commit <%s>' "$(_cab)" "$(_model)" "$(_addr)")"
+
+  _run_pr
+  assert_equal "${status}" 1
+  refute_output --partial "from-the-commit"
 }
