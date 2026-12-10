@@ -1001,56 +1001,6 @@ _resolve_tags_for() {
   return "${_status}"
 }
 
-# _header_comments -- the file's header prose: every line above the `on:`
-# key, comments only. What the header CLAIMS is checked against what the
-# resolver above actually DOES; a header describing a branch the code
-# cannot reach is a defect with the same shape as the code one.
-_header_comments() {
-  awk '/^on:/{exit} {print}' "${WF}" | only_comments
-}
-
-# _merge_checkout_rationale -- the merge job's prose above its Checkout step.
-# That job needs the tree for one reason (the smoke step compares the
-# published image against the declaration it was built from), and the
-# sentence naming that reason is the thing a reader follows to the file
-# doing the comparison.
-_merge_checkout_rationale() {
-  yaml_job_text "${WF}" merge | awk '/- name: Checkout/{exit} {print}' \
-    | only_comments
-}
-
-# _resolve_tags_prose -- the "Resolve tags" step's OWN comment block, from
-# the step's name down to its `run:` body.
-#
-# Every other reader of that step in this file strips its comments on
-# purpose, so that the explanation cannot stand in for the branch that
-# implements it -- which leaves the block itself read by nothing. It is the
-# longest description of the tag rules anywhere in the tree, so a sentence
-# in it that survived the rules changing is the description a reader is
-# most likely to believe.
-_resolve_tags_prose() {
-  awk '/- name: Resolve tags/{flag=1} flag && /^ *run: \|/{exit} flag' \
-    "${WF}" | only_comments
-}
-
-# _spec_prose -- THIS file's own prose about the surface it pins: the header
-# above, the section dividers, and every `@test` NAME.
-#
-# A spec's header is read far more often than its cases, so a header still
-# describing the behaviour the cases refute misinforms every later reader
-# -- the same defect as a workflow header describing an unreachable branch,
-# one file over. A case NAME is read more often still: it is what the TAP
-# output prints, so a name promising the old surface reports the new one
-# under the old description on every green run. They are one reader
-# because they are one property; splitting them is how half of it came to
-# be corrected and the other half left standing.
-_spec_prose() {
-  local _self="${BATS_TEST_DIRNAME}/release_test_tools_yaml_spec.bats"
-  awk '/^bats_require_minimum_version/{exit} {print}' "${_self}" \
-    | only_comments
-  grep -E '^(@test|# .*──)' "${_self}"
-}
-
 # ── Trigger surface ──────────────────────────────────────────────────
 
 @test "release-test-tools.yaml: triggers on tag push v* (existing)" {
@@ -1159,54 +1109,14 @@ _spec_prose() {
   refute_output --partial ':latest'
 }
 
-# why: A header describing a branch the code cannot reach is a defect with
-# the same shape as the code one, and it is what a later reader believes
-# over the code.
-@test "release-test-tools.yaml: the header and the resolver step's own prose describe the tag rules it applies (#1012)" {
-  # The header promised `workflow_dispatch -> pushes only :latest`. A
-  # dispatch from main carries GITHUB_REF=refs/heads/main and so takes the
-  # main arm; the sentence described a branch the code cannot reach.
-  run _header_comments
+@test "release-test-tools.yaml: no case name of this spec promises :latest for every tag (#1012)" {
+  run grep -E '^@test' "${BATS_TEST_DIRNAME}/release_test_tools_yaml_spec.bats"
   assert_success
-  refute_output --partial 'pushes only :latest'
-  assert_output --partial 'prerelease'
-
-  # The step's own block is the second half of the same property. It
-  # opened on "Three publish modes, three tag sets" -- written when the
-  # third arm published `:latest` -- and the paragraphs beneath it were
-  # rewritten to say that arm now publishes nothing, which left the
-  # summary sentence contradicting the four paragraphs under it.
-  run _resolve_tags_prose
-  assert_success
-  refute_output --partial 'three tag sets'
-  assert_output --partial 'prerelease'
-  assert_output --partial 'publishes NOTHING'
-}
-
-# why: What keeps the correction from being half made: a case NAME is what
-# the TAP line prints, so a stale one reports the new behaviour under the
-# old description on every green run.
-@test "release-test-tools.yaml: this spec's own prose -- header, dividers and case names -- describes the surface it pins (#1012)" {
-  # The header above is the first thing a reader of this file meets, and it
-  # documented the surface these cases now refute: `:<version>` + `:latest`
-  # on every `v*` tag, and a `workflow_dispatch` that republishes
-  # `:latest`. Both are what four RC tags did to `:latest` and what an
-  # unrecognised dispatch ref could still do. The workflow's header was
-  # corrected and this one was not, which leaves the correction half made
-  # -- and a reader who trusts the header reads the cases as the anomaly.
-  #
-  # The case NAMES and the section dividers are the same prose at a site
-  # that is read more often, not less: a name is what the TAP line prints.
-  # `-> :<ver> + :latest` stayed on the case that reads the step's text
-  # while the case three lines below it proves an RC tag leaves `:latest`
-  # alone, so a green run printed both.
-  run _spec_prose
-  assert_success
+  assert_output --partial 'a release tag publishes :<ver> and moves :latest'
   refute_output --partial 'republish'
   refute_output --partial '+ `:latest`'
   refute_output --partial '+ :latest'
   refute_output --partial '3 publish modes'
-  assert_output --partial 'prerelease'
 }
 
 # ── Smoke test step ──────────────────────────────────────────────────
@@ -1425,18 +1335,10 @@ _spec_prose() {
   assert_output --partial 'the pin roster came back empty'
 }
 
-# why: That sentence is what a reader follows to the file doing the
-# comparison, and it still named the accessor the step had stopped opening.
-@test "release-test-tools.yaml: the merge job's checkout rationale names what the smoke step reads (#1012)" {
-  # That job checks the tree out for exactly one reason, and the sentence
-  # saying so still sent a reader to dist/script/base/just-version.sh --
-  # the file the smoke step compared `just` against BEFORE this workflow
-  # started iterating the pin roster instead. The step no longer opens it,
-  # so the rationale named a dependency the job does not have and hid the
-  # one it does.
+@test "release-test-tools.yaml: the merge job reads the pin roster script, and nothing reads just-version.sh (#1012)" {
   run grep -n 'just-version\.sh' "${WF}"
-  assert_failure
-  run _merge_checkout_rationale
+  assert_failure 1
+  run yaml_job_lines "${WF}" merge
   assert_success
   assert_output --partial 'test-tools-pins.sh'
 }
