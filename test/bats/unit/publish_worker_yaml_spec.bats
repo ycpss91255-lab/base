@@ -1147,7 +1147,7 @@ _resolve_tags_for() {
 
 # The one yq selector for every actions/checkout step in the merge job, picked
 # by `uses`, not by name, so the base#1656 specs below select the same steps.
-readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("^actions/checkout@"))'
+readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("(?i)^actions/checkout@"))'
 
 # _merge_sparse_misses <workflow> -- print each .worker-base/<path> that a
 # merge step's run body names but no merge-job checkout's sparse-checkout
