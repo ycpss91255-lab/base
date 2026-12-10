@@ -1868,11 +1868,13 @@ _gen_setup_conf() {
     _error "Template setup.toml not found at ${_src}"
   fi
   if [[ "${_force}" == "true" ]]; then
+    _setup_lock "${REPO_ROOT}" || _error "Could not lock ${REPO_ROOT}"
     _reset_conf_backup init "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
   elif [[ -f "${_dst}" ]]; then
     _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
   fi
   cp -f "${_src}" "${_dst}"
+  _setup_unlock
   _log "Created ${_dst}"
   _log "Edit it to customize runtime settings for this repo."
 }
@@ -2231,6 +2233,7 @@ EOF
   fi
 
   _call_setup
+  _upgrade_sources_notice init "${REPO_ROOT}"
 
   # AFTER _call_setup, not at the end of _init_existing_repo, because
   # `setup.toml` is written there and it is one of the paths

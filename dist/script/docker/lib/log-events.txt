@@ -20,6 +20,7 @@ conf_reset
 conf_backed_up
 conf_backup_failed
 setup_locked
+setup_lock_unavailable
 upgrade_source_not_moved
 upgrade_source_kept
 upgrade_source_ignored

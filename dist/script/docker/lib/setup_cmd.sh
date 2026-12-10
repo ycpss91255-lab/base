@@ -1586,8 +1586,15 @@ _setup_reset() {
     esac
   fi
 
-  _reset_conf_backup setup "${_base_path}" "${_quiet}" || return 1
-  rm -f -- "${_conf}" || return 1
+  local _rc=0
+  _setup_lock "${_base_path}" || return 1
+  if ! _reset_conf_backup setup "${_base_path}" "${_quiet}"; then
+    _rc=1
+  elif [[ -f "${_conf}" ]]; then
+    _config_backup_remove setup "${_conf}" 1 || _rc=1
+  fi
+  _setup_unlock
+  (( _rc == 0 )) || return 1
 
   if [[ "${_quiet}" -eq 0 ]]; then
     _log_info setup conf_reset "display=$(_setup_msg reset "done")"

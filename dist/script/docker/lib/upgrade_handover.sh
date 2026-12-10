@@ -75,20 +75,30 @@ _upgrade_keeps_source() {
 }
 
 _upgrade_source_keep() {
+  local _root="${1:?"${FUNCNAME[0]}: missing repo root"}" _src="${2:?"${FUNCNAME[0]}: missing source"}" _record
+  _record="$(_upgrade_source_record "${_root}" "${_src}")" || return 0
+  { _upgrade_source_sum "${_root}/${_src}" > "${_record}"; } 2>/dev/null || rm -f -- "${_record}"
+}
+
+_upgrade_sources_notice() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}" _root="${2:?"${FUNCNAME[0]}: missing repo root"}"
-  local _src="${3:?"${FUNCNAME[0]}: missing source"}" _dst="${4:?"${FUNCNAME[0]}: missing target"}"
-  local _record _message
-  if _record="$(_upgrade_source_record "${_root}" "${_src}")"; then
-    { _upgrade_source_sum "${_root}/${_src}" > "${_record}"; } 2>/dev/null || rm -f -- "${_record}"
-  fi
-  case "${_LANG:-en}" in
-    zh-TW) _message="${_src} 已轉換成 ${_dst}，之後以 ${_dst} 為準，要改設定請改它。升級期間不會動 ${_src}；下一次 just docker build、run 或 setup apply 會把它移成備份" ;;
-    zh-CN) _message="${_src} 已转换成 ${_dst}，之后以 ${_dst} 为准，要改设置请改它。升级期间不会动 ${_src}；下一次 just docker build、run 或 setup apply 会把它移成备份" ;;
-    ja) _message="${_src} を ${_dst} に変換しました。今後は ${_dst} が有効なので、設定はそちらを変更してください。アップグレード中は ${_src} に触れません。次の just docker build、run、setup apply がバックアップへ移します" ;;
-    *) _message="MIGRATION: ${_src} was converted to ${_dst}, which is in effect from now on; change settings there. ${_src} is not touched during the upgrade; the next just docker build, run or setup apply moves it to a backup" ;;
-  esac
-  _log_warn "${_service}" upgrade_source_kept "display=${_message}" "path=${_root}/${_src}" \
-    "target=${_root}/${_dst}" "upgrade_state=${_BASE_UPGRADE_RUNNING:-}"
+  local _src _dst _message
+  _upgrade_is_running || return 0
+  while IFS=$'\t' read -r _src _dst; do
+    [[ -f "${_root}/${_src}" && -f "${_root}/${_dst}" ]] || continue
+    if ! _upgrade_source_is_converted "${_root}" "${_src}" "${_dst}"; then
+      _upgrade_source_ignored_notice "${_service}" "${_root}/${_src}" "${_root}/${_dst}"
+      continue
+    fi
+    case "${_LANG:-en}" in
+      zh-TW) _message="${_src} 已轉換成 ${_dst}，之後以 ${_dst} 為準，要改設定請改它。升級期間不會動 ${_src}；下一次 just docker build、run 或 setup apply 會把它移成備份" ;;
+      zh-CN) _message="${_src} 已转换成 ${_dst}，之后以 ${_dst} 为准，要改设置请改它。升级期间不会动 ${_src}；下一次 just docker build、run 或 setup apply 会把它移成备份" ;;
+      ja) _message="${_src} を ${_dst} に変換しました。今後は ${_dst} が有効なので、設定はそちらを変更してください。アップグレード中は ${_src} に触れません。次の just docker build、run、setup apply がバックアップへ移します" ;;
+      *) _message="MIGRATION: ${_src} was converted to ${_dst}, which is in effect from now on; change settings there. ${_src} is not touched during the upgrade; the next just docker build, run or setup apply moves it to a backup" ;;
+    esac
+    _log_warn "${_service}" upgrade_source_kept "display=${_message}" "path=${_root}/${_src}" \
+      "target=${_root}/${_dst}" "upgrade_state=${_BASE_UPGRADE_RUNNING:-}"
+  done < <(_ini_to_toml_conversions)
 }
 
 _upgrade_source_is_converted() {
@@ -119,7 +129,7 @@ _upgrade_source_ignored_notice() {
 
 _upgrade_source_retire() {
   local _service="${1:?}" _file="${2:?}" _target="${3:?}" _message
-  if _config_backup "${_service}" "${_file}" >&2 && rm -f -- "${_file}"; then
+  if _config_backup_remove "${_service}" "${_file}" >&2; then
     return 0
   fi
   case "${_LANG:-en}" in

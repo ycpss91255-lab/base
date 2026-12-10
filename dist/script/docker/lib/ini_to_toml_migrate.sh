@@ -701,11 +701,11 @@ _migrate_ini_to_toml() {
     if _ini_to_toml_convert "${_ini}" "${_toml}"; then
       if _upgrade_keeps_source "${_root}" "${_src}"; then
         _ini_to_toml_record "${_dst}"
-        _upgrade_source_keep init "${_root%/}" "${_src}" "${_dst}"
+        _upgrade_source_keep "${_root%/}" "${_src}"
         continue
       fi
       _bak="$(_config_backup_path "${_ini}")"
-      if ! _config_backup init "${_ini}" 1 || ! rm -f -- "${_ini}"; then
+      if ! _config_backup_remove init "${_ini}" 1; then
         _rc=1
         continue
       fi
@@ -781,8 +781,7 @@ _migrate_env_local_to_toml() {
   _ini_to_toml_commit "${_env}" "${_tmp}" "${_toml}" || return 1
   local _bak
   _bak="$(_config_backup_path "${_env}")"
-  _config_backup init "${_env}" 1 || return 1
-  rm -f -- "${_env}" || return 1
+  _config_backup_remove init "${_env}" 1 || return 1
   _log_warn init env_local_to_toml_migrated \
     "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to ${_bak##*/}." \
     "path=${_toml}"
