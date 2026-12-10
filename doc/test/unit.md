@@ -11017,6 +11017,18 @@ overlay; writes no override)
 | `setup_tui.sh --help still exits 0 (base#2543)` | - |
 | `setup_tui.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
 
+### test/bats/unit/upgrade_handover_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `_upgrade_state: 0 only for upgrade.sh on top of base's own subtree merge (base#2732)` | - |
+| `_upgrade_state: 1 for a plain init (base#2732)` | - |
+| `_upgrade_state: 2 when only one of the two signs is there (base#2732)` | - |
+| `_upgrade_state: the merge counts only while it is HEAD (base#2732)` | - |
+| `_upgrade_state: the first subtree add is not an upgrade (base#2732)` | - |
+| `_upgrade_state: a repo below the top level compares its own subtree path (base#2732)` | - |
+| `_upgrade_detect leaves no sign behind when init is not run by an upgrade (base#2732)` | - |
+
 ### test/bats/unit/upgrade_migration_reachability_spec.bats (5)
 
 | Test | Description |
