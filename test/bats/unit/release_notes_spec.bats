@@ -935,7 +935,9 @@ _final_series() {
 
 @test "release_notes.sh --page: upgrade steps that never name the version being released are refused (#2132)" {
   _final_series
-  sed -i 's/upgrade v0\.9\.1/upgrade <version>/' "${CL}/v0.9.md"
+  sed -i -e 's/upgrade v0\.9\.1/upgrade <version>/' \
+    -e 's/^The summary of this release/The summary of v0.9.1/' "${CL}/v0.9.md"
+  grep -q '^The summary of v0\.9\.1' "${CL}/v0.9.md"
 
   run "${NOTES}" --page v0.9.1 "${CL}"
   assert_failure 1
