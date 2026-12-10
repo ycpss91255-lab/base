@@ -1836,3 +1836,57 @@ _put_work_dir() {
   assert [ -f "${_d}/elsewhere/keep" ]
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: a work dir that another deploy is still starting is not reported (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  mkdir "${_d}/tmp/base-deploy.starting01" "${_d}/tmp/base-deploy.starting02"
+  : > "${_d}/tmp/base-deploy.starting02/owner"
+  run _deploy_with_fake_docker "${_d}"
+  assert_success
+  refute_output --partial "base-deploy.starting"
+  assert [ -d "${_d}/tmp/base-deploy.starting01" ]
+  assert [ -f "${_d}/tmp/base-deploy.starting02/owner" ]
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: the work dir names its owner before any slow step (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  FAKE_DAEMON="${_d}/daemon" TMPDIR="${_d}/tmp" PATH="${_d}/bin:${PATH}" \
+    run bash -c '
+      source /source/dist/script/docker/wrapper/setup.sh
+      seen="$1/seen"
+      eval "_real$(declare -f _deploy_list_children)"
+      _deploy_list_children() {
+        [[ -e "${seen}" ]] || cat "${TMPDIR}"/base-deploy.*/owner > "${seen}" 2>&1 || true
+        _real_deploy_list_children "$@"
+      }
+      SETUP_DETECT_DRI_GROUPS="" _generate_deploy_bundle "$1" runtime "$1/deploy/out"' _ "${_d}"
+  assert_success
+  run cat "${_d}/seen"
+  assert_output --regexp '^1:[0-9]+:[0-9]+:'
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: stops when its private work dir cannot be created (base#2663)" {
+  local _d; _d="$(mktemp -d)"
+  _reclaim_fixture "${_d}"
+  local _mkdir; _mkdir="$(command -v mkdir)"
+  cat > "${_d}/bin/mkdir" <<SH
+#!/usr/bin/env bash
+if [[ "\${!#}" == */base-deploy.*/bundle ]]; then
+  echo "mkdir: no space left" >&2
+  exit 1
+fi
+exec ${_mkdir} "\$@"
+SH
+  chmod +x "${_d}/bin/mkdir"
+  run _deploy_with_fake_docker "${_d}"
+  assert_failure
+  assert_output --partial "no space left"
+  assert [ ! -e "${_d}/deploy/out" ]
+  run ls -A "${_d}/tmp"
+  assert_output ""
+  rm -rf "${_d}"
+}
