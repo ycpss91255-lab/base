@@ -13,7 +13,8 @@ sibling docs below.
 > released version's figure belongs to that release.
 >
 > The `just test` self-test suite is **Unit + Integration** -- what CI runs
-> in the `coverage` matrix (under kcov) and the `bats-fragile` job (the
+> in the `bats-unit` matrix on a pull request, and elsewhere in the
+> `coverage` matrix (under kcov) plus the `bats-fragile` job (the
 > kcov-fragile tests, uninstrumented). System and smoke specs are
 > catalogued here too but are **not** part of it: System specs need host
 > docker access and are opt-in, and smoke specs are Dockerfile
@@ -667,15 +668,12 @@ specs themselves. Regenerate with `just test sync-docs`; validate without
 writing with `just test sync-docs-check`. See [unit.md](unit.md) for the full
 contract.
 
-**Where a description is written.** Not here. A test's description is a
-`# why:` comment block on the lines immediately above its `@test` in the spec
-file, and a spec file's blurb is a `# why:` block in its opening comment run;
-`sync-doc-counts.sh` renders both into the fenced region of each catalogue.
-Editing that region does nothing -- it is replaced wholesale on every run, so
-a row deleted here comes back byte-for-byte and a description reworded here is
-overwritten. Deleting the block in the spec is the one edit that changes the
-catalogue, and the drift gate fails on it. Renaming a test carries its
-description, because the description moved with the lines above it.
+**Where a description is written.** Nowhere, for a new test: new tests carry
+no comments, and the reason goes in the commit message
+([commit-and-pr-sizing.md](../agents/commit-and-pr-sizing.md)). Older specs
+still have `# why:` comment blocks, which `sync-doc-counts.sh` renders into
+the fenced region of each catalogue until they are removed. Editing that
+region does nothing -- it is replaced wholesale on every run.
 `just test lint --catalog-description` is the rule at its source: it reads
 `^@test` over the spec trees, so no section shape can take a test out of it.
 A `@test` without a marker is allowed: the lint prints how many there are and

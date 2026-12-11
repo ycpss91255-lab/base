@@ -1861,7 +1861,7 @@ EOF
     /- name: Build devel-test stage/ { inside = 1 }
     inside && /^[[:space:]]*- name:/ && !/Build devel-test stage/ { inside = 0 }
     inside { print }
-  ' "${_yaml}"
+  ' <(canonical_expr < "${_yaml}")
   assert_success
   # build-arg must wire the derived reference in, not a tag spelled here
   assert_output --partial 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}'
@@ -3487,7 +3487,8 @@ FIXTURE
   # runtime build steps (devel joined in base#1670, runtime in base#1680),
   # plus the no-cache retry build of each of those four (base#1702; the
   # runtime retry's forward joined in base#1680).
-  run grep -cE '^            TEST_TOOLS_IMAGE=\$\{\{ steps\.testtools\.outputs\.image \}\}$' "${_wf}"
+  run grep -cE '^            TEST_TOOLS_IMAGE=\$\{\{ steps\.testtools\.outputs\.image \}\}$' \
+    <(canonical_expr < "${_wf}")
   assert_output "8"
 }
 

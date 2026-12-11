@@ -3696,6 +3696,29 @@ ok integration tagged fragile
 ok unit tagged fragile"
 }
 
+@test "_run_unit_shard: the shards together run every spec holding a kcov-fragile test, unfiltered and without COVERAGE (base#2656)" {
+  local _log="${BATS_TEST_TMPDIR}/bats.args"
+  mock_cmd "bats" 'printf "%s\n" "COVERAGE=${COVERAGE:-}" "$@" >> "'"${_log}"'"'
+  run env -u COVERAGE bash -c '
+    source /source/script/test/test.sh
+    for _n in 1 2 3; do _run_unit_shard "${_n}/3"; done
+  '
+  assert_success
+  run grep -cx 'COVERAGE=' "${_log}"
+  assert_output 3
+  run grep -E '^(-f|--filter.*|--negative-filter)$' "${_log}"
+  assert_failure
+  local -a _tagged=()
+  mapfile -t _tagged < <(grep -rlE '^# bats (file|test)_tags=.*kcov-fragile' \
+    --include='*.bats' /source/test/bats/unit /source/test/bats/integration)
+  [ "${#_tagged[@]}" -gt 0 ] || fail "no spec carries the kcov-fragile tag; the tag scan did not resolve"
+  local _f _bad=""
+  for _f in "${_tagged[@]}"; do
+    [ "$(grep -cFx -- "${_f}" "${_log}")" -eq 1 ] || _bad+=" ${_f}"
+  done
+  [ -z "${_bad}" ] || fail "kcov-fragile spec(s) not run by exactly one bats-unit shard:${_bad}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # --bats-fragile: the kcov-fragile tests run in plain mode
 #
