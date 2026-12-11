@@ -3211,7 +3211,7 @@ are refused before any build or bundle step.
 | `doc/deprecations.md: every file in the [deploy] runtime removal list exists (base#2564)` | - |
 | `doc/deprecations.md: every name in the [deploy] runtime removal list is in the code of its file (base#2564)` | - |
 
-### test/bats/unit/derived_figures_lint_spec.bats (121)
+### test/bats/unit/derived_figures_lint_spec.bats (131)
 
 | Test | Description |
 |------|-------------|
@@ -3238,6 +3238,16 @@ are refused before any build or bundle step.
 | `_run_derived_figures: FAILS when the listed sections differ from SCHEMA_SECTIONS (#874)` | - |
 | `_run_derived_figures: FAILS when the listed sections are out of template order (#874)` | - |
 | `_run_derived_figures: FAILS when the section heading is absent (no vacuous pass) (#874)` | - |
+| `_run_derived_figures: FAILS on an overview key nothing defines, naming file, line and key (base#2578)` | - |
+| `_run_derived_figures: FAILS on an overview key that belongs to another section (base#2578)` | - |
+| `_run_derived_figures: FAILS on an unknown overview key on a continuation line (base#2578)` | - |
+| `_run_derived_figures: FAILS on an unknown overview key after a sentence in prose (base#2578)` | - |
+| `_run_derived_figures: FAILS on an overview list or wildcard key with no matching family (base#2578)` | - |
+| `_run_derived_figures: FAILS on an unknown overview key in a translation's full-width punctuation (base#2578)` | - |
+| `_run_derived_figures: FAILS when an overview section names no key (base#2578)` | - |
+| `_run_derived_figures: FAILS when a translation has no setup.toml overview (base#2578)` | - |
+| `_run_derived_figures: PASSES on key notations, values and prose in the overview (base#2578)` | - |
+| `_run_derived_figures: the shipped overviews pass, and fail once a listed key is renamed (base#2578)` | - |
 | `_run_derived_figures: FAILS when a required doc file is missing (no vacuous pass) (#874)` | - |
 | `_run_derived_figures: FAILS when the dist/ scan root is missing (no vacuous pass) (#874)` | - |
 | `_derived_default_coverage: reads the flag off the _run_via_compose ci calls (base#1121)` | The figure itself. Read it wrong and every rule built on it is wrong in the same direction, silently -- so the derivation is pinned in both states of the code, not just the one the tree is in today |

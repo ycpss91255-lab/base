@@ -79,18 +79,28 @@ _write_setup_toml() {
 # overview agrees with SCHEMA_SECTIONS, plus any extra prose lines.
 _write_readme() {
   {
-    printf '# base\n\n### One conf, %s sections\n\n```\n' \
+    printf '# base\n\n### One conf, %s sections\n\n' \
       "${#SCHEMA_SECTIONS[@]}"
-    local _section
-    for _section in "${SCHEMA_SECTIONS[@]}"; do
-      printf '[%s]    key = value\n' "${_section}"
-    done
-    printf '```\n\n'
+    _conf_overview
+    printf '\n'
     if [[ $# -gt 0 ]]; then
       printf '%s\n' "$@"
     fi
     printf '\n%s\n' "$(_drift_sections)"
   } > "${SCRATCH}/README.md"
+}
+
+_conf_overview() {
+  local _section _key
+  local -a _keys=()
+  printf '```\n'
+  for _section in "${SCHEMA_SECTIONS[@]}"; do
+    _schema_section_keys "${_section}" _keys
+    _key="$(printf '%s\n' "${_keys[@]}" | LC_ALL=C sort | head -n 1)"
+    [[ "${_key}" == *_ ]] && _key+='N'
+    printf '[%s]    %s = value\n' "${_section}" "${_key}"
+  done
+  printf '```\n'
 }
 
 # _drift_sections [stored-keys-sentence] -- the two sections figure 4 pins,
@@ -120,6 +130,11 @@ _write_localized() {
   printf '%s\n' \
     '<!-- sync: base aaaaaaaaaaaa bbbbbbbbbbbb -->' \
     '# base' \
+    '' \
+    "<!-- sync: one-conf-${#SCHEMA_SECTIONS[@]}-sections aaaaaaaaaaaa bbbbbbbbbbbb -->" \
+    '### translated conf heading' \
+    '' \
+    "$(_conf_overview)" \
     '' \
     '<!-- sync: when-setupsh-runs aaaaaaaaaaaa bbbbbbbbbbbb -->' \
     '### translated trigger list' \
@@ -493,7 +508,7 @@ _append() {
 @test "_run_derived_figures: FAILS when the listed sections differ from SCHEMA_SECTIONS (#874)" {
   # The count is only the list's length; a block that drops [security] and
   # invents [extras] keeps the length and is still wrong.
-  sed -i 's/^\[security\]    key = value$/[extras]    key = value/' \
+  sed -i 's/^\[security\] /[extras] /' \
     "${SCRATCH}/README.md"
   run _run_derived_figures
   [ "${status}" -ne 0 ]
@@ -514,6 +529,128 @@ _append() {
   run _run_derived_figures
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"One conf"* ]]
+}
+
+# ════════════════════════════════════════════════════════════════════
+# _run_derived_figures: the setup.toml keys the overview names (base#2578)
+# ════════════════════════════════════════════════════════════════════
+
+_overview_line() {
+  local _rel="${1}" _section="${2}" _text="${3}"
+  local _tmp="${BATS_TEST_TMPDIR}/overview"
+  awk -v section="[${_section}] " -v text="${_text}" \
+    'index($0, section) == 1 { print section text; next } { print }' \
+    "${SCRATCH}/${_rel}" > "${_tmp}"
+  cat "${_tmp}" > "${SCRATCH}/${_rel}"
+}
+
+_assert_overview_rejects() {
+  local _rel="${1}" _section="${2}" _key="${3}"
+  local _line
+  _line="$(grep -nF -- "${_key}" "${SCRATCH}/${_rel}" | head -n 1 | cut -d: -f1)"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "${_rel}:${_line}: setup.toml overview lists [${_section}] ${_key}"
+}
+
+@test "_run_derived_figures: FAILS on an overview key nothing defines, naming file, line and key (base#2578)" {
+  _overview_line README.md build \
+    'apt_mirror_ubuntu, apt_mirror_debian            # Dockerfile build args'
+  _assert_overview_rejects README.md build apt_mirror_ubuntu
+  assert_output --partial '[build] apt_mirror_debian'
+}
+
+@test "_run_derived_figures: FAILS on an overview key that belongs to another section (base#2578)" {
+  _overview_line README.md network \
+    'mode (host|bridge|none), ipc, pid (host|private), privileged'
+  _assert_overview_rejects README.md network privileged
+}
+
+@test "_run_derived_figures: FAILS on an unknown overview key on a continuation line (base#2578)" {
+  _overview_line README.md logging \
+    'driver (json-file default), max_size
+           local_dir (host-side log dir; bind-mounted)'
+  _assert_overview_rejects README.md logging local_dir
+}
+
+@test "_run_derived_figures: FAILS on an unknown overview key after a sentence in prose (base#2578)" {
+  _overview_line README.md lifecycle \
+    'restart (no|always)
+           default unless-stopped; see
+           doc/guide/lifecycle.md. reaper (true|false) — Docker init/PID1'
+  _assert_overview_rejects README.md lifecycle reaper
+}
+
+@test "_run_derived_figures: FAILS on an overview list or wildcard key with no matching family (base#2578)" {
+  _overview_line README.md volumes 'mount_1 (workspace)
+           volume_2..volume_N (extra host mounts)'
+  _overview_line README.md lifecycle 'restart, healthcheck_* — probe'
+  _assert_overview_rejects README.md volumes volume_2
+  assert_output --partial '[volumes] volume_N'
+  assert_output --partial '[lifecycle] healthcheck_*'
+}
+
+@test "_run_derived_figures: FAILS on an unknown overview key in a translation's full-width punctuation (base#2578)" {
+  _write_localized ja
+  _overview_line doc/readme/README.ja.md security \
+    'privileged（false）、cap_add_N、capability_drop_N
+           （既定は最小;対応する *_inherit トグル）'
+  _assert_overview_rejects doc/readme/README.ja.md security capability_drop_N
+}
+
+@test "_run_derived_figures: FAILS when an overview section names no key (base#2578)" {
+  _overview_line README.md gui 'Display support'
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "README.md: setup.toml overview names no key for [gui]"
+}
+
+@test "_run_derived_figures: FAILS when a translation has no setup.toml overview (base#2578)" {
+  _write_localized ja
+  sed -i '/^<!-- sync: one-conf-/d' "${SCRATCH}/doc/readme/README.ja.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md: setup.toml overview"
+}
+
+@test "_run_derived_figures: PASSES on key notations, values and prose in the overview (base#2578)" {
+  printf '%s\n' '' '[[image.rules]]' 'rule = "@basename"' >> "${SCRATCH}/dist/setup.toml"
+  _overview_line README.md image 'rules = prefix:docker_, suffix:_ws, @basename'
+  _overview_line README.md build 'target_arch (empty = host arch), network (auto|off)
+           arg_N = KEY=VALUE — Dockerfile build args, written as [[build.args]]
+           key/value blocks (template: APT_MIRROR_UBUNTU, TZ)'
+  _overview_line README.md lifecycle 'restart (no|always)
+           default unless-stopped; DEPLOY-scoped — see
+           doc/guide/lifecycle.md. init (true|false) — Docker init/PID1
+           reaper; default true. watchdog_* — in-container health probe, opt-in'
+  _overview_line README.md security 'privileged (false), cap_add_N
+           (opt-in; a ["stage:<name>"] override adds the
+           matching *_inherit toggles)'
+  _overview_line README.md volumes 'mount_1 (workspace)
+           mount_2..mount_N (extra host mounts)'
+  run _run_derived_figures
+  assert_success
+  assert_output --partial 'clean'
+}
+
+@test "_run_derived_figures: the shipped overviews pass, and fail once a listed key is renamed (base#2578)" {
+  local _rel
+  for _rel in README.md doc/readme/README.ja.md doc/readme/README.zh-CN.md \
+    doc/readme/README.zh-TW.md dist/setup.toml; do
+    cp "/source/${_rel}" "${SCRATCH}/${_rel}"
+  done
+  run _run_derived_figures
+  refute_output --partial 'setup.toml overview'
+  for _rel in README.md doc/readme/README.ja.md doc/readme/README.zh-CN.md \
+    doc/readme/README.zh-TW.md; do
+    sed -i 's/container_log_keep/container_log_count/' "${SCRATCH}/${_rel}"
+  done
+  run _run_derived_figures
+  assert_failure
+  for _rel in README.md doc/readme/README.ja.md doc/readme/README.zh-CN.md \
+    doc/readme/README.zh-TW.md; do
+    assert_output --regexp "${_rel}:[0-9]+: setup.toml overview lists \[logging\] container_log_count"
+  done
 }
 
 # ════════════════════════════════════════════════════════════════════

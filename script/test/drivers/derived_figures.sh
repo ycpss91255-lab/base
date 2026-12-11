@@ -343,6 +343,110 @@ _derived_check_conf_sections() {
   return "${_violations}"
 }
 
+_derived_overview_tokens() {
+  local _file="$1" _heading="$2" _id="$3"
+  awk -v heading="${_heading}" -v marker="<!-- sync: ${_id} " '
+    function claim(item, listed,    key, annotated) {
+      sub(/^[ \t]+/, "", item)
+      key = item
+      annotated = sub(/[ \t]+(\(|=|—|#).*$/, "", key)
+      sub(/[ \t]+$/, "", key)
+      if (key !~ /^[a-z][a-z0-9_]*[N*]?$/) return 0
+      if (!listed && !annotated && key !~ /_/) return 0
+      print FNR "|" section "|" key
+      return 1
+    }
+    !started {
+      if ($0 == heading) { started = 1; headed = 1 }
+      else if (index($0, marker) == 1) started = 1
+      next
+    }
+    /^```/ { if (fenced) exit; fenced = 1; next }
+    !fenced { if (/^#+ /) { if (headed) exit; headed = 1 } next }
+    {
+      line = $0
+      listed = 0
+      if (match(line, /^\[[a-z_]+\]/)) {
+        section = substr(line, 2, RLENGTH - 2)
+        line = substr(line, RLENGTH + 1)
+        listed = 1
+        depth = 0
+        print FNR "|" section "|"
+      }
+      gsub(/（/, " (", line)
+      gsub(/）/, ")", line)
+      gsub(/，|、|；|;|\.\./, ",", line)
+      gsub(/。/, ". ", line)
+      text = ""
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (c == "(") { if (depth++ == 0) text = text c }
+        else if (c == ")") { if (depth > 0) depth-- }
+        else if (depth == 0) text = text c
+      }
+      sentences = split(text, sentence, /\.([ \t]+|$)/)
+      for (s = 1; s <= sentences; s++) {
+        items = split(sentence[s], item, ",")
+        for (i = 1; i <= items; i++) {
+          if (claim(item[i], listed)) listed = 1
+          if (item[i] ~ /[ \t](—|#)/) break
+        }
+      }
+    }
+  ' "${_file}"
+}
+
+_derived_overview_key_exists() {
+  local _section="$1" _key="$2" _canon='' _name
+  if [[ "${_key}" == *'*' ]]; then
+    for _name in "${!SCHEMA_VALIDATOR[@]}"; do
+      [[ "${_name}" == "${_section}.${_key%'*'}"* ]] && return 0
+    done
+    return 1
+  fi
+  _schema_canonical_key "${_section}" "${_key/%_N/_1}" _canon
+  [[ -n "${_canon}" ]] && return 0
+  grep -qE "^(# )?\[\[${_section}\.${_key}\]\]" \
+    "${REPO_ROOT}/${_DERIVED_FIGURES_CAPS_FILE}"
+}
+
+_derived_check_overview_keys() {
+  local _file="$1" _rel="$2"
+  local _count="${#SCHEMA_SECTIONS[@]}"
+  local -a _tokens=()
+  mapfile -t _tokens < <(_derived_overview_tokens "${_file}" \
+    "${_DERIVED_FIGURES_CONF_HEADING/<N>/${_count}}" "one-conf-${_count}-sections")
+
+  if [[ "${#_tokens[@]}" -eq 0 ]]; then
+    printf "%s: setup.toml overview not found -- expected a fenced [section] list under '%s' or its sync marker 'one-conf-%s-sections'\n" \
+      "${_rel}" "${_DERIVED_FIGURES_CONF_HEADING/<N>/${_count}}" "${_count}"
+    return 1
+  fi
+
+  local _token _line _section _key _violations=0
+  local -A _keys=()
+  for _token in "${_tokens[@]}"; do
+    IFS='|' read -r _line _section _key <<< "${_token}"
+    if [[ -z "${_key}" ]]; then
+      _keys["${_section}"]="${_keys["${_section}"]:-0}"
+      continue
+    fi
+    _keys["${_section}"]=1
+    _derived_overview_key_exists "${_section}" "${_key}" && continue
+    printf '%s:%s: setup.toml overview lists [%s] %s, which neither %s nor schema.sh defines\n' \
+      "${_rel}" "${_line}" "${_section}" "${_key}" "${_DERIVED_FIGURES_CAPS_FILE}"
+    _violations=$(( _violations + 1 ))
+  done
+
+  for _section in "${!_keys[@]}"; do
+    [[ "${_keys["${_section}"]}" -eq 0 ]] || continue
+    printf '%s: setup.toml overview names no key for [%s]\n' "${_rel}" "${_section}"
+    _violations=$(( _violations + 1 ))
+  done
+
+  return "${_violations}"
+}
+
 # ── Figure 3: what the DEFAULT self-test runs ────────────────────────────────
 #
 # The third figure is a FLAG, not a list: whether a bare `just test` measures
@@ -1834,6 +1938,13 @@ _run_derived_figures() {
   _hits=0
   _derived_check_conf_sections || _hits=$?
   _violations=$(( _violations + _hits ))
+
+  for _file in "${_doc_surfaces[@]}"; do
+    _hits=0
+    _derived_check_overview_keys \
+      "${_file}" "${_file#"${REPO_ROOT}"/}" || _hits=$?
+    _violations=$(( _violations + _hits ))
+  done
 
   _hits=0
   _derived_check_gpu_capabilities || _hits=$?
