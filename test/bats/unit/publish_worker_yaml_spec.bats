@@ -1154,17 +1154,30 @@ readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("^a
 # list names, one per line, and fail when there is one (base#1656). Both
 # sides are read from the parsed YAML with yq, not from the text.
 _merge_sparse_misses() {
-  local _wf="${1}" _runs _sparse _path _misses=''
+  local _wf="${1}" _runs _sparse _elsewhere _ref _path _misses=''
+  local _readable="^\\.worker-base/([A-Za-z0-9_./-]+)[\"']?\$"
   _runs="$(yq '.jobs.merge.steps[].run // ""' "${_wf}")" || return 2
   _sparse="$(yq "${_MERGE_CHECKOUTS}"' | .with."sparse-checkout" // ""' \
       "${_wf}")" || return 2
-  while IFS= read -r _path; do
-    [[ -n "${_path}" ]] || continue
+  _elsewhere="$(yq "del(${_MERGE_CHECKOUTS}"' | select(.with.path == ".worker-base") | .with.path)
+      | del(.jobs.merge.steps[].run)
+      | [.env, .defaults, .jobs.merge] | .. | select(tag == "!!str")
+      | select(test("\.worker-base"))' "${_wf}")" || return 2
+  while IFS= read -r _ref; do
+    [[ -n "${_ref}" ]] || continue
+    _misses+="unreadable .worker-base reference: ${_ref}"$'\n'
+  done <<< "${_elsewhere}"
+  while IFS= read -r _ref; do
+    [[ -n "${_ref}" ]] || continue
+    if [[ ! "${_ref}" =~ ${_readable} ]]; then
+      _misses+="unreadable .worker-base reference: ${_ref}"$'\n'
+      continue
+    fi
+    _path="${BASH_REMATCH[1]}"
     if ! grep -qxF -- "${_path}" <<< "${_sparse}"; then
       _misses+="${_path}"$'\n'
     fi
-  done < <(grep -o '\.worker-base/[A-Za-z0-9_./-]*' <<< "${_runs}" \
-      | sed 's|^\.worker-base/||' | sort -u)
+  done < <(grep -oE '\.worker-base[^][:space:];|&<>()`]*' <<< "${_runs}" | sort -u)
   if [[ -n "${_misses}" ]]; then
     printf '%s' "${_misses}"
     return 1
@@ -1305,4 +1318,38 @@ _guide_refusal_line() {
   run _merge_sparse_misses "${SCRATCH}/narrowed.yaml"
   assert_failure
   assert_output --partial 'script/ci/release-ref.sh'
+}
+
+@test "publish-worker.yaml: the sparse-path check names a second .worker-base script the sparse path leaves out (base#1985)" {
+  cp -- "${WF}" "${SCRATCH}/second.yaml"
+  yq -i '.jobs.merge.steps += [{"name": "second", "run": "bash .worker-base/script/ci/testtools_image.sh"}]' \
+    "${SCRATCH}/second.yaml"
+  run _merge_sparse_misses "${SCRATCH}/second.yaml"
+  assert_failure 1
+  assert_output 'script/ci/testtools_image.sh'
+}
+
+@test "publish-worker.yaml: the sparse-path check refuses a .worker-base reference it cannot read (base#1985)" {
+  local _expr
+  while IFS= read -r _expr; do
+    cp -- "${WF}" "${SCRATCH}/unreadable.yaml"
+    yq -i "${_expr}" "${SCRATCH}/unreadable.yaml"
+    run _merge_sparse_misses "${SCRATCH}/unreadable.yaml"
+    [[ "${status}" -eq 1 && "${output}" == *'unreadable .worker-base reference: '* ]] \
+      || fail "not refused: ${_expr}: status ${status}, output ${output}"
+  done <<'CASES'
+.jobs.merge.steps += [{"run": "bash \".worker-base/${script}\""}]
+.jobs.merge.steps += [{"run": "bash .worker-base/script/ci/${name}.sh"}]
+.jobs.merge.steps += [{"run": "bash .worker-base/script/ci/*.sh"}]
+.jobs.merge.steps += [{"run": "d=.worker-base\nbash \"${d}/script/ci/testtools_image.sh\""}]
+.jobs.merge.steps += [{"run": "cd .worker-base && bash script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "bash script/ci/testtools_image.sh", "working-directory": ".worker-base"}]
+.jobs.merge.steps += [{"run": "bash ci/testtools_image.sh", "working-directory": "./.worker-base/script"}]
+.jobs.merge.steps += [{"run": "bash \"${D}/script/ci/testtools_image.sh\"", "env": {"D": ".worker-base"}}]
+.jobs.merge.steps += [{"uses": "./.worker-base/some-action"}]
+.jobs.merge.defaults.run."working-directory" = ".worker-base"
+.jobs.merge.env.D = ".worker-base"
+.defaults.run."working-directory" = ".worker-base"
+.env.D = ".worker-base"
+CASES
 }
