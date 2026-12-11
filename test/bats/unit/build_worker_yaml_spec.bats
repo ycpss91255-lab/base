@@ -505,6 +505,9 @@ _extra_stages() {
   cat > "${_dir}/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 printf 'docker %s\n' "$*"
+if [ -n "${FAIL_CACHED_BUILD:-}" ] && [[ " $* " == *' --cache-from '* ]]; then
+  exit 1
+fi
 if [ "${1:-}" = buildx ] && [ "${2:-}" = history ] && [ "${3:-}" = logs ]; then
   printf '#9 exporting to GitHub Actions Cache\n#9 ERROR: export failed for record %s\n' "${!#}" >&2
   exit 0
@@ -1598,7 +1601,8 @@ _run_build_stage() {
     echo "no Build devel stage step with build-args found" >&2
     return 1
   }
-  run grep -Fx 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}' <<<"${_args}"
+  run grep -Fx 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}' \
+    <<<"$(canonical_expr <<<"${_args}")"
   assert_success
 }
 
@@ -1617,7 +1621,8 @@ _run_build_stage() {
     echo "no Build runtime stage step with build-args found" >&2
     return 1
   }
-  run grep -Fx 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}' <<<"${_args}"
+  run grep -Fx 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}' \
+    <<<"$(canonical_expr <<<"${_args}")"
   assert_success
 }
 
@@ -1634,6 +1639,128 @@ _run_build_stage() {
     echo "no Retry runtime stage step with build-args found" >&2
     return 1
   }
-  run grep -Fx 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}' <<<"${_args}"
+  run grep -Fx 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}' \
+    <<<"$(canonical_expr <<<"${_args}")"
   assert_success
+}
+
+_tooling_image_resolver() {
+  local _index _id _run _dir="${BATS_TEST_TMPDIR}/resolver"
+  while IFS=$'\t' read -r _index _id _run; do
+    [[ -n "${_index}" ]] || continue
+    rm -rf "${_dir}"
+    mkdir -p "${_dir}/.worker-base/script/ci"
+    printf 'echo tools-probe:1\n' > "${_dir}/.worker-base/script/ci/testtools_image.sh"
+    base64 -d <<<"${_run}" > "${_dir}/step.sh"
+    (cd "${_dir}" && GITHUB_OUTPUT="${_dir}/out" bash step.sh) > /dev/null 2>&1 || continue
+    if [[ "$(cat "${_dir}/out" 2>/dev/null)" == "image=tools-probe:1" ]]; then
+      printf '%s %s\n' "${_index}" "${_id}"
+    fi
+  done < <(JOB="$2" yq -N '.jobs[strenv(JOB)].steps | to_entries | .[]
+    | select((.value.run // "") | contains("testtools_image.sh"))
+    | [.key, .value.id // "-", .value.run | @base64] | @tsv' "$1")
+}
+
+_tooling_image_drift() {
+  local _wf _base _job _index _kind _step _args _at _id _want _got _seen _declared
+  for _wf in "$@"; do
+    _base="${_wf##*/}"
+    _seen=0
+    while IFS=$'\t' read -r _job _index _kind _step _args; do
+      [[ -n "${_job}" ]] || continue
+      [[ "${_kind}" != push ]] || _seen=$((_seen + 1))
+      _at='' _id=''
+      read -r _at _id <<<"$(_tooling_image_resolver "${_wf}" "${_job}")"
+      if [[ -z "${_at}" || "${_at}" -ge "${_index}" ]]; then
+        printf "%s %s '%s': no earlier step writes the resolved tooling image\n" \
+          "${_base}" "${_job}" "${_step}"
+        continue
+      fi
+      _want="\${{ steps.${_id}.outputs.image }}"
+      _got="$(base64 -d <<<"${_args}" | canonical_expr \
+        | sed -nE 's/^[[:space:]]*TEST_TOOLS_IMAGE=//p')"
+      if [[ "${_got}" != "${_want}" ]]; then
+        printf "%s %s '%s': TEST_TOOLS_IMAGE is '%s', want '%s'\n" \
+          "${_base}" "${_job}" "${_step}" "${_got}" "${_want}"
+      fi
+    done < <(yq -N '.jobs | to_entries | .[] | .key as $j
+      | (.value.steps // []) | to_entries | .[]
+      | (
+          (select((.value.uses // "") | test("^docker/build-push-action@"))
+            | [$j, .key, "push", .value.name // "-", (.value.with["build-args"] // "-") | @base64]),
+          (select((.value.run // "") | contains("docker buildx build"))
+            | [$j, .key, "shell", .value.name // "-", ("TEST_TOOLS_IMAGE=" + (.value.env.TEST_TOOLS_IMAGE // "")) | @base64])
+        )
+      | @tsv' "${_wf}")
+    _declared="$(code_lines "${_wf}" | grep -cE '^[[:space:]]*(- )?uses:[[:space:]]+docker/build-push-action@')"
+    if [[ "${_seen}" -eq 0 || "${_seen}" -ne "${_declared}" ]]; then
+      printf '%s: checked %s build steps, the file declares %s\n' \
+        "${_base}" "${_seen}" "${_declared}"
+    fi
+  done
+}
+
+@test "build-worker.yaml + publish-worker.yaml: every build step takes TEST_TOOLS_IMAGE from the step that resolves it (base#1957)" {
+  run _tooling_image_drift "${WF}" /source/.github/workflows/publish-worker.yaml
+  assert_success
+  assert_output ''
+}
+
+@test "build-worker.yaml: a build step without TEST_TOOLS_IMAGE, or with another value, is named (base#1957)" {
+  local _probe="${BATS_TEST_TMPDIR}/probe.yaml"
+  cat > "${_probe}" <<'EOF'
+jobs:
+  build:
+    steps:
+      - name: too early
+        uses: docker/build-push-action@v7
+        with:
+          build-args: |
+            TEST_TOOLS_IMAGE=${{ steps.tools.outputs.image }}
+      - id: tools
+        run: |
+          image="$(bash .worker-base/script/ci/testtools_image.sh)"
+          printf 'image=%s\n' "${image}" >> "${GITHUB_OUTPUT}"
+      - name: good
+        uses: docker/build-push-action@v7
+        with:
+          build-args: |
+            TEST_TOOLS_IMAGE=${{steps.tools.outputs.image}}
+      - name: missing
+        uses: docker/build-push-action@v7
+        with:
+          build-args: |
+            USER_NAME=ci
+      - name: no args
+        uses: docker/build-push-action@v7
+      - name: other step
+        uses: docker/build-push-action@v7
+        with:
+          build-args: |
+            TEST_TOOLS_IMAGE=${{ steps.cache.outputs.image }}
+      - name: shell build
+        run: docker buildx build .
+EOF
+  run _tooling_image_drift "${_probe}"
+  assert_success
+  assert_output "probe.yaml build 'too early': no earlier step writes the resolved tooling image
+probe.yaml build 'missing': TEST_TOOLS_IMAGE is '', want '\${{ steps.tools.outputs.image }}'
+probe.yaml build 'no args': TEST_TOOLS_IMAGE is '', want '\${{ steps.tools.outputs.image }}'
+probe.yaml build 'other step': TEST_TOOLS_IMAGE is '\${{ steps.cache.outputs.image }}', want '\${{ steps.tools.outputs.image }}'
+probe.yaml build 'shell build': TEST_TOOLS_IMAGE is '', want '\${{ steps.tools.outputs.image }}'"
+  printf 'jobs:\n  build:\n    steps:\n      - run: "true"\n' > "${_probe}"
+  run _tooling_image_drift "${_probe}"
+  assert_output 'probe.yaml: checked 0 build steps, the file declares 0'
+}
+
+@test "build-worker.yaml: every extra-stage build and its retry receive TEST_TOOLS_IMAGE (base#1957)" {
+  local _builds
+  FAIL_CACHED_BUILD=1 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  assert_success
+  _builds="$(grep -E '^docker buildx build ' <<<"${output}")"
+  run grep -c . <<<"${_builds}"
+  assert_output "4"
+  run grep -cF -- '--build-arg TEST_TOOLS_IMAGE=tools:1 ' <<<"${_builds}"
+  assert_output "4"
 }

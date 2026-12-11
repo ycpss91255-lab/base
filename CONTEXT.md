@@ -422,6 +422,25 @@ the tree's shape and so stay available as repairs long after the release that
 needed them (#1097).
 _Avoid_: versioned migration, release migration.
 
+**Support floor**:
+`v0.43.0`, the oldest release base owes an upgrade path (decided in #1055 and
+#1041). A repo on the floor or later upgrades. So does a repo on one of its
+release candidates (`v0.43.0-rcN`): it is not re-established, because the
+migrations read an rc as already carrying that release (`_vm_key` in
+`dist/script/docker/lib/version_migrate.sh`). A repo below that is
+re-established at the floor or later: its `.base` subtree is added again
+instead of upgraded. Upgrading it may still work, but base does not promise
+it. A minor release may not move a path that a released
+`upgrade.sh` at or above the floor names. The released-caller compatibility
+spec covers every stable release from the floor up to, but not including, the
+version of the tree under test, so a release is never tested against itself.
+Release candidates are not in that set, and the set is empty until the floor
+itself is released and the tree moves past it.
+The set follows the upstream tags and is not a count of the newest ones. The
+rule holds for 0.x. The value is `PREV_RELEASE_FLOOR` in
+`script/test/prepare-prev-release.sh`.
+_Avoid_: minimum version, last N releases.
+
 ## Relationships
 
 - A **downstream repo** vendors **base** via the **`.base` subtree
