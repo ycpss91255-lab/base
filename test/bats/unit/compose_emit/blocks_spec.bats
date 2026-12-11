@@ -331,6 +331,14 @@ EOF
   assert_line '      - "c 81:* rmw"'
 }
 
+@test "_emit_cgroup_rules_block: rules parse back as the exact input string (base#1651)" {
+  local -a _want=('c 81:* rmw' 'c 1:3 #x' 'a"b' 'a\b' 'a\"b' '*a' 'x: y' 'null' '0755')
+  run _emit_cgroup_rules_block "$(printf '%s\n' "${_want[@]}")"
+  assert_success
+  printf 's:\n%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" device_cgroup_rules "${_want[@]}"
+}
+
 # why: tmpfs
 @test "_emit_tmpfs_block: empty omits; entries emit tmpfs list" {
   run _emit_tmpfs_block ""
@@ -362,6 +370,14 @@ EOF
   assert_line "    group_add:"
   assert_line '      - "44"'
   assert_line '      - "video"'
+}
+
+@test "_emit_group_add_block: words parse back as the exact input string (base#1651)" {
+  local -a _want=('44' 'video' 'a"b' 'a\b' 'a\"b' 'x#y' 'a:b' '*' 'null')
+  run _emit_group_add_block true "44"$'\n'"${_want[*]:1}"
+  assert_success
+  printf 's:\n%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" group_add "${_want[@]}"
 }
 
 # why: build args

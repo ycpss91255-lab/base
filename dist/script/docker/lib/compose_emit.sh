@@ -789,9 +789,12 @@ _emit_group_add_block() {
   local _dri_groups_str="${2-}"
   [[ "${_g}" == "true" && -n "${_dri_groups_str}" ]] || return 0
   echo "    group_add:"
-  local _gid
-  for _gid in ${_dri_groups_str}; do
-    echo "      - \"${_gid}\""
+  local -a _gids=()
+  read -ra _gids <<< "${_dri_groups_str//$'\n'/ }"
+  local _gid _gid_dq
+  for _gid in "${_gids[@]}"; do
+    _yaml_dq "${_gid}" _gid_dq
+    echo "      - ${_gid_dq}"
   done
 }
 
@@ -815,10 +818,11 @@ _emit_cgroup_rules_block() {
   local _cgroup_rule_str="${1-}"
   [[ -n "${_cgroup_rule_str}" ]] || return 0
   echo "    device_cgroup_rules:"
-  local _cr
+  local _cr _cr_dq
   while IFS= read -r _cr; do
     [[ -z "${_cr}" ]] && continue
-    echo "      - \"${_cr}\""
+    _yaml_dq "${_cr}" _cr_dq
+    echo "      - ${_cr_dq}"
   done <<< "${_cgroup_rule_str}"
 }
 
