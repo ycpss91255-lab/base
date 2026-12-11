@@ -31,6 +31,9 @@ live one and is indented too.
 - **`00000009` is an intentional gap.** There is no ADR-9 and none will
   be back-filled; the number was skipped. The numbering lint warns on it
   and passes. Do not invent a `00000009`.
+- **`00000034` is an intentional gap.** Only an unmerged branch for #1021
+  ever used the number, so no ADR-34 was accepted and no file was lost.
+  Like 9, it is not back-filled.
 - **`ADR-00000020` is a single canonical record.** A parallel-authoring
   incident once produced two files both numbered `ADR-00000020` (the very
   case the #823 numbering lint now catches). The canonical
@@ -77,7 +80,7 @@ establishes one of those is `elevates-principle`.
 | 00000006 -- upgrade.sh path contract | keep | invariant 6 (subtree upgrade path) -- mechanism | Frozen interior paths; already carries forward-pointers to ADR-00000010/00000011's `dist/` moves. |
 | 00000007 -- log TTY cache + transcript layering | keep | mechanism (wrapper log/transcript single-sink fidelity), no invariant | Ensures a transcript tee cannot silently flip terminal output format. |
 | 00000008 -- sharded coverage PR gate | keep | invariant 7 (coverage gate -- a *swappable* mechanism, not the invariant) | Heavily amended inline (Codecov removed, dynamic shards, per-line union merge); all recorded in-file. |
-| 00000010 -- layered `just` entry + base/downstream split | elevates-invariant (6) | invariant 6 (subtree / thin caller) | Established the `dist/` split + layered entry. Its docker-top-level decision was superseded-in-part by ADR-00000011 sec.1 -- recommend a forward-pointer (follow-up). |
+| 00000010 -- layered `just` entry + base/downstream split | elevates-invariant (6) | invariant 6 (subtree / thin caller) | Established the `dist/` split + layered entry. Its docker-top-level decision was superseded-in-part by ADR-00000011 sec.1; the header and sec. 1 point to it. |
 | 00000011 -- zero-special-case `just` command model | elevates-invariant (6) | invariant 6 (subtree / thin caller) | The current command model + generic test runner; amends ADR-00000010 and ADR-00000006. |
 | 00000012 -- tool-first test layout | keep (supersedes 00000004) | invariant 7 (test bar) -- mechanism | Its category *vocabulary* was later amended by ADR-00000018; forward-pointer already present. |
 | 00000013 -- strip transient issue refs from comments | keep | invariant 2 (never fail silently) -- the issue-ref lint | PRD invariant 2 names the issue-ref lint as one of its enforcing guards. 2026-11-26 修訂（base#2182），見檔內。 |
@@ -109,6 +112,7 @@ establishes one of those is `elevates-principle`.
 | 00000040 -- the wrapper CLI shape: positional plus `-t` on `build.sh`, project-wide `stop.sh`, subcommand-first `setup.sh` | keep | invariant 3 (composable by construction) via one consistent argument shape across the user-facing wrappers | The three decisions behind the README wrapper cheat sheet (#291), moved out of the README by #1545: `build.sh` keeps its positional TARGET with `-t` / `--target` as an alias, `stop.sh` stays project-wide (`docker compose down`) with no `-t`, and `setup.sh` stays subcommand-first like `git` / `docker`. |
 | 00000041 -- all parsing and generation in Go; the TUI excluded | keep (amends 00000039) | invariant 2 (never fail silently) -- every structured text base reads goes through one typed program that refuses what it cannot read | Answers #1561. INI tokenizing and the INI-to-TOML converter, Dockerfile parsing and migration, version and semver, gitignore and drift, and host-fact parsing join the configuration in `config-gen`. Shell keeps only the docker wrappers (a port saves at most about 0.36 s of a 9.8 s apply, #1435), the host probes and the `init.sh` / `upgrade.sh` bootstrap. The TUI is unsupported while #1731 is open (S15 #1451 parked). Go over Rust stands: on the 2026-11-18 edit spike the line locator passed 24/24 and refused every unsafe probe, `toml_edit` was wrong on 3 (CRLF) and accepted a silent type change. Delivery unchanged; each moved area gets its own fixture corpus before its switch slice. |
 | 00000042 -- release-only checks | keep | invariant 7 (swappable CI mechanism) | Answers #1592. `mutation-roster` and `config-gen-redpath` gate a release and not a change: a tag push and `workflow_dispatch` run them, a pull request, a merge group and a push to a branch skip them. `classify` writes their keys from the event, `ci-rollup` excuses the skips and names them, and the tag's `release` job still needs them. Local `just test` and the pre-PR mirror follow. **Amended 2026-11-27 (#2205):** a `release-gate` job's `release-checks` check, present only on a run that selected both, is what the `v*` tag ruleset is to require, so the checks pass before the tag (in-file amendment section). |
+| 00000043 -- changelog generated from pull requests | keep | invariant 10 (documentation is derived, not duplicated) -- the changelog entry is derived from the PR title and body instead of hand-written beside them | Answers #2206 step 1. The category comes from the PR title's conventional-commit type through one mapping in `changelog_categories.sh`; the entry text from a fixed `## Changelog` section of the PR body, read from the merge commit, whose body GitHub has re-wrapped, so the section must be one plain paragraph; no section, no entry. The release bump PR writes the generated section into `doc/changelog/`, so `release_notes.sh` and the index stay. The section is checked by a new step in `single-issue-pr`. The hand-written `[Unreleased]` entries carry over by merging both in the first release after the switch. A missing entry refuses the release. The seven open questions were answered by the maintainer on 2026-12-11 (in-file table). |
 
 ## Audit conclusion
 
@@ -118,11 +122,11 @@ counts and the numbers both. It is stored here because a reader of the index
 wants the shape of the decision log in one place, not because anybody keeps it
 true by hand.
 
-- **keep:** 28 (00000001, 00000002, 00000003, 00000005, 00000006, 00000007,
+- **keep:** 29 (00000001, 00000002, 00000003, 00000005, 00000006, 00000007,
   00000008, 00000012, 00000013, 00000014, 00000015, 00000016, 00000017,
   00000021, 00000022, 00000024, 00000026, 00000027, 00000030, 00000031,
   00000033, 00000035, 00000037, 00000038, 00000039, 00000040,
-  00000041, 00000042)
+  00000041, 00000042, 00000043)
 - **supersede:** 1 (00000004)
 - **elevates-invariant:** 10 (00000010, 00000011, 00000018, 00000019,
   00000020, 00000023, 00000025, 00000028, 00000032, 00000036)
@@ -147,6 +151,6 @@ completeness.
 The decision log is internally coherent: every ADR that was reversed or
 refined by a later one carries its own inline amendment or supersession note.
 The audit's net additions are the per-ADR `> Serves:` back-references and this
-index. The one structural gap it found is still open -- ADR-00000010's
-now-reversed "docker top-level" decision has no forward-pointer to
-ADR-00000011 -- and is a follow-up for a maintainer to close, not a verdict.
+index. The one structural gap it found is closed: ADR-00000010's
+reversed "docker top-level" decision now points to ADR-00000011 in its header
+and in sec. 1 (#2554).
