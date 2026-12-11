@@ -172,7 +172,7 @@ a refusal as "do not release".
 | `adr index: each conclusion tally equals what the verdict column says (base#1121)` | R5 tally. The conclusion's counts are derivable from column 2 and were stored instead, which is the P2 violation PRD cites this very file as the example of -- it claimed 18 keep against 21 and 9 elevates-invariant against 10, and filed 00000022 under a verdict its own row contradicts |
 | `adr index: every verdict cell is one the vocabulary table defines (base#1121)` | A verdict cell outside the vocabulary is a word the index defines nowhere, and it would make the tally above pass by never being counted |
 
-### test/bats/unit/adr_numbering_spec.bats (9)
+### test/bats/unit/adr_numbering_spec.bats (10)
 
 Unit tests for `script/test/drivers/adr_numbering.sh` (`_run_adr_numbering`,
 refs #808), the ADR-numbering lint. The registry is the filesystem
@@ -193,8 +193,9 @@ warned.
 | `_run_adr_numbering: does NOT flag a gap as a duplicate or malformed (#808)` | Gaps are advisory, not failures |
 | `_run_adr_numbering: an early-closing reader cannot abort the min/max scan (#898)` | No pipeline status owned by a departing reader |
 | `_run_adr_numbering: min/max stay correct with sort/head unusable (#898)` | In-shell range still bounds the gap scan |
+| `doc/adr/README.md: ADR number 00000034 is explained under Anomalies while no record uses it (base#2554)` | - |
 
-### test/bats/unit/adr_structure_spec.bats (26)
+### test/bats/unit/adr_structure_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
@@ -224,6 +225,7 @@ warned.
 | `_run_adr_structure: REFUSES when doc/adr/ holds no ADR at all (#994)` | - |
 | `_run_adr_structure: REFUSES when doc/adr/ holds ONLY the exempt README (#994)` | - |
 | `_run_adr_structure: REFUSES when doc/adr/ does not exist (#994)` | - |
+| `doc/adr: a record the index calls superseded in part names an existing replacement in its header and its Decision section (base#2554)` | - |
 
 ### test/bats/unit/alpine_eol_spec.bats (9)
 
