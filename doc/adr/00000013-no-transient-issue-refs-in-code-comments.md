@@ -91,6 +91,9 @@ and `just test lint`) enforces this so the refs cannot creep back in.
    allow 標記；完整的表在 base#2182。spec 逐字比對的註解保留到剛好讓 spec 通過，
    要拿掉得先改 spec。
 
+**2026-12-08 修訂（base#2623）：** 新的程式與測試不寫註解，第 4 點不再適用於新的
+測試。規則與例外寫在 [commit-and-pr-sizing.md](../agents/commit-and-pr-sizing.md)。
+
 這份標準不加 lint，由 review 把關；`issueref` 維持原樣，它不擋不代表允許。它只掃
 `dist/`、`script/`、`test/` 底下的上述五種檔案與根目錄的 `compose.yaml`、`justfile`，
 只擋沒有前綴的 `#NNN`，並且跳過 `.bats` 的 `# why:` 區塊。

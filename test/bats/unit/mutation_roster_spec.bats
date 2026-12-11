@@ -150,8 +150,9 @@ _leg_bound() {
 # seconds.txt (each row=<file>:<line> read back from its TSV line to its
 # <file> TAB <id>) and bounded over the leg's worker slots
 # (MUTATION_REQUIRED_JOBS on the job, else the driver's default of 4).
-# That bound must be at most 240 s: 300 s less the measured 25 s fixed
-# cost per job (before the first row, after the last) and a 35 s margin.
+# That bound must be at most 240 s: 300 s less 60 s for the fixed cost per
+# job (before the first row, after the last), which took 16.8 to 31.5 s per
+# leg over two hosted tag runs, and its margin (base#1599).
 @test "shards: every mutation-roster leg's list-scheduling bound over its worker slots fits 240 s (base#1582)" {
   assert_spec_subject_dir /source/script/test/mutation_required "the committed roster"
   run _leg_bound 4 <<< $'100\n10\n10\n10'

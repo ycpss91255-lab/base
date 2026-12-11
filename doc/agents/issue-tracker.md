@@ -113,7 +113,8 @@ standing in. GitHub shares one number space across issues and pull requests,
 so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to
 `gh issue view 42`.
 
-## Commit and PR sizing
+## Commit and PR rules
 
-How big a PR or a commit may be, and how to split larger work, is in
-`doc/agents/commit-and-pr-sizing.md`.
+How a change is developed, committed, recorded and reviewed, how big a PR or a
+commit may be, and how to split larger work, is in
+[commit-and-pr-sizing.md](commit-and-pr-sizing.md).

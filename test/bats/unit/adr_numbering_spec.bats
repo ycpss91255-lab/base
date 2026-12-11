@@ -232,3 +232,13 @@ EOF
   [[ "${output}" != *"gap at 00000005"* ]]
   [[ "${output}" == *"clean"* ]]
 }
+
+@test "doc/adr/README.md: ADR number 00000034 is explained under Anomalies while no record uses it (base#2554)" {
+  local _dir=/source/doc/adr _section
+  if compgen -G "${_dir}/00000034-*.md" >/dev/null; then
+    skip "a record uses 00000034"
+  fi
+  _section="$(awk '/^## / { inside = /^## Anomalies/ } inside' "${_dir}/README.md")"
+  [[ "${_section}" == *"- **\`00000034\` is "* ]] \
+    || fail "no record uses 00000034 and Anomalies does not explain it"
+}
