@@ -1099,17 +1099,71 @@ merge: packages: write'
   run yq -r "${_checkout} | .value.with.repository" "${WF}"
   assert_success
   assert_output 'ycpss91255-lab/base'
-  run yq -r "${_checkout} | .value.with.ref" "${WF}"
+  run _classifier_checkout_misses "${WF}"
   assert_success
-  assert_output '${{ github.job_workflow_sha }}'
-  run yq -r "${_checkout} | .value.with.\"sparse-checkout\"" "${WF}"
-  assert_success
-  assert_output 'script/ci/release-ref.sh'
+  assert_output ''
   local _checkout_idx _resolve_idx
   _checkout_idx="$(yq -r "${_checkout} | .key" "${WF}")"
   _resolve_idx="$(yq -r "${_steps} | select(.value.name == \"Resolve tags\") | .key" "${WF}")"
   [[ -n "${_resolve_idx}" ]]
   (( _checkout_idx < _resolve_idx ))
+}
+
+_classifier_checkout_misses() {
+  local _wf="${1}" _with _ref _sparse _cone _misses=''
+  _with='.jobs.merge.steps[] | select((.uses // "" | test("^actions/checkout@")) and .with.path == ".worker-base") | .with'
+  _ref="$(yq -r "${_with} | .ref" "${_wf}")" || return 2
+  _ref="$(sed -E 's/\$\{\{[[:space:]]*/${{ /g; s/[[:space:]]*\}\}/ }}/g' <<< "${_ref}")"
+  _sparse="$(yq -r "${_with} | .\"sparse-checkout\"" "${_wf}")" || return 2
+  _sparse="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${_sparse}")"
+  _cone="$(yq -r "${_with} | .\"sparse-checkout-cone-mode\" | tostring" "${_wf}")" || return 2
+  [[ "${_ref}" == '${{ github.job_workflow_sha }}' ]] || _misses+=$'ref\n'
+  grep -qxF -- 'script/ci/release-ref.sh' <<< "${_sparse}" || _misses+=$'sparse-checkout\n'
+  [[ "${_cone}" == 'false' ]] || _misses+=$'sparse-checkout-cone-mode\n'
+  if [[ -n "${_misses}" ]]; then
+    printf '%s' "${_misses}"
+    return 1
+  fi
+}
+
+_classifier_variant() {
+  cp -- "${WF}" "${SCRATCH}/variant.yaml"
+  yq -i "(.jobs.merge.steps[] | select(.with.path == \".worker-base\") | .with) |= (${1})" \
+    "${SCRATCH}/variant.yaml"
+}
+
+@test "publish-worker.yaml: the classifier checkout check accepts equivalent spellings of ref and sparse-checkout (base#1956)" {
+  local _expr
+  for _expr in \
+      '.ref = "${{github.job_workflow_sha}}"' \
+      '.ref = "${{   github.job_workflow_sha   }}"' \
+      '."sparse-checkout" = "script/ci/release-ref.sh\n"' \
+      '."sparse-checkout" = "script/ci/testtools_image.sh\nscript/ci/release-ref.sh\n"'; do
+    _classifier_variant "${_expr}"
+    run _classifier_checkout_misses "${SCRATCH}/variant.yaml"
+    [[ "${status}" -eq 0 && -z "${output}" ]] \
+      || fail "refused ${_expr}: status ${status}, output ${output}"
+  done
+}
+
+@test "publish-worker.yaml: the classifier checkout check names a missing or wrong input (base#1956)" {
+  local _want _expr
+  while IFS='|' read -r _want _expr; do
+    _classifier_variant "${_expr}"
+    run _classifier_checkout_misses "${SCRATCH}/variant.yaml"
+    [[ "${status}" -eq 1 && "${output}" == "${_want}" ]] \
+      || fail "${_expr}: expected ${_want}, got status ${status}, output ${output}"
+  done <<'CASES'
+ref|del(.ref)
+ref|.ref = "main"
+ref|.ref = "${{ github.sha }}"
+ref|.ref = "${{ github.job_workflow_sha }}-x"
+sparse-checkout|del(."sparse-checkout")
+sparse-checkout|."sparse-checkout" = "script/ci/testtools_image.sh\n"
+sparse-checkout|."sparse-checkout" = "script/ci/release-ref.sh.bak\n"
+sparse-checkout-cone-mode|del(."sparse-checkout-cone-mode")
+sparse-checkout-cone-mode|."sparse-checkout-cone-mode" = true
+CASES
 }
 
 # _resolve_tags_for <ref> <is_latest> [suffix] -- RUN the merge job's own
