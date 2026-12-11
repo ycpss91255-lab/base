@@ -163,11 +163,13 @@ comment). No environment variable can steer the chain.
 _Avoid_: config search path, override cascade, merge order.
 
 **Local conf override** (`setup.local.toml`):
-The per-worktree layer of the chain: gitignored, never touched by tooling,
-visible on one machine. Where `[project] name` belongs so two worktrees of
-one repo can run at once. Written with `setup.sh set --local`. Distinct
-from ADR-00000022's per-instance `.env.local` overlay, which acts AFTER
-`compose.yaml` is generated.
+The per-worktree layer of the chain: gitignored, visible on one machine.
+Where `[project] name` belongs so two worktrees of one repo can run at once.
+Only `setup.sh set`, `add` or `remove` with an explicit `--local` changes it;
+`apply`, `reset`, the TUI, `init.sh` and `upgrade.sh` leave an existing one
+alone. The one-time INI migration creates it from `.setup.conf.local`, and
+only when it does not exist yet. Distinct from ADR-00000022's per-instance
+`.env.local` overlay, which acts AFTER `compose.yaml` is generated.
 _Avoid_: local config, instance config, per-instance override.
 
 **Project name**:

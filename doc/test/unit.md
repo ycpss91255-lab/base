@@ -8391,7 +8391,7 @@ overwritten.
 | `_migrate_legacy_setup_conf leaves a surrounding repository's index alone (#1086)` | The test above says "without staging" but stands in a directory no repository contains, so it never asks the question. `git -C <root>` answers for the nearest ENCLOSING work tree, and a hand-bootstrapped repo living inside somebody else's checkout has one -- which is the whole reason _setup_conf_git_can_stage exists (ADR-00000006). A `git mv` reached without that fence writes the relocation into a third party's index, and the person who ran `just base init` on their own tree finds it in someone else's `git status`. |
 | `_migrate_legacy_setup_conf relocates a symlinked override by content (#1086)` | A symlink is a POINTER, and a relative one is spelled against the directory it sits in. `git mv`/`mv` move the pointer, so an override reached through `config/docker/setup.conf -> setup.conf.real` arrives at the repo root still naming `setup.conf.real` -- which is not there. The repo ends up with a DANGLING `.setup.conf`, running on the template defaults, under a log line announcing that its configuration was relocated. So the CONTENT moves, and the file the link named is left exactly where its owner put it. |
 
-### test/bats/unit/setup_conf_spec.bats (55)
+### test/bats/unit/setup_conf_spec.bats (56)
 
 Mirrors `lib/setup_conf.sh`. setup.toml merging (`_load_setup_conf` over the
 one effective configuration -- tables key-level and recursive, arrays
@@ -8460,6 +8460,7 @@ heredocs must advertise `setup.toml`, and no shipped text may still say
 | `_setup_conf_chain_changed reports a layer the call created (base#1087)` | A chain that moved must be reported as moved, and one that did not must not -- the second half matters as much, because a detector that always fires would make every --output call refuse and the whole parameterised API unusable. |
 | `_setup_conf_chain_changed reports no change over an untouched chain (base#1087)` | - |
 | `_load_setup_conf_full answers non-zero with nothing loaded when the TOML parse fails (base#1398)` | The projection every key-level reader goes through. Without the refusal a malformed setup.toml loads as zero keys with success, so a broken file is indistinguishable from an empty one (base#1398). |
+| `setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)` | - |
 
 ### test/bats/unit/setup_detect_spec.bats (53)
 
