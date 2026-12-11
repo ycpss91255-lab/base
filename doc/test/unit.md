@@ -2468,6 +2468,23 @@ stderr line `cg_event config_gen_manifest_stale file=<f> reason=<r>`.
 | `config_gen_mutation_lang: _cgm_hash_line prints spelling TAB sha256 for a regular file and rc 1 for anything else (base#1465)` | A sha256 line binds a spelling to the bytes of a regular file; a path [[ -f ]] refuses (a dangling symlink, a fifo) has no bytes to bind. (base#1465) |
 | `config_gen_mutation_lang: _cgm_stale writes file= as one word, %XX outside ! to ~ and for % (base#1465)` | A refusal value is one word whatever the name holds: each byte outside ! to ~, and the % itself, is %XX. (base#1465) |
 
+### test/bats/unit/config_gen_native_spec.bats (12)
+
+| Test | Description |
+|------|-------------|
+| `config-gen: native predicate is false with no config-gen on PATH, silently (base#2035)` | the native binary is used only when it was built from the same sources as the shim (base#1848); with none on PATH the shim stays on the image and says nothing. |
+| `config-gen: native predicate honours CONFIG_GEN_FORCE_DOCKER=1 without running the binary (base#2035)` | CONFIG_GEN_FORCE_DOCKER=1 is the caller's veto; the binary is not even asked for its version. |
+| `config-gen: native predicate accepts a binary carrying the shim's own digest (base#2035)` | a binary whose version line carries the shim's own digest was built from this checkout's module; it may be used. |
+| `config-gen: native predicate refuses a stale digest with one record per shell (base#2035)` | a different digest is a stale binary: fall back to the image and say so once per shell, not once per call. |
+| `config-gen: native predicate refuses a failing or silent version with a stale record (base#2035)` | a binary that cannot say its digest is as unusable as a stale one. |
+| `config-gen: config_gen_native_stale is registered in log-events.txt under base#1848 (base#2035)` | every log event id is registered (base#1848 names this one). |
+| `config-gen: tables runs the native binary with no docker call (base#2036)` | with a native binary built from the shim's own sources, tables runs it and never the container: no docker call at all, not even the image resolve. The list is the one the container gives for the same file (`[a]` and `[b.c]` give a, b, b.c). |
+| `config-gen: tables re-emits the native binary's frame with its status (base#2036)` | a native failure speaks the same way the container's does: its frame is re-emitted as its own event and its status is the answer. |
+| `config-gen: tables refuses a native failure with no frame as config_gen_run_failed (base#2036)` | a native failure with no frame is refused as config_gen_run_failed with the binary's status, as the container path does. |
+| `config-gen: tables stays on the container with CONFIG_GEN_FORCE_DOCKER=1 (base#2036)` | CONFIG_GEN_FORCE_DOCKER=1 keeps the container path exactly as before even with a matching binary present, and that binary is not run for tables. |
+| `config-gen: tables falls back to the container on a stale native digest with one record (base#2036)` | a binary built from other sources is refused once and the container answers. |
+| `config-gen: tables refuses a missing file with no_such_file on the native path (base#2036)` | the stat check comes before the native/container choice. |
+
 ### test/bats/unit/config_gen_paths_spec.bats (10)
 
 script/ci/config_gen_paths.sh is the config-gen DENY list: an exact path on
@@ -2592,7 +2609,7 @@ the shell's word and not the Go package's.
 | `s6_sections: every source=shell row is what _setup_conf_check_known reports` | The Go half (TestCheckSectionsCorpus) holds config-gen check on every corpus/s6/sections/ file equal to s6_sections.tsv. This half holds the table's source=shell rows equal to what the real _setup_conf_check_known reports for the same file, so the section-text classification ([logging.""], stage tables, empty arrays judged by their first entry's row) is the shell's, not the Go package's (base#1442 review round 3 finding 1). |
 | `s6_kinds: the int and bool keys are the keys _schema_validate types, each with every wrong-kind row` | The Go half (TestCheckKinds) refuses a value of another TOML kind at every key s6_kinds.tsv marks int or bool. This half holds that set equal to the keys schema.sh itself types, read off _schema_validate on a pinned probe set for every SCHEMA_VALIDATOR key, in both directions: a typed key added to schema.sh with no rows fails here, and so does a row marking a key the shell does not type. Each typed key must also carry every wrong-kind row for its kind (int: "3", 3.0, true, 1979-05-27; bool: "true", 1, 1.0) and an accept row (base#1442 review round 3). |
 
-### test/bats/unit/config_gen_spec.bats (51)
+### test/bats/unit/config_gen_spec.bats (17)
 
 the config generator ships as a Go module under dockerfile/config-gen with
 dockerfile/Dockerfile.config-gen, and nothing on a consumer host builds it.
@@ -2624,6 +2641,11 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: an empty digest refuses with config_gen_unprovisionable` | a digest that exits 0 with no output is the second way to have no identity; it must refuse the same as a failed one. |
 | `config-gen: docker missing from PATH refuses with config_gen_docker_missing` | without docker the bridge path logs a build and then a build failure whose output is "command not found" -- nothing names the cause. config_gen_resolve names it. |
 | `config-gen: toml_bridge.sh and config_gen.sh in one shell keep separate tags and memos` | the two shims share one helper; their profiles and memos must not. |
+
+### test/bats/unit/config_gen_tables_spec.bats (22)
+
+| Test | Description |
+|------|-------------|
 | `config-gen: tables publishes nothing when the binary fails after a valid prefix (rc 4)` | the binary can write a valid prefix of its answer and then fail (rc 4). A shim that publishes whatever stdout carried would hand the caller a truncated table list as if it were complete. The outvar is cleared on entry (a stale value does not survive) and set only on rc 0; the refusal is the binary's own frame re-emitted. |
 | `config-gen: tables publishes the binary's table list on rc 0` | on rc 0 the outvar carries the binary's answer, byte for byte: the table list of the mounted file, `[a]` and `[b.c]` giving a, b and b.c (the binary's own output for that input, observed by running it on the file). The run gives the file on stdin as the caller's uid:gid and names it to the binary by the caller's text. |
 | `config-gen: tables runs the image CONFIG_GEN_IMAGE pins in the caller's shell` | the image resolves in the caller's shell, so the run names what resolve published there. With CONFIG_GEN_IMAGE pinned in the caller's shell, the run carries that literal and nothing is inspected; a resolve run in a subshell publishes nothing to the caller and the run would name an empty image. |
@@ -2646,18 +2668,6 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: tables refuses with resolve's refusal and starts no container when the image cannot be provisioned` | the image resolves in the caller's shell before any run; when it cannot (the build fails, or the subtree cannot name the image) the shim answers 1 with resolve's own refusal and starts no container. |
 | `config-gen: tables reads the file the kernel opens for a name with .. after a symlink` | the file read must be the one the kernel opens for the caller's name. With `lnk -> real/sub`, `lnk/../layer.toml` is real/layer.toml to the kernel (each `..` applies to the physical directory), while a lexical reading drops `lnk/..` and names ./layer.toml, another file. The expected answer is the kernel's own walk (`cat` of the name in this test), not the shim's resolve: the outvar holds that file's table list. |
 | `config-gen: tables removes its temp directory on success and on refusal` | config_gen_tables keeps the binary's stdout and stderr in a temp directory; one left behind per call would fill TMPDIR over a long shell. It is removed whether the run publishes or refuses. |
-| `config-gen: native predicate is false with no config-gen on PATH, silently (base#2035)` | the native binary is used only when it was built from the same sources as the shim (base#1848); with none on PATH the shim stays on the image and says nothing. |
-| `config-gen: native predicate honours CONFIG_GEN_FORCE_DOCKER=1 without running the binary (base#2035)` | CONFIG_GEN_FORCE_DOCKER=1 is the caller's veto; the binary is not even asked for its version. |
-| `config-gen: native predicate accepts a binary carrying the shim's own digest (base#2035)` | a binary whose version line carries the shim's own digest was built from this checkout's module; it may be used. |
-| `config-gen: native predicate refuses a stale digest with one record per shell (base#2035)` | a different digest is a stale binary: fall back to the image and say so once per shell, not once per call. |
-| `config-gen: native predicate refuses a failing or silent version with a stale record (base#2035)` | a binary that cannot say its digest is as unusable as a stale one. |
-| `config-gen: config_gen_native_stale is registered in log-events.txt under base#1848 (base#2035)` | every log event id is registered (base#1848 names this one). |
-| `config-gen: tables runs the native binary with no docker call (base#2036)` | with a native binary built from the shim's own sources, tables runs it and never the container: no docker call at all, not even the image resolve. The list is the one the container gives for the same file (`[a]` and `[b.c]` give a, b, b.c). |
-| `config-gen: tables re-emits the native binary's frame with its status (base#2036)` | a native failure speaks the same way the container's does: its frame is re-emitted as its own event and its status is the answer. |
-| `config-gen: tables refuses a native failure with no frame as config_gen_run_failed (base#2036)` | a native failure with no frame is refused as config_gen_run_failed with the binary's status, as the container path does. |
-| `config-gen: tables stays on the container with CONFIG_GEN_FORCE_DOCKER=1 (base#2036)` | CONFIG_GEN_FORCE_DOCKER=1 keeps the container path exactly as before even with a matching binary present, and that binary is not run for tables. |
-| `config-gen: tables falls back to the container on a stale native digest with one record (base#2036)` | a binary built from other sources is refused once and the container answers. |
-| `config-gen: tables refuses a missing file with no_such_file on the native path (base#2036)` | the stat check comes before the native/container choice. |
 
 ### test/bats/unit/config_summary_spec.bats (2)
 
@@ -2995,6 +3005,25 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
+### test/bats/unit/deploy_compose_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `_generate_resolved_compose: self-contained -- no variable interpolation, restart present, image pinned (#832)` | resolved + self-contained |
+| `_generate_resolved_compose: strips the dev-host workspace bind and bakes env (no -v/-e) (#832)` | dev-host strip |
+| `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
+| `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
+| `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
+| `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
+| `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
+| `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
+| `_generate_resolved_compose: the watchdog env leaves environment: for the bundle .env (#868)` | - |
+| `_generate_bundle_env writes the field .env with watchdog + [environment] defaults (#868)` | - |
+| `_generate_resolved_compose: no environment: block when the watchdog is off and gui is off (#840)` | - |
+| `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
+| `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
+| `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
+
 ### test/bats/unit/deploy_hint_spec.bats (6)
 
 Covers the "regenerate this artifact" hints stamped into what the deploy
@@ -3048,24 +3077,24 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (81)
+### test/bats/unit/deploy_spec.bats (67)
 
-Covers the self-contained field-deploy generator (#832; ADR-3 amended by
-ADR-00000023). Deploy produces an output FOLDER run via a fully-resolved,
-self-contained `docker compose` (superseding the #497 raw `docker run`
-tar.xz): `_resolve_deploy_version` (the `<repo>:<stage>-<version>` image
-stamp), `_resolve_deploy_context` (the conf-resolution shared with apply),
-`_generate_resolved_compose` (the resolved `compose.yaml` -- no variable
-interpolation, no `setup.conf`/`.env` dependency, dev-host workspace bind
-stripped, `restart: unless-stopped` added, tunable-manifest paths bound,
-per-stage params carried, follows the stage for GUI/X11),
-`_generate_deploy_launcher` (the thin up/down/logs `deploy.sh`), and
-`_generate_deploy_bundle` (the folder orchestrator; docker/xz/cp steps
-mocked via `_dry_run_cmd`, no real daemon). Also covers `_setup_deploy`'s
-stage-eligibility guard (#841): the `--stage` a user names must satisfy
-`_is_deployable_stage` (PRD invariant 8 / ADR-00000023 sec.4), so the
-template-managed baseline, the legacy aliases and any `*-test` stage are
-refused before any build or bundle step.
+With deploy_compose_spec.bats, covers the self-contained field-deploy
+generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
+FOLDER run via a fully-resolved, self-contained `docker compose`
+(superseding the #497 raw `docker run` tar.xz): `_resolve_deploy_version`
+(the `<repo>:<stage>-<version>` image stamp), `_resolve_deploy_context` (the
+conf-resolution shared with apply), `_generate_resolved_compose` (the
+resolved `compose.yaml` -- no variable interpolation, no `setup.conf`/`.env`
+dependency, dev-host workspace bind stripped, `restart: unless-stopped`
+added, tunable-manifest paths bound, per-stage params carried, follows the
+stage for GUI/X11), `_generate_deploy_launcher` (the thin up/down/logs
+`deploy.sh`), and `_generate_deploy_bundle` (the folder orchestrator;
+docker/xz/cp steps mocked via `_dry_run_cmd`, no real daemon). Also covers
+`_setup_deploy`'s stage-eligibility guard (#841): the `--stage` a user names
+must satisfy `_is_deployable_stage` (PRD invariant 8 / ADR-00000023 sec.4),
+so the template-managed baseline, the legacy aliases and any `*-test` stage
+are refused before any build or bundle step.
 
 | Test | Description |
 |------|-------------|
@@ -3080,20 +3109,6 @@ refused before any build or bundle step.
 | `_resolve_deploy_context: legacy [deploy] runtime alias resolves gpu_runtime_mode (#506/#481)` | legacy alias |
 | `_resolve_deploy_context: dri_groups auto resolves host GIDs via the SETUP_DETECT_DRI_GROUPS operator override (#506/#496)` | dri auto |
 | `_resolve_deploy_context: dri_groups off yields empty (#506/#496)` | dri off |
-| `_generate_resolved_compose: self-contained -- no variable interpolation, restart present, image pinned (#832)` | resolved + self-contained |
-| `_generate_resolved_compose: strips the dev-host workspace bind and bakes env (no -v/-e) (#832)` | dev-host strip |
-| `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
-| `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
-| `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
-| `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
-| `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
-| `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
-| `_generate_resolved_compose: the watchdog env leaves environment: for the bundle .env (#868)` | - |
-| `_generate_bundle_env writes the field .env with watchdog + [environment] defaults (#868)` | - |
-| `_generate_resolved_compose: no environment: block when the watchdog is off and gui is off (#840)` | - |
-| `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
-| `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
-| `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
 | `_generate_deploy_launcher: writes an executable up/down/logs launcher (#832)` | launcher shape |
 | `_generate_deploy_launcher: a no-arg invocation defaults to up without a set -e early exit (#832)` | no-arg default up |
 | `_generate_deploy_launcher: generated launcher is ShellCheck-clean (#832)` | shellcheck-clean output |
