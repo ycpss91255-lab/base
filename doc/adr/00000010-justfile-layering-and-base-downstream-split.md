@@ -7,6 +7,10 @@
 - **Status:** Accepted
 - **Amends:** ADR-00000006 (frozen `.base/` interior paths move; see below)
 - **Builds on:** ADR-00000005 (`just` as the user-facing entry)
+- **Amended:** 2026-06-23 by ADR-00000011 -- docker is no longer top-level.
+  Every docker recipe is in the `docker` namespace (`just docker build`),
+  and the entry shape and the `ci` / `cd` names in sec. 1 changed with it.
+  The layering and the directory split stay.
 - **Amended:** 2026-07-15 by #831 -- the tool-managed `setup.conf` leaves
   the config-layer. It is `just setup`-managed, not hand-edited, so the
   per-repo override moves out of `<repo>/config/docker/setup.conf` to the
@@ -61,6 +65,10 @@ While designing the extension point, several `just` facts (verified on
 ## Decision
 
 ### 1. Layered entry, docker top-level, everything else namespaced
+
+**Superseded in part by ADR-00000011:** docker is a namespace like the others,
+so the command is `just docker build`, not `just build`. The text below is the
+original decision.
 
 The downstream entry becomes a thin aggregator:
 
