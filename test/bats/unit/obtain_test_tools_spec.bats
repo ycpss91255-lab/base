@@ -142,8 +142,6 @@ _artifact_main() {
 # metadata-only rebuild that keeps the source's Created (measured on a
 # real daemon, see the changelog). This test pins the Dockerfile shape
 # only; it does not run a daemon.
-# The retag keeps its argv and its FROM and LABEL lines, and adds exactly
-# one more line; the test does not pin which line (base#2417).
 @test "obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)" {
   local _argv="${BATS_TEST_TMPDIR}/docker.argv"
   local _stdin="${BATS_TEST_TMPDIR}/docker.stdin"
@@ -158,6 +156,8 @@ _obtain_retag test-tools:artifact-42 img 100000-1"
   run grep -cx 'LABEL base.ci.run=100000-1' "${_stdin}"
   assert_output 1
   run grep -cvxE 'FROM test-tools:artifact-42|LABEL base.ci.run=100000-1|' "${_stdin}"
+  assert_output 1
+  run grep -cE '^RUN .+' "${_stdin}"
   assert_output 1
 }
 
