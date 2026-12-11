@@ -1946,13 +1946,13 @@ _migrate_repo_smoke_copy_apply() {
 # exists. Idempotent: `.base/dist/...` does not match.
 _migrate_flat_to_dist_detect() {
   local _file="$1"
-  grep -qE '\.base/(config|script)' "${_file}"
+  grep -qE '\.base/(config|script/docker)' "${_file}"
 }
 
 _migrate_flat_to_dist_apply() {
   local _file="$1"
   _dfm_sed "${_file}" -e 's#\.base/config#.base/dist/config#g' \
-    -e 's#\.base/script#.base/dist/script#g'
+    -e 's#\.base/script/docker#.base/dist/script/docker#g'
   if _dfm_take_changed "${_file}"; then
     _log_info upgrade dockerfile_patched "display=  Dockerfile patched: flat .base/{config,script} -> .base/dist/ (#915)"
   fi

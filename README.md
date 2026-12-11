@@ -685,6 +685,16 @@ all — if upstream `.base/dist/config/` or `.base/dist/setup.toml` moved
 since the last pull, upgrade.sh prints a `diff -ruN .base/dist/config
 config` hint so you can reconcile manually, rather than merging for you.
 
+It also keeps **your own file at a path init links** (`script/*.sh`,
+`justfile`, `script/*/justfile.*`): a regular file, or a symlink to a file of
+yours, stays as it is and a warning names it. That is how you replace one of
+base's wrappers. The file then no longer follows base updates; to go back,
+delete it and run `./.base/init.sh`. To only add steps before or after a
+wrapper, use `script/hooks/` instead. An untouched copy of base's file, from
+this or any earlier version in the repo's history, is not yours: it becomes
+the link again. A shallow clone can miss that history; the copy is then kept
+and named like your own.
+
 #### Automated version bumps (optional)
 
 Dependabot can open a PR whenever a new base tag ships: add a
