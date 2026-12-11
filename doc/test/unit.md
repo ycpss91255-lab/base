@@ -4573,6 +4573,15 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_pre_hook: DRY_RUN=true -> hook skipped silently (#440)` | DRY_RUN skip (pre) |
 | `_run_post_hook: DRY_RUN=true -> hook skipped silently (#440)` | DRY_RUN skip (post) |
 
+### test/bats/unit/host_portability_doc_spec.bats (4)
+
+| Test | Description |
+|------|-------------|
+| `host-portability.md and overview.html: no code is cited by line number (base#2128)` | - |
+| `overview.html: every function named after a script is defined in that script (base#2128)` | - |
+| `host-portability.md: every call has a row and every row names a file and a function (base#2128)` | - |
+| `host-portability.md: every listed place still makes the call it is listed under (base#2128)` | - |
+
 ### test/bats/unit/i18n_orphan_lint_spec.bats (21)
 
 | Test | Description |
