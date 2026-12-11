@@ -347,7 +347,7 @@ jobs:
           # `git diff --name-only base...head` needs both refs reachable;
           # PR events checkout only the merge ref by default.
           fetch-depth: 0
-      - name: Classify changed paths (pure shell — #273 Phase 2)
+      - name: Classify changed paths (pure shell)
         id: classify
         env:
           # Pre-expand the two SHAs into env vars so the inline shell
