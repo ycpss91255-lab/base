@@ -5833,7 +5833,7 @@ Every refusal holds assert_refusal's five points.
 | `--apply: a subject that carries a NUL byte is left unchanged and fails (base#1461)` | --apply is the one edit path; it refuses a NUL-bearing subject itself rather than rewriting it without the NUL. |
 | `--apply: the replacement is byte-exact and keeps the mode (base#1461)` | The edit is byte-exact -- quotes, $( ), backslashes and a missing final newline survive -- and the file keeps its mode. |
 
-### test/bats/unit/mutation_roster_rows_spec.bats (4)
+### test/bats/unit/mutation_roster_rows_spec.bats (5)
 
 | Test | Description |
 |------|-------------|
@@ -5841,6 +5841,7 @@ Every refusal holds assert_refusal's five points.
 | `roster: each S1a seed row disables the guard it is named for (base#1461)` | A seed row names its subject, but what it must disable is one guard: setup_cmd.sh's refusal of a non-regular-file apply output and setup_conf.sh's refusal of a local layer not named *.toml. A row that mutated any other line of either file would still go red somewhere in the spec and read PINNED. So each seed's decoded <old> must be the `if` whose body logs that guard's refusal event, holding the guard's own test, and its decoded <new> must be the same `if` made never-true. |
 | `roster: the runner's validation pass accepts every committed row (base#1461)` | The runner's own validation over the committed roster, not the spec's re-reading of it: a contract the runner reads differently from the documented one (a lost empty <new>, a decoder that is not the three escapes) refuses a committed row here. |
 | `roster: every committed row carries a witness that selects some but not all of its spec's tests (base#1582)` | A row with a witness runs its unmutated baseline and its mutated pass under that filter alone, so its cost is its own tests and no other row's (base#1582). That holds only if every committed row has a witness, and a witness that selects all of its spec's tests (empty, '.*') or none of them (a renamed @test) brings the whole-spec pass back. So every row's sixth column, read as the bats name regex it is, matches at least one and fewer than all of the @test names grepped from its spec's own lines. |
+| `roster: the test names the witness check reads are the names bats counts and filters on (base#1585)` | - |
 
 ### test/bats/unit/mutation_roster_rows_speed_spec.bats (2)
 
