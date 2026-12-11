@@ -2371,6 +2371,22 @@ EOF
   assert_output 'commit-attribution'
 }
 
+@test "self-test.yaml: the commit-attribution job also runs check_removed_tests.sh over the same range (base#2690)" {
+  run _yaml_eval "${WF}" '.jobs["commit-attribution"].steps[] | select(.run // "" | test("check_removed_tests")) | .run'
+  assert_success
+  assert_output 'bash ./script/ci/check_removed_tests.sh'
+  run _yaml_eval "${WF}" '.jobs["commit-attribution"].steps[] | select(.run == "bash ./script/ci/check_removed_tests.sh") | .env | to_entries | .[] | .key + "=" + .value'
+  assert_success
+  assert_output - <<'EOF'
+EVENT_NAME=${{ github.event_name }}
+BASE_SHA=${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+HEAD_SHA=${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+EOF
+  run _yaml_eval "${WF}" '.jobs["commit-attribution"].steps[] | select(.run == "bash ./script/ci/check_removed_tests.sh") | has("if") or has("continue-on-error")'
+  assert_success
+  assert_output 'false'
+}
+
 # why: build-worker's merge_group_same_repo input defaults to 'false', so a
 # worker-selftest that passes nothing would skip `build` on every queue run
 # and fail the gate even for a proven same-repo group (base#1587)

@@ -1090,7 +1090,8 @@ _attributed_message() {
 # _commit_attribution_check <repo>: copy the attribution check into the
 # mirror repo and commit it, so the leg has a check to run.
 _commit_attribution_check() {
-  cp /source/script/ci/check_commit_attribution.sh "$1/script/ci/"
+  cp /source/script/ci/check_commit_attribution.sh \
+    /source/script/ci/check_removed_tests.sh "$1/script/ci/"
   git -C "$1" -c user.name=t -c user.email=t@t add -A
   git -C "$1" -c user.name=t -c user.email=t@t commit -q -m "chore: add the check"
 }
@@ -1124,7 +1125,8 @@ _commit_attribution_check() {
   local _root _base _real _r="${SCRATCH}/repo"
   _real="$(command -v bash)"
   _root="$(_make_mirror_repo)"
-  cp /source/script/ci/check_commit_attribution.sh "${_r}/script/ci/"
+  cp /source/script/ci/check_commit_attribution.sh \
+    /source/script/ci/check_removed_tests.sh "${_r}/script/ci/"
   git -C "${_r}" -c user.name=t -c user.email=t@t add -A
   git -C "${_r}" -c user.name=t -c user.email=t@t commit -q \
     -m "$(_attributed_message)"
@@ -1187,6 +1189,27 @@ STUB
   assert_failure
   assert_output --partial "pre_pr_mirror: no-such-base does not resolve to a commit"
   refute_output --partial "BASE_SHA"
+}
+
+@test "pre-PR mirror: --commit-attribution fails an undeclared test deletion and passes a declared one (base#2690)" {
+  _require_mirror
+  local _base _r="${SCRATCH}/repo"
+  _make_mirror_repo >/dev/null
+  mkdir -p "${_r}/test/bats/unit"
+  printf '%s "gone" {\n  true\n}\n' '@test' > "${_r}/test/bats/unit/x_spec.bats"
+  _commit_attribution_check "${_r}"
+  _base="$(git -C "${_r}" rev-parse HEAD)"
+  git -C "${_r}" rm -q test/bats/unit/x_spec.bats
+  git -C "${_r}" -c user.name=t -c user.email=t@t commit -q -m "fix: x"
+  run env PRE_PR_MIRROR_BASE="${_base}" "$(command -v bash)" \
+      "${_r}/script/ci/pre_pr_mirror.sh" --commit-attribution
+  assert_failure
+  assert_line "Removed-tests: test/bats/unit/x_spec.bats 1"
+  git -C "${_r}" -c user.name=t -c user.email=t@t commit -q --allow-empty \
+    -m "$(printf 'test: x\n\nRemoved-tests: test/bats/unit/x_spec.bats 1')"
+  run env PRE_PR_MIRROR_BASE="${_base}" "$(command -v bash)" \
+      "${_r}/script/ci/pre_pr_mirror.sh" --commit-attribution
+  assert_success
 }
 
 # ── `just test` runs no release-only check ───────────────────────────────────

@@ -1282,6 +1282,42 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
 
+### test/bats/unit/ci_check_removed_tests_spec.bats (31)
+
+| Test | Description |
+|------|-------------|
+| `check_removed_tests.sh: an undeclared deletion fails, names the test and prints the line to add (base#2690)` | - |
+| `check_removed_tests.sh: deleting a whole spec file undeclared fails and names every test in it (base#2690)` | - |
+| `check_removed_tests.sh: a deletion declared in a commit message passes (base#2690)` | - |
+| `check_removed_tests.sh: declarations in two commits add up (base#2690)` | - |
+| `check_removed_tests.sh: one more deletion than declared fails and asks for the rest (base#2690)` | - |
+| `check_removed_tests.sh: a declaration for another spec does not cover the deletion (base#2690)` | - |
+| `check_removed_tests.sh: a deletion hidden behind more added tests fails (base#2690)` | - |
+| `check_removed_tests.sh: a renamed test needs a declaration (base#2690)` | - |
+| `check_removed_tests.sh: a commented-out test counts as deleted (base#2690)` | - |
+| `check_removed_tests.sh: a test moved to another spec passes (base#2690)` | - |
+| `check_removed_tests.sh: a same-named test that was already elsewhere does not cover the deletion (base#2690)` | - |
+| `check_removed_tests.sh: a test added or deleted on the base after the fork is not charged to the branch (base#2690)` | - |
+| `check_removed_tests.sh: a merge that drops a test the base added fails (base#2690)` | - |
+| `check_removed_tests.sh: a declaration already on the base is not reused (base#2690)` | - |
+| `check_removed_tests.sh: a merge_group range is checked too (base#2690)` | - |
+| `check_removed_tests.sh: a push event has no range and passes with a notice (base#2690)` | - |
+| `check_removed_tests.sh: a sha that does not resolve fails and names it (base#2690)` | - |
+| `check_removed_tests.sh: histories with no common commit fail instead of passing (base#2690)` | - |
+| `check_removed_tests.sh: a test moved to a directory no suite runs counts as deleted (base#2690)` | - |
+| `check_removed_tests.sh: every directory of this repo that holds a spec is checked (base#2690)` | - |
+| `check_removed_tests.sh: two common ancestors fail and ask for a merge of the base (base#2690)` | - |
+| `check_removed_tests.sh: one move covers one deletion, not every one of that name (base#2690)` | - |
+| `check_removed_tests.sh: a declaration may carry its reason on the same line (base#2690)` | - |
+| `check_removed_tests.sh: a declaration it cannot read is named, not dropped in silence (base#2690)` | - |
+| `check_removed_tests.sh: a declaration quoted inside a line does not count (base#2690)` | - |
+| `check_removed_tests.sh: declaring more than was removed passes with a notice (base#2690)` | - |
+| `check_removed_tests.sh: the failure says a new empty commit can carry the line (base#2690)` | - |
+| `check_removed_tests.sh: a carriage return in the spec or in the declaration changes nothing (base#2690)` | - |
+| `check_removed_tests.sh: a spec git takes for binary is still read (base#2690)` | - |
+| `check_removed_tests.sh: git grep output settings of the user change nothing (base#2690)` | - |
+| `check_removed_tests.sh: a git grep that fails fails the check (base#2690)` | - |
+
 ### test/bats/unit/ci_install_just_spec.bats (2)
 
 A CI job failed on one upstream 5xx (a GitHub API 504 inside setup-just)
@@ -6191,7 +6227,7 @@ tracked lives under them.
 | `the PR template file exists` | Without the file GitHub has nothing to auto-load, so authors lose the whole checklist |
 | `the PR template has every section heading` | A heading that is gone drops its checklist items from every new PR |
 
-### test/bats/unit/pre_pr_mirror_parity_spec.bats (43)
+### test/bats/unit/pre_pr_mirror_parity_spec.bats (44)
 
 The pre-PR mirror attested "CI passed locally" while running the bats suite
 plain (CI's main unit gate is the kcov `coverage` matrix) and while skipping
@@ -6270,6 +6306,7 @@ local mode with it.
 | `pre-PR mirror: --base hands its base to the commit-attribution leg, not origin/main (base#1989)` | A run with `--base X` hands X to every planned command as PRE_PR_MIRROR_BASE. Without it the attribution leg fell back to origin/main and walked commits a PR from X would never carry, and no spec noticed. Here the offender is the base itself and origin/main points below it, so only a leg that walks <base>..HEAD passes. |
 | `pre-PR mirror: --commit-attribution with no base walks origin/main..HEAD (base#1989)` | Run on its own, with no PRE_PR_MIRROR_BASE, the attribution leg walks origin/main..HEAD, the commits a PR from HEAD would carry. Dropping that default left every other spec green, since each one hands the leg a base. Here origin/main sits below an offending commit, so only a leg that falls back to origin/main reaches the offender and names its sha. |
 | `pre-PR mirror: --commit-attribution with a base that does not resolve fails naming the base (base#1989)` | A base that names no commit is a mistake in the mirror's own input, so the leg refuses it there and names it. A leg that dropped the guard handed an empty BASE_SHA to the check, which failed on its own variable, and the reader never learned which base was wrong. So a base that does not resolve must fail, name the base, and stop before the check runs (no BASE_SHA in the output). |
+| `pre-PR mirror: --commit-attribution fails an undeclared test deletion and passes a declared one (base#2690)` | - |
 | `test.sh: a no-flag run is one compose run that lints and runs bats, without the roster (base#2177)` | the no-flag run stands for the pull request gate on this machine, so one that ran the roster would be stricter than the CI it mirrors. |
 | `test.sh: --lint --group and --coverage do not run the roster (base#1461)` | No other dispatch runs it either. |
 | `test.sh: --ci runs its in-container phases and not the roster (base#1461)` | every compose run lands in `--ci`, so a roster call there would run it inside the test-tools container and in every CI job that reaches it. |
@@ -7592,7 +7629,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
 
-### test/bats/unit/self_test_yaml_spec.bats (218)
+### test/bats/unit/self_test_yaml_spec.bats (219)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7991,6 +8028,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: the self-hosted guard lint has a lint-static CI join (#766)` | - |
 | `self-test.yaml: classify publishes merge_group_same_repo from a merge_group-only trust step (base#1587)` | A merge_group payload has no pull_request object, so only the API can say whether a queued group is same-repository; classify must ask it on merge_group and publish the answer, failing closed (base#1587) |
 | `self-test.yaml: a commit-attribution job runs check_commit_attribution.sh over the PR or merge_group range and gates ci-rollup (base#1989)` | check_commit_attribution.sh only guards a pull request if a job runs it over that pull request's range and the required check waits on that job. A step whose run line only names the script (an echo of it, or the call with its exit status dropped), a job that reads the wrong range, or a shallow clone with no base commit to walk from would all leave an attributed commit free to merge. So this pins the step's whole run command by equality, its range env, the full-history checkout and the job's place in ci-rollup's needs (base#1989). |
+| `self-test.yaml: the commit-attribution job also runs check_removed_tests.sh over the same range (base#2690)` | - |
 | `self-test.yaml: worker-selftest passes classify's merge_group_same_repo to build-worker (base#1587)` | build-worker's merge_group_same_repo input defaults to 'false', so a worker-selftest that passes nothing would skip `build` on every queue run and fail the gate even for a proven same-repo group (base#1587) |
 | `self-test.yaml: ci-rollup IS_FORK_PR applies the fork rule to a merge group not proven same-repository (base#1587)` | On merge_group the build guard skips `build` unless classify proved the group same-repository, and SKIPPED is pass-equivalent in the rollup; the rollup must apply the fork rule there too, or an unproven queue group would go green on a build that never ran (base#1587) |
 | `self-test.yaml: ci-rollup's fork red names a merge group not proven same-repository (base#1587)` | IS_FORK_PR is now also true for a merge group not proven same-repository, so the rollup's red must say that case too, or a queue run reads as a fork PR that does not exist (base#1587) |
