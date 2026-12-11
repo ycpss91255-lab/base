@@ -1099,17 +1099,71 @@ merge: packages: write'
   run yq -r "${_checkout} | .value.with.repository" "${WF}"
   assert_success
   assert_output 'ycpss91255-lab/base'
-  run yq -r "${_checkout} | .value.with.ref" "${WF}"
+  run _classifier_checkout_misses "${WF}"
   assert_success
-  assert_output '${{ github.job_workflow_sha }}'
-  run yq -r "${_checkout} | .value.with.\"sparse-checkout\"" "${WF}"
-  assert_success
-  assert_output 'script/ci/release-ref.sh'
+  assert_output ''
   local _checkout_idx _resolve_idx
   _checkout_idx="$(yq -r "${_checkout} | .key" "${WF}")"
   _resolve_idx="$(yq -r "${_steps} | select(.value.name == \"Resolve tags\") | .key" "${WF}")"
   [[ -n "${_resolve_idx}" ]]
   (( _checkout_idx < _resolve_idx ))
+}
+
+_classifier_checkout_misses() {
+  local _wf="${1}" _with _ref _sparse _cone _misses=''
+  _with='.jobs.merge.steps[] | select((.uses // "" | test("^actions/checkout@")) and .with.path == ".worker-base") | .with'
+  _ref="$(yq -r "${_with} | .ref" "${_wf}")" || return 2
+  _ref="$(sed -E 's/\$\{\{[[:space:]]*/${{ /g; s/[[:space:]]*\}\}/ }}/g' <<< "${_ref}")"
+  _sparse="$(yq -r "${_with} | .\"sparse-checkout\"" "${_wf}")" || return 2
+  _sparse="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${_sparse}")"
+  _cone="$(yq -r "${_with} | .\"sparse-checkout-cone-mode\" | tostring" "${_wf}")" || return 2
+  [[ "${_ref}" == '${{ github.job_workflow_sha }}' ]] || _misses+=$'ref\n'
+  grep -qxF -- 'script/ci/release-ref.sh' <<< "${_sparse}" || _misses+=$'sparse-checkout\n'
+  [[ "${_cone}" == 'false' ]] || _misses+=$'sparse-checkout-cone-mode\n'
+  if [[ -n "${_misses}" ]]; then
+    printf '%s' "${_misses}"
+    return 1
+  fi
+}
+
+_classifier_variant() {
+  cp -- "${WF}" "${SCRATCH}/variant.yaml"
+  yq -i "(.jobs.merge.steps[] | select(.with.path == \".worker-base\") | .with) |= (${1})" \
+    "${SCRATCH}/variant.yaml"
+}
+
+@test "publish-worker.yaml: the classifier checkout check accepts equivalent spellings of ref and sparse-checkout (base#1956)" {
+  local _expr
+  for _expr in \
+      '.ref = "${{github.job_workflow_sha}}"' \
+      '.ref = "${{   github.job_workflow_sha   }}"' \
+      '."sparse-checkout" = "script/ci/release-ref.sh\n"' \
+      '."sparse-checkout" = "script/ci/testtools_image.sh\nscript/ci/release-ref.sh\n"'; do
+    _classifier_variant "${_expr}"
+    run _classifier_checkout_misses "${SCRATCH}/variant.yaml"
+    [[ "${status}" -eq 0 && -z "${output}" ]] \
+      || fail "refused ${_expr}: status ${status}, output ${output}"
+  done
+}
+
+@test "publish-worker.yaml: the classifier checkout check names a missing or wrong input (base#1956)" {
+  local _want _expr
+  while IFS='|' read -r _want _expr; do
+    _classifier_variant "${_expr}"
+    run _classifier_checkout_misses "${SCRATCH}/variant.yaml"
+    [[ "${status}" -eq 1 && "${output}" == "${_want}" ]] \
+      || fail "${_expr}: expected ${_want}, got status ${status}, output ${output}"
+  done <<'CASES'
+ref|del(.ref)
+ref|.ref = "main"
+ref|.ref = "${{ github.sha }}"
+ref|.ref = "${{ github.job_workflow_sha }}-x"
+sparse-checkout|del(."sparse-checkout")
+sparse-checkout|."sparse-checkout" = "script/ci/testtools_image.sh\n"
+sparse-checkout|."sparse-checkout" = "script/ci/release-ref.sh.bak\n"
+sparse-checkout-cone-mode|del(."sparse-checkout-cone-mode")
+sparse-checkout-cone-mode|."sparse-checkout-cone-mode" = true
+CASES
 }
 
 # _resolve_tags_for <ref> <is_latest> [suffix] -- RUN the merge job's own
@@ -1154,17 +1208,30 @@ readonly _MERGE_CHECKOUTS='.jobs.merge.steps[] | select((.uses // "") | test("^a
 # list names, one per line, and fail when there is one (base#1656). Both
 # sides are read from the parsed YAML with yq, not from the text.
 _merge_sparse_misses() {
-  local _wf="${1}" _runs _sparse _path _misses=''
+  local _wf="${1}" _runs _sparse _elsewhere _ref _path _misses=''
+  local _readable="^\\.worker-base/([A-Za-z0-9_./-]+)[\"']?\$"
   _runs="$(yq '.jobs.merge.steps[].run // ""' "${_wf}")" || return 2
   _sparse="$(yq "${_MERGE_CHECKOUTS}"' | .with."sparse-checkout" // ""' \
       "${_wf}")" || return 2
-  while IFS= read -r _path; do
-    [[ -n "${_path}" ]] || continue
+  _elsewhere="$(yq "del(${_MERGE_CHECKOUTS}"' | select(.with.path == ".worker-base") | .with.path)
+      | del(.jobs.merge.steps[].run)
+      | [.env, .defaults, .jobs.merge] | .. | select(tag == "!!str")
+      | select(test("\.worker-base"))' "${_wf}")" || return 2
+  while IFS= read -r _ref; do
+    [[ -n "${_ref}" ]] || continue
+    _misses+="unreadable .worker-base reference: ${_ref}"$'\n'
+  done <<< "${_elsewhere}"
+  while IFS= read -r _ref; do
+    [[ -n "${_ref}" ]] || continue
+    if [[ ! "${_ref}" =~ ${_readable} ]]; then
+      _misses+="unreadable .worker-base reference: ${_ref}"$'\n'
+      continue
+    fi
+    _path="${BASH_REMATCH[1]}"
     if ! grep -qxF -- "${_path}" <<< "${_sparse}"; then
       _misses+="${_path}"$'\n'
     fi
-  done < <(grep -o '\.worker-base/[A-Za-z0-9_./-]*' <<< "${_runs}" \
-      | sed 's|^\.worker-base/||' | sort -u)
+  done < <(grep -oE '\.worker-base[^][:space:];|&<>()`]*' <<< "${_runs}" | sort -u)
   if [[ -n "${_misses}" ]]; then
     printf '%s' "${_misses}"
     return 1
@@ -1305,4 +1372,38 @@ _guide_refusal_line() {
   run _merge_sparse_misses "${SCRATCH}/narrowed.yaml"
   assert_failure
   assert_output --partial 'script/ci/release-ref.sh'
+}
+
+@test "publish-worker.yaml: the sparse-path check names a second .worker-base script the sparse path leaves out (base#1985)" {
+  cp -- "${WF}" "${SCRATCH}/second.yaml"
+  yq -i '.jobs.merge.steps += [{"name": "second", "run": "bash .worker-base/script/ci/testtools_image.sh"}]' \
+    "${SCRATCH}/second.yaml"
+  run _merge_sparse_misses "${SCRATCH}/second.yaml"
+  assert_failure 1
+  assert_output 'script/ci/testtools_image.sh'
+}
+
+@test "publish-worker.yaml: the sparse-path check refuses a .worker-base reference it cannot read (base#1985)" {
+  local _expr
+  while IFS= read -r _expr; do
+    cp -- "${WF}" "${SCRATCH}/unreadable.yaml"
+    yq -i "${_expr}" "${SCRATCH}/unreadable.yaml"
+    run _merge_sparse_misses "${SCRATCH}/unreadable.yaml"
+    [[ "${status}" -eq 1 && "${output}" == *'unreadable .worker-base reference: '* ]] \
+      || fail "not refused: ${_expr}: status ${status}, output ${output}"
+  done <<'CASES'
+.jobs.merge.steps += [{"run": "bash \".worker-base/${script}\""}]
+.jobs.merge.steps += [{"run": "bash .worker-base/script/ci/${name}.sh"}]
+.jobs.merge.steps += [{"run": "bash .worker-base/script/ci/*.sh"}]
+.jobs.merge.steps += [{"run": "d=.worker-base\nbash \"${d}/script/ci/testtools_image.sh\""}]
+.jobs.merge.steps += [{"run": "cd .worker-base && bash script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "bash script/ci/testtools_image.sh", "working-directory": ".worker-base"}]
+.jobs.merge.steps += [{"run": "bash ci/testtools_image.sh", "working-directory": "./.worker-base/script"}]
+.jobs.merge.steps += [{"run": "bash \"${D}/script/ci/testtools_image.sh\"", "env": {"D": ".worker-base"}}]
+.jobs.merge.steps += [{"uses": "./.worker-base/some-action"}]
+.jobs.merge.defaults.run."working-directory" = ".worker-base"
+.jobs.merge.env.D = ".worker-base"
+.defaults.run."working-directory" = ".worker-base"
+.env.D = ".worker-base"
+CASES
 }
