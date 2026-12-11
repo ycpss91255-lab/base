@@ -397,16 +397,110 @@ REMOTE
   assert [ ! -L "${TMP_REPO}/Makefile" ]
 }
 
-# why: Re-init over stale file at script/build.sh
-@test "_create_symlinks: replaces a stale file at the new symlink path under script/ (#330)" {
-  # Pretend an earlier run left a regular file where the symlink should go.
-  # the symlinks live under script/, so the stale-replacement
-  # logic in _symlink runs against script/build.sh, not root build.sh.
+@test "_create_symlinks: replaces an untouched copy of base's file at the symlink path under script/ (#330)" {
   mkdir -p "${TMP_REPO}/script"
-  echo "stale" > "${TMP_REPO}/script/build.sh"
+  printf 'base wrapper\n' > "${TMP_REPO}/.base/dist/script/docker/wrapper/build.sh"
+  cp "${TMP_REPO}/.base/dist/script/docker/wrapper/build.sh" "${TMP_REPO}/script/build.sh"
   _source_init
   _create_symlinks
   assert [ -L "${TMP_REPO}/script/build.sh" ]
+}
+
+@test "_create_symlinks: keeps the user's own file at a symlink path and says how to go back (base#2682)" {
+  mkdir -p "${TMP_REPO}/script"
+  printf '#!/usr/bin/env bash\necho mine\n' > "${TMP_REPO}/script/run.sh"
+  chmod 750 "${TMP_REPO}/script/run.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  assert_output --partial "Keeping your own script/run.sh"
+  assert_output --partial "run ./.base/init.sh"
+  refute_output --partial "just base init"
+  assert [ ! -L "${TMP_REPO}/script/run.sh" ]
+  assert_equal "$(cat "${TMP_REPO}/script/run.sh")" $'#!/usr/bin/env bash\necho mine'
+  assert_equal "$(stat -c '%a' "${TMP_REPO}/script/run.sh")" "750"
+  assert [ -L "${TMP_REPO}/script/build.sh" ]
+}
+
+@test "_create_symlinks: keeps a symlink the user pointed at their own file (base#2682)" {
+  mkdir -p "${TMP_REPO}/script/local"
+  printf 'mine\n' > "${TMP_REPO}/script/local/run.sh"
+  ln -s "local/run.sh" "${TMP_REPO}/script/run.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  assert_output --partial "Keeping your own script/run.sh"
+  assert_equal "$(readlink "${TMP_REPO}/script/run.sh")" "local/run.sh"
+}
+
+@test "_create_symlinks: keeps a real directory at a symlink path (base#2682)" {
+  mkdir -p "${TMP_REPO}/script/template/skel"
+  printf 'mine\n' > "${TMP_REPO}/script/template/skel/own.txt"
+  _source_init
+  run _create_symlinks
+  assert_success
+  assert_output --partial "Keeping your own script/template/skel"
+  assert_equal "$(ls -A "${TMP_REPO}/script/template/skel")" "own.txt"
+}
+
+@test "_create_symlinks: still re-points a link into the subtree and a dangling link (base#2682)" {
+  mkdir -p "${TMP_REPO}/script"
+  ln -s "../.base/dist/script/justfile" "${TMP_REPO}/script/run.sh"
+  ln -s "gone.sh" "${TMP_REPO}/script/stop.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/script/run.sh")" "../.base/dist/script/docker/wrapper/run.sh"
+  assert_equal "$(readlink "${TMP_REPO}/script/stop.sh")" "../.base/dist/script/docker/wrapper/stop.sh"
+}
+
+@test "_create_symlinks: a second run over base's own links keeps them and warns about none (base#2682)" {
+  _source_init
+  _create_symlinks
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/justfile")" "script/justfile"
+}
+
+@test "_create_symlinks: re-points a root link whose text starts with .base/ (base#2682)" {
+  ln -s ".base/dist/script/justfile" "${TMP_REPO}/justfile"
+  assert [ -e "${TMP_REPO}/justfile" ]
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/justfile")" "script/justfile"
+}
+
+@test "_create_symlinks: replaces a link checked out as a text file (base#2682)" {
+  mkdir -p "${TMP_REPO}/script"
+  printf '%s' "../.base/dist/script/docker/wrapper/run.sh" > "${TMP_REPO}/script/run.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert [ -L "${TMP_REPO}/script/run.sh" ]
+}
+
+@test "_populate_config: replaces a config symlink into the subtree with a real directory (base#2682)" {
+  mkdir -p "${TMP_REPO}/.base/dist/config"
+  ln -s ".base/dist/config" "${TMP_REPO}/config"
+  _source_init
+  run _populate_config
+  assert_success
+  assert [ ! -L "${TMP_REPO}/config" ]
+  assert [ -f "${TMP_REPO}/config/.gitkeep" ]
+}
+
+@test "_populate_config: keeps a config symlink to the user's own directory (base#2682)" {
+  mkdir -p "${TMP_REPO}/shared_config"
+  ln -s "shared_config" "${TMP_REPO}/config"
+  _source_init
+  run _populate_config
+  assert_success
+  assert_equal "$(readlink "${TMP_REPO}/config")" "shared_config"
 }
 
 # why: Migration: plant 7 root symlinks, re-run, all gone + script/ created

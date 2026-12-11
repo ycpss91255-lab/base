@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **696 tests**.
+Integration specs under `test/bats/integration/`: **707 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1306,6 +1306,22 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+
+### test/bats/integration/init_user_files_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `init leaves every file the repo owner wrote at an installed path unchanged (base#2682)` | - |
+| `init names every kept link path and stages none of the owner's uncommitted edits (base#2682)` | - |
+| `an untouched copy of the previous release's file becomes the link on upgrade (base#2682)` | - |
+| `an untouched copy two releases old becomes the link too (base#2682)` | - |
+| `an edited copy of an old release and a copy of another base file are kept (base#2682)` | - |
+| `a copy older than a shallow clone's history is kept and named (base#2682)` | - |
+| `replacing a plain copy of base's file prints which file was replaced (base#2682)` | - |
+| `a copy from a release that shipped the file at another path becomes the link (base#2682)` | - |
+| `a copy that differs only in mode, line endings or one space is the owner's (base#2682)` | - |
+| `a copy of the current file with another mode is the owner's (base#2682)` | - |
+| `a .hadolint.yaml symlink to the owner's file is kept and not staged (base#2682)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 

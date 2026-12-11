@@ -79,8 +79,78 @@ _log() { _log_info init init_progress "display=$*"; }
 
 # ── Symlink helper ──────────────────────────────────────────────────────────
 
+_init_names_subtree() {
+  local _text
+  _text="$(readlink -- "$1")" || return 1
+  [[ "${_text}" == "${TEMPLATE_REL}/"* || "${_text}" == *"/${TEMPLATE_REL}/"* ]]
+}
+
+_init_same_exec_bit() {
+  [[ -x "$1" ]] || { [[ ! -x "$2" ]]; return; }
+  [[ -x "$2" ]]
+}
+
+_init_load_past_base_files() {
+  [[ -z "${_INIT_PAST_BASE_FILES:-}" ]] || return 0
+  _INIT_PAST_BASE_FILES=$'\n'"$(git log -m --first-parent --no-renames --raw \
+    --no-abbrev --format= HEAD -- "${TEMPLATE_REL}" 2>/dev/null \
+    | awk -F '\t' '{
+        sub(/^:/, "", $1)
+        split($1, f, " ")
+        sub(/.*\//, "", $2)
+        print f[1], f[3], $2
+        print f[2], f[4], $2
+      }')"$'\n' || true
+}
+
+_init_is_past_base_file() {
+  local _oid _mode=100644
+  [[ ! -x "$1" ]] || _mode=100755
+  _oid="$(git hash-object --no-filters -- "$1" 2>/dev/null)" || return 1
+  _init_load_past_base_files
+  [[ "${_INIT_PAST_BASE_FILES}" == *$'\n'"${_mode} ${_oid} ${2##*/}"$'\n'* ]]
+}
+
+_init_is_user_path() {
+  local _target="$1" _link="$2"
+  [[ -e "${_link}" ]] || return 1
+  if [[ -L "${_link}" ]]; then
+    [[ "$(readlink -- "${_link}")" != "${_target}" ]] || return 1
+    if _init_names_subtree "${_link}"; then return 1; fi
+    return 0
+  fi
+  [[ -f "${_link}" ]] || return 0
+  ! cmp -s -- "${_link}" <(printf '%s' "${_target}") || return 1
+  local _base
+  _base="$(dirname -- "${_link}")/${_target}"
+  if cmp -s -- "${_link}" "${_base}" \
+    && _init_same_exec_bit "${_link}" "${_base}"; then
+    return 1
+  fi
+  ! _init_is_past_base_file "${_link}" "${_target}"
+}
+
+declare -gA _INIT_KEPT=()
+
+_init_keep_user_path() {
+  _INIT_KEPT["$1"]=1
+  local _text="Keeping your own $1: it is not base's version, so init leaves it alone and it will not follow base updates. To use base's version, delete it and run ./${TEMPLATE_REL}/init.sh."
+  if [[ -f "$1" && ! -L "$1" ]] \
+    && [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+    _text="Keeping $1: this shallow clone lacks the history that tells base's old files from yours, so it may be an untouched copy of an older base version. It will not follow base updates. If you did not write it, delete it and run ./${TEMPLATE_REL}/init.sh to get the current version."
+  fi
+  _log_warn init init_user_file_kept "display=  ${_text}" "path=$1"
+}
+
 _symlink() {
   local target="$1" link="$2"
+  if _init_is_user_path "${target}" "${link}"; then
+    _init_keep_user_path "${link}"
+    return 0
+  fi
+  if [[ -f "${link}" && ! -L "${link}" ]]; then
+    _log "  Replacing ${link}: it is an unchanged copy of base's file, so the link takes its place"
+  fi
   if [[ -L "${link}" || -f "${link}" ]]; then
     rm -f "${link}"
   fi
@@ -152,9 +222,11 @@ _create_symlinks() {
 
   if [[ ! -f .hadolint.yaml ]] \
     || diff -q .hadolint.yaml "${TEMPLATE_REL}/dist/.hadolint.yaml" \
-      >/dev/null 2>&1; then
+      >/dev/null 2>&1 \
+    || _init_is_past_base_file .hadolint.yaml .hadolint.yaml; then
     _symlink "${TEMPLATE_REL}/dist/.hadolint.yaml" ".hadolint.yaml"
-    _init_record_write ".hadolint.yaml"
+    [[ -n "${_INIT_KEPT[.hadolint.yaml]:-}" ]] \
+      || _init_record_write ".hadolint.yaml"
   else
     _log "  Keeping custom .hadolint.yaml (differs from template)"
   fi
@@ -210,7 +282,7 @@ _create_symlinks() {
 _populate_config() {
   # User already has a real config/ — preserve (contains their edits
   # or full-copy snapshot, both layered correctly).
-  if [[ -d config && ! -L config ]]; then
+  if [[ -d config ]] && { [[ ! -L config ]] || ! _init_names_subtree config; }; then
     _log "  Keeping existing config/ directory"
     return 0
   fi
@@ -1215,6 +1287,7 @@ _init_disarm_rollback() {
 _init_existing_repo() {
   local _installed_version="${1:-}"
   _INIT_WROTE=()
+  _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
   # BEFORE anything can regenerate: a `.env` written back when that name
@@ -1407,6 +1480,7 @@ _stage_resync_output() {
       && -z "${_INIT_WROTE[${_path}]:-}" ]]; then
       continue
     fi
+    [[ -z "${_INIT_KEPT[${_path}]:-}" ]] || continue
     _paths+=("${REPO_ROOT}/${_path}")
   done < <(_init_installed_paths)
 
