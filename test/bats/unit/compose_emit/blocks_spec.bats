@@ -262,6 +262,56 @@ EXPECTED
   [[ "$(grep -c garbage "${_err}")" == "2" ]]
 }
 
+@test "invalid restart and init in one emit window each warn exactly once (base#1955)" {
+  export LOG_FORMAT=json SETUP_LANG=en
+  _reset_inert_warnings
+  local _err="${BATS_TEST_TMPDIR}/1955-both.err"
+  _emit_restart_line "alwayss" 2>"${_err}" >/dev/null
+  _emit_init_line "garbage" 2>>"${_err}" >/dev/null
+  _emit_restart_line "alwayss" 2>>"${_err}" >/dev/null
+  _emit_init_line "garbage" 2>>"${_err}" >/dev/null
+  run grep -c '"body":"lifecycle_restart_invalid"' "${_err}"
+  assert_output "1"
+  run grep -c '"body":"lifecycle_init_invalid"' "${_err}"
+  assert_output "1"
+}
+
+@test "generate_compose_yaml: invalid init across several stages warns once per generation (base#1955)" {
+  export LOG_FORMAT=json SETUP_LANG=en
+  local _repo="${BATS_TEST_TMPDIR}/repo"
+  local _err="${BATS_TEST_TMPDIR}/1955-generate.err"
+  local _want
+  mkdir -p "${_repo}"
+  cat > "${_repo}/Dockerfile" <<'EOF'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS headless
+FROM devel AS gui
+EOF
+  cat > "${_repo}/setup.toml" <<'EOF'
+["stage:headless"]
+"gui.mode" = "off"
+
+["stage:gui"]
+"network.ipc" = "private"
+EOF
+  local -a _extras=() _args=(
+    "${_repo}/compose.yaml" myrepo false false 0 gpu _extras
+    "" "" "" "" "" "" host host private
+    "" "" "" "" "" "" "" "" "" "" "" unless-stopped "" garbage
+  )
+  for _want in 1 2; do
+    generate_compose_yaml "${_args[@]}" 2>>"${_err}" >/dev/null
+    run grep -c '"body":"lifecycle_init_invalid"' "${_err}"
+    assert_output "${_want}"
+  done
+  run yq '.services.headless | has("extends")' "${_repo}/compose.yaml"
+  assert_output "false"
+  run yq '.services.gui | has("extends")' "${_repo}/compose.yaml"
+  assert_output "false"
+}
+
 # why: additional_contexts
 @test "_emit_additional_contexts_block: empty omits; entries emit block" {
   run _emit_additional_contexts_block ""

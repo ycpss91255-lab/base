@@ -75,6 +75,10 @@ _row_verdict() {
     || printf "row '%s': --apply changed %s regions of %s, not one" "${_id}" "${_hunks}" "${_subj}" > "${_work}/.verdict"
 }
 
+_spec_names() {
+  sed -nE 's/^@test "(.*)" \{$/\1/p' "${1}"
+}
+
 # ── the committed roster ────────────────────────────────────────────────────
 
 # why: The roster already holds 166 rows from S1b, S1c, S1d, S1g and S1h in a
@@ -228,7 +232,7 @@ SEEDS
         continue
       fi
       if [[ -z "${_names[${_spec}]+x}" ]]; then
-        _names["${_spec}"]="$(sed -nE 's/^@test "(.*)" \{$/\1/p' "/source/${_spec}")"
+        _names["${_spec}"]="$(_spec_names "/source/${_spec}")"
       fi
       _key="${_spec}"$'\t'"${_wit}"
       if [[ -z "${_counts[${_key}]+x}" ]]; then
@@ -245,4 +249,27 @@ SEEDS
     done < "${_f}"
   done
   [[ -z "${_bad}" ]] || fail "rows without a narrowing witness:"$'\n'"$(head -n 5 <<< "${_bad}")"$'\n'"($(grep -c . <<< "${_bad}") rows)"
+}
+
+@test "roster: the test names the witness check reads are the names bats counts and filters on (base#1585)" {
+  local _spec _names _name _re _escaped=0
+  local -a _specs=()
+  mapfile -t _specs < <(cat /source/script/test/mutation_required/*.tsv \
+    | awk -F '\t' '$0 != "" && substr($0, 1, 1) != "#" { print $3 }' | LC_ALL=C sort -u)
+  (( ${#_specs[@]} > 0 )) || fail "the committed roster names no spec"
+  for _spec in "${_specs[@]}"; do
+    _names="$(_spec_names "/source/${_spec}")"
+    run --separate-stderr bats --count "/source/${_spec}"
+    assert_success
+    assert_equal "${_spec}: ${output}" "${_spec}: $(grep -c . <<< "${_names}")"
+    while IFS= read -r _name; do
+      [[ "${_name}" == *'\'* ]] || continue
+      _escaped=$(( _escaped + 1 ))
+      _re="$(sed 's/[][\\.*^$()+?{}|]/\\&/g' <<< "${_name}")"
+      run --separate-stderr bats --count --filter "^${_re}\$" "/source/${_spec}"
+      assert_success
+      assert_equal "${_name}: ${output}" "${_name}: 1"
+    done <<< "${_names}"
+  done
+  (( _escaped > 0 )) || fail "no roster spec has a test name with a backslash, so the escaped form is not compared"
 }
