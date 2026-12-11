@@ -431,16 +431,19 @@ jobs:
             sel_out="$(bash "${sel_sh}" --base "${BASE}" \
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
+          pr_off=false
           for job in config-gen coverage coverage-gate acceptance system \
                      worker-selftest shellcheck hadolint bats-fragile \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
+            [[ "${job}" != "bats-fragile" || "${bats_unit}" != "true" ]] || val="${pr_off}"
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
             # On a pull request the uninstrumented unit shards follow
             # coverage's selection (base#2390).
             if [[ "${job}" == "coverage" ]]; then
-              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+              bats_unit="${val}"
+              echo "select_bats_unit=${bats_unit}" >> "${GITHUB_OUTPUT}"
             fi
           done
           # Exception to the fail-closed rule above (base#2392): this step
@@ -448,7 +451,6 @@ jobs:
           # are always off, whatever the base selection said. bats-unit is the
           # PR's unit gate; coverage runs on merge_group, main push, tag and
           # dispatch. Written after the loop so the later line wins.
-          pr_off=false
           for job in coverage coverage_gate; do
             echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
           done

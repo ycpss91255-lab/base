@@ -515,7 +515,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating fd94f9918e1b 6b7869b38cee -->
+<!-- sync: updating ae81d427ed0c 05d4a7d94029 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -578,7 +578,10 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 > **從 `v0.41.0`（或更早）升級到已經搬過檔案的 tree。** 驅動升級的腳本
 > 是你自己 `.base/` 裡 vendored 的那一份，所以實際跑的是舊 release 的版
 > 本。`v0.41.0` 以前的 release 呼叫 `./.base/init.sh`，而 `dist/` 重整
-> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。如果你已經踩到這個失
+> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。這樣升級目前仍可行，
+> 但不在支援範圍：base 只保證從 `v0.43.0`（包含它的 rc 版本）開始的升級。
+> 更舊的 repo 應該在新版本重新加入 `.base`，見
+> [CONTEXT.md](../../CONTEXT.md) 的 **Support floor**。如果你已經踩到這個失
 > 敗（`.base/.version` 已經跳版、`just --list` 說找不到 justfile），沒
 > 有任何東西損壞 — 只是 resync 沒跑到。手動跑一次並 commit：
 >
