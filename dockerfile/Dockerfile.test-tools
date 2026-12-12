@@ -206,12 +206,12 @@ FROM alpine-apk AS lint-tools
 # CI). If invoked outside BuildKit, pass `--build-arg TARGETARCH=<arch>`.
 ARG TARGETARCH
 # tool-pin: shellcheck github-release koalaman/shellcheck sha256=SHELLCHECK_SHA256_AMD64@asset:https://github.com/koalaman/shellcheck/releases/download/{version}/shellcheck-{version}.linux.x86_64.tar.xz sha256=SHELLCHECK_SHA256_ARM64@asset:https://github.com/koalaman/shellcheck/releases/download/{version}/shellcheck-{version}.linux.aarch64.tar.xz
-ARG SHELLCHECK_VERSION=v0.11.0
+ARG SHELLCHECK_VERSION=v0.12.0
 # sha256 of the v0.11.0 release asset per arch. Upstream publishes no checksum
 # file, so these are self-computed from the asset (base#1648). A version bump
 # must update both, otherwise the build fails closed.
-ARG SHELLCHECK_SHA256_AMD64=8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
-ARG SHELLCHECK_SHA256_ARM64=12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588
+ARG SHELLCHECK_SHA256_AMD64=28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+ARG SHELLCHECK_SHA256_ARM64=ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491
 # tool-pin: hadolint github-release hadolint/hadolint sha256=HADOLINT_SHA256_AMD64@asset:https://github.com/hadolint/hadolint/releases/download/{version}/hadolint-linux-x86_64 sha256=HADOLINT_SHA256_ARM64@asset:https://github.com/hadolint/hadolint/releases/download/{version}/hadolint-linux-arm64
 ARG HADOLINT_VERSION=v2.15.1
 # sha256 of the v2.15.1 raw binary per arch: the asset `digest` field from
