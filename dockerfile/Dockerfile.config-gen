@@ -91,7 +91,7 @@ RUN case "${TARGETARCH}" in \
     install -m 0755 "/tmp/${name}/golangci-lint" /usr/local/bin/golangci-lint; \
     rm -rf /tmp/golangci-lint.tar.gz "/tmp/${name}"
 # tool-pin: gremlins github-release go-gremlins/gremlins
-ARG GREMLINS_VERSION=v0.6.0
+ARG GREMLINS_VERSION=v0.8.0
 # The release's own checksums.txt, per architecture. A bump of the
 # version above must bump both.
 ARG GREMLINS_SHA256_AMD64=b02a42e47935f891c9a411d68c07e211c7082609e79c2435b67c85ee9658c538
