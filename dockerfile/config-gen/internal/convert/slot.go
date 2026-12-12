@@ -3,30 +3,24 @@ package convert
 import (
 	"regexp"
 	"strings"
+
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/schema"
 )
 
-// family is one numbered key family: the key prefix and the
-// array-of-tables path its entries live under.
 type family struct{ prefix, path string }
 
-// slotFamilies mirrors the shell _conf_toml_aot_section table, in the
-// same order, keyed by INI section (base#2470).
-var slotFamilies = map[string][]family{
-	"image":   {{"rule", "image.rules"}},
-	"build":   {{"arg", "build.args"}},
-	"network": {{"port", "network.ports"}},
-	"volumes": {{"mount", "volumes"}},
-	"tmpfs":   {{"tmpfs", "tmpfs"}},
-	"devices": {
-		{"device", "devices.bindings"},
-		{"cgroup_rule", "devices.cgroup_rules"},
-	},
-	"additional_contexts": {{"context", "additional_contexts"}},
-	"security": {
-		{"cap_add", "security.cap_add"},
-		{"cap_drop", "security.cap_drop"},
-		{"security_opt", "security.security_opt"},
-	},
+var slotFamilies = schemaFamilies()
+
+func schemaFamilies() map[string][]family {
+	out := map[string][]family{}
+	for _, h := range schema.Homes() {
+		if h.Legacy {
+			continue
+		}
+		section := h.Path[0]
+		out[section] = append(out[section], family{h.Spec.Prefix, strings.Join(h.Path, ".")})
+	}
+	return out
 }
 
 var slotIndex = regexp.MustCompile(`^([0-9]+)$`)
