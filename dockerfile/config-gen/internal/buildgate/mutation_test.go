@@ -40,7 +40,8 @@ func TestTargets(t *testing.T) {
 	}
 }
 
-// testdata/golist-testcorpus.json is the live output of
+// testdata/golist-testcorpus.json is the module's own packages, one per
+// line and without their standard library Deps, from the output of
 // `go list -json=ImportPath,ForTest,Standard,Deps -test -deps ./...`
 // (go1.27.2) over a fixture module with this module's path:
 // internal/testcorpus (with a test), internal/helper (imports testcorpus,
@@ -97,6 +98,7 @@ func TestMapNonGoModuleFilesTargetTheirPackages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeList: %v", err)
 	}
+	pkgs = append(pkgs, Package{ImportPath: "strings"}, Package{ImportPath: "internal/goarch"})
 	every := []string{"cmd/x", "internal/b", "internal/c", "internal/d", "internal/helper", "internal/testcorpus"}
 	cases := []struct {
 		name     string
@@ -566,6 +568,8 @@ func TestMapAndCorpusImportersReadTheModuleRootPackage(t *testing.T) {
 		Package{ImportPath: fixtureModule},
 		Package{ImportPath: fixtureModule + " [" + fixtureModule + ".test]"},
 		Package{ImportPath: fixtureModule + ".test", Deps: []string{fixtureModule + "/internal/testcorpus"}},
+		Package{ImportPath: "strings"},
+		Package{ImportPath: "internal/goarch"},
 	)
 	got, err := Map(header+"M\tdockerfile/config-gen/go.mod\n", fixtureModule, pkgs)
 	if err != nil {
