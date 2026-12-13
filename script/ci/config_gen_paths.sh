@@ -76,6 +76,7 @@ dist/test/bats/smoke/shared/test_helper.bash
 dist/test/bats/smoke/smoke.sh
 init.sh
 script/release/changelog_categories.sh
+script/release/changelog_generate.sh
 script/release/changelog_index.sh
 script/release/coverage_badge.sh
 script/release/release_notes.sh
