@@ -3654,7 +3654,7 @@ force-rewrite).
 | `migration (entrypoint-orchestrator): the WARN notice logs dockerfile_entrypoint_advisory (base#1364)` | A WARN-severity advisory carrying an INFO-style "started" body is the mismatch the issue reports. The body has to name the advisory: a WARN that changed nothing logged as, say, upgrade_completed would be the same mismatch with a different word |
 | `dockerfile_migrate.sh: no log call uses the upgrade_started body (base#1364)` | The three runtime arms above sample the lib; this pins the rest of its log calls, none of which announces the upgrade |
 
-### test/bats/unit/dockerignore_spec.bats (11)
+### test/bats/unit/dockerignore_spec.bats (12)
 
 Unit tests for the `.dockerignore` canonical-sync helpers in
 `script/docker/lib/gitignore.sh` (#604). `_canonical_dockerignore_entries`
@@ -3666,6 +3666,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | Test | Description |
 |------|-------------|
 | `_canonical_dockerignore_entries: emits the derived-artifact set (#604)` | Membership |
+| `_canonical_dockerignore_entries: ignores numbered backups (#2732)` | - |
 | `_canonical_dockerignore_entries: shares the single canonical source with gitignore (no drift) (#604)` | Anti-drift invariant |
 | `_canonical_dockerignore_entries: list is stable order (#604)` | Deterministic output |
 | `_canonical_dockerignore_entries: includes log/ via the shared canonical source (#606) (#604)` | - |
@@ -4351,7 +4352,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (55)
+### test/bats/unit/gitignore_spec.bats (57)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4359,6 +4360,8 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | Test | Description |
 |------|-------------|
 | `_canonical_gitignore_entries: emits exactly the canonical lines, and not one substitution (#502, #507, #606, #832, #879, #893, #868, #1133, #1137)` | - |
+| `_canonical_gitignore_entries: ignores numbered backups (#2732)` | - |
+| `_sync_gitignore: git ignores every numbered backup setup reset can write (#2732)` | - |
 | `_canonical_gitignore_entries: advertises setup.local.toml again (#893)` | - |
 | `no entry is both canonical and retired (#893)` | - |
 | `_retired_gitignore_entries: retires nothing today (#893)` | - |
@@ -8174,7 +8177,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (233)
+### test/bats/unit/setup_cmd_spec.bats (234)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8315,6 +8318,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `main reset --yes twice keeps the first backup and puts the second in .bak.1 (#2732)` | - |
 | `main reset --yes with a backup of identical content adds no new backup (#2732)` | - |
 | `main reset --yes keeps an earlier .env.bak when .env changed in between (#2732)` | - |
+| `reset messages say an existing backup is kept and the new one goes to .bak.N, in every language (#2732)` | - |
 | `main reset --yes does NOT regenerate .env` | - |
 | `main reset without --yes refuses non-tty (no confirmation possible)` | - |
 | `main reset rejects unknown flag` | - |
