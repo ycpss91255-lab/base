@@ -2179,6 +2179,29 @@ EOF
   assert_success
 }
 
+@test "main reset --yes adds no backup when the content equals a numbered backup with a gap before it (#2732)" {
+  printf '# FIRST\n' > "${TEMP_DIR}/setup.toml.bak"
+  printf '# ONE\n' > "${TEMP_DIR}/setup.toml.bak.1"
+  printf '# THREE\n' > "${TEMP_DIR}/setup.toml.bak.3"
+  printf '# THREE\n' > "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  refute [ -e "${TEMP_DIR}/setup.toml.bak.2" ]
+  refute [ -e "${TEMP_DIR}/setup.toml.bak.4" ]
+}
+
+@test "main reset --yes fills the first free number when the content is new (#2732)" {
+  printf '# FIRST\n' > "${TEMP_DIR}/setup.toml.bak"
+  printf '# ONE\n' > "${TEMP_DIR}/setup.toml.bak.1"
+  printf '# THREE\n' > "${TEMP_DIR}/setup.toml.bak.3"
+  printf '# NEW\n' > "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  run grep NEW "${TEMP_DIR}/setup.toml.bak.2"
+  assert_success
+  refute [ -e "${TEMP_DIR}/setup.toml.bak.4" ]
+}
+
 @test "main reset --yes keeps an earlier .env.bak when .env changed in between (#2732)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   printf 'IMAGE_NAME=first\n' > "${TEMP_DIR}/.env"
