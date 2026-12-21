@@ -54,7 +54,6 @@ teardown() {
   assert_line ".env.bak"
   assert_line "compose.yaml"
   assert_line "setup.toml.bak"
-  assert_line '*.bak.[0-9]*'
   # setup.local.toml rides the shared list on purpose: the per-worktree
   # override is untracked machine-local config, and letting it into a build
   # context is exactly how an unversioned value would end up baked into an
@@ -65,10 +64,16 @@ teardown() {
   assert_line ".docker.xauth"
 }
 
-@test "_canonical_dockerignore_entries: ignores numbered backups (#2732)" {
+@test "_canonical_dockerignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)" {
   run _canonical_dockerignore_entries
   assert_success
-  assert_line '*.bak.[0-9]*'
+  assert_line '.env.bak.[0-9]*'
+  assert_line '.env.generated.bak.[0-9]*'
+  assert_line '.env.local.bak.[0-9]*'
+  assert_line '.setup.conf.bak.[0-9]*'
+  assert_line 'setup.toml.bak.[0-9]*'
+  assert_line '.setup.conf.local.bak.[0-9]*'
+  refute_line '*.bak.[0-9]*'
 }
 
 # why: Anti-drift invariant
