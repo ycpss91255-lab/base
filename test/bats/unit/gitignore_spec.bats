@@ -82,6 +82,7 @@ env.local.toml
 compose.yaml
 .setup.conf.bak
 setup.toml.bak
+*.bak.[0-9]*
 .setup.conf.local
 .setup.conf.local.bak
 setup.local.toml
@@ -383,6 +384,7 @@ env.local.toml
 compose.yaml
 .setup.conf.bak
 setup.toml.bak
+*.bak.[0-9]*
 .setup.conf.local
 .setup.conf.local.bak
 setup.local.toml
