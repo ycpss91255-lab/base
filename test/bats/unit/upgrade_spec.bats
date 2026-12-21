@@ -590,28 +590,24 @@ _mk_subtree_repo() {
   assert_output "2"
 }
 
-# why: rc9 到 rc10 是 32 個下游的真實升級路徑，字串順序會把它當降版而拒絕（#2680）
 @test "_semver_cmp: rc9 < rc10 (rc number compared numerically)" {
   run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc9 v0.43.0-rc10; echo \$?"
   assert_success
   assert_output "1"
 }
 
-# why: 與上一案對稱，確認 rc10 升 rc9 仍被當成降版（#2680）
 @test "_semver_cmp: rc10 > rc9 (rc number compared numerically)" {
   run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0-rc9; echo \$?"
   assert_success
   assert_output "2"
 }
 
-# why: 數字比較不能破壞 rc 排在同核心正式版之前，兩位數 rc 也一樣（#2680）
 @test "_semver_cmp: rc10 < final at same core" {
   run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0; echo \$?"
   assert_success
   assert_output "1"
 }
 
-# why: 同一個 rc 編號必須仍判為相等，避免 --check 對兩位數 rc 誤報可升級（#2680）
 @test "_semver_cmp: rc10 equals rc10" {
   run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0-rc10; echo \$?"
   assert_success
@@ -714,7 +710,6 @@ _mk_subtree_repo() {
   assert_output --partial "Update available: v0.12.0-rc1 →v0.12.0"
 }
 
-# why: --check 的最新版只來自正式版 tag（_get_latest_version 略過 rc），所以 rc9 的下游只會與 v0.43.0 比；rc 標籤全在遠端時也要得到可升級（#2680）
 @test "_check: rc9 with rc10 and rc9 tags on the remote proposes the stable release (#2680)" {
   run bash -c "
     source '${HARNESS}'
@@ -728,7 +723,6 @@ _mk_subtree_repo() {
   assert_output --partial "Update available: v0.43.0-rc9 →v0.43.0"
 }
 
-# why: 兩位數 rc 的下游也要被提示升到正式版，字串順序下 rc10 與正式版的判斷不能錯（#2680）
 @test "_check: rc10 behind stable proposes upgrade (#2680)" {
   run bash -c "
     source '${HARNESS}'
@@ -740,7 +734,6 @@ _mk_subtree_repo() {
   assert_output --partial "Update available: v0.43.0-rc10 →v0.43.0"
 }
 
-# why: 真實的 _get_latest_version 取不到 rc，這案用替身直接餵 rc10 給 _check，只驗比較邏輯；rc9 要被提示升級（#2680）
 @test "_check: rc9 behind a stubbed rc10 reports update available (#2680)" {
   run bash -c "
     source '${HARNESS}'
@@ -752,7 +745,6 @@ _mk_subtree_repo() {
   assert_output --partial "Update available: v0.43.0-rc9 →v0.43.0-rc10"
 }
 
-# why: 與上案對稱：本機 rc10、最新為 rc9 時是「領先」而不是可升級（#2680）
 @test "_check: rc10 ahead of a stubbed rc9 exits 0 (#2680)" {
   run bash -c "
     source '${HARNESS}'
@@ -896,7 +888,6 @@ EOS
   refute_output --partial "FATAL"
 }
 
-# why: rc9 的下游升到 rc10 是 32 個下游的真實路徑，降版檢查不能擋它；通過檢查後第一個動作是 git，替身以 PASSED_GUARD 標出（#2680）
 @test "_upgrade accepts rc9 to rc10 past the downgrade guard (#2680)" {
   run bash -c "
     source '${HARNESS}'
@@ -914,7 +905,6 @@ EOS
   refute_output --partial "downgrade"
 }
 
-# why: rc10 升 rc9 是真的降版，要在任何 git 動作之前被拒絕（#2680）
 @test "_upgrade refuses rc10 to rc9 as a downgrade (#2680)" {
   run bash -c "
     source '${HARNESS}'
