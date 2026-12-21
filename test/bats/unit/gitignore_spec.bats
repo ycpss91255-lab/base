@@ -93,6 +93,24 @@ log/
 EXPECTED
 }
 
+@test "_canonical_gitignore_entries: ignores numbered backups (#2732)" {
+  run _canonical_gitignore_entries
+  assert_success
+  assert_line '*.bak.[0-9]*'
+}
+
+@test "_sync_gitignore: git ignores every numbered backup setup reset can write (#2732)" {
+  git -C "${TMP_DIR}" init -q
+  run _sync_gitignore "${TMP_DIR}/.gitignore"
+  assert_success
+  local _f
+  for _f in setup.toml.bak.1 .env.bak.2 .env.generated.bak.12; do
+    : > "${TMP_DIR}/${_f}"
+    run git -C "${TMP_DIR}" check-ignore -q -- "${_f}"
+    assert_success
+  done
+}
+
 @test "_canonical_gitignore_entries: advertises setup.local.toml again (#893)" {
   # The line was retired while nothing read the file it named. The
   # per-worktree override layer restores the mechanism, so the line names a

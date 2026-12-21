@@ -54,6 +54,7 @@ teardown() {
   assert_line ".env.bak"
   assert_line "compose.yaml"
   assert_line "setup.toml.bak"
+  assert_line '*.bak.[0-9]*'
   # setup.local.toml rides the shared list on purpose: the per-worktree
   # override is untracked machine-local config, and letting it into a build
   # context is exactly how an unversioned value would end up baked into an

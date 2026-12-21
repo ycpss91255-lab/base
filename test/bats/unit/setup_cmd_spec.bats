@@ -2193,6 +2193,17 @@ EOF
   assert_success
 }
 
+@test "reset messages say an existing backup is kept and the new one goes to .bak.N, in every language (#2732)" {
+  local _l _m
+  for _l in en zh-TW zh-CN ja; do
+    for _m in confirm done; do
+      _LANG="${_l}" run _setup_msg_reset "${_m}"
+      assert_success
+      assert_output --partial '.bak.N'
+    done
+  done
+}
+
 @test "main reset --yes does NOT regenerate .env" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   : > "${TEMP_DIR}/.env.generated"
