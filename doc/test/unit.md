@@ -10373,7 +10373,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (36)
+### test/bats/unit/transcript_spec.bats (37)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10460,6 +10460,7 @@ call begin + detach
 | `_transcript_begin: tee-missing degrades to no-op + WARN (#691)` | - |
 | `transcript: an interactive verb without detach full-captures (the run -d path) (#608)` | - |
 | `transcript: _transcript_detach captures orchestration only, not the interactive session (#608)` | - |
+| `transcript: _transcript_detach 之後 stderr 仍到使用者、結束碼不變 (#2751)` | - |
 | `transcript: _transcript_detach is a no-op when the transcript never began (#608)` | - |
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
