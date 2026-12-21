@@ -1510,25 +1510,18 @@ _reset_conf_backup_targets() {
 }
 
 _reset_conf_backup_one() {
-  local _target="$1" _n=0 _dest
-  if [[ ! -e "${_target}.bak" ]]; then
-    cp -- "${_target}" "${_target}.bak"
-    return
-  fi
-  if cmp -s -- "${_target}" "${_target}.bak"; then
-    return 0
-  fi
-  while :; do
-    _n=$((_n + 1))
-    _dest="${_target}.bak.${_n}"
-    if [[ ! -e "${_dest}" ]]; then
-      cp -- "${_target}" "${_dest}"
-      return
-    fi
-    if cmp -s -- "${_target}" "${_dest}"; then
+  local _target="$1" _n=0 _dest _f
+  for _f in "${_target}.bak" "${_target}".bak.[0-9]*; do
+    if [[ -f "${_f}" ]] && cmp -s -- "${_target}" "${_f}"; then
       return 0
     fi
   done
+  _dest="${_target}.bak"
+  while [[ -e "${_dest}" ]]; do
+    _n=$((_n + 1))
+    _dest="${_target}.bak.${_n}"
+  done
+  cp -- "${_target}" "${_dest}"
 }
 
 _reset_conf_backup() {
