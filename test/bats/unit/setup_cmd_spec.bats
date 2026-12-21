@@ -2146,6 +2146,53 @@ EOF
   assert_success
 }
 
+@test "main reset --yes twice keeps the first backup and puts the second in .bak.1 (#2732)" {
+  printf '# FIRST_MARKER\n' > "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  run grep FIRST_MARKER "${TEMP_DIR}/setup.toml.bak"
+  assert_success
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf '# SECOND_MARKER\n' >> "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  run grep FIRST_MARKER "${TEMP_DIR}/setup.toml.bak"
+  assert_success
+  run grep SECOND_MARKER "${TEMP_DIR}/setup.toml.bak.1"
+  assert_success
+  refute [ -e "${TEMP_DIR}/setup.toml.bak.2" ]
+}
+
+@test "main reset --yes with a backup of identical content adds no new backup (#2732)" {
+  printf '# FIRST_MARKER\n' > "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  assert [ -f "${TEMP_DIR}/setup.toml.bak.1" ]
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  refute [ -e "${TEMP_DIR}/setup.toml.bak.2" ]
+  run grep FIRST_MARKER "${TEMP_DIR}/setup.toml.bak"
+  assert_success
+}
+
+@test "main reset --yes keeps an earlier .env.bak when .env changed in between (#2732)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'IMAGE_NAME=first\n' > "${TEMP_DIR}/.env"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  printf 'IMAGE_NAME=second\n' > "${TEMP_DIR}/.env"
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_success
+  run grep IMAGE_NAME=first "${TEMP_DIR}/.env.bak"
+  assert_success
+  run grep IMAGE_NAME=second "${TEMP_DIR}/.env.bak.1"
+  assert_success
+}
+
 @test "main reset --yes does NOT regenerate .env" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   : > "${TEMP_DIR}/.env.generated"
