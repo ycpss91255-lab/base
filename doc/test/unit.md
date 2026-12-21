@@ -11125,7 +11125,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (72)
+### test/bats/unit/upgrade_spec.bats (78)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11202,10 +11202,16 @@ back is in upgrade_migration_reachability_spec.bats.
 | `_check: prerelease ahead of latest stable exits 0 (issue #156 case)` | Regression #156 |
 | `_check: stable later than latest stable exits 0 (defensive)` | Local-only tag |
 | `_check: prerelease behind latest stable proposes upgrade (rc1 →0.12.0)` | Leave prerelease |
+| `_check: rc9 with rc10 and rc9 tags on the remote proposes the stable release (#2680)` | --check 的最新版只來自正式版 tag（_get_latest_version 略過 rc），所以 rc9 的下游只會與 v0.43.0 比；rc 標籤全在遠端時也要得到可升級（#2680） |
+| `_check: rc10 behind stable proposes upgrade (#2680)` | 兩位數 rc 的下游也要被提示升到正式版，字串順序下 rc10 與正式版的判斷不能錯（#2680） |
+| `_check: rc9 behind a stubbed rc10 reports update available (#2680)` | 真實的 _get_latest_version 取不到 rc，這案用替身直接餵 rc10 給 _check，只驗比較邏輯；rc9 要被提示升級（#2680） |
+| `_check: rc10 ahead of a stubbed rc9 exits 0 (#2680)` | 與上案對稱：本機 rc10、最新為 rc9 時是「領先」而不是可升級（#2680） |
 | `_get_latest_version: returns 0 with an empty result when the remote is unreachable` | - |
 | `_get_latest_version: an early-closing reader cannot empty the tag scan (#905)` | - |
 | `_get_latest_version: empty result feeds _check's 'Could not fetch' guard` | Empty result still surfaces real fetch failures |
 | `_upgrade refuses to downgrade from a newer local version` | Implicit-downgrade guard |
+| `_upgrade accepts rc9 to rc10 past the downgrade guard (#2680)` | rc9 的下游升到 rc10 是 32 個下游的真實路徑，降版檢查不能擋它；通過檢查後第一個動作是 git，替身以 PASSED_GUARD 標出（#2680） |
+| `_upgrade refuses rc10 to rc9 as a downgrade (#2680)` | rc10 升 rc9 是真的降版，要在任何 git 動作之前被拒絕（#2680） |
 | `_collect_subtree_local_drift finds an edit to a vendored path (#1092)` | The silence base#1092 is about -- an edit to a path upstream left alone -- is invisible to the merge, so the only thing that can report it is a tree comparison; this is the arm that proves the comparison finds the edit at all, from the metadata the pull itself recorded |
 | `_collect_subtree_local_drift finds nothing on a byte-exact vendored tree (#1092)` | A clean tree has to produce an EMPTY finding set, because a report that fires on every upgrade names nothing; this arm fails if the comparison ever picks up the subtree prefix itself or the consumer files that live outside it |
 | `_collect_subtree_local_drift records why it could not compare when the range holds no subtree squash (#1092)` | A comparison that cannot find the release to compare against reports the same zero findings as a clean tree, and that is the shape of silence base#1092 is about -- so the reason is recorded rather than the absence being left to read as agreement |
