@@ -585,9 +585,10 @@ _semver_cmp() {
   [[ -z "${_a_pre}" ]] && return 2
   [[ -z "${_b_pre}" ]] && return 1
 
-  if [[ "${_a_pre}" < "${_b_pre}" ]]; then return 1; fi
-  if [[ "${_a_pre}" > "${_b_pre}" ]]; then return 2; fi
-  return 0
+  [[ "${_a_pre}" == "${_b_pre}" ]] && return 0
+  local _pre_newer
+  _pre_newer="$(printf '%s\n%s\n' "${_a_pre}" "${_b_pre}" | sort -V | tail -1)"
+  [[ "${_pre_newer}" == "${_a_pre}" ]] && return 2 || return 1
 }
 
 # ── Check mode ───────────────────────────────────────────────────────────────
