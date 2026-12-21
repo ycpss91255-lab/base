@@ -65,6 +65,12 @@ teardown() {
   assert_line ".docker.xauth"
 }
 
+@test "_canonical_dockerignore_entries: ignores numbered backups (#2732)" {
+  run _canonical_dockerignore_entries
+  assert_success
+  assert_line '*.bak.[0-9]*'
+}
+
 # why: Anti-drift invariant
 @test "_canonical_dockerignore_entries: shares the single canonical source with gitignore (no drift) (#604)" {
   # Derived artifacts excluded from the build context are exactly those
