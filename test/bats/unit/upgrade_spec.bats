@@ -590,6 +590,34 @@ _mk_subtree_repo() {
   assert_output "2"
 }
 
+# why: rc9 到 rc10 是 32 個下游的真實升級路徑，字串順序會把它當降版而拒絕（#2680）
+@test "_semver_cmp: rc9 < rc10 (rc number compared numerically)" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc9 v0.43.0-rc10; echo \$?"
+  assert_success
+  assert_output "1"
+}
+
+# why: 與上一案對稱，確認 rc10 升 rc9 仍被當成降版（#2680）
+@test "_semver_cmp: rc10 > rc9 (rc number compared numerically)" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0-rc9; echo \$?"
+  assert_success
+  assert_output "2"
+}
+
+# why: 數字比較不能破壞 rc 排在同核心正式版之前，兩位數 rc 也一樣（#2680）
+@test "_semver_cmp: rc10 < final at same core" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0; echo \$?"
+  assert_success
+  assert_output "1"
+}
+
+# why: 同一個 rc 編號必須仍判為相等，避免 --check 對兩位數 rc 誤報可升級（#2680）
+@test "_semver_cmp: rc10 equals rc10" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0-rc10; echo \$?"
+  assert_success
+  assert_output "0"
+}
+
 # why: Cross-core
 @test "_semver_cmp: pre-release of newer beats older final (0.12.0-rc1 > 0.11.0)" {
   run bash -c "source '${HARNESS}'; _semver_cmp v0.12.0-rc1 v0.11.0; echo \$?"
