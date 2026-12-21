@@ -11125,7 +11125,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (68)
+### test/bats/unit/upgrade_spec.bats (72)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11191,6 +11191,10 @@ back is in upgrade_migration_reachability_spec.bats.
 | `_semver_cmp: final > pre-release at same core (0.12.0 > rc1)` | SemVer §11 b |
 | `_semver_cmp: rc1 < rc2 (lex pre-release ordering)` | Pre-release order |
 | `_semver_cmp: rc2 > rc1` | Pre-release order |
+| `_semver_cmp: rc9 < rc10 (rc number compared numerically)` | rc9 到 rc10 是 32 個下游的真實升級路徑，字串順序會把它當降版而拒絕（#2680） |
+| `_semver_cmp: rc10 > rc9 (rc number compared numerically)` | 與上一案對稱，確認 rc10 升 rc9 仍被當成降版（#2680） |
+| `_semver_cmp: rc10 < final at same core` | 數字比較不能破壞 rc 排在同核心正式版之前，兩位數 rc 也一樣（#2680） |
+| `_semver_cmp: rc10 equals rc10` | 同一個 rc 編號必須仍判為相等，避免 --check 對兩位數 rc 誤報可升級（#2680） |
 | `_semver_cmp: pre-release of newer beats older final (0.12.0-rc1 > 0.11.0)` | Cross-core |
 | `_semver_cmp: older final < pre-release of newer (0.11.0 < 0.12.0-rc1)` | Cross-core |
 | `_check: equal versions report up-to-date and exit 0` | Happy equal |
