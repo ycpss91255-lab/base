@@ -3666,7 +3666,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | Test | Description |
 |------|-------------|
 | `_canonical_dockerignore_entries: emits the derived-artifact set (#604)` | Membership |
-| `_canonical_dockerignore_entries: ignores numbered backups (#2732)` | - |
+| `_canonical_dockerignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)` | - |
 | `_canonical_dockerignore_entries: shares the single canonical source with gitignore (no drift) (#604)` | Anti-drift invariant |
 | `_canonical_dockerignore_entries: list is stable order (#604)` | Deterministic output |
 | `_canonical_dockerignore_entries: includes log/ via the shared canonical source (#606) (#604)` | - |
@@ -4360,7 +4360,7 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | Test | Description |
 |------|-------------|
 | `_canonical_gitignore_entries: emits exactly the canonical lines, and not one substitution (#502, #507, #606, #832, #879, #893, #868, #1133, #1137)` | - |
-| `_canonical_gitignore_entries: ignores numbered backups (#2732)` | - |
+| `_canonical_gitignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)` | - |
 | `_sync_gitignore: git ignores every numbered backup setup reset can write (#2732)` | - |
 | `_canonical_gitignore_entries: advertises setup.local.toml again (#893)` | - |
 | `no entry is both canonical and retired (#893)` | - |
@@ -8177,7 +8177,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (234)
+### test/bats/unit/setup_cmd_spec.bats (236)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8317,6 +8317,8 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `main reset --yes fails and leaves setup.toml as it was when a backup cannot be written (base#2541)` | - |
 | `main reset --yes twice keeps the first backup and puts the second in .bak.1 (#2732)` | - |
 | `main reset --yes with a backup of identical content adds no new backup (#2732)` | - |
+| `main reset --yes adds no backup when the content equals a numbered backup with a gap before it (#2732)` | - |
+| `main reset --yes fills the first free number when the content is new (#2732)` | - |
 | `main reset --yes keeps an earlier .env.bak when .env changed in between (#2732)` | - |
 | `reset messages say an existing backup is kept and the new one goes to .bak.N, in every language (#2732)` | - |
 | `main reset --yes does NOT regenerate .env` | - |

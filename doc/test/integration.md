@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **709 tests**.
+Integration specs under `test/bats/integration/`: **710 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1167,7 +1167,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a second run produces no .gitattributes change (base#2246)` | Re-running the resync must not stack a second block |
 | `init.sh existing-repo: the resync does not renormalize files already committed (base#2246)` | The resync changes the RULE, not the repository's content -- a file already committed with CRLF is the repo's to renormalize, in its own commit |
 
-### test/bats/integration/gitignore_sync_spec.bats (13)
+### test/bats/integration/gitignore_sync_spec.bats (14)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1178,6 +1178,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 | Test | Description |
 |------|-------------|
 | `init.sh new-repo: .gitignore contains all canonical entries (#507: runtime.env retired)` | - |
+| `init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)` | - |
 | `init.sh new-repo: .gitignore has the 'managed by template' marker` | Marker comment present |
 | `init.sh new-repo: .dockerignore contains all canonical derived entries (#604)` | - |
 | `init.sh new-repo: .dockerignore has the 'managed by template' marker (#604)` | - |
