@@ -4,10 +4,18 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
-  REFS=/source/script/release/worker_refs.sh
-  assert_spec_subject "${REFS}" "the release step that moves base's own workflow refs"
+  assert_spec_subject /source/script/release/worker_refs.sh \
+    "the release step that moves base's own workflow refs"
+  BASE="${BATS_TEST_TMPDIR}/base"
+  mkdir -p "${BASE}/.github" "${BASE}/script/release" "${BASE}/dist/script/base"
+  cp -R /source/.github/workflows "${BASE}/.github/"
+  cp /source/.version /source/justfile "${BASE}/"
+  cp /source/script/release/worker_refs.sh /source/script/release/tag_format.sh \
+    /source/script/release/justfile.release "${BASE}/script/release/"
+  cp /source/dist/script/base/upstream.sh "${BASE}/dist/script/base/"
+  REFS="${BASE}/script/release/worker_refs.sh"
   # shellcheck disable=SC1091
-  source /source/dist/script/base/upstream.sh
+  source "${BASE}/dist/script/base/upstream.sh"
   ROOT="${BATS_TEST_TMPDIR}/repo"
   WF_DIR="${ROOT}/.github/workflows"
   mkdir -p "${WF_DIR}"
@@ -27,8 +35,8 @@ _workflow() {
 
 @test "worker_refs.sh: the real workflows follow a changed .version and nothing else moves (base#2196)" {
   local _old _file _found _n=0
-  _old="$(< /source/.version)"
-  cp /source/.github/workflows/*.y*ml "${WF_DIR}/"
+  _old="$(< "${BASE}/.version")"
+  cp "${BASE}"/.github/workflows/*.y*ml "${WF_DIR}/"
   _version v9.9.9-rc7
   run "${REFS}" "${ROOT}"
   assert_success
@@ -40,18 +48,18 @@ _workflow() {
       assert_failure 1
     fi
     run diff <(sed "s%^\([[:space:]]*uses: ${BASE_UPSTREAM_SLUG}/.*\)@${_old}\$%\1@v9.9.9-rc7%" \
-      "/source/.github/workflows/${_file##*/}") "${_file}"
+      "${BASE}/.github/workflows/${_file##*/}") "${_file}"
     assert_success
   done
   [ "${_n}" -ge 1 ] || fail "no workflow names a base workflow, so nothing was checked"
 }
 
 @test "worker_refs.sh: the checked-in workflows are already at .version (base#2196)" {
-  cp /source/.github/workflows/*.y*ml "${WF_DIR}/"
-  cp /source/.version "${ROOT}/.version"
+  cp "${BASE}"/.github/workflows/*.y*ml "${WF_DIR}/"
+  cp "${BASE}/.version" "${ROOT}/.version"
   run "${REFS}" "${ROOT}"
   assert_success
-  run diff -r /source/.github/workflows "${WF_DIR}"
+  run diff -r "${BASE}/.github/workflows" "${WF_DIR}"
   assert_success
 }
 
@@ -155,8 +163,8 @@ _workflow() {
 
 @test "worker_refs.sh: without an argument it works on its own checkout (base#2196)" {
   mkdir -p "${ROOT}/script/release" "${ROOT}/dist/script/base"
-  cp /source/script/release/worker_refs.sh /source/script/release/tag_format.sh "${ROOT}/script/release/"
-  cp /source/dist/script/base/upstream.sh "${ROOT}/dist/script/base/"
+  cp "${BASE}/script/release/worker_refs.sh" "${BASE}/script/release/tag_format.sh" "${ROOT}/script/release/"
+  cp "${BASE}/dist/script/base/upstream.sh" "${ROOT}/dist/script/base/"
   _version v1.2.3
   _workflow a.yaml "    uses: ${BASE_UPSTREAM_SLUG}/.github/workflows/build-worker.yaml@v1.0.0"
   cd "${BATS_TEST_TMPDIR}"
@@ -181,8 +189,8 @@ _workflow() {
     || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
   local _dir="${BATS_TEST_TMPDIR}/just"
   mkdir -p "${_dir}/script/release"
-  cp /source/justfile "${_dir}/justfile"
-  cp /source/script/release/justfile.release "${_dir}/script/release/justfile.release"
+  cp "${BASE}/justfile" "${_dir}/justfile"
+  cp "${BASE}/script/release/justfile.release" "${_dir}/script/release/justfile.release"
   cat > "${_dir}/script/release/worker_refs.sh" <<'STUB'
 #!/usr/bin/env bash
 printf 'n=%s\n' "$#"
@@ -203,7 +211,7 @@ STUB
   local _s _i=0 _bump=-1 _refs=-1 _commit=-1
   local -a _steps=()
   mapfile -t _steps < <(sed -n 's/^#[[:space:]]*\([0-9]\+\)\.[[:space:]]*/\1 /p' \
-    /source/script/release/justfile.release)
+    "${BASE}/script/release/justfile.release")
   for _s in "${_steps[@]}"; do
     [[ "${_s}" == *"bump"*".version"* ]] && _bump="${_i}"
     [[ "${_s}" == *"just release worker-refs"* ]] && _refs="${_i}"
