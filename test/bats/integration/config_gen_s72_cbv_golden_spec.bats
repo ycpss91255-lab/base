@@ -25,12 +25,12 @@ _gt_result() {
     _rc=0
     bash -euo pipefail -c 'source "$1"; semver_gt "$2" "$3"' _ "${CBV}" "${_a}" "${_b}" || _rc=$?
     printf '%s %s\t%s\n' "${_a}" "${_b}" "${_rc}"
-  done < "${CORPUS}/s72_cbv_gt.txt"
+  done < "${CORPUS}/$1.txt"
 }
 
-@test "s72 cbv: the strip and gt corpora each have a golden and no cbv file lacks its pair" {
+@test "s72 cbv: the strip, gt and gt_rc corpora each have a golden and no cbv file lacks its pair" {
   local _f _stem _bad=0
-  for _stem in s72_cbv_strip s72_cbv_gt; do
+  for _stem in s72_cbv_strip s72_cbv_gt s72_cbv_gt_rc; do
     [[ -f "${CORPUS}/${_stem}.txt" ]] || { echo "missing corpus: ${_stem}"; _bad=1; }
     [[ -f "${GOLDEN}/${_stem}.golden" ]] || { echo "missing golden: ${_stem}"; _bad=1; }
   done
@@ -97,6 +97,20 @@ _gt_result() {
 }
 
 @test "s72 cbv: semver_gt exit codes match the golden" {
-  _gt_result > "${BATS_TEST_TMPDIR}/got"
+  _gt_result s72_cbv_gt > "${BATS_TEST_TMPDIR}/got"
   cmp -- "${BATS_TEST_TMPDIR}/got" "${GOLDEN}/s72_cbv_gt.golden"
+}
+
+@test "s72 cbv: the gt_rc golden puts a release over its rc and orders rc numbers by value" {
+  printf '%s %s\t%s\n' \
+    v1.2.3 v1.2.3-rc1 0 \
+    v1.2.3-rc10 v1.2.3-rc9 0 \
+    v1.2.3-rc9 v1.2.3-rc10 1 \
+    v1.2.3-rc9 v1.2.3-rc9 1 > "${BATS_TEST_TMPDIR}/want"
+  cmp -- "${BATS_TEST_TMPDIR}/want" "${GOLDEN}/s72_cbv_gt_rc.golden"
+}
+
+@test "s72 cbv: semver_gt exit codes match the gt_rc golden" {
+  _gt_result s72_cbv_gt_rc > "${BATS_TEST_TMPDIR}/got"
+  cmp -- "${BATS_TEST_TMPDIR}/got" "${GOLDEN}/s72_cbv_gt_rc.golden"
 }
