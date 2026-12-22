@@ -3707,18 +3707,6 @@ FIXTURE
   assert_failure
 }
 
-# ════════════════════════════════════════════════════════════════════
-# Dockerfile.example: ENV alignment with downstream fleet
-#
-# All 17 hand-written downstream Dockerfiles declare ENV TZ +
-# ENV LANGUAGE alongside ENV LC_ALL / ENV LANG. the seed
-# Dockerfile.example only had LC_ALL / LANG; downstream-derived images
-# from `/new-repo` therefore silently differed from the fleet on
-# runtime $TZ and $LANGUAGE. The gap surfaces only for consumers that
-# read the env directly (Python tzlocal, gettext fallback, some JVM
-# tz resolution paths), but new repos should match the fleet.
-# ════════════════════════════════════════════════════════════════════
-
 _df_apt_mirror_script() {
   _df_sys_block "${1:?_df_apt_mirror_script: missing file}" | awk '
     /^RUN / && /\/etc\/apt\/sources\.list/ { in_r = 1; sub(/^RUN /, "") }
@@ -3733,7 +3721,8 @@ _df_apt_mirror_run() {
   [[ "${_script}" == *APT_MIRROR_UBUNTU* ]] \
     || fail "apt mirror rewrite not found in the sys stage"
   _script="${_script//\/etc\/apt/${_root}}"
-  run env APT_MIRROR_UBUNTU="${_mirror}" bash -euo pipefail -c "${_script}:"
+  printf '%s:\n' "${_script}" > "${BATS_TEST_TMPDIR}/apt_mirror.sh"
+  run env APT_MIRROR_UBUNTU="${_mirror}" bash -euo pipefail "${BATS_TEST_TMPDIR}/apt_mirror.sh"
   assert_success
 }
 
@@ -3780,6 +3769,18 @@ _df_apt_mirror_run() {
   assert_output 1
   rm -rf "${_root}"
 }
+
+# ════════════════════════════════════════════════════════════════════
+# Dockerfile.example: ENV alignment with downstream fleet
+#
+# All 17 hand-written downstream Dockerfiles declare ENV TZ +
+# ENV LANGUAGE alongside ENV LC_ALL / ENV LANG. the seed
+# Dockerfile.example only had LC_ALL / LANG; downstream-derived images
+# from `/new-repo` therefore silently differed from the fleet on
+# runtime $TZ and $LANGUAGE. The gap surfaces only for consumers that
+# read the env directly (Python tzlocal, gettext fallback, some JVM
+# tz resolution paths), but new repos should match the fleet.
+# ════════════════════════════════════════════════════════════════════
 
 # why: runtime $TZ alignment
 @test "Dockerfile.example declares ENV TZ (matches downstream fleet, #210)" {
