@@ -1630,7 +1630,19 @@ _write_setup_conf() {
   # first so the subsequent truncate-and-rewrite is safe regardless of
   # whether dst and tpl are distinct files.
   local -a __tpl_lines=()
+  local __ml_open="^[^#=]+=[[:space:]]*(\"\"\"|''')(.*)$" __ml_close __ml_part
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
+    if (( __toml )) && [[ "${__line}" =~ ${__ml_open} ]]; then
+      __ml_part="${BASH_REMATCH[2]}"
+      __ml_close="${BASH_REMATCH[1]}"
+      if [[ "${__ml_close}" == '"""' ]]; then
+        __ml_close='(^|[^\\])(\\\\)*"""'
+      fi
+      while [[ ! "${__ml_part}" =~ ${__ml_close} ]]; do
+        IFS= read -r __ml_part || [[ -n "${__ml_part}" ]] || break
+        __line+=$'\n'"${__ml_part}"
+      done
+    fi
     __tpl_lines+=("${__line}")
   done < "${_tpl}"
 
@@ -1767,9 +1779,7 @@ _write_setup_conf() {
 
   # Walk state: __current is the table whose scalar keys are in scope;
   # __aot_cur the array-of-tables path whose block is in scope (one of
-  # the two is always empty); __aot_skip says what to do with the body of
-  # the current block: 0 copy, 1 drop (removed), 2 drop its key lines
-  # (replaced, the new fields already written).
+  # the two is always empty).
   local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv __fields
   # __wsc_blank: blank lines read and not yet written (see _wsc_emit);
   # __wsc_nw: non-blank lines written so far; __wsc_tbl_*: where the
@@ -1874,7 +1884,9 @@ _write_setup_conf() {
       if [[ -z "${__line}" ]]; then
         __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
       elif [[ "${__line}" =~ ^[[:space:]]*# ]]; then
-        __wsc_blank=$(( __wsc_blank + __wsc_skip_blank ))
+        if (( __wsc_skip_blank > __wsc_blank )); then
+          __wsc_blank=${__wsc_skip_blank}
+        fi
         __aot_skip=2
         _wsc_emit "${__line}"
       else
