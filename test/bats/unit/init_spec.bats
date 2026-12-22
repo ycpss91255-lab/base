@@ -397,16 +397,110 @@ REMOTE
   assert [ ! -L "${TMP_REPO}/Makefile" ]
 }
 
-# why: Re-init over stale file at script/build.sh
-@test "_create_symlinks: replaces a stale file at the new symlink path under script/ (#330)" {
-  # Pretend an earlier run left a regular file where the symlink should go.
-  # the symlinks live under script/, so the stale-replacement
-  # logic in _symlink runs against script/build.sh, not root build.sh.
+@test "_create_symlinks: replaces an untouched copy of base's file at the symlink path under script/ (#330)" {
   mkdir -p "${TMP_REPO}/script"
-  echo "stale" > "${TMP_REPO}/script/build.sh"
+  printf 'base wrapper\n' > "${TMP_REPO}/.base/dist/script/docker/wrapper/build.sh"
+  cp "${TMP_REPO}/.base/dist/script/docker/wrapper/build.sh" "${TMP_REPO}/script/build.sh"
   _source_init
   _create_symlinks
   assert [ -L "${TMP_REPO}/script/build.sh" ]
+}
+
+@test "_create_symlinks: keeps the user's own file at a symlink path and says how to go back (base#2682)" {
+  mkdir -p "${TMP_REPO}/script"
+  printf '#!/usr/bin/env bash\necho mine\n' > "${TMP_REPO}/script/run.sh"
+  chmod 750 "${TMP_REPO}/script/run.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  assert_output --partial "Keeping your own script/run.sh"
+  assert_output --partial "run ./.base/init.sh"
+  refute_output --partial "just base init"
+  assert [ ! -L "${TMP_REPO}/script/run.sh" ]
+  assert_equal "$(cat "${TMP_REPO}/script/run.sh")" $'#!/usr/bin/env bash\necho mine'
+  assert_equal "$(stat -c '%a' "${TMP_REPO}/script/run.sh")" "750"
+  assert [ -L "${TMP_REPO}/script/build.sh" ]
+}
+
+@test "_create_symlinks: keeps a symlink the user pointed at their own file (base#2682)" {
+  mkdir -p "${TMP_REPO}/script/local"
+  printf 'mine\n' > "${TMP_REPO}/script/local/run.sh"
+  ln -s "local/run.sh" "${TMP_REPO}/script/run.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  assert_output --partial "Keeping your own script/run.sh"
+  assert_equal "$(readlink "${TMP_REPO}/script/run.sh")" "local/run.sh"
+}
+
+@test "_create_symlinks: keeps a real directory at a symlink path (base#2682)" {
+  mkdir -p "${TMP_REPO}/script/template/skel"
+  printf 'mine\n' > "${TMP_REPO}/script/template/skel/own.txt"
+  _source_init
+  run _create_symlinks
+  assert_success
+  assert_output --partial "Keeping your own script/template/skel"
+  assert_equal "$(ls -A "${TMP_REPO}/script/template/skel")" "own.txt"
+}
+
+@test "_create_symlinks: still re-points a link into the subtree and a dangling link (base#2682)" {
+  mkdir -p "${TMP_REPO}/script"
+  ln -s "../.base/dist/script/justfile" "${TMP_REPO}/script/run.sh"
+  ln -s "gone.sh" "${TMP_REPO}/script/stop.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/script/run.sh")" "../.base/dist/script/docker/wrapper/run.sh"
+  assert_equal "$(readlink "${TMP_REPO}/script/stop.sh")" "../.base/dist/script/docker/wrapper/stop.sh"
+}
+
+@test "_create_symlinks: a second run over base's own links keeps them and warns about none (base#2682)" {
+  _source_init
+  _create_symlinks
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/justfile")" "script/justfile"
+}
+
+@test "_create_symlinks: re-points a root link whose text starts with .base/ (base#2682)" {
+  ln -s ".base/dist/script/justfile" "${TMP_REPO}/justfile"
+  assert [ -e "${TMP_REPO}/justfile" ]
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert_equal "$(readlink "${TMP_REPO}/justfile")" "script/justfile"
+}
+
+@test "_create_symlinks: replaces a link checked out as a text file (base#2682)" {
+  mkdir -p "${TMP_REPO}/script"
+  printf '%s' "../.base/dist/script/docker/wrapper/run.sh" > "${TMP_REPO}/script/run.sh"
+  _source_init
+  run _create_symlinks
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert [ -L "${TMP_REPO}/script/run.sh" ]
+}
+
+@test "_populate_config: replaces a config symlink into the subtree with a real directory (base#2682)" {
+  mkdir -p "${TMP_REPO}/.base/dist/config"
+  ln -s ".base/dist/config" "${TMP_REPO}/config"
+  _source_init
+  run _populate_config
+  assert_success
+  assert [ ! -L "${TMP_REPO}/config" ]
+  assert [ -f "${TMP_REPO}/config/.gitkeep" ]
+}
+
+@test "_populate_config: keeps a config symlink to the user's own directory (base#2682)" {
+  mkdir -p "${TMP_REPO}/shared_config"
+  ln -s "shared_config" "${TMP_REPO}/config"
+  _source_init
+  run _populate_config
+  assert_success
+  assert_equal "$(readlink "${TMP_REPO}/config")" "shared_config"
 }
 
 # why: Migration: plant 7 root symlinks, re-run, all gone + script/ created
@@ -2092,4 +2186,217 @@ EOF
   assert_success
   assert [ -f "${TMP_REPO}/setup.toml" ]
   assert [ -f "${TMP_REPO}/.setup.conf.bak" ]
+}
+
+# ════════════════════════════════════════════════════════════════════
+# main: argv validation (base#2535)
+#
+# `main` used to collect every token it did not recognise into the
+# positional list and then dispatch on `$1` alone: `--gen-conf` only in
+# first position, `--force` only in second, anything else fell through to
+# the full resync. `init --dry-run`, a typo like `init --gen-cof`, and
+# `init --force --gen-conf` all rewrote and staged the consumer's tree.
+# ════════════════════════════════════════════════════════════════════
+
+# _main_stubbed <args...>
+#   Source init.sh, replace every step `main` can take with a stub that
+#   records its name (and arguments) in a log OUTSIDE the repo, then run
+#   `main` with <args> through `run`. The repo is an existing consumer
+#   (a root Dockerfile is an existing-repo signal) committed to git, so
+#   both "which writer ran" and "did the tree or index change" are
+#   observable afterwards.
+_main_stubbed() {
+  # Seed once per test: a second call in the same test reuses the repo.
+  if [[ ! -d "${TMP_REPO}/.git" ]]; then
+    : > "${TMP_REPO}/Dockerfile"
+    git -C "${TMP_REPO}" init -q -b main
+    git -C "${TMP_REPO}" config user.email t@t
+    git -C "${TMP_REPO}" config user.name t
+    git -C "${TMP_REPO}" add -A
+    git -C "${TMP_REPO}" commit -q -m "seed"
+  fi
+  _MAIN_CALLS="${BATS_TEST_TMPDIR}/main-calls"
+  : > "${_MAIN_CALLS}"
+  # init.sh marks SCRIPT_DIR readonly, so it can be sourced once per test.
+  [[ -n "${_MAIN_SOURCED:-}" ]] || { _source_init; _MAIN_SOURCED=1; }
+  local _fn
+  for _fn in _init_existing_repo _create_new_repo _create_symlinks \
+             _call_setup _stage_resync_output _gen_setup_conf \
+             _bootstrap_just _preflight_just; do
+    eval "${_fn}() { printf '%s %s\n' ${_fn} \"\$*\" >> \"\${_MAIN_CALLS}\"; }"
+  done
+  _detect_template_version() { printf 'v0.0.0-test\n'; }
+  run main "$@"
+}
+
+# _main_calls <fn>  -- how many times <fn> ran in the last _main_stubbed.
+_main_calls() {
+  grep -c "^$1 " "${_MAIN_CALLS}" || true
+}
+
+# _assert_tree_untouched -- the working tree and index equal the seed commit.
+_assert_tree_untouched() {
+  local _st
+  _st="$(git -C "${TMP_REPO}" status --porcelain --untracked-files=all)"
+  [[ -z "${_st}" ]] || { echo "tree changed:"; echo "${_st}"; return 1; }
+}
+
+# why: AC1/AC4 -- an unknown flag must stop init before any write path
+@test "main: an unknown argument exits 2 before any write path (base#2535)" {
+  _main_stubbed --bogus
+  assert_equal "${status}" 2
+  assert_output --partial "--bogus"
+  assert_output --partial "--help"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _create_new_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+  assert_equal "$(_main_calls _stage_resync_output)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
+
+# why: AC1 -- the issue's two real-world triggers, a flag init never had
+#      and a typo of --gen-conf, are both refused rather than resynced
+@test "main: --dry-run and a --gen-conf typo are refused, not resynced (base#2535)" {
+  _main_stubbed --dry-run
+  assert_equal "${status}" 2
+  assert_output --partial "--dry-run"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+
+  _main_stubbed --gen-cof
+  assert_equal "${status}" 2
+  assert_output --partial "--gen-cof"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+}
+
+# why: AC1 -- the WHOLE argv is validated, so an unknown token after a
+#      valid --gen-conf still stops the conf write
+@test "main: an unknown argument after --gen-conf still exits 2 (base#2535)" {
+  _main_stubbed --gen-conf --force --bogus
+  assert_equal "${status}" 2
+  assert_output --partial "--bogus"
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  _assert_tree_untouched
+}
+
+# why: AC1 -- the error names the FIRST unknown argument
+@test "main: the error names the first unknown argument (base#2535)" {
+  _main_stubbed --first-bad --second-bad
+  assert_equal "${status}" 2
+  assert_output --partial "--first-bad"
+  refute_output --partial "--second-bad"
+}
+
+# why: AC2/AC4 -- a bare --force has nothing to force; refuse it
+@test "main: --force without --gen-conf exits 2 (base#2535)" {
+  _main_stubbed --force
+  assert_equal "${status}" 2
+  assert_output --partial "--force"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+  assert_equal "$(_main_calls _stage_resync_output)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
+
+# why: AC3/AC4 -- --force is position-independent
+@test "main: --force --gen-conf generates the conf with force, no resync (base#2535)" {
+  _main_stubbed --force --gen-conf
+  assert_success
+  assert_equal "$(_main_calls _gen_setup_conf)" 1
+  run grep -x '_gen_setup_conf true' "${_MAIN_CALLS}"
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _create_new_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+  assert_equal "$(_main_calls _stage_resync_output)" 0
+}
+
+# why: AC5 regression -- --gen-conf --force keeps forcing
+@test "main: --gen-conf --force still generates the conf with force (base#2535)" {
+  _main_stubbed --gen-conf --force
+  assert_success
+  run grep -x '_gen_setup_conf true' "${_MAIN_CALLS}"
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+}
+
+# why: AC5 regression -- --gen-conf alone does not force
+@test "main: --gen-conf alone generates the conf without force (base#2535)" {
+  _main_stubbed --gen-conf
+  assert_success
+  run grep -x '_gen_setup_conf false' "${_MAIN_CALLS}"
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _call_setup)" 0
+}
+
+# why: AC5 regression -- no arguments still runs the full resync
+@test "main: no arguments still runs the existing-repo resync (base#2535)" {
+  _main_stubbed
+  assert_success
+  assert_equal "$(_main_calls _init_existing_repo)" 1
+  assert_equal "$(_main_calls _call_setup)" 1
+  assert_equal "$(_main_calls _stage_resync_output)" 1
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+}
+
+# why: AC5 regression -- the flags main already consumed stay accepted
+@test "main: --lang and --bootstrap-just are still accepted (base#2535)" {
+  _main_stubbed --lang en --bootstrap-just
+  assert_success
+  assert_equal "$(_main_calls _bootstrap_just)" 1
+  assert_equal "$(_main_calls _init_existing_repo)" 1
+
+  _main_stubbed --lang en --force --gen-conf
+  assert_success
+  run grep -x '_gen_setup_conf true' "${_MAIN_CALLS}"
+  assert_success
+}
+
+# why: AC5 regression -- --help prints usage, succeeds, touches nothing
+@test "main: --help still prints usage and writes nothing (base#2535)" {
+  _main_stubbed --help
+  assert_success
+  assert_output --partial "Usage:"
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
+}
+
+# why: AC6 -- usage states that unknown arguments are refused instead of
+#      leaving a reader to assume they are ignored
+@test "main: usage documents that unknown arguments are refused (base#2535)" {
+  _main_stubbed --help
+  assert_success
+  assert_output --partial "--force"
+  assert_output --regexp "[Uu]nknown argument"
+}
+
+# why: AC1 -- two modes in one argv used to resolve to whichever came
+#      first, so a query (--list-*) after --gen-conf silently wrote the
+#      conf. Conflicting modes are refused like an unknown argument
+@test "main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)" {
+  _main_stubbed --gen-conf --list-installed-paths
+  assert_equal "${status}" 2
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  assert_equal "$(_main_calls _init_existing_repo)" 0
+  _assert_tree_untouched
+
+  _main_stubbed --list-existing-repo-signals --gen-conf
+  assert_equal "${status}" 2
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+}
+
+# why: AC5 -- --help answers wherever it appears instead of being
+#      shadowed by an earlier --gen-conf that writes the conf
+@test "main: --help after --gen-conf prints usage and writes nothing (base#2535)" {
+  _main_stubbed --gen-conf --force --help
+  assert_success
+  assert_output --partial "Usage:"
+  assert_equal "$(_main_calls _gen_setup_conf)" 0
+  _assert_tree_untouched
 }

@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **646 tests**.
+Integration specs under `test/bats/integration/`: **717 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -104,7 +104,7 @@ config_gen_manifest_stale file=<f> reason=<r>
 | `config_gen_admit: a baseline the producer cannot write for the module on disk is refused with the rule's file and reason (base#1465)` | Each row is bytes the producer cannot write for the module on disk: a value its constructors refuse, a spelling it does not write, a record set no git state yields, or a list that is not its listing of the disk. Each was let through or wrongly refused by an earlier checker (base#1465 redesign r1 §1, r2 §1); add-over-src is the green twin of modify-over-src. (base#1465) |
 | `config_gen_admit: a refusal reaches the runner as rc 1, no stdout, and JSON stale and admission records naming its file and reason (base#1465)` | The checker's line is not the contract a caller reads; the runner's JSON record is, and its file attribute must survive a name holding a space, a % or a byte past 0x7e intact. (base#1465) |
 
-### test/bats/integration/config_gen_bridge_golden_spec.bats (10)
+### test/bats/integration/config_gen_bridge_golden_spec.bats (12)
 
 Every fixture under dockerfile/config-gen/testdata/corpus/s1 carries one
 explicit expectation class in testdata/golden/s1/EXPECT, one row per
@@ -121,6 +121,8 @@ stated expectation and a stale row can never stand for a deleted one.
 
 | Test | Description |
 |------|-------------|
+| `large_tables.sh writes the large fixture and its golden with the pinned sha256 (base#2639)` | - |
+| `large_tables is generated, so neither of its files sits in the config-gen module (base#2639)` | - |
 | `partition: a fixture with no EXPECT row fails` | a fixture read with no stated expectation would be judged by whatever class a default picked; the partition check must name it. |
 | `partition: an EXPECT row with no fixture fails` | a stale row for a deleted fixture would stand for a case nothing runs any more; the partition check must name it. |
 | `partition: bridge-refused-go-accepted on a non-toml11_* fixture fails` | the divergent class is today's known TOML 1.1 gap and nothing else; on any other name it would excuse a real parity break. Exactly the offending row is reported, the toml11_* one is not. |
@@ -292,6 +294,30 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `publish: an install that fails with no previous output refuses and leaves nothing (base#1464)` | With no previous output there is nothing to restore; a failed install must still refuse by name and leave neither the destination nor any scratch behind. |
 | `publish: an install and a restore that both fail keep the backup and name it (base#1464)` | When the restore fails too, the bytes must survive somewhere named: the backup is kept and the event says where. |
 
+### test/bats/integration/config_gen_parity_spec.bats (6)
+
+Every fixture `<name>.toml` in a parity corpus is one single-layer chain and
+carries a sidecar `<name>.toml.expect` beside it, one line:
+
+accept both engines accept; the JSON is byte-identical refuse both engines
+refuse differs:<exception> the bridge accepts, config-gen refuses
+
+script/test/config_gen_parity.sh <corpus-dir> runs both engines over each
+fixture and compares the observed outcome with the sidecar. It fails, naming
+the fixture, on a fixture with no sidecar, on an observed outcome that
+differs from the sidecar, and on a chain the bridge refuses but config-gen
+accepts. These specs drive it over scratch corpora and then over the real
+one, so a divergence can never pass unnamed.
+
+| Test | Description |
+|------|-------------|
+| `parity harness: a fixture with no .expect sidecar fails, naming it` | a fixture read with no stated expectation would be judged by whatever outcome a default picked; the harness must name it and fail. |
+| `parity harness: declared accept but both engines refuse fails, naming it` | a sidecar declaring accept on a chain both engines refuse is a verdict that differs from its sidecar; it must fail naming the fixture. |
+| `parity harness: declared refuse but both engines accept fails, naming it` | the opposite direction: declared refuse on a chain both engines accept must also fail, or a stale refuse sidecar would hide an accepted chain. |
+| `parity harness: a divergence declared as accept fails, naming it` | differs:unknown-key declares the bridge accepts and config-gen refuses. The bridge answers {"deploy": {"bogus": 1}} rc 0 for this chain (observed), so the declaration is stated wrongly here as accept and the harness must report the divergence instead of passing it. |
+| `parity harness: every sidecar matching its observed outcome passes` | the control for the failures above: sidecars that match what both engines do (accept, refuse, differs:unknown-key) pass silently, so the failures are the rule firing and not a harness that refuses everything. |
+| `parity harness: the s8 corpus passes, every file carrying its sidecar` | the same harness over the real s8 corpus, so a fixture added without a sidecar, or one whose verdict drifts from its sidecar, fails here. |
+
 ### test/bats/integration/config_gen_s43_arg_user_basic_golden_spec.bats (7)
 
 before any Go migration exists, the shell apply_migrations with
@@ -322,6 +348,32 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: continuation events golden equals the issue's literal events` | the issue gives the continuation events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: heredoc` | - |
+| `s43 arg_user golden: heredoc_numeric` | - |
+| `s43 arg_user golden: heredoc_literal` | - |
+| `s43 arg_user golden: heredoc_escape_term` | - |
+| `s43 arg_user golden: heredoc events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
+
+### test/bats/integration/config_gen_s43_arg_user_parser_golden_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: crlf` | - |
+| `s43 arg_user golden: escaped_quote` | - |
+| `s43 arg_user golden: join_nospace` | - |
+| `s43 arg_user golden: unknown_directive` | - |
+| `s43 arg_user golden: crlf events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: crlf fixture keeps carriage returns` | - |
+| `s43 arg_user golden: every fixture equals the bytes its source unit test writes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
 ### test/bats/integration/config_gen_s43_arg_user_scope_golden_spec.bats (10)
 
@@ -795,6 +847,47 @@ script/entrypoint.sh.
 | `s43 sc1090 golden: dockerfile fixtures and goldens are the one FROM line` | every case's Dockerfile is the single line `FROM busybox AS devel` and migration 6 never touches it. |
 | `s43 sc1090 golden: every fixture has exactly its four goldens and no extra` | each sc1090 fixture has exactly its four goldens and no golden lacks a fixture. |
 
+### test/bats/integration/config_gen_s43_smoke_cont_golden_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `s43 sccont golden: sources on continuation lines are all rewritten` | - |
+| `s43 sccont golden: a source only on the continuation line is rewritten` | - |
+| `s43 sccont golden: a retired continuation source is kept and warned` | - |
+| `s43 sccont golden: heal dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: only dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: warn dockerfile golden equals the issue's literal` | - |
+| `s43 sccont golden: the fixtures equal the issue's literal inputs` | - |
+| `s43 sccont golden: heal and only events goldens equal the issue's literal` | - |
+| `s43 sccont golden: warn events golden equals the issue's literal` | - |
+| `s43 sccont golden: all files goldens list Dockerfile` | - |
+| `s43 sccont golden: the trees match the issue's table` | - |
+| `s43 sccont golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 sccont golden: the partition check passes on an untouched copy` | - |
+| `s43 sccont golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 sccont golden: an extra golden file for a case fails the partition check` | - |
+| `s43 sccont golden: a failing apply_migrations fails the case` | - |
+| `s43 sccont golden: an unparsable raw event fails the case` | - |
+
+### test/bats/integration/config_gen_s43_smoke_decline_golden_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `s43 scdecl golden: a retired spec is left alone and warned` | - |
+| `s43 scdecl golden: an ambiguous spec is left alone and warned` | - |
+| `s43 scdecl golden: retired dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: ambiguous dockerfile golden equals the input literal` | - |
+| `s43 scdecl golden: both fixtures equal the issue's literal inputs` | - |
+| `s43 scdecl golden: both events goldens equal the issue's literal events` | - |
+| `s43 scdecl golden: both files goldens are 0 bytes` | - |
+| `s43 scdecl golden: the trees match the issue's tables` | - |
+| `s43 scdecl golden: every fixture has its tree and three goldens and no extra` | - |
+| `s43 scdecl golden: the partition check passes on an untouched copy` | - |
+| `s43 scdecl golden: an extra corpus file for a case fails the partition check` | - |
+| `s43 scdecl golden: an extra golden file for a case fails the partition check` | - |
+| `s43 scdecl golden: a failing apply_migrations fails the case` | - |
+| `s43 scdecl golden: an unparsable raw event fails the case` | - |
+
 ### test/bats/integration/config_gen_s43_smoke_path_golden_spec.bats (12)
 
 Before any Go migration exists, the shell `apply_migrations`
@@ -1071,7 +1164,7 @@ invocation — `build.sh --dry-run`).
 | `fresh clone with stale absolute mount_1: setup.conf is regenerated, no path leak (#174)` | - |
 | `fresh clone with portable ${WS_PATH} mount_1: no warning, .env gets local path` | Happy path round-trip |
 
-### test/bats/integration/gitattributes_init_spec.bats (8)
+### test/bats/integration/gitattributes_init_spec.bats (11)
 
 End-to-end coverage that wires `lib/gitattributes.sh` through `init.sh`'s
 new-repo and existing-repo paths (base#2246). A consumer had no line-ending
@@ -1085,8 +1178,11 @@ needs the real `init.sh`.
 
 | Test | Description |
 |------|-------------|
+| `init.sh marks only the .base subtree as vendored (base#2523)` | GitHub should count downstream code while excluding base recursively. |
 | `init.sh new-repo: .gitattributes is created holding exactly the canonical block (base#2246)` | A new repo starts with the rule, without anyone writing it |
 | `init.sh new-repo: git resolves LF for a script and CRLF for a .bat (base#2246)` | The file init.sh wrote must make git do what the block says |
+| `init.sh marks a renamed subtree and keeps downstream overrides effective (base#2523)` | Derive the prefix from the installation and let downstream rules win. |
+| `init.sh marks docker/.base relative to the installed attributes file (base#2523)` | A block under docker/ matches paths relative to that directory. |
 | `init.sh existing-repo: creates .gitattributes when the repo has none (base#2246)` | A repo with no .gitattributes at all is the common case -- the resync must give it one |
 | `init.sh existing-repo: the repo's own attribute rules still win after the resync (base#2246)` | THE POINT -- an asset repo's own binary / -text / CRLF rules must still decide the paths they name after the resync adds the block |
 | `init.sh existing-repo: the repo's own lines survive verbatim below the block (base#2246)` | The repo's lines are copied, never re-emitted or reordered |
@@ -1236,6 +1332,22 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 
+### test/bats/integration/init_user_files_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `init leaves every file the repo owner wrote at an installed path unchanged (base#2682)` | - |
+| `init names every kept link path and stages none of the owner's uncommitted edits (base#2682)` | - |
+| `an untouched copy of the previous release's file becomes the link on upgrade (base#2682)` | - |
+| `an untouched copy two releases old becomes the link too (base#2682)` | - |
+| `an edited copy of an old release and a copy of another base file are kept (base#2682)` | - |
+| `a copy older than a shallow clone's history is kept and named (base#2682)` | - |
+| `replacing a plain copy of base's file prints which file was replaced (base#2682)` | - |
+| `a copy from a release that shipped the file at another path becomes the link (base#2682)` | - |
+| `a copy that differs only in mode, line endings or one space is the owner's (base#2682)` | - |
+| `a copy of the current file with another mode is the owner's (base#2682)` | - |
+| `a .hadolint.yaml symlink to the owner's file is kept and not staged (base#2682)` | - |
+
 ### test/bats/integration/just_runner_version_spec.bats (1)
 
 | Test | Description |
@@ -1382,7 +1494,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (56)
+### test/bats/integration/upgrade_spec.bats (58)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1400,6 +1512,7 @@ run.
 
 | Test | Description |
 |------|-------------|
+| `upgrade.sh updates the vendored rule in place and commits it (base#2523)` | A real subtree pull runs the new init and commits the refreshed block. |
 | `upgrade.sh v0.9.7: bumps .base/.version, pulls new content, updates main.yaml` | - |
 | `upgrade.sh v0.9.7: the upgrade commit names the refs it actually rewrote (#1112)` | The commit message used to assert a general rule, and it was false on exactly the repos whose unnamed worker ref it had just left behind (#1112) |
 | `upgrade.sh v0.9.7: the upgrade commit tells a moved org from a bumped @ref (base#2118)` | A ref that is not a release tag moves to the current org but is not bumped, so a commit message that lists it as updated to the new version records something that did not happen (base#2118) |
@@ -1430,6 +1543,7 @@ run.
 | `upgrade.sh --check: an unreachable remote logs upgrade_fetch_failed, not upgrade_rollback (base#1369)` | A log filtered for rollbacks must not see one on every network failure; a fetch failure under --check logs a fetch-failure body |
 | `upgrade.sh (no version): an unreachable remote logs upgrade_fetch_failed, not upgrade_rollback (base#1369)` | The bare upgrade resolves the latest tag first; failing that fetch pulled nothing, so it is a fetch failure, not a rollback |
 | `upgrade.sh: an unknown argument logs upgrade_unknown_arg, not upgrade_rollback (base#1369)` | A typo on the command line is an argument error; logging it as a rollback reports a repo restore that never happened |
+| `upgrade.sh --check: an extra argument exits 2 with upgrade_unknown_arg, not the 'update available' 1 (base#2536)` | - |
 | `upgrade.sh: --lang with no value logs upgrade_arg_missing_value (base#1369)` | `--lang` with no value is an argument error too; it used to die through a bare `${2:?}` expansion that logged no event at all |
 | `upgrade.sh: a tree that is not a git repository logs upgrade_not_a_git_repo (base#1369)` | A downstream tree copied without its .git dies on the merge-state preflight's `git rev-parse --git-dir`; under set -e that used to leave only git's own stderr and no event naming what failed |
 | `upgrade.sh: a repo with no commits logs upgrade_no_commits (base#1385)` | A downstream tree in a repo with no commits yet (git init, unborn HEAD) passed the merge-state preflight and then died under set -e on `git rev-parse HEAD` with only git's own stderr and no event |
