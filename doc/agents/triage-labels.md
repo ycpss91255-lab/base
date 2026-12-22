@@ -59,6 +59,20 @@ The commonest violation is promoting an issue out of intake and leaving
 `ready-for-agent`, `ready-for-human` or `wontfix` means removing
 `needs-triage` from that issue.
 
+`.github/workflows/triage-label.yaml` checks this rule whenever an open issue
+is opened, labeled or unlabeled:
+
+- **No state label**: it adds `needs-triage`.
+- **`needs-triage` beside another state label**: it removes `needs-triage`.
+- **Two or more state labels other than `needs-triage`**: it cannot tell which one is right, so it leaves them, names them in an error and fails the run. Remove the wrong one by hand.
+
+Runs for one issue share a concurrency group, and `cancel-in-progress: false`
+protects only the run that is already in progress. When a newer run queues, GitHub
+cancels the older one still pending, so one edit that changes several labels
+leaves `cancelled` runs in the Actions list. No change is lost: each run reads
+the labels when its step runs, not from the event, so the newest run sees the
+final set.
+
 ## Labels that are NOT triage states
 
 Three other axes exist, and none of them substitutes for a state label.
