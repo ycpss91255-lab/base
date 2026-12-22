@@ -987,3 +987,12 @@ printf 'rc=%s sects=%s keys=%s vals=%s\n' \"\$?\" \"\${#s[@]}\" \"\${#k[@]}\" \"
   assert_output "rc=1 sects=0 keys=0 vals=0"
   assert_logged_event conf_toml_parse_failed "path=${TEMP_DIR}/setup.toml"
 }
+
+@test "setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)" {
+  local _entry
+  _entry="$(awk '/^\*\*/ { inside = /^\*\*Local conf override\*\*/ } inside' /source/CONTEXT.md | tr -s '[:space:]' ' ')"
+  [ -n "${_entry}" ] || fail "the setup.local.toml entry was not found"
+  [[ "${_entry}" != *"never touched by tooling"* ]] || fail "calls the file untouched: ${_entry}"
+  [[ "${_entry}" == *"--local"* ]] || fail "does not name the --local writes: ${_entry}"
+  [[ "${_entry}" == *"INI migration"* ]] || fail "does not name the INI migration: ${_entry}"
+}

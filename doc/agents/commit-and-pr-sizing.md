@@ -1,12 +1,15 @@
-# Commit and PR sizing
+# Commit and PR rules
 
-How big a pull request and a commit may be in this repo, and how to split work
-that is bigger. These rules apply to people and to agents alike. Enforcement is
-a separate concern, tracked in `ycpss91255-lab/base#1629`.
+How a change is developed, committed, recorded and reviewed in this repo, how
+big a pull request and a commit may be, and how to split work that is bigger.
+These rules apply to people and to agents alike. This file is their only
+source; other documents link here. Enforcement is a separate concern, tracked
+in `ycpss91255-lab/base#1629`.
 
-## One PR = one behaviour
+## One issue = one PR = one behaviour
 
-A PR addresses exactly one bug, one focused feature, or one cohesive refactor.
+An issue and a PR each address exactly one bug, one focused feature, or one
+cohesive refactor.
 Issues found on the same day, or in the same CI run, are still separate issues
 and separate PRs unless they are one behaviour.
 
@@ -23,10 +26,93 @@ Each slice is its own PR. A later slice may be stacked on an earlier one, but
 every slice must pass CI by itself. Inside a slice, one red/green pair covers
 one behaviour.
 
+## Red, then green
+
+Every change that alters behaviour is developed test first:
+
+1. **Red commit**: the test and the test catalogue generated from it
+   (`doc/test/*.md`), nothing else. The test fails, and it fails for the
+   reason the issue describes, not because of a typo or a missing file.
+2. **Green commit**: the fix. The same test passes.
+3. **Docs commit**: the changelog entry and other documents.
+
+The test must catch the original mistake if it comes back. Do not delete or
+weaken an existing test to make a change pass.
+
+Some work has no natural red. Do not invent a red commit:
+
+- **A missing test for behaviour that is already correct**: break the
+  implementation temporarily, show that the test fails, restore it, and write
+  what was broken and the output in the PR.
+- **A document that a test checks**: do the same with the document.
+- **A document that no test checks**: write in the PR that there is no test,
+  and how each statement was checked, such as the file, the command or the
+  issue it was compared with.
+
 ## Atomic commits
 
 A commit is the minimum logical unit: one cohesive change that builds and
-tests green. Keep commit messages scoped to that one change.
+tests green. The red commit is the one exception, and only for the failure it
+is there to show. The last commit of a PR passes everything. Keep commit
+messages scoped to that one change.
+
+## No comments in code
+
+New code has no comments, and neither do new tests: no `# why:` either. The
+reason goes in the commit message, where `git blame` finds it. These stay,
+because something breaks or a user is left without help if they go:
+
+- tool directives: the shebang, `shellcheck disable`, `hadolint ignore`,
+  `nolint`, `//go:`, the `allow` markers of the lints;
+- comments a program or a spec reads: the recipe descriptions `just --list`
+  prints, the file header a script prints for `--help`, markers such as
+  `# lifecycle:`;
+- explanations in configuration files a user edits, such as `setup.toml`;
+- short notes in the template `dist/dockerfile/Dockerfile` and `entrypoint.sh`
+  that say what a downstream repo fills in.
+
+When a change makes an existing comment wrong, delete the comment or correct
+it. The other existing comments, `# why:` included, are being removed in
+separate pull requests that change nothing else (#2182). This rule dates from
+2026-12-08 (#2623) and 2026-12-10 (#2182). It replaces point 4 of the
+2026-11-26 revision in ADR-00000013.
+
+## Record decisions and evidence
+
+In the issue: each decision, what it is based on (the numbers of the earlier
+issues, ADRs or PRs), and its effect. Follow an earlier decision when there is
+one. Before deciding something that affects downstream repos, check how the
+repos in the organisation use it, and write down which ones were checked and
+how many are affected.
+
+In the PR body:
+
+- **Red evidence**: the command, the commit and the actual output.
+- **Green evidence**: the same, on the last commit.
+- **Downstream test**, when the change reaches downstream repos: the scenario
+  (which configuration, which commands), the actual result, and what it does
+  not cover.
+- **Not verified**: whatever was not run or not checked.
+
+Issues, commits and PRs carry no local paths, host names, IP addresses,
+personal data or AI attribution.
+
+## Review and merge
+
+Someone who took no part in the implementation, a person or an agent, reviews
+every PR. The reviewer checks each acceptance criterion, repeats the red and
+the green run, and breaks the fix to see that the tests notice.
+
+A PR merges only after both of these, and neither replaces the other:
+
+- every check CI requires has passed on the exact commit to be merged. That is
+  the lints, actionlint, the Go gates and the rest, not only the tests;
+- the independent review has passed.
+
+CI is the normal way to meet the first one, and contributors cannot skip it.
+When CI cannot give a result, a maintainer may merge on a complete run done
+elsewhere instead, if it ran all of those checks on that same commit and its
+result is recorded in the PR. The required checks on GitHub are unchanged.
 
 ## Merge commit
 
