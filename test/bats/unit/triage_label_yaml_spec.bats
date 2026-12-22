@@ -235,6 +235,9 @@ _gate_reads() {
 
 _gate_verdicts() {
   local _expr="${1}" _state _action _labels _verdict
+  if [[ "${_expr}" == *'${{'* && "${_expr}" != '${{'*'}}' ]]; then
+    return 1
+  fi
   _expr="$(printf '%s\n' "${_expr}" | tr '\n' ' ' \
     | sed -e 's/^[[:space:]]*${{//' -e 's/}}[[:space:]]*$//' \
       -e "s/'/\"/g" -e 's/&&/ and /g' -e 's/||/ or /g' -e 's/github\./.github./g')"
@@ -283,6 +286,7 @@ _open_only_verdicts() {
     "github.event.issue.state == 'open' || github.event.action == 'labeled'" \
     "!github.event.issue.labels[0]" \
     "toJSON(github.event.issue.labels) == '[]'" \
+    "\${{ github.event.issue.state == 'open' }}"$'\n' \
     'true' 'null'; do
     run _gate_verdicts "${_expr}"
     [ "${output}" != "${_want}" ]
@@ -305,7 +309,8 @@ _open_only_verdicts() {
   assert_success
   assert_output '1'
   local _gate
-  _gate="$(yq '.jobs.label.if' "${_wf}")"
+  _gate="$(yq -o=json '.jobs.label.if' "${_wf}" | jq -j .; printf x)"
+  _gate="${_gate%x}"
   run _gate_reads "${_gate}"
   assert_output 'github.event.issue.state'
   run _gate_verdicts "${_gate}"
