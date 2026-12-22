@@ -196,7 +196,18 @@ EOS
   assert_output --partial "progress=[]"
 }
 
+@test "prune.sh accepts -vv and --very-verbose and still prunes (base#2545)" {
+  local _flag
+  for _flag in -vv --very-verbose; do
+    run bash "${SANDBOX}/prune.sh" "${_flag}" --networks --dry-run
+    assert_success
+    assert_output --partial "docker network prune -f --filter until=10m"
+  done
+}
+
+# bats test_tags=kcov-fragile
 @test "prune.sh accepts -vv and --very-verbose and traces the wrapper (base#2545)" {
+  [ "${COVERAGE:-0}" = 1 ] && skip "set -x trace not observable under kcov instrumentation (#613)"
   local _flag
   for _flag in -vv --very-verbose; do
     run bash "${SANDBOX}/prune.sh" "${_flag}" --networks --dry-run
