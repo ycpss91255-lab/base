@@ -1120,6 +1120,8 @@ _resolve_tags_for() {
   assert_equal "${_if}" "startsWith(github.ref, 'refs/tags/')"
   LP_I="${_check}" run yq '.jobs.compute-matrix.steps[env(LP_I)].continue-on-error // false' "${WF}"
   assert_output 'false'
+  run yq '.jobs.compute-matrix.continue-on-error // false' "${WF}"
+  assert_output 'false'
 
   run yq '[.jobs | to_entries | .[] | select([.value.steps[] | ((.with.outputs // "") + " " + (.run // ""))] | join(" ") | test("push=true|docker push|imagetools create")) | .key] | join(",")' "${WF}"
   assert_output 'build,merge'
