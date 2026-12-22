@@ -603,6 +603,7 @@ EOS
   bash "${SANDBOX}/build.sh"
   run cat "${DOCKER_LOG}"
   assert_line "docker build -t test-tools:v9.9.9-test -f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base"
+  refute_line --regexp "^docker build (.* )?${SANDBOX}/?( |\$)"
 }
 
 # why: --dry-run prints the build it would run; the printed context must
@@ -647,6 +648,19 @@ EOS
   run --separate-stderr bash "${SANDBOX}/build.sh"
   assert_success
   assert_line "docker build -t test-tools:v9.9.9-test -f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base"
+}
+
+@test "build.sh lets the test-tools docker build stderr through (base#1740)" {
+  _seed_test_tools_env
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$*" == *Dockerfile.test-tools* ]]; then
+  echo "buildkit progress on stderr" >&2
+fi
+EOS
+  run bash "${SANDBOX}/build.sh"
+  assert_success
+  assert_line "buildkit progress on stderr"
 }
 
 @test "build.sh emits build_test_tools_failed and keeps the exit status when the test-tools build fails (base#1740)" {

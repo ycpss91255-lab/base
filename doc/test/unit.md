@@ -504,7 +504,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (81)
+### test/bats/unit/build_sh_spec.bats (82)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -585,6 +585,7 @@ build` never runs).
 | `build.sh --dry-run prints the .base subtree as the test-tools build context (base#1172)` | --dry-run prints the build it would run; the printed context must be the one the real build uses (base#1172) |
 | `build.sh emits build_test_tools_started before the test-tools docker build runs (base#1740)` | - |
 | `build.sh lets the test-tools docker build output through, without -q (base#1740)` | - |
+| `build.sh lets the test-tools docker build stderr through (base#1740)` | - |
 | `build.sh emits build_test_tools_failed and keeps the exit status when the test-tools build fails (base#1740)` | - |
 | `build.sh emits no test-tools event under --dry-run or with TEST_TOOLS_IMAGE set (base#1740)` | - |
 | `build.sh fails loud when .base/.version is missing (no bare test-tools:local fallback)` | - |
