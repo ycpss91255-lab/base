@@ -69,8 +69,8 @@ _shell_result() {
   _want+="v0.9.7 v0.10.0${_t}1"$'\n'
   _want+="v1.2.3-rc1 v1.2.3${_t}1"$'\n'
   _want+="v1.2.3 v1.2.3-rc1${_t}2"$'\n'
-  _want+="v1.2.3-rc9 v1.2.3-rc10${_t}2"$'\n'
-  _want+="v1.2.3-rc10 v1.2.3-rc9${_t}1"$'\n'
+  _want+="v1.2.3-rc9 v1.2.3-rc10${_t}1"$'\n'
+  _want+="v1.2.3-rc10 v1.2.3-rc9${_t}2"$'\n'
   _want+="v1.2.3-rc1 v1.2.3-rc1${_t}0"$'\n'
   _want+="v1.2.4-rc1 v1.2.3${_t}2"$'\n'
   [[ -f "${GOLDEN}/${STEM}.golden" ]] || { echo "missing golden: ${STEM}"; return 1; }
