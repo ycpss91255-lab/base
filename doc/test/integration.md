@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **751 tests**.
+Integration specs under `test/bats/integration/`: **757 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1054,6 +1054,17 @@ and on a golden with no corpus.
 | `s72: the shell result matches the golden` | interval_migrations must select and order the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s72_up_cmp_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s72: the up_cmp corpus and golden exist` | - |
+| `s72: the corpus holds the issue's twelve pairs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: every golden has a corpus file` | - |
+| `s72: every corpus file has a golden` | - |
 
 ### test/bats/integration/config_gen_s72_vm_golden_spec.bats (6)
 
