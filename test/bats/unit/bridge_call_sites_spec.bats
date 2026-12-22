@@ -102,9 +102,9 @@ _mk_scratch() {
   done <<'EOF'
 conf.sh:189|#1870
 conf.sh:600|#1870
-conf.sh:2234|#1883
-conf.sh:2251|#1883
-conf.sh:2356|#1883
+conf.sh:2250|#1883
+conf.sh:2267|#1883
+conf.sh:2372|#1883
 setup_conf.sh:337|#1872
 setup_cmd.sh:164|#1871
 config_summary.sh:267|#1881
