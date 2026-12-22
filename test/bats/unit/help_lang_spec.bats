@@ -206,3 +206,36 @@ setup() {
   assert_failure
   assert_output --partial "Unknown option"
 }
+
+_docker_setup_summary() {
+  bash /source/dist/script/docker/lib/help.sh docker --lang "$1" \
+    | awk '$1=="just" && $2=="docker" && $3=="setup"'
+}
+
+_assert_bare_setup_lists_subcommands() {
+  local _lang="$1" _subcommand_word="$2"
+  run _docker_setup_summary "${_lang}"
+  assert_success
+  assert_output --partial "just docker setup apply"
+  local _main_clause="${output%%\(*}"
+  _main_clause="${_main_clause%%（*}"
+  run printf '%s\n' "${_main_clause}"
+  assert_output --partial "${_subcommand_word}"
+  refute_output --partial ".env"
+}
+
+@test "help.sh docker --lang en: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_bare_setup_lists_subcommands en "setup subcommands"
+}
+
+@test "help.sh docker --lang zh-TW: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_bare_setup_lists_subcommands zh-TW "子命令"
+}
+
+@test "help.sh docker --lang zh-CN: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_bare_setup_lists_subcommands zh-CN "子命令"
+}
+
+@test "help.sh docker --lang ja: setup summary says bare setup lists subcommands and names setup apply (base#2549)" {
+  _assert_bare_setup_lists_subcommands ja "サブコマンド"
+}

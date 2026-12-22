@@ -112,12 +112,13 @@ start *args:
     Usage: just docker start [BUILD FLAGS...]
 
       Build the devel image (build.sh) then run it interactively (run.sh)
-      in one step. Build flags forward to the build stage; the run stage
-      takes no extra args here.
+      in one step. Build flags forward to the build stage. The --dry-run
+      flag also forwards to the run stage so both stages only preview.
 
         just docker start                build, then run
         just docker start --no-cache     rebuild from scratch, then run
         just docker start -t TARGET      build a target, then run
+        just docker start --dry-run      preview build + run, start nothing
 
       See `just docker build --help` / `just docker run --help` for the
       full per-stage flag lists.
@@ -126,6 +127,12 @@ start *args:
         ;;
     esac
     ./script/build.sh "$@"
+    for arg in "$@"; do
+      if [[ "$arg" == --dry-run ]]; then
+        ./script/run.sh --dry-run
+        exit 0
+      fi
+    done
     ./script/run.sh
 
 # lifecycle: CONTINUES a flow. It attaches to a container someone else

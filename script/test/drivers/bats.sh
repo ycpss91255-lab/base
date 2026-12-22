@@ -119,7 +119,15 @@ _bats_args_with_label() {
     return 0
   fi
   if command -v parallel >/dev/null 2>&1; then
-    # THE COUNT IS max(cores, floor) -- A FLOOR, NEVER A MULTIPLE.
+    # base#2433 SUPERSEDES THE FLOOR FOR THE DEFAULT POLICY BELOW: the unit
+    # shards now get one job per core (`nproc`) and no more. On 8-core
+    # self-hosted runners, with several shards sharing one host, the old
+    # `jobs=32 (floor, over 8 cores)` timed out at 120s while the same
+    # commit passed on 32-core hosts. The measurement below is kept as the
+    # record of why the floor existed; the cpu-bound floor of 8 and the
+    # unreadable-core-count fallback are unchanged.
+    #
+    # THE COUNT WAS max(cores, floor) -- A FLOOR, NEVER A MULTIPLE.
     #
     # `nproc` alone is the right answer for a CPU-BOUND workload, and this
     # is not one: a bats test spends its time waiting on subprocesses, not
@@ -153,6 +161,10 @@ _bats_args_with_label() {
     # nothing here scales it. Re-derive it by sweeping --jobs against one
     # shard on a constrained cpuset, interleaving the points so a single
     # slow rep cannot become the finding; do not multiply it.
+    #
+    # base#2433: as of that issue the 32 below is used ONLY as the
+    # fallback count when `nproc` gives no reading; the parallel policy
+    # no longer applies it as a floor over the core count.
     local _floor=32
     # THE CPU-BOUND FLOOR IS 8 (base#1429). The integration suite is not
     # the waiting workload the 32 above was measured on: on a 4-CPU cpuset
@@ -192,6 +204,10 @@ _bats_args_with_label() {
         # self-hosted runner that meters CPU by quota would make it one.
         _jobs="${_cores}"
         _out_label="jobs=${_jobs} (metered to the core count)"
+      elif [[ "${_policy}" == "parallel" ]]; then
+        # base#2433: no floor, one job per core.
+        _jobs="${_cores}"
+        _out_label="jobs=${_jobs} (one per core)"
       elif (( _cores < _floor )); then
         _jobs="${_floor}"
         _out_label="jobs=${_jobs} (floor, over ${_cores} cores)"
@@ -489,7 +505,9 @@ _run_unit_shard() {
   printf '  shard:%s\n' ${_files}
   # Word-split intentional: bats accepts multiple file args.
   # shellcheck disable=SC2086
-  bats "${_bats_args[@]}" ${_files}
+  # --timing ends each result line with ` in <N>ms`, so a shard near the
+  # per-test bound can be traced to a test (base#2413).
+  bats "${_bats_args[@]}" --timing ${_files}
 }
 
 # ── kcov-fragile tests ─────────────────────────────────────────────────
@@ -589,7 +607,8 @@ _coverage_skip_audit() {
 #   The set is what a coverage FIGURE must not count: the specs themselves,
 #   the harness that runs them, the two base-management scripts that never
 #   execute inside the container, and the dotfiles / workflow YAML that are
-#   not shell at all.
+#   not shell at all, plus the config-gen golden fixtures under testdata/
+#   (data the generator is checked against, never run; base#2373).
 _coverage_exclude_path() {
   local _excludes=(
     "${REPO_ROOT}/test/"
@@ -599,6 +618,7 @@ _coverage_exclude_path() {
     "${REPO_ROOT}/dist/config/shell/bashrc"
     "${REPO_ROOT}/dist/config/shell/terminator/config"
     "${REPO_ROOT}/dist/config/shell/tmux/tmux.conf"
+    "${REPO_ROOT}/dockerfile/config-gen/testdata/"
     "${REPO_ROOT}/.github/"
   )
   local IFS=,

@@ -825,6 +825,51 @@ _plant_readme_source() {
   _assert_generator_is_a_noop_on "${_baseline}"
 }
 
+# _plant_n_sections <n> -- an English README and a stamped-shape zh-TW
+# translation, both with <n> sections, under ${SCRATCH}.
+_plant_n_sections() {
+  local _n="${1:?BUG: _plant_n_sections expects a section count}"
+  local _i
+  : > "${SCRATCH}/README.md"
+  : > "${SCRATCH}/doc/readme/README.zh-TW.md"
+  for (( _i = 1; _i <= _n; _i++ )); do
+    printf '## Sec%s\n\nbody %s\n\n' "${_i}" "${_i}" >> "${SCRATCH}/README.md"
+    printf '<!-- sync: sec%s -->\n## 節%s\n\n本文 %s\n\n' \
+      "${_i}" "${_i}" "${_i}" >> "${SCRATCH}/doc/readme/README.zh-TW.md"
+  done
+}
+
+# _count_sha256sum_calls <n> -- run the generator over an <n>-section pair
+# with a counting sha256sum first on PATH; print how many times it ran.
+_count_sha256sum_calls() {
+  local _n="${1:?BUG: _count_sha256sum_calls expects a section count}"
+  local _bin="${BATS_TEST_TMPDIR}/count_bin_${_n}"
+  local _log="${BATS_TEST_TMPDIR}/count_${_n}.log"
+  local _real
+  _real="$(command -v sha256sum)"
+  mkdir -p "${_bin}"
+  : > "${_log}"
+  printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "${_log}" "${_real}" \
+    > "${_bin}/sha256sum"
+  chmod +x "${_bin}/sha256sum"
+  _plant_n_sections "${_n}"
+  PATH="${_bin}:${PATH}" _sync_readme_hashes "${SCRATCH}" >/dev/null
+  wc -l < "${_log}" | tr -d ' '
+}
+
+# why: The REAL-tree no-op timed out under kcov because every section cost
+# its own sha256sum pipeline, so the call count grew with the file size.
+# The check is the call count, never the clock: a batched generator spawns
+# the same number of hashers for 6 sections as for 24.
+@test "_sync_readme_hashes: sha256sum invocations do not grow with the section count (base#2495)" {
+  local _small _large
+  _small="$(_count_sha256sum_calls 6)"
+  _large="$(_count_sha256sum_calls 24)"
+  # Guard the oracle itself: the stub must have seen the generator at all.
+  [ "${_small}" -gt 0 ]
+  [ "${_large}" -eq "${_small}" ]
+}
+
 # why: A torn read must never become the baseline a verdict rests on
 @test "_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)" {
   # The race, made deterministic: `cp` is shadowed so the write lands at a
