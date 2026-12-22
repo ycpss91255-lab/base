@@ -250,27 +250,29 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 | すべての namespace の一覧 | `just` | トップレベルの概要。`just --list`（と引数なしの `just <ns>`）は英語のままです -- just 自身の一覧表示は横取りできないため、翻訳版の入口は `just <ns> help` です。 |
 | `just <ns> --help` | （使わない） | ダッシュ付きの名前は `just` の recipe / alias にできないので横取りできません。`just` は `Did you mean 'help'?` と表示し、`just <ns> help` を案内します。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 17e47c8d98e8 05ca92340af0 -->
+<!-- sync: wrapper-ux-cheat-sheet-291 3fdf7b21e999 f43ee7d094db -->
 ### Wrapper UX チートシート（#291）
 
 ユーザー向けの各スクリプトが受け付けるものの唯一の正式リファレンスです。
 下流 repo の README は表を複製せず、ここにリンクします。各
 `just docker <verb>` は引数を `./script/<verb>.sh` に渡します。
 
-| フラグ / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） |
-|---|:---:|:---:|:---:|:---:|:---:|
-| `-h` / `--help` | yes | yes | yes | yes | yes |
-| `-C` / `--chdir DIR` | yes | yes | yes | yes | — |
-| `--lang LANG` | yes | yes | yes | yes | yes |
-| `--dry-run` | yes | yes | yes | yes | — |
-| `-s` / `--setup` | yes | yes | — | — | —（`--setup` の呼び出し先） |
-| `-t` / `--target TARGET` | yes（#280、positional の alias） | yes | yes | —（Q2：project 全体のまま） | — |
-| `-q` / `--quiet` | — | — | — | — | yes（#285、変更系サブコマンドのみ） |
-| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply、#338） |
-| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply、#338） |
-| `--print-resolved` | — | — | — | — | yes（apply、#338） |
-| `--` 区切り | — | yes | yes（#289） | — | yes（サブコマンドごと） |
-| positional の意味 | TARGET | CMD | CMD | `docker compose down` への pass-through | サブコマンド名 |
+| フラグ / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） | `prune.sh` | `setup_tui.sh` |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `-h` / `--help` | yes | yes | yes | yes | yes | yes | yes |
+| `-C` / `--chdir DIR` | yes | yes | yes | yes | — | yes | — |
+| `--lang LANG` | yes | yes | yes | yes | yes | yes | yes |
+| `--dry-run` | yes | yes | yes | yes | — | yes | — |
+| `-v` / `--verbose` | yes | yes | yes | yes | — | yes | — |
+| `-vv` / `--very-verbose` | yes | yes | yes | yes | — | yes | — |
+| `-s` / `--setup` | yes | yes | — | — | —（`--setup` の呼び出し先） | — | — |
+| `-t` / `--target TARGET` | yes（#280、positional の alias） | yes | yes | —（Q2：project 全体のまま） | — | — | — |
+| `-q` / `--quiet` | — | — | — | — | yes（#285、変更系サブコマンドのみ） | — | — |
+| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply、#338） | — | — |
+| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply、#338） | — | — |
+| `--print-resolved` | — | — | — | — | yes（apply、#338） | — | — |
+| `--` 区切り | — | yes | yes（#289） | — | yes（サブコマンドごと） | — | — |
+| positional の意味 | TARGET | CMD | CMD | `docker compose down` への pass-through | サブコマンド名 | — | セクション名 |
 
 表の背後にある 3 つの形の決定（`build.sh` の positional と `-t` の併用、
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
@@ -543,7 +545,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating fd94f9918e1b 3a426a8863f9 -->
+<!-- sync: updating ae81d427ed0c a6147cf0e998 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -613,7 +615,11 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > アップグレードを駆動するのは自分の `.base/` に vendor されたスクリプト
 > なので、実際に走るのは旧リリースの版です。`v0.41.0` までのリリースは
 > `./.base/init.sh` を呼びますが、`dist/` 再編でその位置から移動しました。
-> 旧パスに置いた互換フォワーダがそれらを動き続けさせます。すでにこの失敗
+> 旧パスに置いた互換フォワーダがそれらを動き続けさせます。この方法は今も
+> 動きますが、サポート対象ではありません。base がアップグレードを保証する
+> のは `v0.43.0`（その rc 版を含む）からです。それより古い repo は新しい
+> リリースで `.base` を追加し直してください。[CONTEXT.md](../../CONTEXT.md)
+> の **Support floor** を参照。すでにこの失敗
 > を踏んでいる場合（`.base/.version` は上がっているのに `just --list` が
 > justfile を見つけられない）、壊れているものは何もありません — resync
 > が走らなかっただけです。手動で走らせて commit してください:
@@ -656,7 +662,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 79ef7c510eaf -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 367c61d7b6cf -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -701,6 +707,16 @@ upgrade.sh が **触れない**もの：`setup.toml` のうち上記マイグレ
 上流の `.base/dist/config/` や `.base/dist/setup.toml` が前回 pull 以降
 変わっていれば、upgrade.sh は `diff -ruN .base/dist/config config` のヒントを
 表示するだけで、あなたの代わりにマージはしません。
+
+**init がリンクを作るパスに置いた自分のファイル**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）も残ります。通常ファイル、または自分のファイルを指す
+symlink はそのまま残り、警告がファイル名を示します。base の wrapper を置き換える
+方法はこれです。そのファイルは以後 base の更新に追従しません。元に戻すには、
+削除して `./.base/init.sh` を実行してください。wrapper の前後に手順を足すだけなら
+`script/hooks/` を使ってください。変更していない base のファイルのコピーは、現在の
+バージョンでも repo の履歴にある古いバージョンでも、自分のファイルとは見なされず、
+リンクに戻ります。shallow clone ではその履歴がない場合があり、そのときコピーは
+自分のファイルとして残り、警告が表示されます。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 61ca428999e4 -->
 #### 自動バージョン更新（任意）
