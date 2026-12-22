@@ -31,10 +31,10 @@ STUB
   chmod +x "${_stub}/git"
   printf 'latest='
   PATH="${_stub}:${PATH}" STUB_REFS="${CORPUS}/$1.txt" TEMPLATE_REMOTE=stub-remote \
-    bash -euo pipefail -c 'eval "$1"; _get_latest_version' _ "${_latest}" || return 1
+    bash -c 'eval "$1"; _strict() { set -euo pipefail; _get_latest_version; }; _strict' _ "${_latest}" || return 1
   printf '\ndetect='
   PATH="${_stub}:${PATH}" STUB_REFS="${CORPUS}/$1.txt" BASE_UPSTREAM_REMOTE=stub-remote TEMPLATE_DIR="${_nover}" \
-    env -u TEMPLATE_REMOTE bash -euo pipefail -c 'eval "$1"; _detect_template_version' _ "${_detect}" || return 1
+    env -u TEMPLATE_REMOTE bash -c 'eval "$1"; _strict() { set -euo pipefail; _detect_template_version; }; _strict' _ "${_detect}" || return 1
   printf '\n'
 }
 
