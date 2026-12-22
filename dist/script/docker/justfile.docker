@@ -40,9 +40,7 @@ set working-directory := '../..'
 # with `bar: not found` at status 127. base#1284 found the same shape in
 # script/test/justfile.test; base#1289 is it here.
 #
-# No recipe in this file reads $0 / $1 / $@ for anything but forwarding --
-# `grep -nE '\$[0-9@*]'` over it matches nothing -- so the setting changes
-# the meaning of no existing line. The one `-h` scan below -- `start`'s --
+# The one `-h` scan below -- `start`'s --
 # keeps its `{{args}}`: it wants the arguments JOINED into one string to
 # pattern-match against, which is what the interpolation gives it and
 # what `case` then matches as text. `set positional-arguments` is
@@ -109,15 +107,23 @@ start *args:
     case " {{args}} " in
       *" -h "*|*" --help "*)
         cat <<'USAGE'
-    Usage: just docker start [BUILD FLAGS...]
+    Usage: just docker start [FLAGS...] [TARGET]
 
-      Build the devel image (build.sh) then run it interactively (run.sh)
-      in one step. Build flags forward to the build stage. The --dry-run
-      flag also forwards to the run stage so both stages only preview.
+      Build an image (build.sh) then run it interactively (run.sh) in one
+      step. TARGET defaults to devel. Every flag reaches the build stage;
+      the run stage gets only the ones both stages share.
+
+        Both stages:  -t/--target, -C/--chdir, --lang, --dry-run,
+                      -v/--verbose, -vv/--very-verbose, and TARGET
+                      (handed to the run stage as -t TARGET)
+        Build only:   --no-cache, --no-prune, --clean-tools,
+                      -s/--setup, --reset-conf, -y/--yes, --gui,
+                      --no-x11-cookie
 
         just docker start                build, then run
         just docker start --no-cache     rebuild from scratch, then run
-        just docker start -t TARGET      build a target, then run
+        just docker start -t TARGET      build a target, then run it
+        just docker start -C DIR         build + run the repo at DIR
         just docker start --dry-run      preview build + run, start nothing
 
       See `just docker build --help` / `just docker run --help` for the
@@ -127,13 +133,30 @@ start *args:
         ;;
     esac
     ./script/build.sh "$@"
-    for arg in "$@"; do
-      if [[ "$arg" == --dry-run ]]; then
-        ./script/run.sh --dry-run
-        exit 0
-      fi
+    run_args=()
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        -t|--target|-C|--chdir|--lang)
+          run_args+=("$1" "$2")
+          shift 2
+          ;;
+        --dry-run|-v|--verbose|-vv|--very-verbose)
+          run_args+=("$1")
+          shift
+          ;;
+        --gui)
+          shift 2
+          ;;
+        -*)
+          shift
+          ;;
+        *)
+          run_args+=(-t "$1")
+          shift
+          ;;
+      esac
     done
-    ./script/run.sh
+    ./script/run.sh ${run_args[@]+"${run_args[@]}"}
 
 # lifecycle: CONTINUES a flow. It attaches to a container someone else
 # started and creates nothing, so it has nothing to reclaim -- and no

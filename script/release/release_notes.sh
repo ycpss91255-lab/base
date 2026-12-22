@@ -112,6 +112,23 @@ _section_body() {
   done
 }
 
+_section_entries() {
+  local _tag="${1}" _file _start _end _other _next
+  local -a _lines=()
+  _file="${_RN_FILE["${_tag}"]}"
+  _start="${_RN_START["${_tag}"]}"
+  mapfile -t _lines < "${_file}"
+  _end="${#_lines[@]}"
+  for _other in "${!_RN_START[@]}"; do
+    [[ "${_RN_FILE["${_other}"]}" == "${_file}" ]] || continue
+    _next=$(( _RN_START["${_other}"] - 1 ))
+    if (( _next >= _start && _next < _end )); then
+      _end="${_next}"
+    fi
+  done
+  printf '%s\n' "${_lines[@]:_start:_end - _start}" | _count_entries
+}
+
 # _rc_tags <final-tag> -- the tag's `vX.Y.Z-rcN` tags, oldest first; sorted
 # numerically so rc10 follows rc9.
 _rc_tags() {
@@ -304,7 +321,7 @@ main() {
   local _source_entries=0 _emitted_entries _rc_entries
   local _source
   for _source in "${_sources[@]}"; do
-    _rc_entries="$(_section_body "${_source}" | _count_entries)"
+    _rc_entries="$(_section_entries "${_source}")"
     _source_entries=$(( _source_entries + _rc_entries ))
   done
   _emitted_entries="$(_count_entries <<< "${_notes}")"
@@ -316,7 +333,9 @@ main() {
         "could not place is an entry nobody is told is missing -- and the" \
         "release job publishes this body alone" \
         "(generate_release_notes: false), so there is no second source for" \
-        "it. Fix the assembler, not the changelog."
+        "it. If a link definition sits above an entry in one of these" \
+        "sections, move it to the end of the file: the merge stops reading" \
+        "a section there. Otherwise fix the assembler, not the changelog."
     return 1
   fi
   # Bytes, which is at least the character count GitHub caps.
