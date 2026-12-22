@@ -1109,6 +1109,52 @@ _resolve_tags_for() {
   refute_output --partial ':latest'
 }
 
+@test "release-test-tools.yaml: a tag outside vX.Y.Z / vX.Y.Z-rcN is refused before anything is built or pushed (base#2285)" {
+  local _check _if _run _build_if _merge_if _merge_top _ref
+  _check="$(yq '.jobs.compute-matrix.steps | to_entries | .[] | select((.value.run // "") | test("script/release/tag_format\\.sh")) | .key' "${WF}" | head -n 1)"
+  [ -n "${_check}" ] || fail "no compute-matrix step runs script/release/tag_format.sh"
+  run yq '.jobs.compute-matrix.steps[0].uses' "${WF}"
+  assert_output --partial 'actions/checkout@'
+  (( _check > 0 )) || fail "the tag name check runs before the checkout"
+  _if="$(LP_I="${_check}" yq '.jobs.compute-matrix.steps[env(LP_I)].if' "${WF}")"
+  assert_equal "${_if}" "startsWith(github.ref, 'refs/tags/')"
+  LP_I="${_check}" run yq '.jobs.compute-matrix.steps[env(LP_I)].continue-on-error // false' "${WF}"
+  assert_output 'false'
+  run yq '.jobs.compute-matrix.continue-on-error // false' "${WF}"
+  assert_output 'false'
+
+  run yq '[.jobs | to_entries | .[] | select([.value.steps[] | ((.with.outputs // "") + " " + (.run // ""))] | join(" ") | test("push=true|docker push|imagetools create")) | .key] | join(",")' "${WF}"
+  assert_output 'build,merge'
+  run yq '.jobs.build.needs | contains(["compute-matrix"])' "${WF}"
+  assert_output 'true'
+  _build_if="$(yq '.jobs.build.if' "${WF}")"
+  [[ "${_build_if}" == *"needs.compute-matrix.result == 'success' &&"* ]] \
+    || fail "the build job does not require compute-matrix to succeed: ${_build_if}"
+  run yq '.jobs.merge.needs | contains(["build"])' "${WF}"
+  assert_output 'true'
+  _merge_if="$(yq '.jobs.merge.if // "success()"' "${WF}")"
+  if [[ "${_merge_if}" != 'success()' ]]; then
+    _merge_top="${_merge_if//()/}"
+    while [[ "${_merge_top}" =~ \([^()]*\) ]]; do
+      _merge_top="${_merge_top/"${BASH_REMATCH[0]}"/group}"
+    done
+    [[ "${_merge_top}" != *'||'* && "&& ${_merge_top} &&" == *"&& needs.build.result == 'success' &&"* ]] \
+      || fail "the merge job does not require build to succeed: ${_merge_if}"
+  fi
+
+  _run="$(LP_I="${_check}" yq '.jobs.compute-matrix.steps[env(LP_I)].run' "${WF}")"
+  printf 'cd /source\n%s\n' "${_run}" > "${SCRATCH}/step.sh"
+  for _ref in v1.2.3-rc.1 v1.0 v1.2.3+build.5; do
+    run env GITHUB_REF="refs/tags/${_ref}" bash --noprofile --norc -eo pipefail "${SCRATCH}/step.sh"
+    assert_failure 1
+    assert_output --partial "'${_ref}' is not a version tag"
+  done
+  for _ref in v0.43.0-rc9 v0.43.0; do
+    run env GITHUB_REF="refs/tags/${_ref}" bash --noprofile --norc -eo pipefail "${SCRATCH}/step.sh"
+    assert_success
+  done
+}
+
 @test "release-test-tools.yaml: no case name of this spec promises :latest for every tag (#1012)" {
   run grep -E '^@test' "${BATS_TEST_DIRNAME}/release_test_tools_yaml_spec.bats"
   assert_success

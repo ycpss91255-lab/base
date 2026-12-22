@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **751 tests**.
+Integration specs under `test/bats/integration/`: **768 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -546,6 +546,22 @@ keeps fixtures and goldens one-to-one.
 | `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | - |
 | `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | - |
 
+### test/bats/integration/config_gen_s43_hadolint_dl3066_golden_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3066 golden: insert adds a pragma line above USER root` | - |
+| `s43 hadolint dl3066 golden: merge extends the existing pragma` | - |
+| `s43 hadolint dl3066 golden: nonroot is unchanged` | - |
+| `s43 hadolint dl3066 golden: current is unchanged` | - |
+| `s43 hadolint dl3066 golden: insert dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: merge dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: rewritten cases have the literal two events and files golden` | - |
+| `s43 hadolint dl3066 golden: no-op cases are byte-identical with a 0-byte files golden and the literal event` | - |
+| `s43 hadolint dl3066 golden: nonroot fixture is the three non-root USER lines` | - |
+| `s43 hadolint dl3066 golden: current fixture carries the insert and merge results` | - |
+| `s43 hadolint dl3066 golden: every fixture has exactly its three goldens and no extra` | - |
+
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
 Before any Go migration exists, the shell `apply_migrations`
@@ -1054,6 +1070,17 @@ and on a golden with no corpus.
 | `s72: the shell result matches the golden` | interval_migrations must select and order the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s72_up_cmp_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s72: the up_cmp corpus and golden exist` | - |
+| `s72: the corpus holds the issue's twelve pairs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: every golden has a corpus file` | - |
+| `s72: every corpus file has a golden` | - |
 
 ### test/bats/integration/config_gen_s72_vm_golden_spec.bats (6)
 
