@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **709 tests**.
+Integration specs under `test/bats/integration/`: **768 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -228,7 +228,7 @@ timestamp, code.* and thread.id, which change on every run (base#2086).
 | `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
 | `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
 
-### test/bats/integration/config_gen_mutation_targets_spec.bats (40)
+### test/bats/integration/config_gen_mutation_targets_spec.bats (42)
 
 The build context has no Git history, and on main after a merge origin/main
 equals HEAD, so "which Go files changed" can only be decided on the host,
@@ -260,6 +260,8 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `main-push: on main after a squash commit the base is HEAD^1 (base#1464)` | GitHub merges this repo by squash, so the main-push run that matters most sees a single-parent commit; HEAD^1 there must still list every file the squash carried. |
 | `override: a verified ancestor CONFIG_GEN_MUTATION_BASE is the base (base#1464)` | The override is the escape hatch for a checkout shape neither rule fits; once verified it must win over the context rule, or it is inert. |
 | `base: a missing origin/main is refused as base_unreachable, rc 1 (base#1464)` | Without origin/main the pr rule has nothing to diff against; falling back to HEAD would give an empty diff and a false "none". |
+| `base: the missing origin/main refusal names a fetch and an override that both work in a single-branch clone (base#2116)` | - |
+| `base: a refusal the origin/main fetch cannot repair does not name it (base#2116)` | - |
 | `base: a --depth 1 clone is refused by name, in either context (base#1464)` | In a --depth 1 clone merge-base exits 0 and prints HEAD, which would be a false "none"; the shallow clone is refused by name before any rule. |
 | `base: main-push on a root commit (no HEAD^1) is refused, rc 1 (base#1464)` | A root commit has no HEAD^1; diffing against nothing would read as "none" instead of naming the missing parent. |
 | `override: a CONFIG_GEN_MUTATION_BASE that is not a commit is refused, rc 1 (base#1464)` | A mistyped override must not silently fall back to the context rule; the caller asked for a specific base and gets a refusal naming it. |
@@ -349,6 +351,21 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
+### test/bats/integration/config_gen_s43_arg_user_edge_golden_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user edge golden: bom_arg` | - |
+| `s43 arg_user edge golden: bom_escape` | - |
+| `s43 arg_user edge golden: cr_formfeed` | - |
+| `s43 arg_user edge golden: unicode_ws` | - |
+| `s43 arg_user edge golden: onbuild` | - |
+| `s43 arg_user edge golden: unclosed_quote` | - |
+| `s43 arg_user edge golden: unclosed_expansion` | - |
+| `s43 arg_user edge golden: bom_arg events golden equals the issue's literal events` | - |
+| `s43 arg_user edge golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user edge golden: every case has one fixture and exactly its three goldens` | - |
+
 ### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
 
 | Test | Description |
@@ -358,6 +375,17 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: heredoc_literal` | - |
 | `s43 arg_user golden: heredoc_escape_term` | - |
 | `s43 arg_user golden: heredoc events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
+
+### test/bats/integration/config_gen_s43_arg_user_long_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: long_split3` | - |
+| `s43 arg_user golden: long_linepair` | - |
+| `s43 arg_user golden: long_split45` | - |
+| `s43 arg_user golden: long_split3 events golden equals the issue's literal events` | - |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
@@ -504,6 +532,35 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3007_golden_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3007 golden: latest is pinned` | - |
+| `s43 hadolint dl3007 golden: pinned keeps its tag` | - |
+| `s43 hadolint dl3007 golden: latest events golden equals the issue's literal events` | - |
+| `s43 hadolint dl3007 golden: latest dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | - |
+| `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | - |
+| `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | - |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3066_golden_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3066 golden: insert adds a pragma line above USER root` | - |
+| `s43 hadolint dl3066 golden: merge extends the existing pragma` | - |
+| `s43 hadolint dl3066 golden: nonroot is unchanged` | - |
+| `s43 hadolint dl3066 golden: current is unchanged` | - |
+| `s43 hadolint dl3066 golden: insert dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: merge dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: rewritten cases have the literal two events and files golden` | - |
+| `s43 hadolint dl3066 golden: no-op cases are byte-identical with a 0-byte files golden and the literal event` | - |
+| `s43 hadolint dl3066 golden: nonroot fixture is the three non-root USER lines` | - |
+| `s43 hadolint dl3066 golden: current fixture carries the insert and merge results` | - |
+| `s43 hadolint dl3066 golden: every fixture has exactly its three goldens and no extra` | - |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
@@ -656,7 +713,7 @@ when detect returns 0, as apply_migrations does.
 | `s43 orch golden: dockerfile goldens equal their fixtures` | the notice rewrites nothing, so every .dockerfile golden is its fixture. |
 | `s43 orch golden: every fixture has exactly its four goldens and no extra` | each orch fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
+### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (22)
 
 Before any Go migration exists, the shell `apply_migrations`
 (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -685,6 +742,11 @@ base#2055 partition).
 | `s43 pip golden: pip line opening a continued RUN is kept` | a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
 | `s43 pip golden: continued-RUN events goldens equal the issue's literal events` | the issue gives the kept-line events as literals for both continuation shapes; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: ARG-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: setup.toml-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: missing config directory keeps the pip line` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig events goldens equal the issue's literal events` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig files goldens are 0 bytes and dockerfiles equal their fixtures` | - |
 | `s43 pip golden: absent events golden equals the issue's literal events` | the issue gives the dropped-block events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: absent dockerfile golden equals the issue's literal` | the issue gives the Dockerfile after the drop as a literal. |
 | `s43 pip golden: absent files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
@@ -1009,6 +1071,17 @@ and on a golden with no corpus.
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
 
+### test/bats/integration/config_gen_s72_up_cmp_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s72: the up_cmp corpus and golden exist` | - |
+| `s72: the corpus holds the issue's twelve pairs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: every golden has a corpus file` | - |
+| `s72: every corpus file has a golden` | - |
+
 ### test/bats/integration/config_gen_s72_vm_golden_spec.bats (6)
 
 Before any Go code reads a version string, the shell's reading of it is
@@ -1141,7 +1214,7 @@ invocation — `build.sh --dry-run`).
 | `fresh clone with stale absolute mount_1: setup.conf is regenerated, no path leak (#174)` | - |
 | `fresh clone with portable ${WS_PATH} mount_1: no warning, .env gets local path` | Happy path round-trip |
 
-### test/bats/integration/gitattributes_init_spec.bats (11)
+### test/bats/integration/gitattributes_init_spec.bats (14)
 
 End-to-end coverage that wires `lib/gitattributes.sh` through `init.sh`'s
 new-repo and existing-repo paths (base#2246). A consumer had no line-ending
@@ -1166,6 +1239,9 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a .gitattributes already opening with the canonical block is left byte-identical (base#2246)` | A repo that hand-wrote the block ahead of the upgrade must see no diff when the upgrade's resync arrives |
 | `init.sh existing-repo: a second run produces no .gitattributes change (base#2246)` | Re-running the resync must not stack a second block |
 | `init.sh existing-repo: the resync does not renormalize files already committed (base#2246)` | The resync changes the RULE, not the repository's content -- a file already committed with CRLF is the repo's to renormalize, in its own commit |
+| `init.sh existing-repo: a stale block in a CRLF .gitattributes is rewritten, not stacked (base#2253)` | - |
+| `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
+| `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
 ### test/bats/integration/gitignore_sync_spec.bats (13)
 
@@ -1547,6 +1623,19 @@ run.
 | `upgrade.sh names a vendored edit on a path upstream did not touch (#1092)` | A squashed subtree pull reports a hand edit only where upstream touched the same path, so an edit to a path base shipped identically across the interval rides through the upgrade with no conflict and no message; the one real instance in the org sat in a vendored tree across seven releases and an upgrade before a byte-exact census found it, and silence is what invariant 2 exists to forbid |
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
+
+### test/bats/integration/verify_tag_current_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `verify_tag_current.sh: a tag that still points at the checked commit is admitted (base#2856)` | - |
+| `verify_tag_current.sh: a tag that now points at another commit is refused, naming both commits (base#2856)` | - |
+| `verify_tag_current.sh: a deleted tag is refused, even when a branch ends in the same name (base#2856)` | - |
+| `verify_tag_current.sh: tags that cannot be read are refused, not taken as unchanged (base#2856)` | - |
+| `verify_tag_current.sh: the tags are asked for three times before it gives up (base#2856)` | - |
+| `verify_tag_current.sh: a reply cut off by a failure is dropped before the retry (base#2856)` | - |
+| `verify_tag_current.sh: a ref that is not a tag is refused (base#2856)` | - |
+| `self-test.yaml: the last step before the Release asks whether the tag moved, and its refusal stops the job (base#2856)` | - |
 
 ### test/bats/integration/verify_tag_on_main_spec.bats (6)
 

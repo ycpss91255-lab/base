@@ -207,29 +207,12 @@ _TUI_MSG_ENGLISH_ONLY=(
 
 # The recorded lag: `<LOCALE>|<key>` pairs that have no translation yet.
 #
-# This is a DEFICIT, not an exemption. All four tables received these keys'
-# English and zh-TW text in one commit and zh-CN and ja simply did not
-# follow; zh-TW is complete. They are written down because the gate above
-# them is now over the WHOLE table, and a gate that reported this lag would
-# be red on arrival -- so the lag is named, with every entry held to being a
-# real one, and ANY key that goes untranslated from here on fails.
-#
 # Each entry is floored three ways below: its key must be a real EN key, it
 # must still be missing from that locale, and it must not also claim to be
 # English-only. So the list cannot go stale in either direction -- closing
 # one of these gaps without deleting its line fails, and so does listing a
 # gap that does not exist.
 _TUI_MSG_UNTRANSLATED=(
-  "ZH_CN|err.invalid_capability"
-  "ZH_CN|err.invalid_env_kv"
-  "ZH_CN|err.invalid_network_name"
-  "ZH_CN|err.invalid_port_mapping"
-  "ZH_CN|err.invalid_shm_size"
-  "JA|err.invalid_capability"
-  "JA|err.invalid_env_kv"
-  "JA|err.invalid_network_name"
-  "JA|err.invalid_port_mapping"
-  "JA|err.invalid_shm_size"
 )
 
 # why: The parity population is _TUI_MSG_EN, the table that DECIDES which
@@ -285,6 +268,47 @@ _TUI_MSG_UNTRANSLATED=(
 
   [[ -z "${_why}" && -z "${_missing}" ]] || fail "locale parity over _TUI_MSG_EN (${#_t_en[@]} keys):
 ${_why}${_missing}A key reached under ja or zh-CN with no row there renders in English and says nothing about it -- _tui_msg falls back to \${_TUI_MSG_EN[\$key]}. Either translate it, record it in _TUI_MSG_UNTRANSLATED with the locale, or declare it English-only with the reason."
+}
+
+@test "validation errors in every locale show format examples their validators accept (#1237)" {
+  _load_locale_tables
+
+  local -a _rows=(
+    "err.invalid_shm_size;_validate_shm_size;2gb 512mb;k/kb m/mb g/gb"
+    "err.invalid_port_mapping;_validate_port_mapping;8080:80 5000:5000/udp;[/tcp|udp]"
+    "err.invalid_env_kv;_validate_env_kv;KEY=VALUE;[A-Za-z0-9_]"
+    "err.invalid_network_name;_validate_network_name;my_bridge;[a-zA-Z0-9] [_.-]"
+    "err.invalid_capability;_validate_capability;SYS_ADMIN NET_ADMIN ALL;"
+  )
+  local _row _key _validator _examples _literals _loc _want _why=""
+  local -a _wanted
+  for _row in "${_rows[@]}"; do
+    IFS=';' read -r _key _validator _examples _literals <<< "${_row}"
+
+    read -ra _wanted <<< "${_examples}"
+    for _want in "${_wanted[@]}"; do
+      "${_validator}" "${_want}" || _why+="  ${_validator} rejects the example ${_want}"$'\n'
+    done
+
+    read -ra _wanted <<< "${_examples} ${_literals}"
+    for _loc in EN ZH_TW ZH_CN JA; do
+      local -n _t="_TUI_MSG_${_loc}"
+      if [[ -z "${_t[${_key}]:-}" ]]; then
+        _why+="  ${_loc} has no text for ${_key}"$'\n'
+      else
+        if [[ "${_loc}" != EN && "${_t[${_key}]}" == "${_TUI_MSG_EN[${_key}]}" ]]; then
+          _why+="  ${_loc} ${_key} is the English text"$'\n'
+        fi
+        for _want in "${_wanted[@]}"; do
+          [[ "${_t[${_key}]}" == *"${_want}"* ]] || _why+="  ${_loc} ${_key} does not show ${_want}"$'\n'
+        done
+      fi
+      unset -n _t
+    done
+  done
+
+  [[ -z "${_why}" ]] || fail "validation error format examples:
+${_why}"
 }
 
 # why: accessor the TUI routes through (#591)
