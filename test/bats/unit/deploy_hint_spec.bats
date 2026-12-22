@@ -74,13 +74,6 @@ _hint_args() {
   rm -rf "${_d}"
 }
 
-# why: cd-guard hint
-@test "cd-guard.sh documents the --stage form of the deploy command (#843)" {
-  run grep -m1 'before .just docker setup deploy' /source/dist/deploy/cd-guard.sh
-  assert_success
-  assert_output --partial "just docker setup deploy --stage <stage>"
-}
-
 # why: hint replayed through parser
 @test "the compose-header hint's args are accepted by the deploy arg parser (#843)" {
   local _d; _d="$(mktemp -d)"

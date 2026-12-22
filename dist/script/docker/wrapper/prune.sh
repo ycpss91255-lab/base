@@ -47,10 +47,10 @@ _bootstrap "$@"
 # i18n message tables — split by category, same pattern as build/run/stop.
 _msg_info() {
   case "${_LANG}:${1:?}" in
-    zh-TW:nothing_selected) echo "未指定任何 prune 目標。使用 --networks / --images / --volumes / --builder 或 --all。" ;;
-    zh-CN:nothing_selected) echo "未指定任何 prune 目标。使用 --networks / --images / --volumes / --builder 或 --all。" ;;
-    ja:nothing_selected)    echo "prune 対象が指定されていません。--networks / --images / --volumes / --builder または --all を指定してください。" ;;
-    *:nothing_selected)     echo "No prune target selected. Pass --networks / --images / --volumes / --builder or --all." ;;
+    zh-TW:nothing_selected) echo "未指定任何 prune 目標。使用 --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans 或 --all。" ;;
+    zh-CN:nothing_selected) echo "未指定任何 prune 目标。使用 --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans 或 --all。" ;;
+    ja:nothing_selected)    echo "prune 対象が指定されていません。--networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans または --all を指定してください。" ;;
+    *:nothing_selected)     echo "No prune target selected. Pass --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans or --all." ;;
     zh-TW:volume_prompt)    echo "即將執行 docker volume prune（會永久刪除未使用的 volume 與其資料）。確定？[y/N]" ;;
     zh-CN:volume_prompt)    echo "即将执行 docker volume prune（会永久删除未使用的 volume 与其数据）。确定？[y/N]" ;;
     ja:volume_prompt)       echo "docker volume prune を実行します（未使用 volume とそのデータを永久に削除）。続行しますか？[y/N]" ;;
@@ -76,7 +76,8 @@ usage() {
                   [--worktree-orphans [--workspace DIR] [--owner NAME] [--repo NAME]]
                   [--reclaim | --orphan-projects [--grace DURATION]]
                   [--tool-tags [--keep N]]
-                  [--until DURATION] [-y|--yes] [--dry-run] [--lang LANG]
+                  [--until DURATION] [-y|--yes] [--dry-run]
+                  [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
 
 清理本機 docker 垃圾（unused network / dangling image / buildx cache / volume）。
 不會碰執行中的 container 或 active resource。
@@ -125,6 +126,10 @@ usage() {
                     不適用於 --volumes
   -y, --yes         跳過 --volumes 及 --worktree-orphans 的互動確認
   --dry-run         只印出將執行的 docker 指令，不實際執行
+  -v, --verbose     設定 BUILDKIT_PROGRESS=plain（與其他 wrapper 對齊）。清理結果
+                    不變；docker prune 本來就會列出它刪除的項目。
+  -vv, --very-verbose
+                    -v 加上 wrapper 本身的 bash trace（set -x）。
   --lang LANG       設定訊息語言（en|zh-TW|zh-CN|ja；預設: en）
 
 範例:
@@ -144,7 +149,8 @@ EOF
                   [--worktree-orphans [--workspace DIR] [--owner NAME] [--repo NAME]]
                   [--reclaim | --orphan-projects [--grace DURATION]]
                   [--tool-tags [--keep N]]
-                  [--until DURATION] [-y|--yes] [--dry-run] [--lang LANG]
+                  [--until DURATION] [-y|--yes] [--dry-run]
+                  [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
 
 清理本机 docker 垃圾（unused network / dangling image / buildx cache / volume）。
 不会碰运行中的 container 或 active resource。
@@ -193,6 +199,10 @@ EOF
                     不适用于 --volumes
   -y, --yes         跳过 --volumes 及 --worktree-orphans 的交互确认
   --dry-run         只打印将执行的 docker 命令，不实际执行
+  -v, --verbose     设置 BUILDKIT_PROGRESS=plain（与其他 wrapper 对齐）。清理结果
+                    不变；docker prune 本来就会列出它删除的项目。
+  -vv, --very-verbose
+                    -v 加上 wrapper 本身的 bash trace（set -x）。
   --lang LANG       设置消息语言（en|zh-TW|zh-CN|ja；默认: en）
 
 示例:
@@ -212,7 +222,8 @@ EOF
                    [--worktree-orphans [--workspace DIR] [--owner NAME] [--repo NAME]]
                    [--reclaim | --orphan-projects [--grace DURATION]]
                   [--tool-tags [--keep N]]
-                  [--until DURATION] [-y|--yes] [--dry-run] [--lang LANG]
+                  [--until DURATION] [-y|--yes] [--dry-run]
+                  [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
 
 ローカルの docker ガベージ（未使用 network / dangling image / buildx cache / volume）を整理します。
 実行中のコンテナや active なリソースには手を出しません。
@@ -270,6 +281,10 @@ EOF
                     --volumes には適用されません
   -y, --yes         --volumes 及び --worktree-orphans の確認プロンプトをスキップ
   --dry-run         実行される docker コマンドを表示するのみ（実行はしない）
+  -v, --verbose     BUILDKIT_PROGRESS=plain を設定（他の wrapper と整合）。削除
+                    結果は変わりません。docker prune は削除した項目を常に表示します。
+  -vv, --very-verbose
+                    -v に加え wrapper 自体の bash trace（set -x）。
   --lang LANG       メッセージ言語を設定（en|zh-TW|zh-CN|ja；デフォルト: en）
 
 例:
@@ -289,7 +304,8 @@ Usage: ./prune.sh [-h] [-C|--chdir DIR] [--networks] [--images] [--volumes] [--b
                   [--worktree-orphans [--workspace DIR] [--owner NAME] [--repo NAME]]
                   [--reclaim | --orphan-projects [--grace DURATION]]
                   [--tool-tags [--keep N]]
-                  [--until DURATION] [-y|--yes] [--dry-run] [--lang LANG]
+                  [--until DURATION] [-y|--yes] [--dry-run]
+                  [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
 
 Clean up local docker garbage (unused networks / dangling images / buildx cache / volumes).
 Does NOT touch running containers or active resources.
@@ -377,6 +393,11 @@ Options:
                     It does not apply to --volumes (docker volume prune has no until filter).
   -y, --yes         Skip the --volumes and --worktree-orphans prompts.
   --dry-run         Print the docker commands that would run, but do not execute.
+  -v, --verbose     Export BUILDKIT_PROGRESS=plain, for parity with the other
+                    wrappers. It does not change what is pruned; docker prune
+                    already lists what it removes.
+  -vv, --very-verbose
+                    -v plus bash trace (set -x) on the wrapper itself.
   --lang LANG       Set message language (en|zh-TW|zh-CN|ja; default: en).
 
 Examples:
@@ -724,6 +745,15 @@ main() {
         ;;
       --dry-run)
         DRY_RUN=true
+        shift
+        ;;
+      -v|--verbose)
+        export BUILDKIT_PROGRESS=plain
+        shift
+        ;;
+      -vv|--very-verbose)
+        export BUILDKIT_PROGRESS=plain
+        set -x
         shift
         ;;
       --lang)
