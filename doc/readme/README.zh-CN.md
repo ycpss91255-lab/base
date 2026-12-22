@@ -241,27 +241,29 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 | 列出所有 namespace | `just` | 最上层总览。`just --list`（以及直接打 `just <ns>`）保持英文 -- just 原生的列表拦截不到；翻译版的入口是 `just <ns> help`。 |
 | `just <ns> --help` | （避免使用） | 带 dash 的名称不能当 `just` 的 recipe / alias，所以拦截不到；`just` 会打印 `Did you mean 'help'?`，并引导你改用 `just <ns> help`。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 17e47c8d98e8 d1a08049b28c -->
+<!-- sync: wrapper-ux-cheat-sheet-291 3fdf7b21e999 31d52c23e20d -->
 ### Wrapper UX 速查表（#291）
 
 各个面向用户的脚本接受哪些参数，以这里为唯一的正式参考。
 下游 repo 的 README 链接到这里，不再复制这张表。每个
 `just docker <verb>` 会把参数转交给 `./script/<verb>.sh`。
 
-| 选项 / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） |
-|---|:---:|:---:|:---:|:---:|:---:|
-| `-h` / `--help` | yes | yes | yes | yes | yes |
-| `-C` / `--chdir DIR` | yes | yes | yes | yes | — |
-| `--lang LANG` | yes | yes | yes | yes | yes |
-| `--dry-run` | yes | yes | yes | yes | — |
-| `-s` / `--setup` | yes | yes | — | — | —（`--setup` 的调用对象） |
-| `-t` / `--target TARGET` | yes（#280，positional 的 alias） | yes | yes | —（Q2：保持整个 project） | — |
-| `-q` / `--quiet` | — | — | — | — | yes（#285，仅限会修改的子命令） |
-| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply，#338） |
-| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply，#338） |
-| `--print-resolved` | — | — | — | — | yes（apply，#338） |
-| `--` 分隔符 | — | yes | yes（#289） | — | yes（各子命令） |
-| positional 的含义 | TARGET | CMD | CMD | 直接转交给 `docker compose down` | 子命令名称 |
+| 选项 / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） | `prune.sh` | `setup_tui.sh` |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `-h` / `--help` | yes | yes | yes | yes | yes | yes | yes |
+| `-C` / `--chdir DIR` | yes | yes | yes | yes | — | yes | — |
+| `--lang LANG` | yes | yes | yes | yes | yes | yes | yes |
+| `--dry-run` | yes | yes | yes | yes | — | yes | — |
+| `-v` / `--verbose` | yes | yes | yes | yes | — | yes | — |
+| `-vv` / `--very-verbose` | yes | yes | yes | yes | — | yes | — |
+| `-s` / `--setup` | yes | yes | — | — | —（`--setup` 的调用对象） | — | — |
+| `-t` / `--target TARGET` | yes（#280，positional 的 alias） | yes | yes | —（Q2：保持整个 project） | — | — | — |
+| `-q` / `--quiet` | — | — | — | — | yes（#285，仅限会修改的子命令） | — | — |
+| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply，#338） | — | — |
+| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply，#338） | — | — |
+| `--print-resolved` | — | — | — | — | yes（apply，#338） | — | — |
+| `--` 分隔符 | — | yes | yes（#289） | — | yes（各子命令） | — | — |
+| positional 的含义 | TARGET | CMD | CMD | 直接转交给 `docker compose down` | 子命令名称 | — | 区段名称 |
 
 这张表背后的三个形式决定（`build.sh` 同时接受 positional 与 `-t`、
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
