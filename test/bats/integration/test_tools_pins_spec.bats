@@ -44,10 +44,12 @@ setup() {
     "the roster came back empty -- nothing was checked, which is the direction this spec exists to refuse."
   while IFS=$'\t' read -r _arg _pin _probe; do
     _checked=$(( _checked + 1 ))
-    _observed="$(sh -c "${_probe}" 2>&1)" || fail \
+    _observed="$(sh -o pipefail -c "${_probe}" 2>&1)" || fail \
       "${_arg}: the probe '${_probe}' did not run in this image (output: ${_observed}). A probe that cannot run is not evidence that the version is right."
     bash "${ACCESSOR}" check "${_arg}" "${_observed}" || fail \
       "${_arg}: this image answers '${_observed}', but dockerfile/Dockerfile.test-tools declares ARG ${_arg}=${_pin}. Either the image predates the pin (rebuild it -- the local tag is a content hash of that Dockerfile) or what lands on PATH is not what the pinned build produced."
+    [[ "${_arg}" == ALPINE_VERSION || "${_observed}" =~ ^([A-Za-z]+\ )?"${_pin}"$ ]] || fail \
+      "${_arg}: this image answers '${_observed}', which is not exactly the declared ${_pin}. Only ALPINE_VERSION pins a series; every other pin names one release."
   done <<< "${_roster}"
   [[ "${_checked}" -ge 4 ]] || fail \
     "only ${_checked} pin(s) were checked; the tooling image pins bats, alpine, kcov and just."
