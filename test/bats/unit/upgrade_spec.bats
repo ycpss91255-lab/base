@@ -1444,7 +1444,10 @@ GIT
     PHASE="$phase" SIGNAL="$signal" WRAPPER_TRANSCRIPT="$transcript" \
     setsid -w bash .base/dist/script/base/upgrade.sh v9.0.1
   test -f "$TEMP_DIR/delivered"
-  assert_failure
+  local -A codes=([INT]=130 [TERM]=143 [HUP]=129)
+  local expected="${codes[$signal]}"
+  [[ "$phase" != fail ]] || expected=1
+  assert_equal "$status" "$expected"
   assert_equal "$(cat 'user file')" keep
   assert_equal "$(cat user.bak)" backup
 }
@@ -1523,4 +1526,142 @@ _assert_rollback_recorded() {
   assert_equal "$(cat tracked)" "unstaged edit"
   assert_equal "$(git show :staged)" "staged edit"
   assert_equal "$(cat staged)" "staged edit"
+}
+
+_real_consumer() {
+  export PROBE_DIR="$TEMP_DIR" CONSUMER="$TEMP_DIR/consumer"
+  mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/upstream" "$CONSUMER"
+  cd "$TEMP_DIR/upstream"
+  git init -q
+  git config user.name fixture
+  git config user.email fixture@example.invalid
+  cp -a /source/dist .
+  echo v9.0.0 > .version
+  git add -f dist .version
+  git commit -qm v9.0.0
+  git tag v9.0.0
+  echo v9.0.1 > .version
+  git commit -qam v9.0.1
+  git tag v9.0.1
+  cd "$CONSUMER"
+  git init -q
+  git config user.name fixture
+  git config user.email fixture@example.invalid
+  echo original > tracked
+  printf '.env\nlog/\n' > .gitignore
+  git add tracked .gitignore
+  git commit -qm original
+  git subtree add -q --prefix=.base "$TEMP_DIR/upstream" v9.0.0 --squash
+  before="$(git rev-parse HEAD)"
+  cat > "$TEMP_DIR/bin/interrupt" <<'INTERRUPT'
+trap 'touch "$PROBE_DIR/delivered"; trap - "$SIGNAL"; kill -s "$SIGNAL" "$$"' "$SIGNAL"
+kill -s "$SIGNAL" 0
+exit 0
+INTERRUPT
+}
+
+_real_upgrade() {
+  run env --default-signal=INT,TERM,HUP SIGNAL="$1" WRAPPER_TRANSCRIPT=false \
+    TEMPLATE_REMOTE="${2:-$TEMP_DIR/upstream}" GIT_ALLOW_PROTOCOL=file:ext \
+    setsid -w bash .base/dist/script/base/upgrade.sh v9.0.1
+  test -f "$TEMP_DIR/delivered"
+}
+
+_second_signal_during_real_reset() {
+  export SECOND="$1"
+  _real_consumer
+  echo '.base/.version filter=probe' > .git/info/attributes
+  git config filter.probe.smudge "bash $TEMP_DIR/bin/smudge"
+  cat > "$TEMP_DIR/bin/smudge" <<'SMUDGE'
+if [[ -e "$PROBE_DIR/armed" ]]; then
+  rm -f "$PROBE_DIR/armed"
+  kill -s "$SECOND" -- "-$(cat "$PROBE_DIR/group")"
+  for ((i = 0; i < 100; i++)); do
+    [[ ! -e "$PROBE_DIR/second" ]] || break
+    sleep 0.05
+  done
+fi
+exec cat
+SMUDGE
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+read -r _ _ _ _ group _ < "/proc/$$/stat"
+echo "$group" > "$PROBE_DIR/group"
+env --default-signal=INT,TERM,HUP bash -c '
+  hits=0
+  record() {
+    hits=$((hits + 1))
+    if [[ "$1" == "$SECOND" && ( "$SECOND" != "$SIGNAL" || "$hits" -ge 2 ) ]]; then
+      touch "$PROBE_DIR/second"
+      exit 0
+    fi
+  }
+  for name in INT TERM HUP; do trap "record $name" "$name"; done
+  touch "$PROBE_DIR/listening"
+  for ((i = 0; i < 200; i++)); do sleep 0.05; done
+' > /dev/null 2>&1 &
+for ((i = 0; i < 100; i++)); do
+  [[ ! -e "$PROBE_DIR/listening" ]] || break
+  sleep 0.05
+done
+touch "$PROBE_DIR/armed"
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  _real_upgrade TERM
+  test -f "$TEMP_DIR/second"
+  assert_equal "$status" 143
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  git diff --cached --exit-code
+  git diff --exit-code
+  assert_equal "$(git ls-files --others --exclude-standard)" ""
+}
+
+@test "upgrade #2961: edits made during the fetch survive an interrupt" {
+  _real_consumer
+  cat > "$TEMP_DIR/bin/transport" <<'TRANSPORT'
+cd "$CONSUMER"
+echo edited during fetch > tracked
+echo written during fetch > notes.txt
+. "$PROBE_DIR/bin/interrupt"
+TRANSPORT
+  _real_upgrade INT "ext::bash $TEMP_DIR/bin/transport"
+  assert_equal "$status" 130
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat tracked)" "edited during fetch"
+  assert_equal "$(cat notes.txt)" "written during fetch"
+}
+
+@test "upgrade #2961: a late interrupt keeps the .env that init renamed" {
+  _real_consumer
+  echo 'FROM alpine' > Dockerfile
+  git add Dockerfile
+  git commit -qm dockerfile
+  before="$(git rev-parse HEAD)"
+  echo MY_SECRET_TOKEN=precious123 > .env
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+if grep -q precious123 .env.local; then
+  touch "$PROBE_DIR/renamed"
+fi
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  _real_upgrade TERM
+  test -f "$TEMP_DIR/renamed"
+  assert_equal "$status" 143
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat .env)" MY_SECRET_TOKEN=precious123
+}
+
+@test "upgrade #2961: a second INT during the real reset does not fail the rollback" {
+  _second_signal_during_real_reset INT
+}
+
+@test "upgrade #2961: a second TERM during the real reset does not fail the rollback" {
+  _second_signal_during_real_reset TERM
+}
+
+@test "upgrade #2961: a second HUP during the real reset does not fail the rollback" {
+  _second_signal_during_real_reset HUP
 }
