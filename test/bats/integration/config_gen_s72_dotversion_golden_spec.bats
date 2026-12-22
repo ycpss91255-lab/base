@@ -11,14 +11,19 @@ setup() {
     s72_dotversion_empty)
 }
 
-_shell_result() {
-  local _stem="$1" _dir="${BATS_TEST_TMPDIR}/tpl-${1}" _fn _out
-  mkdir -p -- "${_dir}"
-  cp -- "${CORPUS}/${_stem}.txt" "${_dir}/.version"
+_detect_in() {
+  local _fn _out
   _fn="$(sed -n '/^_detect_template_version() {$/,/^}$/p' \
     /source/dist/script/base/init.sh)"
-  _out="$(TEMPLATE_DIR="${_dir}" FN="${_fn}" bash -c 'eval "${FN}"; _detect_template_version')"
+  _out="$(cd -- "$1" && TEMPLATE_DIR="$1" FN="${_fn}" bash -c 'eval "${FN}"; _detect_template_version')"
   printf 'version=%s\n' "${_out}"
+}
+
+_shell_result() {
+  local _stem="$1" _dir="${BATS_TEST_TMPDIR}/tpl-${1}"
+  mkdir -p -- "${_dir}"
+  cp -- "${CORPUS}/${_stem}.txt" "${_dir}/.version"
+  _detect_in "${_dir}"
 }
 
 @test "s72: the dotversion corpus and golden exist" {
@@ -72,6 +77,22 @@ _shell_result() {
       || { echo "golden differs: ${_s}"; _bad=1; }
   done
   [ "${_bad}" -eq 0 ]
+}
+
+@test "s72: an empty .version stays empty when the remote has a release tag" {
+  local _remote="${BATS_TEST_TMPDIR}/remote" _none="${BATS_TEST_TMPDIR}/no-version"
+  git init -q -- "${_remote}"
+  git -C "${_remote}" -c user.name=test -c user.email=test@example.invalid \
+    commit -q --allow-empty -m release
+  git -C "${_remote}" tag v9.9.9
+  mkdir -p -- "${_none}"
+  export TEMPLATE_REMOTE="${_remote}"
+  run _detect_in "${_none}"
+  assert_success
+  assert_output 'version=v9.9.9'
+  run _shell_result s72_dotversion_empty
+  assert_success
+  assert_output 'version='
 }
 
 @test "s72: every dotversion golden has a corpus file" {
