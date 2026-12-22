@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **33 tests**.
+System specs under `test/bats/system/`: **37 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -156,12 +156,16 @@ concurrent `deploy.sh up` calls would race for that name.
 | `field-deploy e2e: an operator .env.local override reaches the RUNNING container` | - |
 | `field-deploy e2e: a container write to an undeclared-rw tunable really FAILS, a declared rw one lands on the host` | read-only default proven by a real write |
 
-### test/bats/system/dockerfile_sys_user_spec.bats (2)
+### test/bats/system/dockerfile_sys_user_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
 | `test_sys_user reuses app across UID changes and preserves matching and absent cases (#2987)` | - |
 | `test_sys_user takes the requested UID from another account when app holds a different UID (#2987)` | - |
+| `test_sys_user keeps files when app with a different UID already lives in /home/app (#2987)` | - |
+| `test_sys_user merges the old home into an existing /home/app (#2987)` | - |
+| `test_sys_user leaves an old home not owned by app in place (#2987)` | - |
+| `test_sys_user leaves a symlinked old home alone (#2987)` | - |
 
 ### test/bats/system/runtime_test_smoke_spec.bats (5)
 
