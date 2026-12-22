@@ -187,7 +187,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # merged atomic profile /tmp/cg-cover/all.out, which the coverage RUN
 # hands to coverage.sh --profile instead of running the tests again.
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    g=race; { tc="$(go list -m)/internal/testcorpus" && r="$(mktemp -d)" && mv testdata "${r}/" \
+    g=race; { tc="$(go list -m)/internal/testcorpus" && r="$(mktemp -d)" \
+      && bash testdata/large_tables.sh testdata && mv testdata "${r}/" \
       && printf '%s.root=%s\n' "${tc}" "${r}/testdata" >/tmp/config-gen-corpus-root \
       && mkdir -p /tmp/cg-cover \
       && CGO_ENABLED=1 go test -race -covermode=atomic -coverprofile=/tmp/cg-cover/all.out -count=1 \
