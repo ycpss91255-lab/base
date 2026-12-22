@@ -46,6 +46,14 @@ teardown() {
   assert_output "docker rmi test-tools:v9.9.9-test"
 }
 
+@test "build.sh --dry-run --clean-tools previews removal without removing the image (base#2684)" {
+  run bash "${SANDBOX}/build.sh" --dry-run --clean-tools
+  assert_success
+  assert_line "[dry-run] docker rmi test-tools:v9.9.9-test"
+  run grep -E '^docker (rmi|image rm)' "${DOCKER_LOG}"
+  assert_failure 1
+}
+
 @test "build.sh without --clean-tools keeps the test-tools image (base#2649)" {
   run bash "${SANDBOX}/build.sh"
   assert_success
