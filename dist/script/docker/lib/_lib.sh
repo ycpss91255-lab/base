@@ -66,4 +66,6 @@ source "${_lib_dir}/hook.sh"
 # project name and tooling tag to the producers it defines.
 # shellcheck disable=SC1091
 source "${_lib_dir}/project_reclaim.sh"
+# shellcheck source=dist/script/docker/lib/x11_access.sh
+source "${_lib_dir}/x11_access.sh"
 unset _lib_dir
