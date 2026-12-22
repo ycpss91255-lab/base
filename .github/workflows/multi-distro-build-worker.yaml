@@ -85,6 +85,16 @@ on:
         required: false
         type: string
         default: ""
+      merge_group_same_repo:
+        required: false
+        type: string
+        default: "false"
+        description: |
+          Forwarded to every build-worker.yaml shard (base#2378). 'true'
+          only when the caller has proven that every pull request in the
+          merge group comes from the calling repository (base#1587); the
+          `build` job stays closed on a merge_group run otherwise. The
+          default 'false' fails closed.
 
 jobs:
   resolve-matrix:
@@ -173,6 +183,7 @@ jobs:
       context_path: ${{ inputs.context_path }}
       dockerfile_path: ${{ inputs.dockerfile_path }}
       build_contexts: ${{ inputs.build_contexts }}
+      merge_group_same_repo: ${{ inputs.merge_group_same_repo }}
       # Per-cell buildx cache scope so cells don't evict each other's
       # cache. Matches the `cache_variant` contract added in #272.
       cache_variant: ${{ matrix.name }}

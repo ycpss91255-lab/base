@@ -66,7 +66,8 @@
 #     shard" jobs -- so they are exactly where the insurance belongs.
 #   - `runs-on: ${{ inputs.runner }}` or any other expression --
 #     caller-supplied, unknowable here. The one exception is
-#     `${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}`: classify's
+#     `${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}` (or its
+#     runs_on_cpu_cores_<N> form, base#2499): classify's
 #     select_runner.sh gives the cpu fleet only to a trusted event, so the
 #     job needs no guard (base#2286).
 #   - A job with no `runs-on` that calls a REMOTE reusable workflow
@@ -93,46 +94,37 @@
 #
 # ── The guard itself ────────────────────────────────────────────────────────
 #
-# `github.event_name != 'pull_request' && github.event_name !=
-# 'merge_group' || <head repo is this repo>`. It is
-# a FORK test, not a PR test: a same-repo PR passes it, and every non-PR
-# event -- a tag push, a branch push, `schedule`, `workflow_dispatch`, a
-# `workflow_call` from a same-repo caller -- passes on the first disjunct
-# without ever reading the pull_request payload (which is null for those
-# events, so the second disjunct alone would be wrong).
+# base#2501 (SF#83): an eligible job needs a gate job. The gate is a
+# GitHub-hosted job bound to `environment: self-hosted-approval` whose `if:`
+# reads select_runner.sh's approval_required, so only an external PR waits
+# for the owner (the environment's required reviewer is a GitHub setting
+# outside this tree). The eligible job itself must NOT bind the environment:
+# that would stop every event, push to main and the owner's own PRs
+# included. GitHub's docs do not say what an empty environment expression
+# means, so the documented gate-job pattern is used instead. This lint
+# checks the binding only. It replaces the earlier `if:` head-repo guard,
+# which let any same-repository PR through without approval.
 #
-# `merge_group` is left out of the first disjunct (base#1587). A queue
-# run builds the queued pull requests' code, but its payload carries no
-# pull_request object, so the second disjunct is false there as well:
-# the guard fails closed on merge_group. A site may widen it only with an
-# extra `||` term that reads an input proving the group same-repository.
+# A `pull_request_target` or `workflow_run` workflow carries the base branch's
+# context and is started by external PRs, so no job under those triggers may
+# use a self-hosted label or the classify cpu fleet, environment or not.
 #
-# Under `workflow_call` the `github` context is the CALLER's, so inside a
-# reusable worker the condition reads "the event that started the calling
-# repo's run was not a fork PR against that repo" -- which is the correct
-# question, since it is the caller's fork PR whose code the worker builds.
-#
-# The residual cost is that a fork PR SKIPS a guarded job, and a skip is
-# pass-equivalent in ci-rollup's conditionally-gated bucket. A guard that
-# turned a required check vacuously green for exactly the untrusted PR
-# would be worse than the hazard it closes, so ci-rollup carries an
-# explicit fork-PR branch that fails loudly instead; the assertion for it
-# lives in self_test_yaml_spec.bats.
+# select_runner.sh is the other half: classify gives the cpu fleet only to a
+# same-repository PR whose author is OWNER or MEMBER.
 
 # ── Guard vocabulary ────────────────────────────────────────────────────────
 
-# The canonical condition, whitespace-normalised. A job may AND it with
-# its own gate; what is required is that this exact expression appear in
-# the job's `if:` after newline / indent collapsing, so the parenthesised
-# `<existing> && (<guard>)` form satisfies it while a hand-reworded
-# near-miss does not.
-readonly _SHG_GUARD_CANON="github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository"
+# base#2501 (SF#83): the approval environment a self-hosted-eligible job must
+# bind. Its required reviewer (the owner only) is a GitHub setting, not part of
+# this tree; the lint only checks the binding.
+readonly _SHG_ENV_NAME='self-hosted-approval'
 
 # The block form to paste, for the failure message.
-readonly _SHG_GUARD_SNIPPET="    if: >-
-      github.event_name != 'pull_request' &&
-      github.event_name != 'merge_group' ||
-      github.event.pull_request.head.repo.full_name == github.repository"
+readonly _SHG_ENV_SNIPPET="    environment: ${_SHG_ENV_NAME}"
+
+# Triggers whose runs carry the base branch's context and are started by
+# external PRs; no job under them may use a self-hosted label, base#2501.
+readonly _SHG_PRIVILEGED_RE='^(pull_request_target|workflow_run)$'
 
 # Reserved GitHub-hosted label families. A self-hosted runner cannot
 # register under these, which is what makes the pattern a proof rather
@@ -162,7 +154,11 @@ readonly _SHG_EXPR_OPEN='${{'
 #   MATRIXKV   <key> <value>      one candidate value of a literal matrix key
 #   MATRIXDYN                     `matrix:` is an expression, not a literal
 #   USES       <value>            the job calls a reusable workflow
-#   IF         <normalised text>  the job's `if:`, whitespace-collapsed
+#   ENV        <name>             the job's `environment:` (scalar or `name:`)
+#   NEED       <job>              one entry of the job's `needs:`, base#2501
+#   IF         <text>             the job's `if:` (a folded block is one record
+#                                 per line), base#2501
+#   TRIGGER    <event>            one event of the workflow's top-level `on:`
 #
 # Written for busybox-awk / mawk / gawk alike (the three the test-tools
 # image carries): no gensub, no three-argument match, no non-POSIX
@@ -177,19 +173,31 @@ function unquote(s) {
   if (s ~ /^".*"$/ || s ~ /^'"'"'.*'"'"'$/) s = substr(s, 2, length(s) - 2)
   return s
 }
-function flush_if() {
-  if (ifbuf != "") { print "IF\t" trim(ifbuf); ifbuf = "" }
+BEGIN { injobs = 0; mode = ""; mkey = ""; inon = 0 }
+# base#2501: the workflow triggers, read from the top-level `on:` key.
+/^[^ \t#]/ { inon = 0 }
+/^(on|"on"|'"'"'on'"'"'):/ {
+  inon = 1
+  val = $0; sub(/^[^:]*:/, "", val); val = trim(val)
+  sub(/[ \t]+#.*$/, "", val)
+  gsub(/[\[\]{}]/, "", val)
+  if (val != "") {
+    n = split(val, parts, ",")
+    for (i = 1; i <= n; i++) { p = trim(parts[i]); sub(/:.*$/, "", p); if (p != "") print "TRIGGER\t" unquote(p) }
+  }
+  next
 }
-BEGIN { injobs = 0; mode = ""; ifbuf = ""; mkey = "" }
+inon == 1 && /^  [A-Za-z0-9_-]+:/ {
+  t = $0; sub(/^  /, "", t); sub(/:.*$/, "", t); print "TRIGGER\t" t; next
+}
 # `jobs:` opens the only region read here; any other column-0 key closes it.
 /^jobs:[ \t]*$/ { injobs = 1; next }
-/^[^ \t#]/      { if (injobs == 1) { flush_if(); injobs = 0 } ; next }
+/^[^ \t#]/      { injobs = 0; next }
 injobs != 1     { next }
 /^[ \t]*#/      { next }
 /^[ \t]*$/      { next }
 # A job name: exactly two spaces of indent, nothing after the colon.
 /^  [A-Za-z0-9_.-]+:[ \t]*$/ {
-  flush_if()
   name = $0; sub(/^  /, "", name); sub(/:[ \t]*$/, "", name)
   print "JOB\t" name
   mode = ""; mkey = ""
@@ -197,17 +205,22 @@ injobs != 1     { next }
 }
 # A job key: exactly four spaces of indent.
 /^    [A-Za-z0-9_-]+:/ {
-  flush_if()
   key = $0; sub(/^    /, "", key); sub(/:.*$/, "", key)
   val = $0; sub(/^    [A-Za-z0-9_-]+:/, "", val); val = trim(val)
   mode = ""; mkey = ""
   if (key == "runs-on") {
     if (val == "") { mode = "runson" } else { print "RUNSON\t" unquote(val) }
+  } else if (key == "environment") {
+    if (val == "") { mode = "env" } else { print "ENV\t" unquote(val) }
+  } else if (key == "needs") {
+    if (val == "") { mode = "needs" }
+    else {
+      gsub(/[\[\]]/, "", val)
+      n = split(val, parts, ",")
+      for (i = 1; i <= n; i++) { p = unquote(trim(parts[i])); if (p != "") print "NEED\t" p }
+    }
   } else if (key == "if") {
-    # `>-` / `|` / empty all mean the text is on the following lines.
-    if (val == "" || val == ">" || val == ">-" || val == "|" || val == "|-") {
-      mode = "if"
-    } else { ifbuf = val }
+    if (val == "" || val ~ /^[>|]/) { mode = "if" } else { print "IF\t" val }
   } else if (key == "strategy") {
     mode = "strategy"
   } else if (key == "uses") {
@@ -222,7 +235,20 @@ mode == "runson" {
   else if (t ~ /^- /) { sub(/^- /, "", t); print "RUNSONITEM\t" unquote(trim(t)) }
   next
 }
-mode == "if" { ifbuf = ifbuf " " trim($0); next }
+mode == "needs" {
+  t = trim($0)
+  if (t ~ /^- /) { sub(/^- /, "", t); print "NEED\t" unquote(trim(t)) }
+  next
+}
+mode == "if" {
+  print "IF\t" trim($0)
+  next
+}
+mode == "env" {
+  t = trim($0)
+  if (t ~ /^name:/) { sub(/^name:/, "", t); print "ENV\t" unquote(trim(t)) }
+  next
+}
 mode == "strategy" {
   if ($0 ~ /^      matrix:/) {
     val = $0; sub(/^      matrix:/, "", val); val = trim(val)
@@ -250,7 +276,6 @@ mode == "matrix" {
   }
   next
 }
-END { flush_if() }
 '
 
 # ── Per-job state ───────────────────────────────────────────────────────────
@@ -266,7 +291,12 @@ _SHG_RUNSON=""
 _SHG_GROUP=0
 _SHG_MATRIX_DYN=0
 _SHG_USES=""
+_SHG_ENV=""
+_SHG_NEEDS=""
 _SHG_IF=""
+_SHG_GATES=""
+_SHG_PENDING=()
+_SHG_TRIGGERS=""
 _SHG_RUNSON_ITEMS=()
 # `-g` because this file is SOURCED, and a bare `declare -A` inside a
 # function body (a bats `setup`, or any caller that sources drivers from a
@@ -274,6 +304,7 @@ _SHG_RUNSON_ITEMS=()
 # reading an undefined name. The plain assignments above are global by
 # default; an associative array has no such default.
 declare -gA _SHG_MATRIX=()
+declare -gA _SHG_GATE_NEEDS=()
 
 # Counters, drained by _run_self_hosted_guard.
 _SHG_JOBS_SEEN=0
@@ -287,6 +318,8 @@ _shg_reset_job() {
   _SHG_GROUP=0
   _SHG_MATRIX_DYN=0
   _SHG_USES=""
+  _SHG_ENV=""
+  _SHG_NEEDS=""
   _SHG_IF=""
   _SHG_RUNSON_ITEMS=()
   _SHG_MATRIX=()
@@ -302,16 +335,42 @@ _shg_is_hosted_label() {
   [[ "${1}" =~ ${_SHG_HOSTED_RE} ]]
 }
 
-# _shg_has_guard <if-text>
+# _shg_binds_approval_env
 #
-# True when the job's whitespace-normalised `if:` contains the canonical
-# condition verbatim.
-_shg_has_guard() {
-  local _if="${1}"
-  # Collapse residual runs of whitespace so a block-scalar form and a
-  # single-line form compare equal.
-  _if="$(printf '%s' "${_if}" | tr '\t' ' ' | tr -s ' ')"
-  [[ "${_if}" == *"${_SHG_GUARD_CANON}"* ]]
+# True when the current job binds the approval environment, base#2501.
+_shg_binds_approval_env() {
+  [[ "${_SHG_ENV}" == "${_SHG_ENV_NAME}" ]]
+}
+
+# _shg_reads_approval_required
+#
+# True when the current job's `if:` reads `approval_required`, the output
+# select_runner.sh prints, base#2501.
+_shg_reads_approval_required() {
+  [[ "${_SHG_IF}" == *approval_required* ]]
+}
+
+# _shg_privileged_trigger
+#
+# Print the first pull_request_target / workflow_run event of the current
+# workflow, or nothing.
+_shg_privileged_trigger() {
+  local _t
+  for _t in ${_SHG_TRIGGERS}; do
+    if [[ "${_t}" =~ ${_SHG_PRIVILEGED_RE} ]]; then
+      printf '%s' "${_t}"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# _shg_uses_classify_cpu
+#
+# True when the job's runs-on can resolve to the classify cpu fleet.
+_shg_uses_classify_cpu() {
+  [[ "${_SHG_RUNSON}" == *needs.classify.outputs.runs_on_cpu* ]] && return 0
+  [[ "${_SHG_MATRIX[*]}" == *needs.classify.outputs.runs_on_cpu* ]]
 }
 
 # _shg_split_flow <flow-sequence>
@@ -344,7 +403,7 @@ _shg_split_flow() {
 # they are defined.
 _shg_eligibility_reason() {
   local -a _labels=()
-  local _label _value _key
+  local _label _value _key _item
 
   if [[ "${_SHG_GROUP}" -eq 1 ]]; then
     printf 'runs-on names a runner group\n'
@@ -369,10 +428,32 @@ _shg_eligibility_reason() {
       for _value in ${_SHG_MATRIX["${_key}"]}; do
         _labels+=("${_value}")
       done
-    elif [[ "${_SHG_RUNSON}" =~ ^\$\{\{[[:space:]]*fromJSON\(needs\.classify\.outputs\.runs_on_cpu\)[[:space:]]*\}\}$ ]]; then
+    elif [[ "${_SHG_RUNSON}" =~ ^\$\{\{[[:space:]]*fromJSON\(needs\.classify\.outputs\.runs_on_cpu(_cores_[0-9a-z]+)?\)[[:space:]]*\}\}$ ]]; then
       # base#2286: select_runner.sh hands the cpu fleet only to a trusted
-      # event and ubuntu-latest otherwise, so a fork PR stays hosted.
+      # event and ubuntu-latest otherwise, so a fork PR stays hosted. The
+      # runs_on_cpu_cores_<N> outputs carry the same guarantee (base#2499).
       return 0
+    elif [[ "${_SHG_RUNSON}" =~ ^\$\{\{[[:space:]]*fromJSON\(matrix\.([A-Za-z0-9_]+)\)[[:space:]]*\}\}$ ]]; then
+      # base#2270: the matrix value is a JSON label list. The classify
+      # expression is the guarded cpu fleet; every other value must be a
+      # list of hosted labels.
+      _key="${BASH_REMATCH[1]}"
+      if [[ "${_SHG_MATRIX_DYN}" -eq 1 || -z "${_SHG_MATRIX["${_key}"]:-}" ]]; then
+        printf 'runs-on reads fromJSON(matrix.%s) and its value is not knowable here\n' "${_key}"
+        return 0
+      fi
+      _value="${_SHG_MATRIX["${_key}"]}"
+      _value="$(sed -E 's/\$\{\{ needs\.classify\.outputs\.runs_on_cpu(_cores_[0-9a-z]+)? \}\}//g' <<<"${_value}")"
+      for _item in ${_value}; do
+        if [[ "${_item}" != \[*\] ]]; then
+          printf "runs-on reads fromJSON(matrix.%s) with the value '%s', which is not a label list\n" \
+            "${_key}" "${_item}"
+          return 0
+        fi
+        while IFS= read -r _label; do
+          _labels+=("${_label}")
+        done < <(_shg_split_flow "${_item}")
+      done
     elif [[ "${_SHG_RUNSON}" == *"${_SHG_EXPR_OPEN}"* ]]; then
       printf "runs-on is the expression '%s', whose value is not knowable here\n" \
         "${_SHG_RUNSON}"
@@ -439,17 +520,79 @@ _shg_classify_job() {
   # lint has an opinion about". A workflow made entirely of local
   # reusable-workflow calls is a real, parseable workflow.
   _SHG_JOBS_SEEN=$(( _SHG_JOBS_SEEN + 1 ))
-  local _why
+  local _why _trig
+  _trig="$(_shg_privileged_trigger)"
   _why="$(_shg_eligibility_reason)" || { _SHG_JOB=""; return 0; }
-  if [[ -n "${_why}" ]]; then
+  if [[ -n "${_trig}" ]] && { [[ -n "${_why}" ]] || _shg_uses_classify_cpu; }; then
+    # base#2501: neither an environment nor the classify verdict makes this
+    # trigger safe, so it is its own violation.
+    printf '%s: job %s: a %s job must not run on a self-hosted runner -- %s\n' \
+      "${_SHG_FILE}" "${_SHG_JOB}" "${_trig}" "${_why:-runs-on is the classify cpu fleet}"
+    _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+  elif [[ -n "${_why}" ]]; then
     _SHG_ELIGIBLE=$(( _SHG_ELIGIBLE + 1 ))
-    if ! _shg_has_guard "${_SHG_IF}"; then
-      printf '%s: job %s: %s -- but it carries no same-repo guard\n' \
-        "${_SHG_FILE}" "${_SHG_JOB}" "${_why}"
+    if _shg_binds_approval_env; then
+      # base#2501 (SF#83): a literal environment on a self-hosted job stops
+      # every event, the owner's own push included, not only external PRs.
+      printf '%s: job %s: %s -- but it binds the %s environment unconditionally; bind it on a gate job whose if: reads approval_required and make this job need that gate\n' \
+        "${_SHG_FILE}" "${_SHG_JOB}" "${_why}" "${_SHG_ENV_NAME}"
+      _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+    else
+      # Whether a gate job is among its needs is known only once the whole
+      # file is read, so the verdict is deferred to _shg_resolve_pending.
+      _SHG_PENDING+=("${_SHG_JOB}"$'\x1f'"${_SHG_NEEDS}"$'\x1f'"${_why}"$'\x1f'"${_SHG_IF}")
+    fi
+  elif _shg_binds_approval_env; then
+    # A hosted job bound to the environment is the approval gate; it only
+    # works if it runs for external PRs alone.
+    if _shg_reads_approval_required; then
+      _SHG_GATES+=" ${_SHG_JOB} "
+      _SHG_GATE_NEEDS["${_SHG_JOB}"]="${_SHG_NEEDS}"
+    else
+      printf '%s: job %s: binds the %s environment but its if: does not read approval_required, so every event would wait for approval\n' \
+        "${_SHG_FILE}" "${_SHG_JOB}" "${_SHG_ENV_NAME}"
       _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
     fi
   fi
   _SHG_JOB=""
+}
+
+# _shg_resolve_pending
+#
+# Score the self-hosted jobs of the file just read: each must need a gate job
+# of the same file, base#2501.
+_shg_resolve_pending() {
+  local _rec _job _needs _why _if _n _gate _cls _norm
+  for _rec in "${_SHG_PENDING[@]}"; do
+    IFS=$'\x1f' read -r _job _needs _why _if <<<"${_rec}"
+    _gate=""
+    for _n in ${_needs}; do
+      [[ "${_SHG_GATES}" == *" ${_n} "* ]] && _gate="${_n}"
+    done
+    if [[ -z "${_gate}" ]]; then
+      printf '%s: job %s: %s -- but it does not need an approval gate job (a hosted job bound to the %s environment whose if: reads approval_required)\n' \
+        "${_SHG_FILE}" "${_job}" "${_why}" "${_SHG_ENV_NAME}"
+      _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+      continue
+    fi
+    # base#2501 (SF#83): fail closed. The job runs only when the gate's
+    # classify job succeeded AND (no approval is required OR the gate
+    # succeeded); `!cancelled()` keeps it from being skipped on every event
+    # that skips the gate.
+    _cls="${_SHG_GATE_NEEDS["${_gate}"]# }"
+    _cls="${_cls%% *}"
+    _norm="${_if//\"/\'}"
+    if [[ "${_norm}" != *'!cancelled()'* ]] \
+      || [[ -z "${_cls}" || "${_norm}" != *"needs.${_cls}.result == 'success'"* ]] \
+      || [[ "${_norm}" != *"needs.${_gate}.result == 'success'"* ]]; then
+      printf '%s: job %s: needs the %s gate but its if: is not fail-closed; it must carry !cancelled(), needs.%s.result == '"'success'"', and needs.%s.result == '"'success'"' (or approval_required != '"'true'"') so a failed classify or gate never lets it run\n' \
+        "${_SHG_FILE}" "${_job}" "${_gate}" "${_cls:-<classify>}" "${_gate}"
+      _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+    fi
+  done
+  _SHG_PENDING=()
+  _SHG_GATES=""
+  _SHG_GATE_NEEDS=()
 }
 
 # ── The lint ────────────────────────────────────────────────────────────────
@@ -484,6 +627,9 @@ _run_self_hosted_guard() {
   for _file in "${_files[@]}"; do
     _SHG_FILE="${_file#"${REPO_ROOT}"/}"
     _shg_reset_job ""
+    _SHG_TRIGGERS=""
+    _SHG_PENDING=()
+    _SHG_GATES=""
     while IFS=$'\t' read -r _tag _a _b; do
       case "${_tag}" in
         JOB)
@@ -496,10 +642,14 @@ _run_self_hosted_guard() {
         MATRIXDYN)   _SHG_MATRIX_DYN=1 ;;
         MATRIXKV)    _SHG_MATRIX["${_a}"]="${_SHG_MATRIX["${_a}"]:-} ${_b}" ;;
         USES)        _SHG_USES="${_a}" ;;
-        IF)          _SHG_IF="${_a}" ;;
+        ENV)         _SHG_ENV="${_a}" ;;
+        NEED)        _SHG_NEEDS+=" ${_a}" ;;
+        IF)          _SHG_IF+=" ${_a}" ;;
+        TRIGGER)     _SHG_TRIGGERS+=" ${_a}" ;;
       esac
     done < <(awk "${_SHG_AWK}" "${_file}")
     _shg_classify_job
+    _shg_resolve_pending
   done
 
   # Non-vacuity. A reader regression that stopped recognising job blocks
@@ -513,9 +663,9 @@ _run_self_hosted_guard() {
 
   if [[ "${_SHG_VIOLATIONS}" -gt 0 ]]; then
     _die ci_self_hosted_guard \
-      "${_SHG_VIOLATIONS} job(s) can land on a self-hosted runner without a same-repo guard. This org registers a self-hosted runner at org level with public-repo access, so an unguarded eligible job is arbitrary fork-PR code executing on that machine. Add to each job listed above:
-${_SHG_GUARD_SNIPPET}
-AND-ing it with any gate the job already has (\`<existing> && (<guard>)\`). If the job is genuinely GitHub-hosted-only, spell its runs-on as a literal reserved label (ubuntu-* / windows-* / macos-*) rather than an expression and the guard is not required."
+      "${_SHG_VIOLATIONS} job(s) can land on a self-hosted runner without owner approval. This org registers a self-hosted runner at org level with public-repo access, so an unapproved eligible job is external PR code executing on that machine (SF#83, base#2501). Add a gate job that runs only for an external PR and binds the environment (its if: reads the approval_required output of select_runner.sh), and make each job listed above need it:
+${_SHG_ENV_SNIPPET}
+(the environment's required reviewer is the owner only; a literal environment on the self-hosted job itself would stop every event). A pull_request_target or workflow_run job must not use a self-hosted label at all. If the job is genuinely GitHub-hosted-only, spell its runs-on as a literal reserved label (ubuntu-* / windows-* / macos-*) rather than an expression."
     return 1
   fi
 

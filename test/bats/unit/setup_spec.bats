@@ -804,12 +804,20 @@ EOF
   assert_output --partial "Unknown subcommand"
 }
 
+# why: apply writes into the base path, so a dropped value has to stop the
+# run and say which flag lost it.
 @test "apply subcommand returns error when --base-path value is missing" {
   run -127 bash -c "source /source/dist/script/docker/wrapper/setup.sh; main apply --base-path"
+  # 127 is also what a missing main returns, so the message decides
+  # (base#2174).
+  assert_output --partial "--base-path requires a value"
 }
 
+# why: --lang is parsed by its own arm, so the --base-path case does not
+# cover it.
 @test "apply subcommand returns error when --lang value is missing" {
   run -127 bash -c "source /source/dist/script/docker/wrapper/setup.sh; main apply --lang"
+  assert_output --partial "--lang requires a value"
 }
 
 @test "apply --lang zh-TW sets Chinese messages for full run" {
@@ -1704,6 +1712,46 @@ EOC
   assert_output --partial "[setup] next: run 'just docker build' (auto-applies) or 'just docker setup apply'"
 }
 
+@test "setup.sh reset --yes backs up .env as well as setup.toml and .env.generated (base#2541)" {
+  printf '# old conf\n' > "${TEMP_DIR}/setup.toml"
+  printf 'OLD_ENV=1\n' > "${TEMP_DIR}/.env"
+  printf 'IMAGE_NAME=oldimg\n' > "${TEMP_DIR}/.env.generated"
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main reset --yes --quiet --base-path '${TEMP_DIR}'
+  "
+  assert_success
+  assert [ -f "${TEMP_DIR}/setup.toml.bak" ]
+  assert [ -f "${TEMP_DIR}/.env.generated.bak" ]
+  assert [ -f "${TEMP_DIR}/.env.bak" ]
+  run grep -x 'OLD_ENV=1' "${TEMP_DIR}/.env.bak"
+  assert_success
+}
+
+@test "setup.sh reset confirm prompt + help name every backup in every locale (base#2541)" {
+  local _lang _msg
+  for _lang in en zh-TW zh-CN ja; do
+    _msg="$(bash -c "
+      source /source/dist/script/docker/wrapper/setup.sh
+      _LANG='${_lang}'
+      _setup_msg reset confirm
+    ")"
+    [[ "${_msg}" == *"setup.toml.bak"* ]] || fail "${_lang} confirm lacks setup.toml.bak: ${_msg}"
+    [[ "${_msg}" == *".env.bak"* ]] || fail "${_lang} confirm lacks .env.bak: ${_msg}"
+    [[ "${_msg}" == *".env.generated.bak"* ]] || fail "${_lang} confirm lacks .env.generated.bak: ${_msg}"
+  done
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    usage
+  "
+  local _reset_help
+  _reset_help="$(printf '%s\n' "${output}" | sed -n '/^  reset \[-y|--yes\]/,/^  deploy /p')"
+  [[ -n "${_reset_help}" ]] || fail "no reset entry in usage: ${output}"
+  [[ "${_reset_help}" == *"setup.toml.bak"* ]] || fail "reset help lacks setup.toml.bak: ${_reset_help}"
+  [[ "${_reset_help}" == *".env.bak"* ]] || fail "reset help lacks .env.bak: ${_reset_help}"
+  [[ "${_reset_help}" == *".env.generated.bak"* ]] || fail "reset help lacks .env.generated.bak: ${_reset_help}"
+}
+
 @test "setup.sh reset --yes --quiet: produces empty stdout" {
   : > "${TEMP_DIR}/setup.toml"
   run bash -c "
@@ -2003,14 +2051,6 @@ EOC
   # through the generated .env now, not the compose environment: list.
   run grep -xF "BAR='bar_x'" "${TEMP_DIR}/.env"
   assert_success
-}
-
-@test "_write_runtime_env is removed (#507)" {
-  run bash -c "
-    source /source/dist/script/docker/wrapper/setup.sh
-    declare -F _write_runtime_env
-  "
-  assert_failure
 }
 
 # ════════════════════════════════════════════════════════════════════

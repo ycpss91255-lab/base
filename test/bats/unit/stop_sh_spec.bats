@@ -336,7 +336,7 @@ teardown() {
 # ════════════════════════════════════════════════════════════════════
 # Pre-stop hook abort
 #
-# stop.sh guards its teardown with `_run_pre_hook stop "$@" || exit $?`
+# stop.sh guards its teardown with `_run_pre_hook stop "${ORIG_ARGV[@]}" || exit $?`
 # (after env load, before `_down_project` → `docker compose down`). A
 # failing pre-hook must abort with the hook's rc AND must NOT run
 # compose down. Locked here so a refactor that drops/reorders the
@@ -354,6 +354,14 @@ HOOK
   assert_output --partial "PRE_STOP_HOOK_FIRED"
   refute_output --partial "docker compose"
   refute_output --partial "down --remove-orphans"
+}
+
+@test "stop.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  seed_argv_hooks "${SANDBOX}" stop
+  run bash "${SANDBOX}/stop.sh" --prune -v
+  assert_success
+  assert_hook_argv pre --prune -v
+  assert_hook_argv post --prune -v
 }
 
 # ── a checkout with no .env.generated is a checkout stop still has to end ─
@@ -423,4 +431,26 @@ _self_managed_sandbox() {
   PROJECT_NAME=base-0123456789ab run bash "${SANDBOX}/stop.sh" --dry-run
   assert_success
   assert_output --partial "base-0123456789ab"
+}
+
+# ── --lang pre-pass stops at `--` (base#2568) ─────────────────────────────
+#
+# stop.sh has no container CMD, but `--` still ends the wrapper's own
+# options -- the same boundary the -C pre-scan honours (base#2534). The
+# --help exit happens before the main parser reaches `--`, so the usage
+# locale shows exactly what the --lang pre-pass decided.
+
+# why: AC4 -- a --lang after `--` is not the wrapper's.
+@test "stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/stop.sh" --help -- --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before the wrapper's own --lang still localises usage.
+@test "stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/stop.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
 }
