@@ -539,6 +539,9 @@ main() {
   if [[ -n "${BUILD_NETWORK:-}" ]]; then
     _tools_args+=(--network "${BUILD_NETWORK}")
   fi
+  if [[ -n "${APK_MIRROR:-}" ]]; then
+    _tools_args+=(--build-arg "APK_MIRROR=${APK_MIRROR}")
+  fi
   # Resolve the effective test-tools image. Caller-pinned value wins
   # (CI passes the version-scoped GHCR tag); otherwise derive the local
   # version-scoped tag and build it.
@@ -576,10 +579,20 @@ main() {
         -f "${_tools_dockerfile}" "${_tools_context}" -q
       printf '\n'
     else
+      _log_info build build_test_tools_started \
+        "display=building the local test-tools image ${_test_tools_image}; this can take several minutes on a cold cache. To skip it, set TEST_TOOLS_IMAGE to a pre-built image; if the Alpine CDN is unreachable, set APK_MIRROR to a reachable mirror." \
+        "image=${_test_tools_image}" >&2
+      local _tools_rc=0
       docker build "${_tools_args[@]}" \
         -t "${_test_tools_image}" \
         -f "${_tools_dockerfile}" \
-        "${_tools_context}" -q >/dev/null
+        "${_tools_context}" || _tools_rc=$?
+      if [[ "${_tools_rc}" -ne 0 ]]; then
+        _log_err build build_test_tools_failed \
+          "display=building the local test-tools image ${_test_tools_image} failed (exit ${_tools_rc}); the build of target '${TARGET}' was not started." \
+          "image=${_test_tools_image}" "exit_code=${_tools_rc}"
+        exit "${_tools_rc}"
+      fi
     fi
   fi
 
