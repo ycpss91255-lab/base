@@ -653,6 +653,36 @@ PROBE
   assert_equal "${_a}" "true"
 }
 
+@test "_migrate_ini_to_toml: env_N merges key by key after conversion (base#1235)" {
+  cat > "${TEMP_DIR}/.setup.conf" <<'EOF'
+[environment]
+env_1 = A=1
+env_2 = B=2
+EOF
+  cat > "${TEMP_DIR}/.setup.conf.local" <<'EOF'
+[environment]
+env_1 = A=local
+EOF
+  cat > "${TEMP_DIR}/probe.sh" <<PROBE
+$(_src)
+_conf_load_layers _INI /source/dist/.setup.conf \
+  '${TEMP_DIR}/.setup.conf' '${TEMP_DIR}/.setup.conf.local' || exit 1
+_before=()
+_conf_list_sorted _INI environment env_ _before
+_migrate_ini_to_toml '${TEMP_DIR}' || exit 1
+_conf_load_layers _TOML /source/dist/setup.toml \
+  '${TEMP_DIR}/setup.toml' '${TEMP_DIR}/setup.local.toml' || exit 1
+_after=()
+_conf_list_sorted _TOML environment env_ _after
+printf 'before=%s\n' "\${_before[*]}"
+printf 'after=%s\n' "\${_after[*]}"
+PROBE
+  run bash "${TEMP_DIR}/probe.sh"
+  assert_success
+  assert_line 'before=A=local'
+  assert_line 'after=A=local B=2'
+}
+
 # why: The control for the two above, and the proof that the two
 # families which ALREADY had array homes were not moved to get the third
 # one its own. A local layer that names no `[security]` owns nothing

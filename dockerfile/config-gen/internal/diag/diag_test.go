@@ -2,6 +2,9 @@ package diag
 
 import (
 	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -73,6 +76,113 @@ func TestEncodeCarriesEachFieldVerbatim(t *testing.T) {
 			got := Encode(f)
 			if !bytes.Equal(got, want) {
 				t.Fatalf("Encode with %s = %q: got %q, want %q", name, hostile, got, want)
+			}
+		})
+	}
+}
+
+var fieldNames = []string{"tag", "severity", "event", "file", "line", "col", "key", "text"}
+
+func decodeNUL(t *testing.T, stream []byte) [][]string {
+	t.Helper()
+	tokens := strings.Split(string(stream), "\x00")
+	if last := len(tokens) - 1; tokens[last] != "" || last%len(fieldNames) != 0 {
+		t.Fatalf("%q is not whole frames of %d NUL-terminated fields", stream, len(fieldNames))
+	}
+	var frames [][]string
+	for ; len(tokens) > 1; tokens = tokens[len(fieldNames):] {
+		frames = append(frames, tokens[:len(fieldNames)])
+	}
+	return frames
+}
+
+func decodeJSON(t *testing.T, stream []byte) [][]string {
+	t.Helper()
+	lines := strings.Split(string(stream), "\n")
+	if last := len(lines) - 1; lines[last] != "" {
+		t.Fatalf("%q does not end its last line", stream)
+	}
+	var frames [][]string
+	for _, line := range lines[:len(lines)-1] {
+		var object map[string]string
+		if err := json.Unmarshal([]byte(line), &object); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		var values []string
+		for _, name := range fieldNames {
+			value, ok := object[name]
+			if !ok {
+				t.Fatalf("line %q has no field %q", line, name)
+			}
+			values = append(values, value)
+		}
+		if len(object) != len(fieldNames) {
+			t.Fatalf("line %q has %d fields, want %d", line, len(object), len(fieldNames))
+		}
+		frames = append(frames, values)
+	}
+	return frames
+}
+
+func TestEncodeJSONWritesOneObjectPerLine(t *testing.T) {
+	f := Frame{Sev: "error", Event: "conf_unknown_key", File: "/a b/<é>.toml", Line: "3", Col: "14", Key: "deploy.\"x\\y\"", Text: "a\tb\nc & d"}
+	want := `{"tag":"D","severity":"error","event":"conf_unknown_key","file":"/a b/<é>.toml",` +
+		`"line":"3","col":"14","key":"deploy.\"x\\y\"","text":"a\tb\nc & d"}` + "\n"
+	if got := string(EncodeJSON(f)); got != want {
+		t.Errorf("EncodeJSON = %q, want %q", got, want)
+	}
+}
+
+func TestNULAndJSONCarryTheSameEightFields(t *testing.T) {
+	var c0 strings.Builder
+	for b := byte(1); b < 0x20; b++ {
+		c0.WriteByte(b)
+	}
+	frames := []Frame{
+		{},
+		{Sev: "error", Event: "conf_unknown_key", File: "/a.toml", Line: "3", Col: "14", Key: "deploy.x", Text: "unknown key"},
+	}
+	for _, v := range []string{"a\nb", "a\r\nb\n", "\t", `"`, `\`, `\n`, "$HOME `id`", "<&>", "é — 設定", "\u2028", "\x7f", c0.String()} {
+		frames = append(frames, Frame{Sev: v, Event: v, File: v, Line: v, Col: v, Key: v, Text: v})
+	}
+	var asNUL, asJSON []byte
+	var want [][]string
+	for _, f := range frames {
+		asNUL = append(asNUL, Encode(f)...)
+		asJSON = append(asJSON, EncodeJSON(f)...)
+		want = append(want, []string{"D", f.Sev, f.Event, f.File, f.Line, f.Col, f.Key, f.Text})
+	}
+	if got := decodeNUL(t, asNUL); !reflect.DeepEqual(got, want) {
+		t.Errorf("NUL form carries %q, want %q", got, want)
+	}
+	if got := decodeJSON(t, asJSON); !reflect.DeepEqual(got, want) {
+		t.Errorf("JSON form carries %q, want %q", got, want)
+	}
+}
+
+func TestANULInAFieldIsShownAsSixCharacters(t *testing.T) {
+	const held, shown = "\x00a\x00\x00b", `\u0000a\u0000\u0000b`
+	set := map[string]func(*Frame){
+		"severity": func(f *Frame) { f.Sev = held },
+		"event":    func(f *Frame) { f.Event = held },
+		"file":     func(f *Frame) { f.File = held },
+		"line":     func(f *Frame) { f.Line = held },
+		"col":      func(f *Frame) { f.Col = held },
+		"key":      func(f *Frame) { f.Key = held },
+		"text":     func(f *Frame) { f.Text = held },
+	}
+	for i, name := range fieldNames[1:] {
+		t.Run(name, func(t *testing.T) {
+			var f Frame
+			set[name](&f)
+			fields := []string{"D", "", "", "", "", "", "", ""}
+			fields[i+1] = shown
+			want := [][]string{fields}
+			if got := decodeNUL(t, Encode(f)); !reflect.DeepEqual(got, want) {
+				t.Errorf("NUL form = %q, want %q", got, want)
+			}
+			if got := decodeJSON(t, EncodeJSON(f)); !reflect.DeepEqual(got, want) {
+				t.Errorf("JSON form = %q, want %q", got, want)
 			}
 		})
 	}
