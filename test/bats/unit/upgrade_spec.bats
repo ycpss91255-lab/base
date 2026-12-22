@@ -590,6 +590,30 @@ _mk_subtree_repo() {
   assert_output "2"
 }
 
+@test "_semver_cmp: rc9 < rc10 (rc number compared numerically)" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc9 v0.43.0-rc10; echo \$?"
+  assert_success
+  assert_output "1"
+}
+
+@test "_semver_cmp: rc10 > rc9 (rc number compared numerically)" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0-rc9; echo \$?"
+  assert_success
+  assert_output "2"
+}
+
+@test "_semver_cmp: rc10 < final at same core" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0; echo \$?"
+  assert_success
+  assert_output "1"
+}
+
+@test "_semver_cmp: rc10 equals rc10" {
+  run bash -c "source '${HARNESS}'; _semver_cmp v0.43.0-rc10 v0.43.0-rc10; echo \$?"
+  assert_success
+  assert_output "0"
+}
+
 # why: Cross-core
 @test "_semver_cmp: pre-release of newer beats older final (0.12.0-rc1 > 0.11.0)" {
   run bash -c "source '${HARNESS}'; _semver_cmp v0.12.0-rc1 v0.11.0; echo \$?"
@@ -684,6 +708,53 @@ _mk_subtree_repo() {
   "
   assert_failure
   assert_output --partial "Update available: v0.12.0-rc1 →v0.12.0"
+}
+
+@test "_check: rc9 with rc10 and rc9 tags on the remote proposes the stable release (#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    TEMPLATE_REMOTE='fake'
+    git() { printf 'a1\trefs/tags/v0.43.0\nb2\trefs/tags/v0.43.0-rc10\nc3\trefs/tags/v0.43.0-rc9\n'; }
+    _get_local_version() { echo v0.43.0-rc9; }
+    _check
+  "
+  assert_failure
+  assert_output --partial "Latest: v0.43.0"
+  assert_output --partial "Update available: v0.43.0-rc9 →v0.43.0"
+}
+
+@test "_check: rc10 behind stable proposes upgrade (#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    _get_local_version()  { echo v0.43.0-rc10; }
+    _get_latest_version() { echo v0.43.0; }
+    _check
+  "
+  assert_failure
+  assert_output --partial "Update available: v0.43.0-rc10 →v0.43.0"
+}
+
+@test "_check: rc9 behind a stubbed rc10 reports update available (#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    _get_local_version()  { echo v0.43.0-rc9; }
+    _get_latest_version() { echo v0.43.0-rc10; }
+    _check
+  "
+  assert_failure
+  assert_output --partial "Update available: v0.43.0-rc9 →v0.43.0-rc10"
+}
+
+@test "_check: rc10 ahead of a stubbed rc9 exits 0 (#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    _get_local_version()  { echo v0.43.0-rc10; }
+    _get_latest_version() { echo v0.43.0-rc9; }
+    _check
+  "
+  assert_success
+  assert_output --partial "ahead"
+  refute_output --partial "Update available"
 }
 
 # ── _get_latest_version: errexit / pipefail safety ──────────────────────────
@@ -811,6 +882,41 @@ EOS
     git()                     { echo 'FATAL: git should not be called' >&2; exit 99; }
 
     _upgrade v0.11.0
+  "
+  assert_failure
+  assert_output --partial "downgrade"
+  refute_output --partial "FATAL"
+}
+
+@test "_upgrade accepts rc9 to rc10 past the downgrade guard (#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    sed -n '/^_upgrade() {\$/,/^}\$/p' '${UPGRADE}' > '${TEMP_DIR}/upgrade_fn.sh'
+    source '${TEMP_DIR}/upgrade_fn.sh'
+
+    _get_local_version()      { echo v0.43.0-rc9; }
+    _require_git_identity()   { :; }
+    _require_clean_merge_state(){ :; }
+    git()                     { echo PASSED_GUARD >&2; exit 99; }
+
+    _upgrade v0.43.0-rc10
+  "
+  assert_output --partial "PASSED_GUARD"
+  refute_output --partial "downgrade"
+}
+
+@test "_upgrade refuses rc10 to rc9 as a downgrade (#2680)" {
+  run bash -c "
+    source '${HARNESS}'
+    sed -n '/^_upgrade() {\$/,/^}\$/p' '${UPGRADE}' > '${TEMP_DIR}/upgrade_fn.sh'
+    source '${TEMP_DIR}/upgrade_fn.sh'
+
+    _get_local_version()      { echo v0.43.0-rc10; }
+    _require_git_identity()   { :; }
+    _require_clean_merge_state(){ :; }
+    git()                     { echo 'FATAL: git should not be called' >&2; exit 99; }
+
+    _upgrade v0.43.0-rc9
   "
   assert_failure
   assert_output --partial "downgrade"
@@ -1142,4 +1248,113 @@ if src == "fallback" and "code.filepath" in attrs:
   run env LOG_FORMAT=json bash "${_fx}/upgrade.sh" 2>&1
   assert_failure 1
   _assert_root_record "${output}" "$(cd -- "${_fx}" && pwd -P)" fallback
+}
+
+_run_main() {
+  local _ws="${TEMP_DIR}/ws"
+  mkdir -p "${_ws}/.base/dist/script/base"
+  cat > "${_ws}/.base/dist/script/base/init.sh" <<STUB
+#!/usr/bin/env bash
+printf 'init %s\n' "\$*" >> '${TEMP_DIR}/calls'
+STUB
+  chmod +x "${_ws}/.base/dist/script/base/init.sh"
+  : > "${TEMP_DIR}/calls"
+  sed -n '/^main() {$/,/^}$/p' "${UPGRADE}" > "${TEMP_DIR}/main_fn.sh"
+  sed -n '/^_usage() {$/,/^}$/p' "${UPGRADE}" > "${TEMP_DIR}/usage_fn.sh"
+  cd "${_ws}"
+  run bash -c '
+    source "$1"; shift
+    source /source/dist/script/docker/lib/i18n.sh
+    source "$1"; shift
+    source "$1"; shift
+    calls="$1"; shift
+    SUBTREE_ROOT="$(pwd -P)/.base"
+    _transcript_begin()           { :; }
+    _assert_not_template_source() { :; }
+    _upgrade()                    { printf "upgrade %s\n" "$*" >> "${calls}"; }
+    _check()                      { printf "check %s\n" "$*" >> "${calls}"; }
+    _get_latest_version()         { printf "latest\n" >> "${calls}"; echo v9.9.9; }
+    main "$@"
+  ' _ "${HARNESS}" "${TEMP_DIR}/usage_fn.sh" "${TEMP_DIR}/main_fn.sh" \
+      "${TEMP_DIR}/calls" "$@"
+}
+
+@test "main: an unknown argument after a version exits 1 without upgrading (base#2536)" {
+  _run_main v0.43.0 --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: --dry-run after a version is refused, not ignored (base#2536)" {
+  _run_main v0.43.0 --dry-run
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --dry-run"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an unknown argument after --check exits 1 without checking (base#2536)" {
+  _run_main --check --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an unknown argument after --gen-conf exits 1 without calling init.sh (base#2536)" {
+  _run_main --gen-conf --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: an unknown argument after --help exits 1 without printing usage (base#2536)" {
+  _run_main --help --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  refute_output --partial "Usage:"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: a flag given as the --lang value is refused, not used as the language (base#2536)" {
+  _run_main v0.43.0 --lang --bogus
+  assert_failure 1
+  assert_output --partial "upgrade_unknown_arg Unknown argument: --bogus"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+}
+
+@test "main: no argument still upgrades to the latest version (base#2536)" {
+  _run_main
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "$(printf 'latest\nupgrade v9.9.9')"
+}
+
+@test "main: an explicit version still upgrades to it (base#2536)" {
+  _run_main v0.43.0
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "upgrade v0.43.0"
+}
+
+@test "main: --lang after a version is still accepted (base#2536)" {
+  _run_main v0.43.0 --lang en
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "upgrade v0.43.0"
+}
+
+@test "main: --check still runs the check (base#2536)" {
+  _run_main --check
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "check "
+}
+
+@test "main: --gen-conf alone still calls init.sh --gen-conf (base#2536)" {
+  _run_main --gen-conf
+  assert_success
+  assert_equal "$(cat "${TEMP_DIR}/calls")" "init --gen-conf"
+}
+
+@test "main: --help still prints usage and runs nothing (base#2536)" {
+  _run_main --help
+  assert_success
+  assert_output --partial "Usage:"
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
