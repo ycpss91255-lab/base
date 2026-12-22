@@ -13,7 +13,8 @@ sibling docs below.
 > released version's figure belongs to that release.
 >
 > The `just test` self-test suite is **Unit + Integration** -- what CI runs
-> in the `coverage` matrix (under kcov) and the `bats-fragile` job (the
+> in the `bats-unit` matrix on a pull request, and elsewhere in the
+> `coverage` matrix (under kcov) plus the `bats-fragile` job (the
 > kcov-fragile tests, uninstrumented). System and smoke specs are
 > catalogued here too but are **not** part of it: System specs need host
 > docker access and are opt-in, and smoke specs are Dockerfile
@@ -624,6 +625,17 @@ gh workflow run self-test.yaml --ref main   # hosted: the whole CI, both include
 `just test go` runs the Go gates and then the redpath; a pull request and the
 pre-PR mirror run the gates alone (`just test go-gates`).
 
+Outside a push to `main`, the gates compare the Go files with the merge-base of
+`HEAD` and `origin/main`, so the clone needs the `refs/remotes/origin/main` ref.
+A clone without it (`--single-branch` on another branch, or a bundle) is refused
+as `config_gen_mutation_base_unreachable`. Add the ref, or name the base
+yourself with a commit that is an ancestor of `HEAD`:
+
+```bash
+git fetch origin main:refs/remotes/origin/main
+CONFIG_GEN_MUTATION_BASE=<commit> just test go
+```
+
 The release steps:
 
 1. Run the hosted CI on `main`, the third command above.
@@ -660,6 +672,34 @@ to be tagged. It shares one concurrency group with the pushes to `main`, which
 keeps a single pending run: a later merge cancels it while it waits, and it
 cancels a push run that waits. If that happens, run it again.
 
+## Removing or renaming a test
+
+A branch that removes or renames a test must say so. The
+`commit-attribution` job, and `./script/ci/pre_pr_mirror.sh
+--commit-attribution` locally, run `script/ci/check_removed_tests.sh`. It
+compares the branch's `@test` names with those at its fork point and fails on
+any that is gone without a line like this in a commit message of the branch,
+where the number is how many tests that spec lost:
+
+```
+Removed-tests: test/bats/unit/foo_spec.bats 2
+```
+
+The reason may follow on the same line. A test moved to another spec under the
+same name is not a removal, unless it moved out of the directories the suites
+run: `test/bats/unit`, `test/bats/integration`, `test/bats/system` and
+`dist/test/bats/smoke`. The failure prints the missing tests and the exact
+line to add; a new empty commit can carry it. Declaring more than was removed
+passes with a notice.
+
+A branch with more than one common ancestor with `main` fails until `main` is
+merged into it. A stacked branch gets there when it synced `main` before the
+branch below it merged.
+
+The check compares test names only. It does not see an assertion that was
+deleted, an added `skip`, a test wrapped in a heredoc or in `if false`, or a
+removed Go test. Review has to catch those.
+
 ## Maintaining these docs
 
 Every figure and every catalogue section in this directory is derived from the
@@ -667,15 +707,12 @@ specs themselves. Regenerate with `just test sync-docs`; validate without
 writing with `just test sync-docs-check`. See [unit.md](unit.md) for the full
 contract.
 
-**Where a description is written.** Not here. A test's description is a
-`# why:` comment block on the lines immediately above its `@test` in the spec
-file, and a spec file's blurb is a `# why:` block in its opening comment run;
-`sync-doc-counts.sh` renders both into the fenced region of each catalogue.
-Editing that region does nothing -- it is replaced wholesale on every run, so
-a row deleted here comes back byte-for-byte and a description reworded here is
-overwritten. Deleting the block in the spec is the one edit that changes the
-catalogue, and the drift gate fails on it. Renaming a test carries its
-description, because the description moved with the lines above it.
+**Where a description is written.** Nowhere, for a new test: new tests carry
+no comments, and the reason goes in the commit message
+([commit-and-pr-sizing.md](../agents/commit-and-pr-sizing.md)). Older specs
+still have `# why:` comment blocks, which `sync-doc-counts.sh` renders into
+the fenced region of each catalogue until they are removed. Editing that
+region does nothing -- it is replaced wholesale on every run.
 `just test lint --catalog-description` is the rule at its source: it reads
 `^@test` over the spec trees, so no section shape can take a test out of it.
 A `@test` without a marker is allowed: the lint prints how many there are and
