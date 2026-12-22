@@ -199,6 +199,7 @@ _check_case() {
   for _f in "${CORPUS}"/s43_hadolint_*.Dockerfile; do
     [[ -e "${_f}" ]] || continue
     [[ "${_f##*/}" == s43_hadolint_dl3007_* ]] && continue
+    [[ "${_f##*/}" == s43_hadolint_dl3066_* ]] && continue
     (( ++_n ))
     _stem="$(basename -- "${_f}" .Dockerfile)"
     for _e in dockerfile files events; do
@@ -211,6 +212,7 @@ _check_case() {
   for _f in "${GOLDEN}"/s43_hadolint_*; do
     [[ -e "${_f}" ]] || continue
     [[ "${_f##*/}" == s43_hadolint_dl3007_* ]] && continue
+    [[ "${_f##*/}" == s43_hadolint_dl3066_* ]] && continue
     _stem="$(basename -- "${_f}")"
     _stem="${_stem%.*}"
     case "${_f##*.}" in

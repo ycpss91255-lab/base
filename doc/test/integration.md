@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **757 tests**.
+Integration specs under `test/bats/integration/`: **768 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -545,6 +545,22 @@ keeps fixtures and goldens one-to-one.
 | `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | - |
 | `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | - |
 | `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | - |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3066_golden_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3066 golden: insert adds a pragma line above USER root` | - |
+| `s43 hadolint dl3066 golden: merge extends the existing pragma` | - |
+| `s43 hadolint dl3066 golden: nonroot is unchanged` | - |
+| `s43 hadolint dl3066 golden: current is unchanged` | - |
+| `s43 hadolint dl3066 golden: insert dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: merge dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: rewritten cases have the literal two events and files golden` | - |
+| `s43 hadolint dl3066 golden: no-op cases are byte-identical with a 0-byte files golden and the literal event` | - |
+| `s43 hadolint dl3066 golden: nonroot fixture is the three non-root USER lines` | - |
+| `s43 hadolint dl3066 golden: current fixture carries the insert and merge results` | - |
+| `s43 hadolint dl3066 golden: every fixture has exactly its three goldens and no extra` | - |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
