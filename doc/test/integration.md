@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **722 tests**.
+Integration specs under `test/bats/integration/`: **757 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -351,6 +351,21 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
+### test/bats/integration/config_gen_s43_arg_user_edge_golden_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user edge golden: bom_arg` | - |
+| `s43 arg_user edge golden: bom_escape` | - |
+| `s43 arg_user edge golden: cr_formfeed` | - |
+| `s43 arg_user edge golden: unicode_ws` | - |
+| `s43 arg_user edge golden: onbuild` | - |
+| `s43 arg_user edge golden: unclosed_quote` | - |
+| `s43 arg_user edge golden: unclosed_expansion` | - |
+| `s43 arg_user edge golden: bom_arg events golden equals the issue's literal events` | - |
+| `s43 arg_user edge golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user edge golden: every case has one fixture and exactly its three goldens` | - |
+
 ### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
 
 | Test | Description |
@@ -360,6 +375,17 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: heredoc_literal` | - |
 | `s43 arg_user golden: heredoc_escape_term` | - |
 | `s43 arg_user golden: heredoc events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
+
+### test/bats/integration/config_gen_s43_arg_user_long_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: long_split3` | - |
+| `s43 arg_user golden: long_linepair` | - |
+| `s43 arg_user golden: long_split45` | - |
+| `s43 arg_user golden: long_split3 events golden equals the issue's literal events` | - |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
@@ -506,6 +532,19 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3007_golden_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3007 golden: latest is pinned` | - |
+| `s43 hadolint dl3007 golden: pinned keeps its tag` | - |
+| `s43 hadolint dl3007 golden: latest events golden equals the issue's literal events` | - |
+| `s43 hadolint dl3007 golden: latest dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | - |
+| `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | - |
+| `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | - |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
@@ -658,7 +697,7 @@ when detect returns 0, as apply_migrations does.
 | `s43 orch golden: dockerfile goldens equal their fixtures` | the notice rewrites nothing, so every .dockerfile golden is its fixture. |
 | `s43 orch golden: every fixture has exactly its four goldens and no extra` | each orch fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
+### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (22)
 
 Before any Go migration exists, the shell `apply_migrations`
 (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -687,6 +726,11 @@ base#2055 partition).
 | `s43 pip golden: pip line opening a continued RUN is kept` | a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
 | `s43 pip golden: continued-RUN events goldens equal the issue's literal events` | the issue gives the kept-line events as literals for both continuation shapes; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: ARG-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: setup.toml-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: missing config directory keeps the pip line` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig events goldens equal the issue's literal events` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig files goldens are 0 bytes and dockerfiles equal their fixtures` | - |
 | `s43 pip golden: absent events golden equals the issue's literal events` | the issue gives the dropped-block events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: absent dockerfile golden equals the issue's literal` | the issue gives the Dockerfile after the drop as a literal. |
 | `s43 pip golden: absent files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
@@ -1010,6 +1054,17 @@ and on a golden with no corpus.
 | `s72: the shell result matches the golden` | interval_migrations must select and order the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s72_up_cmp_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s72: the up_cmp corpus and golden exist` | - |
+| `s72: the corpus holds the issue's twelve pairs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: every golden has a corpus file` | - |
+| `s72: every corpus file has a golden` | - |
 
 ### test/bats/integration/config_gen_s72_vm_golden_spec.bats (6)
 

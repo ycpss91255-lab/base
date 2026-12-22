@@ -6535,7 +6535,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (52)
+### test/bats/unit/prune_sh_spec.bats (61)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6603,6 +6603,15 @@ fallback is present.
 | `prune.sh --until without a value exits non-zero` | - |
 | `prune.sh --lang without a value exits non-zero` | - |
 | `prune.sh unknown flag exits 2 with error` | - |
+| `prune.sh accepts -v and --verbose and still prunes (base#2545)` | - |
+| `prune.sh -v sets BUILDKIT_PROGRESS=plain, and only -v does (base#2545)` | - |
+| `prune.sh accepts -vv and --very-verbose and still prunes (base#2545)` | - |
+| `prune.sh accepts -vv and --very-verbose and traces the wrapper (base#2545)` | - |
+| `prune.sh -vv sets BUILDKIT_PROGRESS=plain (base#2545)` | - |
+| `prune.sh -v is not --volumes: every mode makes the same docker calls with and without it (base#2545)` | - |
+| `prune.sh -v alone still reports that no target is selected (base#2545)` | - |
+| `prune.sh --help lists -v and -vv in all four languages (base#2545)` | - |
+| `prune.sh no-target hint names every flag that selects a target, in all four languages (base#2545)` | - |
 | `prune.sh --networks --dry-run prints network prune with default 10m filter` | - |
 | `prune.sh --images --dry-run prints image prune with default 24h filter` | - |
 | `prune.sh --builder --dry-run prints builder prune with default 24h filter` | - |
@@ -7554,7 +7563,7 @@ the ldd-skip + accumulate-all behaviour (#692).
 | `smoke.sh: documented behaviour -- a .so whose ldd exits non-zero is skipped (#692)` | ldd-fail skip |
 | `smoke.sh: accumulates _exit=1 and reports every bad .so (#692)` | Accumulate-all reporting |
 
-### test/bats/unit/schema_coverage_spec.bats (13)
+### test/bats/unit/schema_coverage_spec.bats (14)
 
 Registry drift guards (#562, schema epic #559 phase 3): the registry must
 stay internally consistent and in sync with the `setup.conf` template, so
@@ -7574,6 +7583,7 @@ translation in any locale fails CI.
 | `every SCHEMA_I18N key is a registered SCHEMA_VALIDATOR key (#591)` | no orphan index rows (#591) |
 | `every SCHEMA_I18N message key exists in all four locale tables (#591)` | no missing translation in any locale (#591) |
 | `every _TUI_MSG_EN key exists in all three translated tables (#591)` | The parity population is _TUI_MSG_EN, the table that DECIDES which messages exist, rather than the schema index which only knows the 31 messages a registered key points at. An English-only key added to the EN table now fails here instead of reporting nothing |
+| `validation errors in every locale show format examples their validators accept (#1237)` | - |
 | `_schema_i18n_key resolves scalar + list keys, falls back when free-form (#591)` | accessor the TUI routes through (#591) |
 | `every shipped setup.toml key is registered or an explicit free-form opt-out (#876)` | - |
 | `every SCHEMA_FREEFORM entry carries a written reason (#876)` | - |
@@ -9591,7 +9601,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (177)
+### test/bats/unit/template_spec.bats (179)
 
 | Test | Description |
 |------|-------------|
@@ -9756,6 +9766,8 @@ Unit tests for the repo-local command-group scaffolder
 | `template no longer ships dockerfile/setup/ (#407, reverses #261)` | - |
 | `template no longer ships config/pip/ (#261 relocation regression guard)` | - |
 | `Dockerfile.example has no SETUP_DIR or pip references (#407)` | - |
+| `Dockerfile.example apt mirror: rewriting sources.list twice equals rewriting it once (base#2590)` | - |
+| `Dockerfile.example apt mirror: rewrites deb822 ubuntu.sources, twice equals once (base#2590)` | - |
 | `Dockerfile.example declares ENV TZ (matches downstream fleet, #210)` | runtime $TZ alignment |
 | `Dockerfile.example declares ENV LANGUAGE=en_US:en (matches downstream fleet, #210)` | runtime $LANGUAGE alignment |
 | `release-test-tools.yaml exists and pushes to ghcr.io/ycpss91255-lab/test-tools` | GHCR publisher |
@@ -10002,7 +10014,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `main copies tmux.conf to config directory` | Config copy |
 | `script runs entry_point when executed directly` | Direct-run guard |
 
-### test/bats/unit/toml_bridge_spec.bats (89)
+### test/bats/unit/toml_bridge_spec.bats (90)
 
 | Test | Description |
 |------|-------------|
@@ -10095,6 +10107,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `toml-bridge: --merge --kv refuses a volumes entry whose fields the writer never combines (base#1315)` | `_conf_load_layers` reads every configuration through `--merge --kv`, so a target-only volume in a layer whose array survives the merge must be refused there too (base#1315). |
 | `toml-bridge: --tables lists every declared table, including an empty one (base#1328)` | The KV view emits a row per entry, so a table with none -- an empty `[deploy2]`, or one holding only `args = []` -- has no row, and setup apply's unknown-table check walked only rows and passed both (base#1328). --tables lists every declared table, empty or not, nested ones by their dotted path, and root-level arrays by their name. |
 | `toml-bridge: --empty-families names the KV row an empty array's first entry would take (base#1328)` | An empty array declares a numbered family with no entry, so the KV view emits no row for it, and `[deploy] args = []` passed setup apply's unknown-key check though no reader consumes deploy.args -- a populated [[deploy.args]] reads back as `deploy arg_1` and is refused (base#1328 review). --empty-families names the row the first entry WOULD have, in the KV view's own section naming, so the shell can judge the declaration against the table's families the way it judges a row. |
+| `toml-bridge: every private function of the shim is used outside its own definition (base#2561)` | - |
 
 ### test/bats/unit/toml_config_template_spec.bats (21)
 
@@ -10672,7 +10685,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (109)
+### test/bats/unit/tui_editor_flow_spec.bats (111)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10775,9 +10788,11 @@ the shipped tree rather than kept as a roster
 | `_edit_section_build: cancelling an input returns to the menu, not out of it` | Esc out of one field should return to the build menu, not leave the section -- otherwise a mistyped key drops the user back to the main menu and loses the rest of their edits. |
 | `_edit_section_build: args opens the shared list editor under [build]` | the args row is a doorway into the shared list editor; the entries it writes have to land in [build] as arg_N, not in the editor's own section. |
 | `_edit_section_build: Esc at the menu writes nothing` | Esc at the section menu is "I did not mean to open this"; it must leave without writing anything. |
-| `_edit_section_security: the privileged row shows the effective default` | privileged defaults to true in this tree, and the row is the only place the user sees that before deciding. A blank row would read as "not set" over a container that runs privileged. |
+| `_edit_section_security: the privileged row shows the effective default` | privileged defaults to false in this tree, and the row is the only place the user sees that before deciding. A row reading true would claim a privilege the container does not have. |
+| `_edit_section_security: an empty privileged value shows the effective default (base#2652)` | - |
+| `_edit_section_security: a configured privileged=true is shown as true (base#2652)` | - |
 | `_edit_section_security: answering yes writes privileged=true` | the yes/no answer is the whole decision; mapping it to a literal string is what compose reads. An inverted mapping silently grants privilege. |
-| `_edit_section_security: answering no writes privileged=false` | the other half of the same mapping -- declining must write the explicit false, not leave the key absent and inherit true. |
+| `_edit_section_security: answering no writes privileged=false` | the other half of the same mapping -- declining must write the explicit false, not leave the key absent and inherit a lower layer's true. |
 | `_edit_section_security: each capability list counts only its own entries` | three separate lists share one menu, and their badges are counted in one pass over the same array. A prefix that matched too broadly would report cap_add's entries under cap_drop. |
 | `_edit_section_security: cap_add refuses a lower-case capability, accepts the canonical one` | Linux capability names are upper case; docker rejects the lower-case spelling, so the editor has to refuse it at the prompt and still accept the canonical one on the retry. |
 | `_edit_section_security: cap_drop and security_opt write under their own prefixes` | cap_drop and security_opt route through the same generic editor as cap_add; each has to land under its own prefix or two lists collapse into one. |

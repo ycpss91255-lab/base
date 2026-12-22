@@ -250,27 +250,29 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 | すべての namespace の一覧 | `just` | トップレベルの概要。`just --list`（と引数なしの `just <ns>`）は英語のままです -- just 自身の一覧表示は横取りできないため、翻訳版の入口は `just <ns> help` です。 |
 | `just <ns> --help` | （使わない） | ダッシュ付きの名前は `just` の recipe / alias にできないので横取りできません。`just` は `Did you mean 'help'?` と表示し、`just <ns> help` を案内します。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 17e47c8d98e8 05ca92340af0 -->
+<!-- sync: wrapper-ux-cheat-sheet-291 3fdf7b21e999 f43ee7d094db -->
 ### Wrapper UX チートシート（#291）
 
 ユーザー向けの各スクリプトが受け付けるものの唯一の正式リファレンスです。
 下流 repo の README は表を複製せず、ここにリンクします。各
 `just docker <verb>` は引数を `./script/<verb>.sh` に渡します。
 
-| フラグ / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） |
-|---|:---:|:---:|:---:|:---:|:---:|
-| `-h` / `--help` | yes | yes | yes | yes | yes |
-| `-C` / `--chdir DIR` | yes | yes | yes | yes | — |
-| `--lang LANG` | yes | yes | yes | yes | yes |
-| `--dry-run` | yes | yes | yes | yes | — |
-| `-s` / `--setup` | yes | yes | — | — | —（`--setup` の呼び出し先） |
-| `-t` / `--target TARGET` | yes（#280、positional の alias） | yes | yes | —（Q2：project 全体のまま） | — |
-| `-q` / `--quiet` | — | — | — | — | yes（#285、変更系サブコマンドのみ） |
-| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply、#338） |
-| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply、#338） |
-| `--print-resolved` | — | — | — | — | yes（apply、#338） |
-| `--` 区切り | — | yes | yes（#289） | — | yes（サブコマンドごと） |
-| positional の意味 | TARGET | CMD | CMD | `docker compose down` への pass-through | サブコマンド名 |
+| フラグ / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） | `prune.sh` | `setup_tui.sh` |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `-h` / `--help` | yes | yes | yes | yes | yes | yes | yes |
+| `-C` / `--chdir DIR` | yes | yes | yes | yes | — | yes | — |
+| `--lang LANG` | yes | yes | yes | yes | yes | yes | yes |
+| `--dry-run` | yes | yes | yes | yes | — | yes | — |
+| `-v` / `--verbose` | yes | yes | yes | yes | — | yes | — |
+| `-vv` / `--very-verbose` | yes | yes | yes | yes | — | yes | — |
+| `-s` / `--setup` | yes | yes | — | — | —（`--setup` の呼び出し先） | — | — |
+| `-t` / `--target TARGET` | yes（#280、positional の alias） | yes | yes | —（Q2：project 全体のまま） | — | — | — |
+| `-q` / `--quiet` | — | — | — | — | yes（#285、変更系サブコマンドのみ） | — | — |
+| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply、#338） | — | — |
+| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply、#338） | — | — |
+| `--print-resolved` | — | — | — | — | yes（apply、#338） | — | — |
+| `--` 区切り | — | yes | yes（#289） | — | yes（サブコマンドごと） | — | — |
+| positional の意味 | TARGET | CMD | CMD | `docker compose down` への pass-through | サブコマンド名 | — | セクション名 |
 
 表の背後にある 3 つの形の決定（`build.sh` の positional と `-t` の併用、
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
