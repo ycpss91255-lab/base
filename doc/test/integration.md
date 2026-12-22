@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **743 tests**.
+Integration specs under `test/bats/integration/`: **751 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -532,6 +532,19 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3007_golden_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3007 golden: latest is pinned` | - |
+| `s43 hadolint dl3007 golden: pinned keeps its tag` | - |
+| `s43 hadolint dl3007 golden: latest events golden equals the issue's literal events` | - |
+| `s43 hadolint dl3007 golden: latest dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | - |
+| `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | - |
+| `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | - |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
