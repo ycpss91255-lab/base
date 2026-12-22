@@ -233,11 +233,21 @@ _gate_reads() {
   printf '%s\n' "${1}" | grep -oE 'github(\.[A-Za-z_*-]+)*' | sort -u
 }
 
+_gate_compares_state_only() {
+  local _path='github\.event\.issue\.state' _word="'(open|closed)'"
+  local _ws='[[:space:]]*' _op='[[:space:]]*[=!]=[[:space:]]*'
+  printf '%s' "${1}" | tr '\n' ' ' \
+    | sed -E -e 's/T/t/g' -e 's/^\$\{\{(.*)\}\}$/\1/' \
+      -e "s/${_path}${_op}${_word}|${_word}${_op}${_path}/T/g" \
+      -e ':again' \
+      -e "s/\(${_ws}T${_ws}\)/T/" -e 't again' \
+      -e "s/T${_ws}(&&|\|\|)${_ws}T/T/" -e 't again' \
+    | grep -qxE "${_ws}T${_ws}"
+}
+
 _gate_verdicts() {
   local _expr="${1}" _state _action _labels _verdict
-  if [[ "${_expr}" == *'${{'* && "${_expr}" != '${{'*'}}' ]]; then
-    return 1
-  fi
+  _gate_compares_state_only "${_expr}" || return 1
   _expr="$(printf '%s\n' "${_expr}" | tr '\n' ' ' \
     | sed -e 's/^[[:space:]]*${{//' -e 's/}}[[:space:]]*$//' \
       -e "s/'/\"/g" -e 's/&&/ and /g' -e 's/||/ or /g' -e 's/github\./.github./g')"
@@ -274,7 +284,12 @@ _open_only_verdicts() {
     "github.event.issue.state == 'open'" \
     "\${{ github.event.issue.state == 'open' }}" \
     "'open' == github.event.issue.state" \
-    "github.event.issue.state != 'closed'"; do
+    "github.event.issue.state != 'closed'" \
+    "\${{github.event.issue.state=='open'}}" \
+    "github.event.issue.state == 'open'"$'\n' \
+    "((github.event.issue.state == 'open') && ('closed' != github.event.issue.state))" \
+    "github.event.issue.state == 'open' || github.event.issue.state == 'open' && github.event.issue.state == 'closed'" \
+    "(github.event.issue.state == 'closed' || github.event.issue.state == 'open') && github.event.issue.state == 'open'"; do
     run _gate_verdicts "${_expr}"
     assert_success
     assert_output "${_want}"
@@ -287,6 +302,30 @@ _open_only_verdicts() {
     "!github.event.issue.labels[0]" \
     "toJSON(github.event.issue.labels) == '[]'" \
     "\${{ github.event.issue.state == 'open' }}"$'\n' \
+    "github.event.issue.state == 'open' || github.event.issue.state == 'CLOSED'" \
+    "github.event.issue.state == 'open' || 0 == ''" \
+    "github.event.issue.state == 'open' && 0" \
+    "github.event.issue.state == 'open' && ''" \
+    'github.event.issue.state == "open"' \
+    "github.event.issue.state == 'open' && true" \
+    "github.event.issue.state == 'open' && env.X != 'x'" \
+    "github.event.issue.state == 'open' # x" \
+    "github.event.issue.state == 'open' }}" \
+    "'open'" \
+    'github.event.issue.state' \
+    "github.event.issue.state == 'open' && 'open'" \
+    "'closed' && github.event.issue.state == 'open'" \
+    "github.event.issue.state && github.event.issue.state == 'open'" \
+    "github.event.issue.state == 'open' && 'open' == 'open'" \
+    "github.event.issue.state == 'open' || 'open' == 'closed'" \
+    "github.event.issue.state == github.event.issue.state && github.event.issue.state == 'open'" \
+    "github.event.issue.state == 'open' == 'open'" \
+    "github.event.issue.state == 'closed' || github.event.issue.state == 'open' && github.event.issue.state == 'open'" \
+    "github.event.issue.state == 'open' github.event.issue.state == 'open'" \
+    "github.event.issue.state 'open'" \
+    "github.event.issue.state == 'open' &&" \
+    "(github.event.issue.state == 'open'" \
+    '()' '' \
     'true' 'null'; do
     run _gate_verdicts "${_expr}"
     [ "${output}" != "${_want}" ]
