@@ -578,6 +578,31 @@ STUB
   refute_output --partial "interactive session output"
 }
 
+@test "transcript: _transcript_detach 之後 stderr 仍到使用者、結束碼不變 (#2751)" {
+  run bash -c "
+    (
+      export _WRAPPER_VERB=exec FILE_PATH='${TMP_DIR}'
+      source ${LOG_SH}; source ${TRANSCRIPT_SH}
+      _transcript_begin
+      printf 'orchestration phase\n'
+      _transcript_detach
+      printf 'ERRTOKEN\n' >&2
+      sh -c 'printf CHILD_ERRTOKEN >&2'
+      exit 7
+    ) 2>'${TMP_DIR}/user_stderr'
+  "
+  assert_failure 7
+  run cat "${TMP_DIR}/user_stderr"
+  assert_output --partial "ERRTOKEN"
+  assert_output --partial "CHILD_ERRTOKEN"
+  local _f
+  _f="$(ls "${TMP_DIR}/log/exec/"*.log 2>/dev/null | head -n1)"
+  assert [ -n "${_f}" ]
+  run cat "${_f}"
+  assert_output --partial "transcript_detached"
+  refute_output --partial "ERRTOKEN"
+}
+
 @test "transcript: _transcript_detach is a no-op when the transcript never began (#608)" {
   run bash -c "
     export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
