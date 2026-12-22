@@ -778,6 +778,11 @@ _TUI_MSG_ZH_CN[additional_contexts.back]="回主菜单"
 _TUI_MSG_ZH_CN[additional_contexts.entry.prompt]=$'具名 build context\n  - 格式：<name>=<source>\n  - 留空 = 删除此项目\n  - <source> 可以是 BuildKit 接受的任意来源：相对路径、docker-image://、https://、oci-layout://\n  - 示例（相对路径）：repo=..\n  - 示例（image）：base=docker-image://debian:bookworm-slim'
 _TUI_MSG_ZH_CN[err.invalid_mount]="挂载格式错误（预期 <host>:<container>[:ro|rw]）"
 _TUI_MSG_ZH_CN[err.invalid_tmpfs]="tmpfs 挂载格式错误（预期 <path>[:<option>[,<option>]]，例如 /tmp:size=64m）"
+_TUI_MSG_ZH_CN[err.invalid_shm_size]=$'shm_size 格式错误\n  - 格式：<数字><单位>\n  - 单位：b、k/kb、m/mb、g/gb（不区分大小写）\n  - 示例：2gb、512mb'
+_TUI_MSG_ZH_CN[err.invalid_port_mapping]=$'端口映射格式错误\n  - 格式：<host>:<container>[/tcp|udp]\n  - 示例：8080:80、5000:5000/udp'
+_TUI_MSG_ZH_CN[err.invalid_env_kv]=$'环境变量格式错误\n  - 格式：KEY=VALUE\n  - KEY 必须以字母或 _ 开头，且只能包含 [A-Za-z0-9_] 中的字符'
+_TUI_MSG_ZH_CN[err.invalid_network_name]=$'网络名称格式错误\n  - 首字符必须匹配 [a-zA-Z0-9]\n  - 后续字符只能是字母、数字或 [_.-] 中的符号\n  - 示例：my_bridge'
+_TUI_MSG_ZH_CN[err.invalid_capability]=$'Capability 名称格式错误\n  - 只能使用大写英文字母和下划线\n  - 示例：SYS_ADMIN、NET_ADMIN、ALL'
 _TUI_MSG_ZH_CN[err.invalid_additional_context]=$'具名 build context 格式错误\n  - 预期：<name>=<source>\n  - <name>：以 [A-Za-z0-9] 开头，仅含字母／数字／[_.-]\n  - <source>：不可为空\n  - 示例：repo=..'
 _TUI_MSG_ZH_CN[logging.title]="Logging"
 _TUI_MSG_ZH_CN[logging.svc.title]="Logging [%s]"
@@ -1018,6 +1023,11 @@ _TUI_MSG_JA[additional_contexts.back]="メインメニューへ戻る"
 _TUI_MSG_JA[additional_contexts.entry.prompt]=$'名前付き build context\n  - 形式: <name>=<source>\n  - 空 = この項目を削除\n  - <source> は BuildKit が受け付ける任意の形式: 相対パス、docker-image://、https://、oci-layout://\n  - 例（相対パス）: repo=..\n  - 例（image）: base=docker-image://debian:bookworm-slim'
 _TUI_MSG_JA[err.invalid_mount]="マウント形式が不正（<host>:<container>[:ro|rw] を期待）"
 _TUI_MSG_JA[err.invalid_tmpfs]="tmpfs マウント形式が不正（<path>[:<option>[,<option>]]、例: /tmp:size=64m を期待）"
+_TUI_MSG_JA[err.invalid_shm_size]=$'shm_size の形式が不正\n  - 形式: <数値><単位>\n  - 単位: b、k/kb、m/mb、g/gb（大文字と小文字は区別しません）\n  - 例: 2gb、512mb'
+_TUI_MSG_JA[err.invalid_port_mapping]=$'ポートマッピングの形式が不正\n  - 形式: <host>:<container>[/tcp|udp]\n  - 例: 8080:80、5000:5000/udp'
+_TUI_MSG_JA[err.invalid_env_kv]=$'環境変数の形式が不正\n  - 形式: KEY=VALUE\n  - KEY は英字または _ で始め、[A-Za-z0-9_] の文字のみを使用してください'
+_TUI_MSG_JA[err.invalid_network_name]=$'ネットワーク名が不正\n  - 先頭は半角英数字 [a-zA-Z0-9]\n  - 2 文字目以降は半角英数字と記号 [_.-] のみ使用できます\n  - 例: my_bridge'
+_TUI_MSG_JA[err.invalid_capability]=$'ケイパビリティ名が不正\n  - 半角英大文字とアンダースコアのみ使用できます\n  - 例: SYS_ADMIN、NET_ADMIN、ALL'
 _TUI_MSG_JA[err.invalid_additional_context]=$'名前付き build context が不正\n  - 形式: <name>=<source>\n  - <name>: [A-Za-z0-9] で始まり、文字／数字／[_.-]\n  - <source>: 空にできません\n  - 例: repo=..'
 _TUI_MSG_JA[logging.title]="Logging"
 _TUI_MSG_JA[logging.svc.title]="Logging [%s]"
