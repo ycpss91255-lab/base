@@ -567,6 +567,21 @@ EOF
   refute_line --regexp '^build	arg_2	'
 }
 
+@test "_write_setup_conf keeps trailing notes at EOF after removing the last entry (#2968)" {
+  local conf="${TEMP_DIR}/setup.toml"
+  local -a keys=() values=()
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' \
+    '[[build.args]]' 'key = "B"' 'value = "2"' '# end of arguments' > "${conf}"
+  _write_setup_conf "${conf}" "${conf}" keys values build.arg_2
+  run toml_bridge_parse "${conf}" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  refute_output --partial 'B=2'
+  run grep -v '^$' "${conf}"
+  assert_success
+  assert_output $'[[build.args]]\nkey = "A"\nvalue = "1"\n# end of arguments'
+}
+
 # why: The one array position that identifies something rather than just
 # ordering it. Removing an entry COMPACTS the ones after it, so `remove
 # volumes.mount_1` promotes whatever was slot 2 -- and slot 1 of
