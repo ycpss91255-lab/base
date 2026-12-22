@@ -1873,6 +1873,10 @@ _write_setup_conf() {
     if (( __aot_skip == 1 )); then
       if [[ -z "${__line}" ]]; then
         __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
+      elif [[ "${__line}" =~ ^[[:space:]]*# ]]; then
+        __wsc_blank=$(( __wsc_blank + __wsc_skip_blank ))
+        __aot_skip=2
+        _wsc_emit "${__line}"
       else
         __wsc_skip_blank=0
       fi
