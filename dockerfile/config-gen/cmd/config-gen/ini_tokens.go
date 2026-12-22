@@ -15,27 +15,24 @@ func init() {
 // iniSpace is bash's [:space:], the set `_ini_tokenize` trims.
 const iniSpace = " \t\n\v\f\r"
 
-// iniCmd is `config-gen ini tokens <file>`: it prints the records the shell's
-// `_ini_tokenize` collected from the INI file, in one write: a
-// `section\t<name>` line per distinct section in first-appearance order,
-// then an `entry\t<section>\t<key>\t<value>` line per key=value line in
-// file order (base#1758). Comment and blank lines are skipped, key and
-// value are trimmed, and a key=value before the first header is dropped. A
-// file that cannot be read prints nothing and exits 0, as `[[ -f ]] ||
-// return 0` does. Any argv but `tokens <file>` exits 2 with one
-// `config_gen_usage_invalid` frame and nothing on stdout.
 func iniCmd(args []string, stdout, stderr io.Writer) error {
-	if len(args) != 2 || args[0] != "tokens" {
+	var render func(src string) string
+	switch {
+	case len(args) == 2 && args[0] == "tokens":
+		render = iniTokens
+	case len(args) == 3 && args[0] == "dump-section":
+		render = func(src string) string { return iniDumpSection(src, args[2]) }
+	default:
 		return reported(fail(stderr, exitUsage, diag.Frame{
 			Event: "config_gen_usage_invalid",
-			Text:  "usage: ini tokens <file>",
+			Text:  "usage: ini tokens <file> | ini dump-section <file> <section>",
 		}), nil)
 	}
 	src, err := os.ReadFile(args[1])
 	if err != nil {
 		return nil
 	}
-	_, err = io.WriteString(stdout, iniTokens(string(src)))
+	_, err = io.WriteString(stdout, render(string(src)))
 	return err
 }
 

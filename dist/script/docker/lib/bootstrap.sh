@@ -91,6 +91,9 @@ _bootstrap() {
   local _i=1 _next _arg
   while (( _i <= $# )); do
     case "${!_i}" in
+      --)
+        break
+        ;;
       -C|--chdir)
         _next=$(( _i + 1 ))
         if (( _next > $# )) || [[ -z "${!_next:-}" ]]; then
@@ -106,7 +109,26 @@ _bootstrap() {
         _i=$(( _next + 1 ))
         ;;
       *)
-        _i=$(( _i + 1 ))
+        # Stop at the CMD boundary so its -C stays in the container argv
+        # (base#2534). Match the run/exec parsers' option lists and arity.
+        case "${_tag}:${!_i}" in
+          run:-t|run:--target|run:--lang|run:--gui|exec:-t|exec:--target|exec:--lang)
+            _i=$(( _i + 2 ))
+            ;;
+          run:-h|run:--help|run:-d|run:--detach|run:-s|run:--setup|run:--gui=*|\
+          run:--no-x11-cookie|run:--build|run:--no-rm|run:--dry-run|\
+          run:-v|run:--verbose|run:-vv|run:--very-verbose|\
+          exec:-h|exec:--help|exec:--dry-run|exec:-v|exec:--verbose|\
+          exec:-vv|exec:--very-verbose|exec:-T|exec:--no-tty|exec:-i|exec:--tty)
+            _i=$(( _i + 1 ))
+            ;;
+          run:*|exec:*)
+            break
+            ;;
+          *)
+            _i=$(( _i + 1 ))
+            ;;
+        esac
         ;;
     esac
   done

@@ -218,6 +218,12 @@ jobs:
       # part of base#1586). No job takes its runs-on from these yet.
       runner_trusted: ${{ steps.runner.outputs.trusted }}
       runs_on_cpu: ${{ steps.runner.outputs.runs_on }}
+      # runs_on plus the cpu-cores-<N> label the runner owner admits by
+      # (base#2499).
+      runs_on_cpu_cores_1: ${{ steps.runner.outputs.runs_on_cpu_cores_1 }}
+      runs_on_cpu_cores_2: ${{ steps.runner.outputs.runs_on_cpu_cores_2 }}
+      runs_on_cpu_cores_4: ${{ steps.runner.outputs.runs_on_cpu_cores_4 }}
+      runs_on_cpu_cores_all: ${{ steps.runner.outputs.runs_on_cpu_cores_all }}
       # full_run: `false` only on a push to main, which skips the jobs no
       # diff deselects; the merge queue ran them on the same tree.
       full_run: ${{ steps.diff.outputs.full_run }}
@@ -274,6 +280,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
           REPO: ${{ github.repository }}
           MERGE_GROUP_SAME_REPO: ${{ steps.trust.outputs.same_repo }}
           CI_SELF_HOSTED: ${{ vars.CI_SELF_HOSTED }}
@@ -424,16 +431,19 @@ jobs:
             sel_out="$(bash "${sel_sh}" --base "${BASE}" \
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
+          pr_off=false
           for job in config-gen coverage coverage-gate acceptance system \
                      worker-selftest shellcheck hadolint bats-fragile \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
+            [[ "${job}" != "bats-fragile" || "${bats_unit}" != "true" ]] || val="${pr_off}"
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
             # On a pull request the uninstrumented unit shards follow
             # coverage's selection (base#2390).
             if [[ "${job}" == "coverage" ]]; then
-              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+              bats_unit="${val}"
+              echo "select_bats_unit=${bats_unit}" >> "${GITHUB_OUTPUT}"
             fi
           done
           # Exception to the fail-closed rule above (base#2392): this step
@@ -441,7 +451,6 @@ jobs:
           # are always off, whatever the base selection said. bats-unit is the
           # PR's unit gate; coverage runs on merge_group, main push, tag and
           # dispatch. Written after the loop so the later line wins.
-          pr_off=false
           for job in coverage coverage_gate; do
             echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
           done
@@ -928,11 +937,7 @@ jobs:
     #                     series that does not exist, which is why the row
     #                     is derived and not written
     #   catalog-description
-    #                     every `@test` in the spec trees carries a
-    #                     `# why:` block on the lines above it, every
-    #                     block is attached to a test, and the count of
-    #                     tests that still have none stays under the
-    #                     transition ceiling the driver declares. The
+    #                     every `# why:` block is attached to a test. The
     #                     catalogue under doc/test/ is rendered from those
     #                     blocks, so this is the rule at its source rather
     #                     than over the rendered table
@@ -1230,7 +1235,7 @@ jobs:
     # and the tag's `release` job needs it.
     needs: [actionlint, classify, test-tools-image-amd64]
     if: needs.classify.outputs.select_mutation_roster == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}
     # 150, carried over from lint-static, whose roster step it was: on PR
     # #1538's run 41736192401 shards 1/4, 2/4 and 4/4 were cancelled at 90
     # minutes with their roster step still running after 87 minutes, while
@@ -1322,6 +1327,9 @@ jobs:
       - name: Run the required-kill mutation roster (shard ${{ matrix.shard }})
         env:
           ROSTER_SHARD: ${{ matrix.shard }}
+          # The roster probes this many rows at once; the job declares the
+          # same count as cpu-cores-4 (base#2499).
+          MUTATION_REQUIRED_JOBS: 4
         run: just test mutation-required --shard "${ROSTER_SHARD}"
 
       - name: Reclaim this run's docker artifacts
@@ -1555,7 +1563,7 @@ jobs:
 
   compute-shards:
     # Dynamic coverage shard COUNT (#725). The total is `vars.CI_SHARDS`
-    # (default 8 when unset/non-numeric), clamped to [1, 12] -- a backstop so
+    # (default 8 when unset/non-numeric), clamped to [1, 16] (base#2505) -- a backstop so
     # an over-large value cannot push the matrix far past the concurrent-job
     # budget (excess shards just queue, wasting per-shard image-pull + kcov
     # startup ~30-60s fixed overhead). Emits a JSON array `["1/N",...,"N/N"]`
@@ -1579,7 +1587,7 @@ jobs:
           n="${CI_SHARDS:-8}"
           [[ "${n}" =~ ^[0-9]+$ ]] || n=8
           (( n < 1 )) && n=1
-          (( n > 12 )) && n=12
+          (( n > 16 )) && n=16
           shards="$(seq 1 "${n}" | sed "s|.*|\"&/${n}\"|" | paste -sd, -)"
           echo "shards=[${shards}]" >> "${GITHUB_OUTPUT}"
           echo "coverage shard count = ${n}: [${shards}]"
@@ -1689,7 +1697,7 @@ jobs:
     # rebuild (and its APT_MIRROR_DEBIAN fragility) is gone.
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_coverage == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_4) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -1850,10 +1858,18 @@ jobs:
     # base#677 removed an earlier bats-unit matrix that double-ran the specs
     # under the same selection; this one exists to be the fast PR signal while
     # the instrumented run moves off the PR path.
+    # base#2533: Timeouts follow the runner pool. When classify's runs_on_cpu
+    # is ["ubuntu-latest"], allow 20 minutes per shard step and 30 per job.
+    # The cpu fleet keeps its 5-minute step and 10-minute job limits.
+    # Hosted includes FLEET_STUCK=true, fork PRs, and CI_SELF_HOSTED=off.
+    # Raise the hosted limits because compute-shards sets the shard count
+    # independently of classify. This leaves select_runner output untouched
+    # and dispatch byte-for-byte identical when FLEET_STUCK is unset or false.
+    # Timeouts still fail the shard and block rollup (no continue-on-error).
     needs: [actionlint, classify, compute-shards, test-tools-image-amd64]
     if: needs.classify.outputs.select_bats_unit == 'true'
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
-    timeout-minutes: 10
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_all) }}
+    timeout-minutes: ${{ needs.classify.outputs.runs_on_cpu == '["ubuntu-latest"]' && 30 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -1902,7 +1918,7 @@ jobs:
           cache-from: type=gha,scope=test-tools
 
       - name: Run unit shard ${{ matrix.shard }}
-        timeout-minutes: 5
+        timeout-minutes: ${{ needs.classify.outputs.runs_on_cpu == '["ubuntu-latest"]' && 20 || 5 }}
         env:
           SHARD_WEIGHTS_BLOB: ${{ needs.compute-shards.outputs.weights }}
         run: ./script/test/test.sh --bats-unit-shard ${{ matrix.shard }}
@@ -2032,7 +2048,7 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ${{ needs.classify.outputs.runs_on_cpu }}
+            runner: ${{ needs.classify.outputs.runs_on_cpu_cores_1 }}
             hardware: amd64
             arch: amd64
           - platform: linux/arm64
@@ -2351,7 +2367,7 @@ jobs:
     # $GITHUB_ENV -- fails that spec rather than leaving this job green
     # with the gates unrun. The map drops select_config_gen for docs, spec
     # leaves and exact config-gen deny-list paths.
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}
     # The gates' test and final stages: two docker builds and the mutation
     # gate over the changed packages. A ceiling, not a budget; not raised
     # by base#1547.
@@ -2410,7 +2426,7 @@ jobs:
     # sits on the shard that row names. Every other shard's verdict rests
     # on that one, since every shard builds the same commit from the same
     # pinned images, and ci-rollup needs every shard.
-    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu) }}
+    runs-on: ${{ fromJSON(needs.classify.outputs.runs_on_cpu_cores_2) }}
     strategy:
       fail-fast: false
       matrix:
@@ -2453,6 +2469,9 @@ jobs:
         # push and against the merge-base with origin/main otherwise.
         env:
           CONFIG_GEN_MUTATION_CONTEXT: "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-push' || 'pr' }}"
+          # Equal to the cpu-cores-2 this job declares; left unset it would be
+          # nproc, the whole host (base#2499).
+          CONFIG_GEN_REDPATH_JOBS: 2
         run: just test go-redpath ${{ matrix.shard }}/5
 
   commit-attribution:
@@ -2476,6 +2495,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: bash ./script/ci/check_commit_attribution.sh
+
+      - name: Check the range for undeclared test deletions
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: bash ./script/ci/check_removed_tests.sh
 
   ci-rollup:
     # Single aggregator required by branch protection. Every PR check

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -106,6 +108,7 @@ func TestMain_ExitsWithRunStatus(t *testing.T) {
 
 const fakeGremlins = `#!/bin/sh
 printf '%s\n' "$*" >>"${0%/*}/argv"
+printf '%s\n' "${GOFLAGS-}" >"${0%/*}/goflags"
 n="$(printf '%s' "$8" | tr ./ __)"
 [ -e "${0%/*}/${n}.none" ] && { echo 'No results to report.'; exit 0; }
 p=
@@ -187,14 +190,14 @@ func TestMutation(t *testing.T) {
 			start + mod + "/internal/a ok efficacy=90.0\n", ""},
 		{"a surviving mutant, whatever efficacy gremlins writes", mhead + "M\tdockerfile/config-gen/internal/a/a_test.go\n",
 			map[string]string{"__internal_a.json": killed(0, 2)}, 1,
-			start + pkgFailed + mod + "/internal/a reason=below measured=0.0\n" + gate, ""},
+			start + pkgFailed + mod + "/internal/a reason=below measured=0.0 lived=2 timed_out=0\n" + gate, ""},
 		{"just under the floor", mhead + "M\tdockerfile/config-gen/internal/a/a.go\n",
 			map[string]string{"__internal_a.json": killed(8, 1)}, 1,
-			start + pkgFailed + mod + "/internal/a reason=below measured=88.8\n" + gate, ""},
+			start + pkgFailed + mod + "/internal/a reason=below measured=88.8 lived=1 timed_out=0\n" + gate, ""},
 		{"one red package does not stop the next", mhead +
 			"M\tdockerfile/config-gen/internal/a/a.go\nM\tdockerfile/config-gen/x.go\n",
 			map[string]string{"___.json": killed(1, 2), "__internal_a.json": killed(3, 0)}, 1,
-			start + pkgFailed + mod + " reason=below measured=33.3\n" +
+			start + pkgFailed + mod + " reason=below measured=33.3 lived=2 timed_out=0\n" +
 				start + mod + "/internal/a ok efficacy=100.0\n" + gate,
 			"unleash --workers 1 --timeout-coefficient 10 -o REPORTS/0.json ./.\n" +
 				"unleash --workers 1 --timeout-coefficient 10 -o REPORTS/1.json ./internal/a\n"},
@@ -267,6 +270,246 @@ func TestMutation(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+const aloneSource = `package a
+
+func Pos(n int) bool {
+	return n > 0
+}
+
+func Next(n int) int {
+	n++
+	return n
+}
+`
+
+const aloneReport = `{"files":[{"file_name":"a.go","mutations":[` +
+	`{"type":"CONDITIONALS_BOUNDARY","status":"TIMED OUT","line":4,"column":11},` +
+	`{"type":"CONDITIONALS_NEGATION","status":"TIMED OUT","line":4,"column":11},` +
+	`{"type":"INCREMENT_DECREMENT","status":"KILLED","line":8,"column":3}]}]}`
+
+func atFloor(status string) string {
+	return strings.Replace(killed(9, 1), "LIVED", status, 1)
+}
+
+const aloneGo = `#!/bin/sh
+d="${0%/*}"
+if [ "$1" = list ]; then
+  printf '%s\n' '{"ImportPath":"` + mod + `"}' '{"ImportPath":"` + mod + `/internal/a"}'
+  exit 0
+fi
+src=
+while [ $# -gt 0 ]; do
+  [ "$1" = -overlay ] && src="$(sed -n 's/.*:"\([^"]*\)".*/\1/p' "$2")"
+  pkg="$1"
+  shift
+done
+printf '%s\n' "$pkg" >>"$d/tested"
+[ -n "$src" ] || exit "$(cat "$d/unmutated")"
+op="$(sed -n 's/.*return n *\([<>=]*\) *0.*/\1/p' "$src")"
+v="$(sed -n "s/^$op //p" "$d/verdicts")"
+[ "$v" = hang ] && exec sleep 30
+case "$v" in 1 | late) printf '%s\n' '{"Action":"fail","Package":"a","Test":"T"}' ;; esac
+[ "$v" = late ] && exec sleep 30
+exit "${v#silent }"
+`
+
+func TestMutationJudgesATimedOutMutantAlone(t *testing.T) {
+	const pkg = mod + "/internal/a"
+	nested := strings.Replace(aloneReport, "a.go", "sub/a.go", 1)
+	cases := []struct {
+		name, report, unmutated, verdicts string
+		status                            int
+		verdict, tested                   string
+	}{
+		{"killed alone", aloneReport, "0", ">= 1\n<= 1\n", 0,
+			pkg + " ok efficacy=100.0\n", "./internal/a ./internal/a ./internal/a ./internal/a"},
+		{"survives alone", aloneReport, "0", ">= 0\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=1 timed_out=1\n", "./internal/a ./internal/a"},
+		{"hangs alone", aloneReport, "0", ">= hang\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
+		{"go neither passes nor fails the test", aloneReport, "0", ">= 2\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
+		{"go fails without running the test", aloneReport, "0", ">= silent 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
+		{"fails a test and then hangs alone", aloneReport, "0", ">= late\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
+		{"the unmutated package fails its own tests", aloneReport, "1", ">= 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"the source holds no such mutant", strings.Replace(aloneReport, "CONDITIONALS_BOUNDARY", "INVERT_LOGICAL", 1),
+			"0", ">= 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"the source cannot be read", strings.Replace(aloneReport, "a.go", "gone.go", 1), "0", ">= 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"the mutated source cannot be written", aloneReport, "0", ">= 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"the mutant's own package is tested", nested, "0", ">= 1\n<= 1\n", 0,
+			pkg + " ok efficacy=100.0\n", "./internal/a/sub ./internal/a/sub ./internal/a/sub ./internal/a/sub"},
+		{"nothing is judged alone at the floor", atFloor("TIMED OUT"), "0", "", 0,
+			pkg + " ok efficacy=90.0\n", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := fake(t, dir, map[string]string{"go": aloneGo, "__internal_a.json": c.report,
+				"unmutated": c.unmutated, "verdicts": c.verdicts})
+			module, reports := filepath.Join(dir, "module"), filepath.Join(dir, "reports")
+			a := filepath.Join(module, "internal", "a")
+			err := errors.Join(os.MkdirAll(filepath.Join(a, "sub"), 0o755), os.Mkdir(reports, 0o755),
+				os.WriteFile(filepath.Join(a, "a.go"), []byte(aloneSource), 0o644),
+				os.WriteFile(filepath.Join(a, "sub", "a.go"), []byte(aloneSource), 0o644),
+				os.WriteFile(filepath.Join(dir, "manifest"), []byte(mhead+"M\tdockerfile/config-gen/internal/a/a.go\n"), 0o644))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(module)
+			args := []string{"mutation", "--manifest", filepath.Join(dir, "manifest"), "--module", mod, "--reports", reports}
+			if strings.HasSuffix(c.name, "hangs alone") {
+				args = append(args, "--alone-timeout", "2s")
+			}
+			if c.name == "the mutated source cannot be written" {
+				if err := os.Mkdir(filepath.Join(reports, "alone.go"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out, errOut bytes.Buffer
+			if got := run(args, &out, &errOut); got != c.status {
+				t.Fatalf("status %d, want %d; stderr %q", got, c.status, errOut.String())
+			}
+			if !strings.Contains(errOut.String(), c.verdict) {
+				t.Errorf("stderr %q, want it to hold %q", errOut.String(), c.verdict)
+			}
+			tested, _ := os.ReadFile(filepath.Join(bin, "tested"))
+			if got := strings.Join(strings.Fields(string(tested)), " "); got != c.tested {
+				t.Errorf("go tested %q, want %q", got, c.tested)
+			}
+			src, err := os.ReadFile(filepath.Join(a, "a.go"))
+			if err != nil || string(src) != aloneSource {
+				t.Errorf("the package source changed: %q, %v", src, err)
+			}
+		})
+	}
+}
+
+const toolchainSource = `package a
+
+import "syscall"
+
+var ready = 8 / (two() + 2)
+
+func two() int { return 2 }
+
+func Pos(n int) bool { return n > 0 }
+
+func Word(s string) string { return s + "x" }
+
+func Two(n int) bool { return n == 2 || n != 2 }
+
+func Gone(n int) {
+	if n > 5 {
+		_ = syscall.Kill(syscall.Getpid(), syscall.SIGKILL)
+	}
+}
+
+func Grow(n int) (kept [][]byte) {
+	for n < 0 {
+		_ = syscall.Setrlimit(syscall.RLIMIT_AS, &syscall.Rlimit{Cur: 1 << 32, Max: 1 << 32})
+		kept = append(kept, make([]byte, 1<<28))
+	}
+	return kept
+}
+`
+
+const toolchainTest = `package a
+
+import "testing"
+
+func TestAll(t *testing.T) {
+	Gone(5)
+	if !Pos(1) || Word("a") != "ax" || !Two(1) || ready != 2 || Grow(1) != nil {
+		t.Fatal("wrong")
+	}
+}
+`
+
+const toolchainGo = `#!/bin/sh
+d="${0%/*}"
+PATH="${PATH#*:}"
+mode="$(cat "$d/mode")"
+case "$mode $*" in
+*" list "*) printf '%s\n' '{"ImportPath":"` + mod + `/internal/a"}'; exit 0 ;;
+"cache "*-overlay*) export GOCACHE=/proc/none ;;
+"source "*-overlay*) rm "$d/../reports/alone.go" ;;
+"overlay "*-overlay*) echo '{' >"$d/../reports/alone.json" ;;
+"after "*-overlay*) : >"$d/spent" ;;
+"after "*) [ -e "$d/spent" ] && exit 1 ;;
+esac
+exec go "$@"
+`
+
+func mutantAt(kind, line, op string) string {
+	before, _, _ := strings.Cut(toolchainSource, line)
+	at, _ := json.Marshal(map[string]any{"type": kind, "status": "TIMED OUT",
+		"line": strings.Count(before, "\n") + 1, "column": strings.Index(line, op) + 1})
+	return `{"files":[{"file_name":"a.go","mutations":[` + string(at) + `]}]}`
+}
+
+func TestMutationJudgesAloneWithTheGoToolchain(t *testing.T) {
+	negated := mutantAt("CONDITIONALS_NEGATION", "func Pos(n int) bool { return n > 0 }", ">")
+	const passed, refused = "/internal/a ok efficacy=100.0\n", "/internal/a reason=below measured=0.0 lived=0 timed_out=1\n"
+	cases := []struct{ name, mode, report, verdict string }{
+		{"the test fails", "", negated, passed},
+		{"the package panics before its tests", "", mutantAt("ARITHMETIC_BASE", "var ready = 8 / (two() + 2)", "+"), passed},
+		{"the mutant does not compile", "", mutantAt("ARITHMETIC_BASE", `func Word(s string) string { return s + "x" }`, "+"), passed},
+		{"vet refuses the mutant", "", mutantAt("CONDITIONALS_NEGATION", "func Two(n int) bool { return n == 2 || n != 2 }", "=="), passed},
+		{"the test is killed by a signal", "", mutantAt("CONDITIONALS_BOUNDARY", "	if n > 5 {", ">"), refused},
+		{"the test runs out of memory", "", mutantAt("CONDITIONALS_NEGATION", "	for n < 0 {", "<"), refused},
+		{"the build cache is unusable", "cache", negated, refused},
+		{"the mutated source is gone", "source", negated, refused},
+		{"the overlay is unreadable", "overlay", negated, refused},
+		{"the unmutated package no longer passes afterwards", "after", negated, refused},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			fake(t, dir, map[string]string{"go": toolchainGo, "__internal_a.json": c.report, "mode": c.mode + "\n"})
+			module, reports := filepath.Join(dir, "module"), filepath.Join(dir, "reports")
+			a := filepath.Join(module, "internal", "a")
+			err := errors.Join(os.MkdirAll(a, 0o755), os.Mkdir(reports, 0o755),
+				os.WriteFile(filepath.Join(module, "go.mod"), []byte("module "+mod+"\n\ngo 1.21\n"), 0o644),
+				os.WriteFile(filepath.Join(a, "a.go"), []byte(toolchainSource), 0o644),
+				os.WriteFile(filepath.Join(a, "a_test.go"), []byte(toolchainTest), 0o644),
+				os.WriteFile(filepath.Join(dir, "manifest"), []byte(mhead+"M\tdockerfile/config-gen/internal/a/a.go\n"), 0o644))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(module)
+			var out, errOut bytes.Buffer
+			run([]string{"mutation", "--manifest", filepath.Join(dir, "manifest"), "--module", mod, "--reports", reports}, &out, &errOut)
+			if !strings.Contains(errOut.String(), mod+c.verdict) {
+				t.Errorf("stderr %q, want it to hold %q", errOut.String(), mod+c.verdict)
+			}
+		})
+	}
+}
+
+func TestMutationMeasuresTheBaselineUncached(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOFLAGS", "-ldflags=-X=a.b=c")
+	bin := fake(t, dir, map[string]string{"__internal_a.json": killed(2, 0)})
+	if err := os.WriteFile(filepath.Join(dir, "manifest"), []byte(mhead+"M\tdockerfile/config-gen/internal/a/a.go\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if got := run([]string{"mutation", "--manifest", filepath.Join(dir, "manifest"), "--module", mod,
+		"--reports", dir}, &out, &errOut); got != 0 {
+		t.Fatalf("status %d, want 0; stderr %q", got, errOut.String())
+	}
+	got, _ := os.ReadFile(filepath.Join(bin, "goflags"))
+	if want := "-ldflags=-X=a.b=c -count=1\n"; string(got) != want {
+		t.Errorf("gremlins ran with GOFLAGS %q, want %q", got, want)
 	}
 }
 
