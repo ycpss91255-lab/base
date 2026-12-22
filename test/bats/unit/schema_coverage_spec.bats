@@ -270,6 +270,47 @@ _TUI_MSG_UNTRANSLATED=(
 ${_why}${_missing}A key reached under ja or zh-CN with no row there renders in English and says nothing about it -- _tui_msg falls back to \${_TUI_MSG_EN[\$key]}. Either translate it, record it in _TUI_MSG_UNTRANSLATED with the locale, or declare it English-only with the reason."
 }
 
+@test "validation errors in every locale show format examples their validators accept (#1237)" {
+  _load_locale_tables
+
+  local -a _rows=(
+    "err.invalid_shm_size;_validate_shm_size;2gb 512mb;k/kb m/mb g/gb"
+    "err.invalid_port_mapping;_validate_port_mapping;8080:80 5000:5000/udp;[/tcp|udp]"
+    "err.invalid_env_kv;_validate_env_kv;KEY=VALUE;[A-Za-z0-9_]"
+    "err.invalid_network_name;_validate_network_name;my_bridge;[a-zA-Z0-9] [_.-]"
+    "err.invalid_capability;_validate_capability;SYS_ADMIN NET_ADMIN ALL;"
+  )
+  local _row _key _validator _examples _literals _loc _want _why=""
+  local -a _wanted
+  for _row in "${_rows[@]}"; do
+    IFS=';' read -r _key _validator _examples _literals <<< "${_row}"
+
+    read -ra _wanted <<< "${_examples}"
+    for _want in "${_wanted[@]}"; do
+      "${_validator}" "${_want}" || _why+="  ${_validator} rejects the example ${_want}"$'\n'
+    done
+
+    read -ra _wanted <<< "${_examples} ${_literals}"
+    for _loc in EN ZH_TW ZH_CN JA; do
+      local -n _t="_TUI_MSG_${_loc}"
+      if [[ -z "${_t[${_key}]:-}" ]]; then
+        _why+="  ${_loc} has no text for ${_key}"$'\n'
+      else
+        if [[ "${_loc}" != EN && "${_t[${_key}]}" == "${_TUI_MSG_EN[${_key}]}" ]]; then
+          _why+="  ${_loc} ${_key} is the English text"$'\n'
+        fi
+        for _want in "${_wanted[@]}"; do
+          [[ "${_t[${_key}]}" == *"${_want}"* ]] || _why+="  ${_loc} ${_key} does not show ${_want}"$'\n'
+        done
+      fi
+      unset -n _t
+    done
+  done
+
+  [[ -z "${_why}" ]] || fail "validation error format examples:
+${_why}"
+}
+
 # why: accessor the TUI routes through (#591)
 @test "_schema_i18n_key resolves scalar + list keys, falls back when free-form (#591)" {
   # The accessor the TUI routes through. Scalar + numbered-list keys resolve
