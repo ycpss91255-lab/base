@@ -10101,7 +10101,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 
 | Test | Description |
 |------|-------------|
-| `tool pins reader: a Dockerfile with no pin declaration FAILS rather than returning nothing` | A reader returning nothing would reduce both checks to empty-vs-empty agreement |
+| `tool pins reader: a Dockerfile with no pin declaration FAILS rather than returning nothing` | - |
 | `tool pins reader: a version is matched whole, not as a prefix of a longer one` | 0.11.0 must not be satisfied by 0.11.01 or by 10.11.0 |
 | `tool pins reader: the dots in a version are literal, not any-character` | An unescaped regex dot would let 0x11x0 pass as 0.11.0 |
 | `tool pins: the bash this image ships is the series the pin's table records` | The bash-per-series table the series was chosen on, asserted rather than left as a comment |

@@ -61,9 +61,9 @@
 # edit builds a new image before these tests read it. Under a caller-pinned
 # TEST_TOOLS_IMAGE -- which CI uses, and which a published tag may lag --
 # the image need not correspond to the checkout at all, and the
-# correspondence is asserted by tool_pin_agreement_spec.bats ("the alpine
-# this image runs on is the series the Dockerfile pins", "the bash this
-# image ships is the series the pin's table records"), not here.
+# correspondence is asserted by integration/test_tools_pins_spec.bats (every
+# pin, the alpine series included) and by tool_pin_agreement_spec.bats ("the
+# bash this image ships is the series the pin's table records"), not here.
 #
 # Nor are they the witness for the series pin itself. Which series is
 # pinned, and how far it is from its end of life, is alpine_eol_spec.bats's
