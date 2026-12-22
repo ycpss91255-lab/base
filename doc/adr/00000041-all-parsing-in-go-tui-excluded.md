@@ -45,6 +45,22 @@ Into `config-gen`, under ADR-00000039's rules (typed load, refusal with `file:li
 - The host probes, which call host programs the container cannot see. They pass raw facts to `config-gen`, as ADR-00000039 section 2 already requires.
 - `init.sh` and `upgrade.sh` bootstrap, which runs before any Go binary exists.
 
+**Amendment (#2686, 2026-12-11): `dist/script/base/just-version.sh` stays in
+shell.** It reads the one `ARG JUST_VERSION` declaration (#948, #988), and
+this record did not name it.
+
+- It belongs to the bootstrap. `init.sh` sources it, and CI runs it directly
+  to install `just`, in jobs that have no `config-gen` image at that point.
+- It is not one of the callers section 1 means by "`version_migrate.sh` and
+  its callers": it neither calls `version_migrate.sh` nor is called by it.
+  The semver parsing in `version_migrate.sh` still moves.
+- `config-gen` therefore gets no command that reads this declaration, and the
+  removal of the shell version helpers keeps `_just_pinned_version`.
+
+`test/bats/unit/just_version_shell_only_spec.bats` fails if the script starts
+to call Docker or `config-gen`. To move it later, `init.sh` and every CI job
+that runs it must first be able to obtain the `config-gen` image.
+
 ### 3. The TUI is excluded
 
 The TUI (`setup_tui.sh`, `_tui_conf.sh`, `_tui_backend.sh`) is unsupported while #1731 is open (option A). It is not migrated, and no TUI tests are written. S15 (#1451) stays parked. S23 (#1459) may disable the TUI entry point if the bridge removal breaks it.
