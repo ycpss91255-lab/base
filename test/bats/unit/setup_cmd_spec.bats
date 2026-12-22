@@ -1554,6 +1554,53 @@ value = "2"'
   assert_output "${kept}"$'\n'"${remaining%$'\n'*}"
 }
 
+_remove_multiline_arg() {
+  local conf="${TEMP_DIR}/setup.toml"
+  local kept=$'[[build.args]]\nkey = "B"\nvalue = "2"'
+  printf '%s\n' '[[build.args]]' 'key = "A"' "$1" "${kept}" > "${conf}"
+  printf '%s%s\n' "$2" "${kept}" > "${TEMP_DIR}/want.toml"
+
+  shift 2
+  run main remove "$@" --base-path "${TEMP_DIR}"
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${conf}"
+  assert_success
+}
+
+@test "remove build.arg drops a continued hash line with the closing quotes (#2968)" {
+  _remove_multiline_arg $'value = """x\\\n# y"""\n' '' build.arg 'A=x# y'
+}
+
+@test "remove build.arg drops a hash line between two continuations (#2968)" {
+  _remove_multiline_arg $'value = """x\\\n# y\\\nz"""\n' '' build.arg 'A=x# yz'
+}
+
+_remove_arg_before_network() {
+  local conf="${TEMP_DIR}/setup.toml"
+  local first=$'[[build.args]]\nkey = "A"\nvalue = "1"'
+  local second=$'[[build.args]]\nkey = "B"\nvalue = "2"'
+  local network=$'[network]\nmode = "host"'
+  printf '%s\n%s%s\n\n%s\n%s\n' "${first}" "$1" "${second}" "$2" "${network}" > "${conf}"
+  printf '%s\n\n%s\n%s\n' "${first}" "$2" "${network}" > "${TEMP_DIR}/want.toml"
+
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${conf}"
+  assert_success
+}
+
+@test "remove a middle build.arg leaves one blank line before the network banner (#2968)" {
+  _remove_arg_before_network $'\n' '# banner'
+}
+
+@test "remove adjacent build.arg keeps the only blank line before the network banner (#2968)" {
+  _remove_arg_before_network '' '# banner'
+}
+
+@test "remove build.arg preserves spacing before and between network comments (#2968)" {
+  _remove_arg_before_network '' $'# banner\n\n# network settings'
+}
+
 # ── remove gives back the file add started from (base#1363) ───────────
 #
 # `remove` rewrites setup.toml in place, so it must touch only the entry

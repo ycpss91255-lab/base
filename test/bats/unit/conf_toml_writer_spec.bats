@@ -567,6 +567,25 @@ EOF
   refute_line --regexp '^build	arg_2	'
 }
 
+_write_without_first_arg() {
+  local -a _k=() _v=()
+  local kept=$'[[build.args]]\nkey = "B"\nvalue = "2"'
+  printf '%s\n' '[[build.args]]' 'key = "A"' "$1" "${kept}" > "${CONF}"
+  printf '%s\n' "${2-}${kept}" > "${TEMP_DIR}/want.toml"
+
+  _write_setup_conf "${CONF}" "${CONF}" _k _v "build.arg_1"
+  run diff -u "${TEMP_DIR}/want.toml" "${CONF}"
+  assert_success
+}
+
+@test "_write_setup_conf removes build.arg_1 with a comment between the key and a multiline value (#2968)" {
+  _write_without_first_arg $'# c\nvalue = """\nx\n"""' $'# c\n'
+}
+
+@test "_write_setup_conf removes build.arg_1 with a hash line inside a multiline value (#2968)" {
+  _write_without_first_arg $'value = """\n# not a comment\n"""'
+}
+
 @test "_write_setup_conf keeps trailing notes at EOF after removing the last entry (#2968)" {
   local conf="${TEMP_DIR}/setup.toml"
   local -a keys=() values=()
