@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **738 tests**.
+Integration specs under `test/bats/integration/`: **743 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -684,7 +684,7 @@ when detect returns 0, as apply_migrations does.
 | `s43 orch golden: dockerfile goldens equal their fixtures` | the notice rewrites nothing, so every .dockerfile golden is its fixture. |
 | `s43 orch golden: every fixture has exactly its four goldens and no extra` | each orch fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
+### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (22)
 
 Before any Go migration exists, the shell `apply_migrations`
 (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -713,6 +713,11 @@ base#2055 partition).
 | `s43 pip golden: pip line opening a continued RUN is kept` | a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
 | `s43 pip golden: continued-RUN events goldens equal the issue's literal events` | the issue gives the kept-line events as literals for both continuation shapes; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: ARG-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: setup.toml-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: missing config directory keeps the pip line` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig events goldens equal the issue's literal events` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig files goldens are 0 bytes and dockerfiles equal their fixtures` | - |
 | `s43 pip golden: absent events golden equals the issue's literal events` | the issue gives the dropped-block events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: absent dockerfile golden equals the issue's literal` | the issue gives the Dockerfile after the drop as a literal. |
 | `s43 pip golden: absent files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
