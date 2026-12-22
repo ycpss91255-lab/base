@@ -14,8 +14,7 @@
 # CI and `test.sh --selection` never run this file from the working tree:
 # script/ci/selection_at_base.sh runs the BASE side's copy, so a pull
 # request that edits the map is judged by the map as it was before the
-# edit. The map reads no file but the deny list beside it
-# (config_gen_paths.sh), so the base copy runs from any directory.
+# edit.
 #
 # The selection is the union over every changed path, and every job starts
 # unselected. A path takes the first row that matches it:
