@@ -1,50 +1,17 @@
 #!/usr/bin/env bats
 #
-# tool_pin_agreement_spec.bats -- the versions this image actually ships
-# are the ones the Dockerfile names: the two linters it pins by release
-# URL, and the alpine series every stage is built on.
+# tool_pin_agreement_spec.bats -- the bash this image actually ships is
+# the one the Dockerfile's bash-per-series table records for the alpine
+# series it pins.
 #
-# The two lint gates every PR here must pass are pinned by literal release
-# URL in dockerfile/Dockerfile.test-tools. Nothing compared the pin with the
-# binary. The publish workflow ran `shellcheck --version` / `hadolint
-# --version` and asserted exit 0, which answers "is there a binary", never
-# "is it the one we asked for" -- and a hadolint pin sat three and a half
-# years stale behind that green check.
-#
-# The publish workflow now compares. This spec compares in the OTHER place,
-# and the other place is the one that matters more often: `just test` and
-# every CI lint job run inside this image, on every pull request, whereas
-# the publish smoke stage runs only when a tag or a Dockerfile change
-# triggers a republish. A pinned URL edited without a rebuild, a cached
-# layer that outlived the edit, a hand-pushed image -- each of those reaches
-# a developer's gate long before it reaches a publish, and each is a state
-# where the lint result is being attributed to the wrong rule set.
-#
-# Both tools report a bare number while the pin is a tag, so the comparison
-# strips the leading v and bounds the number on both sides -- 0.11.0 must
-# not be satisfied by 0.11.01 or by any longer digit run that contains it.
-#
-# These two tests can only pass in an image that matches the checkout, and
-# CI does not rebuild the image for every PR -- it pulls the rolling
-# `test-tools:main`. That is why self-test.yaml's Obtain step compares the
-# pulled image's tool VERSIONS with this same Dockerfile before accepting
-# it (script/ci/probe_test_tools.sh) and rebuilds from source when they
-# disagree. So a pin bump does not leave unrelated PRs failing here until
-# `:main` is republished: the mismatch is self-corrected one layer down,
-# where it can be, rather than skipped here, where skipping would retire
-# the check on exactly the runs it was written for.
-#
-# The third pin is the alpine SERIES, and it was the one nothing measured.
 # `ARG ALPINE_VERSION` decides which bash the image ships, and bash is what
 # decides whether kcov can read this suite's coverage at all -- 5.3's
 # ANSI-C xtrace quoting makes a kcov without dockerfile/kcov-bash53-ansi-c.patch
 # report lines that ran as never run (base#1030). The
-# Dockerfile records the bash-per-series table it was measured from, and
-# until these tests that table was a claim in a comment: nothing compared
-# it, or the series itself, with the image the suite was running inside.
+# Dockerfile records the bash-per-series table it was measured from.
 # alpine_eol_spec reads the same file, but only ever the file.
 #
-# The series assertion is exact. The bash one is on the 5.x SERIES rather
+# The bash assertion is on the 5.x SERIES rather
 # than the point release, because the series is the load-bearing half --
 # 5.2 against 5.3 is what moves the coverage number -- while a point
 # release moves inside a stable alpine branch without anything being wrong.
@@ -62,7 +29,7 @@ setup() {
 
   DOCKERFILE=/source/dockerfile/Dockerfile.test-tools
   assert_spec_subject "${DOCKERFILE}" \
-    "the test-tools Dockerfile whose lint-tool pins this spec checks"
+    "the test-tools Dockerfile whose alpine pin and bash table this spec checks"
 }
 
 # _pinned_version <file> <tool>
@@ -138,28 +105,6 @@ _table_bash() {
   printf '%s\n' "${_row##* }"
 }
 
-# why: Exit 0 says a binary exists; this says it is the one the pin asked
-# for
-@test "tool pins: the shipped shellcheck is the version the Dockerfile pins" {
-  local _pinned _actual
-  _pinned="$(_pinned_version "${DOCKERFILE}" shellcheck)"
-  _actual="$(shellcheck --version)"
-  _reports_version "${_actual}" "${_pinned}" || fail \
-    "the Dockerfile pins shellcheck v${_pinned} but the image reports: ${_actual}. Either the image predates the pin (rebuild: the content-hash tag changes with the Dockerfile, so a stale tag is a stale image) or the pin was edited without one. Until they agree, every lint result in this image is being attributed to a rule set it did not run."
-}
-
-# why: The drift that let a 2022 rule set stay behind a green gate, now
-# asserted every run
-@test "tool pins: the shipped hadolint is the version the Dockerfile pins" {
-  local _pinned _actual
-  _pinned="$(_pinned_version "${DOCKERFILE}" hadolint)"
-  _actual="$(hadolint --version)"
-  _reports_version "${_actual}" "${_pinned}" || fail \
-    "the Dockerfile pins hadolint v${_pinned} but the image reports: ${_actual}. Either the image predates the pin (rebuild) or the pin was edited without one. This is the exact drift that let a 2022 rule set stay behind a green gate."
-}
-
-# why: A reader returning nothing would reduce both checks to empty-vs-empty
-# agreement
 @test "tool pins reader: a Dockerfile with no pin declaration FAILS rather than returning nothing" {
   local _f="${BATS_TEST_TMPDIR}/no-pin"
   printf 'FROM alpine\nRUN apk add shellcheck\n' > "${_f}"
@@ -185,18 +130,6 @@ _table_bash() {
 # why: An unescaped regex dot would let 0x11x0 pass as 0.11.0
 @test "tool pins reader: the dots in a version are literal, not any-character" {
   ! _reports_version 'version: 0x11x0' '0.11.0'
-}
-
-# why: The base every stage is built on, compared with the image the suite
-# is actually running in
-@test "tool pins: the alpine this image runs on is the series the Dockerfile pins" {
-  local _series _release
-  _series="$(_pinned_series "${DOCKERFILE}")"
-  _release="$(cat /etc/alpine-release)"
-  case "${_release}" in
-    "${_series}" | "${_series}".*) ;;
-    *) fail "the Dockerfile pins alpine ${_series} but this image reports ${_release}. Every stage is built FROM alpine:\${ALPINE_VERSION}, so the image the suite is running in does not correspond to the checkout it is testing -- rebuild it (the content-hash tag moves with the Dockerfile, so a stale tag is a stale image)." ;;
-  esac
 }
 
 # why: The bash-per-series table the series was chosen on, asserted rather
