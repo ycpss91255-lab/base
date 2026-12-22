@@ -82,8 +82,9 @@ longer block every change and block a release instead.
 No roster row is removed or changed, and the specs that read the roster as
 data (every row still applies to its subject, has a witness, and fits its
 leg) still run on every pull request but a docs-only one. No redpath case is
-removed or changed either, and `config_gen_gates_spec.bats` still runs the
-redpath against a stub runner on every pull request that selects coverage.
+removed or changed either, and the `config_gen_redpath_run`, `_table` and
+`_contract` specs still run the redpath against a stub runner on every pull
+request that selects coverage.
 `config-gen-gates` keeps its own selection, and ADR-00000039's rule that one
 recipe runs the Go gates in every environment stands: that recipe is
 `just test go-gates`.

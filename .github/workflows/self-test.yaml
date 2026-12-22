@@ -431,16 +431,19 @@ jobs:
             sel_out="$(bash "${sel_sh}" --base "${BASE}" \
                          --event "${sel_event}" --diff)" || sel_out=""
           fi
+          pr_off=false
           for job in config-gen coverage coverage-gate acceptance system \
                      worker-selftest shellcheck hadolint bats-fragile \
                      test-tools-image-arm64; do
             val="$(sed -n "s/^${job}=//p" <<< "${sel_out}")"
             [[ "${val}" == "false" ]] || val=true
+            [[ "${job}" != "bats-fragile" || "${bats_unit}" != "true" ]] || val="${pr_off}"
             echo "select_${job//-/_}=${val}" >> "${GITHUB_OUTPUT}"
             # On a pull request the uninstrumented unit shards follow
             # coverage's selection (base#2390).
             if [[ "${job}" == "coverage" ]]; then
-              echo "select_bats_unit=${val}" >> "${GITHUB_OUTPUT}"
+              bats_unit="${val}"
+              echo "select_bats_unit=${bats_unit}" >> "${GITHUB_OUTPUT}"
             fi
           done
           # Exception to the fail-closed rule above (base#2392): this step
@@ -448,7 +451,6 @@ jobs:
           # are always off, whatever the base selection said. bats-unit is the
           # PR's unit gate; coverage runs on merge_group, main push, tag and
           # dispatch. Written after the loop so the later line wins.
-          pr_off=false
           for job in coverage coverage_gate; do
             echo "select_${job}=${pr_off}" >> "${GITHUB_OUTPUT}"
           done
@@ -935,11 +937,7 @@ jobs:
     #                     series that does not exist, which is why the row
     #                     is derived and not written
     #   catalog-description
-    #                     every `@test` in the spec trees carries a
-    #                     `# why:` block on the lines above it, every
-    #                     block is attached to a test, and the count of
-    #                     tests that still have none stays under the
-    #                     transition ceiling the driver declares. The
+    #                     every `# why:` block is attached to a test. The
     #                     catalogue under doc/test/ is rendered from those
     #                     blocks, so this is the rule at its source rather
     #                     than over the rendered table
@@ -2497,6 +2495,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: bash ./script/ci/check_commit_attribution.sh
+
+      - name: Check the range for undeclared test deletions
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: bash ./script/ci/check_removed_tests.sh
 
   ci-rollup:
     # Single aggregator required by branch protection. Every PR check

@@ -46,6 +46,21 @@ esac'
   export CONFIG_GEN_IMAGE=config-gen:setup-spec
 }
 
+count_sha256sum_runs() {
+  export SHA256SUM_RUNS="${MOCK_DIR}/sha256sum.runs"
+  : > "${SHA256SUM_RUNS}"
+  mock_cmd sha256sum "echo run >> \"\${SHA256SUM_RUNS}\"
+exec $(command -v sha256sum) \"\$@\""
+}
+
+assert_sha256sum_runs() {
+  local _want="${1}" _runs
+  _runs="$(wc -l < "${SHA256SUM_RUNS}")"
+  (( _runs == _want )) && return 0
+  printf 'sha256sum ran %s times, expected %s\n' "${_runs}" "${_want}"
+  return 1
+}
+
 cleanup_mock_dir() {
     [[ -n "${MOCK_DIR:-}" ]] && rm -rf "${MOCK_DIR}"
 }
@@ -1309,4 +1324,32 @@ assert_bridge_refusal() {
     assert_equal "${status}" "${_want}"
     assert_equal "${output}" ""
     assert_stderr_contains "$@"
+}
+
+seed_argv_hooks() {
+    local _repo="${1:?BUG: seed_argv_hooks expects a repo dir}"
+    local _wrapper="${2:?BUG: seed_argv_hooks expects a wrapper name}"
+    local _kind
+    export HOOK_ARGV_DIR="${HOOK_ARGV_DIR:-${TEMP_DIR:?}/hook-argv}"
+    mkdir -p "${HOOK_ARGV_DIR}"
+    for _kind in pre post; do
+        mkdir -p "${_repo}/script/hooks/${_kind}"
+        cat > "${_repo}/script/hooks/${_kind}/${_wrapper}.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '<%s>\n' "$@" > "${HOOK_ARGV_DIR}/$(basename "$(dirname "$0")")"
+HOOK
+        chmod +x "${_repo}/script/hooks/${_kind}/${_wrapper}.sh"
+    done
+}
+
+assert_hook_argv() {
+    local _kind="${1:?BUG: assert_hook_argv expects pre or post}"
+    shift
+    local _file="${HOOK_ARGV_DIR:?BUG: seed_argv_hooks first}/${_kind}"
+    [[ -f "${_file}" ]] || fail "${_kind} hook never ran (no ${_file})"
+    assert_equal "$(cat "${_file}")" "$(printf '<%s>\n' "$@")"
+}
+
+canonical_expr() {
+  sed -E 's/\$\{\{[[:space:]]*/${{ /g; s/[[:space:]]*\}\}/ }}/g'
 }

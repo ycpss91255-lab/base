@@ -267,7 +267,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 daa2a397292e -->
+<!-- sync: per-repo-runtime-configuration bcf8b282e604 82a5a1cc516a -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -295,9 +295,10 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 寫進 `.env.generated` 的 `WS_PATH`，所以提交的檔案與機器無關。後續執行以
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
-會拒絕（`--force` 會先備份成 `setup.toml.bak`）。
+會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
 
-<!-- sync: one-conf-15-sections a6f1ae3719e2 4dd8a551c73a -->
+<!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
 ### 單一 conf、15 個 section
 
 下面這份 section 清單不是散文，而是 `SCHEMA_SECTIONS`
@@ -309,18 +310,22 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
            推導出 <DOCKER_HUB_USER>-<IMAGE_NAME>）。想同時跑兩個
            checkout，就在 setup.local.toml 依 WORKTREE 各自設定
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu、apt_mirror_debian            # Dockerfile build args
+[build]    target_arch（留空 = host 的 arch）、network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args，寫成 [[build.args]] 的
+           key/value block（template：APT_MIRROR_UBUNTU、APT_MIRROR_DEBIAN、TZ）
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service 層級的 `runtime: nvidia`
            dri_groups (auto|off) — GUI service 上 iGPU /dev/dri 的 group_add
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            預設 unless-stopped;屬於 DEPLOY 範疇 — 見
            doc/guide/lifecycle.md。init (true|false) — Docker init/PID1
            reaper;預設 true。watchdog_* — 容器內健康檢查（opt-in）
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none)、ipc、pid (host|private)、privileged
-           port_N = host:container（只有 bridge 模式才會 publish）
+[network]  mode (host|bridge|none)、ipc、pid (host|private)
+           network_name、port_N = host:container（兩者都只在 bridge 模式生效）
 [security] privileged（false）、cap_add_N、cap_drop_N、security_opt_N
-           （以及對應的 *_inherit 開關;預設精簡，要用才開）
+           （預設精簡，要用才開;對應的 *_inherit 開關用在
+           ["stage:<name>"] override）
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once 預設值，寫進產生的 .env
            並 bake 成 deployable stage 的 ENV;每次任務都會變的變數請放
@@ -456,7 +461,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 資料，重生永遠安全。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands f50975a62b81 5be8c379c0e6 -->
+<!-- sync: setupsh-subcommands 783f1d9ffc65 40939ee2063b -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -472,7 +477,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 | `list [<section>]` | key = value 形式的 dump |
 | `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值刪除。可加 `--local` |
-| `reset [-y\|--yes]` | 回復 template 預設；舊 `setup.toml` → `setup.toml.bak`、舊 `.env.generated` → `.env.generated.bak`。不會動 `.env.local` |
+| `reset [-y\|--yes]` | 回復 template 預設；舊 `setup.toml` → `setup.toml.bak`、舊 `.env` → `.env.bak`、舊 `.env.generated` → `.env.generated.bak`。不會動 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；見 [field-deploy.md](../guide/field-deploy.md) |
 
 有型別的鍵會走 `_tui_conf.sh` 的 validator（與 TUI 同一套）。`set` / `add` /
@@ -510,7 +515,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating fd94f9918e1b 6b7869b38cee -->
+<!-- sync: updating ae81d427ed0c 05d4a7d94029 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -573,7 +578,10 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 > **從 `v0.41.0`（或更早）升級到已經搬過檔案的 tree。** 驅動升級的腳本
 > 是你自己 `.base/` 裡 vendored 的那一份，所以實際跑的是舊 release 的版
 > 本。`v0.41.0` 以前的 release 呼叫 `./.base/init.sh`，而 `dist/` 重整
-> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。如果你已經踩到這個失
+> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。這樣升級目前仍可行，
+> 但不在支援範圍：base 只保證從 `v0.43.0`（包含它的 rc 版本）開始的升級。
+> 更舊的 repo 應該在新版本重新加入 `.base`，見
+> [CONTEXT.md](../../CONTEXT.md) 的 **Support floor**。如果你已經踩到這個失
 > 敗（`.base/.version` 已經跳版、`just --list` 說找不到 justfile），沒
 > 有任何東西損壞 — 只是 resync 沒跑到。手動跑一次並 commit：
 >
@@ -611,7 +619,7 @@ export。
 每週的升級「提醒」（`check-base-version.sh`）讀的是另一個變數 `BASE_REPO`；
 見 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 b50d281ea1d7 -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 4ae30d945922 -->
 #### upgrade.sh 會改寫你 repo 裡的哪些檔案
 
 `.base/` 是 base 的，其他都是你的。即使如此，升級對 `.base/` 以外**並非**
@@ -653,6 +661,14 @@ upgrade.sh **不會**動的：`setup.toml` 裡除了上面這些 migration 以�
 若上游 `.base/dist/config/` 或 `.base/dist/setup.toml` 自上次 pull 後有變動，
 upgrade.sh 會印出 `diff -ruN .base/dist/config config` 提示，由你自行
 reconcile，而不是替你合併。
+
+**init 會建立連結的路徑上，你自己的檔案**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）也會保留：一般檔案，或指向你自己檔案的 symlink，都維持
+原樣，並印出警告指名該檔。要取代 base 的 wrapper 就用這個方式。之後該檔不會再
+跟著 base 更新；要改回來，刪掉它再跑 `./.base/init.sh`。只想在 wrapper 前後加
+步驟，請改用 `script/hooks/`。沒改過的 base 檔案複本不算你的檔案，不論來自目前
+版本或 repo 歷史中的舊版，都會換回連結。淺層 clone 可能缺少那段歷史，這時複本會
+當成你的檔案保留並印出警告。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 24ce5bf1f0fd -->
 #### 自動升版（選用）
