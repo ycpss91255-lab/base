@@ -59,6 +59,7 @@ _canonical_gitignore_entries() {
 .env.local.toml
 .env.generated
 .env.bak
+.env.generated.bak
 .env.local.bak
 env.local.toml
 compose.yaml

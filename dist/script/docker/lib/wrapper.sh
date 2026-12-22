@@ -113,7 +113,9 @@ _wrapper_msg() {
 #
 # _wrapper_lang_prepass <verb> "$@"
 #
-# Scans the wrapper's argv for `--lang <value>` and seeds the global
+# Scans up to `--` for every verb and stops at the CMD boundary for
+# run/exec, matching the `-C` pre-scan in bootstrap.sh (base#2568).
+# The first `--lang <value>` in that range seeds the global
 # _LANG before the main parse loop runs, so usage (which exits via
 # -h/--help) renders in the requested locale even when --help precedes
 # --lang on the command line. The canonical main parse loop still
@@ -131,14 +133,41 @@ _wrapper_msg() {
 _wrapper_lang_prepass() {
   local _verb="${1:?_wrapper_lang_prepass requires verb}"
   shift
-  local _i
-  for (( _i=1; _i<=$#; _i++ )); do
-    if [[ "${!_i}" == "--lang" ]]; then
-      local _next=$((_i+1))
-      _LANG="${!_next:-}"
-      _sanitize_lang _LANG "${_verb}"
-      break
-    fi
+  while (( $# > 0 )); do
+    case "$1" in
+      --)
+        break
+        ;;
+      --lang)
+        _LANG="${2:-}"
+        _sanitize_lang _LANG "${_verb}"
+        break
+        ;;
+    esac
+
+    # Stop at the CMD boundary so its --lang cannot set the wrapper locale
+    # (base#2568). Keep the run/exec option lists and arity in sync with
+    # the chdir pre-scan in bootstrap.sh, which handles -C/--chdir itself.
+    case "${_verb}:$1" in
+      run:-t|run:--target|run:--gui|run:-C|run:--chdir|\
+      exec:-t|exec:--target|exec:-C|exec:--chdir)
+        (( $# >= 2 )) || break
+        shift 2
+        ;;
+      run:-h|run:--help|run:-d|run:--detach|run:-s|run:--setup|run:--gui=*|\
+      run:--no-x11-cookie|run:--build|run:--no-rm|run:--dry-run|\
+      run:-v|run:--verbose|run:-vv|run:--very-verbose|\
+      exec:-h|exec:--help|exec:--dry-run|exec:-v|exec:--verbose|\
+      exec:-vv|exec:--very-verbose|exec:-T|exec:--no-tty|exec:-i|exec:--tty)
+        shift
+        ;;
+      run:*|exec:*)
+        break
+        ;;
+      *)
+        shift
+        ;;
+    esac
   done
 }
 

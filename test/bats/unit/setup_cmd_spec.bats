@@ -2136,6 +2136,16 @@ EOF
   assert_success
 }
 
+@test "main reset --yes fails and leaves setup.toml as it was when a backup cannot be written (base#2541)" {
+  printf '# CUSTOM_MARKER\n[network]\nmode = "bridge"\n' > "${TEMP_DIR}/setup.toml"
+  cp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/before"
+  cp() { [[ "${*: -1}" == *.bak ]] && return 1; command cp "$@"; }
+  run main reset --yes --base-path "${TEMP_DIR}"
+  assert_failure
+  run cmp "${BATS_TEST_TMPDIR}/before" "${TEMP_DIR}/setup.toml"
+  assert_success
+}
+
 @test "main reset --yes does NOT regenerate .env" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   : > "${TEMP_DIR}/.env.generated"
@@ -3432,6 +3442,16 @@ _seed_post_setup_hook() {
   run -9 bash /source/dist/script/docker/wrapper/setup.sh \
     show bogus-section --base-path "${TEMP_DIR}"
   assert_output --partial "POST_SETUP_HOOK_FIRED"
+}
+
+@test "setup.sh pre/post hooks receive the wrapper's original argv, subcommand included (base#2540)" {
+  seed_argv_hooks "${TEMP_DIR}" setup
+  cd "${TEMP_DIR}"
+  run bash /source/dist/script/docker/wrapper/setup.sh \
+    list --base-path "${TEMP_DIR}"
+  assert_success
+  assert_hook_argv pre list --base-path "${TEMP_DIR}"
+  assert_hook_argv post list --base-path "${TEMP_DIR}"
 }
 
 @test "setup.sh apply aborts where a handler command fails mid-apply (#956)" {

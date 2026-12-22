@@ -10,10 +10,9 @@
 #   --networks → until=10m   (network address-pool reclaim, the common case)
 #   --images   → until=24h   (dangling images from aborted builds)
 #   --builder  → until=24h   (buildx cache, large disk reclaim)
-#   --volumes  → no filter   (volume prune ignores --filter on most engines;
-#                              we still pass it for forward-compat, and we
-#                              prompt for confirmation since volumes hold
-#                              user state)
+#   --volumes  → no time filter. Warn if --until is supplied because it
+#                does not apply to volumes (base#2539). Prompt for
+#                confirmation because volumes hold user data.
 #
 # Refs
 
@@ -56,6 +55,10 @@ _msg_info() {
     zh-CN:volume_prompt)    echo "即将执行 docker volume prune（会永久删除未使用的 volume 与其数据）。确定？[y/N]" ;;
     ja:volume_prompt)       echo "docker volume prune を実行します（未使用 volume とそのデータを永久に削除）。続行しますか？[y/N]" ;;
     *:volume_prompt)        echo "About to run docker volume prune (permanently removes unused volumes AND their data). Proceed? [y/N]" ;;
+    zh-TW:volume_until_ignored) echo "--until 不適用於 --volumes。docker volume prune 沒有依建立時間篩選的功能，所有未使用的 volume 都會被清除，無論建立時間。" ;;
+    zh-CN:volume_until_ignored) echo "--until 不适用于 --volumes。docker volume prune 没有按创建时间筛选的功能，所有未使用的 volume 都会被清理，无论创建时间。" ;;
+    ja:volume_until_ignored)    echo "--until は --volumes には適用されません。docker volume prune に until フィルターはなく、作成日時に関係なく未使用の volume はすべて削除されます。" ;;
+    *:volume_until_ignored)     echo "--until does not apply to --volumes. Docker volume prune has no until filter and removes all unused volumes regardless of creation time." ;;
     zh-TW:volume_aborted)   echo "已中止 volume prune。" ;;
     zh-CN:volume_aborted)   echo "已中止 volume prune。" ;;
     ja:volume_aborted)      echo "volume prune を中止しました。" ;;
@@ -118,7 +121,8 @@ usage() {
   --owner NAME      覆寫 owner 比對值（預設讀 .env 的 DOCKER_HUB_USER；
                     .env 缺則 fallback 偵測 docker info / \$USER / id -un）
   --repo NAME       縮 scope，只考慮 `<owner>/<name>-*` image。可重複指定多次。
-  --until DURATION  覆寫所有 prune 的 --filter until=<dur>（例：1h, 7d）
+  --until DURATION  覆寫 --networks / --images / --builder 的 --filter until=<dur>（例：1h, 7d）
+                    不適用於 --volumes
   -y, --yes         跳過 --volumes 及 --worktree-orphans 的互動確認
   --dry-run         只印出將執行的 docker 指令，不實際執行
   --lang LANG       設定訊息語言（en|zh-TW|zh-CN|ja；預設: en）
@@ -185,7 +189,8 @@ EOF
   --owner NAME      覆写 owner 比对值（默认读 .env 的 DOCKER_HUB_USER；
                     .env 缺则 fallback 检测 docker info / \$USER / id -un）
   --repo NAME       缩 scope，只考虑 `<owner>/<name>-*` image。可重复指定多次。
-  --until DURATION  覆写所有 prune 的 --filter until=<dur>（例：1h, 7d）
+  --until DURATION  覆写 --networks / --images / --builder 的 --filter until=<dur>（例：1h, 7d）
+                    不适用于 --volumes
   -y, --yes         跳过 --volumes 及 --worktree-orphans 的交互确认
   --dry-run         只打印将执行的 docker 命令，不实际执行
   --lang LANG       设置消息语言（en|zh-TW|zh-CN|ja；默认: en）
@@ -261,7 +266,8 @@ EOF
   --owner NAME      owner 比較値を上書き（デフォルトは .env の DOCKER_HUB_USER；
                     .env 不在時は docker info / \$USER / id -un フォールバック）
   --repo NAME       scope を絞り、`<owner>/<name>-*` のみ候補化。複数指定可。
-  --until DURATION  全 prune の --filter until=<dur> を上書き（例: 1h, 7d）
+  --until DURATION  --networks / --images / --builder の --filter until=<dur> を上書き（例: 1h, 7d）
+                    --volumes には適用されません
   -y, --yes         --volumes 及び --worktree-orphans の確認プロンプトをスキップ
   --dry-run         実行される docker コマンドを表示するのみ（実行はしない）
   --lang LANG       メッセージ言語を設定（en|zh-TW|zh-CN|ja；デフォルト: en）
@@ -367,7 +373,8 @@ Options:
   --repo NAME       Narrow scope: only consider `<owner>/<name>-*` images.
                     Repeatable.
   --until DURATION  Override the per-target default --filter until=<dur>
-                    (e.g. 1h, 7d). Applies to whichever targets are selected.
+                    (e.g. 1h, 7d) for --networks / --images / --builder.
+                    It does not apply to --volumes (docker volume prune has no until filter).
   -y, --yes         Skip the --volumes and --worktree-orphans prompts.
   --dry-run         Print the docker commands that would run, but do not execute.
   --lang LANG       Set message language (en|zh-TW|zh-CN|ja; default: en).
@@ -394,12 +401,28 @@ _run_prune() {
   local kind="${1:?_run_prune requires kind}"
   local until_val="${2-}"
   local -a cmd=(docker "${kind}" prune -f)
+  # Docker volume prune does not support the until filter.
   if [[ -n "${until_val}" && "${kind}" != "volume" ]]; then
-    # docker volume prune does not honor --filter until= on most engines.
-    # Skipping the flag avoids a "filter until is unsupported" warning.
     cmd+=(--filter "until=${until_val}")
   fi
-  _dry_run_cmd "${cmd[@]}"
+  if [[ "${DRY_RUN:-false}" == true ]]; then
+    _dry_run_cmd "${cmd[@]}"
+    return $?
+  fi
+  # Shared CPU-host daemon: docker allows one prune at a time, so a prune
+  # run by another job makes ours fail with "a prune operation is already
+  # running". That is not this job's failure: log it, skip the kind, go on
+  # (base#2329). Any other error keeps failing as before.
+  local _err_file _rc=0
+  _err_file="$(mktemp)"
+  "${cmd[@]}" 2>"${_err_file}" || _rc=$?
+  cat "${_err_file}" >&2
+  if [[ "${_rc}" -ne 0 ]] && grep -q 'a prune operation is already running' "${_err_file}"; then
+    _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}" "kind=${kind}"
+    _rc=0
+  fi
+  rm -f "${_err_file}"
+  return "${_rc}"
 }
 
 # ── worktree-orphans prune ───────────────────────────────────────────
@@ -586,6 +609,7 @@ _run_worktree_orphans_prune() {
 }
 
 main() {
+  local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
   # shared --lang pre-pass. See lib/wrapper.sh.
   _wrapper_lang_prepass prune "$@"
@@ -727,13 +751,12 @@ main() {
 
   # pre-prune hook fires after arg parsing + target selection,
   # before any docker prune fires. Skipped under --dry-run.
-  _run_pre_hook prune "$@" || exit $?
+  _run_pre_hook prune "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   # Resolve per-target until value: --until overrides the per-kind default.
   local _net_until="${UNTIL_OVERRIDE:-10m}"
   local _img_until="${UNTIL_OVERRIDE:-24h}"
   local _bldr_until="${UNTIL_OVERRIDE:-24h}"
-  local _vol_until="${UNTIL_OVERRIDE}"  # default: no filter for volumes
 
   if [[ "${DO_NETWORKS}" == true ]]; then
     _log_info prune prune_networks "display=Pruning networks (until=${_net_until})..." "until=${_net_until}"
@@ -751,6 +774,9 @@ main() {
   fi
 
   if [[ "${DO_VOLUMES}" == true ]]; then
+    if [[ -n "${UNTIL_OVERRIDE}" ]]; then
+      _log_warn prune prune_volume_until_ignored "display=$(_msg info volume_until_ignored)" "reason=unsupported_time_filter"
+    fi
     # Volume prune deletes data permanently. Prompt unless -y or --dry-run.
     if [[ "${ASSUME_YES}" != true && "${DRY_RUN}" != true ]]; then
       printf '[prune] %s ' "$(_msg info volume_prompt)" >&2
@@ -770,8 +796,8 @@ main() {
           ;;
       esac
     fi
-    _log_info prune prune_volumes "display=Pruning volumes (until=${_vol_until:-<none>})..." "until=${_vol_until:-<none>}"
-    _run_prune volume "${_vol_until}"
+    _log_info prune prune_volumes "display=Pruning volumes..."
+    _run_prune volume ""
   fi
 
   if [[ "${DO_WORKTREE_ORPHANS}" == true ]]; then
@@ -805,7 +831,7 @@ main() {
 
   # post-prune hook fires at end of main, after all prune
   # targets complete.
-  _run_post_hook prune "$@"
+  _run_post_hook prune "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}"
 }
 
 main "$@"

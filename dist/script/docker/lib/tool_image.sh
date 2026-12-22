@@ -26,7 +26,8 @@
 # commit gate reads an unavailable bridge as a declined conversion
 # (base#1137); an exit here would turn that containment into a crash.
 #
-# Event ids are `<ns>_unprovisionable`, `<ns>_building` and
+# Event ids are `<ns>_unprovisionable`, `<ns>_building`,
+# `<ns>_built_concurrently` (a failed build whose image then exists) and
 # `<ns>_build_failed`, under service `<ns>`; each tool registers its own
 # in log-events.txt. The display text is the tool's, from the callback
 #   _<ns>_tool_image_display <kind> <image> <path> <rc> <builder-out> <lib>
@@ -78,12 +79,18 @@ tool_image_define() {
   _TOOL_IMAGE_ARGS[${_ns}]="${_args% }"
 }
 
-# _tool_image_display <ns> <kind> [image] [path] [rc] [out]
+# _tool_image_display <ns> <kind> [image] [path]
 #   The tool's display text for <kind>, as `display=<text>`.
 _tool_image_display() {
   local _ns="$1" _kind="$2"
   printf 'display=%s' "$("_${_ns}_tool_image_display" "${_kind}" "${3-}" \
-    "${4-}" "${5-}" "${6-}" "${_TOOL_IMAGE_LIB[${_ns}]}")"
+    "${4-}" "" "" "${_TOOL_IMAGE_LIB[${_ns}]}")"
+}
+
+_tool_image_build_failed_display() {
+  local _ns="$1" _image="$2" _path="$3" _rc="$4" _out="$5"
+  printf 'display=%s' "$("_${_ns}_tool_image_display" build_failed \
+    "${_image}" "${_path}" "${_rc}" "${_out}" "${_TOOL_IMAGE_LIB[${_ns}]}")"
 }
 
 # tool_image_subtree_root <ns>
@@ -198,10 +205,21 @@ tool_image_ensure() {
     "${_context}" 2>&1)" || _rc=$?
   (( _rc == 0 )) && return 0
 
+  # A sibling build of the same tag can win the naming race and make ours
+  # fail; the tag is keyed to its inputs, so the image now there is the
+  # one we wanted (base#2320).
+  if docker image inspect "${_image}" > /dev/null 2>&1; then
+    _log_info "${_ns}" "${_ns}_built_concurrently" \
+      "image already built concurrently: ${_image}" \
+      "image=${_image}" \
+      "path=${_dockerfile}" >&2
+    return 0
+  fi
+
   _out="${_out//$'\n'/ }"
   _log_err "${_ns}" "${_ns}_build_failed" \
-    "$(_tool_image_display "${_ns}" build_failed "${_image}" "${_dockerfile}" \
-      "${_rc}" "${_out}")" \
+    "$(_tool_image_build_failed_display "${_ns}" "${_image}" \
+      "${_dockerfile}" "${_rc}" "${_out}")" \
     "image=${_image}" \
     "path=${_dockerfile}" \
     "status=${_rc}"
