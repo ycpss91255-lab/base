@@ -34,8 +34,9 @@
 #       image pin and the same `-ignore` suppressions, both read out of the
 #       workflow so a bump there cannot leave this behind.
 #   ./script/ci/pre_pr_mirror.sh --commit-attribution
-#       Run the commit-attribution job's check over the commits a PR from
-#       HEAD would carry: script/ci/check_commit_attribution.sh over
+#       Run the commit-attribution job's checks over the commits a PR from
+#       HEAD would carry: script/ci/check_commit_attribution.sh and
+#       script/ci/check_removed_tests.sh over
 #       <base>..HEAD, where <base> is PRE_PR_MIRROR_BASE (the run's --base,
 #       default origin/main), base#1989.
 #   ./script/ci/pre_pr_mirror.sh --coverage-shards
@@ -55,7 +56,7 @@
 #   always            actionlint, the commit-attribution check (CI puts no
 #                     `if:` on that job, base#1989), and `just test` -- every linter of the
 #                     _LINT_TOOLS table, then the whole bats suite plain.
-#                     The lint jobs and bats-fragile run subsets of
+#                     The lint jobs, bats-fragile and bats-unit run subsets of
 #                     exactly that, plain, in CI. Run on every
 #                     diff, because a superset costs a minute and a
 #                     classification this mirror got wrong would cost a PR.
@@ -157,6 +158,7 @@ _table() {
     "attested${t}lint-static${t}${_CMD_TEST}" \
     "attested${t}hadolint${t}${_CMD_TEST}" \
     "attested${t}bats-fragile${t}${_CMD_TEST}" \
+    "attested${t}bats-unit${t}${_CMD_TEST}" \
     "attested${t}coverage${t}${_CMD_COVERAGE}" \
     "attested${t}coverage-gate${t}${_CMD_MERGE} && ${_CMD_VERDICT}" \
     "attested${t}system${t}${_CMD_SYSTEM}" \
@@ -296,9 +298,13 @@ _commit_attribution() {
     return 1
   }
   head_sha="$(git -C "${_MIRROR_ROOT}" rev-parse HEAD)"
-  (cd "${_MIRROR_ROOT}" \
-    && EVENT_NAME=pull_request BASE_SHA="${base_sha}" HEAD_SHA="${head_sha}" \
-      bash ./script/ci/check_commit_attribution.sh)
+  local check rc=0
+  for check in check_commit_attribution.sh check_removed_tests.sh; do
+    (cd "${_MIRROR_ROOT}" \
+      && EVENT_NAME=pull_request BASE_SHA="${base_sha}" HEAD_SHA="${head_sha}" \
+        bash "./script/ci/${check}") || rc=1
+  done
+  return "${rc}"
 }
 
 # _ci_shards_raw -- the CI_SHARDS value the coverage matrix is computed
@@ -326,7 +332,7 @@ _coverage_shards() {
   n="${raw:-8}"
   [[ "${n}" =~ ^[0-9]+$ ]] || n=8
   (( n < 1 )) && n=1
-  (( n > 12 )) && n=12
+  (( n > 16 )) && n=16
   seq 1 "${n}" | sed "s|.*|&/${n}|"
 }
 

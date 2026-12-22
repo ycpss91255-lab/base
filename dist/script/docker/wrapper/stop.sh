@@ -155,6 +155,7 @@ _down_project() {
 }
 
 main() {
+  local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
   # shared --lang pre-pass. See lib/wrapper.sh.
   _wrapper_lang_prepass stop "$@"
@@ -229,7 +230,7 @@ main() {
 
   # pre-stop hook fires after env load, before docker stop.
   # Skipped under --dry-run.
-  _run_pre_hook stop "$@" || exit $?
+  _run_pre_hook stop "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   _down_project
 
@@ -239,7 +240,7 @@ main() {
 
   # post-stop hook fires at end of main, after compose down +
   # opt-in prune are complete.
-  _run_post_hook stop "$@"
+  _run_post_hook stop "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}"
 }
 
 # _maybe_prune runs the opt-in --prune cleanup after compose down has

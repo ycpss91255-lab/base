@@ -276,7 +276,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 a3d53a03c049 -->
+<!-- sync: per-repo-runtime-configuration bcf8b282e604 2075950e4e0d -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -309,9 +309,10 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 されるファイルはマシンに依存しません。以降の実行は `mount_1` を正とし、空にすれば workspace の
 マウントをやめられます。`./.base/dist/script/base/init.sh --gen-conf` も同じ
 単純コピーを行い、ファイルが既にあれば拒否します（`--force` は
-`setup.toml.bak` にバックアップ）。
+既存の `setup.toml`、`.env`、`.env.generated` を先に `setup.toml.bak`、
+`.env.bak`、`.env.generated.bak` へバックアップ）。
 
-<!-- sync: one-conf-15-sections a6f1ae3719e2 17daf2a16728 -->
+<!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
 ### 単一 conf、15 個の section
 
 以下の section 一覧は散文ではなく `SCHEMA_SECTIONS`
@@ -324,18 +325,22 @@ Acceptance の 4 レベル + Smoke タイプ）です。
            <DOCKER_HUB_USER>-<IMAGE_NAME> を導出）。2 つの checkout を
            同時に動かすなら setup.local.toml に WORKTREE ごとに設定する
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu、apt_mirror_debian            # Dockerfile build args
+[build]    target_arch（空 = host の arch）、network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args。[[build.args]] の
+           key/value block で書く（テンプレート: APT_MIRROR_UBUNTU、APT_MIRROR_DEBIAN、TZ）
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service レベルの `runtime: nvidia`
            dri_groups (auto|off) — GUI service への iGPU /dev/dri group_add
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            既定は unless-stopped;DEPLOY スコープ — doc/guide/lifecycle.md
            参照。init (true|false) — Docker init/PID1 reaper;既定 true。
            watchdog_* — コンテナ内ヘルスチェック（opt-in）
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none)、ipc、pid (host|private)、privileged
-           port_N = host:container（bridge のときのみ publish）
+[network]  mode (host|bridge|none)、ipc、pid (host|private)
+           network_name、port_N = host:container（どちらも bridge のときのみ有効）
 [security] privileged（false）、cap_add_N、cap_drop_N、security_opt_N
-           （対応する *_inherit トグルも;既定は最小、必要な分だけ opt-in）
+           （既定は最小、必要な分だけ opt-in;対応する *_inherit トグルは
+           ["stage:<name>"] override で使う）
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once の既定値。生成される .env に
            書き出され deployable stage の ENV としても bake される;
@@ -480,7 +485,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 再生成は常に安全です。`--setup` はその場で再生成を強制し、TTY では
 `setup_tui.sh` を先に開きます。
 
-<!-- sync: setupsh-subcommands f50975a62b81 1ed7209d0be9 -->
+<!-- sync: setupsh-subcommands 783f1d9ffc65 0164c8e63278 -->
 ### setup.sh のサブコマンド
 
 `setup.sh` は git 風のバックエンドで、明示的なサブコマンドを持ち、
@@ -496,7 +501,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 | `list [<section>]` | key = value 形式のダンプ |
 | `add <section>.<list> <value>` | リスト型 section（`mount_*` / `env_*` / `port_*` …）に追加。空きスロットを優先、なければ `max+1`。`--local` 可 |
 | `remove <section>.<key>` / `<section>.<list> <value>` | キーまたは値の一致で削除。`--local` 可 |
-| `reset [-y\|--yes]` | テンプレート既定に戻す。旧 `setup.toml` → `setup.toml.bak`、旧 `.env.generated` → `.env.generated.bak`。`.env.local` には触れない |
+| `reset [-y\|--yes]` | テンプレート既定に戻す。旧 `setup.toml` → `setup.toml.bak`、旧 `.env` → `.env.bak`、旧 `.env.generated` → `.env.generated.bak`。`.env.local` には触れない |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | フィールド配備 bundle をビルド。[field-deploy.md](../guide/field-deploy.md) 参照 |
 
 型付きキーは `_tui_conf.sh` の validator（TUI と同じもの）で検証されます。
@@ -538,7 +543,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating fd94f9918e1b 3a426a8863f9 -->
+<!-- sync: updating ae81d427ed0c a6147cf0e998 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -608,7 +613,11 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > アップグレードを駆動するのは自分の `.base/` に vendor されたスクリプト
 > なので、実際に走るのは旧リリースの版です。`v0.41.0` までのリリースは
 > `./.base/init.sh` を呼びますが、`dist/` 再編でその位置から移動しました。
-> 旧パスに置いた互換フォワーダがそれらを動き続けさせます。すでにこの失敗
+> 旧パスに置いた互換フォワーダがそれらを動き続けさせます。この方法は今も
+> 動きますが、サポート対象ではありません。base がアップグレードを保証する
+> のは `v0.43.0`（その rc 版を含む）からです。それより古い repo は新しい
+> リリースで `.base` を追加し直してください。[CONTEXT.md](../../CONTEXT.md)
+> の **Support floor** を参照。すでにこの失敗
 > を踏んでいる場合（`.base/.version` は上がっているのに `just --list` が
 > justfile を見つけられない）、壊れているものは何もありません — resync
 > が走らなかっただけです。手動で走らせて commit してください:
@@ -651,7 +660,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 79ef7c510eaf -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 367c61d7b6cf -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -696,6 +705,16 @@ upgrade.sh が **触れない**もの：`setup.toml` のうち上記マイグレ
 上流の `.base/dist/config/` や `.base/dist/setup.toml` が前回 pull 以降
 変わっていれば、upgrade.sh は `diff -ruN .base/dist/config config` のヒントを
 表示するだけで、あなたの代わりにマージはしません。
+
+**init がリンクを作るパスに置いた自分のファイル**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）も残ります。通常ファイル、または自分のファイルを指す
+symlink はそのまま残り、警告がファイル名を示します。base の wrapper を置き換える
+方法はこれです。そのファイルは以後 base の更新に追従しません。元に戻すには、
+削除して `./.base/init.sh` を実行してください。wrapper の前後に手順を足すだけなら
+`script/hooks/` を使ってください。変更していない base のファイルのコピーは、現在の
+バージョンでも repo の履歴にある古いバージョンでも、自分のファイルとは見なされず、
+リンクに戻ります。shallow clone ではその履歴がない場合があり、そのときコピーは
+自分のファイルとして残り、警告が表示されます。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 61ca428999e4 -->
 #### 自動バージョン更新（任意）
@@ -769,7 +788,7 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests 750400f91f7b 03ee83a59fb0 -->
+<!-- sync: development-and-tests 549910696633 40b03e3d0e1a -->
 ## 開発とテスト
 
 base の checkout 内で（`script/test/justfile.test`）：
@@ -785,7 +804,15 @@ just test system        # opt-in の System レベル（host docker が必要）
 just test acceptance    # Acceptance レベル：実際に consumer を scaffold
 just test smoke         # 出荷される smoke spec
 just release coverage-badge   # coverage/ から doc/badge/coverage.svg を再生成
+just githooks install   # .githooks/ の git hook を有効化（この repo のみ）
+just githooks check     # hook が有効か確認（有効なら exit 0）
 ```
+
+clone ごとに 1 回 `just githooks install` を実行します。以降、`pre-push` hook が
+push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒否し、
+`workflow-run-name` lint を実行します（Docker 不要）。CI も同じ検査を実行し、
+こちらが本当のゲートです。
+`commit-msg` hook は AI への帰属を示すマーカーを含む commit メッセージを拒否します。
 
 カバレッジバッジは Bats 全体が Bash ソースに対して計測した kcov の行カバレッジ
 で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で

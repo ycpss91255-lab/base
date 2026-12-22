@@ -151,6 +151,40 @@ _seed_downstream_repo() {
 
 # ── Happy path ──────────────────────────────────────────────────────────────
 
+# why: A real subtree pull runs the new init and commits the refreshed block.
+@test "upgrade.sh updates the vendored rule in place and commits it (base#2523)" {
+  # Publish a tag carrying the real init resync instead of the fixture stub.
+  cp -a /source/dist/. "${TMPL_WORK}/dist/"
+  printf '%s\n' v0.9.8 > "${TMPL_WORK}/.version"
+  git -C "${TMPL_WORK}" add -A
+  git -C "${TMPL_WORK}" commit -qm v0.9.8
+  git -C "${TMPL_WORK}" tag v0.9.8
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.8
+
+  cd "${DOWN_DIR}"
+  printf '%s\n' 'FROM alpine' > Dockerfile
+  cat > .gitattributes <<'EOF'
+# downstream header
+# managed by template: line endings begin (do not remove)
+old-base/** linguist-vendored
+# managed by template: line endings end (do not remove)
+.base/keep.sh -linguist-vendored
+EOF
+  git add Dockerfile .gitattributes
+  git commit -qm 'Seed existing attributes'
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_success
+  run git check-attr linguist-vendored -- .base/dist/script/run.sh old-base/run.sh .base/keep.sh
+  assert_output $'.base/dist/script/run.sh: linguist-vendored: set\nold-base/run.sh: linguist-vendored: unspecified\n.base/keep.sh: linguist-vendored: unset'
+  run head -n 2 .gitattributes
+  assert_output $'# downstream header\n# managed by template: line endings begin (do not remove)'
+  run tail -n 2 .gitattributes
+  assert_output $'# managed by template: line endings end (do not remove)\n.base/keep.sh -linguist-vendored'
+  run git show HEAD:.gitattributes
+  assert_output --partial $'\n.base/** linguist-vendored\n'
+}
+
 @test "upgrade.sh v0.9.7: bumps .base/.version, pulls new content, updates main.yaml" {
   cd "${DOWN_DIR}"
 
@@ -970,6 +1004,16 @@ _assert_fatal_body() {
   run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
       ./.base/dist/script/base/upgrade.sh --bogus
   assert_failure
+  _assert_fatal_body "${output}" upgrade_unknown_arg
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+}
+
+@test "upgrade.sh --check: an extra argument exits 2 with upgrade_unknown_arg, not the 'update available' 1 (base#2536)" {
+  cd "${DOWN_DIR}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --check --bogus
+  assert_failure 2
   _assert_fatal_body "${output}" upgrade_unknown_arg
   [ "$(cat .base/.version)" = "v0.9.5" ]
 }

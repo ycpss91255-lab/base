@@ -1,4 +1,10 @@
 name: Multi-distro build dispatcher
+run-name: >-
+  ${{ github.event_name }} ·
+  ${{ github.event_name == 'pull_request' && format('PR #{0} · {1}', github.event.pull_request.number || '?', github.event.pull_request.title || '(no title)')
+  || github.event_name == 'merge_group' && format('{0} · {1}', github.event.merge_group.head_ref || github.ref_name || '(unknown ref)', github.event.merge_group.head_commit.message || '(no commit message)')
+  || github.event_name == 'issues' && format('issue #{0} · {1}', github.event.issue.number || '?', github.event.issue.title || '(no title)')
+  || format('{0} · {1}', github.ref_name || '(unknown ref)', github.sha || '(unknown SHA)') }}
 
 # Two-job dispatcher reusable workflow (#325 B-1, extended to N-D via
 # #344). Resolves a per-event matrix (full JSON `include`-shape array)
@@ -79,6 +85,16 @@ on:
         required: false
         type: string
         default: ""
+      merge_group_same_repo:
+        required: false
+        type: string
+        default: "false"
+        description: |
+          Forwarded to every build-worker.yaml shard (base#2378). 'true'
+          only when the caller has proven that every pull request in the
+          merge group comes from the calling repository (base#1587); the
+          `build` job stays closed on a merge_group run otherwise. The
+          default 'false' fails closed.
 
 jobs:
   resolve-matrix:
@@ -151,7 +167,7 @@ jobs:
     # (base#2171). `uses:` takes no expression, so the tag is a literal that
     # the release bump rewrites together with `.version`;
     # multi_distro_build_worker_yaml_spec.bats fails when the two differ.
-    uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc8
+    uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9
     with:
       # Per-shard image_name includes the matrix cell name so the GHCR
       # tag disambiguates multi-cell builds from the same caller repo
@@ -167,6 +183,7 @@ jobs:
       context_path: ${{ inputs.context_path }}
       dockerfile_path: ${{ inputs.dockerfile_path }}
       build_contexts: ${{ inputs.build_contexts }}
+      merge_group_same_repo: ${{ inputs.merge_group_same_repo }}
       # Per-cell buildx cache scope so cells don't evict each other's
       # cache. Matches the `cache_variant` contract added in #272.
       cache_variant: ${{ matrix.name }}

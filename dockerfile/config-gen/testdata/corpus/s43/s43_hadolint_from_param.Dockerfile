@@ -1,0 +1,2 @@
+FROM ${BASE_IMAGE} AS sys
+FROM ${TEST_TOOLS_IMAGE} AS devel-test

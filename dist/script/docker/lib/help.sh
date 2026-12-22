@@ -86,10 +86,10 @@ _msg_help() {
     ja:docker.prune)    echo "ビルドキャッシュ / 未使用イメージを削除" ;;
     *:docker.prune)     echo "Prune build cache / dangling images" ;;
 
-    zh-TW:docker.setup) echo "依 setup.toml 重新產生 .env / .env.generated 與 compose.yaml" ;;
-    zh-CN:docker.setup) echo "依 setup.toml 重新生成 .env / .env.generated 与 compose.yaml" ;;
-    ja:docker.setup)    echo "setup.toml から .env / .env.generated と compose.yaml を再生成" ;;
-    *:docker.setup)     echo "Regenerate .env / .env.generated / compose.yaml from setup.toml" ;;
+    zh-TW:docker.setup) echo "列出 setup 子命令（重新產生 .env / .env.generated 與 compose.yaml 請用 just docker setup apply）" ;;
+    zh-CN:docker.setup) echo "列出 setup 子命令（重新生成 .env / .env.generated 与 compose.yaml 请用 just docker setup apply）" ;;
+    ja:docker.setup)    echo "setup のサブコマンド一覧を表示（.env / .env.generated と compose.yaml を再生成するには just docker setup apply）" ;;
+    *:docker.setup)     echo "Print the setup subcommands (just docker setup apply regenerates .env / .env.generated / compose.yaml from setup.toml)" ;;
 
     zh-TW:docker.setup-tui) echo "以互動式 TUI 編輯 setup.toml" ;;
     zh-CN:docker.setup-tui) echo "以交互式 TUI 编辑 setup.toml" ;;

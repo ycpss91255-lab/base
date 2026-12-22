@@ -1278,7 +1278,7 @@ _DFM_UNICODE_SPACES=$'\xc2\x85|\xc2\xa0|\xe1\x9a\x80|\xe2\x80\x80|\xe2\x80\x81|\
 #   names are the ones Docker reads; the other scan only adds lines or
 #   raises one to root (base#1348).
 _dfm_arg_user_scan() {
-  LC_ALL=C awk -v uws="${_DFM_UNICODE_SPACES}" '
+  LC_ALL=C awk -v uws="${_DFM_UNICODE_SPACES}" -v cntf="${_DFM_ARG_USER_SCAN_COUNT_FILE:-}" '
     BEGIN {
       nu = split(uws, US, "|")
       for (u = 1; u <= nu; u++) { UB[u] = US[u]; gsub(/./, " ", UB[u]) }
@@ -1388,6 +1388,7 @@ _dfm_arg_user_scan() {
       buf = ""; obuf = ""; v = 1; toolong = 0; longuser = 0; prev = ""; tail = ""
       for (j = i; j <= nl; j++) {
         if (j > i && L[j] ~ /^[[:space:]]*(#|$)/) continue
+        nscan++
         k = continues(L[j]); piece = k ? body : L[j]
         if ((prev piece) ~ /(^|[[:space:]"\047=])USER([[:space:]=]|$)/) longuser = 1
         prev = piece
@@ -1439,6 +1440,8 @@ _dfm_arg_user_scan() {
             else if (longuser) found[i] = "root"
           }
       }
+      # base#2431: the physical lines joined, for the linear-time test.
+      if (cntf != "") print nscan + 0 > cntf
       # Only a literal carries its value: everything after the second
       # space, kept byte for byte (it may be empty or blank-padded).
       for (ln in found)
@@ -1943,13 +1946,13 @@ _migrate_repo_smoke_copy_apply() {
 # exists. Idempotent: `.base/dist/...` does not match.
 _migrate_flat_to_dist_detect() {
   local _file="$1"
-  grep -qE '\.base/(config|script)' "${_file}"
+  grep -qE '\.base/(config|script/docker)' "${_file}"
 }
 
 _migrate_flat_to_dist_apply() {
   local _file="$1"
   _dfm_sed "${_file}" -e 's#\.base/config#.base/dist/config#g' \
-    -e 's#\.base/script#.base/dist/script#g'
+    -e 's#\.base/script/docker#.base/dist/script/docker#g'
   if _dfm_take_changed "${_file}"; then
     _log_info upgrade dockerfile_patched "display=  Dockerfile patched: flat .base/{config,script} -> .base/dist/ (#915)"
   fi

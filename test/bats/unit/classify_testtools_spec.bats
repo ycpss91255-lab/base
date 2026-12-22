@@ -289,18 +289,83 @@ _assert_all_but_release() {
   _assert_keys "$1" false ${RELEASE_KEYS}
 }
 
+# The jobs a pull request never runs: kcov coverage and its floor gate run on
+# merge_group, main push, tag and dispatch only, and bats-unit is the PR's
+# unit gate (base#2392).
+PR_OFF_KEYS="select_coverage select_coverage_gate"
+UNIT_COVERED_KEYS="select_bats_fragile"
+
+# _assert_pr_all_but_release <output> -- the PR counterpart of
+# _assert_all_but_release: every select_* key is `true` in <output> except
+# the release-only ones, the coverage pair and bats-fragile, which are `false`.
+_assert_pr_all_but_release() {
+  local _k _rest=""
+  for _k in ${SELECT_KEYS}; do
+    [[ " ${RELEASE_KEYS} ${PR_OFF_KEYS} ${UNIT_COVERED_KEYS} " == *" ${_k} "* ]] || _rest+=" ${_k}"
+  done
+  _assert_keys "$1" true ${_rest} select_bats_unit
+  _assert_keys "$1" false ${RELEASE_KEYS} ${PR_OFF_KEYS} ${UNIT_COVERED_KEYS}
+}
+
 # The ref a merge_group run is for, in the form GitHub names it.
 MERGE_GROUP_REF=refs/heads/gh-readonly-queue/main/pr-1-0123456789abcdef0123456789abcdef01234567
 
-# why: a push is not narrowed by its diff; only the jobs that wait for a tag
-# skip on it.
-@test "classify: a push to main or master selects every gated job but the release-only ones (base#1584, base#2177)" {
-  run _classify_push doc/guide.md
-  assert_success
-  _assert_all_but_release "${output}"
+# why: a push to a branch other than main is not narrowed by its diff; only
+# the jobs that wait for a tag skip on it.
+@test "classify: a push to master selects every gated job but the release-only ones (base#1584, base#2177)" {
   CLASSIFY_REF=refs/heads/master run _classify_push doc/guide.md
   assert_success
   _assert_all_but_release "${output}"
+}
+
+# The select_* keys a push to main keeps: the jobs that write a cache only on
+# that push, and the jobs they need.
+MAIN_PUSH_KEYS="select_coverage select_coverage_gate select_test_tools_image_arm64"
+
+# why: main's commit is the tree the merge queue tested, so a push to main
+# reruns only what writes a cache there; a diff that touches every job does
+# not widen it.
+@test "classify: a push to main selects only the cache writers and their inputs (base#2190)" {
+  local _p _k _off=""
+  for _k in ${SELECT_KEYS}; do
+    [[ " ${MAIN_PUSH_KEYS} " == *" ${_k} "* ]] || _off+=" ${_k}"
+  done
+  for _p in doc/guide.md zz-new/thing.txt; do
+    run _classify_push "${_p}"
+    assert_success
+    _assert_keys "${output}" true ${MAIN_PUSH_KEYS}
+    _assert_keys "${output}" false ${_off}
+    assert_line 'full_run=false'
+  done
+}
+
+# why: fail closed: only a push to main is narrowed, so every other event and
+# ref runs the jobs that carry no diff gate.
+@test "classify: every run but a push to main is a full run (base#2190)" {
+  local _ref
+  run _classify_pr doc/x.md
+  assert_success
+  assert_line 'full_run=true'
+  CLASSIFY_REF="${MERGE_GROUP_REF}" run _classify_event merge_group doc/guide.md
+  assert_success
+  assert_line 'full_run=true'
+  for _ref in refs/heads/master refs/tags/v1.2.3 '' main; do
+    CLASSIFY_REF="${_ref}" run _classify_push doc/guide.md
+    assert_success
+    assert_line 'full_run=true'
+  done
+  run _classify_event workflow_dispatch doc/guide.md
+  assert_success
+  assert_line 'full_run=true'
+}
+
+# why: GitHub reads the last value a step writes for a key, so a key written
+# twice could read differently than the first line says.
+@test "classify: a push to main writes each key once (base#2190)" {
+  run _classify_push zz-new/thing.txt
+  assert_success
+  run bash -c 'cut -d= -f1 <<< "$1" | sort | uniq -d' _ "${output}"
+  assert_output ''
 }
 
 # why: a merge group is the last run before main, so even a docs-only one is
@@ -362,6 +427,7 @@ hadolint
 bats-fragile
 compute-shards
 coverage
+bats-unit
 coverage-gate
 acceptance
 system
@@ -370,6 +436,7 @@ config-gen-gates
 config-gen-redpath
 commit-attribution
 ci-rollup
+release-gate
 release"
 }
 
@@ -378,7 +445,7 @@ release"
 @test "classify: a pull request touching an unknown path selects every gated job but the release-only ones (base#1584, base#2177)" {
   run _classify_pr zz-new/thing.txt
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
 }
 
 # why: cycle 21 (RR3-F1). A docs path selects nothing: the map's doc row is
@@ -397,10 +464,12 @@ release"
   _assert_keys "${output}" false
 }
 
-# why: cycle 22 (RR3-F1). A unit spec is a leaf (row E1): coverage and the
-# code checks run; config-gen, acceptance, system and worker-selftest do
-# not.
-@test "classify: a pull request changing one unit spec selects coverage and the code checks only (base#1584)" {
+# why: cycle 22 (RR3-F1), amended by base#2392. A unit spec is a leaf (row
+# E1): the code checks run; config-gen, acceptance, system and
+# worker-selftest do not. The map still selects coverage for it, but the
+# classify step overrides that on a pull request: the unit gate there is
+# bats-unit, and kcov runs from the merge queue on.
+@test "classify: a pull request changing one unit spec selects the code checks only, coverage stays off (base#1584, base#2392)" {
   run _classify_pr test/bats/unit/ci_spec.bats
   assert_success
   assert_line 'select_config_gen=false'
@@ -409,9 +478,103 @@ release"
   assert_line 'select_worker_selftest=false'
   assert_line 'select_mutation_roster=false'
   assert_line 'select_config_gen_redpath=false'
-  assert_line 'select_coverage=true'
-  _assert_keys "${output}" true select_coverage_gate select_shellcheck \
-      select_hadolint select_bats_fragile select_test_tools_image_arm64
+  assert_line 'select_coverage=false'
+  assert_line 'select_coverage_gate=false'
+  assert_line 'select_bats_unit=true'
+  assert_line 'select_bats_fragile=false'
+  _assert_keys "${output}" true select_shellcheck \
+      select_hadolint select_test_tools_image_arm64
+}
+
+@test "classify: a pull request that runs bats-unit writes bats-fragile false, once (base#2656)" {
+  local _p
+  for _p in test/bats/unit/ci_spec.bats zz-new/thing.txt; do
+    run _classify_pr "${_p}"
+    assert_success
+    assert_line 'select_bats_unit=true'
+    run grep '^select_bats_fragile=' <<< "${output}"
+    assert_output 'select_bats_fragile=false'
+  done
+}
+
+_base_selects_fragile_without_coverage() {
+  printf '%s\n' \
+    'for j in $(bash script/ci/check_selection.sh --jobs); do' \
+    '  case "$j" in coverage) echo "$j=false" ;; *) echo "$j=true" ;; esac' \
+    'done' > script/ci/selection_at_base.sh
+}
+
+@test "classify: a pull request that does not run bats-unit keeps the map's answer for bats-fragile (base#2656)" {
+  CLASSIFY_BASE_HOOK=_base_selects_fragile_without_coverage run _classify_pr zz-new/thing.txt
+  assert_success
+  assert_line 'select_bats_unit=false'
+  assert_line 'select_bats_fragile=true'
+}
+
+@test "classify: a run that has coverage and no bats-unit selects bats-fragile (base#2656)" {
+  local _run _out
+  for _run in merge_group tag dispatch branch; do
+    case "${_run}" in
+      merge_group) _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)" ;;
+      tag) _out="$(CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)" ;;
+      dispatch) _out="$(_classify_event workflow_dispatch zz-new/thing.txt)" ;;
+      branch) _out="$(CLASSIFY_REF=refs/heads/master _classify_push zz-new/thing.txt)" ;;
+    esac
+    _assert_keys "${_out}" false select_bats_unit
+    _assert_keys "${_out}" true select_coverage select_bats_fragile
+  done
+}
+
+# why: base#2392. kcov coverage and its gate leave the pull_request event,
+# so the answer is the event's, never the diff's: a code PR, an unknown
+# path, a workflow edit, a fork PR and a PR into a non-default branch all
+# write `false`. The worked literals come from the issue's acceptance list.
+@test "classify: a pull request never selects coverage or coverage-gate, whatever the diff or the base (base#2392)" {
+  local _p _v
+  for _p in test/bats/unit/ci_spec.bats zz-new/thing.txt .github/workflows/self-test.yaml script/test/drivers/bats.sh doc/x.md; do
+    run _classify_pr "${_p}"
+    assert_success
+    _assert_keys "${output}" false ${PR_OFF_KEYS}
+  done
+  CLASSIFY_IS_FORK=true run _classify_pr test/bats/unit/ci_spec.bats
+  assert_success
+  _assert_keys "${output}" false ${PR_OFF_KEYS}
+  CLASSIFY_DEFAULT_BRANCH=other run _classify_pr test/bats/unit/ci_spec.bats
+  assert_success
+  _assert_keys "${output}" false ${PR_OFF_KEYS}
+}
+
+# _base_selection_selects_all -- the PR's base side answers `true` for every
+# job, the way a selection that cannot narrow does.
+_base_selection_selects_all() {
+  printf '%s\n' 'for j in $(bash script/ci/check_selection.sh --jobs); do echo "$j=true"; done' \
+    > script/ci/selection_at_base.sh
+}
+
+# why: base#2392. The override is not the map's answer carried through: a
+# base selection that says `true` for coverage still gives `false` on a PR.
+@test "classify: a base selection that selects every job still leaves coverage off on a pull request (base#2392)" {
+  CLASSIFY_BASE_HOOK=_base_selection_selects_all run _classify_pr zz-new/thing.txt
+  assert_success
+  _assert_keys "${output}" false ${PR_OFF_KEYS}
+  _assert_keys "${output}" true select_acceptance select_system select_shellcheck
+}
+
+# why: base#2392. Only the pull_request event drops coverage; the rest keep
+# the `true` the issue lists (push to main, tag push, merge_group, dispatch).
+@test "classify: push to main, tag push, merge_group and workflow_dispatch still select coverage and coverage-gate (base#2392)" {
+  run _classify_push doc/guide.md
+  assert_success
+  _assert_keys "${output}" true ${PR_OFF_KEYS}
+  CLASSIFY_REF=refs/tags/v1.2.3 run _classify_push doc/guide.md
+  assert_success
+  _assert_keys "${output}" true ${PR_OFF_KEYS}
+  CLASSIFY_REF="${MERGE_GROUP_REF}" run _classify_event merge_group doc/guide.md
+  assert_success
+  _assert_keys "${output}" true ${PR_OFF_KEYS}
+  run _classify_event workflow_dispatch doc/guide.md
+  assert_success
+  _assert_keys "${output}" true ${PR_OFF_KEYS}
 }
 
 # why: a diff narrows only a run known to be same-repo; any other is still a
@@ -421,7 +584,7 @@ release"
   for _v in true ''; do
     CLASSIFY_IS_FORK="${_v}" run _classify_pr doc/x.md
     assert_success
-    _assert_all_but_release "${output}"
+    _assert_pr_all_but_release "${output}"
   done
   run yq '.jobs.classify.steps[] | select(.id == "diff") | .env.IS_FORK_PR' "${SELF_WF}"
   assert_output "\${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
@@ -437,7 +600,7 @@ release"
   for _v in other Main ''; do
     CLASSIFY_DEFAULT_BRANCH="${_v}" run _classify_pr doc/x.md
     assert_success
-    _assert_all_but_release "${output}"
+    _assert_pr_all_but_release "${output}"
   done
   run yq '.jobs.classify.steps[] | select(.id == "diff") | .env.DEFAULT_BRANCH' "${SELF_WF}"
   assert_output "\${{ github.event.repository.default_branch }}"
@@ -458,7 +621,7 @@ _pr_shadows_base_with_a_tag() {
 @test "classify: a tag named like the base branch does not stand in for it (base#2110)" {
   CLASSIFY_PR_HOOK=_pr_shadows_base_with_a_tag run _classify_pr doc/x.md
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
 }
 
 # _pr_edits_selection_at_base -- the PR side's selection_at_base.sh answers
@@ -473,7 +636,7 @@ _pr_edits_selection_at_base() {
 @test "classify: a pull request's own selection_at_base.sh does not judge it (base#2110)" {
   CLASSIFY_PR_HOOK=_pr_edits_selection_at_base run _classify_pr doc/x.md
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
 }
 
 # _base_map_fails -- the base side's map exits 1.
@@ -494,7 +657,7 @@ _base_map_drops_acceptance() {
 @test "classify: a base map that fails or leaves a job out selects it (base#1584)" {
   CLASSIFY_BASE_HOOK=_base_map_fails run _classify_pr doc/x.md
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
   grep -q 'reason=base_map_failed' "${BATS_TEST_TMPDIR}/step.err" \
     || fail "stderr: $(cat "${BATS_TEST_TMPDIR}/step.err")"
   CLASSIFY_BASE_HOOK=_base_map_drops_acceptance run _classify_pr doc/x.md
@@ -533,13 +696,13 @@ _pr_edits_the_readers() {
 @test "classify: a pull request that edits a selection file is judged by the base map (base#1584)" {
   CLASSIFY_PR_HOOK=_pr_map_selects_nothing_for_row5 run _classify_pr doc/x.md
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
   CLASSIFY_PR_HOOK=_pr_deny_list_adds_the_map run _classify_pr -
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
   CLASSIFY_PR_HOOK=_pr_edits_the_readers run _classify_pr -
   assert_success
-  _assert_all_but_release "${output}"
+  _assert_pr_all_but_release "${output}"
 }
 
 # _base_without_map -- the base predates the map (main before base#1584);
@@ -559,15 +722,16 @@ _pr_restores_selection() {
     CLASSIFY_BASE_HOOK="${_hook}" CLASSIFY_PR_HOOK=_pr_restores_selection \
       run _classify_pr doc/x.md
     assert_success
-    _assert_all_but_release "${output}"
+    _assert_pr_all_but_release "${output}"
     grep -q 'reason=map_missing_on_base' "${BATS_TEST_TMPDIR}/step.err" \
       || fail "${_hook}: stderr: $(cat "${BATS_TEST_TMPDIR}/step.err")"
   done
 }
 
 # why: the step must not invent a `false` for a job the map decides: it has
-# one selection call, and passes on only the `false` it read there.
-@test "classify: the diff step's only select_* false is the selection's own or a release-only job's (base#1584, base#2177)" {
+# one selection call, and passes on only the `false` it read there; any
+# other `false` comes from the event, through a variable.
+@test "classify: the diff step's only select_* false is the selection's own or the event's (base#1584, base#2177, base#2190)" {
   local _step
   _step="$(yaml_step_run "${SELF_WF}" classify diff | grep -v '^[[:space:]]*#')"
   [[ -n "${_step}" ]] || fail "could not read classify's diff step"
@@ -575,6 +739,8 @@ _pr_restores_selection() {
   assert_output 1
   run grep -E 'check_selection\.sh' <<< "${_step}"
   assert_failure
+  # Every false is a variable: bats-unit's off-PR value (base#2390) and the
+  # pull_request override of coverage (pr_off, base#2392) included.
   run grep -E 'select_[a-z_${}/-]*=false' <<< "${_step}"
   assert_failure
   local _lines
@@ -714,19 +880,19 @@ _chain_check() {
 ${_bad}"
 }
 
-# _gated_jobs -- the jobs whose parsed `if:` is neither `always()` nor a
-# tag test: the jobs a classify output gates.
+# _gated_jobs -- the jobs whose parsed `if:` reads a select_* key: the jobs
+# a diff can deselect.
 _gated_jobs() {
-  yq '.jobs | to_entries[] | select((.value.if // "") != ""
-        and .value.if != "always()"
-        and (.value.if | test("^startsWith") | not)) | .key' "${SELF_WF}"
+  yq '.jobs | to_entries[]
+        | select((.value.if // "") | test("needs\\.classify\\.outputs\\.select_"))
+        | .key' "${SELF_WF}"
 }
 
 # why: cycle 1, end to end on a PR that changes one unit spec. The expected
 # set comes from the issue and the design, not from the map: a unit spec
 # cannot affect config-gen, acceptance, system or worker-selftest, so
-# those skip; it is code, so shellcheck, hadolint, bats-fragile,
-# coverage and coverage-gate run; and the release-only jobs skip.
+# those skip; it is code, so shellcheck, hadolint and bats-unit run; and
+# the release-only jobs skip.
 # Read through classify's real step, its `outputs:` map, every
 # job's parsed `if:` and the real rollup step, so a gate that reads the
 # wrong output, an output classify does not export, or a classify that
@@ -739,7 +905,7 @@ _gated_jobs() {
   assert_success
   _results="${output}"
   _chain_check "${_results}" shellcheck=success hadolint=success \
-      bats-fragile=success coverage=success coverage-gate=success \
+      bats-fragile=skipped bats-unit=success coverage=skipped coverage-gate=skipped \
       mutation-roster=skipped config-gen-gates=skipped \
       config-gen-redpath=skipped acceptance=skipped \
       system=skipped worker-selftest=skipped
@@ -761,7 +927,7 @@ _gated_jobs() {
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] && _want+=("${_j}=skipped")
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 18 ]] || fail "expected twelve gated jobs, read $(( ${#_want[@]} - 6 ))"
+  [[ "${#_want[@]}" -eq 19 ]] || fail "expected thirteen gated jobs, read $(( ${#_want[@]} - 6 ))"
   _chain_check "${_results}" "${_want[@]}"
   run _chain_rollup "${_out}" "${_results}"
   assert_success
@@ -771,20 +937,39 @@ _gated_jobs() {
 # The release-only jobs, by job name.
 RELEASE_JOBS="mutation-roster config-gen-redpath"
 
-# _chain_gated <results> <release-only-result> -- every gated job got
-# `success`, but the release-only ones, which got <release-only-result>.
+# The gated jobs only a pull request selects: classify writes
+# select_bats_unit=false on every other event (base#2390, base#2391).
+PR_ONLY_JOBS="bats-unit"
+
+# The jobs no diff deselects, which a push to main alone skips.
+FULL_RUN_JOBS="doc-counts lint-static single-issue-pr commit-attribution"
+
+# _chain_gated <results> <release-only-result> [<pr-only-result>] -- every
+# gated job and every job no diff deselects got `success`, but the
+# release-only ones, which got <release-only-result>, and the pull-request-only
+# ones, which got <pr-only-result> (default `success`: a pull request).
+# coverage, coverage-gate and bats-fragile are the opposite: a pull request
+# skips them, so they got `skipped` with `success` and `success` otherwise.
 _chain_gated() {
-  local _results="$1" _rel="$2" _j
+  local _results="$1" _rel="$2" _pr="${3:-success}" _j _cov=success
+  [[ "${_pr}" == success ]] && _cov=skipped
   local -a _want=()
   while IFS= read -r _j; do
     [[ -n "${_j}" ]] || continue
     if [[ " ${RELEASE_JOBS} " == *" ${_j} "* ]]; then
       _want+=("${_j}=${_rel}")
+    elif [[ " ${PR_ONLY_JOBS} " == *" ${_j} "* ]]; then
+      _want+=("${_j}=${_pr}")
+    elif [[ " coverage coverage-gate bats-fragile " == *" ${_j} "* ]]; then
+      _want+=("${_j}=${_cov}")
     else
       _want+=("${_j}=success")
     fi
   done < <(_gated_jobs)
-  [[ "${#_want[@]}" -eq 12 ]] || fail "expected twelve gated jobs, read ${#_want[@]}"
+  [[ "${#_want[@]}" -eq 13 ]] || fail "expected thirteen gated jobs, read ${#_want[@]}"
+  for _j in ${FULL_RUN_JOBS}; do
+    _want+=("${_j}=success")
+  done
   _chain_check "${_results}" "${_want[@]}"
 }
 
@@ -802,22 +987,99 @@ _chain_gated() {
 
 # why: branch protection requires the rollup, so the skips must pass it; and
 # it must name the jobs, so that its green is not read as a full run's.
-@test "chain: a PR, a merge group and a push to main skip the release-only jobs, and the rollup passes naming them (base#2176, base#2177)" {
-  local _run _out _results
+@test "chain: a PR, a merge group and a push to master skip the release-only jobs, and the rollup passes naming them (base#2176, base#2177, base#2190)" {
+  local _run _out _results _named
   for _run in pull_request merge_group push; do
     case "${_run}" in
-      pull_request) _out="$(_classify_pr zz-new/thing.txt)" ;;
-      merge_group) _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)" ;;
-      push) _out="$(_classify_push zz-new/thing.txt)" ;;
+      pull_request)
+        _out="$(_classify_pr zz-new/thing.txt)"
+        _named="mutation-roster bats-fragile coverage coverage-gate config-gen-redpath" ;;
+      merge_group)
+        _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)"
+        _named="mutation-roster bats-unit config-gen-redpath" ;;
+      push)
+        _out="$(CLASSIFY_REF=refs/heads/master _classify_push zz-new/thing.txt)"
+        _named="mutation-roster bats-unit config-gen-redpath" ;;
     esac
     run _chain_results "${_out}"
     assert_success
     _results="${output}"
-    _chain_gated "${_results}" skipped
+    if [[ "${_run}" == pull_request ]]; then
+      _chain_gated "${_results}" skipped success
+    else
+      _chain_gated "${_results}" skipped skipped
+    fi
     _chain_check "${_results}" release=skipped
     run _chain_rollup "${_out}" "${_results}"
     assert_success
-    assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: mutation-roster config-gen-redpath'
+    assert_line "::notice::Passed with jobs classify deselected for this run, skipped by design: ${_named}"
+  done
+}
+
+# The jobs a push to main runs: the cache writers (the two test-tools image
+# builders, and coverage-gate, which saves the shard weights) and what they
+# need, with the rollup. release-gate runs on every event (always()) and
+# passes when the release-only jobs were not selected.
+MAIN_PUSH_JOBS="actionlint classify test-tools-image-amd64 test-tools-image-arm64 compute-shards coverage coverage-gate ci-rollup release-gate"
+
+# why: the run set on main is read end to end: classify's real step, its
+# `outputs:` map, each job's parsed `if:` and needs, and the real rollup,
+# which must pass and name every job it skipped.
+@test "chain: a push to main runs only the cache writers and their inputs, and the rollup passes naming the rest (base#2190)" {
+  local _out _results _j _r _n=0
+  local -a _want=()
+  _out="$(_classify_push zz-new/thing.txt)"
+  CHAIN_REF=refs/heads/main run _chain_results "${_out}"
+  assert_success
+  _results="${output}"
+  while read -r _j _r; do
+    [[ -n "${_j}" ]] || continue
+    _n=$((_n + 1))
+    if [[ " ${MAIN_PUSH_JOBS} " == *" ${_j} "* ]]; then
+      _want+=("${_j}=success")
+    else
+      _want+=("${_j}=skipped")
+    fi
+  done <<< "${_results}"
+  [[ "${_n}" -ge 22 ]] || fail "expected the workflow's jobs, read ${_n}"
+  _chain_check "${_results}" "${_want[@]}"
+  _chain_check "${_results}" config-gen-gates=skipped release=skipped \
+      doc-counts=skipped commit-attribution=skipped
+  run _chain_rollup "${_out}" "${_results}"
+  assert_success
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: shellcheck doc-counts lint-static mutation-roster single-issue-pr hadolint bats-fragile bats-unit acceptance system config-gen-gates config-gen-redpath commit-attribution worker-selftest'
+}
+
+# why: the narrowed run must still turn red: a kept job's failure, or its skip
+# while classify selected it, fails the rollup.
+@test "chain: on a push to main a kept job that fails or skips fails the rollup (base#2190)" {
+  local _out _results _j _bad=""
+  _out="$(_classify_push zz-new/thing.txt)"
+  _results="$(CHAIN_REF=refs/heads/main _chain_results "${_out}")"
+  for _j in test-tools-image-amd64 test-tools-image-arm64 compute-shards coverage coverage-gate; do
+    run _chain_rollup "${_out}" "$(CHAIN_REF=refs/heads/main CHAIN_FAIL="${_j}" _chain_results "${_out}")"
+    [[ "${status}" -eq 1 ]] || _bad+="${_j}: a failure exited ${status}"$'\n'
+    run _chain_rollup "${_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
+    [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip exited ${status}"$'\n'
+  done
+  [[ -z "${_bad}" ]] || fail "${_bad}"
+}
+
+# why: the jobs no diff deselects run on every run but a push to main, so a
+# skip of one anywhere else is a workflow bug the rollup must fail.
+@test "chain: a job no diff deselects runs on a PR, and its skip there fails the rollup (base#2190)" {
+  local _out _results _j _bad=""
+  _out="$(_classify_pr doc/x.md)"
+  _results="$(_chain_results "${_out}")"
+  for _j in ${FULL_RUN_JOBS}; do
+    _chain_check "${_results}" "${_j}=success"
+    run _chain_rollup "${_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
+    [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip exited ${status}"$'\n'
+  done
+  [[ -z "${_bad}" ]] || fail "${_bad}"
+  for _j in ${FULL_RUN_JOBS}; do
+    run yq ".jobs[\"${_j}\"].if" "${SELF_WF}"
+    assert_output "needs.classify.outputs.full_run == 'true'"
   done
 }
 
@@ -833,12 +1095,13 @@ _chain_config_gen() {
 
 # why: the two config-gen keys must not be crossed, or skipping the redpath
 # would skip the gates too, or the gates' selection would run the redpath.
-@test "chain: config-gen-gates keeps its own selection where the redpath skips (base#2176)" {
+@test "chain: config-gen-gates keeps its own selection where the redpath skips (base#2176, base#2190)" {
   _chain_config_gen "$(_classify_pr dockerfile/config-gen/cmd/config-gen/main.go)" success
   _chain_config_gen "$(_classify_pr script/test/config_gen_redpath.sh)" success
   _chain_config_gen "$(_classify_pr dist/env.toml)" skipped
   _chain_config_gen "$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group doc/x.md)" success
-  _chain_config_gen "$(_classify_push doc/x.md)" success
+  _chain_config_gen "$(_classify_push doc/x.md)" skipped
+  _chain_config_gen "$(CLASSIFY_REF=refs/heads/master _classify_push doc/x.md)" success
 }
 
 # why: the tag is where the release-only jobs block, and a dispatch on a branch
@@ -848,20 +1111,20 @@ _chain_config_gen() {
   _out="$(CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
   CHAIN_REF=refs/tags/v1.2.3 run _chain_results "${_out}"
   assert_success
-  _chain_gated "${output}" success
+  _chain_gated "${output}" success skipped
   _chain_check "${output}" release=success
   run _chain_rollup "${_out}" "${output}"
   assert_success
-  refute_output --partial 'skipped by design'
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
 
   _out="$(_classify_event workflow_dispatch zz-new/thing.txt)"
   CHAIN_REF=refs/heads/main run _chain_results "${_out}"
   assert_success
-  _chain_gated "${output}" success
+  _chain_gated "${output}" success skipped
   _chain_check "${output}" release=skipped
   run _chain_rollup "${_out}" "${output}"
   assert_success
-  refute_output --partial 'skipped by design'
+  assert_line '::notice::Passed with jobs classify deselected for this run, skipped by design: bats-unit'
 }
 
 # why: the rollup excuses a job classify deselected, so `release` cannot rest
@@ -894,12 +1157,12 @@ _chain_config_gen() {
 # from a rewrite of the job's name, so a rollup that guesses the key from
 # the name fails here.
 @test "chain: the gated jobs, the map's job list, classify's loop and the release-only jobs are one set, and each selected skip fails the rollup (base#1584, base#2177)" {
-  local _gated _map _loop _names _jobs12 _keys _j _k _if
+  local _gated _map _loop _names _jobs13 _keys _j _k _if
   _names="$(printf '%s\n' config-gen coverage coverage-gate acceptance system \
       worker-selftest shellcheck hadolint bats-fragile \
       test-tools-image-arm64 | LC_ALL=C sort)"
-  _jobs12="$(printf '%s\n' config-gen-gates config-gen-redpath coverage coverage-gate \
-      acceptance system worker-selftest shellcheck hadolint bats-fragile mutation-roster \
+  _jobs13="$(printf '%s\n' config-gen-gates config-gen-redpath coverage coverage-gate \
+      acceptance system worker-selftest shellcheck hadolint bats-fragile bats-unit mutation-roster \
       test-tools-image-arm64 | LC_ALL=C sort)"
   _gated="$(_gated_jobs | LC_ALL=C sort)"
   _map="$(bash /source/script/ci/check_selection.sh --jobs | LC_ALL=C sort)"
@@ -907,7 +1170,7 @@ _chain_config_gen() {
       | awk '/for job in config-gen/ {f = 1} f {print} f && /; do$/ {exit}' \
       | sed -e 's/for job in//' -e 's/; do//' -e 's/\\$//' | tr -s ' \n' '\n' \
       | sed '/^$/d' | LC_ALL=C sort)"
-  assert_equal "${_gated}" "${_jobs12}"
+  assert_equal "${_gated}" "${_jobs13}"
   assert_equal "${_map}" "${_names}"
   assert_equal "${_loop}" "${_names}"
   local _out _results _bad=""
@@ -919,21 +1182,211 @@ _chain_config_gen() {
     else
       _bad+="${_j}: if: is '${_if}'"$'\n'
     fi
-  done <<< "${_jobs12}"
+  done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
   _keys="$(for _k in "${_key[@]}"; do _k="${_k#select_}"; echo "${_k//_/-}"; done | LC_ALL=C sort -u)"
-  assert_equal "${_keys}" "$(printf '%s\n' ${_names} ${RELEASE_JOBS} | LC_ALL=C sort)"
+  assert_equal "${_keys}" "$(printf '%s\n' ${_names} ${RELEASE_JOBS} bats-unit | LC_ALL=C sort)"
   assert_equal "${_key[config-gen-gates]}" select_config_gen
   assert_equal "${_key[config-gen-redpath]}" select_config_gen_redpath
   # A tag push: the run that selects every gated job, release-only included.
   _out="$(CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)"
   _results="$(CHAIN_REF=refs/tags/v1.2.3 _chain_results "${_out}")"
+  local _pr_out _pr_results
+  _pr_out="$(_classify_pr zz-new/thing.txt)"
+  _pr_results="$(_chain_results "${_pr_out}")"
   while IFS= read -r _j; do
     _k="${_key[${_j}]}"
+    if [[ " ${PR_ONLY_JOBS} " == *" ${_j} "* ]]; then
+      # Only a pull request selects it, so its skip is judged on a PR run.
+      run _chain_rollup "${_pr_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_pr_results}")"
+      [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip with ${_k}=true exited ${status}"$'\n'
+      run _chain_rollup "${_pr_out}"$'\n'"${_k}=false" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_pr_results}")"
+      [[ "${status}" -eq 0 ]] || _bad+="${_j}: a skip with ${_k}=false exited ${status}"$'\n'
+      continue
+    fi
     run _chain_rollup "${_out}" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 1 ]] || _bad+="${_j}: a skip with ${_k}=true exited ${status}"$'\n'
     run _chain_rollup "${_out}"$'\n'"${_k}=false" "$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${_results}")"
     [[ "${status}" -eq 0 ]] || _bad+="${_j}: a skip with ${_k}=false exited ${status}"$'\n'
-  done <<< "${_jobs12}"
+  done <<< "${_jobs13}"
   [[ -z "${_bad}" ]] || fail "${_bad}"
+}
+
+# _gate_name <classify-output>
+#   The name GitHub gives release-gate's check run, read from the job's
+#   `name:` expression with classify's outputs from <classify-output>. Only
+#   the shape `${{ <key> == 'true' && ... && '<a>' || '<b>' }}` is read;
+#   any other returns 2.
+_gate_name() {
+  local _expr _cond _a _b _t
+  local -A _cls=()
+  _chain_classify_outputs "${1}" _cls
+  _expr="$(yq '.jobs."release-gate".name // ""' "${SELF_WF}")"
+  [[ "${_expr}" =~ ^\$\{\{\ (.+)\ \&\&\ \'([^\']+)\'\ \|\|\ \'([^\']+)\'\ \}\}$ ]] \
+    || { echo "BUG: release-gate name: is not a shape this reader knows: ${_expr}"; return 2; }
+  _cond="${BASH_REMATCH[1]}" _a="${BASH_REMATCH[2]}" _b="${BASH_REMATCH[3]}"
+  while IFS= read -r _t; do
+    [[ "${_t}" =~ ^needs\.classify\.outputs\.([a-z0-9_]+)\ ==\ \'true\'$ ]] \
+      || { echo "BUG: release-gate name: term not read: ${_t}"; return 2; }
+    [[ "${_cls[${BASH_REMATCH[1]}]:-}" == "true" ]] || { echo "${_b}"; return 0; }
+  done < <(sed 's/ && /\n/g' <<< "${_cond}")
+  echo "${_a}"
+}
+
+# _gate_keys -- the classify keys release-gate's `name:` reads, one per line.
+_gate_keys() {
+  yq '.jobs."release-gate".name // ""' "${SELF_WF}" \
+    | grep -oE 'needs\.classify\.outputs\.[a-z0-9_]+' | sed 's/.*\.//' | LC_ALL=C sort
+}
+
+# _chain_gate <classify-output> <chain-results>
+#   Runs release-gate's OWN step, lifted from the YAML, with
+#   `toJSON(needs)` built from <chain-results> and classify's outputs.
+#   ci-rollup's result is not taken from <chain-results>: the real rollup
+#   step runs on the same input, and its exit status is the result. Any
+#   other env binding returns 2.
+_chain_gate() {
+  local _results="${2}" _k _v _j _o _json="" _rollup=success
+  local -A _cls=() _res=()
+  local -a _env=()
+  _chain_classify_outputs "${1}" _cls
+  while read -r _j _v; do
+    [[ -n "${_j}" ]] && _res["${_j}"]="${_v}"
+  done <<< "${_results}"
+  _chain_rollup "${1}" "${_results}" >/dev/null 2>&1 || _rollup=failure
+  _res[ci-rollup]="${_rollup}"
+  while IFS= read -r _j; do
+    [[ -n "${_j}" ]] || continue
+    _o="{}"
+    if [[ "${_j}" == "classify" ]]; then
+      _o=""
+      for _k in "${!_cls[@]}"; do
+        _o+="${_o:+,}\"${_k}\":\"${_cls[${_k}]}\""
+      done
+      _o="{${_o}}"
+    fi
+    _json+="${_json:+,}\"${_j}\":{\"result\":\"${_res[${_j}]:-}\",\"outputs\":${_o}}"
+  done < <(yq '.jobs."release-gate".needs[]' "${SELF_WF}")
+  _json="{${_json}}"
+  while read -r _k _v; do
+    [[ -n "${_k}" ]] || continue
+    if [[ "${_v}" =~ ^\$\{\{\ toJSON\(needs\)\ \}\}$ ]]; then
+      _env+=("${_k}=${_json}")
+    else
+      echo "BUG: release-gate env ${_k} is bound in a way this reader does not know: ${_v}"
+      return 2
+    fi
+  done < <(yq '.jobs."release-gate".steps[0].env // {} | to_entries[] | .key + " " + .value' "${SELF_WF}")
+  yaml_step_run "${SELF_WF}" release-gate 'Verify the release run' \
+      > "${BATS_TEST_TMPDIR}/chain-gate.sh"
+  [ -s "${BATS_TEST_TMPDIR}/chain-gate.sh" ] || { echo "BUG: release-gate has no 'Verify the release run' step"; return 2; }
+  env "${_env[@]}" bash "${BATS_TEST_TMPDIR}/chain-gate.sh"
+}
+
+# _release_outputs <run> -- classify's real output for a tag push or a
+# workflow_dispatch on main.
+_release_outputs() {
+  case "${1}" in
+    tag) CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt ;;
+    dispatch) _classify_event workflow_dispatch zz-new/thing.txt ;;
+  esac
+}
+
+# why: the tag ruleset requires the `release-checks` check, so it must go
+# green on a release run in which every job, both release-only ones
+# included, succeeded.
+@test "chain: a tag push or workflow_dispatch with every job green passes release-checks (base#2205)" {
+  local _run _out _results
+  for _run in tag dispatch; do
+    _out="$(_release_outputs "${_run}")"
+    CHAIN_REF="$([[ "${_run}" == tag ]] && echo refs/tags/v1.2.3 || echo refs/heads/main)" \
+      run _chain_results "${_out}"
+    assert_success
+    _results="${output}"
+    _chain_gated "${_results}" success skipped
+    _chain_check "${_results}" release-gate=success
+    run _gate_name "${_out}"
+    assert_success
+    assert_output release-checks
+    run _chain_gate "${_out}" "${_results}"
+    assert_success
+  done
+}
+
+# why: a release run whose release-only job failed, never ran, or whose
+# rollup failed must leave `release-checks` red, so the tag is refused.
+@test "chain: release-checks fails on a release run when a release-only job or the rollup does not pass (base#2205)" {
+  local _run _out _results _j
+  for _run in tag dispatch; do
+    _out="$(_release_outputs "${_run}")"
+    for _j in ${RELEASE_JOBS} shellcheck; do
+      CHAIN_REF=refs/heads/main CHAIN_FAIL="${_j}" run _chain_results "${_out}"
+      assert_success
+      _results="${output}"
+      _chain_check "${_results}" "${_j}=failure" release-gate=success
+      run _gate_name "${_out}"
+      assert_output release-checks
+      run _chain_gate "${_out}" "${_results}"
+      assert_failure 1
+    done
+    for _j in ${RELEASE_JOBS}; do
+      CHAIN_REF=refs/heads/main run _chain_results "${_out}"
+      _results="$(sed -E "s/^${_j} .*/${_j} skipped/" <<< "${output}")"
+      run _chain_gate "${_out}" "${_results}"
+      assert_failure 1
+    done
+  done
+}
+
+# why: GitHub counts a skipped check as passed, so the name must not exist
+# on a run that skips the release-only jobs, in any state.
+@test "chain: a PR, a merge group and a push to main never carry the release-checks name (base#2205)" {
+  local _run _out _results
+  for _run in pull_request merge_group push; do
+    case "${_run}" in
+      pull_request) _out="$(_classify_pr zz-new/thing.txt)" ;;
+      merge_group) _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)" ;;
+      push) _out="$(_classify_push zz-new/thing.txt)" ;;
+    esac
+    run _chain_results "${_out}"
+    assert_success
+    _results="${output}"
+    _chain_check "${_results}" release-gate=success
+    run _gate_name "${_out}"
+    assert_success
+    refute_output release-checks
+    run _chain_gate "${_out}" "${_results}"
+    assert_success
+  done
+}
+
+# why: both release-only jobs must be selected, not one, for the run to be a
+# release run.
+@test "chain: a run that selects only one release-only job does not carry the release-checks name (base#2205)" {
+  local _out _j
+  _out="$(_release_outputs tag)"
+  for _j in ${RELEASE_JOBS}; do
+    run _gate_name "${_out}"$'
+'"select_${_j//-/_}=false"
+    assert_success
+    refute_output release-checks
+  done
+}
+
+# why: a skipped job is shown under its id or its unexpanded name, so
+# neither may be the required name; and only `always()` keeps a failed
+# need from skipping it on a release run.
+@test "self-test.yaml: release-gate runs always, needs the rollup and both release-only jobs, and reads their keys (base#2205)" {
+  local _needs _j _keys
+  run yq '.jobs."release-gate".if // ""' "${SELF_WF}"
+  assert_output 'always()'
+  _needs="$(yaml_job_needs "${SELF_WF}" release-gate)"
+  for _j in classify ci-rollup ${RELEASE_JOBS}; do
+    grep -qxF -- "${_j}" <<< "${_needs}" || fail "release-gate does not need ${_j}"
+  done
+  run yq '.jobs."release-gate".name // ""' "${SELF_WF}"
+  [[ "${output}" == *'${{'* ]] || fail "release-gate name: is not an expression: ${output}"
+  refute_output release-checks
+  _keys="$(for _j in ${RELEASE_JOBS}; do echo "select_${_j//-/_}"; done | LC_ALL=C sort)"
+  assert_equal "$(_gate_keys)" "${_keys}"
 }

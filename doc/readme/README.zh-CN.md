@@ -267,7 +267,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 75128bf3ed59 1071d2e8827b -->
+<!-- sync: per-repo-runtime-configuration bcf8b282e604 7af7a0f29713 -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
@@ -295,9 +295,10 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
 写进 `.env.generated` 的 `WS_PATH`，所以提交的文件与机器无关。后续运行以
 `mount_1` 为真实来源；清空该栏即可放弃挂 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同样的单纯复制，该文件已存在时
-会拒绝（`--force` 会先备份成 `setup.toml.bak`）。
+会拒绝（`--force` 会先把现有的 `setup.toml`、`.env`、`.env.generated` 备份成
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
 
-<!-- sync: one-conf-15-sections a6f1ae3719e2 a76b0f30d345 -->
+<!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->
 ### 单一 conf、15 个 section
 
 下面这份 section 清单不是散文，而是 `SCHEMA_SECTIONS`
@@ -309,18 +310,22 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
            推导出 <DOCKER_HUB_USER>-<IMAGE_NAME>）。想同时跑两个
            checkout，就在 setup.local.toml 依 WORKTREE 各自配置
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu、apt_mirror_debian            # Dockerfile build args
+[build]    target_arch（留空 = host 的 arch）、network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args，写成 [[build.args]] 的
+           key/value block（template：APT_MIRROR_UBUNTU、APT_MIRROR_DEBIAN、TZ）
 [deploy]   gpu_mode (auto|force|off)、gpu_count、gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service 层级的 `runtime: nvidia`
            dri_groups (auto|off) — GUI service 上 iGPU /dev/dri 的 group_add
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            默认 unless-stopped;属于 DEPLOY 范畴 — 见
            doc/guide/lifecycle.md。init (true|false) — Docker init/PID1
            reaper;默认 true。watchdog_* — 容器内健康检查（opt-in）
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none)、ipc、pid (host|private)、privileged
-           port_N = host:container（只有 bridge 模式才会 publish）
+[network]  mode (host|bridge|none)、ipc、pid (host|private)
+           network_name、port_N = host:container（两者都只在 bridge 模式生效）
 [security] privileged（false）、cap_add_N、cap_drop_N、security_opt_N
-           （以及对应的 *_inherit 开关;默认精简，要用才开）
+           （默认精简，要用才开;对应的 *_inherit 开关用在
+           ["stage:<name>"] override）
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once 默认值，写进产生的 .env
            并 bake 成 deployable stage 的 ENV;每次任务都会变的变数请放
@@ -456,7 +461,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 资料，重生永远安全。带 `--setup` 可以立刻强制重生，在 TTY 下会先开
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands f50975a62b81 0e9ee1982bd7 -->
+<!-- sync: setupsh-subcommands 783f1d9ffc65 c5cb3bec7055 -->
 ### setup.sh 子命令
 
 `setup.sh` 是 git 风格的后端，提供明确的子命令，入口是
@@ -472,7 +477,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 | `list [<section>]` | key = value 形式的 dump |
 | `add <section>.<list> <value>` | 加到清单型 section（`mount_*` / `env_*` / `port_*` …）；优先填空 slot，否则用 `max+1`。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值删除。可加 `--local` |
-| `reset [-y\|--yes]` | 回复 template 默认；旧 `setup.toml` → `setup.toml.bak`、旧 `.env.generated` → `.env.generated.bak`。不会动 `.env.local` |
+| `reset [-y\|--yes]` | 回复 template 默认；旧 `setup.toml` → `setup.toml.bak`、旧 `.env` → `.env.bak`、旧 `.env.generated` → `.env.generated.bak`。不会动 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；见 [field-deploy.md](../guide/field-deploy.md) |
 
 有型别的键会走 `_tui_conf.sh` 的 validator（与 TUI 同一套）。`set` / `add` /
@@ -510,7 +515,7 @@ scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会�
 <!-- sync: upgrading 56de8c94ebd2 cda6dbd6204d -->
 ## 升级
 
-<!-- sync: updating fd94f9918e1b 1b38421b8fb2 -->
+<!-- sync: updating ae81d427ed0c 23a5db0d5210 -->
 ### 更新
 
 前置条件：`git config user.name` / `user.email` 必须有设，working tree
@@ -573,7 +578,10 @@ reset 回它开始时的 commit，并把自己建立的文件清掉，失败的�
 > **从 `v0.41.0`（或更早）升级到已经搬过文件的 tree。** 驱动升级的脚本
 > 是你自己 `.base/` 里 vendored 的那一份，所以实际跑的是旧 release 的版
 > 本。`v0.41.0` 以前的 release 调用 `./.base/init.sh`，而 `dist/` 重整
-> 把它搬走了；旧路径上的相容转发器让它们继续可用。如果你已经踩到这个失
+> 把它搬走了；旧路径上的相容转发器让它们继续可用。这样升级目前仍可行，
+> 但不在支持范围：base 只保证从 `v0.43.0`（包含它的 rc 版本）开始的升级。
+> 更旧的 repo 应该在新版本重新加入 `.base`，见
+> [CONTEXT.md](../../CONTEXT.md) 的 **Support floor**。如果你已经踩到这个失
 > 败（`.base/.version` 已经跳版、`just --list` 说找不到 justfile），没
 > 有任何东西损坏 — 只是 resync 没跑到。手动跑一次并 commit：
 >
@@ -611,7 +619,7 @@ export。
 每周的升级「提醒」（`check-base-version.sh`）读的是另一个变数 `BASE_REPO`；
 见 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 9b719b04073f -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 214f4db19407 -->
 #### upgrade.sh 会改写你 repo 里的哪些文件
 
 `.base/` 是 base 的，其他都是你的。即使如此，升级对 `.base/` 以外**并非**
@@ -653,6 +661,14 @@ upgrade.sh **不会**动的：`setup.toml` 里除了上面这些 migration 以�
 若上游 `.base/dist/config/` 或 `.base/dist/setup.toml` 自上次 pull 后有变动，
 upgrade.sh 会打印 `diff -ruN .base/dist/config config` 提示，由你自行
 reconcile，而不是替你合并。
+
+**init 会建立链接的路径上，你自己的文件**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）也会保留：普通文件，或指向你自己文件的 symlink，都保持
+原样，并打印警告指明该文件。要取代 base 的 wrapper 就用这个方式。之后该文件不会再
+跟着 base 更新；要改回来，删掉它再跑 `./.base/init.sh`。只想在 wrapper 前后加
+步骤，请改用 `script/hooks/`。没改过的 base 文件副本不算你的文件，不论来自当前
+版本或 repo 历史中的旧版，都会换回链接。浅克隆可能缺少那段历史，这时副本会
+当成你的文件保留并打印警告。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 381d1c45676a -->
 #### 自动升版（选用）
@@ -723,7 +739,7 @@ tag 时把 Dockerfile 的某个 target stage 推到 registry；它的参数、�
 范例，以及 base release 的 source archive 与下游 release 有何不同，见
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests 750400f91f7b b75bafeb43e0 -->
+<!-- sync: development-and-tests 549910696633 f66888379d82 -->
 ## 开发与测试
 
 在 base checkout 内（`script/test/justfile.test`）：
@@ -739,7 +755,14 @@ just test system        # opt-in 的 System 层（需要 host docker）
 just test acceptance    # Acceptance 层：真的 scaffold 一个 consumer
 just test smoke         # 出货的 smoke spec
 just release coverage-badge   # 从 coverage/ 重新产生 doc/badge/coverage.svg
+just githooks install   # 启用 .githooks/ 里的 git hook（只影响这个 repo）
+just githooks check     # 确认 hook 已启用（启用时 exit 0）
 ```
+
+每个 clone 执行一次 `just githooks install`。之后 `pre-push` hook 会在每次 push
+前拦下名称不是 `vX.Y.Z` 或 `vX.Y.Z-rcN` 的 tag，并跑 `workflow-run-name` lint，
+不需要 Docker；CI 也跑同样的检查，仍是真正的关卡。
+`commit-msg` hook 会拒绝含有 AI 归属标记的 commit 消息。
 
 覆盖率徽章是 Bats 全套对 Bash 原始码量到的 kcov 行覆盖率，每次 release 量一次；
 Go 包由各自的 per-package floor 把关（`just test go`）。量测方式见

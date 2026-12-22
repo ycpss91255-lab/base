@@ -294,7 +294,8 @@ itself goes to `WS_PATH` in `.env.generated`, so the committed file stays
 machine-independent. Subsequent runs read `mount_1` as source of truth;
 clear it to opt out of mounting a workspace. `./.base/dist/script/base/init.sh
 --gen-conf` makes the same plain copy, refusing if the file exists
-(`--force` backs it up to `setup.toml.bak`).
+(`--force` backs up existing `setup.toml`, `.env` and `.env.generated` to
+`setup.toml.bak`, `.env.bak` and `.env.generated.bak` first).
 
 ### One conf, 15 sections
 
@@ -308,18 +309,22 @@ or its count drifts from it.
            derive <DOCKER_HUB_USER>-<IMAGE_NAME>). Set it per WORKTREE in
            setup.local.toml to run two checkouts at once
 [image]    rules = prefix:docker_, suffix:_ws, @basename
-[build]    apt_mirror_ubuntu, apt_mirror_debian            # Dockerfile build args
+[build]    target_arch (empty = host arch), network (auto|host|bridge|none|default|off)
+           arg_N = KEY=VALUE — Dockerfile build args, written as [[build.args]]
+           key/value blocks (template: APT_MIRROR_UBUNTU, APT_MIRROR_DEBIAN, TZ)
 [deploy]   gpu_mode (auto|force|off), gpu_count, gpu_capabilities
+           gpu_runtime (auto|nvidia|off) — service-level `runtime: nvidia`
            dri_groups (auto|off) — iGPU /dev/dri group_add on GUI svcs
 [lifecycle] restart (no|always|unless-stopped|on-failure|on-failure:N)
            default unless-stopped; DEPLOY-scoped — see
            doc/guide/lifecycle.md. init (true|false) — Docker init/PID1
            reaper; default true. watchdog_* — in-container health probe, opt-in
 [gui]      mode (auto|force|off)
-[network]  mode (host|bridge|none), ipc, pid (host|private), privileged
-           port_N = host:container (published only under bridge)
+[network]  mode (host|bridge|none), ipc, pid (host|private)
+           network_name, port_N = host:container (both only under bridge)
 [security] privileged (false), cap_add_N, cap_drop_N, security_opt_N
-           (+ the matching *_inherit toggles; opt-in, lean by default)
+           (opt-in, lean by default; a ["stage:<name>"] override adds the
+           matching *_inherit toggles)
 [resources] shm_size
 [environment] env_N = KEY=VALUE — set-once defaults, written to the
            generated .env and baked as ENV into a deployable stage;
@@ -481,7 +486,7 @@ you; invoke it directly for scripted / non-interactive use:
 | `list [<section>]` | key = value dump |
 | `add <section>.<list> <value>` | Append to list-style section (`mount_*` / `env_*` / `port_*` / …); reuses next empty slot or `max+1`. Takes `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | Delete by exact key, or by value match. Takes `--local` |
-| `reset [-y\|--yes]` | Restore template default; archives prior `setup.toml` → `setup.toml.bak`, prior `.env.generated` → `.env.generated.bak`. Leaves `.env.local` alone |
+| `reset [-y\|--yes]` | Restore template default; archives prior `setup.toml` → `setup.toml.bak`, prior `.env` → `.env.bak`, prior `.env.generated` → `.env.generated.bak`. Leaves `.env.local` alone |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | Build a field-deploy bundle; see [field-deploy.md](doc/guide/field-deploy.md) |
 
 Typed keys validate against `_tui_conf.sh` validators (the same ones the TUI
@@ -589,7 +594,11 @@ present after the pull is one the upgrade itself made.
 > on.** The script that drives an upgrade is the one vendored in *your*
 > `.base/`, so it is the old release's copy that runs. Releases up to
 > `v0.41.0` invoke `./.base/init.sh`, which the `dist/` reorganisation
-> relocated; a compatibility forwarder at that path keeps them working. If
+> relocated; a compatibility forwarder at that path keeps them working.
+> This upgrade still works but is not a supported path: base promises
+> upgrades only from `v0.43.0`, its release candidates included. An older
+> repo is meant to add `.base` again at the new release; see **Support
+> floor** in [CONTEXT.md](CONTEXT.md). If
 > you already hit the failure (`.base/.version` bumped, `just --list`
 > reporting no justfile), nothing is corrupt — the resync simply never
 > ran. Run it and commit the result:
@@ -676,6 +685,16 @@ all — if upstream `.base/dist/config/` or `.base/dist/setup.toml` moved
 since the last pull, upgrade.sh prints a `diff -ruN .base/dist/config
 config` hint so you can reconcile manually, rather than merging for you.
 
+It also keeps **your own file at a path init links** (`script/*.sh`,
+`justfile`, `script/*/justfile.*`): a regular file, or a symlink to a file of
+yours, stays as it is and a warning names it. That is how you replace one of
+base's wrappers. The file then no longer follows base updates; to go back,
+delete it and run `./.base/init.sh`. To only add steps before or after a
+wrapper, use `script/hooks/` instead. An untouched copy of base's file, from
+this or any earlier version in the repo's history, is not yours: it becomes
+the link again. A shallow clone can miss that history; the copy is then kept
+and named like your own.
+
 #### Automated version bumps (optional)
 
 Dependabot can open a PR whenever a new base tag ships: add a
@@ -760,7 +779,15 @@ just test system        # opt-in System level (host docker)
 just test acceptance    # Acceptance level: a real scaffolded consumer
 just test smoke         # the shipped smoke specs
 just release coverage-badge   # re-render doc/badge/coverage.svg from coverage/
+just githooks install   # turn on the tracked git hooks in .githooks/ (this repo only)
+just githooks check     # verify the hooks are active (exit 0 when they are)
 ```
+
+Run `just githooks install` once per clone. Before every push, the
+`pre-push` hook then refuses a tag not named `vX.Y.Z` or `vX.Y.Z-rcN` and
+runs the `workflow-run-name` lint, with no Docker; CI runs the same checks
+and stays the real gate.
+The `commit-msg` hook rejects commit messages containing AI attribution markers.
 
 The coverage badge is the kcov line rate of the Bash sources under the Bats
 suite, measured once per release; Go packages are gated by per-package

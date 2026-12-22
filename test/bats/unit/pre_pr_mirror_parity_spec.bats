@@ -76,6 +76,9 @@ zz/unknown.txt"
 # select_<job> output. _ci_gate compares a job's whole `if:` against it,
 # never a substring.
 SELECT_GATE_RE="^needs\\.classify\\.outputs\\.select_([a-z_]+) == 'true'$"
+# The gate of the jobs no diff deselects: classify's full_run, `true` on
+# every pull request.
+FULL_RUN_GATE="needs.classify.outputs.full_run == 'true'"
 SELECTION="/source/script/ci/check_selection.sh"
 
 setup() {
@@ -196,7 +199,8 @@ _local_mode() {
 }
 
 # _ci_gate <job> -- `select:<job>` or `always`, read from the job's own
-# job-level `if:` as one value and matched whole against SELECT_GATE_RE;
+# job-level `if:` as one value and matched whole against SELECT_GATE_RE or
+# FULL_RUN_GATE (`always`: it holds on every pull request);
 # anything else is `unknown:<value>` so a new gate shape fails loudly
 # rather than reading as ungated. A substring match read
 # `<gate> && false` as gated (base#1462).
@@ -211,6 +215,8 @@ _ci_gate() {
   _if="$(LP_J="${1}" yq '.jobs[strenv(LP_J)].if' "${WF}")"
   if [[ "${_if}" =~ ${SELECT_GATE_RE} ]]; then
     echo "select:${BASH_REMATCH[1]//_/-}"
+  elif [[ "${_if}" == "${FULL_RUN_GATE}" ]]; then
+    echo always
   else
     echo "unknown:${_if}"
   fi
@@ -231,6 +237,7 @@ _release_only_jobs() {
   while IFS= read -r _job; do
     _gate="$(_ci_gate "${_job}")"
     _key="${_gate#select:}"
+    [[ "${_job}" == coverage || "${_job}" == coverage-gate || "${_job}" == bats-fragile ]] && continue
     if [[ "${_gate}" == select:* ]] && grep -Fxq "select_${_key//-/_}=false" "${_d}/out"; then
       printf '%s\n' "${_job}"
     fi
@@ -503,7 +510,7 @@ _gen_shards() {
 @test "pre-PR mirror: the coverage matrix is the one compute-shards computes for the same CI_SHARDS (base#1409)" {
   _require_mirror
   local _v _ci _local _diff=""
-  for _v in '' 1 3 8 12 0 13 abc; do
+  for _v in '' 1 3 8 12 16 0 17 abc; do
     _ci="$(_gen_shards "${_v}")" || return 1
     [[ -n "${_ci}" ]] || fail "compute-shards' gen step wrote no shards for CI_SHARDS='${_v}'"
     _local="$(CI_SHARDS="${_v}" bash "${MIRROR}" --coverage-shards)" \
@@ -512,6 +519,25 @@ _gen_shards() {
   CI_SHARDS='${_v}': CI $(paste -sd' ' <<<"${_ci}"), mirror $(paste -sd' ' <<<"${_local}")"
   done
   [[ -z "${_diff}" ]] || fail "the mirror runs a different coverage matrix from CI:${_diff}"
+}
+
+# why: base#2505 -- bats-unit shards of the 12-way split hit the 300 s step
+# ceiling (timeouts logged at 304-313 s), and the ceiling must not be raised,
+# so the split gets finer: compute-shards clamps to 16, not 12. The expected lists are worked literals (16 entries, "k/16"),
+# not a recount by the same seq/sed the step uses; a value above 16 must
+# land on exactly 16, a value of 12 must stay 12.
+@test "compute-shards: CI_SHARDS=16 yields 1/16..16/16 and 17 or 20 clamp to 16, 12 stays 12 (base#2505)" {
+  local _want16 _got
+  _want16="1/16 2/16 3/16 4/16 5/16 6/16 7/16 8/16 9/16 10/16 11/16 12/16 13/16 14/16 15/16 16/16"
+  _got="$(_gen_shards 16 | paste -sd' ')"
+  [[ "${_got}" == "${_want16}" ]] || fail "CI_SHARDS=16 gave: ${_got}"
+  _got="$(_gen_shards 17 | paste -sd' ')"
+  [[ "${_got}" == "${_want16}" ]] || fail "CI_SHARDS=17 gave: ${_got}"
+  _got="$(_gen_shards 20 | paste -sd' ')"
+  [[ "${_got}" == "${_want16}" ]] || fail "CI_SHARDS=20 gave: ${_got}"
+  _got="$(_gen_shards 12 | paste -sd' ')"
+  [[ "${_got}" == "1/12 2/12 3/12 4/12 5/12 6/12 7/12 8/12 9/12 10/12 11/12 12/12" ]] \
+      || fail "CI_SHARDS=12 gave: ${_got}"
 }
 
 # _fake_test_sh <red-shard> -- a script/test/test.sh in the mirror repo.
@@ -937,7 +963,7 @@ ${_recipe}"
 # why: A gate read by substring took `<gate> && false` -- a job that
 # never runs -- for a gated job, so the plan check demanded a local
 # command for it and the mirror attested a job CI never ran.
-@test "pre-PR mirror: a job if: that only contains the code gate reads as unknown (base#1462)" {
+@test "pre-PR mirror: a job if: that only contains the code gate reads as unknown (base#1462, base#2190)" {
   local _wf="${SCRATCH}/self-test.yaml"
   cp "${WF}" "${_wf}"
   yq -i '.jobs.shellcheck.if += " && false"' "${_wf}"
@@ -947,6 +973,11 @@ ${_recipe}"
   assert_output select:hadolint
   WF="${_wf}" run _ci_gate actionlint
   assert_output always
+  WF="${_wf}" run _ci_gate doc-counts
+  assert_output always
+  yq -i '.jobs."doc-counts".if += " && false"' "${_wf}"
+  WF="${_wf}" run _ci_gate doc-counts
+  assert_output "unknown:${FULL_RUN_GATE} && false"
 }
 
 # why: the mirror runs the recipe the CI job runs; `just test go` would also
@@ -1059,7 +1090,8 @@ _attributed_message() {
 # _commit_attribution_check <repo>: copy the attribution check into the
 # mirror repo and commit it, so the leg has a check to run.
 _commit_attribution_check() {
-  cp /source/script/ci/check_commit_attribution.sh "$1/script/ci/"
+  cp /source/script/ci/check_commit_attribution.sh \
+    /source/script/ci/check_removed_tests.sh "$1/script/ci/"
   git -C "$1" -c user.name=t -c user.email=t@t add -A
   git -C "$1" -c user.name=t -c user.email=t@t commit -q -m "chore: add the check"
 }
@@ -1093,7 +1125,8 @@ _commit_attribution_check() {
   local _root _base _real _r="${SCRATCH}/repo"
   _real="$(command -v bash)"
   _root="$(_make_mirror_repo)"
-  cp /source/script/ci/check_commit_attribution.sh "${_r}/script/ci/"
+  cp /source/script/ci/check_commit_attribution.sh \
+    /source/script/ci/check_removed_tests.sh "${_r}/script/ci/"
   git -C "${_r}" -c user.name=t -c user.email=t@t add -A
   git -C "${_r}" -c user.name=t -c user.email=t@t commit -q \
     -m "$(_attributed_message)"
@@ -1156,6 +1189,27 @@ STUB
   assert_failure
   assert_output --partial "pre_pr_mirror: no-such-base does not resolve to a commit"
   refute_output --partial "BASE_SHA"
+}
+
+@test "pre-PR mirror: --commit-attribution fails an undeclared test deletion and passes a declared one (base#2690)" {
+  _require_mirror
+  local _base _r="${SCRATCH}/repo"
+  _make_mirror_repo >/dev/null
+  mkdir -p "${_r}/test/bats/unit"
+  printf '%s "gone" {\n  true\n}\n' '@test' > "${_r}/test/bats/unit/x_spec.bats"
+  _commit_attribution_check "${_r}"
+  _base="$(git -C "${_r}" rev-parse HEAD)"
+  git -C "${_r}" rm -q test/bats/unit/x_spec.bats
+  git -C "${_r}" -c user.name=t -c user.email=t@t commit -q -m "fix: x"
+  run env PRE_PR_MIRROR_BASE="${_base}" "$(command -v bash)" \
+      "${_r}/script/ci/pre_pr_mirror.sh" --commit-attribution
+  assert_failure
+  assert_line "Removed-tests: test/bats/unit/x_spec.bats 1"
+  git -C "${_r}" -c user.name=t -c user.email=t@t commit -q --allow-empty \
+    -m "$(printf 'test: x\n\nRemoved-tests: test/bats/unit/x_spec.bats 1')"
+  run env PRE_PR_MIRROR_BASE="${_base}" "$(command -v bash)" \
+      "${_r}/script/ci/pre_pr_mirror.sh" --commit-attribution
+  assert_success
 }
 
 # ── `just test` runs no release-only check ───────────────────────────────────

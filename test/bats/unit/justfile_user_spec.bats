@@ -190,6 +190,51 @@ teardown() {
   refute_line "run"
 }
 
+# why: `start --dry-run` previewed the build and then really ran the
+# container -- the run stage got no args (base#2537)
+@test "just docker start --dry-run previews BOTH stages: run.sh also gets --dry-run (base#2537)" {
+  # The stub run.sh prints a bare `run` line when called with no args --
+  # exactly the call that does `docker compose up` + an interactive shell
+  # for real. Under --dry-run the run stage must preview too.
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --dry-run
+  assert_success
+  assert_line "build --dry-run"
+  assert_line "run --dry-run"
+  refute_line "run"
+
+  # Mixed with a build-only flag: --dry-run still reaches run, the build
+  # flag does not.
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --no-cache --dry-run
+  assert_success
+  assert_line "build --no-cache --dry-run"
+  assert_line "run --dry-run"
+  refute_line "run"
+  refute_line --partial "run --no-cache"
+}
+
+# why: regression guard for the plain composite (base#2537)
+@test "just docker start with no args still builds, then runs, in that order (base#2537)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start
+  assert_success
+  assert_output "build"$'\n'"run"
+}
+
+# why: regression guard -- build flags stay with build (base#2537)
+@test "just docker start --no-cache forwards --no-cache to build only (base#2537)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --no-cache
+  assert_success
+  assert_output "build --no-cache"$'\n'"run"
+}
+
+# why: the help said the run stage takes no args, which --dry-run now
+# contradicts (base#2537)
+@test "just docker start --help documents --dry-run as previewing both stages (base#2537)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  assert_output --partial "just docker start --dry-run"
+  refute_output --partial "takes no extra args here"
+}
+
 @test "just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)" {
   run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base upgrade v0.30.0
   assert_success

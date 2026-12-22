@@ -1452,6 +1452,47 @@ _fallback_runner() {
   assert_output "1"
 }
 
+# why: a red whole-spec baseline is a fault of the suite in the probe's
+# sandbox, and the names of the red tests do not say what went wrong in
+# them. The refusal quotes what bats printed under each red test, so the
+# reader can tell a failed assertion from a test that never finished
+# without a second run. What a passing test printed is left out.
+@test "_mutation_probe: a red whole-spec baseline is refused with what each red test printed (base#2225)" {
+  local _root _runner="${BATS_TEST_TMPDIR}/runner-red-output"
+  _root="$(_probe_fixture)"
+  _fallback_runner "${_runner}" \
+    '  printf "ok 1 the witness\nnot ok 2 the other test\n# (in test file x_spec.bats, line 9)\n#   the reason it failed\nok 3 a later test\n# a note under a passing test\n"; exit 1'
+  run env MUTATION_PROBE_RUNNER="${_runner}" bash -c "source '${PROBE}'; _mutation_probe '${_root}' --subject subject.sh --spec test/bats/unit/x_spec.bats --filter '^the witness\$' --mutate 'sed -i s/right/wrong/ subject.sh'"
+  assert_equal "${status}" 3
+  assert_output --partial "the whole-spec baseline is already red: 2 ok / 1 not ok"
+  assert_output --partial "# (in test file x_spec.bats, line 9)"
+  assert_output --partial "#   the reason it failed"
+  refute_output --partial "a note under a passing test"
+}
+
+@test "_mutation_probe_red_output: one red test that prints more than 200 lines is cut at 200 (base#2262)" {
+  local _tap="${BATS_TEST_TMPDIR}/noisy.tap"
+  {
+    printf 'not ok 1 the runaway test\n'
+    printf '# noise %s\n' {1..250}
+    printf 'not ok 2 a later red test\n# its reason\n'
+  } > "${_tap}"
+  run bash -c "source '${PROBE}'; _mutation_probe_red_output '${_tap}'"
+  assert_success
+  assert_equal "${#lines[@]}" 200
+  assert_equal "${lines[0]}" "not ok 1 the runaway test"
+  assert_equal "${lines[199]}" "# noise 199"
+}
+
+@test "_mutation_probe_red_output: more than 200 red tests are cut at 200 names (base#2262)" {
+  local _tap="${BATS_TEST_TMPDIR}/many-red.tap"
+  printf 'not ok %s a red test\n' {1..250} > "${_tap}"
+  run bash -c "source '${PROBE}'; _mutation_probe_red_output '${_tap}'"
+  assert_success
+  assert_equal "${#lines[@]}" 200
+  assert_equal "${lines[199]}" "not ok 200 a red test"
+}
+
 # why: a whole-spec baseline that printed no test result is no baseline,
 # so the fall-back has nothing to compare its whole-spec run against and
 # refuses (base#1582).

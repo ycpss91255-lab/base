@@ -550,21 +550,7 @@ _get_latest_version() {
 }
 
 # ── Semver comparison ────────────────────────────────────────────────────────
-#
-# SemVer §11 says a pre-release version has LOWER precedence than the
-# associated normal version (rc1 < final). GNU `sort -V` orders them
-# the OTHER way (final < rc1, treats `-` as "less than empty"), so we
-# can't just delegate. The wrong ordering causedonce
-# v0.12.0 was published, downstreams still pinned to v0.12.0-rc1
-# would have been told they were "ahead" of stable, hiding the upgrade.
-#
-# This comparator handles the only semver shape we ship —
-# v<MAJOR>.<MINOR>.<PATCH>[-<PRERELEASE>] — and applies §11 explicitly:
-#   - core compared via `sort -V` (purely numeric, no `-` involved)
-#   - same-core final beats same-core pre-release
-#   - same-core pre-releases compared lexicographically (rc1 < rc2 etc.)
-#
-# Returns: 0 = equal, 1 = a < b, 2 = a > b.
+
 _semver_cmp() {
   local _a="${1#v}"
   local _b="${2#v}"
@@ -585,9 +571,10 @@ _semver_cmp() {
   [[ -z "${_a_pre}" ]] && return 2
   [[ -z "${_b_pre}" ]] && return 1
 
-  if [[ "${_a_pre}" < "${_b_pre}" ]]; then return 1; fi
-  if [[ "${_a_pre}" > "${_b_pre}" ]]; then return 2; fi
-  return 0
+  [[ "${_a_pre}" == "${_b_pre}" ]] && return 0
+  local _pre_newer
+  _pre_newer="$(printf '%s\n%s\n' "${_a_pre}" "${_b_pre}" | sort -V | tail -1)"
+  [[ "${_pre_newer}" == "${_a_pre}" ]] && return 2 || return 1
 }
 
 # ── Check mode ───────────────────────────────────────────────────────────────
@@ -1012,6 +999,7 @@ chore: update template references to ${target_ver}
 
 - main.yaml: ${_ref_note}
 - .gitignore: synced canonical entries (template lib/gitignore.sh)
+- .gitattributes: synced the line-ending block (template lib/gitattributes.sh)
 - untracked any derived artifacts now covered by .gitignore
 COMMIT
 )" || _log upgrade_nothing_to_commit "No additional changes to commit"
@@ -1246,6 +1234,8 @@ Arguments:
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
 
+Extra or unknown arguments are rejected (exit 1, or 2 under --check).
+
 Exit codes:
   --check       0 up to date (or local is ahead of the latest tag),
                 1 update available, 2 the check failed (any fatal error,
@@ -1283,6 +1273,9 @@ main() {
         if [[ -z "${2:-}" ]]; then
           _error upgrade_arg_missing_value "--lang requires a value (en|zh-TW|zh-CN|ja)"
         fi
+        if [[ "$2" == -* ]]; then
+          _error upgrade_unknown_arg "Unknown argument: $2"
+        fi
         _LANG="$2"
         _sanitize_lang _LANG "upgrade"
         shift 2
@@ -1291,6 +1284,14 @@ main() {
     esac
   done
   set -- "${_args[@]+"${_args[@]}"}"
+
+  case "${1:-}" in
+    -h|--help|--check|--gen-conf|v*|"")
+      if (( $# > 1 )); then
+        _error upgrade_unknown_arg "Unknown argument: $2"
+      fi
+      ;;
+  esac
 
   case "${1:-}" in
     -h|--help) _usage ;;

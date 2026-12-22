@@ -46,7 +46,7 @@
 # so a hung `docker build`'s RUN step output is visible; `-vv` adds `set -x`
 # on the wrapper itself; usage help mentions all four spellings), and **#690
 # pre-build hook abort** (a failing `script/hooks/pre/build.sh` makes the
-# wrapper exit the hook's rc via `_run_pre_hook build "$@" || exit $?` AND
+# wrapper exit the hook's rc via `_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?` AND
 # `docker compose build` never runs).
 
 bats_require_minimum_version 1.5.0
@@ -877,6 +877,93 @@ EOS
   assert_output --partial "[build] aborted."
 }
 
+_install_real_init() {
+  mkdir -p "${SANDBOX}/.base/dist/script/base"
+  cp /source/dist/script/base/* "${SANDBOX}/.base/dist/script/base/"
+  cp /source/dist/setup.toml "${SANDBOX}/.base/dist/setup.toml"
+}
+
+_seed_reset_fixture() {
+  local _root="${1:?}"
+  printf '# old conf\n' > "${_root}/setup.toml"
+  printf 'OLD_ENV=1\n' > "${_root}/.env"
+  printf 'IMAGE_NAME=oldimg\n' > "${_root}/.env.generated"
+}
+
+_bak_set() {
+  local _root="${1:?}" _f
+  for _f in "${_root}"/*.bak "${_root}"/.*.bak; do
+    [[ -f "${_f}" ]] && printf '%s\n' "${_f##*/}"
+  done | LC_ALL=C sort
+}
+
+@test "build.sh --reset-conf: every .bak the confirm prompt lists exists after --reset-conf -y (base#2541)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+
+  run bash "${SANDBOX}/build.sh" --reset-conf </dev/null
+  assert_failure 1
+  assert_output --partial "[build] --reset-conf will overwrite:"
+  local _listed
+  _listed="$(printf '%s\n' "${output}" \
+    | sed -n 's/^.*(backup → \(.*\))$/\1/p' \
+    | xargs -r -n1 basename | LC_ALL=C sort)"
+  [[ -n "${_listed}" ]] || fail "prompt listed no backups: ${output}"
+  run _bak_set "${SANDBOX}"
+  assert_output ""
+
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_success
+
+  run _bak_set "${SANDBOX}"
+  assert_output "${_listed}"
+}
+
+@test "build --reset-conf and setup reset write the same .bak set (base#2541)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+  local _other="${TEMP_DIR}/other"
+  mkdir -p "${_other}"
+  _seed_reset_fixture "${_other}"
+
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_success
+  run bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main reset --yes --quiet --base-path '${_other}'
+  "
+  assert_success
+
+  local _build_set _setup_set
+  _build_set="$(_bak_set "${SANDBOX}")"
+  _setup_set="$(_bak_set "${_other}")"
+  assert_equal "${_build_set}" "${_setup_set}"
+  assert_equal "${_build_set}" "$(printf '%s\n' .env.bak .env.generated.bak setup.toml.bak)"
+}
+
+@test "build.sh --reset-conf -y backs up the env files when setup.toml is absent (base#2541)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+  rm -f "${SANDBOX}/setup.toml"
+
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_success
+
+  run _bak_set "${SANDBOX}"
+  assert_output "$(printf '%s\n' .env.bak .env.generated.bak)"
+}
+
+@test "build.sh --help names every --reset-conf backup in every locale (base#2541)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/build.sh" --lang "${_lang}" --help
+    assert_success
+    assert_output --partial "setup.toml.bak"
+    assert_output --partial ".env.bak"
+    assert_output --partial ".env.generated.bak"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -C / --chdir flag (issue docker_harness#53)
 #
@@ -945,6 +1032,25 @@ EOS
   assert_output --partial "--chdir"
 }
 
+# why: base#2534 makes the run/exec pre-scan stop at the CMD start, but
+# build.sh keeps parsing options after its positional TARGET, so its
+# pre-scan must keep honouring a -C that follows the target.
+@test "build.sh test -C <dir>: -C after the positional TARGET still redirects (base#2534 regression)" {
+  local ALT="${TEMP_DIR}/alt3"
+  mkdir -p "${ALT}/.base/dist/script/docker/lib" "${ALT}/.base/dist/script/docker/wrapper" "${ALT}/.base/dockerfile"
+  cp /source/dist/script/docker/lib/* "${ALT}/.base/dist/script/docker/lib/"
+  cp "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" "${ALT}/.base/dist/script/docker/wrapper/setup.sh"
+  chmod +x "${ALT}/.base/dist/script/docker/wrapper/setup.sh"
+  touch "${ALT}/.base/dockerfile/Dockerfile.test-tools"
+  printf 'v9.9.9-test\n' > "${ALT}/.base/.version"
+
+  run bash "${SANDBOX}/build.sh" --dry-run test -C "${ALT}"
+  assert_success
+  run cat "${MOCK_SETUP_LOG}"
+  assert_output --partial "setup.sh invoked --base-path ${ALT}"
+  refute_output --partial "setup.sh invoked --base-path ${SANDBOX}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # -v / --verbose / -vv / --very-verbose (BUILDKIT_PROGRESS=plain,)
 # ════════════════════════════════════════════════════════════════════
@@ -985,7 +1091,7 @@ EOS
 # ════════════════════════════════════════════════════════════════════
 # Pre-build hook abort
 #
-# build.sh guards its main work with `_run_pre_hook build "$@" || exit $?`
+# build.sh guards its main work with `_run_pre_hook build "${ORIG_ARGV[@]}" || exit $?`
 # (after env prep, before `_compose_project build`). A failing pre-hook
 # must abort the wrapper with the hook's rc AND must NOT run docker build.
 # The `|| exit $?` idiom is fragile under set -e + ||-chaining, so a
@@ -1013,6 +1119,36 @@ HOOK
   # invocation to DOCKER_LOG; assert no `docker compose build` reached it.
   refute_output --partial "docker compose"
   assert [ ! -s "${DOCKER_LOG}" ] || ! grep -q 'compose .* build' "${DOCKER_LOG}"
+}
+
+@test "build.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  seed_argv_hooks "${SANDBOX}" build
+  run bash "${SANDBOX}/build.sh" --no-cache --no-prune -t devel
+  assert_success
+  assert_hook_argv pre --no-cache --no-prune -t devel
+  assert_hook_argv post --no-cache --no-prune -t devel
+}
+
+@test "build.sh --dry-run still skips both hooks (base#2540)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  seed_argv_hooks "${SANDBOX}" build
+  run bash "${SANDBOX}/build.sh" --dry-run --no-cache -t devel
+  assert_success
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
 }
 
 # ── config-gen digest build-arg (base#2045, part of base#2037 / base#1848) ──
@@ -1079,4 +1215,34 @@ _seed_config_gen_fixture() {
   assert_success
   refute_output --partial "CONFIG_GEN_DIGEST"
   refute_output --partial "-t test-tools:"
+}
+
+# ── --lang pre-pass stops at `--` (base#2568) ─────────────────────────────
+#
+# build.sh has no container CMD, but `--` still ends the wrapper's own
+# options -- the same boundary the -C pre-scan honours (base#2534). The
+# --help exit happens before the main parser reaches `--`, so the usage
+# locale shows exactly what the --lang pre-pass decided.
+
+# why: AC4 -- a --lang after `--` is not the wrapper's.
+@test "build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help -- --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: AC3 -- --help before the wrapper's own --lang still localises usage.
+@test "build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+}
+
+# why: AC3 -- build.sh keeps parsing options after its positional TARGET,
+# so the pre-pass must not stop at the TARGET either.
+@test "build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/build.sh" --help test --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
 }
