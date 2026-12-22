@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **704 tests**.
+Integration specs under `test/bats/integration/`: **722 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -104,7 +104,7 @@ config_gen_manifest_stale file=<f> reason=<r>
 | `config_gen_admit: a baseline the producer cannot write for the module on disk is refused with the rule's file and reason (base#1465)` | Each row is bytes the producer cannot write for the module on disk: a value its constructors refuse, a spelling it does not write, a record set no git state yields, or a list that is not its listing of the disk. Each was let through or wrongly refused by an earlier checker (base#1465 redesign r1 §1, r2 §1); add-over-src is the green twin of modify-over-src. (base#1465) |
 | `config_gen_admit: a refusal reaches the runner as rc 1, no stdout, and JSON stale and admission records naming its file and reason (base#1465)` | The checker's line is not the contract a caller reads; the runner's JSON record is, and its file attribute must survive a name holding a space, a % or a byte past 0x7e intact. (base#1465) |
 
-### test/bats/integration/config_gen_bridge_golden_spec.bats (10)
+### test/bats/integration/config_gen_bridge_golden_spec.bats (12)
 
 Every fixture under dockerfile/config-gen/testdata/corpus/s1 carries one
 explicit expectation class in testdata/golden/s1/EXPECT, one row per
@@ -121,6 +121,8 @@ stated expectation and a stale row can never stand for a deleted one.
 
 | Test | Description |
 |------|-------------|
+| `large_tables.sh writes the large fixture and its golden with the pinned sha256 (base#2639)` | - |
+| `large_tables is generated, so neither of its files sits in the config-gen module (base#2639)` | - |
 | `partition: a fixture with no EXPECT row fails` | a fixture read with no stated expectation would be judged by whatever class a default picked; the partition check must name it. |
 | `partition: an EXPECT row with no fixture fails` | a stale row for a deleted fixture would stand for a case nothing runs any more; the partition check must name it. |
 | `partition: bridge-refused-go-accepted on a non-toml11_* fixture fails` | the divergent class is today's known TOML 1.1 gap and nothing else; on any other name it would excuse a real parity break. Exactly the offending row is reported, the toml11_* one is not. |
@@ -226,7 +228,7 @@ timestamp, code.* and thread.id, which change on every run (base#2086).
 | `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
 | `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
 
-### test/bats/integration/config_gen_mutation_targets_spec.bats (40)
+### test/bats/integration/config_gen_mutation_targets_spec.bats (42)
 
 The build context has no Git history, and on main after a merge origin/main
 equals HEAD, so "which Go files changed" can only be decided on the host,
@@ -258,6 +260,8 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `main-push: on main after a squash commit the base is HEAD^1 (base#1464)` | GitHub merges this repo by squash, so the main-push run that matters most sees a single-parent commit; HEAD^1 there must still list every file the squash carried. |
 | `override: a verified ancestor CONFIG_GEN_MUTATION_BASE is the base (base#1464)` | The override is the escape hatch for a checkout shape neither rule fits; once verified it must win over the context rule, or it is inert. |
 | `base: a missing origin/main is refused as base_unreachable, rc 1 (base#1464)` | Without origin/main the pr rule has nothing to diff against; falling back to HEAD would give an empty diff and a false "none". |
+| `base: the missing origin/main refusal names a fetch and an override that both work in a single-branch clone (base#2116)` | - |
+| `base: a refusal the origin/main fetch cannot repair does not name it (base#2116)` | - |
 | `base: a --depth 1 clone is refused by name, in either context (base#1464)` | In a --depth 1 clone merge-base exits 0 and prints HEAD, which would be a false "none"; the shallow clone is refused by name before any rule. |
 | `base: main-push on a root commit (no HEAD^1) is refused, rc 1 (base#1464)` | A root commit has no HEAD^1; diffing against nothing would read as "none" instead of naming the missing parent. |
 | `override: a CONFIG_GEN_MUTATION_BASE that is not a commit is refused, rc 1 (base#1464)` | A mistyped override must not silently fall back to the context rule; the caller asked for a specific base and gets a refusal naming it. |
@@ -1139,7 +1143,7 @@ invocation — `build.sh --dry-run`).
 | `fresh clone with stale absolute mount_1: setup.conf is regenerated, no path leak (#174)` | - |
 | `fresh clone with portable ${WS_PATH} mount_1: no warning, .env gets local path` | Happy path round-trip |
 
-### test/bats/integration/gitattributes_init_spec.bats (11)
+### test/bats/integration/gitattributes_init_spec.bats (14)
 
 End-to-end coverage that wires `lib/gitattributes.sh` through `init.sh`'s
 new-repo and existing-repo paths (base#2246). A consumer had no line-ending
@@ -1164,6 +1168,9 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a .gitattributes already opening with the canonical block is left byte-identical (base#2246)` | A repo that hand-wrote the block ahead of the upgrade must see no diff when the upgrade's resync arrives |
 | `init.sh existing-repo: a second run produces no .gitattributes change (base#2246)` | Re-running the resync must not stack a second block |
 | `init.sh existing-repo: the resync does not renormalize files already committed (base#2246)` | The resync changes the RULE, not the repository's content -- a file already committed with CRLF is the repo's to renormalize, in its own commit |
+| `init.sh existing-repo: a stale block in a CRLF .gitattributes is rewritten, not stacked (base#2253)` | - |
+| `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
+| `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
 ### test/bats/integration/gitignore_sync_spec.bats (13)
 
@@ -1306,6 +1313,22 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+
+### test/bats/integration/init_user_files_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `init leaves every file the repo owner wrote at an installed path unchanged (base#2682)` | - |
+| `init names every kept link path and stages none of the owner's uncommitted edits (base#2682)` | - |
+| `an untouched copy of the previous release's file becomes the link on upgrade (base#2682)` | - |
+| `an untouched copy two releases old becomes the link too (base#2682)` | - |
+| `an edited copy of an old release and a copy of another base file are kept (base#2682)` | - |
+| `a copy older than a shallow clone's history is kept and named (base#2682)` | - |
+| `replacing a plain copy of base's file prints which file was replaced (base#2682)` | - |
+| `a copy from a release that shipped the file at another path becomes the link (base#2682)` | - |
+| `a copy that differs only in mode, line endings or one space is the owner's (base#2682)` | - |
+| `a copy of the current file with another mode is the owner's (base#2682)` | - |
+| `a .hadolint.yaml symlink to the owner's file is kept and not staged (base#2682)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 
