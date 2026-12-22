@@ -1470,6 +1470,29 @@ _fallback_runner() {
   refute_output --partial "a note under a passing test"
 }
 
+@test "_mutation_probe_red_output: one red test that prints more than 200 lines is cut at 200 (base#2262)" {
+  local _tap="${BATS_TEST_TMPDIR}/noisy.tap"
+  {
+    printf 'not ok 1 the runaway test\n'
+    printf '# noise %s\n' {1..250}
+    printf 'not ok 2 a later red test\n# its reason\n'
+  } > "${_tap}"
+  run bash -c "source '${PROBE}'; _mutation_probe_red_output '${_tap}'"
+  assert_success
+  assert_equal "${#lines[@]}" 200
+  assert_equal "${lines[0]}" "not ok 1 the runaway test"
+  assert_equal "${lines[199]}" "# noise 199"
+}
+
+@test "_mutation_probe_red_output: more than 200 red tests are cut at 200 names (base#2262)" {
+  local _tap="${BATS_TEST_TMPDIR}/many-red.tap"
+  printf 'not ok %s a red test\n' {1..250} > "${_tap}"
+  run bash -c "source '${PROBE}'; _mutation_probe_red_output '${_tap}'"
+  assert_success
+  assert_equal "${#lines[@]}" 200
+  assert_equal "${lines[199]}" "not ok 200 a red test"
+}
+
 # why: a whole-spec baseline that printed no test result is no baseline,
 # so the fall-back has nothing to compare its whole-spec run against and
 # refuses (base#1582).

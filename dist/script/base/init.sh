@@ -79,8 +79,78 @@ _log() { _log_info init init_progress "display=$*"; }
 
 # ── Symlink helper ──────────────────────────────────────────────────────────
 
+_init_names_subtree() {
+  local _text
+  _text="$(readlink -- "$1")" || return 1
+  [[ "${_text}" == "${TEMPLATE_REL}/"* || "${_text}" == *"/${TEMPLATE_REL}/"* ]]
+}
+
+_init_same_exec_bit() {
+  [[ -x "$1" ]] || { [[ ! -x "$2" ]]; return; }
+  [[ -x "$2" ]]
+}
+
+_init_load_past_base_files() {
+  [[ -z "${_INIT_PAST_BASE_FILES:-}" ]] || return 0
+  _INIT_PAST_BASE_FILES=$'\n'"$(git log -m --first-parent --no-renames --raw \
+    --no-abbrev --format= HEAD -- "${TEMPLATE_REL}" 2>/dev/null \
+    | awk -F '\t' '{
+        sub(/^:/, "", $1)
+        split($1, f, " ")
+        sub(/.*\//, "", $2)
+        print f[1], f[3], $2
+        print f[2], f[4], $2
+      }')"$'\n' || true
+}
+
+_init_is_past_base_file() {
+  local _oid _mode=100644
+  [[ ! -x "$1" ]] || _mode=100755
+  _oid="$(git hash-object --no-filters -- "$1" 2>/dev/null)" || return 1
+  _init_load_past_base_files
+  [[ "${_INIT_PAST_BASE_FILES}" == *$'\n'"${_mode} ${_oid} ${2##*/}"$'\n'* ]]
+}
+
+_init_is_user_path() {
+  local _target="$1" _link="$2"
+  [[ -e "${_link}" ]] || return 1
+  if [[ -L "${_link}" ]]; then
+    [[ "$(readlink -- "${_link}")" != "${_target}" ]] || return 1
+    if _init_names_subtree "${_link}"; then return 1; fi
+    return 0
+  fi
+  [[ -f "${_link}" ]] || return 0
+  ! cmp -s -- "${_link}" <(printf '%s' "${_target}") || return 1
+  local _base
+  _base="$(dirname -- "${_link}")/${_target}"
+  if cmp -s -- "${_link}" "${_base}" \
+    && _init_same_exec_bit "${_link}" "${_base}"; then
+    return 1
+  fi
+  ! _init_is_past_base_file "${_link}" "${_target}"
+}
+
+declare -gA _INIT_KEPT=()
+
+_init_keep_user_path() {
+  _INIT_KEPT["$1"]=1
+  local _text="Keeping your own $1: it is not base's version, so init leaves it alone and it will not follow base updates. To use base's version, delete it and run ./${TEMPLATE_REL}/init.sh."
+  if [[ -f "$1" && ! -L "$1" ]] \
+    && [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+    _text="Keeping $1: this shallow clone lacks the history that tells base's old files from yours, so it may be an untouched copy of an older base version. It will not follow base updates. If you did not write it, delete it and run ./${TEMPLATE_REL}/init.sh to get the current version."
+  fi
+  _log_warn init init_user_file_kept "display=  ${_text}" "path=$1"
+}
+
 _symlink() {
   local target="$1" link="$2"
+  if _init_is_user_path "${target}" "${link}"; then
+    _init_keep_user_path "${link}"
+    return 0
+  fi
+  if [[ -f "${link}" && ! -L "${link}" ]]; then
+    _log "  Replacing ${link}: it is an unchanged copy of base's file, so the link takes its place"
+  fi
   if [[ -L "${link}" || -f "${link}" ]]; then
     rm -f "${link}"
   fi
@@ -152,9 +222,11 @@ _create_symlinks() {
 
   if [[ ! -f .hadolint.yaml ]] \
     || diff -q .hadolint.yaml "${TEMPLATE_REL}/dist/.hadolint.yaml" \
-      >/dev/null 2>&1; then
+      >/dev/null 2>&1 \
+    || _init_is_past_base_file .hadolint.yaml .hadolint.yaml; then
     _symlink "${TEMPLATE_REL}/dist/.hadolint.yaml" ".hadolint.yaml"
-    _init_record_write ".hadolint.yaml"
+    [[ -n "${_INIT_KEPT[.hadolint.yaml]:-}" ]] \
+      || _init_record_write ".hadolint.yaml"
   else
     _log "  Keeping custom .hadolint.yaml (differs from template)"
   fi
@@ -210,7 +282,7 @@ _create_symlinks() {
 _populate_config() {
   # User already has a real config/ — preserve (contains their edits
   # or full-copy snapshot, both layered correctly).
-  if [[ -d config && ! -L config ]]; then
+  if [[ -d config ]] && { [[ ! -L config ]] || ! _init_names_subtree config; }; then
     _log "  Keeping existing config/ directory"
     return 0
   fi
@@ -588,7 +660,7 @@ YAML
   # .gitattributes: the line-ending block from lib/gitattributes.sh, so a
   # new repo's text files are LF in every checkout from its first commit,
   # whatever core.autocrlf a contributor's machine carries (base#2246).
-  _sync_gitattributes "${REPO_ROOT}/.gitattributes"
+  _sync_gitattributes "${REPO_ROOT}/.gitattributes" "${TEMPLATE_REL}"
   _log "  Created .gitattributes"
 
   # doc/
@@ -1215,6 +1287,7 @@ _init_disarm_rollback() {
 _init_existing_repo() {
   local _installed_version="${1:-}"
   _INIT_WROTE=()
+  _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
   # BEFORE anything can regenerate: a `.env` written back when that name
@@ -1407,6 +1480,7 @@ _stage_resync_output() {
       && -z "${_INIT_WROTE[${_path}]:-}" ]]; then
       continue
     fi
+    [[ -z "${_INIT_KEPT[${_path}]:-}" ]] || continue
     _paths+=("${REPO_ROOT}/${_path}")
   done < <(_init_installed_paths)
 
@@ -1835,7 +1909,7 @@ _sync_existing_gitignore() {
   # runs; the repo's own rules below it are never touched and keep
   # winning. It sets what a future `git add` stores and a checkout writes
   # -- it does NOT renormalize files already committed with CRLF.
-  _sync_gitattributes "${_attributes}"
+  _sync_gitattributes "${_attributes}" "${TEMPLATE_REL}"
 
   [[ -f "${_gitignore}" ]] \
     && _git_after="$(cat -- "${_gitignore}" 2> /dev/null; printf x)"
@@ -1867,22 +1941,14 @@ _gen_setup_conf() {
   if [[ ! -f "${_src}" ]]; then
     _error "Template setup.toml not found at ${_src}"
   fi
-  if [[ -f "${_dst}" ]]; then
-    if [[ "${_force}" != "true" ]]; then
-      _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
-    fi
-    # --force path: back up the existing conf (and .env, since a reset
-    # will regenerate it from the new conf baseline) to *.bak siblings
-    # before overwriting. `.gitignore` ignores these so they never get
-    # committed by accident.
-    local _bak="${_dst}.bak"
-    cp -f "${_dst}" "${_bak}"
-    _log "Backed up existing setup.toml → ${_bak}"
-    if [[ -f "${REPO_ROOT}/.env" ]]; then
-      local _env_bak="${REPO_ROOT}/.env.bak"
-      cp -f "${REPO_ROOT}/.env" "${_env_bak}"
-      _log "Backed up existing .env → ${_env_bak}"
-    fi
+  if [[ "${_force}" == "true" ]]; then
+    _reset_conf_backup "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
+    local _target
+    while IFS= read -r _target; do
+      _log "Backed up existing ${_target##*/} → ${_target}.bak"
+    done < <(_reset_conf_backup_targets "${REPO_ROOT}")
+  elif [[ -f "${_dst}" ]]; then
+    _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
   fi
   cp -f "${_src}" "${_dst}"
   _log "Created ${_dst}"
@@ -2048,35 +2114,58 @@ main() {
   # --lang and honors SETUP_LANG/$LANG via i18n.sh (sourced by _lib.sh). Its
   # own messages are English-only pending the localized pass; --lang
   # is validated here so the flag is accepted, not an error, uniformly with
-  # the docker wrappers. Strip --lang <code> before the positional dispatch.
+  # the docker wrappers.
   local _LANG
   _resolve_lang _LANG
   local _bootstrap_just=false
-  local -a _args=()
+  local _mode="" _conflicting_mode="" _help=false _force=false _lang_missing=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
-        _sanitize_lang _LANG "init"
-        shift 2
+        if [[ $# -lt 2 || "$2" == -* ]]; then
+          _lang_missing=true
+        else
+          _LANG="$2"
+          if [[ -z "${_LANG}" ]]; then
+            _lang_missing=true
+          else
+            _sanitize_lang _LANG "init"
+          fi
+          shift
+        fi
         ;;
       # opt-in host bootstrap of the `just` runner. Parsed before the
       # positional dispatch so it composes with the new/existing-repo flow
       # (run the bootstrap first, then init proceeds with `just` present).
       --bootstrap-just)
         _bootstrap_just=true
-        shift
         ;;
-      *) _args+=("$1"); shift ;;
+      --force)
+        _force=true
+        ;;
+      -h|--help)
+        _help=true
+        ;;
+      --gen-conf|--list-installed-paths|--list-existing-repo-signals)
+        _mode="${_mode:-$1}"
+        if [[ "${_mode}" != "$1" ]]; then
+          _conflicting_mode="${_conflicting_mode:-$1}"
+        fi
+        ;;
+      *)
+        _log_err init init_failed "display=Unknown argument '$1'. See --help."
+        exit 2
+        ;;
     esac
+    shift
   done
-  set -- "${_args[@]+"${_args[@]}"}"
 
-  if [[ "${1:-}" =~ ^(-h|--help)$ ]]; then
+  if [[ "${_help}" == "true" ]]; then
     cat >&2 <<'EOF'
-Usage: ./<subtree-prefix>/init.sh [--gen-conf [--force]] [--bootstrap-just]
-       [--list-installed-paths] [--list-existing-repo-signals]
-       [--lang <en|zh-TW|zh-CN|ja>]
+Usage: ./<subtree-prefix>/init.sh [--lang <en|zh-TW|zh-CN|ja>]
+       [--bootstrap-just] [--gen-conf [--force]]
+       ./<subtree-prefix>/init.sh --list-installed-paths|--list-existing-repo-signals
+       ./<subtree-prefix>/init.sh -h|--help
 
 Initialize a repo with the template subtree. Auto-detects:
   - Carries a signal (--list-existing-repo-signals) → create symlinks,
@@ -2098,9 +2187,10 @@ Options:
                      network / volumes / security / stage:*). Refuses
                      to overwrite an existing per-repo setup.toml unless
                      --force is given.
-  --force            With --gen-conf: overwrite existing setup.toml,
-                     backing up the previous setup.toml to setup.toml.bak
-                     and .env to .env.bak first.
+  --force            Requires --gen-conf. Either order is accepted.
+                     Overwrite existing setup.toml,
+                     backing up existing setup.toml, .env, and .env.generated
+                     to setup.toml.bak, .env.bak, and .env.generated.bak first.
   --list-installed-paths
                      Print, one per line, every repo-relative path an
                      existing-repo resync guarantees a consumer carries,
@@ -2122,6 +2212,10 @@ Options:
                      warning (never auto-installed). No-op when `just` is
                      already on PATH.
 
+An unknown argument is rejected with exit status 2.
+--gen-conf, --list-installed-paths, and --list-existing-repo-signals are
+mutually exclusive. --help can appear in any position.
+
 By default init prints a one-line warning when `just` is not on PATH
 (`just` is the user-facing entry point, ADR-00000005); init still
 completes so installing `just` later makes the repo work immediately.
@@ -2133,6 +2227,21 @@ EOF
     return 0
   fi
 
+  if [[ -n "${_conflicting_mode}" ]]; then
+    _log_err init init_failed "display=${_mode} cannot be combined with ${_conflicting_mode}. See --help."
+    exit 2
+  fi
+
+  if [[ "${_force}" == "true" && "${_mode}" != "--gen-conf" ]]; then
+    _log_err init init_failed "display=--force requires --gen-conf. See --help."
+    exit 2
+  fi
+
+  if [[ "${_lang_missing}" == "true" ]]; then
+    _log_err init init_failed "display=--lang requires a value (en|zh-TW|zh-CN|ja). See --help."
+    exit 2
+  fi
+
   # `--list-installed-paths` is a QUERY, answered here for the same reason
   # --help is answered above: before the template-source guard and before
   # the `cd` into REPO_ROOT. The caller is an auditor asking the base
@@ -2140,7 +2249,7 @@ EOF
   # initialized, so the guard that (correctly) refuses to scaffold inside
   # base must not refuse to answer a question. Nothing below this point is
   # reached, so the run mutates nothing.
-  if [[ "${1:-}" == "--list-installed-paths" ]]; then
+  if [[ "${_mode}" == "--list-installed-paths" ]]; then
     _init_installed_paths
     return 0
   fi
@@ -2151,7 +2260,7 @@ EOF
   # obtainable from a base checkout the self-run guard would (correctly)
   # refuse to scaffold in. Nothing below this point runs, so the query
   # mutates nothing.
-  if [[ "${1:-}" == "--list-existing-repo-signals" ]]; then
+  if [[ "${_mode}" == "--list-existing-repo-signals" ]]; then
     _init_existing_repo_signals
     return 0
   fi
@@ -2165,9 +2274,7 @@ EOF
 
   cd "${REPO_ROOT}"
 
-  if [[ "${1:-}" == "--gen-conf" ]]; then
-    local _force=false
-    [[ "${2:-}" == "--force" ]] && _force=true
+  if [[ "${_mode}" == "--gen-conf" ]]; then
     _gen_setup_conf "${_force}"
     return 0
   fi

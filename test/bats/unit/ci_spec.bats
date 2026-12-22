@@ -3696,6 +3696,29 @@ ok integration tagged fragile
 ok unit tagged fragile"
 }
 
+@test "_run_unit_shard: the shards together run every spec holding a kcov-fragile test, unfiltered and without COVERAGE (base#2656)" {
+  local _log="${BATS_TEST_TMPDIR}/bats.args"
+  mock_cmd "bats" 'printf "%s\n" "COVERAGE=${COVERAGE:-}" "$@" >> "'"${_log}"'"'
+  run env -u COVERAGE bash -c '
+    source /source/script/test/test.sh
+    for _n in 1 2 3; do _run_unit_shard "${_n}/3"; done
+  '
+  assert_success
+  run grep -cx 'COVERAGE=' "${_log}"
+  assert_output 3
+  run grep -E '^(-f|--filter.*|--negative-filter)$' "${_log}"
+  assert_failure
+  local -a _tagged=()
+  mapfile -t _tagged < <(grep -rlE '^# bats (file|test)_tags=.*kcov-fragile' \
+    --include='*.bats' /source/test/bats/unit /source/test/bats/integration)
+  [ "${#_tagged[@]}" -gt 0 ] || fail "no spec carries the kcov-fragile tag; the tag scan did not resolve"
+  local _f _bad=""
+  for _f in "${_tagged[@]}"; do
+    [ "$(grep -cFx -- "${_f}" "${_log}")" -eq 1 ] || _bad+=" ${_f}"
+  done
+  [ -z "${_bad}" ] || fail "kcov-fragile spec(s) not run by exactly one bats-unit shard:${_bad}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # --bats-fragile: the kcov-fragile tests run in plain mode
 #
@@ -4151,6 +4174,30 @@ _lint_entry_points() {
     _in_set "${_file}" "${_files[@]}" \
       || fail "'${_file}' is declared unsourced by test.sh but drivers/ has no such file -- the exemption excuses nothing"
   done
+}
+
+@test "_UNTABLED_LINT_ENTRY_POINTS: every exemption is documented in TEST.md's untabled-lints subsection (base#2563)" {
+  local _doc=/source/doc/test/TEST.md
+  local _heading='### Lints deliberately not in that table'
+  [ -f "${_doc}" ] || fail "${_doc} is missing"
+  [ "${#_UNTABLED_LINT_ENTRY_POINTS[@]}" -ge 1 ] \
+    || fail "_UNTABLED_LINT_ENTRY_POINTS is empty; the guard would pass having checked nothing"
+
+  local _body
+  _body="$(awk -v h="${_heading}" '
+    $0 == h { inside = 1; next }
+    inside && /^#{1,6}[[:space:]]/ { exit }
+    inside { print }
+  ' "${_doc}")"
+  [ -n "${_body}" ] \
+    || fail "${_doc} has no '${_heading}' subsection (or it is empty)"
+
+  local _entry _missing=""
+  for _entry in "${_UNTABLED_LINT_ENTRY_POINTS[@]}"; do
+    [[ "${_body}" == *"\`${_entry}\`"* ]] || _missing+=" ${_entry}"
+  done
+  [ -z "${_missing}" ] \
+    || fail "exempted from _LINT_TOOLS but not documented under '${_heading}' in ${_doc}:${_missing}"
 }
 
 # The narrowing flags the justfile ADVERTISES, one per line: every
