@@ -262,6 +262,56 @@ EXPECTED
   [[ "$(grep -c garbage "${_err}")" == "2" ]]
 }
 
+@test "invalid restart and init in one emit window each warn exactly once (base#1955)" {
+  export LOG_FORMAT=json SETUP_LANG=en
+  _reset_inert_warnings
+  local _err="${BATS_TEST_TMPDIR}/1955-both.err"
+  _emit_restart_line "alwayss" 2>"${_err}" >/dev/null
+  _emit_init_line "garbage" 2>>"${_err}" >/dev/null
+  _emit_restart_line "alwayss" 2>>"${_err}" >/dev/null
+  _emit_init_line "garbage" 2>>"${_err}" >/dev/null
+  run grep -c '"body":"lifecycle_restart_invalid"' "${_err}"
+  assert_output "1"
+  run grep -c '"body":"lifecycle_init_invalid"' "${_err}"
+  assert_output "1"
+}
+
+@test "generate_compose_yaml: invalid init across several stages warns once per generation (base#1955)" {
+  export LOG_FORMAT=json SETUP_LANG=en
+  local _repo="${BATS_TEST_TMPDIR}/repo"
+  local _err="${BATS_TEST_TMPDIR}/1955-generate.err"
+  local _want
+  mkdir -p "${_repo}"
+  cat > "${_repo}/Dockerfile" <<'EOF'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS headless
+FROM devel AS gui
+EOF
+  cat > "${_repo}/setup.toml" <<'EOF'
+["stage:headless"]
+"gui.mode" = "off"
+
+["stage:gui"]
+"network.ipc" = "private"
+EOF
+  local -a _extras=() _args=(
+    "${_repo}/compose.yaml" myrepo false false 0 gpu _extras
+    "" "" "" "" "" "" host host private
+    "" "" "" "" "" "" "" "" "" "" "" unless-stopped "" garbage
+  )
+  for _want in 1 2; do
+    generate_compose_yaml "${_args[@]}" 2>>"${_err}" >/dev/null
+    run grep -c '"body":"lifecycle_init_invalid"' "${_err}"
+    assert_output "${_want}"
+  done
+  run yq '.services.headless | has("extends")' "${_repo}/compose.yaml"
+  assert_output "false"
+  run yq '.services.gui | has("extends")' "${_repo}/compose.yaml"
+  assert_output "false"
+}
+
 # why: additional_contexts
 @test "_emit_additional_contexts_block: empty omits; entries emit block" {
   run _emit_additional_contexts_block ""
@@ -279,6 +329,14 @@ EXPECTED
   run _emit_cgroup_rules_block $'c 81:* rmw'
   assert_line "    device_cgroup_rules:"
   assert_line '      - "c 81:* rmw"'
+}
+
+@test "_emit_cgroup_rules_block: rules parse back as the exact input string (base#1651)" {
+  local -a _want=('c 81:* rmw' 'c 1:3 #x' 'a"b' 'a\b' 'a\"b' '*a' 'x: y' 'null' '0755')
+  run _emit_cgroup_rules_block "$(printf '%s\n' "${_want[@]}")"
+  assert_success
+  printf 's:\n%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" device_cgroup_rules "${_want[@]}"
 }
 
 # why: tmpfs
@@ -312,6 +370,14 @@ EXPECTED
   assert_line "    group_add:"
   assert_line '      - "44"'
   assert_line '      - "video"'
+}
+
+@test "_emit_group_add_block: words parse back as the exact input string (base#1651)" {
+  local -a _want=('44' 'video' 'a"b' 'a\b' 'a\"b' 'x#y' 'a:b' '*' 'null')
+  run _emit_group_add_block true "44"$'\n'"${_want[*]:1}"
+  assert_success
+  printf 's:\n%s\n' "${output}" > "${BATS_TEST_TMPDIR}/c.yaml"
+  _assert_list_parses_back "${BATS_TEST_TMPDIR}/c.yaml" group_add "${_want[@]}"
 }
 
 # why: build args
