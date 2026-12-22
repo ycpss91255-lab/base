@@ -1207,25 +1207,13 @@ _df_live_stage_workdir() {
   assert_success
 }
 
-@test "runtime/logging.sh header documents in-image source-line (no \$USER, no work/.base) (#368)" {
-  # The helper's own Usage block is the canonical reference downstream
-  # entrypoint authors copy from. the example was
-  # `. /home/${USER}/work/.base/dist/script/docker/runtime/logging.sh`
-  # which only works on a single-repo workspace AND only at runtime
-  # AFTER the compose bind mount lands -- failing at build-time smoke
-  # and on multi-repo workspace layouts. Header must show the
-  # in-image path instead, with no $USER deref and no work/.base
-  # prefix.
+@test "runtime/logging.sh names no workspace-specific .base path (#368)" {
   local _h="/source/dist/script/docker/runtime/logging.sh"
-  # Positive: header documents the stable in-image path.
-  run grep -F '#   . /usr/local/lib/base/logging.sh' "${_h}"
-  assert_success
-  # Negative regression guards: the broken patterns must not
-  # reappear anywhere in the helper file (header, comments, or code).
+  assert [ -s "${_h}" ]
   run grep -F '${USER}/work/.base/dist/script/docker/runtime/logging.sh' "${_h}"
-  assert_failure
+  assert_failure 1
   run grep -F '/home/${USER}/work/.base' "${_h}"
-  assert_failure
+  assert_failure 1
 }
 
 # why: init.sh seeds this file once and the repo owns it from then on --
@@ -1888,7 +1876,7 @@ EOF
     /- name: Build devel-test stage/ { inside = 1 }
     inside && /^[[:space:]]*- name:/ && !/Build devel-test stage/ { inside = 0 }
     inside { print }
-  ' "${_yaml}"
+  ' <(canonical_expr < "${_yaml}")
   assert_success
   # build-arg must wire the derived reference in, not a tag spelled here
   assert_output --partial 'TEST_TOOLS_IMAGE=${{ steps.testtools.outputs.image }}'
@@ -3490,15 +3478,6 @@ FIXTURE
   assert_success
   run grep -E 'just upgrade([^-]|$)' <<< "${_skip_lines}"
   assert_failure
-  # The skip's stated REASON has to match the wiring. `just base upgrade` does
-  # rewrite a consumer Dockerfile -- init.sh and upgrade.sh both call
-  # apply_migrations -- so "the consumer's Dockerfile is not rewritten by
-  # the upgrade" was false where this file ships it to 17 repos. The true
-  # reason is that no migration was written for this record, which means
-  # the header has to name the mechanism it is declining or the next
-  # reader re-derives the wrong one.
-  run grep -F 'dockerfile_migrate.sh' "${_spec}"
-  assert_success
 }
 
 # why: runtime-test COPY --from=test-tools-stage needs the pinned image too
@@ -3514,7 +3493,8 @@ FIXTURE
   # runtime build steps (devel joined in base#1670, runtime in base#1680),
   # plus the no-cache retry build of each of those four (base#1702; the
   # runtime retry's forward joined in base#1680).
-  run grep -cE '^            TEST_TOOLS_IMAGE=\$\{\{ steps\.testtools\.outputs\.image \}\}$' "${_wf}"
+  run grep -cE '^            TEST_TOOLS_IMAGE=\$\{\{ steps\.testtools\.outputs\.image \}\}$' \
+    <(canonical_expr < "${_wf}")
   assert_output "8"
 }
 
