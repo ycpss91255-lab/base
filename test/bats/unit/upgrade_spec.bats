@@ -1360,7 +1360,7 @@ STUB
 }
 
 _interrupt_upgrade() {
-  local signal="$1" phase="${2:-sync}"
+  local signal="$1" phase="${2:-sync}" transcript="${3:-false}"
   export PROBE_DIR="$TEMP_DIR" REAL_GIT="$(command -v git)"
   mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/consumer/.base"
   cd "$TEMP_DIR/consumer"
@@ -1370,12 +1370,18 @@ _interrupt_upgrade() {
   cp -a /source/dist .base/
   echo v9.0.0 > .base/.version
   echo original > tracked
-  git add -f .base tracked
+  echo log/ > .gitignore
+  git add -f .base tracked .gitignore
   git commit -qm original
   before="$(git rev-parse HEAD)"
   echo keep > "user file"
   echo backup > user.bak
   untracked="$(git ls-files --others --exclude-standard)"
+  if [[ "$phase" == dirty ]]; then
+    echo unstaged edit > tracked
+    echo staged edit > staged
+    git add staged
+  fi
   cat > "$TEMP_DIR/bin/interrupt" <<'INTERRUPT'
 trap 'touch "$PROBE_DIR/delivered"; trap - "$SIGNAL"; kill -s "$SIGNAL" "$$"' "$SIGNAL"
 kill -s "$SIGNAL" 0
@@ -1385,6 +1391,9 @@ INTERRUPT
 #!/usr/bin/env bash
 set -eu
 if [[ "$1 ${2:-}" == "subtree pull" ]]; then
+  if [[ "$PHASE" == dirty ]]; then
+    . "$PROBE_DIR/bin/interrupt"
+  fi
   echo v9.0.1 > .base/.version
   git add .base/.version
   if [[ "$PHASE" == pull ]]; then
@@ -1432,7 +1441,7 @@ exec "$REAL_GIT" "$@"
 GIT
   chmod +x "$TEMP_DIR/bin/git"
   run env --default-signal=INT,TERM,HUP PATH="$TEMP_DIR/bin:$PATH" \
-    PHASE="$phase" SIGNAL="$signal" \
+    PHASE="$phase" SIGNAL="$signal" WRAPPER_TRANSCRIPT="$transcript" \
     setsid -w bash .base/dist/script/base/upgrade.sh v9.0.1
   test -f "$TEMP_DIR/delivered"
   assert_failure
@@ -1483,4 +1492,35 @@ _assert_upgrade_restored() {
 @test "upgrade #2961: interrupt after the pull commit restores the consumer" {
   _interrupt_upgrade TERM committed
   _assert_upgrade_restored
+}
+
+_assert_rollback_recorded() {
+  assert_output --partial "upgrade aborted; repo restored to pre-upgrade state"
+  grep -q "upgrade aborted; repo restored to pre-upgrade state" log/upgrade/latest.log
+}
+
+@test "upgrade #2961: INT with the transcript on restores the consumer" {
+  _interrupt_upgrade INT sync true
+  _assert_upgrade_restored
+  _assert_rollback_recorded
+}
+
+@test "upgrade #2961: TERM with the transcript on restores the consumer" {
+  _interrupt_upgrade TERM sync true
+  _assert_upgrade_restored
+  _assert_rollback_recorded
+}
+
+@test "upgrade #2961: HUP with the transcript on restores the consumer" {
+  _interrupt_upgrade HUP sync true
+  _assert_upgrade_restored
+  _assert_rollback_recorded
+}
+
+@test "upgrade #2961: interrupted subtree pull keeps uncommitted edits" {
+  _interrupt_upgrade TERM dirty
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat tracked)" "unstaged edit"
+  assert_equal "$(git show :staged)" "staged edit"
+  assert_equal "$(cat staged)" "staged edit"
 }
