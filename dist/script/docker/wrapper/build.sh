@@ -539,6 +539,9 @@ main() {
   if [[ -n "${BUILD_NETWORK:-}" ]]; then
     _tools_args+=(--network "${BUILD_NETWORK}")
   fi
+  if [[ -n "${APK_MIRROR:-}" ]]; then
+    _tools_args+=(--build-arg "APK_MIRROR=${APK_MIRROR}")
+  fi
   # Resolve the effective test-tools image. Caller-pinned value wins
   # (CI passes the version-scoped GHCR tag); otherwise derive the local
   # version-scoped tag and build it.
