@@ -159,6 +159,36 @@ pattern = "jetson*"
 tag = "l4t"
 ```
 
+**Amendment (#1152, 2026-12-11): what a new setting must satisfy.** A key
+is added to `setup.toml` only when it meets one of two conditions:
+
+1. It maps to a field in the Docker Compose specification, such as
+   `[security] privileged` or `[logging] driver`.
+2. It controls behaviour of base that Compose has no field for, and its
+   shipped default is right for the common case, so most operators never
+   set it. The default may be `auto`, empty (derived, or the feature is
+   off), or a fixed policy value such as `[logging] container_log_keep`.
+
+A key that only saves a step base can do by itself is refused. Derive the
+value instead.
+
+The table name says which condition applies. A bare table name is for
+Compose fields, so an operator can look the key up in the Compose
+documentation. A new table for condition 2 is named `[base.<name>]`.
+
+Two forms carry keys that other tables already define, so they are judged
+by those keys and take no `base.` prefix. `[[append.<array>]]` adds
+entries to an array, as the #1669 amendment below defines for
+`[[append.volumes]]`. `["stage:<name>"]` overrides keys for one stage.
+
+Some shipped tables predate this and keep their names. `[[image.rules]]`
+and `[gui]` hold base settings under a bare name.
+`[lifecycle]` holds the Compose fields `restart` and `init` beside the
+base `watchdog_*` keys, and `[deploy]` and `[logging]` mix the two kinds
+as well. A new key of an existing family goes beside its siblings. Moving
+a shipped table changes files operators edit, so each move is its own
+issue with its own migration; #1184 is the one for `[lifecycle]`.
+
 **Merge semantics.** Type-aware, matching the industry consensus:
 
 - **Scalar keys within a `[table]`**: key-level merge. The upper layer
@@ -223,10 +253,24 @@ writes the resolved value into `compose.yaml` and `.env`. The accepted
 answer is pinned by `ini_to_toml_migrate_spec`, which measures both
 chains over this same `[security]` fixture.
 
-The `env_N` half of #1235 is NOT settled by this and stays open:
-`[environment]`'s numbered entries are read as a list, have no
-array-of-tables home, and the Decision above splits that section along
-the service boundary without classifying an arbitrary `KEY=VALUE`.
+**Amendment (#1235, 2026-12-11): `env_N` keeps the key-level merge.**
+`[environment]` is a `[table]`, so its numbered entries follow the scalar
+rule: an upper layer replaces only the `env_N` keys it defines. A repo
+layer with `env_1 = "A=1"` and `env_2 = "B=2"` under a local layer with
+`env_1 = "A=local"` resolves to `A=local` and `B=2`, where section-replace
+resolved to `A=local` alone. An entry the local layer used to mask
+therefore comes back after the migration. That is accepted on the same
+ground as the masked scalar above, and the same `setup.sh list`
+comparison shows it. An upper layer drops an inherited entry by setting
+that `env_N` to `""`.
+
+Downstream use points the same way. On 2026-12-11, 8 of the 33 active
+repos on base set `env_N` in their repo layer, and the `isaac` README
+tells users to add one key to the local layer, which section-replace would
+turn into losing every other entry. No interim array form is added:
+service env moves to `env.toml` (#1168), whose `[environment]` is a table
+and merges the same way. `ini_to_toml_migrate_spec` pins both chains over
+this fixture.
 
 **Amendment (#1669, 2026-11-29): `[[append.volumes]]` opts in to
 appending mounts after the base volumes list is resolved.** Each entry

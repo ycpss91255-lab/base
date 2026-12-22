@@ -340,3 +340,13 @@ _mock_git() {
   assert_output --partial "v1.0.0"
   assert [ ! -e "${ROOT}/.prev-release/tags.txt" ]
 }
+
+@test "CONTEXT.md: the Support floor entry states the floor this script uses (base#1949)" {
+  local _entry _floor _documented
+  _floor="$(sed -n 's/^PREV_RELEASE_FLOOR="\(v[0-9.]*\)"$/\1/p' /source/script/test/prepare-prev-release.sh)"
+  [ -n "${_floor}" ] || fail "PREV_RELEASE_FLOOR was not found in prepare-prev-release.sh"
+  _entry="$(awk '/^\*\*/ { inside = /^\*\*Support floor\*\*/ } inside' /source/CONTEXT.md)"
+  [ -n "${_entry}" ] || fail "CONTEXT.md has no Support floor entry"
+  _documented="$(grep -oE '`v[0-9]+\.[0-9]+\.[0-9]+`' <<< "${_entry}" | tr -d '`' | sort -u)"
+  assert_equal "${_documented}" "${_floor}"
+}

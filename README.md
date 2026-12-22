@@ -244,20 +244,22 @@ Single canonical reference for what each user-facing script accepts.
 Downstream READMEs link here instead of duplicating the table. Each
 `just docker <verb>` forwards its arguments to `./script/<verb>.sh`.
 
-| Flag / form | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh` (CLI) |
-|---|:---:|:---:|:---:|:---:|:---:|
-| `-h` / `--help` | yes | yes | yes | yes | yes |
-| `-C` / `--chdir DIR` | yes | yes | yes | yes | — |
-| `--lang LANG` | yes | yes | yes | yes | yes |
-| `--dry-run` | yes | yes | yes | yes | — |
-| `-s` / `--setup` | yes | yes | — | — | — (target of `--setup`) |
-| `-t` / `--target TARGET` | yes (#280, alias to positional) | yes | yes | — (Q2: stays project-wide) | — |
-| `-q` / `--quiet` | — | — | — | — | yes (#285, on mutating subcommands) |
-| `--gui auto\|force\|off` | yes (#338) | yes (#338) | — | — | yes (apply, #338) |
-| `--no-x11-cookie` | yes (#338) | yes (#338) | — | — | yes (apply, #338) |
-| `--print-resolved` | — | — | — | — | yes (apply, #338) |
-| `--` separator | — | yes | yes (#289) | — | yes (per subcommand) |
-| Positional meaning | TARGET | CMD | CMD | `docker compose down` pass-through | subcommand name |
+| Flag / form | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh` (CLI) | `prune.sh` | `setup_tui.sh` |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `-h` / `--help` | yes | yes | yes | yes | yes | yes | yes |
+| `-C` / `--chdir DIR` | yes | yes | yes | yes | — | yes | — |
+| `--lang LANG` | yes | yes | yes | yes | yes | yes | yes |
+| `--dry-run` | yes | yes | yes | yes | — | yes | — |
+| `-v` / `--verbose` | yes | yes | yes | yes | — | yes | — |
+| `-vv` / `--very-verbose` | yes | yes | yes | yes | — | yes | — |
+| `-s` / `--setup` | yes | yes | — | — | — (target of `--setup`) | — | — |
+| `-t` / `--target TARGET` | yes (#280, alias to positional) | yes | yes | — (Q2: stays project-wide) | — | — | — |
+| `-q` / `--quiet` | — | — | — | — | yes (#285, on mutating subcommands) | — | — |
+| `--gui auto\|force\|off` | yes (#338) | yes (#338) | — | — | yes (apply, #338) | — | — |
+| `--no-x11-cookie` | yes (#338) | yes (#338) | — | — | yes (apply, #338) | — | — |
+| `--print-resolved` | — | — | — | — | yes (apply, #338) | — | — |
+| `--` separator | — | yes | yes (#289) | — | yes (per subcommand) | — | — |
+| Positional meaning | TARGET | CMD | CMD | `docker compose down` pass-through | subcommand name | — | section name |
 
 The three shape decisions behind the table (positional plus `-t` on
 `build.sh`, no `-t` on `stop.sh`, subcommand-first `setup.sh`) are recorded
@@ -594,7 +596,11 @@ present after the pull is one the upgrade itself made.
 > on.** The script that drives an upgrade is the one vendored in *your*
 > `.base/`, so it is the old release's copy that runs. Releases up to
 > `v0.41.0` invoke `./.base/init.sh`, which the `dist/` reorganisation
-> relocated; a compatibility forwarder at that path keeps them working. If
+> relocated; a compatibility forwarder at that path keeps them working.
+> This upgrade still works but is not a supported path: base promises
+> upgrades only from `v0.43.0`, its release candidates included. An older
+> repo is meant to add `.base` again at the new release; see **Support
+> floor** in [CONTEXT.md](CONTEXT.md). If
 > you already hit the failure (`.base/.version` bumped, `just --list`
 > reporting no justfile), nothing is corrupt — the resync simply never
 > ran. Run it and commit the result:
@@ -680,6 +686,16 @@ migrations above, and `<repo>/config/` (bashrc / tmux / terminator …) at
 all — if upstream `.base/dist/config/` or `.base/dist/setup.toml` moved
 since the last pull, upgrade.sh prints a `diff -ruN .base/dist/config
 config` hint so you can reconcile manually, rather than merging for you.
+
+It also keeps **your own file at a path init links** (`script/*.sh`,
+`justfile`, `script/*/justfile.*`): a regular file, or a symlink to a file of
+yours, stays as it is and a warning names it. That is how you replace one of
+base's wrappers. The file then no longer follows base updates; to go back,
+delete it and run `./.base/init.sh`. To only add steps before or after a
+wrapper, use `script/hooks/` instead. An untouched copy of base's file, from
+this or any earlier version in the repo's history, is not yours: it becomes
+the link again. A shallow clone can miss that history; the copy is then kept
+and named like your own.
 
 #### Automated version bumps (optional)
 
