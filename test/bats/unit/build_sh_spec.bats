@@ -603,7 +603,7 @@ EOS
   bash "${SANDBOX}/build.sh"
   run cat "${DOCKER_LOG}"
   assert_line "docker build -t test-tools:v9.9.9-test -f ${SANDBOX}/.base/dockerfile/Dockerfile.test-tools ${SANDBOX}/.base"
-  refute_line --regexp "^docker build (.* )?${SANDBOX}/?( |\$)"
+  refute_line --regexp "^docker (.* )?build (.* )?${SANDBOX}/?( |\$)"
 }
 
 # why: --dry-run prints the build it would run; the printed context must
