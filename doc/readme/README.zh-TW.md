@@ -517,7 +517,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating fd94f9918e1b 6b7869b38cee -->
+<!-- sync: updating ae81d427ed0c 05d4a7d94029 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -580,7 +580,10 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 > **從 `v0.41.0`（或更早）升級到已經搬過檔案的 tree。** 驅動升級的腳本
 > 是你自己 `.base/` 裡 vendored 的那一份，所以實際跑的是舊 release 的版
 > 本。`v0.41.0` 以前的 release 呼叫 `./.base/init.sh`，而 `dist/` 重整
-> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。如果你已經踩到這個失
+> 把它搬走了；舊路徑上的相容轉發器讓它們繼續可用。這樣升級目前仍可行，
+> 但不在支援範圍：base 只保證從 `v0.43.0`（包含它的 rc 版本）開始的升級。
+> 更舊的 repo 應該在新版本重新加入 `.base`，見
+> [CONTEXT.md](../../CONTEXT.md) 的 **Support floor**。如果你已經踩到這個失
 > 敗（`.base/.version` 已經跳版、`just --list` 說找不到 justfile），沒
 > 有任何東西損壞 — 只是 resync 沒跑到。手動跑一次並 commit：
 >
@@ -618,7 +621,7 @@ export。
 每週的升級「提醒」（`check-base-version.sh`）讀的是另一個變數 `BASE_REPO`；
 見 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 b50d281ea1d7 -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 4ae30d945922 -->
 #### upgrade.sh 會改寫你 repo 裡的哪些檔案
 
 `.base/` 是 base 的，其他都是你的。即使如此，升級對 `.base/` 以外**並非**
@@ -660,6 +663,14 @@ upgrade.sh **不會**動的：`setup.toml` 裡除了上面這些 migration 以�
 若上游 `.base/dist/config/` 或 `.base/dist/setup.toml` 自上次 pull 後有變動，
 upgrade.sh 會印出 `diff -ruN .base/dist/config config` 提示，由你自行
 reconcile，而不是替你合併。
+
+**init 會建立連結的路徑上，你自己的檔案**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）也會保留：一般檔案，或指向你自己檔案的 symlink，都維持
+原樣，並印出警告指名該檔。要取代 base 的 wrapper 就用這個方式。之後該檔不會再
+跟著 base 更新；要改回來，刪掉它再跑 `./.base/init.sh`。只想在 wrapper 前後加
+步驟，請改用 `script/hooks/`。沒改過的 base 檔案複本不算你的檔案，不論來自目前
+版本或 repo 歷史中的舊版，都會換回連結。淺層 clone 可能缺少那段歷史，這時複本會
+當成你的檔案保留並印出警告。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 24ce5bf1f0fd -->
 #### 自動升版（選用）

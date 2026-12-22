@@ -65,12 +65,12 @@
 # next row resets it to its commit instead of building another (base#1571).
 # Within one run (one shard), a spec's unmutated baseline runs once, in
 # its first row's probe (--baseline-out); every other row on that spec in
-# the run reads it (--baseline-in)
-# and runs only its mutated pass. A row with a witness takes no part: it
-# runs its own baseline under its filter (base#1582). Verdicts are published only after every
-# worker is reaped, and a failing run publishes no pass. The first INT / TERM is forwarded to
-# every worker, which forwards it to its probe; the run then exits 130 /
-# 143 with no verdict.
+# the run reads it (--baseline-in) and runs only its mutated pass. A row
+# with a witness takes no part: it runs its own baseline under its filter
+# (base#1582). Verdicts are published only after every worker is reaped,
+# and a failing run publishes no pass. The first INT / TERM is forwarded
+# to every worker, which forwards it to its probe; the run then exits 130
+# / 143 with no verdict.
 #
 # Exit: 0 every row PINNED (or --check clean); 1 a row invalid, survived,
 # refused, held or a sandbox failed, or an empty roster; 2 usage or

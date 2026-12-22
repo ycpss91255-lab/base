@@ -596,7 +596,11 @@ present after the pull is one the upgrade itself made.
 > on.** The script that drives an upgrade is the one vendored in *your*
 > `.base/`, so it is the old release's copy that runs. Releases up to
 > `v0.41.0` invoke `./.base/init.sh`, which the `dist/` reorganisation
-> relocated; a compatibility forwarder at that path keeps them working. If
+> relocated; a compatibility forwarder at that path keeps them working.
+> This upgrade still works but is not a supported path: base promises
+> upgrades only from `v0.43.0`, its release candidates included. An older
+> repo is meant to add `.base` again at the new release; see **Support
+> floor** in [CONTEXT.md](CONTEXT.md). If
 > you already hit the failure (`.base/.version` bumped, `just --list`
 > reporting no justfile), nothing is corrupt — the resync simply never
 > ran. Run it and commit the result:
@@ -682,6 +686,16 @@ migrations above, and `<repo>/config/` (bashrc / tmux / terminator …) at
 all — if upstream `.base/dist/config/` or `.base/dist/setup.toml` moved
 since the last pull, upgrade.sh prints a `diff -ruN .base/dist/config
 config` hint so you can reconcile manually, rather than merging for you.
+
+It also keeps **your own file at a path init links** (`script/*.sh`,
+`justfile`, `script/*/justfile.*`): a regular file, or a symlink to a file of
+yours, stays as it is and a warning names it. That is how you replace one of
+base's wrappers. The file then no longer follows base updates; to go back,
+delete it and run `./.base/init.sh`. To only add steps before or after a
+wrapper, use `script/hooks/` instead. An untouched copy of base's file, from
+this or any earlier version in the repo's history, is not yours: it becomes
+the link again. A shallow clone can miss that history; the copy is then kept
+and named like your own.
 
 #### Automated version bumps (optional)
 
