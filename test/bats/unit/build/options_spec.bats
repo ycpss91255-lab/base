@@ -54,6 +54,14 @@ teardown() {
   assert_failure 1
 }
 
+@test "build.sh --dry-run --clean-tools never asks docker to remove an image (base#2684)" {
+  run bash "${SANDBOX}/build.sh" --dry-run --clean-tools
+  assert_success
+  run grep -E '^docker (rmi|image rm)' "${DOCKER_LOG}"
+  assert_failure 1
+  assert_output ""
+}
+
 @test "build.sh without --clean-tools keeps the test-tools image (base#2649)" {
   run bash "${SANDBOX}/build.sh"
   assert_success
