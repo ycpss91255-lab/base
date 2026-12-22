@@ -159,6 +159,36 @@ pattern = "jetson*"
 tag = "l4t"
 ```
 
+**Amendment (#1152, 2026-12-11): what a new setting must satisfy.** A key
+is added to `setup.toml` only when it meets one of two conditions:
+
+1. It maps to a field in the Docker Compose specification, such as
+   `[security] privileged` or `[logging] driver`.
+2. It controls behaviour of base that Compose has no field for, and its
+   shipped default is right for the common case, so most operators never
+   set it. The default may be `auto`, empty (derived, or the feature is
+   off), or a fixed policy value such as `[logging] container_log_keep`.
+
+A key that only saves a step base can do by itself is refused. Derive the
+value instead.
+
+The table name says which condition applies. A bare table name is for
+Compose fields, so an operator can look the key up in the Compose
+documentation. A new table for condition 2 is named `[base.<name>]`.
+
+Two forms carry keys that other tables already define, so they are judged
+by those keys and take no `base.` prefix. `[[append.<array>]]` adds
+entries to an array, as the #1669 amendment below defines for
+`[[append.volumes]]`. `["stage:<name>"]` overrides keys for one stage.
+
+Some shipped tables predate this and keep their names. `[[image.rules]]`
+and `[gui]` hold base settings under a bare name.
+`[lifecycle]` holds the Compose fields `restart` and `init` beside the
+base `watchdog_*` keys, and `[deploy]` and `[logging]` mix the two kinds
+as well. A new key of an existing family goes beside its siblings. Moving
+a shipped table changes files operators edit, so each move is its own
+issue with its own migration; #1184 is the one for `[lifecycle]`.
+
 **Merge semantics.** Type-aware, matching the industry consensus:
 
 - **Scalar keys within a `[table]`**: key-level merge. The upper layer

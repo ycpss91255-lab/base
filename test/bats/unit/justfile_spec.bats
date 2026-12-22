@@ -560,6 +560,20 @@ _just_docker_dispatch() {
     || fail "start --dry-run dispatched [${_dispatched}], so the run stage did not preview"
 }
 
+@test "base's own just docker start hands -t and -C to run.sh as whole arguments (base#2538)" {
+  command -v just > /dev/null 2>&1 \
+    || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
+  local _dispatched='' _dispatch_status=0 _dispatch_output=''
+  JUST_DOCKER_SANDBOX="$(mktemp -d)"
+  _just_docker_sandbox "${JUST_DOCKER_SANDBOX}"
+
+  _just_docker_dispatch "${JUST_DOCKER_SANDBOX}" start \
+    -C '../other repo' --no-cache -t runtime
+  assert_equal "${_dispatch_status}" 0
+  assert_equal "${_dispatched}" \
+    $'-C\n../other repo\n--no-cache\n-t\nruntime\n-C\n../other repo\n-t\nruntime'
+}
+
 # why: a transliteration that reintroduces {{ on a forwarding line is the
 # way this comes back (base#1289)
 @test "no forwarding line in justfile.docker interpolates {{ (base#1289)" {
