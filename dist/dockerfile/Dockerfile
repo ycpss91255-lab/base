@@ -300,7 +300,24 @@ RUN if getent group "${USER_GID}" >/dev/null; then \
     else \
         groupadd -g "${USER_GID}" "${USER_GROUP}"; \
     fi && \
-    if getent passwd "${USER_UID}" >/dev/null; then \
+    if getent passwd "${USER_NAME}" >/dev/null && \
+        [ "$(id -u "${USER_NAME}")" != "${USER_UID}" ]; then \
+        old_home="$(getent passwd "${USER_NAME}" | cut -d: -f6)" && \
+        if [ "${old_home}" != / ] && [ ! -L "${old_home}" ] && [ -d "${old_home}" ] && \
+            [ "$(stat -c %u "${old_home}")" = "$(id -u "${USER_NAME}")" ] && \
+            ! [ "${old_home}" -ef "/home/${USER_NAME}" ]; then \
+            mkdir -p "/home/${USER_NAME}" && \
+            cp -a "${old_home}/." "/home/${USER_NAME}" && \
+            rm -rf "${old_home}"; \
+        fi && \
+        usermod -g "${USER_GID}" -d "/home/${USER_NAME}" "${USER_NAME}" && \
+        if getent passwd "${USER_UID}" >/dev/null; then \
+            userdel "$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
+        fi && \
+        usermod -u "${USER_UID}" "${USER_NAME}" && \
+        { [ -d "/home/${USER_NAME}" ] || cp -r /etc/skel "/home/${USER_NAME}"; } && \
+        chown -R "${USER_UID}:${USER_GID}" "/home/${USER_NAME}"; \
+    elif getent passwd "${USER_UID}" >/dev/null; then \
         usermod -l "${USER_NAME}" -d "/home/${USER_NAME}" -m \
             "$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
     else \
