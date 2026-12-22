@@ -377,6 +377,24 @@ HOOK
   assert_output --partial "POST_RUN_HOOK_FIRED"
 }
 
+@test "run.sh pre/post hooks receive the wrapper's original argv (base#2540)" {
+  _hook_fixture
+  seed_argv_hooks "${SANDBOX}" run
+  run bash "${SANDBOX}/run.sh" -t test -d
+  assert_success
+  assert_hook_argv pre -t test -d
+  assert_hook_argv post -t test -d
+}
+
+@test "run.sh --dry-run still skips both hooks (base#2540)" {
+  _hook_fixture
+  seed_argv_hooks "${SANDBOX}" run
+  run bash "${SANDBOX}/run.sh" --dry-run -t test -d
+  assert_success
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
+
 # why: The detach branch is the one place the wrapper hands compose a target
 # and nothing read it back. The foreground paths are pinned at argv level
 # ("up test"), and the two existing detached cases assert a post-run hook
@@ -997,6 +1015,89 @@ EOS
   assert_success
   assert_output --partial "-C"
   assert_output --partial "--chdir"
+}
+
+# ── -C pre-scan stops at `--` / at the CMD (base#2534) ─────────────────
+
+# why: the bootstrap pre-scan used to walk the whole argv, so a trailing
+# `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a
+# value". It must stop at the first non-option token like the main parser.
+@test "run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)" {
+  run bash "${SANDBOX}/run.sh" --dry-run ls -C
+  assert_success
+  assert_output --partial "ls -C"
+  refute_output --partial "requires a value"
+}
+
+# why: usage tells users to put `--` before a CMD carrying a literal -C;
+# the pre-scan must honour `--` or that documented workaround fails.
+@test "run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)" {
+  run bash "${SANDBOX}/run.sh" --dry-run -- ls -C
+  assert_success
+  assert_output --partial "ls -C"
+  refute_output --partial "requires a value"
+}
+
+# why: run.sh's main parser sends any token it has no arm for -- dash or
+# not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same
+# token, or a dash-leading CMD such as `--version -C` dies on a -C the
+# main parser would have passed to the container.
+@test "run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)" {
+  run bash "${SANDBOX}/run.sh" --dry-run --version -C
+  assert_success
+  assert_output --partial "--version -C"
+  refute_output --partial "requires a value"
+}
+
+# ── --lang pre-pass stops at `--` / at the CMD (base#2568) ──────────────
+#
+# Same boundary as the -C pre-scan above: the --lang pre-pass must not
+# take a `--lang` that belongs to the container CMD. --help exits from the
+# main parser before the CMD, so the usage locale shows what the pre-pass
+# decided.
+
+# why: AC2 -- `mytool --lang foo` is the CMD's; no locale WARNING.
+@test "run.sh mytool --lang foo: no locale WARNING, --lang reaches the CMD (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" --dry-run mytool --lang foo
+  assert_success
+  assert_output --partial "mytool --lang foo"
+  refute_output --partial "WARNING: unsupported --lang"
+}
+
+@test "run.sh -- mytool --lang foo: no locale WARNING after -- (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" --dry-run -- mytool --lang foo
+  assert_success
+  assert_output --partial "mytool --lang foo"
+  refute_output --partial "WARNING: unsupported --lang"
+}
+
+# why: AC2 -- the wrapper's _LANG must not move either.
+@test "run.sh --help mytool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" --help mytool --lang zh-TW
+  assert_success
+  assert_output --partial "Show this help"
+  refute_output --partial "顯示此說明"
+}
+
+# why: an unknown dash token starts the CMD in run.sh's main parser, so
+# the pre-pass must stop there too (same rule as base#2534's --version -C).
+@test "run.sh --version --lang foo: an unknown dash token starts the CMD (base#2568)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" --dry-run --version --lang foo
+  assert_success
+  assert_output --partial "--version --lang foo"
+  refute_output --partial "WARNING: unsupported --lang"
+}
+
+# why: AC3 -- --help before --lang still localises the early usage exit,
+# and value options (-t, --gui, -C) are skipped as pairs.
+@test "run.sh -t devel -C <dir> --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)" {
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
+
+  LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" -t devel -C "${SANDBOX}" --help --lang zh-TW
+  assert_success
+  assert_output --partial "顯示此說明"
 }
 
 # ════════════════════════════════════════════════════════════════════

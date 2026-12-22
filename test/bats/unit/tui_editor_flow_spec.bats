@@ -1403,6 +1403,28 @@ EOF
   [[ "$(ovr_get network.mode)" == "bridge" ]]
 }
 
+@test "reset.confirm names exactly the .bak files setup reset writes, in every locale (base#2541)" {
+  local _repo="${BATS_TEST_TMPDIR}/reset_repo" _f _written _lang _listed
+  mkdir -p "${_repo}"
+  printf '# old conf\n' > "${_repo}/setup.toml"
+  printf 'OLD_ENV=1\n' > "${_repo}/.env"
+  printf 'IMAGE_NAME=oldimg\n' > "${_repo}/.env.generated"
+  run bash /source/dist/script/docker/wrapper/setup.sh reset --yes --quiet --base-path "${_repo}"
+  assert_success
+  _written="$(for _f in "${_repo}"/*.bak "${_repo}"/.*.bak; do
+    [[ -f "${_f}" ]] && printf '%s\n' "${_f##*/}"
+  done | LC_ALL=C sort)"
+  [[ -n "${_written}" ]] || fail "setup reset wrote no .bak"
+
+  for _lang in en zh-TW zh-CN ja; do
+    _LANG="${_lang}"
+    _tui_init_lang
+    _listed="$(_tui_msg reset.confirm | grep -oE '[.a-z]+\.bak' | LC_ALL=C sort)"
+    [[ "${_listed}" == "${_written}" ]] \
+      || fail "${_lang} reset.confirm lists: ${_listed//$'\n'/ } -- setup reset wrote: ${_written//$'\n'/ }"
+  done
+}
+
 # why: reset means "go back to the template". That is three things at once
 # -- drop this repo's own layer, re-seed it from the template, and throw
 # away the pending edits -- and leaving any one of them out gives the user

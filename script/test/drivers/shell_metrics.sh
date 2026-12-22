@@ -386,9 +386,7 @@ readonly _SM_MAX_PARAMS=5
 # particular function and cannot be individually stale; it cannot be
 # wrong about which functions exist, because the count is recomputed from
 # the tree on every run; and it has no entries to decay. The person
-# ratifies a number the tree computed. It is the same instrument, and the
-# same argument, as the transition ceiling in drivers/catalog_description.sh
-# (base#999).
+# ratifies a number the tree computed.
 #
 # THE COST, stated rather than papered over. Slack = ceiling - count. It
 # starts at 0 for all three and grows by one each time a function is
