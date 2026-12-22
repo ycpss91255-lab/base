@@ -1665,3 +1665,136 @@ HOOK
 @test "upgrade #2961: a second HUP during the real reset does not fail the rollback" {
   _second_signal_during_real_reset HUP
 }
+
+_run_real() {
+  run env --default-signal=INT,TERM,HUP SIGNAL="${SIGNAL:-TERM}" WRAPPER_TRANSCRIPT=false \
+    TEMPLATE_REMOTE="$TEMP_DIR/upstream" PATH="$TEMP_DIR/bin:$PATH" \
+    setsid -w bash -c "$1 exec bash .base/dist/script/base/upgrade.sh $2"
+}
+
+_large_file() {
+  head -c 6000000 /dev/zero | tr '\0' x > "$1"
+  cp "$1" "$TEMP_DIR/original"
+}
+
+@test "upgrade #2961: a failed upgrade never resets past the user's merge commit" {
+  _real_consumer
+  git -C "$TEMP_DIR/upstream" tag v9.0.2 v9.0.0
+  git checkout -q -b feature
+  echo work > FEATURE
+  git add FEATURE
+  git commit -qm feature
+  git checkout -q -
+  git merge -q --no-ff feature -m "merge feature"
+  before="$(git rev-parse HEAD)"
+  _run_real "" v9.0.2
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat FEATURE)" work
+}
+
+@test "upgrade #2961: an interrupt while .env.local is being copied does not truncate it" {
+  _real_consumer
+  printf 'SECRET_%s=precious\n' 1 2 3 4 5 6 7 8 9 > .env.local
+  cp .env.local "$TEMP_DIR/original"
+  cat > "$TEMP_DIR/bin/cp" <<'CP'
+#!/usr/bin/env bash
+source_path="${@: -2:1}" target="${@: -1}"
+if [[ "${source_path##*/}" == .env.local && ! -e "$PROBE_DIR/delivered" ]]; then
+  [[ ! -d "$target" ]] || target="$target/.env.local"
+  head -c 10 "$source_path" > "$target"
+  . "$PROBE_DIR/bin/interrupt"
+fi
+PATH="${PATH#*:}" exec cp "$@"
+CP
+  chmod +x "$TEMP_DIR/bin/cp"
+  SIGNAL=INT _run_real "" v9.0.1
+  cmp .env.local "$TEMP_DIR/original"
+  if [[ -e "$TEMP_DIR/delivered" ]]; then
+    assert_equal "$status" 130
+    assert_equal "$(git rev-parse HEAD)" "$before"
+  else
+    assert_success
+  fi
+}
+
+@test "upgrade #2961: a copy that fails part way does not truncate .env.local" {
+  _real_consumer
+  _large_file .env.local
+  _run_real "ulimit -f 4096;" v9.0.1
+  cmp .env.local "$TEMP_DIR/original"
+  if ((status == 0)); then
+    assert_equal "$(cat .base/.version)" v9.0.1
+  else
+    assert_equal "$(git rev-parse HEAD)" "$before"
+  fi
+}
+
+@test "upgrade #2961: an edit made during the pull survives a signal right after it" {
+  _real_consumer
+  cat > .git/hooks/post-merge <<'HOOK'
+#!/usr/bin/env bash
+echo edited during pull > tracked
+touch "$PROBE_DIR/pulled"
+HOOK
+  chmod +x .git/hooks/post-merge
+  cat > "$TEMP_DIR/bin/mktemp" <<'MKTEMP'
+#!/usr/bin/env bash
+if [[ -e "$PROBE_DIR/pulled" && ! -e "$PROBE_DIR/delivered" ]]; then
+  . "$PROBE_DIR/bin/interrupt"
+fi
+PATH="${PATH#*:}" exec mktemp "$@"
+MKTEMP
+  chmod +x "$TEMP_DIR/bin/mktemp"
+  _run_real "" v9.0.1
+  test -f "$TEMP_DIR/delivered"
+  assert_equal "$status" 143
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat tracked)" "edited during pull"
+}
+
+@test "upgrade #2961: a large unrelated ignored file does not block the upgrade" {
+  _real_consumer
+  echo big.cache >> .git/info/exclude
+  _large_file big.cache
+  _run_real "ulimit -f 4096;" v9.0.1
+  assert_success
+  assert_equal "$(cat .base/.version)" v9.0.1
+  cmp big.cache "$TEMP_DIR/original"
+}
+
+@test "upgrade #2961: an interrupted pull is rolled back or prints the recovery command" {
+  _real_consumer
+  cat > .git/hooks/post-merge <<'HOOK'
+#!/usr/bin/env bash
+read -r _ _ _ _ group _ < "/proc/$$/stat"
+touch "$PROBE_DIR/delivered"
+kill -TERM "$group"
+HOOK
+  chmod +x .git/hooks/post-merge
+  cat > "$TEMP_DIR/bin/mktemp" <<'MKTEMP'
+#!/usr/bin/env bash
+[[ ! -e "$PROBE_DIR/delivered" ]] || exit 1
+PATH="${PATH#*:}" exec mktemp "$@"
+MKTEMP
+  chmod +x "$TEMP_DIR/bin/mktemp"
+  _run_real "" v9.0.1
+  test -f "$TEMP_DIR/delivered"
+  assert_failure
+  if [[ "$(git rev-parse HEAD)" != "$before" ]]; then
+    assert_output --partial "git reset --hard ${before:0:12}"
+  fi
+}
+
+@test "upgrade #2961: an unreadable ignored file does not block the upgrade" {
+  _real_consumer
+  echo .env.secret >> .git/info/exclude
+  chown -R nobody "$TEMP_DIR"
+  echo secret > .env.secret
+  chmod 000 .env.secret
+  run env HOME="$TEMP_DIR" WRAPPER_TRANSCRIPT=false TEMPLATE_REMOTE="$TEMP_DIR/upstream" \
+    su -s /bin/bash nobody -c "cd '$CONSUMER' && git update-index -q --refresh && exec bash .base/dist/script/base/upgrade.sh v9.0.1"
+  assert_success
+  assert_equal "$(cat .base/.version)" v9.0.1
+  assert_equal "$(cat .env.secret)" secret
+}
