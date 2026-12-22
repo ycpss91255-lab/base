@@ -542,8 +542,9 @@ main() {
     fi
   fi
 
-  # Allow X11 forwarding (X11 or XWayland)
-  if [[ "${XDG_SESSION_TYPE:-x11}" == "wayland" ]]; then
+  if ! _x11_service_uses_display "${FILE_PATH}/compose.yaml" "${TARGET}"; then
+    :
+  elif [[ "${XDG_SESSION_TYPE:-x11}" == "wayland" ]]; then
     xhost "+SI:localuser:${USER_NAME}" >/dev/null 2>&1 || true
   else
     xhost +local: >/dev/null 2>&1 || true
