@@ -1085,6 +1085,33 @@ _stage_lint_layout() {
   assert_success
 }
 
+_df_live_stage_workdir() {
+  awk -v want="${2:?_df_live_stage_workdir: missing stage}" '
+    /^FROM /    { parent = $2; stage = $4; dir[stage] = dir[parent] }
+    /^WORKDIR / { dir[stage] = $2 }
+    END         { print dir[want] }
+  ' "${1:?_df_live_stage_workdir: missing file}"
+}
+
+@test "Dockerfile.example devel-test keeps devel's working directory after the lint (base#2152)" {
+  local _df="/source/dist/dockerfile/Dockerfile" _devel
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  _devel="$(_df_live_stage_workdir "${_df}" devel)"
+  assert_equal "${_devel}" '"${HOME}/work"'
+  run _df_live_stage_workdir "${_df}" devel-test
+  assert_output "${_devel}"
+}
+
+@test "Dockerfile.example devel-test lints /lint/Dockerfile with /lint/.hadolint.yaml (base#2152)" {
+  local _df="/source/dist/dockerfile/Dockerfile"
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  run grep -E '^(RUN|   ) hadolint ' "${_df}"
+  assert_success
+  assert_line --regexp 'hadolint --config /lint/\.hadolint\.yaml /lint/Dockerfile$'
+}
+
 @test "Dockerfile.example copies the runtime helper dir into /usr/local/lib/base/ in devel stage (#971)" {
   # PR#368 documented the source-line example as
   # `. /home/${USER}/work/.base/dist/script/docker/runtime/logging.sh`,
