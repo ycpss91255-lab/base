@@ -207,29 +207,12 @@ _TUI_MSG_ENGLISH_ONLY=(
 
 # The recorded lag: `<LOCALE>|<key>` pairs that have no translation yet.
 #
-# This is a DEFICIT, not an exemption. All four tables received these keys'
-# English and zh-TW text in one commit and zh-CN and ja simply did not
-# follow; zh-TW is complete. They are written down because the gate above
-# them is now over the WHOLE table, and a gate that reported this lag would
-# be red on arrival -- so the lag is named, with every entry held to being a
-# real one, and ANY key that goes untranslated from here on fails.
-#
 # Each entry is floored three ways below: its key must be a real EN key, it
 # must still be missing from that locale, and it must not also claim to be
 # English-only. So the list cannot go stale in either direction -- closing
 # one of these gaps without deleting its line fails, and so does listing a
 # gap that does not exist.
 _TUI_MSG_UNTRANSLATED=(
-  "ZH_CN|err.invalid_capability"
-  "ZH_CN|err.invalid_env_kv"
-  "ZH_CN|err.invalid_network_name"
-  "ZH_CN|err.invalid_port_mapping"
-  "ZH_CN|err.invalid_shm_size"
-  "JA|err.invalid_capability"
-  "JA|err.invalid_env_kv"
-  "JA|err.invalid_network_name"
-  "JA|err.invalid_port_mapping"
-  "JA|err.invalid_shm_size"
 )
 
 # why: The parity population is _TUI_MSG_EN, the table that DECIDES which
