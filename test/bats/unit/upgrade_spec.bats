@@ -1358,3 +1358,129 @@ STUB
   assert_output --partial "Usage:"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
+
+_interrupt_upgrade() {
+  local signal="$1" phase="${2:-sync}"
+  export PROBE_DIR="$TEMP_DIR" REAL_GIT="$(command -v git)"
+  mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/consumer/.base"
+  cd "$TEMP_DIR/consumer"
+  git init -q
+  git config user.name fixture
+  git config user.email fixture@example.invalid
+  cp -a /source/dist .base/
+  echo v9.0.0 > .base/.version
+  echo original > tracked
+  git add -f .base tracked
+  git commit -qm original
+  before="$(git rev-parse HEAD)"
+  echo keep > "user file"
+  echo backup > user.bak
+  untracked="$(git ls-files --others --exclude-standard)"
+  cat > "$TEMP_DIR/bin/interrupt" <<'INTERRUPT'
+trap 'touch "$PROBE_DIR/delivered"; trap - "$SIGNAL"; kill -s "$SIGNAL" "$$"' "$SIGNAL"
+kill -s "$SIGNAL" 0
+exit 0
+INTERRUPT
+  cat > "$TEMP_DIR/bin/git" <<'GIT'
+#!/usr/bin/env bash
+set -eu
+if [[ "$1 ${2:-}" == "subtree pull" ]]; then
+  echo v9.0.1 > .base/.version
+  git add .base/.version
+  if [[ "$PHASE" == pull ]]; then
+    git rev-parse HEAD > .git/MERGE_HEAD
+    . "$PROBE_DIR/bin/interrupt"
+  fi
+  cat > .base/dist/script/base/init.sh <<'INIT'
+#!/usr/bin/env bash
+set -eu
+echo staged > tracked
+git add tracked
+echo dirty > tracked
+echo new > generated
+. "$PROBE_DIR/bin/interrupt"
+INIT
+  git add .base/dist/script/base/init.sh
+  git commit -qm upgrade
+  if [[ "$PHASE" == committed ]]; then
+    . "$PROBE_DIR/bin/interrupt"
+  fi
+  exit 0
+fi
+if [[ "$1 ${2:-}" == "reset --hard" ]]; then
+  touch "$PROBE_DIR/reset"
+  case "$PHASE" in
+    repeat)
+      env --default-signal=HUP bash -c '
+        trap "touch \"\$PROBE_DIR/redelivered\"; exit 0" HUP
+        touch "$PROBE_DIR/listening"
+        for ((i = 0; i < 100; i++)); do sleep 0.05; done
+        exit 1
+      ' &
+      listener=$!
+      for ((i = 0; i < 100; i++)); do
+        [[ ! -e "$PROBE_DIR/listening" ]] || break
+        sleep 0.05
+      done
+      kill -HUP 0
+      wait "$listener"
+      ;;
+    fail) exit 1 ;;
+  esac
+fi
+exec "$REAL_GIT" "$@"
+GIT
+  chmod +x "$TEMP_DIR/bin/git"
+  run env --default-signal=INT,TERM,HUP PATH="$TEMP_DIR/bin:$PATH" \
+    PHASE="$phase" SIGNAL="$signal" \
+    setsid -w bash .base/dist/script/base/upgrade.sh v9.0.1
+  test -f "$TEMP_DIR/delivered"
+  assert_failure
+  assert_equal "$(cat 'user file')" keep
+  assert_equal "$(cat user.bak)" backup
+}
+
+_assert_upgrade_restored() {
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  git diff --cached --exit-code
+  git diff --exit-code
+  assert_equal "$(git ls-files --others --exclude-standard)" "$untracked"
+  [[ ! -e .git/MERGE_HEAD ]]
+}
+
+@test "upgrade #2961: INT during init restores the consumer" {
+  _interrupt_upgrade INT
+  _assert_upgrade_restored
+}
+
+@test "upgrade #2961: TERM during init restores the consumer" {
+  _interrupt_upgrade TERM
+  _assert_upgrade_restored
+}
+
+@test "upgrade #2961: HUP during init restores the consumer" {
+  _interrupt_upgrade HUP
+  _assert_upgrade_restored
+}
+
+@test "upgrade #2961: a second signal during reset leaves rollback intact" {
+  _interrupt_upgrade TERM repeat
+  test -f "$TEMP_DIR/redelivered"
+  _assert_upgrade_restored
+}
+
+@test "upgrade #2961: failed reset prints a recovery command with the original commit" {
+  _interrupt_upgrade TERM fail
+  test -f "$TEMP_DIR/reset"
+  assert_output --partial "git reset --hard ${before:0:12}"
+}
+
+@test "upgrade #2961: interrupted subtree pull clears the unfinished merge" {
+  _interrupt_upgrade TERM pull
+  _assert_upgrade_restored
+}
+
+@test "upgrade #2961: interrupt after the pull commit restores the consumer" {
+  _interrupt_upgrade TERM committed
+  _assert_upgrade_restored
+}
