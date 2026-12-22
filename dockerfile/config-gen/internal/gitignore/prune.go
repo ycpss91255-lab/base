@@ -16,7 +16,13 @@ var (
 )
 
 func Prune(path string, retired []string) error {
-	if len(retired) == 0 {
+	drop := make(map[string]struct{}, len(retired))
+	for _, r := range retired {
+		if r != "" {
+			drop[r] = struct{}{}
+		}
+	}
+	if len(drop) == 0 {
 		return nil
 	}
 	st, err := os.Stat(path)
@@ -40,10 +46,6 @@ func Prune(path string, retired []string) error {
 	}
 	if marker < 0 {
 		return nil
-	}
-	drop := make(map[string]struct{}, len(retired))
-	for _, r := range retired {
-		drop[r] = struct{}{}
 	}
 	out := append([]string(nil), lines[:marker+1]...)
 	for _, l := range lines[marker+1:] {
