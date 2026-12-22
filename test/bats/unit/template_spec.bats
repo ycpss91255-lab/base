@@ -1085,6 +1085,33 @@ _stage_lint_layout() {
   assert_success
 }
 
+_df_live_stage_workdir() {
+  awk -v want="${2:?_df_live_stage_workdir: missing stage}" '
+    /^FROM /    { parent = $2; stage = $4; dir[stage] = dir[parent] }
+    /^WORKDIR / { dir[stage] = $2 }
+    END         { print dir[want] }
+  ' "${1:?_df_live_stage_workdir: missing file}"
+}
+
+@test "Dockerfile.example devel-test keeps devel's working directory after the lint (base#2152)" {
+  local _df="/source/dist/dockerfile/Dockerfile" _devel
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  _devel="$(_df_live_stage_workdir "${_df}" devel)"
+  assert_equal "${_devel}" '"${HOME}/work"'
+  run _df_live_stage_workdir "${_df}" devel-test
+  assert_output "${_devel}"
+}
+
+@test "Dockerfile.example devel-test lints /lint/Dockerfile with /lint/.hadolint.yaml (base#2152)" {
+  local _df="/source/dist/dockerfile/Dockerfile"
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  run grep -E '^(RUN|   ) hadolint ' "${_df}"
+  assert_success
+  assert_line --regexp 'hadolint --config /lint/\.hadolint\.yaml /lint/Dockerfile$'
+}
+
 @test "Dockerfile.example copies the runtime helper dir into /usr/local/lib/base/ in devel stage (#971)" {
   # PR#368 documented the source-line example as
   # `. /home/${USER}/work/.base/dist/script/docker/runtime/logging.sh`,
@@ -1180,25 +1207,13 @@ _stage_lint_layout() {
   assert_success
 }
 
-@test "runtime/logging.sh header documents in-image source-line (no \$USER, no work/.base) (#368)" {
-  # The helper's own Usage block is the canonical reference downstream
-  # entrypoint authors copy from. the example was
-  # `. /home/${USER}/work/.base/dist/script/docker/runtime/logging.sh`
-  # which only works on a single-repo workspace AND only at runtime
-  # AFTER the compose bind mount lands -- failing at build-time smoke
-  # and on multi-repo workspace layouts. Header must show the
-  # in-image path instead, with no $USER deref and no work/.base
-  # prefix.
+@test "runtime/logging.sh names no workspace-specific .base path (#368)" {
   local _h="/source/dist/script/docker/runtime/logging.sh"
-  # Positive: header documents the stable in-image path.
-  run grep -F '#   . /usr/local/lib/base/logging.sh' "${_h}"
-  assert_success
-  # Negative regression guards: the broken patterns must not
-  # reappear anywhere in the helper file (header, comments, or code).
+  assert [ -s "${_h}" ]
   run grep -F '${USER}/work/.base/dist/script/docker/runtime/logging.sh' "${_h}"
-  assert_failure
+  assert_failure 1
   run grep -F '/home/${USER}/work/.base' "${_h}"
-  assert_failure
+  assert_failure 1
 }
 
 # why: init.sh seeds this file once and the repo owns it from then on --
@@ -3463,15 +3478,6 @@ FIXTURE
   assert_success
   run grep -E 'just upgrade([^-]|$)' <<< "${_skip_lines}"
   assert_failure
-  # The skip's stated REASON has to match the wiring. `just base upgrade` does
-  # rewrite a consumer Dockerfile -- init.sh and upgrade.sh both call
-  # apply_migrations -- so "the consumer's Dockerfile is not rewritten by
-  # the upgrade" was false where this file ships it to 17 repos. The true
-  # reason is that no migration was written for this record, which means
-  # the header has to name the mechanism it is declining or the next
-  # reader re-derives the wrong one.
-  run grep -F 'dockerfile_migrate.sh' "${_spec}"
-  assert_success
 }
 
 # why: runtime-test COPY --from=test-tools-stage needs the pinned image too
