@@ -444,6 +444,17 @@ from the scan.
 | `a stale row fails the spec and names its file:line` | proves a row whose call site is gone is reported, so the doc cannot rot after a refactor. |
 | `a duplicate row fails the spec` | proves one site cannot be listed twice, which would hide a missing neighbour behind a matching count. |
 
+### test/bats/unit/build/options_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `build.sh --no-cache reaches compose build (base#2649)` | - |
+| `build.sh --no-cache reaches compose build for a verification target (base#2649)` | - |
+| `build.sh --no-cache reaches the test-tools build (base#2649)` | - |
+| `build.sh without --no-cache builds both images with the cache (base#2649)` | - |
+| `build.sh --clean-tools removes the test-tools image after the build (base#2649)` | - |
+| `build.sh without --clean-tools keeps the test-tools image (base#2649)` | - |
+
 ### test/bats/unit/build_sh_base_self_spec.bats (2)
 
 build.sh in the base self-use topology (#713): base is the template SOURCE,
@@ -489,7 +500,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (77)
+### test/bats/unit/build_sh_spec.bats (85)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -559,6 +570,9 @@ build` never runs).
 | `build.sh omits --build-arg TARGETARCH when TARGET_ARCH absent from .env` | - |
 | `build.sh passes --network <value> to docker build when BUILD_NETWORK set in .env` | - |
 | `build.sh omits --network when BUILD_NETWORK absent from .env` | - |
+| `build.sh forwards APK_MIRROR to the test-tools docker build when it is set (base#1739)` | - |
+| `build.sh omits APK_MIRROR from the test-tools docker build when it is unset (base#1739)` | - |
+| `build.sh omits APK_MIRROR from the test-tools docker build when it is empty (base#1739)` | - |
 | `build.sh --lang zh-TW prints Traditional Chinese usage text` | Both Chinese usage heredocs open with the same two characters meaning "Usage", so asserting that shared token could not tell Traditional from Simplified: pointing the zh-CN arm at the Traditional block left every locale test green. The token asserted here is the help-flag description line in its Traditional spelling, which the Simplified block cannot contain, and the refute names the Simplified spelling that must not appear -- so the pair is red in both directions. |
 | `build.sh --lang requires a value` | - |
 | `build.sh --lang zh-CN prints Simplified Chinese usage text` | The Simplified half of the same decision. The shared "Usage" token this used to assert is byte-identical in both Chinese heredocs, so a zh-CN arm rendering the Traditional block read green. The token asserted here is the help-flag description line in its Simplified spelling, which the Traditional block cannot contain. |
@@ -568,6 +582,11 @@ build` never runs).
 | `build.sh calls real docker build when --dry-run is not set` | - |
 | `build.sh builds the local test-tools image with the .base subtree as its context (base#1172)` | the tooling Dockerfile COPYs dockerfile/toml_bridge.py from its build context, a path only the vendored base carries -- a consumer root has no dockerfile/ -- so the context is the `.base/` subtree, not the consumer root (base#1172) |
 | `build.sh --dry-run prints the .base subtree as the test-tools build context (base#1172)` | --dry-run prints the build it would run; the printed context must be the one the real build uses (base#1172) |
+| `build.sh emits build_test_tools_started before the test-tools docker build runs (base#1740)` | - |
+| `build.sh lets the test-tools docker build output through, without -q (base#1740)` | - |
+| `build.sh lets the test-tools docker build stderr through (base#1740)` | - |
+| `build.sh emits build_test_tools_failed and keeps the exit status when the test-tools build fails (base#1740)` | - |
+| `build.sh emits no test-tools event under --dry-run or with TEST_TOOLS_IMAGE set (base#1740)` | - |
 | `build.sh fails loud when .base/.version is missing (no bare test-tools:local fallback)` | - |
 | `build.sh skips internal test-tools build when TEST_TOOLS_IMAGE is set (#317 P2)` | - |
 | `build.sh takes a self-managed repo's tooling tag from that repo's own resolver (#896)` | - |
@@ -752,7 +771,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (91)
+### test/bats/unit/build_worker_yaml_spec.bats (90)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -938,7 +957,6 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: no job requests packages: write (#957)` | - |
 | `build-worker.yaml: the build job asks for contents: read alone (#957)` | - |
 | `build-worker.yaml: no job in the worker grants more than contents: read (#957)` | - |
-| `build-worker.yaml: the build job never cites the preflight as proof of a package grant (#957)` | - |
 | `build-worker.yaml: a failed devel-test cache import retries the stage once without cache-from (#1702)` | devel-test is the first cache-from build in the job, so an evicted GHA cache entry fails here before anything else runs; without the retry one stale entry costs the caller a full rerun (isaac#364, base#1702). |
 | `build-worker.yaml: a failed devel cache import retries the stage once without cache-from (#1702)` | devel is the image the job hands on, built from its own cache scope, so it can hit an evicted entry even after devel-test imported cleanly; a retry that still named cache-from would fail the same way. |
 | `build-worker.yaml: a failed runtime-test cache import retries the stage once without cache-from (#1702)` | runtime-test is the install check that gates the runtime image; a stale import there would fail the job for a cache problem, not for a broken install, and the report would blame the wrong thing. |
@@ -1170,7 +1188,7 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
-### test/bats/unit/check_selection_spec.bats (30)
+### test/bats/unit/check_selection_spec.bats (38)
 
 classify gave every heavy job one answer, code_changed, so a PR that touched
 one config-gen spec and two docs ran config-gen and all twelve coverage
@@ -1210,6 +1228,14 @@ and the probes cited per case, never from the map's own output.
 | `check_selection: a path under doc/ that is not Markdown selects every gated job (base#2110)` | base#2110. Nothing under doc/ but Markdown is documentation by its name alone: a script, a justfile, an image or a page moved there can be run or read by code, so it is a path nobody classified. |
 | `check_selection: a documentation name that is a symlink, executable or submodule selects every gated job (base#2110)` | base#2110. A name says nothing about the file's mode: a symlink, an executable or a submodule named doc/x.md is not documentation, and neither is README.md once it becomes a link. The map reads both sides' modes with the diff, so a link replaced by a plain file counts too. |
 | `check_selection: a doc diff that also changes, moves or deletes code selects every gated job (base#2110)` | base#2110. Code cannot be passed off as documentation through the shape of the diff: one code line beside a doc edit, a script renamed into doc/, and a deleted script each select every job. The control is a plain doc edit, addition and deletion, which select none. |
+| `check_selection: a workflow diff changing only the top-level name: selects no gated job (base#2216)` | - |
+| `check_selection: a renamed workflow whose content cannot be read selects every gated job with its reason (base#2216)` | - |
+| `check_selection: a workflow diff with any change beside its top-level name: selects every gated job (base#2216)` | - |
+| `check_selection: a top-level name: that is not one plain or quoted line selects every gated job (base#2216)` | - |
+| `check_selection: a renamed workflow whose name another file reads selects every gated job (base#2216)` | - |
+| `check_selection: a renamed workflow keeps its answer only while one concurrency group reads the name (base#2216)` | - |
+| `check_selection: a workflow added, deleted, moved or made executable selects every gated job (base#2216)` | - |
+| `check_selection: a top-level name: outside .github/workflows, or a workflow path without its diff, selects every gated job (base#2216)` | - |
 | `selection_at_base: a working tree without the map gets the base map's answer (base#1584)` | cycle 28. The base map is run from a scratch directory, so it must read nothing but the deny list beside it: a working tree with NO selection files still gets the base map's answer. |
 | `selection_at_base: a working-tree map cannot narrow the selection (base#1584)` | cycle 28, the narrowing half. A working-tree map that drops config-gen for everything must not narrow anything: the base map runs. |
 | `selection_at_base: a base it cannot judge from selects every gated job with its reason (base#1584)` | selection_at_base.sh's own fail-closed reasons: an empty or bad base, and a base that has no map or no deny list (main before this change, and any base older than it). The names come from the working tree's --jobs. |
@@ -1331,7 +1357,7 @@ behaviour, base#1562.
 | `install-just.sh: one failed fetch of the tarball and of SHA256SUMS is retried and just lands on GITHUB_PATH (base#1562)` | The just install must ride out one upstream 5xx on EITHER of its two fetches (the tarball and its SHA256SUMS) instead of failing the job, and must publish a PATH dir only once that dir holds a working binary. A retry on just one fetch, a swap to a tool other than curl, or a PATH entry without the binary would each leave a job red or wrong, base#1562. |
 | `install-just.sh: a tarball whose digest does not match SHA256SUMS fails and leaves GITHUB_PATH untouched (base#1562)` | A download that arrives but is not the release's bytes (a proxy error page, a truncated or tampered tarball) must fail the job, not be installed. The install checks the tarball against the release's SHA256SUMS before it publishes a PATH dir, base#1562. |
 
-### test/bats/unit/ci_merge_group_trust_spec.bats (12)
+### test/bats/unit/ci_merge_group_trust_spec.bats (21)
 
 The self-hosted fork guard fails closed on merge_group, and a site opens
 only on this resolver's answer. These specs pin that the answer is false
@@ -1353,6 +1379,15 @@ repository, and true when the only fork sits behind that entry, base#1587.
 | `merge_group_trust.sh: a cross-repository pull request as the HEAD_SHA entry leaves the group untrusted (base#1587)` | The group head is the pull request the run is named after; a resolver that checked only the entries ahead of it would let a fork at the head through (base#1587). |
 | `merge_group_trust.sh: a cross-repository pull request behind the HEAD_SHA entry does not block the group (base#1587)` | Pins the position filter from the other side: checking the whole queue would make one parked fork block every same-repository group ahead of it, and the queue would stall (base#1587). |
 | `merge_group_trust.sh: a head repository named for another repository leaves the group untrusted (base#1587)` | isCrossRepository alone is one field; the resolver also requires nameWithOwner to be REPO, and this is the only case where the two disagree, so dropping the second check is caught here (base#1587). |
+| `merge_group_trust.sh: an entry marked cross-repository under this repository's own name leaves the group untrusted (base#1600)` | - |
+| `merge_group_trust.sh: a reply that is not JSON leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: an empty reply leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: a JSON reply of another shape leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: an entry with no numeric position leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: a position that is not an integer leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: a pull request number that is not an integer leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: an entry whose nested fields cannot be read leaves the group untrusted, names why and exits 0 (base#1600)` | - |
+| `merge_group_trust.sh: a reply that is null or holds two JSON documents leaves the group untrusted, names why and exits 0 (base#1600)` | - |
 
 ### test/bats/unit/ci_preflight_spec.bats (18)
 
@@ -1858,7 +1893,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (89)
+### test/bats/unit/compose_emit/gen_spec.bats (93)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -1958,6 +1993,10 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml emits restart: on a deployable stage that carries overrides (#840)` | - |
 | `generate_compose_yaml quotes an on-failure:N policy on the deployable stage (#840)` | - |
 | `generate_compose_yaml emits no restart: field at all for restart = no (#840)` | - |
+| `generate_compose_yaml does not warn about restart for a non-deployable stage when the policy is valid (base#2148)` | - |
+| `generate_compose_yaml does not warn about restart for a non-deployable stage with overrides when the policy is valid (base#2148)` | - |
+| `generate_compose_yaml names the invalid restart value when a non-deployable stage comes first (base#2148)` | - |
+| `generate_compose_yaml names the invalid restart value when a non-deployable stage with overrides comes first (base#2148)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
 
@@ -2281,7 +2320,7 @@ docker interaction from inside the test.
 | `_write_setup_conf: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | The template-rewrite writer behind TUI Save and `setup.sh remove` lands its rewrite the same way, so the same mode contract holds. |
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
 
-### test/bats/unit/config_gen_array_homes_spec.bats (2)
+### test/bats/unit/config_gen_array_homes_spec.bats (3)
 
 The Go generator's schema tests iterate schema.Homes() and take each home's
 expected bodies from one fixture table,
@@ -2299,6 +2338,7 @@ refused by name.
 |------|-------------|
 | `array homes: the writer rows are what the shell writers name and spell (base#1443)` | The Go half iterates schema.Homes() and takes each home's all-empty and populated bodies from the table's rows. This half holds the `writer` rows equal, in order, to what _conf_toml_aot_section over SCHEMA_SECTIONS names and _conf_toml_aot_fields spells for "" and for "a=b:c:d", so a home the writers gain, or a body they spell another way, fails here until the table knows it (base#1443). |
 | `array homes: every row's bodies get from the bridge the verdict the Go schema tests expect (base#1443)` | The Go half expects schema.Decode to refuse an entry without its field and a string entry, to keep a field-less entry, the writers' all-empty entry and the entry carrying every field its family reads, each empty, as one empty entry, alone and between two populated ones, to keep the populated entry and to refuse an unknown field beside it. Each of those verdicts is the bridge's --kv verdict on the same body for every row, the legacy [[devices]] included, and the every-field-empty body names exactly the fields the bridge's _ARRAY_SPEC family reads, so the table the Go tests read is the shell's word (base#1443 review round 4 finding 2). |
+| `array homes: reading the bridge's field table writes no bytecode next to the bridge (base#2166)` | - |
 
 ### test/bats/unit/config_gen_bin_provision_spec.bats (2)
 
@@ -2748,7 +2788,7 @@ empty setup.toml section and answer zero (base#1398).
 | `_print_config_summary refuses a setup.toml that cannot be parsed (base#1398)` | The summary is the screen a user reads before a build; an empty setup.toml section over a file that failed to parse tells them their configuration is the template defaults when nothing was read (base#1398). |
 | `_print_config_summary refuses a malformed setup.toml with no recognised header (base#1398)` | The empty-file hint is chosen by a header grep, and a malformed file the grep does not recognise (`[gui` unclosed, or a bare unterminated `mode = "off`) took that branch: it printed "no section overrides -- using template defaults" with rc 0 and never parsed the file. The parse decides, not the grep (base#1398). |
 
-### test/bats/unit/coverage_badge_spec.bats (51)
+### test/bats/unit/coverage_badge_spec.bats (50)
 
 Unit tests for `script/release/coverage_badge.sh` (#952) -- the release
 coverage badge generator that replaces the README's static `Coverage-Kcov`
@@ -2804,17 +2844,16 @@ three tests assert the repo's own published figure, not the generator.
 | `coverage_badge: rejects an unknown option` | Arg errors exit 2, distinct from a refusal's 1 |
 | `coverage_badge: a missing option value is an arg error, not a refusal` | A typo'd flag must not wear the "re-run just test coverage" exit code |
 | `coverage_badge: --help states the once-per-release cadence` | The claim itself, not the incidental word "release" |
-| `coverage_badge: the un-wired release step is recorded as pending, with its issue` | The ADR and the recipe doc name docker_harness#289 instead of claiming a caller that does not exist |
-| `coverage_badge: the generator header records the bump wiring as pending` | The property list is where the round-2 reword did not reach |
+| `coverage_badge: the un-wired release step is recorded as pending, with its issue` | The ADR names docker_harness#289 instead of claiming a caller that does not exist |
+| `coverage_badge: --help says the release bump does not call it yet, and names the issue (base#2726)` | - |
 | `coverage_badge: the dirty check covers every source kcov instruments` | - |
 | `coverage_badge: a bash fixture under config-gen testdata is not an instrumented source (base#2373)` | config-gen's golden corpus (dockerfile/config-gen/testdata/) holds bash-shebang files such as an entrypoint.sh. They are the migration's INPUT DATA, compared byte for byte, never run by the suite, so kcov never measures them and SOURCE_PATHSPEC must not have to name them (base#2373). The scratch tree holds two such files (a `.sh` one and a suffixless one); the dirty check must not report either as an unguarded instrumented source. |
 | `coverage_badge: a bash file elsewhere under config-gen is still unguarded (base#2373)` | the testdata exclusion must stay as narrow as the issue says: a bash file anywhere else under dockerfile/config-gen/ is real, executed source and still has to be reported as unguarded, otherwise the exclusion would silently widen into the whole config-gen tree (base#2373). |
-| `coverage_badge: the roster's drift note promises only the guard it has` | - |
 | `coverage_badge: the README shows the committed badge, not a static one` | The `Coverage-Kcov` badge is gone and the SVG is referenced |
 | `coverage_badge: every localized README shows the committed badge` | All three translations, by their own relative path |
 | `coverage_badge: the committed badge names the released version` | The published SVG and `.version` agree |
 | `coverage_badge: every README records the release step as hand-run, not the bump's` | - |
-| `coverage_badge: the recipe states the release order, coverage before the bump (base#1032)` | the ordering that costs a 34-minute run when it is done backwards |
+| `coverage_badge: --help states the release order, coverage before the bump (base#1032)` | - |
 
 ### test/bats/unit/coverage_gate_spec.bats (35)
 
@@ -3090,7 +3129,7 @@ not inherit it.
 | `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
 | `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
 
-### test/bats/unit/deploy_hint_spec.bats (6)
+### test/bats/unit/deploy_hint_spec.bats (5)
 
 Covers the "regenerate this artifact" hints stamped into what the deploy
 generator emits -- the resolved `compose.yaml` header and the `deploy.sh`
@@ -3104,7 +3143,6 @@ through the real parser instead of asserting a hand-copied duplicate.
 |------|-------------|
 | `resolved compose header hint uses --stage, not a bare positional stage (#843)` | compose header hint |
 | `deploy.sh launcher hint uses --stage, not a bare positional stage (#843)` | launcher hint |
-| `cd-guard.sh documents the --stage form of the deploy command (#843)` | cd-guard hint |
 | `the compose-header hint's args are accepted by the deploy arg parser (#843)` | hint replayed through parser |
 | `the launcher hint's args are accepted by the deploy arg parser (#843)` | hint replayed through parser |
 | `no shipped artifact spells the deploy recipe without its module (#920)` | - |
@@ -4252,7 +4290,7 @@ could have said so: that workflow carried no spec at all.
 | `.gitattributes: the generated changelog index merges by union (#926)` | The original scope of the rule, kept rather than assumed: the index is derived and the layout lint re-derives it, so a union duplicate there is reported instead of shipped. |
 | `.gitattributes: CONVENTIONS.md is NOT union-merged (#926)` | The boundary the widened glob nearly crossed. A gitattributes `*` does not cross `/`, so `doc/changelog/*.md` would have covered hand-written prose -- where union merging keeps both copies of a rewritten paragraph in silence, and no gate in this repo reads that file outside its marker block. |
 
-### test/bats/unit/gitattributes_sync_spec.bats (34)
+### test/bats/unit/gitattributes_sync_spec.bats (40)
 
 Unit tests for `dist/script/docker/lib/gitattributes.sh`
 (`_canonical_gitattributes_block`, `_sync_gitattributes`, refs base#2246). A
@@ -4293,6 +4331,12 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a BOM file with lines above a stale block keeps one BOM and those lines (base#2246)` | With the repo's own lines between the mark and a stale block, the mark must be neither dropped nor written a second time |
 | `_sync_gitattributes: a file holding only a BOM ends up as the BOM and the block (base#2246)` | A file that is nothing but the mark has no content to separate from the block |
 | `_sync_gitattributes: a lone begin marker behind a BOM is refused, file unchanged (base#2246)` | A malformed block is refused behind a mark exactly as without one, and the extra working file the mark needs must not be left behind |
+| `_sync_gitattributes: a stale block in a CRLF file is rewritten in place, the lines around it are kept (base#2253)` | - |
+| `_sync_gitattributes: a CRLF file gets one block and a second run changes nothing (base#2253)` | - |
+| `_sync_gitattributes: a CRLF block behind a BOM is rewritten and the BOM is kept once (base#2253)` | - |
+| `_sync_gitattributes: a pair with CRLF on only one marker is still read as one block (base#2253)` | - |
+| `_sync_gitattributes: a lone CRLF marker is refused, file unchanged (base#2253)` | - |
+| `_sync_gitattributes: an LF block stacked above a CRLF one is refused, file unchanged (base#2253)` | - |
 | `_sync_gitattributes: a begin marker with no end marker is refused, file unchanged (base#2246)` | A begin marker with no end gives no place to stop; guessing deletes somebody's rule |
 | `_sync_gitattributes: an end marker with no begin marker is refused, file unchanged (base#2246)` | An end marker with no begin is the same corruption from the other side |
 | `_sync_gitattributes: a repeated marker pair is refused, file unchanged (base#2246)` | Two blocks leave no single one to rewrite |
@@ -5014,6 +5058,14 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `just provenance: a tree where nothing is pinned fails vacuously-closed (#948)` | - |
 | `just provenance: pin evidence on a backslash continuation still counts (#948)` | - |
 
+### test/bats/unit/just_version_shell_only_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `ADR-00000041 section 2 names just-version.sh among what stays in shell (base#2686)` | - |
+| `just-version.sh: prints the pin without docker or config-gen (base#2686)` | - |
+| `_just_pinned_version: sourced, prints the pin without docker or config-gen (base#2686)` | - |
+
 ### test/bats/unit/just_version_spec.bats (9)
 
 | Test | Description |
@@ -5028,7 +5080,7 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `self-test.yaml: the just install is pinned from the accessor, not left to install latest (#948)` | - |
 | `release-test-tools.yaml: the just smoke check asserts the version, not exit 0 (#948)` | - |
 
-### test/bats/unit/justfile_spec.bats (33)
+### test/bats/unit/justfile_spec.bats (34)
 
 Static content checks for the layered just entry (ADR-00000005 / #545,
 ADR-00000010; ADR-00000011: docker + base are `mod?` namespaces, not a
@@ -5062,6 +5114,7 @@ what reaches a wrapper.
 | `just docker: a forwarded flag arrives as ONE argument, space or pipe (base#1289)` | the consumer's own interface re-read every flag it forwarded (base#1289) |
 | `just docker start --help still prints usage and starts nothing (base#1289)` | converting the -h scan by accident is the regression this invites (base#1289) |
 | `base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)` | base's own entry imports the same justfile.docker; its start --dry-run must not run a container either (base#2537) |
+| `base's own just docker start hands -t and -C to run.sh as whole arguments (base#2538)` | - |
 | `no forwarding line in justfile.docker interpolates {{ (base#1289)` | a transliteration that reintroduces {{ on a forwarding line is the way this comes back (base#1289) |
 | `just release forwards a flag as ONE argument (base#1289)` | the release namespace re-read the flags it forwarded, same shape as base#1284 and base#1289's docker slice |
 | `no live line in justfile.release interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{ is how this comes back |
@@ -5074,7 +5127,7 @@ what reaches a wrapper.
 | `set positional-arguments does not disturb template new (base#1289)` | base#1299's quote() fix must survive the setting this slice adds |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
-### test/bats/unit/justfile_user_spec.bats (40)
+### test/bats/unit/justfile_user_spec.bats (49)
 
 Executable tests for the user-facing layered entry + namespaces (#546 /
 ADR-00000005; ADR-00000011: docker is a namespace, `just docker build`).
@@ -5099,6 +5152,15 @@ status).
 | `just docker start with no args still builds, then runs, in that order (base#2537)` | regression guard for the plain composite (base#2537) |
 | `just docker start --no-cache forwards --no-cache to build only (base#2537)` | regression guard -- build flags stay with build (base#2537) |
 | `just docker start --help documents --dry-run as previewing both stages (base#2537)` | the help said the run stage takes no args, which --dry-run now contradicts (base#2537) |
+| `just docker start hands -t/--target to build and run (base#2538)` | - |
+| `just docker start hands -C/--chdir to build and run (base#2538)` | - |
+| `just docker start hands --lang to build and run (base#2538)` | - |
+| `just docker start hands -v and -vv to build and run (base#2538)` | - |
+| `just docker start runs the positional TARGET it built, last one wins (base#2538)` | - |
+| `just docker start keeps build-only flags and their values from run (base#2538)` | - |
+| `just docker start splits mixed shared and build-only flags in order (base#2538)` | - |
+| `just docker start does not run when the build stage fails (base#2538)` | - |
+| `just docker start --help lists which flags reach both stages and which only build (base#2538)` | - |
 | `just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)` | - |
 | `just base update runs upgrade.sh --check (apt-aligned, #652)` | #652 -- apt-aligned check |
 | `just base init forwards to ./.base/dist/script/base/init.sh (#653, #654, ADR-00000011)` | - |
@@ -6337,7 +6399,7 @@ local mode with it.
 | `prepare-prev-release: with upstream unreachable a tree past 0.x still fails with no window (base#1729)` | a bad .version must refuse before upstream is asked anything, so an unreachable upstream cannot mask it behind a different failure. |
 | `CONTEXT.md: the Support floor entry states the floor this script uses (base#1949)` | - |
 
-### test/bats/unit/prev_release_gating_spec.bats (14)
+### test/bats/unit/prev_release_gating_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -6355,6 +6417,7 @@ local mode with it.
 | `prev-release gate: a shard a --shard-weights file takes the spec away from dispatches with no release tags` | the converse pin for the local form; a gate that ignored --shard-weights and used the `@test` count would refuse here. |
 | `prev-release gate: the unit shard a CI weights blob gives the spec refuses to start when the tags cannot be resolved` | base#2434. CI's bats-unit 1/12 ran prev_release_upgrade_spec with no .prev-release/ because the host decided from the checkout's weights while the container partitioned by compute-shards' blob. A gate that ignores the blob for a unit shard passes every test above; this is the case it fails. |
 | `prev-release gate: a unit shard a CI weights blob takes the spec away from dispatches with no release tags` | base#2434, the converse pin. Without it a gate that always answers yes for a unit shard would pass the test above while every unit shard pays a tag fetch for a spec it does not run. |
+| `prev-release gate: no spec lets a host dispatch write .prev-release into the mounted checkout (base#2166)` | - |
 
 ### test/bats/unit/probe_test_tools_spec.bats (29)
 
@@ -6472,7 +6535,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (52)
+### test/bats/unit/prune_sh_spec.bats (61)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6540,6 +6603,15 @@ fallback is present.
 | `prune.sh --until without a value exits non-zero` | - |
 | `prune.sh --lang without a value exits non-zero` | - |
 | `prune.sh unknown flag exits 2 with error` | - |
+| `prune.sh accepts -v and --verbose and still prunes (base#2545)` | - |
+| `prune.sh -v sets BUILDKIT_PROGRESS=plain, and only -v does (base#2545)` | - |
+| `prune.sh accepts -vv and --very-verbose and still prunes (base#2545)` | - |
+| `prune.sh accepts -vv and --very-verbose and traces the wrapper (base#2545)` | - |
+| `prune.sh -vv sets BUILDKIT_PROGRESS=plain (base#2545)` | - |
+| `prune.sh -v is not --volumes: every mode makes the same docker calls with and without it (base#2545)` | - |
+| `prune.sh -v alone still reports that no target is selected (base#2545)` | - |
+| `prune.sh --help lists -v and -vv in all four languages (base#2545)` | - |
+| `prune.sh no-target hint names every flag that selects a target, in all four languages (base#2545)` | - |
 | `prune.sh --networks --dry-run prints network prune with default 10m filter` | - |
 | `prune.sh --images --dry-run prints image prune with default 24h filter` | - |
 | `prune.sh --builder --dry-run prints builder prune with default 24h filter` | - |
@@ -6824,7 +6896,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (20)
+### test/bats/unit/release_notes_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -6843,6 +6915,14 @@ naming the path and what its absence costs.
 | `release_notes.sh: a '## [' inside a fenced block does not end the section` | The entry most likely to quote a section heading is the entry about the changelog's own format. A scan with no fence state truncates there and drops every entry after it, so the release documenting the split is the release the split silently shortens. |
 | `release_notes.sh: entries under an unclosed fence still reach the page` | The fence reader is a state machine over a thing a human gets wrong: an example that opens ```markdown and never closes it. Everything below it -- the `### ` heading and its entries -- then reads as fence content, so the merge filed none of it and dropped the lead that held it, and the postcondition subtracted the same lines from the SOURCE count with the same reader, so the release shipped short at exit 0. No file in the tree has an unbalanced fence today; this pins that the day one does, its entries are on the page or the release refuses. |
 | `release_notes.sh: the compare-link block is not part of the notes` | In a series file the link definitions follow the section directly, so a section that ends only at the next `## [` publishes reference data as page content. The split is what moved those definitions inside the span the assembler reads. |
+| `release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)` | - |
+| `release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)` | - |
+| `release_notes.sh: the completeness count ignores where sections of other series files start (#1034)` | - |
+| `release_notes.sh: an empty final section directly above its RC does not count the RC twice (#1034)` | - |
+| `release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)` | - |
+| `release_notes.sh: the completeness count stops at the next section after a link definition (#1034)` | - |
+| `release_notes.sh: the completeness count includes an entry directly under the version heading (#1034)` | - |
+| `release_notes.sh: the completeness count adds up every RC of a promoted final release (#1034)` | - |
 | `release_notes.sh: a tag present in two series files is refused` | The split's own failure mode: a section copied rather than moved leaves two answers to what shipped in this tag. Picking either silently puts one of them on a page nobody can correct afterwards, so the ambiguity is refused instead of ordered away. |
 | `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | Measured on the real tree: v0.42's RC union is 326,932 characters against GitHub's 125,000 cap, so the API answers the tag push with a 422 after every gate has gone green. Refusing here fails the release with our message and both numbers, and refuses rather than truncates because a page silently missing entries is the failure this script exists to stop. |
 | `release_notes.sh: the version being released has exactly one section in the live tree` | The regression stated as a property of the REAL tree rather than of a fixture, so it still holds for a version whose notes are too large to assemble. This is the assertion that would have caught a doc-only heading rename before the release job ran on it. |
@@ -6964,8 +7044,8 @@ each moved `:latest`.
 | `release-test-tools.yaml: an RC tag publishes :<ver> and leaves :latest where it was (#1012)` | The load-bearing case: `v0.42.0-rc1` through `-rc4` each matched the `v*` trigger and each moved the rolling tag, for the length of an RC window, to a release candidate. |
 | `release-test-tools.yaml: a main push publishes the :main rolling tag only` | The rolling tag self-test.yaml pulls to skip a from-source rebuild; it must not reach `:latest` either. |
 | `release-test-tools.yaml: a ref the resolver does not recognise is refused, never resolved to :latest (#1012)` | `workflow_dispatch` is unrestricted by ref, so this arm is reachable from any feature branch: resolving it to the production tag made the unrecognised input the most destructive one. |
-| `release-test-tools.yaml: the header and the resolver step's own prose describe the tag rules it applies (#1012)` | A header describing a branch the code cannot reach is a defect with the same shape as the code one, and it is what a later reader believes over the code. |
-| `release-test-tools.yaml: this spec's own prose -- header, dividers and case names -- describes the surface it pins (#1012)` | What keeps the correction from being half made: a case NAME is what the TAP line prints, so a stale one reports the new behaviour under the old description on every green run. |
+| `release-test-tools.yaml: a tag outside vX.Y.Z / vX.Y.Z-rcN is refused before anything is built or pushed (base#2285)` | - |
+| `release-test-tools.yaml: no case name of this spec promises :latest for every tag (#1012)` | - |
 | `release-test-tools.yaml: smoke step verifies the digest it is about to tag, not a tag name (#1109)` | A step that verifies a TAG cannot run until the tag exists, so reading one here is what forced the only check on this image to run after the publish it was supposed to authorise (#1109). It verifies the digest a build shard pushed instead, which exists before any tag names it. |
 | `release-test-tools.yaml: the tag confirmation reads the trigger's own tag, never a stale one (#317 P2)` | The trigger's own tag still has to be the one checked, which was the property the old smoke target carried: a main push publishes `:main` and must not report on the stale `:latest` from the previous release. It moved to the only step that can hold it, the one that runs after the tag exists. |
 | `release-test-tools.yaml: the tag confirmation passes when two different indexes share the runner-platform child (#1109, base#1510)` | An ordinary publish of this image must PASS the confirmation. Each shard pushes an index (provenance is on by default) and imagetools create flattens those into the published index, so the job verifies one index and the tag names another: the shard digests are never in the tag's index (base#1109), and on the containerd image store `docker image inspect .Id` is that outer index digest, so comparing it fails every publish (base#1510). What is compared instead is the image manifest each index carries for the runner's platform. |
@@ -6983,7 +7063,7 @@ each moved `:latest`.
 | `release-test-tools.yaml: the tag confirmation refuses a tag that does not resolve to a digest (base#1510)` | Every later read goes through `${IMAGE}@<answer>`, so an answer that is not a digest would make the step read a reference nobody resolved. The step refuses it at the source, naming the tag, before any comparison. An empty answer is one way; a nonempty answer outside `^sha256:[0-9a-f]+$` is the rest: no algorithm, another algorithm, no hex, uppercase or non-hex digits, and a real digest with text before or after it. |
 | `release-test-tools.yaml: the smoke step derives its version assertions from the pin roster (#1012)` | One loop over the pins the Dockerfile declares, rather than fourteen hand-written comparisons that leave the next tool unasserted the day it is pinned. |
 | `release-test-tools.yaml: the smoke step refuses an empty pin roster (#1012)` | A loop fed by a command that failed simply gets no input and passes, which is fail-open for a step whose whole assertion is that the versions were checked. |
-| `release-test-tools.yaml: the merge job's checkout rationale names what the smoke step reads (#1012)` | That sentence is what a reader follows to the file doing the comparison, and it still named the accessor the step had stopped opening. |
+| `release-test-tools.yaml: the merge job reads the pin roster script, and nothing reads just-version.sh (#1012)` | - |
 | `publish ordering: no job of any workflow attaches a registry tag ahead of the step that runs the image (#1214)` | The rolling tag moved first and the only check on the image ran after it, with nothing anywhere in the file that could put it back -- so a red smoke left the moved tag standing, and on the measured v0.42.0 tag the tag moved 5m58s before that commit's tests had any verdict at all (#1109). The population is the workflow DIRECTORY, not the file that defect was found in: `publish-worker.yaml` carried the identical shape one file over and was scanned by nothing, because the walk started at a path (#1214). Jobs and steps are read off each file, so neither the publishing workflow nor the publishing job has to be remembered here. |
 | `publish ordering: the scan read every job of every workflow and found the publishes it ordered (#1214)` | An empty violation list satisfies the case above whether the scan read every job of every workflow and found the ordering right, or read nothing and classified nothing. So the files it walked, the jobs it read in each and the pairs it ordered are asserted, not assumed -- and the ordered count is held at two, because a single verified publish is what the directory looked like while the second one went unchecked. |
 | `publish ordering: a job that attaches a tag with nothing running the image is reported (#1109)` | The live tree cannot exercise this shape -- a publish with no check at all -- and must never be able to, so without a fixture the classifier could stop reporting it and nothing would notice. |
@@ -7054,6 +7134,24 @@ false.
 | `release-version: refuses a ref that is not a version` | The fallback is subject to the same rule as the input. A tag that is not a version reaches this worker whenever a repo pushes one (the caller's `call-release` fires on any tag), and releasing under a name nothing can pin is the failure being refused. |
 | `release-version: refuses when neither input nor ref is supplied` | Neither source supplied is the caller-contract error, and it must be named as such rather than producing an empty version. |
 | `release-version: a refusal prints nothing on stdout` | The fail-closed property the whole design rests on. The workflow appends this script's stdout to GITHUB_OUTPUT; a refusal that printed a partial `version=` line would leave a value for a later step to release under. A refusal writes to stderr only, so there is no output key and every `if:` reading it is false. |
+
+### test/bats/unit/release_worker_refs_spec.bats (13)
+
+| Test | Description |
+|------|-------------|
+| `worker_refs.sh: the real workflows follow a changed .version and nothing else moves (base#2196)` | - |
+| `worker_refs.sh: the checked-in workflows are already at .version (base#2196)` | - |
+| `worker_refs.sh: moves between a release and an rc in both directions, and twice is the same as once (base#2196)` | - |
+| `worker_refs.sh: rewrites quoted, commented, list-item and .yml refs (base#2196)` | - |
+| `worker_refs.sh: leaves other repositories, local calls, comments and run text alone (base#2196)` | - |
+| `worker_refs.sh: a ref that is not a version tag is refused and no file changes (base#2196)` | - |
+| `worker_refs.sh: a missing or malformed .version is refused and no file changes (base#2196)` | - |
+| `worker_refs.sh: finding no base workflow ref is an error, not a silent pass (base#2196)` | - |
+| `worker_refs.sh: a workflow that cannot be read is an error and no file changes (base#2196)` | - |
+| `worker_refs.sh: without an argument it works on its own checkout (base#2196)` | - |
+| `worker_refs.sh: an unknown option or a second argument exits 2 (base#2196)` | - |
+| `just release worker-refs runs worker_refs.sh with its arguments unsplit (base#2196)` | - |
+| `the release order moves the workflow refs after .version and before the release commit (base#2196)` | - |
 
 ### test/bats/unit/release_worker_yaml_spec.bats (16)
 
@@ -7313,7 +7411,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (78)
+### test/bats/unit/run_sh_spec.bats (83)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7441,6 +7539,11 @@ down --remove-orphans` still runs).
 | `run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)` | - |
 | `run.sh aborts on a failing pre-run hook and skips compose up (#690)` | - |
 | `run.sh foreground post-run hook failure overrides exit while teardown still runs (#690)` | - |
+| `run.sh leaves the host X access list alone when the target has no X11 mount (base#2665)` | - |
+| `run.sh grants X access per stage: only the stage that mounts X11 (base#2665)` | - |
+| `run.sh grants X access to a stage that inherits the X11 mount from devel (base#2665)` | - |
+| `run.sh keeps granting X access when compose.yaml does not describe the target (base#2665)` | - |
+| `_x11_service_uses_display reads the mount of the service and of what it extends, nothing else (base#2665)` | - |
 
 ### test/bats/unit/runtime_smoke_spec.bats (8)
 
@@ -7460,7 +7563,7 @@ the ldd-skip + accumulate-all behaviour (#692).
 | `smoke.sh: documented behaviour -- a .so whose ldd exits non-zero is skipped (#692)` | ldd-fail skip |
 | `smoke.sh: accumulates _exit=1 and reports every bad .so (#692)` | Accumulate-all reporting |
 
-### test/bats/unit/schema_coverage_spec.bats (13)
+### test/bats/unit/schema_coverage_spec.bats (14)
 
 Registry drift guards (#562, schema epic #559 phase 3): the registry must
 stay internally consistent and in sync with the `setup.conf` template, so
@@ -7480,6 +7583,7 @@ translation in any locale fails CI.
 | `every SCHEMA_I18N key is a registered SCHEMA_VALIDATOR key (#591)` | no orphan index rows (#591) |
 | `every SCHEMA_I18N message key exists in all four locale tables (#591)` | no missing translation in any locale (#591) |
 | `every _TUI_MSG_EN key exists in all three translated tables (#591)` | The parity population is _TUI_MSG_EN, the table that DECIDES which messages exist, rather than the schema index which only knows the 31 messages a registered key points at. An English-only key added to the EN table now fails here instead of reporting nothing |
+| `validation errors in every locale show format examples their validators accept (#1237)` | - |
 | `_schema_i18n_key resolves scalar + list keys, falls back when free-form (#591)` | accessor the TUI routes through (#591) |
 | `every shipped setup.toml key is registered or an explicit free-form opt-out (#876)` | - |
 | `every SCHEMA_FREEFORM entry carries a written reason (#876)` | - |
@@ -7586,7 +7690,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (43)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (68)
 
 | Test | Description |
 |------|-------------|
@@ -7633,8 +7737,33 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: FAILS a gate-needing job whose if: lacks !cancelled() (base#2501)` | base#2501。fail-closed 條件齊全但少了 !cancelled()：只要 gate 被略過， 隱含的 success() 讓 job 在所有 trusted 事件都被略過，這是 AC 第 3 點的 red 測試。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the classify job to succeed (base#2501)` | base#2501。有 !cancelled() 與 approval 成功檢查，但沒要求 classify 成功： classify 失敗時 approval_required 為空字串（不等於 'true'），條件成立，仍然 fail-open。 |
 | `self-hosted guard: FAILS a gate-needing job whose if: never requires the approval job to succeed (base#2501)` | base#2501。有 !cancelled() 與 classify 成功，但外部 PR 的 approval 結果沒被要求為 success （只排除 failure）：approval 被略過 / 逾時等非 success 結果會放行，必須判為違規。 |
+| `self-hosted guard: FAILS a fail-closed if: with a \|\| term after it (base#1594)` | - |
+| `self-hosted guard: FAILS a fail-closed if: wrapped whole and widened with \|\| (base#1594)` | - |
+| `self-hosted guard: FAILS an approval term that carries a third \|\| term (base#1594)` | - |
+| `self-hosted guard: FAILS a negated group that only contains the fail-closed terms (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms that sit only inside a string (base#1594)` | - |
+| `self-hosted guard: FAILS an if: that is only partly inside an expression (base#1594)` | - |
+| `self-hosted guard: PASSES the fail-closed if: inside one whole expression, in double quotes (base#1594)` | - |
+| `self-hosted guard: reads the approval verdict from the job the gate names, not from its first need (base#1594)` | - |
+| `self-hosted guard: FAILS a gated job with no fork guard where a merge group can run it (base#1594)` | - |
+| `self-hosted guard: PASSES a gated job with the fork guard where a merge group can run it (base#1594)` | - |
+| `self-hosted guard: PASSES the fork guard widened by the proven merge group term, nested in another group (base#1594)` | - |
+| `self-hosted guard: FAILS the fork guard widened by any other \|\| term (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms inside an index expression (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms in a group compared with another group (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms followed by an unclosed group (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms between two expressions (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms after an expression that already closed (base#1594)` | - |
+| `self-hosted guard: FAILS an expression whose block scalar keeps its last newline (base#1594)` | - |
+| `self-hosted guard: PASSES an expression whose block scalar strips its last newline (base#1594)` | - |
+| `self-hosted guard: FAILS a !cancelled() term widened with \|\| (base#1594)` | - |
+| `self-hosted guard: FAILS a classify success term widened with \|\| (base#1594)` | - |
+| `self-hosted guard: FAILS a gated job with no fork guard when the triggers cannot be read (base#1594)` | - |
+| `self-hosted guard: PASSES a gated job with no fork guard when every trigger is read and none runs a merge group (base#1594)` | - |
+| `self-hosted guard: PASSES an index expression beside the fail-closed terms (base#1594)` | - |
+| `self-hosted guard: FAILS fail-closed terms inside an expression that never closes (base#1594)` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (219)
+### test/bats/unit/self_test_yaml_spec.bats (216)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -7972,7 +8101,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: acceptance pins the entry point the shipped Dockerfile wires (#945)` | The acceptance job's `.Path` check is a runnability assertion only while the literal it compares against is the one the template's ENTRYPOINT names. Reading BOTH here, rather than remembering one, is what makes a move of the entry point fail in the local gate instead of on the CI-only acceptance matrix that `just test` cannot see |
 | `self-test.yaml: acceptance exercises the remaining downstream just commands for real (#769)` | every verb named here was once reachable only through --dry-run, which exercises the argument parser and none of the effect. Dropping one of them from the script is the regression this case catches. |
 | `self-test.yaml: acceptance drives 'just template new' end-to-end and asserts the consumer artifact (#785)` | new.sh has unit coverage, but the recipe wiring and the consumer symlink chain that resolve `just template new` are exercised nowhere else; this is the only witness that the consumer can actually reach it. |
-| `self-test.yaml: acceptance documents setup-tui as intentionally out of scope (#769)` | an undocumented gap reads as an oversight and gets "fixed" by a TUI drive that hangs without a pseudo-TTY. The comment is the decision; the refutation keeps anyone from invoking the TUI in a non-interactive job. |
+| `self-test.yaml: acceptance never drives setup-tui (#769)` | - |
 | `self-test.yaml: acceptance runs as a native-runner matrix over amd64 + arm64 (#603, base#2270)` | acceptance's amd64 leg takes its runner from classify's runs_on_cpu (["ubuntu-latest"] when the switch is off, a fork or an untrusted event); the arm64 leg stays on ubuntu-24.04-arm because the cpu scale set is x64 (base#2270, part of base#1586). |
 | `self-test.yaml: acceptance exports a RUNNER_TEMP TMPDIR via job_env.sh before the scaffold step (base#2270)` | on the cpu fleet /tmp is private to the job container while the toml-bridge `docker run -v` goes to the host daemon, so a scaffold under /tmp is invisible to it (conf_toml_merge_failed, run 46080939073). Only paths under RUNNER_TEMP are same-path visible, so the job must export a TMPDIR there via script/ci/job_env.sh before acceptance.sh's mktemp runs (base#2270, base#2274). |
 | `self-test.yaml: acceptance runs job_cleanup.sh in an always() step after the scaffold step (base#2270)` | job_env.sh gives the job its own compose project and TMPDIR on a host daemon shared with sibling jobs; job_cleanup.sh removes exactly those, and it must run after a failed scaffold too, so the step is `if: always()` and comes after the step that scaffolds (base#2270, base#2275). |
@@ -8087,7 +8216,6 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: declares the bats-unit job again as the PR unit shard (#677 removed it, base#2391 restores it)` | #677 removed the double-run bats-unit matrix; base#2391 brings back a bats-unit job on purpose, as the PR's non-instrumented unit shard (the coverage move is base#2388), so the job is declared again. |
 | `self-test.yaml: declares coverage job (#377)` | - |
 | `self-test.yaml: coverage and coverage-gate are gated on classify's keys, which are false on a PR, and bats-unit gates the PR (base#2392 amends #615, base#1584)` | base#2392. coverage keeps its `if:` on classify's select_coverage (the base#2273 pins hold); what moved is the key's value, which classify writes `false` on every pull_request. Read as an event table: coverage and coverage-gate run on merge_group, main push, tag and dispatch, and a PR is gated by bats-unit instead. |
-| `self-test.yaml: the coverage job comment no longer calls kcov a PR gate and names the event table (base#2392)` | base#2392. A comment that still calls kcov the enforced PR gate misleads the next reader about which event runs which unit gate. |
 | `ci-rollup: a PR passes with coverage and coverage-gate skipped and bats-unit green, and fails on a red bats-unit (base#2392)` | base#2392, acceptance 4. On a PR the verdict is the unit shard's: coverage and coverage-gate are skipped with their keys false (excused), bats-unit succeeded, and the rollup exits 0; a failed bats-unit fails it. The workflow's own needs must list bats-unit, so the job exists to be read. |
 | `ci-rollup: a merge_group run fails on a red coverage or coverage-gate, and excuses a deselected bats-unit (base#2392)` | base#2392, acceptance 4. On merge_group the coverage pair runs, so a failure of either one fails the rollup; bats-unit is the PR's gate and its skip with select_bats_unit false is excused there. |
 | `self-test.yaml: coverage runs as the primary kcov unit gate over a DYNAMIC shard matrix (#615 + #677 + #725)` | - |
@@ -8110,8 +8238,6 @@ rolling tag itself (#697, #1010)
 | `TEST.md: the static-lint table lists exactly the lints _LINT_TOOLS runs (base#1121)` | TEST.md says its table lists the tools _LINT_TOOLS runs; it listed 15 of 26, and nothing re-derived the set, so the sentence the section opens with was false for a whole release cycle |
 | `TEST.md: every CI job the static-lint table cites is a job self-test.yaml declares (base#1121)` | One row named the CI job lint-static (i18n-orphan), which exists in no workflow -- lint-static is a group matrix, so the row sent a reader looking for a check that is not in the list |
 | `TEST.md: each static-lint row states the flags and the condition of the CI job it cites (base#2175)` | a row's flags and condition must be what the CI job it cites really has |
-| `self-test.yaml: no bats-fragile rationale asserts away an overlap the file-granular selection has (base#1117)` | The comment said "ZERO double execution" and "runs exactly those fragile specs", both claims about tests, while the selector hands bats whole files; a reader sizing the suite stops at that sentence |
-| `self-test.yaml: no bats-fragile rationale carries a hand-written unit-suite size (base#1117)` | The same comment carried "~1991 unit specs" as the suite it compared against, a figure nothing re-derived; the tree held more than twice that when this landed, so the one number a reader could take away was wrong |
 | `self-test.yaml: the config-gen-gates job runs exactly just test go-gates under an unmodified shell (base#1462)` | Nothing ran the Go gates in CI before base#1462. The hosted gates job is compared whole, so a spelling of the step that does not run `just test go-gates` under a plain bash cannot pass for one that does. base#1547 split the hosted `just test go` into this job and the redpath matrix, so each ends inside its bound. |
 | `self-test.yaml: the config-gen-redpath matrix runs go-redpath on every shard 1..N the shard table names (base#1547)` | The redpath matrix must run every shard the shard table names, and only those: a matrix 1..3 against a five-shard table skips shards 4 and 5, rerun among them (base#1547). So the matrix is exactly 1..N with N read from the table's header, each job runs `just test go-redpath <shard>/<N>` with that same N, which the redpath refuses unless it is the header's, and the job holding rerun's one row is labelled from that row. The job is compared whole, as the gates job is. Its timeout is not raised above the gates job's. |
 | `coverage-local.yaml: the config-gen job runs exactly just test go on self-hosted behind the fork guard (base#1462)` | The self-hosted environment runs the same command; coverage-local.yaml is where self-hosted jobs live, behind the same fork guard. |
@@ -8145,7 +8271,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: bats-unit test step runs --bats-unit-shard with the weights blob and no kcov or coverage artifact (base#2391)` | the PR job must run the plain unit shard; any kcov instrumentation or coverage artifact in it would repeat the coverage job's cost on every PR and defeat the split (base#2391). |
 | `self-test.yaml: bats-unit unit step bound is wider on the hosted fallback (FLEET_STUCK=true) and stays 5 on the cpu fleet (base#2533)` | when fleet_stuck.sh says the cpu fleet is stuck, select_runner.sh moves the whole run to ubuntu-latest, and the 5 minute unit step bound tuned for the cpu fleet then times out a shard on every such run (run 47867439089: 5 of 12 shards cut at 5 minutes). Fed the classify output of FLEET_STUCK=true, the step bound must come out wider than the cpu fleet's, while an unset or false FLEET_STUCK keeps exactly 5 (base#2533). |
 | `self-test.yaml: bats-unit job bound stays 10 on the cpu fleet and stays above the step bound on the hosted fallback (base#2533)` | the job bound must stay above the step bound on both pools, or GitHub cancels the job before the step can fail with its log intact; the cpu fleet keeps its 10 minute job bound untouched (base#2533). |
-| `self-test.yaml: bats-unit names base#2533 in its comments and a timed-out shard still fails the rollup (base#2533)` | AC1 asks the chosen behaviour to be written down where it lives, and AC4 forbids turning a real timeout into a pass: the unit step keeps a hard bound (no continue-on-error) and the rollup still fails a timed-out (failure) or cancelled bats-unit (base#2533). |
+| `self-test.yaml: a timed-out or cancelled bats-unit shard still fails the rollup (base#2533)` | AC4 forbids turning a real timeout into a pass: the unit step keeps a hard bound (no continue-on-error) and the rollup still fails a timed-out (failure) or cancelled bats-unit (base#2533). |
 | `self-test.yaml: bats-unit sets up and tears down like coverage: job_env, obtain, reclaim then always() cleanup (base#2391)` | the cpu fleet runs shards on a shared docker daemon, so bats-unit shards need the same per-shard names, reclaim and cleanup as coverage (base#2273); with a bare run key two shards collide (exit 137). |
 | `self-test.yaml: ci-rollup needs bats-unit right after bats-fragile and release does not (base#2391)` | branch protection requires ci-rollup alone; bats-unit outside its needs is a unit-test red nobody sees. The slot after bats-fragile keeps the list diff to one name, and release must not need it: a tag event does not run the PR-only job (base#2391). |
 | `self-test.yaml: ci-rollup verdicts for bats-unit: success passes, deselected skip is excused, selected or missing-key skip fails (base#2391)` | the rollup's skip excuse is keyed by an explicit job-to-key map; with bats-unit missing from it, a deselected (select_bats_unit=false) skip would fail the required check on every docs-only PR, and a selected-but-skipped one must still fail (base#2391). |
@@ -9475,7 +9601,7 @@ Unit tests for the repo-local command-group scaffolder
 | `new.sh registers a real mod? line even when the seed registry only COMMENTS that name (#785)` | - |
 | `new.sh source ships with the executable bit set (recipe invokes it directly) (#785)` | - |
 
-### test/bats/unit/template_spec.bats (175)
+### test/bats/unit/template_spec.bats (179)
 
 | Test | Description |
 |------|-------------|
@@ -9566,10 +9692,12 @@ Unit tests for the repo-local command-group scaffolder
 | `stop.sh -h works in /lint/ layout` | - |
 | `build.sh errors with a clear diagnostic when bootstrap/_lib.sh missing (issue #104, #408)` | - |
 | `Dockerfile.example copies lib/ and wrapper/ into /lint/ (#406)` | - |
+| `Dockerfile.example devel-test keeps devel's working directory after the lint (base#2152)` | - |
+| `Dockerfile.example devel-test lints /lint/Dockerfile with /lint/.hadolint.yaml (base#2152)` | - |
 | `Dockerfile.example copies the runtime helper dir into /usr/local/lib/base/ in devel stage (#971)` | - |
 | `nothing in dist/script/docker/runtime/ has a destiny other than the helper dir (#971)` | - |
 | `Dockerfile.example commented runtime stage shows the helper-dir COPY example (#971)` | - |
-| `runtime/logging.sh header documents in-image source-line (no $USER, no work/.base) (#368)` | - |
+| `runtime/logging.sh names no workspace-specific .base path (#368)` | - |
 | `the seeded bringup template carries no base plumbing and no exec (#945)` | init.sh seeds this file once and the repo owns it from then on -- no subtree pull ever rewrites it. So anything of base's left in it is frozen in every consumer for good, which is the defect the two-file model exists to remove. Asserted over code lines only, because the header deliberately NAMES the helpers and the exec to say they are not its job |
 | `Dockerfile.example makes base's orchestrator the container ENTRYPOINT (#945)` | The wiring line of the two-file model (ADR-00000032): ENTRYPOINT names base's orchestrator, the repo's bringup is COPY'd to /entrypoint.sh but never named as ENTRYPOINT. Pointing ENTRYPOINT at the repo's own file is what froze base's plumbing in every consumer, so the retired shape is asserted absent rather than merely not asserted |
 | `Dockerfile.example commented runtime stage runs the orchestrator too (#945)` | The runtime stage starts from a fresh BASE_IMAGE and inherits nothing from devel, so the commented scaffold is what a repo uncommenting it adopts. A scaffold still naming /entrypoint.sh teaches the retired one-file model, which is why the old line is asserted absent and not just the new one present |
@@ -9638,6 +9766,8 @@ Unit tests for the repo-local command-group scaffolder
 | `template no longer ships dockerfile/setup/ (#407, reverses #261)` | - |
 | `template no longer ships config/pip/ (#261 relocation regression guard)` | - |
 | `Dockerfile.example has no SETUP_DIR or pip references (#407)` | - |
+| `Dockerfile.example apt mirror: rewriting sources.list twice equals rewriting it once (base#2590)` | - |
+| `Dockerfile.example apt mirror: rewrites deb822 ubuntu.sources, twice equals once (base#2590)` | - |
 | `Dockerfile.example declares ENV TZ (matches downstream fleet, #210)` | runtime $TZ alignment |
 | `Dockerfile.example declares ENV LANGUAGE=en_US:en (matches downstream fleet, #210)` | runtime $LANGUAGE alignment |
 | `release-test-tools.yaml exists and pushes to ghcr.io/ycpss91255-lab/test-tools` | GHCR publisher |
@@ -9884,7 +10014,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `main copies tmux.conf to config directory` | Config copy |
 | `script runs entry_point when executed directly` | Direct-run guard |
 
-### test/bats/unit/toml_bridge_spec.bats (89)
+### test/bats/unit/toml_bridge_spec.bats (90)
 
 | Test | Description |
 |------|-------------|
@@ -9977,6 +10107,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `toml-bridge: --merge --kv refuses a volumes entry whose fields the writer never combines (base#1315)` | `_conf_load_layers` reads every configuration through `--merge --kv`, so a target-only volume in a layer whose array survives the merge must be refused there too (base#1315). |
 | `toml-bridge: --tables lists every declared table, including an empty one (base#1328)` | The KV view emits a row per entry, so a table with none -- an empty `[deploy2]`, or one holding only `args = []` -- has no row, and setup apply's unknown-table check walked only rows and passed both (base#1328). --tables lists every declared table, empty or not, nested ones by their dotted path, and root-level arrays by their name. |
 | `toml-bridge: --empty-families names the KV row an empty array's first entry would take (base#1328)` | An empty array declares a numbered family with no entry, so the KV view emits no row for it, and `[deploy] args = []` passed setup apply's unknown-key check though no reader consumes deploy.args -- a populated [[deploy.args]] reads back as `deploy arg_1` and is refused (base#1328 review). --empty-families names the row the first entry WOULD have, in the KV view's own section naming, so the shell can judge the declaration against the table's families the way it judges a row. |
+| `toml-bridge: every private function of the shim is used outside its own definition (base#2561)` | - |
 
 ### test/bats/unit/toml_config_template_spec.bats (21)
 
@@ -10066,6 +10197,14 @@ handing the extractor exactly them.
 | `toml-fixture: is a member of the lint phase's tool table` | A lint nobody runs is a comment |
 | `toml-fixture: has a lint-static CI join` | One plain-runner lint group, no docker -- and exactly one, because none gates nothing and two pays twice |
 | `toml-fixture: its failure event id is registered` | An unregistered event id is an anonymous exit: the log line carries no name a reader can look up |
+
+### test/bats/unit/tool_image_display_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `tool-image: the display callback gets kind, image, path, two empty fields and the lib dir (base#2626)` | - |
+| `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
+| `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
 
 ### test/bats/unit/tool_image_spec.bats (10)
 
@@ -10462,7 +10601,7 @@ call begin + detach
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
 
-### test/bats/unit/triage_label_yaml_spec.bats (15)
+### test/bats/unit/triage_label_yaml_spec.bats (16)
 
 | Test | Description |
 |------|-------------|
@@ -10473,6 +10612,7 @@ call begin + detach
 | `triage-label: every label a workflow applies is one the vocabulary defines` | The defect itself, stated as the invariant it broke. The API CREATES a label an addLabels call names when the repo has none, so a workflow applying a string outside the vocabulary does not fail -- it mints a label the doc says does not exist, on GitHub's default grey, once per issue. Deleting the label by hand cannot fix that; this is the only place the recurrence can be closed (base#1182) |
 | `triage-label: the unlabeled-issue safety net applies the intake role` | The intake role has one spelling and the rename chose it. Naming the label positively, and not merely "something in the table", is what keeps a later edit from swapping the safety net onto ready-for-agent or wontfix -- both of which are in the table and neither of which is what an unlabeled externally-filed issue is waiting for |
 | `triage-label: the safety net runs on opened, labeled and unlabeled` | The rule is "exactly one state label", and a label set changes on three events, not one. Triggering on `opened` alone never sees a state label being removed, so an issue whose last state label is taken off stays stateless for good; `labeled` alone misses that same removal. Only all three keep the net in front of every change (base#1713) |
+| `triage-label: the gate check accepts equivalent spellings and refuses other gates (base#1965)` | - |
 | `triage-label: the job is gated only on the issue being open` | The old gate asked "any label at all?" while the rule is about STATE labels, so a kind label alone (`enhancement`, set by the to-issues flow at creation) skipped the job and left the issue stateless. Which labels count is the step's business, read at run time; the job itself may only refuse a closed issue. Asserted positively, so `!labels[0]`, `labels.length == 0`, `toJSON(...) == '[]'` and a step-level gate all fail it, not just today's spelling (base#1713) |
 | `triage-label: a label set with no state label gets needs-triage, one with a state label does not` | The rule is "exactly one state label" and the roster is the doc's table, so the predicate is a count of roster names in the label set the issue carries NOW. No state label, whatever else is there (a kind label set at creation, or the last state just removed), gets the intake role; any one role from the doc -- read here, not from the step's own copy -- gets nothing. An unconditional add, an inverted gate, a counter that only looks for needs-triage and a hand-copied roster missing a role all fail one half of this (base#1713) |
 | `triage-label: needs-triage left beside another state label is removed` | The rule is "exactly one state label", and the common way to break it is moving an issue on without taking the intake role off: adding ready-for-agent while needs-triage is still set leaves two states, and an agent picking ready-for-agent work is handed an issue that is also still untriaged. needs-triage next to ANY other role from the doc's table -- read here, not from the step's own copy -- is the leftover, so the step removes it and makes no other edit; the later role is the decision (base#1713) |
@@ -10542,7 +10682,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (109)
+### test/bats/unit/tui_editor_flow_spec.bats (111)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10645,9 +10785,11 @@ the shipped tree rather than kept as a roster
 | `_edit_section_build: cancelling an input returns to the menu, not out of it` | Esc out of one field should return to the build menu, not leave the section -- otherwise a mistyped key drops the user back to the main menu and loses the rest of their edits. |
 | `_edit_section_build: args opens the shared list editor under [build]` | the args row is a doorway into the shared list editor; the entries it writes have to land in [build] as arg_N, not in the editor's own section. |
 | `_edit_section_build: Esc at the menu writes nothing` | Esc at the section menu is "I did not mean to open this"; it must leave without writing anything. |
-| `_edit_section_security: the privileged row shows the effective default` | privileged defaults to true in this tree, and the row is the only place the user sees that before deciding. A blank row would read as "not set" over a container that runs privileged. |
+| `_edit_section_security: the privileged row shows the effective default` | privileged defaults to false in this tree, and the row is the only place the user sees that before deciding. A row reading true would claim a privilege the container does not have. |
+| `_edit_section_security: an empty privileged value shows the effective default (base#2652)` | - |
+| `_edit_section_security: a configured privileged=true is shown as true (base#2652)` | - |
 | `_edit_section_security: answering yes writes privileged=true` | the yes/no answer is the whole decision; mapping it to a literal string is what compose reads. An inverted mapping silently grants privilege. |
-| `_edit_section_security: answering no writes privileged=false` | the other half of the same mapping -- declining must write the explicit false, not leave the key absent and inherit true. |
+| `_edit_section_security: answering no writes privileged=false` | the other half of the same mapping -- declining must write the explicit false, not leave the key absent and inherit a lower layer's true. |
 | `_edit_section_security: each capability list counts only its own entries` | three separate lists share one menu, and their badges are counted in one pass over the same array. A prefix that matched too broadly would report cap_add's entries under cap_drop. |
 | `_edit_section_security: cap_add refuses a lower-case capability, accepts the canonical one` | Linux capability names are upper case; docker rejects the lower-case spelling, so the editor has to refuse it at the prompt and still accept the canonical one on the retry. |
 | `_edit_section_security: cap_drop and security_opt write under their own prefixes` | cap_drop and security_opt route through the same generic editor as cap_add; each has to land under its own prefix or two lists collapse into one. |
@@ -11642,6 +11784,14 @@ wrong reason.
 | `workflow run blocks: a job with no steps is scanned, not an error` | A pure `uses:` caller job contributes no run blocks, and this repo has several. If one aborted the walk the scan would report clean for the rest of the directory, which is the fail-open this whole spec exists to refuse. |
 | `every workflow in this repo reads its producers checked` | The rule applied to the live tree, over a population derived from the directory rather than listed here -- which is what makes a workflow added tomorrow scanned the day it lands instead of the day somebody remembers to add it. |
 | `the scan really walked this repo's workflows, so a clean result means something` | The non-vacuity case, and the one that keeps the live-tree case honest: an empty result satisfies "nothing found" whether the scan read every workflow or none of them, so the population and the run blocks it read are asserted rather than assumed. |
+
+### test/bats/unit/workspace_slot_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `workspace slot: after a refused remove --local of slot 1, apply keeps the workspace (base#1233)` | - |
+| `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
+| `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
 ### test/bats/unit/wrapper_lib_lookup_spec.bats (5)
 

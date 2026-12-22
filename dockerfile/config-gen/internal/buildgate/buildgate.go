@@ -130,7 +130,8 @@ func readFragments(dir string) (floors []floor, events []Event, exists bool, err
 			return nil, nil, true, err
 		}
 		sc := bufio.NewScanner(strings.NewReader(string(body)))
-		for n := 1; sc.Scan(); n++ {
+		n := 1
+		for ; sc.Scan(); n++ {
 			pkg, tenths, skip, ok := parseLine(sc.Text())
 			if !ok {
 				events = append(events, ev("coverage_fragment_invalid", "file", name, "line", strconv.Itoa(n), "reason", "line"))
@@ -145,6 +146,9 @@ func readFragments(dir string) (floors []floor, events []Event, exists bool, err
 			}
 			seen[pkg] = name
 			floors = append(floors, floor{pkg: pkg, tenths: tenths, file: name})
+		}
+		if err := sc.Err(); err != nil {
+			events = append(events, ev("coverage_fragment_invalid", "file", name, "line", strconv.Itoa(n), "reason", "line_too_long"))
 		}
 	}
 	return floors, events, true, nil
@@ -177,6 +181,10 @@ func readBase(path string) (base map[string]int, absent bool, bad *Event) {
 			return nil, false, &e
 		}
 		base[pkg] = tenths
+	}
+	if err := sc.Err(); err != nil {
+		e := ev("coverage_floors_base_invalid", "reason", "line_too_long")
+		return nil, false, &e
 	}
 	return base, false, nil
 }
@@ -215,6 +223,9 @@ func readMeasured(path, module string) (map[string]measure, error) {
 			return nil, fmt.Errorf("measured counts in %q are not 0 <= covered <= statements", sc.Text())
 		}
 		out[rel] = measure{stmts: s, covered: c}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return out, nil
 }
