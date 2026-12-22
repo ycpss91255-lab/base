@@ -1091,6 +1091,9 @@ _make_cobertura() {
   _flat="$(tr '\n' ' ' <<< "${output}" | tr -s ' ')"
   [[ "${_flat}" == *'harness release bump is tracked in docker_harness#289; until that lands it is `just release coverage-badge`, run by hand at bump time'* ]] \
     || fail "${_flat}"
+  run grep -nEi 'REGENERATED IN THE RELEASE COMMIT, by the release bump|already wired' \
+    <<< "${_flat}"
+  [ "${status}" -eq 1 ]
 }
 
 @test "coverage_badge: the dirty check covers every source kcov instruments" {
