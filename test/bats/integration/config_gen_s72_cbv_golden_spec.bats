@@ -14,7 +14,7 @@ _strip_result() {
   local _l
   while IFS= read -r _l || [[ -n "${_l}" ]]; do
     printf '%s\t' "${_l}"
-    bash -euo pipefail -c 'source "$1"; _strip_v "$2"' _ "${CBV}" "${_l}" || return 1
+    bash -c 'source "$1"; shift; _strict() { set -euo pipefail; _strip_v "$@"; }; _strict "$@"' _ "${CBV}" "${_l}" || return 1
     printf '\n'
   done < "${CORPUS}/s72_cbv_strip.txt"
 }
@@ -23,7 +23,7 @@ _gt_result() {
   local _a _b _rc
   while read -r _a _b || [[ -n "${_a}" ]]; do
     _rc=0
-    bash -euo pipefail -c 'source "$1"; semver_gt "$2" "$3"' _ "${CBV}" "${_a}" "${_b}" || _rc=$?
+    bash -c 'source "$1"; shift; _strict() { set -euo pipefail; semver_gt "$@"; }; _strict "$@"' _ "${CBV}" "${_a}" "${_b}" || _rc=$?
     printf '%s %s\t%s\n' "${_a}" "${_b}" "${_rc}"
   done < "${CORPUS}/$1.txt"
 }
