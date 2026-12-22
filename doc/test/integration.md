@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **722 tests**.
+Integration specs under `test/bats/integration/`: **732 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -350,6 +350,21 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: continuation events golden equals the issue's literal events` | the issue gives the continuation events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
+
+### test/bats/integration/config_gen_s43_arg_user_edge_golden_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user edge golden: bom_arg` | - |
+| `s43 arg_user edge golden: bom_escape` | - |
+| `s43 arg_user edge golden: cr_formfeed` | - |
+| `s43 arg_user edge golden: unicode_ws` | - |
+| `s43 arg_user edge golden: onbuild` | - |
+| `s43 arg_user edge golden: unclosed_quote` | - |
+| `s43 arg_user edge golden: unclosed_expansion` | - |
+| `s43 arg_user edge golden: bom_arg events golden equals the issue's literal events` | - |
+| `s43 arg_user edge golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user edge golden: every case has one fixture and exactly its three goldens` | - |
 
 ### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
 
