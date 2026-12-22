@@ -40,9 +40,10 @@ _gitattributes_marker_end() {
   printf '%s\n' '# managed by template: line endings end (do not remove)'
 }
 
-# _canonical_gitattributes_block
+# _canonical_gitattributes_block [subtree-prefix]
 #   Print the canonical line-ending block, markers included, exactly as it
-#   stands in a synced .gitattributes.
+#   stands in a synced .gitattributes. A downstream prefix is relative to
+#   the directory containing that file and adds its Linguist rule.
 #
 #   `* text=auto eol=lf` is the rule: a file git detects as text is stored
 #   with LF and checked out with LF, whatever core.autocrlf says.
@@ -59,8 +60,9 @@ _gitattributes_marker_end() {
 #   Changing a line here changes it in every downstream on its next
 #   upgrade: the sync rewrites what stands between the markers.
 _canonical_gitattributes_block() {
-  _gitattributes_marker_begin
-  cat <<'EOF'
+  local _prefix="${1:-}"
+  _gitattributes_marker_begin || return 1
+  cat <<'EOF' || return 1
 # Text files are LF in the repository and in every checkout, whatever the
 # local core.autocrlf is. This block is template-owned and is rewritten on
 # upgrade: put a repo's own rules BELOW the end marker, where they win
@@ -94,6 +96,9 @@ _canonical_gitattributes_block() {
 *.xz binary
 *.zip binary
 EOF
+  if [[ -n "${_prefix}" ]]; then
+    printf '%s/** linguist-vendored\n' "${_prefix}" || return 1
+  fi
   _gitattributes_marker_end
 }
 
@@ -124,7 +129,7 @@ _gitattributes_install() {
 }
 
 
-# _gitattributes_compose <src> <bom> <begin_ln> <end_ln>
+# _gitattributes_compose <src> <bom> <begin_ln> <end_ln> <subtree-prefix>
 #   Print the synced file: the byte order mark when <bom> is 1, then the
 #   canonical block and the repo's own content read from <src>, which never
 #   holds a mark itself.
@@ -140,12 +145,12 @@ _gitattributes_install() {
 #   command's: an unchecked writer that failed midway would hand over a
 #   truncated draft as a success.
 _gitattributes_compose() {
-  local _src="$1" _bom="$2" _begin_ln="$3" _end_ln="$4"
+  local _src="$1" _bom="$2" _begin_ln="$3" _end_ln="$4" _prefix="$5"
   if (( _bom )); then
     printf '\357\273\277' || return 1
   fi
   if (( _begin_ln == 0 )); then
-    _canonical_gitattributes_block || return 1
+    _canonical_gitattributes_block "${_prefix}" || return 1
     [[ -s "${_src}" ]] || return 0
     printf '\n' || return 1
     cat -- "${_src}" || return 1
@@ -154,11 +159,11 @@ _gitattributes_compose() {
   if (( _begin_ln > 1 )); then
     head -n "$(( _begin_ln - 1 ))" -- "${_src}" || return 1
   fi
-  _canonical_gitattributes_block || return 1
+  _canonical_gitattributes_block "${_prefix}" || return 1
   tail -n "+$(( _end_ln + 1 ))" -- "${_src}" || return 1
 }
 
-# _sync_gitattributes <path>
+# _sync_gitattributes <path> [subtree-prefix]
 #   Make <path> carry the canonical line-ending block, touching nothing
 #   else in it.
 #
@@ -195,6 +200,7 @@ _gitattributes_compose() {
 #   Idempotent: a second run over its own output writes nothing.
 _sync_gitattributes() {
   local _path="${1:?BUG: _sync_gitattributes expects a path}"
+  local _prefix="${2:-}"
   local _begin _end
   _begin="$(_gitattributes_marker_begin)"
   _end="$(_gitattributes_marker_end)"
@@ -203,7 +209,7 @@ _sync_gitattributes() {
     # Written straight to its name: there is no earlier content a failed
     # write could damage, and the file takes the mode the umask gives any
     # other new file in the repo.
-    _canonical_gitattributes_block > "${_path}"
+    _canonical_gitattributes_block "${_prefix}" > "${_path}"
     return
   fi
 
@@ -255,7 +261,7 @@ _sync_gitattributes() {
     tail -c +4 -- "${_path}" > "${_body}" || _rc=1
   fi
   if (( _rc == 0 )); then
-    _gitattributes_compose "${_src}" "${_bom}" "${_begin_ln}" "${_end_ln}" \
+    _gitattributes_compose "${_src}" "${_bom}" "${_begin_ln}" "${_end_ln}" "${_prefix}" \
       > "${_tmp}" || _rc=1
   fi
   [[ -z "${_body}" ]] || rm -f -- "${_body}"

@@ -332,3 +332,46 @@ _setup_moving_weights() {
   run cat "${DOCKER_LOG}"
   assert_output --partial "COVERAGE_SHARD=${_count_carrier}/2"
 }
+
+# ════════════════════════════════════════════════════════════════════
+# A unit shard asks with the weights its container partitions by
+# ════════════════════════════════════════════════════════════════════
+#
+# The container decodes the forwarded SHARD_WEIGHTS_BLOB before it
+# partitions a `--bats-unit-shard` (base#2389), so the host's question
+# "does this shard run the spec?" has to be asked of the same partition,
+# as it already is for a coverage shard (base#1433).
+
+# why: base#2434. CI's bats-unit 1/12 ran prev_release_upgrade_spec with no
+# .prev-release/ because the host decided from the checkout's weights while
+# the container partitioned by compute-shards' blob. A gate that ignores
+# the blob for a unit shard passes every test above; this is the case it
+# fails.
+@test "prev-release gate: the unit shard a CI weights blob gives the spec refuses to start when the tags cannot be resolved" {
+  local _count_carrier _blob_carrier _weights
+  _setup_moving_weights
+  _mock_tagless_offline_git
+
+  _dispatch_with_blob "$(base64 -w0 < "${_weights}")" \
+    --bats-unit-shard "${_blob_carrier}/2"
+  assert_failure
+  assert_output --partial "stable release tags"
+
+  assert [ ! -f "${DOCKER_LOG}" ]
+}
+
+# why: base#2434, the converse pin. Without it a gate that always answers
+# yes for a unit shard would pass the test above while every unit shard
+# pays a tag fetch for a spec it does not run.
+@test "prev-release gate: a unit shard a CI weights blob takes the spec away from dispatches with no release tags" {
+  local _count_carrier _blob_carrier _weights
+  _setup_moving_weights
+  _mock_tagless_offline_git
+
+  _dispatch_with_blob "$(base64 -w0 < "${_weights}")" \
+    --bats-unit-shard "${_count_carrier}/2"
+
+  assert [ -f "${DOCKER_LOG}" ]
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "BATS_UNIT_SHARD=${_count_carrier}/2"
+}

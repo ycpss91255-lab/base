@@ -1,0 +1,2 @@
+shared/test_helper.bash
+devel-test/script_help.bats

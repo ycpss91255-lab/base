@@ -541,6 +541,25 @@ _just_docker_dispatch() {
     || fail "start --help reached a wrapper with [${_dispatched}], so --help built an image"
 }
 
+# why: base's own entry imports the same justfile.docker; its start
+# --dry-run must not run a container either (base#2537)
+@test "base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)" {
+  command -v just > /dev/null 2>&1 \
+    || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
+  local _dispatched='' _dispatch_status=0 _dispatch_output=''
+  JUST_DOCKER_SANDBOX="$(mktemp -d)"
+  _just_docker_sandbox "${JUST_DOCKER_SANDBOX}"
+
+  _just_docker_dispatch "${JUST_DOCKER_SANDBOX}" start --dry-run
+  [[ "${_dispatch_status}" -eq 0 ]] \
+    || fail "start --dry-run failed: [${_dispatch_output}]"
+  # build.sh and run.sh append one line per argument to the same log:
+  # two `--dry-run` lines means both stages got it. A single line is the
+  # defect -- run.sh was called bare and would have started a container.
+  [[ "${_dispatched}" == "--dry-run"$'\n'"--dry-run" ]] \
+    || fail "start --dry-run dispatched [${_dispatched}], so the run stage did not preview"
+}
+
 # why: a transliteration that reintroduces {{ on a forwarding line is the
 # way this comes back (base#1289)
 @test "no forwarding line in justfile.docker interpolates {{ (base#1289)" {
