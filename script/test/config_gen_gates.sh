@@ -90,7 +90,7 @@ readonly _CG_BUILD_EVENTS="${_CG_SCRIPT_DIR}/../../dockerfile/config-gen/interna
 # value is bytes 0x21-0x7e only: config_gen_admit.sh and cg-gates write
 # every other byte, and the % itself, as %XX, so a value is one word and is
 # kept here verbatim, still encoded. Any other word on the line is dropped.
-readonly _CG_EVENT_ATTR_RE='^(file|reason|pkg|other|line|floor|measured|base)=[!-~]+$'
+readonly _CG_EVENT_ATTR_RE='^(file|reason|pkg|other|line|floor|measured|base|lived|timed_out)=[!-~]+$'
 
 # _cg_now -- the wall clock in seconds with microseconds, from
 # EPOCHREALTIME.
