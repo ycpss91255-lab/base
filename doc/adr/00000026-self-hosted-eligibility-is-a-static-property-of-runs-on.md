@@ -207,14 +207,17 @@ if: >-
 
 On `merge_group` both disjuncts are false, so the guard fails closed. A
 site may widen it only with the one extra `||` term
-`github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true'`;
-the lint refuses any other (base#1594). `script/ci/merge_group_trust.sh`
-produces that proof: it reads the merge queue and prints `same_repo=true`
-only when the run's entry and every entry ahead of it is a same-repository
-pull request; anything unproven prints `false` with an `::error::` reason.
-`classify` publishes it as `merge_group_same_repo`, `build-worker`'s `build`
-opens on it, and `ci-rollup` and `docker-build` treat an unproven group as a
-fork pull request (section 4 applies unchanged). A caller of
-`build-worker.yaml` that runs in a merge queue without passing
-`merge_group_same_repo` gets the `'false'` default: its build skips and
-`docker-build` goes red.
+`github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true'`.
+`script/ci/merge_group_trust.sh` produces that proof: it reads the merge
+queue and prints `same_repo=true` only when the run's entry and every entry
+ahead of it is a same-repository pull request; anything unproven prints
+`false` with an `::error::` reason. `classify` publishes it as
+`merge_group_same_repo`, `build-worker`'s `build` opens on it, and
+`ci-rollup` and `docker-build` treat an unproven group as a fork pull
+request (section 4 applies unchanged). A caller of `build-worker.yaml` that
+runs in a merge queue without passing `merge_group_same_repo` gets the
+`'false'` default: its build skips and `docker-build` goes red.
+
+The lint refuses any other widening in an `if:` it reads correctly
+(base#1594). It reads the YAML line by line, so it misreads some spellings
+and lets them pass; base#2936 tracks that gap.
