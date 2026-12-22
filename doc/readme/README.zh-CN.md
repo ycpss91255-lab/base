@@ -241,27 +241,29 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 | 列出所有 namespace | `just` | 最上层总览。`just --list`（以及直接打 `just <ns>`）保持英文 -- just 原生的列表拦截不到；翻译版的入口是 `just <ns> help`。 |
 | `just <ns> --help` | （避免使用） | 带 dash 的名称不能当 `just` 的 recipe / alias，所以拦截不到；`just` 会打印 `Did you mean 'help'?`，并引导你改用 `just <ns> help`。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 17e47c8d98e8 d1a08049b28c -->
+<!-- sync: wrapper-ux-cheat-sheet-291 3fdf7b21e999 31d52c23e20d -->
 ### Wrapper UX 速查表（#291）
 
 各个面向用户的脚本接受哪些参数，以这里为唯一的正式参考。
 下游 repo 的 README 链接到这里，不再复制这张表。每个
 `just docker <verb>` 会把参数转交给 `./script/<verb>.sh`。
 
-| 选项 / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） |
-|---|:---:|:---:|:---:|:---:|:---:|
-| `-h` / `--help` | yes | yes | yes | yes | yes |
-| `-C` / `--chdir DIR` | yes | yes | yes | yes | — |
-| `--lang LANG` | yes | yes | yes | yes | yes |
-| `--dry-run` | yes | yes | yes | yes | — |
-| `-s` / `--setup` | yes | yes | — | — | —（`--setup` 的调用对象） |
-| `-t` / `--target TARGET` | yes（#280，positional 的 alias） | yes | yes | —（Q2：保持整个 project） | — |
-| `-q` / `--quiet` | — | — | — | — | yes（#285，仅限会修改的子命令） |
-| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply，#338） |
-| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply，#338） |
-| `--print-resolved` | — | — | — | — | yes（apply，#338） |
-| `--` 分隔符 | — | yes | yes（#289） | — | yes（各子命令） |
-| positional 的含义 | TARGET | CMD | CMD | 直接转交给 `docker compose down` | 子命令名称 |
+| 选项 / 形式 | `build.sh` | `run.sh` | `exec.sh` | `stop.sh` | `setup.sh`（CLI） | `prune.sh` | `setup_tui.sh` |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `-h` / `--help` | yes | yes | yes | yes | yes | yes | yes |
+| `-C` / `--chdir DIR` | yes | yes | yes | yes | — | yes | — |
+| `--lang LANG` | yes | yes | yes | yes | yes | yes | yes |
+| `--dry-run` | yes | yes | yes | yes | — | yes | — |
+| `-v` / `--verbose` | yes | yes | yes | yes | — | yes | — |
+| `-vv` / `--very-verbose` | yes | yes | yes | yes | — | yes | — |
+| `-s` / `--setup` | yes | yes | — | — | —（`--setup` 的调用对象） | — | — |
+| `-t` / `--target TARGET` | yes（#280，positional 的 alias） | yes | yes | —（Q2：保持整个 project） | — | — | — |
+| `-q` / `--quiet` | — | — | — | — | yes（#285，仅限会修改的子命令） | — | — |
+| `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply，#338） | — | — |
+| `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply，#338） | — | — |
+| `--print-resolved` | — | — | — | — | yes（apply，#338） | — | — |
+| `--` 分隔符 | — | yes | yes（#289） | — | yes（各子命令） | — | — |
+| positional 的含义 | TARGET | CMD | CMD | 直接转交给 `docker compose down` | 子命令名称 | — | 区段名称 |
 
 这张表背后的三个形式决定（`build.sh` 同时接受 positional 与 `-t`、
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
@@ -515,7 +517,7 @@ scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会�
 <!-- sync: upgrading 56de8c94ebd2 cda6dbd6204d -->
 ## 升级
 
-<!-- sync: updating fd94f9918e1b 1b38421b8fb2 -->
+<!-- sync: updating ae81d427ed0c 23a5db0d5210 -->
 ### 更新
 
 前置条件：`git config user.name` / `user.email` 必须有设，working tree
@@ -578,7 +580,10 @@ reset 回它开始时的 commit，并把自己建立的文件清掉，失败的�
 > **从 `v0.41.0`（或更早）升级到已经搬过文件的 tree。** 驱动升级的脚本
 > 是你自己 `.base/` 里 vendored 的那一份，所以实际跑的是旧 release 的版
 > 本。`v0.41.0` 以前的 release 调用 `./.base/init.sh`，而 `dist/` 重整
-> 把它搬走了；旧路径上的相容转发器让它们继续可用。如果你已经踩到这个失
+> 把它搬走了；旧路径上的相容转发器让它们继续可用。这样升级目前仍可行，
+> 但不在支持范围：base 只保证从 `v0.43.0`（包含它的 rc 版本）开始的升级。
+> 更旧的 repo 应该在新版本重新加入 `.base`，见
+> [CONTEXT.md](../../CONTEXT.md) 的 **Support floor**。如果你已经踩到这个失
 > 败（`.base/.version` 已经跳版、`just --list` 说找不到 justfile），没
 > 有任何东西损坏 — 只是 resync 没跑到。手动跑一次并 commit：
 >
@@ -616,7 +621,7 @@ export。
 每周的升级「提醒」（`check-base-version.sh`）读的是另一个变数 `BASE_REPO`；
 见 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo a9b5fd89f4c4 9b719b04073f -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 214f4db19407 -->
 #### upgrade.sh 会改写你 repo 里的哪些文件
 
 `.base/` 是 base 的，其他都是你的。即使如此，升级对 `.base/` 以外**并非**
@@ -658,6 +663,14 @@ upgrade.sh **不会**动的：`setup.toml` 里除了上面这些 migration 以�
 若上游 `.base/dist/config/` 或 `.base/dist/setup.toml` 自上次 pull 后有变动，
 upgrade.sh 会打印 `diff -ruN .base/dist/config config` 提示，由你自行
 reconcile，而不是替你合并。
+
+**init 会建立链接的路径上，你自己的文件**（`script/*.sh`、`justfile`、
+`script/*/justfile.*`）也会保留：普通文件，或指向你自己文件的 symlink，都保持
+原样，并打印警告指明该文件。要取代 base 的 wrapper 就用这个方式。之后该文件不会再
+跟着 base 更新；要改回来，删掉它再跑 `./.base/init.sh`。只想在 wrapper 前后加
+步骤，请改用 `script/hooks/`。没改过的 base 文件副本不算你的文件，不论来自当前
+版本或 repo 历史中的旧版，都会换回链接。浅克隆可能缺少那段历史，这时副本会
+当成你的文件保留并打印警告。
 
 <!-- sync: automated-version-bumps-optional 0f7ac5d7d0f0 381d1c45676a -->
 #### 自动升版（选用）

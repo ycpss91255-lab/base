@@ -789,9 +789,12 @@ _emit_group_add_block() {
   local _dri_groups_str="${2-}"
   [[ "${_g}" == "true" && -n "${_dri_groups_str}" ]] || return 0
   echo "    group_add:"
-  local _gid
-  for _gid in ${_dri_groups_str}; do
-    echo "      - \"${_gid}\""
+  local -a _gids=()
+  read -ra _gids <<< "${_dri_groups_str//$'\n'/ }"
+  local _gid _gid_dq
+  for _gid in "${_gids[@]}"; do
+    _yaml_dq "${_gid}" _gid_dq
+    echo "      - ${_gid_dq}"
   done
 }
 
@@ -815,10 +818,11 @@ _emit_cgroup_rules_block() {
   local _cgroup_rule_str="${1-}"
   [[ -n "${_cgroup_rule_str}" ]] || return 0
   echo "    device_cgroup_rules:"
-  local _cr
+  local _cr _cr_dq
   while IFS= read -r _cr; do
     [[ -z "${_cr}" ]] && continue
-    echo "      - \"${_cr}\""
+    _yaml_dq "${_cr}" _cr_dq
+    echo "      - ${_cr_dq}"
   done <<< "${_cgroup_rule_str}"
 }
 
@@ -1066,9 +1070,8 @@ _emit_stage_service() {
 
   # [lifecycle] restart is DEPLOY-scoped: emitted here, on the qualifying
   # stage services, and never on devel for `extends: devel` to inherit
-  # (see _emit_restart_line / _is_deployable_stage). A non-deployable
-  # stage resolves to the empty policy, which every emit path drops.
-  _is_deployable_stage "${_emit_stage}" || _restart=""
+  # (see _emit_restart_line / _is_deployable_stage).
+  _is_deployable_stage "${_emit_stage}" || _restart="no"
   local _logging_global_str="${_ess_ctx[logging_global]-}"
   local _logging_per_svc_str="${_ess_ctx[logging_per_svc]-}"
   local _net_mode="${_ess_ctx[net_mode]-host}"
@@ -1252,8 +1255,7 @@ YAML
     echo "    runtime: ${_eff_runtime}"
   fi
   # restart / init: the standalone block has no `extends: devel` to
-  # inherit from, so re-emit the [lifecycle] toggles. restart is dropped
-  # for a non-deployable stage (resolved to the empty policy above).
+  # inherit from, so re-emit the [lifecycle] toggles.
   _emit_restart_line "${_restart}"
   _emit_init_line "${_init}"
   # cap_add / cap_drop / security_opt: effective per-stage lists —

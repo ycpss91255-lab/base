@@ -293,17 +293,18 @@ _assert_all_but_release() {
 # merge_group, main push, tag and dispatch only, and bats-unit is the PR's
 # unit gate (base#2392).
 PR_OFF_KEYS="select_coverage select_coverage_gate"
+UNIT_COVERED_KEYS="select_bats_fragile"
 
 # _assert_pr_all_but_release <output> -- the PR counterpart of
 # _assert_all_but_release: every select_* key is `true` in <output> except
-# the release-only ones and the coverage pair, which are `false`.
+# the release-only ones, the coverage pair and bats-fragile, which are `false`.
 _assert_pr_all_but_release() {
   local _k _rest=""
   for _k in ${SELECT_KEYS}; do
-    [[ " ${RELEASE_KEYS} ${PR_OFF_KEYS} " == *" ${_k} "* ]] || _rest+=" ${_k}"
+    [[ " ${RELEASE_KEYS} ${PR_OFF_KEYS} ${UNIT_COVERED_KEYS} " == *" ${_k} "* ]] || _rest+=" ${_k}"
   done
-  _assert_keys "$1" true ${_rest}
-  _assert_keys "$1" false ${RELEASE_KEYS} ${PR_OFF_KEYS}
+  _assert_keys "$1" true ${_rest} select_bats_unit
+  _assert_keys "$1" false ${RELEASE_KEYS} ${PR_OFF_KEYS} ${UNIT_COVERED_KEYS}
 }
 
 # The ref a merge_group run is for, in the form GitHub names it.
@@ -479,8 +480,49 @@ release"
   assert_line 'select_config_gen_redpath=false'
   assert_line 'select_coverage=false'
   assert_line 'select_coverage_gate=false'
+  assert_line 'select_bats_unit=true'
+  assert_line 'select_bats_fragile=false'
   _assert_keys "${output}" true select_shellcheck \
-      select_hadolint select_bats_fragile select_test_tools_image_arm64
+      select_hadolint select_test_tools_image_arm64
+}
+
+@test "classify: a pull request that runs bats-unit writes bats-fragile false, once (base#2656)" {
+  local _p
+  for _p in test/bats/unit/ci_spec.bats zz-new/thing.txt; do
+    run _classify_pr "${_p}"
+    assert_success
+    assert_line 'select_bats_unit=true'
+    run grep '^select_bats_fragile=' <<< "${output}"
+    assert_output 'select_bats_fragile=false'
+  done
+}
+
+_base_selects_fragile_without_coverage() {
+  printf '%s\n' \
+    'for j in $(bash script/ci/check_selection.sh --jobs); do' \
+    '  case "$j" in coverage) echo "$j=false" ;; *) echo "$j=true" ;; esac' \
+    'done' > script/ci/selection_at_base.sh
+}
+
+@test "classify: a pull request that does not run bats-unit keeps the map's answer for bats-fragile (base#2656)" {
+  CLASSIFY_BASE_HOOK=_base_selects_fragile_without_coverage run _classify_pr zz-new/thing.txt
+  assert_success
+  assert_line 'select_bats_unit=false'
+  assert_line 'select_bats_fragile=true'
+}
+
+@test "classify: a run that has coverage and no bats-unit selects bats-fragile (base#2656)" {
+  local _run _out
+  for _run in merge_group tag dispatch branch; do
+    case "${_run}" in
+      merge_group) _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)" ;;
+      tag) _out="$(CLASSIFY_REF=refs/tags/v1.2.3 _classify_push zz-new/thing.txt)" ;;
+      dispatch) _out="$(_classify_event workflow_dispatch zz-new/thing.txt)" ;;
+      branch) _out="$(CLASSIFY_REF=refs/heads/master _classify_push zz-new/thing.txt)" ;;
+    esac
+    _assert_keys "${_out}" false select_bats_unit
+    _assert_keys "${_out}" true select_coverage select_bats_fragile
+  done
 }
 
 # why: base#2392. kcov coverage and its gate leave the pull_request event,
@@ -849,8 +891,8 @@ _gated_jobs() {
 # why: cycle 1, end to end on a PR that changes one unit spec. The expected
 # set comes from the issue and the design, not from the map: a unit spec
 # cannot affect config-gen, acceptance, system or worker-selftest, so
-# those skip; it is code, so shellcheck, hadolint, bats-fragile,
-# coverage and coverage-gate run; and the release-only jobs skip.
+# those skip; it is code, so shellcheck, hadolint and bats-unit run; and
+# the release-only jobs skip.
 # Read through classify's real step, its `outputs:` map, every
 # job's parsed `if:` and the real rollup step, so a gate that reads the
 # wrong output, an output classify does not export, or a classify that
@@ -863,7 +905,7 @@ _gated_jobs() {
   assert_success
   _results="${output}"
   _chain_check "${_results}" shellcheck=success hadolint=success \
-      bats-fragile=success bats-unit=success coverage=skipped coverage-gate=skipped \
+      bats-fragile=skipped bats-unit=success coverage=skipped coverage-gate=skipped \
       mutation-roster=skipped config-gen-gates=skipped \
       config-gen-redpath=skipped acceptance=skipped \
       system=skipped worker-selftest=skipped
@@ -906,8 +948,8 @@ FULL_RUN_JOBS="doc-counts lint-static single-issue-pr commit-attribution"
 # gated job and every job no diff deselects got `success`, but the
 # release-only ones, which got <release-only-result>, and the pull-request-only
 # ones, which got <pr-only-result> (default `success`: a pull request).
-# coverage and coverage-gate are the opposite: a pull request skips them
-# (base#2392), so they got `skipped` with `success` and `success` otherwise.
+# coverage, coverage-gate and bats-fragile are the opposite: a pull request
+# skips them, so they got `skipped` with `success` and `success` otherwise.
 _chain_gated() {
   local _results="$1" _rel="$2" _pr="${3:-success}" _j _cov=success
   [[ "${_pr}" == success ]] && _cov=skipped
@@ -918,7 +960,7 @@ _chain_gated() {
       _want+=("${_j}=${_rel}")
     elif [[ " ${PR_ONLY_JOBS} " == *" ${_j} "* ]]; then
       _want+=("${_j}=${_pr}")
-    elif [[ " coverage coverage-gate " == *" ${_j} "* ]]; then
+    elif [[ " coverage coverage-gate bats-fragile " == *" ${_j} "* ]]; then
       _want+=("${_j}=${_cov}")
     else
       _want+=("${_j}=success")
@@ -951,7 +993,7 @@ _chain_gated() {
     case "${_run}" in
       pull_request)
         _out="$(_classify_pr zz-new/thing.txt)"
-        _named="mutation-roster coverage coverage-gate config-gen-redpath" ;;
+        _named="mutation-roster bats-fragile coverage coverage-gate config-gen-redpath" ;;
       merge_group)
         _out="$(CLASSIFY_REF="${MERGE_GROUP_REF}" _classify_event merge_group zz-new/thing.txt)"
         _named="mutation-roster bats-unit config-gen-redpath" ;;

@@ -375,3 +375,74 @@ _setup_moving_weights() {
   run cat "${DOCKER_LOG}"
   assert_output --partial "BATS_UNIT_SHARD=${_count_carrier}/2"
 }
+
+_fixture_writing_dispatches() {
+  awk '
+    function judge() {
+      if (body !~ /mock_cmd "docker"/) return
+      if (body !~ /source \/source\/script\/test\/test\.sh/) return
+      if (body !~ /main --(coverage|coverage-shard|coverage-local|bats-unit-shard|bats-integration|bats-only|filter)([[:space:]]|$)/) return
+      dispatches++
+      if (body ~ /_prepare_prev_release\(\)/ || body ~ /_run_via_compose\(\)/) return
+      if (body ~ /export PATH=/ && body !~ /export PATH=[^\n]*:\$\{PATH\}/) return
+      print FILENAME ": " title
+    }
+    /^@test / { title = $0; body = ""; inside = 1; next }
+    inside && /^[[:space:]]*#/ { next }
+    inside && /^}$/ { inside = 0; judge(); next }
+    inside { body = body "\n" $0 }
+    END { print "DISPATCHES=" dispatches + 0 }
+  ' "$@"
+}
+
+_write_dispatch_shapes() {
+  local _quote="'"
+  {
+    printf '@%s\n' 'test "writes: full PATH, no stub" {'
+    printf '%s\n' '  mock_cmd "docker" "exit 0"' "  run bash -c ${_quote}" \
+      '    source /source/script/test/test.sh' \
+      '    export PATH="/mock:${PATH}"' \
+      '    main --coverage-shard 2/3' "  ${_quote}" '}'
+    printf '@%s\n' 'test "writes: inherited PATH, no stub" {'
+    printf '%s\n' '  mock_cmd "docker" "exit 0"' "  run bash -c ${_quote}" \
+      '    source /source/script/test/test.sh' \
+      '    main --filter x' "  ${_quote}" '}'
+    printf '@%s\n' 'test "clean: stubbed" {'
+    printf '%s\n' '  mock_cmd "docker" "exit 0"' "  run bash -c ${_quote}" \
+      '    source /source/script/test/test.sh' \
+      '    _prepare_prev_release() { :; }' \
+      '    export PATH="/mock:${PATH}"' \
+      '    main --coverage-shard 2/3' "  ${_quote}" '}'
+    printf '@%s\n' 'test "clean: PATH holds only the mocks" {'
+    printf '%s\n' '  mock_cmd "docker" "exit 0"' "  run bash -c ${_quote}" \
+      '    source /source/script/test/test.sh' \
+      '    export PATH="/mock"' \
+      '    main --coverage' "  ${_quote}" '}'
+    printf '@%s\n' 'test "ignored: never demands the fixture" {'
+    printf '%s\n' '  mock_cmd "docker" "exit 0"' "  run bash -c ${_quote}" \
+      '    source /source/script/test/test.sh' \
+      '    main --lint' "  ${_quote}" '}'
+    printf '@%s\n' 'test "ignored: refused before any dispatch" {'
+    printf '%s\n' "  run bash -c ${_quote}" \
+      '    source /source/script/test/test.sh' \
+      '    main --coverage-local --jobs 0' "  ${_quote}" '}'
+  } > "${1}"
+}
+
+@test "prev-release gate: no spec lets a host dispatch write .prev-release into the mounted checkout (base#2166)" {
+  local _shapes="${BATS_TEST_TMPDIR}/shapes.bats.txt"
+  _write_dispatch_shapes "${_shapes}"
+  run _fixture_writing_dispatches "${_shapes}"
+  assert_success
+  assert_output "${_shapes}: @test \"writes: full PATH, no stub\" {
+${_shapes}: @test \"writes: inherited PATH, no stub\" {
+DISPATCHES=4"
+
+  local -a _specs=()
+  mapfile -t _specs < <(find /source/test/bats -type f -name '*.bats' | sort)
+  run _fixture_writing_dispatches "${_specs[@]}"
+  assert_success
+  local _dispatches="${lines[-1]#DISPATCHES=}"
+  assert [ "${_dispatches}" -ge 5 ]
+  assert_output "DISPATCHES=${_dispatches}"
+}
