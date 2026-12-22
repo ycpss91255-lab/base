@@ -1324,3 +1324,145 @@ HOOK
   assert_output --partial "down --remove-orphans"
 }
 
+
+_seed_x11_compose() {
+  printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n' \
+    > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  XHOST_LOG="${TEMP_DIR}/xhost.log"
+  export XHOST_LOG
+  : > "${XHOST_LOG}"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "${XHOST_LOG}"\n' \
+    > "${BIN_DIR}/xhost"
+  cat > "${SANDBOX}/compose.yaml"
+}
+
+_run_x11_target() {
+  DOCKER_IMAGE_PRESENT=true XDG_SESSION_TYPE=x11 \
+    run bash "${SANDBOX}/run.sh" "$@"
+  assert_success
+}
+
+@test "run.sh leaves the host X access list alone when the target has no X11 mount (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+    volumes:
+      - /srv/data:/data
+  headless:
+    extends:
+      service: devel
+    image: mock
+YAML
+  _run_x11_target -d
+  _run_x11_target -t headless -d
+  run cat "${XHOST_LOG}"
+  assert_output ""
+}
+
+@test "run.sh grants X access per stage: only the stage that mounts X11 (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+  gui:
+    image: mock
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+  headless:
+    extends:
+      service: devel
+    image: mock
+YAML
+  _run_x11_target -t headless -d
+  run cat "${XHOST_LOG}"
+  assert_output ""
+  _run_x11_target -t gui -d
+  run cat "${XHOST_LOG}"
+  assert_output --partial "+local:"
+}
+
+@test "run.sh grants X access to a stage that inherits the X11 mount from devel (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+  viewer:
+    extends:
+      service: devel
+    image: mock
+YAML
+  _run_x11_target -t viewer -d
+  run cat "${XHOST_LOG}"
+  assert_output --partial "+local:"
+}
+
+@test "run.sh keeps granting X access when compose.yaml does not describe the target (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+YAML
+  _run_x11_target -t elsewhere -d
+  run cat "${XHOST_LOG}"
+  assert_output --partial "+local:"
+}
+
+@test "_x11_service_uses_display reads the mount of the service and of what it extends, nothing else (base#2665)" {
+  local _file="${TEMP_DIR}/x11-compose.yaml" _case
+  cat > "${_file}" <<'YAML'
+x-common:
+  devel:
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+services:
+  devel:
+    image: mock
+    # - /tmp/.X11-unix:/tmp/.X11-unix:ro
+    labels:
+      service: gui
+  "gui":
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+  viewer:
+    extends:
+      service: "middle"
+  middle:
+    extends:
+      service: 'gui'
+  loop-a:
+    extends:
+      service: loop-b
+  loop-b:
+    extends:
+      service: loop-a
+  headless:
+    image: mock
+  "quoted":
+    image: mock
+  quoted-child:
+    extends:
+      service: 'quoted'
+volumes:
+  headless:
+    driver_opts:
+      device: /tmp/.X11-unix
+YAML
+  for _case in "gui 0" "viewer 0" "middle 0" "undescribed 0" \
+      "devel 1" "headless 1" "loop-a 1" "quoted 1" "quoted-child 1"; do
+    run timeout 10 bash -c '
+      source /source/dist/script/docker/lib/x11_access.sh
+      _x11_service_uses_display "$1" "$2"
+    ' _ "${_file}" "${_case% *}"
+    assert_equal "${_case% *} ${status}" "${_case}"
+  done
+  run bash -c '
+    source /source/dist/script/docker/lib/x11_access.sh
+    _x11_service_uses_display "$1" devel
+  ' _ "${TEMP_DIR}/absent.yaml"
+  assert_success
+  assert_output ""
+}
