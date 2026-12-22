@@ -2,8 +2,7 @@
 #
 # config_gen_s43_pip_helper_golden_spec.bats -- the s43 pip_helper
 # (migration 2) corpus against the .dockerfile / .files / .events goldens
-# (base#2330, S43d1 of base#2059; base#2332 adds the CONFIG_SRC redirect and
-# missing-config cases with the .setup.toml / .myconfig_requirements sidecars).
+# (base#2330, S43d1 of base#2059).
 #
 # why: Before any Go migration exists, the shell `apply_migrations`
 # (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -54,7 +53,6 @@ _regen_case() {
     return 1
   }
   mkdir -p "${_d}"
-  # the case `noconfig` has no config/ directory at all (base#2332)
   [[ "$1" == noconfig ]] || mkdir -p "${_d}/config"
   cp -- "${CORPUS}/${_name}.Dockerfile" "${_d}/Dockerfile"
   if [[ -f "${CORPUS}/${_name}.setup.toml" ]]; then
@@ -158,26 +156,21 @@ _check_case() {
   done
 }
 
-# why: CONFIG_SRC redirected by an ARG in the Dockerfile, so CONFIG_DIR is not provably overlaid from config/ and the line is kept (base#2332).
 @test "s43 pip golden: ARG-redirected CONFIG_SRC keeps the pip line" {
   run _check_case argredir
   assert_success
 }
 
-# why: CONFIG_SRC redirected by setup.toml build.args, same outcome as the ARG redirect (base#2332).
 @test "s43 pip golden: setup.toml-redirected CONFIG_SRC keeps the pip line" {
   run _check_case tomlredir
   assert_success
 }
 
-# why: no config/ directory at all, so the overlay cannot be proven and the line is kept (base#2332).
 @test "s43 pip golden: missing config directory keeps the pip line" {
   run _check_case noconfig
   assert_success
 }
 
-# why: the issue gives the kept-line events as literals (same text for all three); pin them
-# so a wrong golden cannot pass by being regenerated the same way (base#2332).
 @test "s43 pip golden: CONFIG_SRC-redirect and noconfig events goldens equal the issue's literal events" {
   local _c
   for _c in argredir tomlredir noconfig; do
@@ -189,7 +182,6 @@ _check_case() {
   done
 }
 
-# why: nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes (base#2332).
 @test "s43 pip golden: CONFIG_SRC-redirect and noconfig files goldens are 0 bytes and dockerfiles equal their fixtures" {
   local _c
   for _c in argredir tomlredir noconfig; do
