@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **768 tests**.
+Integration specs under `test/bats/integration/`: **775 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1048,6 +1048,18 @@ s43_wcopy_, not s43_migrate_ (that is the base#2055 partition).
 | `s43 wcopy golden: dist files golden is 0 bytes and events literal` | the fixed point is a no-op: 0-byte .files, one report event, dockerfile == fixture. |
 | `s43 wcopy golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
 | `s43 wcopy golden: every fixture has exactly its three goldens and no extra` | each wcopy fixture has exactly the three goldens and no golden lacks a fixture. |
+
+### test/bats/integration/config_gen_s72_dotversion_golden_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `s72: the dotversion corpus and golden exist` | - |
+| `s72: the corpus holds the issue's four inputs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: an empty .version stays empty when the remote has a release tag` | - |
+| `s72: every dotversion golden has a corpus file` | - |
+| `s72: every dotversion corpus file has a golden` | - |
 
 ### test/bats/integration/config_gen_s72_interval_golden_spec.bats (6)
 
