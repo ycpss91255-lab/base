@@ -502,7 +502,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (85)
+### test/bats/unit/build_sh_spec.bats (89)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -629,6 +629,10 @@ build` never runs).
 | `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 | `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
+| `build.sh runtime-test builds with a temporary overlay extending devel when declared in Dockerfile (#2933)` | - |
+| `build.sh runtime-test recognizes stage declared with FROM flags via _dockerfile_stage_from_line (#2933)` | - |
+| `build.sh --dry-run runtime-test prints overlay build without running docker or leaving temp files (#2933)` | - |
+| `build.sh runtime-test prunes displaced predecessor image and leaves other targets and self-managed repos unchanged (#2933)` | - |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 
