@@ -136,6 +136,8 @@ run_build_image_missing
 run_build_delegating
 run_rerun_setup
 run_build_invoking
+run_build_script_missing
+run_build_image_unresolved
 run_detach_cmd_rejected
 
 # exec.sh
