@@ -2434,3 +2434,77 @@ _assert_tree_untouched() {
   assert_equal "$(cat "${TMP_REPO}/compose.yaml")" "worktree-compose"
   _init_rollback_cleanup
 }
+
+@test "_init_restore_index: restores single entry in a subdirectory to its original path (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'head-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- docker/.env
+  git -C "${TMP_REPO}" commit -q -m "init"
+  printf 'staged-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- docker/.env
+  printf 'worktree-env\n' > "${TMP_REPO}/docker/.env"
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  git -C "${REPO_ROOT}" rm --cached -f -q -- .env
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" ls-files -- .env
+  assert_success
+  assert_output ""
+  run git -C "${TMP_REPO}" show ":docker/.env"
+  assert_success
+  assert_output "staged-env"
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: restores multiple entries in a subdirectory to their original paths (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'head-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'head-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  git -C "${TMP_REPO}" add -f -- docker/.env docker/compose.yaml
+  git -C "${TMP_REPO}" commit -q -m "init"
+  printf 'staged-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'staged-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  git -C "${TMP_REPO}" add -f -- docker/.env docker/compose.yaml
+  printf 'worktree-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'worktree-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  git -C "${REPO_ROOT}" rm --cached -f -q -- .env compose.yaml
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" ls-files -- .env compose.yaml
+  assert_success
+  assert_output ""
+  run git -C "${TMP_REPO}" show ":docker/.env"
+  assert_success
+  assert_output "staged-env"
+  run git -C "${TMP_REPO}" show ":docker/compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  _init_rollback_cleanup
+}

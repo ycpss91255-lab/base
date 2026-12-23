@@ -510,3 +510,72 @@ _seed_template_remote() {
   assert_output "operator edit"
   assert_equal "$(cat "${CONSUMER}/.env")" $'IMAGE_NAME=worktree-env\nUSER_NAME=operator'
 }
+
+@test "just base init: subdirectory layout restores single tracked derived file to original path (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  mkdir -p "${CONSUMER}/docker"
+  _seed_subtree "${CONSUMER}/docker"
+  _seed_consumer_files "${CONSUMER}/docker"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "consumer in subdir"
+
+  printf 'staged-compose\n' > "${CONSUMER}/docker/compose.yaml"
+  git -C "${CONSUMER}" add -f -- docker/compose.yaml
+
+  local _before_index
+  _before_index="$(git -C "${CONSUMER}" ls-files -s)"
+
+  cd "${CONSUMER}/docker"
+  run env PATH="$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+
+  run git -C "${CONSUMER}" ls-files -s
+  assert_success
+  assert_output "${_before_index}"
+  run git -C "${CONSUMER}" ls-files -- compose.yaml
+  assert_success
+  assert_output ""
+  run git -C "${CONSUMER}" show ":docker/compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+}
+
+@test "just base init: subdirectory layout restores multiple tracked derived files to original paths (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  mkdir -p "${CONSUMER}/docker"
+  _seed_subtree "${CONSUMER}/docker"
+  _seed_consumer_files "${CONSUMER}/docker"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" add -f -- docker/.env
+  git -C "${CONSUMER}" commit -q -m "consumer in subdir"
+
+  printf 'staged-compose\n' > "${CONSUMER}/docker/compose.yaml"
+  printf 'IMAGE_NAME=worktree-env\nUSER_NAME=operator\n' > "${CONSUMER}/docker/.env"
+  printf 'operator edit\n' > "${CONSUMER}/docker/NOTES.md"
+  git -C "${CONSUMER}" add -f -- docker/compose.yaml docker/NOTES.md
+
+  local _before_index
+  _before_index="$(git -C "${CONSUMER}" ls-files -s)"
+
+  cd "${CONSUMER}/docker"
+  run env PATH="$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+
+  run git -C "${CONSUMER}" ls-files -s
+  assert_success
+  assert_output "${_before_index}"
+  run git -C "${CONSUMER}" ls-files -- .env compose.yaml
+  assert_success
+  assert_output ""
+  run git -C "${CONSUMER}" show ":docker/compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  run git -C "${CONSUMER}" show ":docker/.env"
+  assert_success
+  assert_output $'IMAGE_NAME=hand-written\nUSER_NAME=operator'
+  run git -C "${CONSUMER}" show ":docker/NOTES.md"
+  assert_success
+  assert_output "operator edit"
+}
