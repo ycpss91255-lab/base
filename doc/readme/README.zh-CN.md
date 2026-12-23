@@ -466,7 +466,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 资料，重生永远安全。带 `--setup` 可以立刻强制重生，在 TTY 下会先开
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands 783f1d9ffc65 c5cb3bec7055 -->
+<!-- sync: setupsh-subcommands 9a863515ddd2 9a21088acf25 -->
 ### setup.sh 子命令
 
 `setup.sh` 是 git 风格的后端，提供明确的子命令，入口是
@@ -480,7 +480,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 | `set <section>.<key> <value>` | 写单一键值。`--local` 改写 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加时，若写的 section 已被 `setup.local.toml` 定义会指名警告 |
 | `show <section>[.<key>]` | 读单键或整 section |
 | `list [<section>]` | key = value 形式的 dump |
-| `add <section>.<list> <value>` | 加到清单型 section（`mount_*` / `env_*` / `port_*` …）；优先填空 slot，否则用 `max+1`。可加 `--local` |
+| `add <section>.<list> <value>` | 加到清单型 section（`mount_*` / `env_*` / `port_*` …）；优先填空 slot，否则用 `max+1`，但 `mount_*` 不使用第 1 个位置（保留给工作目录，要设置请用 `setup set volumes.mount_1 <来源>:<容器路径>`）。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值删除。可加 `--local` |
 | `reset [-y\|--yes]` | 回复 template 默认；旧 `setup.toml` → `setup.toml.bak`、旧 `.env` → `.env.bak`、旧 `.env.generated` → `.env.generated.bak`。不会动 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；见 [field-deploy.md](../guide/field-deploy.md) |

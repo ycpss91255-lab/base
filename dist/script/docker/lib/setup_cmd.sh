@@ -1127,24 +1127,6 @@ _setup_add() {
   local _conf=""
   _setup_write_target "${_base_path}" "${_is_local}" _conf
 
-  # THE EFFECTIVE LIST, and it is a real merge of the layers AT OR BELOW
-  # the write target. The paragraph above always claimed this; the code
-  # under it was an if/elif that took the target file's OWN section
-  # whenever that section had any key at all -- "replace strategy: only
-  # .local entries exist for this section" -- which was true under the
-  # pre-ADR-37 blanket section-replace and is not true now. Measured: a
-  # repo `setup.toml` carrying only `[build] network = "host"` inherits
-  # the template's three build arguments, and `add build.arg FOO=bar`
-  # read the repo section, chose `arg_1`, and wrote an array of ONE --
-  # which array-replace then made the whole effective list. The two
-  # mirrors and the timezone were gone, from a command whose entire job
-  # is to append.
-  #
-  # AT OR BELOW, not the whole chain: materialising a layer ABOVE the
-  # target would copy it down. For a write to the committed `setup.toml`
-  # the baseline is template + repo, so the operator's gitignored
-  # `setup.local.toml` entries are never written into the file everyone
-  # else gets.
   local -a _sects=() _keys=() _vals=()
   local -a _local_k=() _local_v=()
   _parse_conf_section "${_conf}" "${_section}" _local_k _local_v

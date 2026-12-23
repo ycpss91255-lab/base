@@ -15,9 +15,9 @@
 |---|---|---|---|---|
 | `conf.sh:189` | `toml_bridge_parse --kv` | none yet | S10a #1870 | open |
 | `conf.sh:600` | `toml_bridge_merge --kv` | none yet | S10a #1870 | open |
-| `conf.sh:2234` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
-| `conf.sh:2251` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
-| `conf.sh:2356` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
+| `conf.sh:2201` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
+| `conf.sh:2218` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
+| `conf.sh:2323` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
 | `setup_conf.sh:337` | `toml_bridge_parse --empty-arrays` | none yet | S10c #1872 | open |
 | `setup_cmd.sh:164` | `toml_bridge_parse --empty-families` | none yet | S10b #1871 | open |
 | `config_summary.sh:267` | `toml_bridge_parse --entries` | none yet | S13a #1881 | open |
