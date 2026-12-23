@@ -773,7 +773,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (93)
+### test/bats/unit/build_worker_yaml_spec.bats (94)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -929,6 +929,7 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: the 4 warn steps pass only buildx.build.ref JSON in BUILD_METADATA with empty-string fallback (base#2608)` | - |
 | `build-worker.yaml: no env value carries a whole outputs.metadata (base#2608)` | - |
 | `build-worker.yaml: an extra stage build whose metadata exceeds one environment string still gets its cache-export warn call (base#2608)` | - |
+| `build-worker.yaml: the extra-stages warn calls receive only buildx.build.ref in BUILD_METADATA (base#2608)` | - |
 | `build-worker.yaml: the buildx cache has exactly one backend, chosen by no input (#980)` | The deletion asserted as a property rather than as the absence of one string. `cache_backend: registry` could never work -- its cache export needed `packages: write` on a job that declares a read-only block, and a called job gets exactly the block it declares (#957) -- so every line reachable only through it was unreachable from the day it shipped. What must not come back is any SECOND cache backend selected by an input, because `permissions:` accepts no expression and the next one is unreachable for the same reason. |
 | `build-worker.yaml: cache_variant default preserves zero-diff for single-call callers (#272)` | - |
 | `build-worker.yaml: declares path-filter job (#273)` | - |

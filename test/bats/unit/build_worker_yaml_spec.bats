@@ -509,6 +509,9 @@ if [ -n "${FAIL_CACHED_BUILD:-}" ] && [[ " $* " == *' --cache-from '* ]]; then
   exit 1
 fi
 if [ "${1:-}" = buildx ] && [ "${2:-}" = history ] && [ "${3:-}" = logs ]; then
+  if [ -n "${BUILD_METADATA_LOG:-}" ]; then
+    printf '%s\n' "${BUILD_METADATA:-}" >> "${BUILD_METADATA_LOG}"
+  fi
   printf '#9 exporting to GitHub Actions Cache\n#9 ERROR: export failed for record %s\n' "${!#}" >&2
   exit 0
 fi
@@ -527,8 +530,8 @@ if [ -n "${meta}" ]; then
   elif [ -n "${METADATA_NO_REF:-}" ]; then
     printf '{"buildx.build.provenance":"%s"}\n' "${pad}" > "${meta}"
   else
-    printf '{"buildx.build.provenance":"%s","buildx.build.ref":"builder/node/rec-%s"}\n' \
-      "${pad}" "${target}" > "${meta}"
+    printf '{%s"buildx.build.provenance":"%s","buildx.build.ref":"builder/node/rec-%s"}\n' \
+      "${METADATA_EXTRA:-}" "${pad}" "${target}" > "${meta}"
   fi
 fi
 STUB
@@ -867,6 +870,19 @@ FROM debian:bookworm AS foo-test' foo
       "$(printf '%s\n' \
           '::warning title=cache export::foo-test: the build metadata names no build record (buildx.build.ref)' \
           '::warning title=cache export::foo: the build metadata names no build record (buildx.build.ref)')"
+}
+
+@test "build-worker.yaml: the extra-stages warn calls receive only buildx.build.ref in BUILD_METADATA (base#2608)" {
+  local _log="${BATS_TEST_TMPDIR}/build-metadata.log"
+  BUILD_METADATA_LOG="${_log}" METADATA_EXTRA='"image.name":"sentinel",' \
+    run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  assert_success
+  run jq -c . "${_log}"
+  assert_success
+  assert_output "$(printf '%s\n' \
+      '{"buildx.build.ref":"builder/node/rec-foo-test"}' \
+      '{"buildx.build.ref":"builder/node/rec-foo"}')"
 }
 
 # why: The deletion asserted as a property rather than as the absence of
