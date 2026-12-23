@@ -1426,6 +1426,15 @@ STUB
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
 
+@test "main: --help describes backup and overwrite of setup.toml with --force (#2616)" {
+  _run_main --help
+  assert_success
+  assert_output --partial "--force"
+  assert_output --partial "setup.toml"
+  assert_output --regexp '[Bb]ack(s|ed)?[ -]?up'
+  assert_output --regexp '[Oo]verwrit|[Rr]eplac'
+}
+
 _check_empty_version() {
   local before lang
   mkdir -p "${TEMP_DIR}/consumer/.base/dist" "${TEMP_DIR}/consumer/script/base"
