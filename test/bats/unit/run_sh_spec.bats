@@ -1599,3 +1599,45 @@ EOS
   run grep -E ' up ' "${DOCKER_LOG}"
   assert_failure
 }
+
+@test "run.sh tries to pull a missing image and builds only when it is still missing (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  compose)$/  compose)\n    [[ -z "${PULLED:-}" || " $* " != *" pull "* ]] || touch "${OWNER_ROWS}.pulled"/; s/^  image) .*/  image) [[ -e "${OWNER_ROWS}.pulled" ]] ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (pull|build|up) ' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' pull --ignore-pull-failures devel$'
+  assert_line --index 1 --regexp ' build devel$'
+  assert_line --index 2 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  PULLED=1 run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (pull|build|up) ' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' pull --ignore-pull-failures devel$'
+  assert_line --index 1 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -E ' (pull|build) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh starts normally after it built a missing image, and stops when that build fails (base#1550)" {
+  _owner_fixture
+  IMAGE_ABSENT=1 run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (build|up)' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' build devel$'
+  assert_line --index 1 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -E ' build' "${DOCKER_LOG}"
+  assert_failure
+  sed -i 's/^  compose)$/  compose)\n    [[ " $* " != *" build "* ]] || exit 3/' "${BIN_DIR}/docker"
+  : > "${DOCKER_LOG}"
+  IMAGE_ABSENT=1 run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  run grep -E ' (up|down) ' "${DOCKER_LOG}"
+  assert_failure
+}
