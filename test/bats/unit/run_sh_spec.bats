@@ -1743,3 +1743,70 @@ EOS
     esac
   done
 }
+
+@test "run.sh -t runtime-test fails without building or starting and points to just docker build runtime-test (#2933)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM ubuntu:24.04 AS runtime
+FROM runtime AS runtime-test
+RUN bash -c "true"
+EOF
+  export DOCKER_LOG="${TEMP_DIR}/rt_docker.log"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+if [[ "$1" == "image" && "$2" == "inspect" ]]; then
+  if [[ "${DOCKER_IMAGE_PRESENT:-false}" == "true" ]]; then
+    echo "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    exit 0
+  fi
+  exit 1
+fi
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  local _case _present _flags
+  for _case in \
+    "false|-t runtime-test" \
+    "true|--target runtime-test" \
+    "false|-t runtime-test -d" \
+    "false|-t runtime-test --build" \
+    "true|-t runtime-test bash" \
+    "false|--dry-run -t runtime-test"; do
+    _present="${_case%%|*}"
+    _flags="${_case#*|}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_SH_LOG}"
+    # shellcheck disable=SC2086
+    DOCKER_IMAGE_PRESENT="${_present}" run bash "${SANDBOX}/run.sh" ${_flags}
+    assert_failure
+    assert_output --partial "runtime-test"
+    assert_output --partial "just docker build runtime-test"
+    refute_output --partial "unregistered log body"
+    assert_equal "$(cat "${BUILD_SH_LOG}")" ""
+    run grep -E ' (pull|build|up|run|exec|down)( |$)' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh leaves self-managed repo behaviour unchanged for -t runtime-test (#2933)" {
+  local _self="${TEMP_DIR}/self_run_rt"
+  mkdir -p "${_self}/dist/script/docker/lib"
+  cp /source/dist/script/docker/lib/* "${_self}/dist/script/docker/lib/"
+  ln -s /source/dist/script/docker/wrapper/run.sh "${_self}/run.sh"
+  echo "# hand-authored compose" > "${_self}/compose.yaml"
+
+  run bash "${_self}/run.sh" --dry-run -t runtime-test
+  assert_success
+  assert_output --partial "up runtime-test"
+  refute_output --partial "just docker build runtime-test"
+}
