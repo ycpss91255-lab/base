@@ -16,6 +16,22 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "apply reuses an identical legacy backup beyond a numbering gap (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/.env.bak.3"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.3"
+  run find "$TEMP_DIR" -name '.env.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
 @test "reset refuses an unusable backup destination without changing the source (#2732)" {
   echo '# mine' > "$TEMP_DIR/setup.toml"
   mkdir "$TEMP_DIR/setup.toml.bak"
