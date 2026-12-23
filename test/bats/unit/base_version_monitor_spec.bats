@@ -595,3 +595,58 @@ _first_call_line() {
   ! _first_call_line "label-create "
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 }
+
+@test "run: label create failure -> prints reason, exits non-zero, and skips issue create (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABEL_CREATE_FAIL=1
+  export MOCK_LABEL_CREATE_ERR="HTTP 403: Resource not accessible by integration"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_failure
+  assert_output --partial "HTTP 403: Resource not accessible by integration"
+
+  _first_call_line "label-list "
+  _first_call_line "label-create "
+  ! _first_call_line "create issue create "
+}
+
+@test "run: label list failure -> prints reason, exits non-zero, and skips label and issue create (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABEL_LIST_FAIL=1
+  export MOCK_LABEL_LIST_ERR="HTTP 500: Internal Server Error"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_failure
+  assert_output --partial "HTTP 500: Internal Server Error"
+
+  _first_call_line "label-list "
+  ! _first_call_line "label-create "
+  ! _first_call_line "create issue create "
+}
+
+@test "run: up to date -> does not invoke any gh label command (#3021)" {
+  echo "v0.42.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS=""
+  export MOCK_LABEL_LIST_FAIL=1 MOCK_LABEL_CREATE_FAIL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  [ ! -s "${MOCK_CALLS}" ]
+}
+
+@test "run: existing open issue -> does not invoke any gh label command (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_LABELS=""
+  export MOCK_EXISTING="chore: .base behind base — upgrade v0.41.0 -> v0.42.0"
+  export MOCK_LABEL_LIST_FAIL=1 MOCK_LABEL_CREATE_FAIL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  [ ! -s "${MOCK_CALLS}" ]
+}
