@@ -117,3 +117,28 @@ func TestCheckTargetArchConflictAndAllowedBuildArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckReservedBuildArgsMergedLayers(t *testing.T) {
+	const both = "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
+	cases := []struct {
+		name   string
+		layers []string
+		want   int
+	}{
+		{"numbered USER_NAME", []string{"[build]\narg_1 = \"USER_NAME=alice\"\n"}, 1},
+		{"empty TARGETARCH with target_arch", []string{"[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"\"\n"}, 1},
+		{"upper layer clears target_arch", []string{both, "[build]\ntarget_arch = \"\"\n"}, 0},
+		{"upper layer replaces the args", []string{both, "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := make([]string, len(tc.layers))
+			for i, src := range tc.layers {
+				paths[i] = writeLayer(t, src)
+			}
+			if status, fr := runCheckRaw(t, paths...); status != tc.want {
+				t.Fatalf("check = %d, frames = %q; want status %d", status, fr, tc.want)
+			}
+		})
+	}
+}

@@ -396,3 +396,21 @@ _parity_check_case() {
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
 }
+
+@test "reserved build args: shell and config-gen check agree on an empty TARGETARCH and on merged layers (#3071)" {
+  local _bad=() _out="" _refuse _accept
+  local _both="[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
+  _out="$(_parity_check_case refuse "targetarch_empty" \
+    "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case accept "upper_clears_target_arch" "${_both}" \
+    "[build]\ntarget_arch = \"\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case accept "upper_replaces_args" "${_both}" \
+    "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n")" || _bad+=("${_out}")
+  _refuse="$(_parity_check_case refuse "hidden_user_r" "[[build.args]]\nkey = \"USER_GROUP\"\nvalue = \"staff\"\n" \
+    "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n")" \
+    || _accept="$(_parity_check_case accept "hidden_user_a" "[[build.args]]\nkey = \"USER_GROUP\"\nvalue = \"staff\"\n" \
+      "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n")" \
+    || _bad+=("${_refuse}; ${_accept}")
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}
