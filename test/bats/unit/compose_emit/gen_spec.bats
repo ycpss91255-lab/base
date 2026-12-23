@@ -1625,3 +1625,123 @@ GOLDEN
   run diff -u "${TEMP_DIR}/expected.yaml" "${COMPOSE_OUT}"
   assert_success
 }
+
+_resolve_service_checkout_label() {
+  local _compose="${1}" _env="${2}" _svc="${3}" _val="" _var=""
+  _val="$(yq "(.services.\"${_svc}\".build.labels.\"base.image.checkout\" // \"\")" "${_compose}" 2>/dev/null || true)"
+  if [[ -z "${_val}" || "${_val}" == "null" ]]; then
+    _val="$(yq ".services.\"${_svc}\".build.labels[]? // \"\"" "${_compose}" 2>/dev/null \
+      | sed -n 's/^base\.image\.checkout=//p' | head -n 1 || true)"
+  fi
+  [[ -n "${_val}" && "${_val}" != "null" ]] || return 0
+  if [[ "${_val}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)([:-].*)?\}$ ]]; then
+    _var="${BASH_REMATCH[1]}"
+    if [[ -f "${_env}" ]]; then
+      _val="$(sed -n "s/^${_var}=//p" "${_env}" | head -n 1 | tr -d '"'\''')"
+    fi
+  fi
+  printf '%s' "${_val}"
+}
+
+@test "setup.sh apply emits hashed base.image.checkout build label for every buildable service (base#1551)" {
+  create_mock_dir
+  mock_config_gen_docker
+  local _repo="${TEMP_DIR}/co_a" _state="${TEMP_DIR}/xdg_state"
+  mkdir -p "${_repo}" "${_state}"
+  cat > "${_repo}/Dockerfile" <<'DOCK'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS devel-test
+FROM devel AS runtime
+FROM devel AS headless
+DOCK
+  cat > "${_repo}/setup.toml" <<'CONF'
+[deploy]
+gpu_mode = "off"
+dri_groups = "off"
+
+[gui]
+mode = "off"
+
+["stage:headless"]
+"network.ipc" = "private"
+CONF
+  run env XDG_STATE_HOME="${_state}" bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply --base-path '${_repo}' 2>&1
+  "
+  cleanup_mock_dir
+  assert_success
+
+  local _devel_id _headless_id _runtime_id _runtime_ext
+  _devel_id="$(_resolve_service_checkout_label "${_repo}/compose.yaml" "${_repo}/.env.generated" devel)"
+  _headless_id="$(_resolve_service_checkout_label "${_repo}/compose.yaml" "${_repo}/.env.generated" headless)"
+  _runtime_id="$(_resolve_service_checkout_label "${_repo}/compose.yaml" "${_repo}/.env.generated" runtime)"
+  _runtime_ext="$(yq '.services.runtime.extends.service // ""' "${_repo}/compose.yaml")"
+
+  [[ "${_devel_id}" =~ ^[0-9a-f]{32}$ ]]
+  [[ "${_headless_id}" == "${_devel_id}" ]]
+  if [[ -n "${_runtime_id}" ]]; then
+    [[ "${_runtime_id}" == "${_devel_id}" ]]
+  else
+    [[ "${_runtime_ext}" == "devel" ]]
+  fi
+  refute [ -n "$(grep -F 'base.image.checkout' "${_repo}/compose.yaml" | grep -F "${_repo}" || true)" ]
+}
+
+@test "setup.sh apply assigns distinct base.image.checkout values per checkout and records mapping in XDG_STATE_HOME (base#1551)" {
+  create_mock_dir
+  mock_config_gen_docker
+  local _a="${TEMP_DIR}/co_a" _b="${TEMP_DIR}/co_b" _link="${TEMP_DIR}/co_link" _state="${TEMP_DIR}/xdg_state"
+  mkdir -p "${_a}" "${_b}" "${_state}"
+  ln -s "${_a}" "${_link}"
+  local _d
+  for _d in "${_a}" "${_b}"; do
+    cat > "${_d}/Dockerfile" <<'DOCK'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+DOCK
+    printf '%s\n' '[deploy]' 'gpu_mode = "off"' 'dri_groups = "off"' '[gui]' 'mode = "off"' > "${_d}/setup.toml"
+  done
+
+  run env XDG_STATE_HOME="${_state}" bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply --base-path '${_a}' 2>&1
+  "
+  assert_success
+  local _id_a
+  _id_a="$(_resolve_service_checkout_label "${_a}/compose.yaml" "${_a}/.env.generated" devel)"
+
+  run env XDG_STATE_HOME="${_state}" bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply --base-path '${_b}' 2>&1
+  "
+  assert_success
+  local _id_b
+  _id_b="$(_resolve_service_checkout_label "${_b}/compose.yaml" "${_b}/.env.generated" devel)"
+
+  run env XDG_STATE_HOME="${_state}" bash -c "
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply --base-path '${_link}' 2>&1
+  "
+  cleanup_mock_dir
+  assert_success
+  local _id_link
+  _id_link="$(_resolve_service_checkout_label "${_link}/compose.yaml" "${_link}/.env.generated" devel)"
+
+  [[ "${_id_a}" =~ ^[0-9a-f]{32}$ ]]
+  [[ "${_id_b}" =~ ^[0-9a-f]{32}$ ]]
+  [[ "${_id_a}" != "${_id_b}" ]]
+  [[ "${_id_link}" == "${_id_a}" ]]
+
+  local _real_a _real_b
+  _real_a="$(cd -- "${_a}" && pwd -P)"
+  _real_b="$(cd -- "${_b}" && pwd -P)"
+  [ -d "${_state}/base-docker" ]
+  run grep -rF "${_real_a}" "${_state}/base-docker"
+  assert_success
+  run grep -rF "${_real_b}" "${_state}/base-docker"
+  assert_success
+}

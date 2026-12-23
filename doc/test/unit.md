@@ -1896,7 +1896,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (93)
+### test/bats/unit/compose_emit/gen_spec.bats (95)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -2002,6 +2002,8 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml names the invalid restart value when a non-deployable stage with overrides comes first (base#2148)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
+| `setup.sh apply emits hashed base.image.checkout build label for every buildable service (base#1551)` | - |
+| `setup.sh apply assigns distinct base.image.checkout values per checkout and records mapping in XDG_STATE_HOME (base#1551)` | - |
 
 ### test/bats/unit/compose_emit/hostname_spec.bats (5)
 
