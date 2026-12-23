@@ -780,3 +780,48 @@ EOF
   assert [ ! -e "${_repo_a}/log" ]
   assert [ ! -e "${_repo_b}/log" ]
 }
+
+@test "transcript: setup.local.toml overrides setup.toml wrapper_transcript_dir while unrelated local keys inherit (#3031)" {
+  local _repo="${TMP_DIR}/repo" _shared="${TMP_DIR}/shared_dir" _local="${TMP_DIR}/local_dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s" # shared\n' "${_shared}" > "${_repo}/setup.toml"
+  printf '[project]\nname = "wt1"\n' > "${_repo}/setup.local.toml"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_shared}/build/latest.log" ]
+  assert [ ! -e "${_repo}/log" ]
+  printf '[logging]\nwrapper_transcript_dir = "%s" # local\n' "${_local}" > "${_repo}/setup.local.toml"
+  _run_transcript_script "${_repo}" stop 0
+  assert_success
+  assert [ -L "${_local}/stop/latest.log" ]
+  assert [ ! -e "${_shared}/stop" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.local.toml empty wrapper_transcript_dir resets to default repo/log/ (#3031)" {
+  local _repo="${TMP_DIR}/repo" _shared="${TMP_DIR}/shared_dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = ""\n' > "${_repo}/setup.local.toml"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_repo}/log/build/latest.log" ]
+  assert [ ! -e "${_shared}/build" ]
+}
+
+@test "transcript: WRAPPER_TRANSCRIPT_DIR overrides setup.local.toml and setup.toml, while empty env defers to config (#3031)" {
+  local _repo="${TMP_DIR}/repo" _shared="${TMP_DIR}/shared_dir" _local="${TMP_DIR}/local_dir" _env="${TMP_DIR}/env_dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_local}" > "${_repo}/setup.local.toml"
+  WRAPPER_TRANSCRIPT_DIR="${_env}" _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_env}/build/latest.log" ]
+  assert [ ! -e "${_local}/build" ]
+  assert [ ! -e "${_shared}/build" ]
+  WRAPPER_TRANSCRIPT_DIR="" _run_transcript_script "${_repo}" stop 0
+  assert_success
+  assert [ -L "${_local}/stop/latest.log" ]
+  assert [ ! -e "${_env}/stop" ]
+  assert [ ! -e "${_repo}/log" ]
+}
