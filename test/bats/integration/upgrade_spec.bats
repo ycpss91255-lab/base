@@ -1030,6 +1030,79 @@ _assert_fatal_body() {
   [ "$(cat .base/.version)" = "v0.9.5" ]
 }
 
+@test "upgrade.sh: --lang missing value keeps --check exit 2 and names --lang in downstream repo (base#2788)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _val
+  _pre_head="$(git rev-parse HEAD)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --lang --check
+  assert_failure 2
+  _assert_fatal_body "${output}" upgrade_arg_missing_value
+  assert_output --partial '"display":"--lang requires a value (en|zh-TW|zh-CN|ja)"'
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+  [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+
+  run env LOG_FORMAT=text TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --lang --check
+  assert_failure 2
+  assert_output --partial "--lang requires a value (en|zh-TW|zh-CN|ja)"
+  refute_output --partial "Unknown argument"
+  refute_output --partial "Update available"
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+  [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+
+  for _val in "-h" "--" ""; do
+    run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+        ./.base/dist/script/base/upgrade.sh --lang "${_val}"
+    assert_failure 1
+    _assert_fatal_body "${output}" upgrade_arg_missing_value
+    assert_output --partial '"display":"--lang requires a value (en|zh-TW|zh-CN|ja)"'
+    refute_output --partial "Usage:"
+    [ "$(cat .base/.version)" = "v0.9.5" ]
+    [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+
+    run env LOG_FORMAT=text TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+        ./.base/dist/script/base/upgrade.sh --lang "${_val}"
+    assert_failure 1
+    assert_output --partial "--lang requires a value (en|zh-TW|zh-CN|ja)"
+    refute_output --partial "Unknown argument"
+    refute_output --partial "Usage:"
+    [ "$(cat .base/.version)" = "v0.9.5" ]
+    [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+  done
+
+  run env LOG_FORMAT=text TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --lang
+  assert_failure 1
+  assert_output --partial "--lang requires a value (en|zh-TW|zh-CN|ja)"
+  refute_output --partial "Unknown argument"
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+  [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+}
+
+@test "upgrade.sh: --lang xx --check and --lang zh-TW --check keep checking without upgrading (base#2788)" {
+  cd "${DOWN_DIR}"
+  local _pre_head
+  _pre_head="$(git rev-parse HEAD)"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --lang xx --check
+  assert_failure 1
+  assert_output --partial "unsupported --lang value xx"
+  assert_output --partial "Update available"
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+  [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --lang zh-TW --check
+  assert_failure 1
+  refute_output --partial "unsupported --lang value"
+  assert_output --partial "Update available"
+  [ "$(cat .base/.version)" = "v0.9.5" ]
+  [ "$(git rev-parse HEAD)" = "${_pre_head}" ]
+}
+
 # why: A downstream tree copied without its .git dies on the merge-state
 # preflight's `git rev-parse --git-dir`; under set -e that used to leave
 # only git's own stderr and no event naming what failed
