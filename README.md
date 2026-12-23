@@ -341,6 +341,7 @@ or its count drifts from it.
            container_log_keep (20), container_log_days (14) (per-start
            container-log retention; keep-count AND age, stricter wins)
            wrapper_transcript (tee verbs to log/<verb>/; default true),
+           wrapper_transcript_dir (override base dir; empty = <repo>/log),
            wrapper_transcript_keep (20), wrapper_transcript_days (14)
            [logging.<svc>] for per-service key-level override
 ```

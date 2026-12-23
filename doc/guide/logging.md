@@ -67,10 +67,30 @@ docker-ignored automatically.
 
 ```toml
 [logging]
-wrapper_transcript = true   # kill switch (default true)
+wrapper_transcript = true    # kill switch (default true)
+wrapper_transcript_dir = ""  # base dir (default empty = <repo>/log); accepts abs, ~/, or repo-relative path
 wrapper_transcript_keep = 20
 wrapper_transcript_days = 14
 ```
+
+Set `wrapper_transcript_dir` (in `setup.toml` or per-worktree `setup.local.toml`)
+or export `WRAPPER_TRANSCRIPT_DIR` to redirect transcripts out of the repo
+checkout into `<dir>/<verb>/` (with `latest.log` there and no `<repo>/log/`
+created). Precedence matches `WRAPPER_TRANSCRIPT`:
+`WRAPPER_TRANSCRIPT_DIR` > `setup.local.toml` > `setup.toml` > `<repo>/log`.
+An empty `WRAPPER_TRANSCRIPT_DIR` defers to the config files; an empty
+`wrapper_transcript_dir = ""` resets to `<repo>/log`. Relative paths resolve
+against the repo root, a leading `~/` expands to `$HOME`, and missing parent
+directories are created automatically. If the target directory cannot be
+created or written, the wrapper logs a warning naming the path and reason and
+continues with its original exit code.
+
+Multiple repos or worktrees may share one `wrapper_transcript_dir`: each
+transcript filename includes the UTC timestamp and 8-hex trace ID so runs do
+not overwrite one another, while `latest.log` points to the most recent run for
+that verb in the shared directory. Retention pruning operates only inside
+`<dir>/<verb>/` and deletes only files matching the transcript filename format
+(`<YYYYMMDDTHHMMSSZ>-<8hex>.log`), leaving other verbs and user files untouched.
 
 The `WRAPPER_TRANSCRIPT` environment variable **outranks that conf key**,
 in both directions, for one invocation:
