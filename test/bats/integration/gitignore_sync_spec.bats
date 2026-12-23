@@ -15,6 +15,24 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "build reset prompt names the actual numbered backup (#2732)" {
+  bash .base/dist/script/base/init.sh
+  echo '# first' > setup.toml.bak
+  echo '# mine' > setup.toml
+  run bash script/build.sh --reset-conf </dev/null
+  assert_failure 1
+  local prompt="$output"
+  create_mock_dir
+  export CONFIG_GEN_IMAGE=config-gen:setup-spec
+  mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
+  run bash script/build.sh --reset-conf -y
+  cleanup_mock_dir
+  assert_success
+  [[ "$prompt" == *"(backup → $REPO_DIR/setup.toml.bak.1)"* ]] || fail "$prompt"
+  assert_equal "$(cat setup.toml.bak)" '# first'
+  assert_equal "$(cat setup.toml.bak.1)" '# mine'
+}
+
 @test "init refuses an unusable backup destination without changing the source (#2732)" {
   echo '# MINE' > setup.toml
   mkdir setup.toml.bak

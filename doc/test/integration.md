@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **793 tests**.
+Integration specs under `test/bats/integration/`: **794 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1280,7 +1280,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (16)
+### test/bats/integration/gitignore_sync_spec.bats (17)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1290,6 +1290,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 
 | Test | Description |
 |------|-------------|
+| `build reset prompt names the actual numbered backup (#2732)` | - |
 | `init refuses an unusable backup destination without changing the source (#2732)` | - |
 | `init --gen-conf --force preserves the first backup across repeated resets (#2732)` | - |
 | `upgrade delegated force reset preserves the first backup (#2732)` | - |
