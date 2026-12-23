@@ -62,8 +62,11 @@ older than `wrapper_transcript_days` (14), stricter wins. Turn it off
 with `[logging] wrapper_transcript = false`. Interactive verbs
 (`run` attached / `exec` / `setup-tui`) capture only the orchestration
 phase and then detach before the interactive session (`run -d` is
-non-interactive and is captured in full). `log/` is git- and
-docker-ignored automatically.
+non-interactive and is captured in full). The default `<repo>/log/` directory
+is git- and docker-ignored automatically; if `wrapper_transcript_dir` points to
+a different directory inside the repo checkout (not named `log`), transcripts
+there are not ignored automatically — add matching `.gitignore` /
+`.dockerignore` rules or choose a directory outside the repo checkout.
 
 ```toml
 [logging]
@@ -100,9 +103,12 @@ interpret TOML double-quoted backslash escape sequences (`\"`, `\\`, `\n`,
 single-quoted literal string (`'...'`) or `WRAPPER_TRANSCRIPT_DIR`.
 
 Multiple repos or worktrees may share one `wrapper_transcript_dir`: each
-transcript filename includes the UTC timestamp and 8-hex trace ID so runs do
-not overwrite one another, while `latest.log` points to the most recent run for
-that verb in the shared directory. Retention pruning operates only inside
+transcript filename includes the UTC timestamp (to the second) and 8-hex trace
+ID so distinct runs do not overwrite one another, while `latest.log` points to
+the most recent run for that verb in the shared directory. Note that if two
+runs of the same verb share one directory, start in the same UTC second, and
+carry the same trace ID (for example via an inherited `TRACEPARENT`), they
+produce the same filename and the later run overwrites the earlier one. Retention pruning operates only inside
 `<dir>/<verb>/` and deletes only files matching the transcript filename format
 (`<YYYYMMDDTHHMMSSZ>-<8hex>.log`), leaving other verbs and user files untouched.
 Because retention (`wrapper_transcript_keep` and `wrapper_transcript_days`,
