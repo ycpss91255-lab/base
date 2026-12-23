@@ -272,8 +272,8 @@ teardown() { rm -rf "${TMP_DIR}"; }
   mkdir -p "${_d}"
   local _i
   for _i in $(seq -w 1 25); do
-    printf 'x\n' > "${_d}/2026010${_i}.log"
-    touch -d "2026-01-01 00:00:${_i}" "${_d}/2026010${_i}.log" 2>/dev/null || true
+    printf 'x\n' > "${_d}/20260101T0000${_i}Z-000000${_i}.log"
+    touch -d "2026-01-01 00:00:${_i}" "${_d}/20260101T0000${_i}Z-000000${_i}.log" 2>/dev/null || true
   done
   _transcript_prune "${_d}" 20 3650
   run bash -c "ls ${_d}/*.log | wc -l"
@@ -281,14 +281,10 @@ teardown() { rm -rf "${TMP_DIR}"; }
 }
 
 @test "_transcript_prune: keep=0 would delete every transcript (#691)" {
-  # Pins the raw behaviour of prune itself: with keep=0 the count-based
-  # drop removes ALL *.log files. This is why the read-side guard in
-  # _transcript_begin MUST reject 0 (see next test) -- the validator
-  # already does (^[1-9][0-9]*$), but a hand-edited setup.conf bypasses it.
   local _d="${TMP_DIR}/log/build"
   mkdir -p "${_d}"
-  printf 'a\n' > "${_d}/a.log"
-  printf 'b\n' > "${_d}/b.log"
+  printf 'a\n' > "${_d}/20260101T000001Z-aaaaaaaa.log"
+  printf 'b\n' > "${_d}/20260101T000002Z-bbbbbbbb.log"
   _transcript_prune "${_d}" 0 3650
   run bash -c "ls ${_d}/*.log 2>/dev/null | wc -l"
   assert_output "0"
@@ -315,11 +311,11 @@ teardown() { rm -rf "${TMP_DIR}"; }
 @test "_transcript_prune: drops files older than <days> regardless of count (#606)" {
   local _d="${TMP_DIR}/log/build"
   mkdir -p "${_d}"
-  printf 'old\n' > "${_d}/old.log"; touch -d "60 days ago" "${_d}/old.log"
-  printf 'new\n' > "${_d}/new.log"; touch -d "1 day ago" "${_d}/new.log"
+  printf 'old\n' > "${_d}/20260101T000001Z-11111111.log"; touch -d "60 days ago" "${_d}/20260101T000001Z-11111111.log"
+  printf 'new\n' > "${_d}/20260102T000001Z-22222222.log"; touch -d "1 day ago" "${_d}/20260102T000001Z-22222222.log"
   _transcript_prune "${_d}" 20 14
-  assert [ ! -f "${_d}/old.log" ]
-  assert [ -f "${_d}/new.log" ]
+  assert [ ! -f "${_d}/20260101T000001Z-11111111.log" ]
+  assert [ -f "${_d}/20260102T000001Z-22222222.log" ]
 }
 
 # ── end-to-end: tee + finalize ──────────────────────────────────────
