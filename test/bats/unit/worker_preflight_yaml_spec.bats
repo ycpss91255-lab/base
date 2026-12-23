@@ -67,6 +67,53 @@ _check_worker_refs() {
   done
 }
 
+_worker_guard() {
+  local row="$1" side="$2" guard variable body
+  guard="$(jq -ce --arg side "$side" '.[$side] | select(.run and
+    (has("if") | not) and (."continue-on-error" // false | not))' <<< "$row")"
+  variable="$(jq -er '.env | to_entries[] |
+    select((.value | tostring | gsub("[[:space:]]"; "")) == "${{job.workflow_sha}}") |
+    .key' <<< "$guard")"
+  [[ "$variable" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+  body="$(jq -er '.run' <<< "$guard")"
+  run env "$variable=$expected" bash -eo pipefail -c "$body"
+  assert_success
+  local invalid
+  for invalid in "${@:3}"; do
+    run env "$variable=$invalid" bash -eo pipefail -c "$body"
+    assert_failure
+    [[ "$output" =~ [Ss][Hh][Aa]|[Cc]ommit|[Vv]ersion|[Hh][Ee][Aa][Dd] ]]
+  done
+}
+
+_worker_guards() {
+  local side="$1" wf rows row path expected
+  cd "$BATS_TEST_TMPDIR"
+  for wf in "$BUILD_WF" "$RELEASE_WF" "/source/.github/workflows/publish-worker.yaml"; do
+    rows="$(_base_checkouts "$wf")"
+    while IFS= read -r row; do
+      echo "$wf $row"
+      if [[ "$side" == before ]]; then
+        expected=0123456789abcdef0123456789abcdef01234567
+        _worker_guard "$row" before "" "${expected:1}" "${expected}0" "z${expected:1}"
+      else
+        path="$(jq -er '.checkout.path' <<< "$row")"
+        [[ "$path" =~ ^[.a-zA-Z0-9_-]+$ && "$path" != .. ]]
+        git init -q "$path"
+        GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture \
+          GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid \
+          git -C "$path" commit -q --allow-empty -m fixture
+        expected="$(git -C "$path" rev-parse HEAD)"
+        _worker_guard "$row" after 0123456789abcdef0123456789abcdef01234567
+      fi
+    done <<< "$rows"
+  done
+}
+
+@test "workers reject an empty or malformed workflow SHA before every base checkout (#3066)" {
+  _worker_guards before
+}
+
 @test "build-worker.yaml: declares a preflight job (#800)" {
   run code_grep -E '^  preflight:$' "${BUILD_WF}"
   assert_success
