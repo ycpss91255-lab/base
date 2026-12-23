@@ -2277,7 +2277,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (30)
+### test/bats/unit/conf_toml_writer_spec.bats (36)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2311,6 +2311,12 @@ docker interaction from inside the test.
 | `_write_setup_conf: a removal the rewrite did not make is refused, and the file is untouched` | A removal that did NOTHING leaves a file the parse gate is happy with -- readable, with the value still in it. The writers edit a key written on its own line, and `resources = { shm_size = "64m" }` is a valid inline table the bridge finds `resources.shm_size` inside: the rewrite copied the line through, parsed clean, and `setup.sh remove resources.shm_size` reported success and exit 0 with the limit still configured. So the gate now asks the reader what the file SAYS, which is the only check that also covers a shape nobody has thought of yet. A numbered-family key is excluded on purpose, and the helper's header says why: removing an array entry COMPACTS the ones after it, so `<prefix>_N` is expected to survive holding the next value, and whether that is right for slot 1 of `[volumes]` is base#1233's open question -- not something this gate may settle by refusing. |
 | `_write_setup_conf: an array removal the rewrite did not make is refused` | The question an array-entry removal can be asked WITHOUT answering base#1233. Compaction means `<prefix>_N` is expected to survive holding the next value, so an absence check would fail on a correct removal -- but the family getting SHORTER is unambiguous either way, and says nothing about which value lands where. The first spelling of this gate excused array keys unconditionally, and an inline ARRAY is a spelling the line-oriented writer cannot reach any more than an inline table: `args = [{ key = "FOO", value = "bar" }]` exposes `build.arg_1` to the reader, the rewrite left it untouched, and the removal reported success with `FOO=bar` still active. |
 | `_write_setup_conf: a block-spelled array removal compacts and is accepted` | The control, and the half the length check must not break. A removal the writer CAN make compacts, so `arg_1` survives holding what was `arg_2` -- which is exactly why the check is on the length and not on the key's absence. A gate that refused this would have made `setup.sh remove` unusable on every numbered family. |
+| `_write_setup_conf keeps trailing notes at EOF after removing the last entry (#2968)` | - |
+| `_write_setup_conf keeps comments when removing the only array entry leaves an empty array (#2968)` | - |
+| `_write_setup_conf drops hash lines inside a removed multiline string and keeps following comment (#2968)` | - |
+| `_write_setup_conf keeps a comment between the key and a removed multiline value (#2968)` | - |
+| `_write_setup_conf drops a hash line that carries the closing quotes of a removed value (#2968)` | - |
+| `_write_setup_conf drops a hash line inside a removed literal multiline value (#2968)` | - |
 | `_write_setup_conf: removing slot 1 of [volumes] while a later mount survives is refused` | The one array position that identifies something rather than just ordering it. Removing an entry COMPACTS the ones after it, so `remove volumes.mount_1` promotes whatever was slot 2 -- and slot 1 of `[volumes]` is the workspace bind, by POSITION and nothing else. Measured both ways on a two-mount file: with the promoted bind's source PRESENT, `_reconcile_workspace_path` honours it as a deliberately pinned workspace with no warning at all and WS_PATH resolves to the operator's data directory; with it ABSENT, the stale-path branch WARNs and overwrites the operator's own bind with the portable workspace mount. Neither is a removal of mount_1. So the save is declined before the rewrite is built -- the answer the converter already gives for a shape it cannot represent faithfully -- and the message names the CLEAR, which is the published opt-out and moves no other slot. |
 | `_write_setup_conf: removing slot 1 of [volumes] when it is the only mount is not refused` | The refusal above has to be NARROW or it is a blanket ban on `remove`. Slot 1 can only be taken over when something is left to promote into it, so removing the one and only mount cannot corrupt anything: the array is replaced by nothing, which is `volumes = []`, and `_reconcile_workspace_path` reads that as the cleared workspace -- its silent branch, which touches no file. This is the control for the containment, pinned through the MERGE rather than the file text. |
 | `_write_setup_conf: a [volumes] removal above slot 1 still compacts` | The second control, and the ordinary case the containment must not touch: an entry ABOVE slot 1. Removing it compacts the entries after it and leaves slot 1 exactly where it was, so the workspace bind is never promoted into or out of. A gate that refused this would have made `setup.sh remove` unusable on `[volumes]` altogether. |
@@ -8327,7 +8333,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (230)
+### test/bats/unit/setup_cmd_spec.bats (237)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8434,6 +8440,13 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `main remove rejects unknown section` | - |
 | `main remove preserves comments + remaining keys` | - |
 | `main add then remove round-trips` | - |
+| `remove build.arg A keeps notes before B (#2968)` | - |
+| `remove build.arg B keeps notes before network (#2968)` | - |
+| `remove volumes.mount and environment.env both keep following table notes (#2968)` | - |
+| `remove network.port keeps trailing comments and add-then-remove stays byte-identical (#2968)` | - |
+| `remove middle build.arg leaves a single blank line before following banner comment (#2968)` | - |
+| `remove build.arg adjacent to the previous entry keeps the only blank line before the next banner (#2968)` | - |
+| `remove build.arg keeps the blank line between two following comments (#2968)` | - |
 | `add then remove environment.env gives back a byte-identical setup.toml (base#1363)` | the issue's own reproduction: a table `add` creates has to go again with its last key, and no other line of a shipped-shaped file may move. |
 | `add then remove network.port gives back a byte-identical setup.toml (base#1363)` | the `[[...]]` half of the round trip; the only case where the emptied `ports = []` declaration has to come back in its own place. |
 | `remove of an existing key changes only that key's line (base#1363)` | pins the in-place guarantee without `add` in the loop, so a writer that only undoes its own appends cannot pass by luck. |
