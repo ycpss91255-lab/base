@@ -649,3 +649,47 @@ teardown() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output --partial "sha256:aaaa11111111"
 }
+
+@test "build.sh removes kept tags belonging to this checkout for the built stage after a successful build (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id _own_id
+  _setup_checkout_dir "${_other}" "mockimg"
+  _other_id="$(_extract_checkout_label "${_other}/compose.yaml" "${_other}/.env.generated")"
+  _other_id="${_other_id:-11111111111111111111111111111111}"
+  _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
+
+  {
+    printf 'mockuser/mockimg:devel\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${_own_id}"
+    printf 'mockuser/mockimg:devel-kept-cccc33333333\tsha256:cccc333333330000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}"
+    printf 'mockuser/mockimg:runtime-kept-dddd44444444\tsha256:dddd444444440000000000000000000000000000000000000000000000000000\t%s\n' "${_own_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-bbbb22222222"
+
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  refute_output --partial "cccc33333333"
+  refute_output --partial "bbbb22222222"
+  refute_output --partial "dddd44444444"
+}
+
+@test "build.sh keeps this checkout's kept tag when the rebuild fails (base#1551)" {
+  local _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
+  {
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${_own_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  export DOCKER_BUILD_RC=1
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_failure
+
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "devel-kept-aaaa11111111"
+}
