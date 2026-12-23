@@ -3113,7 +3113,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_quoting_spec.bats (12)
+### test/bats/unit/deploy_compose_quoting_spec.bats (13)
 
 | Test | Description |
 |------|-------------|
@@ -3129,6 +3129,7 @@ not inherit it.
 | `_generate_resolved_compose: non-standard shm_size escapes YAML-special values and reads back as string (#2971)` | - |
 | `_generate_resolved_compose: gpu_capabilities quotes unknown tokens with flow chars, quotes, and backslashes (#2971)` | - |
 | `_generate_resolved_compose: gpu_capabilities quotes unknown boolean and numeric tokens as strings (#2971)` | - |
+| `_generate_resolved_compose: every known gpu capability and valid shm_size unit keeps byte-identical output (#2971)` | - |
 
 ### test/bats/unit/deploy_compose_spec.bats (14)
 

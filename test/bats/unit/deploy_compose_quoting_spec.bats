@@ -284,3 +284,24 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" "${_expr}[${_i}]" "${_want[_i]}"
   done
 }
+
+@test "_generate_resolved_compose: every known gpu capability and valid shm_size unit keeps byte-identical output (#2971)" {
+  local _v _i=0 _d _out
+  local -a _sizes=('1024b' '64k' '512mb' '2G' '1GB')
+  for _v in "${_sizes[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/known-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "force"' "gpu_count = 1" \
+      'gpu_capabilities = "gpu compute utility graphics all video display compat32 ngx"' \
+      'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "host"' 'ipc = "private"' \
+      "[resources]" "shm_size = \"${_v}\""
+    _assert_exact_line "${_out}" "    shm_size: ${_v}"
+    _assert_exact_line "${_out}" \
+      '              capabilities: [gpu, compute, utility, graphics, all, video, display, compat32, ngx]'
+    _assert_yq_str "${_out}" '.services.runtime.shm_size' "${_v}"
+  done
+}
