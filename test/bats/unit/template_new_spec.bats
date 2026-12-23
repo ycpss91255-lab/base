@@ -119,6 +119,40 @@ setup_template_recipe() {
   export LC_ALL=C.UTF-8
 }
 
+assert_missing_template_lang() {
+  run "$@"
+  assert_failure 2
+  assert_line "[template new] ERROR: --lang requires a value"
+  assert_equal "$(find script/local -mindepth 1)" "script/local/justfile.local"
+  assert cmp seed script/local/justfile.local
+}
+
+@test "new.sh and just template new reject missing --lang values before scaffolding" {
+  setup_template_recipe
+  printf '# existing group\n' > seed
+  cp seed script/local/justfile.local
+  local entry value
+  local -a cmd
+  for entry in direct recipe; do
+    cmd=(./script/template/new.sh)
+    if [[ "$entry" == recipe ]]; then
+      cmd=(just template new)
+    fi
+    for value in -h --dry-run -- ""; do
+      assert_missing_template_lang "${cmd[@]}" --lang "$value" grpx
+    done
+    assert_missing_template_lang "${cmd[@]}" grpx --lang
+    run "${cmd[@]}" --lang xx "$entry"
+    assert_success
+    assert_output --partial "unsupported --lang value xx"
+    assert [ -f "script/local/$entry/$entry.sh" ]
+    if [[ "$entry" == direct ]]; then
+      mv script/local/direct direct
+      cp seed script/local/justfile.local
+    fi
+  done
+}
+
 @test "just template new demo --lang ja creates the group with a Japanese message" {
   setup_template_recipe
   run just template new demo --lang ja

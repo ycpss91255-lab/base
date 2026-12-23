@@ -182,7 +182,6 @@ teardown() {
   assert_output 'eval "$(JUST_COMPLETE=bash just)"'
 }
 
-# why: missing flag value -> exit 1, no arg-loop spin
 @test "--shell with no value is a usage error, not an infinite loop (#955)" {
   # `shift 2` with a single positional left fails and shifts NOTHING, so a
   # swallowed failure left `$1` as `--shell` and the arg loop spun
@@ -190,6 +189,64 @@ teardown() {
   # two flags must fail the same way.
   # A 124 here is the timeout firing, i.e. the loop is still infinite.
   run timeout 10 "${COMPLETIONS}" install --shell
-  assert_equal "${status}" 1
+  assert_equal "${status}" 2
   assert_output --partial "--shell requires a value"
+}
+
+assert_missing_completion_value() {
+  local option="$1"
+  shift
+  run timeout 10 "$@"
+  assert_failure 2
+  assert_line "[completions] ERROR: $option requires a value"
+  assert diff -r baseline home
+  assert diff -r data-before data
+  assert diff -r config-before config
+}
+
+@test "completions and just base completions reject missing values before install or uninstall" {
+  cleanup_mock_dir
+  cd "$SANDBOX"
+  mkdir -p script/base script/docker/lib
+  cp "$COMPLETIONS" /source/dist/script/base/justfile.base script/base/
+  cp /source/dist/script/docker/lib/i18n.sh script/docker/lib/
+  printf "%s\n" "mod base 'script/base/justfile.base'" > justfile
+  export SHELL=/bin/bash
+  cp -r home baseline
+  cp -r config config-before
+  local entry action option value
+  local -a cmd
+  for action in install uninstall; do
+    if [[ "$action" == uninstall ]]; then
+      mkdir -p "$(dirname "$BASH_TARGET")"
+      printf 'existing loader\n' > "$BASH_TARGET"
+    fi
+    cp -r data data-before
+    for entry in direct recipe; do
+      cmd=("$COMPLETIONS")
+      if [[ "$entry" == recipe ]]; then
+        cmd=(just base completions)
+      fi
+      for option in --lang --shell; do
+        for value in --help --lang -h -- ""; do
+          assert_missing_completion_value "$option" "${cmd[@]}" "$action" "$option" "$value"
+        done
+        assert_missing_completion_value "$option" "${cmd[@]}" "$action" "$option"
+      done
+    done
+    mv data-before "$action-before"
+  done
+  for entry in direct recipe; do
+    cmd=("$COMPLETIONS")
+    if [[ "$entry" == recipe ]]; then
+      cmd=(just base completions)
+    fi
+    run "${cmd[@]}" install --shell bash --lang xx
+    assert_success
+    assert_output --partial "unsupported --lang value xx"
+    assert grep -F JUST_COMPLETE "$BASH_TARGET"
+    run "${cmd[@]}" uninstall --shell bash
+    assert_success
+    assert [ ! -e "$BASH_TARGET" ]
+  done
 }
