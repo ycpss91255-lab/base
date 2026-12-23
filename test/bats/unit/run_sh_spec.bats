@@ -1743,3 +1743,152 @@ EOS
     esac
   done
 }
+
+_downstream_fixture() {
+  DOWNSTREAM="${TEMP_DIR}/downstream"
+  mkdir -p "${DOWNSTREAM}/.base/dist/script/docker/lib" \
+           "${DOWNSTREAM}/.base/dist/script/docker/wrapper" \
+           "${DOWNSTREAM}/.base/dockerfile" \
+           "${DOWNSTREAM}/script" \
+           "${DOWNSTREAM}/config/docker"
+  cp /source/dist/script/docker/lib/* "${DOWNSTREAM}/.base/dist/script/docker/lib/"
+  cp "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" \
+     "${DOWNSTREAM}/.base/dist/script/docker/wrapper/setup.sh"
+  chmod +x "${DOWNSTREAM}/.base/dist/script/docker/wrapper/setup.sh"
+  ln -s /source/dist/script/docker/wrapper/run.sh "${DOWNSTREAM}/script/run.sh"
+  printf '%s\n' USER_NAME=tester IMAGE_NAME=mockimg DOCKER_HUB_USER=mockuser \
+    > "${DOWNSTREAM}/.env.generated"
+  : > "${DOWNSTREAM}/setup.toml"
+  : > "${DOWNSTREAM}/compose.yaml"
+  printf 'v0.43.0\n' > "${DOWNSTREAM}/.base/.version"
+  printf 'FROM alpine:3.20\n' > "${DOWNSTREAM}/.base/dockerfile/Dockerfile.test-tools"
+  export DOWNSTREAM
+  export IMAGE_STATE_DIR="${TEMP_DIR}/images"
+  export BUILD_LOG="${TEMP_DIR}/downstream_build.log"
+  export DOCKER_LOG="${TEMP_DIR}/downstream_docker.log"
+  export OWNER_ROWS="${TEMP_DIR}/downstream_owners"
+  mkdir -p "${IMAGE_STATE_DIR}" "${TEMP_DIR}/other"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  : > "${OWNER_ROWS}"
+  touch "${TEMP_DIR}/other/justfile"
+  export OTHER_ROW="cid-other\t${TEMP_DIR}/other"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  ps) cat "${OWNER_ROWS}" ;;
+  image)
+    [[ "$2" == "inspect" ]] || exit 0
+    _tag=""
+    for _a in "${@:3}"; do
+      case "${_a}" in
+        -*|*'{{'*) continue ;;
+        *:*) _tag="${_a##*:}"; break ;;
+      esac
+    done
+    [[ -n "${_tag}" && -e "${IMAGE_STATE_DIR}/${_tag}" ]]
+    ;;
+  compose)
+    if [[ " $* " == *" pull "* ]]; then
+      if [[ -n "${PULL_SUCCEEDS_FOR:-}" && " $* " == *" ${PULL_SUCCEEDS_FOR}"* ]]; then
+        : > "${IMAGE_STATE_DIR}/${PULL_SUCCEEDS_FOR}"
+      fi
+      exit 0
+    fi
+    if [[ " $* " == *" build "* ]]; then
+      if [[ " $* " != *" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0 "* \
+         && " $* " != *" --build-arg=TEST_TOOLS_IMAGE=test-tools:v0.43.0 "* ]]; then
+        printf 'failed to solve: base name (${TEST_TOOLS_IMAGE}) should not be blank\n' >&2
+        exit 1
+      fi
+      : > "${IMAGE_STATE_DIR}/${!#}"
+      exit 0
+    fi
+    exit 0
+    ;;
+esac
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+_downstream_build_stub() {
+  cat > "${DOWNSTREAM}/script/build.sh" <<'EOS'
+#!/usr/bin/env bash
+printf 'script/build.sh %s\n' "$*" >> "${BUILD_LOG}"
+[[ -z "${OTHER_ROW_ON_BUILD_SH:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_BUILD_SH}" >> "${OWNER_ROWS}"
+_tgt="${!#}"
+[[ -z "${_tgt}" || "${_tgt}" == -* ]] || : > "${IMAGE_STATE_DIR}/${_tgt}"
+EOS
+  chmod +x "${DOWNSTREAM}/script/build.sh"
+}
+
+@test "run.sh delegates missing image builds to script/build.sh in downstream layout across -d, foreground, and -t (base#2165)" {
+  _downstream_fixture
+  _downstream_build_stub
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run grep -E '^script/build\.sh (.* )?devel$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* pull --ignore-pull-failures devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/devel"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -- true
+  assert_success
+  run grep -E '^script/build\.sh (.* )?devel$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* exec devel true$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/runtime"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -t runtime
+  assert_success
+  run grep -E '^script/build\.sh (.* )?runtime$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* pull --ignore-pull-failures runtime$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up runtime$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/devel"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  PULL_SUCCEEDS_FOR=devel run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output ""
+  run grep -E '^compose .* pull --ignore-pull-failures devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output ""
+  run grep -E '^compose .* (pull|build) ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
