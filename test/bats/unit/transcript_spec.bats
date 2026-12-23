@@ -829,7 +829,7 @@ EOF
 @test "_transcript_prune: keeps user files and non-transcript .log files in the same verb dir (#3031)" {
   local _d="${TMP_DIR}/custom/build" _d2="${TMP_DIR}/custom/count_only" _i
   mkdir -p "${_d}" "${_d2}"
-  for _i in $(seq -w 1 5); do
+  for _i in 01 02 03 04 05; do
     printf 'old\n' > "${_d}/20250101T0000${_i}Z-000000${_i}.log"
     touch -d "60 days ago" "${_d}/20250101T0000${_i}Z-000000${_i}.log"
   done
@@ -838,6 +838,8 @@ EOF
   printf 'user\n' > "${_d}/notes.log"; touch -d "60 days ago" "${_d}/notes.log"
   printf 'user\n' > "${_d}/my-build.log"; touch -d "60 days ago" "${_d}/my-build.log"
   printf 'user\n' > "${_d}/README.txt"; touch -d "60 days ago" "${_d}/README.txt"
+  assert [ -f "${_d}/20250101T000001Z-00000001.log" ]
+  assert [ -f "${_d}/20250101T000005Z-00000005.log" ]
   _transcript_prune "${_d}" 1 14
   assert [ ! -e "${_d}/20250101T000001Z-00000001.log" ]
   assert [ ! -e "${_d}/20250101T000005Z-00000005.log" ]
