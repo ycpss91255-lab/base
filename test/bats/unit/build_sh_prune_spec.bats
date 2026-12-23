@@ -490,3 +490,114 @@ teardown() {
   assert_success
   assert_output --partial "--no-prune"
 }
+
+@test "build.sh keeps all stages of another checkout before build and prints one summary with docker rmi (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id _other_real _devel_id _rt_id _kept_id _unrelated_id
+  _setup_checkout_dir "${_other}" "mockimg"
+  _other_real="$(cd -- "${_other}" && pwd -P)"
+  _other_id="$(_extract_checkout_label "${_other}/compose.yaml" "${_other}/.env.generated")"
+  _other_id="${_other_id:-11111111111111111111111111111111}"
+
+  _devel_id="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  _rt_id="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  _kept_id="sha256:cccc333333330000000000000000000000000000000000000000000000000000"
+  _unrelated_id="sha256:dddd444444440000000000000000000000000000000000000000000000000000"
+
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_devel_id}" "${_other_id}"
+    printf 'mockuser/mockimg:runtime\t%s\t%s\n' "${_rt_id}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-cccc33333333\t%s\t%s\n' "${_kept_id}" "${_other_id}"
+    printf 'otheruser/otherimg:devel\t%s\t%s\n' "${_unrelated_id}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
+  export DOCKER_DROP_UNTAGGED=1
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+
+  local _tags _calls _rmi_lines _tag_d_ln _tag_r_ln _build_ln
+  _tags="$(< "${DOCKER_TAG_LOG}")"
+  _calls="$(< "${DOCKER_CALL_LOG}")"
+
+  [[ "${_tags}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
+  [[ "${_tags}" == *"mockuser/mockimg:runtime-kept-bbbb22222222"* ]]
+  [[ "${_tags}" != *"-kept-cccc33333333-kept-"* ]]
+  [[ "${_tags}" != *"otheruser/otherimg"* ]]
+
+  _tag_d_ln="$(grep -n 'tag .*mockuser/mockimg:devel-kept-aaaa11111111' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  _tag_r_ln="$(grep -n 'tag .*mockuser/mockimg:runtime-kept-bbbb22222222' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  _build_ln="$(grep -n 'compose .* build ' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  [ -n "${_tag_d_ln}" ] && [ -n "${_tag_r_ln}" ] && [ -n "${_build_ln}" ]
+  (( _tag_d_ln < _build_ln ))
+  (( _tag_r_ln < _build_ln ))
+
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "aaaa11111111"
+  refute_output --partial "bbbb22222222"
+
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  assert_output --partial "aaaa11111111"
+  assert_output --partial "bbbb22222222"
+  assert_output --partial "${_other_real}"
+
+  _rmi_lines="$(grep 'docker rmi ' <<< "${output}" || true)"
+  [ "$(wc -l <<< "${_rmi_lines}")" -eq 1 ]
+  [[ "${_rmi_lines}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
+  [[ "${_rmi_lines}" == *"mockuser/mockimg:runtime-kept-bbbb22222222"* ]]
+}
+
+@test "build.sh keeps unlabeled legacy images before build and does not rmi them (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL=""
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "docker rmi "
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}
+
+@test "build.sh keeps a foreign image whose checkout id is missing from XDG_STATE_HOME (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL="99999999999999999999999999999999"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}
+
+@test "build.sh still keeps another checkout image with --no-prune and does not tag under --dry-run (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id
+  _setup_checkout_dir "${_other}" "mockimg"
+  _other_id="$(_extract_checkout_label "${_other}/compose.yaml" "${_other}/.env.generated")"
+  _other_id="${_other_id:-11111111111111111111111111111111}"
+
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL="${_other_id}"
+
+  run bash "${SANDBOX}/build.sh" --dry-run devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output ""
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  rm -f "${DOCKER_STORE_SEEDED}"
+  : > "${DOCKER_STORE_FILE}"
+  run bash "${SANDBOX}/build.sh" --no-prune devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}

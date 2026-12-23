@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (8)
+### test/bats/unit/build_sh_prune_spec.bats (12)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -501,6 +501,10 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --no-prune skips prune even when id displaced` | - |
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
+| `build.sh keeps all stages of another checkout before build and prints one summary with docker rmi (base#1551)` | - |
+| `build.sh keeps unlabeled legacy images before build and does not rmi them (base#1551)` | - |
+| `build.sh keeps a foreign image whose checkout id is missing from XDG_STATE_HOME (base#1551)` | - |
+| `build.sh still keeps another checkout image with --no-prune and does not tag under --dry-run (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
