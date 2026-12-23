@@ -4827,7 +4827,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (133)
+### test/bats/unit/init_spec.bats (134)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4971,6 +4971,7 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `main: usage documents that unknown arguments are refused (base#2535)` | AC6 -- usage states that unknown arguments are refused instead of leaving a reader to assume they are ignored |
 | `main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)` | AC1 -- two modes in one argv used to resolve to whichever came first, so a query (--list-*) after --gen-conf silently wrote the conf. Conflicting modes are refused like an unknown argument |
 | `main: --help after --gen-conf prints usage and writes nothing (base#2535)` | AC5 -- --help answers wherever it appears instead of being shadowed by an earlier --gen-conf that writes the conf |
+| `_init_restore_index: restores multiple index entries with staged blobs and keeps existing entries (#2714)` | - |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 

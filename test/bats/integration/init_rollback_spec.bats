@@ -474,3 +474,39 @@ _seed_template_remote() {
   assert_success
   assert_output "operator edit"
 }
+
+@test "just base init: a mid-migration failure restores multiple tracked derived files and staged content (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  _seed_subtree "${CONSUMER}"
+  _seed_consumer_files "${CONSUMER}"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" add -f -- .env
+  git -C "${CONSUMER}" commit -q -m "consumer at v0.41.0"
+
+  printf 'staged-compose\n' > "${CONSUMER}/compose.yaml"
+  printf 'IMAGE_NAME=worktree-env\nUSER_NAME=operator\n' > "${CONSUMER}/.env"
+  printf 'operator edit\n' > "${CONSUMER}/NOTES.md"
+  git -C "${CONSUMER}" add -f -- compose.yaml NOTES.md
+
+  local _before_index
+  _before_index="$(git -C "${CONSUMER}" ls-files -s)"
+
+  cd "${CONSUMER}"
+  run env PATH="$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+
+  run git -C "${CONSUMER}" ls-files -s
+  assert_success
+  assert_output "${_before_index}"
+  run git -C "${CONSUMER}" show ":compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  run git -C "${CONSUMER}" show ":.env"
+  assert_success
+  assert_output $'IMAGE_NAME=hand-written\nUSER_NAME=operator'
+  run git -C "${CONSUMER}" show ":NOTES.md"
+  assert_success
+  assert_output "operator edit"
+  assert_equal "$(cat "${CONSUMER}/.env")" $'IMAGE_NAME=worktree-env\nUSER_NAME=operator'
+}

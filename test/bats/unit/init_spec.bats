@@ -2400,3 +2400,37 @@ _assert_tree_untouched() {
   assert_equal "$(_main_calls _gen_setup_conf)" 0
   _assert_tree_untouched
 }
+
+@test "_init_restore_index: restores multiple index entries with staged blobs and keeps existing entries (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml .env.generated .Dockerfile.generated
+  printf 'staged-compose\n' > "${TMP_REPO}/compose.yaml"
+  printf 'staged-env-gen\n' > "${TMP_REPO}/.env.generated"
+  chmod 755 "${TMP_REPO}/.env.generated"
+  git -C "${TMP_REPO}" add -f -- compose.yaml .env.generated
+  printf 'worktree-compose\n' > "${TMP_REPO}/compose.yaml"
+  printf 'worktree-env-gen\n' > "${TMP_REPO}/.env.generated"
+  _init_snapshot
+  printf 'live-dockerfile-gen\n' > "${TMP_REPO}/.Dockerfile.generated"
+  git -C "${TMP_REPO}" add -f -- .Dockerfile.generated
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  git -C "${TMP_REPO}" rm --cached -f -q -- compose.yaml .env.generated
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" show ":compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  run git -C "${TMP_REPO}" show ":.env.generated"
+  assert_success
+  assert_output "staged-env-gen"
+  run git -C "${TMP_REPO}" show ":.Dockerfile.generated"
+  assert_success
+  assert_output "live-dockerfile-gen"
+  assert_equal "$(cat "${TMP_REPO}/compose.yaml")" "worktree-compose"
+  _init_rollback_cleanup
+}
