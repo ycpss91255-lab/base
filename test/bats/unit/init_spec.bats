@@ -2554,3 +2554,32 @@ _assert_tree_untouched() {
   assert_failure
   _init_rollback_cleanup
 }
+
+@test "_init_restore_index: a subdirectory entry leaves a same-named top-level entry alone (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'top-level-env\n' > "${TMP_REPO}/.env"
+  printf 'docker-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- .env docker/.env
+  git -C "${TMP_REPO}" commit -q -m "init"
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  git -C "${REPO_ROOT}" rm --cached -q -- .env
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" show ":.env"
+  assert_success
+  assert_output "top-level-env"
+  _init_rollback_cleanup
+}
