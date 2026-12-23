@@ -98,7 +98,12 @@ main() {
   else
     printf '%s\n' "${line}" >> "${reg}"
   fi
-  printf 'created group %q -- run: just %s <recipe>\n' "${name}" "${name}"
+  case "${_LANG}" in
+    zh-TW) printf '已建立群組 %q，請執行：just %s <recipe>\n' "${name}" "${name}" ;;
+    zh-CN) printf '已创建命令组 %q，请运行：just %s <recipe>\n' "${name}" "${name}" ;;
+    ja) printf 'グループ %q を作成しました。実行方法：just %s <recipe>\n' "${name}" "${name}" ;;
+    *) printf 'created group %q -- run: just %s <recipe>\n' "${name}" "${name}" ;;
+  esac
 }
 
 main "$@"
