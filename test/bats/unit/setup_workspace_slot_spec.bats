@@ -328,3 +328,19 @@ _no_volumes_section() {
   refute_output --partial 'overwritten by the portable workspace mount'
   cmp "${REPO}/setup.toml" "${TEMP_DIR}/before"
 }
+
+@test "apply --print-resolved keeps the mount_1 note off stdout (#2929)" {
+  _repo
+  _write_mounts "${REPO}/setup.toml" 'myvol:/data'
+  local _s="${TEMP_DIR}/apply_resolved.sh"
+  printf 'source /source/dist/script/docker/wrapper/setup.sh\nmain apply --base-path %q --print-resolved 2>/dev/null\n' \
+    "${REPO}" > "${_s}"
+  run bash "${_s}"
+  assert_success
+  assert_line "WS_PATH=${REPO_REAL}"
+  refute_output --partial "volumes.mount_1"
+  local _line
+  for _line in "${lines[@]}"; do
+    [[ "${_line}" =~ ^[A-Z0-9_]+= ]] || fail "non KEY=VALUE on stdout: ${_line}"
+  done
+}
