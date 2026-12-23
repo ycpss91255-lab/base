@@ -918,3 +918,45 @@ STUB
   assert_output --partial "WARN"
   assert_output --partial "${_ext}/build/20260625T000000Z-01234567.log"
 }
+
+_run_setup_help_from() {
+  local _cwd="$1" _repo="$2"
+  local _script="${TMP_DIR}/run_setup_help_from.sh"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+cd "$1" || exit 99
+export FILE_PATH="$2"
+exec bash /source/dist/script/docker/wrapper/setup.sh --help
+EOF
+  run bash "${_script}" "${_cwd}" "${_repo}"
+}
+
+@test "transcript: setup.sh run outside the repo resolves relative config and env dirs against the repo root (#3031)" {
+  local _repo="${TMP_DIR}/ws/myrepo" _else="${TMP_DIR}/else/where"
+  mkdir -p "${_repo}" "${_else}"
+  printf '[logging]\nwrapper_transcript_dir = "../conf_logs"\n' > "${_repo}/setup.toml"
+  _run_setup_help_from "${_else}" "${_repo}"
+  assert_success
+  assert [ -L "${TMP_DIR}/ws/conf_logs/setup/latest.log" ]
+  WRAPPER_TRANSCRIPT_DIR="env_logs/nested" _run_setup_help_from "${_else}" "${_repo}"
+  assert_success
+  assert [ -L "${_repo}/env_logs/nested/setup/latest.log" ]
+  assert [ ! -e "${TMP_DIR}/else/conf_logs" ]
+  assert [ ! -e "${_else}/env_logs" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh expands a leading ~/ read from setup.toml and setup.local.toml (#3031)" {
+  local _repo="${TMP_DIR}/repo" _home="${TMP_DIR}/home"
+  mkdir -p "${_repo}" "${_home}"
+  printf '[logging]\nwrapper_transcript_dir = "~/shared"\n' > "${_repo}/setup.toml"
+  HOME="${_home}" _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert [ -L "${_home}/shared/setup/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = "~/personal"\n' > "${_repo}/setup.local.toml"
+  HOME="${_home}" _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert [ -L "${_home}/personal/setup/latest.log" ]
+  assert [ ! -e "${_repo}/~" ]
+  assert [ ! -e "${_repo}/log" ]
+}
