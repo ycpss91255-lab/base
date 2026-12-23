@@ -3113,7 +3113,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_spec.bats (14)
+### test/bats/unit/deploy_compose_spec.bats (16)
 
 | Test | Description |
 |------|-------------|
@@ -3131,6 +3131,8 @@ not inherit it.
 | `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
 | `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
 | `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
+| `_generate_resolved_compose: invalid [lifecycle] restart warns once with bad value and fallback unless-stopped (#2972)` | - |
+| `_generate_resolved_compose: valid, empty, and unset [lifecycle] restart stay quiet while invalid warns (#2972)` | - |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 

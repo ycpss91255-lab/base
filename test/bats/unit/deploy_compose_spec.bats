@@ -285,3 +285,103 @@ _write_headless_conf() {
   assert_output "    restart: unless-stopped"
   rm -rf "${_d}"
 }
+
+@test "_generate_resolved_compose: invalid [lifecycle] restart warns once with bad value and fallback unless-stopped (#2972)" {
+  local _d="${BATS_TEST_TMPDIR}/bad-restart"
+  local -A _binds=()
+  local _bad _out
+  export LOG_FORMAT=text NO_COLOR=1 SETUP_LANG=en
+  _LANG=en
+  for _bad in alwyas "on-failure:0"; do
+    _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[lifecycle]" "restart = \"${_bad}\""
+    _out="${_d}/compose-${_bad//:/_}.yaml"
+    SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+      "${_d}" runtime "img" "name" "${_out}" _binds
+    assert_success
+    assert_equal "${#stderr_lines[@]}" 1
+    [[ "${stderr}" =~ \[(setup|deploy)\][[:space:]]+WARN ]]
+    [[ "${stderr}" == *"${_bad}"* ]]
+    [[ "${stderr}" == *"unless-stopped"* ]]
+    run grep -E '^    restart:' "${_out}"
+    assert_success
+    assert_output "    restart: unless-stopped"
+  done
+}
+
+@test "_generate_resolved_compose: valid, empty, and unset [lifecycle] restart stay quiet while invalid warns (#2972)" {
+  local _d="${BATS_TEST_TMPDIR}/quiet-restart"
+  local -A _binds=()
+  local _val _want _out
+  export LOG_FORMAT=text NO_COLOR=1 SETUP_LANG=en
+  _LANG=en
+  for _val in no always unless-stopped on-failure "on-failure:5"; do
+    _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[lifecycle]" "restart = \"${_val}\""
+    _out="${_d}/compose-${_val//:/_}.yaml"
+    SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+      "${_d}" runtime "img" "name" "${_out}" _binds
+    assert_success
+    assert_equal "${#stderr_lines[@]}" 0
+    assert_equal "${stderr}" ""
+    if [[ "${_val}" == on-failure:* ]]; then
+      _want="    restart: \"${_val}\""
+    else
+      _want="    restart: ${_val}"
+    fi
+    run grep -E '^    restart:' "${_out}"
+    assert_success
+    assert_output "${_want}"
+  done
+
+  _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[lifecycle]" 'restart = ""'
+  _out="${_d}/compose-empty.yaml"
+  SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+    "${_d}" runtime "img" "name" "${_out}" _binds
+  assert_success
+  assert_equal "${#stderr_lines[@]}" 0
+  assert_equal "${stderr}" ""
+  run grep -E '^    restart:' "${_out}"
+  assert_success
+  assert_output "    restart: unless-stopped"
+
+  _write_headless_conf "${_d}"
+  _out="${_d}/compose-unset.yaml"
+  SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+    "${_d}" runtime "img" "name" "${_out}" _binds
+  assert_success
+  assert_equal "${#stderr_lines[@]}" 0
+  assert_equal "${stderr}" ""
+  run grep -E '^    restart:' "${_out}"
+  assert_success
+  assert_output "    restart: unless-stopped"
+
+  local -A _ctx=()
+  _resolve_deploy_context "${_d}" _ctx
+  _ctx["restart_policy"]=""
+  _out="${_d}/compose-ctx-empty.yaml"
+  SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+    "${_d}" runtime "img" "name" "${_out}" _binds _ctx
+  assert_success
+  assert_equal "${#stderr_lines[@]}" 0
+  assert_equal "${stderr}" ""
+  run grep -E '^    restart:' "${_out}"
+  assert_success
+  assert_output "    restart: unless-stopped"
+
+  _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[lifecycle]" 'restart = "alwyas"'
+  _out="${_d}/compose-guard.yaml"
+  SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+    "${_d}" runtime "img" "name" "${_out}" _binds
+  assert_success
+  assert_equal "${#stderr_lines[@]}" 1
+  [[ "${stderr}" == *"WARN"* ]]
+  [[ "${stderr}" == *"alwyas"* ]]
+  [[ "${stderr}" == *"unless-stopped"* ]]
+}
