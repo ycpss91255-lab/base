@@ -3998,14 +3998,15 @@ _manifest_declares() {
 @test "run.sh _app_cleanup runs post-hook before compose down (#440)" {
   # Order matters: container must still be alive when post-hook runs
   # so the hook can `docker exec` for final reporting.
-  run bash -euc '
+  printf '%s\n' '
     source /source/dist/script/docker/lib/wrapper.sh
     source <(sed -n "/^_app_cleanup() {/,/^}/p" /source/dist/script/docker/wrapper/run.sh)
     _run_post_hook() { echo "post $1" >&9; }
     _wrapper_project_owners() { echo "owners $1" >&9; }
     _compose_project() { echo "compose $1" >&9; }
     _app_cleanup 9>&1
-  '
+  ' > "${BATS_TEST_TMPDIR}/cleanup.sh"
+  run bash -eu "${BATS_TEST_TMPDIR}/cleanup.sh"
   assert_success
   assert_output $'post run\nowners run\ncompose down'
 }
