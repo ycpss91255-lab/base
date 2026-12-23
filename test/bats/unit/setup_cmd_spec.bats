@@ -16,6 +16,20 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "reset reuses identical backups beyond a numbering gap (#2732)" {
+  local file="$TEMP_DIR/setup.toml"
+  echo '# first' > "$file.bak"
+  echo '# third' > "$file.bak.3"
+  cp "$file.bak.3" "$file"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$file.bak")" '# first'
+  assert_equal "$(cat "$file.bak.3")" '# third'
+  run find "$TEMP_DIR" -name 'setup.toml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
 @test "reset preserves all three originals and numbers changed copies (#2732)" {
   local f n
   for n in 1 2 3; do
