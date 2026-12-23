@@ -1496,22 +1496,6 @@ _wsc_begin_table() {
 # `[volumes]` to something that is not the workspace bind. One for every
 # other save.
 #
-# Removing an entry of an array of tables COMPACTS the ones after it, and
-# for every family but one that is simply the list getting shorter. Slot
-# 1 of `[volumes]` is the workspace bind, identified by POSITION and
-# nothing else, so a removal there promotes the operator's next mount
-# into the workspace position. Measured on a two-mount file, both ways:
-#   - the promoted source EXISTS on this machine ->
-#     `_reconcile_workspace_path` reads it as a deliberately pinned
-#     workspace and warns about nothing, so WS_PATH resolves to the
-#     operator's data directory and the container's workspace binds
-#     there instead of the repo;
-#   - the source is ABSENT -> the stale-path branch WARNs and overwrites
-#     that bind with the portable workspace mount on the next apply, so
-#     the operator's own mount is gone from the file.
-# Neither outcome is a removal of `mount_1`, and both are silent at the
-# moment the operator asks for one.
-#
 # So the save is REFUSED, before the rewrite is built and with <dst>
 # untouched -- the answer the converter already gives for the six INI
 # shapes it cannot represent faithfully, rather than guessing. The
@@ -1541,7 +1525,7 @@ _wsc_refuse_ws_slot_move() {
   (( ${__aot_total[volumes]:-0} >= 1 )) || return 1
   [[ -z "${__aot_empty[volumes]:-}" ]] || return 1
   _log_err conf conf_write_ws_slot_refused \
-    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. That bind would become the container's workspace when its source exists on this machine, and would itself be overwritten by the portable workspace mount on the next apply when it does not. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index. base#1233 carries how the workspace bind should be identified." \
+    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. That bind would become the container's workspace when its source exists on this machine. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index. base#1233 carries how the workspace bind should be identified." \
     "file=${_dst}" "key=${_slot}"
   return 0
 }
@@ -1811,23 +1795,6 @@ _write_setup_conf() {
       __aot_skip=0
       if _conf_toml_aot_nskey "${__p}" "${__aot_seen["${__p}"]}" __nskey; then
         if [[ -n "${__removed[${__nskey}]+x}" ]]; then
-          # REMOVAL COMPACTS: skipping this block renumbers every block
-          # after it. That is correct for every family but one. Slot 1 of
-          # `[volumes]` is the workspace bind, identified by POSITION and
-          # nothing else, so `remove volumes.mount_1` would make what was
-          # `mount_2` into the workspace -- and
-          # `_reconcile_workspace_path` then either honours the promoted
-          # source as a pinned workspace (silently, when it exists) or
-          # overwrites the operator's own bind with the portable
-          # workspace mount. Such a save never reaches this line:
-          # `_wsc_refuse_ws_slot_move` declines it up front, with the
-          # file untouched, whenever anything would be left to promote.
-          # base#1233 still carries how the workspace bind SHOULD be
-          # identified, and ADR-00000022 publishes the positional
-          # convention any answer would depart from; the refusal contains
-          # the edit without answering either, and writes nothing that
-          # would commit to an answer -- the same note
-          # `_setup_remove`'s header carries one level up.
           __emitted[${__nskey}]=1
           __aot_skip=1
           __wsc_tail_removed=1

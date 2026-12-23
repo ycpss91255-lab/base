@@ -490,7 +490,7 @@ you; invoke it directly for scripted / non-interactive use:
 | `set <section>.<key> <value>` | Write a single key. `--local` targets the gitignored `setup.local.toml` instead of the committed `setup.toml`; without it, writing a section `setup.local.toml` already defines warns by name |
 | `show <section>[.<key>]` | Read single key or whole section |
 | `list [<section>]` | key = value dump |
-| `add <section>.<list> <value>` | Append to list-style section (`mount_*` / `env_*` / `port_*` / …); reuses next empty slot or `max+1`. Takes `--local` |
+| `add <section>.<list> <value>` | Append to list-style section (`mount_*` / `env_*` / `port_*` / …); reuses next empty slot or `max+1`, except `mount_*` skips slot 1 (reserved for the workspace; use `setup set volumes.mount_1 <source>:<target>`). Takes `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | Delete by exact key, or by value match. Takes `--local` |
 | `reset [-y\|--yes]` | Restore template default; archives prior `setup.toml` → `setup.toml.bak`, prior `.env` → `.env.bak`, prior `.env.generated` → `.env.generated.bak`. Leaves `.env.local` alone |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | Build a field-deploy bundle; see [field-deploy.md](doc/guide/field-deploy.md) |

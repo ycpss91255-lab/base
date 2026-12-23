@@ -265,9 +265,11 @@ see the 2026-08-26 amendment above; the field-deploy bundle keeps one.)
 position.** The first entry of the resolved `[[volumes]]` list, addressed as
 `volumes.mount_1`, is the workspace mount. This is the same 1-based
 convention the table above publishes. Nothing else marks it: there is no
-dedicated key, and the target path is not consulted. A first entry with a
-custom target is the workspace, and a later entry with the default target
-(`/home/${USER_NAME}/work`) is not.
+dedicated key, and the target path is not consulted for workspace identity
+(the container path is only consulted by `apply` to decide whether a missing
+absolute host path may be rewritten as a stale workspace mount, #2929). A
+first entry with a custom target is the workspace, and a later entry with
+the default target (`/home/${USER_NAME}/work`) is not.
 
 - **A removal never hands the position to another mount.** Removing an entry
   of a TOML array moves the later ones up, so base's writer refuses a save
@@ -281,9 +283,11 @@ custom target is the workspace, and a later entry with the default target
   refusal covers a removal through base's writer, not a hand edit and not a
   `setup.local.toml` that declares its own list: that list replaces the
   committed one (ADR-00000037), so its first entry is the workspace mount.
-- **Known gap.** `setup.sh add volumes.mount` fills the first position when
-  it is cleared or missing, which makes the new mount the workspace. #2929
-  tracks the fix.
+- **`add` and TUI add start from slot 2 (#2929).** `setup.sh add
+  volumes.mount` and the TUI's volume list add never fill `volumes.mount_1`
+  when it is cleared or absent; they start from `volumes.mount_2` so slot 1
+  stays cleared. To set the workspace mount, use
+  `setup.sh set volumes.mount_1 <source>:<target>`.
 
 Two alternatives were rejected. A dedicated key, such as `[workspace]`, would
 need every downstream configuration migrated. Matching the target path would

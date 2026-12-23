@@ -424,7 +424,8 @@ EOF
   run toml_bridge_parse "${_repo}/setup.toml" --kv
   assert_success
   assert_line 'network	mode	bridge'
-  assert_line 'volumes	mount_1	/a:/b'
+  assert_line 'volumes	mount_1	'
+  assert_line 'volumes	mount_2	/a:/b'
   refute_output --partial '/c:/d'
   assert_line 'build	arg_4	FOO=bar'
 }
