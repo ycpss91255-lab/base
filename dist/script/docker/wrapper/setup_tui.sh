@@ -2341,6 +2341,18 @@ _edit_section_additional_contexts() {
   _edit_list_section additional_contexts context_
 }
 
+_edit_logging_scalar() {
+  local _section="${1}" _title="${2}" _key="${3}" _cur="${4}"
+  local _new
+  _new="$(_tui_inputbox "${_title}" \
+    "$(_tui_msg "logging.${_key}.prompt")" "${_cur}")" || return 0
+  if ! _schema_validate "${_section}" "${_key}" "${_new}"; then
+    _tui_msgbox "${_title}" "$(_tui_msg "err.invalid_log_${_key}")"
+    return 0
+  fi
+  _override_set "${_section}.${_key}" "${_new}"
+}
+
 # _edit_logging_keys <section>
 #
 # Generic editor for the four [logging] / [logging.<svc>] scalar keys.
@@ -2379,50 +2391,14 @@ _edit_logging_keys() {
       __back     "$(_tui_msg logging.back)")" || return 0
 
     case "${_choice}" in
-      driver)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.driver.prompt)" "${_drv}")" || continue
-        if ! _schema_validate "${_section}" driver "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_driver)"
-          continue
-        fi
-        _override_set "${_section}.driver" "${_new}"
-        ;;
-      max_size)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.max_size.prompt)" "${_ms}")" || continue
-        if ! _schema_validate "${_section}" max_size "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_max_size)"
-          continue
-        fi
-        _override_set "${_section}.max_size" "${_new}"
-        ;;
-      max_file)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.max_file.prompt)" "${_mf}")" || continue
-        if ! _schema_validate "${_section}" max_file "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_max_file)"
-          continue
-        fi
-        _override_set "${_section}.max_file" "${_new}"
-        ;;
+      driver)     _edit_logging_scalar "${_section}" "${_title}" driver "${_drv}" ;;
+      max_size)   _edit_logging_scalar "${_section}" "${_title}" max_size "${_ms}" ;;
+      max_file)   _edit_logging_scalar "${_section}" "${_title}" max_file "${_mf}" ;;
       compress)
         _prompt_yesno_override "${_section}.compress" \
           "${_title}" "$(_tui_msg logging.compress.prompt)"
         ;;
-      local_path)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.local_path.prompt)" "${_lp}")" || continue
-        if ! _schema_validate "${_section}" local_path "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_local_path)"
-          continue
-        fi
-        _override_set "${_section}.local_path" "${_new}"
-        ;;
+      local_path) _edit_logging_scalar "${_section}" "${_title}" local_path "${_lp}" ;;
       __back|"") return 0 ;;
     esac
   done
