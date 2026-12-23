@@ -12,12 +12,6 @@
 # through the consumer's symlink into .base/dist/script/template/.
 set -euo pipefail
 
-# i18n.sh provides _resolve_lang / _sanitize_lang. new.sh is a
-# human-facing template-namespace script, so it accepts --lang and honors
-# SETUP_LANG/$LANG like the docker wrappers, even though its (few) strings
-# are still English-only pending the localized-message pass. Located
-# relative to this script's real path so it resolves through the consumer
-# symlink into .base/dist/script/template/new.sh.
 _new_self="$(readlink -f -- "${BASH_SOURCE[0]:-$0}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]:-$0}")"
 # shellcheck source=dist/script/docker/lib/i18n.sh
 source "$(dirname -- "${_new_self}")/../docker/lib/i18n.sh"
@@ -46,7 +40,7 @@ main() {
   local _LANG
   _resolve_lang _LANG
 
-  local name=""
+  local name
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -h|--help) _usage ;;
@@ -56,13 +50,17 @@ main() {
         shift 2
         ;;
       *)
+        if [[ -v name ]]; then
+          printf 'unexpected argument %q: expected one group name\n' "$1" >&2
+          return 2
+        fi
         name="$1"
         shift
         ;;
     esac
   done
 
-  if [[ -z "${name}" ]]; then
+  if [[ -z "${name:-}" ]]; then
     printf 'usage: just template new <name>\n' >&2
     return 2
   fi
@@ -71,6 +69,11 @@ main() {
     return 2
   fi
 
+  _scaffold_group "${name}" "${_LANG}"
+}
+
+_scaffold_group() {
+  local name="$1" _LANG="$2"
   local self_dir skel dest reg line
   self_dir="$(cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]:-$0}")")" && pwd -P)"
   skel="${self_dir}/skel"
