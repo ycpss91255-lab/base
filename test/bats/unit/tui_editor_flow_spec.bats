@@ -561,6 +561,40 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
   [[ "$(ovr_get logging.compress)" == "false" ]]
 }
 
+@test "_edit_logging_keys: Esc on the compress prompt keeps the value, global and per service (base#2670)" {
+  local _section _rc _val
+  for _section in logging logging.devel logging.test logging.runtime; do
+    for _rc in 255 2; do
+      for _val in true false ""; do
+        _TUI_CURRENT=()
+        _TUI_OVR_KEYS=()
+        _TUI_OVR_VALUES=()
+        [[ -z "${_val}" ]] || _TUI_CURRENT["${_section}.compress"]="${_val}"
+        : > "${_MFILE}"
+        queue "0|compress" "${_rc}|" "0|__back"
+        _edit_logging_keys "${_section}"
+        run ovr_get "${_section}.compress"
+        assert_failure
+        [ "$(grep -Fxc -- "$(_tui_msg logging.compress.label) = ${_val:-(inherit)}" "${_MFILE}")" -eq 2 ]
+      done
+    done
+  done
+}
+
+@test "_edit_logging_keys: Esc keeps a compress answer given earlier in the session (base#2670)" {
+  local _section
+  for _section in logging logging.devel logging.test logging.runtime; do
+    _TUI_CURRENT=()
+    _TUI_OVR_KEYS=()
+    _TUI_OVR_VALUES=()
+    : > "${_MFILE}"
+    queue "0|compress" "0|" "0|compress" "255|" "0|compress" "2|" "0|__back"
+    _edit_logging_keys "${_section}"
+    [[ "$(ovr_get "${_section}.compress")" == "true" ]]
+    [ "$(grep -Fxc -- "$(_tui_msg logging.compress.label) = true" "${_MFILE}")" -eq 3 ]
+  done
+}
+
 # why: a whitespace-only path would be created by the apply step as a
 # directory whose name is a space, and the emitted compose YAML would carry
 # an empty bind source.

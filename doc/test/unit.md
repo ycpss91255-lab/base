@@ -10729,7 +10729,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (113)
+### test/bats/unit/tui_editor_flow_spec.bats (115)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10849,6 +10849,8 @@ the shipped tree rather than kept as a roster
 | `_edit_logging_keys: max_size without a unit is refused, then accepted with one` | `max-size` without a unit is not a size docker accepts; the editor has to send the user back and then take the corrected value. |
 | `_edit_logging_keys: max_file rejects zero and takes a positive count` | `max-file` is a count of rotated files; 0 would mean "keep no logs", which docker rejects outright. |
 | `_edit_logging_keys: compress writes the boolean the user answered` | compress is a compose boolean, so the yes/no answer has to become the literal `true` / `false` and not the shell's exit status. |
+| `_edit_logging_keys: Esc on the compress prompt keeps the value, global and per service (base#2670)` | - |
+| `_edit_logging_keys: Esc keeps a compress answer given earlier in the session (base#2670)` | - |
 | `_edit_logging_keys: a whitespace-only local_path is refused` | a whitespace-only path would be created by the apply step as a directory whose name is a space, and the emitted compose YAML would carry an empty bind source. |
 | `_edit_logging_keys: a real local_path is stored` | a real path has to get through, or the whole local_path feature is unreachable from the TUI. |
 | `_edit_logging_keys: refuses to open without a section` | the section is the namespace every write is keyed on. Defaulting it would write `.driver` into no section at all, so the editor refuses instead of guessing. |
