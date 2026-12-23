@@ -68,6 +68,10 @@ _msg_errors() {
     zh-CN:already_running)   echo "服务 '%s'（项目 '%s'）已在运行中。" ;;
     ja:already_running)      echo "サービス '%s'（プロジェクト '%s'）はすでに実行中です。" ;;
     *:already_running)       echo "Service '%s' in project '%s' is already running." ;;
+    zh-TW:runtime_test_not_runnable) echo "runtime-test 是建置階段的驗證目標，不能以容器啟動；請改用 'just docker build runtime-test'。" ;;
+    zh-CN:runtime_test_not_runnable) echo "runtime-test 是构建阶段的验证目标，不能作为容器启动；请改用 'just docker build runtime-test'。" ;;
+    ja:runtime_test_not_runnable)    echo "runtime-test はビルド時の検証ターゲットであり、コンテナとして起動できません。代わりに 'just docker build runtime-test' を使用してください。" ;;
+    *:runtime_test_not_runnable)     echo "runtime-test is a build-time verification stage, not a runnable service; use 'just docker build runtime-test' instead." ;;
   esac
 }
 
@@ -305,6 +309,16 @@ _app_cleanup() {
   fi
 }
 
+_reject_non_runnable_target() {
+  local _target="${1-}"
+  [[ "${_target}" == "runtime-test" ]] || return 0
+  _is_self_managed_repo "${FILE_PATH}" && return 0
+  _log_err run run_runtime_test_rejected \
+    "display=$(_msg errors runtime_test_not_runnable)" \
+    "target=${_target}"
+  exit 2
+}
+
 _require_own_project() {
   [[ "${DRY_RUN}" == true ]] || _wrapper_require_own_project run || exit 1
 }
@@ -479,6 +493,8 @@ main() {
     _log_err run run_detach_cmd_rejected "display=-d/--detach does not accept a CMD (got: ${CMD_ARGS[*]}). Use 'just docker exec -t ${TARGET} ${CMD_ARGS[*]}' to run a command inside a detached container."
     exit 2
   fi
+
+  _reject_non_runnable_target "${TARGET}"
 
   # shared setup/drift orchestration (build + run). Same lifecycle
   # as build.sh: bootstrap vs drift-regen vs interactive setup, setup.sh
