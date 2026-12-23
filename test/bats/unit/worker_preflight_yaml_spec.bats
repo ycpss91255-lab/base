@@ -132,6 +132,39 @@ _worker_guards() {
   done <<< "$output"
 }
 
+_pinned_checkout() {
+  local row="$1" path expected=0123456789abcdef0123456789abcdef01234567
+  jq -e '(.checkout.ref // "" | gsub("[[:space:]]"; "")) == "${{job.workflow_sha}}"' <<< "$row"
+  _worker_guard "$row" before "" "${expected:1}" "${expected}0" "z${expected:1}"
+  path="$(jq -er '.checkout.path' <<< "$row")"
+  [[ "$path" =~ ^[.a-zA-Z0-9_-]+$ && "$path" != .. ]]
+  git init -q "$path"
+  GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture \
+    GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid \
+    git -C "$path" commit -q --allow-empty -m fixture
+  expected="$(git -C "$path" rev-parse HEAD)"
+  _worker_guard "$row" after 0123456789abcdef0123456789abcdef01234567
+}
+
+@test "workflows: no file names the invalid property and every base checkout is pinned and verified (#3066)" {
+  local wf rows row seen=0
+  cd "$BATS_TEST_TMPDIR"
+  for wf in /source/.github/workflows/*.yaml /source/.github/workflows/*.yml; do
+    [[ -e "$wf" ]] || continue
+    yq -e '.jobs' "$wf" > /dev/null
+    rows="$(_base_checkouts "$wf")" || [[ "$?" -eq 4 ]]
+    [[ -n "$rows" ]] || continue
+    while IFS= read -r row; do
+      echo "$wf $row"
+      _pinned_checkout "$row"
+      seen=$((seen + 1))
+    done <<< "$rows"
+  done
+  (( seen > 0 ))
+  run grep -rnF 'job_workflow_sha' /source/.github/workflows
+  assert_failure 1
+}
+
 @test "build-worker.yaml: declares a preflight job (#800)" {
   run code_grep -E '^  preflight:$' "${BUILD_WF}"
   assert_success
