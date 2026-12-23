@@ -87,7 +87,7 @@ ARG ALPINE_VERSION=3.23
 # All are `git apply`, which fails when its context moves, so a
 # KCOV_VERSION bump that invalidates any one fails the build.
 # tool-pin: kcov github-release SimonKagstrom/kcov
-ARG KCOV_VERSION=v43
+ARG KCOV_VERSION=v44
 # The commit KCOV_VERSION must resolve to (the peeled commit of the annotated
 # tag, not the tag object). kcov-builder fails when the clone differs, so a
 # retagged upstream cannot change the image silently (base#1674).
