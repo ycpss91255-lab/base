@@ -8908,7 +8908,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
 
-### test/bats/unit/setup_workspace_slot_spec.bats (19)
+### test/bats/unit/setup_workspace_slot_spec.bats (21)
 
 | Test | Description |
 |------|-------------|
@@ -8931,6 +8931,8 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply keeps a file, named volume, relative or variable source in slot 1 and prints WS_PATH (#2929)` | - |
 | `apply says nothing about the portable workspace mount or a cleared slot 1 (#2929)` | - |
 | `apply rewrites a stale workspace mount, naming the whole mount and the replacement (#2929)` | - |
+| `every kind of source added after removing the only mount survives apply (#2929)` | - |
+| `every kind of source added to a setup.toml without [[volumes]] survives apply (#2929)` | - |
 
 ### test/bats/unit/shell_metrics_spec.bats (59)
 

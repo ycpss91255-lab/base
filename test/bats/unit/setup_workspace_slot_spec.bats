@@ -255,3 +255,40 @@ _assert_first_mount_kept() {
   _assert_mount 2 '/dev:/dev'
   _assert_ws "${REPO_REAL}"
 }
+
+_assert_sources_survive_after() {
+  local _prepare="$1" _m
+  _repo
+  for _m in "${DATA}:/data" "${TEMP_DIR}/absent:/data" \
+      "${TEMP_DIR}/one.conf:/etc/one.conf" 'myvol:/data' './reldata:/data' \
+      '${HOME}:/data'; do
+    "${_prepare}"
+    _setup add volumes.mount "${_m}"
+    cp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+    _apply
+    assert_success
+    cmp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+    _assert_mount 1 ''
+    _assert_mount 2 "${_m}"
+    _assert_in_compose "${_m}"
+    _assert_no_workspace_in_compose
+    _assert_ws "${REPO_REAL}"
+  done
+}
+
+_only_mount_removed() {
+  _write_mounts "${REPO}/setup.toml" "${_WORKSPACE}"
+  _setup remove volumes.mount_1
+}
+
+_no_volumes_section() {
+  printf '[network]\nmode = "host"\n' > "${REPO}/setup.toml"
+}
+
+@test "every kind of source added after removing the only mount survives apply (#2929)" {
+  _assert_sources_survive_after _only_mount_removed
+}
+
+@test "every kind of source added to a setup.toml without [[volumes]] survives apply (#2929)" {
+  _assert_sources_survive_after _no_volumes_section
+}
