@@ -1285,6 +1285,10 @@ main() {
   done
   set -- "${_args[@]+"${_args[@]}"}"
 
+  if (( $# > 0 )) && [[ -z "$1" ]]; then
+    _error upgrade_empty_version "Version cannot be empty"
+  fi
+
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
       if (( $# > 1 )); then
