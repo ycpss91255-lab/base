@@ -66,3 +66,31 @@ check_down() {
   cp -r "${SANDBOX}/.base" "${alt}/.base"
   FILE_PATH_EXPECTED="${alt}" check_down ' <--timeout> <10>' --lang zh-TW -C "${alt}" --timeout 10
 }
+
+@test "test_stop_help_separator_volumes" {
+  local lang output snippet
+  for lang in en zh-TW zh-CN ja; do
+    output="$(bash "${SANDBOX}/stop.sh" --lang "${lang}" --help 2>&1)"
+    printf '%s\n' "${lang}"
+    [[ "${output}" == *"-v, --verbose"* ]]
+    snippet="$(grep -A1 -F -- "-- -v" <<< "${output}")"
+    case "${lang}" in
+      en)
+        grep -Eiq 'volume' <<< "${snippet}"
+        grep -Eiq 'remove|delete' <<< "${snippet}"
+        ;;
+      zh-TW)
+        grep -Eiq 'volume|卷' <<< "${snippet}"
+        grep -Eq '刪除|移除' <<< "${snippet}"
+        ;;
+      zh-CN)
+        grep -Eiq 'volume|卷' <<< "${snippet}"
+        grep -Eq '删除|移除' <<< "${snippet}"
+        ;;
+      ja)
+        grep -Eiq 'volume|ボリューム' <<< "${snippet}"
+        grep -Eq '削除' <<< "${snippet}"
+        ;;
+    esac
+  done
+}
