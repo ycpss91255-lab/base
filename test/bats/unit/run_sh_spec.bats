@@ -1976,3 +1976,27 @@ EOS
     assert_failure
   fi
 }
+
+@test "run.sh refuses to start when another checkout joins during script/build.sh in downstream layout (base#2165)" {
+  _downstream_fixture
+  _downstream_build_stub
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+  export OTHER_ROW_ON_BUILD_SH="${OTHER_ROW}"
+
+  local _case
+  local -a _cmd
+  for _case in "-d" "-- true" "-t runtime" "--build -d"; do
+    rm -f "${IMAGE_STATE_DIR}/devel" "${IMAGE_STATE_DIR}/runtime" "${IMAGE_STATE_DIR}/test"
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    read -r -a _cmd <<< "${_case}"
+    run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" "${_cmd[@]}"
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output --partial "script/build.sh "
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
