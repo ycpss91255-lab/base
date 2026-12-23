@@ -8677,7 +8677,7 @@ heredocs must advertise `setup.toml`, and no shipped text may still say
 | `_load_setup_conf_full answers non-zero with nothing loaded when the TOML parse fails (base#1398)` | The projection every key-level reader goes through. Without the refusal a malformed setup.toml loads as zero keys with success, so a broken file is indistinguishable from an empty one (base#1398). |
 | `setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)` | - |
 
-### test/bats/unit/setup_detect_spec.bats (53)
+### test/bats/unit/setup_detect_spec.bats (54)
 
 Mirrors `lib/setup_detect.sh`. Isolated host-detection units:
 `detect_user_info`, `detect_hardware`, `detect_docker_hub_user`,
@@ -8691,6 +8691,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `detect_user_info uses USER env when set` | - |
 | `detect_user_info falls back to id -un when USER unset` | - |
 | `detect_user_info sets group uid gid correctly` | - |
+| `detect_user_info preserves usable groups and substitutes grp with the host GID (#2958)` | - |
 | `detect_hardware returns uname -m output` | - |
 | `detect_docker_hub_user uses docker info username when logged in` | - |
 | `detect_docker_hub_user falls back to USER when docker returns empty` | - |
