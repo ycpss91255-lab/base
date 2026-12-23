@@ -15,6 +15,19 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)" {
+  bash .base/dist/script/base/init.sh
+  local _f _entry
+  for _f in .gitignore .dockerignore; do
+    for _entry in '.env.bak.[0-9]*' '.env.generated.bak.[0-9]*' '.env.local.bak.[0-9]*' '.setup.conf.bak.[0-9]*' 'setup.toml.bak.[0-9]*' '.setup.conf.local.bak.[0-9]*'; do
+      run grep -xF -- "${_entry}" "${REPO_DIR}/${_f}"
+      assert_success
+    done
+    run grep -xF -- '*.bak.[0-9]*' "${REPO_DIR}/${_f}"
+    assert_failure
+  done
+}
+
 @test "build reset prompt names the actual numbered backup (#2732)" {
   bash .base/dist/script/base/init.sh
   echo '# first' > setup.toml.bak
