@@ -426,6 +426,31 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
   [[ "$(ovr_get security.privileged)" == "false" ]]
 }
 
+@test "_edit_section_security: Esc on the privileged prompt keeps the value (base#2670)" {
+  local _rc _val
+  for _rc in 255 2; do
+    for _val in true false ""; do
+      _TUI_CURRENT=()
+      _TUI_OVR_KEYS=()
+      _TUI_OVR_VALUES=()
+      [[ -z "${_val}" ]] || _TUI_CURRENT[security.privileged]="${_val}"
+      : > "${_MFILE}"
+      queue "0|privileged" "${_rc}|" "0|__back"
+      _edit_section_security
+      run ovr_get security.privileged
+      assert_failure
+      [ "$(grep -Fxc -- "privileged = ${_val:-false}" "${_MFILE}")" -eq 2 ]
+    done
+  done
+}
+
+@test "_edit_section_security: Esc keeps a privileged answer given earlier in the session (base#2670)" {
+  queue "0|privileged" "0|" "0|privileged" "255|" "0|privileged" "2|" "0|__back"
+  _edit_section_security
+  [[ "$(ovr_get security.privileged)" == "true" ]]
+  [ "$(grep -Fxc -- "privileged = true" "${_MFILE}")" -eq 3 ]
+}
+
 # why: three separate lists share one menu, and their badges are counted in
 # one pass over the same array. A prefix that matched too broadly would
 # report cap_add's entries under cap_drop.
