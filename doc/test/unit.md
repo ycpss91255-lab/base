@@ -4718,7 +4718,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (75)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (76)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4733,6 +4733,7 @@ the source INI where it was, writes no target, and says so
 
 | Test | Description |
 |------|-------------|
+| `init keeps both INI layers when their backup destinations are unusable (#2732)` | - |
 | `init preserves both INI layers alongside earlier backups (#2732)` | - |
 | `_migrate_ini_to_toml converts scalar keys to quoted TOML strings (#1137)` | A plain scalar key becomes a TOML quoted string |
 | `_migrate_ini_to_toml emits empty values as empty TOML strings (#1137)` | Empty values become empty TOML strings |

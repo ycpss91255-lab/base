@@ -16,6 +16,26 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init keeps both INI layers when their backup destinations are unusable (#2732)" {
+  local f
+  cd "$TEMP_DIR"
+  mkdir .base
+  cp -a /source/. .base/
+  rm -rf .base/.git
+  cp .base/dist/dockerfile/Dockerfile Dockerfile
+  for f in .setup.conf .setup.conf.local; do
+    printf '[network]\nmode = host\n' > "$f"
+    cp "$f" "$f.original"
+    mkdir "$f.bak"
+  done
+  run bash .base/dist/script/base/init.sh
+  assert_failure
+  for f in .setup.conf .setup.conf.local; do
+    cmp "$f.original" "$f"
+    assert_equal "$(ls -A "$f.bak")" ''
+  done
+}
+
 @test "init preserves both INI layers alongside earlier backups (#2732)" {
   local f
   cd "$TEMP_DIR"
