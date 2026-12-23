@@ -16,6 +16,18 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "apply promotes legacy caches without replacing an older backup (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.1"
+}
+
 @test "reset prints a working numbered restore command in each locale (#2732)" {
   local lang dir cmd
   for lang in en zh-TW zh-CN ja; do
