@@ -1358,3 +1358,52 @@ STUB
   assert_output --partial "Usage:"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
+
+_check_empty_version() {
+  local before lang
+  mkdir -p "${TEMP_DIR}/consumer/.base/dist" "${TEMP_DIR}/consumer/script/base"
+  cd "${TEMP_DIR}/consumer"
+  cp -R /source/dist/script .base/dist/
+  printf 'v1.2.3\n' > .base/.version
+  printf 'mod base "script/base/justfile.base"\n' > justfile
+  ln -s ../../.base/dist/script/base/justfile.base script/base/justfile.base
+  git init -q -b main
+  git add -A
+  git config user.name t
+  git config user.email t@t
+  git commit -qm seed
+  before="$(git rev-parse HEAD)"
+  git tag v1.2.3
+  export TEMPLATE_REMOTE="${TEMP_DIR}/upstream"
+  git clone -q --bare . "${TEMPLATE_REMOTE}"
+  export GIT_TRACE_PACKET="${TEMP_DIR}/packets"
+  export LOG_FORMAT=text
+
+  for lang in '' en zh-TW zh-CN ja; do
+    local -a args=()
+    if [[ -n "${lang}" ]]; then
+      args=(--lang "${lang}")
+    fi
+    : > "${GIT_TRACE_PACKET}"
+    run "$@" "${args[@]}" ""
+    assert_failure
+    assert_output --partial "Version cannot be empty"
+    refute_output --partial "unregistered log body"
+    [[ ! -s "${GIT_TRACE_PACKET}" ]]
+    assert_equal "$(git rev-parse HEAD)" "${before}"
+    assert_equal "$(git status --porcelain --ignored --untracked-files=all)" ""
+
+    run "$@" "${args[@]}"
+    assert_success
+    assert_output --partial "Already at v1.2.3"
+    [[ -s "${GIT_TRACE_PACKET}" ]]
+  done
+}
+
+@test "upgrade.sh rejects an explicit empty version before contacting upstream but accepts omission (#2883)" {
+  _check_empty_version ./.base/dist/script/base/upgrade.sh
+}
+
+@test "just base upgrade preserves the distinction between an empty and omitted version (#2883)" {
+  _check_empty_version just base upgrade
+}

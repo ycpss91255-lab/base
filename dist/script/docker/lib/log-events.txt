@@ -230,6 +230,7 @@ upgrade_fetch_failed
 upgrade_downgrade_refused
 upgrade_base_not_found
 upgrade_unknown_arg
+upgrade_empty_version
 upgrade_arg_missing_value
 upgrade_subtree_root_not_found
 # lib/dockerfile_migrate.sh (emitted under the upgrade service; base#1364)
