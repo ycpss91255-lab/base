@@ -432,3 +432,165 @@ EOF
   assert_line $'build\targ_1\tA=2'
   assert_line $'volumes\tmount_1\t/x:/y'
 }
+
+@test "setup set keeps comments whose own text holds hashes, quotes and shell characters (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[network]
+mode = "host" # see #12, was "bridge"
+ipc = "host" # it's 'old' \n %s & = "x
+network_name = "" # empty "" at first
+
+[environment]
+env_1 = "A=it's #1" # don't "touch" #2
+env_2 = 'B=say "x" #1' # "quoted" #2
+env_3 = "C=end\\" # after \\ "bs"
+
+[lifecycle]
+watchdog_check = "a && b" # run & check
+
+[[build.args]]
+key = "K" # name = "K" #a
+value = "1" # it's #1, was "0"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[network]
+mode = "bridge" # see #12, was "bridge"
+ipc = "private" # it's 'old' \n %s & = "x
+network_name = "net1" # empty "" at first
+
+[environment]
+env_1 = "A=it's #9" # don't "touch" #2
+env_2 = "B=say \"y\" #9" # "quoted" #2
+env_3 = "C=new\\" # after \\ "bs"
+
+[lifecycle]
+watchdog_check = "c && d # e" # run & check
+
+[[build.args]]
+key = "K" # name = "K" #a
+value = "2" # it's #1, was "0"
+EOF
+
+  run main set network.mode bridge --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set network.ipc private --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set network.network_name net1 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_1 "A=it's #9" --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_2 'B=say "y" #9' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_3 "C=new\\" --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set lifecycle.watchdog_check 'c && d # e' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set build.arg_1 K=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'network\tmode\tbridge'
+  assert_line $'network\tipc\tprivate'
+  assert_line $'network\tnetwork_name\tnet1'
+  assert_line $'environment\tenv_1\tA=it\'s #9'
+  assert_line $'environment\tenv_2\tB=say "y" #9'
+  assert_line $'environment\tenv_3\tC=new\\'
+  assert_line $'lifecycle\twatchdog_check\tc && d # e'
+  assert_line $'build\targ_1\tK=2'
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set tells hash values from comments in single-quoted, escaped, tight and removed array fields (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = 'A' # ka
+value = 'v#1' # va
+
+[[build.args]]
+key = "B"#kb
+value = "say \"#1\"" # vb
+
+[[additional_contexts]]
+name = "ctx" # an
+source = './a#1'#as
+
+[[volumes]]
+source = "/a" # sa
+target = "/b" # ta
+mode = "rw#x" # ma #1
+EOF
+
+  run main set build.arg_1 'A=w#2' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set build.arg_2 'B=say "#2"' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set additional_contexts.context_1 'ctx=./b#2' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set volumes.mount_1 /x:/y --base-path "${TEMP_DIR}" -q
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=w#2'
+  assert_line $'build\targ_2\tB=say "#2"'
+  assert_line $'additional_contexts\tcontext_1\tctx=./b#2'
+  assert_line $'volumes\tmount_1\t/x:/y'
+
+  run grep -Fx 'value = "w#2" # va' "${TEMP_DIR}/setup.toml"
+  assert_success
+  run grep -Ex 'key = "B"[[:space:]]*#kb' "${TEMP_DIR}/setup.toml"
+  assert_success
+  run grep -Fx 'value = "say \"#2\"" # vb' "${TEMP_DIR}/setup.toml"
+  assert_success
+  run grep -Ex 'source = "\./b#2"[[:space:]]*#as' "${TEMP_DIR}/setup.toml"
+  assert_success
+  run tail -n 4 "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output '[[volumes]]
+source = "/x" # sa
+target = "/y" # ta
+# ma #1'
+}
+
+@test "setup set adds a missing port or context field after the commented field it has (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[network.ports]]
+# web
+host = "80" # ph
+# tail port
+
+[[additional_contexts]]
+name = "ctx" # an
+# tail context
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[network.ports]]
+# web
+host = "9090" # ph
+container = "8080"
+# tail port
+
+[[additional_contexts]]
+name = "ctx" # an
+source = "./b"
+# tail context
+EOF
+
+  run main set network.port_1 9090:8080 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set additional_contexts.context_1 ctx=./b --base-path "${TEMP_DIR}" -q
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'network\tport_1\t9090:8080'
+  assert_line $'additional_contexts\tcontext_1\tctx=./b'
+}
