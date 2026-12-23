@@ -3998,21 +3998,16 @@ _manifest_declares() {
 @test "run.sh _app_cleanup runs post-hook before compose down (#440)" {
   # Order matters: container must still be alive when post-hook runs
   # so the hook can `docker exec` for final reporting.
-  run bash -c "
-    awk '
-      /_app_cleanup\\(\\) \\{/ { in_func = 1; next }
-      in_func && /_run_post_hook run/ { print \"POST_LINE=\" NR; post_seen = 1 }
-      in_func && /_compose_(project|dispatch) down/ { print \"DOWN_LINE=\" NR; down_seen = 1 }
-      in_func && /^\\}/ { exit }
-    ' /source/dist/script/docker/wrapper/run.sh
-  "
-  assert_output --partial "POST_LINE="
-  assert_output --partial "DOWN_LINE="
-  local _post_line _down_line
-  _post_line="$(echo "${output}" | grep POST_LINE | cut -d= -f2 | head -1)"
-  _down_line="$(echo "${output}" | grep DOWN_LINE | cut -d= -f2 | head -1)"
-  (( _post_line < _down_line )) \
-    || { echo "post-hook should run before compose down: post=${_post_line} down=${_down_line}"; return 1; }
+  run bash -euc '
+    source /source/dist/script/docker/lib/wrapper.sh
+    source <(sed -n "/^_app_cleanup() {/,/^}/p" /source/dist/script/docker/wrapper/run.sh)
+    _run_post_hook() { echo "post $1" >&9; }
+    _wrapper_project_owners() { echo "owners $1" >&9; }
+    _compose_project() { echo "compose $1" >&9; }
+    _app_cleanup 9>&1
+  '
+  assert_success
+  assert_output $'post run\nowners run\ncompose down'
 }
 
 @test "lib/hook.sh skips both helpers under DRY_RUN (#440, #13)" {
