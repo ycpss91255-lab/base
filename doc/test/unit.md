@@ -636,7 +636,7 @@ build` never runs).
 | `build.sh runtime-test fails before any docker build when Dockerfile does not declare runtime-test (#2933)` | - |
 | `build.sh --help lists runtime-test target in all four locales (#2933)` | - |
 
-### test/bats/unit/build_sh_verify_spec.bats (18)
+### test/bats/unit/build_sh_verify_spec.bats (21)
 
 | Test | Description |
 |------|-------------|
@@ -658,6 +658,9 @@ build` never runs).
 | `build.sh --target test-tools: the tooling image build is not a verification target` | The tooling image `just test` builds first runs no checks |
 | `build.sh smoke: base's own smoke harness IS a verification target` | base's `just test smoke` had the identical hole |
 | `build.sh --dry-run test: no build ran, so nothing is reported about one` | Nothing executed, so nothing is claimed about execution |
+| `build.sh runtime-test: executed stage builds via overlay, pins plain progress, and reports executed steps (#2933)` | - |
+| `build.sh runtime-test: fully CACHED stage builds via overlay and warns that nothing ran (#2933)` | - |
+| `build.sh runtime-test: failed check exits non-zero without pass report and cleans up overlay (#2933)` | - |
 
 ### test/bats/unit/build_worker_cache_export_warn_spec.bats (6)
 
