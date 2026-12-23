@@ -15,6 +15,15 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init refuses an unusable backup destination without changing the source (#2732)" {
+  echo '# MINE' > setup.toml
+  mkdir setup.toml.bak
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_failure
+  assert_equal "$(cat setup.toml)" '# MINE'
+  refute [ -e setup.toml.bak/setup.toml ]
+}
+
 @test "init --gen-conf --force preserves the first backup across repeated resets (#2732)" {
   cp .base/dist/setup.toml setup.toml
   echo '# MINE' >> setup.toml
