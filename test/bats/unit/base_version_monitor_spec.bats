@@ -645,3 +645,23 @@ _first_call_line() {
   assert_success
   [ ! -s "${MOCK_CALLS}" ]
 }
+
+@test "run: label list failure never attempts to create the label (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS=""
+  export MOCK_LABEL_LIST_FAIL=1
+  export MOCK_LABEL_LIST_ERR="HTTP 502: Bad Gateway"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_failure
+  assert_output --partial "HTTP 502: Bad Gateway"
+
+  run _first_call_line "label-list "
+  assert_success
+  run _first_call_line "label-create "
+  assert_failure
+  run _first_call_line "create issue create "
+  assert_failure
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
