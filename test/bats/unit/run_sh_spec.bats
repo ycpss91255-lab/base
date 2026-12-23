@@ -1892,3 +1892,18 @@ EOS
   run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
   assert_success
 }
+
+@test "run.sh in downstream layout passes TEST_TOOLS_IMAGE through script/build.sh on first run (base#2165)" {
+  _downstream_fixture
+  ln -s /source/dist/script/docker/wrapper/build.sh "${DOWNSTREAM}/script/build.sh"
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run grep -E '^build (.* )?-t test-tools:v0\.43\.0 ' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
