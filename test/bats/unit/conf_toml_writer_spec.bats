@@ -567,6 +567,88 @@ EOF
   refute_line --regexp '^build	arg_2	'
 }
 
+@test "_write_setup_conf keeps trailing notes at EOF after removing the last entry (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+# end of arguments
+EOF
+  local -a _keys=() _vals=()
+  run _write_setup_conf "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml" _keys _vals 'build.arg_2'
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  refute_output --partial 'B=2'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'[[build.args]]\nkey = "A"\nvalue = "1"\n# end of arguments'
+}
+
+@test "_write_setup_conf keeps comments when removing the only array entry leaves an empty array (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+network = "auto"
+
+[[build.args]]
+key = "A"
+value = "1"
+# note after last arg
+
+# network notes
+[network]
+mode = "host"
+EOF
+  local -a _keys=() _vals=()
+  run _write_setup_conf "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml" _keys _vals 'build.arg_1'
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\tnetwork\tauto'
+  assert_line $'network\tmode\thost'
+  refute_output --partial 'A=1'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'[build]\nnetwork = "auto"\nargs = []\n# note after last arg\n# network notes\n[network]\nmode = "host"'
+}
+
+@test "_write_setup_conf drops hash lines inside a removed multiline string and keeps following comment (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = """\
+1 \
+# inside value\
+"""
+# note after A
+
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  local -a _keys=() _vals=()
+  run _write_setup_conf "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml" _keys _vals 'build.arg_1'
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tB=2'
+  refute_output --partial 'inside value'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'# note after A\n[[build.args]]\nkey = "B"\nvalue = "2"'
+}
+
 # why: The one array position that identifies something rather than just
 # ordering it. Removing an entry COMPACTS the ones after it, so `remove
 # volumes.mount_1` promotes whatever was slot 2 -- and slot 1 of
