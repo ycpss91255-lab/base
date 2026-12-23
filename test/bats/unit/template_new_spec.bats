@@ -127,3 +127,50 @@ REG
   # every real consumer; the unit sandbox masked it by chmod +x on copy.
   assert [ -x "/source/dist/script/template/new.sh" ]
 }
+
+setup_template_recipe() {
+  cd "${SANDBOX}"
+  cp /source/dist/script/template/justfile.template script/template/
+  printf "%s\n" "mod template 'script/template/justfile.template'" > justfile
+  export SETUP_LANG=en
+  export LC_ALL=C.UTF-8
+}
+
+@test "just template new demo --lang ja creates the group with a Japanese message" {
+  setup_template_recipe
+  run just template new demo --lang ja
+  assert_success
+  assert [ -d script/local/demo ]
+  assert_output --partial "demo"
+  assert_output --regexp '[ぁ-んァ-ン]'
+}
+
+@test "just template new accepts --lang before the name and preserves the name-only default" {
+  setup_template_recipe
+  run just template new deploy
+  assert_success
+  assert [ -d script/local/deploy ]
+  assert_output --partial "created group deploy"
+  run just template new --lang ja demo
+  assert_success
+  assert [ -d script/local/demo ]
+  assert_output --partial "demo"
+  assert_output --regexp '[ぁ-んァ-ン]'
+}
+
+@test "just template new passes a spaced name intact for validation with --lang" {
+  setup_template_recipe
+  run just template new 'two words' --lang en
+  assert_failure
+  assert_output --partial 'invalid group name two\ words'
+  assert [ ! -d script/local/words ]
+  assert [ ! -d 'script/local/two words' ]
+}
+
+@test "just template new lets new.sh reject a leading dash with --lang" {
+  setup_template_recipe
+  run just template new -demo --lang en
+  assert_failure
+  assert_output --partial 'invalid group name -demo'
+  assert [ ! -d script/local/-demo ]
+}
