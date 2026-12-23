@@ -1958,3 +1958,21 @@ EOS
   run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
   assert_failure
 }
+
+@test "run.sh without a build script never runs compose build with a blank TEST_TOOLS_IMAGE (base#2165)" {
+  _downstream_fixture
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+  assert [ ! -e "${DOWNSTREAM}/script/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  if grep -E '^compose .* build ' "${DOCKER_LOG}" >/dev/null; then
+    assert_success
+    run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+    assert_success
+  else
+    assert_failure
+    assert_output --regexp 'build\.sh|build'
+    run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+    assert_failure
+  fi
+}
