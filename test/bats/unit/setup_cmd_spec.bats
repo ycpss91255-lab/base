@@ -1443,11 +1443,6 @@ EOF
 }
 
 @test "main remove preserves comments + remaining keys" {
-  # The in-section comment sits under [network] rather than beside the
-  # mount being dropped: a `[[volumes]]` block IS the entry, so removing
-  # it removes its whole body, comment lines included. What this case
-  # pins is that the rewrite is not a wholesale regeneration -- comments
-  # and keys the remove did not name come through verbatim.
   cat > "${TEMP_DIR}/setup.toml" <<'EOF'
 # Top-of-file comment
 [[volumes]]
