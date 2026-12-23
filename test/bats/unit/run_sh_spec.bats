@@ -1543,3 +1543,16 @@ EOS
   run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
   assert_failure
 }
+
+@test "run.sh foreground exit spares a checkout that joined the project meanwhile (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  export OTHER_ROW_ON_EXEC="cid-other\t${TEMP_DIR}/other"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_success
+  assert_output --partial "${TEMP_DIR}/other"
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rm cid-own"
+  refute_output --partial " down"
+  refute_output --regexp '(stop|rm) .*cid-other'
+}
