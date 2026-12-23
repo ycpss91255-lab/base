@@ -1,16 +1,4 @@
 #!/usr/bin/env bats
-#
-# Unit tests for the repo-local command-group scaffolder
-# dist/script/template/new.sh (ADR-00000010). Runs new.sh
-# directly (no `just` needed): it creates script/local/<name>/justfile.<name>
-# + <name>.sh from skel/ and registers the group in
-# script/local/justfile.local.
-#
-# why: Unit tests for the repo-local command-group scaffolder
-# `dist/script/template/new.sh` (#633, closes #594). Runs `new.sh` directly
-# (no `just` needed): it creates `script/local/<name>/justfile.<name>` +
-# `<name>.sh` from `skel/` and registers the group in
-# `script/local/justfile.local`.
 
 bats_require_minimum_version 1.5.0
 
@@ -120,10 +108,101 @@ REG
 }
 
 @test "new.sh source ships with the executable bit set (recipe invokes it directly) (#785)" {
-  # Regression: the `template new` recipe runs
-  # `script/template/new.sh {{name}}` DIRECTLY (not `bash script/...`), so
-  # the shipped script must carry the executable bit. It was tracked 100644
-  # and `just template new` failed with exit 126 (Permission denied) in
-  # every real consumer; the unit sandbox masked it by chmod +x on copy.
   assert [ -x "/source/dist/script/template/new.sh" ]
+}
+
+setup_template_recipe() {
+  cd "${SANDBOX}"
+  cp /source/dist/script/template/justfile.template script/template/
+  printf "%s\n" "mod template 'script/template/justfile.template'" > justfile
+  export SETUP_LANG=en
+  export LC_ALL=C.UTF-8
+}
+
+@test "just template new demo --lang ja creates the group with a Japanese message" {
+  setup_template_recipe
+  run just template new demo --lang ja
+  assert_success
+  assert [ -d script/local/demo ]
+  assert_output --partial "demo"
+  assert_output --regexp '[ぁ-んァ-ン]'
+}
+
+@test "just template new accepts --lang before the name and preserves the name-only default" {
+  setup_template_recipe
+  run just template new deploy
+  assert_success
+  assert [ -d script/local/deploy ]
+  assert_output --partial "created group deploy"
+  run just template new --lang ja demo
+  assert_success
+  assert [ -d script/local/demo ]
+  assert_output --partial "demo"
+  assert_output --regexp '[ぁ-んァ-ン]'
+}
+
+@test "just template new passes a spaced name intact for validation with --lang" {
+  setup_template_recipe
+  run just template new 'two words' --lang en
+  assert_failure
+  assert_output --partial 'invalid group name two\ words'
+  assert [ ! -d script/local/words ]
+  assert [ ! -d 'script/local/two words' ]
+}
+
+assert_rejected_template_args() {
+  setup_template_recipe
+  printf '%s\n' '# existing registry' > registry.before
+  cp registry.before script/local/justfile.local
+  run just template new "$@"
+  assert_failure
+  assert_equal "$(find script/local -mindepth 1 -type d)" ""
+  assert cmp registry.before script/local/justfile.local
+}
+
+@test "just template new rejects two names without registering a group" {
+  assert_rejected_template_args foo bar
+}
+
+@test "just template new rejects two names before --lang without registering a group" {
+  assert_rejected_template_args two words --lang ja
+}
+
+@test "just template new rejects --lang=ja before a name without registering a group" {
+  assert_rejected_template_args --lang=ja demo
+}
+
+@test "just template new lets new.sh reject a leading dash with --lang" {
+  setup_template_recipe
+  run just template new -demo --lang en
+  assert_failure
+  assert_output --partial 'invalid group name -demo'
+  assert [ ! -d script/local/-demo ]
+}
+
+@test "just template new delivers the --lang value to new.sh on either side of the name" {
+  setup_template_recipe
+  export LANG=C
+  run just template new first --lang xx
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert [ -d script/local/first ]
+  run just template new --lang xx second
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert [ -d script/local/second ]
+}
+
+@test "just template new --lang zh-TW and zh-CN print the message in the requested script" {
+  setup_template_recipe
+  run just template new first --lang zh-TW
+  assert_success
+  assert [ -d script/local/first ]
+  assert_output --partial "first"
+  assert_output --partial "組"
+  run just template new second --lang zh-CN
+  assert_success
+  assert [ -d script/local/second ]
+  assert_output --partial "second"
+  assert_output --partial "组"
 }
