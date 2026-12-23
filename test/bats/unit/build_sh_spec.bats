@@ -1536,3 +1536,51 @@ EOF
     fail "self-managed repo unexpectedly received an overlay -f: ${_compose_line}"
   fi
 }
+
+_assert_runtime_test_disabled_failure() {
+  assert_failure
+  assert_output --partial "runtime-test"
+  assert_output --partial "Dockerfile"
+  assert_output --regexp '(^|[^[:alnum:]_-])runtime([^[:alnum:]_-]|$)'
+  assert_output --regexp '[Uu]ncomment|取消註解'
+  assert_output --regexp '[Nn]ot (enabled|declared|defined|found)|沒有啟用|未啟用'
+  refute_output --partial "unregistered log body"
+  assert [ ! -s "${DOCKER_LOG}" ]
+}
+
+@test "build.sh runtime-test fails before any docker build when Dockerfile does not declare runtime-test (#2933)" {
+  _seed_runtime_test_sandbox
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+# FROM runtime AS runtime-test
+EOF
+
+  unset TEST_TOOLS_IMAGE
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" -t runtime-test
+  _assert_runtime_test_disabled_failure
+
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" --dry-run runtime-test
+  _assert_runtime_test_disabled_failure
+  refute_output --partial "[dry-run] docker"
+
+  rm -f "${SANDBOX}/Dockerfile"
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+from runtime as runtime-test
+EOF
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+}
