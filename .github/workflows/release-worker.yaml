@@ -66,8 +66,12 @@ jobs:
           WORKER_SHA: ${{ job.workflow_sha }}
         run: |
           actual="$(git -C .preflight-base rev-parse HEAD)"
-          if [[ "$actual" != "$WORKER_SHA" ]]; then
-            echo "::error::Base HEAD $actual differs from worker commit $WORKER_SHA"
+          if ! expected="$(git -C .preflight-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
             exit 1
           fi
       - name: Validate caller contract (preflight)
@@ -116,8 +120,12 @@ jobs:
           WORKER_SHA: ${{ job.workflow_sha }}
         run: |
           actual="$(git -C .release-base rev-parse HEAD)"
-          if [[ "$actual" != "$WORKER_SHA" ]]; then
-            echo "::error::Base HEAD $actual differs from worker commit $WORKER_SHA"
+          if ! expected="$(git -C .release-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
             exit 1
           fi
 
