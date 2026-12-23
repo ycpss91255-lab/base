@@ -643,3 +643,14 @@ EOS
   refute_line --regexp '^docker (stop|rm) .*cid-other'
   refute_output --partial "down --remove-orphans"
 }
+
+@test "stop.sh refuses -- -v when another checkout shares the project (base#2573)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-other "${TEMP_DIR}/other"
+  run bash "${SANDBOX}/stop.sh" -- -v
+  assert_failure
+  assert_output --partial "'-v'"
+  refute_output --partial "Tearing down containers"
+  refute_line --regexp '^docker '
+}
