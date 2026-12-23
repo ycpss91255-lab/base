@@ -7414,7 +7414,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (83)
+### test/bats/unit/run_sh_spec.bats (87)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7547,6 +7547,10 @@ down --remove-orphans` still runs).
 | `run.sh grants X access to a stage that inherits the X11 mount from devel (base#2665)` | - |
 | `run.sh keeps granting X access when compose.yaml does not describe the target (base#2665)` | - |
 | `_x11_service_uses_display reads the mount of the service and of what it extends, nothing else (base#2665)` | - |
+| `run.sh refuses a project another checkout holds and changes nothing (base#1550)` | - |
+| `run.sh -d still restarts this checkout's own containers (base#1550)` | - |
+| `run.sh starts nothing when it cannot ask who owns the containers (base#1550)` | - |
+| `run.sh --dry-run still previews while another checkout holds the project (base#1550)` | - |
 
 ### test/bats/unit/runtime_smoke_spec.bats (8)
 
