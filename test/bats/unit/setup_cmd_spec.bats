@@ -16,6 +16,15 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "reset refuses an unusable backup destination without changing the source (#2732)" {
+  echo '# mine' > "$TEMP_DIR/setup.toml"
+  mkdir "$TEMP_DIR/setup.toml.bak"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_failure
+  assert_equal "$(cat "$TEMP_DIR/setup.toml")" '# mine'
+  assert_equal "$(ls -A "$TEMP_DIR/setup.toml.bak")" ''
+}
+
 @test "reset words the numbered backup notice differently in each locale (#2732)" {
   local lang notice dir="$TEMP_DIR/repo"
   local -A seen=()
