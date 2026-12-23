@@ -9450,7 +9450,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (32)
+### test/bats/unit/stop_sh_spec.bats (43)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9506,6 +9506,17 @@ runs).
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
 | `stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `stop.sh leaves another checkout's containers alone and names its path (base#1550)` | - |
+| `stop.sh removes only its own containers when another checkout shares the project (base#1550)` | - |
+| `stop.sh tears the whole project down when every container is this checkout's (base#1550)` | - |
+| `stop.sh removes nothing when it cannot ask who owns the containers (base#1550)` | - |
+| `stop.sh --dry-run only previews, whoever owns the containers (base#1550)` | - |
+| `stop.sh keeps a container it failed to stop and reports the failure (base#1550)` | - |
+| `stop.sh names the other checkout and both commands in every language (base#1550)` | - |
+| `stop.sh treats a checkout it may not enter as another one, not as gone (base#1550)` | - |
+| `stop.sh treats a path that became a file as gone (base#1550)` | - |
+| `stop.sh prints a command that works when the other checkout has no justfile (base#1550)` | - |
+| `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
