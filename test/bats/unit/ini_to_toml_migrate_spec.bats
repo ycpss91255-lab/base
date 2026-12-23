@@ -16,6 +16,28 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init preserves both INI layers alongside earlier backups (#2732)" {
+  local f
+  cd "$TEMP_DIR"
+  mkdir .base
+  cp -a /source/. .base/
+  rm -rf .base/.git
+  cp .base/dist/dockerfile/Dockerfile Dockerfile
+  for f in .setup.conf .setup.conf.local; do
+    printf '[network]\nmode = host\n' > "$f"
+    cp "$f" "$f.original"
+    echo '# first' > "$f.bak"
+  done
+  run bash .base/dist/script/base/init.sh
+  assert_success
+  for f in .setup.conf .setup.conf.local; do
+    assert_equal "$(cat "$f.bak")" '# first'
+    cmp "$f.original" "$f.bak.1"
+    refute [ -e "$f" ]
+    assert_output --partial "$f.bak.1"
+  done
+}
+
 LIB="/source/dist/script/docker/lib"
 
 setup() {
