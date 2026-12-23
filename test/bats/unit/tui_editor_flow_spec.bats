@@ -2599,3 +2599,240 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "_commit_and_setup: editing one array entry keeps the comments of its untouched siblings (#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  local _cli_repo="${BATS_TEST_TMPDIR}/cli_repo"
+  mkdir -p "${_cli_repo}"
+  cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
+[[volumes]]
+# first note
+target = "/b" # ta
+source = "/a" # sa
+mode = "ro" # ma
+
+[[volumes]]
+source = "/c" # sc
+target = "/d" # td
+
+[[volumes]]
+source = "/e" # se
+# third note
+target = "/f" # tf
+EOF
+  cp "${_CHAIN_REPO}/setup.toml" "${_cli_repo}/setup.toml"
+  cat > "${BATS_TEST_TMPDIR}/want.toml" <<'EOF'
+[[volumes]]
+# first note
+target = "/b" # ta
+source = "/a" # sa
+mode = "ro" # ma
+
+[[volumes]]
+source = "/c" # sc
+target = "/z" # td
+
+[[volumes]]
+source = "/e" # se
+# third note
+target = "/f" # tf
+EOF
+
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set volumes.mount_2 /c:/z
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+
+  run effective_family volumes volumes
+  assert_success
+  assert_line --index 0 '/a:/b:ro'
+  assert_line --index 1 '/c:/z'
+  assert_line --index 2 '/e:/f'
+
+  run diff -u "${BATS_TEST_TMPDIR}/want.toml" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run bash /source/dist/script/docker/wrapper/setup.sh set volumes.mount_2 /c:/z --base-path "${_cli_repo}" -q
+  assert_success
+  run diff -u "${_cli_repo}/setup.toml" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "_commit_and_setup: hashes and quotes in comments and array fields stay on their side (#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
+[network]
+mode = "host" # see #12, was "bridge"
+
+[environment]
+env_1 = "A=it's #1" # don't "touch" #2
+env_2 = "C=end\\" # after \\ "bs"
+
+[lifecycle]
+watchdog_check = "a && b" # run & check
+
+[[build.args]]
+key = 'K' # name = "K" #a
+value = 'v#1' # it's #1, was "0"
+
+[[build.args]]
+key = "B"#kb
+value = "say \"#1\"" # vb
+
+[[volumes]]
+source = "/a" # sa
+target = "/b" # ta
+mode = "rw#x" # ma #1
+EOF
+
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set network.mode bridge
+  _override_set environment.env_1 "A=it's #9"
+  _override_set environment.env_2 "C=new\\"
+  _override_set lifecycle.watchdog_check 'c && d # e'
+  _override_set build.arg_1 'K=w#2'
+  _override_set build.arg_2 'B=say "#2"'
+  _override_set volumes.mount_1 /x:/y
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+
+  assert_equal "$(effective network mode)" "bridge"
+  assert_equal "$(effective environment env_1)" "A=it's #9"
+  assert_equal "$(effective environment env_2)" "C=new\\"
+  assert_equal "$(effective lifecycle watchdog_check)" "c && d # e"
+  run effective_family build build.args
+  assert_success
+  assert_line --index 0 'K=w#2'
+  assert_line --index 1 'B=say "#2"'
+  assert_equal "$(effective_family volumes volumes)" "/x:/y"
+
+  run grep -Fx 'mode = "bridge" # see #12, was "bridge"' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx "env_1 = \"A=it's #9\" # don't \"touch\" #2" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'env_2 = "C=new\\" # after \\ "bs"' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'watchdog_check = "c && d # e" # run & check' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx "value = \"w#2\" # it's #1, was \"0\"" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Ex 'key = "B"[[:space:]]*#kb' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'value = "say \"#2\"" # vb' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run tail -n 4 "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  assert_output '[[volumes]]
+source = "/x" # sa
+target = "/y" # ta
+# ma #1'
+}
+
+@test "_commit_and_setup: every array-of-tables family keeps its inline comments (#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
+[[image.rules]]
+rule = "prefix:docker_" # r1
+
+[[build.args]]
+key = "K" # bk
+value = "1" # bv
+
+[[network.ports]]
+host = "8080" # ph
+container = "80" # pc
+
+[[volumes]]
+source = "/a" # vs
+target = "/b" # vt
+mode = "rw" # vm
+
+[[tmpfs]]
+path = "/tmp" # tp
+
+[[devices.bindings]]
+path = "/dev/a:/dev/a" # db
+
+[[devices.cgroup_rules]]
+rule = "c 189:* rwm" # dc
+
+[[additional_contexts]]
+name = "ctx1" # an
+source = "./a" # as
+
+[[security.cap_add]]
+cap = "SYS_ADMIN" # ca
+
+[[security.cap_drop]]
+cap = "NET_RAW" # cd
+
+[[security.security_opt]]
+opt = "no-new-privileges:true" # so
+EOF
+  cat > "${BATS_TEST_TMPDIR}/want.toml" <<'EOF'
+[[image.rules]]
+rule = "suffix:_dev" # r1
+
+[[build.args]]
+key = "K" # bk
+value = "2" # bv
+
+[[network.ports]]
+host = "9090" # ph
+container = "8080" # pc
+
+[[volumes]]
+source = "/x" # vs
+target = "/y" # vt
+mode = "ro" # vm
+
+[[tmpfs]]
+path = "/run:size=64m" # tp
+
+[[devices.bindings]]
+path = "/dev/b:/dev/b:ro" # db
+
+[[devices.cgroup_rules]]
+rule = "c 226:* rw" # dc
+
+[[additional_contexts]]
+name = "ctx2" # an
+source = "./b" # as
+
+[[security.cap_add]]
+cap = "NET_ADMIN" # ca
+
+[[security.cap_drop]]
+cap = "MKNOD" # cd
+
+[[security.security_opt]]
+opt = "seccomp:unconfined" # so
+EOF
+
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set image.rule_1 suffix:_dev
+  _override_set build.arg_1 K=2
+  _override_set network.port_1 9090:8080
+  _override_set volumes.mount_1 /x:/y:ro
+  _override_set tmpfs.tmpfs_1 /run:size=64m
+  _override_set devices.device_1 /dev/b:/dev/b:ro
+  _override_set devices.cgroup_rule_1 'c 226:* rw'
+  _override_set additional_contexts.context_1 ctx2=./b
+  _override_set security.cap_add_1 NET_ADMIN
+  _override_set security.cap_drop_1 MKNOD
+  _override_set security.security_opt_1 seccomp:unconfined
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+
+  run diff -u "${BATS_TEST_TMPDIR}/want.toml" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  assert_output ""
+}

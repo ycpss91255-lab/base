@@ -10744,7 +10744,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (114)
+### test/bats/unit/tui_editor_flow_spec.bats (117)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10950,6 +10950,9 @@ the shipped tree rather than kept as a roster
 | `_commit_and_setup: scalar and hash-containing updates keep trailing comments (#2982)` | - |
 | `_commit_and_setup: array updates keep per-key comments, order, additions and removed-field comments (#2982)` | - |
 | `_commit_and_setup: output matches setup set on identical edits with inline comments (#2982)` | - |
+| `_commit_and_setup: editing one array entry keeps the comments of its untouched siblings (#2982)` | - |
+| `_commit_and_setup: hashes and quotes in comments and array fields stay on their side (#2982)` | - |
+| `_commit_and_setup: every array-of-tables family keeps its inline comments (#2982)` | - |
 
 ### test/bats/unit/tui_flow_spec.bats (106)
 
