@@ -1,0 +1,110 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+load "${BATS_TEST_DIRNAME}/deploy_helper"
+
+_gen_resolved() {
+  local _d="${1}" _out="${2}"
+  shift 2
+  _write_conf "${_d}" "$@"
+  local -A _binds=()
+  SETUP_DETECT_DRI_GROUPS="" _generate_resolved_compose \
+    "${_d}" runtime "img" "name" "${_out}" _binds
+}
+
+_assert_yq_str() {
+  local _file="${1}" _expr="${2}" _want="${3}"
+  run yq "${_expr} | tag" "${_file}"
+  assert_success
+  assert_output '!!str'
+  run yq "${_expr}" "${_file}"
+  assert_success
+  assert_output "${_want}"
+}
+
+_assert_exact_line() {
+  local _file="${1}" _want="${2}"
+  run grep -Fx -- "${_want}" "${_file}"
+  assert_success
+  assert_output "${_want}"
+}
+
+@test "_generate_resolved_compose: normal bridge and device values keep byte-identical output (#2971)" {
+  local _d="${BATS_TEST_TMPDIR}/normal-bridge"
+  local _out="${_d}/compose.yaml"
+  _gen_resolved "${_d}" "${_out}" \
+    "[deploy]" 'gpu_mode = "force"' "gpu_count = 1" \
+    'gpu_capabilities = "gpu compute"' 'gpu_runtime = "nvidia"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[network]" 'mode = "bridge"' 'ipc = "container:web"' \
+    'pid = "container:web"' 'network_name = "fieldnet"' \
+    "[resources]" 'shm_size = "256m"' \
+    "[[network.ports]]" 'host = "8080"' 'container = "80"' \
+    "[[devices.bindings]]" 'path = "/dev:/dev"' \
+    "[[devices.bindings]]" 'path = "/dev:/dev:rslave"'
+
+  _assert_exact_line "${_out}" '    ipc: container:web'
+  _assert_exact_line "${_out}" '    pid: container:web'
+  _assert_exact_line "${_out}" '    runtime: nvidia'
+  _assert_exact_line "${_out}" '      - fieldnet'
+  _assert_exact_line "${_out}" '      - "8080:80"'
+  _assert_exact_line "${_out}" '      - /dev:/dev'
+  _assert_exact_line "${_out}" '    shm_size: 256m'
+  _assert_exact_line "${_out}" '              capabilities: [gpu, compute]'
+  _assert_exact_line "${_out}" '  fieldnet:'
+  _assert_exact_line "${_out}" '      - type: bind'
+  _assert_exact_line "${_out}" '        source: /dev'
+  _assert_exact_line "${_out}" '        target: /dev'
+  _assert_exact_line "${_out}" '          propagation: rslave'
+
+  _assert_yq_str "${_out}" '.services.runtime.ipc' 'container:web'
+  _assert_yq_str "${_out}" '.services.runtime.pid' 'container:web'
+  _assert_yq_str "${_out}" '.services.runtime.runtime' 'nvidia'
+  _assert_yq_str "${_out}" '.services.runtime.networks[0]' 'fieldnet'
+  _assert_yq_str "${_out}" '.networks | keys | .[0]' 'fieldnet'
+  _assert_yq_str "${_out}" '.services.runtime.ports[0]' '8080:80'
+  _assert_yq_str "${_out}" '.services.runtime.devices[0]' '/dev:/dev'
+  _assert_yq_str "${_out}" '.services.runtime.shm_size' '256m'
+  _assert_yq_str "${_out}" '.services.runtime.deploy.resources.reservations.devices[0].capabilities[0]' 'gpu'
+  _assert_yq_str "${_out}" '.services.runtime.deploy.resources.reservations.devices[0].capabilities[1]' 'compute'
+}
+
+@test "_generate_resolved_compose: host modes, 16g shm_size, and empty shm_size keep byte-identical output (#2971)" {
+  local _d="${BATS_TEST_TMPDIR}/normal-host"
+  local _out="${_d}/compose.yaml"
+  _gen_resolved "${_d}" "${_out}" \
+    "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[network]" 'mode = "host"' 'ipc = "host"' 'pid = "host"'
+  _assert_exact_line "${_out}" '    ipc: host'
+  _assert_exact_line "${_out}" '    pid: host'
+  _assert_exact_line "${_out}" '    network_mode: host'
+  _assert_yq_str "${_out}" '.services.runtime.ipc' 'host'
+  _assert_yq_str "${_out}" '.services.runtime.pid' 'host'
+  _assert_yq_str "${_out}" '.services.runtime.network_mode' 'host'
+
+  local _d16="${BATS_TEST_TMPDIR}/normal-16g"
+  local _out16="${_d16}/compose.yaml"
+  _gen_resolved "${_d16}" "${_out16}" \
+    "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[network]" 'mode = "host"' 'ipc = "private"' \
+    "[resources]" 'shm_size = "16g"'
+  _assert_exact_line "${_out16}" '    shm_size: 16g'
+  _assert_yq_str "${_out16}" '.services.runtime.shm_size' '16g'
+  run yq '.services.runtime | has("ipc")' "${_out16}"
+  assert_success
+  assert_output 'false'
+
+  local _dempty="${BATS_TEST_TMPDIR}/normal-empty"
+  local _outempty="${_dempty}/compose.yaml"
+  _gen_resolved "${_dempty}" "${_outempty}" \
+    "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[network]" 'mode = "host"' 'ipc = "private"' \
+    "[resources]" 'shm_size = ""'
+  run yq '.services.runtime | has("shm_size")' "${_outempty}"
+  assert_success
+  assert_output 'false'
+}
