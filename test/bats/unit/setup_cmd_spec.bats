@@ -18,6 +18,15 @@ bats_require_minimum_version 1.5.0
 
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 
+@test "apply rejects an explicitly supplied invalid group with format guidance (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  export USER_GROUP="domain admins"
+  _apply_primary_group devs
+  assert_failure
+  assert_output --partial "USER_GROUP"
+  assert_output --regexp 'space|character|format|match|allowed|must'
+}
+
 @test "apply repairs a generated file containing an unquoted group (#2958)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
