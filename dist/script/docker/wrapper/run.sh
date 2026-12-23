@@ -95,14 +95,14 @@ _msg_build() {
     zh-CN:delegating)    echo "委派给 just docker build 构建..." ;;
     ja:delegating)       echo "just docker build にビルドを委譲中..." ;;
     *:delegating)        echo "Delegating to just docker build..." ;;
-    zh-TW:missing)       echo "找不到 build 指令（預期位於 script/build.sh 或 build.sh）。" ;;
-    zh-CN:missing)       echo "找不到 build 脚本（预期位于 script/build.sh 或 build.sh）。" ;;
-    ja:missing)          echo "build スクリプトが見つかりません（script/build.sh または build.sh が必要です）。" ;;
-    *:missing)           echo "Build script not found (expected script/build.sh or build.sh)." ;;
-    zh-TW:unresolved)    echo "目標映像仍不存在且未設定 TEST_TOOLS_IMAGE，無法直接以 compose 建置；請先執行 just docker build" ;;
-    zh-CN:unresolved)    echo "目标镜像仍不存在且未设置 TEST_TOOLS_IMAGE，无法直接以 compose 构建；请先执行 just docker build" ;;
-    ja:unresolved)       echo "対象イメージがなく TEST_TOOLS_IMAGE も未設定のため compose build を実行できません。先に just docker build を実行してください" ;;
-    *:unresolved)        echo "Target image is still missing and TEST_TOOLS_IMAGE is unset; refusing bare compose build (run 'just docker build' first)" ;;
+    zh-TW:missing)       echo "build 指令不存在或不可執行（預期位於 script/build.sh 或 build.sh）；請執行 'just base init' 重建連結。" ;;
+    zh-CN:missing)       echo "build 脚本不存在或不可执行（预期位于 script/build.sh 或 build.sh）；请执行 'just base init' 重建链接。" ;;
+    ja:missing)          echo "build スクリプトが存在しないか実行不可です（script/build.sh または build.sh が必要です）。'just base init' を実行してリンクを再作成してください。" ;;
+    *:missing)           echo "Build script does not exist or is not executable (expected script/build.sh or build.sh); run 'just base init' to recreate the link." ;;
+    zh-TW:unresolved)    echo "建置已完成但沒有產生該映像，請檢查 compose.yaml 的映像名稱與目標" ;;
+    zh-CN:unresolved)    echo "构建已完成但没有生成该镜像，请检查 compose.yaml 的镜像名称与目标" ;;
+    ja:unresolved)       echo "ビルドが完了しましたが対象イメージが生成されませんでした。compose.yaml のイメージ名とターゲットを確認してください" ;;
+    *:unresolved)        echo "Build completed but did not produce the target image; check the image name and target in compose.yaml" ;;
   esac
 }
 
