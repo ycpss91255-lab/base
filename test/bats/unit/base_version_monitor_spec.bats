@@ -34,7 +34,6 @@ setup() {
   export BASE_VERSION_FILE="${VERSION_FILE}"
   export MONITOR_LABEL="base-upgrade"
 
-  # `gh issue create` invocations land here for assertion.
   export MOCK_CALLS="${BATS_TEST_TMPDIR}/gh-calls"
   : > "${MOCK_CALLS}"
   export MOCK_CREATED_LABELS_FILE="${BATS_TEST_TMPDIR}/gh-created-labels"
@@ -43,10 +42,6 @@ setup() {
 
 teardown() { cleanup_mock_dir; }
 
-# Stub `gh`: `api` echoes ${MOCK_LATEST}; `issue list` echoes
-# ${MOCK_EXISTING} (newline-separated open-issue titles); `issue create`
-# records its argv to ${MOCK_CALLS}. Single-quoted body so the env refs
-# expand at stub runtime, not at mock_cmd authoring time.
 _stub_gh() {
   mock_cmd "gh" '
 case "$1:$2" in
