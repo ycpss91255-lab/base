@@ -960,3 +960,32 @@ EOF
   assert [ ! -e "${_repo}/~" ]
   assert [ ! -e "${_repo}/log" ]
 }
+
+@test "transcript: run and exec detach into wrapper_transcript_dir without the interactive session (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/detached" _script="${TMP_DIR}/run_detach.sh" _v
+  mkdir -p "${_repo}"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+export _WRAPPER_VERB="$2"
+export FILE_PATH="$1"
+# shellcheck disable=SC1090
+source "$3"
+# shellcheck disable=SC1090
+source "$4"
+_transcript_begin
+printf 'before detach\n'
+_transcript_detach
+printf 'container shell line\n'
+EOF
+  for _v in run exec; do
+    WRAPPER_TRANSCRIPT_DIR="${_ext}" run bash "${_script}" "${_repo}" "${_v}" "${LOG_SH}" "${TRANSCRIPT_SH}"
+    assert_success
+    assert_output --partial "container shell line"
+    assert [ -L "${_ext}/${_v}/latest.log" ]
+    run cat "${_ext}/${_v}/latest.log"
+    assert_output --partial "before detach"
+    assert_output --partial "transcript_detached"
+    refute_output --partial "container shell line"
+  done
+  assert [ ! -e "${_repo}/log" ]
+}
