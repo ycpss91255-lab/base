@@ -2019,3 +2019,22 @@ EOS
   run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
   assert_success
 }
+
+@test "run.sh -C builds the missing image of the repo it points at in downstream layout (base#2165)" {
+  _downstream_fixture
+  ln -s /source/dist/script/docker/wrapper/build.sh "${DOWNSTREAM}/script/build.sh"
+  local _target="${TEMP_DIR}/target"
+  cp -a "${DOWNSTREAM}" "${_target}"
+  assert [ ! -e "${_target}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -C "${_target}" -d
+  assert_success
+  run grep -E "^build .* ${_target}/\.base$" "${DOCKER_LOG}"
+  assert_success
+  run grep -E "^compose .*-f ${_target}/compose\.yaml .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$" "${DOCKER_LOG}"
+  assert_success
+  run grep -E "^compose .*-f ${_target}/compose\.yaml .* up -d devel$" "${DOCKER_LOG}"
+  assert_success
+  run grep -F -- "${DOWNSTREAM}/" "${DOCKER_LOG}"
+  assert_failure
+}
