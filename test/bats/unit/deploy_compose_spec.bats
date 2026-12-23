@@ -385,3 +385,50 @@ _write_headless_conf() {
   [[ "${stderr}" == *"alwyas"* ]]
   [[ "${stderr}" == *"unless-stopped"* ]]
 }
+
+@test "_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)" {
+  local _d="${BATS_TEST_TMPDIR}/i18n-restart"
+  _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[lifecycle]" 'restart = "alwyas"'
+  local -A _binds=()
+  local -A _deploy_msgs=()
+  local -A _dev_markers=(
+    [en]="omitted"
+    [zh-TW]="已略過"
+    [zh-CN]="已跳过"
+    [ja]="省略"
+  )
+  export LOG_FORMAT=text NO_COLOR=1
+  local _lang _msg _dev_msg
+  for _lang in en zh-TW zh-CN ja; do
+    _LANG="${_lang}"
+    export SETUP_LANG="${_lang}"
+    SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+      "${_d}" runtime "img" "name" "${_d}/compose-${_lang}.yaml" _binds
+    assert_success
+    assert_equal "${#stderr_lines[@]}" 1
+    [[ "${stderr}" =~ \[(setup|deploy)\][[:space:]]+WARN ]]
+    [[ "${stderr}" == *"alwyas"* ]]
+    [[ "${stderr}" == *"unless-stopped"* ]]
+    _msg="$(printf '%s\n' "${stderr}" | sed -E 's/^.*\[[^]]+\][[:space:]]+WARN[[:space:]]*:[[:space:]]*//')"
+    [[ -n "${_msg}" ]]
+    [[ "${_msg}" != *"${_dev_markers[${_lang}]}"* ]]
+    _deploy_msgs["${_lang}"]="${_msg}"
+
+    _reset_inert_warnings
+    run --separate-stderr _emit_restart_line "alwyas"
+    assert_success
+    assert_output ""
+    assert_equal "${#stderr_lines[@]}" 1
+    _dev_msg="$(printf '%s\n' "${stderr}" | sed -E 's/^.*\[[^]]+\][[:space:]]+WARN[[:space:]]*:[[:space:]]*//')"
+    [[ "${_dev_msg}" == *"${_dev_markers[${_lang}]}"* ]]
+    [[ "${_msg}" != "${_dev_msg}" ]]
+  done
+  [[ "${_deploy_msgs[en]}" != "${_deploy_msgs[zh-TW]}" ]]
+  [[ "${_deploy_msgs[en]}" != "${_deploy_msgs[zh-CN]}" ]]
+  [[ "${_deploy_msgs[en]}" != "${_deploy_msgs[ja]}" ]]
+  [[ "${_deploy_msgs[zh-TW]}" != "${_deploy_msgs[zh-CN]}" ]]
+  [[ "${_deploy_msgs[zh-TW]}" != "${_deploy_msgs[ja]}" ]]
+  [[ "${_deploy_msgs[zh-CN]}" != "${_deploy_msgs[ja]}" ]]
+}
