@@ -432,3 +432,33 @@ _write_headless_conf() {
   [[ "${_deploy_msgs[zh-TW]}" != "${_deploy_msgs[ja]}" ]]
   [[ "${_deploy_msgs[zh-CN]}" != "${_deploy_msgs[ja]}" ]]
 }
+
+@test "_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)" {
+  local _d="${BATS_TEST_TMPDIR}/applied-restart"
+  _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[lifecycle]" 'restart = "alwyas"'
+  local -A _binds=()
+  local -A _dev_msgs=(
+    [en]="setup.toml:[lifecycle] restart is invalid (not one of no/always/unless-stopped/on-failure/on-failure:N), so the restart field is omitted"
+    [zh-TW]="setup.toml:[lifecycle] restart 的值無效（需為 no、always、unless-stopped、on-failure 或 on-failure:N），已略過 restart 欄位"
+    [zh-CN]="setup.toml:[lifecycle] restart 的值无效（需为 no、always、unless-stopped、on-failure 或 on-failure:N），已跳过 restart 字段"
+    [ja]="setup.toml:[lifecycle] restart の値が無効です（no、always、unless-stopped、on-failure、on-failure:N のいずれかにしてください）。restart フィールドは省略されます"
+  )
+  export LOG_FORMAT=text NO_COLOR=1
+  local _lang _applied _listed
+  for _lang in en zh-TW zh-CN ja; do
+    _LANG="${_lang}"
+    export SETUP_LANG="${_lang}"
+    run _setup_msg lifecycle restart_invalid
+    assert_success
+    assert_output "${_dev_msgs[${_lang}]}"
+    SETUP_DETECT_DRI_GROUPS="" run --separate-stderr _generate_resolved_compose \
+      "${_d}" runtime "img" "name" "${_d}/compose-${_lang}.yaml" _binds
+    assert_success
+    _applied="$({ grep -o 'unless-stopped' <<< "${stderr}" || true; } | wc -l)"
+    _listed="$({ grep -o 'always' <<< "${stderr}" || true; } | wc -l)"
+    echo "${_lang}: applied=${_applied} listed=${_listed} stderr=${stderr}"
+    [[ "${_applied}" -gt "${_listed}" ]]
+  done
+}
