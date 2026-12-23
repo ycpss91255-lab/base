@@ -1,0 +1,68 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  export LOG_FORMAT=text
+  export PROJECT_NAME=stop-test
+  local tmp_root
+  tmp_root="$(cd -- "${BATS_TEST_TMPDIR}" && pwd -P)"
+  SANDBOX="${tmp_root}/repo"
+  local docker_dir="${BATS_TEST_DIRNAME}/../../../dist/script/docker"
+  local lib="${SANDBOX}/.base/dist/script/docker/lib"
+  mkdir -p "${lib}"
+  export HOOK_ARGV_DIR="${tmp_root}/hooks"
+  seed_argv_hooks "${SANDBOX}" stop
+  : > "${BATS_TEST_TMPDIR}/docker.log"
+  cp "${docker_dir}"/lib/*.sh "${lib}/"
+  ln -s "${docker_dir}/wrapper/stop.sh" "${SANDBOX}/stop.sh"
+  cat >> "${lib}/_lib.sh" <<'EOF'
+
+_compose_project() {
+  printf 'project=%s dry=%s' "${FILE_PATH}" "${DRY_RUN}"
+  printf ' <%s>' "$@"
+  printf '\n'
+}
+docker() {
+  printf 'docker %s\n' "$*" >> "${BATS_TEST_TMPDIR}/docker.log"
+}
+EOF
+}
+
+check_down() {
+  local expected="$1" output
+  shift
+  output="$(bash "${SANDBOX}/stop.sh" "$@" 2>&1)" || { printf '%s\n' "${output}"; return 1; }
+  printf '%s\n' "${output}"
+  [[ "${output}" != *WARNING* ]]
+  grep -Fx -- "project=${FILE_PATH_EXPECTED:-${SANDBOX}} dry=${DRY_RUN_EXPECTED:-false} <down> <--remove-orphans>${expected}" <<< "${output}"
+}
+
+@test "test_stop_separator_lang" {
+  check_down ' <--lang> <xx>' -- --lang xx
+}
+
+@test "test_stop_separator_chdir" {
+  check_down ' <-C> </tmp>' -- -C /tmp
+}
+
+@test "test_stop_separator_verbose" {
+  check_down ' <-v>' -- -v
+  assert_hook_argv pre -- -v
+  assert_hook_argv post -- -v
+  ! grep -q '^docker ps -a --filter label=com.docker.compose.project=' "${BATS_TEST_TMPDIR}/docker.log"
+}
+
+@test "test_stop_separator_dry_run" {
+  DRY_RUN_EXPECTED=true check_down ' <--dry-run>' --prune -- --dry-run
+  [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+  ! grep -Eq '^docker (network|image) prune ' "${BATS_TEST_TMPDIR}/docker.log"
+}
+
+@test "test_stop_without_separator" {
+  local alt="${SANDBOX%/*}/alt"
+  mkdir -p "${alt}"
+  cp -r "${SANDBOX}/.base" "${alt}/.base"
+  FILE_PATH_EXPECTED="${alt}" check_down ' <--timeout> <10>' --lang zh-TW -C "${alt}" --timeout 10
+}
