@@ -19,7 +19,7 @@ _env_value_next() {
   elif [[ "${_evn_text}" =~ ^[^\\\$[:space:]]+ ]]; then
     _evn_match="${BASH_REMATCH[0]}"
     _evn_value="${_evn_match}"
-  elif [[ "${_evn_text}" =~ ^\\([\\\"\$\`]) || ( -z "${_evn_quoted}" && "${_evn_text}" =~ ^\\([^A-Za-z0-9_]) ) ]]; then
+  elif [[ "${_evn_text}" =~ ^\\([\\\"\$\`]) || ( -z "${_evn_quoted}" && "${_evn_text}" =~ ^\\(.) ) ]]; then
     _evn_match="${BASH_REMATCH[0]}"
     _evn_value="${BASH_REMATCH[1]}"
   elif [[ "${_evn_text}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\} || "${_evn_text}" =~ ^\$([A-Za-z_][A-Za-z0-9_]*) ]]; then
