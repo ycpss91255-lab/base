@@ -95,6 +95,14 @@ _msg_build() {
     zh-CN:delegating)    echo "委派给 just docker build 构建..." ;;
     ja:delegating)       echo "just docker build にビルドを委譲中..." ;;
     *:delegating)        echo "Delegating to just docker build..." ;;
+    zh-TW:missing)       echo "build 指令不存在或不可執行（預期位於 script/build.sh 或 build.sh）；請執行 'just base init' 重建連結。" ;;
+    zh-CN:missing)       echo "build 脚本不存在或不可执行（预期位于 script/build.sh 或 build.sh）；请执行 'just base init' 重建链接。" ;;
+    ja:missing)          echo "build スクリプトが存在しないか実行不可です（script/build.sh または build.sh が必要です）。'just base init' を実行してリンクを再作成してください。" ;;
+    *:missing)           echo "Build script does not exist or is not executable (expected script/build.sh or build.sh); run 'just base init' to recreate the link." ;;
+    zh-TW:unresolved)    echo "建置已完成但沒有產生該映像，請檢查 compose.yaml 的映像名稱與目標" ;;
+    zh-CN:unresolved)    echo "构建已完成但没有生成该镜像，请检查 compose.yaml 的镜像名称与目标" ;;
+    ja:unresolved)       echo "ビルドが完了しましたが対象イメージが生成されませんでした。compose.yaml のイメージ名とターゲットを確認してください" ;;
+    *:unresolved)        echo "Build completed but did not produce the target image; check the image name and target in compose.yaml" ;;
   esac
 }
 
@@ -309,11 +317,42 @@ _require_own_project() {
   [[ "${DRY_RUN}" == true ]] || _wrapper_require_own_project run || exit 1
 }
 
+_resolve_build_sh() {
+  local _cand
+  for _cand in "${FILE_PATH}/script/build.sh" "${FILE_PATH}/build.sh"; do
+    if [[ -x "${_cand}" ]]; then
+      printf '%s\n' "${_cand}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+_compose_build_target() {
+  local -a _compose_args=()
+  if [[ -n "${TEST_TOOLS_IMAGE:-}" ]]; then
+    _compose_args+=(--build-arg "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}")
+  elif [[ -f "${FILE_PATH}/.base/dockerfile/Dockerfile.test-tools" ]]; then
+    if [[ -z "${1:-}" ]]; then
+      _log_err run run_build_script_missing "display=$(_msg build missing)"
+    else
+      _log_err run run_build_image_unresolved "display=$(_msg build unresolved): ${2:?}" "tag=${2:?}"
+    fi
+    exit 1
+  fi
+  _compose_project build "${_compose_args[@]}" "${TARGET}"
+}
+
 _prepare_target_image() {
   [[ "${DRY_RUN}" != true ]] || return 0
-  local _build_sh="${FILE_PATH}/build.sh"
+  local _build_sh=""
+  _build_sh="$(_resolve_build_sh)" || _build_sh=""
   local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME}:${TARGET}"
-  if [[ "${PRE_BUILD}" == true && -x "${_build_sh}" ]]; then
+  if [[ "${PRE_BUILD}" == true ]]; then
+    if [[ -z "${_build_sh}" ]]; then
+      _log_err run run_build_script_missing "display=$(_msg build missing)"
+      exit 1
+    fi
     _log_info run run_build_invoking "display=$(_msg build invoking)"
     "${_build_sh}" test
     _require_own_project
@@ -322,14 +361,14 @@ _prepare_target_image() {
   _compose_project pull --ignore-pull-failures "${TARGET}" || true
   _require_own_project
   _target_image_present "${_full_tag}" && return 0
-  if [[ "${PRE_BUILD}" != true && -x "${_build_sh}" ]]; then
+  if [[ -n "${_build_sh}" ]]; then
     _log_info run run_build_image_missing "display=$(_msg build image_missing): ${_full_tag}" "tag=${_full_tag}"
     _log_info run run_build_delegating "display=$(_msg build delegating)"
     "${_build_sh}" "${TARGET}"
     _require_own_project
     _target_image_present "${_full_tag}" && return 0
   fi
-  _compose_project build "${TARGET}"
+  _compose_build_target "${_build_sh}" "${_full_tag}"
   _require_own_project
 }
 
