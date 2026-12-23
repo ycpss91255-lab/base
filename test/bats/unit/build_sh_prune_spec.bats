@@ -601,3 +601,51 @@ teardown() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 }
+
+@test "build.sh prunes a displaced image whose recorded checkout directory is gone while keeping a live checkout (base#1551)" {
+  local _live="${TEMP_DIR}/live_co" _gone="${TEMP_DIR}/gone_co" _live_id _gone_id
+  _setup_checkout_dir "${_live}" "mockimg"
+  _setup_checkout_dir "${_gone}" "mockimg"
+  _live_id="$(_extract_checkout_label "${_live}/compose.yaml" "${_live}/.env.generated")"
+  _gone_id="$(_extract_checkout_label "${_gone}/compose.yaml" "${_gone}/.env.generated")"
+  [[ "${_live_id}" =~ ^[0-9a-f]{32}$ ]]
+  [[ "${_gone_id}" =~ ^[0-9a-f]{32}$ ]]
+
+  rm -rf "${_gone}"
+
+  {
+    printf 'mockuser/mockimg:devel\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${_gone_id}"
+    printf 'mockuser/mockimg:runtime\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${_live_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  refute_output --partial "devel-kept-aaaa11111111"
+
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "sha256:aaaa11111111"
+  refute_output --partial "bbbb22222222"
+}
+
+@test "build.sh treats a symlink to this checkout as the same owner and prunes its own displaced predecessor (base#1551)" {
+  [[ "${OWN_CHECKOUT_ID}" =~ ^[0-9a-f]{32}$ ]]
+  local _link="${TEMP_DIR}/repo_link"
+  ln -s "${SANDBOX}" "${_link}"
+
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL="${OWN_CHECKOUT_ID}"
+
+  run bash "${_link}/build.sh" devel
+  assert_success
+
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output ""
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "sha256:aaaa11111111"
+}
