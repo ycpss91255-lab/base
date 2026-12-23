@@ -16,6 +16,22 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "reset preserves all three originals and numbers changed copies (#2732)" {
+  local f n
+  for n in 1 2 3; do
+    for f in setup.toml .env .env.generated; do
+      echo "# $f $n" > "$TEMP_DIR/$f"
+    done
+    run main reset --yes --base-path "$TEMP_DIR"
+    assert_success
+  done
+  for f in setup.toml .env .env.generated; do
+    assert_equal "$(cat "$TEMP_DIR/$f.bak")" "# $f 1"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.1")" "# $f 2"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.2")" "# $f 3"
+  done
+}
+
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
