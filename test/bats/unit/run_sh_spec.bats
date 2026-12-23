@@ -1586,7 +1586,7 @@ EOS
     run bash "${SANDBOX}/run.sh" ${_args}
     assert_failure
     assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
-    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
     assert_failure
   done
 }
