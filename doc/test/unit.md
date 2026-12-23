@@ -353,7 +353,7 @@ write one tag while the run read another.
 | `just docker stop hands compose the tooling tag its compose.yaml demands (#1015)` | the verb that ENDS the flow has to hand compose the one value its compose.yaml refuses to be read without, and it has to be the value the checkout's own resolver produces -- a second derivation would agree today and drift tomorrow. |
 | `just docker exec hands compose the tooling tag its compose.yaml demands (#1015)` | exec asks the same file the same way (its running-service precheck is a `compose ps`), so fixing only stop would leave the flow broken one verb earlier. |
 
-### test/bats/unit/base_version_monitor_spec.bats (22)
+### test/bats/unit/base_version_monitor_spec.bats (26)
 
 Version-compare + issue-open logic of the pull-based base version monitor:
 semver ordering (numeric, not lexical), a missing leading `v`, and the `run`
@@ -385,6 +385,10 @@ empty API answer).
 | `run: behind with missing label -> creates base-upgrade label before opening issue (#3021)` | - |
 | `run: custom MONITOR_LABEL -> creates and uses the custom label name (#3021)` | - |
 | `run: partial-match label name does not count as existing (#3021)` | - |
+| `run: behind with existing label -> queries labels without recreating and opens issue (#3021)` | - |
+| `run: label existence check is case-insensitive (#3021)` | - |
+| `run: label list uses a limit above 30 so later labels are found (#3021)` | - |
+| `run: a gh still listing labels cannot make the label check miss an existing label (#3021)` | - |
 
 ### test/bats/unit/bash_source_guard_lint_spec.bats (17)
 

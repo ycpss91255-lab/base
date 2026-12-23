@@ -517,3 +517,81 @@ _first_call_line() {
   run cat "${MOCK_CREATED_LABELS_FILE}"
   assert_output "base-upgrade"
 }
+
+@test "run: behind with existing label -> queries labels without recreating and opens issue (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'bug\nbase-upgrade\nenhancement'
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  ! _first_call_line "label-create "
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+
+  run grep -E '^create issue create ' "${MOCK_CALLS}"
+  assert_success
+  assert_output --partial "--label base-upgrade"
+}
+
+@test "run: label existence check is case-insensitive (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS="Base-Upgrade"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  ! _first_call_line "label-create "
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
+
+@test "run: label list uses a limit above 30 so later labels are found (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  local _i _labels=""
+  for _i in $(seq -w 1 30); do
+    _labels+="base-upgrade-${_i}"$'\n'
+  done
+  _labels+="base-upgrade"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="${_labels}" MOCK_REQUIRE_LABEL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  ! _first_call_line "label-create "
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
+
+@test "run: a gh still listing labels cannot make the label check miss an existing label (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'base-upgrade\n'
+  export MOCK_LABELS_LATE_FILE="${BATS_TEST_TMPDIR}/gh-label-list.late"
+  printf '%s\n' "unrelated-label" > "${MOCK_LABELS_LATE_FILE}"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  ! _first_call_line "label-create "
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
