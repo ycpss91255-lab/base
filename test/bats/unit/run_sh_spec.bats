@@ -1938,25 +1938,69 @@ EOS
   assert_success
 }
 
+_assert_build_script_missing_msg() {
+  local _lang="$1"
+  local _msg="$2"
+  run printf '%s\n' "${_msg}"
+  assert_output --partial "script/build.sh"
+  assert_output --partial "just base init"
+  case "${_lang}" in
+    en)
+      assert_output --regexp '([Nn]ot found|[Mm]issing|[Dd]oes not exist)'
+      assert_output --regexp '[Nn]ot executable'
+      assert_output --regexp '([Ss]ymlink|[Ll]ink|[Rr]ecreate|[Rr]ebuild|[Rr]estore|[Rr]e-?wire)'
+      ;;
+    zh-TW)
+      assert_output --partial "不存在"
+      assert_output --partial "不可執行"
+      assert_output --regexp '(連結|重建)'
+      ;;
+    zh-CN)
+      assert_output --partial "不存在"
+      assert_output --partial "不可执行"
+      assert_output --regexp '(链接|重建)'
+      ;;
+    ja)
+      assert_output --regexp '(存在しない|存在しません|見つかりません|見つからない)'
+      assert_output --regexp '(実行不可|実行でき|実行可能では|実行権限)'
+      assert_output --regexp '(リンク|再作成|再構築|再生成)'
+      ;;
+  esac
+}
+
 @test "run.sh --build fails with an error when no build script exists (base#2165)" {
   _downstream_fixture
   assert [ ! -e "${DOWNSTREAM}/build.sh" ]
   assert [ ! -e "${DOWNSTREAM}/script/build.sh" ]
 
-  : > "${IMAGE_STATE_DIR}/devel"
-  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
-  assert_failure
-  assert_output --regexp 'build\.sh|build'
-  run grep -E ' (up|down|run|exec|build)( |$)' "${DOCKER_LOG}"
-  assert_failure
-
-  rm -f "${IMAGE_STATE_DIR}/devel"
-  : > "${DOCKER_LOG}"
-  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
-  assert_failure
-  assert_output --regexp 'build\.sh|build'
-  run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
-  assert_failure
+  local _lang _state _run_stderr
+  for _state in cached missing nonexec; do
+    case "${_state}" in
+      cached)
+        rm -f "${DOWNSTREAM}/script/build.sh"
+        : > "${IMAGE_STATE_DIR}/devel"
+        ;;
+      missing)
+        rm -f "${DOWNSTREAM}/script/build.sh" "${IMAGE_STATE_DIR}/devel"
+        ;;
+      nonexec)
+        rm -f "${IMAGE_STATE_DIR}/devel"
+        printf '#!/usr/bin/env bash\nexit 0\n' > "${DOWNSTREAM}/script/build.sh"
+        chmod 644 "${DOWNSTREAM}/script/build.sh"
+        assert [ -e "${DOWNSTREAM}/script/build.sh" ]
+        assert [ ! -x "${DOWNSTREAM}/script/build.sh" ]
+        ;;
+    esac
+    for _lang in en zh-TW zh-CN ja; do
+      : > "${DOCKER_LOG}"
+      run --separate-stderr env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --lang "${_lang}" --build -d
+      assert_failure
+      _run_stderr="${stderr}"
+      _assert_build_script_missing_msg "${_lang}" "${_run_stderr}"
+      run grep -E ' (up|down|run|exec|build)( |$)' "${DOCKER_LOG}"
+      assert_failure
+    done
+  done
 }
 
 @test "run.sh without a build script never runs compose build with a blank TEST_TOOLS_IMAGE (base#2165)" {
@@ -1964,17 +2008,31 @@ EOS
   assert [ ! -e "${DOWNSTREAM}/build.sh" ]
   assert [ ! -e "${DOWNSTREAM}/script/build.sh" ]
 
-  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
-  if grep -E '^compose .* build ' "${DOCKER_LOG}" >/dev/null; then
-    assert_success
-    run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
-    assert_success
-  else
-    assert_failure
-    assert_output --regexp 'build\.sh|build'
-    run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
-    assert_failure
-  fi
+  local _state _lang _run_status _run_stderr
+  for _state in missing nonexec; do
+    if [[ "${_state}" == "nonexec" ]]; then
+      printf '#!/usr/bin/env bash\nexit 0\n' > "${DOWNSTREAM}/script/build.sh"
+      chmod 644 "${DOWNSTREAM}/script/build.sh"
+      assert [ -e "${DOWNSTREAM}/script/build.sh" ]
+      assert [ ! -x "${DOWNSTREAM}/script/build.sh" ]
+    fi
+    for _lang in en zh-TW zh-CN ja; do
+      : > "${DOCKER_LOG}"
+      run --separate-stderr env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --lang "${_lang}" -d
+      _run_status="${status}"
+      _run_stderr="${stderr}"
+      if grep -E '^compose .* build ' "${DOCKER_LOG}" >/dev/null; then
+        assert_equal "${_run_status}" 0
+        run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+        assert_success
+      else
+        assert [ "${_run_status}" -ne 0 ]
+        _assert_build_script_missing_msg "${_lang}" "${_run_stderr}"
+        run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+        assert_failure
+      fi
+    done
+  done
 }
 
 @test "run.sh refuses to start when another checkout joins during script/build.sh in downstream layout (base#2165)" {
