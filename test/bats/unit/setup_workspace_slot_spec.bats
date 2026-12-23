@@ -317,3 +317,14 @@ _no_volumes_section() {
     _assert_ws "${REPO_REAL}"
   done
 }
+
+@test "remove volumes.mount_1 is still refused without claiming apply overwrites the next mount (#2929)" {
+  _repo
+  _write_mounts "${REPO}/setup.toml" "${_WORKSPACE}" "${TEMP_DIR}/absent:/data"
+  cp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+  run main remove volumes.mount_1 --base-path "${REPO}"
+  assert_failure
+  assert_output --partial 'setup.sh set volumes.mount_1'
+  refute_output --partial 'overwritten by the portable workspace mount'
+  cmp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+}
