@@ -123,6 +123,8 @@ build_verify_all_cached
 build_verify_partly_cached
 build_verify_all_ran
 build_unknown_flag
+build_runtime_test_disabled
+build_runtime_test_overlay_failed
 
 # run.sh
 run_started
