@@ -618,7 +618,11 @@ main() {
     _CLEAN_TOOLS_IMAGE="${_test_tools_image}"
     _cleanup() {
       [[ -n "${_CLEAN_TOOLS_IMAGE:-}" ]] || return 0
-      docker rmi "${_CLEAN_TOOLS_IMAGE}" 2>/dev/null || true
+      if [[ "${DRY_RUN}" == true ]]; then
+        printf '[dry-run] docker rmi %s\n' "${_CLEAN_TOOLS_IMAGE}"
+      else
+        docker rmi "${_CLEAN_TOOLS_IMAGE}" 2>/dev/null || true
+      fi
     }
     # register via the transcript-owned atexit registry instead of
     # `trap ... EXIT`, which would clobber the transcript finalize.
