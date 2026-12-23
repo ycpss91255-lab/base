@@ -1359,6 +1359,56 @@ STUB
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
 }
 
+_setup_gen_conf_consumer() {
+  mkdir -p "${TEMP_DIR}/consumer/.base/dist" "${TEMP_DIR}/consumer/script/base"
+  cd "${TEMP_DIR}/consumer"
+  cp -R /source/dist/script .base/dist/
+  printf 'mod base "script/base/justfile.base"\n' > justfile
+  ln -s ../../.base/dist/script/base/justfile.base script/base/justfile.base
+  printf 'existing\n' > setup.toml
+  printf 'v1.2.3\n' > .base/.version
+  export LOG_FORMAT=text
+  printf 'replacement = true\n' > .base/dist/setup.toml
+}
+
+_stub_gen_conf_init() {
+  cat > .base/dist/script/base/init.sh <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$#" "$@" >> calls
+STUB
+  chmod +x .base/dist/script/base/init.sh
+}
+
+@test "upgrade.sh forwards --gen-conf --force as two arguments to init.sh (#2616)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run ./.base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "just base upgrade forwards --gen-conf --force to init.sh (#2616)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run just base upgrade --gen-conf --force
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "upgrade.sh preserves setup.toml unless --gen-conf --force backs it up and replaces it (#2616)" {
+  _setup_gen_conf_consumer
+  cp setup.toml original
+  run ./.base/dist/script/base/upgrade.sh --gen-conf
+  assert_failure
+  cmp original setup.toml
+  [[ ! -e setup.toml.bak ]]
+
+  run ./.base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  cmp original setup.toml.bak
+  cmp .base/dist/setup.toml setup.toml
+}
+
 _check_empty_version() {
   local before lang
   mkdir -p "${TEMP_DIR}/consumer/.base/dist" "${TEMP_DIR}/consumer/script/base"
