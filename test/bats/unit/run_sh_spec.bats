@@ -1641,3 +1641,34 @@ EOS
   run grep -E ' (up|down) ' "${DOCKER_LOG}"
   assert_failure
 }
+
+_build_sh_fixture() {
+  export BUILD_LOG="${TEMP_DIR}/build_calls"
+  : > "${BUILD_LOG}"
+  cat > "${SANDBOX}/build.sh" <<'EOS'
+#!/usr/bin/env bash
+printf 'build.sh %s\n' "$*" >> "${BUILD_LOG}"
+[[ -z "${OTHER_ROW_ON_BUILD_SH:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_BUILD_SH}" >> "${OWNER_ROWS}"
+EOS
+  chmod +x "${SANDBOX}/build.sh"
+}
+
+@test "run.sh refuses before it pulls or builds a missing image (base#1550)" {
+  _owner_fixture
+  _build_sh_fixture
+  export IMAGE_ABSENT=1
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _args
+  for _args in "-d" "--build -d" "-- true" "-t runtime"; do
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output ""
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
