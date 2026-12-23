@@ -6985,7 +6985,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (65)
+### test/bats/unit/release_test_tools_yaml_spec.bats (66)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -7101,6 +7101,7 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
 | `release-test-tools.yaml: merge runs when approval is skipped and only after every other upstream succeeded (base#2676)` | - |
+| `release-test-tools.yaml: a run whose merge job did not succeed fails (base#2676)` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
