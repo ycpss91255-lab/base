@@ -118,6 +118,20 @@ _worker_guards() {
   _worker_guards after
 }
 
+@test "self-test.yaml: actionlint never suppresses the invalid GitHub workflow SHA property (#3066)" {
+  local wf="/source/.github/workflows/self-test.yaml"
+  run grep -F 'job_workflow_sha' "$wf"
+  assert_failure 1
+  run yq -r '.jobs[].steps[]? | select(.env.ACTIONLINT_IMAGE) | .run' "$wf"
+  assert_success
+  assert_output --partial 'ACTIONLINT_IMAGE'
+  local line allowed
+  allowed="-ignore 'property \"workflow_sha\" is not defined'"
+  while IFS= read -r line; do
+    [[ "$line" != *-ignore* || "${line#"${line%%[![:space:]]*}"}" == "$allowed" ]]
+  done <<< "$output"
+}
+
 @test "build-worker.yaml: declares a preflight job (#800)" {
   run code_grep -E '^  preflight:$' "${BUILD_WF}"
   assert_success
