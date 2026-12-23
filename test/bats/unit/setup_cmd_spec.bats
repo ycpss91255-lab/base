@@ -4867,3 +4867,30 @@ EOF
   run grep -cE '^        TARGETARCH:' "${TEMP_DIR}/compose.yaml"
   assert_output "1"
 }
+
+@test "setup set and add reject USER_* build args before writing setup.toml (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+
+  local _kv
+  for _kv in "USER_NAME=alice" "USER_GROUP=staff" "USER_UID=" "USER_GID=2000"; do
+    SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+      run bash /source/dist/script/docker/wrapper/setup.sh set --base-path "${TEMP_DIR}" build.arg_1 "${_kv}"
+    assert_failure
+    assert_output --partial "${_kv%%=*}"
+    cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+
+    SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+      run bash /source/dist/script/docker/wrapper/setup.sh add --base-path "${TEMP_DIR}" build.arg "${_kv}"
+    assert_failure
+    assert_output --partial "${_kv%%=*}"
+    cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+  done
+
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh add --base-path "${TEMP_DIR}" build.arg TARGETARCH=arm64
+  assert_success
+}

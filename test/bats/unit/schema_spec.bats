@@ -581,3 +581,25 @@ _sorted_keys() {
   _assert_schema image rule_1 "prefix:" fail
   _assert_schema image rule_1 "@basename-ish" fail
 }
+
+@test "_schema_validate rejects USER_NAME, USER_GROUP, USER_UID and USER_GID in build.arg_ regardless of value (#3071)" {
+  _assert_schema build arg_1 "USER_NAME=alice" fail
+  _assert_schema build arg_1 "USER_NAME=" fail
+  _assert_schema build arg_1 "USER_GROUP=devs" fail
+  _assert_schema build arg_1 "USER_GROUP=domain admins" fail
+  _assert_schema build arg_1 "USER_GROUP=" fail
+  _assert_schema build arg_1 "USER_UID=1000" fail
+  _assert_schema build arg_1 "USER_UID=" fail
+  _assert_schema build arg_1 "USER_GID=1000" fail
+  _assert_schema build arg_1 "USER_GID=" fail
+}
+
+@test "_schema_validate accepts TARGETARCH, APT_MIRROR_*, TZ and custom build.arg_ entries (#3071)" {
+  _assert_schema build arg_1 "TARGETARCH=arm64" ok
+  _assert_schema build arg_1 "APT_MIRROR_UBUNTU=mirror.example.org" ok
+  _assert_schema build arg_1 "APT_MIRROR_DEBIAN=deb.example.org" ok
+  _assert_schema build arg_1 "TZ=Asia/Tokyo" ok
+  _assert_schema build arg_1 "PYTHON_VERSION=3.12" ok
+  _assert_schema build arg_1 "MY_USER_GROUP=devs" ok
+  _assert_schema build arg_1 "USER_NAME_EXTRA=x" ok
+}

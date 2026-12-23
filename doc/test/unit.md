@@ -7608,7 +7608,7 @@ translation in any locale fails CI.
 | `no key is both SCHEMA_VALIDATOR-registered and SCHEMA_FREEFORM-opted-out (#876)` | - |
 | `every SCHEMA_SECTIONS section has at least one SCHEMA_VALIDATOR row (base#1095)` | base#1095 -- `tmpfs` was the one SCHEMA_SECTIONS entry with no SCHEMA_VALIDATOR row of any kind, so `setup.sh set tmpfs.tmpfs_1` accepted a value carrying a newline and _emit_tmpfs_block wrote it into compose.yaml as two list items. Deriving the population from SCHEMA_SECTIONS and the evidence from SCHEMA_VALIDATOR's keys is what makes the NEXT unvalidated section a red test rather than the next operator's surprise. |
 
-### test/bats/unit/schema_spec.bats (32)
+### test/bats/unit/schema_spec.bats (34)
 
 Covers the setup.conf validation registry (`lib/schema.sh`, #560): the
 single `_schema_validate <section> <key> <value>` gate that both setup.sh
@@ -7658,6 +7658,8 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [deploy] keys the resolver reads (#876)` | - |
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
+| `_schema_validate rejects USER_NAME, USER_GROUP, USER_UID and USER_GID in build.arg_ regardless of value (#3071)` | - |
+| `_schema_validate accepts TARGETARCH, APT_MIRROR_*, TZ and custom build.arg_ entries (#3071)` | - |
 
 ### test/bats/unit/select_runner_spec.bats (40)
 
@@ -8318,7 +8320,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (239)
+### test/bats/unit/setup_cmd_spec.bats (240)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8574,6 +8576,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `setup apply rejects TARGETARCH and [build] target_arch conflict across merged layers (#3071)` | - |
 | `setup apply refusal for TARGETARCH conflict provides all four locales (#3071)` | - |
 | `setup apply keeps [[build.args]] TARGETARCH usable when [build] target_arch is unset or cleared (#3071)` | - |
+| `setup set and add reject USER_* build args before writing setup.toml (#3071)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
