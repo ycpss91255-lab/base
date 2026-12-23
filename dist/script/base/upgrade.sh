@@ -1219,8 +1219,8 @@ _warn_setup_conf_drift() {
 
 _usage() {
   cat >&2 <<EOF
-Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf]
-       (or, preferred: just base upgrade [VERSION])
+Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf [--force]]
+       (or, preferred: just base upgrade [VERSION|--check|--gen-conf [--force]])
 
 Upgrade ${TEMPLATE_REL} subtree to the latest (or specified) version.
 
@@ -1230,6 +1230,8 @@ Arguments:
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
+  --force       Only after --gen-conf. Back up the existing setup.toml
+                before overwriting it.
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
@@ -1291,15 +1293,15 @@ main() {
 
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
-      if (( $# > 1 )); then
-        _error upgrade_unknown_arg "Unknown argument: $2"
+      if [[ "${1:-}" == --gen-conf && "${2:-}" == --force ]]; then
+        (( $# <= 2 )) || _error upgrade_unknown_arg "Unknown argument: $3"
+      else
+        (( $# <= 1 )) || _error upgrade_unknown_arg "Unknown argument: $2"
       fi
       ;;
   esac
 
-  case "${1:-}" in
-    -h|--help) _usage ;;
-  esac
+  [[ "${1:-}" == -h || "${1:-}" == --help ]] && _usage
 
   # Refuse to run inside the base template source itself (ADR-00000011
   # sec.8). A vendored `.base/` subtree never carries `.git`; the base
@@ -1314,10 +1316,8 @@ main() {
 
   case "${1:-}" in
     --check) _check ;;
-    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf ;;
-    v*)
-      _upgrade "$1"
-      ;;
+    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" "$@" ;;
+    v*) _upgrade "$1" ;;
     "")
       local latest
       latest="$(_get_latest_version)"

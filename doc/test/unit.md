@@ -11285,7 +11285,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (80)
+### test/bats/unit/upgrade_spec.bats (86)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11397,6 +11397,12 @@ back is in upgrade_migration_reachability_spec.bats.
 | `main: --check still runs the check (base#2536)` | - |
 | `main: --gen-conf alone still calls init.sh --gen-conf (base#2536)` | - |
 | `main: --help still prints usage and runs nothing (base#2536)` | - |
+| `upgrade.sh forwards --gen-conf --force as two arguments to init.sh (#2616)` | - |
+| `just base upgrade forwards --gen-conf --force to init.sh (#2616)` | - |
+| `upgrade.sh preserves setup.toml unless --gen-conf --force backs it up and replaces it (#2616)` | - |
+| `main: --force is valid only immediately after --gen-conf and rejects trailing arguments (#2616)` | - |
+| `main: --help describes backup and overwrite of setup.toml with --force (#2616)` | - |
+| `upgrade.sh names the argument after --gen-conf --force and accepts --force in no other mode (#2616)` | - |
 | `upgrade.sh rejects an explicit empty version before contacting upstream but accepts omission (#2883)` | - |
 | `just base upgrade preserves the distinction between an empty and omitted version (#2883)` | - |
 
