@@ -1022,3 +1022,30 @@ EOF
     done
   done
 }
+
+@test "transcript: the warning for an uncreatable or unwritable wrapper_transcript_dir states the reason (#3031)" {
+  local _repo="${TMP_DIR}/repo" _file="${TMP_DIR}/a_file" _ext="${TMP_DIR}/reason_logs" _bin="${TMP_DIR}/datestub"
+  local _real_date
+  mkdir -p "${_repo}" "${_bin}"
+  printf '' > "${_file}"
+  LC_ALL=C LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_file}" _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert_line --regexp "WARN.*Not a directory"
+  _real_date="$(command -v date)"
+  cat > "${_bin}/date" <<STUB
+#!/usr/bin/env bash
+if [[ "\$*" == *"%Y%m%dT%H%M%SZ"* ]]; then
+  printf '20260625T000000Z\n'
+  exit 0
+fi
+exec "${_real_date}" "\$@"
+STUB
+  chmod +x "${_bin}/date"
+  mkdir -p "${_ext}/setup/20260625T000000Z-01234567.log.raw"
+  LC_ALL=C LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_ext}" \
+    TRACEPARENT="00-0123456789abcdef0123456789abcdef-aabbccddeeff0011-01" \
+    PATH="${_bin}:${PATH}" \
+    _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert_line --regexp "WARN.*Is a directory"
+}
