@@ -11670,7 +11670,7 @@ guard; it runs plain under `bats-fragile`, ADR-00000008 / #613 / #677).
 | `_within_case_bound: answers no exactly when a case outran its own ceiling (#965)` | - |
 | `every SHELL this file starts is started inside the one bounded harness (#965)` | - |
 
-### test/bats/unit/worker_preflight_yaml_spec.bats (14)
+### test/bats/unit/worker_preflight_yaml_spec.bats (15)
 
 Structural assertions that `build-worker.yaml` and `release-worker.yaml`
 wire in the caller-contract preflight: a `preflight` job that the real build
@@ -11690,6 +11690,7 @@ is named on the day it lands rather than by the caller who follows it.
 |------|-------------|
 | `workers reject an empty or malformed workflow SHA before every base checkout (#3066)` | - |
 | `workers reject a different HEAD after every base checkout (#3066)` | - |
+| `workers compare annotated tags by commit after every base checkout (#3066)` | - |
 | `self-test.yaml: actionlint never suppresses the invalid GitHub workflow SHA property (#3066)` | - |
 | `workflows: no file names the invalid property and every base checkout is pinned and verified (#3066)` | - |
 | `build-worker.yaml: declares a preflight job (#800)` | - |

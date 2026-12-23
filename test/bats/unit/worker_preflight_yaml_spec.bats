@@ -118,6 +118,33 @@ _worker_guards() {
   _worker_guards after
 }
 
+@test "workers compare annotated tags by commit after every base checkout (#3066)" {
+  local wf rows row path expected previous current tree
+  export GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture
+  export GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid
+  for wf in "$BUILD_WF" "$RELEASE_WF" "/source/.github/workflows/publish-worker.yaml"; do
+    rows="$(_base_checkouts "$wf")"
+    while IFS= read -r row; do
+      echo "$wf $row"
+      cd "$(mktemp -d "$BATS_TEST_TMPDIR/checkout.XXXXXX")"
+      path="$(jq -er '.checkout.path' <<< "$row")"
+      [[ "$path" =~ ^[.a-zA-Z0-9_-]+$ && "$path" != .. ]]
+      git init -q "$path"
+      git -C "$path" commit -q --allow-empty -m previous
+      git -C "$path" tag -a previous -m previous
+      git -C "$path" commit -q --allow-empty -m current
+      git -C "$path" tag -a current -m current
+      previous="$(git -C "$path" rev-parse refs/tags/previous)"
+      current="$(git -C "$path" rev-parse refs/tags/current)"
+      tree="$(git -C "$path" rev-parse 'HEAD^{tree}')"
+      expected="$(git -C "$path" rev-parse HEAD)"
+      _worker_guard "$row" after "$previous" "$tree" 0123456789abcdef0123456789abcdef01234567
+      expected="$current"
+      _worker_guard "$row" after
+    done <<< "$rows"
+  done
+}
+
 @test "self-test.yaml: actionlint never suppresses the invalid GitHub workflow SHA property (#3066)" {
   local wf="/source/.github/workflows/self-test.yaml"
   run grep -F 'job_workflow_sha' "$wf"
