@@ -2319,6 +2319,93 @@ ${_why}"
   [[ "$(ovr_get tmpfs.tmpfs_1)" == "/run:size=64m" ]]
 }
 
+_assert_tui_volumes_slot2() {
+  local _want="${1}"
+  run toml_bridge_parse "${_CHAIN_REPO}/setup.toml" --kv
+  assert_success
+  assert_line $'volumes\tmount_1\t'
+  assert_line $'volumes\tmount_2\t'"${_want}"
+  assert_equal "$(effective volumes mount_1)" ""
+  assert_equal "$(effective volumes mount_2)" "${_want}"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: clearing mount_1 then adding in the same session keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+EOF
+  cp "${_CHAIN_TPL}/setup.toml" "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|mount_1" "0|" "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: clearing mount_1, saving, reopening then adding keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+EOF
+  cp "${_CHAIN_TPL}/setup.toml" "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|mount_1" "0|" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _TUI_OVR_KEYS=()
+  _TUI_OVR_VALUES=()
+  _TUI_REMOVED=()
+  _TUI_CURRENT=()
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: adding when setup.toml has no [[volumes]] keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "host"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[network]\nmode = "host"\n' > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: adding when setup.toml declares volumes = [] keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+EOF
+  printf 'volumes = []\n\n[network]\nmode = "host"\n' > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
 # why: Advanced is the only route to security, named contexts and Reset, and
 # the main menu is the only route to Advanced.
 @test "_render_main_menu: advanced opens the advanced sub-menu" {
