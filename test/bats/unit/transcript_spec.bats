@@ -1097,3 +1097,48 @@ STUB
   assert_success
   assert [ -L "${_local3}/stop/latest.log" ]
 }
+
+@test "transcript: ~/ wrapper_transcript_dir with empty or unset HOME warns, falls back to default dir, and preserves exit code (#3031)" {
+  local _repo1="${TMP_DIR}/repo_empty_home" _repo2="${TMP_DIR}/repo_unset_home"
+  local _probe1="i3031-empty-home-$$" _probe2="i3031-unset-home-$$"
+  local _created1=0 _created2=0 _script="${TMP_DIR}/run_unset_home.sh"
+  mkdir -p "${_repo1}" "${_repo2}"
+  LOG_FORMAT=text HOME="" WRAPPER_TRANSCRIPT_DIR="~/${_probe1}" _run_setup_help_in "${_repo1}"
+  if [[ -e "/${_probe1}" ]]; then
+    _created1=1
+    rm -rf -- "/${_probe1}"
+  fi
+  assert_equal "${_created1}" 0
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ -L "${_repo1}/log/setup/latest.log" ]
+  run cat "${_repo1}/log/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+  printf '[logging]\nwrapper_transcript_dir = "~/%s"\n' "${_probe2}" > "${_repo2}/setup.toml"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+export _WRAPPER_VERB="$2"
+export FILE_PATH="$1"
+# shellcheck disable=SC1090
+source "$4"
+# shellcheck disable=SC1090
+source "$5"
+_transcript_begin
+printf 'verb=%s line\n' "$2"
+exit "$3"
+EOF
+  chmod +x "${_script}"
+  run env -u HOME LOG_FORMAT=text bash "${_script}" "${_repo2}" build 7 "${LOG_SH}" "${TRANSCRIPT_SH}"
+  if [[ -e "/${_probe2}" ]]; then
+    _created2=1
+    rm -rf -- "/${_probe2}"
+  fi
+  assert_equal "${_created2}" 0
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ -L "${_repo2}/log/build/latest.log" ]
+  run cat "${_repo2}/log/build/latest.log"
+  assert_output --partial "transcript_complete exit_code=7"
+}

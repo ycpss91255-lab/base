@@ -10557,7 +10557,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (58)
+### test/bats/unit/transcript_spec.bats (59)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10669,6 +10669,7 @@ call begin + detach
 | `_transcript_prune: deletes real transcripts but keeps .log files whose names only resemble one (#3031)` | - |
 | `transcript: the warning for an uncreatable or unwritable wrapper_transcript_dir states the reason (#3031)` | - |
 | `transcript: only wrapper_transcript_dir reads setup.local.toml while existing keys read only setup.toml (#3031)` | - |
+| `transcript: ~/ wrapper_transcript_dir with empty or unset HOME warns, falls back to default dir, and preserves exit code (#3031)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 
