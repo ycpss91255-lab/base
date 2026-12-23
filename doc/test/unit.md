@@ -8908,6 +8908,24 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
 
+### test/bats/unit/setup_workspace_slot_spec.bats (13)
+
+| Test | Description |
+|------|-------------|
+| `add volumes.mount after clearing the workspace: an existing directory keeps WS_PATH (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a missing directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a file survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a named volume survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a relative directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a ${HOME} source survives apply (#2929)` | - |
+| `add volumes.mount after removing the only mount leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount to a setup.toml without [[volumes]] leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount after clearing slot 1 of two mounts appends as the third (#2929)` | - |
+| `add --local after clearing the workspace leaves setup.toml byte-identical (#2929)` | - |
+| `add warns when the source directory is missing and names the whole mount (#2929)` | - |
+| `add does not warn for a file, named volume, relative or variable source (#2929)` | - |
+| `add still reuses an empty slot of the other lists (#2929)` | - |
+
 ### test/bats/unit/shell_metrics_spec.bats (59)
 
 | Test | Description |
