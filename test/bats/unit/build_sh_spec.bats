@@ -1593,3 +1593,21 @@ EOF
     assert_line --regexp '^[[:space:]]+runtime-test[[:space:]]+'
   done
 }
+
+@test "build.sh runtime-test overlay overrides only the build target and image so devel build settings are inherited (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+
+  TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  _assert_rt_overlay_valid
+  run yq -r '.services | keys | .[]' "${RT_OVERLAY_COPY}"
+  assert_success
+  assert_output "runtime-test"
+  run yq -r '.services["runtime-test"] | keys | sort | .[]' "${RT_OVERLAY_COPY}"
+  assert_success
+  assert_output "$(printf 'build\nextends\nimage')"
+  run yq -r '.services["runtime-test"].build | keys | .[]' "${RT_OVERLAY_COPY}"
+  assert_success
+  assert_output "target"
+}

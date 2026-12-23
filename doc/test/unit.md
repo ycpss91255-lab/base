@@ -502,7 +502,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (91)
+### test/bats/unit/build_sh_spec.bats (92)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -635,6 +635,7 @@ build` never runs).
 | `build.sh runtime-test prunes displaced predecessor image and leaves other targets and self-managed repos unchanged (#2933)` | - |
 | `build.sh runtime-test fails before any docker build when Dockerfile does not declare runtime-test (#2933)` | - |
 | `build.sh --help lists runtime-test target in all four locales (#2933)` | - |
+| `build.sh runtime-test overlay overrides only the build target and image so devel build settings are inherited (#2933)` | - |
 
 ### test/bats/unit/build_sh_verify_spec.bats (21)
 
