@@ -1211,6 +1211,7 @@ _merge_sparse_misses() {
   local _wf="${1}" _runs _sparse _elsewhere _ref _path _misses=''
   local _readable="^\\.worker-base/([A-Za-z0-9_./-]+)[\"']?\$"
   _runs="$(yq '.jobs.merge.steps[].run // ""' "${_wf}")" || return 2
+  _runs="$(sed -E 's/git -C \.worker-base rev-parse HEAD([[:space:])"]|$)/\1/g' <<< "${_runs}")"
   _sparse="$(yq "${_MERGE_CHECKOUTS}"' | .with."sparse-checkout" // ""' \
       "${_wf}")" || return 2
   _elsewhere="$(yq "del(${_MERGE_CHECKOUTS}"' | select(.with.path == ".worker-base") | .with.path)
@@ -1366,6 +1367,12 @@ _guide_refusal_line() {
   run _merge_sparse_misses "${WF}"
   assert_success
   assert_output ''
+  cp -- "${WF}" "${SCRATCH}/head.yaml"
+  yq -i '.jobs.merge.steps += [{"run": "actual=\"$(git -C .worker-base rev-parse HEAD)\""}]' \
+    "${SCRATCH}/head.yaml"
+  run _merge_sparse_misses "${SCRATCH}/head.yaml"
+  assert_success
+  assert_output ''
   cp -- "${WF}" "${SCRATCH}/narrowed.yaml"
   yq -i "(${_MERGE_CHECKOUTS}"' | .with."sparse-checkout") = "script/ci/testtools_image.sh"' \
     "${SCRATCH}/narrowed.yaml"
@@ -1401,6 +1408,8 @@ _guide_refusal_line() {
 .jobs.merge.steps += [{"run": "bash ci/testtools_image.sh", "working-directory": "./.worker-base/script"}]
 .jobs.merge.steps += [{"run": "bash \"${D}/script/ci/testtools_image.sh\"", "env": {"D": ".worker-base"}}]
 .jobs.merge.steps += [{"uses": "./.worker-base/some-action"}]
+.jobs.merge.steps += [{"run": "git -C .worker-base rev-parse HEAD:script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "git -C .worker-base show HEAD:script/ci/testtools_image.sh"}]
 .jobs.merge.defaults.run."working-directory" = ".worker-base"
 .jobs.merge.env.D = ".worker-base"
 .defaults.run."working-directory" = ".worker-base"
