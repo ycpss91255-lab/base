@@ -211,10 +211,18 @@ _assert_img_absent() {
   [ "${status}" -eq 0 ]
   [ "$(_img_id "${TAG_PREFIX}:devel-kept-${_a_12}")" = "${_a_id}" ]
 
+  run "${B}/script/prune.sh" --images
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  docker image inspect "${TAG_PREFIX}:devel-kept-${_a_12}" >/dev/null
+  docker image inspect "${TAG_PREFIX}:devel-kept-${_legacy_12}" >/dev/null
+  [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_a_12}"* ]]
+  [[ "${output}" == *"${A}"* ]]
+  [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_legacy_12}"* ]]
+
   run "${A}/script/prune.sh" --images
   echo "${output}"
   [ "${status}" -eq 0 ]
   _assert_img_absent "${TAG_PREFIX}:devel-kept-${_a_12}"
-  docker image inspect "${TAG_PREFIX}:devel-kept-${_legacy_12}" >/dev/null
-  [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_legacy_12}"* ]]
+  _assert_img_absent "${TAG_PREFIX}:devel-kept-${_legacy_12}"
 }

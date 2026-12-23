@@ -43,22 +43,24 @@
 
 bats_require_minimum_version 1.5.0
 
-_extract_checkout_label() {
-  local _compose="${1}" _env="${2}" _val="" _var=""
-  [[ -f "${_compose}" ]] || return 0
-  _val="$(yq '(.services.devel.build.labels."base.image.checkout" // "")' "${_compose}" 2>/dev/null || true)"
-  if [[ -z "${_val}" || "${_val}" == "null" ]]; then
-    _val="$(yq '.services.devel.build.labels[]? // ""' "${_compose}" 2>/dev/null \
-      | sed -n 's/^base\.image\.checkout=//p' | head -n 1 || true)"
-  fi
-  [[ -n "${_val}" && "${_val}" != "null" ]] || return 0
-  if [[ "${_val}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)([:-].*)?\}$ ]]; then
-    _var="${BASH_REMATCH[1]}"
-    if [[ -f "${_env}" ]]; then
-      _val="$(sed -n "s/^${_var}=//p" "${_env}" | head -n 1 | tr -d '"'\''')"
-    fi
-  fi
-  printf '%s' "${_val}"
+_owner_id() {
+  [[ -f /source/dist/script/docker/lib/image_owner.sh ]] || return 0
+  cat > "${TEMP_DIR}/get_owner_id.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/image_owner.sh
+_checkout_id
+EOS
+  FILE_PATH="${1}" bash "${TEMP_DIR}/get_owner_id.sh"
+}
+
+_know_checkout() {
+  local _dir="${1}" _id _real
+  _id="$(_owner_id "${_dir}")"
+  [[ -n "${_id}" ]] || return 0
+  _real="$(cd -- "${_dir}" && pwd -P)"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts"
+  printf '%s\n' "${_real}" > "${XDG_STATE_HOME}/base-docker/checkouts/${_id}"
 }
 
 _setup_checkout_dir() {
@@ -395,7 +397,7 @@ EOS
 
   SANDBOX="${TEMP_DIR}/repo"
   _setup_checkout_dir "${SANDBOX}" "mockimg"
-  OWN_CHECKOUT_ID="$(_extract_checkout_label "${SANDBOX}/compose.yaml" "${SANDBOX}/.env.generated")"
+  OWN_CHECKOUT_ID="$(_owner_id "${SANDBOX}")"
   export OWN_CHECKOUT_ID
 }
 
@@ -495,7 +497,8 @@ teardown() {
   local _other="${TEMP_DIR}/other_repo" _other_id _other_real _devel_id _rt_id _kept_id _unrelated_id
   _setup_checkout_dir "${_other}" "mockimg"
   _other_real="$(cd -- "${_other}" && pwd -P)"
-  _other_id="$(_extract_checkout_label "${_other}/compose.yaml" "${_other}/.env.generated")"
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
   _other_id="${_other_id:-11111111111111111111111111111111}"
 
   _devel_id="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
@@ -578,7 +581,7 @@ teardown() {
 @test "build.sh still keeps another checkout image with --no-prune and does not tag under --dry-run (base#1551)" {
   local _other="${TEMP_DIR}/other_repo" _other_id
   _setup_checkout_dir "${_other}" "mockimg"
-  _other_id="$(_extract_checkout_label "${_other}/compose.yaml" "${_other}/.env.generated")"
+  _other_id="$(_owner_id "${_other}")"
   _other_id="${_other_id:-11111111111111111111111111111111}"
 
   export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
@@ -591,6 +594,7 @@ teardown() {
   assert_output ""
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
+  assert [ ! -e "${XDG_STATE_HOME}/base-docker" ]
 
   rm -f "${DOCKER_STORE_SEEDED}"
   : > "${DOCKER_STORE_FILE}"
@@ -606,8 +610,10 @@ teardown() {
   local _live="${TEMP_DIR}/live_co" _gone="${TEMP_DIR}/gone_co" _live_id _gone_id
   _setup_checkout_dir "${_live}" "mockimg"
   _setup_checkout_dir "${_gone}" "mockimg"
-  _live_id="$(_extract_checkout_label "${_live}/compose.yaml" "${_live}/.env.generated")"
-  _gone_id="$(_extract_checkout_label "${_gone}/compose.yaml" "${_gone}/.env.generated")"
+  _know_checkout "${_live}"
+  _know_checkout "${_gone}"
+  _live_id="$(_owner_id "${_live}")"
+  _gone_id="$(_owner_id "${_gone}")"
   [[ "${_live_id}" =~ ^[0-9a-f]{32}$ ]]
   [[ "${_gone_id}" =~ ^[0-9a-f]{32}$ ]]
 
@@ -653,7 +659,8 @@ teardown() {
 @test "build.sh removes kept tags belonging to this checkout for the built stage after a successful build (base#1551)" {
   local _other="${TEMP_DIR}/other_repo" _other_id _own_id
   _setup_checkout_dir "${_other}" "mockimg"
-  _other_id="$(_extract_checkout_label "${_other}/compose.yaml" "${_other}/.env.generated")"
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
   _other_id="${_other_id:-11111111111111111111111111111111}"
   _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
 

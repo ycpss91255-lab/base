@@ -867,22 +867,15 @@ EOS
   assert_output --partial "顯示此說明"
 }
 
-_prune_extract_checkout_label() {
-  local _compose="${1}" _env="${2}" _val="" _var=""
-  [[ -f "${_compose}" ]] || return 0
-  _val="$(yq '(.services.devel.build.labels."base.image.checkout" // "")' "${_compose}" 2>/dev/null || true)"
-  if [[ -z "${_val}" || "${_val}" == "null" ]]; then
-    _val="$(yq '.services.devel.build.labels[]? // ""' "${_compose}" 2>/dev/null \
-      | sed -n 's/^base\.image\.checkout=//p' | head -n 1 || true)"
-  fi
-  [[ -n "${_val}" && "${_val}" != "null" ]] || return 0
-  if [[ "${_val}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)([:-].*)?\}$ ]]; then
-    _var="${BASH_REMATCH[1]}"
-    if [[ -f "${_env}" ]]; then
-      _val="$(sed -n "s/^${_var}=//p" "${_env}" | head -n 1 | tr -d '"'\''')"
-    fi
-  fi
-  printf '%s' "${_val}"
+_prune_owner_id() {
+  [[ -f /source/dist/script/docker/lib/image_owner.sh ]] || return 0
+  cat > "${TEMP_DIR}/prune_owner_id.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/image_owner.sh
+_checkout_id
+EOS
+  FILE_PATH="${1}" bash "${TEMP_DIR}/prune_owner_id.sh"
 }
 
 _kept_images_setup() {
@@ -1064,16 +1057,22 @@ TOML
   done
   CO_A_REAL="$(cd -- "${CO_A}" && pwd -P)"
   CO_B_REAL="$(cd -- "${CO_B}" && pwd -P)"
-  CO_A_ID="$(_prune_extract_checkout_label "${CO_A}/compose.yaml" "${CO_A}/.env.generated")"
-  CO_B_ID="$(_prune_extract_checkout_label "${CO_B}/compose.yaml" "${CO_B}/.env.generated")"
+  CO_A_ID="$(_prune_owner_id "${CO_A}")"
+  CO_B_ID="$(_prune_owner_id "${CO_B}")"
   CO_A_ID="${CO_A_ID:-11111111111111111111111111111111}"
   CO_B_ID="${CO_B_ID:-22222222222222222222222222222222}"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts" "${XDG_STATE_HOME}/base-docker/kept"
+  printf '%s\n' "${CO_B_REAL}" > "${XDG_STATE_HOME}/base-docker/checkouts/${CO_B_ID}"
+  printf '%s\n' "${CO_B_REAL}" > "${XDG_STATE_HOME}/base-docker/kept/dddd44444444"
+  printf '%s\n' "${CO_A_REAL}" > "${XDG_STATE_HOME}/base-docker/kept/ffff66666666"
 
   {
     printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
     printf 'mockuser/mockimg:runtime-kept-bbbb22222222\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
     printf 'mockuser/mockimg:devel-kept-cccc33333333\tsha256:cccc333333330000000000000000000000000000000000000000000000000000\t%s\n' "${CO_B_ID}"
     printf 'mockuser/mockimg:devel-kept-dddd44444444\tsha256:dddd444444440000000000000000000000000000000000000000000000000000\t\n'
+    printf 'mockuser/mockimg:devel-kept-ffff66666666\tsha256:ffff666666660000000000000000000000000000000000000000000000000000\t\n'
+    printf 'mockuser/mockimg:my-kept-copy\tsha256:1234567890ab0000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
     printf 'mockuser/mockimg:devel\tsha256:eeee555555550000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
   } > "${DOCKER_STORE_FILE}"
 }
@@ -1090,8 +1089,10 @@ TOML
   _rmi="$(< "${DOCKER_RMI_LOG}")"
   [[ "${_rmi}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
   [[ "${_rmi}" == *"mockuser/mockimg:runtime-kept-bbbb22222222"* ]]
+  [[ "${_rmi}" == *"mockuser/mockimg:devel-kept-ffff66666666"* ]]
   [[ "${_rmi}" != *"cccc33333333"* ]]
   [[ "${_rmi}" != *"dddd44444444"* ]]
+  [[ "${_rmi}" != *"my-kept-copy"* ]]
   run grep -vxF "mockuser/mockimg:devel" <<< "${_rmi}"
   [[ "${_rmi}" != *"eeee55555555"* ]]
 
