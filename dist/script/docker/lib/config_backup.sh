@@ -39,20 +39,26 @@ _config_backup_path() {
   printf '%s\n' "${_dst}"
 }
 
+_config_backup_message() {
+  local _src="${1:?"${FUNCNAME[0]}: missing file"}"
+  local _dst="${2:?"${FUNCNAME[0]}: missing backup"}"
+  local _restore
+  printf -v _restore 'cp -- %q %q' "${_dst}" "${_src}"
+  case "${_LANG:-en}" in
+    zh-TW) printf '%s 的備份在 %s；還原指令：%s\n' "${_src##*/}" "${_dst}" "${_restore}" ;;
+    zh-CN) printf '%s 的备份在 %s；还原命令：%s\n' "${_src##*/}" "${_dst}" "${_restore}" ;;
+    ja) printf '%s のバックアップは %s です。復元コマンド: %s\n' "${_src##*/}" "${_dst}" "${_restore}" ;;
+    *) printf '%s is backed up at %s; to restore it: %s\n' "${_src##*/}" "${_dst}" "${_restore}" ;;
+  esac
+}
+
 _config_backup_notice() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}"
   local _src="${2:?"${FUNCNAME[0]}: missing file"}"
   local _dst="${3:?"${FUNCNAME[0]}: missing backup"}"
-  local _restore _message
-  printf -v _restore 'cp -- %q %q' "${_dst}" "${_src}"
-  case "${_LANG:-en}" in
-    zh-TW) _message="${_src##*/} 的備份在 ${_dst}；還原指令：${_restore}" ;;
-    zh-CN) _message="${_src##*/} 的备份在 ${_dst}；还原命令：${_restore}" ;;
-    ja) _message="${_src##*/} のバックアップは ${_dst} です。復元コマンド: ${_restore}" ;;
-    *) _message="${_src##*/} is backed up at ${_dst}; to restore it: ${_restore}" ;;
-  esac
   _log_info "${_service}" conf_backed_up \
-    "display=${_message}" "path=${_src}" "backup=${_dst}"
+    "display=$(_config_backup_message "${_src}" "${_dst}")" \
+    "path=${_src}" "backup=${_dst}"
 }
 
 _config_backup_failed() {
@@ -101,6 +107,13 @@ _reset_conf_backup_plan() {
   local _target
   while IFS= read -r _target; do
     printf '  %s (backup → %s)\n' "${_target}" "$(_config_backup_path "${_target}")"
+  done < <(_reset_conf_backup_targets "$1")
+}
+
+_reset_conf_backup_notices() {
+  local _target
+  while IFS= read -r _target; do
+    _config_backup_message "${_target}" "$(_config_backup_path "${_target}")"
   done < <(_reset_conf_backup_targets "$1")
 }
 

@@ -3026,7 +3026,7 @@ _render_advanced_menu() {
 _do_reset() {
   _tui_yesno "$(_tui_msg reset.title)" "$(_tui_msg reset.confirm)" || return 0
   local _backups
-  _backups="$(_reset_conf_backup_plan "${_TUI_BASE_PATH}")"
+  _backups="$(_reset_conf_backup_notices "${_TUI_BASE_PATH}")"
   # --quiet so the confirmation lines don't double-print after the TUI's
   # own `[tui] saved` line. stderr is kept: the reason a reset failed is
   # the only actionable thing about it, and the msgbox below says where
