@@ -825,3 +825,49 @@ EOF
   assert [ ! -e "${_env}/stop" ]
   assert [ ! -e "${_repo}/log" ]
 }
+
+@test "_transcript_prune: keeps user files and non-transcript .log files in the same verb dir (#3031)" {
+  local _d="${TMP_DIR}/custom/build" _d2="${TMP_DIR}/custom/count_only" _i
+  mkdir -p "${_d}" "${_d2}"
+  for _i in $(seq -w 1 5); do
+    printf 'old\n' > "${_d}/20250101T0000${_i}Z-000000${_i}.log"
+    touch -d "60 days ago" "${_d}/20250101T0000${_i}Z-000000${_i}.log"
+  done
+  printf 'fresh\n' > "${_d}/20260601T000001Z-00000006.log"
+  ln -sfn "20260601T000001Z-00000006.log" "${_d}/latest.log"
+  printf 'user\n' > "${_d}/notes.log"; touch -d "60 days ago" "${_d}/notes.log"
+  printf 'user\n' > "${_d}/my-build.log"; touch -d "60 days ago" "${_d}/my-build.log"
+  printf 'user\n' > "${_d}/README.txt"; touch -d "60 days ago" "${_d}/README.txt"
+  _transcript_prune "${_d}" 1 14
+  assert [ ! -e "${_d}/20250101T000001Z-00000001.log" ]
+  assert [ ! -e "${_d}/20250101T000005Z-00000005.log" ]
+  assert [ -f "${_d}/20260601T000001Z-00000006.log" ]
+  assert [ -L "${_d}/latest.log" ]
+  assert [ -f "${_d}/notes.log" ]
+  assert [ -f "${_d}/my-build.log" ]
+  assert [ -f "${_d}/README.txt" ]
+  printf 'user\n' > "${_d2}/user-keep.log"; touch -d "2026-01-01 00:00:01" "${_d2}/user-keep.log"
+  printf 't1\n' > "${_d2}/20260601T000001Z-aaaaaaaa.log"; touch -d "2026-01-01 00:00:02" "${_d2}/20260601T000001Z-aaaaaaaa.log"
+  printf 't2\n' > "${_d2}/20260601T000002Z-bbbbbbbb.log"; touch -d "2026-01-01 00:00:03" "${_d2}/20260601T000002Z-bbbbbbbb.log"
+  _transcript_prune "${_d2}" 1 3650
+  assert [ ! -e "${_d2}/20260601T000001Z-aaaaaaaa.log" ]
+  assert [ -f "${_d2}/20260601T000002Z-bbbbbbbb.log" ]
+  assert [ -f "${_d2}/user-keep.log" ]
+}
+
+@test "transcript: pruning in custom wrapper_transcript_dir spares sibling verb dir and user files (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/shared_logs"
+  mkdir -p "${_repo}" "${_ext}/build" "${_ext}/setup"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\nwrapper_transcript_keep = 1\nwrapper_transcript_days = 14\n' "${_ext}" > "${_repo}/setup.toml"
+  printf 'old\n' > "${_ext}/build/20250101T000001Z-aaaaaaaa.log"; touch -d "60 days ago" "${_ext}/build/20250101T000001Z-aaaaaaaa.log"
+  printf 'user\n' > "${_ext}/build/custom.log"; touch -d "60 days ago" "${_ext}/build/custom.log"
+  printf 'other\n' > "${_ext}/setup/20250101T000001Z-bbbbbbbb.log"; touch -d "60 days ago" "${_ext}/setup/20250101T000001Z-bbbbbbbb.log"
+  printf 'top\n' > "${_ext}/top.log"; touch -d "60 days ago" "${_ext}/top.log"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ ! -e "${_ext}/build/20250101T000001Z-aaaaaaaa.log" ]
+  assert [ -L "${_ext}/build/latest.log" ]
+  assert [ -f "${_ext}/build/custom.log" ]
+  assert [ -f "${_ext}/setup/20250101T000001Z-bbbbbbbb.log" ]
+  assert [ -f "${_ext}/top.log" ]
+}
