@@ -2,9 +2,6 @@
 #
 # env.sh - .env file loader.
 #
-# Provides _load_env which sources a .env file under allexport so every
-# assignment becomes an exported variable visible to `docker compose`.
-#
 # Split out from _lib.sh in
 
 # Guard against double-sourcing.
@@ -13,17 +10,69 @@ if [[ -n "${_DOCKER_LIB_ENV_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_ENV_SOURCED=1
 
-# _load_env sources the given .env file with allexport so every assignment
-# becomes an exported variable visible to docker compose.
-#
-# Args:
-#   $1: absolute path to .env file
+_env_value_next() {
+  local _evn_text="${1}" _evn_quoted="${2}"
+  local -n _evn_match="${3:?}" _evn_value="${4:?}"
+  if [[ -z "${_evn_quoted}" && "${_evn_text}" =~ ^[[:space:]]+(\#.*)?$ ]]; then
+    _evn_match="${_evn_text}"
+    _evn_value=""
+  elif [[ "${_evn_text}" =~ ^[^\\\$[:space:]]+ ]]; then
+    _evn_match="${BASH_REMATCH[0]}"
+    _evn_value="${_evn_match}"
+  elif [[ "${_evn_text}" =~ ^\\([\\\"\$\`]) || ( -z "${_evn_quoted}" && "${_evn_text}" =~ ^\\(.) ) ]]; then
+    _evn_match="${BASH_REMATCH[0]}"
+    _evn_value="${BASH_REMATCH[1]}"
+  elif [[ "${_evn_text}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\} || "${_evn_text}" =~ ^\$([A-Za-z_][A-Za-z0-9_]*) ]]; then
+    _evn_match="${BASH_REMATCH[0]}"
+    _evn_value="${!BASH_REMATCH[1]-}"
+  else
+    _evn_match="${_evn_text:0:1}"
+    _evn_value="${_evn_match}"
+  fi
+}
+
+_env_value_decode() {
+  local _evd_text="${1-}" _evd_quoted="" _evd_acc="" _evd_hit="" _evd_part=""
+  local -n _evd_out="${2:?_env_value_decode requires an outvar}"
+  if [[ "${_evd_text}" =~ ^\'([^\']*)\'[[:space:]]*(\#.*)?$ ]]; then
+    _evd_out="${BASH_REMATCH[1]}"
+    return 0
+  elif [[ "${_evd_text}" =~ ^\$\'(.*)\'$ ]]; then
+    _evd_text="${BASH_REMATCH[1]}"
+    _evd_text="${_evd_text//\\\'/\'}"
+    # shellcheck disable=SC2059
+    printf -v _evd_out -- "${_evd_text//\%/%%}"
+    return 0
+  elif [[ "${_evd_text}" =~ ^\"(([^\"\\]|\\.)*)\"[[:space:]]*(\#.*)?$ ]]; then
+    _evd_text="${BASH_REMATCH[1]}"
+    _evd_quoted=1
+  else
+    if [[ "${_evd_text}" =~ ^\~(/|$) ]]; then
+      _evd_acc="${HOME}"
+      _evd_text="${_evd_text#\~}"
+    fi
+  fi
+  while [[ -n "${_evd_text}" ]]; do
+    _env_value_next "${_evd_text}" "${_evd_quoted}" _evd_hit _evd_part
+    _evd_acc+="${_evd_part}"
+    _evd_text="${_evd_text:${#_evd_hit}}"
+  done
+  _evd_out="${_evd_acc}"
+}
+
 _load_env() {
-  local env_file="${1:?_load_env requires an env file path}"
-  set -o allexport
-  # shellcheck disable=SC1090
-  source "${env_file}"
-  set +o allexport
+  local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key _le_value
+  while IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
+    [[ "${_le_line}" =~ ^[[:space:]]*(\#.*)?$ ]] && continue
+    if [[ ! "${_le_line}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+      _log_err compose env_line_invalid \
+        "display=${_le_file}: not a KEY=VALUE line: ${_le_line}" "file=${_le_file}"
+      return 1
+    fi
+    _le_key="${BASH_REMATCH[2]}"
+    _env_value_decode "${BASH_REMATCH[3]}" _le_value
+    export "${_le_key}=${_le_value}"
+  done < "${_le_file}"
 }
 
 # _load_env_optional sources the given env file when it is there, and does

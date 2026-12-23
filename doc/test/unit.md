@@ -5255,10 +5255,13 @@ the hosted hang is established only by its timeout and the log gaps
 | `kcov shard: a concurrent shard's kcov writes no stderr, and no output line reaches 1 KiB` | kcov echoes every marker-less trace line to its stderr, and on CI that stderr is the step's output -- megabyte lines a hosted runner masks at quadratic cost (base#1414). The fragments are not only the payload: a split record leaves a lone tail, and a multi-line record leaves lines of any length. So the assertion reads each slice's RAW stderr, not the bounded tail the driver replays, and admits 0 B of it; the driver's own output must also hold no line of 1 KiB or more. |
 | `kcov shard: a concurrent shard covers exactly the lines a serial run covers` | kcov credits only the FIRST marker on an interleaved line, so a shared pipe loses lines that ran with every test green. The concurrent shard's covered set must equal a serial run's, line for line. |
 
-### test/bats/unit/lib_spec.bats (75)
+### test/bats/unit/lib_spec.bats (78)
 
 | Test | Description |
 |------|-------------|
+| `_load_env exports generated group names without executing their words (#2958)` | - |
+| `_load_env reads back every value the env writer quoted (#2958)` | - |
+| `_load_env strips unquoted backslashes like shell source while preserving escaped backslashes (#2958)` | - |
 | `_resolve_lang sets 'en' when LANG is unset (#568)` | Default language |
 | `_resolve_lang sets 'zh-TW' for zh_TW.UTF-8 (#568)` | Traditional Chinese |
 | `_resolve_lang sets 'zh-CN' for zh_CN.UTF-8 (#568)` | Simplified Chinese |
@@ -8327,7 +8330,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (230)
+### test/bats/unit/setup_cmd_spec.bats (236)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8344,6 +8347,12 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 
 | Test | Description |
 |------|-------------|
+| `apply rejects an explicitly supplied invalid group with format guidance (#2958)` | - |
+| `apply repairs a generated file containing an unquoted group (#2958)` | - |
+| `apply substitutes grp for a GID that has no group name (#2958)` | - |
+| `apply explains the generated group once in each language (#2958)` | - |
+| `apply repairs an unquoted group while the host group is still unusable (#2958)` | - |
+| `apply keeps a usable group without mentioning it (#2958)` | - |
 | `main no-arg prints help and exits 0 (#49 Phase B-4 BREAKING)` | - |
 | `main legacy flag-only invocation now errors (#49 Phase B-4 BREAKING)` | - |
 | `main apply subcommand regenerates .env + compose.yaml` | - |
@@ -8686,7 +8695,7 @@ heredocs must advertise `setup.toml`, and no shipped text may still say
 | `_load_setup_conf_full answers non-zero with nothing loaded when the TOML parse fails (base#1398)` | The projection every key-level reader goes through. Without the refusal a malformed setup.toml loads as zero keys with success, so a broken file is indistinguishable from an empty one (base#1398). |
 | `setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)` | - |
 
-### test/bats/unit/setup_detect_spec.bats (53)
+### test/bats/unit/setup_detect_spec.bats (55)
 
 Mirrors `lib/setup_detect.sh`. Isolated host-detection units:
 `detect_user_info`, `detect_hardware`, `detect_docker_hub_user`,
@@ -8700,6 +8709,8 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `detect_user_info uses USER env when set` | - |
 | `detect_user_info falls back to id -un when USER unset` | - |
 | `detect_user_info sets group uid gid correctly` | - |
+| `detect_user_info preserves usable groups and substitutes grp with the host GID (#2958)` | - |
+| `detect_user_info substitutes grp for a group name longer than 32 characters (#2958)` | - |
 | `detect_hardware returns uname -m output` | - |
 | `detect_docker_hub_user uses docker info username when logged in` | - |
 | `detect_docker_hub_user falls back to USER when docker returns empty` | - |

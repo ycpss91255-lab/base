@@ -17,6 +17,92 @@
 bats_require_minimum_version 1.5.0
 
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
+
+@test "apply rejects an explicitly supplied invalid group with format guidance (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  export USER_GROUP="domain admins"
+  _apply_primary_group devs
+  assert_failure
+  assert_output --partial "USER_GROUP"
+  assert_output --regexp 'space|character|format|match|allowed|must'
+}
+
+@test "apply repairs a generated file containing an unquoted group (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
+  _apply_primary_group devs
+  assert_success
+  refute_output --partial "command not found"
+  assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
+_apply_primary_group() {
+  mock_cmd id '
+case "$1" in
+  -gn) printf "%s\n" "$FAKE_GROUP" ;;
+  -g) echo 5678 ;;
+  *) exec /usr/bin/id "$@" ;;
+esac'
+  run env PATH="${MOCK_DIR}:${PATH}" FAKE_GROUP="$1" SETUP_LANG="${2:-en}" \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang "${2:-en}"
+}
+
+@test "apply substitutes grp for a GID that has no group name (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  mock_cmd id '
+case "$1" in
+  -gn) echo 5678; echo "id: cannot find name for group ID 5678" >&2; exit 1 ;;
+  -g) echo 5678 ;;
+  *) exec /usr/bin/id "$@" ;;
+esac'
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang en
+  assert_success
+  assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+  assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
+@test "apply explains the generated group once in each language (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local lang line
+  local -A messages=()
+  for lang in en zh-TW zh-CN ja; do
+    _apply_primary_group "domain admins" "${lang}"
+    assert_success
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    line="$(grep 'grp5678' <<< "${output}")"
+    messages["${line#* }"]=1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+  assert_equal "${#messages[@]}" 4
+}
+
+@test "apply repairs an unquoted group while the host group is still unusable (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
+  _apply_primary_group "domain admins"
+  assert_success
+  assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+  assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
+@test "apply keeps a usable group without mentioning it (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name
+  for name in usable-devs team@corp; do
+    _apply_primary_group "${name}"
+    assert_success
+    refute_output --partial "${name}"
+    refute_output --partial grp5678
+    assert grep -Fxq "USER_GROUP=${name}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #

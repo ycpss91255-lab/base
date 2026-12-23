@@ -12,6 +12,71 @@ setup() {
   LIB="/source/dist/script/docker/lib/_lib.sh"
 }
 
+@test "_load_env exports generated group names without executing their words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  printf '%s\n' 'USER_GROUP=domain users' 'USER_GID=5678' 'WS_PATH="$HOME/my workspace"' > "${file}"
+  run bash -e -c '
+    source "$1"
+    users() { echo executed; }
+    unset USER_GROUP
+    _load_env "$2"
+    printenv USER_GROUP USER_GID WS_PATH
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf 'domain users\n5678\n%s/my workspace' "${HOME}")"
+}
+
+@test "_load_env reads back every value the env writer quoted (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/roundtrip.sh"
+  cat > "${script}" <<'SCRIPT'
+source /source/dist/script/docker/wrapper/setup.sh
+names=(ARG_SPACE_HASH ARG_TRAILING_SPACE ARG_CONTROL_DIGIT ARG_SINGLE_QUOTE
+  ARG_DOUBLE_QUOTE ARG_DOLLAR ARG_EQUALS ARG_HASH ARG_BACKSLASH ARG_EMPTY
+  ARG_NON_ASCII)
+values=('a #b' 'x ' $'\0010' "it's" 'say "hi"' 'a $HOME b' 'k=v' '#a#b'
+  'a\b\\c' '' '中文 群組')
+args=""
+for i in "${!names[@]}"; do
+  args+="${names[i]}=${values[i]}"$'\n'
+done
+write_env "$1" user group 1000 1000 x86_64 hub false img /ws \
+  ubuntu debian UTC host host private false all gpu \
+  false conf dockerfile "" "${args}"
+_load_env "$1"
+for i in "${!names[@]}"; do
+  name="${names[i]}"
+  [[ "${!name-<unset>}" == "${values[i]}" ]] \
+    || printf 'MISMATCH %s want=%q got=%q\n' "${name}" "${values[i]}" "${!name-<unset>}"
+done
+SCRIPT
+  run bash "${script}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
+@test "_load_env strips unquoted backslashes like shell source while preserving escaped backslashes (#2958)" {
+  local file1="${BATS_TEST_TMPDIR}/unquoted-1.env"
+  local file2="${BATS_TEST_TMPDIR}/unquoted-2.env"
+  {
+    printf '%s\n' \
+      'USER_NAME=corp\alice' \
+      'DOCKER_HUB_USER=corp\alice' \
+      'PROJECT_NAME=corp\alice-uprobe' \
+      'USER_GROUP=corp\team'
+    printf '%s=%q\n' ESCAPED_BACKSLASH 'corp\alice'
+  } > "${file1}"
+  printf '%s\n' 'USER_GROUP=dom\users' > "${file2}"
+  run bash -e -c '
+    source "$1"
+    _load_env "$2"
+    g1="${USER_GROUP}"
+    _load_env "$3"
+    printf "%s\n" "${USER_NAME}" "${DOCKER_HUB_USER}" "${PROJECT_NAME}" "${g1}" "${USER_GROUP}" "${ESCAPED_BACKSLASH}"
+  ' bash "${LIB}" "${file1}" "${file2}"
+  assert_success
+  assert_output "$(printf '%s\n' 'corpalice' 'corpalice' 'corpalice-uprobe' 'corpteam' 'domusers' 'corp\alice')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;

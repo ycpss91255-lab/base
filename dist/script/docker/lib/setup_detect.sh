@@ -29,9 +29,24 @@ detect_user_info() {
   local -n __dui_gid="${1:?"${FUNCNAME[0]}: missing gid outvar"}"
 
   __dui_user="${USER:-$(id -un)}"
-  __dui_group="$(id -gn)"
   __dui_uid="$(id -u)"
   __dui_gid="$(id -g)"
+  local __dui_host
+  __dui_host="$(id -gn 2>/dev/null)" || true
+  _container_group_name "${__dui_host}" "${__dui_gid}" __dui_group
+  [[ -z "${2-}" ]] || printf -v "${2}" '%s' "${__dui_host}"
+}
+
+_container_group_name() {
+  local _cgn_name="${1-}" _cgn_gid="${2:?_container_group_name requires a GID}"
+  local -n _cgn_out="${3:?_container_group_name requires an outvar}"
+  local LC_ALL=C
+  local _cgn_refused='[]:,'"'"'"`$;&|<>()#[:space:]]'
+  _cgn_out="${_cgn_name}"
+  if [[ -z "${_cgn_name}" || "${_cgn_name}" == [-+~]* || "${_cgn_name}" =~ ${_cgn_refused} ]] \
+      || [[ "${_cgn_name}" != *[!0-9]* || ${#_cgn_name} -gt 32 ]]; then
+    _cgn_out="grp${_cgn_gid}"
+  fi
 }
 
 # ════════════════════════════════════════════════════════════════════
