@@ -4711,3 +4711,159 @@ EOF
   run grep -F '        USER_NAME_EXTRA: ${USER_NAME_EXTRA}' "${TEMP_DIR}/compose.yaml"
   assert_success
 }
+
+_assert_targetarch_conflict_msg() {
+  assert_output --partial "TARGETARCH"
+  assert_output --partial "target_arch"
+}
+
+@test "setup apply rejects [[build.args]] TARGETARCH when [build] target_arch is also set (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  cp "${TEMP_DIR}/.env.generated" "${TEMP_DIR}/.env.generated.before"
+  cp "${TEMP_DIR}/.env" "${TEMP_DIR}/.env.before"
+  cp "${TEMP_DIR}/compose.yaml" "${TEMP_DIR}/compose.yaml.before"
+
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_failure
+  _assert_targetarch_conflict_msg
+  cmp -s "${TEMP_DIR}/.env.generated.before" "${TEMP_DIR}/.env.generated"
+  cmp -s "${TEMP_DIR}/.env.before" "${TEMP_DIR}/.env"
+  cmp -s "${TEMP_DIR}/compose.yaml.before" "${TEMP_DIR}/compose.yaml"
+}
+
+@test "setup apply rejects TARGETARCH and [build] target_arch conflict across merged layers (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  cp "${TEMP_DIR}/.env.generated" "${TEMP_DIR}/.env.generated.before"
+  cp "${TEMP_DIR}/compose.yaml" "${TEMP_DIR}/compose.yaml.before"
+
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+EOF
+  cat > "${TEMP_DIR}/setup.local.toml" <<'EOF'
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_failure
+  _assert_targetarch_conflict_msg
+  cmp -s "${TEMP_DIR}/.env.generated.before" "${TEMP_DIR}/.env.generated"
+  cmp -s "${TEMP_DIR}/compose.yaml.before" "${TEMP_DIR}/compose.yaml"
+
+  rm -f "${TEMP_DIR}/setup.local.toml"
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  cat > "${TEMP_DIR}/override.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" \
+      --local-conf "${TEMP_DIR}/override.toml"
+  assert_failure
+  _assert_targetarch_conflict_msg
+  cmp -s "${TEMP_DIR}/.env.generated.before" "${TEMP_DIR}/.env.generated"
+  cmp -s "${TEMP_DIR}/compose.yaml.before" "${TEMP_DIR}/compose.yaml"
+}
+
+@test "setup apply refusal for TARGETARCH conflict provides all four locales (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  local _en _zh_tw _zh_cn _ja
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang en
+  assert_failure
+  _assert_targetarch_conflict_msg
+  _en="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang zh-TW
+  assert_failure
+  _assert_targetarch_conflict_msg
+  _zh_tw="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang zh-CN
+  assert_failure
+  _assert_targetarch_conflict_msg
+  _zh_cn="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang ja
+  assert_failure
+  _assert_targetarch_conflict_msg
+  _ja="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  assert [ "${_zh_tw}" != "${_en}" ]
+  assert [ "${_zh_cn}" != "${_en}" ]
+  assert [ "${_zh_cn}" != "${_zh_tw}" ]
+  assert [ "${_ja}" != "${_en}" ]
+  grep -qE '(の|は|を|し|て|く|だ|さ|い|で|す)' <<< "${_ja}"
+}
+
+@test "setup apply keeps [[build.args]] TARGETARCH usable when [build] target_arch is unset or cleared (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "TARGETARCH"
+value = "arm64"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  run grep -Fx 'TARGETARCH=arm64' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -cE '^        TARGETARCH:' "${TEMP_DIR}/compose.yaml"
+  assert_output "1"
+
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+EOF
+  cat > "${TEMP_DIR}/setup.local.toml" <<'EOF'
+[build]
+target_arch = ""
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  run grep -Fx 'TARGETARCH=amd64' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -cE '^        TARGETARCH:' "${TEMP_DIR}/compose.yaml"
+  assert_output "1"
+}
