@@ -15,6 +15,26 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init prints working numbered restore commands for all three files in each locale (#2732)" {
+  local lang f cmd
+  for lang in en zh-TW zh-CN ja; do
+    for f in setup.toml .env .env.generated; do
+      rm -f "$f.bak.1"
+      echo '# first' > "$f.bak"
+      echo "# mine $f" > "$f"
+    done
+    run bash .base/dist/script/base/init.sh --gen-conf --force --lang "$lang"
+    assert_success
+    for f in setup.toml .env .env.generated; do
+      cmd="cp -- $REPO_DIR/$f.bak.1 $REPO_DIR/$f"
+      assert_output --partial "$cmd"
+      rm -f "$f"
+      bash -c "$cmd"
+      assert_equal "$(cat "$f")" "# mine $f"
+    done
+  done
+}
+
 @test "init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)" {
   bash .base/dist/script/base/init.sh
   local _f _entry
