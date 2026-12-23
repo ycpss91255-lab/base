@@ -4528,3 +4528,186 @@ esac'
   ((_last_inspect < _first_run)) \
     || fail "an image inspect (line ${_last_inspect}) follows the first docker run (line ${_first_run})"
 }
+
+_assert_user_arg_refused_msg() {
+  local _arg="${1}"
+  assert_output --partial "${_arg}"
+  assert_output --regexp '([Aa]uto|[Hh]ost|[Mm]anaged|[Rr]emove|[Dd]etect|自動|主機|移除|自动|主机|自動検出|ホスト|削除)'
+}
+
+@test "setup apply rejects [[build.args]] USER_GROUP with spaces and preserves existing artifacts (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  cp "${TEMP_DIR}/.env.generated" "${TEMP_DIR}/.env.generated.before"
+  cp "${TEMP_DIR}/.env" "${TEMP_DIR}/.env.before"
+  cp "${TEMP_DIR}/compose.yaml" "${TEMP_DIR}/compose.yaml.before"
+
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[gui]
+mode = "off"
+
+[[build.args]]
+key = "USER_GROUP"
+value = "domain admins"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_failure
+  _assert_user_arg_refused_msg USER_GROUP
+  cmp -s "${TEMP_DIR}/.env.generated.before" "${TEMP_DIR}/.env.generated"
+  cmp -s "${TEMP_DIR}/.env.before" "${TEMP_DIR}/.env"
+  cmp -s "${TEMP_DIR}/compose.yaml.before" "${TEMP_DIR}/compose.yaml"
+}
+
+@test "setup apply rejects USER_NAME, USER_GROUP, USER_UID and USER_GID in [[build.args]] for any value including empty (#3071)" {
+  local _k _v _dir
+  for _k in USER_NAME USER_GROUP USER_UID USER_GID; do
+    for _v in validval ""; do
+      _dir="${TEMP_DIR}/${_k}_${_v:-empty}"
+      mkdir -p "${_dir}"
+      printf '[[build.args]]\nkey = "%s"\nvalue = "%s"\n' "${_k}" "${_v}" > "${_dir}/setup.toml"
+      SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+        run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_dir}"
+      assert_failure
+      _assert_user_arg_refused_msg "${_k}"
+      assert [ ! -e "${_dir}/.env.generated" ]
+      assert [ ! -e "${_dir}/compose.yaml" ]
+    done
+  done
+}
+
+@test "setup apply rejects USER_* in [[build.args]] from setup.local.toml and --local-conf without changing existing files (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  cp "${TEMP_DIR}/.env.generated" "${TEMP_DIR}/.env.generated.before"
+  cp "${TEMP_DIR}/compose.yaml" "${TEMP_DIR}/compose.yaml.before"
+
+  cat > "${TEMP_DIR}/setup.local.toml" <<'EOF'
+[[build.args]]
+key = "USER_NAME"
+value = "alice"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_failure
+  _assert_user_arg_refused_msg USER_NAME
+  cmp -s "${TEMP_DIR}/.env.generated.before" "${TEMP_DIR}/.env.generated"
+  cmp -s "${TEMP_DIR}/compose.yaml.before" "${TEMP_DIR}/compose.yaml"
+
+  rm -f "${TEMP_DIR}/setup.local.toml"
+  cat > "${TEMP_DIR}/override.toml" <<'EOF'
+[[build.args]]
+key = "USER_GID"
+value = ""
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" \
+      --local-conf "${TEMP_DIR}/override.toml"
+  assert_failure
+  _assert_user_arg_refused_msg USER_GID
+  cmp -s "${TEMP_DIR}/.env.generated.before" "${TEMP_DIR}/.env.generated"
+  cmp -s "${TEMP_DIR}/compose.yaml.before" "${TEMP_DIR}/compose.yaml"
+}
+
+@test "setup apply refusal for [[build.args]] USER_* provides all four locales (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "USER_GROUP"
+value = "staff"
+EOF
+  local _en _zh_tw _zh_cn _ja
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang en
+  assert_failure
+  _assert_user_arg_refused_msg USER_GROUP
+  _en="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang zh-TW
+  assert_failure
+  _assert_user_arg_refused_msg USER_GROUP
+  _zh_tw="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang zh-CN
+  assert_failure
+  _assert_user_arg_refused_msg USER_GROUP
+  _zh_cn="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang ja
+  assert_failure
+  _assert_user_arg_refused_msg USER_GROUP
+  _ja="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+
+  assert [ "${_zh_tw}" != "${_en}" ]
+  assert [ "${_zh_cn}" != "${_en}" ]
+  assert [ "${_zh_cn}" != "${_zh_tw}" ]
+  assert [ "${_ja}" != "${_en}" ]
+  grep -qE '(の|は|を|し|て|く|だ|さ|い|で|す)' <<< "${_ja}"
+}
+
+@test "setup apply keeps APT_MIRROR_UBUNTU, APT_MIRROR_DEBIAN, TZ and custom [[build.args]] unchanged (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "APT_MIRROR_UBUNTU"
+value = "mirror.example.org"
+
+[[build.args]]
+key = "APT_MIRROR_DEBIAN"
+value = "deb.example.org"
+
+[[build.args]]
+key = "TZ"
+value = "Asia/Tokyo"
+
+[[build.args]]
+key = "PYTHON_VERSION"
+value = "3.12"
+
+[[build.args]]
+key = "MY_USER_GROUP"
+value = "custom"
+
+[[build.args]]
+key = "USER_NAME_EXTRA"
+value = "foo"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  run grep -c '^APT_MIRROR_UBUNTU=' "${TEMP_DIR}/.env.generated"
+  assert_output "1"
+  run grep -Fx 'APT_MIRROR_UBUNTU=mirror.example.org' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -c '^APT_MIRROR_DEBIAN=' "${TEMP_DIR}/.env.generated"
+  assert_output "1"
+  run grep -Fx 'APT_MIRROR_DEBIAN=deb.example.org' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -c '^TZ=' "${TEMP_DIR}/.env.generated"
+  assert_output "1"
+  run grep -Fx 'TZ=Asia/Tokyo' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -Fx 'PYTHON_VERSION=3.12' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -Fx 'MY_USER_GROUP=custom' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -Fx 'USER_NAME_EXTRA=foo' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -F '        PYTHON_VERSION: ${PYTHON_VERSION}' "${TEMP_DIR}/compose.yaml"
+  assert_success
+  run grep -F '        MY_USER_GROUP: ${MY_USER_GROUP}' "${TEMP_DIR}/compose.yaml"
+  assert_success
+  run grep -F '        USER_NAME_EXTRA: ${USER_NAME_EXTRA}' "${TEMP_DIR}/compose.yaml"
+  assert_success
+}
