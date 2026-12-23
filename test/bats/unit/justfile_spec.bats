@@ -774,8 +774,7 @@ _just_template_dispatch() {
   # exiting 0. The last two entries are for wrong fixes the others do
   # not catch: `{{quote(trim(name))}}` passes every other one and drops a
   # trailing NEWLINE, and an `exec` wrapper that strips a trailing SPACE
-  # passes every one including that. Only `{{quote(name)}}` is right for
-  # all of them.
+  # passes every one including that.
   _assert_one_arg() {
     local _name="${1}"
     _just_template_dispatch "${JUST_TEMPLATE_SANDBOX}" "${_name}"
