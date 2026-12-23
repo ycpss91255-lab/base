@@ -60,6 +60,12 @@ check_down() {
   ! grep -Eq '^docker (network|image) prune ' "${BATS_TEST_TMPDIR}/docker.log"
 }
 
+@test "test_stop_separator_dry_run_after_option" {
+  DRY_RUN_EXPECTED=true check_down ' <--timeout> <10> <--dry-run>' --prune -- --timeout 10 --dry-run
+  [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+  ! grep -Eq '^docker (network|image) prune ' "${BATS_TEST_TMPDIR}/docker.log"
+}
+
 @test "test_stop_without_separator" {
   local alt="${SANDBOX%/*}/alt"
   mkdir -p "${alt}"
