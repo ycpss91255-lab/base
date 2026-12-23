@@ -1724,3 +1724,22 @@ EOS
   run grep -E ' down( |$)|^(stop|rm) ' "${DOCKER_LOG}"
   assert_failure
 }
+
+@test "run.sh names the other checkout and both commands in every language (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/run.sh" --lang "${_lang}" -d
+    assert_failure
+    assert_output --partial ": ${TEMP_DIR}/other"
+    assert_line --regexp 'just docker setup set --local project.name mockuser-mockimg-2$'
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    case "${_lang}" in
+      en) assert_output --partial "belong to another checkout" ;;
+      zh-TW) assert_output --partial "屬於另一個 checkout" ;;
+      zh-CN) assert_output --partial "属于另一个 checkout" ;;
+      ja) assert_output --partial "別の checkout" ;;
+    esac
+  done
+}
