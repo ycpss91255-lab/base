@@ -174,3 +174,16 @@ setup_template_recipe() {
   assert_output --partial 'invalid group name -demo'
   assert [ ! -d script/local/-demo ]
 }
+
+@test "just template new delivers the --lang value to new.sh on either side of the name" {
+  setup_template_recipe
+  export LANG=C
+  run just template new first --lang xx
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert [ -d script/local/first ]
+  run just template new --lang xx second
+  assert_success
+  assert_output --partial "unsupported --lang value xx"
+  assert [ -d script/local/second ]
+}
