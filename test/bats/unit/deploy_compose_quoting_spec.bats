@@ -108,3 +108,48 @@ _assert_exact_line() {
   assert_success
   assert_output 'false'
 }
+
+@test "_generate_resolved_compose: ipc quotes YAML-special values and reads back as string (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('container:i #x' 'container:i: b' '"i\q"' 'container:a"b\c #d' 'true' '123')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/ipc-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "host"' "ipc = '${_v}'"
+    _assert_yq_str "${_out}" '.services.runtime.ipc' "${_v}"
+  done
+}
+
+@test "_generate_resolved_compose: pid quotes YAML-special values and reads back as string (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('container:p #x' 'container:p: b' 'container:p"q\r #x' 'container:p"q\r: s' 'container:p"q\r')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/pid-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "host"' "pid = '${_v}'"
+    _assert_yq_str "${_out}" '.services.runtime.pid' "${_v}"
+  done
+}
+
+@test "_generate_resolved_compose: runtime quotes YAML-special values and reads back as string (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('r #x' 'a: b #c' '"r\x"' 'r"q\s #x' 'true' '123')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/rt-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      '["stage:runtime"]' "\"deploy.gpu_runtime\" = '${_v}'"
+    _assert_yq_str "${_out}" '.services.runtime.runtime' "${_v}"
+  done
+}
