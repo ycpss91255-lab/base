@@ -1256,6 +1256,15 @@ _override_get() {
   printf '%s' "${_TUI_CURRENT[${_nskey}]:-${_default}}"
 }
 
+_prompt_yesno_override() {
+  local _key="${1}" _title="${2}" _prompt="${3}" _answer=0
+  _tui_yesno "${_title}" "${_prompt}" || _answer=$?
+  case "${_answer}" in
+    0) _override_set "${_key}" "true" ;;
+    1) _override_set "${_key}" "false" ;;
+  esac
+}
+
 # _load_current <base_path> <template_dist_dir>
 #
 # Seed the menus' baseline with THE EFFECTIVE CONFIGURATION: the whole
@@ -1780,11 +1789,8 @@ _edit_section_security() {
 
     case "${_choice}" in
       privileged)
-        if _tui_yesno "$(_tui_msg security.title)" "$(_tui_msg security.privileged.prompt)"; then
-          _override_set "security.privileged" "true"
-        else
-          _override_set "security.privileged" "false"
-        fi
+        _prompt_yesno_override "security.privileged" \
+          "$(_tui_msg security.title)" "$(_tui_msg security.privileged.prompt)"
         ;;
       cap_add)
         _edit_list_section security cap_add_
@@ -2404,12 +2410,8 @@ _edit_logging_keys() {
         _override_set "${_section}.max_file" "${_new}"
         ;;
       compress)
-        if _tui_yesno "${_title}" \
-            "$(_tui_msg logging.compress.prompt)"; then
-          _override_set "${_section}.compress" "true"
-        else
-          _override_set "${_section}.compress" "false"
-        fi
+        _prompt_yesno_override "${_section}.compress" \
+          "${_title}" "$(_tui_msg logging.compress.prompt)"
         ;;
       local_path)
         local _new
