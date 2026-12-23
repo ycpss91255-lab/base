@@ -150,19 +150,6 @@ jobs:
           ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12
         run: |
           set -euo pipefail
-          # `-ignore` suppresses a known false positive: `github.job_workflow_sha`
-          # is a valid GitHub Actions context property (the commit SHA of a
-          # reusable-workflow file), used by build-worker.yaml /
-          # publish-worker.yaml / release-worker.yaml to version-match a checkout
-          # to the worker's own ref. actionlint is missing this property from its
-          # github-context type and wrongly reports
-          # `property "job_workflow_sha" is not defined`. `-ignore` takes a
-          # regex matched against the error message. Still absent as of 1.7.12
-          # (measured: without `-ignore` the run reports it once per call site of
-          # that property and reports nothing else), so remove this only once
-          # actionlint ships the property in its type. No count is written here:
-          # it moves with every worker that version-matches a checkout, and a
-          # figure nothing re-derives goes stale on the next one.
           # The image is pulled through retry.sh first: one Docker Hub 502
           # on a layer pull failed this job with exit 125 (base#1562).
           # `--pull never` makes a dropped pre-pull fail loud instead of
@@ -173,7 +160,7 @@ jobs:
             -w /repo \
             "${ACTIONLINT_IMAGE}" \
             -color \
-            -ignore 'property "job_workflow_sha" is not defined'
+            -ignore 'property "workflow_sha" is not defined'
 
   classify:
     # Per-PR diff classifier (pure shell, no third-party GHA action — same

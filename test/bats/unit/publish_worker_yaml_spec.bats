@@ -1117,7 +1117,7 @@ _classifier_checkout_misses() {
   _sparse="$(yq -r "${_with} | .\"sparse-checkout\"" "${_wf}")" || return 2
   _sparse="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${_sparse}")"
   _cone="$(yq -r "${_with} | .\"sparse-checkout-cone-mode\" | tostring" "${_wf}")" || return 2
-  [[ "${_ref}" == '${{ github.job_workflow_sha }}' ]] || _misses+=$'ref\n'
+  [[ "${_ref}" == '${{ job.workflow_sha }}' ]] || _misses+=$'ref\n'
   grep -qxF -- 'script/ci/release-ref.sh' <<< "${_sparse}" || _misses+=$'sparse-checkout\n'
   [[ "${_cone}" == 'false' ]] || _misses+=$'sparse-checkout-cone-mode\n'
   if [[ -n "${_misses}" ]]; then
@@ -1135,8 +1135,8 @@ _classifier_variant() {
 @test "publish-worker.yaml: the classifier checkout check accepts equivalent spellings of ref and sparse-checkout (base#1956)" {
   local _expr
   for _expr in \
-      '.ref = "${{github.job_workflow_sha}}"' \
-      '.ref = "${{   github.job_workflow_sha   }}"' \
+      '.ref = "${{job.workflow_sha}}"' \
+      '.ref = "${{   job.workflow_sha   }}"' \
       '."sparse-checkout" = "script/ci/release-ref.sh\n"' \
       '."sparse-checkout" = "script/ci/testtools_image.sh\nscript/ci/release-ref.sh\n"'; do
     _classifier_variant "${_expr}"
@@ -1157,7 +1157,7 @@ _classifier_variant() {
 ref|del(.ref)
 ref|.ref = "main"
 ref|.ref = "${{ github.sha }}"
-ref|.ref = "${{ github.job_workflow_sha }}-x"
+ref|.ref = "${{ job.workflow_sha }}-x"
 sparse-checkout|del(."sparse-checkout")
 sparse-checkout|."sparse-checkout" = "script/ci/testtools_image.sh\n"
 sparse-checkout|."sparse-checkout" = "script/ci/release-ref.sh.bak\n"
@@ -1211,6 +1211,8 @@ _merge_sparse_misses() {
   local _wf="${1}" _runs _sparse _elsewhere _ref _path _misses=''
   local _readable="^\\.worker-base/([A-Za-z0-9_./-]+)[\"']?\$"
   _runs="$(yq '.jobs.merge.steps[].run // ""' "${_wf}")" || return 2
+  _runs="$(sed -E 's/git -C \.worker-base rev-parse HEAD([[:space:])"]|$)/\1/g' <<< "${_runs}")"
+  _runs="$(sed -E 's/(^|[([:space:]])git -C \.worker-base rev-parse --verify "\$\{WORKER_SHA\}\^\{commit\}"([)]|$)/\1\2/g' <<< "${_runs}")"
   _sparse="$(yq "${_MERGE_CHECKOUTS}"' | .with."sparse-checkout" // ""' \
       "${_wf}")" || return 2
   _elsewhere="$(yq "del(${_MERGE_CHECKOUTS}"' | select(.with.path == ".worker-base") | .with.path)
@@ -1366,6 +1368,17 @@ _guide_refusal_line() {
   run _merge_sparse_misses "${WF}"
   assert_success
   assert_output ''
+  cp -- "${WF}" "${SCRATCH}/head.yaml"
+  yq -i '.jobs.merge.steps += [{"run": "actual=\"$(git -C .worker-base rev-parse HEAD)\""}]' \
+    "${SCRATCH}/head.yaml"
+  run _merge_sparse_misses "${SCRATCH}/head.yaml"
+  assert_success
+  assert_output ''
+  yq -i '.jobs.merge.steps += [{"run": "expected=\"$(git -C .worker-base rev-parse --verify \"${WORKER_SHA}^{commit}\")\""}]' \
+    "${SCRATCH}/head.yaml"
+  run _merge_sparse_misses "${SCRATCH}/head.yaml"
+  assert_success
+  assert_output ''
   cp -- "${WF}" "${SCRATCH}/narrowed.yaml"
   yq -i "(${_MERGE_CHECKOUTS}"' | .with."sparse-checkout") = "script/ci/testtools_image.sh"' \
     "${SCRATCH}/narrowed.yaml"
@@ -1401,6 +1414,11 @@ _guide_refusal_line() {
 .jobs.merge.steps += [{"run": "bash ci/testtools_image.sh", "working-directory": "./.worker-base/script"}]
 .jobs.merge.steps += [{"run": "bash \"${D}/script/ci/testtools_image.sh\"", "env": {"D": ".worker-base"}}]
 .jobs.merge.steps += [{"uses": "./.worker-base/some-action"}]
+.jobs.merge.steps += [{"run": "git -C .worker-base rev-parse HEAD:script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "git -C .worker-base show HEAD:script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "git -C .worker-base rev-parse --verify \"${WORKER_SHA}:script/ci/testtools_image.sh\""}]
+.jobs.merge.steps += [{"run": "git -C .worker-base rev-parse --verify \"${WORKER_SHA}^{commit}\" HEAD:script/ci/testtools_image.sh"}]
+.jobs.merge.steps += [{"run": "git -C .worker-base show \"${WORKER_SHA}^{commit}\""}]
 .jobs.merge.defaults.run."working-directory" = ".worker-base"
 .jobs.merge.env.D = ".worker-base"
 .defaults.run."working-directory" = ".worker-base"
