@@ -8752,6 +8752,18 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
+### test/bats/unit/setup_set_comments_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `setup set keeps trailing comment on scalar key and environment entry (#2982)` | - |
+| `setup set preserves hash inside double-quoted, single-quoted, escaped and tight-comment values (#2982)` | - |
+| `setup set keeps per-key comments, key order and standalone comments in array entries (#2982)` | - |
+| `setup set preserves inline comments across all array-of-tables families (#2982)` | - |
+| `setup set adds new array fields after last key or under header when block has no keys (#2982)` | - |
+| `setup set turns removed array field comment into standalone line in place (#2982)` | - |
+| `setup set --local keeps inline comments identically to setup.toml (#2982)` | - |
+
 ### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
