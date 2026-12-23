@@ -11273,7 +11273,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (83)
+### test/bats/unit/upgrade_spec.bats (84)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11388,6 +11388,7 @@ back is in upgrade_migration_reachability_spec.bats.
 | `upgrade.sh forwards --gen-conf --force as two arguments to init.sh (#2616)` | - |
 | `just base upgrade forwards --gen-conf --force to init.sh (#2616)` | - |
 | `upgrade.sh preserves setup.toml unless --gen-conf --force backs it up and replaces it (#2616)` | - |
+| `main: --force is valid only immediately after --gen-conf and rejects trailing arguments (#2616)` | - |
 | `upgrade.sh rejects an explicit empty version before contacting upstream but accepts omission (#2883)` | - |
 | `just base upgrade preserves the distinction between an empty and omitted version (#2883)` | - |
 
