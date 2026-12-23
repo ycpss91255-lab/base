@@ -69,6 +69,21 @@ esac'
   done
 }
 
+@test "detect_user_info substitutes grp for a group name longer than 32 characters (#2958)" {
+  local _user _group _uid _gid
+  mock_cmd "id" '
+case "$1" in
+  -gn) printf "%s\n" "$FAKE_GROUP" ;;
+  -g) echo 5678 ;;
+  -u) echo 1234 ;;
+  -un) echo tester ;;
+esac'
+  FAKE_GROUP=abcdefghijklmnopqrstuvwxyzabcdef detect_user_info _user _group _uid _gid
+  assert_equal "${_group}" abcdefghijklmnopqrstuvwxyzabcdef
+  FAKE_GROUP=abcdefghijklmnopqrstuvwxyzabcdefg detect_user_info _user _group _uid _gid
+  assert_equal "${_group}" grp5678
+}
+
 # ════════════════════════════════════════════════════════════════════
 # detect_hardware
 # ════════════════════════════════════════════════════════════════════
