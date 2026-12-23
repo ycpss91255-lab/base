@@ -579,3 +579,40 @@ _seed_template_remote() {
   assert_success
   assert_output "operator edit"
 }
+
+@test "just base init: reports rollback failure and keeps snapshot when index restore is incomplete (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  _seed_subtree "${CONSUMER}"
+  _seed_consumer_files "${CONSUMER}"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "consumer at v0.41.0"
+
+  local _snap_tmp="${BATS_TEST_TMPDIR}/snap_tmp"
+  mkdir -p "${_snap_tmp}"
+  local _path_with_sed _real_git
+  _path_with_sed="$(_stub_failing_sed)"
+  _real_git="$(command -v git)"
+  cat > "${STUB_DIR}/git" <<STUB
+#!/usr/bin/env bash
+for _arg in "\$@"; do
+  if [[ "\${_arg}" == "update-index" ]]; then
+    cat >/dev/null
+    exit 0
+  fi
+done
+exec "${_real_git}" "\$@"
+STUB
+  chmod 755 "${STUB_DIR}/git"
+
+  cd "${CONSUMER}"
+  run env TMPDIR="${_snap_tmp}" PATH="${_path_with_sed}" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+  assert_output --partial "rollback FAILED"
+  refute_output --partial "resync aborted"
+  refute_output --partial "back as they were"
+
+  local -a _snaps=("${_snap_tmp}"/base-init-resync.*)
+  assert [ -d "${_snaps[0]}" ]
+  assert [ -s "${_snaps[0]}/index" ]
+}

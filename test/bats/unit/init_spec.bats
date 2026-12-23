@@ -2508,3 +2508,49 @@ _assert_tree_untouched() {
   assert_output "staged-compose"
   _init_rollback_cleanup
 }
+
+@test "_init_restore_index: returns non-zero when update-index exits 0 without restoring entries (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml
+  _init_snapshot
+  git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _real_git
+  _real_git="$(command -v git)"
+  mock_cmd "git" "
+    for _arg in \"\$@\"; do
+      if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        cat >/dev/null
+        exit 0
+      fi
+    done
+    exec \"${_real_git}\" \"\$@\""
+
+  run _init_restore_index
+  assert_failure
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: returns non-zero when git ls-files fails during restore (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml
+  _init_snapshot
+  git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _real_git
+  _real_git="$(command -v git)"
+  mock_cmd "git" "
+    for _arg in \"\$@\"; do
+      if [[ \"\${_arg}\" == \"ls-files\" ]]; then
+        echo \"fatal: injected ls-files failure\" >&2
+        exit 128
+      fi
+      if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        cat >/dev/null
+        exit 0
+      fi
+    done
+    exec \"${_real_git}\" \"\$@\""
+
+  run _init_restore_index
+  assert_failure
+  _init_rollback_cleanup
+}
