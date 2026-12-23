@@ -12,6 +12,20 @@ setup() {
   LIB="/source/dist/script/docker/lib/_lib.sh"
 }
 
+@test "_load_env exports generated group names without executing their words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  printf '%s\n' 'USER_GROUP=domain users' 'USER_GID=5678' 'WS_PATH="$HOME/my workspace"' > "${file}"
+  run bash -e -c '
+    source "$1"
+    users() { echo executed; }
+    unset USER_GROUP
+    _load_env "$2"
+    printenv USER_GROUP USER_GID WS_PATH
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf 'domain users\n5678\n%s/my workspace' "${HOME}")"
+}
+
 @test "_load_env reads back every value the env writer quoted (#2958)" {
   local script="${BATS_TEST_TMPDIR}/roundtrip.sh"
   cat > "${script}" <<'SCRIPT'
