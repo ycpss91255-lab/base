@@ -76,6 +76,7 @@ setup() {
   # one that exercises the conf-based enable logic, so clear the env override
   # here and let each test set it explicitly.
   unset WRAPPER_TRANSCRIPT
+  unset WRAPPER_TRANSCRIPT_DIR
 }
 
 teardown() { rm -rf "${TMP_DIR}"; }
@@ -638,4 +639,92 @@ STUB
       "/source/dist/script/docker/wrapper/${_w}.sh"
     assert_success
   done
+}
+
+_run_transcript_script() {
+  local _repo="$1" _verb="$2" _rc="${3:-0}"
+  local _script="${TMP_DIR}/run_verb.sh"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+export _WRAPPER_VERB="$2"
+export FILE_PATH="$1"
+# shellcheck disable=SC1090
+source "$4"
+# shellcheck disable=SC1090
+source "$5"
+_transcript_begin
+printf 'verb=%s line\n' "$2"
+exit "$3"
+EOF
+  chmod +x "${_script}"
+  run bash "${_script}" "${_repo}" "${_verb}" "${_rc}" "${LOG_SH}" "${TRANSCRIPT_SH}"
+}
+
+_run_setup_help_in() {
+  local _repo="$1"
+  local _script="${TMP_DIR}/run_setup_help.sh"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+cd "$1" || exit 99
+export FILE_PATH="$1"
+exec bash /source/dist/script/docker/wrapper/setup.sh --help
+EOF
+  chmod +x "${_script}"
+  run bash "${_script}" "${_repo}"
+}
+
+@test "transcript: WRAPPER_TRANSCRIPT_DIR redirects setup/build/run/exec/stop and latest.log outside repo (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/ext_logs" _v _f
+  mkdir -p "${_repo}"
+  for _v in setup build run exec stop; do
+    WRAPPER_TRANSCRIPT_DIR="${_ext}" _run_transcript_script "${_repo}" "${_v}" 0
+    assert_success
+    assert [ -L "${_ext}/${_v}/latest.log" ]
+    _f="$(find "${_ext}/${_v}" -maxdepth 1 -type f -name '*.log' | head -n1)"
+    assert [ -n "${_f}" ]
+    run cat "${_ext}/${_v}/latest.log"
+    assert_output --partial "verb=${_v} line"
+    assert_output --partial "transcript_complete exit_code=0"
+  done
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.toml wrapper_transcript_dir redirects setup/build/run/exec/stop without creating repo log/ (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/conf_logs" _v _f
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_ext}" > "${_repo}/setup.toml"
+  for _v in setup build run exec stop; do
+    _run_transcript_script "${_repo}" "${_v}" 0
+    assert_success
+    assert [ -L "${_ext}/${_v}/latest.log" ]
+    _f="$(find "${_ext}/${_v}" -maxdepth 1 -type f -name '*.log' | head -n1)"
+    assert [ -n "${_f}" ]
+    run cat "${_ext}/${_v}/latest.log"
+    assert_output --partial "verb=${_v} line"
+  done
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh honors WRAPPER_TRANSCRIPT_DIR and keeps repo clean (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/setup_ext"
+  mkdir -p "${_repo}"
+  WRAPPER_TRANSCRIPT_DIR="${_ext}" _run_setup_help_in "${_repo}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert [ -L "${_ext}/setup/latest.log" ]
+  run cat "${_ext}/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "transcript_complete exit_code=0"
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: empty wrapper_transcript_dir keeps default repo/log/ behavior (#3031)" {
+  local _repo="${TMP_DIR}/repo_empty"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = ""\n' > "${_repo}/setup.toml"
+  WRAPPER_TRANSCRIPT_DIR="" _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ -L "${_repo}/log/setup/latest.log" ]
+  run cat "${_repo}/log/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
 }

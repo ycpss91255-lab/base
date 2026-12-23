@@ -10557,7 +10557,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (37)
+### test/bats/unit/transcript_spec.bats (41)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10648,6 +10648,10 @@ call begin + detach
 | `transcript: _transcript_detach is a no-op when the transcript never began (#608)` | - |
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
+| `transcript: WRAPPER_TRANSCRIPT_DIR redirects setup/build/run/exec/stop and latest.log outside repo (#3031)` | - |
+| `transcript: setup.toml wrapper_transcript_dir redirects setup/build/run/exec/stop without creating repo log/ (#3031)` | - |
+| `transcript: setup.sh honors WRAPPER_TRANSCRIPT_DIR and keeps repo clean (#3031)` | - |
+| `transcript: empty wrapper_transcript_dir keeps default repo/log/ behavior (#3031)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 
