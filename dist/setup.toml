@@ -282,5 +282,6 @@ local_path = ""
 container_log_keep = 20
 container_log_days = 14
 wrapper_transcript = true
+wrapper_transcript_dir = ""
 wrapper_transcript_keep = 20
 wrapper_transcript_days = 14

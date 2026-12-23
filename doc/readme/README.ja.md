@@ -314,7 +314,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 既存の `setup.toml`、`.env`、`.env.generated` を先に `setup.toml.bak`、
 `.env.bak`、`.env.generated.bak` へバックアップ）。
 
-<!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
+<!-- sync: one-conf-15-sections 3d2a0a946fea f358fd7d3da6 -->
 ### 単一 conf、15 個の section
 
 以下の section 一覧は散文ではなく `SCHEMA_SECTIONS`
@@ -357,6 +357,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
            container_log_keep (20)、container_log_days (14)（起動ごとの
            コンテナ log 保持；keep-count と age の厳しい方が勝つ）
            wrapper_transcript（verb の出力を log/<verb>/ に tee；既定 true）、
+           wrapper_transcript_dir（記録先ディレクトリ；空文字は <repo>/log）、
            wrapper_transcript_keep (20)、wrapper_transcript_days (14)
            [logging.<svc>] で個別 service に key-level override 可能
 ```

@@ -2,20 +2,6 @@
 #
 # transcript.sh - wrapper transcript capture.
 #
-# For non-interactive container-ops verbs (build / setup / stop / prune /
-# upgrade) this tees the wrapper's combined stdout+stderr to a plaintext
-# transcript under `log/<verb>/<UTC-ts>-<traceid8>.log` (ANSI stripped),
-# maintains a per-verb `latest.log` symlink, and on exit appends the exit
-# code + duration. Interactive verbs (run / exec / setup-tui) are NOT
-# captured in this slice -- they produce no file (the orchestration-only
-# `_transcript_detach` is).
-#
-# Sourced by _lib.sh AFTER log.sh (it is the producer of the
-# `_LOG_IS_TTY` cache: it freezes the run's real TTY-ness before the tee
-# rewraps fd1, so log.sh keeps emitting colour text to the terminal while
-# the file gets a stripped copy -- see ADR-00000007) and after conf.sh
-# (it reads the `[logging] wrapper_transcript*` keys from setup.toml).
-#
 # EXIT ownership (decision A): transcript.sh installs the single
 # process EXIT trap and exposes `_atexit <fn>` for wrappers to register
 # cleanups, instead of each wrapper calling `trap ... EXIT` (which would
@@ -32,13 +18,6 @@ if [[ -n "${_DOCKER_LIB_TRANSCRIPT_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_TRANSCRIPT_SOURCED=1
 
-# Shared glog-style rotate/symlink/prune primitives. The
-# "repoint the stable symlink + prune per-start files by keep/days" logic
-# is shared with the container-log tee (runtime/logging.sh) rather than
-# duplicated here. Sourced via the sibling runtime/ dir (host-side path).
-# Defensive: the shellcheck /lint image stage flattens lib/ alone (no
-# runtime/ sibling), so a missing helper must NOT abort the wrapper under
-# set -e -- the finalize path guards each call with `declare -F`.
 _transcript_lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 if [[ -r "${_transcript_lib_dir}/../runtime/logrotate.sh" ]]; then
   # shellcheck source=dist/script/docker/runtime/logrotate.sh
@@ -138,66 +117,16 @@ _transcript_is_capture_verb() {
   _transcript_is_full_verb "${1:-}" || _transcript_is_interactive_verb "${1:-}"
 }
 
-# _transcript_conf <key> <default>
-#   Read a `[logging] <key> = <value>` scalar from the repo's setup.toml,
-#   falling back to <default> when the file or key is absent. Minimal
-#   grep (the wrapper_transcript* keys are unique within setup.toml) so
-#   the source-time path stays dependency-light and failure-safe.
-#
-#   A GREP, AND IT HAS TO BE. This runs at SOURCE time in every wrapper,
-#   before anything has decided whether a container may be started, so it
-#   cannot reach the containerised bridge: that would put a `docker run`
-#   in front of `build.sh`, `run.sh` and `exec.sh` merely to learn
-#   whether to open a log file, and would make the transcript fail
-#   whenever docker does. What it CAN do is read the line the way TOML
-#   writes it, which is what this was not doing.
-#
-#   Three spellings it now handles, each valid TOML and each previously
-#   wrong:
-#     - a TRAILING COMMENT. An operator who turns capture off is exactly
-#       the one who writes down why, and `wrapper_transcript = false #
-#       disable capture` came back as `false # disable capture`, which
-#       matches neither `false` nor `true` -- so the explicit opt-out
-#       left recording ON. The cut is made at the first `#` only for an
-#       UNQUOTED value; inside a quoted one a `#` is content.
-#     - a QUOTED VALUE. `"false"` is the string, not the boolean, but it
-#       is what a hand-edit or an older writer produces, and the quotes
-#       are not part of the value.
-#     - a QUOTED KEY. `"wrapper_transcript" = false` is the same key, and
-#       the pattern did not match it at all, so the default stood.
-#
-#   NOT a TOML parser, and it does not pretend to be: it reads a scalar
-#   written on one line, which is every spelling of these three keys that
-#   `_conf_fmt_kv` emits and the template documents. A multiline value
-#   here would read as its first line -- and `[logging]` carries no key
-#   that could have one.
-_transcript_conf() {
-  local _key="${1:?}" _default="${2:-}"
-  local _conf
-  _conf="$(_transcript_repo_root)/setup.toml"
-  [[ -f "${_conf}" ]] || { printf '%s' "${_default}"; return 0; }
+_transcript_conf_from_file() {
+  local _conf="${1:?}" _key="${2:?}"
+  [[ -f "${_conf}" ]] || return 1
   local _line
   _line="$(grep -E "^[[:space:]]*(\"${_key}\"|'${_key}'|${_key})[[:space:]]*=" \
     "${_conf}" 2>/dev/null | tail -n1)"
-  if [[ -z "${_line}" ]]; then
-    printf '%s' "${_default}"
-    return 0
-  fi
+  [[ -n "${_line}" ]] || return 1
   local _val="${_line#*=}"
-  # trim surrounding whitespace
   _val="${_val#"${_val%%[![:space:]]*}"}"
   _val="${_val%"${_val##*[![:space:]]}"}"
-  # A quoted value owns everything between its quotes, `#` included; an
-  # unquoted one ends at the first `#`.
-  #
-  # Keyed on the OPENING quote, not on a quote at each end. Requiring the
-  # closing one to end the LINE is what the first spelling of this did,
-  # and `wrapper_transcript = "false" # disable capture` -- a quoted
-  # value and a comment, both valid -- matched neither branch: it fell
-  # through to the unquoted one, which removed the comment and left the
-  # quotes, so the value read `"false"`, matched no boolean, and capture
-  # stayed on against the opt-out. The closing quote is found inside the
-  # line instead.
   case "${_val}" in
     \"*)
       _val="${_val#\"}"
@@ -213,6 +142,111 @@ _transcript_conf() {
       ;;
   esac
   printf '%s' "${_val}"
+}
+
+_transcript_conf() {
+  local _key="${1:?}" _default="${2:-}" _root _val
+  _root="$(_transcript_repo_root)"
+  if _val="$(_transcript_conf_from_file "${_root}/setup.toml" "${_key}")"; then
+    printf '%s' "${_val}"
+    return 0
+  fi
+  printf '%s' "${_default}"
+}
+
+_transcript_dir_from_file() {
+  local _conf="${1:?}"
+  local -n _tdf_out="${2:?}"
+  _tdf_out=""
+  [[ -f "${_conf}" ]] || return 1
+  local _line
+  _line="$(grep -E "^[[:space:]]*(\"wrapper_transcript_dir\"|'wrapper_transcript_dir'|wrapper_transcript_dir)[[:space:]]*=" \
+    "${_conf}" 2>/dev/null | tail -n1)"
+  [[ -n "${_line}" ]] || return 1
+  local _rhs="${_line#*=}" _rest _after
+  _rhs="${_rhs#"${_rhs%%[![:space:]]*}"}"
+  _rhs="${_rhs%"${_rhs##*[![:space:]]}"}"
+  case "${_rhs}" in
+    \"\"\"*|\'\'\'*)
+      return 2
+      ;;
+    \"*)
+      _rest="${_rhs#\"}"
+      [[ "${_rest}" == *\"* ]] || return 2
+      _tdf_out="${_rest%%\"*}"
+      _after="${_rest#*\"}"
+      ;;
+    \'*)
+      _rest="${_rhs#\'}"
+      [[ "${_rest}" == *\'* ]] || return 2
+      _tdf_out="${_rest%%\'*}"
+      _after="${_rest#*\'}"
+      ;;
+    *)
+      return 2
+      ;;
+  esac
+  _after="${_after#"${_after%%[![:space:]]*}"}"
+  [[ -z "${_after}" || "${_after}" == \#* ]] || return 2
+  return 0
+}
+
+_transcript_warn_dir_invalid() {
+  local _verb="${1:-wrapper}" _root="${2:?}" _reason="${3:?}"
+  _log_warn "${_verb}" transcript_dir_invalid "reason=${_reason}" \
+    "display=transcript_dir_invalid: ${_reason}; falling back to ${_root%/}/log" || true
+}
+
+_transcript_normalize_dir() {
+  local _root="${1:?}" _verb="${2:?}" _raw="${3:-}" _home="${HOME:-}"
+  if [[ -z "${_raw}" ]]; then
+    printf '%s/log' "${_root%/}"
+    return 0
+  fi
+  if [[ "${_raw}" == *$'\n'* || "${_raw}" == *$'\r'* || -z "${_raw//[[:space:]]/}" ]]; then
+    _transcript_warn_dir_invalid "${_verb}" "${_root}" "wrapper_transcript_dir must not be blank or contain newlines"
+    printf '%s/log' "${_root%/}"
+    return 0
+  fi
+  case "${_raw}" in
+    \~/*|\~)
+      if [[ -z "${_home}" ]]; then
+        _transcript_warn_dir_invalid "${_verb}" "${_root}" "HOME is unset or empty for ~ expansion"
+        printf '%s/log' "${_root%/}"
+        return 0
+      fi
+      if [[ "${_raw}" == \~ ]]; then
+        _raw="${_home}"
+      else
+        _raw="${_home%/}/${_raw#\~/}"
+      fi
+      ;;
+  esac
+  while [[ "${_raw}" == */ && "${_raw}" != "/" ]]; do
+    _raw="${_raw%/}"
+  done
+  [[ "${_raw}" == /* ]] || _raw="${_root%/}/${_raw}"
+  printf '%s' "${_raw}"
+}
+
+_transcript_base_dir() {
+  local _root="${1:?}" _verb="${2:-${_WRAPPER_VERB:-wrapper}}"
+  local _raw="" _rc=0
+  if [[ -n "${WRAPPER_TRANSCRIPT_DIR:-}" ]]; then
+    _raw="${WRAPPER_TRANSCRIPT_DIR}"
+  else
+    _transcript_dir_from_file "${_root}/setup.local.toml" _raw || _rc=$?
+    if (( _rc == 1 )); then
+      _rc=0
+      _transcript_dir_from_file "${_root}/setup.toml" _raw || _rc=$?
+    fi
+    if (( _rc == 2 )); then
+      _transcript_warn_dir_invalid "${_verb}" "${_root}" "wrapper_transcript_dir must be a quoted string"
+      printf '%s/log' "${_root%/}"
+      return 0
+    fi
+  fi
+  _transcript_normalize_dir "${_root}" "${_verb}" "${_raw}"
 }
 
 # _transcript_enabled
@@ -267,10 +301,9 @@ _transcript_resolve_traceid() {
   _out="${_rid}"
 }
 
-# _transcript_filename <root> <verb> <ts> <traceid8>
-#   The transcript path: <root>/log/<verb>/<ts>-<traceid8>.log.
 _transcript_filename() {
-  printf '%s/log/%s/%s-%s.log' "${1}" "${2}" "${3}" "${4}"
+  local _base="${5:-${1}/log}"
+  printf '%s/%s/%s-%s.log' "${_base%/}" "${2}" "${3}" "${4}"
 }
 
 # _transcript_meta_line <level> <msg>
@@ -292,16 +325,11 @@ _transcript_strip_ansi() {
   sed -E $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' "${1}" > "${2}"
 }
 
-# _transcript_prune <verb_dir> <keep> <days>
-#   Retention: in <verb_dir>, keep at most <keep> most-recent *.log files
-#   AND drop any older than <days> days -- the stricter of the two wins.
-#   Never touches the `latest.log` symlink. Failure-safe (best-effort).
-#   Thin wrapper over the shared _logrotate_prune: the
-#   transcript's stable symlink is `latest.log`.
 _transcript_prune() {
   local _dir="${1:?}" _keep="${2:-20}" _days="${3:-14}"
   declare -F _logrotate_prune >/dev/null 2>&1 || return 0
-  _logrotate_prune "${_dir}" "latest.log" "${_keep}" "${_days}"
+  _logrotate_prune "${_dir}" "latest.log" "${_keep}" "${_days}" \
+    '^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.log$'
 }
 
 # ── EXIT handler ────────────────────────────────────────────────────
@@ -406,82 +434,61 @@ _transcript_detach() {
 
 # ── Source-time setup ───────────────────────────────────────────────
 
-# _transcript_begin
-#   Activate the tee when the verb is a full-capture verb and the feature
-#   is enabled. Caches _LOG_IS_TTY before rewrapping fd1, opens the
-#   raw capture, and redirects fd1+fd2 through a single `tee`. Any failure
-#   leaves the transcript inactive (WARN + no-op); the wrapper runs on.
-#
-#   Called EXPLICITLY as the first line of each non-interactive verb's
-#   main -- NOT at _lib.sh source time -- so a unit spec that merely
-#   sources a wrapper (to test its functions, without calling main) never
-#   activates the tee in the bats shell.
-_transcript_begin() {
-  local _verb="${_WRAPPER_VERB:-}"
-
-  # Freeze the real TTY-ness now, before any tee rewraps fd1, so log.sh's
-  # auto format/colour follows the terminal, not the pipe. Use an
-  # `if` so the non-TTY `test -t` (exit 1) does not trip the caller's
-  # `set -e` at source time.
-  if test -t 1; then _LOG_IS_TTY=0; else _LOG_IS_TTY=1; fi
-  export _LOG_IS_TTY
-
-  _transcript_is_capture_verb "${_verb}" || return 0
-  # Kill switch: complete no-op (no file, no terminal output).
-  _transcript_enabled || return 0
-  command -v tee >/dev/null 2>&1 || {
-    _log_warn "${_verb}" transcript_tee_missing || true
-    return 0
-  }
-
-  local _root _dir _ts _tid
-  _root="$(_transcript_repo_root)"
-  _dir="${_root}/log/${_verb}"
-  if ! mkdir -p -- "${_dir}" 2>/dev/null; then
-    _log_warn "${_verb}" transcript_dir_create_failed || true
-    return 0
-  fi
-
-  _transcript_resolve_traceid _tid
-  _ts="$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null || printf 'unknown')"
-  _TRANSCRIPT_FILE="$(_transcript_filename "${_root}" "${_verb}" "${_ts}" "${_tid:0:8}")"
-  _TRANSCRIPT_RAW="${_TRANSCRIPT_FILE}.raw"
-
-  if ! : > "${_TRANSCRIPT_RAW}" 2>/dev/null; then
-    _log_warn "${_verb}" transcript_file_unwritable || true
-    return 0
-  fi
-
-  _TRANSCRIPT_KEEP="$(_transcript_conf wrapper_transcript_keep 20)"
-  _TRANSCRIPT_DAYS="$(_transcript_conf wrapper_transcript_days 14)"
-  # Positive integers only (>= 1): mirror the validator's ^[1-9][0-9]*$
-  # so a hand-edited setup.toml that the Apply/read path never revalidates
-  # cannot reach prune with keep=0 (which would wipe every transcript) or
-  # days=0 (drop everything by age). Out-of-range -> documented default.
-  [[ "${_TRANSCRIPT_KEEP}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_KEEP=20
-  [[ "${_TRANSCRIPT_DAYS}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_DAYS=14
-  _TRANSCRIPT_START="$(date +%s 2>/dev/null || printf '0')"
-
-  # Header meta lines: written directly to the capture (file only).
+_transcript_start_tee() {
+  local _verb="${1:?}" _tid="${2:?}"
   {
     _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
     _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
   } >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
-
-  # Own the EXIT trap now that we are activating (so finalize runs).
   _transcript_install_trap
-
-  # Save the original fds, then give fd1 and fd2 each their OWN tee that
-  # copies to the raw capture AND back to the matching original fd. Two
-  # tees (not `>(tee) 2>&1`) so the terminal keeps stdout/stderr SEPARATE
-  # and a caller's stream redirection (e.g. `just build 2>err`) is not
-  # collapsed; both streams still land in the one transcript file.
   exec {_TRANSCRIPT_ORIG_OUT}>&1 {_TRANSCRIPT_ORIG_ERR}>&2
   exec 1> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_OUT}")
   _TRANSCRIPT_TEE_OUT_PID=$!
   exec 2> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_ERR}")
   _TRANSCRIPT_TEE_ERR_PID=$!
   _TRANSCRIPT_ACTIVE=1
+}
+
+_transcript_begin() {
+  local _verb="${_WRAPPER_VERB:-}"
+  if test -t 1; then _LOG_IS_TTY=0; else _LOG_IS_TTY=1; fi
+  export _LOG_IS_TTY
+
+  _transcript_is_capture_verb "${_verb}" || return 0
+  _transcript_enabled || return 0
+  command -v tee >/dev/null 2>&1 || {
+    _log_warn "${_verb}" transcript_tee_missing || true
+    return 0
+  }
+
+  local _root _base_dir _dir _ts _tid _err=""
+  _root="$(_transcript_repo_root)"
+  _base_dir="$(_transcript_base_dir "${_root}" "${_verb}")"
+  _dir="${_base_dir%/}/${_verb}"
+  if ! _err="$(mkdir -p -- "${_dir}" 2>&1)"; then
+    _err="${_err//$'\n'/ }"
+    _log_warn "${_verb}" transcript_dir_create_failed "path=${_dir}" "reason=${_err}" \
+      "display=transcript_dir_create_failed path=${_dir}${_err:+ (${_err})}" || true
+    return 0
+  fi
+
+  _transcript_resolve_traceid _tid
+  _ts="$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null || printf 'unknown')"
+  _TRANSCRIPT_FILE="$(_transcript_filename "${_root}" "${_verb}" "${_ts}" "${_tid:0:8}" "${_base_dir}")"
+  _TRANSCRIPT_RAW="${_TRANSCRIPT_FILE}.raw"
+  if ! _err="$({ : > "${_TRANSCRIPT_RAW}"; } 2>&1)"; then
+    _err="${_err//$'\n'/ }"
+    _log_warn "${_verb}" transcript_file_unwritable "path=${_TRANSCRIPT_RAW}" "reason=${_err}" \
+      "display=transcript_file_unwritable path=${_TRANSCRIPT_RAW}${_err:+ (${_err})}" || true
+    return 0
+  fi
+
+  _TRANSCRIPT_KEEP="$(_transcript_conf wrapper_transcript_keep 20)"
+  _TRANSCRIPT_DAYS="$(_transcript_conf wrapper_transcript_days 14)"
+  [[ "${_TRANSCRIPT_KEEP}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_KEEP=20
+  [[ "${_TRANSCRIPT_DAYS}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_DAYS=14
+  _TRANSCRIPT_START="$(date +%s 2>/dev/null || printf '0')"
+  _transcript_start_tee "${_verb}" "${_tid}"
 }
 
 # Activation is NOT done at source time. Each non-interactive verb's

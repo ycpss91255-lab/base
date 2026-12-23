@@ -7617,7 +7617,7 @@ translation in any locale fails CI.
 | `no key is both SCHEMA_VALIDATOR-registered and SCHEMA_FREEFORM-opted-out (#876)` | - |
 | `every SCHEMA_SECTIONS section has at least one SCHEMA_VALIDATOR row (base#1095)` | base#1095 -- `tmpfs` was the one SCHEMA_SECTIONS entry with no SCHEMA_VALIDATOR row of any kind, so `setup.sh set tmpfs.tmpfs_1` accepted a value carrying a newline and _emit_tmpfs_block wrote it into compose.yaml as two list items. Deriving the population from SCHEMA_SECTIONS and the evidence from SCHEMA_VALIDATOR's keys is what makes the NEXT unvalidated section a red test rather than the next operator's surprise. |
 
-### test/bats/unit/schema_spec.bats (32)
+### test/bats/unit/schema_spec.bats (33)
 
 Covers the setup.conf validation registry (`lib/schema.sh`, #560): the
 single `_schema_validate <section> <key> <value>` gate that both setup.sh
@@ -7667,6 +7667,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [deploy] keys the resolver reads (#876)` | - |
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
+| `_schema_validate accepts empty and valid wrapper_transcript_dir paths and rejects blank or newline (#3031)` | - |
 
 ### test/bats/unit/select_runner_spec.bats (40)
 
@@ -10565,7 +10566,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (37)
+### test/bats/unit/transcript_spec.bats (62)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10656,6 +10657,31 @@ call begin + detach
 | `transcript: _transcript_detach is a no-op when the transcript never began (#608)` | - |
 | `wiring: the 5 full verbs call _transcript_begin (#606)` | - |
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
+| `transcript: WRAPPER_TRANSCRIPT_DIR redirects setup/build/run/exec/stop and latest.log outside repo (#3031)` | - |
+| `transcript: setup.toml wrapper_transcript_dir redirects setup/build/run/exec/stop without creating repo log/ (#3031)` | - |
+| `transcript: setup.sh honors WRAPPER_TRANSCRIPT_DIR and keeps repo clean (#3031)` | - |
+| `transcript: empty wrapper_transcript_dir keeps default repo/log/ behavior (#3031)` | - |
+| `transcript: setup.sh resolves relative wrapper_transcript_dir against repo root and creates missing parents (#3031)` | - |
+| `transcript: setup.sh expands leading ~/ without eval and creates missing parents (#3031)` | - |
+| `transcript: setup.sh handles wrapper_transcript_dir with spaces (#3031)` | - |
+| `transcript: two repos sharing one wrapper_transcript_dir keep both transcripts and repoint latest.log (#3031)` | - |
+| `transcript: setup.local.toml overrides setup.toml wrapper_transcript_dir while unrelated local keys inherit (#3031)` | - |
+| `transcript: setup.local.toml empty wrapper_transcript_dir resets to default repo/log/ (#3031)` | - |
+| `transcript: WRAPPER_TRANSCRIPT_DIR overrides setup.local.toml and setup.toml, while empty env defers to config (#3031)` | - |
+| `_transcript_prune: keeps user files and non-transcript .log files in the same verb dir (#3031)` | - |
+| `transcript: pruning in custom wrapper_transcript_dir spares sibling verb dir and user files (#3031)` | - |
+| `transcript: setup.sh keeps exit code and warns with actual path when target dir cannot be created (#3031)` | - |
+| `transcript: file-unwritable in custom dir keeps non-zero exit code and warns with actual path (#3031)` | - |
+| `transcript: setup.sh run outside the repo resolves relative config and env dirs against the repo root (#3031)` | - |
+| `transcript: setup.sh expands a leading ~/ read from setup.toml and setup.local.toml (#3031)` | - |
+| `transcript: run and exec detach into wrapper_transcript_dir without the interactive session (#3031)` | - |
+| `_transcript_prune: deletes real transcripts but keeps .log files whose names only resemble one (#3031)` | - |
+| `transcript: the warning for an uncreatable or unwritable wrapper_transcript_dir states the reason (#3031)` | - |
+| `transcript: only wrapper_transcript_dir reads setup.local.toml while existing keys read only setup.toml (#3031)` | - |
+| `transcript: ~/ wrapper_transcript_dir with empty or unset HOME warns, falls back to default dir, and preserves exit code (#3031)` | - |
+| `transcript: non-string wrapper_transcript_dir warns, falls back to default dir, and preserves exit code (#3031)` | - |
+| `transcript: whitespace-only or newline-only wrapper_transcript_dir warns and falls back while empty does not warn (#3031)` | - |
+| `transcript: an invalid higher-priority wrapper_transcript_dir falls back to the default dir, not to a lower-priority value (#3031)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 

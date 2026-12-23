@@ -50,52 +50,46 @@ _logrotate_repoint() {
   ln -sfn "$(basename -- "${_real}")" "${_dir}/${_link}" 2>/dev/null || true
 }
 
-# _logrotate_prune <dir> <symlink_name> <keep> <days>
-#   Retention for the per-start *.log real files in <dir>: keep at most
-#   <keep> most-recent AND drop any older than <days> days -- the
-#   stricter of the two wins. NO symlink is ever removed -- neither the
-#   caller's own <symlink_name> nor a sibling service's stable symlink
-#   sharing the dir (both passes exclude symlinks).
-#
-#   Known limitation (pooled keep): both passes glob every *.log real file
-#   in <dir>, so when multiple services share one /var/log/<repo>/ dir the
-#   <keep>/<days> caps are POOLED across services, not per-service. Under
-#   the one-service-per-repo model this is rare and out of scope here;
-#   revisit if a repo runs many services teeing into the same dir.
-#
-#   Failure-safe (best-effort); a missing dir is a no-op.
 _logrotate_prune() {
   local _dir="${1:?_logrotate_prune: missing dir}"
   local _link="${2:?_logrotate_prune: missing symlink name}"
-  local _keep="${3:-20}" _days="${4:-14}"
+  local _keep="${3:-20}" _days="${4:-14}" _re="${5:-}"
   [[ -d "${_dir}" ]] || return 0
+  local LC_ALL=C
+  local _f _base
 
-  # Age-based drop: real *.log files older than <days> days. Portable
-  # `find -mtime` (busybox + GNU); `-type f` matches only regular files,
-  # so the stable symlink is skipped even though its name ends in .log.
-  find "${_dir}" -maxdepth 1 -type f -name '*.log' -mtime "+${_days}" \
-    -exec rm -f -- {} + 2>/dev/null || true
+  while IFS= read -r -d '' _f; do
+    _base="${_f##*/}"
+    [[ "${_base}" == "${_link}" ]] && continue
+    if [[ -n "${_re}" && ! "${_base}" =~ ${_re} ]]; then
+      continue
+    fi
+    rm -f -- "${_f}" 2>/dev/null || true
+  done < <(find "${_dir}" -maxdepth 1 -type f -name '*.log' -mtime "+${_days}" -print0 2>/dev/null)
 
-  # Count-based drop: keep the <keep> newest real files, remove the rest.
-  # `ls -t` is newest-first and portable. Skip ANY symlink (`-h`), not just
-  # the caller's own by name: a shared /var/log/<repo>/ dir can hold a
-  # SIBLING service's stable `<other>.log` symlink, which is not a real
-  # per-start file and must never be pruned (mirrors the age pass's
-  # `-type f`, so prune is symlink-safe regardless of name).
-  local -a _files=()
-  local _f
-  while IFS= read -r _f; do
-    [[ -z "${_f}" ]] && continue
-    [[ -h "${_f}" ]] && continue
-    [[ "$(basename -- "${_f}")" == "${_link}" ]] && continue
-    _files+=("${_f}")
-  done < <(ls -1t -- "${_dir}"/*.log 2>/dev/null)
+  local _old_nullglob=0
+  shopt -q nullglob && _old_nullglob=1
+  shopt -s nullglob
+  local -a _names=()
+  for _f in "${_dir}"/*.log; do
+    [[ -f "${_f}" && ! -h "${_f}" ]] || continue
+    _base="${_f##*/}"
+    [[ "${_base}" == "${_link}" ]] && continue
+    if [[ -n "${_re}" && ! "${_base}" =~ ${_re} ]]; then
+      continue
+    fi
+    _names+=("${_base}")
+  done
+  (( _old_nullglob )) || shopt -u nullglob
 
-  local _n=${#_files[@]}
-  if (( _n > _keep )); then
+  if (( ${#_names[@]} > _keep )); then
+    local -a _sorted=()
+    while IFS= read -r _base; do
+      [[ -n "${_base}" ]] && _sorted+=("${_base}")
+    done < <(cd -- "${_dir}" 2>/dev/null && ls -1t -- "${_names[@]}" 2>/dev/null)
     local _i
-    for (( _i=_keep; _i<_n; _i++ )); do
-      rm -f -- "${_files[_i]}" 2>/dev/null || true
+    for (( _i=_keep; _i<${#_sorted[@]}; _i++ )); do
+      rm -f -- "${_dir}/${_sorted[_i]}" 2>/dev/null || true
     done
   fi
   return 0

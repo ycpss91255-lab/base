@@ -76,6 +76,7 @@ setup() {
   # one that exercises the conf-based enable logic, so clear the env override
   # here and let each test set it explicitly.
   unset WRAPPER_TRANSCRIPT
+  unset WRAPPER_TRANSCRIPT_DIR
 }
 
 teardown() { rm -rf "${TMP_DIR}"; }
@@ -272,8 +273,8 @@ teardown() { rm -rf "${TMP_DIR}"; }
   mkdir -p "${_d}"
   local _i
   for _i in $(seq -w 1 25); do
-    printf 'x\n' > "${_d}/2026010${_i}.log"
-    touch -d "2026-01-01 00:00:${_i}" "${_d}/2026010${_i}.log" 2>/dev/null || true
+    printf 'x\n' > "${_d}/20260101T0000${_i}Z-000000${_i}.log"
+    touch -d "2026-01-01 00:00:${_i}" "${_d}/20260101T0000${_i}Z-000000${_i}.log" 2>/dev/null || true
   done
   _transcript_prune "${_d}" 20 3650
   run bash -c "ls ${_d}/*.log | wc -l"
@@ -281,14 +282,10 @@ teardown() { rm -rf "${TMP_DIR}"; }
 }
 
 @test "_transcript_prune: keep=0 would delete every transcript (#691)" {
-  # Pins the raw behaviour of prune itself: with keep=0 the count-based
-  # drop removes ALL *.log files. This is why the read-side guard in
-  # _transcript_begin MUST reject 0 (see next test) -- the validator
-  # already does (^[1-9][0-9]*$), but a hand-edited setup.conf bypasses it.
   local _d="${TMP_DIR}/log/build"
   mkdir -p "${_d}"
-  printf 'a\n' > "${_d}/a.log"
-  printf 'b\n' > "${_d}/b.log"
+  printf 'a\n' > "${_d}/20260101T000001Z-aaaaaaaa.log"
+  printf 'b\n' > "${_d}/20260101T000002Z-bbbbbbbb.log"
   _transcript_prune "${_d}" 0 3650
   run bash -c "ls ${_d}/*.log 2>/dev/null | wc -l"
   assert_output "0"
@@ -315,11 +312,11 @@ teardown() { rm -rf "${TMP_DIR}"; }
 @test "_transcript_prune: drops files older than <days> regardless of count (#606)" {
   local _d="${TMP_DIR}/log/build"
   mkdir -p "${_d}"
-  printf 'old\n' > "${_d}/old.log"; touch -d "60 days ago" "${_d}/old.log"
-  printf 'new\n' > "${_d}/new.log"; touch -d "1 day ago" "${_d}/new.log"
+  printf 'old\n' > "${_d}/20260101T000001Z-11111111.log"; touch -d "60 days ago" "${_d}/20260101T000001Z-11111111.log"
+  printf 'new\n' > "${_d}/20260102T000001Z-22222222.log"; touch -d "1 day ago" "${_d}/20260102T000001Z-22222222.log"
   _transcript_prune "${_d}" 20 14
-  assert [ ! -f "${_d}/old.log" ]
-  assert [ -f "${_d}/new.log" ]
+  assert [ ! -f "${_d}/20260101T000001Z-11111111.log" ]
+  assert [ -f "${_d}/20260102T000001Z-22222222.log" ]
 }
 
 # ── end-to-end: tee + finalize ──────────────────────────────────────
@@ -642,4 +639,601 @@ STUB
       "/source/dist/script/docker/wrapper/${_w}.sh"
     assert_success
   done
+}
+
+_run_transcript_script() {
+  local _repo="$1" _verb="$2" _rc="${3:-0}"
+  local _script="${TMP_DIR}/run_verb.sh"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+export _WRAPPER_VERB="$2"
+export FILE_PATH="$1"
+# shellcheck disable=SC1090
+source "$4"
+# shellcheck disable=SC1090
+source "$5"
+_transcript_begin
+printf 'verb=%s line\n' "$2"
+exit "$3"
+EOF
+  chmod +x "${_script}"
+  run bash "${_script}" "${_repo}" "${_verb}" "${_rc}" "${LOG_SH}" "${TRANSCRIPT_SH}"
+}
+
+_run_setup_help_in() {
+  local _repo="$1"
+  local _script="${TMP_DIR}/run_setup_help.sh"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+cd "$1" || exit 99
+export FILE_PATH="$1"
+exec bash /source/dist/script/docker/wrapper/setup.sh --help
+EOF
+  chmod +x "${_script}"
+  run bash "${_script}" "${_repo}"
+}
+
+@test "transcript: WRAPPER_TRANSCRIPT_DIR redirects setup/build/run/exec/stop and latest.log outside repo (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/ext_logs" _v _f
+  mkdir -p "${_repo}"
+  for _v in setup build run exec stop; do
+    WRAPPER_TRANSCRIPT_DIR="${_ext}" _run_transcript_script "${_repo}" "${_v}" 0
+    assert_success
+    assert [ -L "${_ext}/${_v}/latest.log" ]
+    _f="$(find "${_ext}/${_v}" -maxdepth 1 -type f -name '*.log' | head -n1)"
+    assert [ -n "${_f}" ]
+    run cat "${_ext}/${_v}/latest.log"
+    assert_output --partial "verb=${_v} line"
+    assert_output --partial "transcript_complete exit_code=0"
+  done
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.toml wrapper_transcript_dir redirects setup/build/run/exec/stop without creating repo log/ (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/conf_logs" _v _f
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_ext}" > "${_repo}/setup.toml"
+  for _v in setup build run exec stop; do
+    _run_transcript_script "${_repo}" "${_v}" 0
+    assert_success
+    assert [ -L "${_ext}/${_v}/latest.log" ]
+    _f="$(find "${_ext}/${_v}" -maxdepth 1 -type f -name '*.log' | head -n1)"
+    assert [ -n "${_f}" ]
+    run cat "${_ext}/${_v}/latest.log"
+    assert_output --partial "verb=${_v} line"
+  done
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh honors WRAPPER_TRANSCRIPT_DIR and keeps repo clean (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/setup_ext"
+  mkdir -p "${_repo}"
+  WRAPPER_TRANSCRIPT_DIR="${_ext}" _run_setup_help_in "${_repo}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert [ -L "${_ext}/setup/latest.log" ]
+  run cat "${_ext}/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "transcript_complete exit_code=0"
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: empty wrapper_transcript_dir keeps default repo/log/ behavior (#3031)" {
+  local _repo="${TMP_DIR}/repo_empty"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = ""\n' > "${_repo}/setup.toml"
+  WRAPPER_TRANSCRIPT_DIR="" _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ -L "${_repo}/log/setup/latest.log" ]
+  run cat "${_repo}/log/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+}
+
+@test "transcript: setup.sh resolves relative wrapper_transcript_dir against repo root and creates missing parents (#3031)" {
+  local _repo="${TMP_DIR}/ws/myrepo"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "../shared_logs/nested"\n' > "${_repo}/setup.toml"
+  _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ -L "${TMP_DIR}/ws/shared_logs/nested/setup/latest.log" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh expands leading ~/ without eval and creates missing parents (#3031)" {
+  local _repo="${TMP_DIR}/repo" _home="${TMP_DIR}/fake home"
+  mkdir -p "${_repo}" "${_home}"
+  # shellcheck disable=SC2016
+  HOME="${_home}" WRAPPER_TRANSCRIPT_DIR='~/nested/$(touch pwned)' _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ ! -e "${_repo}/pwned" ]
+  assert [ -L "${_home}/nested/\$(touch pwned)/setup/latest.log" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh handles wrapper_transcript_dir with spaces (#3031)" {
+  local _repo="${TMP_DIR}/repo" _spaced="${TMP_DIR}/dir with spaces/sub dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_spaced}" > "${_repo}/setup.toml"
+  _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ -L "${_spaced}/setup/latest.log" ]
+  run cat "${_spaced}/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: two repos sharing one wrapper_transcript_dir keep both transcripts and repoint latest.log (#3031)" {
+  local _repo_a="${TMP_DIR}/repo_a" _repo_b="${TMP_DIR}/repo_b" _shared="${TMP_DIR}/shared_logs" _fa _fb
+  mkdir -p "${_repo_a}" "${_repo_b}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo_a}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo_b}/setup.toml"
+  TRACEPARENT="00-11111111111111111111111111111111-aabbccddeeff0011-01" _run_setup_help_in "${_repo_a}"
+  assert_success
+  TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" _run_setup_help_in "${_repo_b}"
+  assert_success
+  _fa="$(find "${_shared}/setup" -maxdepth 1 -type f -name '*-11111111.log' | head -n1)"
+  _fb="$(find "${_shared}/setup" -maxdepth 1 -type f -name '*-22222222.log' | head -n1)"
+  assert [ -n "${_fa}" ]
+  assert [ -n "${_fb}" ]
+  run readlink "${_shared}/setup/latest.log"
+  assert_output --partial "22222222.log"
+  assert [ ! -e "${_repo_a}/log" ]
+  assert [ ! -e "${_repo_b}/log" ]
+}
+
+@test "transcript: setup.local.toml overrides setup.toml wrapper_transcript_dir while unrelated local keys inherit (#3031)" {
+  local _repo="${TMP_DIR}/repo" _shared="${TMP_DIR}/shared_dir" _local="${TMP_DIR}/local_dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s" # shared\n' "${_shared}" > "${_repo}/setup.toml"
+  printf '[project]\nname = "wt1"\n' > "${_repo}/setup.local.toml"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_shared}/build/latest.log" ]
+  assert [ ! -e "${_repo}/log" ]
+  printf '[logging]\nwrapper_transcript_dir = "%s" # local\n' "${_local}" > "${_repo}/setup.local.toml"
+  _run_transcript_script "${_repo}" stop 0
+  assert_success
+  assert [ -L "${_local}/stop/latest.log" ]
+  assert [ ! -e "${_shared}/stop" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.local.toml empty wrapper_transcript_dir resets to default repo/log/ (#3031)" {
+  local _repo="${TMP_DIR}/repo" _shared="${TMP_DIR}/shared_dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = ""\n' > "${_repo}/setup.local.toml"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_repo}/log/build/latest.log" ]
+  assert [ ! -e "${_shared}/build" ]
+}
+
+@test "transcript: WRAPPER_TRANSCRIPT_DIR overrides setup.local.toml and setup.toml, while empty env defers to config (#3031)" {
+  local _repo="${TMP_DIR}/repo" _shared="${TMP_DIR}/shared_dir" _local="${TMP_DIR}/local_dir" _env="${TMP_DIR}/env_dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_local}" > "${_repo}/setup.local.toml"
+  WRAPPER_TRANSCRIPT_DIR="${_env}" _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_env}/build/latest.log" ]
+  assert [ ! -e "${_local}/build" ]
+  assert [ ! -e "${_shared}/build" ]
+  WRAPPER_TRANSCRIPT_DIR="" _run_transcript_script "${_repo}" stop 0
+  assert_success
+  assert [ -L "${_local}/stop/latest.log" ]
+  assert [ ! -e "${_env}/stop" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "_transcript_prune: keeps user files and non-transcript .log files in the same verb dir (#3031)" {
+  local _d="${TMP_DIR}/custom/build" _d2="${TMP_DIR}/custom/count_only" _i
+  mkdir -p "${_d}" "${_d2}"
+  for _i in 01 02 03 04 05; do
+    printf 'old\n' > "${_d}/20250101T0000${_i}Z-000000${_i}.log"
+    touch -d "60 days ago" "${_d}/20250101T0000${_i}Z-000000${_i}.log"
+  done
+  printf 'fresh\n' > "${_d}/20260601T000001Z-00000006.log"
+  ln -sfn "20260601T000001Z-00000006.log" "${_d}/latest.log"
+  printf 'user\n' > "${_d}/notes.log"; touch -d "60 days ago" "${_d}/notes.log"
+  printf 'user\n' > "${_d}/my-build.log"; touch -d "60 days ago" "${_d}/my-build.log"
+  printf 'user\n' > "${_d}/README.txt"; touch -d "60 days ago" "${_d}/README.txt"
+  assert [ -f "${_d}/20250101T000001Z-00000001.log" ]
+  assert [ -f "${_d}/20250101T000005Z-00000005.log" ]
+  _transcript_prune "${_d}" 1 14
+  assert [ ! -e "${_d}/20250101T000001Z-00000001.log" ]
+  assert [ ! -e "${_d}/20250101T000005Z-00000005.log" ]
+  assert [ -f "${_d}/20260601T000001Z-00000006.log" ]
+  assert [ -L "${_d}/latest.log" ]
+  assert [ -f "${_d}/notes.log" ]
+  assert [ -f "${_d}/my-build.log" ]
+  assert [ -f "${_d}/README.txt" ]
+  printf 'user\n' > "${_d2}/user-keep.log"; touch -d "2026-01-01 00:00:01" "${_d2}/user-keep.log"
+  printf 't1\n' > "${_d2}/20260601T000001Z-aaaaaaaa.log"; touch -d "2026-01-01 00:00:02" "${_d2}/20260601T000001Z-aaaaaaaa.log"
+  printf 't2\n' > "${_d2}/20260601T000002Z-bbbbbbbb.log"; touch -d "2026-01-01 00:00:03" "${_d2}/20260601T000002Z-bbbbbbbb.log"
+  _transcript_prune "${_d2}" 1 3650
+  assert [ ! -e "${_d2}/20260601T000001Z-aaaaaaaa.log" ]
+  assert [ -f "${_d2}/20260601T000002Z-bbbbbbbb.log" ]
+  assert [ -f "${_d2}/user-keep.log" ]
+}
+
+@test "transcript: pruning in custom wrapper_transcript_dir spares sibling verb dir and user files (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/shared_logs"
+  mkdir -p "${_repo}" "${_ext}/build" "${_ext}/setup"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\nwrapper_transcript_keep = 1\nwrapper_transcript_days = 14\n' "${_ext}" > "${_repo}/setup.toml"
+  printf 'old\n' > "${_ext}/build/20250101T000001Z-aaaaaaaa.log"; touch -d "60 days ago" "${_ext}/build/20250101T000001Z-aaaaaaaa.log"
+  printf 'user\n' > "${_ext}/build/custom.log"; touch -d "60 days ago" "${_ext}/build/custom.log"
+  printf 'other\n' > "${_ext}/setup/20250101T000001Z-bbbbbbbb.log"; touch -d "60 days ago" "${_ext}/setup/20250101T000001Z-bbbbbbbb.log"
+  printf 'top\n' > "${_ext}/top.log"; touch -d "60 days ago" "${_ext}/top.log"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ ! -e "${_ext}/build/20250101T000001Z-aaaaaaaa.log" ]
+  assert [ -L "${_ext}/build/latest.log" ]
+  assert [ -f "${_ext}/build/custom.log" ]
+  assert [ -f "${_ext}/setup/20250101T000001Z-bbbbbbbb.log" ]
+  assert [ -f "${_ext}/top.log" ]
+}
+
+@test "transcript: setup.sh keeps exit code and warns with actual path when target dir cannot be created (#3031)" {
+  local _repo="${TMP_DIR}/repo" _blocked="${TMP_DIR}/blocked_file" _bad_script="${TMP_DIR}/run_setup_bad.sh"
+  mkdir -p "${_repo}"
+  printf '' > "${_blocked}"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_blocked}" _run_setup_help_in "${_repo}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert_output --partial "${_blocked}/setup"
+  cat > "${_bad_script}" <<'EOF'
+#!/usr/bin/env bash
+cd "$1" || exit 99
+export FILE_PATH="$1"
+exec bash /source/dist/script/docker/wrapper/setup.sh nonexistent-subcmd
+EOF
+  chmod +x "${_bad_script}"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_blocked}" run bash "${_bad_script}" "${_repo}"
+  assert_failure 1
+  assert_output --partial "WARN"
+  assert_output --partial "${_blocked}/setup"
+}
+
+@test "transcript: file-unwritable in custom dir keeps non-zero exit code and warns with actual path (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/custom_logs" _bin="${TMP_DIR}/datestub" _real_date
+  local _tid="0123456789abcdef0123456789abcdef"
+  mkdir -p "${_repo}" "${_bin}"
+  _real_date="$(command -v date)"
+  cat > "${_bin}/date" <<STUB
+#!/usr/bin/env bash
+if [[ "\$*" == *"%Y%m%dT%H%M%SZ"* ]]; then
+  printf '20260625T000000Z\n'
+  exit 0
+fi
+exec "${_real_date}" "\$@"
+STUB
+  chmod +x "${_bin}/date"
+  mkdir -p "${_ext}/build/20260625T000000Z-01234567.log.raw"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_ext}" \
+    TRACEPARENT="00-${_tid}-aabbccddeeff0011-01" \
+    PATH="${_bin}:${PATH}" \
+    _run_transcript_script "${_repo}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert_output --partial "${_ext}/build/20260625T000000Z-01234567.log"
+}
+
+_run_setup_help_from() {
+  local _cwd="$1" _repo="$2"
+  local _script="${TMP_DIR}/run_setup_help_from.sh"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+cd "$1" || exit 99
+export FILE_PATH="$2"
+exec bash /source/dist/script/docker/wrapper/setup.sh --help
+EOF
+  run bash "${_script}" "${_cwd}" "${_repo}"
+}
+
+@test "transcript: setup.sh run outside the repo resolves relative config and env dirs against the repo root (#3031)" {
+  local _repo="${TMP_DIR}/ws/myrepo" _else="${TMP_DIR}/else/where"
+  mkdir -p "${_repo}" "${_else}"
+  printf '[logging]\nwrapper_transcript_dir = "../conf_logs"\n' > "${_repo}/setup.toml"
+  _run_setup_help_from "${_else}" "${_repo}"
+  assert_success
+  assert [ -L "${TMP_DIR}/ws/conf_logs/setup/latest.log" ]
+  WRAPPER_TRANSCRIPT_DIR="env_logs/nested" _run_setup_help_from "${_else}" "${_repo}"
+  assert_success
+  assert [ -L "${_repo}/env_logs/nested/setup/latest.log" ]
+  assert [ ! -e "${TMP_DIR}/else/conf_logs" ]
+  assert [ ! -e "${_else}/env_logs" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh expands a leading ~/ read from setup.toml and setup.local.toml (#3031)" {
+  local _repo="${TMP_DIR}/repo" _home="${TMP_DIR}/home"
+  mkdir -p "${_repo}" "${_home}"
+  printf '[logging]\nwrapper_transcript_dir = "~/shared"\n' > "${_repo}/setup.toml"
+  HOME="${_home}" _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert [ -L "${_home}/shared/setup/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = "~/personal"\n' > "${_repo}/setup.local.toml"
+  HOME="${_home}" _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert [ -L "${_home}/personal/setup/latest.log" ]
+  assert [ ! -e "${_repo}/~" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: run and exec detach into wrapper_transcript_dir without the interactive session (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/detached" _script="${TMP_DIR}/run_detach.sh" _v
+  mkdir -p "${_repo}"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+export _WRAPPER_VERB="$2"
+export FILE_PATH="$1"
+# shellcheck disable=SC1090
+source "$3"
+# shellcheck disable=SC1090
+source "$4"
+_transcript_begin
+printf 'before detach\n'
+_transcript_detach
+printf 'container shell line\n'
+EOF
+  for _v in run exec; do
+    WRAPPER_TRANSCRIPT_DIR="${_ext}" run bash "${_script}" "${_repo}" "${_v}" "${LOG_SH}" "${TRANSCRIPT_SH}"
+    assert_success
+    assert_output --partial "container shell line"
+    assert [ -L "${_ext}/${_v}/latest.log" ]
+    run cat "${_ext}/${_v}/latest.log"
+    assert_output --partial "before detach"
+    assert_output --partial "transcript_detached"
+    refute_output --partial "container shell line"
+  done
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "_transcript_prune: deletes real transcripts but keeps .log files whose names only resemble one (#3031)" {
+  local _age="${TMP_DIR}/shared/build" _count="${TMP_DIR}/shared/stop" _d _n
+  local -a _near=(
+    20250101T000001Z-1234567.log
+    20250101T000001Z-123456789.log
+    20250101T000001Z-nothexok.log
+    20250101T000001-aaaaaaaa.log
+    2025010T000001Z-aaaaaaaa.log
+    report-20250101T000001Z-aaaaaaaa.log
+    20250101T000001Z-aaaaaaaa.notes.log
+  )
+  mkdir -p "${_age}" "${_count}"
+  for _d in "${_age}" "${_count}"; do
+    for _n in "${_near[@]}"; do
+      printf 'user\n' > "${_d}/${_n}"
+      touch -d "60 days ago" "${_d}/${_n}"
+    done
+    printf 'old\n' > "${_d}/20250101T000001Z-0123abcd.log"
+    touch -d "50 days ago" "${_d}/20250101T000001Z-0123abcd.log"
+    printf 'new\n' > "${_d}/20250102T000001Z-4567cdef.log"
+    touch -d "1 day ago" "${_d}/20250102T000001Z-4567cdef.log"
+  done
+  _transcript_prune "${_age}" 20 14
+  _transcript_prune "${_count}" 1 3650
+  for _d in "${_age}" "${_count}"; do
+    assert [ ! -e "${_d}/20250101T000001Z-0123abcd.log" ]
+    assert [ -f "${_d}/20250102T000001Z-4567cdef.log" ]
+    for _n in "${_near[@]}"; do
+      assert [ -f "${_d}/${_n}" ]
+    done
+  done
+}
+
+@test "transcript: the warning for an uncreatable or unwritable wrapper_transcript_dir states the reason (#3031)" {
+  local _repo="${TMP_DIR}/repo" _file="${TMP_DIR}/a_file" _ext="${TMP_DIR}/reason_logs" _bin="${TMP_DIR}/datestub"
+  local _real_date
+  mkdir -p "${_repo}" "${_bin}"
+  printf '' > "${_file}"
+  LC_ALL=C LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_file}" _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert_line --regexp "WARN.*Not a directory"
+  _real_date="$(command -v date)"
+  cat > "${_bin}/date" <<STUB
+#!/usr/bin/env bash
+if [[ "\$*" == *"%Y%m%dT%H%M%SZ"* ]]; then
+  printf '20260625T000000Z\n'
+  exit 0
+fi
+exec "${_real_date}" "\$@"
+STUB
+  chmod +x "${_bin}/date"
+  mkdir -p "${_ext}/setup/20260625T000000Z-01234567.log.raw"
+  LC_ALL=C LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_ext}" \
+    TRACEPARENT="00-0123456789abcdef0123456789abcdef-aabbccddeeff0011-01" \
+    PATH="${_bin}:${PATH}" \
+    _run_setup_help_from "${TMP_DIR}" "${_repo}"
+  assert_success
+  assert_line --regexp "WARN.*Is a directory"
+}
+
+@test "transcript: only wrapper_transcript_dir reads setup.local.toml while existing keys read only setup.toml (#3031)" {
+  local _repo="${TMP_DIR}/repo_scope" _shared="${TMP_DIR}/shared_scope" _local="${TMP_DIR}/local_scope"
+  local _repo2="${TMP_DIR}/repo_scope2" _repo3="${TMP_DIR}/repo_scope3" _local3="${TMP_DIR}/local_scope3"
+  mkdir -p "${_repo}" "${_local}/build" "${_repo2}" "${_repo3}"
+  printf '[logging]\nwrapper_transcript = true\nwrapper_transcript_keep = 20\nwrapper_transcript_days = 14\nwrapper_transcript_dir = "%s"\n' \
+    "${_shared}" > "${_repo}/setup.toml"
+  printf '[logging]\nwrapper_transcript = false\nwrapper_transcript_keep = 1\nwrapper_transcript_days = 1\nwrapper_transcript_dir = "%s"\n' \
+    "${_local}" > "${_repo}/setup.local.toml"
+  FILE_PATH="${_repo}" run _transcript_enabled
+  assert_success
+  FILE_PATH="${_repo}" run _transcript_conf wrapper_transcript_keep 20
+  assert_success
+  assert_output "20"
+  FILE_PATH="${_repo}" run _transcript_conf wrapper_transcript_days 14
+  assert_success
+  assert_output "14"
+  printf 'old1\n' > "${_local}/build/20260601T000001Z-aaaaaaaa.log"
+  touch -d "5 days ago" "${_local}/build/20260601T000001Z-aaaaaaaa.log"
+  printf 'old2\n' > "${_local}/build/20260601T000002Z-bbbbbbbb.log"
+  touch -d "5 days ago" "${_local}/build/20260601T000002Z-bbbbbbbb.log"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_local}/build/latest.log" ]
+  assert [ ! -e "${_shared}/build" ]
+  assert [ -f "${_local}/build/20260601T000001Z-aaaaaaaa.log" ]
+  assert [ -f "${_local}/build/20260601T000002Z-bbbbbbbb.log" ]
+  printf '[logging]\nwrapper_transcript = false\n' > "${_repo2}/setup.toml"
+  printf '[logging]\nwrapper_transcript = true\nwrapper_transcript_keep = 5\nwrapper_transcript_days = 3\n' \
+    > "${_repo2}/setup.local.toml"
+  FILE_PATH="${_repo2}" run _transcript_enabled
+  assert_failure
+  FILE_PATH="${_repo2}" run _transcript_conf wrapper_transcript_keep 20
+  assert_success
+  assert_output "20"
+  FILE_PATH="${_repo2}" run _transcript_conf wrapper_transcript_days 14
+  assert_success
+  assert_output "14"
+  printf '[logging]\nwrapper_transcript = false\nwrapper_transcript_keep = 1\nwrapper_transcript_days = 1\nwrapper_transcript_dir = "%s"\n' \
+    "${_local3}" > "${_repo3}/setup.local.toml"
+  FILE_PATH="${_repo3}" run _transcript_enabled
+  assert_success
+  _run_transcript_script "${_repo3}" stop 0
+  assert_success
+  assert [ -L "${_local3}/stop/latest.log" ]
+}
+
+@test "transcript: ~/ wrapper_transcript_dir with empty or unset HOME warns, falls back to default dir, and preserves exit code (#3031)" {
+  local _repo1="${TMP_DIR}/repo_empty_home" _repo2="${TMP_DIR}/repo_unset_home"
+  local _probe1="i3031-empty-home-$$" _probe2="i3031-unset-home-$$"
+  local _created1=0 _created2=0 _script="${TMP_DIR}/run_unset_home.sh"
+  mkdir -p "${_repo1}" "${_repo2}"
+  LOG_FORMAT=text HOME="" WRAPPER_TRANSCRIPT_DIR="~/${_probe1}" _run_setup_help_in "${_repo1}"
+  if [[ -e "/${_probe1}" ]]; then
+    _created1=1
+    rm -rf -- "/${_probe1}"
+  fi
+  assert_equal "${_created1}" 0
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ -L "${_repo1}/log/setup/latest.log" ]
+  run cat "${_repo1}/log/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+  printf '[logging]\nwrapper_transcript_dir = "~/%s"\n' "${_probe2}" > "${_repo2}/setup.toml"
+  cat > "${_script}" <<'EOF'
+#!/usr/bin/env bash
+export _WRAPPER_VERB="$2"
+export FILE_PATH="$1"
+# shellcheck disable=SC1090
+source "$4"
+# shellcheck disable=SC1090
+source "$5"
+_transcript_begin
+printf 'verb=%s line\n' "$2"
+exit "$3"
+EOF
+  chmod +x "${_script}"
+  run env -u HOME LOG_FORMAT=text bash "${_script}" "${_repo2}" build 7 "${LOG_SH}" "${TRANSCRIPT_SH}"
+  if [[ -e "/${_probe2}" ]]; then
+    _created2=1
+    rm -rf -- "/${_probe2}"
+  fi
+  assert_equal "${_created2}" 0
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ -L "${_repo2}/log/build/latest.log" ]
+  run cat "${_repo2}/log/build/latest.log"
+  assert_output --partial "transcript_complete exit_code=7"
+}
+
+@test "transcript: non-string wrapper_transcript_dir warns, falls back to default dir, and preserves exit code (#3031)" {
+  local _r1="${TMP_DIR}/non_str_int" _r2="${TMP_DIR}/non_str_bool"
+  local _r3="${TMP_DIR}/non_str_arr" _r4="${TMP_DIR}/non_str_local"
+  mkdir -p "${_r1}" "${_r2}" "${_r3}" "${_r4}"
+  printf '[logging]\nwrapper_transcript_dir = 123\n' > "${_r1}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r1}/123" ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = true\n' > "${_r2}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r2}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r2}/true" ]
+  assert [ -L "${_r2}/log/build/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = ["logs"]\n' > "${_r3}/setup.toml"
+  LOG_FORMAT=text _run_setup_help_in "${_r3}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r3}/[\"logs\"]" ]
+  assert [ -L "${_r3}/log/setup/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = 456\n' > "${_r4}/setup.local.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r4}" stop 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r4}/456" ]
+  assert [ -L "${_r4}/log/stop/latest.log" ]
+}
+
+@test "transcript: whitespace-only or newline-only wrapper_transcript_dir warns and falls back while empty does not warn (#3031)" {
+  local _r1="${TMP_DIR}/ws_conf" _r2="${TMP_DIR}/ws_env"
+  local _r3="${TMP_DIR}/nl_env" _r4="${TMP_DIR}/ws_nl_env" _r5="${TMP_DIR}/empty_ctrl"
+  mkdir -p "${_r1}" "${_r2}" "${_r3}" "${_r4}" "${_r5}"
+  printf '[logging]\nwrapper_transcript_dir = "   "\n' > "${_r1}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r1}/   " ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="   " _run_transcript_script "${_r2}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r2}/   " ]
+  assert [ -L "${_r2}/log/build/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR=$'\n' _run_setup_help_in "${_r3}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r3}/"$'\n' ]
+  assert [ ! -e "${_r3}/setup" ]
+  assert [ -L "${_r3}/log/setup/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR=$' \t\n ' _run_transcript_script "${_r4}" stop 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r4}/"$' \t\n ' ]
+  assert [ ! -e "${_r4}/stop" ]
+  assert [ -L "${_r4}/log/stop/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = ""\n' > "${_r5}/setup.toml"
+  LOG_FORMAT=text _run_setup_help_in "${_r5}"
+  assert_success
+  refute_output --partial "WARN"
+  assert [ -L "${_r5}/log/setup/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="" _run_transcript_script "${_r5}" build 0
+  assert_success
+  refute_output --partial "WARN"
+  assert [ -L "${_r5}/log/build/latest.log" ]
+}
+
+@test "transcript: an invalid higher-priority wrapper_transcript_dir falls back to the default dir, not to a lower-priority value (#3031)" {
+  local _r1="${TMP_DIR}/inv_local" _r2="${TMP_DIR}/inv_env"
+  local _s1="${TMP_DIR}/inv_local_shared" _s2="${TMP_DIR}/inv_env_shared"
+  mkdir -p "${_r1}" "${_r2}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_s1}" > "${_r1}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = 456\n' > "${_r1}/setup.local.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r1}/456" ]
+  assert [ ! -e "${_s1}" ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_s2}" > "${_r2}/setup.toml"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="   " _run_setup_help_in "${_r2}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r2}/   " ]
+  assert [ ! -e "${_s2}" ]
+  assert [ -L "${_r2}/log/setup/latest.log" ]
 }

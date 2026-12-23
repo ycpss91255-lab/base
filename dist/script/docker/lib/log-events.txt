@@ -401,6 +401,7 @@ ci_live_tree_residue
 # written directly into the transcript file, never the terminal, so a run
 # produces no extra on-screen output.
 transcript_dir_create_failed
+transcript_dir_invalid
 transcript_file_unwritable
 transcript_tee_missing
 transcript_env_invalid

@@ -300,7 +300,7 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
 `setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
 
-<!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
+<!-- sync: one-conf-15-sections 3d2a0a946fea 62bde5025161 -->
 ### 單一 conf、15 個 section
 
 下面這份 section 清單不是散文，而是 `SCHEMA_SECTIONS`
@@ -342,6 +342,7 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
            container_log_keep (20)、container_log_days (14)（每次啟動的
            容器 log 保留策略；keep-count 與 age 兩者取嚴）
            wrapper_transcript（把 verb 輸出 tee 到 log/<verb>/；預設 true）、
+           wrapper_transcript_dir（指定紀錄目錄；空字串為 <repo>/log）、
            wrapper_transcript_keep (20)、wrapper_transcript_days (14)
            [logging.<svc>] 可對單一 service 做 key-level override
 ```
