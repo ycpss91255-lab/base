@@ -119,9 +119,6 @@ EOF
 
 PASSTHROUGH=()
 
-# _down_project tears down the repo's single compose project. base is
-# single-instance: one fixed-name project per repo.
-#
 # COMPOSE_PROFILES='*' (compose v2.32+ wildcard) activates every profile in
 # compose.yaml so `compose down` actually visits profile-gated services
 # (auto-emitted headless / gui / test stages). Without this, profile-
@@ -151,7 +148,7 @@ _down_project() {
       _log_info stop stop_no_containers "display=No containers found for project ${_project_name}" "project=${_project_name}"
     fi
   fi
-  COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
+  _wrapper_down_project stop "${PASSTHROUGH[@]}"
 }
 
 main() {
