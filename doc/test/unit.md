@@ -9583,7 +9583,7 @@ the resolved subtree root means "this is the base template source itself".
 | `_assert_not_template_source: refuses when the subtree root carries .git (base self)` | `.git` present -> non-zero + actionable error |
 | `_assert_not_template_source: passes when the subtree root has no .git (vendored subtree)` | real subtree -> no-op passthrough |
 
-### test/bats/unit/template_new_spec.bats (15)
+### test/bats/unit/template_new_spec.bats (18)
 
 Unit tests for the repo-local command-group scaffolder
 `dist/script/template/new.sh` (#633, closes #594). Runs `new.sh` directly
@@ -9605,6 +9605,9 @@ Unit tests for the repo-local command-group scaffolder
 | `just template new demo --lang ja creates the group with a Japanese message` | - |
 | `just template new accepts --lang before the name and preserves the name-only default` | - |
 | `just template new passes a spaced name intact for validation with --lang` | - |
+| `just template new rejects two names without registering a group` | - |
+| `just template new rejects two names before --lang without registering a group` | - |
+| `just template new rejects --lang=ja before a name without registering a group` | - |
 | `just template new lets new.sh reject a leading dash with --lang` | - |
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |

@@ -167,6 +167,28 @@ setup_template_recipe() {
   assert [ ! -d 'script/local/two words' ]
 }
 
+assert_rejected_template_args() {
+  setup_template_recipe
+  printf '%s\n' '# existing registry' > registry.before
+  cp registry.before script/local/justfile.local
+  run just template new "$@"
+  assert_failure
+  assert_equal "$(find script/local -mindepth 1 -type d)" ""
+  assert cmp registry.before script/local/justfile.local
+}
+
+@test "just template new rejects two names without registering a group" {
+  assert_rejected_template_args foo bar
+}
+
+@test "just template new rejects two names before --lang without registering a group" {
+  assert_rejected_template_args two words --lang ja
+}
+
+@test "just template new rejects --lang=ja before a name without registering a group" {
+  assert_rejected_template_args --lang=ja demo
+}
+
 @test "just template new lets new.sh reject a leading dash with --lang" {
   setup_template_recipe
   run just template new -demo --lang en
