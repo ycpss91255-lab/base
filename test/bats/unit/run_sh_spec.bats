@@ -1712,3 +1712,15 @@ EOS
     done
   done
 }
+
+@test "run.sh foreground exit removes nothing when it can no longer ask who owns the containers (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  sed -i 's/^  ps) .*/  ps) if grep -q " exec " "${DOCKER_LOG}"; then echo "daemon says no" >\&2; exit 1; fi; cat "${OWNER_ROWS}" ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_output --partial "daemon says no"
+  run grep -E ' exec devel true$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E ' down( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
+}
