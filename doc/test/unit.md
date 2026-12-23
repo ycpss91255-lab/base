@@ -3695,7 +3695,7 @@ force-rewrite).
 | `migration (entrypoint-orchestrator): the WARN notice logs dockerfile_entrypoint_advisory (base#1364)` | A WARN-severity advisory carrying an INFO-style "started" body is the mismatch the issue reports. The body has to name the advisory: a WARN that changed nothing logged as, say, upgrade_completed would be the same mismatch with a different word |
 | `dockerfile_migrate.sh: no log call uses the upgrade_started body (base#1364)` | The three runtime arms above sample the lib; this pins the rest of its log calls, none of which announces the upgrade |
 
-### test/bats/unit/dockerignore_spec.bats (11)
+### test/bats/unit/dockerignore_spec.bats (12)
 
 Unit tests for the `.dockerignore` canonical-sync helpers in
 `script/docker/lib/gitignore.sh` (#604). `_canonical_dockerignore_entries`
@@ -3706,6 +3706,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 
 | Test | Description |
 |------|-------------|
+| `_canonical_dockerignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)` | - |
 | `_canonical_dockerignore_entries: emits the derived-artifact set (#604)` | Membership |
 | `_canonical_dockerignore_entries: shares the single canonical source with gitignore (no drift) (#604)` | Anti-drift invariant |
 | `_canonical_dockerignore_entries: list is stable order (#604)` | Deterministic output |
@@ -4398,13 +4399,15 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (55)
+### test/bats/unit/gitignore_spec.bats (57)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
 
 | Test | Description |
 |------|-------------|
+| `_canonical_gitignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)` | - |
+| `_sync_gitignore: git ignores every numbered backup setup reset can write (#2732)` | - |
 | `_canonical_gitignore_entries: emits exactly the canonical lines, and not one substitution (#502, #507, #606, #832, #879, #893, #868, #1133, #1137)` | - |
 | `_canonical_gitignore_entries: advertises setup.local.toml again (#893)` | - |
 | `no entry is both canonical and retired (#893)` | - |
@@ -4715,7 +4718,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (78)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4730,6 +4733,10 @@ the source INI where it was, writes no target, and says so
 
 | Test | Description |
 |------|-------------|
+| `init prints working localized restore commands for both INI layers under a path with a space (#2732)` | - |
+| `init reuses identical INI backups beyond a numbering gap (#2732)` | - |
+| `init keeps both INI layers when their backup destinations are unusable (#2732)` | - |
+| `init preserves both INI layers alongside earlier backups (#2732)` | - |
 | `_migrate_ini_to_toml converts scalar keys to quoted TOML strings (#1137)` | A plain scalar key becomes a TOML quoted string |
 | `_migrate_ini_to_toml emits empty values as empty TOML strings (#1137)` | Empty values become empty TOML strings |
 | `_migrate_ini_to_toml converts image rule_N to [[image.rules]] (#1137)` | The eight numbered-key patterns each become the right AoT shape |
@@ -8318,7 +8325,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (230)
+### test/bats/unit/setup_cmd_spec.bats (239)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8335,6 +8342,15 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 
 | Test | Description |
 |------|-------------|
+| `apply names the numbered legacy backup with a working restore command in each locale (#2732)` | - |
+| `apply reuses an identical legacy backup beyond a numbering gap (#2732)` | - |
+| `reset refuses an unusable backup destination without changing the source (#2732)` | - |
+| `reset words the numbered backup notice differently in each locale (#2732)` | - |
+| `reset restore commands run as printed for all three files under a path with a space (#2732)` | - |
+| `apply promotes legacy caches without replacing an older backup (#2732)` | - |
+| `reset prints a working numbered restore command in each locale (#2732)` | - |
+| `reset reuses identical backups beyond a numbering gap (#2732)` | - |
+| `reset preserves all three originals and numbers changed copies (#2732)` | - |
 | `main no-arg prints help and exits 0 (#49 Phase B-4 BREAKING)` | - |
 | `main legacy flag-only invocation now errors (#49 Phase B-4 BREAKING)` | - |
 | `main apply subcommand regenerates .env + compose.yaml` | - |
@@ -10729,7 +10745,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (111)
+### test/bats/unit/tui_editor_flow_spec.bats (112)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10894,6 +10910,7 @@ the shipped tree rather than kept as a roster
 | `_do_reset: confirmed, it resets through setup.sh, re-applies and clears edits` | reset means "go back to the template". That is three things at once -- drop this repo's own layer, re-seed it from the template, and throw away the pending edits -- and leaving any one of them out gives the user a menu that still shows values the chain no longer resolves. The drop is delegated to `setup.sh reset`, which IS "replace the repo's setup.toml with the template baseline" and archives the file it replaces; a second `rm -f` here would be a second meaning for Reset. So the assertions are that the subcommand was dispatched, that apply followed it, and that the baseline afterwards is what the REAL merge answers -- the template's value, not the override the user had pending. |
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |
 | `_do_reset: the per-worktree layer survives a reset and still shows` | reset drops THIS REPO's layer and the operator's per-worktree file is not this repo's -- it is gitignored, never touched by tooling, and `setup.sh reset` leaves it alone. So a reset on a machine carrying one does not go "back to template defaults" there, and the menus have to keep showing what is actually in force rather than the template. |
+| `_do_reset: msgbox shows numbered backups and working restore commands in every locale (#2732)` | - |
 | `main: a section subcommand jumps straight to that section's editor` | `resources` is a SCHEMA_SECTIONS member, so `_tui_known_subcommand` accepts it and main dispatches straight to `_edit_section_<name>`. That CLI path is the section editor's only caller -- no menu row reaches it -- and this is the test that says so. |
 | `main: the gpu alias opens the deploy editor without the collision notice` | `deploy` is Compose's name for the GPU section and collides with `setup.sh deploy`; `gpu` is the unambiguous spelling of the same editor. The alias has to resolve to the same editor and stay silent about a collision the user has already avoided. |
 | `main: the deploy spelling opens the same editor and says which deploy it is` | the colliding spelling still works, but the user is told which of the two `deploy` commands they just got. Dropping the notice makes the two indistinguishable. |

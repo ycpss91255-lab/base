@@ -16,6 +16,143 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    _r1270_conf "$dir"
+    echo 'FROM ubuntu AS devel' > "$dir/Dockerfile"
+    _r1270_legacy_env "$dir"
+    cp "$dir/.env" "$dir/original"
+    echo 'PRECIOUS=1' > "$dir/.env.bak"
+    run main apply --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/.env.bak.1 $dir/.env"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    cmp "$dir/original" "$dir/.env"
+  done
+}
+
+@test "apply reuses an identical legacy backup beyond a numbering gap (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/.env.bak.3"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.3"
+  run find "$TEMP_DIR" -name '.env.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "reset refuses an unusable backup destination without changing the source (#2732)" {
+  echo '# mine' > "$TEMP_DIR/setup.toml"
+  mkdir "$TEMP_DIR/setup.toml.bak"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_failure
+  assert_equal "$(cat "$TEMP_DIR/setup.toml")" '# mine'
+  assert_equal "$(ls -A "$TEMP_DIR/setup.toml.bak")" ''
+}
+
+@test "reset words the numbered backup notice differently in each locale (#2732)" {
+  local lang notice dir="$TEMP_DIR/repo"
+  local -A seen=()
+  mkdir "$dir"
+  for lang in en zh-TW zh-CN ja; do
+    rm -f "$dir/setup.toml.bak.1"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    assert_output --partial 'setup.toml.bak.1'
+    notice="$(grep -F 'setup.toml.bak.1' <<< "$output" | tr -d '0-9')"
+    [[ -z "${seen[$notice]:-}" ]] || fail "$lang repeats ${seen[$notice]}: $notice"
+    seen[$notice]="$lang"
+  done
+}
+
+@test "reset restore commands run as printed for all three files under a path with a space (#2732)" {
+  local f cmd dir="$TEMP_DIR/my repo"
+  mkdir "$dir"
+  for f in setup.toml .env .env.generated; do
+    echo '# first' > "$dir/$f.bak"
+    echo "# mine $f" > "$dir/$f"
+  done
+  run main reset --yes --base-path "$dir"
+  assert_success
+  for f in setup.toml .env .env.generated; do
+    cmd="$(sed -n "s/^.*\(cp -- .*\/${f//./\\.}\.bak\.1.*\)$/\1/p" <<< "$output")"
+    [[ -n "$cmd" ]] || fail "no restore command for $f: $output"
+    rm -f "$dir/$f"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/$f")" "# mine $f"
+  done
+}
+
+@test "apply promotes legacy caches without replacing an older backup (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.1"
+}
+
+@test "reset prints a working numbered restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/setup.toml.bak.1 $dir/setup.toml"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/setup.toml")" '# mine'
+  done
+}
+
+@test "reset reuses identical backups beyond a numbering gap (#2732)" {
+  local file="$TEMP_DIR/setup.toml"
+  echo '# first' > "$file.bak"
+  echo '# third' > "$file.bak.3"
+  cp "$file.bak.3" "$file"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$file.bak")" '# first'
+  assert_equal "$(cat "$file.bak.3")" '# third'
+  run find "$TEMP_DIR" -name 'setup.toml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "reset preserves all three originals and numbers changed copies (#2732)" {
+  local f n
+  for n in 1 2 3; do
+    for f in setup.toml .env .env.generated; do
+      echo "# $f $n" > "$TEMP_DIR/$f"
+    done
+    run main reset --yes --base-path "$TEMP_DIR"
+    assert_success
+  done
+  for f in setup.toml .env .env.generated; do
+    assert_equal "$(cat "$TEMP_DIR/$f.bak")" "# $f 1"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.1")" "# $f 2"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.2")" "# $f 3"
+  done
+}
+
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)

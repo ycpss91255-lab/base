@@ -229,3 +229,58 @@ _init_existing_repo"
   run cat "${CONSUMER}/.setup.conf"
   assert_output --partial "rule_1 = string:seeded"
 }
+
+@test "a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)" {
+  _seed_past_relocation
+  printf '# prior backup\n' > "${CONSUMER}/.setup.conf.bak"
+
+  run bash -c "cd '${CONSUMER}' && source '${INIT}'
+_create_hook_stubs() { exit 7; }
+_init_existing_repo"
+  assert_failure
+
+  assert_output --partial ".setup.conf -> setup.toml"
+  assert_output --partial "the consumer's files are back as they were"
+
+  run bash -c "cd '${CONSUMER}' && ls -1a \
+    | grep -E '^([.]setup[.]conf([.]bak([.][0-9]+)?)?|setup[.]toml)$' | LC_ALL=C sort || true"
+  assert_output $'.setup.conf\n.setup.conf.bak'
+
+  assert_equal "$(cat "${CONSUMER}/.setup.conf.bak")" '# prior backup'
+  run cat "${CONSUMER}/.setup.conf"
+  assert_output --partial "rule_1 = string:seeded"
+}
+
+@test "init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)" {
+  local _f
+  _seed_past_relocation
+  mkdir -p "${CONSUMER}/script"
+  : > "${CONSUMER}/script/hooks"
+  printf '[gui]\nmode = off\n' > "${CONSUMER}/.setup.conf.local"
+  for _f in .setup.conf .setup.conf.local; do
+    cp "${CONSUMER}/${_f}" "${BATS_TEST_TMPDIR}/${_f}.original"
+    printf '# first %s\n' "${_f}" > "${CONSUMER}/${_f}.bak"
+    printf '# second %s\n' "${_f}" > "${CONSUMER}/${_f}.bak.1"
+  done
+
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_failure
+  assert_output --partial ".setup.conf -> setup.toml"
+  assert_output --partial ".setup.conf.local -> setup.local.toml"
+  assert_output --partial "the consumer's files are back as they were"
+
+  for _f in .setup.conf .setup.conf.local; do
+    cmp "${BATS_TEST_TMPDIR}/${_f}.original" "${_f}"
+    assert_equal "$(cat "${_f}.bak")" "# first ${_f}"
+    assert_equal "$(cat "${_f}.bak.1")" "# second ${_f}"
+  done
+  run bash -c "find . -maxdepth 1 \( -name '.setup.conf*' -o -name 'setup*.toml' \) | LC_ALL=C sort"
+  assert_success
+  assert_output "./.setup.conf
+./.setup.conf.bak
+./.setup.conf.bak.1
+./.setup.conf.local
+./.setup.conf.local.bak
+./.setup.conf.local.bak.1"
+}

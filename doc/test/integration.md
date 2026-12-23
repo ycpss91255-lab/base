@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **790 tests**.
+Integration specs under `test/bats/integration/`: **799 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1280,7 +1280,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (13)
+### test/bats/integration/gitignore_sync_spec.bats (20)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1290,6 +1290,13 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 
 | Test | Description |
 |------|-------------|
+| `build reset prompt lists only destinations that end up holding the originals (#2732)` | - |
+| `init prints working numbered restore commands for all three files in each locale (#2732)` | - |
+| `init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)` | - |
+| `build reset prompt names the actual numbered backup (#2732)` | - |
+| `init refuses an unusable backup destination without changing the source (#2732)` | - |
+| `init --gen-conf --force preserves the first backup across repeated resets (#2732)` | - |
+| `upgrade delegated force reset preserves the first backup (#2732)` | - |
 | `init.sh new-repo: .gitignore contains all canonical entries (#507: runtime.env retired)` | - |
 | `init.sh new-repo: .gitignore has the 'managed by template' marker` | Marker comment present |
 | `init.sh new-repo: .dockerignore contains all canonical derived entries (#604)` | - |
@@ -1402,12 +1409,14 @@ the unit `tui_spec`.
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
 
-### test/bats/integration/init_protected_paths_spec.bats (2)
+### test/bats/integration/init_protected_paths_spec.bats (4)
 
 | Test | Description |
 |------|-------------|
 | `every path the resync touches lies under a protected root (refs #1050)` | The rollback surface is derived from what the resync does, not from a list restated in the spec |
 | `a rollback after a successful INI-to-TOML conversion restores the INI (refs base#1137)` | The other side of the containment pair (base#1137). That pair stopped a FAILED conversion from retiring the INI; this is a conversion that SUCCEEDS and is then rolled back. The migration writes `setup.toml` and renames `.setup.conf` to `.setup.conf.bak`, and the rollback surface named neither the source nor the name it is renamed to -- so the snapshot recorded `setup.toml` as absent and removed it, while the rename was left standing. The repo came out of a failed run carrying no configuration any shipped reader looks at, which is the outcome the containment exists to prevent, reached from the successful direction. |
+| `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
+| `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
 ### test/bats/integration/init_rollback_spec.bats (8)
 
