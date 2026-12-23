@@ -147,10 +147,6 @@ _transcript_conf_from_file() {
 _transcript_conf() {
   local _key="${1:?}" _default="${2:-}" _root _val
   _root="$(_transcript_repo_root)"
-  if _val="$(_transcript_conf_from_file "${_root}/setup.local.toml" "${_key}")"; then
-    printf '%s' "${_val}"
-    return 0
-  fi
   if _val="$(_transcript_conf_from_file "${_root}/setup.toml" "${_key}")"; then
     printf '%s' "${_val}"
     return 0
@@ -158,26 +154,99 @@ _transcript_conf() {
   printf '%s' "${_default}"
 }
 
-_transcript_base_dir() {
-  local _root="${1:?}" _raw="${WRAPPER_TRANSCRIPT_DIR:-}" _home="${HOME:-}"
-  if [[ -z "${_raw}" ]]; then
-    _raw="$(_transcript_conf wrapper_transcript_dir "")"
-  fi
+_transcript_dir_from_file() {
+  local _conf="${1:?}"
+  local -n _tdf_out="${2:?}"
+  _tdf_out=""
+  [[ -f "${_conf}" ]] || return 1
+  local _line
+  _line="$(grep -E "^[[:space:]]*(\"wrapper_transcript_dir\"|'wrapper_transcript_dir'|wrapper_transcript_dir)[[:space:]]*=" \
+    "${_conf}" 2>/dev/null | tail -n1)"
+  [[ -n "${_line}" ]] || return 1
+  local _rhs="${_line#*=}" _rest _after
+  _rhs="${_rhs#"${_rhs%%[![:space:]]*}"}"
+  _rhs="${_rhs%"${_rhs##*[![:space:]]}"}"
+  case "${_rhs}" in
+    \"\"\"*|\'\'\'*)
+      return 2
+      ;;
+    \"*)
+      _rest="${_rhs#\"}"
+      [[ "${_rest}" == *\"* ]] || return 2
+      _tdf_out="${_rest%%\"*}"
+      _after="${_rest#*\"}"
+      ;;
+    \'*)
+      _rest="${_rhs#\'}"
+      [[ "${_rest}" == *\'* ]] || return 2
+      _tdf_out="${_rest%%\'*}"
+      _after="${_rest#*\'}"
+      ;;
+    *)
+      return 2
+      ;;
+  esac
+  _after="${_after#"${_after%%[![:space:]]*}"}"
+  [[ -z "${_after}" || "${_after}" == \#* ]] || return 2
+  return 0
+}
+
+_transcript_warn_dir_invalid() {
+  local _verb="${1:-wrapper}" _root="${2:?}" _reason="${3:?}"
+  _log_warn "${_verb}" transcript_dir_invalid "reason=${_reason}" \
+    "display=transcript_dir_invalid: ${_reason}; falling back to ${_root%/}/log" || true
+}
+
+_transcript_normalize_dir() {
+  local _root="${1:?}" _verb="${2:?}" _raw="${3:-}" _home="${HOME:-}"
   if [[ -z "${_raw}" ]]; then
     printf '%s/log' "${_root%/}"
     return 0
   fi
+  if [[ "${_raw}" == *$'\n'* || "${_raw}" == *$'\r'* || -z "${_raw//[[:space:]]/}" ]]; then
+    _transcript_warn_dir_invalid "${_verb}" "${_root}" "wrapper_transcript_dir must not be blank or contain newlines"
+    printf '%s/log' "${_root%/}"
+    return 0
+  fi
   case "${_raw}" in
-    \~/*) _raw="${_home%/}/${_raw#\~/}" ;;
-    \~)   _raw="${_home}" ;;
+    \~/*|\~)
+      if [[ -z "${_home}" ]]; then
+        _transcript_warn_dir_invalid "${_verb}" "${_root}" "HOME is unset or empty for ~ expansion"
+        printf '%s/log' "${_root%/}"
+        return 0
+      fi
+      if [[ "${_raw}" == \~ ]]; then
+        _raw="${_home}"
+      else
+        _raw="${_home%/}/${_raw#\~/}"
+      fi
+      ;;
   esac
   while [[ "${_raw}" == */ && "${_raw}" != "/" ]]; do
     _raw="${_raw%/}"
   done
-  if [[ "${_raw}" != /* ]]; then
-    _raw="${_root%/}/${_raw}"
-  fi
+  [[ "${_raw}" == /* ]] || _raw="${_root%/}/${_raw}"
   printf '%s' "${_raw}"
+}
+
+_transcript_base_dir() {
+  local _root="${1:?}" _verb="${2:-${_WRAPPER_VERB:-wrapper}}"
+  local _raw="" _rc=0
+  if [[ -n "${WRAPPER_TRANSCRIPT_DIR:-}" ]]; then
+    _raw="${WRAPPER_TRANSCRIPT_DIR}"
+  else
+    _transcript_dir_from_file "${_root}/setup.local.toml" _raw || _rc=$?
+    if (( _rc == 1 )); then
+      _rc=0
+      _transcript_dir_from_file "${_root}/setup.toml" _raw || _rc=$?
+    fi
+    if (( _rc == 2 )); then
+      _transcript_warn_dir_invalid "${_verb}" "${_root}" "wrapper_transcript_dir must be a quoted string"
+      printf '%s/log' "${_root%/}"
+      return 0
+    fi
+  fi
+  _transcript_normalize_dir "${_root}" "${_verb}" "${_raw}"
 }
 
 # _transcript_enabled
@@ -395,7 +464,7 @@ _transcript_begin() {
 
   local _root _base_dir _dir _ts _tid _err=""
   _root="$(_transcript_repo_root)"
-  _base_dir="$(_transcript_base_dir "${_root}")"
+  _base_dir="$(_transcript_base_dir "${_root}" "${_verb}")"
   _dir="${_base_dir%/}/${_verb}"
   if ! _err="$(mkdir -p -- "${_dir}" 2>&1)"; then
     _err="${_err//$'\n'/ }"
