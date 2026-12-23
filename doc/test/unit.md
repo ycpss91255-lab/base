@@ -8322,7 +8322,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (238)
+### test/bats/unit/setup_cmd_spec.bats (239)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8339,6 +8339,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 
 | Test | Description |
 |------|-------------|
+| `apply names the numbered legacy backup with a working restore command in each locale (#2732)` | - |
 | `apply reuses an identical legacy backup beyond a numbering gap (#2732)` | - |
 | `reset refuses an unusable backup destination without changing the source (#2732)` | - |
 | `reset words the numbered backup notice differently in each locale (#2732)` | - |

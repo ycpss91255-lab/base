@@ -16,6 +16,25 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    _r1270_conf "$dir"
+    echo 'FROM ubuntu AS devel' > "$dir/Dockerfile"
+    _r1270_legacy_env "$dir"
+    cp "$dir/.env" "$dir/original"
+    echo 'PRECIOUS=1' > "$dir/.env.bak"
+    run main apply --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/.env.bak.1 $dir/.env"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    cmp "$dir/original" "$dir/.env"
+  done
+}
+
 @test "apply reuses an identical legacy backup beyond a numbering gap (#2732)" {
   _r1270_conf "$TEMP_DIR"
   echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
