@@ -248,6 +248,27 @@ _assert_exact_line() {
   done
 }
 
+@test "_generate_resolved_compose: values wrapped in single quotes keep the quotes when read back (#2971)" {
+  local _d="${BATS_TEST_TMPDIR}/single-quoted"
+  local _out="${_d}/compose.yaml"
+  local _caps='.services.runtime.deploy.resources.reservations.devices[0].capabilities'
+  _gen_resolved "${_d}" "${_out}" \
+    "[deploy]" 'gpu_mode = "force"' "gpu_count = 1" \
+    "gpu_capabilities = \"gpu 'c'\"" 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[network]" 'mode = "bridge"' "ipc = \"'i'\"" "network_name = \"'n'\"" \
+    "[resources]" "shm_size = \"'2g'\"" \
+    "[[devices.bindings]]" "path = \"'/dev/x'\"" \
+    '["stage:runtime"]' "\"deploy.gpu_runtime\" = \"'r'\""
+  _assert_yq_str "${_out}" '.services.runtime.ipc' "'i'"
+  _assert_yq_str "${_out}" '.services.runtime.runtime' "'r'"
+  _assert_yq_str "${_out}" '.services.runtime.networks[0]' "'n'"
+  _assert_yq_str "${_out}" '.networks | keys | .[0]' "'n'"
+  _assert_yq_str "${_out}" '.services.runtime.devices[0]' "'/dev/x'"
+  _assert_yq_str "${_out}" '.services.runtime.shm_size' "'2g'"
+  _assert_yq_str "${_out}" "${_caps}[1]" "'c'"
+}
+
 @test "_generate_resolved_compose: gpu_capabilities quotes unknown tokens with flow chars, quotes, and backslashes (#2971)" {
   local _d="${BATS_TEST_TMPDIR}/gpu-caps-syn"
   local _out="${_d}/compose.yaml"
