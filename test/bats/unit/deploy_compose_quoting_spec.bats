@@ -231,3 +231,19 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" '.services.runtime.ports[0]' "${_want}"
   done
 }
+
+@test "_generate_resolved_compose: non-standard shm_size escapes YAML-special values and reads back as string (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('2g #x' '2g: x' '"2g\x"' '2g"a\b #c' 'true' '123')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/shm-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "host"' 'ipc = "private"' \
+      "[resources]" "shm_size = '${_v}'"
+    _assert_yq_str "${_out}" '.services.runtime.shm_size' "${_v}"
+  done
+}
