@@ -1611,3 +1611,32 @@ EOF
   assert_success
   assert_output "target"
 }
+
+@test "build.sh runtime-test is not enabled by similarly named stages, which still build without an overlay (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM devel AS devel-test
+FROM ubuntu:24.04 AS runtime
+FROM runtime AS runtime-test-gpu
+FROM runtime AS my-runtime-test
+FROM runtime-test AS e2e-test
+EOF
+
+  local _target
+  for _target in test my-runtime-test e2e-test; do
+    : > "${DOCKER_LOG}"
+    rm -f "${RT_OVERLAY_PATH_FILE}" "${RT_OVERLAY_COPY}" "${RT_BUILT_MARKER}"
+    TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" "${_target}"
+    assert_success
+    assert [ ! -e "${RT_OVERLAY_PATH_FILE}" ]
+    run cat "${DOCKER_LOG}"
+    assert_compose_verb_target build "${_target}"
+  done
+
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+}
