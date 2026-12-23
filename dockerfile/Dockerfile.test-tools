@@ -31,7 +31,7 @@ ARG BATS_VERSION=1.13.0
 # https://alpinelinux.org/releases.json.
 # alpine-eol: 3.23 2027-11-01
 # tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$
-ARG ALPINE_VERSION=3.23
+ARG ALPINE_VERSION=3.24
 # On choosing the series: any supported series more than 180 days from
 # its end of life clears the alarm above; a later end of life buys more
 # room. 3.23 is the step taken here because it is the series the bash 5.3
