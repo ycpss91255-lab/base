@@ -5121,12 +5121,12 @@ what reaches a wrapper.
 | `just release forwards a flag as ONE argument (base#1289)` | the release namespace re-read the flags it forwarded, same shape as base#1284 and base#1289's docker slice |
 | `no live line in justfile.release interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{ is how this comes back |
 | `just template new hands the scaffolder ONE argument (base#1299)` | an unquoted single interpolation re-split the group name, and new.sh's own validator could not see it (base#1299) |
-| `justfile.template forwards the name without re-splitting it (base#1299)` | the quote is one character and a later edit can drop it (base#1299) |
+| `justfile.template forwards the name without re-splitting it (base#1299)` | - |
 | `just base forwards a flag as ONE argument (base#1289)` | the base namespace re-read the flags it forwarded -- the last module in base#1289's sweep |
 | `just base update reaches help only on an exact -h\|--help, refuses anything else (base#1304)` | update's -h scan split its argument text, so `update 'x -h'` reached help (base#1304) |
 | `justfile.base interpolates {{args}} nowhere (base#1289, base#1304)` | a transliteration that reintroduces {{args}} on any live line |
 | `just template help forwards a flag as ONE argument (base#1289)` | the template namespace re-read the flags it forwarded, the last shipped module in base#1289's sweep |
-| `set positional-arguments does not disturb template new (base#1289)` | base#1299's quote() fix must survive the setting this slice adds |
+| `set positional-arguments does not disturb template new (base#1289)` | - |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
 ### test/bats/unit/justfile_user_spec.bats (49)
@@ -9584,12 +9584,6 @@ the resolved subtree root means "this is the base template source itself".
 | `_assert_not_template_source: passes when the subtree root has no .git (vendored subtree)` | real subtree -> no-op passthrough |
 
 ### test/bats/unit/template_new_spec.bats (18)
-
-Unit tests for the repo-local command-group scaffolder
-`dist/script/template/new.sh` (#633, closes #594). Runs `new.sh` directly
-(no `just` needed): it creates `script/local/<name>/justfile.<name>` +
-`<name>.sh` from `skel/` and registers the group in
-`script/local/justfile.local`.
 
 | Test | Description |
 |------|-------------|

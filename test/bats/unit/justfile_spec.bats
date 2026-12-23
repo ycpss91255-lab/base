@@ -752,12 +752,6 @@ _just_template_dispatch() {
 # why: an unquoted single interpolation re-split the group name, and
 # new.sh's own validator could not see it (base#1299)
 @test "just template new hands the scaffolder ONE argument (base#1299)" {
-  # The validator in new.sh (`^[a-z][a-z0-9_-]*$`) does not catch this and
-  # makes it worse: `two words` re-split reaches it as two arguments, the
-  # LAST of which is a legal name, so it created a group called `words`,
-  # registered it in script/local/justfile.local and exited 0 saying so.
-  # The user asked for neither.
-  #
   # Equality, not --partial: two arguments contain one.
   command -v just > /dev/null 2>&1 \
     || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
@@ -816,13 +810,7 @@ _just_template_dispatch() {
     || fail "an empty name dispatched [${_dispatched}], not one empty argument"
 }
 
-# why: the quote is one character and a later edit can drop it (base#1299)
 @test "justfile.template forwards the name without re-splitting it (base#1299)" {
-  # The static half. It cannot prove what reaches the scaffolder -- the
-  # arm above does that -- but it catches the edit that replaces
-  # `quote()` with a hand-written quote, which is the way this comes
-  # back, and the one a reviewer is most likely to make.
-  #
   # Comment lines are stripped FIRST, into a file the greps read. An
   # earlier version matched the whole file and passed against a body
   # using double quotes while the correct form survived in a comment
@@ -841,10 +829,6 @@ _just_template_dispatch() {
   run grep -nxE '[[:space:]]*@cd \{\{justfile_directory\(\)\}\} && script/template/new[.]sh (\{\{quote\(name\)\}\}|"[$]@")' "${_body}"
   assert_success
 
-  # The positive grep is already exclusive: a live line carrying
-  # `"{{name}}"` or `'{{name}}'` does not carry `{{quote(name)}}`, so it
-  # fails above. What that cannot distinguish is the bare interpolation
-  # appearing on a SECOND live line, so it is refuted on its own below.
   run grep -nF 'script/template/new.sh {{name}}' "${_body}"
   assert_failure
 }
@@ -1099,14 +1083,7 @@ STUB
     || fail "a bare help dispatched [${_dispatched}]"
 }
 
-# why: base#1299's quote() fix must survive the setting this slice adds
 @test "set positional-arguments does not disturb template new (base#1289)" {
-  # `new` takes a NAMED parameter, so the setting does put the group name
-  # in `$1` inside that recipe. Its body reads `{{quote(name)}}` and
-  # never a positional, so nothing changes -- asserted rather than
-  # assumed, because "the setting is safe here" is the precondition this
-  # slice had to establish and a named parameter is the one shape that
-  # could make it false.
   command -v just > /dev/null 2>&1 \
     || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
   local _dispatched='' _dispatch_status=0 _dispatch_output=''

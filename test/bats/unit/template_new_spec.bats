@@ -1,16 +1,4 @@
 #!/usr/bin/env bats
-#
-# Unit tests for the repo-local command-group scaffolder
-# dist/script/template/new.sh (ADR-00000010). Runs new.sh
-# directly (no `just` needed): it creates script/local/<name>/justfile.<name>
-# + <name>.sh from skel/ and registers the group in
-# script/local/justfile.local.
-#
-# why: Unit tests for the repo-local command-group scaffolder
-# `dist/script/template/new.sh` (#633, closes #594). Runs `new.sh` directly
-# (no `just` needed): it creates `script/local/<name>/justfile.<name>` +
-# `<name>.sh` from `skel/` and registers the group in
-# `script/local/justfile.local`.
 
 bats_require_minimum_version 1.5.0
 
@@ -120,11 +108,6 @@ REG
 }
 
 @test "new.sh source ships with the executable bit set (recipe invokes it directly) (#785)" {
-  # Regression: the `template new` recipe runs
-  # `script/template/new.sh {{name}}` DIRECTLY (not `bash script/...`), so
-  # the shipped script must carry the executable bit. It was tracked 100644
-  # and `just template new` failed with exit 126 (Permission denied) in
-  # every real consumer; the unit sandbox masked it by chmod +x on copy.
   assert [ -x "/source/dist/script/template/new.sh" ]
 }
 
