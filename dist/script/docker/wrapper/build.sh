@@ -1142,10 +1142,10 @@ _prune_predecessor() {
 }
 
 _dockerfile_declares_stage() {
-  local _dockerfile="${1:?}" _want="${2:?}" _line _stage=""
+  local _dockerfile="${1:?}" _want="${2:?}" _line _found=""
   [[ -f "${_dockerfile}" ]] || return 1
   while IFS= read -r _line || [[ -n "${_line}" ]]; do
-    if _dockerfile_stage_from_line "${_line}" _stage && [[ "${_stage}" == "${_want}" ]]; then
+    if _dockerfile_stage_from_line "${_line}" _found && [[ "${_found}" == "${_want}" ]]; then
       return 0
     fi
   done < "${_dockerfile}"
