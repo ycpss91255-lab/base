@@ -434,28 +434,27 @@ _transcript_detach() {
 
 # ── Source-time setup ───────────────────────────────────────────────
 
-# _transcript_begin
-#   Activate the tee when the verb is a full-capture verb and the feature
-#   is enabled. Caches _LOG_IS_TTY before rewrapping fd1, opens the
-#   raw capture, and redirects fd1+fd2 through a single `tee`. Any failure
-#   leaves the transcript inactive (WARN + no-op); the wrapper runs on.
-#
-#   Called EXPLICITLY as the first line of each non-interactive verb's
-#   main -- NOT at _lib.sh source time -- so a unit spec that merely
-#   sources a wrapper (to test its functions, without calling main) never
-#   activates the tee in the bats shell.
+_transcript_start_tee() {
+  local _verb="${1:?}" _tid="${2:?}"
+  {
+    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
+    _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
+  } >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
+  _transcript_install_trap
+  exec {_TRANSCRIPT_ORIG_OUT}>&1 {_TRANSCRIPT_ORIG_ERR}>&2
+  exec 1> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_OUT}")
+  _TRANSCRIPT_TEE_OUT_PID=$!
+  exec 2> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_ERR}")
+  _TRANSCRIPT_TEE_ERR_PID=$!
+  _TRANSCRIPT_ACTIVE=1
+}
+
 _transcript_begin() {
   local _verb="${_WRAPPER_VERB:-}"
-
-  # Freeze the real TTY-ness now, before any tee rewraps fd1, so log.sh's
-  # auto format/colour follows the terminal, not the pipe. Use an
-  # `if` so the non-TTY `test -t` (exit 1) does not trip the caller's
-  # `set -e` at source time.
   if test -t 1; then _LOG_IS_TTY=0; else _LOG_IS_TTY=1; fi
   export _LOG_IS_TTY
 
   _transcript_is_capture_verb "${_verb}" || return 0
-  # Kill switch: complete no-op (no file, no terminal output).
   _transcript_enabled || return 0
   command -v tee >/dev/null 2>&1 || {
     _log_warn "${_verb}" transcript_tee_missing || true
@@ -477,7 +476,6 @@ _transcript_begin() {
   _ts="$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null || printf 'unknown')"
   _TRANSCRIPT_FILE="$(_transcript_filename "${_root}" "${_verb}" "${_ts}" "${_tid:0:8}" "${_base_dir}")"
   _TRANSCRIPT_RAW="${_TRANSCRIPT_FILE}.raw"
-
   if ! _err="$({ : > "${_TRANSCRIPT_RAW}"; } 2>&1)"; then
     _err="${_err//$'\n'/ }"
     _log_warn "${_verb}" transcript_file_unwritable "path=${_TRANSCRIPT_RAW}" "reason=${_err}" \
@@ -487,34 +485,10 @@ _transcript_begin() {
 
   _TRANSCRIPT_KEEP="$(_transcript_conf wrapper_transcript_keep 20)"
   _TRANSCRIPT_DAYS="$(_transcript_conf wrapper_transcript_days 14)"
-  # Positive integers only (>= 1): mirror the validator's ^[1-9][0-9]*$
-  # so a hand-edited setup.toml that the Apply/read path never revalidates
-  # cannot reach prune with keep=0 (which would wipe every transcript) or
-  # days=0 (drop everything by age). Out-of-range -> documented default.
   [[ "${_TRANSCRIPT_KEEP}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_KEEP=20
   [[ "${_TRANSCRIPT_DAYS}" =~ ^[1-9][0-9]*$ ]] || _TRANSCRIPT_DAYS=14
   _TRANSCRIPT_START="$(date +%s 2>/dev/null || printf '0')"
-
-  # Header meta lines: written directly to the capture (file only).
-  {
-    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
-    _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
-  } >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
-
-  # Own the EXIT trap now that we are activating (so finalize runs).
-  _transcript_install_trap
-
-  # Save the original fds, then give fd1 and fd2 each their OWN tee that
-  # copies to the raw capture AND back to the matching original fd. Two
-  # tees (not `>(tee) 2>&1`) so the terminal keeps stdout/stderr SEPARATE
-  # and a caller's stream redirection (e.g. `just build 2>err`) is not
-  # collapsed; both streams still land in the one transcript file.
-  exec {_TRANSCRIPT_ORIG_OUT}>&1 {_TRANSCRIPT_ORIG_ERR}>&2
-  exec 1> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_OUT}")
-  _TRANSCRIPT_TEE_OUT_PID=$!
-  exec 2> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_ERR}")
-  _TRANSCRIPT_TEE_ERR_PID=$!
-  _TRANSCRIPT_ACTIVE=1
+  _transcript_start_tee "${_verb}" "${_tid}"
 }
 
 # Activation is NOT done at source time. Each non-interactive verb's

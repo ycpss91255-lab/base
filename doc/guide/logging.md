@@ -76,14 +76,28 @@ wrapper_transcript_days = 14
 Set `wrapper_transcript_dir` (in `setup.toml` or per-worktree `setup.local.toml`)
 or export `WRAPPER_TRANSCRIPT_DIR` to redirect transcripts out of the repo
 checkout into `<dir>/<verb>/` (with `latest.log` there and no `<repo>/log/`
-created). Precedence matches `WRAPPER_TRANSCRIPT`:
-`WRAPPER_TRANSCRIPT_DIR` > `setup.local.toml` > `setup.toml` > `<repo>/log`.
-An empty `WRAPPER_TRANSCRIPT_DIR` defers to the config files; an empty
-`wrapper_transcript_dir = ""` resets to `<repo>/log`. Relative paths resolve
-against the repo root, a leading `~/` expands to `$HOME`, and missing parent
-directories are created automatically. If the target directory cannot be
-created or written, the wrapper logs a warning naming the path and reason and
-continues with its original exit code.
+created). Precedence for `wrapper_transcript_dir` is
+`WRAPPER_TRANSCRIPT_DIR` > `setup.local.toml` > `setup.toml` > `<repo>/log`
+(the existing `wrapper_transcript`, `wrapper_transcript_keep`, and
+`wrapper_transcript_days` keys continue to read only `setup.toml`, with
+`WRAPPER_TRANSCRIPT` overriding `wrapper_transcript`). An empty
+`WRAPPER_TRANSCRIPT_DIR` defers to the config files without warning; an empty
+`wrapper_transcript_dir = ""` resets silently to `<repo>/log`. Relative paths
+resolve against the repo root, a leading `~/` expands to `$HOME` without
+`eval`, and missing parent directories are created automatically. If the
+winning value is not a TOML string, is blank or contains a newline, or starts
+with `~/` while `HOME` is unset or empty, the wrapper logs a `WARN`
+(`transcript_dir_invalid`) and falls back directly to `<repo>/log/<verb>/`
+(rather than a lower-priority config layer) while preserving its exit code. If
+the target directory cannot be created or written, the wrapper logs a warning
+naming the path and system reason and continues with its original exit code.
+
+Because `transcript.sh` reads `setup.toml` and `setup.local.toml` directly at
+wrapper startup without invoking the containerised TOML parser, it parses
+single-line quoted strings (`"..."` or `'...'`) verbatim and does not
+interpret TOML double-quoted backslash escape sequences (`\"`, `\\`, `\n`,
+`\uXXXX`). Avoid escape sequences in `wrapper_transcript_dir`, or use a
+single-quoted literal string (`'...'`) or `WRAPPER_TRANSCRIPT_DIR`.
 
 Multiple repos or worktrees may share one `wrapper_transcript_dir`: each
 transcript filename includes the UTC timestamp and 8-hex trace ID so runs do
@@ -91,6 +105,11 @@ not overwrite one another, while `latest.log` points to the most recent run for
 that verb in the shared directory. Retention pruning operates only inside
 `<dir>/<verb>/` and deletes only files matching the transcript filename format
 (`<YYYYMMDDTHHMMSSZ>-<8hex>.log`), leaving other verbs and user files untouched.
+Because retention (`wrapper_transcript_keep` and `wrapper_transcript_days`,
+read from each invoking repo's `setup.toml`) applies to all matching transcript
+files in `<dir>/<verb>/`, retention is pooled across repos sharing that
+directory — a repo configured with smaller `keep` or `days` will also prune
+older transcripts written by other repos in the same verb directory.
 
 The `WRAPPER_TRANSCRIPT` environment variable **outranks that conf key**,
 in both directions, for one invocation:
@@ -118,4 +137,8 @@ lnav log/build/latest.log
 
 It recognizes the `<ISO ts> [service] LEVEL: msg` lines (DEBUG / INFO /
 WARN / ERROR / FATAL); raw docker output falls through as body. It
-coexists with `log.lnav-format.json` (the JSON `*.jsonl` format).
+coexists with `log.lnav-format.json` (the JSON `*.jsonl` format). Note that
+`transcript.lnav-format.json` sets `"file-pattern": ".*/log/[^/]+/.*\\.log$"`,
+so `lnav` auto-matches custom `wrapper_transcript_dir` paths whose last
+directory component is `log` (for example, `_ws/log/<verb>/latest.log`); paths
+whose parent directory is not named `log` will not auto-match that pattern.

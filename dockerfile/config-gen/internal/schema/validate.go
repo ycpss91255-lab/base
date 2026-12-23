@@ -155,13 +155,15 @@ func Validate(section, key, text string) error {
 
 // kindRefused reports whether s is outside the type of section.key
 // (ADR-00000039: a value outside its field's type is refused at load,
-// base#1314). A key whose kinds are more than the string kind, a bool or
-// an int key or gpu_count's string|int, takes only its kinds, so
-// `privileged = "true"` and `max_file = 3.0` are refused although
-// schema.sh passes their text. Any other key takes any scalar kind and is
-// judged on its text (ADR-00000039 l.121: a date or a number in a string
-// field is an accepted spelling). The empty string stays the default
-// empty policy's at a typed key, as schema.sh accepts it there.
+// base#1314). A key whose kinds are more than the string kind (bool,
+// int, or gpu_count's string|int) or that sets strictKind
+// (logging.wrapper_transcript_dir) takes only its kinds, so
+// `privileged = "true"`, `max_file = 3.0`, and `wrapper_transcript_dir = 123`
+// are refused although schema.sh passes their text. Any other string key
+// takes any scalar kind and is judged on its text (ADR-00000039 l.121: a
+// date or a number in a string field is an accepted spelling). The empty
+// string stays the default empty policy's at a typed key, as schema.sh
+// accepts it there.
 func kindRefused(section, key string, s Scalar) bool {
 	r, ok := canonical(section, key)
 	if !ok || (!r.strictKind && slices.Equal(r.kinds, kindsString)) || slices.Contains(r.kinds, s.Kind) {

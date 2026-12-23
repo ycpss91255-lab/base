@@ -429,14 +429,6 @@ _validate_wrapper_transcript() {
   esac
 }
 
-_validate_wrapper_transcript_dir() {
-  local _v="${1-}"
-  [[ -z "${_v}" ]] && return 1
-  [[ -z "${_v// /}" ]] && return 1
-  [[ "${_v}" == *$'\n'* ]] && return 1
-  return 0
-}
-
 # _validate_wrapper_transcript_keep <value>
 #
 # [logging] wrapper_transcript_keep: per-verb retention count,
