@@ -136,3 +136,19 @@ _ids() { docker ps -aq --no-trunc --filter "label=com.docker.compose.project=${P
   "${TMP_ROOT}/link/script/stop.sh"
   [ -z "$(_ids)" ]
 }
+
+@test "a container A starts during B's pre-run hook is not replaced by B's run (base#1550)" {
+  mkdir -p "${B}/script/hooks/pre"
+  cat > "${B}/script/hooks/pre/run.sh" <<'HOOK'
+#!/usr/bin/env bash
+"${A}/script/run.sh" -d || exit 1
+docker ps -q --no-trunc --filter "label=com.docker.compose.project=${PROJECT}" > "${TMP_ROOT}/a_id"
+HOOK
+  chmod +x "${B}/script/hooks/pre/run.sh"
+  run "${B}/script/run.sh" -d
+  echo "${output}"
+  [ -s "${TMP_ROOT}/a_id" ]
+  [ "$(_ids --filter status=running)" = "$(cat "${TMP_ROOT}/a_id")" ]
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"cd ${A} && just docker stop"* ]]
+}
