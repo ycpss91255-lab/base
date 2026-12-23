@@ -1810,3 +1810,39 @@ EOS
   assert_output --partial "up runtime-test"
   refute_output --partial "just docker build runtime-test"
 }
+
+@test "run.sh -t runtime-test is refused even when the Dockerfile does not declare it or is missing (#2933)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+  export DOCKER_LOG="${TEMP_DIR}/rt_undeclared_docker.log"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+[[ "$1" == "image" && "$2" == "inspect" ]] && exit 1
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  local _dockerfile
+  for _dockerfile in undeclared missing; do
+    rm -f "${SANDBOX}/Dockerfile"
+    if [[ "${_dockerfile}" == undeclared ]]; then
+      printf '%s\n' 'FROM ubuntu:24.04 AS sys' 'FROM sys AS devel' \
+        '# FROM runtime AS runtime-test' > "${SANDBOX}/Dockerfile"
+    fi
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_SH_LOG}"
+    run bash "${SANDBOX}/run.sh" -t runtime-test
+    assert_failure
+    assert_output --partial "just docker build runtime-test"
+    refute_output --partial "unregistered log body"
+    assert_equal "$(cat "${BUILD_SH_LOG}")" ""
+    run grep -E ' (pull|build|up|run|exec|down)( |$)' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
