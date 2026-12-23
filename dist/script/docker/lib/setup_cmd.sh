@@ -1850,6 +1850,17 @@ _setup_apply() {
     esac
   fi
 
+  if [[ -n "${USER_GROUP:-}" ]]; then
+    local _given_group=""
+    _container_group_name "${USER_GROUP}" 0 _given_group
+    if [[ "${_given_group}" != "${USER_GROUP}" ]]; then
+      _log_err setup group_name_invalid \
+        "display=USER_GROUP='${USER_GROUP}': $(_setup_msg errors group_name_invalid)" \
+        "value=${USER_GROUP}"
+      return 1
+    fi
+  fi
+
   if [[ -z "${_base_path}" ]]; then
     _base_path="$(cd -- "${_SETUP_SCRIPT_DIR}/../../../../.." && pwd -P)"
   fi
@@ -1984,10 +1995,7 @@ _setup_apply() {
   fi
 
   if [[ -f "${_prior_env_file}" ]]; then
-    set -o allexport
-    # shellcheck disable=SC1090
-    source "${_prior_env_file}"
-    set +o allexport
+    _load_env "${_prior_env_file}"
   fi
 
   # ── Detections ──
@@ -1995,7 +2003,13 @@ _setup_apply() {
   local hardware="" docker_hub_user="" gpu_detected="" gui_detected="" image_name=""
   local ws_path="${WS_PATH:-}"
 
-  detect_user_info       user_name user_group user_uid user_gid
+  local host_group=""
+  detect_user_info       user_name user_group user_uid user_gid host_group
+  if [[ "${host_group}" != "${user_group}" ]]; then
+    _log_warn setup group_name_replaced \
+      "display=$(_setup_msg warnings group_name_replaced): '${host_group}' -> '${user_group}' (GID ${user_gid})" \
+      "from=${host_group}" "to=${user_group}" "gid=${user_gid}"
+  fi
   detect_hardware        hardware
   detect_docker_hub_user docker_hub_user
   detect_gpu             gpu_detected

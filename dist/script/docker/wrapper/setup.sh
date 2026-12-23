@@ -93,6 +93,10 @@ _setup_msg_errors() {
     zh-CN:section_not_found) echo "找不到 section" ;;
     ja:section_not_found)    echo "section が見つかりません" ;;
     *:section_not_found)     echo "Section not found" ;;
+    zh-TW:group_name_invalid)   echo "不是有效的群組名稱：須為 1 到 32 個字元，不含空白或 ' \" \` \$ ; & | < > ( ) # : , ]，不可全為數字，開頭不可為 - + ~" ;;
+    zh-CN:group_name_invalid)   echo "不是有效的群组名称：须为 1 到 32 个字符，不含空白或 ' \" \` \$ ; & | < > ( ) # : , ]，不可全为数字，开头不可为 - + ~" ;;
+    ja:group_name_invalid)      echo "有効なグループ名ではありません。1〜32 文字で、空白と ' \" \` \$ ; & | < > ( ) # : , ] を含まず、数字だけではなく、- + ~ で始まらない必要があります" ;;
+    *:group_name_invalid)       echo "not a valid group name: it must be 1-32 characters with no space or ' \" \` \$ ; & | < > ( ) # : , ], must not be all digits, and must not start with - + ~" ;;
   esac
 }
 
@@ -106,6 +110,10 @@ _setup_msg_warnings() {
     zh-CN:empty_repo_conf) echo "repo 的 setup.toml 没有任何 section 覆写 — 全部 section 将使用模板默认值" ;;
     ja:empty_repo_conf)    echo "repo の setup.toml にセクション上書きがありません — 全ての section でテンプレートのデフォルト値を使用します" ;;
     *:empty_repo_conf)     echo "per-repo setup.toml has no section overrides — using template defaults for all sections" ;;
+    zh-TW:group_name_replaced) echo "主要群組的名稱不能在容器內使用，改用其他名稱；GID 不變，檔案權限不受影響" ;;
+    zh-CN:group_name_replaced) echo "主要群组的名称不能在容器内使用，改用其他名称；GID 不变，文件权限不受影响" ;;
+    ja:group_name_replaced)    echo "プライマリグループ名はコンテナ内で使えないため別の名前を使います。GID は変わらず、ファイルの権限に影響はありません" ;;
+    *:group_name_replaced)     echo "the primary group's name cannot be used inside the container, so another one is used; the GID is unchanged and file permissions are not affected" ;;
   esac
 }
 
