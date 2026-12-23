@@ -8321,7 +8321,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (235)
+### test/bats/unit/setup_cmd_spec.bats (237)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8433,6 +8433,8 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `remove volumes.mount and environment.env both keep following table notes (#2968)` | - |
 | `remove network.port keeps trailing comments and add-then-remove stays byte-identical (#2968)` | - |
 | `remove middle build.arg leaves a single blank line before following banner comment (#2968)` | - |
+| `remove build.arg adjacent to the previous entry keeps the only blank line before the next banner (#2968)` | - |
+| `remove build.arg keeps the blank line between two following comments (#2968)` | - |
 | `add then remove environment.env gives back a byte-identical setup.toml (base#1363)` | the issue's own reproduction: a table `add` creates has to go again with its last key, and no other line of a shipped-shaped file may move. |
 | `add then remove network.port gives back a byte-identical setup.toml (base#1363)` | the `[[...]]` half of the round trip; the only case where the emptied `ports = []` declaration has to come back in its own place. |
 | `remove of an existing key changes only that key's line (base#1363)` | pins the in-place guarantee without `add` in the loop, so a writer that only undoes its own appends cannot pass by luck. |

@@ -1668,6 +1668,70 @@ EOF
   assert_output ""
 }
 
+@test "remove build.arg adjacent to the previous entry keeps the only blank line before the next banner (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+[[build.args]]
+key = "B"
+value = "2"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "remove build.arg keeps the blank line between two following comments (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+[[build.args]]
+key = "B"
+value = "2"
+
+# banner
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+# banner
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
 # ── remove gives back the file add started from (base#1363) ───────────
 #
 # `remove` rewrites setup.toml in place, so it must touch only the entry
