@@ -4894,3 +4894,101 @@ EOF
     run bash /source/dist/script/docker/wrapper/setup.sh add --base-path "${TEMP_DIR}" build.arg TARGETARCH=arm64
   assert_success
 }
+
+@test "setup apply refusal for [[build.args]] USER_* says base fills it from the host account and to remove the entry, per locale (#3071)" {
+  local _row _lang _arg _auto _host _remove
+  for _row in \
+    'en|USER_NAME|[Aa]utomatic|[Hh]ost|[Rr]emove|[Dd]elete' \
+    'zh-TW|USER_GROUP|自動|主機|移除|刪除' \
+    'zh-CN|USER_UID|自动|主机|移除|删除' \
+    'ja|USER_GID|自動|ホスト|削除|取り除'; do
+    IFS='|' read -r _lang _arg _auto _host _remove <<< "${_row}"
+    printf '[[build.args]]\nkey = "%s"\nvalue = "1234"\n' "${_arg}" > "${TEMP_DIR}/setup.toml"
+    WRAPPER_TRANSCRIPT=false \
+      run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang "${_lang}"
+    assert_failure
+    assert_output --partial "${_arg}"
+    assert_output --regexp "${_auto}"
+    assert_output --regexp "${_host}"
+    assert_output --regexp "(${_remove})"
+  done
+}
+
+@test "setup apply refusal for the TARGETARCH conflict recommends [build] target_arch, per locale (#3071)" {
+  local _row _lang _advice
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  for _row in \
+    'en|[Uu]se|[Kk]eep|[Rr]ecommend|[Pp]refer' \
+    'zh-TW|建議|改用|使用|保留' \
+    'zh-CN|建议|改用|使用|保留' \
+    'ja|推奨|使用|使って|残し'; do
+    IFS='|' read -r _lang _advice <<< "${_row}"
+    WRAPPER_TRANSCRIPT=false \
+      run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang "${_lang}"
+    assert_failure
+    assert_output --partial "TARGETARCH"
+    assert_output --regexp "target_arch"
+    assert_output --regexp "(${_advice})"
+  done
+}
+
+@test "setup apply rejects an empty [[build.args]] TARGETARCH when [build] target_arch is also set (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+
+[[build.args]]
+key = "TARGETARCH"
+value = ""
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_failure
+  _assert_targetarch_conflict_msg
+  assert [ ! -e "${TEMP_DIR}/.env.generated" ]
+  assert [ ! -e "${TEMP_DIR}/compose.yaml" ]
+}
+
+@test "setup apply accepts a lower layer's TARGETARCH conflict that an upper layer resolves (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[build]
+target_arch = "arm64"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+EOF
+  cat > "${TEMP_DIR}/setup.local.toml" <<'EOF'
+[build]
+target_arch = ""
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  run grep -Fx 'TARGETARCH=amd64' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -cE '^        TARGETARCH:' "${TEMP_DIR}/compose.yaml"
+  assert_output "1"
+
+  cat > "${TEMP_DIR}/setup.local.toml" <<'EOF'
+[[build.args]]
+key = "PYTHON_VERSION"
+value = "3.12"
+EOF
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}"
+  assert_success
+  run grep -Fx 'TARGET_ARCH=arm64' "${TEMP_DIR}/.env.generated"
+  assert_success
+  run grep -E '^TARGETARCH=' "${TEMP_DIR}/.env.generated"
+  assert_failure
+  run grep -cE '^        TARGETARCH:' "${TEMP_DIR}/compose.yaml"
+  assert_output "1"
+}
