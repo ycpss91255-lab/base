@@ -153,3 +153,41 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" '.services.runtime.runtime' "${_v}"
   done
 }
+
+@test "_generate_resolved_compose: network_name with YAML syntax parses identically in service and top-level (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('n #x' 'n: b' '"n\x"' 'n"q\s #x')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/net-syn-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "bridge"' "network_name = '${_v}'"
+    _assert_yq_str "${_out}" '.services.runtime.networks[0]' "${_v}"
+    run yq '.networks | keys | length' "${_out}"
+    assert_success
+    assert_output '1'
+    _assert_yq_str "${_out}" '.networks | keys | .[0]' "${_v}"
+    _assert_yq_str "${_out}" '.networks | to_entries | .[0].value.driver' 'bridge'
+  done
+}
+
+@test "_generate_resolved_compose: numeric and boolean network_name values are quoted and read back as string (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('123' 'true' '1net')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/net-num-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "bridge"' "network_name = '${_v}'"
+    _assert_exact_line "${_out}" "      - \"${_v}\""
+    _assert_exact_line "${_out}" "  \"${_v}\":"
+    _assert_yq_str "${_out}" '.services.runtime.networks[0]' "${_v}"
+    _assert_yq_str "${_out}" '.networks | keys | .[0]' "${_v}"
+  done
+}
