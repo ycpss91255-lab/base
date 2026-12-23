@@ -1584,3 +1584,12 @@ EOF
   run bash "${SANDBOX}/build.sh" runtime-test
   _assert_runtime_test_disabled_failure
 }
+
+@test "build.sh --help lists runtime-test target in all four locales (#2933)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/build.sh" --lang "${_lang}" --help
+    assert_success
+    assert_line --regexp '^[[:space:]]+runtime-test[[:space:]]+'
+  done
+}
