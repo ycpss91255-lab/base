@@ -8727,6 +8727,15 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
+### test/bats/unit/setup_option_value_spec.bats (4)
+
+| Test | Description |
+|------|-------------|
+| `setup reset preserves setup.toml when --lang precedes --local (#2858)` | - |
+| `setup set preserves both files when --lang precedes --local (#2858)` | - |
+| `setup rejects missing option values before changing files or calling docker (#2858)` | - |
+| `just docker setup preserves option boundaries and positional values (#2858)` | - |
+
 ### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
