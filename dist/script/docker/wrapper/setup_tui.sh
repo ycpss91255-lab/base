@@ -3011,12 +3011,6 @@ _render_advanced_menu() {
 # a reset, so the values the menus show afterwards can still carry it;
 # the launch notice is what keeps that from being a surprise.
 #
-# Delegated to `setup.sh reset --yes` rather than spelled as an `rm -f`
-# here. That subcommand IS "overwrite the repo's setup.toml with the
-# template baseline", it archives the prior files as `*.bak`
-# first, and it is what `build.sh --reset-conf` runs -- so the TUI's
-# Reset and the CLI's cannot come to mean two different things, and the
-# destructive step has one implementation to be careful in.
 # A FAILED RESET IS NOT A RESET. The status is checked and the session is
 # left intact: swallowed with `|| true` the editor went on to throw away
 # every pending edit, reload the configuration that had not changed, and

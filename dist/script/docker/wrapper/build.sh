@@ -453,12 +453,6 @@ main() {
   done
   export DRY_RUN
 
-  # --reset-conf: delegate to init.sh --gen-conf --force. Confirms unless
-  # -y/--yes is passed. Backs up the existing config files to
-  # *.bak siblings (git-ignored) before overwriting, so the reset is
-  # recoverable. Runs before the normal bootstrap/drift flow below so
-  # subsequent setup.sh invocation regenerates .env / .env.generated / compose.yaml from
-  # the fresh conf.
   if [[ "${RESET_CONF}" == true ]]; then
     local _backup_plan
     _backup_plan="$(_reset_conf_backup_plan "${FILE_PATH}")"

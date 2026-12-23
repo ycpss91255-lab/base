@@ -996,19 +996,6 @@ _init_record_write() {
 #                                  place would hand the consumer two
 #                                  copies of its own configuration and no
 #                                  way to tell which the tooling reads.
-#     _migrate_ini_to_toml         every name its conversions deal in, from
-#                                  _ini_to_toml_migration_paths: each INI
-#                                  source, the `.bak` the rename puts it
-#                                  at, and the TOML target. Not listed
-#                                  here, derived there, because that is
-#                                  where the conversions are declared --
-#                                  a roster of them typed out again in
-#                                  this list is one a new conversion
-#                                  leaves stale, and a rollback that knew
-#                                  only the TARGET removed the converted
-#                                  file while leaving the rename standing,
-#                                  which is a failed run ending with
-#                                  neither file.
 #
 #   The retired root wrappers come from _init_retired_root_paths below,
 #   which is also what _create_symlinks deletes from and what the staging

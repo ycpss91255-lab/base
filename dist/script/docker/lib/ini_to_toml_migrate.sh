@@ -10,12 +10,6 @@
 #   .setup.conf.local  -> setup.local.toml
 #   .env.local         -> env.local.toml
 #
-# Each conversion is gated on the source file existing AND the target
-# NOT existing, so the migration is idempotent: a repo that already has
-# the TOML file (whether from a fresh bootstrap or a previous upgrade)
-# is left alone. The original file is renamed to .bak for verification --
-# but only once the converted file has been parsed, see below.
-#
 # ── Verify before retiring the source ─────────────────────────────────
 #
 # The rename used to be unconditional, so an input the converter could
@@ -617,20 +611,6 @@ EOF
 }
 # stale-path-lint: allow-end
 
-# _ini_to_toml_migration_paths
-#
-# Every repo-root-relative path those conversions can create, rename away
-# or leave behind: each source, the `.bak` the rename puts it at, and the
-# target the conversion writes.
-#
-# This is the ROLLBACK's view of the table above, and it lives here
-# because the table does. A rollback that knows a migration's target but
-# not its source removes the new file -- its snapshot recorded that name
-# as absent -- and leaves the rename standing, so a run that failed ends
-# with neither file: not the converted one and not the configuration it
-# converted. That is strictly worse than either endpoint, and it is the
-# successful-conversion side of the containment base#1137 closed from the
-# failed side.
 _ini_to_toml_backup_slots() {
   local _root="${1%/}" _src="$2" _f _suffix _n=1
   local _ini="${_root}/${_src}"
@@ -732,17 +712,6 @@ _migrate_ini_to_toml() {
         _rc=1
         continue
       fi
-      # stale-path-lint: allow-begin -- the staging note names the tracked INI whose deletion is this run's output (base#1036)
-      # BOTH sides of the conversion, or the upgrade commit describes a
-      # tree it does not carry: the TOML file this run wrote, and the
-      # tracked INI the rename took away, whose DELETION is as much this
-      # run's output as the write is. Without them a fresh clone of a
-      # migrated consumer gets the template defaults -- `setup.toml`
-      # untracked, `.setup.conf` deleted but not staged -- which is
-      # base#1036 reached through a migration rather than through a
-      # rewrite. `_stage_resync_output` drops the `.bak` on its own: it is
-      # a canonical gitignore entry, so check-ignore reports it.
-      # stale-path-lint: allow-end
       _ini_to_toml_record "${_dst}"
       _ini_to_toml_record "${_src}"
       _log_warn init ini_to_toml_migrated \
@@ -808,8 +777,6 @@ _migrate_env_local_to_toml() {
     _result+="${_k} = \"${_v}\""$'\n'
   done < "${_env}"
 
-  # Write to a temp file; the commit gate parses it and only then does it
-  # become env.local.toml and the source become a .bak.
   local _tmp="${_toml}.$$"
   printf '%s' "${_result}" > "${_tmp}"
   _ini_to_toml_commit "${_env}" "${_tmp}" "${_toml}" || return 1

@@ -1509,26 +1509,6 @@ _setup_remove() {
   _setup_warn_shadowed_write "${_base_path}" "${_section}" "${_is_local}"
 }
 
-# ════════════════════════════════════════════════════════════════════
-# _setup_reset
-#
-# Subcommand handler for `setup.sh reset [--yes]`. Overwrites the
-# repo's setup.toml with the template default, archiving the prior
-# setup.toml, .env and .env.generated to their *.bak siblings so the
-# user has a one-shot rollback path. Mirrors what `build.sh
-# --reset-conf` does today, but exposes it as a setup.sh subcommand
-# for scripted use.
-#
-# Does NOT regenerate .env.generated. The user invokes `apply` afterwards (or
-# build/run will trigger auto-regen via drift detection on the next
-# invocation, since the conf hash will have changed).
-#
-# Without --yes, refuses to proceed when stdin is not a TTY (safety
-# guard so accidental pipeline invocations don't destroy state).
-# With --yes, skips the confirmation regardless of TTY.
-#
-# Usage: _setup_reset [--yes] [--base-path PATH] [--lang LANG]
-# ════════════════════════════════════════════════════════════════════
 _setup_reset() {
   local _base_path=""
   local _yes=0
@@ -1953,13 +1933,6 @@ _setup_apply() {
   local _prior_env_file="${_env_file}"
   local _legacy_cache=0
 
-  # Migrate a layout where .env WAS the cache: if no
-  # .env.generated exists yet but .env carries the setup.sh auto-gen
-  # marker, it is a stale cache, not a user overlay. Its values are the
-  # prior values below; once the new set is committed it is backed up to
-  # `.env.bak` and replaced by the regenerated `.env` and `.env.generated`.
-  # Nothing is moved before then, so a refused apply leaves it as it was
-  # (base#1270).
   if [[ ! -f "${_env_file}" && -f "${_container_env_file}" ]] \
       && grep -q '^SETUP_CONF_HASH=' "${_container_env_file}" 2>/dev/null; then
     _prior_env_file="${_container_env_file}"
