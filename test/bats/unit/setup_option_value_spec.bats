@@ -77,3 +77,13 @@ _reject() {
   _reject --lang just docker setup set --lang "" en deploy.gpu_mode force
   _reject --output just docker setup deploy --output --dry-run
 }
+
+@test "setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)" {
+  local option
+  rm setup.local.toml ../before/setup.local.toml
+  printf 'FROM scratch AS runtime\n' > Dockerfile
+  cp Dockerfile ../before/
+  for option in --stage --output -o --lang; do
+    _reject "$option" ./script/setup.sh deploy -y "$option" --dry-run
+  done
+}
