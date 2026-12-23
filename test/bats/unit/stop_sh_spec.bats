@@ -625,3 +625,21 @@ EOS
     refute_line --regexp '^docker '
   done
 }
+
+@test "stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)" {
+  mkdir -p "${TEMP_DIR}/other"
+  ln -s "${SANDBOX}" "${TEMP_DIR}/link"
+  _row cid-own "${SANDBOX}"
+  _row cid-link "${TEMP_DIR}/link"
+  _row cid-other "${TEMP_DIR}/other"
+  _row cid-moved "${TEMP_DIR}/moved-away"
+  run bash "${SANDBOX}/stop.sh"
+  assert_success
+  local _id
+  for _id in cid-own cid-link cid-moved; do
+    assert_line --regexp "^docker stop (.* )?${_id}( |\$)"
+    assert_line --regexp "^docker rm (.* )?${_id}( |\$)"
+  done
+  refute_line --regexp '^docker (stop|rm) .*cid-other'
+  refute_output --partial "down --remove-orphans"
+}
