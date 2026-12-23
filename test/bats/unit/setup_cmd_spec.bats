@@ -90,6 +90,19 @@ esac'
   assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
 }
 
+@test "apply keeps a usable group without mentioning it (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name
+  for name in usable-devs team@corp; do
+    _apply_primary_group "${name}"
+    assert_success
+    refute_output --partial "${name}"
+    refute_output --partial grp5678
+    assert grep -Fxq "USER_GROUP=${name}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
