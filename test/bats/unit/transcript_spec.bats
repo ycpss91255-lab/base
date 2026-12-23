@@ -1214,3 +1214,26 @@ EOF
   refute_output --partial "WARN"
   assert [ -L "${_r5}/log/build/latest.log" ]
 }
+
+@test "transcript: an invalid higher-priority wrapper_transcript_dir falls back to the default dir, not to a lower-priority value (#3031)" {
+  local _r1="${TMP_DIR}/inv_local" _r2="${TMP_DIR}/inv_env"
+  local _s1="${TMP_DIR}/inv_local_shared" _s2="${TMP_DIR}/inv_env_shared"
+  mkdir -p "${_r1}" "${_r2}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_s1}" > "${_r1}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = 456\n' > "${_r1}/setup.local.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r1}/456" ]
+  assert [ ! -e "${_s1}" ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_s2}" > "${_r2}/setup.toml"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="   " _run_setup_help_in "${_r2}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r2}/   " ]
+  assert [ ! -e "${_s2}" ]
+  assert [ -L "${_r2}/log/setup/latest.log" ]
+}
