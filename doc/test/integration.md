@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **790 tests**.
+Integration specs under `test/bats/integration/`: **793 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1526,6 +1526,14 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+
+### test/bats/integration/setup_set_comments_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `setup set with inline comments and hash values matches between config-gen and toml_bridge (#2982)` | - |
+| `setup set --local with inline comments matches across merged layers in config-gen and toml_bridge (#2982)` | - |
+| `TUI _write_setup_conf with inline comments matches between config-gen and toml_bridge (#2982)` | - |
 
 ### test/bats/integration/smoke_layout_convergence_spec.bats (5)
 
