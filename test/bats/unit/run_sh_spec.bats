@@ -2038,3 +2038,25 @@ EOS
   run grep -F -- "${DOWNSTREAM}/" "${DOCKER_LOG}"
   assert_failure
 }
+
+@test "run.sh never runs compose build with a blank TEST_TOOLS_IMAGE when script/build.sh leaves no image (base#2165)" {
+  _downstream_fixture
+  printf '#!/usr/bin/env bash\nprintf "script/build.sh %%s\\n" "$*" >> "${BUILD_LOG}"\n' \
+    > "${DOWNSTREAM}/script/build.sh"
+  chmod +x "${DOWNSTREAM}/script/build.sh"
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  local _run_status="${status}"
+  refute_output --partial "should not be blank"
+  run cat "${BUILD_LOG}"
+  assert_output "script/build.sh devel"
+  if grep -E '^compose .* build ' "${DOCKER_LOG}" > /dev/null; then
+    assert_equal "${_run_status}" 0
+    run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+    assert_success
+  else
+    assert [ "${_run_status}" -ne 0 ]
+    run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+    assert_failure
+  fi
+}
