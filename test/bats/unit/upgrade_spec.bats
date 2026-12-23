@@ -1435,6 +1435,30 @@ STUB
   assert_output --regexp '[Oo]verwrit|[Rr]eplac'
 }
 
+@test "upgrade.sh names the argument after --gen-conf --force and accepts --force in no other mode (#2616)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  local extra mode
+  for extra in --bogus v1.2.3; do
+    run ./.base/dist/script/base/upgrade.sh --gen-conf --force "${extra}"
+    assert_failure 1
+    assert_output --partial "Unknown argument: ${extra}"
+    [[ ! -e calls ]]
+  done
+
+  for mode in v1.2.3 --help; do
+    run ./.base/dist/script/base/upgrade.sh "${mode}" --force
+    assert_failure 1
+    assert_output --partial "Unknown argument: --force"
+    [[ ! -e calls ]]
+  done
+
+  run ./.base/dist/script/base/upgrade.sh --check --force
+  assert_failure 2
+  assert_output --partial "Unknown argument: --force"
+  [[ ! -e calls ]]
+}
+
 _check_empty_version() {
   local before lang
   mkdir -p "${TEMP_DIR}/consumer/.base/dist" "${TEMP_DIR}/consumer/script/base"
