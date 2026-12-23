@@ -110,12 +110,12 @@ ARG GOLANG_VERSION=1.27.2
 # amd64 / arm64.
 # tool-pin: just github-release casey/just sha256=JUST_SHA256_AMD64@file:https://github.com/casey/just/releases/download/{version}/SHA256SUMS:just-{version}-x86_64-unknown-linux-musl.tar.gz sha256=JUST_SHA256_ARM64@file:https://github.com/casey/just/releases/download/{version}/SHA256SUMS:just-{version}-aarch64-unknown-linux-musl.tar.gz
 # arch-literal-lint: allow-end
-ARG JUST_VERSION=1.58.0
+ARG JUST_VERSION=1.59.0
 # sha256 of the just release asset per arch (musl). Source: upstream's published
 # SHA256SUMS, https://github.com/casey/just/releases/download/1.58.0/SHA256SUMS
 # (base#1673). A version bump must update both, otherwise the build fails closed.
-ARG JUST_SHA256_AMD64=4a5cc2f53e6f0f8c59092a6cc38291eb729d46a7dd95d3ae582008881b84931d
-ARG JUST_SHA256_ARM64=748237128c4c40cbdabc65e841d05ceba13cc23a91eaba395495894c1d9764df
+ARG JUST_SHA256_AMD64=409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e
+ARG JUST_SHA256_ARM64=23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d
 
 # ── The alpine every package-installing stage below derives from ────────
 #
