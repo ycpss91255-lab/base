@@ -6548,7 +6548,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (61)
+### test/bats/unit/prune_sh_spec.bats (64)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6669,6 +6669,9 @@ fallback is present.
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `prune.sh --images removes kept tags of this checkout and only lists kept tags of other checkouts (base#1551)` | - |
+| `prune.sh --images --dry-run previews kept tag removal without running docker rmi (base#1551)` | - |
+| `prune.sh -C <dir> --images scopes kept-tag removal to the target checkout (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 

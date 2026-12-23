@@ -866,3 +866,257 @@ EOS
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+_prune_extract_checkout_label() {
+  local _compose="${1}" _env="${2}" _val="" _var=""
+  [[ -f "${_compose}" ]] || return 0
+  _val="$(yq '(.services.devel.build.labels."base.image.checkout" // "")' "${_compose}" 2>/dev/null || true)"
+  if [[ -z "${_val}" || "${_val}" == "null" ]]; then
+    _val="$(yq '.services.devel.build.labels[]? // ""' "${_compose}" 2>/dev/null \
+      | sed -n 's/^base\.image\.checkout=//p' | head -n 1 || true)"
+  fi
+  [[ -n "${_val}" && "${_val}" != "null" ]] || return 0
+  if [[ "${_val}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)([:-].*)?\}$ ]]; then
+    _var="${BASH_REMATCH[1]}"
+    if [[ -f "${_env}" ]]; then
+      _val="$(sed -n "s/^${_var}=//p" "${_env}" | head -n 1 | tr -d '"'\''')"
+    fi
+  fi
+  printf '%s' "${_val}"
+}
+
+_kept_images_setup() {
+  export XDG_STATE_HOME="${TEMP_DIR}/state"
+  export CONFIG_GEN_IMAGE="config-gen:prune-spec"
+  export QUIET=1
+  mkdir -p "${XDG_STATE_HOME}"
+
+  DOCKER_RMI_LOG="${TEMP_DIR}/kept-rmi.log"
+  DOCKER_PRUNE_LOG="${TEMP_DIR}/kept-prune.log"
+  DOCKER_STORE_FILE="${TEMP_DIR}/kept-store.tsv"
+  export DOCKER_RMI_LOG DOCKER_PRUNE_LOG DOCKER_STORE_FILE
+  : > "${DOCKER_RMI_LOG}"
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_STORE_FILE}"
+
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+set -uo pipefail
+_store="${DOCKER_STORE_FILE}"
+if [[ "${1:-}" == "info" ]]; then
+  printf ' Username: mockuser\n'
+  exit 0
+fi
+if [[ "${1:-}" == "run" ]]; then
+  for _a in "$@"; do
+    [[ "${_a}" == "tables" ]] && exec /usr/local/bin/toml-bridge --tables
+  done
+  exit 0
+fi
+if [[ "${1:-}" == "image" && "${2:-}" == "prune" ]]; then
+  printf '%s\n' "$*" >> "${DOCKER_PRUNE_LOG}"
+  exit 0
+fi
+if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect" ]]; then
+  [[ "${1}" == "image" ]] && shift 2 || shift
+  _fmt="" _targets=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --format|-f) _fmt="$2"; shift 2 ;;
+      --format=*)  _fmt="${1#--format=}"; shift ;;
+      --type|--type=*) [[ "$1" == "--type" ]] && shift 2 || shift ;;
+      -*)          shift ;;
+      *)           _targets+=("$1"); shift ;;
+    esac
+  done
+  _rc=0
+  for _target in "${_targets[@]}"; do
+    _hit=""
+    while IFS=$'\t' read -r _ref _id _lbl; do
+      [[ -n "${_id}" ]] || continue
+      if [[ "${_ref}" == "${_target}" || "${_id}" == "${_target}" || "sha256:${_target}" == "${_id}" ]]; then
+        _hit="${_id}"$'\t'"${_lbl}"
+        break
+      fi
+    done < "${_store}"
+    if [[ -z "${_hit}" ]]; then
+      _rc=1
+      continue
+    fi
+    _id="${_hit%%$'\t'*}"
+    _lbl="${_hit#*$'\t'}"
+    if [[ -z "${_fmt}" ]]; then
+      if [[ -n "${_lbl}" ]]; then
+        printf '[{"Id":"%s","Config":{"Labels":{"base.image.checkout":"%s"}}}]\n' "${_id}" "${_lbl}"
+      else
+        printf '[{"Id":"%s","Config":{"Labels":{}}}]\n' "${_id}"
+      fi
+    else
+      _out="${_fmt}"
+      _out="${_out//'{{.Id}}'/${_id}}"
+      _out="${_out//'{{.ID}}'/${_id}}"
+      _out="${_out//'{{index .Config.Labels "base.image.checkout"}}'/${_lbl}}"
+      _out="${_out//'{{index .Config.Labels '\''base.image.checkout'\''}}'/${_lbl}}"
+      _out="${_out//'{{with .Config.Labels}}{{index . "base.image.checkout"}}{{end}}'/${_lbl}}"
+      _out="${_out//'{{if .Config.Labels}}{{index .Config.Labels "base.image.checkout"}}{{end}}'/${_lbl}}"
+      _out="${_out//'{{"\t"}}'/$'\t'}"
+      _out="${_out//'\t'/$'\t'}"
+      printf '%s\n' "${_out}"
+    fi
+  done
+  exit "${_rc}"
+fi
+if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${2:-}" == "list" ) ) ]]; then
+  [[ "${1}" == "image" ]] && shift
+  shift
+  _fmt="" _filters=() _pos_ref="" _notrunc=false _quiet=false
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --format)    _fmt="$2"; shift 2 ;;
+      --format=*)  _fmt="${1#--format=}"; shift ;;
+      --filter|-f) _filters+=("$2"); shift 2 ;;
+      --filter=*)  _filters+=("${1#--filter=}"); shift ;;
+      --no-trunc)  _notrunc=true; shift ;;
+      -q|--quiet)  _quiet=true; shift ;;
+      -a|--all)    shift ;;
+      -*)          shift ;;
+      *)           _pos_ref="$1"; shift ;;
+    esac
+  done
+  [[ -n "${_pos_ref}" ]] && _filters+=("reference=${_pos_ref}")
+  while IFS=$'\t' read -r _ref _id _lbl; do
+    [[ -n "${_id}" ]] || continue
+    _keep=true
+    for _f in "${_filters[@]}"; do
+      if [[ "${_f}" == reference=* ]]; then
+        _pat="${_f#reference=}"
+        # shellcheck disable=SC2053
+        [[ "${_ref}" == ${_pat} || "${_ref%:*}" == ${_pat} ]] || _keep=false
+      elif [[ "${_f}" == label=base.image.checkout=* ]]; then
+        [[ "${_lbl}" == "${_f#label=base.image.checkout=}" ]] || _keep=false
+      elif [[ "${_f}" == label=base.image.checkout ]]; then
+        [[ -n "${_lbl}" ]] || _keep=false
+      fi
+    done
+    [[ "${_keep}" == true ]] || continue
+    _repo="${_ref%:*}"
+    _tag="${_ref##*:}"
+    if [[ "${_notrunc}" == true ]]; then
+      _shown="${_id}"
+    else
+      _shown="${_id#sha256:}"
+      _shown="${_shown:0:12}"
+    fi
+    if [[ "${_quiet}" == true ]]; then
+      printf '%s\n' "${_shown}"
+    elif [[ -z "${_fmt}" ]]; then
+      printf '%s\t%s\t%s\t1 minute ago\t1GB\n' "${_repo}" "${_tag}" "${_shown}"
+    else
+      _line="${_fmt#table }"
+      _line="${_line//'{{.Repository}}'/${_repo}}"
+      _line="${_line//'{{.Tag}}'/${_tag}}"
+      _line="${_line//'{{.ID}}'/${_shown}}"
+      _line="${_line//'{{.Id}}'/${_shown}}"
+      _line="${_line//'{{.Label "base.image.checkout"}}'/${_lbl}}"
+      _line="${_line//'{{"\t"}}'/$'\t'}"
+      _line="${_line//'\t'/$'\t'}"
+      printf '%s\n' "${_line}"
+    fi
+  done < "${_store}"
+  exit 0
+fi
+if [[ "${1:-}" == "rmi" ]]; then
+  shift
+  printf '%s\n' "$*" >> "${DOCKER_RMI_LOG}"
+  exit 0
+fi
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  CO_A="${TEMP_DIR}/co_a"
+  CO_B="${TEMP_DIR}/co_b"
+  local _d
+  for _d in "${CO_A}" "${CO_B}"; do
+    mkdir -p "${_d}/.base/dist/script/docker/lib" "${_d}/.base/dist/script/docker/wrapper"
+    cp /source/dist/script/docker/lib/* "${_d}/.base/dist/script/docker/lib/"
+    cp /source/dist/setup.toml "${_d}/.base/dist/setup.toml"
+    ln -s /source/dist/script/docker/wrapper/setup.sh "${_d}/.base/dist/script/docker/wrapper/setup.sh"
+    ln -s /source/dist/script/docker/wrapper/prune.sh "${_d}/prune.sh"
+    cat > "${_d}/Dockerfile" <<'DOCK'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS runtime
+DOCK
+    cat > "${_d}/setup.toml" <<'TOML'
+[[image.rules]]
+rule = "string:mockimg"
+
+[deploy]
+gpu_mode = "off"
+dri_groups = "off"
+
+[gui]
+mode = "off"
+TOML
+    "${_d}/.base/dist/script/docker/wrapper/setup.sh" apply --base-path "${_d}" >/dev/null 2>&1
+  done
+  CO_A_REAL="$(cd -- "${CO_A}" && pwd -P)"
+  CO_B_REAL="$(cd -- "${CO_B}" && pwd -P)"
+  CO_A_ID="$(_prune_extract_checkout_label "${CO_A}/compose.yaml" "${CO_A}/.env.generated")"
+  CO_B_ID="$(_prune_extract_checkout_label "${CO_B}/compose.yaml" "${CO_B}/.env.generated")"
+  CO_A_ID="${CO_A_ID:-11111111111111111111111111111111}"
+  CO_B_ID="${CO_B_ID:-22222222222222222222222222222222}"
+
+  {
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
+    printf 'mockuser/mockimg:runtime-kept-bbbb22222222\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
+    printf 'mockuser/mockimg:devel-kept-cccc33333333\tsha256:cccc333333330000000000000000000000000000000000000000000000000000\t%s\n' "${CO_B_ID}"
+    printf 'mockuser/mockimg:devel-kept-dddd44444444\tsha256:dddd444444440000000000000000000000000000000000000000000000000000\t\n'
+    printf 'mockuser/mockimg:devel\tsha256:eeee555555550000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
+  } > "${DOCKER_STORE_FILE}"
+}
+
+@test "prune.sh --images removes kept tags of this checkout and only lists kept tags of other checkouts (base#1551)" {
+  _kept_images_setup
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune -f --filter until=24h"
+
+  local _rmi
+  _rmi="$(< "${DOCKER_RMI_LOG}")"
+  [[ "${_rmi}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
+  [[ "${_rmi}" == *"mockuser/mockimg:runtime-kept-bbbb22222222"* ]]
+  [[ "${_rmi}" != *"cccc33333333"* ]]
+  [[ "${_rmi}" != *"dddd44444444"* ]]
+  run grep -vxF "mockuser/mockimg:devel" <<< "${_rmi}"
+  [[ "${_rmi}" != *"eeee55555555"* ]]
+
+  assert_output --partial "mockuser/mockimg:devel-kept-cccc33333333"
+  assert_output --partial "${CO_B_REAL}"
+  assert_output --partial "mockuser/mockimg:devel-kept-dddd44444444"
+}
+
+@test "prune.sh --images --dry-run previews kept tag removal without running docker rmi (base#1551)" {
+  _kept_images_setup
+  run bash "${CO_A}/prune.sh" --images --dry-run
+  assert_success
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "mockuser/mockimg:devel-kept-cccc33333333"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}
+
+@test "prune.sh -C <dir> --images scopes kept-tag removal to the target checkout (base#1551)" {
+  _kept_images_setup
+  run bash "${CO_B}/prune.sh" -C "${CO_A}" --images
+  assert_success
+
+  local _rmi
+  _rmi="$(< "${DOCKER_RMI_LOG}")"
+  [[ "${_rmi}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
+  [[ "${_rmi}" != *"cccc33333333"* ]]
+}
