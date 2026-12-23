@@ -728,3 +728,55 @@ EOF
   run cat "${_repo}/log/setup/latest.log"
   assert_output --partial "Usage: ./setup.sh"
 }
+
+@test "transcript: setup.sh resolves relative wrapper_transcript_dir against repo root and creates missing parents (#3031)" {
+  local _repo="${TMP_DIR}/ws/myrepo"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "../shared_logs/nested"\n' > "${_repo}/setup.toml"
+  _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ -L "${TMP_DIR}/ws/shared_logs/nested/setup/latest.log" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh expands leading ~/ without eval and creates missing parents (#3031)" {
+  local _repo="${TMP_DIR}/repo" _home="${TMP_DIR}/fake home"
+  mkdir -p "${_repo}" "${_home}"
+  # shellcheck disable=SC2016
+  HOME="${_home}" WRAPPER_TRANSCRIPT_DIR='~/nested/$(touch pwned)' _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ ! -e "${_repo}/pwned" ]
+  assert [ -L "${_home}/nested/\$(touch pwned)/setup/latest.log" ]
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: setup.sh handles wrapper_transcript_dir with spaces (#3031)" {
+  local _repo="${TMP_DIR}/repo" _spaced="${TMP_DIR}/dir with spaces/sub dir"
+  mkdir -p "${_repo}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_spaced}" > "${_repo}/setup.toml"
+  _run_setup_help_in "${_repo}"
+  assert_success
+  assert [ -L "${_spaced}/setup/latest.log" ]
+  run cat "${_spaced}/setup/latest.log"
+  assert_output --partial "Usage: ./setup.sh"
+  assert [ ! -e "${_repo}/log" ]
+}
+
+@test "transcript: two repos sharing one wrapper_transcript_dir keep both transcripts and repoint latest.log (#3031)" {
+  local _repo_a="${TMP_DIR}/repo_a" _repo_b="${TMP_DIR}/repo_b" _shared="${TMP_DIR}/shared_logs" _fa _fb
+  mkdir -p "${_repo_a}" "${_repo_b}"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo_a}/setup.toml"
+  printf '[logging]\nwrapper_transcript_dir = "%s"\n' "${_shared}" > "${_repo_b}/setup.toml"
+  TRACEPARENT="00-11111111111111111111111111111111-aabbccddeeff0011-01" _run_setup_help_in "${_repo_a}"
+  assert_success
+  TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" _run_setup_help_in "${_repo_b}"
+  assert_success
+  _fa="$(find "${_shared}/setup" -maxdepth 1 -type f -name '*-11111111.log' | head -n1)"
+  _fb="$(find "${_shared}/setup" -maxdepth 1 -type f -name '*-22222222.log' | head -n1)"
+  assert [ -n "${_fa}" ]
+  assert [ -n "${_fb}" ]
+  run readlink "${_shared}/setup/latest.log"
+  assert_output --partial "22222222.log"
+  assert [ ! -e "${_repo_a}/log" ]
+  assert [ ! -e "${_repo_b}/log" ]
+}
