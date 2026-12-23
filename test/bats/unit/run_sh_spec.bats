@@ -1672,3 +1672,43 @@ EOS
     assert_failure
   done
 }
+
+@test "run.sh starts nothing once another checkout joins while build.sh runs (base#1550)" {
+  _owner_fixture
+  _build_sh_fixture
+  export IMAGE_ABSENT=1 OTHER_ROW_ON_BUILD_SH="${OTHER_ROW}"
+  local _args
+  for _args in "-d" "--build -d" "-- true" "-t runtime"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output --partial "build.sh "
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh starts nothing once another checkout joins while compose pulls or builds the image (base#1550)" {
+  _owner_fixture
+  export IMAGE_ABSENT=1
+  local _step _args
+  for _step in pull build; do
+    for _args in "-d" "-- true" "-t runtime"; do
+      : > "${OWNER_ROWS}"
+      : > "${DOCKER_LOG}"
+      # shellcheck disable=SC2086
+      OTHER_ROW_ON="${_step}" run bash "${SANDBOX}/run.sh" ${_args}
+      assert_failure
+      assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+      run grep -E "^compose .* ${_step} " "${DOCKER_LOG}"
+      assert_success
+      run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+      assert_failure
+    done
+  done
+}
