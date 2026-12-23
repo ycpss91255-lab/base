@@ -10557,7 +10557,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (50)
+### test/bats/unit/transcript_spec.bats (52)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10661,6 +10661,8 @@ call begin + detach
 | `transcript: WRAPPER_TRANSCRIPT_DIR overrides setup.local.toml and setup.toml, while empty env defers to config (#3031)` | - |
 | `_transcript_prune: keeps user files and non-transcript .log files in the same verb dir (#3031)` | - |
 | `transcript: pruning in custom wrapper_transcript_dir spares sibling verb dir and user files (#3031)` | - |
+| `transcript: setup.sh keeps exit code and warns with actual path when target dir cannot be created (#3031)` | - |
+| `transcript: file-unwritable in custom dir keeps non-zero exit code and warns with actual path (#3031)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 

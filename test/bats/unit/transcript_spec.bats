@@ -871,3 +871,50 @@ EOF
   assert [ -f "${_ext}/setup/20250101T000001Z-bbbbbbbb.log" ]
   assert [ -f "${_ext}/top.log" ]
 }
+
+@test "transcript: setup.sh keeps exit code and warns with actual path when target dir cannot be created (#3031)" {
+  local _repo="${TMP_DIR}/repo" _blocked="${TMP_DIR}/blocked_file" _bad_script="${TMP_DIR}/run_setup_bad.sh"
+  mkdir -p "${_repo}"
+  printf '' > "${_blocked}"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_blocked}" _run_setup_help_in "${_repo}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert_output --partial "${_blocked}/setup"
+  cat > "${_bad_script}" <<'EOF'
+#!/usr/bin/env bash
+cd "$1" || exit 99
+export FILE_PATH="$1"
+exec bash /source/dist/script/docker/wrapper/setup.sh nonexistent-subcmd
+EOF
+  chmod +x "${_bad_script}"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_blocked}" run bash "${_bad_script}" "${_repo}"
+  assert_failure 1
+  assert_output --partial "WARN"
+  assert_output --partial "${_blocked}/setup"
+}
+
+@test "transcript: file-unwritable in custom dir keeps non-zero exit code and warns with actual path (#3031)" {
+  local _repo="${TMP_DIR}/repo" _ext="${TMP_DIR}/custom_logs" _bin="${TMP_DIR}/datestub" _real_date
+  local _tid="0123456789abcdef0123456789abcdef"
+  mkdir -p "${_repo}" "${_bin}"
+  _real_date="$(command -v date)"
+  cat > "${_bin}/date" <<STUB
+#!/usr/bin/env bash
+if [[ "\$*" == *"%Y%m%dT%H%M%SZ"* ]]; then
+  printf '20260625T000000Z\n'
+  exit 0
+fi
+exec "${_real_date}" "\$@"
+STUB
+  chmod +x "${_bin}/date"
+  mkdir -p "${_ext}/build/20260625T000000Z-01234567.log.raw"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="${_ext}" \
+    TRACEPARENT="00-${_tid}-aabbccddeeff0011-01" \
+    PATH="${_bin}:${PATH}" \
+    _run_transcript_script "${_repo}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert_output --partial "${_ext}/build/20260625T000000Z-01234567.log"
+}
