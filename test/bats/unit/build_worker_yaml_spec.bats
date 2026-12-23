@@ -521,7 +521,15 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [ -n "${meta}" ]; then
-  printf '{"buildx.build.ref":"builder/node/rec-%s"}\n' "${target}" > "${meta}"
+  pad="$(head -c "${METADATA_PAD_BYTES:-0}" /dev/zero | tr '\0' x)"
+  if [ -n "${METADATA_EMPTY:-}" ]; then
+    : > "${meta}"
+  elif [ -n "${METADATA_NO_REF:-}" ]; then
+    printf '{"buildx.build.provenance":"%s"}\n' "${pad}" > "${meta}"
+  else
+    printf '{"buildx.build.provenance":"%s","buildx.build.ref":"builder/node/rec-%s"}\n' \
+      "${pad}" "${target}" > "${meta}"
+  fi
 fi
 STUB
   chmod +x "${_dir}/bin/docker"
@@ -827,6 +835,38 @@ FROM debian:bookworm AS foo-test' foo
   _bad="$(grep -F 'outputs.metadata' <<<"${_envs}" \
     | grep -vF "['buildx.build.ref']" || true)"
   assert_equal "${_bad}" ""
+}
+
+@test "build-worker.yaml: an extra stage build whose metadata exceeds one environment string still gets its cache-export warn call (base#2608)" {
+  local _warns
+  METADATA_PAD_BYTES=200000 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  refute_output --partial 'Argument list too long'
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: export failed for record rec-foo-test' \
+          '::warning title=cache export::foo: export failed for record rec-foo')"
+
+  METADATA_PAD_BYTES=200000 METADATA_NO_REF=1 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  refute_output --partial 'Argument list too long'
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: the build metadata names no build record (buildx.build.ref)' \
+          '::warning title=cache export::foo: the build metadata names no build record (buildx.build.ref)')"
+
+  METADATA_EMPTY=1 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: the build metadata names no build record (buildx.build.ref)' \
+          '::warning title=cache export::foo: the build metadata names no build record (buildx.build.ref)')"
 }
 
 # why: The deletion asserted as a property rather than as the absence of
