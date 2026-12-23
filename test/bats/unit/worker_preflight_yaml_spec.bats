@@ -114,6 +114,10 @@ _worker_guards() {
   _worker_guards before
 }
 
+@test "workers reject a different HEAD after every base checkout (#3066)" {
+  _worker_guards after
+}
+
 @test "build-worker.yaml: declares a preflight job (#800)" {
   run code_grep -E '^  preflight:$' "${BUILD_WF}"
   assert_success
