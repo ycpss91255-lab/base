@@ -18,6 +18,16 @@ bats_require_minimum_version 1.5.0
 
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 
+@test "apply repairs a generated file containing an unquoted group (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
+  _apply_primary_group devs
+  assert_success
+  refute_output --partial "command not found"
+  assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
 _apply_primary_group() {
   mock_cmd id '
 case "$1" in
