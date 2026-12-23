@@ -7,7 +7,7 @@
 # integration-tested in ci_preflight_contract_spec.bats. These tests lock
 # the thin GHA wiring: a preflight job that (a) runs before the real work
 # gates on it, (b) fetches the validator + manifest from base at the SAME
-# ref as the worker (github.job_workflow_sha, so the validator can never
+# ref as the worker (job.workflow_sha, so the validator can never
 # drift from the worker it guards), and (c) calls preflight.sh with the
 # per-worker manifest and the real inputs exported into the env vars the
 # manifest names.
@@ -16,7 +16,7 @@
 # `release-worker.yaml` wire in the caller-contract preflight: a `preflight`
 # job that the real build / release job gates on (its `needs:` list includes
 # it), fetching the validator + manifest from base at the worker's own ref
-# (`github.job_workflow_sha`, so the validator can never drift from the
+# (`job.workflow_sha`, so the validator can never drift from the
 # worker it guards), then calling `preflight.sh` with the per-worker
 # manifest and the real inputs exported into the env vars the manifest
 # names. Plus the invariant that connects the two halves: a manifest may
@@ -42,6 +42,156 @@ setup() {
 
 # ── build-worker.yaml ─────────────────────────────────────────────────
 
+_base_checkouts() {
+  yq -o=json '.' "$1" | jq -ce '
+    .jobs | to_entries[] | .key as $job | .value.steps // [] |
+    . as $steps | to_entries[] | .key as $i | .value |
+    select((.uses // "" | startswith("actions/checkout@")) and
+      (.with.repository == "ycpss91255-lab/base" or
+       (.with.path // "" | test("^\\.(worker|release|preflight)-base$")))) |
+    {job: $job, checkout: .with, before: (if $i > 0 then $steps[$i-1] else null end),
+     after: $steps[$i+1]}'
+}
+
+_check_worker_refs() {
+  local wf rows row
+  for wf in "$BUILD_WF" "$RELEASE_WF" "/source/.github/workflows/publish-worker.yaml"; do
+    rows="$(_base_checkouts "$wf")"
+    while IFS= read -r row; do
+      echo "$wf $row"
+      jq -e '.checkout.repository == "ycpss91255-lab/base" and
+        (.checkout.ref | gsub("[[:space:]]"; "") == "${{job.workflow_sha}}")' <<< "$row"
+    done <<< "$rows"
+    run grep -F 'github.job_workflow_sha' "$wf"
+    assert_failure 1
+  done
+}
+
+_worker_guard() {
+  local row="$1" side="$2" guard variable body
+  guard="$(jq -ce --arg side "$side" '.[$side] | select(.run and
+    (has("if") | not) and (."continue-on-error" // false | not))' <<< "$row")"
+  variable="$(jq -er '.env | to_entries[] |
+    select((.value | tostring | gsub("[[:space:]]"; "")) == "${{job.workflow_sha}}") |
+    .key' <<< "$guard")"
+  [[ "$variable" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+  body="$(jq -er '.run' <<< "$guard")"
+  run env "$variable=$expected" bash -eo pipefail -c "$body"
+  assert_success
+  local invalid
+  for invalid in "${@:3}"; do
+    run env "$variable=$invalid" bash -eo pipefail -c "$body"
+    assert_failure
+    [[ "$output" =~ [Ss][Hh][Aa]|[Cc]ommit|[Vv]ersion|[Hh][Ee][Aa][Dd] ]]
+  done
+}
+
+_worker_guards() {
+  local side="$1" wf rows row path expected
+  cd "$BATS_TEST_TMPDIR"
+  for wf in "$BUILD_WF" "$RELEASE_WF" "/source/.github/workflows/publish-worker.yaml"; do
+    rows="$(_base_checkouts "$wf")"
+    while IFS= read -r row; do
+      echo "$wf $row"
+      if [[ "$side" == before ]]; then
+        expected=0123456789abcdef0123456789abcdef01234567
+        _worker_guard "$row" before "" "${expected:1}" "${expected}0" "z${expected:1}"
+      else
+        path="$(jq -er '.checkout.path' <<< "$row")"
+        [[ "$path" =~ ^[.a-zA-Z0-9_-]+$ && "$path" != .. ]]
+        git init -q "$path"
+        GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture \
+          GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid \
+          git -C "$path" commit -q --allow-empty -m fixture
+        expected="$(git -C "$path" rev-parse HEAD)"
+        _worker_guard "$row" after 0123456789abcdef0123456789abcdef01234567
+      fi
+    done <<< "$rows"
+  done
+}
+
+@test "workers reject an empty or malformed workflow SHA before every base checkout (#3066)" {
+  _worker_guards before
+}
+
+@test "workers reject a different HEAD after every base checkout (#3066)" {
+  _worker_guards after
+}
+
+@test "workers compare annotated tags by commit after every base checkout (#3066)" {
+  local wf rows row path expected previous current tree
+  export GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture
+  export GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid
+  for wf in "$BUILD_WF" "$RELEASE_WF" "/source/.github/workflows/publish-worker.yaml"; do
+    rows="$(_base_checkouts "$wf")"
+    while IFS= read -r row; do
+      echo "$wf $row"
+      cd "$(mktemp -d "$BATS_TEST_TMPDIR/checkout.XXXXXX")"
+      path="$(jq -er '.checkout.path' <<< "$row")"
+      [[ "$path" =~ ^[.a-zA-Z0-9_-]+$ && "$path" != .. ]]
+      git init -q "$path"
+      git -C "$path" commit -q --allow-empty -m previous
+      git -C "$path" tag -a previous -m previous
+      git -C "$path" commit -q --allow-empty -m current
+      git -C "$path" tag -a current -m current
+      previous="$(git -C "$path" rev-parse refs/tags/previous)"
+      current="$(git -C "$path" rev-parse refs/tags/current)"
+      tree="$(git -C "$path" rev-parse 'HEAD^{tree}')"
+      expected="$(git -C "$path" rev-parse HEAD)"
+      _worker_guard "$row" after "$previous" "$tree" 0123456789abcdef0123456789abcdef01234567
+      expected="$current"
+      _worker_guard "$row" after
+    done <<< "$rows"
+  done
+}
+
+@test "self-test.yaml: actionlint never suppresses the invalid GitHub workflow SHA property (#3066)" {
+  local wf="/source/.github/workflows/self-test.yaml"
+  run grep -F 'job_workflow_sha' "$wf"
+  assert_failure 1
+  run yq -r '.jobs[].steps[]? | select(.env.ACTIONLINT_IMAGE) | .run' "$wf"
+  assert_success
+  assert_output --partial 'ACTIONLINT_IMAGE'
+  local line allowed
+  allowed="-ignore 'property \"workflow_sha\" is not defined'"
+  while IFS= read -r line; do
+    [[ "$line" != *-ignore* || "${line#"${line%%[![:space:]]*}"}" == "$allowed" ]]
+  done <<< "$output"
+}
+
+_pinned_checkout() {
+  local row="$1" path expected=0123456789abcdef0123456789abcdef01234567
+  jq -e '(.checkout.ref // "" | gsub("[[:space:]]"; "")) == "${{job.workflow_sha}}"' <<< "$row"
+  _worker_guard "$row" before "" "${expected:1}" "${expected}0" "z${expected:1}"
+  path="$(jq -er '.checkout.path' <<< "$row")"
+  [[ "$path" =~ ^[.a-zA-Z0-9_-]+$ && "$path" != .. ]]
+  git init -q "$path"
+  GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture \
+    GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid \
+    git -C "$path" commit -q --allow-empty -m fixture
+  expected="$(git -C "$path" rev-parse HEAD)"
+  _worker_guard "$row" after 0123456789abcdef0123456789abcdef01234567
+}
+
+@test "workflows: no file names the invalid property and every base checkout is pinned and verified (#3066)" {
+  local wf rows row seen=0
+  cd "$BATS_TEST_TMPDIR"
+  for wf in /source/.github/workflows/*.yaml /source/.github/workflows/*.yml; do
+    [[ -e "$wf" ]] || continue
+    yq -e '.jobs' "$wf" > /dev/null
+    rows="$(_base_checkouts "$wf")" || [[ "$?" -eq 4 ]]
+    [[ -n "$rows" ]] || continue
+    while IFS= read -r row; do
+      echo "$wf $row"
+      _pinned_checkout "$row"
+      seen=$((seen + 1))
+    done <<< "$rows"
+  done
+  (( seen > 0 ))
+  run grep -rnF 'job_workflow_sha' /source/.github/workflows
+  assert_failure 1
+}
+
 @test "build-worker.yaml: declares a preflight job (#800)" {
   run code_grep -E '^  preflight:$' "${BUILD_WF}"
   assert_success
@@ -54,9 +204,11 @@ setup() {
   assert_success
 }
 
-@test "build-worker.yaml: preflight fetches the validator at the worker's own ref (job_workflow_sha, no drift) (#800)" {
-  run code_grep -F 'ref: ${{ github.job_workflow_sha }}' "${BUILD_WF}"
+@test "build-worker.yaml: preflight fetches the validator at the worker's own ref (job.workflow_sha, no drift) (#800)" {
+  _check_worker_refs
+  run yq -r '.jobs.preflight.steps[] | select(.with.repository == "ycpss91255-lab/base") | .with.ref' "${BUILD_WF}"
   assert_success
+  assert_output '${{ job.workflow_sha }}'
   run code_grep -F 'repository: ycpss91255-lab/base' "${BUILD_WF}"
   assert_success
 }
