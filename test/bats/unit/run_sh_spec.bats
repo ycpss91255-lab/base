@@ -2097,24 +2097,74 @@ _assert_build_script_missing_msg() {
   assert_failure
 }
 
+_assert_build_image_unresolved_msg() {
+  local _lang="$1"
+  local _msg="$2"
+  local _tag="$3"
+  local _err_line
+  _err_line="$(printf '%s\n' "${_msg}" | grep '\[run\] ERROR:' || true)"
+  run printf '%s\n' "${_err_line}"
+  assert_output --partial "${_tag}"
+  assert_output --partial "compose.yaml"
+  refute_output --partial "just docker build"
+  refute_output --partial "should not be blank"
+  case "${_lang}" in
+    en)
+      assert_output --regexp '([Ff]inished|[Cc]ompleted|[Ss]ucceeded)'
+      assert_output --regexp '(not produced|did not produce|without producing|not created|still missing|not found)'
+      assert_output --regexp '([Cc]heck|[Vv]erify)'
+      assert_output --regexp 'image[[:space:]]+name'
+      assert_output --regexp '[Tt]arget'
+      ;;
+    zh-TW)
+      assert_output --regexp '(建置已完成|建置完成|建置成功)'
+      assert_output --regexp '(沒有產生|未產生|仍不存在)'
+      assert_output --partial "檢查"
+      assert_output --regexp '(映像名稱|映像名)'
+      assert_output --partial "目標"
+      ;;
+    zh-CN)
+      assert_output --regexp '(构建已完成|构建完成|构建成功)'
+      assert_output --regexp '(没有生成|未生成|没有产生|未产生|仍不存在)'
+      assert_output --partial "检查"
+      assert_output --regexp '(镜像名称|镜像名)'
+      assert_output --partial "目标"
+      ;;
+    ja)
+      assert_output --regexp '(ビルド.*(完了|成功)|ビルド後)'
+      assert_output --regexp '(生成され|作成され|見つかりません|存在しません|ありません)'
+      assert_output --regexp '(確認|チェック)'
+      assert_output --partial "イメージ名"
+      assert_output --regexp '(ターゲット|対象)'
+      ;;
+  esac
+}
+
 @test "run.sh never runs compose build with a blank TEST_TOOLS_IMAGE when script/build.sh leaves no image (base#2165)" {
   _downstream_fixture
   printf '#!/usr/bin/env bash\nprintf "script/build.sh %%s\\n" "$*" >> "${BUILD_LOG}"\n' \
     > "${DOWNSTREAM}/script/build.sh"
   chmod +x "${DOWNSTREAM}/script/build.sh"
 
-  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
-  local _run_status="${status}"
-  refute_output --partial "should not be blank"
-  run cat "${BUILD_LOG}"
-  assert_output "script/build.sh devel"
-  if grep -E '^compose .* build ' "${DOCKER_LOG}" > /dev/null; then
-    assert_equal "${_run_status}" 0
-    run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
-    assert_success
-  else
-    assert [ "${_run_status}" -ne 0 ]
-    run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
-    assert_failure
-  fi
+  local _lang _run_status _run_stderr
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${BUILD_LOG}"
+    : > "${DOCKER_LOG}"
+    run --separate-stderr env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --lang "${_lang}" -d
+    _run_status="${status}"
+    _run_stderr="${stderr}"
+    refute_output --partial "should not be blank"
+    run cat "${BUILD_LOG}"
+    assert_output "script/build.sh devel"
+    if grep -E '^compose .* build ' "${DOCKER_LOG}" > /dev/null; then
+      assert_equal "${_run_status}" 0
+      run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+      assert_success
+    else
+      assert [ "${_run_status}" -ne 0 ]
+      _assert_build_image_unresolved_msg "${_lang}" "${_run_stderr}" "mockuser/mockimg:devel"
+      run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+      assert_failure
+    fi
+  done
 }
