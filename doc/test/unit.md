@@ -8908,7 +8908,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
 
-### test/bats/unit/setup_workspace_slot_spec.bats (13)
+### test/bats/unit/setup_workspace_slot_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -8922,9 +8922,15 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `add volumes.mount to a setup.toml without [[volumes]] leaves slot 1 empty (#2929)` | - |
 | `add volumes.mount after clearing slot 1 of two mounts appends as the third (#2929)` | - |
 | `add --local after clearing the workspace leaves setup.toml byte-identical (#2929)` | - |
+| `a data mount alone in slot 1 of setup.local.toml leaves setup.toml byte-identical (#2929)` | - |
 | `add warns when the source directory is missing and names the whole mount (#2929)` | - |
 | `add does not warn for a file, named volume, relative or variable source (#2929)` | - |
 | `add still reuses an empty slot of the other lists (#2929)` | - |
+| `apply keeps a custom container path in slot 1 and still takes WS_PATH from it (#2929)` | - |
+| `apply keeps a missing source mounted at a custom container path and says what it did (#2929)` | - |
+| `apply keeps a file, named volume, relative or variable source in slot 1 and prints WS_PATH (#2929)` | - |
+| `apply says nothing about the portable workspace mount or a cleared slot 1 (#2929)` | - |
+| `apply rewrites a stale workspace mount, naming the whole mount and the replacement (#2929)` | - |
 
 ### test/bats/unit/shell_metrics_spec.bats (59)
 

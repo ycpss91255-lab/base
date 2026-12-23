@@ -80,6 +80,18 @@ _assert_added_mount_survives() {
   _assert_ws "${REPO_REAL}"
 }
 
+_assert_first_mount_kept() {
+  local _mount="$1" _ws="$2"
+  _write_mounts "${REPO}/setup.toml" "${_mount}" "/dev:/dev"
+  cp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+  _apply
+  assert_success
+  APPLY_OUTPUT="${output}"
+  cmp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+  _assert_in_compose "${_mount}"
+  _assert_ws "${_ws}"
+}
+
 @test "add volumes.mount after clearing the workspace: an existing directory keeps WS_PATH (#2929)" {
   _assert_added_mount_survives "${TEMP_DIR}/data:/data"
 }
@@ -151,6 +163,16 @@ _assert_added_mount_survives() {
   _assert_ws "${REPO_REAL}"
 }
 
+@test "a data mount alone in slot 1 of setup.local.toml leaves setup.toml byte-identical (#2929)" {
+  _repo
+  _write_mounts "${REPO}/setup.toml" ''
+  _write_mounts "${REPO}/setup.local.toml" "${TEMP_DIR}/absent:/data"
+  cp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+  _apply
+  assert_success
+  cmp "${REPO}/setup.toml" "${TEMP_DIR}/before"
+}
+
 @test "add warns when the source directory is missing and names the whole mount (#2929)" {
   _repo
   _write_mounts "${REPO}/setup.toml" "${_WORKSPACE}"
@@ -180,4 +202,56 @@ _assert_added_mount_survives() {
   assert_success
   assert_line 'environment	env_1	FOO=bar'
   assert_line 'environment	env_2	KEEP=1'
+}
+
+@test "apply keeps a custom container path in slot 1 and still takes WS_PATH from it (#2929)" {
+  _repo
+  _assert_first_mount_kept "${DATA}:/workspace" "${DATA}"
+}
+
+@test "apply keeps a missing source mounted at a custom container path and says what it did (#2929)" {
+  _repo
+  _assert_first_mount_kept "${TEMP_DIR}/absent:/workspace" "${REPO_REAL}"
+  [[ "${APPLY_OUTPUT}" == *"volumes.mount_1 '${TEMP_DIR}/absent:/workspace'"* ]]
+  [[ "${APPLY_OUTPUT}" == *"was not found on this machine"* ]]
+  [[ "${APPLY_OUTPUT}" == *"WS_PATH is auto-detected as '${REPO_REAL}'"* ]]
+  [[ "${APPLY_OUTPUT}" != *"stale"* ]]
+}
+
+@test "apply keeps a file, named volume, relative or variable source in slot 1 and prints WS_PATH (#2929)" {
+  _repo
+  local _m
+  for _m in "${TEMP_DIR}/one.conf:/c" 'myvol:/d' './reldata:/e' '${HOME}:/f' \
+      '${HOME}:/home/${USER_NAME}/work' 'myvol:/home/${USER_NAME}/work' \
+      '/media/${USER}/ws:/home/${USER_NAME}/work' "${TEMP_DIR}/one.conf:/work"; do
+    _assert_first_mount_kept "${_m}" "${REPO_REAL}"
+    [[ "${APPLY_OUTPUT}" == *"volumes.mount_1 '${_m}'"* ]]
+    [[ "${APPLY_OUTPUT}" == *"WS_PATH is auto-detected as '${REPO_REAL}'"* ]]
+    [[ "${APPLY_OUTPUT}" != *"was not found on this machine"* ]]
+  done
+}
+
+@test "apply says nothing about the portable workspace mount or a cleared slot 1 (#2929)" {
+  _repo
+  local _m
+  for _m in "${_WORKSPACE}" ''; do
+    _write_mounts "${REPO}/setup.toml" "${_m}"
+    _apply
+    assert_success
+    refute_output --partial 'WS_PATH is auto-detected'
+    refute_output --partial 'was not found on this machine'
+  done
+}
+
+@test "apply rewrites a stale workspace mount, naming the whole mount and the replacement (#2929)" {
+  _repo
+  local _old="${TEMP_DIR}/other-machine/repo:/home/\${USER_NAME}/work"
+  _write_mounts "${REPO}/setup.toml" "${_old}" '/dev:/dev'
+  _apply
+  assert_success
+  assert_output --partial "'${_old}'"
+  assert_output --partial "with '${_WORKSPACE}'"
+  _assert_mount 1 "${_WORKSPACE}"
+  _assert_mount 2 '/dev:/dev'
+  _assert_ws "${REPO_REAL}"
 }
