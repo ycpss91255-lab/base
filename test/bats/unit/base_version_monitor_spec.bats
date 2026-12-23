@@ -526,7 +526,8 @@ _first_call_line() {
   _list_line="$(_first_call_line "label-list ")"
   _issue_line="$(_first_call_line "create issue create ")"
   (( _list_line < _issue_line ))
-  ! _first_call_line "label-create "
+  run _first_call_line "label-create "
+  assert_failure
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 
   run grep -E '^create issue create ' "${MOCK_CALLS}"
@@ -547,7 +548,8 @@ _first_call_line() {
   _list_line="$(_first_call_line "label-list ")"
   _issue_line="$(_first_call_line "create issue create ")"
   (( _list_line < _issue_line ))
-  ! _first_call_line "label-create "
+  run _first_call_line "label-create "
+  assert_failure
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 }
 
@@ -568,7 +570,8 @@ _first_call_line() {
   _list_line="$(_first_call_line "label-list ")"
   _issue_line="$(_first_call_line "create issue create ")"
   (( _list_line < _issue_line ))
-  ! _first_call_line "label-create "
+  run _first_call_line "label-create "
+  assert_failure
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 }
 
@@ -587,7 +590,8 @@ _first_call_line() {
   _list_line="$(_first_call_line "label-list ")"
   _issue_line="$(_first_call_line "create issue create ")"
   (( _list_line < _issue_line ))
-  ! _first_call_line "label-create "
+  run _first_call_line "label-create "
+  assert_failure
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 }
 
@@ -619,7 +623,8 @@ _first_call_line() {
   assert_output --partial "HTTP 500: Internal Server Error"
 
   _first_call_line "label-list "
-  ! _first_call_line "label-create "
+  run _first_call_line "label-create "
+  assert_failure
   ! _first_call_line "create issue create "
 }
 
