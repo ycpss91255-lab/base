@@ -649,6 +649,76 @@ EOF
   assert_output $'# note after A\n[[build.args]]\nkey = "B"\nvalue = "2"'
 }
 
+_assert_first_arg_removed() {
+  local -a _keys=() _vals=()
+  run _write_setup_conf "${CONF}" "${CONF}" _keys _vals 'build.arg_1'
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${CONF}"
+  assert_success
+  assert_output ""
+}
+
+@test "_write_setup_conf keeps a comment between the key and a removed multiline value (#2968)" {
+  cat > "${CONF}" <<'EOF'
+[[build.args]]
+key = "A"
+# why A is set
+value = """
+first
+second
+"""
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+# why A is set
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  _assert_first_arg_removed
+}
+
+@test "_write_setup_conf drops a hash line that carries the closing quotes of a removed value (#2968)" {
+  cat > "${CONF}" <<'EOF'
+[[build.args]]
+key = "A"
+value = """
+first
+# inside value"""
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  _assert_first_arg_removed
+}
+
+@test "_write_setup_conf drops a hash line inside a removed literal multiline value (#2968)" {
+  cat > "${CONF}" <<'EOF'
+[[build.args]]
+key = "A"
+value = '''
+# inside value
+'''
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  _assert_first_arg_removed
+}
+
 # why: The one array position that identifies something rather than just
 # ordering it. Removing an entry COMPACTS the ones after it, so `remove
 # volumes.mount_1` promotes whatever was slot 2 -- and slot 1 of

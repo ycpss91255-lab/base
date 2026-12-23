@@ -2277,7 +2277,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (33)
+### test/bats/unit/conf_toml_writer_spec.bats (36)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2314,6 +2314,9 @@ docker interaction from inside the test.
 | `_write_setup_conf keeps trailing notes at EOF after removing the last entry (#2968)` | - |
 | `_write_setup_conf keeps comments when removing the only array entry leaves an empty array (#2968)` | - |
 | `_write_setup_conf drops hash lines inside a removed multiline string and keeps following comment (#2968)` | - |
+| `_write_setup_conf keeps a comment between the key and a removed multiline value (#2968)` | - |
+| `_write_setup_conf drops a hash line that carries the closing quotes of a removed value (#2968)` | - |
+| `_write_setup_conf drops a hash line inside a removed literal multiline value (#2968)` | - |
 | `_write_setup_conf: removing slot 1 of [volumes] while a later mount survives is refused` | The one array position that identifies something rather than just ordering it. Removing an entry COMPACTS the ones after it, so `remove volumes.mount_1` promotes whatever was slot 2 -- and slot 1 of `[volumes]` is the workspace bind, by POSITION and nothing else. Measured both ways on a two-mount file: with the promoted bind's source PRESENT, `_reconcile_workspace_path` honours it as a deliberately pinned workspace with no warning at all and WS_PATH resolves to the operator's data directory; with it ABSENT, the stale-path branch WARNs and overwrites the operator's own bind with the portable workspace mount. Neither is a removal of mount_1. So the save is declined before the rewrite is built -- the answer the converter already gives for a shape it cannot represent faithfully -- and the message names the CLEAR, which is the published opt-out and moves no other slot. |
 | `_write_setup_conf: removing slot 1 of [volumes] when it is the only mount is not refused` | The refusal above has to be NARROW or it is a blanket ban on `remove`. Slot 1 can only be taken over when something is left to promote into it, so removing the one and only mount cannot corrupt anything: the array is replaced by nothing, which is `volumes = []`, and `_reconcile_workspace_path` reads that as the cleared workspace -- its silent branch, which touches no file. This is the control for the containment, pinned through the MERGE rather than the file text. |
 | `_write_setup_conf: a [volumes] removal above slot 1 still compacts` | The second control, and the ordinary case the containment must not touch: an entry ABOVE slot 1. Removing it compacts the entries after it and leaves slot 1 exactly where it was, so the workspace bind is never promoted into or out of. A gate that refused this would have made `setup.sh remove` unusable on `[volumes]` altogether. |
