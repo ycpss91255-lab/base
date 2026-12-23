@@ -1937,3 +1937,24 @@ EOS
   run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
   assert_success
 }
+
+@test "run.sh --build fails with an error when no build script exists (base#2165)" {
+  _downstream_fixture
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+  assert [ ! -e "${DOWNSTREAM}/script/build.sh" ]
+
+  : > "${IMAGE_STATE_DIR}/devel"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
+  assert_failure
+  assert_output --regexp 'build\.sh|build'
+  run grep -E ' (up|down|run|exec|build)( |$)' "${DOCKER_LOG}"
+  assert_failure
+
+  rm -f "${IMAGE_STATE_DIR}/devel"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
+  assert_failure
+  assert_output --regexp 'build\.sh|build'
+  run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+  assert_failure
+}
