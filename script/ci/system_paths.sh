@@ -41,13 +41,6 @@
 #   test/bats/system/** the specs themselves, and test/fixtures/** the
 #                      trees they build.
 #
-#   compose.yaml, justfile, init.sh, upgrade.sh, .dockerignore
-#                      base's own top-level surface: the compose file the
-#                      system job runs through, base's root `just` entry,
-#                      the two compatibility forwarders a consumer executes
-#                      by the paths their released copy names, and the file
-#                      that decides what reaches a build context at all.
-#
 #   .github/workflows/** the workflows that run them.
 #
 # What is deliberately OUTSIDE, because that is what the output is for:
@@ -81,6 +74,7 @@ justfile
 init.sh
 upgrade.sh
 .dockerignore
+.version
 PATHS
 }
 
