@@ -2000,3 +2000,22 @@ EOS
     assert_failure
   done
 }
+
+@test "just docker run -d as the first command builds with TEST_TOOLS_IMAGE and starts in downstream layout (base#2165)" {
+  command -v just > /dev/null 2>&1 \
+    || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
+  _downstream_fixture
+  mkdir -p "${DOWNSTREAM}/script/docker"
+  cp /source/dist/script/justfile "${DOWNSTREAM}/justfile"
+  cp /source/dist/script/docker/justfile.docker "${DOWNSTREAM}/script/docker/justfile.docker"
+  ln -s /source/dist/script/docker/wrapper/build.sh "${DOWNSTREAM}/script/build.sh"
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE just --justfile "${DOWNSTREAM}/justfile" \
+    --working-directory "${DOWNSTREAM}" docker run -d
+  assert_success
+  run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
