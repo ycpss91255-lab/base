@@ -488,6 +488,16 @@ EOF
   [[ "$(ovr_get environment.env_1)" == "FOO=bar" ]]
 }
 
+@test "_edit_list_section mount_: add keeps a cleared slot 1 empty and fills slot 2 (#2929)" {
+  _TUI_CURRENT[volumes.mount_1]=""
+  queue "0|add" "0|/a:/a" "0|add" "0|/b:/b" "0|back"
+  _edit_section_volumes
+  [[ "$(ovr_get volumes.mount_2)" == "/a:/a" ]]
+  [[ "$(ovr_get volumes.mount_3)" == "/b:/b" ]]
+  run ovr_get volumes.mount_1
+  assert_failure
+}
+
 @test "_edit_list_section env_: invalid value shows msgbox + retries" {
   # First inputbox = invalid → msgbox + loop continues with the typed
   # value preserved. Second inputbox = valid. Then back.

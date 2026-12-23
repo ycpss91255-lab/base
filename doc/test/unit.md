@@ -10957,7 +10957,7 @@ the shipped tree rather than kept as a roster
 | `_edit_stage_list: an entry already in the config is offered and can be edited` | a stage list built only from pending overrides would not OFFER the entries already in setup.conf, and the user would have to retype a mount to change it. The row has to be rendered -- asserted here, because the queue would dispatch the click either way -- and editing it has to replace the value rather than append a second entry. |
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
 
-### test/bats/unit/tui_flow_spec.bats (106)
+### test/bats/unit/tui_flow_spec.bats (107)
 
 Interactive-flow tests for `setup_tui.sh` (#189). Sources `setup_tui.sh`
 directly and overrides `_tui_menu` / `_tui_select` / `_tui_inputbox` /
@@ -11061,6 +11061,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_swap_image_rule: source empty — moves target into source slot` | - |
 | `_swap_image_rule: both empty is a no-op` | - |
 | `_edit_list_section env_: add then back writes env_1` | - |
+| `_edit_list_section mount_: add keeps a cleared slot 1 empty and fills slot 2 (#2929)` | - |
 | `_edit_list_section env_: invalid value shows msgbox + retries` | - |
 | `_edit_list_section env_: empty input on existing entry marks removed` | - |
 | `_edit_list_section env_: add → next free index is max+1` | - |
