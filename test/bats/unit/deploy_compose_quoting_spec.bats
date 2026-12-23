@@ -247,3 +247,40 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" '.services.runtime.shm_size' "${_v}"
   done
 }
+
+@test "_generate_resolved_compose: gpu_capabilities quotes unknown tokens with flow chars, quotes, and backslashes (#2971)" {
+  local _d="${BATS_TEST_TMPDIR}/gpu-caps-syn"
+  local _out="${_d}/compose.yaml"
+  local -a _want=('gpu' 'compute' 'a]b' 'c,d' 'e"f' 'g\h')
+  local _i _expr='.services.runtime.deploy.resources.reservations.devices[0].capabilities'
+  _gen_resolved "${_d}" "${_out}" \
+    "[deploy]" 'gpu_mode = "force"' "gpu_count = 1" \
+    "gpu_capabilities = 'gpu compute a]b c,d e\"f g\\h'" 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"'
+  _assert_exact_line "${_out}" \
+    '              capabilities: [gpu, compute, "a]b", "c,d", "e\"f", "g\\h"]'
+  run yq "${_expr} | length" "${_out}"
+  assert_success
+  assert_output "${#_want[@]}"
+  for _i in "${!_want[@]}"; do
+    _assert_yq_str "${_out}" "${_expr}[${_i}]" "${_want[_i]}"
+  done
+}
+
+@test "_generate_resolved_compose: gpu_capabilities quotes unknown boolean and numeric tokens as strings (#2971)" {
+  local _d="${BATS_TEST_TMPDIR}/gpu-caps-type"
+  local _out="${_d}/compose.yaml"
+  local -a _want=('gpu' 'true' '123')
+  local _i _expr='.services.runtime.deploy.resources.reservations.devices[0].capabilities'
+  _gen_resolved "${_d}" "${_out}" \
+    "[deploy]" 'gpu_mode = "force"' "gpu_count = 1" \
+    "gpu_capabilities = 'gpu true 123'" 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"'
+  _assert_exact_line "${_out}" '              capabilities: [gpu, "true", "123"]'
+  run yq "${_expr} | length" "${_out}"
+  assert_success
+  assert_output "${#_want[@]}"
+  for _i in "${!_want[@]}"; do
+    _assert_yq_str "${_out}" "${_expr}[${_i}]" "${_want[_i]}"
+  done
+}
