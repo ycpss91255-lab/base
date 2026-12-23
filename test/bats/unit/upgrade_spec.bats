@@ -1365,7 +1365,7 @@ _setup_gen_conf_consumer() {
   cp -R /source/dist/script .base/dist/
   printf 'mod base "script/base/justfile.base"\n' > justfile
   ln -s ../../.base/dist/script/base/justfile.base script/base/justfile.base
-  printf 'existing\n' > setup.toml
+  printf 'existing = true\n' > setup.toml
   printf 'v1.2.3\n' > .base/.version
   export LOG_FORMAT=text
   printf 'replacement = true\n' > .base/dist/setup.toml
