@@ -4725,6 +4725,19 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
+### test/bats/unit/image_owner_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `a checkout id is stable, differs per path, and follows a symlink (base#1551)` | - |
+| `a checkout id differs per host (base#1551)` | - |
+| `without a usable state directory nothing is written and nothing fails (base#1551)` | - |
+| `only this checkout's label, or one whose directory is gone, counts as built here (base#1551)` | - |
+| `an image docker could not keep is reported, not listed as kept (base#1551)` | - |
+| `an image that keeps another tag, or is absent, needs no kept tag (base#1551)` | - |
+| `a build releases kept tags of its own and of the current image only (base#1551)` | - |
+| `prune removes what this directory built or kept and lists the rest (base#1551)` | - |
+
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
