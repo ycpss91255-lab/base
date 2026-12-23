@@ -16,6 +16,24 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "reset restore commands run as printed for all three files under a path with a space (#2732)" {
+  local f cmd dir="$TEMP_DIR/my repo"
+  mkdir "$dir"
+  for f in setup.toml .env .env.generated; do
+    echo '# first' > "$dir/$f.bak"
+    echo "# mine $f" > "$dir/$f"
+  done
+  run main reset --yes --base-path "$dir"
+  assert_success
+  for f in setup.toml .env .env.generated; do
+    cmd="$(sed -n "s/^.*\(cp -- .*\/${f//./\\.}\.bak\.1.*\)$/\1/p" <<< "$output")"
+    [[ -n "$cmd" ]] || fail "no restore command for $f: $output"
+    rm -f "$dir/$f"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/$f")" "# mine $f"
+  done
+}
+
 @test "apply promotes legacy caches without replacing an older backup (#2732)" {
   _r1270_conf "$TEMP_DIR"
   echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
