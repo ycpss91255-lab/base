@@ -239,7 +239,7 @@ jobs:
   # The declared requirement list lives in
   # script/ci/preflight/build.manifest and is validated by the pure-shell
   # script/ci/preflight.sh — both fetched from base at the SAME ref as
-  # this workflow (github.job_workflow_sha) so the validator can never
+  # this workflow (job.workflow_sha) so the validator can never
   # drift from the worker it guards. Adding a future requirement is one
   # line in that manifest; the preflight follows automatically. The logic
   # is unit- + integration-tested under `just test`; this job is the thin
@@ -259,12 +259,29 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .preflight-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .preflight-base rev-parse HEAD)"
+          if [[ "$actual" != "$WORKER_SHA" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $WORKER_SHA"
+            exit 1
+          fi
       - name: Validate caller contract (preflight)
         env:
           PREFLIGHT_INPUT_IMAGE_NAME: ${{ inputs.image_name }}
@@ -280,12 +297,29 @@ jobs:
     outputs:
       approval_required: ${{ steps.runner.outputs.approval_required }}
     steps:
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .preflight-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .preflight-base rev-parse HEAD)"
+          if [[ "$actual" != "$WORKER_SHA" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $WORKER_SHA"
+            exit 1
+          fi
       - id: runner
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -425,15 +459,32 @@ jobs:
       # #802) so the "a matrix condition that produces no jobs" semantic
       # break is caught by `just test` bats, not only in production. The
       # script is fetched from base at the SAME ref as this workflow
-      # (github.job_workflow_sha) so the resolver can never drift from the
+      # (job.workflow_sha) so the resolver can never drift from the
       # worker it feeds -- the exact version-match pattern the #800
       # preflight uses. The step keeps only the thin GITHUB_OUTPUT plumbing.
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .worker-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .worker-base rev-parse HEAD)"
+          if [[ "$actual" != "$WORKER_SHA" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $WORKER_SHA"
+            exit 1
+          fi
       - id: set
         env:
           PLATFORMS: ${{ inputs.platforms }}
@@ -504,16 +555,33 @@ jobs:
           submodules: ${{ inputs.submodules }}
 
       # #802 -- base-owned worker logic (the cache-scope resolver) is fetched
-      # at the worker's own ref (github.job_workflow_sha) into a dedicated
+      # at the worker's own ref (job.workflow_sha) into a dedicated
       # path so it can never drift from the worker, and never collides with
       # the caller checkout above. Same version-match pattern as the #800
       # preflight job.
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .worker-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .worker-base rev-parse HEAD)"
+          if [[ "$actual" != "$WORKER_SHA" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $WORKER_SHA"
+            exit 1
+          fi
 
       # #1122 -- WHICH tooling image this build consumes, read from the
       # version-matched checkout above rather than from an input.
@@ -609,7 +677,7 @@ jobs:
         # After that, every PR enjoys isolated per-target caches.
         # #802 -- the base-key derivation is pushed down into a pure-shell,
         # host-testable script (script/ci/build_worker/cache_scope.sh),
-        # fetched from base at the worker's own ref (github.job_workflow_sha,
+        # fetched from base at the worker's own ref (job.workflow_sha,
         # checked out below into .worker-base) so it can never drift from the
         # worker it feeds. This step keeps only the GITHUB_OUTPUT plumbing;
         # the per-target suffix (-devel-cache, ...) is still appended at each
