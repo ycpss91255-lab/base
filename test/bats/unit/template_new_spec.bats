@@ -187,3 +187,17 @@ setup_template_recipe() {
   assert_output --partial "unsupported --lang value xx"
   assert [ -d script/local/second ]
 }
+
+@test "just template new --lang zh-TW and zh-CN print the message in the requested script" {
+  setup_template_recipe
+  run just template new first --lang zh-TW
+  assert_success
+  assert [ -d script/local/first ]
+  assert_output --partial "first"
+  assert_output --partial "組"
+  run just template new second --lang zh-CN
+  assert_success
+  assert [ -d script/local/second ]
+  assert_output --partial "second"
+  assert_output --partial "组"
+}
