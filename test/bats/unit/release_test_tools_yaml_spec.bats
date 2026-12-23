@@ -1986,3 +1986,12 @@ _merge_needs() {
   assert_output --partial 'linux/arm64'
   assert_output --partial 'binary architecture confirmed'
 }
+
+@test "release-test-tools.yaml: merge runs when approval is skipped and only after every other upstream succeeded (base#2676)" {
+  run yq '[.jobs.merge.needs] | flatten | sort | join(",")' "${WF}"
+  assert_success
+  assert_output 'approval,approval-classify,build,compute-matrix,smoke-arch'
+  run yq '.jobs.merge.if' "${WF}"
+  assert_success
+  assert_output "!cancelled() && needs.compute-matrix.result == 'success' && needs.build.result == 'success' && needs.smoke-arch.result == 'success' && needs.approval-classify.result == 'success' && (needs.approval-classify.outputs.approval_required != 'true' || needs.approval.result == 'success') && (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository)"
+}
