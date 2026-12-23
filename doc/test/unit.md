@@ -7414,7 +7414,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (83)
+### test/bats/unit/run_sh_spec.bats (98)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7547,6 +7547,21 @@ down --remove-orphans` still runs).
 | `run.sh grants X access to a stage that inherits the X11 mount from devel (base#2665)` | - |
 | `run.sh keeps granting X access when compose.yaml does not describe the target (base#2665)` | - |
 | `_x11_service_uses_display reads the mount of the service and of what it extends, nothing else (base#2665)` | - |
+| `run.sh refuses a project another checkout holds and changes nothing (base#1550)` | - |
+| `run.sh -d still restarts this checkout's own containers (base#1550)` | - |
+| `run.sh starts nothing when it cannot ask who owns the containers (base#1550)` | - |
+| `run.sh --dry-run still previews while another checkout holds the project (base#1550)` | - |
+| `run.sh foreground exit spares a checkout that joined the project meanwhile (base#1550)` | - |
+| `run.sh looks again after the pre-run hook (base#1550)` | - |
+| `run.sh builds a missing image first, then looks again before it starts anything (base#1550)` | - |
+| `run.sh -d looks again after taking its own containers down (base#1550)` | - |
+| `run.sh tries to pull a missing image and builds only when it is still missing (base#1550)` | - |
+| `run.sh starts normally after it built a missing image, and stops when that build fails (base#1550)` | - |
+| `run.sh refuses before it pulls or builds a missing image (base#1550)` | - |
+| `run.sh starts nothing once another checkout joins while build.sh runs (base#1550)` | - |
+| `run.sh starts nothing once another checkout joins while compose pulls or builds the image (base#1550)` | - |
+| `run.sh foreground exit removes nothing when it can no longer ask who owns the containers (base#1550)` | - |
+| `run.sh names the other checkout and both commands in every language (base#1550)` | - |
 
 ### test/bats/unit/runtime_smoke_spec.bats (8)
 
@@ -9450,7 +9465,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (32)
+### test/bats/unit/stop_sh_spec.bats (44)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9506,6 +9521,18 @@ runs).
 | `stop.sh honours an ambient PROJECT_NAME with no .env.generated to read (#1015)` | the seam `just test stop` uses -- the caller that already knows the name hands it over, so no second derivation exists to drift. |
 | `stop.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `stop.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `stop.sh leaves another checkout's containers alone and names its path (base#1550)` | - |
+| `stop.sh removes only its own containers when another checkout shares the project (base#1550)` | - |
+| `stop.sh tears the whole project down when every container is this checkout's (base#1550)` | - |
+| `stop.sh removes nothing when it cannot ask who owns the containers (base#1550)` | - |
+| `stop.sh --dry-run only previews, whoever owns the containers (base#1550)` | - |
+| `stop.sh keeps a container it failed to stop and reports the failure (base#1550)` | - |
+| `stop.sh names the other checkout and both commands in every language (base#1550)` | - |
+| `stop.sh treats a checkout it may not enter as another one, not as gone (base#1550)` | - |
+| `stop.sh treats a path that became a file as gone (base#1550)` | - |
+| `stop.sh prints a command that works when the other checkout has no justfile (base#1550)` | - |
+| `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
+| `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
