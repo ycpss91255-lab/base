@@ -1051,3 +1051,49 @@ STUB
   assert_success
   assert_line --regexp "WARN.*Is a directory"
 }
+
+@test "transcript: only wrapper_transcript_dir reads setup.local.toml while existing keys read only setup.toml (#3031)" {
+  local _repo="${TMP_DIR}/repo_scope" _shared="${TMP_DIR}/shared_scope" _local="${TMP_DIR}/local_scope"
+  local _repo2="${TMP_DIR}/repo_scope2" _repo3="${TMP_DIR}/repo_scope3" _local3="${TMP_DIR}/local_scope3"
+  mkdir -p "${_repo}" "${_local}/build" "${_repo2}" "${_repo3}"
+  printf '[logging]\nwrapper_transcript = true\nwrapper_transcript_keep = 20\nwrapper_transcript_days = 14\nwrapper_transcript_dir = "%s"\n' \
+    "${_shared}" > "${_repo}/setup.toml"
+  printf '[logging]\nwrapper_transcript = false\nwrapper_transcript_keep = 1\nwrapper_transcript_days = 1\nwrapper_transcript_dir = "%s"\n' \
+    "${_local}" > "${_repo}/setup.local.toml"
+  FILE_PATH="${_repo}" run _transcript_enabled
+  assert_success
+  FILE_PATH="${_repo}" run _transcript_conf wrapper_transcript_keep 20
+  assert_success
+  assert_output "20"
+  FILE_PATH="${_repo}" run _transcript_conf wrapper_transcript_days 14
+  assert_success
+  assert_output "14"
+  printf 'old1\n' > "${_local}/build/20260601T000001Z-aaaaaaaa.log"
+  touch -d "5 days ago" "${_local}/build/20260601T000001Z-aaaaaaaa.log"
+  printf 'old2\n' > "${_local}/build/20260601T000002Z-bbbbbbbb.log"
+  touch -d "5 days ago" "${_local}/build/20260601T000002Z-bbbbbbbb.log"
+  _run_transcript_script "${_repo}" build 0
+  assert_success
+  assert [ -L "${_local}/build/latest.log" ]
+  assert [ ! -e "${_shared}/build" ]
+  assert [ -f "${_local}/build/20260601T000001Z-aaaaaaaa.log" ]
+  assert [ -f "${_local}/build/20260601T000002Z-bbbbbbbb.log" ]
+  printf '[logging]\nwrapper_transcript = false\n' > "${_repo2}/setup.toml"
+  printf '[logging]\nwrapper_transcript = true\nwrapper_transcript_keep = 5\nwrapper_transcript_days = 3\n' \
+    > "${_repo2}/setup.local.toml"
+  FILE_PATH="${_repo2}" run _transcript_enabled
+  assert_failure
+  FILE_PATH="${_repo2}" run _transcript_conf wrapper_transcript_keep 20
+  assert_success
+  assert_output "20"
+  FILE_PATH="${_repo2}" run _transcript_conf wrapper_transcript_days 14
+  assert_success
+  assert_output "14"
+  printf '[logging]\nwrapper_transcript = false\nwrapper_transcript_keep = 1\nwrapper_transcript_days = 1\nwrapper_transcript_dir = "%s"\n' \
+    "${_local3}" > "${_repo3}/setup.local.toml"
+  FILE_PATH="${_repo3}" run _transcript_enabled
+  assert_success
+  _run_transcript_script "${_repo3}" stop 0
+  assert_success
+  assert [ -L "${_local3}/stop/latest.log" ]
+}
