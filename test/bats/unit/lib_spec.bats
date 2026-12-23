@@ -54,6 +54,29 @@ SCRIPT
   assert_output ""
 }
 
+@test "_load_env strips unquoted backslashes like shell source while preserving escaped backslashes (#2958)" {
+  local file1="${BATS_TEST_TMPDIR}/unquoted-1.env"
+  local file2="${BATS_TEST_TMPDIR}/unquoted-2.env"
+  {
+    printf '%s\n' \
+      'USER_NAME=corp\alice' \
+      'DOCKER_HUB_USER=corp\alice' \
+      'PROJECT_NAME=corp\alice-uprobe' \
+      'USER_GROUP=corp\team'
+    printf '%s=%q\n' ESCAPED_BACKSLASH 'corp\alice'
+  } > "${file1}"
+  printf '%s\n' 'USER_GROUP=dom\users' > "${file2}"
+  run bash -e -c '
+    source "$1"
+    _load_env "$2"
+    g1="${USER_GROUP}"
+    _load_env "$3"
+    printf "%s\n" "${USER_NAME}" "${DOCKER_HUB_USER}" "${PROJECT_NAME}" "${g1}" "${USER_GROUP}" "${ESCAPED_BACKSLASH}"
+  ' bash "${LIB}" "${file1}" "${file2}"
+  assert_success
+  assert_output "$(printf '%s\n' 'corpalice' 'corpalice' 'corpalice-uprobe' 'corpteam' 'domusers' 'corp\alice')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
