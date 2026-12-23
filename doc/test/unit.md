@@ -7608,7 +7608,7 @@ translation in any locale fails CI.
 | `no key is both SCHEMA_VALIDATOR-registered and SCHEMA_FREEFORM-opted-out (#876)` | - |
 | `every SCHEMA_SECTIONS section has at least one SCHEMA_VALIDATOR row (base#1095)` | base#1095 -- `tmpfs` was the one SCHEMA_SECTIONS entry with no SCHEMA_VALIDATOR row of any kind, so `setup.sh set tmpfs.tmpfs_1` accepted a value carrying a newline and _emit_tmpfs_block wrote it into compose.yaml as two list items. Deriving the population from SCHEMA_SECTIONS and the evidence from SCHEMA_VALIDATOR's keys is what makes the NEXT unvalidated section a red test rather than the next operator's surprise. |
 
-### test/bats/unit/schema_spec.bats (32)
+### test/bats/unit/schema_spec.bats (33)
 
 Covers the setup.conf validation registry (`lib/schema.sh`, #560): the
 single `_schema_validate <section> <key> <value>` gate that both setup.sh
@@ -7658,6 +7658,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [deploy] keys the resolver reads (#876)` | - |
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
+| `_schema_validate accepts empty and valid wrapper_transcript_dir paths and rejects blank or newline (#3031)` | - |
 
 ### test/bats/unit/select_runner_spec.bats (40)
 
