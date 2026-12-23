@@ -2397,3 +2397,205 @@ ${_why}"
   [[ "${_got[0]}" == "extra" ]]
   [[ "${_got[1]}" == "other" ]]
 }
+
+@test "_commit_and_setup: scalar and hash-containing updates keep trailing comments (#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[network]
+mode = "host"
+ipc = "host"
+
+[logging]
+max_file = 3
+EOF
+  cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
+[network]
+# keep network note
+mode = "host" # why host
+ipc = "host"#tight
+
+[logging]
+max_file = 3 # keep int
+
+[environment]
+env_1 = "COLOR=#fff" # white
+env_2 = 'TAG=#raw' # single
+env_3 = "SAY=\"#hi\"" # escaped
+env_4 = 'RAW=end\' # after-bs
+
+[lifecycle]
+watchdog_check = "echo # inside" # outside
+EOF
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set network.mode bridge
+  _override_set network.ipc private
+  _override_set logging.max_file 7
+  _override_set environment.env_1 'COLOR=#000'
+  _override_set environment.env_2 'TAG=#new'
+  _override_set environment.env_3 'SAY="#bye"'
+  _override_set environment.env_4 'RAW=ok#2'
+  _override_set lifecycle.watchdog_check 'say # x'
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+
+  run grep -Fx '# keep network note' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'mode = "bridge" # why host' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Ex 'ipc = "private"[[:space:]]*#tight' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'max_file = 7 # keep int' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'env_1 = "COLOR=#000" # white' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'env_2 = "TAG=#new" # single' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'env_3 = "SAY=\"#bye\"" # escaped' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'env_4 = "RAW=ok#2" # after-bs' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'watchdog_check = "say # x" # outside' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+
+  assert_equal "$(effective network mode)" "bridge"
+  assert_equal "$(effective network ipc)" "private"
+  assert_equal "$(effective logging max_file)" "7"
+  assert_equal "$(effective environment env_1)" "COLOR=#000"
+  assert_equal "$(effective environment env_2)" "TAG=#new"
+  assert_equal "$(effective environment env_3)" 'SAY="#bye"'
+  assert_equal "$(effective environment env_4)" "RAW=ok#2"
+  assert_equal "$(effective lifecycle watchdog_check)" "say # x"
+}
+
+@test "_commit_and_setup: array updates keep per-key comments, order, additions and removed-field comments (#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
+[[build.args]]
+# in A
+value = "1" # va
+key = "A" # ka
+
+[[volumes]]
+# top note
+source = "/a" # sa
+target = "/b" # ta
+# tail note
+
+[[volumes]]
+source = "/c" # sc
+mode = "rw" # mc
+target = "/d" # td
+
+[[volumes]]
+# empty slot note
+EOF
+  cat > "${BATS_TEST_TMPDIR}/want.toml" <<'EOF'
+[[build.args]]
+# in A
+value = "2" # va
+key = "A" # ka
+
+[[volumes]]
+# top note
+source = "/x" # sa
+target = "/y" # ta
+mode = "ro"
+# tail note
+
+[[volumes]]
+source = "/u" # sc
+# mc
+target = "/v" # td
+
+[[volumes]]
+source = "/p"
+target = "/q"
+# empty slot note
+EOF
+
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set build.arg_1 A=2
+  _override_set volumes.mount_1 /x:/y:ro
+  _override_set volumes.mount_2 /u:/v
+  _override_set volumes.mount_3 /p:/q
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+
+  run diff -u "${BATS_TEST_TMPDIR}/want.toml" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run effective_family build build.args
+  assert_success
+  assert_line --index 0 'A=2'
+  run effective_family volumes volumes
+  assert_success
+  assert_line --index 0 '/x:/y:ro'
+  assert_line --index 1 '/u:/v'
+  assert_line --index 2 '/p:/q'
+}
+
+@test "_commit_and_setup: output matches setup set on identical edits with inline comments (#2982)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  local _cli_repo="${BATS_TEST_TMPDIR}/cli_repo"
+  mkdir -p "${_cli_repo}"
+  cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
+[network]
+mode = "host" # why host
+
+[environment]
+env_1 = "COLOR=#fff" # white
+
+[[build.args]]
+# in A
+key = "A" # ka
+value = "1" # va
+
+[[volumes]]
+source = "/a" # sa
+target = "/b" # ta
+
+[[volumes]]
+source = "/c" # sc
+target = "/d" # td
+mode = "rw" # mc
+EOF
+  cp "${_CHAIN_REPO}/setup.toml" "${_cli_repo}/setup.toml"
+
+  run bash /source/dist/script/docker/wrapper/setup.sh set network.mode bridge --base-path "${_cli_repo}" -q
+  assert_success
+  run bash /source/dist/script/docker/wrapper/setup.sh set environment.env_1 'COLOR=#000' --base-path "${_cli_repo}" -q
+  assert_success
+  run bash /source/dist/script/docker/wrapper/setup.sh set build.arg_1 A=2 --base-path "${_cli_repo}" -q
+  assert_success
+  run bash /source/dist/script/docker/wrapper/setup.sh set volumes.mount_1 /x:/y:ro --base-path "${_cli_repo}" -q
+  assert_success
+  run bash /source/dist/script/docker/wrapper/setup.sh set volumes.mount_2 /u:/v --base-path "${_cli_repo}" -q
+  assert_success
+
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set network.mode bridge
+  _override_set environment.env_1 'COLOR=#000'
+  _override_set build.arg_1 A=2
+  _override_set volumes.mount_1 /x:/y:ro
+  _override_set volumes.mount_2 /u:/v
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+
+  run grep -Fx 'mode = "bridge" # why host' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'env_1 = "COLOR=#000" # white' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx 'key = "A" # ka' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run grep -Fx '# mc' "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  run diff -u "${_cli_repo}/setup.toml" "${_CHAIN_REPO}/setup.toml"
+  assert_success
+  assert_output ""
+}
