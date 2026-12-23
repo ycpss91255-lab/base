@@ -1556,3 +1556,46 @@ EOS
   refute_output --partial " down"
   refute_output --regexp '(stop|rm) .*cid-other'
 }
+
+@test "run.sh looks again after the pre-run hook (base#1550)" {
+  _owner_fixture
+  mkdir -p "${SANDBOX}/script/hooks/pre"
+  printf '#!/usr/bin/env bash\nprintf "%%b\\n" "${OTHER_ROW}" >> "${OWNER_ROWS}"\n' > "${SANDBOX}/script/hooks/pre/run.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/run.sh"
+  local _args
+  for _args in "-d" "-- true"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh builds a missing image first, then looks again before it starts anything (base#1550)" {
+  _owner_fixture
+  export IMAGE_ABSENT=1 OTHER_ROW_ON=build
+  local _args
+  for _args in "-d" "-- true" "-t runtime" "--build -d"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh -d looks again after taking its own containers down (base#1550)" {
+  _owner_fixture
+  OTHER_ROW_ON=down run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+  run grep -E ' up ' "${DOCKER_LOG}"
+  assert_failure
+}
