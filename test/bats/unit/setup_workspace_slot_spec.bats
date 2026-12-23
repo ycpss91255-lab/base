@@ -292,3 +292,28 @@ _no_volumes_section() {
 @test "every kind of source added to a setup.toml without [[volumes]] survives apply (#2929)" {
   _assert_sources_survive_after _no_volumes_section
 }
+
+@test "apply keeps a missing source whose container path only resembles the workspace (#2929)" {
+  _repo
+  local _target
+  for _target in '/home/${USER_NAME}/data' '/home/${USER_NAME}/work/sub' \
+      '/home/work' '/srv/work' '/workspace'; do
+    _assert_first_mount_kept "${TEMP_DIR}/absent:${_target}" "${REPO_REAL}"
+    [[ "${APPLY_OUTPUT}" == *"volumes.mount_1 '${TEMP_DIR}/absent:${_target}'"* ]]
+  done
+}
+
+@test "apply rewrites a stale workspace mount under a literal user name or /work (#2929)" {
+  _repo
+  local _target _old
+  for _target in '/home/alice/work' '/work'; do
+    _old="${TEMP_DIR}/other-machine/repo:${_target}"
+    _write_mounts "${REPO}/setup.toml" "${_old}" '/dev:/dev'
+    _apply
+    assert_success
+    assert_output --partial "'${_old}'"
+    _assert_mount 1 "${_WORKSPACE}"
+    _assert_mount 2 '/dev:/dev'
+    _assert_ws "${REPO_REAL}"
+  done
+}
