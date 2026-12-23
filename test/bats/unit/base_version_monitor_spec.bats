@@ -688,3 +688,21 @@ _first_call_line() {
   assert_success
   assert_output --partial "--label Base-Upgrade"
 }
+
+@test "run: a label name containing the wanted name as one word does not count as existing (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'base-upgrade old\nold base-upgrade'
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _create_line _issue_line
+  _create_line="$(_first_call_line "label-create ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _create_line < _issue_line ))
+
+  run cat "${MOCK_CREATED_LABELS_FILE}"
+  assert_output "base-upgrade"
+}
