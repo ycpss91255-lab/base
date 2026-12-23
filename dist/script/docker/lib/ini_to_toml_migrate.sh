@@ -631,11 +631,36 @@ EOF
 # converted. That is strictly worse than either endpoint, and it is the
 # successful-conversion side of the containment base#1137 closed from the
 # failed side.
+_ini_to_toml_backup_slots() {
+  local _root="${1%/}" _src="$2" _f _suffix _n=1
+  local _ini="${_root}/${_src}"
+  for _f in "${_ini}".bak.[0-9]*; do
+    _suffix="${_f#"${_ini}.bak."}"
+    if [[ "${_suffix}" =~ ^[0-9]+$ ]] && [[ -e "${_f}" || -L "${_f}" ]]; then
+      printf '%s\n' "${_src}.bak.${_suffix}"
+    fi
+  done
+  if [[ -f "${_ini}" ]]; then
+    _f="$(_config_backup_path "${_ini}")"
+    [[ "${_f}" == "${_ini}.bak" ]] || printf '%s\n' "${_f#"${_root}/"}"
+    return 0
+  fi
+  if [[ -f "${_ini}.bak" || -L "${_ini}.bak" ]]; then
+    while [[ -f "${_ini}.bak.${_n}" || -L "${_ini}.bak.${_n}" ]]; do
+      _n=$(( _n + 1 ))
+    done
+    printf '%s\n' "${_src}.bak.${_n}"
+  fi
+}
+
 _ini_to_toml_migration_paths() {
-  local _src _dst
+  local _root="${1:-}" _src _dst
   while IFS=$'\t' read -r _src _dst; do
     [[ -n "${_src}" && -n "${_dst}" ]] || continue
     printf '%s\n%s.bak\n%s\n' "${_src}" "${_src}" "${_dst}"
+    if [[ -n "${_root}" ]]; then
+      _ini_to_toml_backup_slots "${_root}" "${_src}"
+    fi
   done < <(_ini_to_toml_conversions)
 }
 

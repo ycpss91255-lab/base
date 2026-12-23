@@ -1036,7 +1036,7 @@ test/smoke
 test/bats/smoke
 EOF
   _init_retired_root_paths
-  _ini_to_toml_migration_paths
+  _ini_to_toml_migration_paths "${REPO_ROOT:-}"
 }
 
 # _init_retired_root_paths
@@ -1077,6 +1077,8 @@ _init_snapshot() {
     || _error "cannot create the resync snapshot directory"
   : > "${_INIT_ROLLBACK_DIR}/present" \
     || _error "cannot write the resync snapshot manifest"
+  _init_protected_paths > "${_INIT_ROLLBACK_DIR}/paths" \
+    || _error "cannot record protected paths before the resync"
 
   local _path _live _copy
   while IFS= read -r _path; do
@@ -1092,7 +1094,7 @@ _init_snapshot() {
     cp -a -- "${_live}" "${_copy}" \
       || _error "cannot snapshot ${_path} before the resync"
     printf '%s\n' "${_path}" >> "${_INIT_ROLLBACK_DIR}/present"
-  done < <(_init_protected_paths)
+  done < "${_INIT_ROLLBACK_DIR}/paths"
 
   _init_snapshot_index
 }
@@ -1139,6 +1141,14 @@ _init_snapshot_index() {
 #   removed: a rollback that "restores" by deleting the user's file is
 #   worse than the half-written state it was undoing, and the caller
 #   reports the failure instead of claiming a restore that did not happen.
+_init_rollback_paths() {
+  if [[ -f "${_INIT_ROLLBACK_DIR}/paths" ]]; then
+    cat -- "${_INIT_ROLLBACK_DIR}/paths"
+  else
+    _init_protected_paths
+  fi
+}
+
 _init_restore_tree() {
   local -a _present=()
   if [[ -f "${_INIT_ROLLBACK_DIR}/present" ]]; then
@@ -1171,7 +1181,7 @@ _init_restore_tree() {
     rm -rf -- "${_live}" || { _rc=1; continue; }
     mkdir -p -- "$(dirname -- "${_live}")" || { _rc=1; continue; }
     cp -a -- "${_copy}" "${_live}" || _rc=1
-  done < <(_init_protected_paths)
+  done < <(_init_rollback_paths)
 
   return "${_rc}"
 }
