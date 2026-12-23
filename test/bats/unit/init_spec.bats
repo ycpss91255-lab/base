@@ -2514,19 +2514,25 @@ _assert_tree_untouched() {
   _git_init_tmp_repo compose.yaml
   _init_snapshot
   git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
-  local _real_git
+  local _real_git _hit="${MOCK_DIR}/update-index.hit"
   _real_git="$(command -v git)"
   mock_cmd "git" "
     for _arg in \"\$@\"; do
       if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        printf 'hit\n' >> \"${_hit}\"
         cat >/dev/null
         exit 0
       fi
     done
     exec \"${_real_git}\" \"\$@\""
+  hash -r
 
   run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
   assert_failure
+  run "${_real_git}" -C "${TMP_REPO}" ls-files -- compose.yaml
+  assert_success
+  assert_output ""
   _init_rollback_cleanup
 }
 
@@ -2535,11 +2541,12 @@ _assert_tree_untouched() {
   _git_init_tmp_repo compose.yaml
   _init_snapshot
   git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
-  local _real_git
+  local _real_git _hit="${MOCK_DIR}/ls-files.hit"
   _real_git="$(command -v git)"
   mock_cmd "git" "
     for _arg in \"\$@\"; do
       if [[ \"\${_arg}\" == \"ls-files\" ]]; then
+        printf 'hit\n' >> \"${_hit}\"
         echo \"fatal: injected ls-files failure\" >&2
         exit 128
       fi
@@ -2549,8 +2556,10 @@ _assert_tree_untouched() {
       fi
     done
     exec \"${_real_git}\" \"\$@\""
+  hash -r
 
   run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
   assert_failure
   _init_rollback_cleanup
 }
@@ -2589,19 +2598,25 @@ _assert_tree_untouched() {
   _git_init_tmp_repo compose.yaml .env.generated
   _init_snapshot
   git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
-  local _real_git
+  local _real_git _hit="${MOCK_DIR}/update-index.hit"
   _real_git="$(command -v git)"
   mock_cmd "git" "
     for _arg in \"\$@\"; do
       if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        printf 'hit\n' >> \"${_hit}\"
         cat >/dev/null
         exit 0
       fi
     done
     exec \"${_real_git}\" \"\$@\""
+  hash -r
 
   run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
   assert_failure
+  run "${_real_git}" -C "${TMP_REPO}" ls-files -- compose.yaml
+  assert_success
+  assert_output ""
   _init_rollback_cleanup
 }
 
@@ -2610,11 +2625,15 @@ _assert_tree_untouched() {
   _git_init_tmp_repo compose.yaml
   _init_snapshot
   git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _hit="${MOCK_DIR}/git-fail.hit"
   mock_cmd "git" "
+    printf 'hit\n' >> \"${_hit}\"
     echo \"fatal: injected git failure\" >&2
     exit 128"
+  hash -r
 
   run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
   assert_failure
   _init_rollback_cleanup
 }
