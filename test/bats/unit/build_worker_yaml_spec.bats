@@ -804,6 +804,31 @@ FROM debian:bookworm AS foo-test' foo
   }
 }
 
+@test "build-worker.yaml: the 4 warn steps pass only buildx.build.ref JSON in BUILD_METADATA with empty-string fallback (base#2608)" {
+  local _metas _expected _id
+  _metas="$(yq -N '.jobs.build.steps[]
+    | select((.run // "") | contains("cache_export_warn.sh"))
+    | select(.name != "Build extra stages")
+    | .env.BUILD_METADATA // "-"' "${WF}")"
+  _expected="$(for _id in build_devel_test build_devel build_runtime_test build_runtime; do
+    printf '%s%s%s\n' \
+      '${{ format('\''{{"buildx.build.ref":{0}}}'\'', toJSON(fromJSON(steps.' \
+      "${_id}" \
+      '.outputs.metadata || '\''{}'\'')['\''buildx.build.ref'\''])) }}'
+  done)"
+  assert_equal "${_metas}" "${_expected}"
+}
+
+@test "build-worker.yaml: no env value carries a whole outputs.metadata (base#2608)" {
+  local _envs _bad
+  _envs="$(yq -N '.. | select(tag == "!!map" and has("env")) | .env | to_entries | .[] | .key + "=" + .value' "${WF}")"
+  run grep -c 'outputs\.metadata' <<<"${_envs}"
+  assert_output "4"
+  _bad="$(grep -F 'outputs.metadata' <<<"${_envs}" \
+    | grep -vF "['buildx.build.ref']" || true)"
+  assert_equal "${_bad}" ""
+}
+
 # why: The deletion asserted as a property rather than as the absence of
 # one string. `cache_backend: registry` could never work -- its cache
 # export needed `packages: write` on a job that declares a read-only block,
