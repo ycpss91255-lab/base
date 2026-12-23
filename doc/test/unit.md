@@ -4827,7 +4827,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (139)
+### test/bats/unit/init_spec.bats (141)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -4977,6 +4977,8 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `_init_restore_index: returns non-zero when update-index exits 0 without restoring entries (#2714)` | - |
 | `_init_restore_index: returns non-zero when git ls-files fails during restore (#2714)` | - |
 | `_init_restore_index: a subdirectory entry leaves a same-named top-level entry alone (#2714)` | - |
+| `_init_restore_index: returns non-zero when one of several snapshot entries stays missing (#2714)` | - |
+| `_init_restore_index: returns non-zero when every git command fails with entries to restore (#2714)` | - |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 
