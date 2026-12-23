@@ -1509,23 +1509,6 @@ _setup_remove() {
   _setup_warn_shadowed_write "${_base_path}" "${_section}" "${_is_local}"
 }
 
-_reset_conf_backup_targets() {
-  local _root="${1%/}"
-  local _target
-  for _target in "${_root}/setup.toml" "${_root}/.env" "${_root}/.env.generated"; do
-    if [[ -f "${_target}" ]]; then
-      printf '%s\n' "${_target}"
-    fi
-  done
-}
-
-_reset_conf_backup() {
-  local _target
-  while IFS= read -r _target; do
-    cp -f -- "${_target}" "${_target}.bak" || return 1
-  done < <(_reset_conf_backup_targets "$1")
-}
-
 # ════════════════════════════════════════════════════════════════════
 # _setup_reset
 #
@@ -1615,7 +1598,7 @@ _setup_reset() {
     esac
   fi
 
-  _reset_conf_backup "${_base_path}" || return 1
+  _reset_conf_backup setup "${_base_path}" "${_quiet}" || return 1
   rm -f -- "${_conf}" || return 1
 
   if [[ "${_quiet}" -eq 0 ]]; then
@@ -2514,15 +2497,19 @@ _setup_apply() {
   # Every emitter succeeded: commit the set as one unit. The legacy
   # cache's backup is staged too, so it lands with the set or not at all.
   local -a _commit=()
+  local _legacy_backup=""
   if (( _legacy_cache )); then
-    if ! cp -- "${_container_env_file}" "${_stage_dir}/.env.bak"; then
-      _log_err setup apply_commit_failed \
-        "display=[setup] apply: could not back up the legacy cache ${_container_env_file}; nothing was written" \
-        "path=${_container_env_file}"
-      rm -rf -- "${_stage_dir}"
-      return 1
+    _legacy_backup="$(_config_backup_path "${_container_env_file}")"
+    if ! _config_backup_is_copy "${_container_env_file}" "${_legacy_backup}"; then
+      if ! cp -- "${_container_env_file}" "${_stage_dir}/.env.bak"; then
+        _log_err setup apply_commit_failed \
+          "display=[setup] apply: could not back up the legacy cache ${_container_env_file}; nothing was written" \
+          "path=${_container_env_file}"
+        rm -rf -- "${_stage_dir}"
+        return 1
+      fi
+      _commit+=("${_stage_dir}/.env.bak" "${_legacy_backup}")
     fi
-    _commit+=("${_stage_dir}/.env.bak" "${_container_env_file}.bak")
   fi
   _commit+=("${_stg_env_file}" "${_env_file}")
   _commit+=("${_stg_container_env_file}" "${_container_env_file}")
@@ -2535,6 +2522,9 @@ _setup_apply() {
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
+  if [[ -n "${_legacy_backup}" && "${_quiet}" -eq 0 ]]; then
+    _config_backup_notice setup "${_container_env_file}" "${_legacy_backup}"
+  fi
 
   _report_config_components "${_base_path}" ${_cfg_components[@]+"${_cfg_components[@]}"}
 

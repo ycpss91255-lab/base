@@ -87,6 +87,7 @@ usage() {
   --reset-conf   用 template 預設值覆蓋 setup.toml。先備份存在的檔案：
                  setup.toml → setup.toml.bak、.env → .env.bak、
                  .env.generated → .env.generated.bak。
+                 既有備份內容不同時會保留，新備份改名為 .bak.1、.bak.2…
                  需確認，可用 -y 跳過。之後會自動重跑 setup。
   -y, --yes      略過 --reset-conf 的互動確認
   --no-cache     強制不使用 cache 重建
@@ -140,6 +141,7 @@ EOF
   --reset-conf   用 template 默认值覆盖 setup.toml。先备份存在的文件：
                  setup.toml → setup.toml.bak、.env → .env.bak、
                  .env.generated → .env.generated.bak。
+                 现有备份内容不同时会保留，新备份改名为 .bak.1、.bak.2…
                  需确认，可用 -y 跳过。之后会自动重跑 setup。
   -y, --yes      跳过 --reset-conf 的交互确认
   --no-cache     强制不使用 cache 重建
@@ -195,6 +197,7 @@ EOF
                  既存ファイルを先にバックアップ：
                  setup.toml → setup.toml.bak、.env → .env.bak、
                  .env.generated → .env.generated.bak。
+                 内容の異なる既存のバックアップは残し、新しいものを .bak.1、.bak.2… とします。
                  確認プロンプトは -y でスキップ。
                  その後 setup を再実行。
   -y, --yes      --reset-conf の確認プロンプトをスキップ
@@ -255,6 +258,8 @@ Options:
   --reset-conf   Overwrite setup.toml with template defaults. Backs up
                  existing files first: setup.toml → setup.toml.bak,
                  .env → .env.bak, .env.generated → .env.generated.bak.
+                 An existing backup with other content is kept; the
+                 new one becomes .bak.1, .bak.2, and so on.
                  Prompts for confirmation; pass -y to skip. Triggers
                  a setup.sh rerun afterward so .env / .env.generated / compose.yaml follow
                  the fresh conf.
@@ -455,14 +460,12 @@ main() {
   # subsequent setup.sh invocation regenerates .env / .env.generated / compose.yaml from
   # the fresh conf.
   if [[ "${RESET_CONF}" == true ]]; then
-    local _backup_targets _target
-    _backup_targets="$(_reset_conf_backup_targets "${FILE_PATH}")"
-    if [[ -n "${_backup_targets}" ]]; then
+    local _backup_plan
+    _backup_plan="$(_reset_conf_backup_plan "${FILE_PATH}")"
+    if [[ -n "${_backup_plan}" ]]; then
       if [[ "${ASSUME_YES}" != true && "${DRY_RUN}" != true ]]; then
         printf "[build] --reset-conf will overwrite:\n" >&2
-        while IFS= read -r _target; do
-          printf "  %s (backup → %s.bak)\n" "${_target}" "${_target}" >&2
-        done <<< "${_backup_targets}"
+        printf '%s\n' "${_backup_plan}" >&2
         printf "[build] proceed? [y/N] " >&2
         local _reply
         # `read` returns non-zero on EOF (closed/non-tty stdin without
