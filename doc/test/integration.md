@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **790 tests**.
+Integration specs under `test/bats/integration/`: **792 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1280,7 +1280,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (13)
+### test/bats/integration/gitignore_sync_spec.bats (15)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1290,6 +1290,8 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 
 | Test | Description |
 |------|-------------|
+| `init --gen-conf --force preserves the first backup across repeated resets (#2732)` | - |
+| `upgrade delegated force reset preserves the first backup (#2732)` | - |
 | `init.sh new-repo: .gitignore contains all canonical entries (#507: runtime.env retired)` | - |
 | `init.sh new-repo: .gitignore has the 'managed by template' marker` | Marker comment present |
 | `init.sh new-repo: .dockerignore contains all canonical derived entries (#604)` | - |

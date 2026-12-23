@@ -15,6 +15,34 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init --gen-conf --force preserves the first backup across repeated resets (#2732)" {
+  cp .base/dist/setup.toml setup.toml
+  echo '# MINE' >> setup.toml
+  cp setup.toml original
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_success
+  cmp original setup.toml.bak
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_success
+  cmp original setup.toml.bak
+  cmp .base/dist/setup.toml setup.toml.bak.1
+  assert_output --partial 'setup.toml.bak.1'
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_success
+  refute [ -e setup.toml.bak.2 ]
+}
+
+@test "upgrade delegated force reset preserves the first backup (#2732)" {
+  git init -q
+  echo '# MINE' > setup.toml
+  run bash .base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  run bash .base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  assert_equal "$(cat setup.toml.bak)" '# MINE'
+  cmp .base/dist/setup.toml setup.toml.bak.1
+}
+
 setup() {
   export LOG_FORMAT=text
   load "${BATS_TEST_DIRNAME}/../unit/test_helper"
