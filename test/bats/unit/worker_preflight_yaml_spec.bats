@@ -7,7 +7,7 @@
 # integration-tested in ci_preflight_contract_spec.bats. These tests lock
 # the thin GHA wiring: a preflight job that (a) runs before the real work
 # gates on it, (b) fetches the validator + manifest from base at the SAME
-# ref as the worker (github.job_workflow_sha, so the validator can never
+# ref as the worker (job.workflow_sha, so the validator can never
 # drift from the worker it guards), and (c) calls preflight.sh with the
 # per-worker manifest and the real inputs exported into the env vars the
 # manifest names.
@@ -16,7 +16,7 @@
 # `release-worker.yaml` wire in the caller-contract preflight: a `preflight`
 # job that the real build / release job gates on (its `needs:` list includes
 # it), fetching the validator + manifest from base at the worker's own ref
-# (`github.job_workflow_sha`, so the validator can never drift from the
+# (`job.workflow_sha`, so the validator can never drift from the
 # worker it guards), then calling `preflight.sh` with the per-worker
 # manifest and the real inputs exported into the env vars the manifest
 # names. Plus the invariant that connects the two halves: a manifest may
@@ -42,6 +42,31 @@ setup() {
 
 # ── build-worker.yaml ─────────────────────────────────────────────────
 
+_base_checkouts() {
+  yq -o=json '.' "$1" | jq -ce '
+    .jobs | to_entries[] | .key as $job | .value.steps // [] |
+    . as $steps | to_entries[] | .key as $i | .value |
+    select((.uses // "" | startswith("actions/checkout@")) and
+      (.with.repository == "ycpss91255-lab/base" or
+       (.with.path // "" | test("^\\.(worker|release|preflight)-base$")))) |
+    {job: $job, checkout: .with, before: (if $i > 0 then $steps[$i-1] else null end),
+     after: $steps[$i+1]}'
+}
+
+_check_worker_refs() {
+  local wf rows row
+  for wf in "$BUILD_WF" "$RELEASE_WF" "/source/.github/workflows/publish-worker.yaml"; do
+    rows="$(_base_checkouts "$wf")"
+    while IFS= read -r row; do
+      echo "$wf $row"
+      jq -e '.checkout.repository == "ycpss91255-lab/base" and
+        (.checkout.ref | gsub("[[:space:]]"; "") == "${{job.workflow_sha}}")' <<< "$row"
+    done <<< "$rows"
+    run grep -F 'github.job_workflow_sha' "$wf"
+    assert_failure 1
+  done
+}
+
 @test "build-worker.yaml: declares a preflight job (#800)" {
   run code_grep -E '^  preflight:$' "${BUILD_WF}"
   assert_success
@@ -54,9 +79,11 @@ setup() {
   assert_success
 }
 
-@test "build-worker.yaml: preflight fetches the validator at the worker's own ref (job_workflow_sha, no drift) (#800)" {
-  run code_grep -F 'ref: ${{ github.job_workflow_sha }}' "${BUILD_WF}"
+@test "build-worker.yaml: preflight fetches the validator at the worker's own ref (job.workflow_sha, no drift) (#800)" {
+  _check_worker_refs
+  run yq -r '.jobs.preflight.steps[] | select(.with.repository == "ycpss91255-lab/base") | .with.ref' "${BUILD_WF}"
   assert_success
+  assert_output '${{ job.workflow_sha }}'
   run code_grep -F 'repository: ycpss91255-lab/base' "${BUILD_WF}"
   assert_success
 }

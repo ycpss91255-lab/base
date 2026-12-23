@@ -99,7 +99,7 @@
 #
 # - #802 push worker logic down: `compute-matrix` delegates to
 # `compute_matrix.sh` (no inline platform fan-out) and version-matches it
-# via `job_workflow_sha` into `.worker-base`, `Compute cache scope`
+# via `job.workflow_sha` into `.worker-base`, `Compute cache scope`
 # delegates to `cache_scope.sh` (feeds IMAGE_NAME / CACHE_VARIANT /
 # HARDWARE, no inline derivation), build job checks out base worker source
 # into `.worker-base`
@@ -1071,16 +1071,16 @@ _classify() {
   [ "${status}" -ne 0 ] || [ -z "${output}" ]
 }
 
-@test "build-worker.yaml: compute-matrix version-matches the script via job_workflow_sha (#802)" {
+@test "build-worker.yaml: compute-matrix version-matches the script via job.workflow_sha (#802)" {
   # The script is fetched from base at the SAME ref as this workflow, so the
   # resolver can never drift from the worker it feeds -- the exact
   # version-match pattern the caller-contract preflight uses. Assert the compute-matrix
-  # job checks out ycpss91255-lab/base at github.job_workflow_sha into
+  # job checks out ycpss91255-lab/base at job.workflow_sha into
   # the .worker-base path the delegating call reads from.
   run yaml_job_lines "${WF}" compute-matrix
   assert_success
   assert_output --partial 'repository: ycpss91255-lab/base'
-  assert_output --partial 'ref: ${{ github.job_workflow_sha }}'
+  assert_output --partial 'ref: ${{ job.workflow_sha }}'
   assert_output --partial 'path: .worker-base'
 }
 
@@ -1105,14 +1105,14 @@ _classify() {
   [ "${status}" -ne 0 ] || [ -z "${output}" ]
 }
 
-@test "build-worker.yaml: build job checks out base worker source at job_workflow_sha into .worker-base (#802)" {
+@test "build-worker.yaml: build job checks out base worker source at job.workflow_sha into .worker-base (#802)" {
   # The cache-scope script the build job runs is fetched at the worker's own
   # ref, isolated in .worker-base so it never collides with the caller
   # checkout at the workspace root.
   run yaml_job_lines "${WF}" build
   assert_success
   assert_output --partial 'repository: ycpss91255-lab/base'
-  assert_output --partial 'ref: ${{ github.job_workflow_sha }}'
+  assert_output --partial 'ref: ${{ job.workflow_sha }}'
   assert_output --partial 'path: .worker-base'
 }
 

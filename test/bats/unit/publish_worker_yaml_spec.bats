@@ -1117,7 +1117,7 @@ _classifier_checkout_misses() {
   _sparse="$(yq -r "${_with} | .\"sparse-checkout\"" "${_wf}")" || return 2
   _sparse="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "${_sparse}")"
   _cone="$(yq -r "${_with} | .\"sparse-checkout-cone-mode\" | tostring" "${_wf}")" || return 2
-  [[ "${_ref}" == '${{ github.job_workflow_sha }}' ]] || _misses+=$'ref\n'
+  [[ "${_ref}" == '${{ job.workflow_sha }}' ]] || _misses+=$'ref\n'
   grep -qxF -- 'script/ci/release-ref.sh' <<< "${_sparse}" || _misses+=$'sparse-checkout\n'
   [[ "${_cone}" == 'false' ]] || _misses+=$'sparse-checkout-cone-mode\n'
   if [[ -n "${_misses}" ]]; then
@@ -1135,8 +1135,8 @@ _classifier_variant() {
 @test "publish-worker.yaml: the classifier checkout check accepts equivalent spellings of ref and sparse-checkout (base#1956)" {
   local _expr
   for _expr in \
-      '.ref = "${{github.job_workflow_sha}}"' \
-      '.ref = "${{   github.job_workflow_sha   }}"' \
+      '.ref = "${{job.workflow_sha}}"' \
+      '.ref = "${{   job.workflow_sha   }}"' \
       '."sparse-checkout" = "script/ci/release-ref.sh\n"' \
       '."sparse-checkout" = "script/ci/testtools_image.sh\nscript/ci/release-ref.sh\n"'; do
     _classifier_variant "${_expr}"
@@ -1157,7 +1157,7 @@ _classifier_variant() {
 ref|del(.ref)
 ref|.ref = "main"
 ref|.ref = "${{ github.sha }}"
-ref|.ref = "${{ github.job_workflow_sha }}-x"
+ref|.ref = "${{ job.workflow_sha }}-x"
 sparse-checkout|del(."sparse-checkout")
 sparse-checkout|."sparse-checkout" = "script/ci/testtools_image.sh\n"
 sparse-checkout|."sparse-checkout" = "script/ci/release-ref.sh.bak\n"
