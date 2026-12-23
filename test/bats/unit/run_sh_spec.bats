@@ -1907,3 +1907,33 @@ EOS
   run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
   assert_success
 }
+
+@test "run.sh --build invokes script/build.sh in downstream layout with or without cached image (base#2165)" {
+  _downstream_fixture
+  _downstream_build_stub
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  : > "${IMAGE_STATE_DIR}/devel"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
+  assert_success
+  run grep -E '^script/build\.sh (.* )?test$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/devel" "${IMAGE_STATE_DIR}/test"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
+  assert_success
+  run grep -E '^script/build\.sh (.* )?test$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^script/build\.sh (.* )?devel$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
