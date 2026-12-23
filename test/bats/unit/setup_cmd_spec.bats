@@ -16,6 +16,22 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "reset prints a working numbered restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/setup.toml.bak.1 $dir/setup.toml"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/setup.toml")" '# mine'
+  done
+}
+
 @test "reset reuses identical backups beyond a numbering gap (#2732)" {
   local file="$TEMP_DIR/setup.toml"
   echo '# first' > "$file.bak"
