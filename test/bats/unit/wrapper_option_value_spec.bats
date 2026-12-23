@@ -132,3 +132,21 @@ _check_options() {
   assert_success
   assert_line --regexp ' exec .*devel --lang$'
 }
+
+@test "prune.sh rejects a missing override value once a target is selected (base#2787)" {
+  _assert_missing_value prune --grace --tool-tags -y --grace --dry-run
+  _assert_missing_value prune --keep --tool-tags -y --keep --dry-run
+  _assert_missing_value prune --workspace --worktree-orphans -y --workspace --dry-run
+  _assert_missing_value prune --repo --worktree-orphans -y --workspace "${ALT}" --repo --dry-run
+  _assert_missing_value prune --owner --tool-tags -y --owner --dry-run
+}
+
+@test "build.sh rejects a missing value after other valid options (base#2787)" {
+  _assert_missing_value build --lang --no-cache -t devel --lang --dry-run
+  _assert_missing_value build --target devel --lang en --target --dry-run
+}
+
+@test "run.sh rejects a missing value after other valid options (base#2787)" {
+  _assert_missing_value run --lang -d -t devel --lang --dry-run
+  _assert_missing_value run --target -d --lang en --target --dry-run
+}
