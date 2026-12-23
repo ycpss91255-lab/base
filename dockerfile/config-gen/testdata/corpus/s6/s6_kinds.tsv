@@ -84,3 +84,8 @@ build	tz	1	string	-	adr:l121
 lifecycle	watchdog_check	1979-05-27	string	-	adr:l121
 network	network_name	1	string	-	adr:l121
 resources	shm_size	1.5	string	conf_value_invalid	shell:_schema_validate
+logging	wrapper_transcript_dir	123	string	conf_value_type_refused	adr:l125
+logging	wrapper_transcript_dir	true	string	conf_value_type_refused	adr:l125
+logging	wrapper_transcript_dir	1.5	string	conf_value_type_refused	adr:l125
+logging	wrapper_transcript_dir	1979-05-27	string	conf_value_type_refused	adr:l125
+logging	wrapper_transcript_dir	"/tmp/logs"	string	-	adr:l125

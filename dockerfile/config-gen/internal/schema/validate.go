@@ -28,6 +28,7 @@ type rule struct {
 	valid         func(text string) bool
 	kinds         []Kind
 	validateEmpty bool
+	strictKind    bool
 }
 
 // words is a `case` arm that accepts exactly one of ws.
@@ -80,6 +81,7 @@ var validators = map[string]rule{
 	"logging.container_log_keep":      {valid: posInt.MatchString, kinds: kindsInt},
 	"logging.container_log_days":      {valid: posInt.MatchString, kinds: kindsInt},
 	"logging.wrapper_transcript":      {valid: validBool, kinds: kindsBool},
+	"logging.wrapper_transcript_dir":  {valid: validLogLocalPath, kinds: kindsString, strictKind: true},
 	"logging.wrapper_transcript_keep": {valid: posInt.MatchString, kinds: kindsInt},
 	"logging.wrapper_transcript_days": {valid: posInt.MatchString, kinds: kindsInt},
 	// The numbered families, keyed by schema.sh's trailing-_ prefix.
@@ -162,7 +164,7 @@ func Validate(section, key, text string) error {
 // empty policy's at a typed key, as schema.sh accepts it there.
 func kindRefused(section, key string, s Scalar) bool {
 	r, ok := canonical(section, key)
-	if !ok || slices.Equal(r.kinds, kindsString) || slices.Contains(r.kinds, s.Kind) {
+	if !ok || (!r.strictKind && slices.Equal(r.kinds, kindsString)) || slices.Contains(r.kinds, s.Kind) {
 		return false
 	}
 	return s.Kind != KindString || s.Text != ""

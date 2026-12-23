@@ -46,3 +46,4 @@ layer	[environment]\nenv_1 = "é=b"\n	refuse	conf_value_invalid	2	unicode:env_na
 layer	[environment]\n"env_é" = "A=b"\n	refuse	conf_unknown_key	2	unicode:key
 layer	[environment]\nenv_1 = "A=\\u0000"\n	differs:nul	conf_value_nul_refused	2	nul:value
 layer	[logging."a\\u0000b"]\ndriver = "local"\n	differs:nul	conf_value_nul_refused	1	nul:key
+layer	[logging]\nwrapper_transcript_dir = 123\n	differs:wrong_type	conf_value_type_refused	2	wrong_type_wrapper_transcript_dir
