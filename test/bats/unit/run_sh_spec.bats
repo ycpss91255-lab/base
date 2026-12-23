@@ -1466,3 +1466,280 @@ YAML
   assert_success
   assert_output ""
 }
+
+_owner_fixture() {
+  printf '%s\n' USER_NAME=tester IMAGE_NAME=mockimg DOCKER_HUB_USER=mockuser \
+    > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  mkdir -p "${TEMP_DIR}/other"
+  export OWNER_ROWS="${TEMP_DIR}/owner_rows" DOCKER_LOG="${TEMP_DIR}/docker_calls"
+  : > "${OWNER_ROWS}"
+  : > "${DOCKER_LOG}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  ps) cat "${OWNER_ROWS}" ;;
+  image) [[ -z "${IMAGE_ABSENT:-}" ]] ;;
+  compose)
+    [[ -z "${OTHER_ROW_ON:-}" || " $* " != *" ${OTHER_ROW_ON} "* ]] || printf '%b\n' "${OTHER_ROW}" >> "${OWNER_ROWS}"
+    case " $* " in
+      *" exec "*) [[ -z "${OTHER_ROW_ON_EXEC:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_EXEC}" >> "${OWNER_ROWS}" ;;
+    esac
+    ;;
+esac
+EOS
+  touch "${TEMP_DIR}/other/justfile"
+  export OTHER_ROW="cid-other\t${TEMP_DIR}/other"
+}
+
+@test "run.sh refuses a project another checkout holds and changes nothing (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _args
+  for _args in "" "-d" "--build -d" "-t runtime" "-t test -- true"; do
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    assert_output --partial "just docker setup set --local project.name mockuser-mockimg-2"
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh -d still restarts this checkout's own containers (base#1550)" {
+  _owner_fixture
+  ln -s "${SANDBOX}" "${TEMP_DIR}/link"
+  printf '%s\t%s\n' cid-own "${SANDBOX}" cid-moved "${TEMP_DIR}/moved-away" \
+    cid-link "${TEMP_DIR}/link" cid-unlabelled "" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "label=com.docker.compose.project=mockuser-mockimg "
+  assert_output --partial " down"
+  assert_output --partial " up -d devel"
+}
+
+@test "run.sh starts nothing when it cannot ask who owns the containers (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  ps) .*/  ps) echo "daemon says no" >\&2; exit 1 ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "daemon says no"
+  run grep -E ' (up|down|run|exec) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh --dry-run still previews while another checkout holds the project (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" --dry-run -d
+  assert_success
+  assert_output --partial " up -d devel"
+  run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh foreground exit spares a checkout that joined the project meanwhile (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  export OTHER_ROW_ON_EXEC="cid-other\t${TEMP_DIR}/other"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_success
+  assert_output --partial "${TEMP_DIR}/other"
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rm cid-own"
+  refute_output --partial " down"
+  refute_output --regexp '(stop|rm) .*cid-other'
+}
+
+@test "run.sh looks again after the pre-run hook (base#1550)" {
+  _owner_fixture
+  mkdir -p "${SANDBOX}/script/hooks/pre"
+  printf '#!/usr/bin/env bash\nprintf "%%b\\n" "${OTHER_ROW}" >> "${OWNER_ROWS}"\n' > "${SANDBOX}/script/hooks/pre/run.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/run.sh"
+  local _args
+  for _args in "-d" "-- true"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh builds a missing image first, then looks again before it starts anything (base#1550)" {
+  _owner_fixture
+  export IMAGE_ABSENT=1 OTHER_ROW_ON=build
+  local _args
+  for _args in "-d" "-- true" "-t runtime" "--build -d"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh -d looks again after taking its own containers down (base#1550)" {
+  _owner_fixture
+  OTHER_ROW_ON=down run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+  run grep -E ' up ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh tries to pull a missing image and builds only when it is still missing (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  compose)$/  compose)\n    [[ -z "${PULLED:-}" || " $* " != *" pull "* ]] || touch "${OWNER_ROWS}.pulled"/; s/^  image) .*/  image) [[ -e "${OWNER_ROWS}.pulled" ]] ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (pull|build|up) ' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' pull --ignore-pull-failures devel$'
+  assert_line --index 1 --regexp ' build devel$'
+  assert_line --index 2 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  PULLED=1 run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (pull|build|up) ' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' pull --ignore-pull-failures devel$'
+  assert_line --index 1 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -E ' (pull|build) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh starts normally after it built a missing image, and stops when that build fails (base#1550)" {
+  _owner_fixture
+  IMAGE_ABSENT=1 run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (build|up)' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' build devel$'
+  assert_line --index 1 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -E ' build' "${DOCKER_LOG}"
+  assert_failure
+  sed -i 's/^  compose)$/  compose)\n    [[ " $* " != *" build "* ]] || exit 3/' "${BIN_DIR}/docker"
+  : > "${DOCKER_LOG}"
+  IMAGE_ABSENT=1 run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  run grep -E ' (up|down) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+_build_sh_fixture() {
+  export BUILD_LOG="${TEMP_DIR}/build_calls"
+  : > "${BUILD_LOG}"
+  cat > "${SANDBOX}/build.sh" <<'EOS'
+#!/usr/bin/env bash
+printf 'build.sh %s\n' "$*" >> "${BUILD_LOG}"
+[[ -z "${OTHER_ROW_ON_BUILD_SH:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_BUILD_SH}" >> "${OWNER_ROWS}"
+EOS
+  chmod +x "${SANDBOX}/build.sh"
+}
+
+@test "run.sh refuses before it pulls or builds a missing image (base#1550)" {
+  _owner_fixture
+  _build_sh_fixture
+  export IMAGE_ABSENT=1
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _args
+  for _args in "-d" "--build -d" "-- true" "-t runtime"; do
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output ""
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh starts nothing once another checkout joins while build.sh runs (base#1550)" {
+  _owner_fixture
+  _build_sh_fixture
+  export IMAGE_ABSENT=1 OTHER_ROW_ON_BUILD_SH="${OTHER_ROW}"
+  local _args
+  for _args in "-d" "--build -d" "-- true" "-t runtime"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output --partial "build.sh "
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh starts nothing once another checkout joins while compose pulls or builds the image (base#1550)" {
+  _owner_fixture
+  export IMAGE_ABSENT=1
+  local _step _args
+  for _step in pull build; do
+    for _args in "-d" "-- true" "-t runtime"; do
+      : > "${OWNER_ROWS}"
+      : > "${DOCKER_LOG}"
+      # shellcheck disable=SC2086
+      OTHER_ROW_ON="${_step}" run bash "${SANDBOX}/run.sh" ${_args}
+      assert_failure
+      assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+      run grep -E "^compose .* ${_step} " "${DOCKER_LOG}"
+      assert_success
+      run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+      assert_failure
+    done
+  done
+}
+
+@test "run.sh foreground exit removes nothing when it can no longer ask who owns the containers (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  sed -i 's/^  ps) .*/  ps) if grep -q " exec " "${DOCKER_LOG}"; then echo "daemon says no" >\&2; exit 1; fi; cat "${OWNER_ROWS}" ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_output --partial "daemon says no"
+  run grep -E ' exec devel true$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E ' down( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh names the other checkout and both commands in every language (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/run.sh" --lang "${_lang}" -d
+    assert_failure
+    assert_output --partial ": ${TEMP_DIR}/other"
+    assert_line --regexp 'just docker setup set --local project.name mockuser-mockimg-2$'
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    case "${_lang}" in
+      en) assert_output --partial "belong to another checkout" ;;
+      zh-TW) assert_output --partial "屬於另一個 checkout" ;;
+      zh-CN) assert_output --partial "属于另一个 checkout" ;;
+      ja) assert_output --partial "別の checkout" ;;
+    esac
+  done
+}
