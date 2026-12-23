@@ -258,38 +258,9 @@ _transcript_strip_ansi() {
 
 _transcript_prune() {
   local _dir="${1:?}" _keep="${2:-20}" _days="${3:-14}"
-  [[ -d "${_dir}" ]] || return 0
-  local LC_ALL=C
-  local _re='^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.log$'
-  local _f _base
-  while IFS= read -r -d '' _f; do
-    [[ "${_f##*/}" =~ ${_re} ]] || continue
-    rm -f -- "${_f}" 2>/dev/null || true
-  done < <(find "${_dir}" -maxdepth 1 -type f -mtime "+${_days}" -print0 2>/dev/null)
-
-  local _old_nullglob=0
-  shopt -q nullglob && _old_nullglob=1
-  shopt -s nullglob
-  local -a _names=()
-  for _f in "${_dir}"/*.log; do
-    [[ -f "${_f}" && ! -h "${_f}" ]] || continue
-    _base="${_f##*/}"
-    [[ "${_base}" =~ ${_re} ]] || continue
-    _names+=("${_base}")
-  done
-  (( _old_nullglob )) || shopt -u nullglob
-
-  if (( ${#_names[@]} > _keep )); then
-    local -a _sorted=()
-    while IFS= read -r _base; do
-      [[ -n "${_base}" ]] && _sorted+=("${_base}")
-    done < <(cd -- "${_dir}" 2>/dev/null && ls -1t -- "${_names[@]}" 2>/dev/null)
-    local _i
-    for (( _i=_keep; _i<${#_sorted[@]}; _i++ )); do
-      rm -f -- "${_dir}/${_sorted[_i]}" 2>/dev/null || true
-    done
-  fi
-  return 0
+  declare -F _logrotate_prune >/dev/null 2>&1 || return 0
+  _logrotate_prune "${_dir}" "latest.log" "${_keep}" "${_days}" \
+    '^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.log$'
 }
 
 # ── EXIT handler ────────────────────────────────────────────────────
