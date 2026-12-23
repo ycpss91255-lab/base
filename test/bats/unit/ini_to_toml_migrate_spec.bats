@@ -16,6 +16,31 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init reuses identical INI backups beyond a numbering gap (#2732)" {
+  local f
+  cd "$TEMP_DIR"
+  mkdir .base
+  cp -a /source/. .base/
+  rm -rf .base/.git
+  cp .base/dist/dockerfile/Dockerfile Dockerfile
+  for f in .setup.conf .setup.conf.local; do
+    printf '[network]\nmode = host\n' > "$f"
+    cp "$f" "$f.original"
+    cp "$f" "$f.bak.3"
+    echo '# first' > "$f.bak"
+  done
+  run bash .base/dist/script/base/init.sh
+  assert_success
+  for f in .setup.conf .setup.conf.local; do
+    refute [ -e "$f" ]
+    assert_equal "$(cat "$f.bak")" '# first'
+    cmp "$f.original" "$f.bak.3"
+    run find . -maxdepth 1 -name "$f.bak*"
+    assert_success
+    assert_equal "${#lines[@]}" 2
+  done
+}
+
 @test "init keeps both INI layers when their backup destinations are unusable (#2732)" {
   local f
   cd "$TEMP_DIR"
