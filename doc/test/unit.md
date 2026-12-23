@@ -2698,7 +2698,7 @@ fixture bytes, since the bridge reports no position.
 | `s7 corpus: every fixture's own verdict, event and key are the bridge's, its apply _layer_verdict's` | Each fixture's verdict is the bridge's --kv status on it: 1 for refuse, 0 for accept and for a differs:<exception> verdict, which the generator refuses on purpose while the bridge reads it. A refuse verdict's event and key are the ones the bridge's refusal message names, and every fixture's apply is _layer_verdict's verdict on it, so a fixture the generator accepts and apply refuses is recorded as such. A fixture with no `# expect:` line fails here, as in the Go half (base#1443 review round 4 finding 1). |
 | `s7 corpus: no file of corpus/s7 but a fixture names a fixture` | The base#1395 plan's corpus rule: readers discover fixtures by globbing and no index or manifest file lists them, so adding a fixture touches no shared file. No other file of corpus/s7 names a corpus/s7 fixture (base#1443 review round 4 finding 1). |
 
-### test/bats/unit/config_gen_schema_values_spec.bats (8)
+### test/bats/unit/config_gen_schema_values_spec.bats (9)
 
 The Go generator's schema.Validate and the shell's _schema_validate must
 accept and refuse the same values. Both read one shared table,
@@ -2717,6 +2717,7 @@ the shell's word and not the Go package's.
 | `s6_layers: the section:<name> rows are exactly SCHEMA_SECTIONS` | The Go half holds the sections Decode knows equal to the table's section:<name> rows; this half holds those rows equal to SCHEMA_SECTIONS, so a section added to schema.sh fails one of the two until both know it. |
 | `s6_sections: every source=shell row is what _setup_conf_check_known reports` | The Go half (TestCheckSectionsCorpus) holds config-gen check on every corpus/s6/sections/ file equal to s6_sections.tsv. This half holds the table's source=shell rows equal to what the real _setup_conf_check_known reports for the same file, so the section-text classification ([logging.""], stage tables, empty arrays judged by their first entry's row) is the shell's, not the Go package's (base#1442 review round 3 finding 1). |
 | `s6_kinds: the int and bool keys are the keys _schema_validate types, each with every wrong-kind row` | The Go half (TestCheckKinds) refuses a value of another TOML kind at every key s6_kinds.tsv marks int or bool. This half holds that set equal to the keys schema.sh itself types, read off _schema_validate on a pinned probe set for every SCHEMA_VALIDATOR key, in both directions: a typed key added to schema.sh with no rows fails here, and so does a row marking a key the shell does not type. Each typed key must also carry every wrong-kind row for its kind (int: "3", 3.0, true, 1979-05-27; bool: "true", 1, 1.0) and an accept row (base#1442 review round 3). |
+| `reserved build args: shell and config-gen check agree on USER_*, TARGETARCH and allowed args (#3071)` | - |
 
 ### test/bats/unit/config_gen_spec.bats (17)
 

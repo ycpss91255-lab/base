@@ -341,3 +341,58 @@ _probe_kind() {
   [ "${#_bad[@]}" -eq 0 ]
   [ -n "${_probed}" ]
 }
+
+_parity_check_case() {
+  local _want="${1}" _name="${2}" _base_toml="${3}" _local_toml="${4-}"
+  local _bin="${CONFIG_GEN_BIN:-config-gen}"
+  local _dir="${TEMP_DIR}/parity_${_name}"
+  local _sh_rc=0 _cg_rc=0
+  mkdir -p "${_dir}"
+  # toml-fixture-lint: allow helper receives valid TOML literal from caller
+  printf '%b' "${_base_toml}" > "${_dir}/setup.toml"
+  local -a _sh_args=(apply --base-path "${_dir}")
+  local -a _cg_args=(check "${_dir}/setup.toml")
+  if [[ -n "${_local_toml}" ]]; then
+    # toml-fixture-lint: allow helper receives valid TOML literal from caller
+    printf '%b' "${_local_toml}" > "${_dir}/override.toml"
+    _sh_args+=(--local-conf "${_dir}/override.toml")
+    _cg_args+=("${_dir}/override.toml")
+  fi
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false LOG_FORMAT=text \
+    bash /source/dist/script/docker/wrapper/setup.sh "${_sh_args[@]}" >/dev/null 2>&1 || _sh_rc=$?
+  "${_bin}" "${_cg_args[@]}" >/dev/null 2>&1 || _cg_rc=$?
+  if [[ "${_want}" == refuse ]]; then
+    [[ "${_sh_rc}" -ne 0 && "${_cg_rc}" -eq 1 ]] \
+      || { printf '%s: want refuse, got shell=%s config-gen=%s\n' "${_name}" "${_sh_rc}" "${_cg_rc}"; return 1; }
+  else
+    [[ "${_sh_rc}" -eq 0 && "${_cg_rc}" -eq 0 ]] \
+      || { printf '%s: want accept, got shell=%s config-gen=%s\n' "${_name}" "${_sh_rc}" "${_cg_rc}"; return 1; }
+  fi
+}
+
+@test "reserved build args: shell and config-gen check agree on USER_*, TARGETARCH and allowed args (#3071)" {
+  local _bad=() _out=""
+  local _k _v
+  for _k in USER_NAME USER_GROUP USER_UID USER_GID; do
+    for _v in validval ""; do
+      _out="$(_parity_check_case refuse "${_k}_${_v:-empty}" \
+        "[[build.args]]\nkey = \"${_k}\"\nvalue = \"${_v}\"\n")" || _bad+=("${_out}")
+    done
+  done
+  _out="$(_parity_check_case refuse "targetarch_same" \
+    "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case refuse "targetarch_cross" \
+    "[build]\ntarget_arch = \"arm64\"\n" \
+    "[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case accept "targetarch_alone" \
+    "[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"arm64\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case accept "targetarch_cleared" \
+    "[build]\ntarget_arch = \"arm64\"\n" \
+    "[build]\ntarget_arch = \"\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n")" || _bad+=("${_out}")
+  for _k in APT_MIRROR_UBUNTU APT_MIRROR_DEBIAN TZ PYTHON_VERSION MY_USER_GROUP; do
+    _out="$(_parity_check_case accept "allow_${_k}" \
+      "[[build.args]]\nkey = \"${_k}\"\nvalue = \"val\"\n")" || _bad+=("${_out}")
+  done
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}
