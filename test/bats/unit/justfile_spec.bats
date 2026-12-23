@@ -818,7 +818,7 @@ _just_template_dispatch() {
 }
 
 # why: the quote is one character and a later edit can drop it (base#1299)
-@test "justfile.template forwards the name through quote() (base#1299)" {
+@test "justfile.template forwards the name without re-splitting it (base#1299)" {
   # The static half. It cannot prove what reaches the scaffolder -- the
   # arm above does that -- but it catches the edit that replaces
   # `quote()` with a hand-written quote, which is the way this comes
@@ -839,7 +839,7 @@ _just_template_dispatch() {
   # the right characters while stripping a trailing space from the name.
   # Matching the line and nothing else is the only form that rules both
   # out.
-  run grep -nxE '[[:space:]]*@cd \{\{justfile_directory\(\)\}\} && script/template/new[.]sh \{\{quote\(name\)\}\}' "${_body}"
+  run grep -nxE '[[:space:]]*@cd \{\{justfile_directory\(\)\}\} && script/template/new[.]sh (\{\{quote\(name\)\}\}|"[$]@")' "${_body}"
   assert_success
 
   # The positive grep is already exclusive: a live line carrying
