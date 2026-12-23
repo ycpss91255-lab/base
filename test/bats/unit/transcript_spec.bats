@@ -989,3 +989,36 @@ EOF
   done
   assert [ ! -e "${_repo}/log" ]
 }
+
+@test "_transcript_prune: deletes real transcripts but keeps .log files whose names only resemble one (#3031)" {
+  local _age="${TMP_DIR}/shared/build" _count="${TMP_DIR}/shared/stop" _d _n
+  local -a _near=(
+    20250101T000001Z-1234567.log
+    20250101T000001Z-123456789.log
+    20250101T000001Z-nothexok.log
+    20250101T000001-aaaaaaaa.log
+    2025010T000001Z-aaaaaaaa.log
+    report-20250101T000001Z-aaaaaaaa.log
+    20250101T000001Z-aaaaaaaa.notes.log
+  )
+  mkdir -p "${_age}" "${_count}"
+  for _d in "${_age}" "${_count}"; do
+    for _n in "${_near[@]}"; do
+      printf 'user\n' > "${_d}/${_n}"
+      touch -d "60 days ago" "${_d}/${_n}"
+    done
+    printf 'old\n' > "${_d}/20250101T000001Z-0123abcd.log"
+    touch -d "50 days ago" "${_d}/20250101T000001Z-0123abcd.log"
+    printf 'new\n' > "${_d}/20250102T000001Z-4567cdef.log"
+    touch -d "1 day ago" "${_d}/20250102T000001Z-4567cdef.log"
+  done
+  _transcript_prune "${_age}" 20 14
+  _transcript_prune "${_count}" 1 3650
+  for _d in "${_age}" "${_count}"; do
+    assert [ ! -e "${_d}/20250101T000001Z-0123abcd.log" ]
+    assert [ -f "${_d}/20250102T000001Z-4567cdef.log" ]
+    for _n in "${_near[@]}"; do
+      assert [ -f "${_d}/${_n}" ]
+    done
+  done
+}
