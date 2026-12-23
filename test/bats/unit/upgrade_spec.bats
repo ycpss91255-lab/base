@@ -1387,7 +1387,8 @@ _check_empty_version() {
     : > "${GIT_TRACE_PACKET}"
     run "$@" "${args[@]}" ""
     assert_failure
-    assert_output --regexp '[Vv]ersion.*empty|[Ee]mpty.*version'
+    assert_output --partial "Version cannot be empty"
+    refute_output --partial "unregistered log body"
     [[ ! -s "${GIT_TRACE_PACKET}" ]]
     assert_equal "$(git rev-parse HEAD)" "${before}"
     assert_equal "$(git status --porcelain --ignored --untracked-files=all)" ""
