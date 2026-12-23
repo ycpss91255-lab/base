@@ -29,6 +29,22 @@ esac'
     bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang "${2:-en}"
 }
 
+@test "apply substitutes grp for a GID that has no group name (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  mock_cmd id '
+case "$1" in
+  -gn) echo 5678; echo "id: cannot find name for group ID 5678" >&2; exit 1 ;;
+  -g) echo 5678 ;;
+  *) exec /usr/bin/id "$@" ;;
+esac'
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang en
+  assert_success
+  assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+  assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
 @test "apply explains the generated group once in each language (#2958)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   local lang line
