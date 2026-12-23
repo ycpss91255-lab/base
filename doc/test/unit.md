@@ -860,7 +860,7 @@ step delegates to `runtime_stages.sh`, exports `build_runtime` to
 
 - #802 push worker logic down: `compute-matrix` delegates to
 `compute_matrix.sh` (no inline platform fan-out) and version-matches it via
-`job_workflow_sha` into `.worker-base`, `Compute cache scope` delegates to
+`job.workflow_sha` into `.worker-base`, `Compute cache scope` delegates to
 `cache_scope.sh` (feeds IMAGE_NAME / CACHE_VARIANT / HARDWARE, no inline
 derivation), build job checks out base worker source into `.worker-base`
 
@@ -945,9 +945,9 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: Free disk space step uses jlumbroso/free-disk-space (#470)` | - |
 | `build-worker.yaml: Free disk space step runs before Set up Docker Buildx (#470)` | - |
 | `build-worker.yaml: compute-matrix delegates to the extracted compute_matrix.sh (#802)` | - |
-| `build-worker.yaml: compute-matrix version-matches the script via job_workflow_sha (#802)` | - |
+| `build-worker.yaml: compute-matrix version-matches the script via job.workflow_sha (#802)` | - |
 | `build-worker.yaml: Compute cache scope delegates to the extracted cache_scope.sh (#802)` | - |
-| `build-worker.yaml: build job checks out base worker source at job_workflow_sha into .worker-base (#802)` | - |
+| `build-worker.yaml: build job checks out base worker source at job.workflow_sha into .worker-base (#802)` | - |
 | `build-worker.yaml: the workspace path it writes is keyed to the run (#900)` | - |
 | `build-worker.yaml: the build job reclaims its own leftovers on if: always() (#900)` | - |
 | `build-worker.yaml: downstream cleanup is ownership-scoped too (#900)` | - |
@@ -7175,7 +7175,7 @@ Grouped by concern:
 
 - Archive step delegates to the assembler + its declared manifest
 
-- Assembler is version-matched to the worker (`job_workflow_sha`, checkout
+- Assembler is version-matched to the worker (`job.workflow_sha`, checkout
 path)
 
 - Caller input reaches the step via `env:`, never run-block interpolation
@@ -7194,7 +7194,7 @@ tag ref to read (#829)
 | `release-worker.yaml: archive step names no hardcoded payload path list (#914)` | - |
 | `release-worker.yaml: archive step delegates to script/ci/release-archive.sh (#914)` | - |
 | `release-worker.yaml: archive step passes the declared payload manifest (#914)` | - |
-| `release-worker.yaml: release job checks out base at github.job_workflow_sha (#914)` | - |
+| `release-worker.yaml: release job checks out base at job.workflow_sha (#914)` | - |
 | `release-worker.yaml: the base checkout the archive step runs is the one it reads (#914)` | - |
 | `release-worker.yaml: extra_files reaches the archive step via env (#914)` | - |
 | `release-worker.yaml: no caller input is interpolated into the archive run block (#914)` | - |
@@ -11718,28 +11718,32 @@ guard; it runs plain under `bats-fragile`, ADR-00000008 / #613 / #677).
 | `_within_case_bound: answers no exactly when a case outran its own ceiling (#965)` | - |
 | `every SHELL this file starts is started inside the one bounded harness (#965)` | - |
 
-### test/bats/unit/worker_preflight_yaml_spec.bats (10)
+### test/bats/unit/worker_preflight_yaml_spec.bats (15)
 
 Structural assertions that `build-worker.yaml` and `release-worker.yaml`
 wire in the caller-contract preflight: a `preflight` job that the real build
 / release job gates on (its `needs:` list includes it), fetching the
-validator + manifest from base at the worker's own ref
-(`github.job_workflow_sha`, so the validator can never drift from the worker
-it guards), then calling `preflight.sh` with the per-worker manifest and the
-real inputs exported into the env vars the manifest names. Plus the
-invariant that connects the two halves: a manifest may not demand a
-permission its own worker cannot hold. The build manifest did for two
-releases -- it told a `cache_backend: registry` caller to grant `packages:
-write`, and every job of the worker declares a block without it, so the
-probe could not come back 202 whatever the caller granted (#980). Derived on
-both sides, so the next such promise is named on the day it lands rather
-than by the caller who follows it.
+validator + manifest from base at the worker's own ref (`job.workflow_sha`,
+so the validator can never drift from the worker it guards), then calling
+`preflight.sh` with the per-worker manifest and the real inputs exported
+into the env vars the manifest names. Plus the invariant that connects the
+two halves: a manifest may not demand a permission its own worker cannot
+hold. The build manifest did for two releases -- it told a `cache_backend:
+registry` caller to grant `packages: write`, and every job of the worker
+declares a block without it, so the probe could not come back 202 whatever
+the caller granted (#980). Derived on both sides, so the next such promise
+is named on the day it lands rather than by the caller who follows it.
 
 | Test | Description |
 |------|-------------|
+| `workers reject an empty or malformed workflow SHA before every base checkout (#3066)` | - |
+| `workers reject a different HEAD after every base checkout (#3066)` | - |
+| `workers compare annotated tags by commit after every base checkout (#3066)` | - |
+| `self-test.yaml: actionlint never suppresses the invalid GitHub workflow SHA property (#3066)` | - |
+| `workflows: no file names the invalid property and every base checkout is pinned and verified (#3066)` | - |
 | `build-worker.yaml: declares a preflight job (#800)` | - |
 | `build-worker.yaml: build job gates on preflight (#800)` | - |
-| `build-worker.yaml: preflight fetches the validator at the worker's own ref (job_workflow_sha, no drift) (#800)` | - |
+| `build-worker.yaml: preflight fetches the validator at the worker's own ref (job.workflow_sha, no drift) (#800)` | - |
 | `build-worker.yaml: preflight runs preflight.sh with the build manifest (#800)` | - |
 | `build-worker.yaml: preflight exports image_name into the manifest env var (#800)` | - |
 | `reusable workers: no preflight manifest demands a permission its worker cannot hold (#980)` | A preflight requirement the worker itself makes unsatisfiable is worse than no preflight: it fails every caller that follows its instructions, and the instructions cannot be followed. `cache_backend: registry` shipped in exactly that state for two releases (#980) -- the manifest told the caller to grant `packages: write`, and every job of the worker declared a block without it, so the probe could not come back 202 whatever the caller did. Derived on both sides: the worker roster from `on: workflow_call`, the manifest from the path the worker passes to preflight.sh, the grant from the parsed permission surface. |
