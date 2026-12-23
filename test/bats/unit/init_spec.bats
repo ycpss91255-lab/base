@@ -2637,3 +2637,34 @@ _assert_tree_untouched() {
   assert_failure
   _init_rollback_cleanup
 }
+
+@test "_init_restore_index: a subdirectory entry still in the index keeps its newer staged content (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'head-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'head-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  git -C "${TMP_REPO}" add -f -- docker/.env docker/compose.yaml
+  git -C "${TMP_REPO}" commit -q -m "init"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  printf 'live-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- docker/.env
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  git -C "${TMP_REPO}" rm --cached -f -q -- docker/compose.yaml
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" show ":docker/.env"
+  assert_success
+  assert_output "live-env"
+  _init_rollback_cleanup
+}
