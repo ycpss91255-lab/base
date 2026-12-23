@@ -164,6 +164,8 @@ prune_unknown_flag
 prune_reclaim_failed
 prune_skipped_concurrent
 
+wrapper_arg_missing_value
+
 # lib/project_reclaim.sh - the scoped reclaim
 reclaim_artifacts_unreadable
 reclaim_containers_unreadable
