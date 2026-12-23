@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **796 tests**.
+Integration specs under `test/bats/integration/`: **797 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1280,7 +1280,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (19)
+### test/bats/integration/gitignore_sync_spec.bats (20)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1290,6 +1290,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 
 | Test | Description |
 |------|-------------|
+| `build reset prompt lists only destinations that end up holding the originals (#2732)` | - |
 | `init prints working numbered restore commands for all three files in each locale (#2732)` | - |
 | `init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)` | - |
 | `build reset prompt names the actual numbered backup (#2732)` | - |

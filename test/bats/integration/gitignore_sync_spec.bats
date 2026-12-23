@@ -15,6 +15,37 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "build reset prompt lists only destinations that end up holding the originals (#2732)" {
+  bash .base/dist/script/base/init.sh
+  local f line src dst listed
+  echo '# mine' > setup.toml
+  echo '# mine' > .env
+  echo '# mine' >> .env.generated
+  for f in setup.toml .env .env.generated; do
+    cp "$f" "$f.original"
+  done
+  echo '# first' > setup.toml.bak
+  cp setup.toml setup.toml.bak.3
+  echo '# first' > .env.bak
+  run bash script/build.sh --reset-conf </dev/null
+  assert_failure 1
+  assert_output --partial "(backup → $REPO_DIR/.env.bak.1)"
+  assert_output --partial "(backup → $REPO_DIR/.env.generated.bak)"
+  listed="$(grep -F '(backup → ' <<< "$output")"
+  create_mock_dir
+  export CONFIG_GEN_IMAGE=config-gen:setup-spec
+  mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
+  run bash script/build.sh --reset-conf -y
+  cleanup_mock_dir
+  assert_success
+  while IFS= read -r line; do
+    src="${line%%" (backup → "*}"
+    dst="${line##*"(backup → "}"
+    cmp "${src#"${src%%[![:space:]]*}"}.original" "${dst%)}"
+  done <<< "$listed"
+  refute [ -e setup.toml.bak.1 ]
+}
+
 @test "init prints working numbered restore commands for all three files in each locale (#2732)" {
   local lang f cmd
   for lang in en zh-TW zh-CN ja; do
