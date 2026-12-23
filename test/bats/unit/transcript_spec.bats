@@ -1142,3 +1142,75 @@ EOF
   run cat "${_repo2}/log/build/latest.log"
   assert_output --partial "transcript_complete exit_code=7"
 }
+
+@test "transcript: non-string wrapper_transcript_dir warns, falls back to default dir, and preserves exit code (#3031)" {
+  local _r1="${TMP_DIR}/non_str_int" _r2="${TMP_DIR}/non_str_bool"
+  local _r3="${TMP_DIR}/non_str_arr" _r4="${TMP_DIR}/non_str_local"
+  mkdir -p "${_r1}" "${_r2}" "${_r3}" "${_r4}"
+  printf '[logging]\nwrapper_transcript_dir = 123\n' > "${_r1}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r1}/123" ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = true\n' > "${_r2}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r2}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r2}/true" ]
+  assert [ -L "${_r2}/log/build/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = ["logs"]\n' > "${_r3}/setup.toml"
+  LOG_FORMAT=text _run_setup_help_in "${_r3}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r3}/[\"logs\"]" ]
+  assert [ -L "${_r3}/log/setup/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = 456\n' > "${_r4}/setup.local.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r4}" stop 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r4}/456" ]
+  assert [ -L "${_r4}/log/stop/latest.log" ]
+}
+
+@test "transcript: whitespace-only or newline-only wrapper_transcript_dir warns and falls back while empty does not warn (#3031)" {
+  local _r1="${TMP_DIR}/ws_conf" _r2="${TMP_DIR}/ws_env"
+  local _r3="${TMP_DIR}/nl_env" _r4="${TMP_DIR}/ws_nl_env" _r5="${TMP_DIR}/empty_ctrl"
+  mkdir -p "${_r1}" "${_r2}" "${_r3}" "${_r4}" "${_r5}"
+  printf '[logging]\nwrapper_transcript_dir = "   "\n' > "${_r1}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r1}/   " ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="   " _run_transcript_script "${_r2}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r2}/   " ]
+  assert [ -L "${_r2}/log/build/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR=$'\n' _run_setup_help_in "${_r3}"
+  assert_success
+  assert_output --partial "Usage: ./setup.sh"
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r3}/"$'\n' ]
+  assert [ ! -e "${_r3}/setup" ]
+  assert [ -L "${_r3}/log/setup/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR=$' \t\n ' _run_transcript_script "${_r4}" stop 0
+  assert_success
+  assert_output --partial "WARN"
+  assert [ ! -e "${_r4}/"$' \t\n ' ]
+  assert [ ! -e "${_r4}/stop" ]
+  assert [ -L "${_r4}/log/stop/latest.log" ]
+  printf '[logging]\nwrapper_transcript_dir = ""\n' > "${_r5}/setup.toml"
+  LOG_FORMAT=text _run_setup_help_in "${_r5}"
+  assert_success
+  refute_output --partial "WARN"
+  assert [ -L "${_r5}/log/setup/latest.log" ]
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR="" _run_transcript_script "${_r5}" build 0
+  assert_success
+  refute_output --partial "WARN"
+  assert [ -L "${_r5}/log/build/latest.log" ]
+}
