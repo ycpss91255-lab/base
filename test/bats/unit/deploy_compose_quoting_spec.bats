@@ -209,3 +209,25 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" '.services.runtime.devices[0]' "${_v}"
   done
 }
+
+@test "_generate_resolved_compose: ports stay double-quoted and escape quotes and backslashes (#2971)" {
+  local -a _hosts=('80"x' '80\x' '80 #x' '80' '80"a\b #c')
+  local -a _ctrs=('80' '80' '80' ' 80' ' d')
+  local _i _d _out _want _line
+  for _i in "${!_hosts[@]}"; do
+    _d="${BATS_TEST_TMPDIR}/port-${_i}"
+    _out="${_d}/compose.yaml"
+    _want="${_hosts[_i]}:${_ctrs[_i]}"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[network]" 'mode = "bridge"' \
+      "[[network.ports]]" "host = '${_hosts[_i]}'" "container = '${_ctrs[_i]}'"
+    _line="$(awk '/^    ports:$/{getline; print; exit}' "${_out}")"
+    [[ "${_line}" == '      - "'*'"' ]]
+    run yq '.services.runtime.ports | length' "${_out}"
+    assert_success
+    assert_output '1'
+    _assert_yq_str "${_out}" '.services.runtime.ports[0]' "${_want}"
+  done
+}
