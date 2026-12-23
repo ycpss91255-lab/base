@@ -16,6 +16,23 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "reset words the numbered backup notice differently in each locale (#2732)" {
+  local lang notice dir="$TEMP_DIR/repo"
+  local -A seen=()
+  mkdir "$dir"
+  for lang in en zh-TW zh-CN ja; do
+    rm -f "$dir/setup.toml.bak.1"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    assert_output --partial 'setup.toml.bak.1'
+    notice="$(grep -F 'setup.toml.bak.1' <<< "$output" | tr -d '0-9')"
+    [[ -z "${seen[$notice]:-}" ]] || fail "$lang repeats ${seen[$notice]}: $notice"
+    seen[$notice]="$lang"
+  done
+}
+
 @test "reset restore commands run as printed for all three files under a path with a space (#2732)" {
   local f cmd dir="$TEMP_DIR/my repo"
   mkdir "$dir"
