@@ -17,6 +17,33 @@
 bats_require_minimum_version 1.5.0
 
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
+
+_apply_primary_group() {
+  mock_cmd id '
+case "$1" in
+  -gn) printf "%s\n" "$FAKE_GROUP" ;;
+  -g) echo 5678 ;;
+  *) exec /usr/bin/id "$@" ;;
+esac'
+  run env PATH="${MOCK_DIR}:${PATH}" FAKE_GROUP="$1" SETUP_LANG="${2:-en}" \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang "${2:-en}"
+}
+
+@test "apply explains the generated group once in each language (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local lang line
+  local -A messages=()
+  for lang in en zh-TW zh-CN ja; do
+    _apply_primary_group "domain admins" "${lang}"
+    assert_success
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    line="$(grep 'grp5678' <<< "${output}")"
+    messages["${line#* }"]=1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+  assert_equal "${#messages[@]}" 4
+}
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
