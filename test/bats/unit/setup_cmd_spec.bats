@@ -79,6 +79,17 @@ esac'
   done
   assert_equal "${#messages[@]}" 4
 }
+
+@test "apply repairs an unquoted group while the host group is still unusable (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
+  _apply_primary_group "domain admins"
+  assert_success
+  assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+  assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
