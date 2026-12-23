@@ -12,6 +12,34 @@ setup() {
   LIB="/source/dist/script/docker/lib/_lib.sh"
 }
 
+@test "_load_env reads back every value the env writer quoted (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/roundtrip.sh"
+  cat > "${script}" <<'SCRIPT'
+source /source/dist/script/docker/wrapper/setup.sh
+names=(ARG_SPACE_HASH ARG_TRAILING_SPACE ARG_CONTROL_DIGIT ARG_SINGLE_QUOTE
+  ARG_DOUBLE_QUOTE ARG_DOLLAR ARG_EQUALS ARG_HASH ARG_BACKSLASH ARG_EMPTY
+  ARG_NON_ASCII)
+values=('a #b' 'x ' $'\0010' "it's" 'say "hi"' 'a $HOME b' 'k=v' '#a#b'
+  'a\b\\c' '' '中文 群組')
+args=""
+for i in "${!names[@]}"; do
+  args+="${names[i]}=${values[i]}"$'\n'
+done
+write_env "$1" user group 1000 1000 x86_64 hub false img /ws \
+  ubuntu debian UTC host host private false all gpu \
+  false conf dockerfile "" "${args}"
+_load_env "$1"
+for i in "${!names[@]}"; do
+  name="${names[i]}"
+  [[ "${!name-<unset>}" == "${values[i]}" ]] \
+    || printf 'MISMATCH %s want=%q got=%q\n' "${name}" "${values[i]}" "${!name-<unset>}"
+done
+SCRIPT
+  run bash "${script}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
