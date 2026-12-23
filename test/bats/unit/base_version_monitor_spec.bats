@@ -34,17 +34,14 @@ setup() {
   export BASE_VERSION_FILE="${VERSION_FILE}"
   export MONITOR_LABEL="base-upgrade"
 
-  # `gh issue create` invocations land here for assertion.
   export MOCK_CALLS="${BATS_TEST_TMPDIR}/gh-calls"
   : > "${MOCK_CALLS}"
+  export MOCK_CREATED_LABELS_FILE="${BATS_TEST_TMPDIR}/gh-created-labels"
+  : > "${MOCK_CREATED_LABELS_FILE}"
 }
 
 teardown() { cleanup_mock_dir; }
 
-# Stub `gh`: `api` echoes ${MOCK_LATEST}; `issue list` echoes
-# ${MOCK_EXISTING} (newline-separated open-issue titles); `issue create`
-# records its argv to ${MOCK_CALLS}. Single-quoted body so the env refs
-# expand at stub runtime, not at mock_cmd authoring time.
 _stub_gh() {
   mock_cmd "gh" '
 case "$1:$2" in
@@ -59,7 +56,134 @@ case "$1:$2" in
                   exec cat "${MOCK_EXISTING_LATE_FILE}"
                 fi
                 ;;
-  issue:create) printf "create %s\n" "$*" >> "${MOCK_CALLS}"; printf "https://x/issues/1\n" ;;
+  label:list)
+    printf "label-list %s\n" "$*" >> "${MOCK_CALLS}"
+    if [[ -n "${MOCK_LABEL_LIST_FAIL:-}" ]]; then
+      printf "%s\n" "${MOCK_LABEL_LIST_ERR:-gh label list failed}" >&2
+      exit 1
+    fi
+    _limit=30
+    _search=""
+    _i=3
+    while (( _i <= $# )); do
+      _arg="${!_i}"
+      case "${_arg}" in
+        --limit|-L)
+          _i=$(( _i + 1 ))
+          _limit="${!_i:-30}"
+          ;;
+        --limit=*)
+          _limit="${_arg#--limit=}"
+          ;;
+        -L[0-9]*)
+          _limit="${_arg#-L}"
+          ;;
+        --search|-S)
+          _i=$(( _i + 1 ))
+          _search="${!_i:-}"
+          ;;
+        --search=*)
+          _search="${_arg#--search=}"
+          ;;
+        -S?*)
+          _search="${_arg#-S}"
+          ;;
+      esac
+      _i=$(( _i + 1 ))
+    done
+    _emitted=0
+    _search_lc="${_search,,}"
+    if [[ -n "${MOCK_LABELS:-}" ]]; then
+      while IFS= read -r _lbl || [[ -n "${_lbl}" ]]; do
+        [[ -n "${_lbl}" ]] || continue
+        if [[ -n "${_search_lc}" && "${_lbl,,}" != *"${_search_lc}"* ]]; then
+          continue
+        fi
+        (( _emitted < _limit )) || break
+        printf "%s\n" "${_lbl}"
+        _emitted=$(( _emitted + 1 ))
+      done < <(printf "%s" "${MOCK_LABELS}")
+    fi
+    if [[ -n "${MOCK_LABELS_LATE_FILE:-}" ]]; then
+      sleep 0.2
+      exec cat "${MOCK_LABELS_LATE_FILE}"
+    fi
+    ;;
+  label:create)
+    printf "label-create %s\n" "$*" >> "${MOCK_CALLS}"
+    if [[ -n "${MOCK_LABEL_CREATE_FAIL:-}" ]]; then
+      printf "%s\n" "${MOCK_LABEL_CREATE_ERR:-gh label create failed}" >&2
+      exit 1
+    fi
+    _i=3
+    _end_flags=0
+    _created=""
+    while (( _i <= $# )); do
+      _arg="${!_i}"
+      if (( _end_flags )); then
+        _created="${_arg}"
+        break
+      fi
+      case "${_arg}" in
+        --) _end_flags=1 ;;
+        --color|-c|--description|-d|--repo|-R) _i=$(( _i + 1 )) ;;
+        --color=*|--description=*|--repo=*|--force|-f) ;;
+        -*) ;;
+        *) _created="${_arg}"; break ;;
+      esac
+      _i=$(( _i + 1 ))
+    done
+    if [[ -n "${_created}" && -n "${MOCK_CREATED_LABELS_FILE:-}" ]]; then
+      printf "%s\n" "${_created}" >> "${MOCK_CREATED_LABELS_FILE}"
+    fi
+    ;;
+  issue:create)
+    printf "create %s\n" "$*" >> "${MOCK_CALLS}"
+    if [[ -n "${MOCK_REQUIRE_LABEL:-}" ]]; then
+      _i=3
+      _req_label=""
+      while (( _i <= $# )); do
+        _arg="${!_i}"
+        case "${_arg}" in
+          --label|-l)
+            _i=$(( _i + 1 ))
+            _req_label="${!_i:-}"
+            break
+            ;;
+          --label=*)
+            _req_label="${_arg#--label=}"
+            break
+            ;;
+        esac
+        _i=$(( _i + 1 ))
+      done
+      _req_lc="${_req_label,,}"
+      _has_label=0
+      if [[ -n "${MOCK_LABELS:-}" ]]; then
+        while IFS= read -r _lbl || [[ -n "${_lbl}" ]]; do
+          [[ -n "${_lbl}" ]] || continue
+          if [[ "${_lbl,,}" == "${_req_lc}" ]]; then
+            _has_label=1
+            break
+          fi
+        done < <(printf "%s" "${MOCK_LABELS}")
+      fi
+      if (( ! _has_label )) && [[ -n "${MOCK_CREATED_LABELS_FILE:-}" && -f "${MOCK_CREATED_LABELS_FILE}" ]]; then
+        while IFS= read -r _lbl || [[ -n "${_lbl}" ]]; do
+          [[ -n "${_lbl}" ]] || continue
+          if [[ "${_lbl,,}" == "${_req_lc}" ]]; then
+            _has_label=1
+            break
+          fi
+        done < "${MOCK_CREATED_LABELS_FILE}"
+      fi
+      if (( ! _has_label )); then
+        printf "could not add label: '\''%s'\'' not found\n" "${_req_label}" >&2
+        exit 1
+      fi
+    fi
+    printf "https://x/issues/1\n"
+    ;;
   *)            printf "unexpected gh %s\n" "$*" >&2; exit 9 ;;
 esac
 '
@@ -302,4 +426,283 @@ _just_recipe_defined() {
   run bash "${SCRIPT}" run
   assert_failure
   [ ! -s "${MOCK_CALLS}" ]
+}
+
+_first_call_line() {
+  local _prefix="$1" _line _n=0
+  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+    _n=$(( _n + 1 ))
+    if [[ "${_line}" == "${_prefix}"* ]]; then
+      printf '%s\n' "${_n}"
+      return 0
+    fi
+  done < "${MOCK_CALLS}"
+  return 1
+}
+
+@test "run: behind with missing label -> creates base-upgrade label before opening issue (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _create_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _create_line="$(_first_call_line "label-create ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _create_line ))
+  (( _create_line < _issue_line ))
+
+  run cat "${MOCK_CREATED_LABELS_FILE}"
+  assert_output "base-upgrade"
+
+  run grep -E '^label-create ' "${MOCK_CALLS}"
+  assert_success
+  assert_output --regexp '(^|[[:space:]])(--color(=|[[:space:]])|-c([[:space:]]|[^[:space:]]))'
+  assert_output --regexp '(^|[[:space:]])(--description(=|[[:space:]])|-d([[:space:]]|[^[:space:]]))'
+  refute_output --regexp '(^|[[:space:]])(--force|-f)([[:space:]]|$)'
+
+  run grep -E '^create issue create ' "${MOCK_CALLS}"
+  assert_success
+  assert_output --partial "--label base-upgrade"
+}
+
+@test "run: custom MONITOR_LABEL -> creates and uses the custom label name (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MONITOR_LABEL="custom-base-sync"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="base-upgrade" MOCK_REQUIRE_LABEL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _create_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _create_line="$(_first_call_line "label-create ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _create_line ))
+  (( _create_line < _issue_line ))
+
+  run cat "${MOCK_CREATED_LABELS_FILE}"
+  assert_output "custom-base-sync"
+
+  run grep -E '^create issue create ' "${MOCK_CALLS}"
+  assert_success
+  assert_output --partial "--label custom-base-sync"
+}
+
+@test "run: partial-match label name does not count as existing (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'base-upgrade-old\nmy-base-upgrade'
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _create_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _create_line="$(_first_call_line "label-create ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _create_line ))
+  (( _create_line < _issue_line ))
+
+  run cat "${MOCK_CREATED_LABELS_FILE}"
+  assert_output "base-upgrade"
+}
+
+@test "run: behind with existing label -> queries labels without recreating and opens issue (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'bug\nbase-upgrade\nenhancement'
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  run _first_call_line "label-create "
+  assert_failure
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+
+  run grep -E '^create issue create ' "${MOCK_CALLS}"
+  assert_success
+  assert_output --partial "--label base-upgrade"
+}
+
+@test "run: label existence check is case-insensitive (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS="Base-Upgrade"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  run _first_call_line "label-create "
+  assert_failure
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
+
+@test "run: label list uses a limit above 30 so later labels are found (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  local _i _labels=""
+  for _i in $(seq -w 1 30); do
+    _labels+="base-upgrade-${_i}"$'\n'
+  done
+  _labels+="base-upgrade"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="${_labels}" MOCK_REQUIRE_LABEL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  run _first_call_line "label-create "
+  assert_failure
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
+
+@test "run: a gh still listing labels cannot make the label check miss an existing label (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'base-upgrade\n'
+  export MOCK_LABELS_LATE_FILE="${BATS_TEST_TMPDIR}/gh-label-list.late"
+  printf '%s\n' "unrelated-label" > "${MOCK_LABELS_LATE_FILE}"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _list_line _issue_line
+  _list_line="$(_first_call_line "label-list ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _list_line < _issue_line ))
+  run _first_call_line "label-create "
+  assert_failure
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
+
+@test "run: label create failure -> prints reason, exits non-zero, and skips issue create (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABEL_CREATE_FAIL=1
+  export MOCK_LABEL_CREATE_ERR="HTTP 403: Resource not accessible by integration"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_failure
+  assert_output --partial "HTTP 403: Resource not accessible by integration"
+
+  _first_call_line "label-list "
+  _first_call_line "label-create "
+  ! _first_call_line "create issue create "
+}
+
+@test "run: label list failure -> prints reason, exits non-zero, and skips label and issue create (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABEL_LIST_FAIL=1
+  export MOCK_LABEL_LIST_ERR="HTTP 500: Internal Server Error"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_failure
+  assert_output --partial "HTTP 500: Internal Server Error"
+
+  _first_call_line "label-list "
+  run _first_call_line "label-create "
+  assert_failure
+  ! _first_call_line "create issue create "
+}
+
+@test "run: up to date -> does not invoke any gh label command (#3021)" {
+  echo "v0.42.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS=""
+  export MOCK_LABEL_LIST_FAIL=1 MOCK_LABEL_CREATE_FAIL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  [ ! -s "${MOCK_CALLS}" ]
+}
+
+@test "run: existing open issue -> does not invoke any gh label command (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_LABELS=""
+  export MOCK_EXISTING="chore: .base behind base — upgrade v0.41.0 -> v0.42.0"
+  export MOCK_LABEL_LIST_FAIL=1 MOCK_LABEL_CREATE_FAIL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  [ ! -s "${MOCK_CALLS}" ]
+}
+
+@test "run: label list failure never attempts to create the label (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS=""
+  export MOCK_LABEL_LIST_FAIL=1
+  export MOCK_LABEL_LIST_ERR="HTTP 502: Bad Gateway"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_failure
+  assert_output --partial "HTTP 502: Bad Gateway"
+
+  run _first_call_line "label-list "
+  assert_success
+  run _first_call_line "label-create "
+  assert_failure
+  run _first_call_line "create issue create "
+  assert_failure
+  [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
+}
+
+@test "run: an uppercase MONITOR_LABEL matches an existing lowercase label (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MONITOR_LABEL="Base-Upgrade"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="base-upgrade" MOCK_REQUIRE_LABEL=1
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  run _first_call_line "label-list "
+  assert_success
+  run _first_call_line "label-create "
+  assert_failure
+  run grep -E '^create issue create ' "${MOCK_CALLS}"
+  assert_success
+  assert_output --partial "--label Base-Upgrade"
+}
+
+@test "run: a label name containing the wanted name as one word does not count as existing (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
+  export MOCK_LABELS=$'base-upgrade old\nold base-upgrade'
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+
+  local _create_line _issue_line
+  _create_line="$(_first_call_line "label-create ")"
+  _issue_line="$(_first_call_line "create issue create ")"
+  (( _create_line < _issue_line ))
+
+  run cat "${MOCK_CREATED_LABELS_FILE}"
+  assert_output "base-upgrade"
 }

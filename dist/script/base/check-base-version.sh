@@ -1,46 +1,4 @@
 #!/usr/bin/env bash
-# check-base-version.sh - Per-repo base version monitor.
-#
-# Shipped inside the subtree so every downstream repo gets it (and its
-# updates) for free on each upgrade. Driven by the generated workflow
-# .github/workflows/base-version-monitor.yaml on a weekly schedule:
-#
-#   1. Read the pinned base version from <subtree>/.version.
-#   2. Query the upstream base repo's latest STABLE release
-#      (releases/latest skips prereleases / RC tags).
-#   3. If the repo is behind, open a tracking issue in THIS repo so a
-#      human can run `just base upgrade`. Pull-based, files into itself
-#      with the default GITHUB_TOKEN -- no PAT, no central repo list.
-#
-# THIS PATH IS PROTOCOL-STABLE, with an UNBOUNDED window -- see
-# doc/adr/00000006-upgrade-sh-path-contract.md. The workflow above is
-# generated into a consumer repo once and then never rewritten, so its
-# `run:` line names this file forever in every repo that has ever been
-# bootstrapped. There is no release whose support can lapse and no upgrade
-# that repairs the name, so moving or renaming this file means leaving a
-# forwarder at the old location -- updating base's own references reaches
-# only the next bootstrap.
-#
-# Dedupe: at most one open `base-upgrade`-labelled issue per target
-# version. A newer target opens a fresh issue; stale ones are closed by
-# whoever performs the upgrade.
-#
-# Subcommands:
-#   compare <local> <remote>   exit 0 iff <remote> is strictly newer
-#                              (pure semver, numeric per-field, no network)
-#   run                        full check-and-file flow (default)
-#
-# Env overrides:
-#   BASE_REPO          upstream repo to poll (default ycpss91255-lab/base,
-#                      the shared constant in upstream.sh). It also names
-#                      the release link this script writes into the issue it
-#                      files, so a wrong value publishes a wrong link.
-#   MONITOR_LABEL      issue label used for dedupe (default base-upgrade)
-#   BASE_VERSION_FILE  explicit local .version path (default: walk up to
-#                      the subtree root carrying `.version` + `dist/`)
-#   GH                 gh binary (default gh)
-#   GH_REPO            target repo for `gh issue ...` (set by the workflow
-#                      to ${{ github.repository }}; honoured natively by gh)
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
   set -euo pipefail
@@ -56,6 +14,48 @@ source "${_CHECK_BASE_VERSION_DIR}/upstream.sh"
 BASE_REPO="${BASE_REPO:-${BASE_UPSTREAM_SLUG}}"
 MONITOR_LABEL="${MONITOR_LABEL:-base-upgrade}"
 GH="${GH:-gh}"
+_MONITOR_LABEL_COLOR="0E8A16"
+_MONITOR_LABEL_DESCRIPTION="Tracking issue opened by base-version-monitor"
+
+usage() {
+  cat <<'EOF'
+check-base-version.sh - Per-repo base version monitor.
+
+Shipped inside the subtree so every downstream repo gets it (and its
+updates) for free on each upgrade. Driven by the generated workflow
+.github/workflows/base-version-monitor.yaml on a weekly schedule:
+
+  1. Read the pinned base version from <subtree>/.version.
+  2. Query the upstream base repo's latest STABLE release
+     (releases/latest skips prereleases / RC tags).
+  3. If the repo is behind and no tracking issue for that target version
+     is open, ensure MONITOR_LABEL exists (creating it if absent without
+     modifying an existing label) and open a tracking issue in THIS repo
+     so a human can run `just base upgrade`. Pull-based, files into itself
+     with the default GITHUB_TOKEN -- no PAT, no central repo list.
+
+Dedupe: at most one open MONITOR_LABEL issue per target version. A newer
+target opens a fresh issue; stale ones are closed by whoever performs
+the upgrade.
+
+Subcommands:
+  compare <local> <remote>   exit 0 iff <remote> is strictly newer
+                             (pure semver, numeric per-field, no network)
+  run                        full check-and-file flow (default)
+
+Env overrides:
+  BASE_REPO          upstream repo to poll (default: BASE_UPSTREAM_SLUG
+                     from upstream.sh). Also names the release link
+                     written into the tracking issue.
+  MONITOR_LABEL      issue label used for dedupe and created if missing
+                     before filing (default base-upgrade)
+  BASE_VERSION_FILE  explicit local .version path (default: walk up to
+                     the subtree root carrying `.version` + `dist/`)
+  GH                 gh binary (default gh)
+  GH_REPO            target repo for `gh issue` / `gh label` (set by the
+                     workflow to ${{ github.repository }})
+EOF
+}
 
 # _strip_v <ver> -> ver without a leading 'v' and any -prerelease suffix.
 _strip_v() {
@@ -136,6 +136,30 @@ _issue_open_for() {
   return "${_found}"
 }
 
+_ensure_monitor_label() {
+  local _labels _label _target_lc _rc=0
+  _labels="$("${GH}" label list --limit 1000 --json name --jq '.[].name')" || _rc=$?
+  if (( _rc != 0 )); then
+    echo "check-base-version: failed to list labels for '${MONITOR_LABEL}'" >&2
+    return 1
+  fi
+
+  _target_lc="${MONITOR_LABEL,,}"
+  while IFS= read -r _label || [[ -n "${_label}" ]]; do
+    if [[ -n "${_label}" && "${_label,,}" == "${_target_lc}" ]]; then
+      return 0
+    fi
+  done <<< "${_labels}"
+
+  "${GH}" label create "${MONITOR_LABEL}" \
+    --color "${_MONITOR_LABEL_COLOR}" \
+    --description "${_MONITOR_LABEL_DESCRIPTION}" || _rc=$?
+  if (( _rc != 0 )); then
+    echo "check-base-version: failed to create label '${MONITOR_LABEL}'" >&2
+    return 1
+  fi
+}
+
 cmd_compare() {
   [[ $# -eq 2 ]] || { echo "usage: check-base-version.sh compare <local> <remote>" >&2; return 2; }
   semver_gt "${2}" "${1}"
@@ -159,6 +183,8 @@ cmd_run() {
     echo "check-base-version: tracking issue for ${_latest} already open; skipping"
     return 0
   fi
+
+  _ensure_monitor_label || return 1
 
   local _title _body
   _title="chore: .base behind base — upgrade ${_local} -> ${_latest}"
@@ -191,7 +217,7 @@ main() {
     compare) shift; cmd_compare "$@" ;;
     run)     shift || true; cmd_run ;;
     -h|--help|help)
-      grep -E '^#( |$)' "${BASH_SOURCE[0]:-$0}" | sed 's/^# \{0,1\}//'
+      usage
       ;;
     *) echo "check-base-version.sh: unknown subcommand '${_cmd}'" >&2; return 2 ;;
   esac
