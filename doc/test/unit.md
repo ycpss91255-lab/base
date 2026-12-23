@@ -3113,7 +3113,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_quoting_spec.bats (7)
+### test/bats/unit/deploy_compose_quoting_spec.bats (8)
 
 | Test | Description |
 |------|-------------|
@@ -3124,6 +3124,7 @@ not inherit it.
 | `_generate_resolved_compose: runtime quotes YAML-special values and reads back as string (#2971)` | - |
 | `_generate_resolved_compose: network_name with YAML syntax parses identically in service and top-level (#2971)` | - |
 | `_generate_resolved_compose: numeric and boolean network_name values are quoted and read back as string (#2971)` | - |
+| `_generate_resolved_compose: plain devices escape YAML-special values and read back as string (#2971)` | - |
 
 ### test/bats/unit/deploy_compose_spec.bats (14)
 

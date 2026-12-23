@@ -191,3 +191,21 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" '.networks | keys | .[0]' "${_v}"
   done
 }
+
+@test "_generate_resolved_compose: plain devices escape YAML-special values and read back as string (#2971)" {
+  local _v _i=0 _d _out
+  local -a _vals=('/dev/a b #c:/dev/x' '/dev/a: b:/dev/x' '"/dev/q\r"' '/dev/a"b\c #d:/dev/x' 'true' '123')
+  for _v in "${_vals[@]}"; do
+    _i=$(( _i + 1 ))
+    _d="${BATS_TEST_TMPDIR}/dev-${_i}"
+    _out="${_d}/compose.yaml"
+    _gen_resolved "${_d}" "${_out}" \
+      "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+      "[gui]" 'mode = "off"' \
+      "[[devices.bindings]]" "path = '${_v}'"
+    run yq '.services.runtime.devices | length' "${_out}"
+    assert_success
+    assert_output '1'
+    _assert_yq_str "${_out}" '.services.runtime.devices[0]' "${_v}"
+  done
+}
