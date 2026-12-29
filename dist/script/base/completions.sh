@@ -75,12 +75,8 @@ _fish_target() {
     "${XDG_CONFIG_HOME:-${HOME}/.config}"
 }
 
-_zsh_dir() {
-  printf '%s/zsh/site-functions' "${XDG_DATA_HOME:-${HOME}/.local/share}"
-}
-
 _zsh_target() {
-  printf '%s/_just' "$(_zsh_dir)"
+  printf '%s/zsh/site-functions/_just' "${XDG_DATA_HOME:-${HOME}/.local/share}"
 }
 
 # ── shell detection ─────────────────────────────────────────────────────────
@@ -110,14 +106,9 @@ _loader() {
   fi
 }
 
-_install_one() {
+_replace_loader() {
   (
-    local shell="$1" target="$2" dir tmp status backup_base="$2"
-    dir="$(dirname -- "${target}")"
-    if [[ ( -e "${target}" || -L "${target}" ) && ! -f "${target}" ]]; then
-      _err "cannot install over ${target}"
-      return 1
-    fi
+    local shell="$1" target="$2" dir="$3" tmp status backup_base="$2"
     mkdir -p -- "${dir}"
     tmp="$(mktemp -d -- "${dir}/.completions.XXXXXXXX")"
     trap 'rm -f -- "${tmp}/loader"; rmdir -- "${tmp}"' EXIT
@@ -126,20 +117,43 @@ _install_one() {
       _err "could not generate completions for ${target}"
       return "${status}"
     }
-    if [[ -L "${target}" ]] || ! cmp -s -- "${target}" "${tmp}/loader"; then
-      if [[ -f "${target}" ]]; then
-        if [[ "${shell}" == zsh ]]; then
-          backup_base="${dir}/just"
-        fi
-        _config_backup completions "${target}" 0 "${backup_base}" >&2 || return 1
+    if [[ -f "${target}" ]]; then
+      if [[ "${shell}" == zsh ]]; then
+        backup_base="${dir}/just"
       fi
-      mv -fT -- "${tmp}/loader" "${target}"
+      _config_backup completions "${target}" 0 "${backup_base}" >&2 || return 1
     fi
-    _msg "installed ${shell} completions -> ${target}"
-    if [[ "${shell}" == zsh ]]; then
-      _zsh_fpath_hint "${dir}"
-    fi
+    mv -fT -- "${tmp}/loader" "${target}"
   )
+}
+
+_install_one() {
+  local shell="$1" target="$2" dir
+  local -a statuses
+  dir="$(dirname -- "${target}")"
+  if [[ ( -e "${target}" || -L "${target}" ) && ! -f "${target}" ]]; then
+    _err "cannot install over ${target}"
+    return 1
+  fi
+  if [[ -f "${target}" && ! -L "${target}" ]]; then
+    if ! _loader "${shell}" | _compare_loader "${target}"; then
+      statuses=("${PIPESTATUS[@]}")
+      if (( statuses[0] != 0 )); then
+        _err "could not generate completions for ${target}"
+        return "${statuses[0]}"
+      elif (( statuses[1] > 1 )); then
+        _err "kept ${target} (could not read file)"
+        return "${statuses[1]}"
+      fi
+      _replace_loader "${shell}" "${target}" "${dir}"
+    fi
+  else
+    _replace_loader "${shell}" "${target}" "${dir}"
+  fi
+  _msg "installed ${shell} completions -> ${target}"
+  if [[ "${shell}" == zsh ]]; then
+    _zsh_fpath_hint "${dir}"
+  fi
 }
 
 # Print a one-line hint (stdout) telling the user how to put the zsh
