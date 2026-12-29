@@ -168,3 +168,43 @@ exit \"\${_rc}\""
   assert_equal "$(grep -c 'could be read again right after' <<< "${stderr}")" 1
   [[ "${stderr}" != *"is COPYed from the build context"* ]] || fail "a readable file is called unreadable: ${stderr}"
 }
+
+@test "tool image digest: a fixed input keeps its fixed digest (base#2783)" {
+  mkdir "${CTX}/d/sub"
+  printf 'last\n' > "${CTX}/z"
+  printf 'upper' > "${CTX}/d/B"
+  printf 'lower\n' > "${CTX}/d/a"
+  : > "${CTX}/d/sub/x"
+  printf 'FROM scratch\nCOPY z /z\nCOPY d /d\n' > "${DF}"
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_success
+  assert_output "06e1e7b393b8d6c9762d4e807c23205b18025f696791803221b511269093e5cb"
+}
+
+@test "tool image digest: a file that exists but cannot be read is refused by name (base#2783)" {
+  local _tmp
+  _files 3
+  ln -s /proc/self/mem "${CTX}/d/f1x"
+  [[ -f "${CTX}/d/f1x" ]] || fail "the fixture is not a regular file"
+  run cat "${CTX}/d/f1x"
+  assert_failure
+  for _tmp in "${TMPDIR}" "${BATS_TEST_TMPDIR}/absent"; do
+    TMPDIR="${_tmp}" run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+    assert_failure
+    [[ "${stderr}" == *"${CTX}/d/f1x is COPYed from the build context but its bytes could not be read"* ]] \
+      || fail "the unreadable file is not named: ${stderr}"
+    assert_equal "$(grep -c 'could not be read' <<< "${stderr}")" 1
+  done
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}
+
+@test "tool image digest: a full temporary directory leaves no files and no messages behind (base#2783)" {
+  _files 200
+  mock_cmd mktemp "_d=\"\$($(command -v mktemp) \"\$@\")\"; ln -s /dev/full \"\${_d}/3\"; printf '%s\n' \"\${_d}\""
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_success
+  [[ -z "${stderr}" ]] || fail "unexpected stderr: ${stderr}"
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}
