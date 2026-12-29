@@ -307,3 +307,30 @@ zsh ${ZSH_TARGET}"
   run find "${SANDBOX}" -name '*.bak*'
   assert_output ""
 }
+
+@test "uninstall keeps a user's own file and prints where and why, for every shell (#2956)" {
+  local _sh _file
+  while read -r _sh _file; do
+    _mine "${_file}"
+    run "${COMPLETIONS}" uninstall --shell "${_sh}"
+    assert_success
+    assert_equal "$(cat "${_file}" 2>/dev/null)" "mine: ${_file}"
+    assert_output --partial "kept ${_file}"
+    assert_output --partial "older just"
+    assert_output --partial "rm -- ${_file}"
+  done <<< "bash ${BASH_TARGET}
+fish ${FISH_TARGET}
+zsh ${ZSH_TARGET}"
+}
+
+@test "uninstall keeps an installed file the user added a line to (#2956)" {
+  local _file
+  "${COMPLETIONS}" install --shell all
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do echo "# mine" >> "${_file}"; done
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(tail -n 1 "${_file}" 2>/dev/null)" "# mine"
+    assert_output --partial "kept ${_file}"
+  done
+}
