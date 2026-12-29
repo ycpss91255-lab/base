@@ -516,3 +516,35 @@ TOML
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
 }
+
+@test "reserved build args: config-gen check reports a three-layer TARGETARCH conflict at the layer whose args take effect (#3071)" {
+  local _bin="${CONFIG_GEN_BIN:-config-gen}" _rc=0
+  local -a _f=()
+  cat > "${TEMP_DIR}/lower.toml" <<'TOML'
+[[build.args]]
+key = "TARGETARCH"
+value = "386"
+TOML
+  cat > "${TEMP_DIR}/middle.toml" <<'TOML'
+[[build.args]]
+key = "PYTHON_VERSION"
+value = "3.12"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+TOML
+  cat > "${TEMP_DIR}/upper.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+TOML
+  "${_bin}" check "${TEMP_DIR}/lower.toml" "${TEMP_DIR}/middle.toml" "${TEMP_DIR}/upper.toml" \
+    2>"${TEMP_DIR}/three.err" || _rc=$?
+  [ "${_rc}" -eq 1 ]
+  mapfile -d '' -t _f < "${TEMP_DIR}/three.err"
+  printf 'field: %s\n' "${_f[@]}"
+  [ "${#_f[@]}" -eq 8 ]
+  [ "${_f[2]}" = "conf_build_arg_targetarch_conflict" ]
+  [ "${_f[4]}" = "6" ]
+  [ "${_f[3]}" = "${TEMP_DIR}/middle.toml" ]
+}

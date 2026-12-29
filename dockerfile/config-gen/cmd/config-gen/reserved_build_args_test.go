@@ -243,6 +243,33 @@ func TestCheckTargetArchConflictCrossLayerSource(t *testing.T) {
 	}
 }
 
+func TestCheckTargetArchConflictThreeLayerSource(t *testing.T) {
+	const argsLayer = "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
+	const replacedLayer = "[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"386\"\n"
+	const archLayer = "[build]\ntarget_arch = \"arm64\"\n"
+	const unrelatedLayer = "[gui]\nmode = \"off\"\n"
+	cases := []struct {
+		name   string
+		layers []string
+	}{
+		{"TARGETARCH in the middle layer", []string{archLayer, argsLayer, unrelatedLayer}},
+		{"middle TARGETARCH replaces the lower one", []string{replacedLayer, argsLayer, archLayer}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := make([]string, len(tc.layers))
+			for i, src := range tc.layers {
+				paths[i] = writeLayer(t, src)
+			}
+			status, fr := runCheckRaw(t, paths...)
+			if status != 1 {
+				t.Fatalf("check = %d, frames = %q; want status 1", status, fr)
+			}
+			assertTargetArchFrame(t, fr, paths[1], "6")
+		})
+	}
+}
+
 func TestCheckReservedUserBuildArgsInAnyLayer(t *testing.T) {
 	const custom = "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"
 	for _, arg := range []string{"USER_NAME", "USER_GROUP", "USER_UID", "USER_GID"} {
