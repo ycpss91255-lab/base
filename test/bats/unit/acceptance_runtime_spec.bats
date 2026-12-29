@@ -418,7 +418,15 @@ row="$(awk -F'\t' -v c="${cname}" '$1==c{print; f=1; exit} END{exit !f}' "${STAT
 [[ -n "${row}" ]] || exit 1
 svc="$(printf '%s' "${row}" | cut -f2)"
 pfile="${STATE_DIR}/svcs/${svc}/ports.tsv"
-if [[ ! -s "${pfile}" || "${FAULT_MODE:-}" == "port_missing" ]]; then
+if [[ ! -s "${pfile}" ]]; then
+  if [[ -n "${qport}" ]]; then
+    printf "Error: No public port '%s/tcp' published for %s\n" "${qport}" "${cname}" >&2
+    exit 1
+  fi
+  exit 0
+fi
+printf 'probed_port_call=1\n' >> "${STATE_DIR}/observed.log"
+if [[ "${FAULT_MODE:-}" == "port_missing" ]]; then
   if [[ -n "${qport}" ]]; then
     printf "Error: No public port '%s/tcp' published for %s\n" "${qport}" "${cname}" >&2
     exit 1
@@ -836,4 +844,19 @@ _assert_failed_for() {
     || fail "failure output must name volumes setting (${_p}): ${output}"
   assert_output --partial "${_v}"
   assert_output --partial "wrong-volume-content-2706"
+}
+
+@test "acceptance custom runtime: fails with setting and values when bridge port mapping does not take effect (#2706)" {
+  _run_acceptance "port_missing"
+  _assert_failed_for "network.ports"
+  grep -q '^probed_port_call=1$' "${STATE_DIR}/observed.log" \
+    || fail "missing network.ports runtime check: docker port was never queried under bridge mode"
+  local _pair _hp _cp
+  _pair="$(_meta_val CUSTOM_PORT_1)"
+  _hp="${_pair%:*}"
+  _cp="${_pair#*:}"
+  grep -qi 'port' <<<"${output}" \
+    || fail "failure output must name port setting: ${output}"
+  grep -Eq "(${_hp}|${_cp})" <<<"${output}" \
+    || fail "failure output must include expected port (${_pair}): ${output}"
 }
