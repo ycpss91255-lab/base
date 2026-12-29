@@ -277,7 +277,9 @@ _sync_managed_entries() {
   if [[ -s "${_path}" ]]; then
     local _last
     _last="$(tail -c 1 -- "${_path}"; printf 'x')"
-    if [[ "${_last}" != $'\nx' ]]; then
+    if [[ "${_last}" == $'\rx' ]]; then
+      printf '\n' >> "${_path}"
+    elif [[ "${_last}" != $'\nx' ]]; then
       printf '%s\n' "${_cr}" >> "${_path}"
     fi
   fi
@@ -424,10 +426,10 @@ _sync_logging_gitignore() {
   local -a _pre=() _post=() _orphans=()
   _cr="$(_ignore_file_cr "${_gitignore}")"
   local _state="outside" _seen_marker=0 _migrated=0 _begin_line=0 _lineno=0
-  while IFS= read -r _raw || { [[ -n "${_raw}" ]] && _raw+="${_cr}"; }; do
+  while IFS= read -r _raw || [[ -n "${_raw}" ]]; do
+    [[ "${_raw}" == *$'\r' ]] || _raw+="${_cr}"
     _line="${_raw%$'\r'}"
     _lineno=$(( _lineno + 1 ))
-
     if [[ "${_state}" == "managed" ]]; then
       # Only the END marker closes the block; everything before it is
       # template-owned and dropped.
