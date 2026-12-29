@@ -417,12 +417,15 @@ _curl_stub() {
 
 # _pins_curl <arg>... -- _pins with the _curl_stub curl first on PATH.
 _pins_curl() {
+  local _tmp="${BATS_TEST_TMPDIR}/downloads"
+  mkdir "${_tmp}"
   git -C "${SCRATCH}" add -A
-  PIN_REPO_ROOT="${SCRATCH}" PATH="${BATS_TEST_TMPDIR}/curlbin:${PATH}" run "${PINS}" "$@"
+  TMPDIR="${_tmp}" PIN_REPO_ROOT="${SCRATCH}" PATH="${BATS_TEST_TMPDIR}/curlbin:${PATH}" run "${PINS}" "$@"
+  rmdir "${_tmp}"
 }
 
-# why: Both shipped markers name https assets, so the digest a real bump
-# writes comes from `curl | sha256sum`, not from the file:// read the other
+# why: Both shipped markers name https assets, so a real bump hashes the
+# temporary file downloaded by curl, unlike the file:// fixtures the other
 # tests use (base#1676). Expected value is the FIPS 180 vector sha256("abc").
 @test "pins: --set hashes an https asset fetched by curl (base#1676)" {
   _curl_stub 0
