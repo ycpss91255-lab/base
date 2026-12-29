@@ -597,6 +597,20 @@ _upgrade_then_rollback() {
   _assert_told_where
 }
 
+@test "init whose apply is refused leaves a hand-written .env where it was like apply (base#2843)" {
+  _clone
+  _hand_written
+  mkdir compose.yaml
+  run bash script/setup.sh apply
+  assert_failure
+  _assert_same hand .env
+  assert [ ! -e .env.local ]
+  _init
+  assert_output --partial "setup.sh exited non-zero"
+  _assert_same hand .env
+  assert [ ! -e .env.local ]
+}
+
 @test "init run by hand after an upgrade merge moves a hand-written .env (base#2843)" {
   _old_release_repo
   _hand_written
