@@ -2541,16 +2541,16 @@ _conf_toml_flush_aot_block() {
 }
 
 _conf_toml_aot_count() {
-  local _ctac_src="${1:?}" _ctac_path="${2:?}" _ctac_line _ctac_hline _ctac_p
-  local -n _ctac_out="${3:?}"
+  local _ctac_path="${2:?}" _ctac_line _ctac_hline _ctac_p
+  local -n _ctac_lines="${1:?}" _ctac_out="${3:?}"
   _ctac_out=0
-  while IFS= read -r _ctac_line || [[ -n "${_ctac_line}" ]]; do
+  for _ctac_line in "${_ctac_lines[@]}"; do
     _conf_toml_header_uncomment "${_ctac_line}" _ctac_hline
     if [[ "${_ctac_hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" _ctac_p
       if [[ "${_ctac_p}" == "${_ctac_path}" ]]; then _ctac_out=$(( _ctac_out + 1 )); fi
     fi
-  done < "${_ctac_src}"
+  done
 }
 
 _wsc_finish_section() {
@@ -2699,10 +2699,10 @@ _conf_toml_upsert_aot() {
 
   local __line __hline __p __total=0 __seen=0 __in_block=0 __replacing=0 __matched=0
   local __cur_table="" __in_aot=0 __eap=""
-  local -a __aot_buf=()
-  _conf_toml_aot_count "${_src}" "${_path}" __total
-
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+  local -a __aot_buf=() __aot_lines=()
+  _wsc_slurp_tpl "${_src}" 1 __aot_lines
+  _conf_toml_aot_count __aot_lines "${_path}" __total
+  for __line in "${__aot_lines[@]}"; do
     _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" __p
@@ -2752,7 +2752,7 @@ _conf_toml_upsert_aot() {
       continue
     fi
     printf '%s\n' "${__line}" >> "${_dst}"
-  done < "${_src}"
+  done
 
   if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; fi
   if (( !__matched )); then
