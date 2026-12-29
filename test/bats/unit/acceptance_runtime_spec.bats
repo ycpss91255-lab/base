@@ -809,3 +809,17 @@ _assert_failed_for() {
   assert_output --partial "${_v}"
   assert_output --partial "wrong-env-val-2706"
 }
+
+@test "acceptance custom runtime: fails with setting and values when .env.local does not take effect (#2706)" {
+  _run_acceptance "env_local_mismatch"
+  _assert_failed_for ".env.local"
+  grep -q '^probed_env_local=' "${STATE_DIR}/observed.log" \
+    || fail "missing .env.local runtime check: printenv was never queried for .env.local"
+  local _k _v
+  _k="$(_meta_val CUSTOM_LOCAL_KEY)"
+  _v="$(_meta_val CUSTOM_LOCAL_VAL)"
+  grep -Eqi "(env\.local|${_k})" <<<"${output}" \
+    || fail "failure output must name .env.local setting (${_k}): ${output}"
+  assert_output --partial "${_v}"
+  assert_output --partial "wrong-local-val-2706"
+}
