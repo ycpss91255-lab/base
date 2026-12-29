@@ -703,3 +703,48 @@ EOS
     [[ ! -e "${TEMP_DIR}/reclaimed" ]]
   done
 }
+
+@test "stop.sh calls only compose for forwarded help on a shared project (base#2573)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-other "${TEMP_DIR}/other"
+  seed_argv_hooks "${SANDBOX}" stop
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOS'
+_reclaim_orphan_projects() {
+  touch "${TEMP_DIR}/reclaimed"
+}
+EOS
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${TEMP_DIR}/docker.log"
+if [[ "$1" == "ps" ]]; then
+  cat "${DOCKER_PS_A_FILE}"
+fi
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  run bash "${SANDBOX}/stop.sh" -v --prune
+  assert_success
+  grep -q '^docker ps ' "${TEMP_DIR}/docker.log"
+  grep -q '^docker stop cid-own$' "${TEMP_DIR}/docker.log"
+  grep -q '^docker network prune ' "${TEMP_DIR}/docker.log"
+  grep -q '^docker image prune ' "${TEMP_DIR}/docker.log"
+  [[ -e "${HOOK_ARGV_DIR}/pre" && -e "${HOOK_ARGV_DIR}/post" ]]
+  [[ -e "${TEMP_DIR}/reclaimed" ]]
+
+  local _arg _stop_status
+  for _arg in --help -h -vh --help=true; do
+    rm -f "${HOOK_ARGV_DIR}/pre" "${HOOK_ARGV_DIR}/post" "${TEMP_DIR}/reclaimed"
+    : > "${TEMP_DIR}/docker.log"
+    printf 'input: -v --prune -- %s\n' "${_arg}"
+    run bash "${SANDBOX}/stop.sh" -v --prune -- "${_arg}"
+    _stop_status="${status}"
+    run grep -Ev '^docker compose ' "${TEMP_DIR}/docker.log"
+    assert_output ""
+    assert_equal "${_stop_status}" 0
+    run grep -Ec "^docker compose .* down --remove-orphans ${_arg}\$" "${TEMP_DIR}/docker.log"
+    assert_output 1
+    [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+    [[ ! -e "${TEMP_DIR}/reclaimed" ]]
+  done
+}
