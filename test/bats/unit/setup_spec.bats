@@ -2518,3 +2518,152 @@ EOF
     assert_success
   done
 }
+
+_run_setup_apply_args() {
+  run bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply "$@" 2>&1
+  ' _ "$@"
+}
+
+_assert_override_stale_warn() {
+  local _out="$1" _file_label="$2" _mount="$3" _warn_line=""
+  _warn_line="$(printf '%s\n' "${_out}" | grep 'WARN' | grep -F -- "${_file_label}" | grep -F -- "${_mount}" || true)"
+  [[ -n "${_warn_line}" ]] || fail "expected WARN line naming ${_file_label} and '${_mount}', got: ${_out}"
+  [[ "${_warn_line}" != *"setup.local.toml"* ]] || fail "expected WARN line to name ${_file_label} rather than setup.local.toml: ${_warn_line}"
+  [[ "${_out}" != *"Replaced it in"* ]] || fail "unexpected rewrite claim in output: ${_out}"
+  [[ "${_out}" != *"Commit the updated setup.toml"* ]] || fail "unexpected commit hint in output: ${_out}"
+}
+
+@test "apply --local-conf keeps setup.toml and override file untouched when stale workspace mount comes from --local-conf (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _override="${TEMP_DIR}/override.toml"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/srv/mine"
+target = "/workspace"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_override}"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_override}" "${TEMP_DIR}/override.toml.before"
+
+  _run_setup_apply_args --base-path "${_repo}" --local-conf "${_override}"
+  assert_success
+  _assert_override_stale_warn "${output}" "override.toml" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_override}" "${TEMP_DIR}/override.toml.before"
+  assert_success
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	/srv/mine:/workspace'
+
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "apply --local-conf with --output succeeds without mutating setup.toml when --local-conf has stale workspace mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _out_dir="${TEMP_DIR}/out"
+  local _override="${TEMP_DIR}/override.toml"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}" "${_out_dir}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = ""
+target = ""
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_override}"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_override}" "${TEMP_DIR}/override.toml.before"
+
+  _run_setup_apply_args --base-path "${_repo}" --local-conf "${_override}" --output "${_out_dir}"
+  assert_success
+  _assert_override_stale_warn "${output}" "override.toml" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_override}" "${TEMP_DIR}/override.toml.before"
+  assert_success
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	'
+
+  run grep '^WS_PATH=' "${_out_dir}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_out_dir}/compose.yaml"
+  assert_success
+}
+
+@test "apply --local-conf keeps both files untouched when both setup.toml and --local-conf have stale workspace paths (#3139)" {
+  local _repo_both="${TEMP_DIR}/repo_both"
+  local _repo_ctrl="${TEMP_DIR}/repo_ctrl"
+  local _override_both="${TEMP_DIR}/override_both.toml"
+  local _override_ctrl="${TEMP_DIR}/override_ctrl.toml"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo_both}" "${_repo_ctrl}"
+  local _both_real _ctrl_real
+  _both_real="$(cd "${_repo_both}" && pwd -P)"
+  _ctrl_real="$(cd "${_repo_ctrl}" && pwd -P)"
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_both}/setup.toml"
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_override_both}"
+  cp "${_repo_both}/setup.toml" "${TEMP_DIR}/setup_both.before"
+  cp "${_override_both}" "${TEMP_DIR}/override_both.before"
+
+  _run_setup_apply_args --base-path "${_repo_both}" --local-conf "${_override_both}"
+  assert_success
+  _assert_override_stale_warn "${output}" "override_both.toml" "${_mount}"
+  run cmp "${_repo_both}/setup.toml" "${TEMP_DIR}/setup_both.before"
+  assert_success
+  run cmp "${_override_both}" "${TEMP_DIR}/override_both.before"
+  assert_success
+  run grep '^WS_PATH=' "${_repo_both}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_both_real}"
+  run grep -F -- "- ${_mount}" "${_repo_both}/compose.yaml"
+  assert_success
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_ctrl}/setup.toml"
+  cat > "${_override_ctrl}" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  cp "${_override_ctrl}" "${TEMP_DIR}/override_ctrl.before"
+
+  _run_setup_apply_args --base-path "${_repo_ctrl}" --local-conf "${_override_ctrl}"
+  assert_success
+  assert_output --partial "Replaced it in ${_repo_ctrl}/setup.toml"
+  assert_output --partial "'${_mount}'"
+  run cmp "${_override_ctrl}" "${TEMP_DIR}/override_ctrl.before"
+  assert_success
+  run toml_bridge_parse "${_repo_ctrl}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	${WS_PATH}:/home/${USER_NAME}/work'
+  run grep '^WS_PATH=' "${_repo_ctrl}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_ctrl_real}"
+}

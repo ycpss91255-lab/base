@@ -8798,7 +8798,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
-### test/bats/unit/setup_spec.bats (144)
+### test/bats/unit/setup_spec.bats (147)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8959,6 +8959,9 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_reconcile_workspace_path keeps cleared slot 1 in setup.toml when setup.local.toml has stale workspace mount (#3139)` | - |
 | `_reconcile_workspace_path keeps setup.toml without volumes untouched when setup.local.toml has stale workspace mount (#3139)` | - |
 | `apply and _reconcile_workspace_path keep both files untouched when both setup.toml and setup.local.toml have stale workspace paths (#3139)` | - |
+| `apply --local-conf keeps setup.toml and override file untouched when stale workspace mount comes from --local-conf (#3139)` | - |
+| `apply --local-conf with --output succeeds without mutating setup.toml when --local-conf has stale workspace mount (#3139)` | - |
+| `apply --local-conf keeps both files untouched when both setup.toml and --local-conf have stale workspace paths (#3139)` | - |
 
 ### test/bats/unit/setup_workspace_slot_spec.bats (25)
 
