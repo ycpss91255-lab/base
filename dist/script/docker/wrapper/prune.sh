@@ -47,6 +47,10 @@ _bootstrap "$@"
 # i18n message tables — split by category, same pattern as build/run/stop.
 _msg_info() {
   case "${_LANG}:${1:?}" in
+    zh-TW:kept_skip) echo "無法從 .env.generated 讀取映像設定，略過保留映像的清理。" ;;
+    zh-CN:kept_skip) echo "无法从 .env.generated 读取镜像设置，跳过保留镜像的清理。" ;;
+    ja:kept_skip) echo ".env.generated から設定を読み取れないため、保持イメージの削除をスキップします。" ;;
+    *:kept_skip) echo "Skipping kept images because image settings could not be read from .env.generated." ;;
     zh-TW:nothing_selected) echo "未指定任何 prune 目標。使用 --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans 或 --all。" ;;
     zh-CN:nothing_selected) echo "未指定任何 prune 目标。使用 --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans 或 --all。" ;;
     ja:nothing_selected)    echo "prune 対象が指定されていません。--networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans または --all を指定してください。" ;;
@@ -459,6 +463,19 @@ _run_prune() {
 
 # ── worktree-orphans prune ───────────────────────────────────────────
 
+_prune_recorded_images() {
+  local _env="${FILE_PATH}/.env.generated" _name="" _user=""
+  if [[ -f "${_env}" && -r "${_env}" ]]; then
+    _env_file_value "${_env}" IMAGE_NAME _name
+    _env_file_value "${_env}" DOCKER_HUB_USER _user
+  fi
+  if [[ -z "${_name}" || -z "${_user}" ]]; then
+    _log_info prune prune_kept_images_skipped "display=$(_msg info kept_skip)"
+    return 0
+  fi
+  _prune_held_images "${_user}/${_name}" "$1"
+}
+
 # _ensure_env_loaded sources .env once per invocation if it exists. Used by
 # both _resolve_workspace and _resolve_owner so they share the same loaded
 # state. No-op when .env is absent (e.g. fresh sandbox); callers handle the
@@ -807,10 +824,7 @@ main() {
   if [[ "${DO_IMAGES}" == true ]]; then
     _log_info prune prune_images "display=Pruning dangling images (until=${_img_until})..." "until=${_img_until}"
     _run_prune image "${_img_until}"
-    _ensure_env_loaded
-    if [[ -n "${IMAGE_NAME:-}" ]]; then
-      _prune_held_images "${DOCKER_HUB_USER:-local}/${IMAGE_NAME}"
-    fi
+    _prune_recorded_images "${_img_until}"
   fi
 
   if [[ "${DO_BUILDER}" == true ]]; then
