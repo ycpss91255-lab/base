@@ -17,6 +17,8 @@ conf_set
 conf_added
 conf_removed
 conf_reset
+conf_backed_up
+conf_backup_failed
 conf_invalid_value
 conf_key_not_found
 conf_section_not_found
@@ -136,6 +138,8 @@ run_build_image_missing
 run_build_delegating
 run_rerun_setup
 run_build_invoking
+run_build_script_missing
+run_build_image_unresolved
 run_detach_cmd_rejected
 run_runtime_test_rejected
 

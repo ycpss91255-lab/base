@@ -1520,6 +1520,44 @@ EOF
   assert_equal "${_TUI_CURRENT[gui.mode]}" "off"
 }
 
+@test "_do_reset: msgbox shows numbered backups and working restore commands in every locale (#2732)" {
+  local _repo="${BATS_TEST_TMPDIR}/my repo" _lang _pair _f _bak _cmd _notice
+  local -A _seen=()
+  mkdir -p "${_repo}"
+  printf 'FROM busybox AS devel\n' > "${_repo}/Dockerfile"
+  _TUI_BASE_PATH="${_repo}"
+  _TUI_TPL_DIR="/source/dist"
+  for _lang in en zh-TW zh-CN ja; do
+    rm -f "${_repo}/setup.toml"* "${_repo}/.env"* "${_repo}/compose.yaml"
+    printf '# first\n' > "${_repo}/setup.toml.bak"
+    printf '[network]\nmode = "bridge"\n' > "${_repo}/setup.toml"
+    printf 'MINE_ENV=%s\n' "${_lang}" > "${_repo}/.env"
+    printf '# first\n' > "${_repo}/.env.generated.bak"
+    printf 'MINE_GEN=%s\n' "${_lang}" > "${_repo}/.env.generated"
+    : > "${_BOXFILE}"
+    _LANG="${_lang}"
+    _tui_init_lang
+    queue "0|"
+    _do_reset
+    assert_equal "$(cat "${_repo}/setup.toml.bak")" '# first'
+    assert_equal "$(cat "${_repo}/.env.generated.bak")" '# first'
+    for _pair in 'setup.toml:setup.toml.bak.1' '.env:.env.bak' '.env.generated:.env.generated.bak.1'; do
+      _f="${_pair%%:*}"
+      _bak="${_pair#*:}"
+      _cmd="$(sed -nE "s/^.*(cp -- .*\/${_bak//./\\.}['\"]? .*)$/\1/p" "${_BOXFILE}")"
+      [[ -n "${_cmd}" ]] || fail "${_lang} msgbox missing restore command for ${_bak}: $(cat "${_BOXFILE}")"
+      rm -f "${_repo}/${_f}"
+      bash -c "${_cmd}"
+    done
+    assert_equal "$(cat "${_repo}/setup.toml")" $'[network]\nmode = "bridge"'
+    assert_equal "$(cat "${_repo}/.env")" "MINE_ENV=${_lang}"
+    assert_equal "$(cat "${_repo}/.env.generated")" "MINE_GEN=${_lang}"
+    _notice="$(grep -F 'setup.toml.bak.1' "${_BOXFILE}" | tr -d '0-9')"
+    [[ -z "${_seen[${_notice}]:-}" ]] || fail "${_lang} repeats ${_seen[${_notice}]}: ${_notice}"
+    _seen["${_notice}"]="${_lang}"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # main
 # ════════════════════════════════════════════════════════════════════
