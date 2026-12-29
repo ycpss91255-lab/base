@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (54)
+### test/bats/unit/release_notes_spec.bats (55)
 
 | Test | Description |
 |------|-------------|
@@ -6974,6 +6974,7 @@ naming the path and what its absence costs.
 | `release_notes.sh: an unclosed HTML comment before the first category is refused, naming file and section (#2132)` | - |
 | `release_notes.sh: upgrade commands with --lang, single quotes, or backslash continuation targeting an RC are refused (#2132)` | - |
 | `release_notes.sh: intermediate RC exception applies to --lang, single quotes, and backslash continuation (#2132)` | - |
+| `release_notes.sh: bold-prefixed prose after upgrade steps heading does not end steps, while whole-line bold headings still do (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 

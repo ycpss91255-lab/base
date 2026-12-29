@@ -1479,3 +1479,42 @@ _final_with_steps() {
   [ -z "${output}" ]
   [[ "${stderr}" == *'just base upgrade --lang en v0.43.0-rc9'* ]]
 }
+
+@test "release_notes.sh: bold-prefixed prose after upgrade steps heading does not end steps, while whole-line bold headings still do (#2132)" {
+  _final_with_steps \
+    '**注意**：先備份設定檔。' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '**注意**：先備份設定檔。'
+  assert_output --partial '1. 執行 `just base upgrade v0.43.0`。'
+
+  _final_with_steps \
+    '**注意**：先備份 **compose.yaml**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '**注意**：先備份 **compose.yaml**'
+  assert_output --partial '1. 執行 `just base upgrade v0.43.0`。'
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '**已知問題**  ' \
+    '' \
+    '1. 已知問題不是升級步驟。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
