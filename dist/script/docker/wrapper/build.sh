@@ -643,18 +643,6 @@ main() {
     export TEST_TOOLS_IMAGE="${_test_tools_image}"
   fi
 
-  # snapshot the existing tag's image ID before the build, so a
-  # successful rebuild that displaces the tag (`old_id != new_id`) can
-  # surgically `docker rmi` the displaced layer set. The check is
-  # guarded by:
-  #   - first build (tag absent) → `old_id` is empty → skip
-  #   - cache-hit no-op (`old_id == new_id`) → skip
-  #   - `old_id` still tagged by another reference → `docker rmi` would
-  #     refuse without `-f`; we detect this and skip
-  #   - build failure → `set -e` aborts main before the prune block runs
-  #   - `--dry-run` / `--no-prune` → print or skip
-  # The buildx cache is intentionally untouched (use `prune.sh --builder`
-  # for that). Tag shape mirrors run.sh's `_full_tag`.
   local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-local}:${TARGET}"
   local _pre_build_id=""
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true ]]; then
@@ -1098,14 +1086,6 @@ _verify_log_cleanup() {
   rm -f -- "${_VERIFY_LOG}"
 }
 
-# _prune_predecessor removes the displaced predecessor image after a
-# successful build, IFF (a) the tag's ID actually moved AND (b) no other
-# tag still references the old ID. Wrapped in `|| true` so a transient
-# daemon error never bubbles up after a successful build.
-#
-# Args:
-#   $1 _full_tag      the rebuilt tag (e.g. user/image:devel)
-#   $2 _pre_build_id  the image ID this tag pointed at before the build
 _prune_predecessor() {
   local _full_tag="${1:?_prune_predecessor requires _full_tag}"
   local _pre_build_id="${2:?_prune_predecessor requires _pre_build_id}"
