@@ -1142,3 +1142,70 @@ EOF
   [[ "$(cat "${STATE_DIR}/last_accept_probe")" == "0" ]] \
     || fail "accept-probe still existed after leaving custom runtime"
 }
+
+_track_stage_waits() {
+  _wrap_double sleep <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'sleep\t%s\n' "$*" >> "${STATE_DIR}/stage_wait.log"
+exec "${STATE_DIR}/bin/sleep.orig" "$@"
+EOF
+  _wrap_double _fake_docker_inspect <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+before="$(cat "${STATE_DIR}/inspect_status.count"):$(cat "${STATE_DIR}/inspect_restart.count")"
+"${STATE_DIR}/bin/_fake_docker_inspect.orig" "$@"
+after="$(cat "${STATE_DIR}/inspect_status.count"):$(cat "${STATE_DIR}/inspect_restart.count")"
+if [[ "${before}" != "${after}" ]]; then
+  printf 'stage_inspect\n' >> "${STATE_DIR}/stage_wait.log"
+fi
+EOF
+  _wrap_double _fake_just_stop <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if grep -q '^CUSTOM_STAGE=' "${STATE_DIR}/meta.env" 2>/dev/null; then
+  printf 'stage_stop\n' >> "${STATE_DIR}/stage_wait.log"
+fi
+exec "${STATE_DIR}/bin/_fake_just_stop.orig" "$@"
+EOF
+  _wrap_double _fake_docker_res <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "network" && "${2:-}" == "create" ]]; then
+  printf 'prune_create\n' >> "${STATE_DIR}/stage_wait.log"
+fi
+exec "${STATE_DIR}/bin/_fake_docker_res.orig" "$@"
+EOF
+}
+
+_count_stage_waits() {
+  awk -F'\t' '
+    $1 == "stage_inspect" {
+      if (in_stage && pending) { waits++; pending = 0 }
+      in_stage = 1
+      next
+    }
+    $1 == "sleep" {
+      dur = $2
+      sub(/s$/, "", dur)
+      if (in_stage && dur ~ /^[0-9]+(\.[0-9]+)?$/ && (dur + 0) > 0) { pending = 1 }
+      next
+    }
+    $1 == "stage_stop" || $1 == "prune_create" {
+      in_stage = 0
+      pending = 0
+    }
+    END { print waits + 0 }
+  ' "${STATE_DIR}/stage_wait.log"
+}
+
+@test "acceptance custom runtime: waits between repeated custom stage checks separately from prune sleep (#2706)" {
+  _track_stage_waits
+  _run_acceptance ""
+  assert_success
+  _assert_all_six_probed
+  local _waits
+  _waits="$(_count_stage_waits)"
+  (( _waits >= 1 )) \
+    || fail "expected positive sleep between repeated custom stage checks (distinct from prune sleep), got ${_waits}: $(cat "${STATE_DIR}/stage_wait.log")"
+}
