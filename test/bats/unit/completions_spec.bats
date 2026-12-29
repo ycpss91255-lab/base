@@ -498,3 +498,31 @@ zsh ${ZSH_TARGET}"
     assert_output --partial "rm -- ${_file}"
   done
 }
+
+@test "install --shell all with a failing just keeps the finished bash and leaves fish and zsh alone (#2956)" {
+  local _file
+  mock_cmd "just" 'echo partial; exit 1'
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do _mine "${_file}"; done
+  run "${COMPLETIONS}" install --shell all
+  assert_failure
+  assert_equal "$(cat "${BASH_TARGET}.bak" 2>/dev/null)" "mine: ${BASH_TARGET}"
+  assert_equal "$(cat "${BASH_TARGET}")" 'eval "$(JUST_COMPLETE=bash just)"'
+  for _file in "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "${_file}")" "mine: ${_file}"
+    run ls -A "$(dirname "${_file}")"
+    assert_output "${_file##*/}"
+  done
+}
+
+@test "uninstall --shell all with a failing just removes the bash loader and keeps fish and zsh (#2956)" {
+  local _file
+  "${COMPLETIONS}" install --shell all
+  mock_cmd "just" 'exit 1'
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  assert [ ! -e "${BASH_TARGET}" ]
+  for _file in "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert [ -s "${_file}" ]
+    assert_output --partial "kept ${_file}"
+  done
+}
