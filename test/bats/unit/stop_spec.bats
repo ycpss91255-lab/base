@@ -164,3 +164,69 @@ EOF
     esac
   done
 }
+
+reset_stop_effects() {
+  rm -f "${HOOK_ARGV_DIR}/pre" "${HOOK_ARGV_DIR}/post" "${BATS_TEST_TMPDIR}/reclaimed"
+  : > "${BATS_TEST_TMPDIR}/docker.log"
+}
+
+format_expected_args() {
+  local arg out=""
+  for arg in "$@"; do
+    out+=" <${arg}>"
+  done
+  printf '%s' "${out}"
+}
+
+assert_forwarded_help_skipped() {
+  local expected
+  expected="$(format_expected_args "$@")"
+  reset_stop_effects
+  printf 'input: --prune -- %s\n' "$*"
+  check_down "${expected}" --prune -- "$@"
+  assert_no_stop_effects
+}
+
+assert_normal_stop_flow() {
+  local expected
+  expected="$(format_expected_args "$@")"
+  reset_stop_effects
+  printf 'input: --prune -- %s\n' "$*"
+  check_down "${expected}" --prune -- "$@"
+  assert_hook_argv pre --prune -- "$@"
+  assert_hook_argv post --prune -- "$@"
+  grep -q '^docker network prune ' "${BATS_TEST_TMPDIR}/docker.log"
+  grep -q '^docker image prune ' "${BATS_TEST_TMPDIR}/docker.log"
+  [[ -e "${BATS_TEST_TMPDIR}/reclaimed" ]]
+}
+
+@test "stop skips hooks and cleanup for forwarded truthy --help values and short-flag clusters (base#2573)" {
+  record_stop_effects
+  local flag
+  for flag in --help=true --help=1 --help=t --help=T --help=TRUE --help=True -vh -hv; do
+    assert_forwarded_help_skipped "${flag}"
+  done
+  assert_forwarded_help_skipped --timeout=10 --help=true
+  assert_forwarded_help_skipped --rmi=local -vh
+  assert_forwarded_help_skipped --help=false --help=true
+}
+
+@test "stop runs normal flow for forwarded falsy --help values and non-help options (base#2573)" {
+  record_stop_effects
+  local flag
+  for flag in --help=false --help=0 --help=f --help=F --help=FALSE --help=False -v -th; do
+    assert_normal_stop_flow "${flag}"
+  done
+  assert_normal_stop_flow --timeout 10
+  assert_normal_stop_flow -t 10
+}
+
+@test "stop runs normal flow when forwarded --help or -h is overridden, an option value, or after second -- (base#2573)" {
+  record_stop_effects
+  assert_normal_stop_flow --help --help=false
+  assert_normal_stop_flow --timeout --help
+  assert_normal_stop_flow -t -h
+  assert_normal_stop_flow --rmi --help
+  assert_normal_stop_flow -- --help
+  assert_normal_stop_flow -- -h
+}
