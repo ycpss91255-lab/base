@@ -2271,7 +2271,11 @@ _edit_list_entry() {
     _v="$(_tui_inputbox "${_title}" "${_prompt}" "${_cur}")" || return 0
     # Empty input = delete the entry (user opted out).
     if [[ -z "${_v}" ]]; then
-      _mark_removed "${_nskey}"
+      if [[ "${_nskey}" == volumes.mount_1 ]]; then
+        _override_set "${_nskey}" ""
+      else
+        _mark_removed "${_nskey}"
+      fi
       return 0
     fi
     # Non-empty: validate through the shared registry, keyed by
@@ -3041,6 +3045,25 @@ _do_reset() {
 
 # ── Commit & trigger setup.sh ────────────────────────────────────────────
 
+_tui_pad_ws_slot() {
+  local -n _tpws_k="${1:?}" _tpws_v="${2:?}"
+  _tui_in_list volumes.mount_1 "${_TUI_REMOVED[@]+"${_TUI_REMOVED[@]}"}" && return 0
+  local _has_other=0 _has_one=0 _k _n
+  for _k in "${_tpws_k[@]+"${_tpws_k[@]}"}"; do
+    [[ "${_k}" == volumes.mount_* ]] || continue
+    _n="${_k#volumes.mount_}"
+    [[ "${_n}" =~ ^[0-9]+$ ]] || continue
+    if (( _n == 1 )); then
+      _has_one=1
+    else
+      _has_other=1
+    fi
+  done
+  (( _has_other && ! _has_one )) || return 0
+  _tpws_k=(volumes.mount_1 "${_tpws_k[@]}")
+  _tpws_v=("" "${_tpws_v[@]}")
+}
+
 # _commit_and_setup <repo_conf> <tpl_conf>
 #
 # Write the session's edits into <repo_conf> -- this repo's own layer of
@@ -3121,6 +3144,7 @@ _commit_and_setup() {
     done
     (( _found )) || { _final_keys+=("${_k}"); _final_values+=("${_TUI_OVR_VALUES[i]}"); }
   done
+  _tui_pad_ws_slot _final_keys _final_values
 
   # The destination's own lines are the template to copy when it exists,
   # so every comment, every untouched key and every untouched array block
