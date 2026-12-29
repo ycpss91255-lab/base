@@ -1721,3 +1721,111 @@ FROM debian:bookworm AS foo-test' foo
   run grep -cF -- '--build-arg TEST_TOOLS_IMAGE=tools:1 ' <<<"${_builds}"
   assert_output "4"
 }
+
+_check_template_version() {
+  local _local_ver="${1}"
+  shift
+  local _dir="${BATS_TEST_TMPDIR}/check-template-version"
+  rm -rf "${_dir}"
+  mkdir -p "${_dir}/bin"
+  if [ "${_local_ver}" != "__MISSING__" ]; then
+    mkdir -p "${_dir}/.base"
+    printf '%s\n' "${_local_ver}" > "${_dir}/.base/.version"
+  fi
+  : > "${_dir}/tags.txt"
+  local _tag
+  for _tag in "$@"; do
+    printf '0000000000000000000000000000000000000001\trefs/tags/%s\n' "${_tag}" >> "${_dir}/tags.txt"
+  done
+  cat > "${_dir}/bin/git" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = "ls-remote" ]; then
+  cat "${STUB_TAGS_FILE}"
+  exit 0
+fi
+exit 1
+STUB
+  chmod +x "${_dir}/bin/git"
+  yaml_step_run "${WF}" build 'Check template version' > "${_dir}/step.sh"
+  [ -s "${_dir}/step.sh" ] || return 2
+  (
+    cd "${_dir}" || return 2
+    env "PATH=${_dir}/bin:${PATH}" "STUB_TAGS_FILE=${_dir}/tags.txt" \
+      bash -e step.sh
+  )
+}
+
+@test "build-worker.yaml: Check template version does not warn when local prerelease is ahead of latest stable (#2685)" {
+  run _check_template_version "v0.43.0-rc9" "v0.43.0-rc9" "v0.42.0"
+  assert_success
+  refute_output --partial '::warning::'
+  refute_output --partial 'up to date'
+  assert_output --partial 'v0.43.0-rc9'
+}
+
+@test "build-worker.yaml: Check template version does not warn when local stable is ahead of latest stable (#2685)" {
+  run _check_template_version "v0.10.0" "v0.9.0"
+  assert_success
+  refute_output --partial '::warning::'
+  refute_output --partial 'up to date'
+  assert_output --partial 'v0.10.0'
+}
+
+@test "build-worker.yaml: Check template version warns when local prerelease is older than same-number stable (#2685)" {
+  run _check_template_version "v0.43.0-rc9" "v0.43.0" "v0.43.0-rc9" "v0.42.0"
+  assert_success
+  assert_output '::warning::template v0.43.0-rc9 → v0.43.0 available'
+}
+
+@test "build-worker.yaml: Check template version warns when local v0.9.0 is older than latest v0.10.0 (#2685)" {
+  run _check_template_version "v0.9.0" "v0.10.0" "v0.9.0"
+  assert_success
+  assert_output '::warning::template v0.9.0 → v0.10.0 available'
+}
+
+@test "build-worker.yaml: Check template version reports up to date when local matches latest (#2685)" {
+  run _check_template_version "v0.42.0" "v0.42.0"
+  assert_success
+  assert_output 'template is up to date (v0.42.0)'
+  refute_output --partial '::warning::'
+}
+
+@test "build-worker.yaml: Check template version still warns when local version is not semver (#2685)" {
+  run _check_template_version "unknown" "v0.42.0"
+  assert_success
+  assert_output '::warning::template unknown → v0.42.0 available'
+}
+
+@test "build-worker.yaml: Check template version reports up to date when latest version is unavailable (#2685)" {
+  run _check_template_version "v0.42.0"
+  assert_success
+  assert_output 'template is up to date (v0.42.0)'
+  refute_output --partial '::warning::'
+}
+
+@test "build-worker.yaml: Check template version prints nothing when .base/.version is missing (#2685)" {
+  run _check_template_version "__MISSING__" "v0.42.0"
+  assert_success
+  assert_output ''
+}
+
+@test "build-worker.yaml: Check template version still warns when a numeric local version is malformed (#2685)" {
+  run _check_template_version "v0.43" "v0.42.0"
+  assert_success
+  assert_output '::warning::template v0.43 → v0.42.0 available'
+
+  run _check_template_version "0.43.0" "v0.42.0"
+  assert_success
+  assert_output '::warning::template 0.43.0 → v0.42.0 available'
+}
+
+@test "build-worker.yaml: Check template version reports up to date when git ls-remote fails (#2685)" {
+  run _check_template_version "v0.42.0"
+  assert_success
+  local _dir="${BATS_TEST_TMPDIR}/check-template-version"
+  printf '#!/usr/bin/env bash\nexit 128\n' > "${_dir}/bin/git"
+  cd "${_dir}"
+  run env "PATH=${_dir}/bin:${PATH}" bash -e step.sh
+  assert_success
+  assert_output 'template is up to date (v0.42.0)'
+}
