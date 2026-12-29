@@ -274,3 +274,14 @@ SH
   [ -f "${_sentinel}/marker" ]
   [[ "${output}" == *"refusing to remove unexpected work dir"* ]]
 }
+
+@test "deploy flow: re-running deploy keeps existing .env.local content and mode (#2851)" {
+  [ -f "${BUNDLE}/.env.local" ]
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  chmod 600 "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(stat -c '%a' "${BUNDLE}/.env.local")" "600"
+  refute [ -e "${BUNDLE}/.env.local.bak" ]
+}
