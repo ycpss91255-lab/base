@@ -109,7 +109,7 @@ setup_conf.sh:337|#1872
 setup_cmd.sh:164|#1871
 config_summary.sh:267|#1881
 dockerfile_migrate.sh:594|#1882
-ini_to_toml_migrate.sh:218|#1452
+ini_to_toml_migrate.sh:212|#1452
 EOF
 }
 
