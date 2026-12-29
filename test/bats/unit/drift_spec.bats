@@ -132,3 +132,170 @@ EOF
   assert_failure
   assert_output --partial "GPU detection changed"
 }
+
+_i3037_drift_repo() {
+  local _dir="$1" _with_bak="${2:-1}" _tree _side _merge
+  mkdir -p "${_dir}/.base"
+  cp -a /source/. "${_dir}/.base/"
+  rm -rf "${_dir}/.base/.git"
+  cp "${_dir}/.base/dist/dockerfile/Dockerfile" "${_dir}/Dockerfile"
+  git -C "${_dir}" init -q -b main
+  git -C "${_dir}" config user.email t@t
+  git -C "${_dir}" config user.name t
+  git -C "${_dir}" add -A
+  git -C "${_dir}" commit -q -m "chore: init"
+  _tree="$(git -C "${_dir}" rev-parse 'HEAD^{tree}')"
+  _side="$(git -C "${_dir}" commit-tree "${_tree}" -m $'Squashed .base\n\ngit-subtree-dir: .base')"
+  _merge="$(git -C "${_dir}" commit-tree "${_tree}" -p HEAD -p "${_side}" -m 'chore: upgrade .base')"
+  git -C "${_dir}" update-ref HEAD "${_merge}"
+  printf '[network]\nipc = private\n' > "${_dir}/.setup.conf"
+  printf '[resources]\nshm_size = 777m\n' > "${_dir}/.setup.conf.local"
+  chmod 600 "${_dir}/.setup.conf" "${_dir}/.setup.conf.local"
+  cp "${_dir}/.setup.conf" "${TEMP_DIR}/orig.conf"
+  cp "${_dir}/.setup.conf.local" "${TEMP_DIR}/orig.local"
+  if [[ "${_with_bak}" == "1" ]]; then
+    printf '# OLD\n' > "${_dir}/.setup.conf.bak"
+    printf '# OLD local\n' > "${_dir}/.setup.conf.local.bak"
+    chmod 600 "${_dir}/.setup.conf.bak" "${_dir}/.setup.conf.local.bak"
+  fi
+  ( cd "${_dir}" && env _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh ) >/dev/null 2>&1
+  if [[ ! -e "${_dir}/.setup.conf" ]]; then
+    cp "${TEMP_DIR}/orig.conf" "${_dir}/.setup.conf"
+    cp "${TEMP_DIR}/orig.local" "${_dir}/.setup.conf.local"
+    chmod 600 "${_dir}/.setup.conf" "${_dir}/.setup.conf.local"
+    rm -f "${_dir}/.setup.conf.bak.1" "${_dir}/.setup.conf.local.bak.1"
+    if [[ "${_with_bak}" != "1" ]]; then
+      rm -f "${_dir}/.setup.conf.bak" "${_dir}/.setup.conf.local.bak"
+    fi
+  fi
+}
+
+_i3037_check_locale_warn() {
+  local _repo="$1" _lang="$2" _src="$3" _dst="$4" _key="$5" _line _norm
+  local -n _seen_ref="$6"
+  _line="$(grep -F "${_src}" <<< "${output}" | grep -F "${_dst}" | head -n 1 || true)"
+  [[ -n "${_line}" ]] || fail "${_lang} missing warning naming ${_src} and ${_dst}: ${output}"
+  _norm="${_line//${_repo}/REPO}"
+  [[ -z "${_seen_ref[${_key}:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen_ref[${_key}:${_norm}]}: ${_norm}"
+  _seen_ref[${_key}:${_norm}]="${_lang}"
+}
+
+@test "setup check-drift reports pending retirement when upgraded INI matches converted TOML (#3037)" {
+  local _repo="${TEMP_DIR}/pending"
+  _i3037_drift_repo "${_repo}" 1
+  run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+}
+
+@test "setup apply retires deferred INI layers preserving prior backups, permissions, and deduplication (#3037)" {
+  local _repo="${TEMP_DIR}/retire" _f
+  _i3037_drift_repo "${_repo}" 1
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_success
+  assert_output --partial '.setup.conf.bak.1'
+  assert_output --partial '.setup.conf.local.bak.1'
+  refute [ -e "${_repo}/.setup.conf" ]
+  refute [ -e "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  for _f in .setup.conf.bak .setup.conf.bak.1 .setup.conf.local.bak .setup.conf.local.bak.1; do
+    assert_equal "$(stat -c %a "${_repo}/${_f}")" "600"
+  done
+  run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_success
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_success
+  assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+
+  _repo="${TEMP_DIR}/dedup"
+  _i3037_drift_repo "${_repo}" 0
+  cp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak"
+  chmod 600 "${_repo}/.setup.conf.bak"
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_success
+  refute [ -e "${_repo}/.setup.conf" ]
+  assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "1"
+}
+
+@test "setup apply prints distinct localized backup restore commands when retiring deferred INI (#3037)" {
+  local _repo _lang _line _norm
+  local -A _seen=()
+  for _lang in en zh-TW zh-CN ja; do
+    _repo="${TEMP_DIR}/bak-${_lang}"
+    _i3037_drift_repo "${_repo}" 1
+    run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --lang "${_lang}"
+    assert_success
+    _line="$(grep -F '.setup.conf.bak.1' <<< "${output}" | grep -F 'cp -- ' | head -n 1 || true)"
+    [[ -n "${_line}" ]] || fail "${_lang} missing restore command for .setup.conf.bak.1: ${output}"
+    _norm="${_line//${_repo}/REPO}"
+    [[ -z "${_seen[${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[${_norm}]}: ${_norm}"
+    _seen[${_norm}]="${_lang}"
+  done
+}
+
+@test "setup apply and check-drift keep INI modified after upgrade and warn in four locales (#3037)" {
+  local _repo="${TEMP_DIR}/modified" _lang
+  local -A _seen=()
+  _i3037_drift_repo "${_repo}" 0
+  printf 'mode = bridge\n' >> "${_repo}/.setup.conf"
+  printf '[resources]\nshm_size = 999m\n' > "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf" "${TEMP_DIR}/mod.conf"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/mod.local"
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --lang "${_lang}"
+    assert_success
+    _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf' 'setup.toml' 'apply-conf' _seen
+    _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf.local' 'setup.local.toml' 'apply-local' _seen
+    cmp "${TEMP_DIR}/mod.conf" "${_repo}/.setup.conf"
+    cmp "${TEMP_DIR}/mod.local" "${_repo}/.setup.conf.local"
+    refute [ -e "${_repo}/.setup.conf.bak" ]
+    refute [ -e "${_repo}/.setup.conf.local.bak" ]
+    grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+    run grep -Fq 'mode = "bridge"' "${_repo}/setup.toml"
+    assert_failure
+    run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}" --lang "${_lang}"
+    assert_success
+    _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf' 'setup.toml' 'drift-conf' _seen
+    _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf.local' 'setup.local.toml' 'drift-local' _seen
+  done
+}
+
+@test "during INI and TOML coexistence build, run, and setup apply agree and preserve setup.toml edits (#3037)" {
+  local _repo="${TEMP_DIR}/coexist" _verb
+  _i3037_drift_repo "${_repo}" 1
+  sed -i 's/ipc = "private"/ipc = "shareable"/' "${_repo}/setup.toml"
+  tar -C "${_repo}" -cf "${TEMP_DIR}/coexist.tar" .
+  for _verb in apply build run; do
+    rm -rf "${_repo}"
+    mkdir -p "${_repo}"
+    tar -C "${_repo}" -xf "${TEMP_DIR}/coexist.tar"
+    if [[ "${_verb}" == "apply" ]]; then
+      run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+    else
+      run bash -c "cd '${_repo}' && bash 'script/${_verb}.sh' --dry-run"
+    fi
+    assert_success
+    grep -Fq 'ipc = "shareable"' "${_repo}/setup.toml"
+    grep -Fx 'IPC_MODE=shareable' "${_repo}/.env.generated"
+    grep -qE 'shm_size:.*777m' "${_repo}/compose.yaml"
+    refute [ -e "${_repo}/.setup.conf" ]
+    refute [ -e "${_repo}/.setup.conf.local" ]
+    cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+    cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+    assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+    assert_equal "$(stat -c %a "${_repo}/.setup.conf.bak.1")" "600"
+    grep -v '^# Auto-generated' "${_repo}/compose.yaml" > "${TEMP_DIR}/compose.${_verb}"
+    grep -v '^# Auto-generated' "${_repo}/.env.generated" > "${TEMP_DIR}/env.${_verb}"
+  done
+  cmp "${TEMP_DIR}/compose.apply" "${TEMP_DIR}/compose.build"
+  cmp "${TEMP_DIR}/compose.apply" "${TEMP_DIR}/compose.run"
+  cmp "${TEMP_DIR}/env.apply" "${TEMP_DIR}/env.build"
+  cmp "${TEMP_DIR}/env.apply" "${TEMP_DIR}/env.run"
+}
