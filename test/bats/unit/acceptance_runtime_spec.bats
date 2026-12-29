@@ -987,3 +987,56 @@ _assert_dropped_setting_reported() {
   _run_acceptance ""
   _assert_dropped_setting_reported "volume"
 }
+
+_reset_fake_state() {
+  rm -rf "${STATE_DIR}/svcs"
+  mkdir -p "${STATE_DIR}/svcs"
+  rm -f "${STATE_DIR}"/base_* "${STATE_DIR}"/last_*
+  _init_fake_state
+}
+
+_assert_mismatch_line() {
+  local _fault="${1}" _name="${2}"
+  shift 2
+  _error_line_has "${_name}" "$@" \
+    || fail "${_fault}: no single ERROR line has setting, expected and actual (${_name} $*): ${output}"
+}
+
+_assert_mismatch_reported() {
+  local _fault="${1}" _bytes _pair
+  case "${_fault}" in
+    env_mismatch)
+      _assert_mismatch_line "${_fault}" "(environment|$(_meta_val CUSTOM_ENV_KEY))" \
+        "$(_meta_val CUSTOM_ENV_VAL)" "wrong-env-val-2706" ;;
+    env_local_mismatch)
+      _assert_mismatch_line "${_fault}" "(env\.local|$(_meta_val CUSTOM_LOCAL_KEY))" \
+        "$(_meta_val CUSTOM_LOCAL_VAL)" "wrong-local-val-2706" ;;
+    volume_mismatch)
+      _assert_mismatch_line "${_fault}" "(volume|$(_meta_val CUSTOM_VOL_PATH))" \
+        "$(_meta_val CUSTOM_VOL_VAL)" "wrong-volume-content-2706" ;;
+    port_missing)
+      _pair="$(_meta_val CUSTOM_PORT_1)"
+      _assert_mismatch_line "${_fault}" "port" "(^|[^0-9])${_pair##*:}([^0-9]|$)" ;;
+    shm_default)
+      _bytes="$(_meta_val CUSTOM_SHM_BYTES)"
+      _assert_mismatch_line "${_fault}" "shm_size" \
+        "(^|[^0-9])(${_bytes}|$(( _bytes / 1024 ))|$(( _bytes / 1048576 )))([^0-9]|$)" \
+        "(^|[^0-9])(67108864|65536|64)([^0-9]|$)" ;;
+    stage_exited)
+      _assert_mismatch_line "${_fault}" "$(_meta_val CUSTOM_STAGE)" "running" "exited" ;;
+    stage_flapping)
+      _assert_mismatch_line "${_fault}" "$(_meta_val CUSTOM_STAGE)" "RestartCount" \
+        "(^|[^0-9])0([^0-9]|$)" "(^|[^0-9])2([^0-9]|$)" ;;
+  esac
+}
+
+@test "acceptance custom runtime: reports setting, expected and actual on one ERROR line for every mismatch (#2706)" {
+  local _fault
+  for _fault in env_mismatch env_local_mismatch volume_mismatch port_missing \
+    shm_default stage_exited stage_flapping; do
+    _reset_fake_state
+    _run_acceptance "${_fault}"
+    _assert_failed_for "${_fault}"
+    _assert_mismatch_reported "${_fault}"
+  done
+}
