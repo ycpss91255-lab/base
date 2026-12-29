@@ -960,3 +960,51 @@ exit \$rc
     assert_equal "$(cat -- "${_keep}")" "/keep"
   done
 }
+
+@test "config-gen: run refuses a cut at every field, wrapping numbers and an answerless stream" {
+  _seed_cg_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _shape _nq _pos _bad
+  for _shape in hdr_only tag_only index_only status_only name_missing second_field second_record second_frame tag_nonul index_nonul nrec_nonul; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _nq=1
+    case "${_shape}" in
+      hdr_only) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 ;;
+      tag_only) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A ;;
+      index_only) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 ;;
+      status_only) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present ;;
+      name_missing) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 ;;
+      second_field) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 2 k v ;;
+      second_record) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 2 1 k v ;;
+      second_frame) _nq=2; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 ;;
+      tag_nonul) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1; printf 'A' >> "${CGR_STEPS}/out.1" ;;
+      index_nonul) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A; printf '0' >> "${CGR_STEPS}/out.1" ;;
+      nrec_nonul) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present; printf '0' >> "${CGR_STEPS}/out.1" ;;
+    esac
+    _cgr_run_refusal_case native "${_nq}" "${_vars}" "${_keep}"
+    assert_refusal 1 config_gen_stream_truncated
+    assert_equal "$(cat -- "${_vars}")" ""
+  done
+  for _pos in idx nrec nfield end; do
+    for _bad in 9223372036854775808 18446744073709551616 18446744073709551617 " 0" $'0\n' 0x0; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      case "${_pos}" in
+        idx) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A "${_bad}" present 0 END 1 ;;
+        nrec) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present "${_bad}" END 1 ;;
+        nfield) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 "${_bad}" END 1 ;;
+        end) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END "${_bad}" ;;
+      esac
+      _cgr_run_refusal_case native 1 "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_malformed
+      assert_equal "$(cat -- "${_vars}")" ""
+    done
+  done
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 END 0
+  _cgr_run_refusal_case native 1 "${_vars}" "${_keep}"
+  assert_refusal 1 config_gen_stream_malformed
+  assert_equal "$(cat -- "${_vars}")" ""
+}
