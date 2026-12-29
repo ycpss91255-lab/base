@@ -86,8 +86,9 @@ usage() {
   -h, --help        顯示此說明
   -C, --chdir DIR   對 DIR 下的 repo 執行（不改變呼叫者 cwd），與其他 wrapper 對齊
   --networks        清未使用的 networks（預設 --filter until=10m）— 解決 docker 「address pool 滿了」
-  --images          清 dangling images（預設 --filter until=24h），以及這個目錄
-                    build 時保留的 `<tag>-kept-<ID>` image；其他目錄的只列出
+  --images          清除懸空映像（預設 --filter until=24h）。對於 <tag>-kept-<ID>，
+                    清除這個目錄所建的映像，以及這個目錄保留且沒有來源記錄的映像。
+                    其他仍存在的目錄所建的映像只列出。
   --volumes         清未使用的 volumes（**會刪資料**；預設需 -y 確認）
   --builder         清 buildx cache（預設 --filter until=24h）— 釋放大量磁碟
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
@@ -160,8 +161,9 @@ EOF
   -h, --help        显示此说明
   -C, --chdir DIR   对 DIR 下的 repo 执行（不改变调用者 cwd），与其他 wrapper 对齐
   --networks        清未使用的 networks（默认 --filter until=10m）— 解决 docker "address pool 满了"
-  --images          清 dangling images（默认 --filter until=24h），以及这个目录
-                    build 时保留的 `<tag>-kept-<ID>` image；其他目录的只列出
+  --images          清除悬空镜像（默认 --filter until=24h）。对于 <tag>-kept-<ID>，
+                    清除这个目录所建的镜像，以及这个目录保留且没有来源记录的镜像。
+                    其他仍存在的目录所建的镜像只列出。
   --volumes         清未使用的 volumes（**会删数据**；默认需 -y 确认）
   --builder         清 buildx cache（默认 --filter until=24h）— 释放大量磁盘
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
@@ -234,9 +236,10 @@ EOF
   -h, --help        このヘルプを表示
   -C, --chdir DIR   DIR 配下の repo に対して実行（呼び出し側の cwd は変えない）
   --networks        未使用 network を整理（デフォルト --filter until=10m）— 「address pool 枯渇」解消
-  --images          dangling image を整理（デフォルト --filter until=24h）。この
-                    ディレクトリの build が残した `<tag>-kept-<ID>` image も削除し、
-                    他のディレクトリのものは一覧表示のみ
+  --images          dangling image を整理（デフォルト --filter until=24h）。
+                    <tag>-kept-<ID> のうち、このディレクトリでビルドしたイメージと、
+                    このディレクトリで保持した作成元の記録がないイメージを削除。
+                    現在も存在する別のディレクトリでビルドしたイメージは一覧表示のみ。
   --volumes         未使用 volume を整理（**データ削除**；デフォルト -y 確認必要）
   --builder         buildx cache を整理（デフォルト --filter until=24h）— ディスク大量解放
   --all             = --networks --images --builder（--volumes / --worktree-orphans /
@@ -322,9 +325,11 @@ Options:
   --networks        Prune unused networks (default --filter until=10m). Use when
                     docker complains "all predefined address pools have been
                     fully subnetted" — orphan networks from sibling projects.
-  --images          Prune dangling images (default --filter until=24h), and the
-                    `<tag>-kept-<ID>` images this directory's builds kept.
-                    Those of another directory are only listed.
+  --images          Prune dangling images (default --filter until=24h).
+                    For <tag>-kept-<ID> tags, apply these rules:
+                    Remove images built by this directory.
+                    Remove images kept by this directory without a recorded source.
+                    Only list images built by another directory that still exists.
   --volumes         Prune unused volumes (**WILL delete volume data**; prompts
                     unless -y).
   --builder         Prune buildx cache (default --filter until=24h). Significant
