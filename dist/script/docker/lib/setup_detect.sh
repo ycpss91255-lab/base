@@ -354,7 +354,7 @@ _keep_first_mount() {
   _warn_mount_source_missing volumes.mount_1 "${_mount}" "${_note}" && return 0
   _log_info setup conf_mount_ws_detected \
     "display=volumes.mount_1 '${_mount}' is kept as written. Its source is not a directory setup can resolve, so ${_note}" \
-    "mount=${_mount}" "ws_path=${_ws}"
+    "mount=${_mount}" "ws_path=${_ws}" >&2
 }
 
 _redetect_ws_path() {
