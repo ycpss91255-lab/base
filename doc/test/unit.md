@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (31)
+### test/bats/unit/build_sh_prune_spec.bats (33)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -524,6 +524,8 @@ mentions the `--no-prune` flag.
 | `build.sh falls back to full id when short kept tag is occupied, warns when both are occupied, and releases 64-hex kept tags (base#1551)` | - |
 | `build.sh warns without overwriting occupied kept tags when pre-build or kept-tag lookups fail (base#1551)` | - |
 | `build.sh skips pruning displaced predecessor and explains when post-build or RepoTags lookup fails (base#1551)` | - |
+| `build.sh leaves no kept tag or record when pre-build hook refuses and holds foreign images only after hook succeeds (base#1551)` | - |
+| `run.sh leaves no kept tag or record when pre-run hook refuses and holds foreign images only after hook succeeds when building itself (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 

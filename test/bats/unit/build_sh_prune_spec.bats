@@ -1111,3 +1111,75 @@ _assert_no_prune_help() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output --partial "sha256:aaaa00000000"
 }
+
+@test "build.sh leaves no kept tag or record when pre-build hook refuses and holds foreign images only after hook succeeds (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id _calls _hook_ln _tag_ln _build_ln
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  {
+    printf 'mockuser/mockimg:devel\tsha256:aaaa111111110000000000000000000000000000000000000000000000000001\t%s\n' "${_other_id}"
+    printf 'mockuser/mockimg:runtime\tsha256:bbbb222222220000000000000000000000000000000000000000000000000002\t%s\n' "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  mkdir -p "${SANDBOX}/script/hooks/pre"
+  printf '#!/usr/bin/env bash\nexit 42\n' > "${SANDBOX}/script/hooks/pre/build.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/build.sh"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_equal "${status}" 42
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output ""
+  assert_equal "$(_build_kept_files)" ""
+
+  printf '#!/usr/bin/env bash\nprintf "pre-build-hook\\n" >> "%s"\n' "${DOCKER_CALL_LOG}" > "${SANDBOX}/script/hooks/pre/build.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/build.sh"
+  : > "${DOCKER_CALL_LOG}"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  _calls="$(< "${DOCKER_CALL_LOG}")"
+  _hook_ln="$(grep -n '^pre-build-hook$' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  _tag_ln="$(grep -n 'tag .*mockuser/mockimg:devel-kept-aaaa11111111' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  _build_ln="$(grep -n 'compose .* build ' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  assert [ -n "${_hook_ln}" ]
+  assert [ -n "${_tag_ln}" ]
+  assert [ -n "${_build_ln}" ]
+  (( _hook_ln < _tag_ln && _tag_ln < _build_ln ))
+  assert [ -n "$(_build_kept_files)" ]
+}
+
+@test "run.sh leaves no kept tag or record when pre-run hook refuses and holds foreign images only after hook succeeds when building itself (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id _calls _hook_ln _tag_ln _build_ln
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  ln -s /source/dist/script/docker/wrapper/run.sh "${SANDBOX}/run.sh"
+  rm "${SANDBOX}/build.sh"
+  printf 'mockuser/mockimg:runtime\tsha256:bbbb222222220000000000000000000000000000000000000000000000000002\t%s\n' "${_other_id}" > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  mkdir -p "${SANDBOX}/script/hooks/pre"
+  printf '#!/usr/bin/env bash\nexit 42\n' > "${SANDBOX}/script/hooks/pre/run.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/run.sh"
+
+  run bash "${SANDBOX}/run.sh" -d -t devel
+  assert_equal "${status}" 42
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output ""
+  assert_equal "$(_build_kept_files)" ""
+
+  printf '#!/usr/bin/env bash\nprintf "pre-run-hook\\n" >> "%s"\n' "${DOCKER_CALL_LOG}" > "${SANDBOX}/script/hooks/pre/run.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/run.sh"
+  : > "${DOCKER_CALL_LOG}"
+  run bash "${SANDBOX}/run.sh" -d -t devel
+  assert_success
+  _calls="$(< "${DOCKER_CALL_LOG}")"
+  _hook_ln="$(grep -n '^pre-run-hook$' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  _tag_ln="$(grep -n 'tag .*mockuser/mockimg:runtime-kept-bbbb22222222' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  _build_ln="$(grep -n 'compose .* build devel' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
+  assert [ -n "${_hook_ln}" ]
+  assert [ -n "${_tag_ln}" ]
+  assert [ -n "${_build_ln}" ]
+  (( _hook_ln < _tag_ln && _tag_ln < _build_ln ))
+  assert [ -n "$(_build_kept_files)" ]
+}
