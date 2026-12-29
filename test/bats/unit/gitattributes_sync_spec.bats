@@ -583,6 +583,19 @@ _assert_refused_unchanged() {
   refute_output --partial 'unregistered log body'
 }
 
+@test "_sync_gitattributes: a failed install removes the temp file and leaves the file unchanged (base#2255)" {
+  printf '%s\n' '*.usd binary' > "${ATTRS}"
+  cp -- "${ATTRS}" "${SCRATCH}/before"
+  mv() { return 1; }
+  run _sync_gitattributes "${ATTRS}"
+  unset -f mv
+  assert_failure
+  run cmp -- "${SCRATCH}/before" "${ATTRS}"
+  assert_success
+  run find "${SCRATCH}" -mindepth 1 -maxdepth 1 -name '.gitattributes.?*'
+  assert_output ""
+}
+
 # ── Wiring ─────────────────────────────────────────────────────────────────
 
 # why: _log_* is strict -- an unregistered event prints the registry's refusal

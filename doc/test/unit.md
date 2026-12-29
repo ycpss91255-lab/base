@@ -4300,7 +4300,7 @@ could have said so: that workflow carried no spec at all.
 | `.gitattributes: the generated changelog index merges by union (#926)` | The original scope of the rule, kept rather than assumed: the index is derived and the layout lint re-derives it, so a union duplicate there is reported instead of shipped. |
 | `.gitattributes: CONVENTIONS.md is NOT union-merged (#926)` | The boundary the widened glob nearly crossed. A gitattributes `*` does not cross `/`, so `doc/changelog/*.md` would have covered hand-written prose -- where union merging keeps both copies of a rewritten paragraph in silence, and no gate in this repo reads that file outside its marker block. |
 
-### test/bats/unit/gitattributes_sync_spec.bats (44)
+### test/bats/unit/gitattributes_sync_spec.bats (45)
 
 Unit tests for `dist/script/docker/lib/gitattributes.sh`
 (`_canonical_gitattributes_block`, `_sync_gitattributes`, refs base#2246). A
@@ -4358,6 +4358,7 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a rewrite that cannot take the file's mode is abandoned, file unchanged (base#2246)` | A rewrite that cannot take the file's mode would land a 0600 file over the repo's own; abandoning it is the only safe answer |
 | `_sync_gitattributes: logs gitattributes_sync_failed when creating a missing file cannot open the target (base#2255)` | - |
 | `_sync_gitattributes: logs gitattributes_sync_failed when writing the block to a new file fails (base#2255)` | - |
+| `_sync_gitattributes: a failed install removes the temp file and leaves the file unchanged (base#2255)` | - |
 | `gitattributes: the events the sync can raise are registered (base#2246)` | _log_* is strict -- an unregistered event prints the registry's refusal instead of the message that says what is wrong with the file |
 
 ### test/bats/unit/githooks_commit_msg_spec.bats (7)
