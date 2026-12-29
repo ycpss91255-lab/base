@@ -179,3 +179,26 @@ EOS
   # >= 1 = a pin-check job exists, so the check cannot pass vacuously.
   [[ "${found}" -ge 1 ]] || fail "no workflow job checks the just on PATH is the pin"
 }
+
+@test "workflows: every job whose steps invoke just installs it via script/ci/install-just.sh from steps.just-pin (base#1574)" {
+  local wf found=0 job hits cmd_re
+  cmd_re='(^|[;&|\x60{]|\$\()[[:space:]]*\(?[[:space:]]*((if|elif|while|until|then|else|do|time|exec|!)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*just([[:space:]]|[;&|)\x60}]|$)'
+  for wf in /source/.github/workflows/*.yaml; do
+    while IFS= read -r job; do
+      [[ -n "${job}" ]] || continue
+      found=$((found + 1))
+      hits="$(J="${job}" yq '[(.jobs[strenv(J)].steps // [])[]
+        | select(.run == "./script/ci/install-just.sh \"${JUST_VERSION}\"")
+        | select(.env.JUST_VERSION == "${{ steps.just-pin.outputs.version }}")] | length' "${wf}")"
+      [[ "${hits}" -eq 1 ]] \
+        || fail "${wf##*/}: job ${job} runs just and has ${hits} install-just.sh step(s) fed by steps.just-pin, want 1"
+    done < <(CMD_RE="${cmd_re}" yq '.jobs | to_entries[]
+      | select([(.value.steps // [])[]
+        | (.run // "")
+        | split("\n")[]
+        | sub("(^|[[:space:]])#.*$", "")
+        | select(test(strenv(CMD_RE)))] | length > 0)
+      | .key' "${wf}")
+  done
+  [[ "${found}" -ge 1 ]] || fail "no workflow job runs just"
+}

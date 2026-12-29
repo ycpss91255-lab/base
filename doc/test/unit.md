@@ -1476,7 +1476,7 @@ between them can be asserted at all.
 | `reclaim.sh --stale keeps judging containers and networks by .Created` | only images age by the obtained time; containers and networks keep .Created, base#2416. |
 | `reclaim.sh --dry-run --stale 12h exits 0 and removes nothing` | the stale sweep preview path must keep exiting 0 with the new inspect formats, base#2416. |
 
-### test/bats/unit/ci_retry_spec.bats (6)
+### test/bats/unit/ci_retry_spec.bats (7)
 
 A CI job failed on one upstream 5xx (a Docker Hub 502 on the actionlint
 pull, a GitHub API 504 in the just install) because no step retried the
@@ -1492,6 +1492,7 @@ code, base#1562.
 | `retry.sh: a malformed call exits 2 and never runs the command (base#1562)` | A typo in a workflow call (a non-integer count, a count of 0, a dropped `--`) must not quietly turn the retry into zero or one attempt, or run the wrong argv as the command. Every malformed call is refused with exit 2 before the command runs at all, base#1562. |
 | `workflows: every ACTIONLINT_IMAGE step pulls via script/ci/retry.sh before a --pull never run (base#1562)` | A Docker Hub 502 on the actionlint image pull failed the lint job because the only pull was the implicit `--pull missing` of the `docker run`, with no retry. Every step that names ACTIONLINT_IMAGE must pre-pull it through retry.sh (more than one attempt) before the run, and the run must say `--pull never`, so dropping the pre-pull or its retry fails loud instead of falling back to the unretried pull, base#1562. |
 | `workflows: every just-pin job installs just via script/ci/install-just.sh and none uses extractions/setup-just (base#1562)` | A GitHub API 504 in extractions/setup-just failed the just install after three quick tries a `uses:` step gives the workflow no way to extend. Every job that checks the just on PATH is the pin must install it through script/ci/install-just.sh (which fetches through retry.sh), fed the pin step's output, and no workflow may keep the unretried action -- so one job (the self-hosted coverage-local one included) reverting to setup-just is a finding, base#1562. |
+| `workflows: every job whose steps invoke just installs it via script/ci/install-just.sh from steps.just-pin (base#1574)` | - |
 
 ### test/bats/unit/ci_spec.bats (168)
 
