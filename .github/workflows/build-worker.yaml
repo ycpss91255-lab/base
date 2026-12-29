@@ -658,10 +658,15 @@ jobs:
             LATEST_VER=$(git ls-remote --tags --sort=-v:refname \
               https://github.com/ycpss91255-lab/base.git \
               | grep -oP 'refs/tags/v\d+\.\d+\.\d+$' | head -1 | sed 's|refs/tags/||')
-            if [ -n "${LATEST_VER}" ] && [ "${LOCAL_VER}" != "${LATEST_VER}" ]; then
-              echo "::warning::template ${LOCAL_VER} → ${LATEST_VER} available"
-            else
+            LOCAL_CORE=${LOCAL_VER%%-*}
+            if [ -z "${LATEST_VER}" ] || [ "${LOCAL_VER}" = "${LATEST_VER}" ]; then
               echo "template is up to date (${LOCAL_VER})"
+            elif [[ $LOCAL_VER =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]] &&
+                 [ "$LOCAL_CORE" != "$LATEST_VER" ] &&
+                 printf '%s\n' "$LATEST_VER" "$LOCAL_CORE" | sort -VC; then
+              echo "template $LOCAL_VER is newer than the latest stable release ($LATEST_VER)"
+            else
+              echo "::warning::template ${LOCAL_VER} → ${LATEST_VER} available"
             fi
           fi
 
