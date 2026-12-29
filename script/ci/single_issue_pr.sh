@@ -23,6 +23,7 @@ closing_refs() {
       printf '.\n'
       printf '%s\n' "${PR_BODY:-}" |
         awk '
+          { sub(/\r$/, "") }
           /^[[:space:]]*(```|~~~)/ {
             match($1, /^`+|^~+/)
             marker = substr($1, 1, RLENGTH)
