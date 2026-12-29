@@ -250,3 +250,60 @@ assert_missing_completion_value() {
     assert [ ! -e "$BASH_TARGET" ]
   done
 }
+
+_mine() {
+  mkdir -p "$(dirname "$1")"
+  printf 'mine: %s\n' "$1" > "$1"
+}
+
+@test "install backs a user's own file up and prints where, for every shell (#2956)" {
+  local _sh _file
+  while read -r _sh _file; do
+    _mine "${_file}"
+    LOG_FORMAT=text run "${COMPLETIONS}" install --shell "${_sh}"
+    assert_success
+    assert_equal "$(cat "${_file}.bak" 2>/dev/null)" "mine: ${_file}"
+    assert_output --partial "${_file}.bak"
+    assert_output --partial "cp -- "
+    run grep -cE "JUST_COMPLETE=bash|dynamic-completer" "${_file}"
+    assert_output 1
+  done <<< "bash ${BASH_TARGET}
+fish ${FISH_TARGET}
+zsh ${ZSH_TARGET}"
+}
+
+@test "installing again adds no backup and keeps the first one (#2956)" {
+  local _file
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do _mine "${_file}"; done
+  "${COMPLETIONS}" install --shell all
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "${_file}.bak" 2>/dev/null)" "mine: ${_file}"
+    assert [ ! -e "${_file}.bak.1" ]
+    printf 'second edit\n' > "${_file}"
+  done
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "${_file}.bak")" "mine: ${_file}"
+    assert_equal "$(cat "${_file}.bak.1")" "second edit"
+    _mine "${_file}"
+  done
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "${_file}.bak")" "mine: ${_file}"
+    assert_equal "$(cat "${_file}.bak.1")" "second edit"
+    assert [ ! -e "${_file}.bak.2" ]
+  done
+}
+
+@test "installing over its own file makes no backup (#2956)" {
+  "${COMPLETIONS}" install --shell all
+  LOG_FORMAT=text run "${COMPLETIONS}" install --shell all
+  assert_success
+  refute_output --partial "backed up"
+  run find "${SANDBOX}" -name '*.bak*'
+  assert_output ""
+}
