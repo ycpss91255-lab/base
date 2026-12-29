@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (16)
+### test/bats/unit/build_sh_prune_spec.bats (20)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -509,6 +509,10 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh treats a symlink to this checkout as the same owner and prunes its own displaced predecessor (base#1551)` | - |
 | `build.sh removes kept tags belonging to this checkout for the built stage after a successful build (base#1551)` | - |
 | `build.sh keeps this checkout's kept tag when the rebuild fails (base#1551)` | - |
+| `build.sh hands compose a checkout id that does not reveal the path (base#1551)` | - |
+| `build.sh regenerates a compose.yaml that predates the checkout label and leaves a current one alone (base#1551)` | - |
+| `build.sh explains the kept image and prints the docker rmi command on its own line in all four languages (base#1551)` | - |
+| `build.sh does not prune a foreign predecessor it failed to keep (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
@@ -6561,7 +6565,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (64)
+### test/bats/unit/prune_sh_spec.bats (65)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6685,6 +6689,7 @@ fallback is present.
 | `prune.sh --images removes kept tags of this checkout and only lists kept tags of other checkouts (base#1551)` | - |
 | `prune.sh --images --dry-run previews kept tag removal without running docker rmi (base#1551)` | - |
 | `prune.sh -C <dir> --images scopes kept-tag removal to the target checkout (base#1551)` | - |
+| `prune.sh --help documents kept image cleanup in all four languages (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 

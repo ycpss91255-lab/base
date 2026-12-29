@@ -226,3 +226,21 @@ _assert_img_absent() {
   _assert_img_absent "${TAG_PREFIX}:devel-kept-${_a_12}"
   _assert_img_absent "${TAG_PREFIX}:devel-kept-${_legacy_12}"
 }
+
+@test "identical Dockerfiles in A and B do not let B delete what A built (base#1551)" {
+  _write_dockerfile "${A}" "same"
+  _write_dockerfile "${B}" "same"
+  run "${A}/script/build.sh" devel
+  [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+  local _a_id
+  _a_id="$(_img_id "${TAG_PREFIX}:devel")"
+
+  run "${B}/script/build.sh" devel
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  _write_dockerfile "${B}" "other"
+  run "${B}/script/build.sh" devel
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  docker image inspect "${_a_id}" >/dev/null
+}

@@ -326,6 +326,7 @@ fi
 
 if [[ "${1:-}" == "tag" ]]; then
   _ensure_seeded
+  [[ -z "${DOCKER_TAG_FAILS:-}" ]] || exit 1
   _src="${2:-}"
   _dst="${3:-}"
   printf '%s %s\n' "${_src}" "${_dst}" >> "${DOCKER_TAG_LOG}"
@@ -363,6 +364,7 @@ fi
 if [[ "${1:-}" == "compose" ]]; then
   _ensure_seeded
   printf 'compose %s\n' "$*" >> "${DOCKER_CALL_LOG}"
+  printf '%s\n' "${BASE_CHECKOUT_ID:-}" > "${TEMP_DIR}/compose_checkout_id"
   if [[ " $* " == *" build "* ]]; then
     if [[ "${DOCKER_BUILD_RC:-0}" != "0" ]]; then
       exit "${DOCKER_BUILD_RC}"
@@ -699,4 +701,68 @@ teardown() {
 
   run cat "${DOCKER_RMI_LOG}"
   refute_output --partial "devel-kept-aaaa11111111"
+}
+
+@test "build.sh hands compose a checkout id that does not reveal the path (base#1551)" {
+  BASE_CHECKOUT_ID=inherited run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  local _got _want
+  _got="$(cat "${TEMP_DIR}/compose_checkout_id")"
+  _want="$(_owner_id "${SANDBOX}")"
+  assert_regex "${_got}" '^[0-9a-f]{32}$'
+  assert_equal "${_got}" "${_want}"
+  [[ "${_got}" != *"${SANDBOX}"* ]]
+}
+
+@test "build.sh regenerates a compose.yaml that predates the checkout label and leaves a current one alone (base#1551)" {
+  local _regen_log="${TEMP_DIR}/regen.log"
+  rm -f "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh"
+  cat > "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" <<EOS
+#!/usr/bin/env bash
+case "\${1:-}" in
+  check-drift) exit 0 ;;
+  *) printf 'apply\n' >> "${_regen_log}" ;;
+esac
+EOS
+  chmod +x "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh"
+  printf '%s\n' 'services:' '  devel:' '    build:' '      context: .' > "${SANDBOX}/compose.yaml"
+  : > "${_regen_log}"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -s "${_regen_log}" ]
+
+  printf '%s\n' 'services:' '  devel:' '    build:' '      labels:' \
+    '        base.image.checkout: "${BASE_CHECKOUT_ID:-}"' > "${SANDBOX}/compose.yaml"
+  : > "${_regen_log}"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ ! -s "${_regen_log}" ]
+}
+
+@test "build.sh explains the kept image and prints the docker rmi command on its own line in all four languages (base#1551)" {
+  local _lang _line _seen=""
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL=""
+  for _lang in en zh-TW zh-CN ja; do
+    rm -f "${DOCKER_STORE_SEEDED}"
+    : > "${DOCKER_STORE_FILE}"
+    run bash "${SANDBOX}/build.sh" --lang "${_lang}" devel
+    assert_success
+    assert_line --regexp '^  docker rmi mockuser/mockimg:devel-kept-aaaa11111111$'
+    _line="$(grep -F 'devel-kept-aaaa11111111 (' <<< "${output}")"
+    [[ "${_seen}" != *"${_line}"* ]]
+    _seen+="${_line}"
+  done
+}
+
+@test "build.sh does not prune a foreign predecessor it failed to keep (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL=""
+  DOCKER_TAG_FAILS=1 run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_output --partial "Could not keep image aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
 }

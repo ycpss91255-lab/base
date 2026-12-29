@@ -1121,3 +1121,12 @@ TOML
   [[ "${_rmi}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
   [[ "${_rmi}" != *"cccc33333333"* ]]
 }
+
+@test "prune.sh --help documents kept image cleanup in all four languages (base#1551)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/prune.sh" --lang "${_lang}" --help
+    assert_success
+    assert_output --partial "-kept-"
+  done
+}
