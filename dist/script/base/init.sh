@@ -996,19 +996,6 @@ _init_record_write() {
 #                                  place would hand the consumer two
 #                                  copies of its own configuration and no
 #                                  way to tell which the tooling reads.
-#     _migrate_ini_to_toml         every name its conversions deal in, from
-#                                  _ini_to_toml_migration_paths: each INI
-#                                  source, the `.bak` the rename puts it
-#                                  at, and the TOML target. Not listed
-#                                  here, derived there, because that is
-#                                  where the conversions are declared --
-#                                  a roster of them typed out again in
-#                                  this list is one a new conversion
-#                                  leaves stale, and a rollback that knew
-#                                  only the TARGET removed the converted
-#                                  file while leaving the rename standing,
-#                                  which is a failed run ending with
-#                                  neither file.
 #
 #   The retired root wrappers come from _init_retired_root_paths below,
 #   which is also what _create_symlinks deletes from and what the staging
@@ -1036,7 +1023,7 @@ test/smoke
 test/bats/smoke
 EOF
   _init_retired_root_paths
-  _ini_to_toml_migration_paths
+  _ini_to_toml_migration_paths "${REPO_ROOT:-}"
 }
 
 # _init_retired_root_paths
@@ -1077,6 +1064,8 @@ _init_snapshot() {
     || _error "cannot create the resync snapshot directory"
   : > "${_INIT_ROLLBACK_DIR}/present" \
     || _error "cannot write the resync snapshot manifest"
+  _init_protected_paths > "${_INIT_ROLLBACK_DIR}/paths" \
+    || _error "cannot record protected paths before the resync"
 
   local _path _live _copy
   while IFS= read -r _path; do
@@ -1092,7 +1081,7 @@ _init_snapshot() {
     cp -a -- "${_live}" "${_copy}" \
       || _error "cannot snapshot ${_path} before the resync"
     printf '%s\n' "${_path}" >> "${_INIT_ROLLBACK_DIR}/present"
-  done < <(_init_protected_paths)
+  done < "${_INIT_ROLLBACK_DIR}/paths"
 
   _init_snapshot_index
 }
@@ -1139,6 +1128,14 @@ _init_snapshot_index() {
 #   removed: a rollback that "restores" by deleting the user's file is
 #   worse than the half-written state it was undoing, and the caller
 #   reports the failure instead of claiming a restore that did not happen.
+_init_rollback_paths() {
+  if [[ -f "${_INIT_ROLLBACK_DIR}/paths" ]]; then
+    cat -- "${_INIT_ROLLBACK_DIR}/paths"
+  else
+    _init_protected_paths
+  fi
+}
+
 _init_restore_tree() {
   local -a _present=()
   if [[ -f "${_INIT_ROLLBACK_DIR}/present" ]]; then
@@ -1171,7 +1168,7 @@ _init_restore_tree() {
     rm -rf -- "${_live}" || { _rc=1; continue; }
     mkdir -p -- "$(dirname -- "${_live}")" || { _rc=1; continue; }
     cp -a -- "${_copy}" "${_live}" || _rc=1
-  done < <(_init_protected_paths)
+  done < <(_init_rollback_paths)
 
   return "${_rc}"
 }
@@ -1942,11 +1939,7 @@ _gen_setup_conf() {
     _error "Template setup.toml not found at ${_src}"
   fi
   if [[ "${_force}" == "true" ]]; then
-    _reset_conf_backup "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
-    local _target
-    while IFS= read -r _target; do
-      _log "Backed up existing ${_target##*/} → ${_target}.bak"
-    done < <(_reset_conf_backup_targets "${REPO_ROOT}")
+    _reset_conf_backup init "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
   elif [[ -f "${_dst}" ]]; then
     _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
   fi
@@ -2191,6 +2184,8 @@ Options:
                      Overwrite existing setup.toml,
                      backing up existing setup.toml, .env, and .env.generated
                      to setup.toml.bak, .env.bak, and .env.generated.bak first.
+                     An existing backup with other content is kept; the new
+                     one becomes <name>.bak.1, .bak.2, and so on.
   --list-installed-paths
                      Print, one per line, every repo-relative path an
                      existing-repo resync guarantees a consumer carries,

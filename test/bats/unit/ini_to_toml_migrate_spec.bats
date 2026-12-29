@@ -16,6 +16,105 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "init prints working localized restore commands for both INI layers under a path with a space (#2732)" {
+  local dir="$TEMP_DIR/my repo" lang f cmd notice
+  local -A seen=()
+  mkdir -p "$dir/.base"
+  cp -a /source/. "$dir/.base/"
+  rm -rf "$dir/.base/.git"
+  cp "$dir/.base/dist/dockerfile/Dockerfile" "$dir/Dockerfile"
+  cd "$dir"
+  for lang in en zh-TW zh-CN ja; do
+    rm -f setup.toml setup.local.toml .setup.conf*
+    printf '[network]\nmode = host\n' > .setup.conf
+    printf '[gui]\nmode = off\n' > .setup.conf.local
+    for f in .setup.conf .setup.conf.local; do
+      cp "$f" "$TEMP_DIR/$f.original"
+      echo '# first' > "$f.bak"
+    done
+    run bash .base/dist/script/base/init.sh --lang "$lang"
+    assert_success
+    for f in .setup.conf .setup.conf.local; do
+      refute [ -e "$f" ]
+      assert_equal "$(cat "$f.bak")" '# first'
+      cmd="$(sed -nE "s/^.*(cp -- .*\/${f//./\\.}\.bak\.1['\"]? .*)$/\1/p" <<< "$output")"
+      [[ -n "$cmd" ]] || fail "$lang missing restore command for $f: $output"
+      bash -c "$cmd"
+      cmp "$TEMP_DIR/$f.original" "$f"
+      notice="$(grep -F "${f}.bak.1" <<< "$output" | tr -d '0-9')"
+      [[ -z "${seen[$f:$notice]:-}" ]] || fail "$lang repeats ${seen[$f:$notice]} for $f: $notice"
+      seen[$f:$notice]="$lang"
+    done
+  done
+}
+
+@test "init reuses identical INI backups beyond a numbering gap (#2732)" {
+  local f
+  cd "$TEMP_DIR"
+  mkdir .base
+  cp -a /source/. .base/
+  rm -rf .base/.git
+  cp .base/dist/dockerfile/Dockerfile Dockerfile
+  for f in .setup.conf .setup.conf.local; do
+    printf '[network]\nmode = host\n' > "$f"
+    cp "$f" "$f.original"
+    cp "$f" "$f.bak.3"
+    echo '# first' > "$f.bak"
+  done
+  run bash .base/dist/script/base/init.sh
+  assert_success
+  for f in .setup.conf .setup.conf.local; do
+    refute [ -e "$f" ]
+    assert_equal "$(cat "$f.bak")" '# first'
+    cmp "$f.original" "$f.bak.3"
+    run find . -maxdepth 1 -name "$f.bak*"
+    assert_success
+    assert_equal "${#lines[@]}" 2
+  done
+}
+
+@test "init keeps both INI layers when their backup destinations are unusable (#2732)" {
+  local f
+  cd "$TEMP_DIR"
+  mkdir .base
+  cp -a /source/. .base/
+  rm -rf .base/.git
+  cp .base/dist/dockerfile/Dockerfile Dockerfile
+  for f in .setup.conf .setup.conf.local; do
+    printf '[network]\nmode = host\n' > "$f"
+    cp "$f" "$f.original"
+    mkdir "$f.bak"
+  done
+  run bash .base/dist/script/base/init.sh
+  assert_failure
+  for f in .setup.conf .setup.conf.local; do
+    cmp "$f.original" "$f"
+    assert_equal "$(ls -A "$f.bak")" ''
+  done
+}
+
+@test "init preserves both INI layers alongside earlier backups (#2732)" {
+  local f
+  cd "$TEMP_DIR"
+  mkdir .base
+  cp -a /source/. .base/
+  rm -rf .base/.git
+  cp .base/dist/dockerfile/Dockerfile Dockerfile
+  for f in .setup.conf .setup.conf.local; do
+    printf '[network]\nmode = host\n' > "$f"
+    cp "$f" "$f.original"
+    echo '# first' > "$f.bak"
+  done
+  run bash .base/dist/script/base/init.sh
+  assert_success
+  for f in .setup.conf .setup.conf.local; do
+    assert_equal "$(cat "$f.bak")" '# first'
+    cmp "$f.original" "$f.bak.1"
+    refute [ -e "$f" ]
+    assert_output --partial "$f.bak.1"
+  done
+}
+
 LIB="/source/dist/script/docker/lib"
 
 setup() {
