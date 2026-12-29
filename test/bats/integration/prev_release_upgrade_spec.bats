@@ -1833,3 +1833,87 @@ _i3037_rc9_rollback_and_retry() {
 @test "the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files in place when no backup exists (#3037)" {
   _i3037_rc9_rollback_and_retry 0 1
 }
+
+_i3037_rc9_fail_once() {
+  local _head
+  _i3037_rc9_window
+  _i3037_seed_old_consumer 1
+  cd "${CONSUMER}"
+  assert_equal "$(git rev-parse HEAD:.base/dist/script/base/upgrade.sh)" "c6684937bf84f75cddae4c2b414a08163091b40d"
+  _head="$(git rev-parse HEAD)"
+  _i3037_mock_bin 1
+  _i3037_rc9_upgrade
+  assert_failure 4
+  assert_output --partial 'setup.toml'
+  assert_output --partial 'upgrade_rollback_started'
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  refute [ -e .setup.conf.bak.1 ]
+  refute [ -e .setup.conf.local.bak.1 ]
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh failing after init adopts .setup.conf.local edits made before retry (#3037)" {
+  local _s _f
+  _i3037_rc9_fail_once
+  printf '[resources]\nshm_size = 888m\n' > "${CONSUMER}/.setup.conf.local"
+  chmod 600 "${CONSUMER}/.setup.conf.local"
+  _i3037_conf_fp "${CONSUMER}" > "${BATS_TEST_TMPDIR}/cr.before"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  grep -Fq 'shm_size = "888m"' "${CONSUMER}/setup.local.toml"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  grep -Fx 'IPC_MODE=private' "${CONSUMER}/.env.generated"
+  grep -qE 'shm_size:.*888m' "${CONSUMER}/compose.yaml"
+  run grep -qE 'shm_size:.*777m' "${CONSUMER}/compose.yaml"
+  assert_failure
+  while read -r _ _ _s _; do
+    sha256sum "${CONSUMER}"/.setup.conf* 2>/dev/null | grep -Fq "${_s}"
+  done < "${BATS_TEST_TMPDIR}/cr.before"
+  refute [ -e "${CONSUMER}/.setup.conf" ]
+  refute [ -e "${CONSUMER}/.setup.conf.local" ]
+  for _f in "${CONSUMER}"/.setup.conf*; do
+    assert_equal "$(stat -c %a "${_f}")" "600"
+    git -C "${CONSUMER}" check-ignore -q "${_f#"${CONSUMER}/"}"
+  done
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and modified .setup.conf.local with warning (#3037)" {
+  _i3037_rc9_fail_once
+  printf '[resources]\nshm_size = "999m"\n' > "${CONSUMER}/setup.local.toml"
+  printf '[resources]\nshm_size = 888m\n' > "${CONSUMER}/.setup.conf.local"
+  chmod 600 "${CONSUMER}/.setup.conf.local"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  grep -Fq 'shm_size = "999m"' "${CONSUMER}/setup.local.toml"
+  grep -Fq 'shm_size = 888m' "${CONSUMER}/.setup.conf.local"
+  grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  grep -qE 'shm_size:.*999m' "${CONSUMER}/compose.yaml"
+  grep -Fq 'shm_size = 888m' "${CONSUMER}/.setup.conf.local"
+  grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)" {
+  _i3037_rc9_fail_once
+  printf '[resources]\nshm_size = "999m"\n' > "${CONSUMER}/setup.local.toml"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  grep -Fq 'shm_size = "999m"' "${CONSUMER}/setup.local.toml"
+  grep -Fq 'shm_size = 777m' "${CONSUMER}/.setup.conf.local"
+  grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
+}
