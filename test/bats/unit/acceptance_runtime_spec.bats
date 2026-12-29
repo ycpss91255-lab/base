@@ -908,3 +908,10 @@ _assert_failed_for() {
     || fail "missing custom runtime check before failure cleanup"
   _assert_clean_and_isolated
 }
+
+@test "acceptance custom runtime: fails when a run-scoped volume remains after teardown (#2706)" {
+  _run_acceptance "leftover_volume"
+  _assert_failed_for "leftover volume"
+  grep -qi 'volume' <<<"${output}" \
+    || fail "failure output must name leftover volume: ${output}"
+}
