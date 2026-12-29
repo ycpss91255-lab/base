@@ -526,14 +526,16 @@ _restore_runtime() {
   exit "${rc}"
 }
 
-_assert_custom_runtime() (
-  _step "Verify custom runtime settings"
-  cp setup.toml Dockerfile .env .env.generated compose.yaml "${TMP_ROOT}/"
-  if [[ -f .env.local ]]; then cp .env.local "${TMP_ROOT}/"; fi
-  trap _restore_runtime EXIT
-  _configure_runtime
-  _assert_runtime_stage
-)
+_assert_custom_runtime() {
+  (
+    _step "Verify custom runtime settings"
+    cp setup.toml Dockerfile .env .env.generated compose.yaml "${TMP_ROOT}/"
+    if [[ -f .env.local ]]; then cp .env.local "${TMP_ROOT}/"; fi
+    trap _restore_runtime EXIT
+    _configure_runtime
+    _assert_runtime_stage
+  )
+}
 
 main() {
   : "${CI_RUN_KEY:?acceptance.sh: CI_RUN_KEY is required -- it keys every name this run creates}"
