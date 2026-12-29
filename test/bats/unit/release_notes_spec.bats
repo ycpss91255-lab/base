@@ -1548,3 +1548,62 @@ _final_with_steps() {
   [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
   [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
 }
+
+@test "release_notes.sh: final release refusal messages explain the specific fix with file and section for each failure cause (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+  [[ "${stderr,,}" == *summary* || "${stderr}" == *摘要* ]]
+  [[ "${stderr,,}" != *'add a summary and **下游升級步驟**'* ]]
+  [[ "${stderr,,}" != *'upgrade steps'* && "${stderr}" != *補步驟* && "${stderr}" != *補上升級步驟* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+  [[ "${stderr}" == *'**下游升級步驟**'* || "${stderr,,}" == *step* || "${stderr}" == *升級步驟* ]]
+  [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
+
+  _final_with_steps '1. 執行 `just base upgrade v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr,,}" =~ (replace|update|change|remove|target|intermediate) || "${stderr}" =~ (改|替換|更新|移除|中繼版本) ]]
+  [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
+  [[ "${stderr,,}" != *'add **下游升級步驟**'* && "${stderr}" != *'補上 **下游升級步驟**'* ]]
+
+  _final_with_steps \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" == *comment* || "${stderr}" == *註解* ]]
+  [[ "${stderr}" == *'-->'* || "${stderr,,}" == *close* || "${stderr,,}" == *remove* || "${stderr}" == *關閉* || "${stderr}" == *閉合* || "${stderr}" == *移除* ]]
+  [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
+  [[ "${stderr}" != *'**下游升級步驟**'* ]]
+}
