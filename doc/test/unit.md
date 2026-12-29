@@ -6673,7 +6673,7 @@ fallback is present.
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
-### test/bats/unit/publish_capability_spec.bats (11)
+### test/bats/unit/publish_capability_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -6688,6 +6688,7 @@ fallback is present.
 | `publish_capability: returns 2 for wrong arguments or missing inputs (#1082)` | - |
 | `publish_capability: returns 2 and identifies malformed or ambiguous workflows (#1082)` | - |
 | `publish_capability: returns 2 when yq is unavailable (#1082)` | - |
+| `publish_capability: excludes only the exact release workflow filename (#1082)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 

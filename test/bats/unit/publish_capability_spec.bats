@@ -305,3 +305,16 @@ YAML
   assert_failure 2
   [[ "$stderr" == *yq* ]]
 }
+
+@test "publish_capability: excludes only the exact release workflow filename (#1082)" {
+  _write_release_workflow release.yml
+  local sibling
+  for sibling in main.yaml release.yaml; do
+    _write_release_workflow "$sibling"
+    run --separate-stderr python3 "$SCRIPT" "$WF_DIR" release.yml
+    assert_failure 1
+    assert_equal "${#stderr_lines[@]}" 1
+    [[ "$stderr" == "$sibling: job 'publish' can publish: "*[^[:space:]]* ]]
+    rm "$WF_DIR/$sibling"
+  done
+}
