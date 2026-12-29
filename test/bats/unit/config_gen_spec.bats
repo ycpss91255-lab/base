@@ -367,6 +367,7 @@ _cgr_mock_docker_run() {
              *) shift; break ;;
            esac
          done
+         [[ "${CGR_DRAIN_STDIN:-0}" == 1 ]] && cat > /dev/null
          _cgr_n="$(cat "${CGR_STEP_COUNT}")"
          _cgr_n=$((_cgr_n + 1))
          printf "%s\n" "${_cgr_n}" > "${CGR_STEP_COUNT}"
@@ -393,6 +394,7 @@ _cgr_stub_native_run() {
     printf '%s\n' '#!/usr/bin/env bash'
     printf 'if [[ "${1:-}" == version ]]; then printf "toolchain 1.27.2\\ndigest %s\\n"; exit 0; fi\n' "${_d}"
     printf '%s\n' \
+      '[[ "${CGR_DRAIN_STDIN:-0}" == 1 ]] && cat > /dev/null' \
       '_cgr_n="$(cat "${CGR_STEP_COUNT}")"' \
       '_cgr_n=$((_cgr_n + 1))' \
       'printf "%s\n" "${_cgr_n}" > "${CGR_STEP_COUNT}"' \
@@ -1224,5 +1226,33 @@ config_gen_run \"\${CGR_PREFIX}\" 1
       assert_equal "$(cat -- "${_vars}")" ""
       assert_equal "$(cat -- "${_keep}")" "/keep"
     done
+  done
+}
+
+@test "config-gen: run does not consume caller stdin in a while-read loop" {
+  _cgr_seed_subtree
+  local _mode _in="${BATS_TEST_TMPDIR}/lines.in" _out="${BATS_TEST_TMPDIR}/lines.out"
+  printf 'a\nb\nc\n' > "${_in}"
+  for _mode in image native; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 k v1 END 1
+    _cgr_set_step 2 0
+    _cgr_write_tokens "${CGR_STEPS}/out.2" CG1 A 0 present 1 1 k v2 END 1
+    _cgr_set_step 3 0
+    _cgr_write_tokens "${CGR_STEPS}/out.3" CG1 A 0 present 1 1 k v3 END 1
+    rm -f -- "${_out}"
+    CGR_DRAIN_STDIN=1 _cgr_exec_mode "${_mode}" "
+source '${CG}'
+while IFS= read -r _line; do
+  config_gen_run ans 1 || exit \$?
+  printf '%s:%s\n' \"\${_line}\" \"\${ans_0_value[0]-}\"
+done < '${_in}' > '${_out}'
+"
+    assert_success
+    assert_output ""
+    assert_equal "${stderr}" ""
+    assert_equal "$(cat -- "${_out}")" $'a:v1\nb:v2\nc:v3'
+    assert_equal "$(cat -- "${CGR_STEP_COUNT}")" 3
   done
 }
