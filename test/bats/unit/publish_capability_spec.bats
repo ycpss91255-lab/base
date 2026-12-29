@@ -515,3 +515,53 @@ YAML
 YAML
   _expect_publishers check.yml:case0 check.yml:case1 check.yml:case2 check.yml:case3 check.yml:case4
 }
+
+@test "publish_capability: checks options before publishing subcommands (#1082)" {
+  _write_release_workflow
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  cat >> "$WF_DIR/check.yml" <<'YAML'
+  case0:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'git stash push'
+  case1:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'git -C repo status'
+  case2:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker compose -f compose.yaml build'
+  case3:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'gh release -R o/r view v1'
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  cat >> "$WF_DIR/check.yml" <<'YAML'
+  case0:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'git -C repo push origin v1'
+  case1:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker compose -f compose.yaml push'
+  case2:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker --config dir push app:v1'
+  case3:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx --builder b build --push .'
+  case4:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'gh release -R o/r create v1'
+YAML
+  _expect_publishers check.yml:case0 check.yml:case1 check.yml:case2 check.yml:case3 check.yml:case4
+}
