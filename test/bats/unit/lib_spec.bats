@@ -291,6 +291,24 @@ ENV
   assert_output "$(printf '%s\n' 'a b' 'a b' 'a}b' 'a b')"
 }
 
+@test "_load_env rejects every other expansion form whatever the variable state and never runs commands (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr
+  for expr in '${X:+$(touch marker)}' '${X+`touch marker`}' '${U-$(touch marker)}' \
+    '${U:-${U-$(touch marker)}}' '"${U:-$(touch marker)}"' '$(touch marker)' '`touch marker`'; do
+    printf 'VALUE=%s\n' "${expr}" > "${file}"
+    run env -u U X=v bash -e -c 'source "$1"; cd "$3"; _load_env "$2"' bash "${LIB}" "${file}" "${BATS_TEST_TMPDIR}"
+    [ ! -e "${BATS_TEST_TMPDIR}/marker" ]
+  done
+  for expr in '${X:=d}' '"${X:=d}"' '${X:?msg}' '${X=d}' '${X:0:1}' '${X/a/b}' \
+    '${X^^}' '${!X}' '${X#v}' '${U:-${U:=d}}' '${U:-d'; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run env -u U X=v bash -e -c 'source "$1"; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    assert_output --partial "${expr//\"/}"
+  done
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
