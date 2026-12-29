@@ -1850,3 +1850,77 @@ _final_with_steps() {
   [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
     || fail "the open fence is not named: ${stderr}"
 }
+
+@test "release_notes.sh: a closed code fence containing a non-version '## ' line preserves the lead verbatim while an unclosed fence still stops at '## [' (#2132)" {
+  local _lead
+  _lead="$(printf '%s\n' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行下列腳本：' \
+    '' \
+    '```bash' \
+    '## 步驟' \
+    'just base upgrade v0.43.0' \
+    '```' \
+    '' \
+    '2. 確認設定已更新。' \
+    '' \
+    '~~~sh' \
+    '## 檢查' \
+    'git status --short' \
+    '~~~' \
+    '' \
+    '3. 確認 CI 通過。')"
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    "${_lead}" \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  [[ "${output}" == "${_lead}"$'\n'* ]] || fail "lead changed: ${output}"
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final category entry'
+  refute_output --partial 'rc candidate entry'
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行下列腳本：' \
+    '' \
+    '```bash' \
+    '## 步驟' \
+    'just base upgrade v0.43.0' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)' \
+    '' \
+    '```bash' \
+    'echo in rc' \
+    '```'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
+    || fail "the open fence is not named: ${stderr}"
+}
