@@ -675,6 +675,22 @@ EOF
     || fail "conf_local_created missing file attribute: ${_json_line}"
 }
 
+@test "set --local creation notice never claims a whole section is replaced (#2597)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set --local project.name myrepo-wt2 --base-path "${TEMP_DIR}"
+  assert_success
+  local _created _lower
+  _created="$(grep -F "[setup] created " <<< "${output}")"
+  [[ -n "${_created}" ]] || fail "missing conf_local_created notice: ${output}"
+  _lower="${_created,,}"
+  local _re_active='(every|each|any|whole|entire)[[:space:]]+sections?[[:space:]][^.;,]*replace'
+  local _re_passive='replac(e|es|ed|ing)[[:space:]][^.;,]*(every|each|any|whole|entire)[[:space:]]+section'
+  [[ ! "${_lower}" =~ ${_re_active} ]] \
+    || fail "claims a section is replaced: ${_created}"
+  [[ ! "${_lower}" =~ ${_re_passive} ]] \
+    || fail "claims a section is replaced: ${_created}"
+}
+
 @test "set warns, names the section and points at --local when .local shadows it (#893)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   printf '[network]\nmode = "bridge"\n' > "${TEMP_DIR}/setup.local.toml"
