@@ -1405,6 +1405,24 @@ CONF
   assert_success
 }
 
+@test "_sync_logging_gitignore: completes a trailing CR with only LF before appending a logging block in CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '# user\r\n.env\r\ncompose.yaml\r' > "${_f}"
+  printf '# user\r\n.env\r\ncompose.yaml\r\n%s\r\n/log/\r\n%s\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
 @test "_sync_logging_gitignore: updates CRLF block above a user line without trailing newline in CRLF (#2994)" {
   local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
   _stage_logging_conf <<'CONF'
