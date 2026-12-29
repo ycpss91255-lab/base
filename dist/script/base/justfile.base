@@ -53,9 +53,11 @@ alias h := help
 help *args:
     @"$(dirname "$(readlink -f '{{source_file()}}')")/../docker/lib/help.sh" base "$@"
 
+_resolve_base_dir := '_dir=./.base/dist/script/base; if _module=$(readlink -f ' + quote(source_file()) + ') && [ -f "${_module%/*}/$_script" ]; then _dir=${_module%/*}; fi'
+
 # just base upgrade [vX.Y.Z] -> pull the .base subtree (empty = latest)
 upgrade *args:
-    "$(dirname "$(readlink -f '{{source_file()}}')")/upgrade.sh" "$@"
+    _script=upgrade.sh; {{_resolve_base_dir}}; "${_dir}/upgrade.sh" "$@"
 
 # `*args` on `update` is a `--help` shim only: a bare update runs the check
 # and never upgrades. An argument that IS `-h` or `--help` reaches upgrade.sh's
@@ -76,7 +78,8 @@ update *args:
         *) printf 'update: unknown argument: %s\n' "${_a}" >&2; exit 1 ;;
       esac
     done
-    _dir="$(dirname "$(readlink -f '{{source_file()}}')")"
+    _script=upgrade.sh
+    {{_resolve_base_dir}}
     if [ "${_help}" -eq 1 ]; then
       exec "${_dir}/upgrade.sh" --help
     fi
@@ -88,7 +91,7 @@ update *args:
 
 # just base init -> (re-)wire repo symlinks + .gitignore
 init *args:
-    "$(dirname "$(readlink -f '{{source_file()}}')")/init.sh" "$@"
+    _script=init.sh; {{_resolve_base_dir}}; "${_dir}/init.sh" "$@"
 
 # Opt-in shell tab-completion; never edits a shell rc. The blank line
 # below detaches this note from the --list doc (base#1326).
