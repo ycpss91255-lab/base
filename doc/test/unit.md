@@ -8776,7 +8776,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (74)
+### test/bats/unit/setup_env_handover_spec.bats (75)
 
 | Test | Description |
 |------|-------------|
@@ -8832,6 +8832,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the first apply over an old cache layout .env raises no handover warning (base#2843)` | - |
 | `apply keeps and names a variable the user added to the generated .env (base#2843)` | - |
 | `the warning about an added variable stops once .env.local has it (base#2843)` | - |
+| `changing a setup.toml default does not re-warn about a resolved generated backup (base#2843)` | - |
 | `apply backs up a generated .env whose value was edited and says so (base#2843)` | - |
 | `a user-edited default in a checksummed .env keeps reminding after setup.toml changes (base#2843)` | - |
 | `a user-edited default in a checksummed .env still reminds when setup.toml also changed (base#2843)` | - |
