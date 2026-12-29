@@ -1876,13 +1876,6 @@ _setup_apply() {
     _out_dir="$(cd -- "${_output}" && pwd -P)"
   fi
 
-  # "The repo is not mutated by a call" is a property of the whole apply,
-  # not of its writers: _reconcile_workspace_path rewrites
-  # <repo>/setup.toml on first-time bootstrap and when mount_1 carries an
-  # absolute path that is stale on this machine. Both are right for a
-  # developer's own apply and wrong for an orchestrator's Nth call, which
-  # must not race the other N-1 over one file.
-  #
   # Two halves, because neither alone is both safe and complete.
   #
   # The bootstrap -- no <repo>/setup.toml at all -- is PREVENTED below,
@@ -2110,7 +2103,7 @@ _setup_apply() {
   if (( _output_set )); then
     if _setup_conf_chain_changed _ap_chain _ap_chain_pre; then
       _log_err setup apply_repo_conf_mutated \
-        "display=[setup] apply: the configuration chain under ${_base_path} changed while this call ran, and an --output call must not change it. The change is LEFT IN PLACE rather than reverted -- it may be another process's -- so inspect it: a stale absolute [volumes] mount_1 is migrated to the portable form by any apply, and is warned about by name above. Settle the repo with 'setup apply' and call again." \
+        "display=[setup] apply: the configuration chain under ${_base_path} changed while this call ran, and an --output call must not change it. The change is LEFT IN PLACE rather than reverted -- it may be another process's -- so inspect it. Apply rewrites a missing absolute source in volumes.mount_1 only for a workspace mount targeting /home/<user>/work or /work and warns about it by name above. Settle the repo with 'setup apply' and call again." \
         "path=${_base_path}"
       return 1
     fi

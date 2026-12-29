@@ -407,7 +407,9 @@ Apply-only options (ADR-00000036):
                         apply that would have to (a first-time bootstrap,
                         or a stale absolute source in the first
                         `[[volumes]]` entry) is refused instead, and the
-                        plain `apply` settles it.
+                        plain `apply` settles it. A missing absolute
+                        source triggers this rewrite only for a workspace
+                        mount targeting /home/<user>/work or /work.
 
 Outputs (apply only — both derived artifacts, gitignored):
   <output>/.env.generated   Resolved variables + SETUP_* drift metadata
