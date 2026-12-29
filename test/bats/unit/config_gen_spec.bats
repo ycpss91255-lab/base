@@ -918,3 +918,29 @@ exit \$rc
     assert_equal "$(cat "$CGR_STEP_COUNT")" 2
   done
 }
+
+@test "config-gen: invalid run arguments return usage status before selecting or starting a producer" {
+  _seed_cg_subtree
+  local _args
+  for _args in "" ans "'' 1" "9bad 1" "bad-name 1" "ans[0] 1" "_cgr_tmp 1" \
+    "ans ''" "ans -1" "ans +1" "ans 01" "ans 08" "ans xyz" "ans 999999999999999999999999"; do
+    _cgr_init_steps
+    _cgr_exec_mode image "
+source '$CG'
+ans_status=(old)
+ans_9_name=(key)
+ans_dir=keep
+config_gen_run $_args
+rc=\$?
+[[ \$ans_dir == keep ]] || exit 91
+if [[ '$_args' == ans* && '$_args' != ans\[* ]]; then
+  declare -p ans_status 2>/dev/null && exit 92
+  declare -p ans_9_name 2>/dev/null && exit 93
+fi
+exit \$rc
+"
+    assert_refusal 2 config_gen_usage_invalid
+    assert_cg_calls
+    assert_equal "$(cat "$CGR_STEP_COUNT")" 0
+  done
+}
