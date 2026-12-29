@@ -77,6 +77,29 @@ SCRIPT
   assert_output "$(printf '%s\n' 'corpalice' 'corpalice' 'corpalice-uprobe' 'corpteam' 'domusers' 'corp\alice')"
 }
 
+@test "_load_env reads non-UTF-8 bytes verbatim under a UTF-8 locale and loads remaining lines (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/non-utf8.env"
+  printf 'BEFORE=first\nWS_PATH=/tmp/dir-\xff\xfe/work\nSINGLE='\''pre-\x80-post'\''\nDOUBLE="pre-\xff-post"\nAFTER=last\n' > "${file}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n" "${BEFORE}" "${AFTER}"
+    printf "%s" "${WS_PATH}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${SINGLE}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${DOUBLE}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' \
+    'first' \
+    'last' \
+    '2f746d702f6469722dfffe2f776f726b' \
+    '7072652d802d706f7374' \
+    '7072652dff2d706f7374')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
