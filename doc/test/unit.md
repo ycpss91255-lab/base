@@ -9465,7 +9465,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (45)
+### test/bats/unit/stop_sh_spec.bats (46)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9534,8 +9534,9 @@ runs).
 | `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 | `stop.sh refuses -- -v when another checkout shares the project (base#2573)` | - |
+| `stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)` | - |
 
-### test/bats/unit/stop_spec.bats (13)
+### test/bats/unit/stop_spec.bats (20)
 
 | Test | Description |
 |------|-------------|
@@ -9552,6 +9553,13 @@ runs).
 | `stop propagates compose failure for forwarded help without hooks or cleanup (base#2573)` | - |
 | `test_stop_without_separator` | - |
 | `test_stop_help_separator_volumes` | - |
+| `stop skips hooks and cleanup for forwarded truthy --help values and short-flag clusters (base#2573)` | - |
+| `stop runs normal flow for forwarded falsy --help values and non-help options (base#2573)` | - |
+| `stop runs normal flow when forwarded --help or -h is overridden, an option value, or after second -- (base#2573)` | - |
+| `stop previews the entire stop for forwarded truthy --dry-run values (base#2573)` | - |
+| `stop runs normal flow for forwarded falsy --dry-run values and preserves wrapper --dry-run (base#2573)` | - |
+| `stop runs normal flow when forwarded --dry-run is overridden, an option value, or after second -- (base#2573)` | - |
+| `stop propagates compose failure without hooks or cleanup for invalid forwarded boolean values (base#2573)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
