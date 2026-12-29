@@ -6,10 +6,11 @@ setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   # shellcheck disable=SC2154
   TEMP_DIR="$(mktemp -d)"
-  export LOG_FORMAT=text XDG_STATE_HOME="${TEMP_DIR}/state" DOCKER_LOG="${TEMP_DIR}/calls"
+  export LOG_FORMAT=text XDG_STATE_HOME="${TEMP_DIR}/state" DOCKER_LOG="${TEMP_DIR}/calls" DOCKER_FAIL_LOG="${TEMP_DIR}/fail.log"
   export FILE_PATH="${TEMP_DIR}/here" IMAGES="${TEMP_DIR}/images"
   mkdir -p "${FILE_PATH}" "${TEMP_DIR}/other" "${TEMP_DIR}/bin" "${IMAGES}"
   : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
   cat > "${TEMP_DIR}/run_lib.sh" <<'EOS'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -19,9 +20,13 @@ source /source/dist/script/docker/lib/wrapper.sh
 EOS
   cat > "${TEMP_DIR}/bin/docker" <<'EOS'
 #!/usr/bin/env bash
-ref="${!#}" key="${!#//[\/:]/_}"
 case "$1 ${2-}" in
   "image ls")
+    if [[ "${FAIL_LS:-0}" == "1" ]]; then
+      printf '%s\n' "$*" >> "${DOCKER_FAIL_LOG}"
+      printf 'Error response from daemon: temporary failure\n' >&2
+      exit 1
+    fi
     for f in "${IMAGES}"/*; do
       [[ -e "${f}" ]] || continue
       case "$*" in
@@ -31,22 +36,38 @@ case "$1 ${2-}" in
     done
     exit 0 ;;
   "image inspect")
-    [[ -f "${IMAGES}/${key}" ]] || key="$(cd "${IMAGES}" && grep -lxF -- "${ref}" * | head -n 1)"
-    [[ -f "${IMAGES}/${key}" ]] || exit 1
+    shift 2
+    _fmt="" _ref=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --format|-f) _fmt="$2"; shift 2 ;;
+        --format=*) _fmt="${1#--format=}"; shift ;;
+        --type) shift 2 ;;
+        -*) shift ;;
+        *) _ref="$1"; shift ;;
+      esac
+    done
+    if [[ -n "${FAIL_INSPECT_TARGET:-}" || -n "${FAIL_INSPECT_FMT:-}" ]]; then
+      _lower="${_fmt,,}"
+      if [[ ( -z "${FAIL_INSPECT_TARGET:-}" || " ${_ref} " == *"${FAIL_INSPECT_TARGET}"* ) \
+          && ( -z "${FAIL_INSPECT_FMT:-}" || "${_lower}" == *"${FAIL_INSPECT_FMT,,}"* ) ]]; then
+        printf 'inspect %s %s\n' "${_fmt}" "${_ref}" >> "${DOCKER_FAIL_LOG}"
+        printf 'Error response from daemon: temporary failure\n' >&2
+        exit 1
+      fi
+    fi
+    key="${_ref//[\/:]/_}"
+    [[ -f "${IMAGES}/${key}" ]] || key="$(cd "${IMAGES}" && grep -lxF -- "${_ref}" * 2>/dev/null | head -n 1 || true)"
+    if [[ -z "${key}" || ! -f "${IMAGES}/${key}" ]]; then
+      printf 'Error: No such image: %s\n' "${_ref}" >&2
+      exit 1
+    fi
     _id="$(sed -n 1p "${IMAGES}/${key}")"
     _lbl="$(sed -n 2p "${IMAGES}/${key}")"
     _cr="$(sed -n 4p "${IMAGES}/${key}")"
-    case "$*" in
+    case "${_fmt}" in
       *RepoTags*) printf '%s\n' "${OTHER_TAGS-}" ;;
       *)
-        _fmt=""
-        while [[ $# -gt 0 ]]; do
-          case "$1" in
-            --format|-f) _fmt="$2"; shift 2 ;;
-            --format=*) _fmt="${1#--format=}"; shift ;;
-            *) shift ;;
-          esac
-        done
         if [[ -z "${_fmt}" ]]; then
           printf '%s\n' "${_id}"
         else
@@ -311,9 +332,16 @@ _seed_invalid_kept_matrix() {
   local _id7_alt="sha256:7777777777770000000000000000000000000000000000000000000000009999"
   local _id8="sha256:8888888888880000000000000000000000000000000000000000000000000008"
   local _id9="sha256:9999999999990000000000000000000000000000000000000000000000000009"
-  local _rec4 _rec5 _rec6 _rec8 _content
+  local _id10="sha256:0000111122220000000000000000000000000000000000000000000000000010"
+  local _rec4 _rec5 _rec6 _rec8 _content _key10
 
   _image r:devel-kept-123456789abc "${_id1}" "${HERE}" "2020-01-01T00:00:00Z"
+  _image r:devel-kept-abcdef123456 "${_id10}" "${HERE}" "2020-01-01T00:00:00Z"
+  _key10="$(printf '%s' "r:devel-kept-abcdef123456" | sha256sum | cut -d' ' -f1)"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  printf '%s\n' "r:devel-kept-abcdef123456" "${_id10}" "${TEMP_DIR}/other" \
+    > "${XDG_STATE_HOME}/base-docker/kept/${_key10}"
+  MATRIX_SUFFIX_REC="${XDG_STATE_HOME}/base-docker/kept/${_key10}"
   _image r:devel-kept-222222222222 "${_id2}" "${HERE}" "2020-01-01T00:00:00Z"
   _image r:devel-kept-333333333333 "${_id3}" "${HERE}" "2020-01-01T00:00:00Z"
   _state kept/333333333333 "${TEMP_DIR}/other"
@@ -349,6 +377,7 @@ _seed_invalid_kept_matrix() {
   assert_success
   assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-999999999999"
   assert [ ! -e "${MATRIX_OK_REC}" ]
+  assert [ -f "${MATRIX_SUFFIX_REC}" ]
 }
 
 @test "prune only lists kept-shaped tags with mismatched suffix or missing, legacy, corrupt, unreadable, or mismatched records (base#1551)" {
@@ -358,8 +387,9 @@ _seed_invalid_kept_matrix() {
   assert_success
   assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-999999999999"
   assert [ ! -e "${MATRIX_OK_REC}" ]
+  assert [ -f "${MATRIX_SUFFIX_REC}" ]
   local _suf
-  for _suf in 123456789abc 222222222222 333333333333 444444444444 555555555555 666666666666 777777777777 888888888888; do
+  for _suf in 123456789abc abcdef123456 222222222222 333333333333 444444444444 555555555555 666666666666 777777777777 888888888888; do
     assert_output --partial "r:devel-kept-${_suf}"
   done
 }

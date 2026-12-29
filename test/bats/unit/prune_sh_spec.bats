@@ -128,7 +128,7 @@ _assert_kept_help() {
     'Remove.*kept by this directory.*without a recorded source' \
     'Only list.*built by another directory that still exists' \
     '(--until|24h|24 hours)' \
-    '(creat|older|younger|age|time|cutoff)'
+    '(creat|older|younger|(^|[^[:alpha:]])age([^[:alpha:]]|$)|time|cutoff)'
 }
 
 # why: Both Chinese usage heredocs open with the same two characters
@@ -939,10 +939,12 @@ _kept_images_setup() {
 
   DOCKER_RMI_LOG="${TEMP_DIR}/kept-rmi.log"
   DOCKER_PRUNE_LOG="${TEMP_DIR}/kept-prune.log"
+  DOCKER_FAIL_LOG="${TEMP_DIR}/kept-fail.log"
   DOCKER_STORE_FILE="${TEMP_DIR}/kept-store.tsv"
-  export DOCKER_RMI_LOG DOCKER_PRUNE_LOG DOCKER_STORE_FILE
+  export DOCKER_RMI_LOG DOCKER_PRUNE_LOG DOCKER_FAIL_LOG DOCKER_STORE_FILE
   : > "${DOCKER_RMI_LOG}"
   : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
   : > "${DOCKER_STORE_FILE}"
 
   cat > "${BIN_DIR}/docker" <<'EOS'
@@ -989,6 +991,15 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       *)           _targets+=("$1"); shift ;;
     esac
   done
+  if [[ -n "${DOCKER_FAIL_INSPECT_TARGET:-}" || -n "${DOCKER_FAIL_INSPECT_FMT:-}" ]]; then
+    _lower="${_fmt,,}"
+    if [[ ( -z "${DOCKER_FAIL_INSPECT_TARGET:-}" || " ${_targets[*]} " == *"${DOCKER_FAIL_INSPECT_TARGET}"* ) \
+        && ( -z "${DOCKER_FAIL_INSPECT_FMT:-}" || "${_lower}" == *"${DOCKER_FAIL_INSPECT_FMT,,}"* ) ]]; then
+      printf 'inspect %s %s\n' "${_fmt}" "${_targets[*]}" >> "${DOCKER_FAIL_LOG}"
+      printf 'Error response from daemon: temporary failure\n' >&2
+      exit 1
+    fi
+  fi
   _rc=0
   for _target in "${_targets[@]}"; do
     _hit=""
@@ -1000,6 +1011,7 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       fi
     done < "${_store}"
     if [[ -z "${_hit}" ]]; then
+      printf 'Error: No such image: %s\n' "${_target}" >&2
       _rc=1
       continue
     fi
@@ -1038,6 +1050,11 @@ fi
 if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${2:-}" == "list" ) ) ]]; then
   [[ "${1}" == "image" ]] && shift
   shift
+  if [[ "${DOCKER_FAIL_LS:-0}" == "1" ]]; then
+    printf 'ls %s\n' "$*" >> "${DOCKER_FAIL_LOG}"
+    printf 'Error response from daemon: temporary failure\n' >&2
+    exit 1
+  fi
   _fmt="" _filters=() _pos_ref="" _notrunc=false _quiet=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1295,12 +1312,17 @@ TOML
   : > "${DOCKER_STORE_FILE}"
   rm -rf "${XDG_STATE_HOME}/base-docker/kept"
   mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
-  local _rec_leg _rec_cor _rec_unr _rec_tag _rec_ok _content
+  local _rec_leg _rec_cor _rec_unr _rec_tag _rec_ok _content _id_suf _key_suf _rec_suf
+  _id_suf="sha256:0000111122220000000000000000000000000000000000000000000000000010"
   {
     printf 'mockuser/mockimg:devel-kept-123456789abc\tsha256:1111111111110000000000000000000000000000000000000000000000000001\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
+    printf 'mockuser/mockimg:devel-kept-abcdef123456\t%s\t%s\t2020-01-01T00:00:00Z\n' "${_id_suf}" "${CO_A_ID}"
     printf 'mockuser/mockimg:devel-kept-222222222222\tsha256:2222222222220000000000000000000000000000000000000000000000000002\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
     printf 'mockuser/mockimg:devel-kept-333333333333\tsha256:3333333333330000000000000000000000000000000000000000000000000003\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
   } > "${DOCKER_STORE_FILE}"
+  _key_suf="$(printf '%s' "mockuser/mockimg:devel-kept-abcdef123456" | sha256sum | cut -d' ' -f1)"
+  _rec_suf="${XDG_STATE_HOME}/base-docker/kept/${_key_suf}"
+  printf '%s\n' "mockuser/mockimg:devel-kept-abcdef123456" "${_id_suf}" "${CO_B_REAL}" > "${_rec_suf}"
   printf '%s\n' "${CO_B_REAL}" > "${XDG_STATE_HOME}/base-docker/kept/333333333333"
 
   _rec_leg="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:4444444444440000000000000000000000000000000000000000000000000004" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
@@ -1326,12 +1348,13 @@ TOML
   run bash "${CO_A}/prune.sh" --images
   assert_success
   local _suf
-  for _suf in 123456789abc 222222222222 333333333333 444444444444 555555555555 666666666666 777777777777 888888888888; do
+  for _suf in 123456789abc abcdef123456 222222222222 333333333333 444444444444 555555555555 666666666666 777777777777 888888888888; do
     assert_output --partial "mockuser/mockimg:devel-kept-${_suf}"
   done
   run cat "${DOCKER_RMI_LOG}"
   assert_output "mockuser/mockimg:devel-kept-999999999999"
   assert [ ! -e "${_rec_ok}" ]
+  assert [ -f "${_rec_suf}" ]
 }
 
 @test "prune.sh --images removes eligible full 64-hex kept tags as well as 12-hex ones (base#1551)" {
@@ -1472,6 +1495,9 @@ _seed_mid_and_other_kept() {
   local _until
   for _until in someday 72h30m 7d 2020-06-01T00:00:00Z; do
     run bash "${CO_A}/prune.sh" --images --until "${_until}"
+    assert_success
+    assert_output --partial "mockuser/mockimg:mid-kept-222222222222"
+    assert_output --partial "mockuser/mockimg:other-kept-333333333333"
     run cat "${DOCKER_RMI_LOG}"
     assert_output ""
   done

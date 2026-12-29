@@ -139,14 +139,17 @@ setup() {
   DOCKER_RMI_LOG="${TEMP_DIR}/rmi.log"
   DOCKER_TAG_LOG="${TEMP_DIR}/tag.log"
   DOCKER_CALL_LOG="${TEMP_DIR}/calls.log"
+  DOCKER_FAIL_LOG="${TEMP_DIR}/fail.log"
+  DOCKER_BUILD_RAN="${TEMP_DIR}/build.ran"
   DOCKER_STORE_FILE="${TEMP_DIR}/store.tsv"
   DOCKER_STORE_SEEDED="${TEMP_DIR}/store.seeded"
-  export DOCKER_RMI_LOG DOCKER_TAG_LOG DOCKER_CALL_LOG DOCKER_STORE_FILE DOCKER_STORE_SEEDED
+  export DOCKER_RMI_LOG DOCKER_TAG_LOG DOCKER_CALL_LOG DOCKER_FAIL_LOG DOCKER_BUILD_RAN DOCKER_STORE_FILE DOCKER_STORE_SEEDED
   : > "${DOCKER_RMI_LOG}"
   : > "${DOCKER_TAG_LOG}"
   : > "${DOCKER_CALL_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
   : > "${DOCKER_STORE_FILE}"
-  rm -f "${DOCKER_STORE_SEEDED}"
+  rm -f "${DOCKER_STORE_SEEDED}" "${DOCKER_BUILD_RAN}"
 
   cat > "${BIN_DIR}/docker" <<'EOS'
 #!/usr/bin/env bash
@@ -270,6 +273,16 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       *)           _targets+=("$1"); shift ;;
     esac
   done
+  if [[ ( -n "${DOCKER_FAIL_INSPECT_TARGET:-}" || -n "${DOCKER_FAIL_INSPECT_FMT:-}" ) \
+      && ( "${DOCKER_FAIL_AFTER_BUILD:-0}" != "1" || -e "${DOCKER_BUILD_RAN}" ) ]]; then
+    _lower="${_fmt,,}"
+    if [[ ( -z "${DOCKER_FAIL_INSPECT_TARGET:-}" || " ${_targets[*]} " == *"${DOCKER_FAIL_INSPECT_TARGET}"* ) \
+        && ( -z "${DOCKER_FAIL_INSPECT_FMT:-}" || "${_lower}" == *"${DOCKER_FAIL_INSPECT_FMT,,}"* ) ]]; then
+      printf 'inspect %s %s\n' "${_fmt}" "${_targets[*]}" >> "${DOCKER_FAIL_LOG}"
+      printf 'Error response from daemon: temporary failure\n' >&2
+      exit 1
+    fi
+  fi
   _rc=0
   for _target in "${_targets[@]}"; do
     if _entry="$(_resolve_entry "${_target}")"; then
@@ -281,6 +294,7 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       done < <(_tags_of "${_id}")
       _format_inspect "${_fmt}" "${_id}" "${_lbl}" "${_tags[@]+"${_tags[@]}"}"
     else
+      printf 'Error: No such image: %s\n' "${_target}" >&2
       _rc=1
     fi
   done
@@ -291,6 +305,11 @@ if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${
   [[ "${1}" == "image" ]] && shift
   shift
   _ensure_seeded
+  if [[ "${DOCKER_FAIL_LS:-0}" == "1" ]]; then
+    printf 'ls %s\n' "$*" >> "${DOCKER_FAIL_LOG}"
+    printf 'Error response from daemon: temporary failure\n' >&2
+    exit 1
+  fi
   _fmt=""
   _filters=()
   _pos_ref=""
@@ -417,6 +436,7 @@ if [[ "${1:-}" == "compose" ]]; then
       fi
       mv -f "${_tmp}" "${_store}"
     fi
+    : > "${DOCKER_BUILD_RAN}"
   fi
   exit 0
 fi
@@ -906,10 +926,16 @@ _assert_no_prune_help() {
 }
 
 @test "build.sh does not remove a kept-shaped tag whose suffix or kept record does not match (base#1551)" {
-  local _rec_ok
+  local _rec_ok _id_suf _key_suf _rec_suf
+  _id_suf="sha256:0000111122220000000000000000000000000000000000000000000000000010"
   _rec_ok="$(_seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:3333333333330000000000000000000000000000000000000000000000000003" "${OWN_CHECKOUT_ID}")"
+  _key_suf="$(printf '%s' "mockuser/mockimg:devel-kept-abcdef123456" | sha256sum | cut -d' ' -f1)"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  _rec_suf="${XDG_STATE_HOME}/base-docker/kept/${_key_suf}"
+  printf '%s\n' "mockuser/mockimg:devel-kept-abcdef123456" "${_id_suf}" "${TEMP_DIR}/other_keeper" > "${_rec_suf}"
   {
     printf 'mockuser/mockimg:devel-kept-123456789abc\tsha256:1111111111110000000000000000000000000000000000000000000000000001\t%s\n' "${OWN_CHECKOUT_ID}"
+    printf 'mockuser/mockimg:devel-kept-abcdef123456\t%s\t%s\n' "${_id_suf}" "${OWN_CHECKOUT_ID}"
     printf 'mockuser/mockimg:devel-kept-222222222222\tsha256:2222222222220000000000000000000000000000000000000000000000000002\t%s\n' "${OWN_CHECKOUT_ID}"
   } >> "${DOCKER_STORE_FILE}"
   export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
@@ -919,8 +945,10 @@ _assert_no_prune_help() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output --partial "mockuser/mockimg:devel-kept-333333333333"
   refute_output --partial "devel-kept-123456789abc"
+  refute_output --partial "devel-kept-abcdef123456"
   refute_output --partial "devel-kept-222222222222"
   assert [ ! -e "${_rec_ok}" ]
+  assert [ -f "${_rec_suf}" ]
 }
 
 @test "build.sh succeeds without deleting the foreign image when writing the kept record fails (base#1551)" {
