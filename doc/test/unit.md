@@ -2724,7 +2724,7 @@ the shell's word and not the Go package's.
 | `s6_sections: every source=shell row is what _setup_conf_check_known reports` | The Go half (TestCheckSectionsCorpus) holds config-gen check on every corpus/s6/sections/ file equal to s6_sections.tsv. This half holds the table's source=shell rows equal to what the real _setup_conf_check_known reports for the same file, so the section-text classification ([logging.""], stage tables, empty arrays judged by their first entry's row) is the shell's, not the Go package's (base#1442 review round 3 finding 1). |
 | `s6_kinds: the int and bool keys are the keys _schema_validate types, each with every wrong-kind row` | The Go half (TestCheckKinds) refuses a value of another TOML kind at every key s6_kinds.tsv marks int or bool. This half holds that set equal to the keys schema.sh itself types, read off _schema_validate on a pinned probe set for every SCHEMA_VALIDATOR key, in both directions: a typed key added to schema.sh with no rows fails here, and so does a row marking a key the shell does not type. Each typed key must also carry every wrong-kind row for its kind (int: "3", 3.0, true, 1979-05-27; bool: "true", 1, 1.0) and an accept row (base#1442 review round 3). |
 
-### test/bats/unit/config_gen_spec.bats (17)
+### test/bats/unit/config_gen_spec.bats (22)
 
 the config generator ships as a Go module under dockerfile/config-gen with
 dockerfile/Dockerfile.config-gen, and nothing on a consumer host builds it.
@@ -2756,6 +2756,11 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: an empty digest refuses with config_gen_unprovisionable` | a digest that exits 0 with no output is the second way to have no identity; it must refuse the same as a failed one. |
 | `config-gen: docker missing from PATH refuses with config_gen_docker_missing` | without docker the bridge path logs a build and then a build failure whose output is "command not found" -- nothing names the cause. config_gen_resolve names it. |
 | `config-gen: toml_bridge.sh and config_gen.sh in one shell keep separate tags and memos` | the two shims share one helper; their profiles and memos must not. |
+| `config-gen: run decodes multi-query stream with present empty, present zero-record, absent and multi-record flattening` | - |
+| `config-gen: run preserves tab, CR, LF, dollar, backtick, quotes, backslash, glob, hyphen and unicode byte-for-byte` | - |
+| `config-gen: run accepts zero queries and clears prior answer arrays` | - |
+| `config-gen: run honours CONFIG_GEN_IMAGE, CONFIG_GEN_FORCE_DOCKER=1 and falls back on stale native digest` | - |
+| `config-gen: run publishes into caller prefixes named like common locals and removes its temp directory on success` | - |
 
 ### test/bats/unit/config_gen_tables_spec.bats (22)
 

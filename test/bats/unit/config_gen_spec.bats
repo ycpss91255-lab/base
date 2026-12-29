@@ -308,3 +308,389 @@ printf 'cg=%s\n' \"\${_CONFIG_GEN_RESOLVED}\""
   assert_line "cg=$(_expected_tag)"
   assert_equal "$(_count_inspects)" 2
 }
+
+_cgr_write_tokens() {
+  local _dest="$1"
+  shift
+  : > "${_dest}"
+  if (($# > 0)); then
+    printf '%s\0' "$@" > "${_dest}"
+  fi
+}
+
+_cgr_init_steps() {
+  export CGR_STEPS="${BATS_TEST_TMPDIR}/cgr-steps"
+  export CGR_INNER_CALLS="${BATS_TEST_TMPDIR}/cgr-inner-calls"
+  export CGR_STEP_COUNT="${BATS_TEST_TMPDIR}/cgr-step.count"
+  rm -rf -- "${CGR_STEPS}" "${CGR_INNER_CALLS}" "${CGR_STEP_COUNT}"
+  mkdir -p "${CGR_STEPS}" "${CGR_INNER_CALLS}"
+  printf '0\n' > "${CGR_STEP_COUNT}"
+}
+
+_cgr_set_step() {
+  local _idx="$1" _rc="$2"
+  : > "${CGR_STEPS}/out.${_idx}"
+  : > "${CGR_STEPS}/err.${_idx}"
+  printf '%s\n' "${_rc}" > "${CGR_STEPS}/rc.${_idx}"
+}
+
+_cgr_mock_docker_run() {
+  _cg_mock_docker \
+    'case "$1" in
+       image) exit 0 ;;
+       run)
+         shift
+         while (($#)); do
+           case "$1" in
+             --mount|-v|--volume|--mount=*|--volume=*)
+               printf "unexpected mount option: %s\n" "$1" >&2
+               exit 99 ;;
+             --rm|-i|--user=*) shift ;;
+             --user) shift 2 ;;
+             *) shift; break ;;
+           esac
+         done
+         _cgr_n="$(cat "${CGR_STEP_COUNT}")"
+         _cgr_n=$((_cgr_n + 1))
+         printf "%s\n" "${_cgr_n}" > "${CGR_STEP_COUNT}"
+         printf "%s\0" "$@" > "${CGR_INNER_CALLS}/call.${_cgr_n}"
+         [[ -f "${CGR_STEPS}/out.${_cgr_n}" ]] && cat -- "${CGR_STEPS}/out.${_cgr_n}"
+         [[ -f "${CGR_STEPS}/err.${_cgr_n}" ]] && cat -- "${CGR_STEPS}/err.${_cgr_n}" >&2
+         exit "$(cat "${CGR_STEPS}/rc.${_cgr_n}")" ;;
+       *) exit 1 ;;
+     esac'
+}
+
+_cgr_stub_native_run() {
+  local _d="${1:-$(_cg_own_digest)}"
+  local _bin="${BATS_TEST_TMPDIR}/native-bin"
+  rm -rf -- "${_bin}"
+  mkdir -p "${_bin}"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf 'if [[ "${1:-}" == version ]]; then printf "toolchain 1.27.2\\ndigest %s\\n"; exit 0; fi\n' "${_d}"
+    printf '%s\n' \
+      '_cgr_n="$(cat "${CGR_STEP_COUNT}")"' \
+      '_cgr_n=$((_cgr_n + 1))' \
+      'printf "%s\n" "${_cgr_n}" > "${CGR_STEP_COUNT}"' \
+      'printf "%s\0" "$@" > "${CGR_INNER_CALLS}/call.${_cgr_n}"' \
+      '[[ -f "${CGR_STEPS}/out.${_cgr_n}" ]] && cat -- "${CGR_STEPS}/out.${_cgr_n}"' \
+      '[[ -f "${CGR_STEPS}/err.${_cgr_n}" ]] && cat -- "${CGR_STEPS}/err.${_cgr_n}" >&2' \
+      'exit "$(cat "${CGR_STEPS}/rc.${_cgr_n}")"'
+  } > "${_bin}/config-gen"
+  chmod +x "${_bin}/config-gen"
+  NATIVE_PATH="${_bin}:${PATH}"
+}
+
+_cgr_assert_inner_argv() {
+  local _idx="$1"
+  shift
+  local _f="${CGR_INNER_CALLS}/call.${_idx}"
+  [[ -f "${_f}" ]] || fail "missing inner call ${_idx}"
+  cmp -s -- "${_f}" <(printf '%s\0' "$@") \
+    || fail "inner argv: [$(tr '\0' '|' < "${_f}")], expected [$(printf '%s|' "$@")]"
+}
+
+_cgr_assert_docker_run_contract() {
+  local _want_image="$1"
+  shift
+  _cg_assert_recording
+  local -a _files _runs=() _words=()
+  local _f _v _saw_rm=0 _saw_user="" _got_image=""
+  mapfile -t _files < <(_cg_call_files)
+  for _f in "${_files[@]}"; do
+    IFS= read -r -d '' _v < "${_f}" || true
+    [[ "${_v}" != run ]] || _runs+=("${_f}")
+  done
+  ((${#_runs[@]} == 1)) || fail "${#_runs[@]} docker run calls, not 1"
+  while IFS= read -r -d '' _v; do
+    _words+=("${_v}")
+  done < "${_runs[0]}"
+  local _i=1
+  while ((_i < ${#_words[@]})); do
+    case "${_words[_i]}" in
+      --mount|-v|--volume|--mount=*|--volume=*)
+        fail "docker run carried mount option: ${_words[_i]}" ;;
+      --rm) _saw_rm=1; _i=$((_i + 1)) ;;
+      -i) _i=$((_i + 1)) ;;
+      --user) _saw_user="${_words[_i + 1]:-}"; _i=$((_i + 2)) ;;
+      --user=*) _saw_user="${_words[_i]#--user=}"; _i=$((_i + 1)) ;;
+      *) _got_image="${_words[_i]}"; _i=$((_i + 1)); break ;;
+    esac
+  done
+  assert_equal "${_saw_rm}" "1"
+  assert_equal "${_saw_user}" "$(id -u):$(id -g)"
+  assert_equal "${_got_image}" "${_want_image}"
+  local -a _tail=("${_words[@]:_i}")
+  cmp -s -- <(printf '%s\0' "${_tail[@]}") <(printf '%s\0' "$@") \
+    || fail "docker run container argv: [${_tail[*]}], expected [$*]"
+}
+
+_cgr_run_script() {
+  local _body="$1"
+  local _script="${BATS_TEST_TMPDIR}/cgr-driver.sh"
+  printf '%s\n' "${_body}" > "${_script}"
+  run --separate-stderr bash "${_script}"
+}
+
+_cgr_exec_mode() {
+  local _mode="$1" _body="$2"
+  cleanup_mock_dir || true
+  if [[ "${_mode}" == image ]]; then
+    _cgr_mock_docker_run
+    _cg_poison_native
+    CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT="${CGR_LOG_FORMAT:-json}" _cgr_run_script "${_body}"
+  else
+    _cg_mock_docker 'exit 99'
+    _cgr_stub_native_run
+    PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT="${CGR_LOG_FORMAT:-json}" _cgr_run_script "${_body}"
+  fi
+}
+
+@test "config-gen: run decodes multi-query stream with present empty, present zero-record, absent and multi-record flattening" {
+  _seed_cg_subtree
+  local _mode _out_file="${BATS_TEST_TMPDIR}/decoded.txt"
+  for _mode in image native; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" \
+      CG1 \
+      A 0 present 1 1 value "" \
+      A 1 present 0 \
+      A 2 absent 0 \
+      A 3 present 3 2 k0 v0 k1 v1 0 1 k2 v2 \
+      END 4
+    _cgr_exec_mode "${_mode}" "
+source '${CG}'
+config_gen_run ans 4 --layer 'a b.toml' --query 'q=1'
+rc=\$?
+{
+  printf 'status=%s:%s\n' \"\${#ans_status[@]}\" \"\${ans_status[*]}\"
+  printf 'nrec=%s:%s\n' \"\${#ans_nrec[@]}\" \"\${ans_nrec[*]}\"
+  printf '0_nf=%s:%s\n' \"\${#ans_0_nfield[@]}\" \"\${ans_0_nfield[*]}\"
+  printf '0_nm=%s:%s\n' \"\${#ans_0_name[@]}\" \"\${ans_0_name[*]}\"
+  printf '0_vl=%s:[%s]\n' \"\${#ans_0_value[@]}\" \"\${ans_0_value[0]-UNSET}\"
+  printf '1_cnt=%s,%s,%s\n' \"\${#ans_1_nfield[@]}\" \"\${#ans_1_name[@]}\" \"\${#ans_1_value[@]}\"
+  printf '2_cnt=%s,%s,%s\n' \"\${#ans_2_nfield[@]}\" \"\${#ans_2_name[@]}\" \"\${#ans_2_value[@]}\"
+  printf '3_nf=%s:%s\n' \"\${#ans_3_nfield[@]}\" \"\${ans_3_nfield[*]}\"
+  printf '3_nm=%s:%s\n' \"\${#ans_3_name[@]}\" \"\${ans_3_name[*]}\"
+  printf '3_vl=%s:%s\n' \"\${#ans_3_value[@]}\" \"\${ans_3_value[*]}\"
+} > '${_out_file}'
+exit \"\${rc}\"
+"
+    assert_success
+    assert_output ""
+    assert_equal "${stderr}" ""
+    run cat -- "${_out_file}"
+    assert_line "status=4:present present absent present"
+    assert_line "nrec=4:1 0 0 3"
+    assert_line "0_nf=1:1"
+    assert_line "0_nm=1:value"
+    assert_line "0_vl=1:[]"
+    assert_line "1_cnt=0,0,0"
+    assert_line "2_cnt=0,0,0"
+    assert_line "3_nf=3:2 0 1"
+    assert_line "3_nm=3:k0 k1 k2"
+    assert_line "3_vl=3:v0 v1 v2"
+    if [[ "${_mode}" == image ]]; then
+      _cgr_assert_docker_run_contract "$(_expected_tag)" run --format nul --layer "a b.toml" --query "q=1"
+      assert_cg_calls image run
+    else
+      _cgr_assert_inner_argv 1 run --format nul --layer "a b.toml" --query "q=1"
+      assert_cg_calls
+    fi
+  done
+}
+
+@test "config-gen: run preserves tab, CR, LF, dollar, backtick, quotes, backslash, glob, hyphen and unicode byte-for-byte" {
+  _seed_cg_subtree
+  local -a _names=(f_tab f_cr f_lf f_dollar f_tick f_quotes f_bs f_glob f_hyphen f_uni)
+  local -a _vals=(
+    $'a\tb\t'
+    $'a\rb\r\nc'
+    $'line1\nline2\n\n'
+    '$HOME $(touch pwn) ${PATH}'
+    '`echo pwn` a`b`c'
+    "'single' \"double\""
+    '\n \\ \0 trail\'
+    ' * ? [a-z] '
+    '-n -e --'
+    '中文測試 café 🚀'
+  )
+  local _k _mode _got_dir="${BATS_TEST_TMPDIR}/bytes"
+  mkdir -p "${_got_dir}"
+  for ((_k = 0; _k < ${#_vals[@]}; _k++)); do
+    printf '%s' "${_vals[_k]}" > "${_got_dir}/exp.${_k}"
+  done
+  for _mode in image native; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" \
+      CG1 A 0 present 1 10 \
+      "${_names[0]}" "${_vals[0]}" "${_names[1]}" "${_vals[1]}" \
+      "${_names[2]}" "${_vals[2]}" "${_names[3]}" "${_vals[3]}" \
+      "${_names[4]}" "${_vals[4]}" "${_names[5]}" "${_vals[5]}" \
+      "${_names[6]}" "${_vals[6]}" "${_names[7]}" "${_vals[7]}" \
+      "${_names[8]}" "${_vals[8]}" "${_names[9]}" "${_vals[9]}" \
+      END 1
+    rm -f -- "${_got_dir}"/got.* "${_got_dir}/names.txt"
+    _cgr_exec_mode "${_mode}" "
+source '${CG}'
+config_gen_run ans 1
+rc=\$?
+printf '%s\n' \"\${ans_0_name[@]}\" > '${_got_dir}/names.txt'
+for ((i = 0; i < \${#ans_0_value[@]}; i++)); do
+  printf '%s' \"\${ans_0_value[i]}\" > '${_got_dir}/got.'\"\${i}\"
+done
+exit \"\${rc}\"
+"
+    assert_success
+    assert_output ""
+    assert_equal "${stderr}" ""
+    cmp -s -- "${_got_dir}/names.txt" <(printf '%s\n' "${_names[@]}") \
+      || fail "field names differed in ${_mode} mode"
+    for ((_k = 0; _k < ${#_vals[@]}; _k++)); do
+      cmp -s -- "${_got_dir}/got.${_k}" "${_got_dir}/exp.${_k}" \
+        || fail "field ${_names[_k]} differed in ${_mode} mode"
+    done
+  done
+}
+
+@test "config-gen: run accepts zero queries and clears prior answer arrays" {
+  _seed_cg_subtree
+  local _mode _state="${BATS_TEST_TMPDIR}/zero.state"
+  for _mode in image native; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 END 0
+    _cgr_exec_mode "${_mode}" "
+source '${CG}'
+ans_status=(present)
+ans_nrec=(1)
+ans_0_nfield=(1)
+ans_0_name=(k)
+ans_0_value=(v)
+ans_dir=/keep
+config_gen_run ans 0
+rc=\$?
+{
+  printf 'status_len=%s\n' \"\${#ans_status[@]}\"
+  printf 'nrec_len=%s\n' \"\${#ans_nrec[@]}\"
+  printf 'dir=%s\n' \"\${ans_dir}\"
+  printf 'old0=%s\n' \"\$(compgen -v | grep -E '^ans_[0-9]+_(nfield|name|value)$' | LC_ALL=C sort | tr '\n' ',')\"
+} > '${_state}'
+exit \"\${rc}\"
+"
+    assert_success
+    assert_output ""
+    assert_equal "${stderr}" ""
+    run cat -- "${_state}"
+    assert_line "status_len=0"
+    assert_line "nrec_len=0"
+    assert_line "dir=/keep"
+    assert_line "old0="
+    if [[ "${_mode}" == image ]]; then
+      _cgr_assert_docker_run_contract "$(_expected_tag)" run --format nul
+      assert_cg_calls image run
+    else
+      _cgr_assert_inner_argv 1 run --format nul
+      assert_cg_calls
+    fi
+  done
+}
+
+@test "config-gen: run honours CONFIG_GEN_IMAGE, CONFIG_GEN_FORCE_DOCKER=1 and falls back on stale native digest" {
+  _seed_cg_subtree
+  local _seen="${BATS_TEST_TMPDIR}/seen.txt"
+
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value pinned END 1
+  _cgr_mock_docker_run
+  _cg_poison_native
+  CONFIG_GEN_IMAGE=config-gen:pinned-1866 CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT=json _cgr_run_script "
+source '${CG}'
+config_gen_run ans 1
+rc=\$?
+printf '%s:%s\n' \"\${ans_status[0]-}\" \"\${ans_0_value[0]-}\" > '${_seen}'
+exit \"\${rc}\"
+"
+  assert_success
+  assert_equal "$(cat -- "${_seen}")" "present:pinned"
+  _cgr_assert_docker_run_contract config-gen:pinned-1866 run --format nul
+  assert_cg_calls run
+
+  cleanup_mock_dir || true
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value forced END 1
+  _cgr_mock_docker_run
+  _cgr_stub_native_run
+  PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT=json _cgr_run_script "
+source '${CG}'
+config_gen_run ans 1
+rc=\$?
+printf '%s:%s\n' \"\${ans_status[0]-}\" \"\${ans_0_value[0]-}\" > '${_seen}'
+exit \"\${rc}\"
+"
+  assert_success
+  assert_equal "$(cat -- "${_seen}")" "present:forced"
+  assert_cg_calls image run
+
+  cleanup_mock_dir || true
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value fallback END 1
+  _cgr_mock_docker_run
+  _cgr_stub_native_run ffffffffffff
+  PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT=json _cgr_run_script "
+source '${CG}'
+config_gen_run ans 1
+rc=\$?
+printf '%s:%s\n' \"\${ans_status[0]-}\" \"\${ans_0_value[0]-}\" > '${_seen}'
+exit \"\${rc}\"
+"
+  assert_success
+  assert_equal "$(cat -- "${_seen}")" "present:fallback"
+  assert_equal "$(log_event_ids "${stderr}" | grep -cx config_gen_native_stale)" 1
+  assert_cg_calls image run
+}
+
+@test "config-gen: run publishes into caller prefixes named like common locals and removes its temp directory on success" {
+  _seed_cg_subtree
+  local _p _seen="${BATS_TEST_TMPDIR}/prefix.seen" _tmpd="${BATS_TEST_TMPDIR}/cgr-tmpd"
+  mkdir -p "${_tmpd}"
+  _cgr_stub_native_run
+  _cg_mock_docker 'exit 99'
+  for _p in _out _tmp _rc _i _n _dir _status _nrec _name _value; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value ok END 1
+    TMPDIR="${_tmpd}" PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT=json _cgr_run_script "
+source '${CG}'
+config_gen_run ${_p} 1
+rc=\$?
+printf '%s:%s\n' \"\${${_p}_status[0]-}\" \"\${${_p}_0_value[0]-}\" > '${_seen}'
+exit \"\${rc}\"
+"
+    assert_success
+    assert_output ""
+    assert_equal "${stderr}" ""
+    assert_equal "$(cat -- "${_seen}")" "present:ok"
+    run find "${_tmpd}" -mindepth 1
+    assert_output ""
+  done
+  cleanup_mock_dir || true
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value ok END 1
+  _cgr_mock_docker_run
+  _cg_poison_native
+  TMPDIR="${_tmpd}" CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT=json _cgr_run_script "
+source '${CG}'
+config_gen_run ans 1
+"
+  assert_success
+  run find "${_tmpd}" -mindepth 1
+  assert_output ""
+}
