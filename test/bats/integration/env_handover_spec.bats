@@ -697,3 +697,32 @@ _upgrade_then_rollback() {
   run _env_files
   assert_output "${_want}"
 }
+
+@test "build on drift backs up an edited generated .env and names the added variable (base#2843)" {
+  _drifted
+  printf 'MY_EXTRA=secret-value\n' >> .env
+  cp .env "${TMP_ROOT}/hand"
+  _wrapper_ok build
+  assert_output --partial "setup.toml drifted"
+  _assert_warns MY_EXTRA ".env.bak"
+  _assert_same hand .env.bak
+}
+
+@test "run on drift backs up an edited generated .env and names the added variable (base#2843)" {
+  _drifted
+  printf 'MY_EXTRA=secret-value\n' >> .env
+  cp .env "${TMP_ROOT}/hand"
+  _wrapper_ok run
+  assert_output --partial "setup.toml drifted"
+  _assert_warns MY_EXTRA ".env.bak"
+  _assert_same hand .env.bak
+}
+
+@test "the TUI backs up an edited generated .env and names the added variable (base#2843)" {
+  _installed
+  printf 'MY_EXTRA=secret-value\n' >> .env
+  cp .env "${TMP_ROOT}/hand"
+  _tui
+  _assert_warns MY_EXTRA ".env.bak"
+  _assert_same hand .env.bak
+}
