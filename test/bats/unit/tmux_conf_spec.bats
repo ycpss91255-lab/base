@@ -211,3 +211,21 @@ _tmux_readme_shortcut_rows() {
     assert_failure
   fi
 }
+
+@test "README.adoc has no TODO comments or stray table cells outside table blocks" {
+  local _delim_count _stray
+  run grep -q 'TODO' "${README}"
+  assert_failure
+
+  _delim_count="$(awk '/^[[:space:]]*\|===[[:space:]]*$/ { c++ } END { print c + 0 }' "${README}")"
+  assert [ "${_delim_count}" -ge 2 ]
+  assert [ "$(( _delim_count % 2 ))" -eq 0 ]
+
+  _stray="$(awk '
+    /^[[:space:]]*----[[:space:]]*$/ { in_code = !in_code; next }
+    in_code { next }
+    /^[[:space:]]*\|===[[:space:]]*$/ { in_table = !in_table; next }
+    !in_table && /^\|/ { printf "%d:%s\n", NR, $0 }
+  ' "${README}")"
+  assert_equal "${_stray}" ""
+}
