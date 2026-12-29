@@ -1947,6 +1947,27 @@ $(od -An -tx1 -tc "${DF}")"
   done <<< "${_engines}"
 }
 
+@test "migration (runtime-dir-copy): preserves per-line endings in mixed CRLF and LF files across every awk (base#2145)" {
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  printf 'FROM busybox AS devel\r\nCOPY --chmod=0755 .base/dist/script/docker/runtime/ /usr/local/lib/base/\r\nRUN echo lf-line\nFROM busybox AS runtime\nCOPY --chmod=0755 .base/dist/script/docker/runtime/ /usr/local/lib/base/\n' \
+    > "${DF}.want"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    printf 'FROM busybox AS devel\r\nCOPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh /usr/local/lib/base/logging.sh\r\nCOPY --chmod=0755 .base/dist/script/docker/runtime/watchdog.sh /usr/local/lib/base/watchdog.sh\r\nRUN echo lf-line\nFROM busybox AS runtime\nCOPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh /usr/local/lib/base/logging.sh\n' \
+      > "${DF}"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}' && _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial 'Dockerfile patched'
+    refute_output --partial 'collapse it by hand'
+    cmp -s "${DF}.want" "${DF}" || fail "under ${_engine}:
+$(od -An -tx1 -tc "${DF}")"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}'"
+    assert_failure 1
+  done <<< "${_engines}"
+}
+
 # ── the shape the REAL consumers carry ──────────────────────────────────────
 #
 # Not a synthesised fixture: base's own new-repo fixture is written by

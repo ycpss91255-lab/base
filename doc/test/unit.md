@@ -3490,7 +3490,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (198)
+### test/bats/unit/dockerfile_migrate_spec.bats (199)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3597,6 +3597,7 @@ force-rewrite).
 | `migration (runtime-dir-copy): collapses CRLF unquoted helper COPYs across every awk (base#2145)` | - |
 | `migration (runtime-dir-copy): preserves quotes for CRLF quoted destinations across every awk (base#2145)` | - |
 | `migration (runtime-dir-copy): skips CRLF backslash-continued COPY and warns across every awk (base#2145)` | - |
+| `migration (runtime-dir-copy): preserves per-line endings in mixed CRLF and LF files across every awk (base#2145)` | - |
 | `apply_migrations heals the runtime COPYs every real consumer actually carries (#971)` | - |
 | `migration 5 (hadolint): DL3007 pins bats/alpine :latest tags (#567)` | - |
 | `migration 5 (hadolint): DL3046 adds useradd -l (#567)` | - |
