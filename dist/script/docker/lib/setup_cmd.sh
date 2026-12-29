@@ -333,7 +333,7 @@ _setup_write_target() {
     : > "${_swt_out}"
     if (( _is_local )); then
       _log_info setup conf_local_created \
-        "display=[setup] created ${_swt_out} -- the gitignored per-worktree override. Every section it defines REPLACES the committed setup.toml's, on this machine only; 'setup.sh deploy' refuses to build a field bundle while it exists." \
+        "display=[setup] created ${_swt_out} -- the gitignored per-worktree override. On this machine only, each key it defines overrides the same key in setup.toml. Lists are replaced in full. 'setup.sh deploy' refuses to build a field bundle while it exists." \
         "file=${_swt_out}"
     fi
   fi
