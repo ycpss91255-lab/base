@@ -269,14 +269,14 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 26d203a2d820 e7762a8fee8f -->
+<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 fc3e41e0733d -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
 （GPU 保留、GUI env/volumes、network mode、额外 volume mounts）。
 `setup.sh` 读它 + 系统检测后重新产生 `.env`、`.env.generated` 与
-`compose.yaml`，这些衍生文件用户不用动手编辑。`.env.local` 才是另一个文件：
-setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那里。
+`compose.yaml`。请把自己的设置写在 `.env.local`，setup 会保留已有的
+`.env.local`。
 
 这些文件分成三组：
 
@@ -419,7 +419,7 @@ just docker setup set --local project.name myrepo-wt2
 
 开发 stack 不 emit `container_name:`，唯一的例外是 field deploy bundle（`just docker setup deploy`），它确实会写死一个 `container_name:` —— 见 [naming.md](../guide/naming.md)。
 
-<!-- sync: when-setupsh-runs c467aa1f8353 5ee4e4897809 -->
+<!-- sync: when-setupsh-runs b504d77fb51e 9397a9c19395 -->
 ### setup.sh 什么时候跑
 
 `setup.sh` 不会在每次 build / run 都重跑，但也不是只有你明确要求时才
@@ -427,13 +427,14 @@ just docker setup set --local project.name myrepo-wt2
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** 建完骨架自动跑一次
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** subtree pull 后透过 init.sh
-  再跑一次，所以升级永远会用新版 baseline 重新产出 `.env` /
-  `.env.generated` / `compose.yaml`
+  重新生成 `.env.generated` 和 `compose.yaml`。为了能回滚升级，这一步保留
+  `.env`、`.env.local` 和备份。下一次 `apply`、`build` 或 `run` 即使没有
+  drift 也会处理 `.env`。
 - **`just docker build --setup` / `just docker run --setup`**（或 `-s`）— 手动触发重跑
 - **首次 bootstrap**：`just docker build` / `just docker run` 首次运行
   （`.env.generated` 尚未存在，例如 CI 新 clone）会自动跑 setup.sh，不用带
   `--setup`
-- **Drift**：每次 build 与 run 都会先跑 `setup.sh check-drift` — 见
+- **Drift**：其他情况下，build 和 run 会运行 `setup.sh check-drift` — 见
   [Drift 检测](#drift-检测)
 
 > **Fresh-clone lint 覆盖率（#216）**：`just docker run` 在本机没 image
@@ -454,13 +455,13 @@ just docker setup set --local project.name myrepo-wt2
 `APT_MIRROR_DEBIAN`，所以手动调过的 workspace 路径或 apt mirror 升级时
 不会被盖掉。
 
-<!-- sync: drift-detection 2ebe5e1725e2 d7a1ea5f1506 -->
+<!-- sync: drift-detection 04c5ebf6c43a cfe8f72d5926 -->
 ### Drift 检测
 
 `setup.sh apply` 会把五个值写进 `.env.generated`：`SETUP_CONF_HASH`、
 `SETUP_DOCKERFILE_HASH`、`SETUP_GUI_DETECTED`、`GPU_ENABLED`、`USER_UID`。
-每次 `just docker build` / `just docker run` 都会拿这些值跟当前的 tree 与
-host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡运行）：
+检查 drift 时，`just docker build` 和 `just docker run` 会将这些值与当前的
+工作树和主机进行比较。每个有变化的项目都会显示警告，不会阻止执行。
 
 - `setup.toml` 内容（`SETUP_CONF_HASH`）
 - Dockerfile stage 清单（`SETUP_DOCKERFILE_HASH`）— 新增或移除
@@ -470,11 +471,11 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 - `USER_UID`（用户身份改变）
 
 不需要手动重跑：wrapper 会跑 `setup.sh check-drift`，报出 drift 时自行重新
-产生 `.env` / `.env.generated` / `compose.yaml` — 这些都是衍生文件，不含用户
-资料，重生永远安全。带 `--setup` 可以立刻强制重生，在 TTY 下会先开
+生成 `.env`、`.env.generated` 和 `compose.yaml`。替换 `.env` 前会先保留你的
+修改。带 `--setup` 可以立即强制重新生成，在 TTY 下会先打开
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands 59c1ae1e764b 57f73f69f9c7 -->
+<!-- sync: setupsh-subcommands b8e795eb2fa4 eaa13a9e43e8 -->
 ### setup.sh 子命令
 
 `setup.sh` 是 git 风格的后端，提供明确的子命令，入口是
@@ -483,7 +484,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 
 | 子命令 | 用途 |
 |---|---|
-| `apply` | 从 setup.toml + 系统检测重新产生 `.env` + `.env.generated` + `compose.yaml`（不会动 `.env.local`） |
+| `apply` | 从 setup.toml 和系统检测结果重新生成 `.env`、`.env.generated` 和 `compose.yaml`，保留已有的 `.env.local` |
 | `check-drift` | 同步回 0、漂移回 1（漂移描述印到 stderr） |
 | `set <section>.<key> <value>` | 写单一键值。`--local` 改写 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加时，若写的 section 已被 `setup.local.toml` 定义会指名警告 |
 | `show <section>[.<key>]` | 读单键或整 section |
@@ -499,7 +500,7 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
 只印 help：v0.11.0 拿掉隐式 `apply` 的纪录见
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored 67994caa97c3 9fb0f714d8ee -->
+<!-- sync: derived-artifacts-gitignored 353cf390b03b a1b8bf0eac61 -->
 ### 衍生文件（gitignored）
 
 - `.env.generated` — compose 插值用的变数（含解析后的 `PROJECT_NAME`）
@@ -508,18 +509,28 @@ host 比对，任一项自上次 setup 后改变就印 `[WARNING]`（不阻挡�
   区块，以填好的清单呈现
 - `compose.yaml` — 含 baseline 与条件区块的完整 compose
 
-任何时候打开 `compose.yaml` 都能看到当下完整 runtime 配置。每次
-`just base upgrade` 都会重生这三个文件（init.sh 在 subtree pull 后重跑
-`setup.sh apply`）— 不要手改，需要 override 写到 `setup.toml`。
+打开 `compose.yaml` 可以查看生成的配置。共享默认值写在 `setup.toml`，
+本机设置写在 `.env.local`，每行一组 `KEY=VALUE`。Compose 先加载 `.env`，
+再加载 `.env.local`，所以同名变量以后者为准。如果两个文件都不存在，
+apply 会创建只有注释的 `.env.local`，供你填入设置。
 
-`.env.local` 一样被 gitignore，但**不是**衍生文件：它是你的，第一次 apply 时
-scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会盖掉。compose 在
-`.env` 之后才载入它，所以同名 key 以你的值为准。
+**从 v0.42.0 或更早版本升级时**，每个克隆都可以执行 `just docker setup apply`，
+包括只拉取同事升级结果的克隆。`build`、`run` 或 TUI 保存时触发的 `apply`
+也遵循相同规则。
 
-> **从 v0.43.0 之前升级**：`.env` 以前是手写文件。`just base upgrade` 会在任何
-> 东西重生它之前，先帮你把手写的 `.env` 改名成 `.env.local`。若你略过那条
-> 升级路径而先跑了 `setup`，只有当该文件是旧的插值 cache 时值才会留在
-> `.env.bak`（既有备份内容不同时则为 `.env.bak.1`…），否则请从自己的备份还原。
+- 若手写的 `.env` 不是空文件，且没有 `.env.local`，setup 会把它移到
+  `.env.local`。设置继续生效，无需手动合并。
+- 若已有 `.env.local`，setup 会保留它，把手写文件另存为 `.env.bak`。
+  修改过工具生成的 `.env` 也会备份。已有相同内容的备份就沿用，否则依次选用
+  第一个空号（`.env.bak.1`、`.env.bak.2` 等）。Git 和 Docker 会忽略这些
+  备份，Compose 不会加载它们。
+
+即使所有变量都已在 `.env.local` 中，setup 另存修改时也会告知备份文件名。
+请把需要的设置复制到 `.env.local`。只要还缺变量，即使没有 drift，
+`apply`、`build`、`run` 仍会持续提醒，只列变量名，不显示值。
+补齐列出的名称（值可以不同），或确认后删除该备份，即可停止提醒。
+若备份无法读取，setup 会发出警告并继续执行。请检查文件权限。
+旧版已覆盖的内容只能从其他副本还原。
 
 `setup.local.toml` 在上一层是同样的形状：gitignored、属于你、工具永不改写。
 它是配置的*输入*而不是产出 —— 见
@@ -632,7 +643,7 @@ export。
 每周的升级「提醒」（`check-base-version.sh`）读的是另一个变数 `BASE_REPO`；
 见 [CONTEXT.md](../../CONTEXT.md) 的 base version monitor。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 214f4db19407 -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 28c4b7976734 24e2b0a426c7 -->
 #### upgrade.sh 会改写你 repo 里的哪些文件
 
 `.base/` 是 base 的，其他都是你的。即使如此，升级对 `.base/` 以外**并非**
@@ -645,7 +656,6 @@ history。过程都会印在 stdout，不是静默的 — 但讯息会卷过去�
 | 步骤 1 | `.base/`（subtree pull） | `chore: upgrade .base subtree to <version>` |
 | 步骤 3 | 搬迁前的 `config/docker/setup.conf` 移到根目录的 `.setup.conf`（两者都存在时合并，`lib/setup_conf_migrate.sh`） | 并入步骤 4 的 commit |
 | 步骤 3 | 旧 INI 格式的 `.setup.conf` 转成 `setup.toml`（`lib/ini_to_toml_migrate.sh`） | 并入步骤 4 的 commit |
-| 步骤 3 | 手写的 `.env` 改名成 `.env.local` | 并入步骤 4 的 commit |
 | 步骤 3 | `setup.toml` 的 `[lifecycle] restart = "no"` → `"unless-stopped"`，依跨越的版本区间选出（`lib/version_migrate.sh`） | 并入步骤 4 的 commit |
 | 步骤 3 | `.gitignore` canonical entry；`git rm --cached` 已变成 derived 的文件 | 并入步骤 4 的 commit |
 | 步骤 4 | `.github/workflows/main.yaml` 的 worker `@vX.Y.Z` ref | `chore: update template references to <version>` |

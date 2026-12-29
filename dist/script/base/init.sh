@@ -1279,6 +1279,23 @@ _init_disarm_rollback() {
   _init_rollback_cleanup
 }
 
+_init_legacy_upgrade_parent() {
+  local -a _argv=()
+  mapfile -d '' -t -n 2 _argv 2>/dev/null < "/proc/${PPID}/cmdline" || return 1
+  (( ${#_argv[@]} == 2 )) || return 1
+  [[ "${_argv[0]##*/}" == bash && "${_argv[1]##*/}" == upgrade.sh ]]
+}
+
+_init_defer_env() {
+  local _message
+  if [[ "${_WRAPPER_VERB:-}" != upgrade ]]; then
+    _init_legacy_upgrade_parent || return 1
+  fi
+  [[ "$(git -C "${REPO_ROOT}" cat-file -t "HEAD^1:${TEMPLATE_REL}" 2>/dev/null)" == tree ]] || return 1
+  _message="$(git -C "${REPO_ROOT}" log -1 --format=%B HEAD^2 2>/dev/null)" || return 1
+  grep -qxF "git-subtree-dir: ${TEMPLATE_REL}" <<< "${_message}"
+}
+
 # ── Existing repo initialization ────────────────────────────────────────────
 
 _init_existing_repo() {
@@ -1287,24 +1304,9 @@ _init_existing_repo() {
   _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
-  # BEFORE anything can regenerate: a `.env` written back when that name
-  # meant "yours" is moved to `.env.local`. This runs here, not in
-  # upgrade.sh, on purpose. An upgrade is driven by the CONSUMER'S OWN
-  # vendored upgrade.sh -- a copy that shipped in an older release and
-  # knows nothing about the rename -- but every one of those releases
-  # re-runs the NEWLY PULLED init.sh as its resync step, so this is the
-  # earliest point in the upgrade that runs current code. Nothing between
-  # here and the user's next `just setup` writes `.env`.
-  _migrate_env_to_local "${REPO_ROOT}"
-  # And, for the same reason one line up, the per-repo `setup.toml`
-  # override that moved out of `config/` to the repo root. This is
-  # the only place it can run at all: the migration used to live in
-  # upgrade.sh, where the population still carrying the old path -- repos
-  # on v0.41.0 and earlier -- drives with a vendored copy that has never
-  # heard of it, so the upgrade exited 0 and left the repo running on the
-  # template defaults (base#1086). Must precede `_call_setup`, which is
-  # what SEEDS a default `setup.toml` and so destroys the evidence that
-  # the repo ever had a configuration of its own.
+  if [[ ! -e "${REPO_ROOT}/.env.local" && ! -L "${REPO_ROOT}/.env.local" ]] && ! _init_defer_env; then
+    _migrate_env_to_local "${REPO_ROOT}"
+  fi
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
   # INI-to-TOML format migration of the repo's OWN configuration
   # (ADR-00000037). Runs AFTER the legacy setup.conf relocation above,
@@ -1979,7 +1981,12 @@ _call_setup() {
     return 0
   fi
   _log "Running setup.sh to generate .env + compose.yaml"
-  if ! bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
+  local _defer=0
+  if _init_defer_env; then
+    _defer=1
+  fi
+  if ! _INIT_DEFER_ENV="${_defer}" SETUP_LANG="${_LANG:-${SETUP_LANG:-}}" \
+      bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
     _log "WARNING: setup.sh exited non-zero; inspect manually and rerun just docker setup apply"
   fi
 

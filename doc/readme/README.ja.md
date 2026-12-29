@@ -278,15 +278,15 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration 26d203a2d820 fc2ceed9f8a3 -->
+<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 4b8b787d23ab -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
 （GPU 予約 / GUI env/volumes / network mode / 追加 volume mounts）を
 駆動します。`setup.sh` がこれ + システム検出結果を読み、`.env` /
 `.env.generated` / `compose.yaml` を再生成します — これらの生成物をユーザ
-が手動編集する必要はありません。別のファイルは `.env.local` で、setup は
-最初に scaffold するだけで以後上書きせず、あなた自身の値はそこに置きます。
+が手動編集する必要はありません。自分の設定は `.env.local` に書きます。
+setup は既存の `.env.local` を上書きしません。
 
 ファイルは 3 つのグループに分かれます：
 
@@ -439,7 +439,7 @@ README が正）：
 
 開発 stack は `container_name:` を emit せず、唯一の例外であるフィールド配備 bundle（`just docker setup deploy`）だけが `container_name:` を焼き込みます —— [naming.md](../guide/naming.md) 参照。
 
-<!-- sync: when-setupsh-runs c467aa1f8353 2f37b0271487 -->
+<!-- sync: when-setupsh-runs b504d77fb51e c8f1c6d369db -->
 ### setup.sh の実行タイミング
 
 `setup.sh` は build / run の度に再実行されることはありませんが、名前を
@@ -447,14 +447,14 @@ README が正）：
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** がスケルトン生成後に 1 回自動実行
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** が subtree pull の後に
-  init.sh 経由でもう一度実行されるため、アップグレードは常に新しい
-  baseline で `.env` / `.env.generated` / `compose.yaml` を再生成した
-  状態で着地します
+  init.sh 経由で `.env.generated` と `compose.yaml` を再生成します。
+  ロールバックに備え、`.env`、`.env.local` とバックアップはそのまま残します。
+  次の `apply`、`build`、`run` のいずれかで、ドリフトがなくても `.env` を処理します。
 - **`just docker build --setup` / `just docker run --setup`**（または `-s`）— 明示的に再実行
 - **初回 bootstrap**：`just docker build` / `just docker run` は
   `.env.generated` が無い初回実行（CI の新規 clone 等）で setup.sh を自動実行
   します。`--setup` 指定は不要
-- **Drift**：build と run は毎回まず `setup.sh check-drift` を実行します —
+- **Drift**：それ以外では build と run が `setup.sh check-drift` を実行します —
   [ドリフト検出](#ドリフト検出)参照
 
 > **Fresh-clone の lint カバレッジ（#216）**：image がローカルに
@@ -477,12 +477,12 @@ README が正）：
 `APT_MIRROR_DEBIAN` は保持されるため、手動で調整した workspace パスや
 apt mirror はアップグレードで上書きされません。
 
-<!-- sync: drift-detection 2ebe5e1725e2 26df6733cedc -->
+<!-- sync: drift-detection 04c5ebf6c43a 1d9e97d3d18d -->
 ### ドリフト検出
 
 `setup.sh apply` は `.env.generated` に 5 つの値を記録します：
 `SETUP_CONF_HASH` / `SETUP_DOCKERFILE_HASH` / `SETUP_GUI_DETECTED` /
-`GPU_ENABLED` / `USER_UID`。`just docker build` / `just docker run` は毎回
+`GPU_ENABLED` / `USER_UID`。`just docker build` と `just docker run` はドリフト検出時に
 これらを現在の tree と host と比較し、前回の setup から変化したものごとに
 `[WARNING]` を出力します（実行は継続）：
 
@@ -495,11 +495,11 @@ apt mirror はアップグレードで上書きされません。
 
 手動で再実行する必要はありません：wrapper が `setup.sh check-drift` を実行し、
 drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動で
-再生成します — いずれも派生物でありユーザのデータを持たないため、drift 時の
-再生成は常に安全です。`--setup` はその場で再生成を強制し、TTY では
+再生成します。`.env` を置き換える前に編集内容を保存します。
+`--setup` はその場で再生成を強制し、TTY では
 `setup_tui.sh` を先に開きます。
 
-<!-- sync: setupsh-subcommands 59c1ae1e764b 59e8a18d1bfa -->
+<!-- sync: setupsh-subcommands b8e795eb2fa4 88e8a1879b56 -->
 ### setup.sh のサブコマンド
 
 `setup.sh` は git 風のバックエンドで、明示的なサブコマンドを持ち、
@@ -508,7 +508,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 
 | サブコマンド | 用途 |
 |---|---|
-| `apply` | setup.toml + システム検出から `.env` + `.env.generated` + `compose.yaml` を再生成（`.env.local` には触れない） |
+| `apply` | setup.toml とシステム検出結果から `.env`、`.env.generated`、`compose.yaml` を再生成。既存の `.env.local` は保持 |
 | `check-drift` | 同期なら 0、drift なら 1（drift の説明は stderr） |
 | `set <section>.<key> <value>` | 単一キーを書く。`--local` で commit 済みの `setup.toml` ではなく gitignored の `setup.local.toml` に書く。付けない場合、`setup.local.toml` が定義済みの section を書くと名前付きで警告 |
 | `show <section>[.<key>]` | 単一キーまたは section 全体を読む |
@@ -524,7 +524,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 `setup.sh` はヘルプを表示します：v0.11.0 で暗黙の `apply` を廃止した経緯は
 [doc/deprecations.md](../deprecations.md) にあります。
 
-<!-- sync: derived-artifacts-gitignored 67994caa97c3 8ade007396a9 -->
+<!-- sync: derived-artifacts-gitignored 353cf390b03b a6b1f7e7fe36 -->
 ### 生成物（gitignored）
 
 - `.env.generated` — compose 補間用の変数（解決済みの `PROJECT_NAME` を
@@ -533,22 +533,29 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
   `[lifecycle] watchdog_*` ブロックを、埋まった一覧として書き出したもの
 - `compose.yaml` — baseline + 条件ブロック込みの完全な compose
 
-いつでも `compose.yaml` を開けば現在の完全なランタイム設定を確認できます。
-3 ファイルとも `just base upgrade` のたびに再生成されます（init.sh が subtree
-pull 後に `setup.sh apply` を再実行）— 手動編集はしないでください。
-override は `setup.toml` に書きます。
+生成された設定は `compose.yaml` で確認できます。共通の既定値は `setup.toml` に、
+このマシン用の設定は `.env.local` に 1 行 1 組の `KEY=VALUE` 形式で書きます。
+Compose は `.env` の後に `.env.local` を読み込むため、同名の変数は後者が優先されます。
+両方のファイルがない場合、apply はコメントだけの `.env.local` を作成します。
 
-`.env.local` も gitignore されますが生成物では**ありません**。あなたのもので、
-最初の apply で一度 scaffold されたあとは上書きされません。編集しても setup の
-実行で消えることはありません。compose は `.env` の後にこれを読み込むので、
-両方にあるキーはあなたの値が使われます。
+**v0.42.0 以前からのアップグレード時**は、各クローンで `just docker setup apply`
+を実行してください。他の人のアップグレード結果を取得しただけの場合も、
+`build`、`run`、TUI での保存から `apply` が実行される場合も同じ扱いです。
 
-> **v0.43.0 より前からのアップグレード**：`.env` は以前は手書きファイルでした。
-> `just base upgrade` は何かが再生成する前に、手書きの `.env` を `.env.local`
-> へリネームします。そのアップグレード経路を飛ばして先に `setup` を実行した
-> 場合、値が `.env.bak`（内容の異なる既存のバックアップがある場合は
-> `.env.bak.1`…）に残るのはそのファイルが旧い補間キャッシュだったとき
-> だけです。それ以外は自分のバックアップから復元してください。
+- 手書きの `.env` が空でなく、`.env.local` がなければ、setup はそのファイルを
+  `.env.local` に移動します。手動でマージしなくても設定は引き続き有効です。
+- `.env.local` がすでにあれば、そのまま残して手書きのファイルを `.env.bak` に
+  保存します。生成後に編集した `.env` もバックアップします。同じ内容のバックアップが
+  あれば再利用し、異なる場合は最初の空き番号（`.env.bak.1`、`.env.bak.2` など）を
+  使います。Git と Docker はバックアップを無視し、Compose は読み込みません。
+
+すべての変数が `.env.local` に定義済みでも、setup は変更を保存した際に
+バックアップ名を表示します。必要な設定を `.env.local` にコピーしてください。
+未定義の変数がある間は、ドリフトがなくても `apply`、`build`、`run` のたびに
+変数名だけが表示されます。すべての名前を定義するか（値は異なっていても構いません）、
+確認後に該当するバックアップを削除すると通知が止まります。
+バックアップを読み取れない場合は警告を出して処理を続けます。ファイルの権限を確認してください。
+旧版で上書きされた内容の復元には別のコピーが必要です。
 
 `setup.local.toml` は 1 つ上のレイヤで同じ形をしています：gitignored、
 あなたのもの、ツールが書き換えることはありません。設定の*入力*であって
@@ -675,7 +682,7 @@ TEMPLATE_REMOTE=git@github.com:acme/base.git just base upgrade v1.2.0
 `BASE_REPO` を読みます。[CONTEXT.md](../../CONTEXT.md) の base version
 monitor を参照してください。
 
-<!-- sync: what-upgradesh-rewrites-in-your-repo 79ff710eba43 367c61d7b6cf -->
+<!-- sync: what-upgradesh-rewrites-in-your-repo 28c4b7976734 d8c43ac420a6 -->
 #### upgrade.sh が repo 内で書き換えるもの
 
 `.base/` は base のもの、それ以外は全部あなたのものです。それでも
@@ -690,7 +697,6 @@ subtree の内側で吸収できない base contract の変更は、あなたの
 | 手順 1 | `.base/`（subtree pull） | `chore: upgrade .base subtree to <version>` |
 | 手順 3 | 移設前の `config/docker/setup.conf` をルートの `.setup.conf` へ移動（両方ある場合はマージ、`lib/setup_conf_migrate.sh`） | 手順 4 の commit に同梱 |
 | 手順 3 | 旧 INI 形式の `.setup.conf` を `setup.toml` に変換（`lib/ini_to_toml_migrate.sh`） | 手順 4 の commit に同梱 |
-| 手順 3 | 手書きの `.env` を `.env.local` にリネーム | 手順 4 の commit に同梱 |
 | 手順 3 | `setup.toml` の `[lifecycle] restart = "no"` → `"unless-stopped"`。またいだバージョン範囲で選択（`lib/version_migrate.sh`） | 手順 4 の commit に同梱 |
 | 手順 3 | `.gitignore` の canonical entry；derived になったファイルの `git rm --cached` | 手順 4 の commit に同梱 |
 | 手順 4 | `.github/workflows/main.yaml` の worker `@vX.Y.Z` ref | `chore: update template references to <version>` |

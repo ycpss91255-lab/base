@@ -766,17 +766,6 @@ _upgrade() {
   # instead, selected on the version interval the upgrade crosses, and run
   # from the init.sh resync at Step 3 below.
 
-  # NOTE: the `.env` -> `.env.local` rename is NOT called from here. It has
-  # to fire on the upgrade that CROSSES the naming change, and that upgrade
-  # is driven by the consumer's own vendored copy of this file, which
-  # predates the rename -- so a call added here would first run one release
-  # too late. It lives in init.sh instead, which Step 3 below re-runs from
-  # the freshly pulled subtree, and it gates on the file's CONTENT rather
-  # than on a version marker so it is inert everywhere else.
-
-  # NOTE: the relocation of a legacy per-repo `setup.toml` from under
-  # `config/` to the repo root is not called
-  # from here either, for the same reason. It used to be, and that is
   # base#1086: a repo still carrying the old path is exactly a repo on
   # v0.41.0 or earlier, whose vendored driver has never heard of the
   # migration -- so the call fired one release too late, against a tree

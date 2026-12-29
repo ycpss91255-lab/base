@@ -3032,7 +3032,7 @@ _do_reset() {
   fi
   "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
     --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-    >/dev/null 2>&1 || true
+    >/dev/null || true
   _TUI_OVR_KEYS=()
   _TUI_OVR_VALUES=()
   _TUI_REMOVED=()
@@ -3400,7 +3400,7 @@ main() {
     # TUI's own `[tui] saved` line.
     "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
       --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-      >/dev/null 2>&1 || true
+      >/dev/null || true
   fi
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || exit 2
 

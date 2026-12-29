@@ -31,3 +31,37 @@ nothing would report it.
 > field-deploy bundle land through the
 > [#497](https://github.com/ycpss91255-lab/base/issues/497) epic; this
 > section documents the routing model they implement.
+
+### Recovering local settings after an upgrade
+
+Run `just docker setup apply` in each clone that still has a hand-written
+`.env`. If `.env.local` was absent, look there for your settings. If it
+already existed, check the backup named in the warning (`.env.bak`,
+`.env.bak.1`, and so on). Compose never loads the backup. Copy only the
+settings you want into `.env.local`. A warning stops when that file defines
+every listed name, regardless of value, or you remove the corresponding
+backup after reviewing it.
+
+An edit to the generated `.env` stops taking effect when setup replaces it.
+Setup checks the file against the checksum in its first line and backs up
+a changed file, even for a comment-only edit. For older generated files
+without a checksum, setup checks whether each nonblank, non-comment line
+still appears verbatim in the new defaults. A new default or a changed
+header alone does not trigger a backup.
+
+Setup names the backup when it saves your changes. If the file contains
+only comments or all names are already in `.env.local`, the notice appears
+only once. An unreadable backup triggers a warning on each check. Check
+its permissions. Setup continues with the other backups.
+
+For old caches containing `SETUP_CONF_HASH`, setup preserves the file and
+reports additional variable names. It cannot distinguish edits to cache
+fields or assignments added directly to the extra build arguments block
+from the output of the old generator. Review the backup for those changes.
+
+For a generated file, setup skips
+assignments that still match the generated defaults. For generated backups
+without a checksum, setup also skips lines that exactly match what it would
+emit from `[environment]` entries named `env_N` in `setup.toml.bak`. This
+check requires a readable regular file and skips symlinks. Setup also skips
+names already defined in `.env.local`. Only the remaining names trigger reminders.

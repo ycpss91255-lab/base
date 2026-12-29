@@ -271,8 +271,8 @@ Each downstream repo drives its runtime config — GPU reservation, GUI
 env/volumes, network mode, extra volume mounts — through a single
 `setup.toml` file. `setup.sh` reads it (plus system detection) and
 regenerates `.env`, `.env.generated` and `compose.yaml`; users never
-hand-edit those derived artifacts. `.env.local` is the different file: setup
-scaffolds it once and never rewrites it, and it is where your own values go.
+hand-edit those derived artifacts. Put your own values in `.env.local`.
+Setup leaves an existing `.env.local` alone.
 
 The files fall into three groups:
 
@@ -436,13 +436,14 @@ when you ask for it by name either — these trigger it:
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** runs it once after the skeleton lands
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** re-runs it via init.sh
-  after the subtree pull, so an upgrade always lands with `.env` /
-  `.env.generated` / `compose.yaml` regenerated against the new baseline
+  after the subtree merge. It refreshes `.env.generated` and `compose.yaml`
+  but leaves `.env`, `.env.local` and their backups untouched for rollback.
+  The next `apply`, `build` or `run` handles `.env` even without drift.
 - **`just docker build --setup` / `just docker run --setup`** (or `-s`) re-runs it on demand
 - **First-time bootstrap**: `just docker build` / `just docker run` auto-run
   setup.sh the very first time (when `.env.generated` is missing, e.g. after
   a fresh CI clone) — no manual `--setup` needed
-- **Drift**: every build and run runs `setup.sh check-drift` first — see
+- **Drift**: otherwise, build and run call `setup.sh check-drift` — see
   [Drift detection](#drift-detection)
 
 > **Fresh-clone lint coverage (#216)**: `just docker run` on a clone with no
@@ -468,10 +469,9 @@ survives upgrades.
 
 `setup.sh apply` records five values in `.env.generated` —
 `SETUP_CONF_HASH`, `SETUP_DOCKERFILE_HASH`, `SETUP_GUI_DETECTED`,
-`GPU_ENABLED` and `USER_UID`. On every `just docker build` /
-`just docker run` each is compared against the current tree and host, and
-a `[WARNING]` is printed (non-blocking) for every one that changed since
-last setup:
+`GPU_ENABLED` and `USER_UID`. During a drift check, `just docker build` and
+`just docker run` compare these values with the current tree and host.
+Each change since the last setup produces a non-blocking warning.
 
 - `setup.toml` contents (`SETUP_CONF_HASH`)
 - the Dockerfile stage list (`SETUP_DOCKERFILE_HASH`) — a
@@ -482,8 +482,8 @@ last setup:
 
 Nothing has to be re-run by hand: the wrapper runs `setup.sh check-drift`,
 and regenerates `.env` / `.env.generated` / `compose.yaml` itself when it
-reports drift — derived artifacts carry no user-owned data, so regenerating
-on drift is always safe. `--setup` forces the regeneration now, and on a TTY
+reports drift. It preserves local edits to `.env` before replacing it.
+`--setup` forces the regeneration now, and on a TTY
 opens `setup_tui.sh` first.
 
 ### setup.sh subcommands
@@ -494,7 +494,7 @@ you; invoke it directly for scripted / non-interactive use:
 
 | Subcommand | Use |
 |---|---|
-| `apply` | Regenerate `.env` + `.env.generated` + `compose.yaml` from setup.toml + system detection (never `.env.local`) |
+| `apply` | Regenerate `.env` + `.env.generated` + `compose.yaml` from setup.toml + system detection. Keep an existing `.env.local` |
 | `check-drift` | Exit 0 in-sync / 1 drifted (drift descriptions on stderr) |
 | `set <section>.<key> <value>` | Write a single key. `--local` targets the gitignored `setup.local.toml` instead of the committed `setup.toml`; without it, writing a section `setup.local.toml` already defines warns by name |
 | `show <section>[.<key>]` | Read single key or whole section |
@@ -518,23 +518,31 @@ the implicit `apply` is recorded in [doc/deprecations.md](doc/deprecations.md).
   `[lifecycle] watchdog_*` block, as a filled-in list
 - `compose.yaml` — full compose with baseline + conditional blocks
 
-Open `compose.yaml` anytime to inspect the repo's current effective
-configuration. All three are regenerated on every `just base upgrade`
-(init.sh re-runs `setup.sh apply` after the subtree pull) — never
-hand-edit them; put your overrides in `setup.toml` instead.
+Inspect `compose.yaml` to see the generated configuration. Put shared defaults
+in `setup.toml` and machine-specific values in `.env.local`, one `KEY=VALUE`
+per line. Compose loads `.env.local` after `.env`, so your value wins when
+both files set the same key. If neither file exists, apply creates a
+comment-only `.env.local` for your overrides.
 
-`.env.local` is gitignored too but is **not** derived: it is yours,
-scaffolded once on first apply and never rewritten afterwards. Editing it is
-safe, and running `setup` will not destroy it. compose loads it after `.env`,
-so a key named in both resolves to your value.
+**Upgrading from v0.42.0 or earlier?** In each clone, even if you only pulled
+a teammate's upgrade, run `just docker setup apply`. The same rules apply
+when `build`, `run` or a TUI save triggers `apply`.
 
-> **Upgrading from before v0.43.0:** `.env` used to be the hand-authored
-> file. `just base upgrade` renames an existing hand-written `.env` to
-> `.env.local` for you, before anything can regenerate over it. If you
-> skipped that upgrade path and ran `setup` first, your values are in
-> `.env.bak` (or `.env.bak.1`, … if an earlier backup with different content
-> already existed) only if the file was the old interpolation cache -- otherwise
-> restore them from your own backup.
+- If you have a nonempty hand-written `.env` and no `.env.local`, setup moves
+  it to `.env.local`. Your settings stay in effect without a manual merge.
+- If `.env.local` already exists, setup keeps it and saves the hand-written
+  file as `.env.bak`. It also backs up edits to a generated `.env`. It reuses
+  an identical backup or takes the first free name (`.env.bak.1`, `.env.bak.2`,
+  …). Git and Docker ignore these backups. Compose does not load them.
+
+Setup names the backup when it saves your changes, even if all the names
+are already in `.env.local`. Copy the settings you need there. While names
+are missing, `apply`, `build` and `run` repeat the warning even without drift.
+They list names only. Define those names in `.env.local` (values can differ)
+or remove the backup after review to stop the reminder. If a backup is
+unreadable, setup warns and continues. Check its permissions.
+If an older release already
+overwrote your file, recovery requires a separate copy.
 
 `setup.local.toml` is the same shape one layer up: gitignored, yours,
 never rewritten by tooling. It is a config *input*, not an artifact -- see
@@ -670,7 +678,6 @@ on stdout — but the transcript scrolls past, so here is the full list.
 | Step 1 | `.base/` (the subtree pull) | `chore: upgrade .base subtree to <version>` |
 | Step 3 | the pre-relocation `config/docker/setup.conf` moved to the repo-root `.setup.conf` (merged when both exist, `lib/setup_conf_migrate.sh`) | folded into the step-4 commit |
 | Step 3 | a legacy INI `.setup.conf` converted to `setup.toml` (`lib/ini_to_toml_migrate.sh`) | folded into the step-4 commit |
-| Step 3 | a hand-written `.env` renamed to `.env.local` | folded into the step-4 commit |
 | Step 3 | `setup.toml`'s `[lifecycle] restart = "no"` → `"unless-stopped"`, selected by the version range crossed (`lib/version_migrate.sh`) | folded into the step-4 commit |
 | Step 3 | `.gitignore` canonical entries; `git rm --cached` of now-derived files | folded into the step-4 commit |
 | Step 4 | `.github/workflows/main.yaml` worker `@vX.Y.Z` refs | `chore: update template references to <version>` |
