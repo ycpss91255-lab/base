@@ -930,6 +930,21 @@ BODY
   _assert_same hand .env.bak
 }
 
+@test "a no-checksum .env keeps reminding about an added variable but not a changed default (base#2843)" {
+  _conf
+  _old_generated_env
+  printf 'MY_EXTRA=secret-value\n' >> "${TEMP_DIR}/.env"
+  cp "${TEMP_DIR}/.env" "${BATS_TEST_TMPDIR}/hand"
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  _assert_warns MY_EXTRA ".env.bak"
+  refute_output --partial "BASE_KEEP"
+  _assert_same hand .env.bak
+  _apply_ok
+  _assert_warns MY_EXTRA ".env.bak"
+  refute_output --partial "BASE_KEEP"
+}
+
 @test "apply finds a line added to a .env that has no checksum (base#2843)" {
   _conf
   _old_generated_env
