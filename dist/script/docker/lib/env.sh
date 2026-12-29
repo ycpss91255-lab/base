@@ -24,7 +24,11 @@ _env_value_next() {
     _evn_value="${BASH_REMATCH[1]}"
   elif [[ "${_evn_text}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\} || "${_evn_text}" =~ ^\$([A-Za-z_][A-Za-z0-9_]*) ]]; then
     _evn_match="${BASH_REMATCH[0]}"
-    _evn_value="${!BASH_REMATCH[1]-}"
+    if [[ "${BASH_REMATCH[1]}" == LC_ALL ]]; then
+      _evn_value="${5}"
+    else
+      _evn_value="${!BASH_REMATCH[1]-}"
+    fi
   else
     _evn_match="${_evn_text:0:1}"
     _evn_value="${_evn_match}"
@@ -53,43 +57,36 @@ _env_value_decode() {
     fi
   fi
   while [[ -n "${_evd_text}" ]]; do
-    _env_value_next "${_evd_text}" "${_evd_quoted}" _evd_hit _evd_part
+    _env_value_next "${_evd_text}" "${_evd_quoted}" _evd_hit _evd_part "${3}"
     _evd_acc+="${_evd_part}"
     _evd_text="${_evd_text:${#_evd_hit}}"
   done
   _evd_out="${_evd_acc}"
 }
 
-_load_env() {
-  local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key _le_value
+_env_parse_line() {
   local LC_ALL=C
-  while IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
-    [[ "${_le_line}" =~ ^[[:space:]]*(\#.*)?$ ]] && continue
-    if [[ ! "${_le_line}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+  local -n _epl_key="${2}" _epl_value="${3}"
+  _epl_key=""
+  [[ "${1}" =~ ^[[:space:]]*(\#.*)?$ ]] && return 0
+  [[ "${1}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || return 1
+  _epl_key="${BASH_REMATCH[2]}"
+  _env_value_decode "${BASH_REMATCH[3]}" _epl_value "${4}"
+}
+
+_load_env() {
+  local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
+  while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
+    if ! _env_parse_line "${_le_line}" _le_key _le_value "${LC_ALL-}"; then
       _log_err compose env_line_invalid \
         "display=${_le_file}: not a KEY=VALUE line: ${_le_line}" "file=${_le_file}"
       return 1
     fi
-    _le_key="${BASH_REMATCH[2]}"
-    _env_value_decode "${BASH_REMATCH[3]}" _le_value
+    [[ -n "${_le_key}" ]] || continue
     export "${_le_key}=${_le_value}"
   done < "${_le_file}"
 }
 
-# One rule, not five. Every wrapper faces the same question, and the
-# wrappers that answered it inline are the reason three of them answered
-# it differently: build.sh and prune.sh guarded the source, stop / run /
-# exec did not, so `just docker build` in a base checkout minted a project
-# that `just docker stop` could not end.
-#
-# Tolerating the absence here is not deciding that the absence is fine.
-# This function loads a file or does not; whether a checkout was entitled
-# to that file is a question about the checkout, and it is asked where the
-# missing values are actually consumed -- `_compute_project_name`
-# (compose.sh) refuses to derive a project name for a CONFIGURED checkout
-# whose cache is gone. Answering it here instead would refuse the
-# best-effort readers too: prune.sh loads the cache for a WS_PATH it
-# already has a fallback for.
 _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
   [[ -f "${_env_file}" ]] || return 0

@@ -19,8 +19,6 @@ _DOCKER_LIB_SETUP_DETECT_SOURCED=1
 
 # ════════════════════════════════════════════════════════════════════
 # detect_user_info
-#
-# Usage: detect_user_info <user_outvar> <group_outvar> <uid_outvar> <gid_outvar>
 # ════════════════════════════════════════════════════════════════════
 detect_user_info() {
   local -n __dui_user="${1:?"${FUNCNAME[0]}: missing user outvar"}"; shift
