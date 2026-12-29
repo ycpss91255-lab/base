@@ -1127,6 +1127,8 @@ _commit_attribution_check() {
   _root="$(_make_mirror_repo)"
   cp /source/script/ci/check_commit_attribution.sh \
     /source/script/ci/check_removed_tests.sh "${_r}/script/ci/"
+  mkdir -p "${_r}/test/bats/unit"
+  printf '%s "keep" {\n  true\n}\n' '@test' > "${_r}/test/bats/unit/x_spec.bats"
   git -C "${_r}" -c user.name=t -c user.email=t@t add -A
   git -C "${_r}" -c user.name=t -c user.email=t@t commit -q \
     -m "$(_attributed_message)"
