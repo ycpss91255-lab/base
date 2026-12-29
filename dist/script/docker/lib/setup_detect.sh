@@ -41,7 +41,7 @@ _container_group_name() {
   local _cgn_name="${1-}" _cgn_gid="${2:?_container_group_name requires a GID}"
   local -n _cgn_out="${3:?_container_group_name requires an outvar}"
   local LC_ALL=C
-  local _cgn_refused='[]:,'"'"'"`$;&|<>()#[:space:]]'
+  local _cgn_refused='[,:'"'"'"`;&|<>()[:space:]]|[$].'
   _cgn_out="${_cgn_name}"
   if [[ -z "${_cgn_name}" || "${_cgn_name}" == [-+~]* || "${_cgn_name}" =~ ${_cgn_refused} ]] \
       || [[ "${_cgn_name}" != *[!0-9]* || ${#_cgn_name} -gt 32 ]]; then

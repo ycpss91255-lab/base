@@ -93,10 +93,10 @@ _setup_msg_errors() {
     zh-CN:section_not_found) echo "找不到 section" ;;
     ja:section_not_found)    echo "section が見つかりません" ;;
     *:section_not_found)     echo "Section not found" ;;
-    zh-TW:group_name_invalid)   echo "不是有效的群組名稱：須為 1 到 32 個字元，不含空白或 ' \" \` \$ ; & | < > ( ) # : , ]，不可全為數字，開頭不可為 - + ~" ;;
-    zh-CN:group_name_invalid)   echo "不是有效的群组名称：须为 1 到 32 个字符，不含空白或 ' \" \` \$ ; & | < > ( ) # : , ]，不可全为数字，开头不可为 - + ~" ;;
-    ja:group_name_invalid)      echo "有効なグループ名ではありません。1〜32 文字で、空白と ' \" \` \$ ; & | < > ( ) # : , ] を含まず、数字だけではなく、- + ~ で始まらない必要があります" ;;
-    *:group_name_invalid)       echo "not a valid group name: it must be 1-32 characters with no space or ' \" \` \$ ; & | < > ( ) # : , ], must not be all digits, and must not start with - + ~" ;;
+    zh-TW:group_name_invalid)   echo "不是有效的群組名稱：須為 1 到 32 個字元，不含空白或 ' \" \` ; & | < > ( , : )，\$ 只能出現在結尾，不可全為數字，開頭不可為 - + ~" ;;
+    zh-CN:group_name_invalid)   echo "不是有效的群组名称：须为 1 到 32 个字符，不含空白或 ' \" \` ; & | < > ( , : )，\$ 只能出现在结尾，不可全为数字，开头不可为 - + ~" ;;
+    ja:group_name_invalid)      echo "有効なグループ名ではありません。1〜32 文字で、空白と ' \" \` ; & | < > ( , : ) を含まず、\$ は末尾にのみ使用でき、数字だけではなく、- + ~ で始まらない必要があります" ;;
+    *:group_name_invalid)       echo "not a valid group name: it must be 1-32 characters with no space or ' \" \` ; & | < > ( , : ), may contain \$ only at the end, must not be all digits, and must not start with - + ~" ;;
   esac
 }
 
