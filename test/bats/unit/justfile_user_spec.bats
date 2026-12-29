@@ -918,3 +918,58 @@ _assert_base_dispatch() {
   assert [ ! -e "${_repo}/.root_script_ran" ]
   _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
 }
+
+@test "just base init and upgrade propagate non-zero exit codes under a custom subtree prefix (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-exit"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_failure 1
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=3 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base init --force
+  assert_failure 3
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --force
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base upgrade --help
+  assert_failure 1
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=4 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_failure 4
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+}
+
+@test "just base update refuses unknown arguments under a custom subtree prefix (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-update-bad-arg"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  assert [ ! -e "${_repo}/.base" ]
+
+  local _bad
+  for _bad in unknown-arg 'x -h'; do
+    rm -f "${_repo}/.base_dispatch_log"
+    run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update "${_bad}"
+    assert_failure 1
+    assert_output --partial "${_bad}"
+    assert [ ! -e "${_repo}/.base_dispatch_log" ]
+  done
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help extra
+  assert_failure 1
+  assert_output --partial "extra"
+  assert [ ! -e "${_repo}/.base_dispatch_log" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update extra --help
+  assert_failure 1
+  assert_output --partial "extra"
+  assert [ ! -e "${_repo}/.base_dispatch_log" ]
+}
