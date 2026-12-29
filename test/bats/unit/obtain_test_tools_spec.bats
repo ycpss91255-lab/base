@@ -137,11 +137,13 @@ _artifact_main() {
       main img --artifact '${5}' --local-build inline"
 }
 
-# why: base#2417. The per-job image is meant to carry a Created newer
-# than the artifact's; a Dockerfile of only `FROM` + `LABEL` is a
-# metadata-only rebuild that keeps the source's Created (measured on a
-# real daemon, see the changelog). This test pins the Dockerfile shape
-# only; it does not run a daemon.
+# why: base#2417, base#2728. The per-job image is meant to carry a Created
+# newer than the artifact's on every retag; a Dockerfile of only `FROM` +
+# `LABEL` is a metadata-only rebuild that keeps the source's Created, and
+# a cached `RUN` layer reuses the first retag's Created on repeat retags
+# (measured on a real daemon, see the changelog). This test pins the
+# `--no-cache` flag and the Dockerfile shape only; it does not run a
+# daemon.
 @test "obtain: _obtain_retag adds a Created-refreshing line to its Dockerfile (base#2417)" {
   local _argv="${BATS_TEST_TMPDIR}/docker.argv"
   local _stdin="${BATS_TEST_TMPDIR}/docker.stdin"
@@ -150,7 +152,7 @@ docker() { printf '%s\\n' \"\$*\" > '${_argv}'; cat > '${_stdin}'; }
 _obtain_retag test-tools:artifact-42 img 100000-1"
   assert_success
   run cat "${_argv}"
-  assert_output 'build -q -t img -'
+  assert_output --regexp '^build (--no-cache -q -t img|-q --no-cache -t img|-q -t img --no-cache) -$'
   run grep -cx 'FROM test-tools:artifact-42' "${_stdin}"
   assert_output 1
   run grep -cx 'LABEL base.ci.run=100000-1' "${_stdin}"
