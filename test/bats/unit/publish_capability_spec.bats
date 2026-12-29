@@ -648,3 +648,43 @@ jobs:
 YAML
   _expect_publishers check.yml:docker check.yml:helm
 }
+
+@test "publish_capability: checks publishing commands after exempt ones (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  stash:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git -C repo stash push
+          git -C repo log --grep push
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker buildx imagetools create -t app:v1 app:tmp --dry-run
+          docker buildx imagetools inspect app:v1
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  stash:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git -C repo stash push
+          git -C repo push origin v1
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker buildx imagetools create --dry-run -t app:v1 app:tmp
+          docker buildx imagetools create -t app:v1 app:tmp
+YAML
+  _expect_publishers check.yml:stash check.yml:manifest
+}
