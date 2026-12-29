@@ -595,3 +595,23 @@ _expand_marker_var() {
   done
   (( _checked > 0 )) || fail "only exempted variables found in ${_hook}"
 }
+
+@test "check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)" {
+  local _msg _msg_file="${BATS_TEST_TMPDIR}/msg.txt" _sha _tail
+  local -a _shas=()
+  for _tail in "$(_model)" "$(_model)." "$(_model) Desktop" "[$(_model) Desktop]"; do
+    _msg="$(printf 'feat: x\n\n%s with %s' "Generated" "${_tail}")"
+    printf '%s\n' "${_msg}" > "${_msg_file}"
+    run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+    assert_equal "${status}" 1
+
+    _commit "${_msg}"
+    _shas+=("$(git -C "${REPO}" rev-parse HEAD)")
+  done
+
+  _run_pr
+  assert_equal "${status}" 1
+  for _sha in "${_shas[@]}"; do
+    assert_output --partial "::error::commit ${_sha}: generated-with footer in message"
+  done
+}
