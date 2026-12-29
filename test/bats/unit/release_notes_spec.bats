@@ -1748,3 +1748,26 @@ _final_with_steps() {
   assert_output --partial '取代 v0.43.0-rc9。'
   assert_output --partial '完成後不再使用 v0.43.0-rc9。'
 }
+
+@test "release_notes.sh: a blank line earlier in an intermediate step does not detach an unindented continuation that directly follows text or a fence (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '' \
+    '   先確認工作樹乾淨，' \
+    '再執行 `just base upgrade v0.43.0-rc9`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '再執行 `just base upgrade v0.43.0-rc9`。'
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '   ```bash' \
+    '   git status --short' \
+    '' \
+    '   just base upgrade v0.43.0-rc9' \
+    '   ```' \
+    '映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial 'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'
+}
