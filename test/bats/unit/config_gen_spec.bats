@@ -855,6 +855,7 @@ exit \"\${rc}\"
   assert_failure 1
   assert_output ""
   assert_stderr_contains "[config_gen] ERROR:"
+  assert_stderr_contains "config_gen_run: the answer stream ended before a complete END trailer"
   refute_stderr_contains "ERROR: config_gen_stream_truncated"
 }
 
@@ -889,6 +890,7 @@ exit \"\${rc}\"
   assert_failure 1
   assert_output ""
   assert_stderr_contains "[config_gen] ERROR:"
+  assert_stderr_contains "config_gen_run: the answer stream does not match the expected format or query count"
   refute_stderr_contains "ERROR: config_gen_stream_malformed"
 }
 
