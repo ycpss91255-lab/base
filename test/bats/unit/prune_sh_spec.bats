@@ -1097,6 +1097,8 @@ TOML
   [[ "${_rmi}" != *"dddd44444444"* ]]
   [[ "${_rmi}" != *"my-kept-copy"* ]]
   run grep -vxF "mockuser/mockimg:devel" <<< "${_rmi}"
+  assert_success
+  assert_output "${_rmi}"
   [[ "${_rmi}" != *"eeee55555555"* ]]
 }
 

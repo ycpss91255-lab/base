@@ -1692,7 +1692,7 @@ CONF
   refute [ -n "$(grep -F 'base.image.checkout' "${_repo}/compose.yaml" | grep -F "${_repo}" || true)" ]
 }
 
-@test "setup.sh apply assigns distinct base.image.checkout values per checkout and records mapping in XDG_STATE_HOME (base#1551)" {
+@test "checkout helpers distinguish paths, resolve symlinks and store canonical paths in XDG_STATE_HOME (base#1551)" {
   local _a="${TEMP_DIR}/co_a" _b="${TEMP_DIR}/co_b" _link="${TEMP_DIR}/co_link" _state="${TEMP_DIR}/xdg_state"
   mkdir -p "${_a}" "${_b}" "${_state}"
   ln -s "${_a}" "${_link}"

@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (22)
+### test/bats/unit/build_sh_prune_spec.bats (24)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -486,10 +486,10 @@ Covers: first-build path (`docker image inspect` exits 1 → no
 cache-hit guard returns early), successful displaced rebuild (`pre != post`,
 old id has no other tag → `docker rmi <old-id>` fires), tagged guard (old id
 still carries one alias, or several → "skip prune: predecessor still tagged"
-log + no rmi, base#1338), `--no-prune` opt-out (no inspect calls + no rmi
-even when ids would have moved), `--dry-run` (planned-action line `[dry-run]
-docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
-`--help` mentions the `--no-prune` flag.
+log + no rmi, base#1338), `--no-prune` opt-out (no rmi even when ids would
+have moved), `--dry-run` (planned-action line `[dry-run] docker rmi
+<old-id-of ... if displaced>` visible + zero real rmi), and `--help`
+mentions the `--no-prune` flag.
 
 | Test | Description |
 |------|-------------|
@@ -515,6 +515,8 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh does not prune a foreign predecessor it failed to keep (base#1551)` | - |
 | `build.sh records this directory for the images it builds and for the ones it keeps (base#1551)` | - |
 | `run.sh hands compose the same checkout id as build.sh when it builds the image itself (base#1551)` | - |
+| `run.sh keeps another checkout's runtime image before building devel itself (base#1551)` | - |
+| `run.sh removes its own kept devel tag after building devel itself (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
@@ -2017,7 +2019,7 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
 | `setup.sh apply emits hashed base.image.checkout build label for every buildable service (base#1551)` | - |
-| `setup.sh apply assigns distinct base.image.checkout values per checkout and records mapping in XDG_STATE_HOME (base#1551)` | - |
+| `checkout helpers distinguish paths, resolve symlinks and store canonical paths in XDG_STATE_HOME (base#1551)` | - |
 
 ### test/bats/unit/compose_emit/hostname_spec.bats (5)
 
@@ -4731,11 +4733,12 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/image_owner_spec.bats (8)
+### test/bats/unit/image_owner_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
 | `a checkout id is stable, differs per path, and follows a symlink (base#1551)` | - |
+| `a checkout id matches the first 32 SHA-256 digits of host and physical path (base#1551)` | - |
 | `a checkout id differs per host (base#1551)` | - |
 | `without a usable state directory nothing is written and nothing fails (base#1551)` | - |
 | `only this checkout's label, or one whose directory is gone, counts as built here (base#1551)` | - |

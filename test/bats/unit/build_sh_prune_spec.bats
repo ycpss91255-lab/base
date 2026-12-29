@@ -37,7 +37,7 @@
 # post`, old id has no other tag → `docker rmi <old-id>` fires), tagged
 # guard (old id still carries one alias, or several → "skip prune:
 # predecessor still tagged" log + no rmi, base#1338), `--no-prune` opt-out
-# (no inspect calls + no rmi even when ids would have moved), `--dry-run`
+# (no rmi even when ids would have moved), `--dry-run`
 # (planned-action line `[dry-run] docker rmi <old-id-of ... if displaced>`
 # visible + zero real rmi), and `--help` mentions the `--no-prune` flag.
 
@@ -467,8 +467,6 @@ teardown() {
 }
 
 @test "build.sh --no-prune skips prune even when id displaced" {
-  # Same scenario as the rmi-fires case, but --no-prune short-circuits
-  # before either inspect call runs.
   export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
   export DOCKER_INSPECT_POST_ID="sha256:bbbb000000000000000000000000000000000000000000000000000000000000"
   run bash "${SANDBOX}/build.sh" --no-prune
@@ -798,4 +796,31 @@ EOS
   run cat "${TEMP_DIR}/compose_checkout_id"
   assert_output --regexp '^[0-9a-f]{32}$'
   assert_output "${_from_build}"
+}
+
+_run_without_build_wrapper() {
+  ln -s /source/dist/script/docker/wrapper/run.sh "${SANDBOX}/run.sh"
+  rm "${SANDBOX}/build.sh"
+  : > "${DOCKER_STORE_SEEDED}"
+  run bash "${SANDBOX}/run.sh" -d -t devel
+  assert_success
+  run cat "${DOCKER_CALL_LOG}"
+  assert_output --regexp 'compose .* build devel'
+}
+
+@test "run.sh keeps another checkout's runtime image before building devel itself (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo"
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  printf 'mockuser/mockimg:runtime\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' \
+    "$(_owner_id "${_other}")" > "${DOCKER_STORE_FILE}"
+  _run_without_build_wrapper
+  assert_output --regexp 'tag [^ ]+ mockuser/mockimg:runtime-kept-bbbb22222222.*compose .* build devel'
+}
+
+@test "run.sh removes its own kept devel tag after building devel itself (base#1551)" {
+  printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' \
+    "${OWN_CHECKOUT_ID}" > "${DOCKER_STORE_FILE}"
+  _run_without_build_wrapper
+  assert_output --regexp 'compose .* build devel.*rmi mockuser/mockimg:devel-kept-aaaa11111111'
 }

@@ -63,6 +63,16 @@ _state() {
   refute [ "${HERE}" = "${THERE}" ]
 }
 
+@test "a checkout id matches the first 32 SHA-256 digits of host and physical path (base#1551)" {
+  local host="" digest
+  [[ ! -r /etc/machine-id ]] || host="$(cat /etc/machine-id)"
+  [[ -n "${host}" ]] || host="$(uname -n)"
+  digest="$(printf '%s\n' "${host}" "$(realpath "${FILE_PATH}")" | sha256sum)"
+  run _lib _checkout_id
+  assert_success
+  assert_output "${digest:0:32}"
+}
+
 @test "a checkout id differs per host (base#1551)" {
   [[ ! -s /etc/machine-id ]] || skip "this host has a machine-id, so the name fallback is not used"
   assert_regex "${HERE}" '^[0-9a-f]{32}$'
