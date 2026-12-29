@@ -741,3 +741,73 @@ fish XDG_DATA_HOME ${FISH_TARGET}"
 fish ${FISH_TARGET}
 zsh ${ZSH_TARGET}"
 }
+
+_stub_cmp_fixed() {
+  local _dir="$1" _code="$2"
+  mkdir -p "${_dir}"
+  printf '#!/bin/bash\nexit %s\n' "${_code}" > "${_dir}/cmp"
+  chmod +x "${_dir}/cmp"
+}
+
+_stub_cmp_once() {
+  local _dir="$1" _code="$2" _real="$3" _flag="${SANDBOX}/cmp.called"
+  mkdir -p "${_dir}"
+  rm -f "${_flag}"
+  printf '#!/bin/bash\nif [[ ! -e %q ]]; then\n  : > %q\n  exit %s\nfi\nexec %q "$@"\n' \
+    "${_flag}" "${_flag}" "${_code}" "${_real}" > "${_dir}/cmp"
+  chmod +x "${_dir}/cmp"
+}
+
+_assert_install_cmp_read_error() {
+  local _sh="$1" _file="$2" _stub="$3"
+  _mine "${_file}"
+  cp "${_file}" "${SANDBOX}/original"
+  LOG_FORMAT=text run env PATH="${_stub}:${PATH}" "${COMPLETIONS}" install --shell "${_sh}"
+  assert_failure
+  assert_output --partial "${_file}"
+  assert_output --regexp '(cannot|could not|failed to|unable to) read|read (error|failed)'
+  refute_output --partial "backed up"
+  refute_output --partial "could not back up"
+  cmp "${SANDBOX}/original" "${_file}"
+  run ls -A "${_file%/*}"
+  assert_output "${_file##*/}"
+}
+
+@test "install fails with a read error and keeps the file when cmp always exits 2 (#2956)" {
+  local _stub="${SANDBOX}/cmp-fixed"
+  _stub_cmp_fixed "${_stub}" 2
+  _assert_install_cmp_read_error bash "${BASH_TARGET}" "${_stub}"
+  _assert_install_cmp_read_error fish "${FISH_TARGET}" "${_stub}"
+}
+
+@test "install fails with a read error and keeps the file when cmp exits 2 only once (#2956)" {
+  local _real_cmp _stub="${SANDBOX}/cmp-once"
+  _real_cmp="$(command -v cmp)"
+  _stub_cmp_once "${_stub}" 2 "${_real_cmp}"
+  _assert_install_cmp_read_error bash "${BASH_TARGET}" "${_stub}"
+  assert [ -e "${SANDBOX}/cmp.called" ]
+  _stub_cmp_once "${_stub}" 2 "${_real_cmp}"
+  _assert_install_cmp_read_error fish "${FISH_TARGET}" "${_stub}"
+  assert [ -e "${SANDBOX}/cmp.called" ]
+}
+
+@test "install backs up on cmp exit 1 and keeps generator exit 42 over cmp exit 2 (#2956)" {
+  local _real_cmp _stub="${SANDBOX}/cmp-stub"
+  _real_cmp="$(command -v cmp)"
+  _mine "${BASH_TARGET}"
+  _stub_cmp_once "${_stub}" 1 "${_real_cmp}"
+  LOG_FORMAT=text run env PATH="${_stub}:${PATH}" "${COMPLETIONS}" install --shell bash
+  assert_success
+  assert [ -e "${SANDBOX}/cmp.called" ]
+  assert_equal "$(cat "${BASH_TARGET}.bak")" "mine: ${BASH_TARGET}"
+  assert_equal "$(cat "${BASH_TARGET}")" 'eval "$(JUST_COMPLETE=bash just)"'
+  mock_cmd just 'echo partial; exit 42'
+  _stub_cmp_fixed "${_stub}" 2
+  _mine "${FISH_TARGET}"
+  cp "${FISH_TARGET}" "${SANDBOX}/original"
+  run env PATH="${_stub}:${PATH}" "${COMPLETIONS}" install --shell fish
+  assert_equal "${status}" 42
+  cmp "${SANDBOX}/original" "${FISH_TARGET}"
+  run ls -A "${FISH_TARGET%/*}"
+  assert_output "${FISH_TARGET##*/}"
+}
