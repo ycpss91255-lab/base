@@ -455,3 +455,46 @@ zsh ${ZSH_TARGET}"
     assert_failure
   done
 }
+
+@test "install replaces a fish or zsh symbolic link and leaves the linked file alone (#2956)" {
+  local _sh _file _linked
+  for _sh in fish zsh; do
+    _file="${FISH_TARGET}"
+    [[ "${_sh}" == fish ]] || _file="${ZSH_TARGET}"
+    _linked="${SANDBOX}/dotfiles/${_sh}"
+    _mine "${_linked}"
+    mkdir -p "$(dirname "${_file}")"
+    ln -s "${_linked}" "${_file}"
+    run "${COMPLETIONS}" install --shell "${_sh}"
+    assert_success
+    assert_equal "$(cat "${_linked}")" "mine: ${_linked}"
+    assert [ ! -L "${_file}.bak" ]
+    assert_equal "$(cat "${_file}.bak")" "mine: ${_linked}"
+    assert [ ! -L "${_file}" ]
+    assert_equal "$(cat "${_file}")" "# dynamic-completer for ${_sh}"
+  done
+}
+
+@test "uninstall keeps a symbolic link for every shell, also a dangling one (#2956)" {
+  local _file
+  "${COMPLETIONS}" install --shell all
+  mkdir -p "${SANDBOX}/dotfiles"
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    mv "${_file}" "${SANDBOX}/dotfiles/"
+    ln -s "${SANDBOX}/dotfiles/${_file##*/}" "${_file}"
+  done
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert [ -L "${_file}" ]
+    assert [ -s "${_file}" ]
+    assert_output --partial "rm -- ${_file}"
+  done
+  rm -r "${SANDBOX}/dotfiles"
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert [ -L "${_file}" ]
+    assert_output --partial "rm -- ${_file}"
+  done
+}
