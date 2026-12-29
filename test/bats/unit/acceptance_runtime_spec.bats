@@ -1268,3 +1268,9 @@ _assert_cleanup_list_failed() {
   _run_acceptance ""
   _assert_cleanup_list_failed network
 }
+
+@test "acceptance custom runtime: fails and names volume when listing volumes fails during cleanup (#2706)" {
+  _fail_cleanup_list volume
+  _run_acceptance ""
+  _assert_cleanup_list_failed volume
+}
