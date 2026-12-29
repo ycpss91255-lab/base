@@ -318,3 +318,29 @@ YAML
     rm "$WF_DIR/$sibling"
   done
 }
+
+@test "publish_capability: reports each job once for job-level writes and versioned base workers (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/hotfix.yaml" <<'YAML'
+on: push
+permissions: {contents: read}
+jobs:
+  hotfix:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - run: docker push ghcr.io/example/app:latest
+  granted:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - run: echo ready
+  image:
+    uses: ycpss91255-lab/base/.github/workflows/publish-worker.yaml@v0.43.0
+  archive:
+    uses: ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0
+YAML
+  _expect_publishers hotfix.yaml:hotfix hotfix.yaml:granted hotfix.yaml:image hotfix.yaml:archive
+}
