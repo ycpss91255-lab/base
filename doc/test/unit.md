@@ -9010,7 +9010,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_run_shell_metrics: reports all three metrics in one run (#994)` | The combined report is what `just test metrics` runs, so it has to say all three states in one pass rather than stopping at the first -- a report that stopped would hide two thirds of the tree behind whichever metric ran first. |
 | `_run_shell_metrics: FAILS when ONE metric is past its ceiling (#994)` | The combined report has three verdicts to reconcile and one exit status to say them in. Failing when ANY metric is past its own ceiling is what keeps it from being the loosest of the three -- the shape a caller would reach for if it reported the union but judged by the minimum. |
 
-### test/bats/unit/single_issue_pr_spec.bats (16)
+### test/bats/unit/single_issue_pr_spec.bats (18)
 
 Nothing read what a PR will close, so "Closes #1 Closes #2" passed every
 check. These specs pin the verdict at the script's public interface,
@@ -9034,6 +9034,8 @@ base#1629.
 | `single_issue_pr.sh: an upper-case keyword and its reference on the next line count (base#1629)` | Commit messages get wrapped, so the keyword can end a line and the reference start the next. A parser that matches line by line misses `CLOSES` followed by `#1` on the next line, so a PR closing two issues that way would pass (design item 7, base#1629). |
 | `single_issue_pr.sh: closing keywords followed by issue URLs count (base#1629)` | GitHub accepts a full issue URL after a closing keyword, and a squash body that carries one closes that issue. A parser that read only `#N` forms would pass a PR closing two issues by URL (base#1629). |
 | `single_issue_pr.sh: inline code between a keyword and a reference does not join them (base#1695)` | - |
+| `single_issue_pr.sh: a closing keyword inside a tilde code fence in PR_BODY is ignored (base#1695)` | - |
+| `single_issue_pr.sh: a closing keyword inside a tilde code fence in PR_COMMITS still counts (base#1695)` | - |
 
 ### test/bats/unit/smoke_harness_spec.bats (15)
 

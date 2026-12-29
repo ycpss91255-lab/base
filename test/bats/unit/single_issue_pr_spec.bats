@@ -254,3 +254,38 @@ setup() {
   run --separate-stderr bash "${CHECK}"
   assert_success
 }
+
+@test "single_issue_pr.sh: a closing keyword inside a tilde code fence in PR_BODY is ignored (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\n~~~\nCloses #2\n~~~'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'Closes #1\n~~~\n```\nCloses #2\n~~~\nCloses #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+
+  export PR_BODY=$'Closes #1\n```\n~~~\nCloses #2\n```\nCloses #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: a closing keyword inside a tilde code fence in PR_COMMITS still counts (base#1695)" {
+  export PR_CLOSING_REFS=""
+  unset PR_BODY
+  export PR_COMMITS=$'Closes #1\n~~~\nCloses #2\n~~~'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#2"* ]]
+}
