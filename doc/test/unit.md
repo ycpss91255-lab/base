@@ -4742,7 +4742,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/image_owner_spec.bats (17)
+### test/bats/unit/image_owner_spec.bats (18)
 
 | Test | Description |
 |------|-------------|
@@ -4763,6 +4763,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `release and prune recognize both 12-hex and full 64-hex kept suffixes (base#1551)` | - |
 | `holding does not overwrite short or full kept tags when occupancy lookup fails and warns on stage lookup failure (base#1551)` | - |
 | `release and prune refuse to remove kept images when Docker lookups fail and clean up when lookups succeed (base#1551)` | - |
+| `prune supports decimal and millisecond --until durations and explains when --until cannot be parsed (base#1551)` | - |
 
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 
@@ -6587,7 +6588,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (75)
+### test/bats/unit/prune_sh_spec.bats (76)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6722,6 +6723,7 @@ fallback is present.
 | `prune.sh --images takes image settings only from .env.generated, not from the caller environment (base#1551)` | - |
 | `prune.sh --images leaves kept images alone with a reason when Docker lookups fail and prunes normally when lookups succeed (base#1551)` | - |
 | `prune.sh --images lists actual left-alone reasons and heading without empty parens in all four languages (base#1551)` | - |
+| `prune.sh --images supports decimal and millisecond --until durations and explains unparseable --until (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 

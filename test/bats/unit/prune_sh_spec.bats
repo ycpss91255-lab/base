@@ -1690,3 +1690,50 @@ _assert_left_reasons_locale() {
     '(取得|照会|確認|読み取|クエリ|失敗|でき)'
   assert_equal "$(sort -u "${TEMP_DIR}/left_heads" | wc -l)" 4
 }
+
+@test "prune.sh --images supports decimal and millisecond --until durations and explains unparseable --until (base#1551)" {
+  _kept_images_setup
+  : > "${DOCKER_STORE_FILE}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  local _now _ago2h _ago75m _ago10s _rec_old _rec_mid _rec_short _rec_keep
+  _now="$(date +%s)"
+  _ago2h="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now - 7200 ))")"
+  _ago75m="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now - 4500 ))")"
+  _ago10s="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now - 10 ))")"
+  _rec_old="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:old "sha256:1111111111110000000000000000000000000000000000000000000000000001" "${CO_A_ID}" "${_ago2h}")"
+  _rec_mid="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:mid "sha256:2222222222220000000000000000000000000000000000000000000000000002" "${CO_A_ID}" "${_ago75m}")"
+  _rec_short="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:short "sha256:3333333333330000000000000000000000000000000000000000000000000003" "${CO_A_ID}" "${_ago10s}")"
+
+  run bash "${CO_A}/prune.sh" --images --until 1.5h
+  assert_success
+  refute_output --partial "()"
+  assert_output --partial "mockuser/mockimg:mid-kept-222222222222"
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune -f --filter until=1.5h"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output "mockuser/mockimg:old-kept-111111111111"
+  assert [ ! -e "${_rec_old}" ]
+  assert [ -f "${_rec_mid}" ]
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --images --until 500ms
+  assert_success
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune -f --filter until=500ms"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:short-kept-333333333333"
+  assert [ ! -e "${_rec_short}" ]
+
+  _rec_keep="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:keep "sha256:4444444444440000000000000000000000000000000000000000000000000004" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --images --until someday
+  assert_success
+  refute_output --partial "()"
+  assert_output --partial "--until"
+  [[ "${output,,}" =~ (parse|convert|invalid|unreadable|interpret|understand|recogni|cannot|could\ not|unable) ]]
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  assert [ -f "${_rec_keep}" ]
+}

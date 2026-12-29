@@ -634,3 +634,50 @@ _assert_query_fail_reason() {
   assert [ -f "${Q_REC_B}" ]
   assert [ ! -e "${Q_REC_C}" ]
 }
+
+@test "prune supports decimal and millisecond --until durations and explains when --until cannot be parsed (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  local _now _ago2h _ago75m _ago10s _rec_a _rec_b _rec_c _rec_d
+  _now="$(date +%s)"
+  _ago2h="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now - 7200 ))")"
+  _ago75m="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now - 4500 ))")"
+  _ago10s="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now - 10 ))")"
+  _rec_a="$(_seed_held "${TEMP_DIR}/other" r:old "${ID_A}" "${HERE}" "${_ago2h}")"
+  _rec_b="$(_seed_held "${TEMP_DIR}/other" r:mid "${ID_B}" "${HERE}" "${_ago75m}")"
+
+  run _lib _prune_held_images r 1.5h
+  assert_success
+  refute_output --partial "()"
+  assert_output --partial "r:mid-kept-bbbbbbbbbbbb"
+  assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:old-kept-aaaaaaaaaaaa"
+  assert [ ! -e "${_rec_a}" ]
+  assert [ -f "${_rec_b}" ]
+
+  _rec_c="$(_seed_held "${TEMP_DIR}/other" r:short "${ID_C}" "${HERE}" "${_ago10s}")"
+  : > "${DOCKER_LOG}"
+  run _lib _prune_held_images r 500ms
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rmi r:short-kept-cccccccccccc"
+  assert [ ! -e "${_rec_c}" ]
+
+  rm -f "${IMAGES}"/*
+  _rec_d="$(_seed_held "${TEMP_DIR}/other" r:keep "${ID_D}" "${HERE}" "2020-01-01T00:00:00Z")"
+  local _pair _lang _rx
+  for _pair in \
+    'en:(parse|convert|invalid|unreadable|interpret|understand|recogni|cannot|could not|unable)' \
+    'zh-TW:(換算|解析|辨識|無效|無法)' \
+    'zh-CN:(换算|解析|识别|无效|无法)' \
+    'ja:(換算|解釈|解析|無効|でき)'; do
+    _lang="${_pair%%:*}"
+    _rx="${_pair#*:}"
+    : > "${DOCKER_LOG}"
+    _LANG="${_lang}" run _lib _prune_held_images r someday
+    assert_success
+    assert [ ! -s "${DOCKER_LOG}" ]
+    assert [ -f "${_rec_d}" ]
+    refute_output --partial "()"
+    assert_output --partial "--until"
+    [[ "${output,,}" =~ ${_rx} ]]
+  done
+}
