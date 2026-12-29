@@ -263,3 +263,121 @@ config_gen_tables() {
   rm -rf -- "${_cgt_tmp}"
   return "${_cgt_rc}"
 }
+
+_config_gen_count_valid() {
+  [[ $1 =~ ^(0|[1-9][0-9]{0,18})$ ]] &&
+    [[ ${#1} -lt 19 || $1 < 9223372036854775808 ]]
+}
+
+_config_gen_clear_answers() {
+  local _cgr_var
+  while IFS= read -r _cgr_var; do
+    if [[ ${_cgr_var#"$1"_} =~ ^(status|nrec|[0-9]+_(nfield|name|value))$ ]]; then
+      while compgen -A variable -X "!$_cgr_var" "$_cgr_var" > /dev/null; do
+        unset -v "$_cgr_var" || return 1
+      done
+    fi
+  done < <(compgen -A variable "$1"_)
+}
+
+_config_gen_token() {
+  if ! IFS= read -r -d '' "$1"; then
+    _cgr_truncated=1
+    return 1
+  fi
+}
+
+_config_gen_validate() {
+  local _cgr_tag _cgr_idx _cgr_state _cgr_nr _cgr_nf _cgr_key _cgr_val
+  local _cgr_i _cgr_r _cgr_f
+  _config_gen_token _cgr_tag && [[ $_cgr_tag == CG1 ]] || return 1
+  for ((_cgr_i = 0; _cgr_i < $1; _cgr_i++)); do
+    _config_gen_token _cgr_tag && [[ $_cgr_tag == A ]] || return 1
+    _config_gen_token _cgr_idx && [[ $_cgr_idx == "$_cgr_i" ]] || return 1
+    _config_gen_token _cgr_state || return 1
+    [[ $_cgr_state == present || $_cgr_state == absent ]] || return 1
+    _config_gen_token _cgr_nr && _config_gen_count_valid "$_cgr_nr" || return 1
+    [[ $_cgr_state == present || $_cgr_nr == 0 ]] || return 1
+    _cgr_states+=("$_cgr_state")
+    _cgr_records+=("$_cgr_nr")
+    for ((_cgr_r = 0; _cgr_r < _cgr_nr; _cgr_r++)); do
+      _config_gen_token _cgr_nf && _config_gen_count_valid "$_cgr_nf" || return 1
+      _cgr_fields+=("$_cgr_nf")
+      for ((_cgr_f = 0; _cgr_f < _cgr_nf; _cgr_f++)); do
+        _config_gen_token _cgr_key && _config_gen_token _cgr_val || return 1
+        _cgr_keys+=("$_cgr_key")
+        _cgr_values+=("$_cgr_val")
+      done
+    done
+    _cgr_ends+=("${#_cgr_keys[@]}")
+  done
+  _config_gen_token _cgr_tag && [[ $_cgr_tag == END ]] || return 1
+  _config_gen_token _cgr_idx && [[ $_cgr_idx == "$1" ]] || return 1
+  ! IFS= read -r -d '' _cgr_tag && [[ -z $_cgr_tag ]]
+}
+
+_config_gen_publish() {
+  local -n _cgr_s="${1}_status" _cgr_n="${1}_nrec"
+  local _cgr_i _cgr_r=0 _cgr_f=0 _cgr_len
+  _cgr_s=("${_cgr_states[@]}")
+  _cgr_n=("${_cgr_records[@]}")
+  for _cgr_i in "${!_cgr_states[@]}"; do
+    local -n _cgr_counts="${1}_${_cgr_i}_nfield"
+    local -n _cgr_names="${1}_${_cgr_i}_name" _cgr_data="${1}_${_cgr_i}_value"
+    _cgr_len=$((_cgr_ends[_cgr_i] - _cgr_f))
+    _cgr_counts=("${_cgr_fields[@]:_cgr_r:_cgr_records[_cgr_i]}")
+    _cgr_names=("${_cgr_keys[@]:_cgr_f:_cgr_len}")
+    _cgr_data=("${_cgr_values[@]:_cgr_f:_cgr_len}")
+    _cgr_r=$((_cgr_r + _cgr_records[_cgr_i]))
+    _cgr_f=${_cgr_ends[_cgr_i]}
+  done
+}
+
+_config_gen_answers() {
+  local LC_ALL=C _cgr_truncated=0
+  local -a _cgr_states=() _cgr_records=() _cgr_fields=() _cgr_ends=()
+  local -a _cgr_keys=() _cgr_values=()
+  if _config_gen_validate "$2" < "$3"; then
+    _config_gen_publish "$1"
+    return
+  fi
+  if ((_cgr_truncated)); then
+    _log_err config_gen config_gen_stream_truncated \
+      "display=config_gen_run: the answer stream ended before a complete END trailer"
+  else
+    _log_err config_gen config_gen_stream_malformed \
+      "display=config_gen_run: the answer stream does not match the expected format or query count"
+  fi
+  return 1
+}
+
+config_gen_run() {
+  local _cgr_valid=0
+  if [[ ${1-} =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && $1 != _cgr_* ]]; then
+    _config_gen_clear_answers "$1" || return 1
+    _cgr_valid=1
+  fi
+  if ((!_cgr_valid || $# < 2)) || ! LC_ALL=C _config_gen_count_valid "$2"; then
+    _log_err config_gen config_gen_usage_invalid \
+      "display=config_gen_run: usage: config_gen_run <prefix> <count> [arguments...]"
+    return 2
+  fi
+  local -a _cgr_cmd=(config-gen)
+  if ! _config_gen_use_native; then
+    config_gen_resolve || return 1
+    _cgr_cmd=(docker run --rm -i --user "$(id -u):$(id -g)" "$_CONFIG_GEN_RESOLVED")
+  fi
+  local _cgr_tmp _cgr_rc=0 _cgr_diag=0
+  _cgr_tmp=$(mktemp -d) || return 1
+  "${_cgr_cmd[@]}" run --format nul "${@:3}" \
+    > "$_cgr_tmp/out" 2> "$_cgr_tmp/err" || _cgr_rc=$?
+  _config_gen_decode_frames "$_cgr_tmp/err" run && _cgr_diag=1
+  if ((_cgr_rc == 0)); then
+    _config_gen_answers "$1" "$2" "$_cgr_tmp/out" || _cgr_rc=1
+  elif [[ -s $_cgr_tmp/out ]] || ((!_cgr_diag)); then
+    _log_err config_gen config_gen_run_failed \
+      "display=config_gen_run: config-gen run failed with status $_cgr_rc" "status=$_cgr_rc"
+  fi
+  rm -rf -- "$_cgr_tmp"
+  return "$_cgr_rc"
+}
