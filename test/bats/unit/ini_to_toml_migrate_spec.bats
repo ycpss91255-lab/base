@@ -1953,3 +1953,48 @@ _i3037_subtree_add_repo() {
     _seen[local:${_norm}]="${_lang}"
   done
 }
+
+@test "second upgrade after a user commit without build still retires untouched INI on later apply (#3037)" {
+  local _repo="${TEMP_DIR}/repeat-upgrade" _f
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  git -C "${_repo}" add setup.toml
+  git -C "${_repo}" commit -q -m "chore: finish first upgrade"
+  printf 'work\n' > "${_repo}/note.txt"
+  git -C "${_repo}" add note.txt
+  git -C "${_repo}" commit -q -m "chore: user commit before build"
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  refute_output --partial 'upgrade_source_ignored'
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/setup.sh apply --base-path "${_repo}"
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  refute [ -e "${_repo}/.setup.conf" ]
+  refute [ -e "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  for _f in .setup.conf.bak .setup.conf.bak.1 .setup.conf.local.bak .setup.conf.local.bak.1; do
+    assert_equal "$(stat -c %a "${_repo}/${_f}")" "600"
+  done
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/setup.sh check-drift --base-path "${_repo}"
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+}
