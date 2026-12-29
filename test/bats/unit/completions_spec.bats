@@ -592,3 +592,30 @@ zsh ${ZSH_TARGET}"
   assert_output --regexp '(cannot|could not|failed to|unable to) read|read (error|failed)'
   refute_output --partial "content differs"
 }
+
+_check_generator_failure() {
+  local _shell="$1" _file="$2" _code="$3"
+  mock_cmd just "echo partial; exit ${_code}"
+  _mine "${_file}"
+  cp "${_file}" "${SANDBOX}/original"
+  run "${COMPLETIONS}" uninstall --shell "${_shell}"
+  assert_success
+  assert_output --partial "kept ${_file}"
+  assert_output --partial "could not generate"
+  cmp "${SANDBOX}/original" "${_file}"
+
+  run "${COMPLETIONS}" install --shell "${_shell}"
+  local _actual="${status}"
+  cmp "${SANDBOX}/original" "${_file}"
+  run ls -A "${_file%/*}"
+  assert_output "${_file##*/}"
+  assert_equal "${_actual}" "${_code}"
+}
+
+@test "install propagates just exit 42 and uninstall keeps fish completions (#2956)" {
+  _check_generator_failure fish "${FISH_TARGET}" 42
+}
+
+@test "install propagates just exit 127 and uninstall keeps zsh completions (#2956)" {
+  _check_generator_failure zsh "${ZSH_TARGET}" 127
+}
