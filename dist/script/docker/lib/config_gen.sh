@@ -364,8 +364,10 @@ config_gen_run() {
   fi
   local -a _cgr_cmd=(config-gen)
   if ! _config_gen_use_native; then
-    config_gen_resolve || return 1
-    _cgr_cmd=(docker run --rm -i --user "$(id -u):$(id -g)" "$_CONFIG_GEN_RESOLVED")
+    config_gen_resolve ||
+      return 1
+    _cgr_cmd=(docker run --rm -i
+      --user "$(id -u):$(id -g)" "$_CONFIG_GEN_RESOLVED")
   fi
   local _cgr_tmp _cgr_rc=0 _cgr_diag=0
   _cgr_tmp=$(mktemp -d) || return 1
