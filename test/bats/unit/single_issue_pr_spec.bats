@@ -323,3 +323,23 @@ setup() {
   [[ "${stderr}" == *"#1"* ]]
   [[ "${stderr}" == *"#2"* ]]
 }
+
+@test "single_issue_pr.sh: with both sources parsed offline a tilde fence is skipped only in PR_BODY (base#1695)" {
+  unset PR_CLOSING_REFS
+  export PR_COMMITS=$'Closes #1\n~~~\nCloses #2\n~~~'
+  export PR_BODY=$'Closes #1\n~~~\nCloses #3\n~~~'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#2"* ]]
+  [[ "${stderr}" != *"#3"* ]]
+}
+
+@test "single_issue_pr.sh: an HTML comment spanning lines in PR_BODY is ignored (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\n<!--\nCloses #2\n-->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+}
