@@ -548,3 +548,50 @@ _run_mg() {
   assert_output --partial "::error::commit ${_sha}: generated-with footer in message"
   refute_output --partial "co-author trailer naming the model in message"
 }
+
+_expand_marker_var() {
+  local _script="$1" _var="$2" _probe="${BATS_TEST_TMPDIR}/probe_${2}.sh"
+  {
+    sed '/^while IFS= read -r /,$d' "${_script}"
+    printf '%s\n' 'if [[ ! -v "${_probe_var}" ]]; then exit 2; fi'
+    printf '%s\n' 'printf "%s" "${!_probe_var}"'
+  } > "${_probe}"
+  (
+    cd "${REPO}" || exit 1
+    EVENT_NAME=pull_request BASE_SHA="${BASE}" HEAD_SHA="${BASE}" \
+      _probe_var="${_var}" bash "${_probe}"
+  )
+}
+
+@test "check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)" {
+  local _hook="/source/script/githooks/commit-msg.sh"
+  local _exempt="_co_author_address"
+  local -a _vars=()
+  mapfile -t _vars < <(
+    sed -E 's/^[[:space:]]*#.*//' "${_hook}" \
+      | grep -oE '=~[[:space:]]*"?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?' \
+      | sed -E 's/^=~[[:space:]]*"?\$\{?//; s/\}$//' \
+      | LC_ALL=C sort -u
+  )
+  (( ${#_vars[@]} > 0 )) || fail "no marker rule variables found in ${_hook}"
+
+  local _var _hook_val _ci_val _checked=0
+  for _var in "${_vars[@]}"; do
+    [[ "${_var}" == "${_exempt}" ]] && continue
+    _checked=$((_checked + 1))
+    run _expand_marker_var "${_hook}" "${_var}"
+    assert_equal "${status}" 0
+    _hook_val="${output}"
+    [[ -n "${_hook_val}" ]] || fail "empty value for ${_var} in commit-msg.sh"
+
+    run _expand_marker_var "${CHECK}" "${_var}"
+    if [[ "${status}" -eq 2 ]]; then
+      fail "missing variable ${_var} in check_commit_attribution.sh"
+    fi
+    assert_equal "${status}" 0
+    _ci_val="${output}"
+    [[ "${_ci_val}" == "${_hook_val}" ]] \
+      || fail "expanded value of ${_var} in check_commit_attribution.sh differs from commit-msg.sh"
+  done
+  (( _checked > 0 )) || fail "only exempted variables found in ${_hook}"
+}
