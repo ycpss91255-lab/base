@@ -713,3 +713,31 @@ fish XDG_CONFIG_HOME"
 zsh XDG_CONFIG_HOME ${ZSH_TARGET}
 fish XDG_DATA_HOME ${FISH_TARGET}"
 }
+
+@test "reinstalling an identical regular file skips mktemp for every shell (#2956)" {
+  local _stub="${SANDBOX}/no-mktemp" _log="${SANDBOX}/mktemp.log" _sh _file
+  "${COMPLETIONS}" install --shell all
+  mkdir -p "${_stub}"
+  : > "${_log}"
+  printf '#!/bin/bash\nprintf "mktemp %%s\\n" "$*" >> %q\nexit 1\n' "${_log}" > "${_stub}/mktemp"
+  chmod +x "${_stub}/mktemp"
+  while read -r _sh _file; do
+    cp "${_file}" "${SANDBOX}/${_sh}.before"
+    if [[ "${_sh}" == zsh ]]; then
+      run --separate-stderr env PATH="${_stub}:${PATH}" "${COMPLETIONS}" install --shell zsh
+      assert_success
+      assert_output "fpath+=(${XDG_DATA_HOME}/zsh/site-functions); autoload -U compinit; compinit"
+    else
+      run env PATH="${_stub}:${PATH}" "${COMPLETIONS}" install --shell "${_sh}"
+      assert_success
+    fi
+    assert [ -f "${_file}" ]
+    assert [ ! -L "${_file}" ]
+    cmp "${SANDBOX}/${_sh}.before" "${_file}"
+    run ls -A "${_file%/*}"
+    assert_output "${_file##*/}"
+    assert_equal "$(cat "${_log}")" ""
+  done <<< "bash ${BASH_TARGET}
+fish ${FISH_TARGET}
+zsh ${ZSH_TARGET}"
+}
