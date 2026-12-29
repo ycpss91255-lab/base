@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **799 tests**.
+Integration specs under `test/bats/integration/`: **800 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1512,7 +1512,7 @@ costs this repo nothing.
 | `a released upgrade.sh retires the stale devel-scoped restart default (base#1110)` | The population base#1110's migration exists for is a repo arriving from before the rescope, and the defect was that no such repo could reach it. This is that repo, driven by its own released driver over a real pull, reading the answer out of the file the readers use -- the one arm that was impossible to write while the gate read the tree the pull replaces |
 | `a released upgrade.sh leaves a post-rescope restart = no alone (base#1110)` | The fail-safe is the other half, and it is the half the old gate was built to protect: past the rescope a `no` cannot be told from a choice somebody made, so a repo whose interval STARTS at the rescope must keep the value it arrived with. An arm that only proved the rewrite would pass just as well over a migration that rewrote everybody's |
 
-### test/bats/integration/release_archive_contract_spec.bats (11)
+### test/bats/integration/release_archive_contract_spec.bats (12)
 
 Drives `script/ci/release-archive.sh` against the REAL shipped payload
 manifest (`script/ci/release/archive.manifest`) over synthesised consumer
@@ -1535,6 +1535,7 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+| `archive manifest: archives consumer root justfile symlink and setup.toml (#3017)` | Consumers run `just setup` from an unpacked archive; root `justfile` symlinks through `script/justfile` into `.base/`, and `setup.toml` holds the repo's committed configuration (#3017) |
 
 ### test/bats/integration/smoke_layout_convergence_spec.bats (5)
 

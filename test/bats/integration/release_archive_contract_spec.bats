@@ -271,3 +271,25 @@ _manifest_declares() {
     return 1
   fi
 }
+
+# why: Consumers run `just setup` from an unpacked archive; root `justfile`
+# symlinks through `script/justfile` into `.base/`, and `setup.toml` holds
+# the repo's committed configuration (#3017)
+@test "archive manifest: archives consumer root justfile symlink and setup.toml (#3017)" {
+  _seed_common
+  _seed '.base/dist/script/justfile' 'setup.toml'
+  ln -s '../.base/dist/script/justfile' "${REPO}/script/justfile"
+  ln -s 'script/justfile' "${REPO}/justfile"
+  run _archive
+  assert_success
+  mv "${REPO}/${DEST}" "${TMP_DIR}/unpacked"
+  rm -rf "${REPO}"
+  [ -e "${TMP_DIR}/unpacked/justfile" ]
+  run cat "${TMP_DIR}/unpacked/justfile"
+  assert_success
+  assert_output --partial 'content of .base/dist/script/justfile'
+  [ -f "${TMP_DIR}/unpacked/setup.toml" ]
+  run cat "${TMP_DIR}/unpacked/setup.toml"
+  assert_success
+  assert_output --partial 'content of setup.toml'
+}
