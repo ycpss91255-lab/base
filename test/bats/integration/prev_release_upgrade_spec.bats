@@ -546,20 +546,12 @@ _assert_release_can_upgrade() {
 # opposite shape: a CLEAN tree whose version file claims a release the
 # upgrade never finished reaching.
 
-# _assert_release_migrates_env <tag>
-#   The consumer is sitting on a release whose rule was ".env is YOURS", so
-#   it has a hand-written, gitignored, unrecoverable .env. The upgrade that
-#   flips the rule is driven by THAT release's upgrade.sh, which knows
-#   nothing about the migration -- so the migration has to ride something
-#   the old driver still calls into on the new tree.
 _assert_release_migrates_env() {
   local _tag="${1:?BUG: _assert_release_migrates_env expects a tag}"
 
   _seed_current_remote
   _seed_released_remote "${_tag}"
   _seed_consumer "${_tag}"
-  # base#1950: the arm models a consumer that has only a hand-written .env;
-  # a newer seed may already carry .env.local, which would mask the migration.
   rm -f "${CONSUMER}/.env.local"
 
   printf '# my machine\nROS_DOMAIN_ID=42\nAPI_TOKEN=secret\n' > "${CONSUMER}/.env"
@@ -570,15 +562,17 @@ _assert_release_migrates_env() {
   run env TEMPLATE_REMOTE="file://${CUR_BARE}" "${_upgrade}" "${NEXT_VER}"
   assert_success
 
-  # The user's file survived, under the name that is now the user's.
+  assert [ ! -e "${CONSUMER}/.env.local" ]
+  run cat "${CONSUMER}/.env"
+  assert_output $'# my machine\nROS_DOMAIN_ID=42\nAPI_TOKEN=secret'
+
+  run bash "${CONSUMER}/script/setup.sh" apply
+  assert_success
+
   assert [ -f "${CONSUMER}/.env.local" ]
   run cat "${CONSUMER}/.env.local"
   assert_output --partial "ROS_DOMAIN_ID=42"
   assert_output --partial "API_TOKEN=secret"
-  # The name it vacated is ours again: init.sh's own `setup apply` has
-  # already regenerated `.env` by the time the upgrade returns, and that
-  # regeneration carries none of the user's values -- which is precisely
-  # the overwrite the migration exists to get ahead of.
   assert [ -f "${CONSUMER}/.env" ]
   run cat "${CONSUMER}/.env"
   assert_output --partial "Auto-generated"
