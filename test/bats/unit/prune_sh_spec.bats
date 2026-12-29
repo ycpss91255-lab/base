@@ -1357,3 +1357,102 @@ TOML
   assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
   assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
 }
+
+@test "prune.sh --images and --all read image settings without executing .env.generated when paths contain spaces (base#1551)" {
+  _kept_images_setup
+  printf 'WS_PATH=/data/my workspace\nTRAP_CMD=$(touch %s/env_executed)\n' "${TEMP_DIR}" >> "${CO_A}/.env.generated"
+
+  run bash "${CO_A}/prune.sh" --all --dry-run
+  assert_success
+  assert [ ! -e "${TEMP_DIR}/env_executed" ]
+  assert_output --partial "docker network prune"
+  assert_output --partial "docker image prune"
+  assert_output --partial "docker builder prune"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_B}/prune.sh" -C "${CO_A}" --images
+  assert_success
+  assert [ ! -e "${TEMP_DIR}/env_executed" ]
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  refute_output --partial "cccc33333333"
+
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${CO_A_ID}" "2020-01-01T00:00:00Z" >/dev/null
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --all
+  assert_success
+  assert [ ! -e "${TEMP_DIR}/env_executed" ]
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "network prune"
+  assert_output --partial "image prune"
+  assert_output --partial "builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+}
+
+@test "prune.sh --images and --all explain and skip kept images when .env.generated is missing, unreadable, or lacks IMAGE_NAME (base#1551)" {
+  _kept_images_setup
+  unset IMAGE_NAME DOCKER_HUB_USER
+  rm -f "${CO_A}/.env.generated"
+
+  run bash "${CO_A}/prune.sh" --all
+  assert_success
+  assert_output --regexp '(kept|\.env\.generated|IMAGE_NAME)'
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "network prune"
+  assert_output --partial "image prune"
+  assert_output --partial "builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --all --dry-run
+  assert_success
+  assert_output --regexp '(kept|\.env\.generated|IMAGE_NAME)'
+  assert_output --partial "docker builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_B}/prune.sh" -C "${CO_A}" --images
+  assert_success
+  assert_output --regexp '(kept|\.env\.generated|IMAGE_NAME)'
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  mkdir "${CO_A}/.env.generated"
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --all
+  assert_success
+  assert_output --regexp '(kept|\.env\.generated|IMAGE_NAME)'
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "network prune"
+  assert_output --partial "image prune"
+  assert_output --partial "builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  rmdir "${CO_A}/.env.generated"
+  printf 'WS_PATH=/data/my workspace\nDOCKER_HUB_USER=mockuser\n' > "${CO_A}/.env.generated"
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert_output --regexp '(kept|\.env\.generated|IMAGE_NAME)'
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}

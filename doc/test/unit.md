@@ -6581,7 +6581,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (68)
+### test/bats/unit/prune_sh_spec.bats (70)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6709,6 +6709,8 @@ fallback is present.
 | `prune.sh --images and --all enforce default 24h and --until cutoffs on kept images and list fresh or unreadable ones (base#1551)` | - |
 | `prune.sh --images only lists kept tags whose suffix or kept record is missing, legacy, corrupt, unreadable, or mismatched (base#1551)` | - |
 | `prune.sh --images removes eligible full 64-hex kept tags as well as 12-hex ones (base#1551)` | - |
+| `prune.sh --images and --all read image settings without executing .env.generated when paths contain spaces (base#1551)` | - |
+| `prune.sh --images and --all explain and skip kept images when .env.generated is missing, unreadable, or lacks IMAGE_NAME (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
