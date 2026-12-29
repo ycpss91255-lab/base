@@ -608,6 +608,40 @@ SCRIPT
   assert_output ""
 }
 
+@test "_load_env never silently loads a value bash reads differently for user tilde, arithmetic, positional and continued lines (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/loud.sh"
+  cat > "${script}" <<'SCRIPT'
+source "$1"
+file="$2"
+shell_source() {
+  source "$1"
+}
+while IFS= read -r expr; do
+  printf 'ENV_R=%s\nENV_S=next\n' "${expr}" > "${file}"
+  want="$(set -a; shell_source "${file}" && printf '%s|%s.' "${ENV_R-<unset>}" "${ENV_S-<unset>}")"
+  if ! got="$(_load_env "${file}" 2>&1 && printf '%s|%s.' "${ENV_R-<unset>}" "${ENV_S-<unset>}")"; then
+    [[ "${got}" == *env_line_invalid* ]] || printf 'NO_REASON %s got=%q\n' "${expr}" "${got}"
+  elif [[ "${got}" != "${want}" ]]; then
+    printf 'SILENT %s want=%q got=%q\n' "${expr}" "${want}" "${got}"
+  fi
+done <<'CASES'
+~root/x
+~+/x
+${ENV_U:-~root/x}
+$((1+1))
+"$((1+1))"
+$1
+"$1"
+$#
+a\
+CASES
+SCRIPT
+  run env -u ENV_U -u ENV_R -u ENV_S LOG_FORMAT=json LC_ALL="C.UTF-8" \
+    bash "${script}" "${LIB}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
