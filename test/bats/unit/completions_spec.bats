@@ -251,20 +251,29 @@ assert_missing_completion_value() {
   done
 }
 
+_backup_for() {
+  if [[ "$1" == "${ZSH_TARGET}" ]]; then
+    printf '%s/just.bak\n' "${ZSH_TARGET%/*}"
+  else
+    printf '%s.bak\n' "$1"
+  fi
+}
+
 _mine() {
   mkdir -p "$(dirname "$1")"
   printf 'mine: %s\n' "$1" > "$1"
 }
 
 @test "install backs a user's own file up and prints where, for every shell (#2956)" {
-  local _sh _file
+  local _sh _file _backup
   while read -r _sh _file; do
     _mine "${_file}"
     LOG_FORMAT=text run "${COMPLETIONS}" install --shell "${_sh}"
     assert_success
-    assert_equal "$(cat "${_file}.bak" 2>/dev/null)" "mine: ${_file}"
-    assert_output --partial "${_file}.bak"
-    assert_output --partial "cp -- "
+    _backup="$(_backup_for "${_file}")"
+    assert_equal "$(cat "${_backup}" 2>/dev/null)" "mine: ${_file}"
+    assert_output --partial "${_backup}"
+    assert_output --partial "cp -- ${_backup} ${_file}"
     run grep -cE "JUST_COMPLETE=bash|dynamic-completer" "${_file}"
     assert_output 1
   done <<< "bash ${BASH_TARGET}
@@ -273,29 +282,32 @@ zsh ${ZSH_TARGET}"
 }
 
 @test "installing again adds no backup and keeps the first one (#2956)" {
-  local _file
+  local _file _backup
   for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do _mine "${_file}"; done
   "${COMPLETIONS}" install --shell all
   run "${COMPLETIONS}" install --shell all
   assert_success
   for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
-    assert_equal "$(cat "${_file}.bak" 2>/dev/null)" "mine: ${_file}"
-    assert [ ! -e "${_file}.bak.1" ]
+    _backup="$(_backup_for "${_file}")"
+    assert_equal "$(cat "${_backup}" 2>/dev/null)" "mine: ${_file}"
+    assert [ ! -e "${_backup}.1" ]
     printf 'second edit\n' > "${_file}"
   done
   run "${COMPLETIONS}" install --shell all
   assert_success
   for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
-    assert_equal "$(cat "${_file}.bak")" "mine: ${_file}"
-    assert_equal "$(cat "${_file}.bak.1")" "second edit"
+    _backup="$(_backup_for "${_file}")"
+    assert_equal "$(cat "${_backup}")" "mine: ${_file}"
+    assert_equal "$(cat "${_backup}.1")" "second edit"
     _mine "${_file}"
   done
   run "${COMPLETIONS}" install --shell all
   assert_success
   for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
-    assert_equal "$(cat "${_file}.bak")" "mine: ${_file}"
-    assert_equal "$(cat "${_file}.bak.1")" "second edit"
-    assert [ ! -e "${_file}.bak.2" ]
+    _backup="$(_backup_for "${_file}")"
+    assert_equal "$(cat "${_backup}")" "mine: ${_file}"
+    assert_equal "$(cat "${_backup}.1")" "second edit"
+    assert [ ! -e "${_backup}.2" ]
   done
 }
 
@@ -413,9 +425,10 @@ zsh ${ZSH_TARGET}"
   LOG_FORMAT=text run --separate-stderr "${COMPLETIONS}" install --shell zsh
   assert_success
   assert_output "fpath+=(${XDG_DATA_HOME}/zsh/site-functions); autoload -U compinit; compinit"
-  assert [ -f "${ZSH_TARGET}.bak" ]
+  assert [ -f "${ZSH_TARGET%/*}/just.bak" ]
   run printf '%s\n' "${stderr}"
-  assert_output --partial "${ZSH_TARGET}.bak"
+  assert_output --partial "${ZSH_TARGET%/*}/just.bak"
+  assert_output --partial "cp -- ${ZSH_TARGET%/*}/just.bak ${ZSH_TARGET}"
 }
 
 @test "a new loader gets the permissions of the umask (#2956)" {
@@ -434,7 +447,7 @@ zsh ${ZSH_TARGET}"
 }
 
 @test "a file that differs only by a blank last line is kept by uninstall and backed up by install (#2956)" {
-  local _file
+  local _file _backup
   "${COMPLETIONS}" install --shell all
   for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
     echo >> "${_file}"
@@ -449,15 +462,16 @@ zsh ${ZSH_TARGET}"
   run "${COMPLETIONS}" install --shell all
   assert_success
   for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
-    run cmp "${SANDBOX}/${_file##*/}.expected" "${_file}.bak"
+    _backup="$(_backup_for "${_file}")"
+    run cmp "${SANDBOX}/${_file##*/}.expected" "${_backup}"
     assert_success
-    run cmp -s "${_file}" "${_file}.bak"
+    run cmp -s "${_file}" "${_backup}"
     assert_failure
   done
 }
 
 @test "install replaces a fish or zsh symbolic link and leaves the linked file alone (#2956)" {
-  local _sh _file _linked
+  local _sh _file _backup _linked
   for _sh in fish zsh; do
     _file="${FISH_TARGET}"
     [[ "${_sh}" == fish ]] || _file="${ZSH_TARGET}"
@@ -468,8 +482,9 @@ zsh ${ZSH_TARGET}"
     run "${COMPLETIONS}" install --shell "${_sh}"
     assert_success
     assert_equal "$(cat "${_linked}")" "mine: ${_linked}"
-    assert [ ! -L "${_file}.bak" ]
-    assert_equal "$(cat "${_file}.bak")" "mine: ${_linked}"
+    _backup="$(_backup_for "${_file}")"
+    assert [ ! -L "${_backup}" ]
+    assert_equal "$(cat "${_backup}")" "mine: ${_linked}"
     assert [ ! -L "${_file}" ]
     assert_equal "$(cat "${_file}")" "# dynamic-completer for ${_sh}"
   done
@@ -525,4 +540,32 @@ zsh ${ZSH_TARGET}"
     assert [ -s "${_file}" ]
     assert_output --partial "kept ${_file}"
   done
+}
+
+@test "backups left after uninstall avoid all three shell autoload patterns (#2956)" {
+  local _file _edit
+  for _edit in first second second; do
+    for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+      mkdir -p "${_file%/*}"
+      echo "${_edit}" > "${_file}"
+    done
+    run "${COMPLETIONS}" install --shell all
+    assert_success
+    if [[ "${_edit}" == second ]]; then
+      assert_output --partial "cp -- ${ZSH_TARGET%/*}/just.bak.1 ${ZSH_TARGET}"
+    fi
+  done
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    assert_equal "$(cat "$(_backup_for "${_file}")")" first
+    assert_equal "$(cat "$(_backup_for "${_file}").1")" second
+    assert [ ! -e "$(_backup_for "${_file}").2" ]
+  done
+  run find "${BASH_TARGET%/*}" -name just -o -name just.bash -o -name _just
+  assert_output ""
+  run find "${FISH_TARGET%/*}" -name '*.fish'
+  assert_output ""
+  run find "${ZSH_TARGET%/*}" -name '_*'
+  assert_output ""
 }

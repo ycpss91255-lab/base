@@ -43,7 +43,7 @@ teardown() {
 }
 
 @test "real just: a user's own files survive install and uninstall (#2956)" {
-  local _file
+  local _file _backup
   for _file in "${FILES[@]}"; do
     mkdir -p "$(dirname "${_file}")"
     printf 'mine\n' > "${_file}"
@@ -54,8 +54,10 @@ teardown() {
   run just base completions install --shell all
   assert_success
   for _file in "${FILES[@]}"; do
-    assert_equal "$(cat "${_file}.bak")" "mine"
-    assert_output --partial "${_file}.bak"
-    assert_output --partial "cp -- "
+    _backup="${_file}.bak"
+    [[ "${_file##*/}" != _just ]] || _backup="${_file%/*}/just.bak"
+    assert_equal "$(cat "${_backup}")" "mine"
+    assert_output --partial "${_backup}"
+    assert_output --partial "cp -- ${_backup} ${_file}"
   done
 }
