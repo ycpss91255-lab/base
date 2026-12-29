@@ -16,6 +16,12 @@ setup() {
 }
 
 teardown() {
+  if [[ -n "${_HOLDER:-}" ]]; then
+    : > "${TMP_ROOT}/release" 2>/dev/null || true
+    kill "${_HOLDER}" 2>/dev/null || true
+    wait "${_HOLDER}" 2>/dev/null || true
+    _HOLDER=""
+  fi
   cleanup_mock_dir
   rm -rf "${TMP_ROOT}"
 }
@@ -136,7 +142,7 @@ _hold_repo_lock() {
     exec {_fd}< "${REPO_DIR}"
     flock -x "${_fd}"
     : > "${TMP_ROOT}/held"
-    until [[ -e "${TMP_ROOT}/release" ]]; do
+    until [[ -e "${TMP_ROOT}/release" || ! -d "${TMP_ROOT}" ]]; do
       sleep 0.1
     done
   ) 3>&- &
