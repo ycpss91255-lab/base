@@ -1607,3 +1607,48 @@ _final_with_steps() {
   [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
   [[ "${stderr}" != *'**下游升級步驟**'* ]]
 }
+
+@test "release_notes.sh: final oversize, RC oversize, and empty RC refusals each give accurate guidance (#2132)" {
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 125001))"
+  _final_with_summary "${_pad}"
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *v0.9.0* ]]
+  [[ "${stderr}" == *125000* ]]
+  [[ "${stderr,,}" == *shorten* || "${stderr}" == *縮短* ]]
+  [[ "${stderr,,}" == *summary* || "${stderr}" == *摘要* ]]
+  [[ "${stderr,,}" == *'upgrade step'* || "${stderr}" == *升級步驟* ]]
+  [[ "${stderr,,}" == *category* || "${stderr}" == *分類* ]]
+  [[ "${stderr}" != *700* ]]
+
+  local _rc_pad _i
+  _rc_pad="$(printf 'x%.0s' $(seq 1 700))"
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-03\n\n### Added\n'
+    for _i in $(seq 1 200); do
+      printf -- '- **entry %s** (#%s, PR #%s) -- %s\n' "${_i}" "${_i}" "${_i}" "${_rc_pad}"
+    done
+  } > "${CL}/v0.9.md"
+  run --separate-stderr "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *v0.9.0-rc1* ]]
+  [[ "${stderr}" == *125000* ]]
+  [[ "${stderr}" == *'Shorten the entries -- the 700-character cap the changelog lint applies to [Unreleased]'* ]]
+
+  _series v0.42 \
+    '## [v0.42.0-rc1] - 2026-08-25' \
+    '' \
+    'Notes without any bullet entry.'
+  run --separate-stderr "${NOTES}" v0.42.0-rc1 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *v0.42.0-rc1* ]]
+  [[ "${stderr,,}" == *add* || "${stderr}" == *補* ]]
+  [[ "${stderr,,}" == *entr* || "${stderr}" == *條目* ]]
+  [[ "${stderr,,}" != *union* ]]
+  [[ "${stderr,,}" != *promoted* ]]
+  [[ "${stderr}" != *合併* ]]
+}
