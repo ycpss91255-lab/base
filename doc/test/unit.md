@@ -1311,7 +1311,7 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
 
-### test/bats/unit/ci_check_removed_tests_spec.bats (31)
+### test/bats/unit/ci_check_removed_tests_spec.bats (33)
 
 | Test | Description |
 |------|-------------|
@@ -1346,6 +1346,8 @@ fail on the next formatting change for a reason none of them is about.
 | `check_removed_tests.sh: a spec git takes for binary is still read (base#2690)` | - |
 | `check_removed_tests.sh: git grep output settings of the user change nothing (base#2690)` | - |
 | `check_removed_tests.sh: a git grep that fails fails the check (base#2690)` | - |
+| `check_removed_tests.sh: zero tests at the fork point fails with an error (base#2921)` | - |
+| `check_removed_tests.sh: GIT_LITERAL_PATHSPECS=1 fails when the fork point has tests (base#2921)` | - |
 
 ### test/bats/unit/ci_install_just_spec.bats (2)
 

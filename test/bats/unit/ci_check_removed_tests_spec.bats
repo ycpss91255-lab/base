@@ -397,3 +397,29 @@ _check() {
     PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" run bash "${CHECK}"
   assert_failure
 }
+
+@test "check_removed_tests.sh: zero tests at the fork point fails with an error (base#2921)" {
+  git switch -q main
+  git rm -q "${A}" "${B}"
+  _commit "base without tests"
+  git switch -q work
+  git merge -q main
+  _commit "fix: x"
+
+  _check
+  assert_failure 1
+  assert_line --regexp '^::error::.*([Nn]o tests?|0 test)'
+  assert_line --regexp '^::error::.*fork point'
+  refute_output --partial 'all declared'
+}
+
+@test "check_removed_tests.sh: GIT_LITERAL_PATHSPECS=1 fails when the fork point has tests (base#2921)" {
+  _commit "fix: x"
+
+  GIT_LITERAL_PATHSPECS=1 EVENT_NAME=pull_request BASE_SHA="$(git rev-parse main)" \
+    HEAD_SHA="$(git rev-parse work)" run bash "${CHECK}"
+  assert_failure 1
+  assert_line --regexp '^::error::.*([Nn]o tests?|0 test)'
+  assert_line --regexp '^::error::.*fork point'
+  refute_output --partial 'all declared'
+}
