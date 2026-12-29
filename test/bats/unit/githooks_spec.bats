@@ -277,3 +277,50 @@ _tag_line() {
   run git -C "${SCRATCH}/other" config --get core.hooksPath
   assert_failure
 }
+
+# why: A global core.hooksPath must not be silently shadowed by writing a
+# local config; the installer refuses and the user's global hooks keep running
+@test "install: refuses to shadow a global core.hooksPath and keeps global hooks running" {
+  local _g="${SCRATCH}/g" _log="${SCRATCH}/hook.log"
+  mkdir -p "${_g}"
+  printf '#!/bin/sh\necho ran >> "%s"\n' "${_log}" > "${_g}/pre-commit"
+  chmod +x "${_g}/pre-commit"
+  git -C "${REPO}" config --global core.hooksPath "${_g}"
+
+  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "${_g}"
+
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+  run git -C "${REPO}" config --global --get core.hooksPath
+  assert_output "${_g}"
+
+  git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    commit -q --allow-empty --no-gpg-sign -m fixture
+  [[ -f "${_log}" ]] || fail "global pre-commit hook did not run"
+}
+
+# why: When a global core.hooksPath is active instead of .githooks, --check
+# reports the effective path rather than an empty local value
+@test "install --check: reports the effective global core.hooksPath when not active" {
+  local _g="${SCRATCH}/g"
+  mkdir -p "${_g}"
+  git -C "${REPO}" config --global core.hooksPath "${_g}"
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "not active"
+  assert_output --partial "${_g}"
+}
+
+# why: When global core.hooksPath already resolves to .githooks, tracked
+# hooks are effectively active so --check passes
+@test "install --check: passes when global core.hooksPath already points to .githooks" {
+  git -C "${REPO}" config --global core.hooksPath .githooks
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_success
+  assert_output --partial "active"
+  refute_output --partial "not active"
+}
