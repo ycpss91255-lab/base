@@ -217,6 +217,109 @@ teardown() {
   assert [ -f "${MOCK_SETUP_LOG}" ]
 }
 
+@test "run.sh -t runtime-test fails without building or starting and points to just docker build runtime-test (#2933)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM ubuntu:24.04 AS runtime
+FROM runtime AS runtime-test
+RUN bash -c "true"
+EOF
+  export DOCKER_LOG="${TEMP_DIR}/rt_docker.log"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+if [[ "$1" == "image" && "$2" == "inspect" ]]; then
+  if [[ "${DOCKER_IMAGE_PRESENT:-false}" == "true" ]]; then
+    echo "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    exit 0
+  fi
+  exit 1
+fi
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  local _case _present _flags
+  for _case in \
+    "false|-t runtime-test" \
+    "true|--target runtime-test" \
+    "false|-t runtime-test -d" \
+    "false|-t runtime-test --build" \
+    "true|-t runtime-test bash" \
+    "false|--dry-run -t runtime-test"; do
+    _present="${_case%%|*}"
+    _flags="${_case#*|}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_SH_LOG}"
+    # shellcheck disable=SC2086
+    DOCKER_IMAGE_PRESENT="${_present}" run bash "${SANDBOX}/run.sh" ${_flags}
+    assert_failure
+    assert_output --partial "runtime-test"
+    assert_output --partial "just docker build runtime-test"
+    refute_output --partial "unregistered log body"
+    assert_equal "$(cat "${BUILD_SH_LOG}")" ""
+    run grep -E ' (pull|build|up|run|exec|down)( |$)' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh leaves self-managed repo behaviour unchanged for -t runtime-test (#2933)" {
+  local _self="${TEMP_DIR}/self_run_rt"
+  mkdir -p "${_self}/dist/script/docker/lib"
+  cp /source/dist/script/docker/lib/* "${_self}/dist/script/docker/lib/"
+  ln -s /source/dist/script/docker/wrapper/run.sh "${_self}/run.sh"
+  echo "# hand-authored compose" > "${_self}/compose.yaml"
+
+  run bash "${_self}/run.sh" --dry-run -t runtime-test
+  assert_success
+  assert_output --partial "up runtime-test"
+  refute_output --partial "just docker build runtime-test"
+}
+
+@test "run.sh -t runtime-test is refused even when the Dockerfile does not declare it or is missing (#2933)" {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+  export DOCKER_LOG="${TEMP_DIR}/rt_undeclared_docker.log"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+[[ "$1" == "image" && "$2" == "inspect" ]] && exit 1
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  local _dockerfile
+  for _dockerfile in undeclared missing; do
+    rm -f "${SANDBOX}/Dockerfile"
+    if [[ "${_dockerfile}" == undeclared ]]; then
+      printf '%s\n' 'FROM ubuntu:24.04 AS sys' 'FROM sys AS devel' \
+        '# FROM runtime AS runtime-test' > "${SANDBOX}/Dockerfile"
+    fi
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_SH_LOG}"
+    run bash "${SANDBOX}/run.sh" -t runtime-test
+    assert_failure
+    assert_output --partial "just docker build runtime-test"
+    refute_output --partial "unregistered log body"
+    assert_equal "$(cat "${BUILD_SH_LOG}")" ""
+    run grep -E ' (pull|build|up|run|exec|down)( |$)' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
 @test "run.sh bootstraps setup.sh when .env is missing" {
   run bash "${SANDBOX}/run.sh" --dry-run
   assert_success
@@ -1741,108 +1844,5 @@ EOS
       zh-CN) assert_output --partial "属于另一个 checkout" ;;
       ja) assert_output --partial "別の checkout" ;;
     esac
-  done
-}
-
-@test "run.sh -t runtime-test fails without building or starting and points to just docker build runtime-test (#2933)" {
-  {
-    echo "USER_NAME=tester"
-    echo "IMAGE_NAME=mockimg"
-    echo "DOCKER_HUB_USER=mockuser"
-  } > "${SANDBOX}/.env.generated"
-  : > "${SANDBOX}/setup.toml"
-  echo "# mock compose" > "${SANDBOX}/compose.yaml"
-  cat > "${SANDBOX}/Dockerfile" <<'EOF'
-FROM ubuntu:24.04 AS sys
-FROM sys AS devel
-FROM ubuntu:24.04 AS runtime
-FROM runtime AS runtime-test
-RUN bash -c "true"
-EOF
-  export DOCKER_LOG="${TEMP_DIR}/rt_docker.log"
-  cat > "${BIN_DIR}/docker" <<'EOS'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${DOCKER_LOG}"
-if [[ "$1" == "image" && "$2" == "inspect" ]]; then
-  if [[ "${DOCKER_IMAGE_PRESENT:-false}" == "true" ]]; then
-    echo "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-    exit 0
-  fi
-  exit 1
-fi
-exit 0
-EOS
-  chmod +x "${BIN_DIR}/docker"
-
-  local _case _present _flags
-  for _case in \
-    "false|-t runtime-test" \
-    "true|--target runtime-test" \
-    "false|-t runtime-test -d" \
-    "false|-t runtime-test --build" \
-    "true|-t runtime-test bash" \
-    "false|--dry-run -t runtime-test"; do
-    _present="${_case%%|*}"
-    _flags="${_case#*|}"
-    : > "${DOCKER_LOG}"
-    : > "${BUILD_SH_LOG}"
-    # shellcheck disable=SC2086
-    DOCKER_IMAGE_PRESENT="${_present}" run bash "${SANDBOX}/run.sh" ${_flags}
-    assert_failure
-    assert_output --partial "runtime-test"
-    assert_output --partial "just docker build runtime-test"
-    refute_output --partial "unregistered log body"
-    assert_equal "$(cat "${BUILD_SH_LOG}")" ""
-    run grep -E ' (pull|build|up|run|exec|down)( |$)' "${DOCKER_LOG}"
-    assert_failure
-  done
-}
-
-@test "run.sh leaves self-managed repo behaviour unchanged for -t runtime-test (#2933)" {
-  local _self="${TEMP_DIR}/self_run_rt"
-  mkdir -p "${_self}/dist/script/docker/lib"
-  cp /source/dist/script/docker/lib/* "${_self}/dist/script/docker/lib/"
-  ln -s /source/dist/script/docker/wrapper/run.sh "${_self}/run.sh"
-  echo "# hand-authored compose" > "${_self}/compose.yaml"
-
-  run bash "${_self}/run.sh" --dry-run -t runtime-test
-  assert_success
-  assert_output --partial "up runtime-test"
-  refute_output --partial "just docker build runtime-test"
-}
-
-@test "run.sh -t runtime-test is refused even when the Dockerfile does not declare it or is missing (#2933)" {
-  {
-    echo "USER_NAME=tester"
-    echo "IMAGE_NAME=mockimg"
-    echo "DOCKER_HUB_USER=mockuser"
-  } > "${SANDBOX}/.env.generated"
-  : > "${SANDBOX}/setup.toml"
-  echo "# mock compose" > "${SANDBOX}/compose.yaml"
-  export DOCKER_LOG="${TEMP_DIR}/rt_undeclared_docker.log"
-  cat > "${BIN_DIR}/docker" <<'EOS'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${DOCKER_LOG}"
-[[ "$1" == "image" && "$2" == "inspect" ]] && exit 1
-exit 0
-EOS
-  chmod +x "${BIN_DIR}/docker"
-
-  local _dockerfile
-  for _dockerfile in undeclared missing; do
-    rm -f "${SANDBOX}/Dockerfile"
-    if [[ "${_dockerfile}" == undeclared ]]; then
-      printf '%s\n' 'FROM ubuntu:24.04 AS sys' 'FROM sys AS devel' \
-        '# FROM runtime AS runtime-test' > "${SANDBOX}/Dockerfile"
-    fi
-    : > "${DOCKER_LOG}"
-    : > "${BUILD_SH_LOG}"
-    run bash "${SANDBOX}/run.sh" -t runtime-test
-    assert_failure
-    assert_output --partial "just docker build runtime-test"
-    refute_output --partial "unregistered log body"
-    assert_equal "$(cat "${BUILD_SH_LOG}")" ""
-    run grep -E ' (pull|build|up|run|exec|down)( |$)' "${DOCKER_LOG}"
-    assert_failure
   done
 }
