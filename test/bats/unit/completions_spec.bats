@@ -619,3 +619,39 @@ _check_generator_failure() {
 @test "install propagates just exit 127 and uninstall keeps zsh completions (#2956)" {
   _check_generator_failure zsh "${ZSH_TARGET}" 127
 }
+
+@test "uninstall removes identical content with a nonexistent TMPDIR (#2956)" {
+  "${COMPLETIONS}" install --shell fish
+  run env TMPDIR="${SANDBOX}/missing" "${COMPLETIONS}" uninstall --shell fish
+  assert_success
+  assert [ ! -e "${FISH_TARGET}" ]
+}
+
+@test "uninstall removes identical content under bash noclobber (#2956)" {
+  "${COMPLETIONS}" install --shell zsh
+  run bash -C "${COMPLETIONS}" uninstall --shell zsh
+  assert_success
+  assert [ ! -e "${ZSH_TARGET}" ]
+}
+
+@test "uninstall keeps a loader missing only the final newline (#2956)" {
+  "${COMPLETIONS}" install --shell fish
+  truncate -s -1 "${FISH_TARGET}"
+  cp "${FISH_TARGET}" "${SANDBOX}/original"
+  run "${COMPLETIONS}" uninstall --shell fish
+  assert_success
+  assert_output --partial "content differs"
+  cmp "${SANDBOX}/original" "${FISH_TARGET}"
+}
+
+@test "uninstall reports a first-byte mismatch even with a large producer (#2956)" {
+  mock_cmd just 'printf "A%8388608s\n" x'
+  mkdir -p "${FISH_TARGET%/*}"
+  printf 'B%8388608s\n' x > "${FISH_TARGET}"
+  cp "${FISH_TARGET}" "${SANDBOX}/original"
+  run "${COMPLETIONS}" uninstall --shell fish
+  assert_success
+  assert_output --partial "content differs"
+  refute_output --partial "could not generate"
+  cmp "${SANDBOX}/original" "${FISH_TARGET}"
+}
