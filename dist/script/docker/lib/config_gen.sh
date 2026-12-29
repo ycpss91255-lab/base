@@ -370,9 +370,14 @@ _config_gen_answers() {
   return 1
 }
 
-config_gen_run() {
+_config_gen_prefix_valid() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && $1 != _cgr_* ]]
+}
+
+_config_gen_run() {
   local _cgr_valid=0
-  if [[ ${1-} =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && $1 != _cgr_* ]]; then
+  if _config_gen_prefix_valid "${1-}"; then
     _config_gen_clear_answers "$1" || return 1
     _cgr_valid=1
   fi
@@ -401,4 +406,17 @@ config_gen_run() {
   fi
   rm -rf -- "$_cgr_tmp"
   return "$_cgr_rc"
+}
+
+config_gen_run() {
+  local _cgr_restore=0 _cgr_result=0
+  if shopt -q nocasematch; then
+    _cgr_restore=1
+    shopt -u nocasematch
+  fi
+  _config_gen_run "$@" || _cgr_result=$?
+  if ((_cgr_restore)); then
+    shopt -s nocasematch
+  fi
+  return "$_cgr_result"
 }

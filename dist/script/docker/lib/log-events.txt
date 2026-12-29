@@ -621,7 +621,9 @@ config_gen_path_unmountable
 # config_gen_tables and config_gen_run: non-zero status= without a
 # diagnostic frame, or config_gen_run received stdout on failure.
 config_gen_run_failed
+# config_gen_run: EOF before a required NUL or the complete END trailer.
 config_gen_stream_truncated
+# config_gen_run: invalid header, frame, count or trailer, or bytes after END.
 config_gen_stream_malformed
 
 # dist/script/docker/lib/config_gen.sh config_gen_tables (base#1470): the
