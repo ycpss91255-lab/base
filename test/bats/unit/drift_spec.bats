@@ -365,3 +365,31 @@ EOF
   assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
   assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
 }
+
+@test "setup check-drift names pending INI source and target and still reports other drift (#3037)" {
+  local _repo="${TEMP_DIR}/pending-and-drift" _line
+  _i3037_drift_repo "${_repo}" 1
+  run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  _line="$(grep -F '.setup.conf' <<< "${output}" | grep -vF '.setup.conf.local' | grep -F 'setup.toml' | head -n 1 || true)"
+  [[ -n "${_line}" ]] || fail "missing pending notice for .setup.conf -> setup.toml: ${output}"
+  _line="$(grep -F '.setup.conf.local' <<< "${output}" | grep -F 'setup.local.toml' | head -n 1 || true)"
+  [[ -n "${_line}" ]] || fail "missing pending notice for .setup.conf.local -> setup.local.toml: ${output}"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  sed -i 's/ipc = "private"/ipc = "shareable"/' "${_repo}/setup.toml"
+  run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  _line="$(grep -F '.setup.conf' <<< "${output}" | grep -vF '.setup.conf.local' | grep -F 'setup.toml' | head -n 1 || true)"
+  [[ -n "${_line}" ]] || fail "missing pending notice for .setup.conf -> setup.toml with other drift: ${output}"
+  _line="$(grep -F '.setup.conf.local' <<< "${output}" | grep -F 'setup.local.toml' | head -n 1 || true)"
+  [[ -n "${_line}" ]] || fail "missing pending notice for .setup.conf.local -> setup.local.toml with other drift: ${output}"
+  assert_output --partial 'drift detected'
+  assert_output --partial 'setup.toml modified'
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+}

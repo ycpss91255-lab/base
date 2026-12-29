@@ -3733,7 +3733,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (14)
+### test/bats/unit/drift_spec.bats (15)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3754,6 +3754,7 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `during INI and TOML coexistence build, run, and setup apply agree and preserve setup.toml edits (#3037)` | - |
 | `setup apply keeps deferred INI files and exits non-zero when backup destination is unusable (#3037)` | - |
 | `setup apply --output keeps deferred INI files and backups untouched until plain apply (#3037)` | - |
+| `setup check-drift names pending INI source and target and still reports other drift (#3037)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 
