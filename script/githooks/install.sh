@@ -13,7 +13,7 @@ set -euo pipefail
 readonly _HOOKS_PATH='.githooks'
 
 _current_hooks_path() {
-  git config --local --get core.hooksPath || true
+  git config --get core.hooksPath
 }
 
 # Prints each executable, non-sample hook under the repo's .git/hooks.
@@ -30,8 +30,7 @@ _active_legacy_hooks() {
 
 _check() {
   local _cur
-  _cur="$(_current_hooks_path)"
-  if [[ "${_cur}" == "${_HOOKS_PATH}" ]]; then
+  if _cur="$(_current_hooks_path)" && [[ "${_cur}" == "${_HOOKS_PATH}" ]]; then
     echo "git hooks: active (core.hooksPath=${_HOOKS_PATH})"
     return 0
   fi
@@ -41,13 +40,14 @@ _check() {
 
 _install() {
   local _force="${1}" _cur
-  _cur="$(_current_hooks_path)"
-  if [[ "${_cur}" == "${_HOOKS_PATH}" ]]; then
-    echo "git hooks: already active (core.hooksPath=${_HOOKS_PATH})"
-    return 0
-  fi
-  if [[ -n "${_cur}" ]]; then
+  if _cur="$(_current_hooks_path)"; then
+    if [[ "${_cur}" == "${_HOOKS_PATH}" ]]; then
+      echo "git hooks: already active (core.hooksPath=${_HOOKS_PATH})"
+      return 0
+    fi
     echo "git hooks: core.hooksPath is already '${_cur}'; not replacing it. Chain ${_HOOKS_PATH}/ from your hooks, or unset it and re-run." >&2
+    return 1
+  elif [[ $? != 1 ]]; then
     return 1
   fi
   local -a _legacy=()

@@ -277,3 +277,161 @@ _tag_line() {
   run git -C "${SCRATCH}/other" config --get core.hooksPath
   assert_failure
 }
+
+# why: A global core.hooksPath must not be silently shadowed by writing a
+# local config; the installer refuses and the user's global hooks keep running
+@test "install: refuses to shadow a global core.hooksPath and keeps global hooks running" {
+  local _g="${SCRATCH}/g" _log="${SCRATCH}/hook.log"
+  mkdir -p "${_g}"
+  printf '#!/bin/sh\necho ran >> "%s"\n' "${_log}" > "${_g}/pre-commit"
+  chmod +x "${_g}/pre-commit"
+  git -C "${REPO}" config --global core.hooksPath "${_g}"
+
+  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "${_g}"
+
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+  run git -C "${REPO}" config --global --get core.hooksPath
+  assert_output "${_g}"
+
+  git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    commit -q --allow-empty --no-gpg-sign -m fixture
+  [[ -f "${_log}" ]] || fail "global pre-commit hook did not run"
+}
+
+# why: When a global core.hooksPath is active instead of .githooks, --check
+# reports the effective path rather than an empty local value
+@test "install --check: reports the effective global core.hooksPath when not active" {
+  local _g="${SCRATCH}/g"
+  mkdir -p "${_g}"
+  git -C "${REPO}" config --global core.hooksPath "${_g}"
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "not active"
+  assert_output --partial "${_g}"
+}
+
+# why: When global core.hooksPath already resolves to .githooks, tracked
+# hooks are effectively active so --check passes
+@test "install --check: passes when global core.hooksPath already points to .githooks" {
+  git -C "${REPO}" config --global core.hooksPath .githooks
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_success
+  assert_output --partial "active"
+  refute_output --partial "not active"
+}
+
+# why: Worktree config overrides local config, so install.sh cannot make
+# .githooks active while a worktree core.hooksPath points elsewhere and must
+# refuse with or without --force
+@test "install: refuses when worktree core.hooksPath is set to another path, even with --force" {
+  git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    commit -q --allow-empty --no-gpg-sign -m init
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath /nonexistent-w
+
+  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "/nonexistent-w"
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+
+  run bash -c 'cd "$1" && "$2" --force' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "/nonexistent-w"
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+  run git -C "${REPO}" config --worktree --get core.hooksPath
+  assert_output "/nonexistent-w"
+}
+
+# why: When worktree config overrides a local core.hooksPath=.githooks, tracked
+# hooks do not run, so both --check and install must report the effective
+# override and fail
+@test "install --check and install: fail when worktree core.hooksPath overrides local .githooks" {
+  git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    commit -q --allow-empty --no-gpg-sign -m init
+  git -C "${REPO}" config --local core.hooksPath .githooks
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath /nonexistent-w
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "not active"
+  assert_output --partial "/nonexistent-w"
+
+  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "/nonexistent-w"
+}
+
+# why: In a linked worktree with its own worktree core.hooksPath, --check must
+# fail there while still passing in the main worktree where local .githooks
+# remains effective
+@test "install --check: respects a linked worktree core.hooksPath override independently of main worktree" {
+  local _wt="${SCRATCH}/wt"
+  git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    commit -q --allow-empty --no-gpg-sign -m init
+  git -C "${REPO}" config --local core.hooksPath .githooks
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" worktree add -q -b wt-branch "${_wt}"
+  git -C "${_wt}" config --worktree core.hooksPath /nonexistent-w
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${_wt}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "not active"
+  assert_output --partial "/nonexistent-w"
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_success
+  assert_output --partial "active"
+  refute_output --partial "not active"
+}
+
+# why: When worktree core.hooksPath itself resolves to .githooks without a
+# local entry, tracked hooks are effectively active so --check passes
+@test "install --check: passes when worktree core.hooksPath already points to .githooks" {
+  git -C "${REPO}" -c user.name=fixture -c user.email=fixture@example.invalid \
+    commit -q --allow-empty --no-gpg-sign -m init
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath .githooks
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_success
+  assert_output --partial "active"
+  refute_output --partial "not active"
+}
+
+# why: An empty worktree core.hooksPath is still set and overrides local
+# config, so install.sh cannot make .githooks active and must refuse, with or
+# without --force, instead of treating the empty value as unset
+@test "install: refuses when worktree core.hooksPath is set to an empty value, even with --force" {
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath ""
+
+  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+
+  run bash -c 'cd "$1" && "$2" --force' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+}
+
+# why: An empty worktree core.hooksPath overrides a local .githooks, so the
+# tracked hooks do not run and --check must not report them as active
+@test "install --check: fails when an empty worktree core.hooksPath overrides local .githooks" {
+  git -C "${REPO}" config --local core.hooksPath .githooks
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath ""
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "not active"
+}
