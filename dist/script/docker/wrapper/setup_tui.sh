@@ -2284,7 +2284,11 @@ _edit_list_entry() {
       return 0
     fi
     # Invalid → show error + preserve typed value for correction.
-    _tui_msgbox "${_prefix}${_n}" "$(_tui_msg "${_err_key}")"
+    if _reserved_build_arg_input "${_nskey}" "${_v}"; then
+      _tui_msgbox "${_prefix}${_n}" "${_v%%=*}: $(_reserved_build_arg_message)"
+    else
+      _tui_msgbox "${_prefix}${_n}" "$(_tui_msg "${_err_key}")"
+    fi
     _cur="${_v}"
   done
 }

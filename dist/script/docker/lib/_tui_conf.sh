@@ -205,6 +205,26 @@ _is_reserved_user_build_arg() {
   esac
 }
 
+_reserved_build_arg_message() {
+  case "${_LANG}" in
+    zh-TW)
+      echo "此參數由 base 依主機帳號自動帶入，請移除該項目" ;;
+    zh-CN)
+      echo "此参数由 base 按主机账号自动带入，请移除该项目" ;;
+    ja)
+      echo "この引数は base がホストアカウントから自動設定するため、該当項目を削除してください" ;;
+    *)
+      echo "base fills it automatically from the host account; please remove this entry" ;;
+  esac
+}
+
+_reserved_build_arg_input() {
+  local _field="${1}" _input="${2}"
+  [[ "${_field}" =~ ^build\.arg_[0-9]+$ ]] &&
+    _validate_env_kv "${_input}" &&
+    _is_reserved_user_build_arg "${_input%%=*}"
+}
+
 _validate_build_arg() {
   local _v="${1-}"
   _validate_env_kv "${_v}" || return 1

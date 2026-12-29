@@ -229,14 +229,7 @@ _setup_msg_deploy() {
 
 _setup_msg_build() {
   case "${_LANG}:${1:?}" in
-    zh-TW:reserved_arg)
-      echo "此參數由 base 依主機帳號自動帶入，請移除該項目" ;;
-    zh-CN:reserved_arg)
-      echo "此参数由 base 按主机账号自动带入，请移除该项目" ;;
-    ja:reserved_arg)
-      echo "この引数は base がホストアカウントから自動設定するため、該当項目を削除してください" ;;
-    *:reserved_arg)
-      echo "base fills it automatically from the host account; please remove this entry" ;;
+    *:reserved_arg) _reserved_build_arg_message ;;
     zh-TW:targetarch_conflict)
       echo "[[build.args]] 的 TARGETARCH 與 [build] target_arch 不可同時設定；兩者只能保留其一，建議使用 [build] target_arch" ;;
     zh-CN:targetarch_conflict)

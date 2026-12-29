@@ -281,6 +281,16 @@ _setup_validate_kv() {
   _schema_validate "${1-}" "${2-}" "${3-}"
 }
 
+_setup_invalid_value() {
+  local _section="${1}" _key="${2}" _value="${3}" _msg
+  if _reserved_build_arg_input "${_section}.${_key}" "${_value}"; then
+    _msg="${_value%%=*}: $(_reserved_build_arg_message)"
+  else
+    _msg="$(_setup_msg errors invalid_value): ${_section}.${_key} = ${_value}"
+  fi
+  _log_err setup conf_invalid_value "display=${_msg}" "section=${_section}" "key=${_key}" "value=${_value}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_warn_inert <base_path> <section> <key>
 #
@@ -545,7 +555,7 @@ _setup_set() {
   fi
 
   if ! _setup_validate_kv "${_section}" "${_key}" "${_value}"; then
-    _log_err setup conf_invalid_value "display=$(_setup_msg errors invalid_value): ${_section}.${_key} = ${_value}" "section=${_section}" "key=${_key}" "value=${_value}"
+    _setup_invalid_value "${_section}" "${_key}" "${_value}"
     return 2
   fi
 
@@ -1263,7 +1273,7 @@ _setup_add() {
   local _new_key="${_list}_${_new_idx}"
 
   if ! _setup_validate_kv "${_section}" "${_new_key}" "${_value}"; then
-    _log_err setup conf_invalid_value "display=$(_setup_msg errors invalid_value): ${_section}.${_new_key} = ${_value}" "section=${_section}" "key=${_new_key}" "value=${_value}"
+    _setup_invalid_value "${_section}" "${_new_key}" "${_value}"
     return 2
   fi
 
