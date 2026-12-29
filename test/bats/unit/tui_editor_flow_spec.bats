@@ -2397,3 +2397,58 @@ ${_why}"
   [[ "${_got[0]}" == "extra" ]]
   [[ "${_got[1]}" == "other" ]]
 }
+
+@test "_edit_section_build: reserved USER_* build args explain base fills them automatically in all four locales without KEY=VALUE (#3071)" {
+  local _row _lang _kv _arg _auto _msg
+  local -A _seen=()
+  for _row in \
+    'en|USER_NAME=alice|[Aa]utomatic' \
+    'zh-TW|USER_GROUP=staff|自動' \
+    'zh-CN|USER_UID=|自动' \
+    'ja|USER_GID=2000|自動'; do
+    IFS='|' read -r _lang _kv _auto <<< "${_row}"
+    _arg="${_kv%%=*}"
+    : > "${_BOXFILE}"
+    _TUI_OVR_KEYS=()
+    _TUI_OVR_VALUES=()
+    _LANG="${_lang}"
+    _tui_init_lang
+    queue "0|args" "0|add" "0|${_kv}" "1|" "0|back" "0|__back"
+    _edit_section_build
+    run ovr_get build.arg_1
+    [ "${status}" -ne 0 ]
+    _msg="$(cat "${_BOXFILE}")"
+    [ -n "${_msg}" ]
+    grep -Fq "${_arg}" <<< "${_msg}"
+    grep -Fq "base" <<< "${_msg}"
+    grep -Eq "${_auto}" <<< "${_msg}"
+    ! grep -Fq "KEY=VALUE" <<< "${_msg}"
+    _seen[${_lang}]="${_msg//${_arg}/ARG}"
+  done
+  [ "${_seen[zh-TW]}" != "${_seen[en]}" ]
+  [ "${_seen[zh-CN]}" != "${_seen[en]}" ]
+  [ "${_seen[zh-CN]}" != "${_seen[zh-TW]}" ]
+  [ "${_seen[ja]}" != "${_seen[en]}" ]
+  grep -qE '(の|は|を|し|て|く|だ|さ|い|で|す)' <<< "${_seen[ja]}"
+}
+
+@test "_edit_section_build: malformed build args still show the KEY=VALUE format hint (#3071)" {
+  _LANG=en
+  _tui_init_lang
+  queue "0|args" "0|add" "0|1BAD=x" "1|" "0|back" "0|__back"
+  _edit_section_build
+  run ovr_get build.arg_1
+  [ "${status}" -ne 0 ]
+  warned "KEY=VALUE"
+  warned "$(_tui_msg err.invalid_env_kv)"
+
+  : > "${_BOXFILE}"
+  _LANG=zh-TW
+  _tui_init_lang
+  queue "0|args" "0|add" "0|NOEQUALS" "1|" "0|back" "0|__back"
+  _edit_section_build
+  run ovr_get build.arg_1
+  [ "${status}" -ne 0 ]
+  warned "KEY=VALUE"
+  warned "$(_tui_msg err.invalid_env_kv)"
+}

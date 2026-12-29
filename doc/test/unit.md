@@ -8325,7 +8325,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (244)
+### test/bats/unit/setup_cmd_spec.bats (246)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8586,6 +8586,8 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `setup apply refusal for the TARGETARCH conflict recommends [build] target_arch, per locale (#3071)` | - |
 | `setup apply rejects an empty [[build.args]] TARGETARCH when [build] target_arch is also set (#3071)` | - |
 | `setup apply accepts a lower layer's TARGETARCH conflict that an upper layer resolves (#3071)` | - |
+| `setup set and add refusal for reserved USER_* build args explains base fills them automatically in all four locales (#3071)` | - |
+| `setup set and add keep invalid value error for malformed build arg formats (#3071)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
@@ -10750,7 +10752,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (111)
+### test/bats/unit/tui_editor_flow_spec.bats (113)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10953,6 +10955,8 @@ the shipped tree rather than kept as a roster
 | `_render_advanced_menu: no per-stage row when the Dockerfile has no extra stage` | the other half of that condition. A Dockerfile whose only stage is the baseline has nothing for the per-stage editor to edit, so the row must not be offered at all. |
 | `_edit_stage_list: an entry already in the config is offered and can be edited` | a stage list built only from pending overrides would not OFFER the entries already in setup.conf, and the user would have to retype a mount to change it. The row has to be rendered -- asserted here, because the queue would dispatch the click either way -- and editing it has to replace the value rather than append a second entry. |
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
+| `_edit_section_build: reserved USER_* build args explain base fills them automatically in all four locales without KEY=VALUE (#3071)` | - |
+| `_edit_section_build: malformed build args still show the KEY=VALUE format hint (#3071)` | - |
 
 ### test/bats/unit/tui_flow_spec.bats (106)
 

@@ -4987,3 +4987,79 @@ EOF
   run grep -cE '^        TARGETARCH:' "${TEMP_DIR}/compose.yaml"
   assert_output "1"
 }
+
+@test "setup set and add refusal for reserved USER_* build args explains base fills them automatically in all four locales (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'TOML'
+[gui]
+mode = "off"
+TOML
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  local _row _lang _kv _arg _auto _norm
+  local -A _seen=()
+  for _row in \
+    'en|USER_NAME=alice|[Aa]utomatic' \
+    'zh-TW|USER_GROUP=staff|自動' \
+    'zh-CN|USER_UID=|自动' \
+    'ja|USER_GID=2000|自動'; do
+    IFS='|' read -r _lang _kv _auto <<< "${_row}"
+    _arg="${_kv%%=*}"
+    WRAPPER_TRANSCRIPT=false \
+      run bash /source/dist/script/docker/wrapper/setup.sh set \
+        --base-path "${TEMP_DIR}" --lang "${_lang}" build.arg_1 "${_kv}"
+    assert_failure
+    assert_output --partial "${_arg}"
+    assert_output --partial "base"
+    assert_output --regexp "${_auto}"
+    refute_output --partial "KEY=VALUE"
+    cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+    _norm="$(sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ //' <<< "${output}")"
+    _seen[${_lang}]="${_norm//${_arg}/ARG}"
+
+    WRAPPER_TRANSCRIPT=false \
+      run bash /source/dist/script/docker/wrapper/setup.sh add \
+        --base-path "${TEMP_DIR}" --lang "${_lang}" build.arg "${_kv}"
+    assert_failure
+    assert_output --partial "${_arg}"
+    assert_output --partial "base"
+    assert_output --regexp "${_auto}"
+    refute_output --partial "KEY=VALUE"
+    cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+  done
+  assert [ "${_seen[zh-TW]}" != "${_seen[en]}" ]
+  assert [ "${_seen[zh-CN]}" != "${_seen[en]}" ]
+  assert [ "${_seen[zh-CN]}" != "${_seen[zh-TW]}" ]
+  assert [ "${_seen[ja]}" != "${_seen[en]}" ]
+  grep -qE '(の|は|を|し|て|く|だ|さ|い|で|す)' <<< "${_seen[ja]}"
+}
+
+@test "setup set and add keep invalid value error for malformed build arg formats (#3071)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'TOML'
+[gui]
+mode = "off"
+TOML
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh set \
+      --base-path "${TEMP_DIR}" --lang en build.arg_1 "1BAD=x"
+  assert_failure
+  assert_output --partial "Invalid value"
+  refute_output --regexp "[Aa]utomatic"
+  cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh add \
+      --base-path "${TEMP_DIR}" --lang en build.arg "NOEQUALS"
+  assert_failure
+  assert_output --partial "Invalid value"
+  refute_output --regexp "[Aa]utomatic"
+  cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+
+  WRAPPER_TRANSCRIPT=false \
+    run bash /source/dist/script/docker/wrapper/setup.sh set \
+      --base-path "${TEMP_DIR}" --lang zh-TW build.arg_1 "NOEQUALS"
+  assert_failure
+  assert_output --partial "無效的值"
+  refute_output --partial "自動"
+  cmp -s "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+}
