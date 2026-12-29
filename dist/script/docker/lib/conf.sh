@@ -2405,7 +2405,7 @@ _conf_toml_skip_triple() {
   _ctst_i=$(( _ctst_i + 3 ))
   while (( _ctst_i < _ctst_n )); do
     _ctst_c="${_ctst_line:_ctst_i:1}"
-    if (( _ctst_esc )) && [[ "${_ctst_c}" == '\' ]]; then
+    if (( _ctst_esc )) && [[ "${_ctst_c}" == "\\" ]]; then
       _ctst_i=$(( _ctst_i + 2 )); continue
     fi
     if [[ "${_ctst_line:_ctst_i:3}" == "${_ctst_del}" ]]; then
@@ -2451,7 +2451,7 @@ _conf_toml_inline_comment() {
         if [[ "${_ctic_c}" == '=' ]]; then _ctic_eq=1; fi
       fi
     elif (( _ctic_st == 1 )); then
-      if [[ "${_ctic_c}" == '\' ]]; then _ctic_i=$(( _ctic_i + 1 ))
+      if [[ "${_ctic_c}" == "\\" ]]; then _ctic_i=$(( _ctic_i + 1 ))
       elif [[ "${_ctic_c}" == '"' ]]; then _ctic_st=0; fi
     elif [[ "${_ctic_c}" == "'" ]]; then
       _ctic_st=0
