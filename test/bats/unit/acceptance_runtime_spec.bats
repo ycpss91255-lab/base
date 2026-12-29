@@ -860,3 +860,20 @@ _assert_failed_for() {
   grep -Eq "(${_hp}|${_cp})" <<<"${output}" \
     || fail "failure output must include expected port (${_pair}): ${output}"
 }
+
+@test "acceptance custom runtime: fails with setting and values when resources.shm_size does not take effect (#2706)" {
+  _run_acceptance "shm_default"
+  _assert_failed_for "resources.shm_size"
+  grep -q '^probed_shm=' "${STATE_DIR}/observed.log" \
+    || fail "missing resources.shm_size runtime check: /dev/shm was never inspected with ipc=private and non-default shm_size"
+  local _bytes _kb _mb
+  _bytes="$(_meta_val CUSTOM_SHM_BYTES)"
+  _kb="$(( _bytes / 1024 ))"
+  _mb="$(( _bytes / 1048576 ))"
+  grep -qi 'shm' <<<"${output}" \
+    || fail "failure output must name shm_size setting: ${output}"
+  grep -Eq "(${_bytes}|${_kb}|${_mb})" <<<"${output}" \
+    || fail "failure output must include expected shm_size (${_mb}m / ${_bytes}): ${output}"
+  grep -Eq "(67108864|65536|64)" <<<"${output}" \
+    || fail "failure output must include actual /dev/shm size (64m / 65536 / 67108864): ${output}"
+}
