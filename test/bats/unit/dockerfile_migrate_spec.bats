@@ -1575,6 +1575,22 @@ $(diff -u "${TEMP_DIR}/lf.out" "${TEMP_DIR}/stripped")"
   _assert_smoke_crlf_parity repo_smoke_copy "${_in}" "${_want}"
 }
 
+@test "migration (smoke-copy): CRLF continued COPY matches LF, keeps CR, and is idempotent under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _in _want
+  _in=$'FROM devel AS devel-test\nCOPY \\\n     .base/test/smoke/ \\\n     /smoke_test/\nCOPY .base/test/smoke/ \\ \n     /smoke_test/\nCOPY \\\n     .base/test/smoke/test_helper.bash \\\n     .base/test/smoke/script_help.bats \\\n     /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\nCOPY \\\n     .base/dist/test/bats/smoke/shared/ \\\n     /smoke_test/\nCOPY \\\n     .base/dist/test/bats/smoke/devel-test/ \\\n     /smoke_test/\nCOPY .base/dist/test/bats/smoke/shared/ \\ \n     /smoke_test/\nCOPY .base/dist/test/bats/smoke/devel-test/ \\ \n     /smoke_test/\nCOPY \\\n     .base/dist/test/bats/smoke/shared/test_helper.bash \\\n     .base/dist/test/bats/smoke/devel-test/script_help.bats \\\n     /smoke_test/\n'
+  _assert_smoke_crlf_parity smoke_copy "${_in}" "${_want}"
+}
+
+@test "migration (repo-smoke-copy): CRLF continued COPY matches LF, keeps CR, and is idempotent under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _in _want
+  _in=$'FROM devel AS devel-test\nCOPY \\\n     test/smoke/ \\\n     /smoke_test/\nCOPY test/smoke/ \\ \n     /smoke_test/\nCOPY \\\n     test/smoke/repo_helper.bash \\\n     test/smoke/own.bats \\\n     /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\nCOPY \\\n     test/bats/smoke/shared/ \\\n     /smoke_test/\nCOPY \\\n     test/bats/smoke/devel-test/ \\\n     /smoke_test/\nCOPY test/bats/smoke/shared/ \\ \n     /smoke_test/\nCOPY test/bats/smoke/devel-test/ \\ \n     /smoke_test/\nCOPY \\\n     test/bats/smoke/shared/repo_helper.bash \\\n     test/bats/smoke/devel-test/own.bats \\\n     /smoke_test/\n'
+  _assert_smoke_crlf_parity repo_smoke_copy "${_in}" "${_want}"
+}
+
 # ── migration (flat-to-dist): v0.41.0 flat .base/ layout -> .base/dist/ ──────
 # The stable layout deployed on every consumer is the FLAT one: .base/config,
 # .base/script/... . The dist relocation deleted both. downstream_to_dist
