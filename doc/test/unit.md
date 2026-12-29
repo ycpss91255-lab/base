@@ -3819,7 +3819,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (37)
+### test/bats/unit/env_emit_spec.bats (29)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -3855,14 +3855,6 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env emits env.toml [environment] entries under a service env header (#1135)` | ADR-37 splits service runtime env into env.toml. The emitter must produce a headed section so the operator can see which file each block came from, and each key must land single-quoted (the same format _emit_env_file_line uses for setup.toml entries). |
 | `write_container_env omits the service env section when the parameter is empty (#1135)` | An empty service_env_str means the repo carries no env.toml entries. The section header must not appear -- a headed empty block misleads the operator into thinking the file was read but had nothing. |
 | `write_container_env emits both infra and service env sections (#1135)` | The two env sources (setup.toml infra + env.toml service) and the watchdog block must coexist in one .env file. A merge bug would drop one source or intermingle their headers. |
-| `_migrate_env_to_local renames a hand-written .env to .env.local (#868)` | - |
-| `_migrate_env_to_local: the migration notice names the command that regenerates .env (base#1355)` | The migration notice explains WHY the hand-written .env had to move: the toolchain regenerates it. The command it names for that has to be the one that does, or the explanation points at a help screen (base#1355) |
-| `_migrate_env_to_local: the conflict notice names the command that regenerates .env (base#1355)` | Same promise in the conflict notice, the branch where both files exist |
-| `_migrate_env_to_local is inert on a second run (#868)` | - |
-| `_migrate_env_to_local leaves a generated .env alone (#868)` | - |
-| `_migrate_env_to_local leaves a comment-only scaffold alone (#868)` | - |
-| `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
-| `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -9198,9 +9190,8 @@ defined as "runs on every stage". So every spec lands in `shared/` --
 deciding which ones belong to one stage is a per-repo judgement this
 migration deliberately does not make.
 
-Apply policy follows _migrate_env_to_local: a shape it recognises is healed
-idempotently; anything ambiguous is warned about and left alone, never
-force-rewritten.
+Apply policy: a shape it recognises is healed idempotently; anything
+ambiguous is warned about and left alone, never force-rewritten.
 
 | Test | Description |
 |------|-------------|

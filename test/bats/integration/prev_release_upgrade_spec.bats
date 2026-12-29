@@ -660,21 +660,6 @@ _resolve_consumer_env() {
 #   protected-path arm is satisfied by the comment-only file the following
 #   apply re-scaffolds under the same name.
 #
-#   Two upgrades, because today's fixture window and tomorrow's put the
-#   operator's file in different places and the arm has to hold in both.
-#   Every release the window can currently supply predates the `.env` ->
-#   `.env.local` rule flip (base#868), so the file the seeded release loads is
-#   `.env`: `_migrate_env_to_local` moves it inside the FIRST resync
-#   (init.sh:1211) and the converter would take it away again further down
-#   that same resync, which is the arm that goes red today. Once the window
-#   slides onto a release past base#868 the seeded file is already the override
-#   file, the first upgrade stops being a migration, and the resync that
-#   runs with an override file simply sitting there -- the steady state
-#   every consumer is permanently in -- is the SECOND one. Asserting after
-#   both is what keeps this arm asking base#1163's question across that
-#   slide instead of going quiet, the way base#1084 records the base#1077 arms
-#   doing.
-#
 #   The sibling base#868 arm cannot stand in for either half: it reads
 #   `.env.local` by name and the loss recreates that name as a comment-only
 #   scaffold, so it is satisfied by the file whose emptiness is the defect.
