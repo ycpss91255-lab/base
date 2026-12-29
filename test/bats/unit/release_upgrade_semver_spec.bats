@@ -460,3 +460,42 @@ EOF
   [[ "${_seen}" == "v0.44.0" || "${_seen}" == "refs/tags/v0.44.0" ]] \
     || fail "expected pushed tag v0.44.0, got '${_seen}'"
 }
+
+_annotate_tag() {
+  local _repo="${1}" _tag="${2}"
+  git -C "${_repo}" tag -f -a -m "release ${_tag}" "${_tag}" "${_tag}^{commit}" >/dev/null
+}
+
+_shallow_tag_checkout() {
+  local _origin="${1}" _wd="${2}" _tag="${3}"
+  _init_repo "${_wd}"
+  git -C "${_wd}" remote add origin "file://${_origin}"
+  git -C "${_wd}" fetch -q --no-tags --depth=1 origin "+refs/tags/${_tag}:refs/tags/${_tag}"
+  git -C "${_wd}" checkout -q "refs/tags/${_tag}"
+}
+
+@test "self-test.yaml: release job tag fetch leaves every published v* tag readable in a shallow checkout" {
+  local _fetch _origin="${SCRATCH}/origin" _wd="${SCRATCH}/wd-real" _t
+  _fetch="$(_release_step_index run '(?s)git[[:space:]]+fetch.*refs/tags/v\*')"
+  [[ -n "${_fetch}" ]] || fail "no release step fetches refs/tags/v*"
+
+  _init_repo "${_origin}"
+  _tag_commit "${_origin}" v0.41.0 upgrade.sh _rc9_upgrade_body
+  _tag_commit "${_origin}" dev-1 ""
+  _tag_commit "${_origin}" v0.43.0-rc9 dist/script/base/upgrade.sh _rc9_upgrade_body
+  _tag_commit "${_origin}" v0.43.0 dist/script/base/upgrade.sh _rc9_upgrade_body
+  for _t in v0.41.0 dev-1 v0.43.0-rc9 v0.43.0; do
+    _annotate_tag "${_origin}" "${_t}"
+  done
+  _shallow_tag_checkout "${_origin}" "${_wd}" v0.43.0
+  assert_equal "$(git -C "${_wd}" tag -l)" "v0.43.0"
+
+  _make_stub_check "${_wd}" "${SCRATCH}/real.args" 0
+  _write_release_step_script "${_fetch}" v0.43.0 "${_wd}" "${BATS_TEST_TMPDIR}/fetch_real.sh"
+  run bash --noprofile --norc -eo pipefail "${BATS_TEST_TMPDIR}/fetch_real.sh"
+  assert_success
+
+  assert_equal "$(git -C "${_wd}" tag -l | sort)" "$(printf '%s\n' v0.41.0 v0.43.0 v0.43.0-rc9)"
+  assert_equal "$(git -C "${_wd}" show refs/tags/v0.41.0:upgrade.sh)" "$(_rc9_upgrade_body)"
+  assert_equal "$(git -C "${_wd}" show refs/tags/v0.43.0-rc9:dist/script/base/upgrade.sh)" "$(_rc9_upgrade_body)"
+}
