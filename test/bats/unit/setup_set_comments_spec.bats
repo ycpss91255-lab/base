@@ -84,6 +84,58 @@ EOF
   assert_output ""
 }
 
+@test "setup set tells hashes after unpaired quotes in single-line triple-quoted strings from comments (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[lifecycle]
+watchdog_check = """a " # in""" # out
+
+[environment]
+env_1 = '''A=it's # y''' # lit
+env_2 = """B=\""" # in""" # esc
+env_3 = '''C=\''' # bs
+
+[[build.args]]
+key = "K" # ka
+value = """v " #1""" # va
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[lifecycle]
+watchdog_check = "echo ready" # out
+
+[environment]
+env_1 = "A=1" # lit
+env_2 = "B=2" # esc
+env_3 = "C=3" # bs
+
+[[build.args]]
+key = "K" # ka
+value = "w#2" # va
+EOF
+
+  run main set lifecycle.watchdog_check 'echo ready' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_1 A=1 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_2 B=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_3 C=3 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set build.arg_1 'K=w#2' --base-path "${TEMP_DIR}" -q
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'lifecycle\twatchdog_check\techo ready'
+  assert_line $'environment\tenv_1\tA=1'
+  assert_line $'environment\tenv_2\tB=2'
+  assert_line $'environment\tenv_3\tC=3'
+  assert_line $'build\targ_1\tK=w#2'
+}
+
 @test "setup set preserves hash inside double-quoted, single-quoted, escaped and tight-comment values (#2982)" {
   cat > "${TEMP_DIR}/setup.toml" <<'EOF'
 [environment]
