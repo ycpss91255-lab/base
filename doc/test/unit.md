@@ -1814,7 +1814,7 @@ still arrive as 1.
 | `yaml_step_run: a step that carries no run: yields NOTHING, not 'null' (#1013)` | The load-bearing case for every caller's `[ -s ... ]` guard. yq answers a missing key with the literal `null` at status 0, which is a one-line script the guard accepts and bash runs as a command -- so a spec asserting "this step fails" passes on `null: command not found` against a workflow whose step runs no shell at all. |
 | `yaml_step_run: a step name that matches nothing yields nothing (#1013)` | The other end of the same contract -- a step name that resolves to nothing (a rename, a typo) must be empty output, which is what turns a caller's guard into a loud failure instead of a silently empty run. |
 
-### test/bats/unit/completions_spec.bats (43)
+### test/bats/unit/completions_spec.bats (44)
 
 Unit tests for the opt-in shell tab-completion installer
 `dist/script/base/completions.sh` (#653, ADR-00000011), reached as `just
@@ -1869,6 +1869,7 @@ hint, default `$SHELL` detection, and uninstall.
 | `uninstall removes identical content under bash noclobber (#2956)` | - |
 | `uninstall keeps a loader missing only the final newline (#2956)` | - |
 | `uninstall reports a first-byte mismatch even with a large producer (#2956)` | - |
+| `install zsh changes nothing when just.bak cannot be written (#2956)` | - |
 
 ### test/bats/unit/compose_emit/blocks_spec.bats (42)
 

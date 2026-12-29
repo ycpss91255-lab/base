@@ -655,3 +655,15 @@ _check_generator_failure() {
   refute_output --partial "could not generate"
   cmp "${SANDBOX}/original" "${FISH_TARGET}"
 }
+
+@test "install zsh changes nothing when just.bak cannot be written (#2956)" {
+  local _dir="${ZSH_TARGET%/*}"
+  _mine "${ZSH_TARGET}"
+  mkdir "${_dir}/just.bak"
+  LOG_FORMAT=text run "${COMPLETIONS}" install --shell zsh
+  assert_failure
+  assert_output --partial "${_dir}/just.bak"
+  assert_equal "$(cat "${ZSH_TARGET}")" "mine: ${ZSH_TARGET}"
+  run find "${_dir}" -mindepth 1 ! -path "${ZSH_TARGET}" ! -path "${_dir}/just.bak"
+  assert_output ""
+}
