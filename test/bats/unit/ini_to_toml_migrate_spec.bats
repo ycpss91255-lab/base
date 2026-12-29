@@ -1716,3 +1716,204 @@ EOF
     assert_equal "$(( _gate_rc == 0 ))" "$(( _load_rc == 0 ))"
   done
 }
+
+_i3037_mock_docker() {
+  mkdir -p "${TEMP_DIR}/mock"
+  printf '#!/bin/bash\ncase "$1" in\n  image) exit 0 ;;\n  run) exec /usr/local/bin/toml-bridge --tables ;;\n  *) exit 1 ;;\nesac\n' > "${TEMP_DIR}/mock/docker"
+  chmod +x "${TEMP_DIR}/mock/docker"
+}
+
+_i3037_init_repo() {
+  local _dir="$1"
+  mkdir -p "${_dir}/.base"
+  cp -a /source/. "${_dir}/.base/"
+  rm -rf "${_dir}/.base/.git"
+  cp "${_dir}/.base/dist/dockerfile/Dockerfile" "${_dir}/Dockerfile"
+  git -C "${_dir}" init -q -b main
+  git -C "${_dir}" config user.email t@t
+  git -C "${_dir}" config user.name t
+  git -C "${_dir}" add -A
+  git -C "${_dir}" commit -q -m "chore: init"
+}
+
+_i3037_upgrade_merge() {
+  local _dir="$1" _tree _side _merge
+  _tree="$(git -C "${_dir}" rev-parse 'HEAD^{tree}')"
+  _side="$(git -C "${_dir}" commit-tree "${_tree}" -m $'Squashed .base\n\ngit-subtree-dir: .base')"
+  _merge="$(git -C "${_dir}" commit-tree "${_tree}" -p HEAD -p "${_side}" -m 'chore: upgrade .base')"
+  git -C "${_dir}" update-ref HEAD "${_merge}"
+}
+
+_i3037_seed_untracked_ini() {
+  local _dir="$1"
+  printf '[network]\nipc = private\n' > "${_dir}/.setup.conf"
+  printf '[resources]\nshm_size = 777m\n' > "${_dir}/.setup.conf.local"
+  printf '# OLD\n' > "${_dir}/.setup.conf.bak"
+  printf '# OLD local\n' > "${_dir}/.setup.conf.local.bak"
+  chmod 600 "${_dir}/.setup.conf" "${_dir}/.setup.conf.local" \
+    "${_dir}/.setup.conf.bak" "${_dir}/.setup.conf.local.bak"
+  cp "${_dir}/.setup.conf" "${TEMP_DIR}/orig.conf"
+  cp "${_dir}/.setup.conf.local" "${TEMP_DIR}/orig.local"
+}
+
+_i3037_assert_non_defer_retires() {
+  local _dir="$1"
+  assert_success
+  refute [ -e "${_dir}/.setup.conf" ]
+  refute [ -e "${_dir}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_dir}/.setup.conf.bak.1"
+  cmp "${TEMP_DIR}/orig.local" "${_dir}/.setup.conf.local.bak.1"
+  assert_equal "$(cat "${_dir}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_dir}/.setup.conf.local.bak")" '# OLD local'
+}
+
+@test "upgrade init keeps untracked .setup.conf and .setup.conf.local with prior backups and emits upgrade_state (#3037)" {
+  local _repo="${TEMP_DIR}/repo" _f
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  assert_output --partial 'setup.toml'
+  grep -Fq 'ipc = "private"' "${_repo}/setup.toml"
+  grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  for _f in .setup.conf .setup.conf.local .setup.conf.bak .setup.conf.local.bak; do
+    assert_equal "$(stat -c %a "${_repo}/${_f}")" "600"
+  done
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+}
+
+@test "upgrade init prints distinct localized deferred-move notices in four locales (#3037)" {
+  local _lang _repo _line _norm
+  local -A _seen=()
+  _i3037_mock_docker
+  for _lang in en zh-TW zh-CN ja; do
+    _repo="${TEMP_DIR}/lang-${_lang}"
+    _i3037_init_repo "${_repo}"
+    _i3037_upgrade_merge "${_repo}"
+    _i3037_seed_untracked_ini "${_repo}"
+    cd "${_repo}"
+    run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+      _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh --lang "${_lang}"
+    assert_success
+    assert [ -f "${_repo}/.setup.conf" ]
+    assert [ -f "${_repo}/.setup.conf.local" ]
+    _line="$(grep -F '.setup.conf' <<< "${output}" | grep -F 'setup.toml' | grep -F 'setup apply' | head -n 1 || true)"
+    [[ -n "${_line}" ]] || fail "${_lang} missing deferred notice for .setup.conf: ${output}"
+    _norm="${_line//${_repo}/REPO}"
+    [[ -z "${_seen[conf:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[conf:${_norm}]}: ${_norm}"
+    _seen[conf:${_norm}]="${_lang}"
+    _line="$(grep -F '.setup.conf.local' <<< "${output}" | grep -F 'setup.local.toml' | grep -F 'setup apply' | head -n 1 || true)"
+    [[ -n "${_line}" ]] || fail "${_lang} missing deferred notice for .setup.conf.local: ${output}"
+    _norm="${_line//${_repo}/REPO}"
+    [[ -z "${_seen[local:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[local:${_norm}]}: ${_norm}"
+    _seen[local:${_norm}]="${_lang}"
+  done
+}
+
+@test "upgrade init also defers when invoked by a legacy upgrade.sh without _WRAPPER_VERB (#3037)" {
+  local _repo="${TEMP_DIR}/legacy"
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  printf '#!/usr/bin/env bash\nunset _WRAPPER_VERB\nbash .base/dist/script/base/init.sh\n' > "${TEMP_DIR}/upgrade.sh"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash "${TEMP_DIR}/upgrade.sh"
+  assert_success
+  assert [ -f "${_repo}/setup.toml" ]
+  assert [ -f "${_repo}/setup.local.toml" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+}
+
+_i3037_subtree_add_repo() {
+  local _dir="$1" _tree _side
+  mkdir -p "${_dir}"
+  git -C "${_dir}" init -q -b main
+  git -C "${_dir}" config user.email t@t
+  git -C "${_dir}" config user.name t
+  git -C "${_dir}" commit -q --allow-empty -m empty
+  mkdir -p "${_dir}/.base"
+  cp -a /source/. "${_dir}/.base/"
+  rm -rf "${_dir}/.base/.git"
+  cp "${_dir}/.base/dist/dockerfile/Dockerfile" "${_dir}/Dockerfile"
+  git -C "${_dir}" add -A
+  _tree="$(git -C "${_dir}" write-tree)"
+  _side="$(git -C "${_dir}" commit-tree "${_tree}" -m $'Squashed .base\n\ngit-subtree-dir: .base')"
+  git -C "${_dir}" update-ref HEAD "$(git -C "${_dir}" commit-tree "${_tree}" -p HEAD -p "${_side}" -m add)"
+}
+
+@test "init does not defer INI backup unless both upgrade caller and subtree upgrade merge match (#3037)" {
+  local _repo _tree _side
+  run bash -c 'source /source/dist/script/base/init.sh && declare -F _init_defer_env >/dev/null && declare -F _init_legacy_upgrade_parent >/dev/null'
+  assert_success
+  _i3037_mock_docker
+
+  _repo="${TEMP_DIR}/direct"
+  _i3037_init_repo "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env -u _WRAPPER_VERB PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash .base/dist/script/base/init.sh
+  _i3037_assert_non_defer_retires "${_repo}"
+
+  _repo="${TEMP_DIR}/merge-only"
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env -u _WRAPPER_VERB PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash .base/dist/script/base/init.sh
+  _i3037_assert_non_defer_retires "${_repo}"
+
+  _repo="${TEMP_DIR}/verb-only"
+  _i3037_init_repo "${_repo}"
+  _tree="$(git -C "${_repo}" rev-parse 'HEAD^{tree}')"
+  _side="$(git -C "${_repo}" commit-tree "${_tree}" -m 'feature branch')"
+  git -C "${_repo}" update-ref HEAD "$(git -C "${_repo}" commit-tree "${_tree}" -p HEAD -p "${_side}" -m merge)"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  _i3037_assert_non_defer_retires "${_repo}"
+
+  _repo="${TEMP_DIR}/subtree-add"
+  _i3037_subtree_add_repo "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  _i3037_assert_non_defer_retires "${_repo}"
+}
+
+@test "upgrade init still retires a git-tracked .setup.conf while keeping untracked .setup.conf.local (#3037)" {
+  local _repo="${TEMP_DIR}/tracked"
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  printf '[network]\nipc = private\n' > "${_repo}/.setup.conf"
+  git -C "${_repo}" add -f .setup.conf
+  git -C "${_repo}" commit -q -m "chore: track conf"
+  _i3037_upgrade_merge "${_repo}"
+  printf '[resources]\nshm_size = 777m\n' > "${_repo}/.setup.conf.local"
+  chmod 600 "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/orig.local"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  grep -Fq 'ipc = "private"' "${_repo}/setup.toml"
+  grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+  refute [ -e "${_repo}/.setup.conf" ]
+  assert [ -f "${_repo}/.setup.conf.bak" ]
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
+  refute [ -e "${_repo}/.setup.conf.local.bak" ]
+}
