@@ -654,3 +654,52 @@ EOS
   refute_output --partial "Tearing down containers"
   refute_line --regexp '^docker '
 }
+
+@test "stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-other "${TEMP_DIR}/other"
+  seed_argv_hooks "${SANDBOX}" stop
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOS'
+_reclaim_orphan_projects() {
+  touch "${TEMP_DIR}/reclaimed"
+}
+EOS
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker' >> "${TEMP_DIR}/docker.log"
+printf ' %q' "$@" >> "${TEMP_DIR}/docker.log"
+printf '\n' >> "${TEMP_DIR}/docker.log"
+if [[ "$1" == "ps" ]]; then
+  cat "${DOCKER_PS_A_FILE}"
+  exit 0
+fi
+printf 'docker'
+printf ' %q' "$@"
+printf '\n'
+if [[ "$1" == "compose" && -n "${COMPOSE_EXIT:-}" ]]; then
+  exit "${COMPOSE_EXIT}"
+fi
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  local _rc
+  for _rc in 0 42; do
+    rm -f "${HOOK_ARGV_DIR}/pre" "${HOOK_ARGV_DIR}/post" "${TEMP_DIR}/reclaimed"
+    : > "${TEMP_DIR}/docker.log"
+    printf 'compose_exit=%s\n' "${_rc}"
+    COMPOSE_EXIT="${_rc}" run bash "${SANDBOX}/stop.sh" -v --prune -- --help
+    assert_equal "${status}" "${_rc}"
+    assert_output --partial "compose"
+    assert_output --partial "down"
+    assert_output --partial "--help"
+    refute_output --partial "Tearing down containers"
+    refute_output --partial "No containers found"
+    refute_output --partial "another checkout"
+    refute_output --partial "cannot be applied"
+    grep -Eq '^docker compose (.* )?down (.* )?--help$' "${TEMP_DIR}/docker.log"
+    ! grep -Eq '^docker (ps|network|image|stop|rm) ' "${TEMP_DIR}/docker.log"
+    [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+    [[ ! -e "${TEMP_DIR}/reclaimed" ]]
+  done
+}
