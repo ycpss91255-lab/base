@@ -90,11 +90,7 @@ usage() {
                  需確認，可用 -y 跳過。之後會自動重跑 setup。
   -y, --yes      略過 --reset-conf 的互動確認
   --no-cache     強制不使用 cache 重建
-  --no-prune     關閉成功 build 後自動清掉被取代的舊 image (#387)。預設行為:
-                 若新 build 更新了同名 tag 且舊 ID 沒被其他 tag 引用,會 docker
-                 rmi 它，避免 dangling <none>:<none> 累積。--no-prune 保留舊
-                 image 供 rollback / debug。Buildx cache 不受影響（要清用
-                 prune.sh --builder）。
+  --no-prune     建置後不自動刪除舊映像或保留 tag。其他目錄的映像仍會在建置前保留。
   --clean-tools  build 結束後移除本地 test-tools image（預設保留以加速下次 build）
   --dry-run      只印出將執行的 docker 指令，不實際執行
   -v, --verbose  詳細 docker 輸出（BUILDKIT_PROGRESS=plain）。build 卡住時用 —
@@ -143,11 +139,7 @@ EOF
                  需确认，可用 -y 跳过。之后会自动重跑 setup。
   -y, --yes      跳过 --reset-conf 的交互确认
   --no-cache     强制不使用 cache 重建
-  --no-prune     关闭成功 build 后自动清掉被取代的旧 image (#387)。默认行为:
-                 若新 build 更新了同名 tag 且旧 ID 没被其他 tag 引用,会 docker
-                 rmi 它，避免 dangling <none>:<none> 累积。--no-prune 保留旧
-                 image 供 rollback / debug。Buildx cache 不受影响（要清用
-                 prune.sh --builder）。
+  --no-prune     构建后不自动删除旧镜像或保留 tag。其他目录的镜像仍会在构建前保留。
   --clean-tools  build 结束后移除本地 test-tools image（默认保留以加速下次 build）
   --dry-run      只打印将执行的 docker 命令，不实际执行
   -v, --verbose  详细 docker 输出（BUILDKIT_PROGRESS=plain）。build 卡住时用 —
@@ -199,12 +191,8 @@ EOF
                  その後 setup を再実行。
   -y, --yes      --reset-conf の確認プロンプトをスキップ
   --no-cache     キャッシュを使わず強制リビルド
-  --no-prune     ビルド成功後の自動 prune-predecessor を無効化 (#387)。デフォル
-                 ト動作: 新しいビルドが同一タグの ID を更新し、旧 ID を他のタグ
-                 が参照していない場合に `docker rmi` で削除 — dangling
-                 `<none>:<none>` の累積を防ぎます。--no-prune は旧 image を残
-                 し、ロールバック / 比較デバッグに使えます。Buildx cache は触れ
-                 ません（`prune.sh --builder` を使用）。
+  --no-prune     ビルド後に旧イメージや保持タグを自動削除しません。
+                 他のディレクトリのイメージはビルド前に保持します。
   --clean-tools  build 終了後にローカル test-tools image を削除（デフォルトは保持）
   --dry-run      実行される docker コマンドを表示するのみ（実行はしない）
   -v, --verbose  docker の詳細出力（BUILDKIT_PROGRESS=plain）。build がハング
@@ -260,14 +248,8 @@ Options:
                  the fresh conf.
   -y, --yes      Skip the --reset-conf confirmation prompt
   --no-cache     Force rebuild without cache
-  --no-prune     Disable post-build auto-prune of the displaced predecessor
-                 image (#387). By default, if a successful build moves the
-                 tag's image ID and the old ID is no longer referenced by
-                 any other tag, build.sh runs `docker rmi <old-id>` so
-                 dangling <none>:<none> images do not accumulate. Pass
-                 --no-prune to keep the previous image for rollback /
-                 diff-debug. Buildx cache is never touched (use
-                 `prune.sh --builder` for that).
+  --no-prune     Skip automatic removal of old images and kept tags after build.
+                 Images from other checkouts are still kept before building.
   --clean-tools  Remove the local test-tools image after build (default: keep for faster next build)
   --dry-run      Print the docker commands that would run, but do not execute
   -v, --verbose  Verbose docker output (BUILDKIT_PROGRESS=plain). Use when a
@@ -693,7 +675,9 @@ main() {
     _compose_project build "${_compose_args[@]}" "${TARGET}"
   fi
 
-  [[ "${DRY_RUN}" == true ]] || _release_held_images "${_full_tag}"
+  if [[ "${DRY_RUN}" != true && "${NO_PRUNE}" != true ]]; then
+    _release_held_images "${_full_tag}"
+  fi
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true \
       && -n "${_pre_build_id}" ]]; then
     [[ "${_own_predecessor}" == false && "${#_HELD_REFS[@]}" -gt 0 ]] \
