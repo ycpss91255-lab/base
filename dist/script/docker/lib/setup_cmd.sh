@@ -2090,6 +2090,11 @@ _setup_apply() {
     esac
   done
 
+  local _checked_key="" _checked_value=""
+  for _arg in "TZ=${tz}" "APT_MIRROR_UBUNTU=${apt_mirror_ubuntu}" "APT_MIRROR_DEBIAN=${apt_mirror_debian}"; do
+    _env_checked_line setup.toml "${_arg}" _checked_key _checked_value || return 1
+  done
+
   # TARGETARCH override: scalar `[build] target_arch` sits alongside
   # the arg_N list. Empty = let BuildKit auto-fill from host /
   # --platform (no --build-arg passed, no compose build.arg emitted).
