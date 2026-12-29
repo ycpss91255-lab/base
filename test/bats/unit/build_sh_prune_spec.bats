@@ -63,8 +63,14 @@ _know_checkout() {
   printf '%s\n' "${_real}" > "${XDG_STATE_HOME}/base-docker/checkouts/${_id}"
 }
 
+_build_kept_files() {
+  local _dir="${XDG_STATE_HOME}/base-docker/kept"
+  [[ -d "${_dir}" ]] || return 0
+  find "${_dir}" -maxdepth 1 -type f | LC_ALL=C sort
+}
+
 _seed_kept_in_store() {
-  local _keeper="$1" _base_tag="$2" _id="$3" _lbl="$4" _tmp
+  local _keeper="$1" _base_tag="$2" _id="$3" _lbl="$4" _tmp _before _after
   cat > "${TEMP_DIR}/seed_kept.sh" <<'EOS'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -72,6 +78,7 @@ source /source/dist/script/docker/lib/_lib.sh
 source /source/dist/script/docker/lib/wrapper.sh
 _hold_image "$@"
 EOS
+  _before="$(_build_kept_files)"
   : > "${DOCKER_STORE_SEEDED}"
   _tmp="${DOCKER_STORE_FILE}.seed"
   awk -F'\t' -v t="${_base_tag}" '$1 != t' "${DOCKER_STORE_FILE}" > "${_tmp}"
@@ -82,6 +89,8 @@ EOS
   mv -f "${_tmp}" "${DOCKER_STORE_FILE}"
   : > "${DOCKER_TAG_LOG}"
   : > "${DOCKER_CALL_LOG}"
+  _after="$(_build_kept_files)"
+  comm -13 <(printf '%s\n' "${_before}") <(printf '%s\n' "${_after}") | sed '/^$/d' | head -n 1
 }
 
 _setup_checkout_dir() {
@@ -685,9 +694,9 @@ teardown() {
   _other_id="${_other_id:-11111111111111111111111111111111}"
   _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
 
-  _seed_kept_in_store "${_other}" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${_own_id}"
-  _seed_kept_in_store "${SANDBOX}" mockuser/mockimg:devel "sha256:cccc333333330000000000000000000000000000000000000000000000000000" "${_other_id}"
-  _seed_kept_in_store "${_other}" mockuser/mockimg:runtime "sha256:dddd444444440000000000000000000000000000000000000000000000000000" "${_own_id}"
+  _seed_kept_in_store "${_other}" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${_own_id}" >/dev/null
+  _seed_kept_in_store "${SANDBOX}" mockuser/mockimg:devel "sha256:cccc333333330000000000000000000000000000000000000000000000000000" "${_other_id}" >/dev/null
+  _seed_kept_in_store "${_other}" mockuser/mockimg:runtime "sha256:dddd444444440000000000000000000000000000000000000000000000000000" "${_own_id}" >/dev/null
   printf 'mockuser/mockimg:devel\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}" >> "${DOCKER_STORE_FILE}"
   : > "${DOCKER_STORE_SEEDED}"
   export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
@@ -707,7 +716,7 @@ teardown() {
 
 @test "build.sh keeps this checkout's kept tag when the rebuild fails (base#1551)" {
   local _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
-  _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${_own_id}"
+  _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${_own_id}" >/dev/null
   : > "${DOCKER_STORE_SEEDED}"
   export DOCKER_BUILD_RC=1
 
@@ -836,7 +845,59 @@ _run_without_build_wrapper() {
 }
 
 @test "run.sh removes its own kept devel tag after building devel itself (base#1551)" {
-  _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${OWN_CHECKOUT_ID}"
+  _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${OWN_CHECKOUT_ID}" >/dev/null
   _run_without_build_wrapper
   assert_output --regexp 'compose .* build devel.*rmi mockuser/mockimg:devel-kept-aaaa11111111'
+}
+
+_assert_no_prune_help() {
+  local _section="${output#*  --no-prune }"
+  _section="${_section%%  --clean-tools *}"
+  _section="$(printf '%s' "${_section}" | tr -s '[:space:]' ' ')"
+  [[ "${_section}" =~ $1 ]]
+  [[ "${_section}" =~ $2 ]]
+}
+
+@test "build.sh --no-prune keeps another checkout image before build and leaves own kept tags untouched after build (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id _rec
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  _rec="$(_seed_kept_in_store "${_other}" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${OWN_CHECKOUT_ID}")"
+  printf 'mockuser/mockimg:runtime\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}" >> "${DOCKER_STORE_FILE}"
+  printf 'mockuser/mockimg:devel\tsha256:cccc333333330000000000000000000000000000000000000000000000000000\t%s\n' "${OWN_CHECKOUT_ID}" >> "${DOCKER_STORE_FILE}"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
+
+  run bash "${SANDBOX}/build.sh" --no-prune devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  assert [ -f "${_rec}" ]
+
+  export DOCKER_INSPECT_POST_ID="sha256:ffff666666660000000000000000000000000000000000000000000000000000"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "sha256:eeee55555555"
+}
+
+@test "build.sh --help explains --no-prune keeps foreign images and skips removing kept tags in all four languages (base#1551)" {
+  run bash "${SANDBOX}/build.sh" --help
+  assert_success
+  _assert_no_prune_help '(kept|-kept-)' '(other|another|foreign).*(checkout|director)'
+
+  run bash "${SANDBOX}/build.sh" --lang zh-TW --help
+  assert_success
+  _assert_no_prune_help '(保留.*tag|-kept-|保留標籤)' '(其他|別的|另一個).*(目錄|checkout).*保留'
+
+  run bash "${SANDBOX}/build.sh" --lang zh-CN --help
+  assert_success
+  _assert_no_prune_help '(保留.*tag|-kept-|保留标签)' '(其他|别的|另一个).*(目录|checkout).*保留'
+
+  run bash "${SANDBOX}/build.sh" --lang ja --help
+  assert_success
+  _assert_no_prune_help '(保持.*(タグ|tag)|-kept-|残.*(タグ|tag))' '(他|別).*(ディレクトリ|checkout).*(保持|残)'
 }

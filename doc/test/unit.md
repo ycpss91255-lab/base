@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (24)
+### test/bats/unit/build_sh_prune_spec.bats (26)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -517,6 +517,8 @@ mentions the `--no-prune` flag.
 | `run.sh hands compose the same checkout id as build.sh when it builds the image itself (base#1551)` | - |
 | `run.sh keeps another checkout's runtime image before building devel itself (base#1551)` | - |
 | `run.sh removes its own kept devel tag after building devel itself (base#1551)` | - |
+| `build.sh --no-prune keeps another checkout image before build and leaves own kept tags untouched after build (base#1551)` | - |
+| `build.sh --help explains --no-prune keeps foreign images and skips removing kept tags in all four languages (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
