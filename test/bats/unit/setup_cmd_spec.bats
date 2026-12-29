@@ -125,6 +125,19 @@ esac'
   done
 }
 
+@test "apply accepts an explicitly supplied group holding a hash, right bracket, or trailing dollar (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name
+  for name in 'a#b' 'a]b' 'x$'; do
+    export USER_GROUP="${name}"
+    _apply_primary_group devs
+    assert_success
+    refute_output --partial "not a valid group name"
+    assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
