@@ -321,9 +321,6 @@ setup() {
     _f="/source/dist/script/docker/wrapper/${_w}.sh"
     run grep -F '_load_env_optional "${FILE_PATH}/.env.generated"' "${_f}"
     assert_success
-    # A bare `_load_env "<path>"` is the unconditional source. The
-    # optional loader's own name survives this pattern (it is followed by
-    # `_optional`, not by a quote), so the two are told apart by shape.
     run grep -E '_load_env "' "${_f}"
     assert_failure
   done
