@@ -237,6 +237,21 @@ ENV
   done
 }
 
+@test "_load_env expands LC_ALL inside default words and as an alternate condition (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  printf '%s\n' 'NESTED=pre${X:-${LC_ALL}}post' 'ALT=${LC_ALL:+a}/${LC_ALL+a}' > "${file}"
+  local script='source "$1"; _load_env "$2"; printenv NESTED ALT'
+  run env -u X -u LC_ALL bash -e -c "${script}" bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' prepost /)"
+  run env -u X LC_ALL= bash -e -c "${script}" bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' prepost /a)"
+  run env -u X LC_ALL=C.UTF-8 bash -e -c "${script}" bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' preC.UTF-8post a/a)"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
