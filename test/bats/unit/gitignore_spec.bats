@@ -343,6 +343,43 @@ EOF
   assert_equal "${_second}" "${_first}"
 }
 
+@test "_prune_retired_entries: prunes CRLF retired entry below marker while keeping above-marker and CRLF bytes (#2994)" {
+  _stub_retired
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf 'legacy.retired\r\n# managed by template (do not remove)\r\n.env\r\nlegacy.retired\r\ncompose.yaml\r\n' > "${_f}"
+  printf 'legacy.retired\r\n# managed by template (do not remove)\r\n.env\r\ncompose.yaml\r\n' > "${_want}"
+  run _prune_retired_entries "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _prune_retired_entries "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_gitignore: prunes CRLF retired entry below marker and keeps CRLF on full sync (#2994)" {
+  _stub_retired
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  {
+    printf 'legacy.retired\r\n# managed by template (do not remove)\r\n'
+    _canonical_gitignore_entries | _to_crlf
+    printf 'legacy.retired\r\n'
+  } > "${_f}"
+  {
+    printf 'legacy.retired\r\n# managed by template (do not remove)\r\n'
+    _canonical_gitignore_entries | _to_crlf
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
 # why: Deterministic output
 @test "_canonical_gitignore_entries: list is stable order" {
   # Two calls must produce byte-identical output (consumers may diff).

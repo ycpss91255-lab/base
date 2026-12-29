@@ -4405,7 +4405,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (62)
+### test/bats/unit/gitignore_spec.bats (64)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4425,6 +4425,8 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_prune_retired_entries: the rewritten file keeps its exact mode under umask 077 (base#1356)` | The prune lands its rewrite with `mv` from a `mktemp` sibling, which mktemp creates at 0600. .gitignore / .dockerignore are the user's own committed files: a 0664 or 0644 one must come back at exactly that mode. A restrictive umask (077) so a hardcoded mode or a umask-derived one cannot pass -- only the file's own mode can (the base#1323 precedent). |
 | `_prune_retired_entries refuses the replacement, cleans the temp + errors when the mode cannot be restored (base#1356)` | When the rewrite cannot take the file's mode, landing it anyway would leave .gitignore / .dockerignore at mktemp's 0600 -- the defect the chmod is there to stop (base#1356). The prune is abandoned instead: the file keeps its bytes and its mode, the temp is removed, and the failure is reported rather than swallowed. |
 | `_sync_gitignore: pruning a retired entry is idempotent (#879)` | - |
+| `_prune_retired_entries: prunes CRLF retired entry below marker while keeping above-marker and CRLF bytes (#2994)` | - |
+| `_sync_gitignore: prunes CRLF retired entry below marker and keeps CRLF on full sync (#2994)` | - |
 | `_canonical_gitignore_entries: list is stable order` | Deterministic output |
 | `_sync_gitignore: creates the file when missing, with marker block + all entries` | Greenfield |
 | `_sync_gitignore: empty file gets marker block + all entries appended` | Empty file |
