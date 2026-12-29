@@ -1263,11 +1263,6 @@ _conf_fmt_header() {
   fi
 }
 
-# _conf_is_kv_line <line>
-#
-# True for a non-blank line that contains an `=` and is not a
-# comment line. Only a line whose first non-blank character is
-# `#` counts as a comment line.
 _conf_is_kv_line() {
   local _line="${1-}" _trimmed
   _trimmed="${_line#"${_line%%[![:space:]]*}"}"
@@ -1307,13 +1302,6 @@ _conf_line_key() {
   fi
   _clk_out="${_k}"
 }
-
-# ── _write_setup_conf's flush helpers ─────────────────────────────────
-#
-# Only _write_setup_conf may call helpers that read its walk state (the
-# `__override` / `__emitted` / `__removed` / `__aot_of` / `__aot_idx_of`
-# maps, `__toml`, and `_out`) through Bash's dynamic scope.
-# _wsc_slurp_tpl uses only its arguments, so other callers can use it.
 
 # _wsc_flush_scalars <section>
 #
