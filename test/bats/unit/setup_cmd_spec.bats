@@ -628,6 +628,53 @@ EOF
   assert_output --partial "setup.local.toml"
 }
 
+@test "set --local creation notice describes key override and whole-list replacement (#2597)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set --local project.name myrepo-wt2 --base-path "${TEMP_DIR}"
+  assert_success
+  local _created _msg _lower
+  _created="$(grep -F "[setup] created " <<< "${output}")"
+  [[ -n "${_created}" ]] || fail "missing conf_local_created notice: ${output}"
+  [[ "${_created}" == *"${TEMP_DIR}/setup.local.toml"* ]] \
+    || fail "missing created file path: ${_created}"
+  _msg="${_created//"${TEMP_DIR}/setup.local.toml"/<local>}"
+  _lower="${_msg,,}"
+  [[ "${_msg}" != *"Every section it defines REPLACES"* ]] \
+    || fail "still claims section-replace: ${_created}"
+  [[ "${_lower}" != *"section-replace"* ]] \
+    || fail "still mentions section-replace: ${_created}"
+  local _re_key='key(s|-by-key)?[[:space:]]+[^.;]*(override|merge)|(override[sd]?|overriding|merge[sd]?)[[:space:]]+[^.;]*key'
+  local _re_list='(list|array)s?[^.;]*replace|replace[sd]?[^.;]*(list|array)'
+  local _re_whole='(whole|entire|full|complete|atomic)'
+  [[ "${_lower}" =~ ${_re_key} ]] \
+    || fail "does not describe key-level override: ${_created}"
+  [[ "${_lower}" =~ ${_re_list} ]] \
+    || fail "does not describe list/array replacement: ${_created}"
+  [[ "${_lower}" =~ ${_re_whole} ]] \
+    || fail "does not say lists/arrays are replaced whole: ${_created}"
+  [[ "${_lower}" == *"gitignored"* ]] \
+    || fail "missing gitignored note: ${_created}"
+  [[ "${_lower}" == *"this machine only"* ]] \
+    || fail "missing machine-only scope: ${_created}"
+  [[ "${_msg}" == *"setup.sh deploy"* && "${_lower}" == *"refuse"* ]] \
+    || fail "missing deploy refusal note: ${_created}"
+  [[ "${_msg}" == *"setup.toml"* ]] \
+    || fail "missing setup.toml reference: ${_created}"
+  run grep -Fx 'name = "myrepo-wt2"' "${TEMP_DIR}/setup.local.toml"
+  assert_success
+  run grep -Fx 'name = "myrepo-wt2"' "${TEMP_DIR}/setup.toml"
+  assert_failure
+  local _json_dir="${TEMP_DIR}/json-repo" _json_line
+  mkdir -p "${_json_dir}"
+  cp /source/dist/setup.toml "${_json_dir}/setup.toml"
+  LOG_FORMAT=json run --separate-stderr main set --local project.name myrepo-wt2 --base-path "${_json_dir}"
+  assert_success
+  assert_log_event conf_local_created "${output}"
+  _json_line="$(log_event_line conf_local_created "${output}")"
+  [[ "${_json_line}" == *"\"file\":\"${_json_dir}/setup.local.toml\""* ]] \
+    || fail "conf_local_created missing file attribute: ${_json_line}"
+}
+
 @test "set warns, names the section and points at --local when .local shadows it (#893)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   printf '[network]\nmode = "bridge"\n' > "${TEMP_DIR}/setup.local.toml"
