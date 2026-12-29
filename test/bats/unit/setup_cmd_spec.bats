@@ -198,7 +198,7 @@ esac'
     > "${stop_bin}/docker"
   chmod +x "${stop_bin}/docker"
   local marker="${TEMP_DIR}/ran"
-  local line bad
+  local line bad notice
   for line in "USER_GROUP=dom'users" 'USER_GROUP=corp$1' \
     "USER_GROUP=dom'\$(touch '${marker}')" "USER_GROUP=corp\$1 \$(touch '${marker}')"; do
     printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\nPROJECT_NAME=mockuser-mockimg\n%s\nUSER_GID=5678\n' \
@@ -216,6 +216,11 @@ esac'
     _apply_primary_group devs
     assert_success
     assert_output --partial "${TEMP_DIR}/.env.generated"
+    assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" 1
+    notice="$(grep -F "${TEMP_DIR}/.env.generated" <<< "${output}")"
+    [[ "${notice}" == *": ${TEMP_DIR}/.env.generated:5" ]]
+    [[ "${notice}" != *"${line}"* && "${notice}" != *"${line#*=}"* ]]
+    refute_output --partial "${line}"
     assert [ ! -e "${marker}" ]
     assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
     assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
@@ -232,6 +237,10 @@ esac'
     _apply_primary_group "${bad}"
     assert_success
     assert_output --partial "${TEMP_DIR}/.env.generated"
+    assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" 1
+    notice="$(grep -F "${TEMP_DIR}/.env.generated" <<< "${output}")"
+    [[ "${notice}" == *": ${TEMP_DIR}/.env.generated:1" ]]
+    [[ "${notice}" != *"USER_GROUP="* && "${notice}" != *"${bad}"* ]]
     assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
     assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
     assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
@@ -243,17 +252,33 @@ esac'
   mkdir -p "${workspace}"
   workspace="$(cd "${workspace}" && pwd -P)"
   unset WS_PATH
-  local lines notes=0
-  for lines in USER_GROUP=devs "USER_GROUP=dom'users" 'USER_GROUP=corp$1' \
-    $'USER_NAME=o\'neil\nUSER_GROUP=corp$1'; do
+  local -a cases=(
+    $'0\t\tUSER_GROUP=devs'
+    $'1\t1\tUSER_GROUP=dom\'users'
+    $'1\t1\tUSER_GROUP=corp$1'
+    $'1\t1, 2\tUSER_NAME=o\'neil\nUSER_GROUP=corp$1'
+  )
+  local entry notes expected_lines content notice bad_line
+  for entry in "${cases[@]}"; do
+    notes="${entry%%$'\t'*}"
+    entry="${entry#*$'\t'}"
+    expected_lines="${entry%%$'\t'*}"
+    content="${entry#*$'\t'}"
     rm -f "${TEMP_DIR}/setup.toml"
-    printf '%s\nWS_PATH=%s\n' "${lines}" "${workspace}" > "${TEMP_DIR}/.env.generated"
+    printf '%s\nWS_PATH=%s\n' "${content}" "${workspace}" > "${TEMP_DIR}/.env.generated"
     _apply_primary_group devs
     assert_success
     assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" "${notes}"
+    if [[ "${notes}" -gt 0 ]]; then
+      notice="$(grep -F "${TEMP_DIR}/.env.generated" <<< "${output}")"
+      [[ "${notice}" == *": ${TEMP_DIR}/.env.generated:${expected_lines}" ]]
+      while IFS= read -r bad_line; do
+        [[ "${notice}" != *"${bad_line}"* && "${notice}" != *"${bad_line#*=}"* ]]
+        refute_output --partial "${bad_line}"
+      done <<< "${content}"
+    fi
     assert grep -Fxq "WS_PATH=${workspace}" "${TEMP_DIR}/.env.generated"
     assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
-    notes=1
   done
 }
 
