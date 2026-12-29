@@ -1176,28 +1176,52 @@ _init_restore_tree() {
   return "${_rc}"
 }
 
-# _init_restore_index
-#   Re-add the index entries the resync removed. Only entries that are GONE
-#   from the index are put back; one that is still there is left exactly as
-#   it is, so nothing staged around this run is overwritten by a stale
-#   snapshot. NUL-delimited on both sides so a path needing quoting round-
-#   trips unchanged.
 _init_restore_index() {
   [[ -s "${_INIT_ROLLBACK_DIR}/index" ]] || return 0
-  git -C "${REPO_ROOT}" rev-parse --git-dir >/dev/null 2>&1 || return 0
 
-  local _entry _path _readd=""
-  while IFS= read -r -d '' _entry; do
+  local _prefix
+  _prefix="$(git -C "${REPO_ROOT}" rev-parse --show-prefix)" || return 1
+
+  local -a _readd=() _verify=()
+  local _entry _meta _path _item _found _seen=0
+  while IFS= read -r -d '' _entry || [[ -n "${_entry}" ]]; do
     [[ -n "${_entry}" ]] || continue
+    [[ "${_entry}" == *$'\t'* ]] || return 1
+    _meta="${_entry%%$'\t'*}"
     _path="${_entry#*$'\t'}"
-    if [[ -n "$(git -C "${REPO_ROOT}" ls-files -- "${_path}" 2>/dev/null)" ]]; then
+    [[ -n "${_meta}" && -n "${_path}" ]] || return 1
+    _seen=1
+    _found=0
+    while IFS= read -r -d '' _item; do
+      if [[ "${_item#*$'\t'}" == "${_path}" ]]; then
+        _found=1
+        _verify+=("${_item}")
+      fi
+    done < <(git -C "${REPO_ROOT}" ls-files -s -z -- ":(literal)${_path}")
+    wait "$!" || return 1
+    if (( _found )); then
       continue
     fi
-    _readd+="${_entry}"$'\0'
+    _readd+=("${_meta}"$'\t'"${_prefix}${_path}")
+    _verify+=("${_entry}")
   done < "${_INIT_ROLLBACK_DIR}/index"
 
-  [[ -n "${_readd}" ]] || return 0
-  printf '%s' "${_readd}" | git -C "${REPO_ROOT}" update-index -z --index-info
+  (( _seen )) || return 1
+  (( ${#_readd[@]} > 0 )) || return 0
+  printf '%s\0' "${_readd[@]}" \
+    | git -C "${REPO_ROOT}" update-index -z --index-info || return 1
+
+  for _entry in "${_verify[@]}"; do
+    _path="${_entry#*$'\t'}"
+    _found=0
+    while IFS= read -r -d '' _item; do
+      if [[ "${_item}" == "${_entry}" ]]; then
+        _found=1
+      fi
+    done < <(git -C "${REPO_ROOT}" ls-files -s -z -- ":(literal)${_path}")
+    wait "$!" || return 1
+    (( _found )) || return 1
+  done
 }
 
 # _init_rollback_cleanup
