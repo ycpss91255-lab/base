@@ -431,3 +431,56 @@ _parity_check_case() {
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
 }
+
+_assert_targetarch_cross_frame() {
+  local _dir="${1}" _want_file="${2}" _want_line="${3}"
+  local _bin="${CONFIG_GEN_BIN:-config-gen}"
+  local _sh_rc=0 _cg_rc=0
+  SETUP_LANG=en WRAPPER_TRANSCRIPT=false LOG_FORMAT=text \
+    bash /source/dist/script/docker/wrapper/setup.sh apply \
+      --base-path "${_dir}" --local-conf "${_dir}/override.toml" >/dev/null 2>&1 || _sh_rc=$?
+  [ "${_sh_rc}" -ne 0 ]
+  "${_bin}" check "${_dir}/setup.toml" "${_dir}/override.toml" 2>"${_dir}/cg.err" || _cg_rc=$?
+  [ "${_cg_rc}" -eq 1 ]
+  local -a _f=()
+  mapfile -d '' -t _f < "${_dir}/cg.err"
+  [ "${#_f[@]}" -eq 8 ]
+  [ "${_f[2]}" = "conf_build_arg_targetarch_conflict" ]
+  [ "${_f[3]}" = "${_dir}/${_want_file}" ]
+  [ "${_f[4]}" = "${_want_line}" ]
+  [[ "${_f[7]}" == *TARGETARCH* && "${_f[7]}" == *target_arch* ]]
+}
+
+@test "reserved build args: config-gen check reports cross-layer TARGETARCH conflict at the TARGETARCH layer file and line (#3071)" {
+  local _d1="${TEMP_DIR}/cross_lower_arg" _d2="${TEMP_DIR}/cross_upper_arg"
+  mkdir -p "${_d1}" "${_d2}"
+  cat > "${_d1}/setup.toml" <<'TOML'
+[[build.args]]
+key = "PYTHON_VERSION"
+value = "3.12"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+TOML
+  cat > "${_d1}/override.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+TOML
+  _assert_targetarch_cross_frame "${_d1}" "setup.toml" "6"
+
+  cat > "${_d2}/setup.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+TOML
+  cat > "${_d2}/override.toml" <<'TOML'
+[[build.args]]
+key = "PYTHON_VERSION"
+value = "3.12"
+
+[[build.args]]
+key = "TARGETARCH"
+value = "amd64"
+TOML
+  _assert_targetarch_cross_frame "${_d2}" "override.toml" "6"
+}

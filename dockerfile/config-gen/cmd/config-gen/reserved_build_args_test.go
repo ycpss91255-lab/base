@@ -56,12 +56,15 @@ func TestCheckReservedUserBuildArgs(t *testing.T) {
 
 func TestCheckTargetArchConflictAndAllowedBuildArgs(t *testing.T) {
 	refused := []struct {
-		name   string
-		layers []string
+		name      string
+		layers    []string
+		wantLayer int
+		wantLine  string
 	}{
 		{
 			"same layer",
 			[]string{"[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"},
+			0, "5",
 		},
 		{
 			"base target_arch and override TARGETARCH",
@@ -69,6 +72,7 @@ func TestCheckTargetArchConflictAndAllowedBuildArgs(t *testing.T) {
 				"[build]\ntarget_arch = \"arm64\"\n",
 				"[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n",
 			},
+			1, "2",
 		},
 		{
 			"base TARGETARCH and override target_arch",
@@ -76,6 +80,7 @@ func TestCheckTargetArchConflictAndAllowedBuildArgs(t *testing.T) {
 				"[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n",
 				"[build]\ntarget_arch = \"arm64\"\n",
 			},
+			0, "2",
 		},
 	}
 	for _, tc := range refused {
@@ -88,6 +93,7 @@ func TestCheckTargetArchConflictAndAllowedBuildArgs(t *testing.T) {
 			if status != 1 || len(fr) == 0 {
 				t.Fatalf("check = %d, frames = %q; want status 1 with frame(s)", status, fr)
 			}
+			assertTargetArchFrame(t, fr, paths[tc.wantLayer], tc.wantLine)
 		})
 	}
 
@@ -206,6 +212,33 @@ func TestQueryEffectiveResolvedTargetArchConflict(t *testing.T) {
 			if status != 0 || stderr != "" || stdout == "" {
 				t.Fatalf("query = %d, stdout %q, stderr %q; want status 0 with non-empty JSON and empty stderr", status, stdout, stderr)
 			}
+		})
+	}
+}
+
+func TestCheckTargetArchConflictCrossLayerSource(t *testing.T) {
+	const argsLayer = "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
+	const archLayer = "[build]\ntarget_arch = \"arm64\"\n"
+	cases := []struct {
+		name      string
+		layers    []string
+		wantLayer int
+		wantLine  string
+	}{
+		{"lower TARGETARCH upper target_arch", []string{argsLayer, archLayer}, 0, "6"},
+		{"lower target_arch upper TARGETARCH", []string{archLayer, argsLayer}, 1, "6"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := make([]string, len(tc.layers))
+			for i, src := range tc.layers {
+				paths[i] = writeLayer(t, src)
+			}
+			status, fr := runCheckRaw(t, paths...)
+			if status != 1 {
+				t.Fatalf("check = %d, frames = %q; want status 1", status, fr)
+			}
+			assertTargetArchFrame(t, fr, paths[tc.wantLayer], tc.wantLine)
 		})
 	}
 }
