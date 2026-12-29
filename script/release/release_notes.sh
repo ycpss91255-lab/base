@@ -151,67 +151,39 @@ _trim_trailing_blanks() {
   done
 }
 
-# _assemble <tag>... -- merge the given sections, first tag leading, into
-# one lead paragraph plus one list per category, on stdout.
 _assemble() {
-  local -a _tags=("$@")
+  local _tag="$1" _line _current='' _key _fence='' _lead_text
   local -A _bucket=()
-  local -a _order=()
-  local -a _lead=() _leads=()
-  local _tag _line _current='' _first=1 _key _fence=''
-  local _lead_entries=0 _lead_text=''
-  local -a _body=()
-
-  for _tag in "${_tags[@]}"; do
-    mapfile -t _body < <(_section_body "${_tag}")
-    _current=''
-    _fence=''
-    _lead=()
-    _lead_entries=0
-    for _line in "${_body[@]}"; do
-      if _is_fence_delimiter "${_line}"; then
-        if [[ -z "${_fence}" ]]; then
-          _fence="${_RN_FENCE_CHAR}"
-        elif [[ "${_RN_FENCE_CHAR}" == "${_fence}" ]]; then
-          _fence=''
-        fi
+  local -a _order=() _lead=() _body=()
+  mapfile -t _body < <(_section_body "${_tag}")
+  for _line in "${_body[@]}"; do
+    if _is_fence_delimiter "${_line}"; then
+      if [[ -z "${_fence}" ]]; then
+        _fence="${_RN_FENCE_CHAR}"
+      elif [[ "${_RN_FENCE_CHAR}" == "${_fence}" ]]; then
+        _fence=''
       fi
-      if [[ -z "${_fence}" ]] && [[ "${_line}" == '### '* ]]; then
-        _current="${_line#\#\#\# }"
-        _current="${_current%"${_current##*[![:space:]]}"}"
-        if [[ -z "${_bucket["${_current}"]+set}" ]]; then
-          _bucket["${_current}"]=''
-          _order+=("${_current}")
-        fi
-        continue
-      fi
-      if [[ -z "${_current}" ]]; then
-        _lead+=("${_line}")
-        # Fence state ignored, as in _count_entries.
-        if [[ "${_line}" == '- '* ]]; then
-          _lead_entries=$(( _lead_entries + 1 ))
-        fi
-        continue
-      fi
-      _bucket["${_current}"]+="${_line}"$'\n'
-    done
-
-    # The first section's lead is kept whatever it holds, a later one's only
-    # with an entry. Tests the text: _lead is never empty, only blank lines.
-    _lead_text=''
-    if [[ "${#_lead[@]}" -gt 0 ]] \
-      && { [[ "${_first}" -eq 1 ]] || [[ "${_lead_entries}" -gt 0 ]]; }; then
-      _lead_text="$(printf '%s\n' "${_lead[@]}" | _trim_blank_edges)"
     fi
-    [[ -n "${_lead_text}" ]] && _leads+=("${_lead_text}")
-    _first=0
+    if [[ -z "${_fence}" ]] && [[ "${_line}" == '### '* ]]; then
+      _current="${_line#\#\#\# }"
+      _current="${_current%"${_current##*[![:space:]]}"}"
+      if [[ -z "${_bucket["${_current}"]+set}" ]]; then
+        _bucket["${_current}"]=''
+        _order+=("${_current}")
+      fi
+      continue
+    fi
+    if [[ -z "${_current}" ]]; then
+      _lead+=("${_line}")
+    else
+      _bucket["${_current}"]+="${_line}"$'\n'
+    fi
   done
 
-  local _i
-  for (( _i = 0; _i < ${#_leads[@]}; _i++ )); do
-    printf '%s\n' "${_leads[_i]}"
-    printf '\n'
-  done
+  _lead_text="$(printf '%s\n' "${_lead[@]}" | _trim_blank_edges)"
+  if [[ -n "${_lead_text}" ]]; then
+    printf '%s\n\n' "${_lead_text}"
+  fi
 
   # Roster order first, then other headings in first-seen order.
   local -a _emitted=()
@@ -256,118 +228,9 @@ _emit_category() {
 
 _final_notes() {
   local _tag="$1" _file="${_RN_FILE[$1]}" _lead
-  _lead="$(awk -v tag="${_tag}" -v start="${_RN_START[$1]}" -v categories="${CHANGELOG_CATEGORIES[*]}" '
-    BEGIN {
-      split(categories, names)
-      for (i in names) category["### " names[i]] = 1
-      rc = "v[0-9]+[.][0-9]+[.][0-9]+-rc[0-9]+"
-      command = "(just[[:space:]]+base[[:space:]]+upgrade|upgrade[.]sh)[[:space:]]+"
-      command = command "(--lang[[:space:]]+[^[:space:]]+[[:space:]]+)?"
-      workflow = "/[.]github/workflows/[^[:space:]@]+@"
-      image = "ghcr[.]io/[^[:space:]:]+:"
-      target = "(" command "|" workflow "|" image ")[\"\047]?" rc
-    }
-    function refuse(message) {
-      print "[release-notes] REFUSING: " FILENAME " under ## [" tag "]: " message > "/dev/stderr"
-      bad = 1
-    }
-    function code_end(s, width,    pos) {
-      pos = width
-      while (match(substr(s, pos + 1), /`+/)) {
-        pos += RSTART + RLENGTH - 1
-        if (RLENGTH == width) return pos
-      }
-      return width
-    }
-    function visible(s,    result, opener, last) {
-      while (comment || index(s, "<!--")) {
-        if (!comment) {
-          opener = index(s, "<!--")
-          if (match(s, /`+/) && RSTART < opener) {
-            result = result substr(s, 1, RSTART - 1)
-            s = substr(s, RSTART)
-            last = code_end(s, RLENGTH)
-            result = result substr(s, 1, last)
-            s = substr(s, last + 1)
-            continue
-          }
-          result = result substr(s, 1, opener - 1)
-          s = substr(s, opener + 4)
-          comment = 1
-        }
-        if (!index(s, "-->")) return result
-        s = substr(s, index(s, "-->") + 3)
-        comment = 0
-      }
-      return result s
-    }
-    function check_targets(s,    hit) {
-      while (match(s, target)) {
-        hit = substr(s, RSTART, RLENGTH)
-        s = substr(s, RSTART + RLENGTH)
-        match(hit, rc "$")
-        if (substr(hit, RSTART) != allowed[step]) {
-          refuse("Replace the RC target with " tag " or declare the intermediate version in this step: " original)
-          return
-        }
-      }
-    }
-    NR <= start { next }
-    {
-      if ($0 ~ /^## /) exit
-      line = fence ? $0 : visible($0)
-      heading = comment ? $0 : line
-      sub(/[[:space:]]+$/, "", heading)
-      if (!fence && heading in category) exit
-      print
-      if (match(line, /^[[:space:]]*(~~~+|```+)/)) {
-        mark = substr(line, 1, RLENGTH)
-        sub(/^[[:space:]]+/, "", mark)
-        if (!fence) fence = mark
-        else if (index(mark, fence) == 1 && substr(line, RLENGTH + 1) ~ /^[[:space:]]*$/) fence = ""
-        blank = 0
-        prefix = ""
-        next
-      }
-      if (!fence && !upgrade && line ~ /^\*\*下游升級步驟\*\*/) upgrade = NR
-      if (!upgrade) {
-        if (line ~ /[^[:space:]]/) summary = 1
-        next
-      }
-      if (NR > upgrade && !fence && heading ~ /^\*\*[^*]+\*\*$/) ended = 1
-      if (NR > upgrade && !ended && line ~ /[^[:space:]]/) steps = 1
-      if (!fence && line ~ /^[0-9]+[.)][[:space:]]/) step = NR
-      else if (!fence && blank && line ~ /^[^[:space:]]/) step = 0
-      blank = (line ~ /^[[:space:]]*$/)
-      if (step && !fence && match(line, "中繼版本[[:space:]]+" rc)) {
-        version = substr(line, RSTART, RLENGTH)
-        sub(/^中繼版本[[:space:]]+/, "", version)
-        allowed[step] = version
-      }
-      joined = prefix line
-      if (line ~ /-rc[0-9]/) {
-        raw[NR] = $0
-        text[NR] = joined
-        group[NR] = step
-      }
-      prefix = sub(/\\$/, "", joined) ? joined : ""
-    }
-    END {
-      for (i = start + 1; i <= NR; i++) {
-        if (!(i in text)) continue
-        original = raw[i]
-        step = group[i]
-        check_targets(text[i])
-      }
-      if (comment) refuse("Close the HTML comment with --> before the end of the lead.")
-      else if (fence) refuse("Close the code block with a matching fence before the next section.")
-      else {
-        if (!summary) refuse("Add a summary before **下游升級步驟**.")
-        if (!steps) refuse("Add **下游升級步驟** followed by the upgrade steps before the first category.")
-      }
-      if (bad) exit 1
-    }
-  ' "${_file}" | _trim_blank_edges)" || return 1
+  _lead="$(awk -v tag="${_tag}" -v start="${_RN_START[$1]}" \
+    -v categories="${CHANGELOG_CATEGORIES[*]}" \
+    -f "${_RELEASE_NOTES_DIR}/final_notes.awk" "${_file}" | _trim_blank_edges)" || return 1
   printf '%s\n\n[完整變更紀錄](https://github.com/ycpss91255-lab/base/blob/%s/doc/changelog/%s)\n' \
     "${_lead}" "${_tag}" "${_file##*/}"
 }
@@ -399,6 +262,29 @@ _candidate_notes() {
     return 1
   fi
   printf '%s' "${_notes}"
+}
+
+_print_notes() {
+  local _tag="$1" _notes="$2" _size
+  _size="$(LC_ALL=C printf '%s' "${_notes}" | wc -c)"
+  if (( _size > _RELEASE_NOTES_MAX )); then
+    if [[ "${_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes, over ${_RELEASE_NOTES_MAX}." \
+          "Shorten the summary and upgrade steps before the first category in ${_RN_FILE[${_tag}]}."
+      return 1
+    fi
+    err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes," \
+        "over GitHub's ${_RELEASE_NOTES_MAX}-character release body limit." \
+        "Sections read: ${_tag}. action-gh-release would reject this" \
+        "with a 422 at tag push, after every gate has passed. Truncating" \
+        "silently is not the alternative: a release page missing entries" \
+        "nobody was told were dropped is the failure this script exists to" \
+        "stop. Shorten the entries -- the 700-character cap the changelog" \
+        "lint applies to [Unreleased] keeps a release written under it well" \
+        "clear of this."
+    return 1
+  fi
+  printf '%s\n' "${_notes}"
 }
 
 main() {
@@ -434,27 +320,7 @@ main() {
   else
     _notes="$(_candidate_notes "${_tag}")" || return 1
   fi
-  # Bytes, which is at least the character count GitHub caps.
-  local _size
-  _size="$(LC_ALL=C printf '%s' "${_notes}" | wc -c)"
-  if (( _size > _RELEASE_NOTES_MAX )); then
-    if [[ "${_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-      err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes, over ${_RELEASE_NOTES_MAX}." \
-          "Shorten the summary and upgrade steps before the first category in ${_RN_FILE[${_tag}]}."
-      return 1
-    fi
-    err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes," \
-        "over GitHub's ${_RELEASE_NOTES_MAX}-character release body limit." \
-        "Sections read: ${_tag}. action-gh-release would reject this" \
-        "with a 422 at tag push, after every gate has passed. Truncating" \
-        "silently is not the alternative: a release page missing entries" \
-        "nobody was told were dropped is the failure this script exists to" \
-        "stop. Shorten the entries -- the 700-character cap the changelog" \
-        "lint applies to [Unreleased] keeps a release written under it well" \
-        "clear of this."
-    return 1
-  fi
-  printf '%s\n' "${_notes}"
+  _print_notes "${_tag}" "${_notes}"
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
