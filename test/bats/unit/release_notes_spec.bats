@@ -2017,3 +2017,35 @@ _notes_with_failing_emitted_count() (
   [ "${status}" -ne 0 ]
   [ -z "${output}" ]
 }
+
+@test "release_notes.sh: a backtick-wrapped intermediate RC allows only that RC within the same step (#2132)" {
+  _final_with_steps \
+    '1. **v0.42.0 以前先升到中繼版本 `v0.43.0-rc9`**：' \
+    '   執行 `just base upgrade v0.43.0-rc9` 或 `./.base/upgrade.sh v0.43.0-rc9`，' \
+    '   workflow 改為 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`，' \
+    '   映像改為 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。' \
+    '   ```bash' \
+    '   ./.base/dist/script/base/upgrade.sh v0.43.0-rc9' \
+    '   ```'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '中繼版本 `v0.43.0-rc9`'
+  assert_output --partial './.base/dist/script/base/upgrade.sh v0.43.0-rc9'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+
+  _final_with_steps \
+    '1. 先升到中繼版本 `v0.43.0-rc9`，再執行 `just base upgrade v0.43.0-rc8`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc8'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 `v0.43.0-rc9`，執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '2. 接著更新 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'build-worker.yaml@v0.43.0-rc9'* ]]
+  [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
+}
