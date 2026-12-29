@@ -111,10 +111,13 @@ _assert_kept_help() {
   local section="${output#*  --images  }"
   section="${section%%  --volumes  *}"
   section="$(printf '%s' "${section}" | tr -s '[:space:]' ' ')"
+  local kept_part="${section#*-kept-}"
   [[ "${section}" == *"-kept-"* ]]
   [[ "${section}" =~ $1 ]]
   [[ "${section}" =~ $2 ]]
   [[ "${section}" =~ $3 ]]
+  [[ "${kept_part}" =~ $4 ]]
+  [[ "${kept_part}" =~ $5 ]]
 }
 
 @test "prune.sh --help exits 0 and shows usage" {
@@ -123,7 +126,9 @@ _assert_kept_help() {
   assert_output --partial "prune.sh"
   _assert_kept_help 'Remove.*built by this directory' \
     'Remove.*kept by this directory.*without a recorded source' \
-    'Only list.*built by another directory that still exists'
+    'Only list.*built by another directory that still exists' \
+    '(--until|24h|24 hours)' \
+    '(creat|older|younger|age|time|cutoff)'
 }
 
 # why: Both Chinese usage heredocs open with the same two characters
@@ -138,7 +143,8 @@ _assert_kept_help() {
   assert_success
   assert_output --partial "顯示此說明"
   refute_output --partial "显示此说明"
-  _assert_kept_help '清除.*這個目錄所建' '清除.*這個目錄保留.*沒有來源記錄' '其他仍存在的目錄所建.*只列出'
+  _assert_kept_help '清除.*這個目錄所建' '清除.*這個目錄保留.*沒有來源記錄' '其他仍存在的目錄所建.*只列出' \
+    '(--until|24h|24 小時|24小時)' '(建立|時間|未滿|未達|超過|滿)'
 }
 
 # why: The Simplified half of the same decision. The shared "Usage" token
@@ -151,7 +157,8 @@ _assert_kept_help() {
   assert_success
   assert_output --partial "显示此说明"
   refute_output --partial "顯示此說明"
-  _assert_kept_help '清除.*这个目录所建' '清除.*这个目录保留.*没有来源记录' '其他仍存在的目录所建.*只列出'
+  _assert_kept_help '清除.*这个目录所建' '清除.*这个目录保留.*没有来源记录' '其他仍存在的目录所建.*只列出' \
+    '(--until|24h|24 小时|24小时)' '(创建|建立|时间|未满|未达|超过|满)'
 }
 
 @test "prune.sh --lang ja prints Japanese usage text" {
@@ -159,7 +166,8 @@ _assert_kept_help() {
   assert_success
   assert_output --partial "使用法"
   _assert_kept_help 'このディレクトリでビルドした.*削除' 'このディレクトリで保持した.*作成元の記録がない.*削除' \
-    '現在も存在する別のディレクトリでビルドした.*一覧表示のみ'
+    '現在も存在する別のディレクトリでビルドした.*一覧表示のみ' \
+    '(--until|24h|24 時間|24時間)' '(作成|時間|経過|未満|超え)'
 }
 
 # ── argument validation ─────────────────────────────────────────────────────
@@ -1206,4 +1214,78 @@ TOML
     assert_success
     assert_output --partial "-kept-"
   done
+}
+
+@test "prune.sh --images and --all enforce default 24h and --until cutoffs on kept images and list fresh or unreadable ones (base#1551)" {
+  _kept_images_setup
+  : > "${DOCKER_STORE_FILE}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  local _now_epoch _now _ago48 _ago6 _rec_old _rec_mid _rec_six _rec_fresh _rec_bad
+  _now_epoch="$(date +%s)"
+  _now="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "${_now_epoch}")"
+  _ago48="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now_epoch - 48 * 3600 ))")"
+  _ago6="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( _now_epoch - 6 * 3600 ))")"
+  _rec_old="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:old "sha256:1111111111110000000000000000000000000000000000000000000000000001" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  _rec_mid="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:mid "sha256:2222222222220000000000000000000000000000000000000000000000000002" "${CO_A_ID}" "${_ago48}")"
+  _rec_six="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:six "sha256:3333333333330000000000000000000000000000000000000000000000000003" "${CO_A_ID}" "${_ago6}")"
+  _rec_fresh="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:fresh "sha256:4444444444440000000000000000000000000000000000000000000000000004" "${CO_A_ID}" "${_now}")"
+  _rec_bad="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:bad "sha256:5555555555550000000000000000000000000000000000000000000000000005" "${CO_A_ID}" "not-a-timestamp")"
+
+  run bash "${CO_A}/prune.sh" --images --until 168h
+  assert_success
+  assert_output --partial "mockuser/mockimg:mid-kept-222222222222"
+  assert_output --partial "mockuser/mockimg:six-kept-333333333333"
+  assert_output --partial "mockuser/mockimg:fresh-kept-444444444444"
+  assert_output --partial "mockuser/mockimg:bad-kept-555555555555"
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune -f --filter until=168h"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:old-kept-111111111111"
+  refute_output --partial "222222222222"
+  refute_output --partial "333333333333"
+  refute_output --partial "444444444444"
+  refute_output --partial "555555555555"
+  assert [ ! -e "${_rec_old}" ]
+  assert [ -e "${_rec_mid}" ]
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --all --until 168h
+  assert_success
+  assert_output --partial "mockuser/mockimg:mid-kept-222222222222"
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "network prune -f --filter until=168h"
+  assert_output --partial "image prune -f --filter until=168h"
+  assert_output --partial "builder prune -f --filter until=168h"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert_output --partial "mockuser/mockimg:six-kept-333333333333"
+  assert_output --partial "mockuser/mockimg:fresh-kept-444444444444"
+  assert_output --partial "mockuser/mockimg:bad-kept-555555555555"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:mid-kept-222222222222"
+  refute_output --partial "333333333333"
+  refute_output --partial "444444444444"
+  refute_output --partial "555555555555"
+  assert [ ! -e "${_rec_mid}" ]
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --all --until 1h
+  assert_success
+  assert_output --partial "mockuser/mockimg:fresh-kept-444444444444"
+  assert_output --partial "mockuser/mockimg:bad-kept-555555555555"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:six-kept-333333333333"
+  refute_output --partial "444444444444"
+  refute_output --partial "555555555555"
+  assert [ ! -e "${_rec_six}" ]
+  assert [ -e "${_rec_fresh}" ]
+  assert [ -e "${_rec_bad}" ]
 }

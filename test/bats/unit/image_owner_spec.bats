@@ -264,3 +264,20 @@ rmi r:a-kept-cccccccccccc"
   run _lib _prune_held_images r
   refute_output
 }
+
+@test "prune applies the creation-time cutoff to kept images and only lists fresh or unreadable ones (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  local _now _rec_old _rec_fresh _rec_bad
+  _now="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' -1)"
+  _rec_old="$(_seed_held "${TEMP_DIR}/other" r:old "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+  _rec_fresh="$(_seed_held "${TEMP_DIR}/other" r:fresh "${ID_B}" "${HERE}" "${_now}")"
+  _rec_bad="$(_seed_held "${TEMP_DIR}/other" r:bad "${ID_C}" "${HERE}" "not-a-timestamp")"
+  run _lib _prune_held_images r 24h
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:old-kept-aaaaaaaaaaaa"
+  assert_output --partial "r:fresh-kept-bbbbbbbbbbbb"
+  assert_output --partial "r:bad-kept-cccccccccccc"
+  assert [ ! -e "${_rec_old}" ]
+  assert [ -e "${_rec_fresh}" ]
+  assert [ -e "${_rec_bad}" ]
+}

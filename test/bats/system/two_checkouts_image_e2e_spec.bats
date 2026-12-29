@@ -272,3 +272,43 @@ EOS
   [ "${status}" -eq 0 ]
   docker image inspect "${_a_id}" >/dev/null
 }
+
+@test "prune --images applies default 24h and --until age cutoff to real kept images without touching host images (base#1551)" {
+  _init_pair
+  _write_dockerfile "${A}" "${UNIQ}-age-A"
+  _write_dockerfile "${B}" "${UNIQ}-age-B"
+  run "${A}/script/build.sh" --no-cache devel
+  [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+  local _a_id _a_12
+  _a_id="$(_img_id "${TAG_PREFIX}:devel")"
+  _a_12="${_a_id#sha256:}"
+  _a_12="${_a_12:0:12}"
+
+  run "${B}/script/build.sh" --no-cache devel
+  [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+  [ "$(_img_id "${TAG_PREFIX}:devel-kept-${_a_12}")" = "${_a_id}" ]
+
+  run _prune_images_without_host_wide_prune "${A}"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"intercepted docker image prune"* ]]
+  [[ "${output}" == *"until=24h"* ]]
+  docker image inspect "${TAG_PREFIX}:devel-kept-${_a_12}" >/dev/null
+  [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_a_12}"* ]]
+
+  run _prune_images_without_host_wide_prune "${A}" --until 168h
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"intercepted docker image prune"* ]]
+  [[ "${output}" == *"until=168h"* ]]
+  docker image inspect "${TAG_PREFIX}:devel-kept-${_a_12}" >/dev/null
+  [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_a_12}"* ]]
+
+  sleep 2
+  run _prune_images_without_host_wide_prune "${A}" --until 1s
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"intercepted docker image prune"* ]]
+  [[ "${output}" == *"until=1s"* ]]
+  _assert_img_absent "${TAG_PREFIX}:devel-kept-${_a_12}"
+}

@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **43 tests**.
+System specs under `test/bats/system/`: **44 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -236,7 +236,7 @@ it the second invocation reports success having executed no specs at all.
 | `a symlink to A can restart and stop its container (base#1550)` | - |
 | `a container A starts during B's pre-run hook is not replaced by B's run (base#1550)` | - |
 
-### test/bats/system/two_checkouts_image_e2e_spec.bats (5)
+### test/bats/system/two_checkouts_image_e2e_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
@@ -245,5 +245,6 @@ it the second invocation reports success having executed no specs at all.
 | `own displaced predecessor and a deleted checkout image are pruned without kept tags (base#1551)` | - |
 | `unlabeled legacy image is kept once on upgrade and prune --images removes only this checkout kept tags (base#1551)` | - |
 | `identical Dockerfiles in A and B do not let B delete what A built (base#1551)` | - |
+| `prune --images applies default 24h and --until age cutoff to real kept images without touching host images (base#1551)` | - |
 
 <!-- /generated -->

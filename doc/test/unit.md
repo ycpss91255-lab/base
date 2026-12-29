@@ -4735,7 +4735,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/image_owner_spec.bats (9)
+### test/bats/unit/image_owner_spec.bats (10)
 
 | Test | Description |
 |------|-------------|
@@ -4748,6 +4748,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `an image that keeps another tag, or is absent, needs no kept tag (base#1551)` | - |
 | `a build releases kept tags of its own and of the current image only (base#1551)` | - |
 | `prune removes what this directory built or kept and lists the rest (base#1551)` | - |
+| `prune applies the creation-time cutoff to kept images and only lists fresh or unreadable ones (base#1551)` | - |
 
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 
@@ -6572,7 +6573,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (65)
+### test/bats/unit/prune_sh_spec.bats (66)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6697,6 +6698,7 @@ fallback is present.
 | `prune.sh --images --dry-run previews kept tag removal without running docker rmi (base#1551)` | - |
 | `prune.sh -C <dir> --images scopes kept-tag removal to the target checkout (base#1551)` | - |
 | `prune.sh --help documents kept image cleanup in all four languages (base#1551)` | - |
+| `prune.sh --images and --all enforce default 24h and --until cutoffs on kept images and list fresh or unreadable ones (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
