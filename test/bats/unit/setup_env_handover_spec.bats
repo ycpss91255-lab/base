@@ -408,6 +408,10 @@ _apply_with_every_name_already_local() {
   mkdir "${TEMP_DIR}/.env.bak.1"
   _apply
   assert_failure
+  assert_output --partial ".env.bak.1"
+  assert_output --regexp '([Ee]xists|[Dd]irectory|not a regular file|[Oo]ccupied|[Cc]annot back up|[Cc]ould not back up)'
+  assert_output --regexp '([Mm]ove|[Rr]emove|[Rr]ename|[Dd]elete)'
+  refute_output --partial "secret-value"
   _assert_same hand .env
   _assert_same local .env.local
   assert_equal "$(cat "${TEMP_DIR}/.env.bak")" "PRECIOUS=1"
