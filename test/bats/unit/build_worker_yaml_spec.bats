@@ -1808,3 +1808,24 @@ STUB
   assert_success
   assert_output ''
 }
+
+@test "build-worker.yaml: Check template version still warns when a numeric local version is malformed (#2685)" {
+  run _check_template_version "v0.43" "v0.42.0"
+  assert_success
+  assert_output '::warning::template v0.43 → v0.42.0 available'
+
+  run _check_template_version "0.43.0" "v0.42.0"
+  assert_success
+  assert_output '::warning::template 0.43.0 → v0.42.0 available'
+}
+
+@test "build-worker.yaml: Check template version reports up to date when git ls-remote fails (#2685)" {
+  run _check_template_version "v0.42.0"
+  assert_success
+  local _dir="${BATS_TEST_TMPDIR}/check-template-version"
+  printf '#!/usr/bin/env bash\nexit 128\n' > "${_dir}/bin/git"
+  cd "${_dir}"
+  run env "PATH=${_dir}/bin:${PATH}" bash -e step.sh
+  assert_success
+  assert_output 'template is up to date (v0.42.0)'
+}

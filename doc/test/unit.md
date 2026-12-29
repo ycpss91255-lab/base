@@ -773,7 +773,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (98)
+### test/bats/unit/build_worker_yaml_spec.bats (100)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -979,6 +979,8 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: Check template version still warns when local version is not semver (#2685)` | - |
 | `build-worker.yaml: Check template version reports up to date when latest version is unavailable (#2685)` | - |
 | `build-worker.yaml: Check template version prints nothing when .base/.version is missing (#2685)` | - |
+| `build-worker.yaml: Check template version still warns when a numeric local version is malformed (#2685)` | - |
+| `build-worker.yaml: Check template version reports up to date when git ls-remote fails (#2685)` | - |
 
 ### test/bats/unit/canonical_ignore_sync_lint_spec.bats (23)
 
