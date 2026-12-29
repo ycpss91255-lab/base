@@ -293,3 +293,15 @@ _manifest_declares() {
   assert_success
   assert_output --partial 'content of setup.toml'
 }
+
+# why: Standard consumer files are optional so older or custom layouts still
+# cut a release, while naming both absent paths in the tag log (#3017)
+@test "archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)" {
+  _seed_common
+  run _archive
+  assert_success
+  [ ! -e "${REPO}/${DEST}/justfile" ]
+  [ ! -e "${REPO}/${DEST}/setup.toml" ]
+  assert_output --partial 'optional path absent, not archived: justfile ('
+  assert_output --partial 'optional path absent, not archived: setup.toml ('
+}
