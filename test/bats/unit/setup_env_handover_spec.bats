@@ -152,6 +152,57 @@ _apply_with_every_name_already_local() {
   refute_output --partial '`just docker setup`'
 }
 
+_conf_override_pair() {
+  awk '
+    /^# env_1 = "DISPLAY="$/ {
+      print "env_1 = \"SHARED_DIFF=setup-secret-default\""
+      print "env_2 = \"SECOND_DIFF=second-setup-default\""
+      print "env_3 = \"SHARED_SAME=same-secret-value\""
+      print "env_4 = \"TOML_ONLY=toml-only-secret\""
+      next
+    }
+    { print }
+  ' /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"
+}
+
+_assert_move_names_overrides() {
+  rm -f "${TEMP_DIR}/.env" "${TEMP_DIR}/.env.local" "${TEMP_DIR}/.env.generated" \
+    "${TEMP_DIR}/compose.yaml" "${TEMP_DIR}/.env.bak"*
+  _conf_override_pair
+  cat > "${TEMP_DIR}/.env" << 'EOF'
+SHARED_DIFF=hand-secret-override
+SECOND_DIFF=second-hand-override
+SHARED_SAME=same-secret-value
+HAND_ONLY=hand-only-secret
+EOF
+  run main apply --base-path "${TEMP_DIR}" --lang "$1"
+  assert_success
+  assert_output --partial ".env.local"
+  assert_output --partial "SHARED_DIFF"
+  assert_output --partial "SECOND_DIFF"
+  assert_output --regexp "$2"
+  refute_output --partial "SHARED_SAME"
+  refute_output --partial "TOML_ONLY"
+  refute_output --partial "HAND_ONLY"
+  local _secret
+  for _secret in setup-secret-default hand-secret-override second-setup-default \
+      second-hand-override same-secret-value toml-only-secret hand-only-secret; do
+    refute_output --partial "${_secret}"
+  done
+}
+
+@test "apply migration notice names differing setup.toml keys in every language without values (base#2843)" {
+  _assert_move_names_overrides en '([Pp]riorit|[Pp]recedence|[Oo]verrid|use(s)? (the )?(values? (from|in) )?\.env\.local|\.env\.local values? (will )?(be used|take|apply|win))'
+  _assert_move_names_overrides zh-TW '(優先|採用.*\.env\.local|使用.*\.env\.local.*的值|以.*\.env\.local.*為準)'
+  _assert_move_names_overrides zh-CN '(优先|采用.*\.env\.local|使用.*\.env\.local.*的值|以.*\.env\.local.*为准)'
+  _assert_move_names_overrides ja '(優先|採用|\.env\.local の値を使)'
+  assert_equal "$(_resolve SHARED_DIFF)" "hand-secret-override"
+  assert_equal "$(_resolve SECOND_DIFF)" "second-hand-override"
+  assert_equal "$(_resolve SHARED_SAME)" "same-secret-value"
+  assert_equal "$(_resolve TOML_ONLY)" "toml-only-secret"
+  assert_equal "$(_resolve HAND_ONLY)" "hand-only-secret"
+}
+
 @test "apply over an existing .env.generated still moves a hand-written .env (base#2843)" {
   _generated_env
   rm -f "${TEMP_DIR}/.env.local"

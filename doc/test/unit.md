@@ -8776,12 +8776,13 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (79)
+### test/bats/unit/setup_env_handover_spec.bats (80)
 
 | Test | Description |
 |------|-------------|
 | `apply moves a hand-written .env to .env.local and compose loads its values (base#2843)` | - |
 | `apply migration notice names the command that regenerates .env (base#1355)` | - |
+| `apply migration notice names differing setup.toml keys in every language without values (base#2843)` | - |
 | `apply over an existing .env.generated still moves a hand-written .env (base#2843)` | - |
 | `apply treats the marker below the first line as hand-written (base#2843)` | - |
 | `apply keeps the lines of a comment-only hand-written .env (base#2843)` | - |
