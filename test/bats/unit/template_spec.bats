@@ -3871,7 +3871,7 @@ _df_apt_mirror_run() {
 # release-worker.yaml: archive composition
 # ════════════════════════════════════════════════════════════════════
 
-# why: no compose.yaml / setup.toml in the manifest
+# why: no compose.yaml / .setup.conf in the manifest
 @test "release archive payload declares no derived per-host artifact" {
   # compose.yaml has been gitignored since v0.9.0 (setup.sh-generated
   # derived artifact). An earlier release-worker.yaml listed it as a `cp`
@@ -3879,8 +3879,7 @@ _df_apt_mirror_run() {
   # `cp: cannot stat 'compose.yaml': No such file or directory` and
   # action-gh-release never ran -- the ros1_bridge v1.5.0 release surfaced
   # it. The payload is a declared manifest now, so that is where a derived
-  # artifact could creep back in; the same guard applies to the per-host
-  # setup.toml.
+  # artifact could creep back in.
   local _manifest="/source/script/ci/release/archive.manifest"
   assert_spec_subject "${_manifest}" \
       "the release-archive payload manifest this spec pins"
