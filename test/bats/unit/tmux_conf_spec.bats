@@ -2,7 +2,59 @@
 
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
-  CONF="/source/dist/config/shell/tmux/tmux.conf"
+  TMUX_DIR="/source/dist/config/shell/tmux"
+  CONF="${TMUX_DIR}/tmux.conf"
+  README="${TMUX_DIR}/README.adoc"
+}
+
+_tmux_readme_shortcut_rows() {
+  awk '
+    function trim(s) {
+      sub(/^[[:space:]]+/, "", s)
+      sub(/[[:space:]]+$/, "", s)
+      return s
+    }
+    function flush_row() {
+      if (have_k && have_d) {
+        if (!(tolower(k) == "shortcut" && tolower(d) == "description")) {
+          printf "%s\t%s\n", k, d
+        }
+      }
+      have_k = 0; have_d = 0; k = ""; d = ""
+    }
+    /^[[:space:]]*\|===[[:space:]]*$/ {
+      if (in_table) flush_row()
+      in_table = !in_table
+      next
+    }
+    !in_table { next }
+    /^[[:space:]]*$/ { flush_row(); next }
+    /^\/\// { next }
+    /^[0-9]+\+[^|]*\|/ { flush_row(); next }
+    /^\|/ {
+      rest = substr($0, 2)
+      if (index(rest, "|") > 0) {
+        flush_row()
+        pos = index(rest, "|")
+        k = trim(substr(rest, 1, pos - 1))
+        d = trim(substr(rest, pos + 1))
+        have_k = 1; have_d = 1
+      } else if (!have_k) {
+        k = trim(rest); have_k = 1
+      } else if (!have_d) {
+        d = trim(rest); have_d = 1
+      } else {
+        flush_row()
+        k = trim(rest); have_k = 1
+      }
+      next
+    }
+    {
+      if (have_d) d = d " " trim($0)
+      else if (have_k) k = k " " trim($0)
+    }
+    END { if (in_table) flush_row() }
+  ' "${README}"
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -95,4 +147,35 @@ setup() {
 @test "initializes tpm at end of file" {
   run grep -q "tpm/tpm" "${CONF}"
   assert_success
+}
+
+@test "README.adoc prefix key matches tmux.conf prefix" {
+  local _conf_prefix _prefix_cell _key _stripped
+  _conf_prefix="$(awk '/^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+prefix[[:space:]]+/ { print $4; exit }' "${CONF}")"
+  assert [ -n "${_conf_prefix}" ]
+
+  _prefix_cell="$(_tmux_readme_shortcut_rows | awk -F'\t' '
+    tolower($2) ~ /prefix[[:space:]]+key/ || tolower($2) ~ /^[[:space:]_*`]*prefix[[:space:]_*`.]*$/ {
+      print $1
+      exit
+    }
+  ')"
+  assert [ -n "${_prefix_cell}" ]
+
+  _stripped="${_prefix_cell//kbd:/}"
+  if [[ "${_conf_prefix}" == C-* ]]; then
+    _key="${_conf_prefix#C-}"
+    run grep -Eq "(Ctrl[^A-Za-z]*${_key}|C-${_key})([^A-Za-z]|$)" <<< "${_stripped}"
+    assert_success
+  elif [[ "${_conf_prefix}" == M-* ]]; then
+    _key="${_conf_prefix#M-}"
+    run grep -Eq "(Alt[^A-Za-z]*${_key}|M-${_key})([^A-Za-z]|$)" <<< "${_stripped}"
+    assert_success
+  else
+    run grep -Fq "${_conf_prefix}" <<< "${_stripped}"
+    assert_success
+  fi
+
+  run grep -Fq 'Ctrl], kbd:[w]' "${README}"
+  assert_failure
 }
