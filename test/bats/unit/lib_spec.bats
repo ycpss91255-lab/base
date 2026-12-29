@@ -273,6 +273,24 @@ ENV
   assert_output "$(printf '%s\n' 'a b' prepost v/in 'in word' prepost v)"
 }
 
+@test "_load_env removes quotes and escapes inside default and alternate words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  cat > "${file}" <<'ENV'
+DOUBLE=${X:-"a b"}
+SINGLE=${X:-'a b'}
+BRACE=${X:-a\}b}
+X=v
+ALT=${X:+"a b"}
+ENV
+  run env -u X bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv DOUBLE SINGLE BRACE ALT
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' 'a b' 'a b' 'a}b' 'a b')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
