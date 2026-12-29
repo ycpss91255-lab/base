@@ -499,3 +499,15 @@ _shallow_tag_checkout() {
   assert_equal "$(git -C "${_wd}" show refs/tags/v0.41.0:upgrade.sh)" "$(_rc9_upgrade_body)"
   assert_equal "$(git -C "${_wd}" show refs/tags/v0.43.0-rc9:dist/script/base/upgrade.sh)" "$(_rc9_upgrade_body)"
 }
+
+@test "self-test.yaml: release job runs the tag fetch and the upgrade semver check for every version tag without an if condition" {
+  local _fetch _check _i
+  _fetch="$(_release_step_index run '(?s)git[[:space:]]+fetch.*refs/tags/v\*')"
+  _check="$(_release_step_index run 'script/release/check_upgrade_semver\.sh')"
+  [[ -n "${_fetch}" ]] || fail "no release step fetches refs/tags/v*"
+  [[ -n "${_check}" ]] || fail "no release step runs script/release/check_upgrade_semver.sh"
+
+  for _i in "${_fetch}" "${_check}"; do
+    assert_equal "$(STEP_I="${_i}" yq '.jobs.release.steps[env(STEP_I)] | has("if")' "${WF}")" "false"
+  done
+}
