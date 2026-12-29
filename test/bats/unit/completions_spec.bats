@@ -667,3 +667,49 @@ _check_generator_failure() {
   run find "${_dir}" -mindepth 1 ! -path "${ZSH_TARGET}" ! -path "${_dir}/just.bak"
   assert_output ""
 }
+
+_make_root_guard() {
+  local _dir="$1" _log="$2" _cmd
+  mkdir -p "${_dir}"
+  : > "${_log}"
+  for _cmd in mkdir mktemp mv rm cp rmdir cmp just; do
+    printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >> %q\nexit 99\n' "${_cmd}" "${_log}" > "${_dir}/${_cmd}"
+    chmod +x "${_dir}/${_cmd}"
+  done
+}
+
+_check_missing_home_and_xdg() {
+  local _action="$1" _guard="${SANDBOX}/guard-bin" _log="${SANDBOX}/guard.log" _sh _xdg
+  _make_root_guard "${_guard}" "${_log}"
+  while read -r _sh _xdg; do
+    : > "${_log}"
+    run env -u HOME -u "${_xdg}" PATH="${_guard}:${PATH}" "${COMPLETIONS}" "${_action}" --shell "${_sh}"
+    assert_failure
+    refute_output --partial "/_just"
+    assert_equal "$(cat "${_log}")" ""
+  done <<< "bash XDG_DATA_HOME
+zsh XDG_DATA_HOME
+fish XDG_CONFIG_HOME"
+}
+
+@test "install fails without HOME and matching XDG and makes no root operations (#2956)" {
+  _check_missing_home_and_xdg install
+}
+
+@test "uninstall fails without HOME and matching XDG and makes no root operations (#2956)" {
+  _check_missing_home_and_xdg uninstall
+}
+
+@test "install and uninstall work with only matching XDG when HOME is unset (#2956)" {
+  local _sh _unset_xdg _file
+  while read -r _sh _unset_xdg _file; do
+    run env -u HOME -u "${_unset_xdg}" "${COMPLETIONS}" install --shell "${_sh}"
+    assert_success
+    assert [ -f "${_file}" ]
+    run env -u HOME -u "${_unset_xdg}" "${COMPLETIONS}" uninstall --shell "${_sh}"
+    assert_success
+    assert [ ! -e "${_file}" ]
+  done <<< "bash XDG_CONFIG_HOME ${BASH_TARGET}
+zsh XDG_CONFIG_HOME ${ZSH_TARGET}
+fish XDG_DATA_HOME ${FISH_TARGET}"
+}
