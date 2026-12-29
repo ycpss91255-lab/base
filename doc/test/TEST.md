@@ -667,6 +667,20 @@ The `pre-push` hook (`just githooks install`) runs the same script on every
 `refs/tags/*` ref being pushed, so a badly named tag is refused before it
 reaches GitHub. Deleting a tag is not checked.
 
+Check before tagging that every published `upgrade.sh` from `v0.41.0` onward
+treats the new version as newer than itself:
+
+```bash
+script/release/check_upgrade_semver.sh v0.43.0   # exit 0; refused or uncheckable exits non-zero
+```
+
+The `release` job fetches `refs/tags/v*` (`--depth=1`) after verifying the
+tagged commit is on `main` and runs `script/release/check_upgrade_semver.sh`
+before creating the GitHub Release. Because published `v0.43.0-rc2` through
+`v0.43.0-rc9` compare prerelease tags lexicographically, `v0.43.0-rc10` and
+any later `v0.43.0-rcN` tag are refused by design; cut `v0.43.0` or a newer
+core version (`v0.43.1-rc1`, `v0.44.0-rc1`) instead to pass.
+
 Once the `v*` tag ruleset requires `release-checks` as well as `ci-rollup`,
 GitHub refuses a tag on a commit without it, rc tags included. A pull
 request, a merge group and a push to `main` never produce a check of that name,
