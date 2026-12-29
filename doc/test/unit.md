@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (47)
+### test/bats/unit/release_notes_spec.bats (50)
 
 | Test | Description |
 |------|-------------|
@@ -6967,6 +6967,9 @@ naming the path and what its absence costs.
 | `release_notes.sh: an intermediate RC does not excuse another RC sharing its leading digits (#2132)` | - |
 | `release_notes.sh: an intermediate RC excuses neither earlier steps, a two-digit next step, nor a later paragraph (#2132)` | - |
 | `release_notes.sh: numbered lines nested or fenced inside an intermediate step stay part of it (#2132)` | - |
+| `release_notes.sh: inline code containing an HTML comment opener does not mask later RC targets (#2132)` | - |
+| `release_notes.sh: inline code containing an HTML comment opener in summary or steps still stops at categories and next sections (#2132)` | - |
+| `release_notes.sh: an unclosed HTML comment reaching the next section or end of file is refused (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 

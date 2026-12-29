@@ -1196,3 +1196,146 @@ _final_with_steps() {
   assert_output --partial '   2. ./.base/upgrade.sh v0.43.0-rc9'
   assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
 }
+
+@test "release_notes.sh: inline code containing an HTML comment opener does not mask later RC targets (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 刪除 `<!--` 標記。' \
+    '2. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '' \
+    '### Fixed' \
+    '- final entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: inline code containing an HTML comment opener in summary or steps still stops at categories and next sections (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版修正 `<!--` 標記處理。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- final entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '本正式版修正 `<!--` 標記處理。'
+  assert_output --partial '1. 執行 `just base upgrade v0.43.0`。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final entry'
+  refute_output --partial 'v0.43.0-rc1'
+  refute_output --partial 'rc entry'
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 刪除 `<!--` 標記。' \
+    '2. 執行 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- final entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '1. 刪除 `<!--` 標記。'
+  assert_output --partial '2. 執行 `just base upgrade v0.43.0`。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final entry'
+  refute_output --partial 'v0.43.0-rc1'
+  refute_output --partial 'rc entry'
+}
+
+@test "release_notes.sh: an unclosed HTML comment reaching the next section or end of file is refused (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '<!-- rc 註解 -->' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
