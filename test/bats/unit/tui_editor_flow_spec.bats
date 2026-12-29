@@ -1705,6 +1705,48 @@ EOF
   grep -Fq -- $'\033[33m[setup] WARN :\033[0m check setup.toml' "${_err}"
 }
 
+@test "_do_reset: apply failure places rerun and backup restore commands before reason in every locale (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf 'if [[ "${1}" == reset ]]; then\n'
+    printf '  cp -- %q %q\n' "${_CHAIN_REPO}/setup.toml" "${_CHAIN_REPO}/setup.toml.bak"
+    printf '  rm -f -- %q\n' "${_CHAIN_REPO}/setup.toml"
+    printf '  exit 0\n'
+    printf 'fi\n'
+    printf '%s\n' 'printf "apply reason line 1\napply reason line 2\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/reset_order_body" _lang _rc _retry_line _backup_line _restore_line _reason_line
+  _tui_msgbox() { printf '%s\n' "$@" >> "${_BOXFILE}"; printf '%s\n' "${2:-}" > "${_bodyfile}"; return 0; }
+  for _lang in en zh-TW zh-CN ja; do
+    rm -f "${_CHAIN_REPO}/setup.toml"*
+    printf '[network]\nmode = "bridge"\n' > "${_CHAIN_REPO}/setup.toml"
+    : > "${_bodyfile}"
+    _LANG="${_lang}"
+    _tui_init_lang
+    queue "0|"
+    _rc=0
+    _do_reset 2>/dev/null || _rc="$?"
+    [ "${_rc}" -ne 0 ]
+    _retry_line="$(awk -v s='just docker setup apply' 'index($0, s) { print NR; exit }' "${_bodyfile}")"
+    _backup_line="$(awk -v s='setup.toml.bak' 'index($0, s) { print NR; exit }' "${_bodyfile}")"
+    _restore_line="$(awk -v s='cp -- ' 'index($0, s) { print NR; exit }' "${_bodyfile}")"
+    _reason_line="$(awk -v s='apply reason line 1' 'index($0, s) { print NR; exit }' "${_bodyfile}")"
+    [ -n "${_retry_line}" ] || fail "${_lang} missing rerun command: $(cat "${_bodyfile}")"
+    [ -n "${_backup_line}" ] || fail "${_lang} missing backup notice: $(cat "${_bodyfile}")"
+    [ -n "${_restore_line}" ] || fail "${_lang} missing restore command: $(cat "${_bodyfile}")"
+    [ -n "${_reason_line}" ] || fail "${_lang} missing failure reason: $(cat "${_bodyfile}")"
+    (( _retry_line < _reason_line )) || fail "${_lang} rerun line ${_retry_line} not before reason line ${_reason_line}"
+    (( _backup_line < _reason_line )) || fail "${_lang} backup line ${_backup_line} not before reason line ${_reason_line}"
+    (( _restore_line < _reason_line )) || fail "${_lang} restore line ${_restore_line} not before reason line ${_reason_line}"
+  done
+}
+
 @test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
   stub_chain
   stub_apply
@@ -2007,6 +2049,37 @@ stub_main_deps() {
   grep -Fq -- $'\033[1;31m[setup] FATAL:\033[0m apply failed: bad config' "${_err}"
   grep -Fq -- $'\033[33m[setup] WARN :\033[0m check setup.toml' "${_err}"
   grep -Fqx -- 'main_menu' "${_MARK}"
+}
+
+@test "main: first-run apply failure places rerun command before reason in every locale (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'printf "first-run reason line 1\nfirst-run reason line 2\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/main_order_body" _lang _rc _retry_line _reason_line
+  _tui_msgbox() {
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    printf '%s\n' "${2:-}" > "${_bodyfile}"
+    return 0
+  }
+  _MENU_RC=1
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${_MARK}"
+    : > "${_bodyfile}"
+    _rc=0
+    ( main --lang "${_lang}" ) 2>/dev/null || _rc="$?"
+    [ "${_rc}" -eq 0 ]
+    _retry_line="$(awk -v s='just docker setup apply' 'index($0, s) { print NR; exit }' "${_bodyfile}")"
+    _reason_line="$(awk -v s='first-run reason line 1' 'index($0, s) { print NR; exit }' "${_bodyfile}")"
+    [ -n "${_retry_line}" ] || fail "${_lang} missing rerun command: $(cat "${_bodyfile}")"
+    [ -n "${_reason_line}" ] || fail "${_lang} missing failure reason: $(cat "${_bodyfile}")"
+    (( _retry_line < _reason_line )) || fail "${_lang} rerun line ${_retry_line} not before reason line ${_reason_line}"
+    grep -Fqx -- 'main_menu' "${_MARK}"
+  done
 }
 
 @test "main: first-run apply success keeps screen and output unchanged (#2963)" {
