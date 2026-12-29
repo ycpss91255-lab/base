@@ -107,10 +107,23 @@ teardown() {
 
 # ── usage / help in 4 languages ─────────────────────────────────────────────
 
+_assert_kept_help() {
+  local section="${output#*  --images  }"
+  section="${section%%  --volumes  *}"
+  section="$(printf '%s' "${section}" | tr -s '[:space:]' ' ')"
+  [[ "${section}" == *"-kept-"* ]]
+  [[ "${section}" =~ $1 ]]
+  [[ "${section}" =~ $2 ]]
+  [[ "${section}" =~ $3 ]]
+}
+
 @test "prune.sh --help exits 0 and shows usage" {
   run bash "${SANDBOX}/prune.sh" --help
   assert_success
   assert_output --partial "prune.sh"
+  _assert_kept_help 'Remove.*built by this directory' \
+    'Remove.*kept by this directory.*without a recorded source' \
+    'Only list.*built by another directory that still exists'
 }
 
 # why: Both Chinese usage heredocs open with the same two characters
@@ -125,6 +138,7 @@ teardown() {
   assert_success
   assert_output --partial "顯示此說明"
   refute_output --partial "显示此说明"
+  _assert_kept_help '清除.*這個目錄所建' '清除.*這個目錄保留.*沒有來源記錄' '其他仍存在的目錄所建.*只列出'
 }
 
 # why: The Simplified half of the same decision. The shared "Usage" token
@@ -137,12 +151,15 @@ teardown() {
   assert_success
   assert_output --partial "显示此说明"
   refute_output --partial "顯示此說明"
+  _assert_kept_help '清除.*这个目录所建' '清除.*这个目录保留.*没有来源记录' '其他仍存在的目录所建.*只列出'
 }
 
 @test "prune.sh --lang ja prints Japanese usage text" {
   run bash "${SANDBOX}/prune.sh" --lang ja --help
   assert_success
   assert_output --partial "使用法"
+  _assert_kept_help 'このディレクトリでビルドした.*削除' 'このディレクトリで保持した.*作成元の記録がない.*削除' \
+    '現在も存在する別のディレクトリでビルドした.*一覧表示のみ'
 }
 
 # ── argument validation ─────────────────────────────────────────────────────
