@@ -309,6 +309,23 @@ printf 'cg=%s\n' \"\${_CONFIG_GEN_RESOLVED}\""
   assert_equal "$(_count_inspects)" 2
 }
 
+_cgr_seed_subtree() {
+  SUB="${BATS_TEST_TMPDIR}/consumer/vendored"
+  mkdir -p "${SUB}/dist/script/docker" "${SUB}/dockerfile/config-gen"
+  cp -a "${ROOT}/dist/script/docker/lib" "${SUB}/dist/script/docker/lib"
+  cp -a "${ROOT}/dockerfile/Dockerfile.config-gen" "${SUB}/dockerfile/"
+  cp -a "${ROOT}/dockerfile/config-gen/go.mod" "${ROOT}/dockerfile/config-gen/go.sum" "${SUB}/dockerfile/config-gen/"
+  printf 'v0.0.0-test\n' > "${SUB}/.version"
+  LIB="${SUB}/dist/script/docker/lib"
+  CG="${LIB}/config_gen.sh"
+  CG_DF="${SUB}/dockerfile/Dockerfile.config-gen"
+  CG_CTX="${SUB}/dockerfile/config-gen"
+  export DOCKER_LOG="${BATS_TEST_TMPDIR}/docker.log"
+  : > "${DOCKER_LOG}"
+  _CGR_OWN_DIGEST=""
+  _CGR_READY_MODE=""
+}
+
 _cgr_write_tokens() {
   local _dest="$1"
   shift
@@ -362,7 +379,13 @@ _cgr_mock_docker_run() {
 }
 
 _cgr_stub_native_run() {
-  local _d="${1:-$(_cg_own_digest)}"
+  local _d="${1-}"
+  if [[ -z "${_d}" ]]; then
+    if [[ -z "${_CGR_OWN_DIGEST:-}" ]]; then
+      _CGR_OWN_DIGEST="$(_cg_own_digest)"
+    fi
+    _d="${_CGR_OWN_DIGEST}"
+  fi
   local _bin="${BATS_TEST_TMPDIR}/native-bin"
   rm -rf -- "${_bin}"
   mkdir -p "${_bin}"
@@ -435,20 +458,30 @@ _cgr_run_script() {
 
 _cgr_exec_mode() {
   local _mode="$1" _body="$2"
-  cleanup_mock_dir || true
+  if [[ "${_CGR_READY_MODE:-}" != "${_mode}" ]]; then
+    if [[ -z "${_CGR_BASE_PATH:-}" ]]; then
+      _CGR_BASE_PATH="${PATH}"
+    fi
+    cleanup_mock_dir || true
+    export PATH="${_CGR_BASE_PATH}"
+    if [[ "${_mode}" == image ]]; then
+      TMPDIR="${BATS_TEST_TMPDIR}" _cgr_mock_docker_run
+      _cg_poison_native
+    else
+      TMPDIR="${BATS_TEST_TMPDIR}" _cg_mock_docker 'exit 99'
+      _cgr_stub_native_run
+    fi
+    _CGR_READY_MODE="${_mode}"
+  fi
   if [[ "${_mode}" == image ]]; then
-    TMPDIR="${BATS_TEST_TMPDIR}" _cgr_mock_docker_run
-    _cg_poison_native
     CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT="${CGR_LOG_FORMAT:-json}" _cgr_run_script "${_body}"
   else
-    TMPDIR="${BATS_TEST_TMPDIR}" _cg_mock_docker 'exit 99'
-    _cgr_stub_native_run
     PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT="${CGR_LOG_FORMAT:-json}" _cgr_run_script "${_body}"
   fi
 }
 
 @test "config-gen: run decodes multi-query stream with present empty, present zero-record, absent and multi-record flattening" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _mode _out_file="${BATS_TEST_TMPDIR}/decoded.txt"
   for _mode in image native; do
     _cgr_init_steps
@@ -503,7 +536,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run preserves tab, CR, LF, dollar, backtick, quotes, backslash, glob, hyphen and unicode byte-for-byte" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local -a _names=(f_tab f_cr f_lf f_dollar f_tick f_quotes f_bs f_glob f_hyphen f_uni)
   local -a _vals=(
     $'a\tb\t'
@@ -557,7 +590,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run accepts zero queries and clears prior answer arrays" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _mode _state="${BATS_TEST_TMPDIR}/zero.state"
   for _mode in image native; do
     _cgr_init_steps
@@ -600,7 +633,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run honours CONFIG_GEN_IMAGE, CONFIG_GEN_FORCE_DOCKER=1 and falls back on stale native digest" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _seen="${BATS_TEST_TMPDIR}/seen.txt"
 
   _cgr_init_steps
@@ -657,7 +690,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run publishes into caller prefixes named like common locals and removes its temp directory on success" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _p _seen="${BATS_TEST_TMPDIR}/prefix.seen" _tmpd="${BATS_TEST_TMPDIR}/cgr-tmpd"
   mkdir -p "${_tmpd}"
   _cgr_stub_native_run
@@ -714,7 +747,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run refuses missing header, bad frame tag, bad status and absent with records as config_gen_stream_malformed" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   local _mode _shape _nq
   for _mode in image native; do
@@ -739,7 +772,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run refuses wrong index order and count mismatches as config_gen_stream_malformed" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   local _mode _shape _nq
   for _mode in image native; do
@@ -764,7 +797,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run refuses non-canonical numbers, overflow and arithmetic injection without evaluating them" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   local _pwn="${BATS_TEST_TMPDIR}/arith.pwned"
   local _inj="a[\$(touch '${_pwn}')]"
@@ -789,7 +822,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run refuses truncated streams and missing END trailer as config_gen_stream_truncated" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   local _tmpd="${BATS_TEST_TMPDIR}/trunc-tmpd" _mode _shape
   mkdir -p "${_tmpd}"
@@ -826,7 +859,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: run refuses trailing bytes after END trailer as config_gen_stream_malformed" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   local _tmpd="${BATS_TEST_TMPDIR}/trail-tmpd" _mode _tail
   mkdir -p "${_tmpd}"
@@ -860,7 +893,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: nonzero status suppresses complete and partial answers even with diagnostics" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _mode _rc _vars="$BATS_TEST_TMPDIR/vars" _keep="$BATS_TEST_TMPDIR/keep"
   local _tmp="$BATS_TEST_TMPDIR/scratch"
   mkdir "$_tmp"
@@ -891,7 +924,7 @@ exit \"\${rc}\"
 }
 
 @test "config-gen: a failed two-query run clears all five prior answers and preserves unrelated variables" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _mode
   for _mode in image native; do
     _cgr_init_steps
@@ -920,7 +953,7 @@ exit \$rc
 }
 
 @test "config-gen: invalid run arguments return usage status before selecting or starting a producer" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _args
   for _args in "" ans "'' 1" "9bad 1" "bad-name 1" "ans[0] 1" "_cgr_tmp 1" \
     "ans ''" "ans -1" "ans +1" "ans 01" "ans 08" "ans xyz" "ans 999999999999999999999999"; do
@@ -946,7 +979,7 @@ exit \$rc
 }
 
 @test "config-gen: a failed run with only a diagnostic frame returns its status without config_gen_run_failed" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _mode _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   for _mode in image native; do
     _cgr_init_steps
@@ -962,7 +995,7 @@ exit \$rc
 }
 
 @test "config-gen: run refuses a cut at every field, wrapping numbers and an answerless stream" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
   local _shape _nq _pos _bad
   for _shape in hdr_only tag_only index_only status_only name_missing second_field second_record second_frame tag_nonul index_nonul nrec_nonul; do
@@ -1010,7 +1043,7 @@ exit \$rc
 }
 
 @test "config-gen: run answers a set -euo pipefail caller and leaves no temp directory" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _mode _out_file="${BATS_TEST_TMPDIR}/strict.seen" _tmpd="${BATS_TEST_TMPDIR}/strict-tmpd"
   mkdir -p "${_tmpd}"
   local _body="
@@ -1055,7 +1088,7 @@ printf '%s|%s|%s|%s|%s\n' \"\${ans_status[*]}\" \"\${ans_nrec[*]}\" \"\${ans_2_n
 }
 
 @test "config-gen: run clears prior answers when no image can be built and keeps look-alike variables" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   _mock_docker fail
   _cg_poison_native
   CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT=json _cgr_run_script "
@@ -1079,11 +1112,11 @@ compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' && exit 92
 exit \"\${rc}\"
 "
   assert_refusal 1 config_gen_build_failed
-  assert_cg_calls image build
+  assert_cg_calls image build image
 }
 
 @test "config-gen: run refuses a query count that wraps or carries an expression without evaluating it" {
-  _seed_cg_subtree
+  _cgr_seed_subtree
   local _nq _pwn="${BATS_TEST_TMPDIR}/count.pwned"
   for _nq in 9223372036854775808 18446744073709551617 " 1" $'1\n' 0x1 "1+0" "a[\$(touch '${_pwn}')]"; do
     _cgr_init_steps
