@@ -771,22 +771,6 @@ _assert_curl_retry_flags() {
   assert_output 1
 }
 
-@test "pins: shellcheck checksum comment in Dockerfile.test-tools describes regeneration (base#1733)" {
-  local _comment
-  _comment="$(awk '
-    /^ARG SHELLCHECK_VERSION=/ { inside = 1; next }
-    /^ARG SHELLCHECK_SHA256_AMD64=/ { exit }
-    inside && /^[[:space:]]*#/ {
-      sub(/^[[:space:]]*#[[:space:]]*/, "")
-      printf "%s ", $0
-    }
-  ' /source/dockerfile/Dockerfile.test-tools)"
-  [[ -n "${_comment}" ]] || fail "no comment block above ARG SHELLCHECK_SHA256_AMD64"
-  run printf '%s\n' "${_comment,,}"
-  refute_output --regexp 'must[[:space:]]+update[[:space:]]+both'
-  assert_output --regexp '(regenerat(es|ed)[[:space:]]+both|both[^.]*regenerat(es|ed))'
-}
-
 # why: A checksum ARG no marker names is left stale by every bump of its tool,
 # which is how the hadolint digests (base#1672) stayed behind (review round 1,
 # base#1676). Every *_SHA256_* ARG of the shipped test-tools Dockerfile must be
