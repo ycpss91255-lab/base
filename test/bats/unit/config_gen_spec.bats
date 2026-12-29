@@ -1154,3 +1154,33 @@ config_gen_run ans \"\${CGR_NQ}\"
     done
   done
 }
+
+@test "config-gen: a failed run leaves no prior answer visible behind the caller's local arrays" {
+  _cgr_seed_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen"
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0
+  _cgr_exec_mode native "
+source '${CG}'
+ans_status=(global)
+ans_nrec=(1)
+ans_0_nfield=(1)
+ans_0_name=(k)
+ans_0_value=(global)
+inner() {
+  local -a ans_status=(inner) ans_nrec=(1) ans_0_nfield=(1) ans_0_name=(k) ans_0_value=(inner)
+  local rc=0
+  config_gen_run ans 1 || rc=\$?
+  compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' > '${_vars}'
+  return \"\${rc}\"
+}
+outer() {
+  local -a ans_status=(outer) ans_nrec=(1) ans_0_nfield=(1) ans_0_name=(k) ans_0_value=(outer)
+  inner
+}
+outer
+"
+  assert_refusal 1 config_gen_stream_truncated
+  assert_equal "$(cat -- "${_vars}")" ""
+}
