@@ -595,6 +595,14 @@ _run_canonical_block_begin_printf_fail() {
   refute_output --partial 'unregistered log body'
 }
 
+@test "_sync_gitattributes: a new file that cannot be written is named in the message the user reads (base#2255)" {
+  cat() { return 1; }
+  run _sync_gitattributes "${ATTRS}"
+  unset -f cat
+  assert_failure
+  assert_output --partial "could not write the line-ending block to ${ATTRS}"
+}
+
 @test "_sync_gitattributes: a failed install removes the temp file and leaves the file unchanged (base#2255)" {
   printf '%s\n' '*.usd binary' > "${ATTRS}"
   cp -- "${ATTRS}" "${SCRATCH}/before"
