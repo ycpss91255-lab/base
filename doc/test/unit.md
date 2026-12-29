@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (58)
+### test/bats/unit/release_notes_spec.bats (59)
 
 | Test | Description |
 |------|-------------|
@@ -6978,6 +6978,7 @@ naming the path and what its absence costs.
 | `release_notes.sh: an unindented continuation without a preceding blank line stays in the intermediate step, while one after a blank line ends it (#2132)` | - |
 | `release_notes.sh: final release refusal messages explain the specific fix with file and section for each failure cause (#2132)` | - |
 | `release_notes.sh: final oversize, RC oversize, and empty RC refusals each give accurate guidance (#2132)` | - |
+| `release_notes.sh: an unclosed code fence in a final release lead reaching the next section or end of file is refused (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 

@@ -1652,3 +1652,69 @@ _final_with_steps() {
   [[ "${stderr,,}" != *promoted* ]]
   [[ "${stderr}" != *合併* ]]
 }
+
+@test "release_notes.sh: an unclosed code fence in a final release lead reaching the next section or end of file is refused (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```bash' \
+    '   echo unclosed' \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```bash' \
+    '   echo unclosed at eof'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ~~~bash' \
+    '   echo unclosed tilde' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
