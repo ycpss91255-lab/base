@@ -525,10 +525,22 @@ _assert_refused_unchanged() {
   assert_output ""
 }
 
+_run_canonical_block_begin_printf_fail() {
+  local _calls=0 _rc=0
+  printf() {
+    _calls=$(( _calls + 1 ))
+    if (( _calls == 1 )); then
+      return 1
+    fi
+    builtin printf "$@"
+  }
+  _canonical_gitattributes_block || _rc=$?
+  unset -f printf
+  return "${_rc}"
+}
+
 @test "_canonical_gitattributes_block: stops with failure when the begin marker write fails (base#2255)" {
-  _gitattributes_marker_begin() { return 1; }
-  run _canonical_gitattributes_block
-  unset -f _gitattributes_marker_begin
+  run _run_canonical_block_begin_printf_fail
   assert_failure
   assert_output ""
 }
