@@ -944,3 +944,19 @@ exit \$rc
     assert_equal "$(cat "$CGR_STEP_COUNT")" 0
   done
 }
+
+@test "config-gen: a failed run with only a diagnostic frame returns its status without config_gen_run_failed" {
+  _seed_cg_subtree
+  local _mode _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  for _mode in image native; do
+    _cgr_init_steps
+    _cgr_set_step 1 3
+    _cgr_write_tokens "${CGR_STEPS}/err.1" D error config_gen_output_failed - 0 0 "" "disk full"
+    rm -f -- "${_vars}" "${_keep}"
+    _cgr_run_refusal_case "${_mode}" 1 "${_vars}" "${_keep}"
+    assert_refusal 3 config_gen_output_failed "disk full"
+    refute_stderr_contains config_gen_run_failed config_gen_stream_
+    [[ -f "${_vars}" && ! -s "${_vars}" ]] || fail "answers left in ${_mode} mode: $(cat -- "${_vars}")"
+    assert_equal "$(cat -- "${_keep}")" "/keep"
+  done
+}
