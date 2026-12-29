@@ -16,6 +16,143 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    _r1270_conf "$dir"
+    echo 'FROM ubuntu AS devel' > "$dir/Dockerfile"
+    _r1270_legacy_env "$dir"
+    cp "$dir/.env" "$dir/original"
+    echo 'PRECIOUS=1' > "$dir/.env.bak"
+    run main apply --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/.env.bak.1 $dir/.env"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    cmp "$dir/original" "$dir/.env"
+  done
+}
+
+@test "apply reuses an identical legacy backup beyond a numbering gap (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/.env.bak.3"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.3"
+  run find "$TEMP_DIR" -name '.env.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "reset refuses an unusable backup destination without changing the source (#2732)" {
+  echo '# mine' > "$TEMP_DIR/setup.toml"
+  mkdir "$TEMP_DIR/setup.toml.bak"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_failure
+  assert_equal "$(cat "$TEMP_DIR/setup.toml")" '# mine'
+  assert_equal "$(ls -A "$TEMP_DIR/setup.toml.bak")" ''
+}
+
+@test "reset words the numbered backup notice differently in each locale (#2732)" {
+  local lang notice dir="$TEMP_DIR/repo"
+  local -A seen=()
+  mkdir "$dir"
+  for lang in en zh-TW zh-CN ja; do
+    rm -f "$dir/setup.toml.bak.1"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    assert_output --partial 'setup.toml.bak.1'
+    notice="$(grep -F 'setup.toml.bak.1' <<< "$output" | tr -d '0-9')"
+    [[ -z "${seen[$notice]:-}" ]] || fail "$lang repeats ${seen[$notice]}: $notice"
+    seen[$notice]="$lang"
+  done
+}
+
+@test "reset restore commands run as printed for all three files under a path with a space (#2732)" {
+  local f cmd dir="$TEMP_DIR/my repo"
+  mkdir "$dir"
+  for f in setup.toml .env .env.generated; do
+    echo '# first' > "$dir/$f.bak"
+    echo "# mine $f" > "$dir/$f"
+  done
+  run main reset --yes --base-path "$dir"
+  assert_success
+  for f in setup.toml .env .env.generated; do
+    cmd="$(sed -n "s/^.*\(cp -- .*\/${f//./\\.}\.bak\.1.*\)$/\1/p" <<< "$output")"
+    [[ -n "$cmd" ]] || fail "no restore command for $f: $output"
+    rm -f "$dir/$f"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/$f")" "# mine $f"
+  done
+}
+
+@test "apply promotes legacy caches without replacing an older backup (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.1"
+}
+
+@test "reset prints a working numbered restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/setup.toml.bak.1 $dir/setup.toml"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/setup.toml")" '# mine'
+  done
+}
+
+@test "reset reuses identical backups beyond a numbering gap (#2732)" {
+  local file="$TEMP_DIR/setup.toml"
+  echo '# first' > "$file.bak"
+  echo '# third' > "$file.bak.3"
+  cp "$file.bak.3" "$file"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$file.bak")" '# first'
+  assert_equal "$(cat "$file.bak.3")" '# third'
+  run find "$TEMP_DIR" -name 'setup.toml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "reset preserves all three originals and numbers changed copies (#2732)" {
+  local f n
+  for n in 1 2 3; do
+    for f in setup.toml .env .env.generated; do
+      echo "# $f $n" > "$TEMP_DIR/$f"
+    done
+    run main reset --yes --base-path "$TEMP_DIR"
+    assert_success
+  done
+  for f in setup.toml .env .env.generated; do
+    assert_equal "$(cat "$TEMP_DIR/$f.bak")" "# $f 1"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.1")" "# $f 2"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.2")" "# $f 3"
+  done
+}
+
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
@@ -1503,6 +1640,230 @@ EOF
   run main show environment.env_3 --base-path "${TEMP_DIR}"
   assert_success
   assert_output "NEW=val"
+}
+
+_write_issue_fixture() {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+# note right after A
+
+# my notes about B, do not delete
+[[build.args]]
+key = "B"
+value = "2"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+}
+
+@test "remove build.arg A keeps notes before B (#2968)" {
+  _write_issue_fixture
+  run main remove build.arg A=1 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tB=2'
+  assert_line $'network\tmode\thost'
+  refute_output --partial 'A=1'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'# note right after A\n# my notes about B, do not delete\n[[build.args]]\nkey = "B"\nvalue = "2"\n# my notes about the network\n[network]\nmode = "host"'
+}
+
+@test "remove build.arg B keeps notes before network (#2968)" {
+  _write_issue_fixture
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  assert_line $'network\tmode\thost'
+  refute_output --partial 'B=2'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'[[build.args]]\nkey = "A"\nvalue = "1"\n# note right after A\n# my notes about B, do not delete\n# my notes about the network\n[network]\nmode = "host"'
+}
+
+@test "remove volumes.mount and environment.env both keep following table notes (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/a"
+target = "/a"
+
+[[volumes]]
+source = "/b"
+target = "/b"
+
+# environment settings
+[environment]
+env_1 = "A=1"
+# note after env_1
+env_2 = "B=2"
+
+# network settings
+[network]
+mode = "host"
+EOF
+  run main remove volumes.mount /b:/b --base-path "${TEMP_DIR}"
+  assert_success
+  run main remove environment.env B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'volumes\tmount_1\t/a:/a'
+  assert_line $'environment\tenv_1\tA=1'
+  assert_line $'network\tmode\thost'
+  refute_output --partial '/b:/b'
+  refute_output --partial 'B=2'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'[[volumes]]\nsource = "/a"\ntarget = "/a"\n# environment settings\n[environment]\nenv_1 = "A=1"\n# note after env_1\n# network settings\n[network]\nmode = "host"'
+}
+
+@test "remove network.port keeps trailing comments and add-then-remove stays byte-identical (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[network]
+mode = "host"
+
+[[network.ports]]
+host = "80"
+container = "80"
+
+[[network.ports]]
+host = "443"
+container = "443"
+# note after 443
+
+# logging settings
+[logging]
+driver = "json-file"
+EOF
+  run main remove network.port 443:443 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'network\tport_1\t80:80'
+  assert_line $'logging\tdriver\tjson-file'
+  refute_output --partial '443:443'
+
+  run grep -v '^$' "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output $'[network]\nmode = "host"\n[[network.ports]]\nhost = "80"\ncontainer = "80"\n# note after 443\n# logging settings\n[logging]\ndriver = "json-file"'
+
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/after_remove.toml"
+  run main add network.port 8080:8080 --base-path "${TEMP_DIR}"
+  assert_success
+  run main remove network.port 8080:8080 --base-path "${TEMP_DIR}"
+  assert_success
+  run diff -u "${TEMP_DIR}/after_remove.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "remove middle build.arg leaves a single blank line before following banner comment (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "remove build.arg adjacent to the previous entry keeps the only blank line before the next banner (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+[[build.args]]
+key = "B"
+value = "2"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "remove build.arg keeps the blank line between two following comments (#2968)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+[[build.args]]
+key = "B"
+value = "2"
+
+# banner
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+# banner
+
+# my notes about the network
+[network]
+mode = "host"
+EOF
+  run main remove build.arg B=2 --base-path "${TEMP_DIR}"
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
 }
 
 # ── remove gives back the file add started from (base#1363) ───────────

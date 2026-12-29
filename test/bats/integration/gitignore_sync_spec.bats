@@ -15,6 +15,125 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "build reset prompt lists only destinations that end up holding the originals (#2732)" {
+  bash .base/dist/script/base/init.sh
+  local f line src dst listed
+  echo '# mine' > setup.toml
+  echo '# mine' > .env
+  echo '# mine' >> .env.generated
+  for f in setup.toml .env .env.generated; do
+    cp "$f" "$f.original"
+  done
+  echo '# first' > setup.toml.bak
+  cp setup.toml setup.toml.bak.3
+  echo '# first' > .env.bak
+  run bash script/build.sh --reset-conf </dev/null
+  assert_failure 1
+  assert_output --partial "(backup → $REPO_DIR/.env.bak.1)"
+  assert_output --partial "(backup → $REPO_DIR/.env.generated.bak)"
+  listed="$(grep -F '(backup → ' <<< "$output")"
+  create_mock_dir
+  export CONFIG_GEN_IMAGE=config-gen:setup-spec
+  mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
+  run bash script/build.sh --reset-conf -y
+  cleanup_mock_dir
+  assert_success
+  while IFS= read -r line; do
+    src="${line%%" (backup → "*}"
+    dst="${line##*"(backup → "}"
+    cmp "${src#"${src%%[![:space:]]*}"}.original" "${dst%)}"
+  done <<< "$listed"
+  refute [ -e setup.toml.bak.1 ]
+}
+
+@test "init prints working numbered restore commands for all three files in each locale (#2732)" {
+  local lang f cmd
+  for lang in en zh-TW zh-CN ja; do
+    for f in setup.toml .env .env.generated; do
+      rm -f "$f.bak.1"
+      echo '# first' > "$f.bak"
+      echo "# mine $f" > "$f"
+    done
+    run bash .base/dist/script/base/init.sh --gen-conf --force --lang "$lang"
+    assert_success
+    for f in setup.toml .env .env.generated; do
+      cmd="cp -- $REPO_DIR/$f.bak.1 $REPO_DIR/$f"
+      assert_output --partial "$cmd"
+      rm -f "$f"
+      bash -c "$cmd"
+      assert_equal "$(cat "$f")" "# mine $f"
+    done
+  done
+}
+
+@test "init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)" {
+  bash .base/dist/script/base/init.sh
+  local _f _entry
+  for _f in .gitignore .dockerignore; do
+    for _entry in '.env.bak.[0-9]*' '.env.generated.bak.[0-9]*' '.env.local.bak.[0-9]*' '.setup.conf.bak.[0-9]*' 'setup.toml.bak.[0-9]*' '.setup.conf.local.bak.[0-9]*'; do
+      run grep -xF -- "${_entry}" "${REPO_DIR}/${_f}"
+      assert_success
+    done
+    run grep -xF -- '*.bak.[0-9]*' "${REPO_DIR}/${_f}"
+    assert_failure
+  done
+}
+
+@test "build reset prompt names the actual numbered backup (#2732)" {
+  bash .base/dist/script/base/init.sh
+  echo '# first' > setup.toml.bak
+  echo '# mine' > setup.toml
+  run bash script/build.sh --reset-conf </dev/null
+  assert_failure 1
+  local prompt="$output"
+  create_mock_dir
+  export CONFIG_GEN_IMAGE=config-gen:setup-spec
+  mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
+  run bash script/build.sh --reset-conf -y
+  cleanup_mock_dir
+  assert_success
+  [[ "$prompt" == *"(backup → $REPO_DIR/setup.toml.bak.1)"* ]] || fail "$prompt"
+  assert_equal "$(cat setup.toml.bak)" '# first'
+  assert_equal "$(cat setup.toml.bak.1)" '# mine'
+}
+
+@test "init refuses an unusable backup destination without changing the source (#2732)" {
+  echo '# MINE' > setup.toml
+  mkdir setup.toml.bak
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_failure
+  assert_equal "$(cat setup.toml)" '# MINE'
+  refute [ -e setup.toml.bak/setup.toml ]
+}
+
+@test "init --gen-conf --force preserves the first backup across repeated resets (#2732)" {
+  cp .base/dist/setup.toml setup.toml
+  echo '# MINE' >> setup.toml
+  cp setup.toml original
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_success
+  cmp original setup.toml.bak
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_success
+  cmp original setup.toml.bak
+  cmp .base/dist/setup.toml setup.toml.bak.1
+  assert_output --partial 'setup.toml.bak.1'
+  run bash .base/dist/script/base/init.sh --gen-conf --force
+  assert_success
+  refute [ -e setup.toml.bak.2 ]
+}
+
+@test "upgrade delegated force reset preserves the first backup (#2732)" {
+  git init -q
+  echo '# MINE' > setup.toml
+  run bash .base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  run bash .base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  assert_equal "$(cat setup.toml.bak)" '# MINE'
+  cmp .base/dist/setup.toml setup.toml.bak.1
+}
+
 setup() {
   export LOG_FORMAT=text
   load "${BATS_TEST_DIRNAME}/../unit/test_helper"
