@@ -10752,7 +10752,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (113)
+### test/bats/unit/tui_editor_flow_spec.bats (114)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10957,6 +10957,7 @@ the shipped tree rather than kept as a roster
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
 | `_edit_section_build: reserved USER_* build args explain base fills them automatically in all four locales without KEY=VALUE (#3071)` | - |
 | `_edit_section_build: malformed build args still show the KEY=VALUE format hint (#3071)` | - |
+| `_edit_section_build: no reserved USER_* build arg shows the KEY=VALUE format hint in any locale (#3071)` | - |
 
 ### test/bats/unit/tui_flow_spec.bats (106)
 

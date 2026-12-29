@@ -2452,3 +2452,28 @@ ${_why}"
   warned "KEY=VALUE"
   warned "$(_tui_msg err.invalid_env_kv)"
 }
+
+@test "_edit_section_build: no reserved USER_* build arg shows the KEY=VALUE format hint in any locale (#3071)" {
+  local _lang _arg _msg
+  local -a _bad=()
+  for _lang in en zh-TW zh-CN ja; do
+    for _arg in USER_NAME USER_GROUP USER_UID USER_GID; do
+      : > "${_BOXFILE}"
+      _TUI_OVR_KEYS=()
+      _TUI_OVR_VALUES=()
+      _LANG="${_lang}"
+      _tui_init_lang
+      queue "0|args" "0|add" "0|${_arg}=val" "1|" "0|back" "0|__back"
+      _edit_section_build
+      _msg="$(cat "${_BOXFILE}")"
+      [ -n "${_msg}" ]
+      if [[ "${_msg}" == *"KEY=VALUE"* ]]; then
+        _bad+=("${_lang} ${_arg}: message shows KEY=VALUE")
+      elif [[ "${_msg}" != *"${_arg}"* ]]; then
+        _bad+=("${_lang} ${_arg}: message does not name the argument")
+      fi
+    done
+  done
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}
