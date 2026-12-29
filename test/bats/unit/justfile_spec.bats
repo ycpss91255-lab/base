@@ -115,11 +115,11 @@ teardown() {
   # unquoted interpolation the recipe's own shell re-split. What base#652
   # wanted -- `upgrade` forwards 1:1 to upgrade.sh -- is unchanged, so
   # this asserts the new spelling and refuses the old one.
-  run grep -F './.base/dist/script/base/upgrade.sh "$@"' "${_base}"
+  run grep -E '/upgrade\.sh"? "\$@"' "${_base}"
   assert_success
-  run grep -F './.base/dist/script/base/upgrade.sh {{args}}' "${_base}"
+  run grep -E 'upgrade\.sh"? \{\{args\}\}' "${_base}"
   assert_failure
-  run grep -F './.base/dist/script/base/upgrade.sh --check' "${_base}"
+  run grep -E '/upgrade\.sh"? --check' "${_base}"
   assert_success
 }
 
@@ -127,7 +127,7 @@ teardown() {
   # The --help shim: `just base update --help` must reach upgrade.sh --help
   # (usage) rather than running the network check or erroring on a dashed name.
   local _base=/source/dist/script/base/justfile.base
-  run grep -F 'exec ./.base/dist/script/base/upgrade.sh --help' "${_base}"
+  run grep -E 'exec .*/upgrade\.sh"? --help' "${_base}"
   assert_success
   run grep -E '\-h\|--help' "${_base}"
   assert_success
@@ -159,9 +159,9 @@ teardown() {
   # `"$@"` since base#1289, for the reason the upgrade guard above
   # records. base#653's guarantee -- each verb forwards 1:1 to its script --
   # is unchanged.
-  run grep -F './.base/dist/script/base/init.sh "$@"' "${_base}"
+  run grep -E '/init\.sh"? "\$@"' "${_base}"
   assert_success
-  run grep -F './.base/dist/script/base/init.sh {{args}}' "${_base}"
+  run grep -E 'init\.sh"? \{\{args\}\}' "${_base}"
   assert_failure
   run grep -F 'script/base/completions.sh "$@"' "${_base}"
   assert_success
@@ -840,12 +840,13 @@ _just_template_dispatch() {
 # reach `./.base/dist/script/base/` and `script/base/` from there.
 _just_base_sandbox() {
   local _dir="${1}"
-  mkdir -p "${_dir}/.base/dist/script/base" "${_dir}/script/base" \
-    "${_dir}/a/b" "${_dir}/a/docker/lib"
-  cp /source/dist/script/base/justfile.base "${_dir}/a/b/justfile"
+  mkdir -p "${_dir}/.base/dist/script/base" "${_dir}/.base/dist/script/docker/lib" \
+    "${_dir}/script/base" "${_dir}/a/b"
+  cp /source/dist/script/base/justfile.base "${_dir}/.base/dist/script/base/justfile.base"
+  ln -s ../../.base/dist/script/base/justfile.base "${_dir}/a/b/justfile"
   local _s
   for _s in .base/dist/script/base/upgrade.sh .base/dist/script/base/init.sh \
-            script/base/completions.sh a/docker/lib/help.sh; do
+            script/base/completions.sh .base/dist/script/docker/lib/help.sh; do
     cat > "${_dir}/${_s}" <<STUB
 #!/usr/bin/env bash
 printf 'n=%s\n' "\$#" >> '${_dir}/.dispatch_log'

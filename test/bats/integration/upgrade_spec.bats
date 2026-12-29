@@ -677,7 +677,8 @@ _seed_entry() {
   cp /source/dist/script/justfile justfile
   mkdir -p script/docker script/base
   cp /source/dist/script/docker/justfile.docker script/docker/justfile.docker
-  cp /source/dist/script/base/justfile.base script/base/justfile.base
+  cp /source/dist/script/base/justfile.base .base/dist/script/base/justfile.base
+  ln -sf ../../.base/dist/script/base/justfile.base script/base/justfile.base
 }
 
 # why: Regression #175: recipe wraps exit 1 (skips w/o just)
