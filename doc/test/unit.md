@@ -10333,7 +10333,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (100)
+### test/bats/unit/tool_pins_spec.bats (102)
 
 | Test | Description |
 |------|-------------|
@@ -10364,6 +10364,8 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `pins: --set refuses and changes no byte when curl fails on an https asset (base#1676)` | A failed fetch must refuse the bump. Without pipefail the pipeline's status is sha256sum's, and the hash of the empty input would be written as the digest (base#1676). |
 | `pins: --set passes retry flags to curl when fetching an https asset (base#1733)` | - |
 | `pins: --set passes retry flags to curl when fetching an https checksum file (base#1733)` | - |
+| `pins: --set writes the whole asset's digest when an https fetch is interrupted once (base#1733)` | - |
+| `pins: --set takes the asset's digest when an https checksum file fetch is interrupted once (base#1733)` | - |
 | `pins: --set with a sha256 ARG the file does not declare exits 1 and changes no byte (base#1676)` | A marker that names a checksum ARG the file does not declare must refuse the bump with nothing written; skipping it would commit "version bumped, digest stale" (base#1676). The fixture URL is absent, so the refusal cannot depend on the fetch. |
 | `pins: --set with a sha256 ARG declared twice exits 1 with no fetch and no write (base#1676)` | A checksum ARG declared twice leaves no single line to rewrite; writing one would leave the other holding the old digest, so --set must refuse in the lookup phase, before any fetch or write (base#1676). The asset is present, so a fetch would succeed; a `sha256sum` first on pins.sh's PATH (the file:// asset is hashed by it) records whether the fetch ran. |
 | `pins: --set exits 1 and changes no byte when the checksum file has no line for the asset (base#1676)` | A checksum file with no line for our asset must refuse the bump with nothing written; today the version moves first and an empty digest follows, a "version bumped, digest broken" commit (base#1676). |
