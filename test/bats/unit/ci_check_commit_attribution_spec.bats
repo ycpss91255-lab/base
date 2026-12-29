@@ -530,3 +530,21 @@ _run_mg() {
   refute_output --partial "no range to check"
   assert_output --partial "no AI attribution in 2 commit(s)"
 }
+
+@test "check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)" {
+  local _msg _msg_file _sha
+  _msg="$(printf 'feat: x\n\n%s with [%s]' "Generated" "$(_model)")"
+  _msg_file="${BATS_TEST_TMPDIR}/msg.txt"
+  printf '%s\n' "${_msg}" > "${_msg_file}"
+
+  run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+  assert_equal "${status}" 1
+
+  _commit "${_msg}"
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: generated-with footer in message"
+  refute_output --partial "co-author trailer naming the model in message"
+}
