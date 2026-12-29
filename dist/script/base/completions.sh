@@ -19,12 +19,6 @@
 
 set -euo pipefail
 
-# i18n.sh provides _resolve_lang / _sanitize_lang. completions.sh is
-# a human-facing `base` namespace recipe, so it accepts --lang and honors
-# SETUP_LANG/$LANG like the docker wrappers, even though its diagnostics are
-# mostly in English. Located relative to this
-# script's real path so it resolves through the consumer symlink into
-# .base/dist/script/base/completions.sh.
 _completions_self="$(readlink -f -- "${BASH_SOURCE[0]:-$0}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]:-$0}")"
 # shellcheck source=dist/script/docker/lib/i18n.sh
 source "$(dirname -- "${_completions_self}")/../docker/lib/i18n.sh"
