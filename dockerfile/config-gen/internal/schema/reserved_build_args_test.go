@@ -91,3 +91,20 @@ func TestDecodeReservedBuildArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeReservedBuildArgsKeyWithEquals(t *testing.T) {
+	for _, arg := range []string{"USER_NAME", "USER_GROUP", "USER_UID", "USER_GID"} {
+		t.Run(arg+"/with_value", func(t *testing.T) {
+			src := "[[build.args]]\nkey = \"" + arg + "=x\"\nvalue = \"y\"\n"
+			if _, refusals := decodeNoPanic(t, []byte(src)); len(refusals) == 0 {
+				t.Fatalf("Decode(%q) accepted, want refusal", src)
+			}
+		})
+		t.Run(arg+"/without_value", func(t *testing.T) {
+			src := "[[build.args]]\nkey = \"" + arg + "=x\"\n"
+			if _, refusals := decodeNoPanic(t, []byte(src)); len(refusals) == 0 {
+				t.Fatalf("Decode(%q) accepted, want refusal", src)
+			}
+		})
+	}
+}

@@ -484,3 +484,23 @@ value = "amd64"
 TOML
   _assert_targetarch_cross_frame "${_d2}" "override.toml" "6"
 }
+
+@test "reserved build args: shell and config-gen check both refuse keys containing equals for USER_* and conflicting TARGETARCH (#3071)" {
+  local _bad=() _out="" _k
+  for _k in USER_NAME USER_GROUP USER_UID USER_GID; do
+    _out="$(_parity_check_case refuse "eq_${_k}" \
+      "[[build.args]]\nkey = \"${_k}=x\"\nvalue = \"y\"\n" "" "setup.toml")" || _bad+=("${_out}")
+    _out="$(_parity_check_case refuse "eq_${_k}_noval" \
+      "[[build.args]]\nkey = \"${_k}=x\"\n" "" "setup.toml")" || _bad+=("${_out}")
+  done
+  _out="$(_parity_check_case refuse "eq_targetarch_same" \
+    "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH=x\"\nvalue = \"y\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case refuse "eq_targetarch_lower" \
+    "[[build.args]]\nkey = \"TARGETARCH=x\"\nvalue = \"y\"\n" \
+    "[build]\ntarget_arch = \"arm64\"\n")" || _bad+=("${_out}")
+  _out="$(_parity_check_case refuse "eq_targetarch_upper" \
+    "[build]\ntarget_arch = \"arm64\"\n" \
+    "[[build.args]]\nkey = \"TARGETARCH=x\"\nvalue = \"y\"\n")" || _bad+=("${_out}")
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}

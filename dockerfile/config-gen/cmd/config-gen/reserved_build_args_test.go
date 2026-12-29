@@ -277,3 +277,38 @@ func TestCheckReservedUserBuildArgsInAnyLayer(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckReservedBuildArgsKeyWithEquals(t *testing.T) {
+	for _, arg := range []string{"USER_NAME", "USER_GROUP", "USER_UID", "USER_GID"} {
+		t.Run(arg, func(t *testing.T) {
+			path := writeLayer(t, "[[build.args]]\nkey = \""+arg+"=x\"\nvalue = \"y\"\n")
+			status, fr := runCheckRaw(t, path)
+			if status != 1 || len(fr) == 0 {
+				t.Fatalf("check = %d, frames = %q; want status 1 with frame(s)", status, fr)
+			}
+			if fr[0][3] != path {
+				t.Errorf("frame file = %q, want %q", fr[0][3], path)
+			}
+			if !strings.Contains(fr[0][7], arg) {
+				t.Errorf("frame display = %q, want %s", fr[0][7], arg)
+			}
+		})
+	}
+	t.Run("TARGETARCH/same_layer", func(t *testing.T) {
+		path := writeLayer(t, "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH=x\"\nvalue = \"y\"\n")
+		status, fr := runCheckRaw(t, path)
+		if status != 1 {
+			t.Fatalf("check = %d, frames = %q; want status 1", status, fr)
+		}
+		assertTargetArchFrame(t, fr, path, "5")
+	})
+	t.Run("TARGETARCH/cross_layer", func(t *testing.T) {
+		lower := writeLayer(t, "[[build.args]]\nkey = \"TARGETARCH=x\"\nvalue = \"y\"\n")
+		upper := writeLayer(t, "[build]\ntarget_arch = \"arm64\"\n")
+		status, fr := runCheckRaw(t, lower, upper)
+		if status != 1 {
+			t.Fatalf("check = %d, frames = %q; want status 1", status, fr)
+		}
+		assertTargetArchFrame(t, fr, lower, "2")
+	})
+}
