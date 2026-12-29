@@ -1432,6 +1432,39 @@ _wsc_emit_blanks() {
   done
 }
 
+_wsc_slurp_tpl() {
+  local _tpl="${1:?}" _toml="${2:?}"
+  local -n _wst_out="${3:?}"
+  local __line __ml_open='^[^#=]+=[[:space:]]*("""|'"'''"')(.*)$' __ml_close __ml_part
+  _wst_out=()
+  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+    if (( _toml )) && [[ "${__line}" =~ ${__ml_open} ]]; then
+      __ml_part="${BASH_REMATCH[2]}"
+      __ml_close="${BASH_REMATCH[1]}"
+      [[ "${__ml_close}" == '"""' ]] && __ml_close='(^|[^\\])(\\\\)*"""'
+      while [[ ! "${__ml_part}" =~ ${__ml_close} ]]; do
+        IFS= read -r __ml_part || [[ -n "${__ml_part}" ]] || break
+        __line+=$'\n'"${__ml_part}"
+      done
+    fi
+    _wst_out+=("${__line}")
+  done < "${_tpl}"
+}
+
+_wsc_skip_removed_line() {
+  if [[ -z "${1}" ]]; then
+    __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
+  elif [[ "${1}" =~ ^[[:space:]]*# ]]; then
+    if (( __wsc_nw > 0 && __wsc_skip_blank > __wsc_blank )); then
+      __wsc_blank=${__wsc_skip_blank}
+    fi
+    __aot_skip=2
+    _wsc_emit "${1}"
+  else
+    __wsc_skip_blank=0
+  fi
+}
+
 # _wsc_end_table
 #
 # _wsc_end_table [eof]
@@ -1630,9 +1663,7 @@ _write_setup_conf() {
   # first so the subsequent truncate-and-rewrite is safe regardless of
   # whether dst and tpl are distinct files.
   local -a __tpl_lines=()
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
-    __tpl_lines+=("${__line}")
-  done < "${_tpl}"
+  _wsc_slurp_tpl "${_tpl}" "${__toml}" __tpl_lines
 
   # Write to a sibling temp file and atomically `mv` it over _dst at the
   # very end. The previous in-place `: > "${_dst}"` truncated the user's
@@ -1765,11 +1796,6 @@ _write_setup_conf() {
     return 1
   fi
 
-  # Walk state: __current is the table whose scalar keys are in scope;
-  # __aot_cur the array-of-tables path whose block is in scope (one of
-  # the two is always empty); __aot_skip says what to do with the body of
-  # the current block: 0 copy, 1 drop (removed), 2 drop its key lines
-  # (replaced, the new fields already written).
   local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv __fields
   # __wsc_blank: blank lines read and not yet written (see _wsc_emit);
   # __wsc_nw: non-blank lines written so far; __wsc_tbl_*: where the
@@ -1871,11 +1897,7 @@ _write_setup_conf() {
       continue
     fi
     if (( __aot_skip == 1 )); then
-      if [[ -z "${__line}" ]]; then
-        __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
-      else
-        __wsc_skip_blank=0
-      fi
+      _wsc_skip_removed_line "${__line}"
       continue
     fi
     if (( __aot_skip == 2 )) && _conf_is_kv_line "${__line}"; then
