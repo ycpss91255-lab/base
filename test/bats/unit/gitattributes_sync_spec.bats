@@ -506,6 +506,33 @@ _assert_refused_unchanged() {
   assert_output ""
 }
 
+@test "_sync_gitattributes: a write failure inside _canonical_gitattributes_block over a marked file is abandoned, file unchanged (base#2255)" {
+  {
+    _gitattributes_marker_begin
+    printf '* text=auto\n'
+    _gitattributes_marker_end
+    printf '*.usd binary\n'
+  } > "${ATTRS}"
+  cp -- "${ATTRS}" "${SCRATCH}/before"
+  cat() { return 1; }
+  run _sync_gitattributes "${ATTRS}"
+  unset -f cat
+  assert_failure
+  assert_output --partial "could not write the rewrite"
+  run cmp -- "${SCRATCH}/before" "${ATTRS}"
+  assert_success
+  run find "${SCRATCH}" -mindepth 1 -maxdepth 1 -name '.gitattributes.?*'
+  assert_output ""
+}
+
+@test "_canonical_gitattributes_block: stops with failure when the begin marker write fails (base#2255)" {
+  _gitattributes_marker_begin() { return 1; }
+  run _canonical_gitattributes_block
+  unset -f _gitattributes_marker_begin
+  assert_failure
+  assert_output ""
+}
+
 # why: With no temp file there is nowhere to compose the rewrite; the sync
 # must say so and leave the repo's file alone
 @test "_sync_gitattributes: a temp file that cannot be created is refused, file unchanged (base#2246)" {
