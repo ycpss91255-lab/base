@@ -895,6 +895,21 @@ BODY
   _assert_regenerated
 }
 
+@test "apply over an untouched no-checksum .env after a default change does not suggest copying or keep reminding (base#2843)" {
+  _conf
+  _old_generated_env
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  refute_output --partial "BASE_KEEP"
+  refute_output --partial "Copy"
+  refute_output --partial "To stop reminders"
+  _apply_ok
+  refute_output --partial "BASE_KEEP"
+  refute_output --partial ".env.bak"
+  run grep -x "BASE_KEEP='two'" "${TEMP_DIR}/.env"
+  assert_success
+}
+
 @test "apply finds a line added to a .env that has no checksum (base#2843)" {
   _conf
   _old_generated_env

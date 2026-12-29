@@ -8776,7 +8776,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (75)
+### test/bats/unit/setup_env_handover_spec.bats (76)
 
 | Test | Description |
 |------|-------------|
@@ -8841,6 +8841,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply regenerates an untouched .env with no backup and no notice (base#2843)` | - |
 | `apply after a setup.toml change updates an untouched .env with no backup (base#2843)` | - |
 | `apply takes an untouched .env without a checksum with no backup (base#2843)` | - |
+| `apply over an untouched no-checksum .env after a default change does not suggest copying or keep reminding (base#2843)` | - |
 | `apply finds a line added to a .env that has no checksum (base#2843)` | - |
 | `apply finds a value edited in a .env that has no checksum (base#2843)` | - |
 | `the backup of an edited generated .env is no more open than the file was (base#2843)` | - |
