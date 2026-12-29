@@ -1011,7 +1011,8 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       fi
     done < "${_store}"
     if [[ -z "${_hit}" ]]; then
-      printf 'Error: No such image: %s\n' "${_target}" >&2
+      printf '\n'
+      printf 'Error response from daemon: No such image: %s\n' "${_target}" >&2
       _rc=1
       continue
     fi
@@ -1131,6 +1132,7 @@ EOS
 
   CO_A="${TEMP_DIR}/co_a"
   CO_B="${TEMP_DIR}/co_b"
+  rm -rf "${CO_A}" "${CO_B}" "${XDG_STATE_HOME}/base-docker"
   local _d
   for _d in "${CO_A}" "${CO_B}"; do
     mkdir -p "${_d}/.base/dist/script/docker/lib" "${_d}/.base/dist/script/docker/wrapper"

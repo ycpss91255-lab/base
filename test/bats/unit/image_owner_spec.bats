@@ -59,7 +59,8 @@ case "$1 ${2-}" in
     key="${_ref//[\/:]/_}"
     [[ -f "${IMAGES}/${key}" ]] || key="$(cd "${IMAGES}" && grep -lxF -- "${_ref}" * 2>/dev/null | head -n 1 || true)"
     if [[ -z "${key}" || ! -f "${IMAGES}/${key}" ]]; then
-      printf 'Error: No such image: %s\n' "${_ref}" >&2
+      printf '\n'
+      printf 'Error response from daemon: No such image: %s\n' "${_ref}" >&2
       exit 1
     fi
     _id="$(sed -n 1p "${IMAGES}/${key}")"
@@ -511,7 +512,7 @@ _assert_query_fail_reason() {
   assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-aaaaaaaaaaaa")" "${ID_C}"
   assert_output --partial "Could not keep image aaaaaaaaaaaa"
   run cat "${DOCKER_LOG}"
-  refute_line --regexp 'r:devel-kept-aaaaaaaaaaaa$'
+  assert_output ""
 
   _image "r:devel-kept-${_hex_a}" "${ID_D}" "${THERE}"
   : > "${DOCKER_LOG}"
@@ -614,8 +615,8 @@ _assert_query_fail_reason() {
   assert [ -f "${Q_REC_A}" ]
   run cat "${DOCKER_LOG}"
   refute_output --partial "aaaaaaaaaaaa"
-  : > "${DOCKER_LOG}"
-  : > "${DOCKER_FAIL_LOG}"
+  _seed_query_fail_fixture
+  _image r:devel "${ID_C}" "${HERE}"
   FAIL_INSPECT_FMT=".Id" run _lib _release_held_images r:devel
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
@@ -680,4 +681,21 @@ _assert_query_fail_reason() {
     assert_output --partial "--until"
     [[ "${output,,}" =~ ${_rx} ]]
   done
+}
+
+@test "release keeps an image without a recorded source when only the rebuilt tag cannot be looked up (base#1551)" {
+  _seed_query_fail_fixture
+  _image r:devel "${ID_C}" "${HERE}"
+  FAIL_INSPECT_FMT=".Id" FAIL_INSPECT_TARGET=" r:devel " run _lib _release_held_images r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  run cat "${DOCKER_LOG}"
+  refute_output --partial "cccccccccccc"
+  assert [ -f "${Q_REC_C}" ]
+
+  run _lib _release_held_images r:devel
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rmi r:devel-kept-cccccccccccc"
+  assert [ ! -e "${Q_REC_C}" ]
 }

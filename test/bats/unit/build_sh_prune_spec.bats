@@ -294,7 +294,8 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       done < <(_tags_of "${_id}")
       _format_inspect "${_fmt}" "${_id}" "${_lbl}" "${_tags[@]+"${_tags[@]}"}"
     else
-      printf 'Error: No such image: %s\n' "${_target}" >&2
+      printf '\n'
+      printf 'Error response from daemon: No such image: %s\n' "${_target}" >&2
       _rc=1
     fi
   done
@@ -1037,7 +1038,7 @@ _assert_no_prune_help() {
   assert [ -s "${DOCKER_FAIL_LOG}" ]
   assert_output --partial "Could not keep image aaaa11111111"
   run cat "${DOCKER_TAG_LOG}"
-  refute_line --regexp 'mockuser/mockimg:devel-kept-aaaa11111111$'
+  assert_output ""
   grep -qF $'mockuser/mockimg:devel-kept-aaaa11111111\t'"${_id_c}" "${DOCKER_STORE_FILE}"
 
   : > "${DOCKER_TAG_LOG}"
@@ -1182,4 +1183,53 @@ _assert_no_prune_help() {
   assert [ -n "${_build_ln}" ]
   (( _hook_ln < _tag_ln && _tag_ln < _build_ln ))
   assert [ -n "$(_build_kept_files)" ]
+}
+
+_fail_first_devel_lookups() {
+  local _real="${BIN_DIR}/docker"
+  mkdir -p "${TEMP_DIR}/flaky"
+  : > "${TEMP_DIR}/flaky/count"
+  cat > "${TEMP_DIR}/flaky/docker" <<EOS
+#!/usr/bin/env bash
+if [[ "\${1:-} \${2:-}" == "image inspect" && " \$* " == *" mockuser/mockimg:devel "* \\
+    && "\$(wc -l < "${TEMP_DIR}/flaky/count")" -lt "$1" ]]; then
+  printf 'failed\n' >> "${TEMP_DIR}/flaky/count"
+  printf 'Error response from daemon: temporary failure\n' >&2
+  exit 1
+fi
+exec "${_real}" "\$@"
+EOS
+  chmod +x "${TEMP_DIR}/flaky/docker"
+  export PATH="${TEMP_DIR}/flaky:${PATH}"
+}
+
+@test "build.sh and run.sh still keep a foreign image when only the first lookups of its tag fail (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id
+  local _id_a="sha256:aaaa111111110000000000000000000000000000000000000000000000000001"
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
+  printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}" > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  _fail_first_devel_lookups 1
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_equal "$(wc -l < "${TEMP_DIR}/flaky/count")" 1
+  grep -qF $'mockuser/mockimg:devel-kept-aaaa11111111\t'"${_id_a}" "${DOCKER_STORE_FILE}"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  ln -s /source/dist/script/docker/wrapper/run.sh "${SANDBOX}/run.sh"
+  rm "${SANDBOX}/build.sh"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}" > "${DOCKER_STORE_FILE}"
+  : > "${TEMP_DIR}/flaky/count"
+  _fail_first_devel_lookups 2
+  run bash "${SANDBOX}/run.sh" -d -t devel
+  assert_success
+  assert_equal "$(wc -l < "${TEMP_DIR}/flaky/count")" 2
+  grep -qF $'mockuser/mockimg:devel-kept-aaaa11111111\t'"${_id_a}" "${DOCKER_STORE_FILE}"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
 }
