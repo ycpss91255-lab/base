@@ -178,7 +178,12 @@ _env_stage_ignores() {
 _env_stage_copy() {
   local _env="$1/.env" _dest="$3" _tmp="$2/save/${3##*/}"
   _config_backup_is_copy "${_env}" "${_dest}" && return 0
-  [[ ! -e "${_dest}" && ! -L "${_dest}" ]] || return 1
+  if [[ -e "${_dest}" || -L "${_dest}" ]]; then
+    _log_err setup apply_output_unusable \
+      "display=Cannot back up .env because ${_dest##*/} is occupied. Move it aside and retry setup apply." \
+      "path=${_dest}"
+    return 1
+  fi
   mkdir -- "$2/save" || return 1
   local _mode=-Pp
   if [[ -f "${_env}" && "${_dest}" != */.env.local ]]; then
@@ -212,10 +217,7 @@ _env_select_destination() {
   [[ -f "${_env}" || -L "${_env}" ]] || return 0
   [[ -s "${_env}" || -L "${_env}" ]] || return 0
   if [[ -f "${_env}" ]] && grep -q '^SETUP_CONF_HASH=' "${_env}"; then
-    if [[ -d "${_env}.bak" && ! -f "$1/.env.generated" ]]; then
-      _log_err setup apply_output_unusable "display=Cannot back up the legacy cache over a directory" "path=${_env}.bak"
-      return 1
-    fi
+    _saved_env="$(_config_backup_path "${_env}")" || return 1
   elif [[ -f "${_env}" ]] && _env_generated "${_env}"; then
     _env_unchanged "${_env}" "$2/.env" && return 0
   elif [[ ! -e "${_local}" && ! -L "${_local}" && -f "${_env}" ]]; then
