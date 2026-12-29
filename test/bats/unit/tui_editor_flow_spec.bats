@@ -1525,6 +1525,12 @@ EOF
   local -A _seen=()
   mkdir -p "${_repo}"
   printf 'FROM busybox AS devel\n' > "${_repo}/Dockerfile"
+  stub_apply
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' '[[ "${1}" == apply ]] && exit 0'
+    printf '%s\n' 'exec bash /source/dist/script/docker/wrapper/setup.sh "$@"'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
   _TUI_BASE_PATH="${_repo}"
   _TUI_TPL_DIR="/source/dist"
   for _lang in en zh-TW zh-CN ja; do
