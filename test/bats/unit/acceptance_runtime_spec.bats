@@ -1209,3 +1209,56 @@ _count_stage_waits() {
   (( _waits >= 1 )) \
     || fail "expected positive sleep between repeated custom stage checks (distinct from prune sleep), got ${_waits}: $(cat "${STATE_DIR}/stage_wait.log")"
 }
+
+_fail_cleanup_list() {
+  export FAIL_LIST_KIND="${1}"
+  _wrap_double _fake_just_stop <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+"${STATE_DIR}/bin/_fake_just_stop.orig" "$@"
+if grep -q '^CUSTOM_STAGE=' "${STATE_DIR}/meta.env" 2>/dev/null; then
+  printf '1\n' > "${STATE_DIR}/cleanup_list_armed"
+fi
+EOF
+  if [[ "${1}" == "container" ]]; then
+    _wrap_double _fake_docker_ps <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ -f "${STATE_DIR}/cleanup_list_armed" ]]; then
+  rm -f "${STATE_DIR}/cleanup_list_armed"
+  printf 'failed_list=container\n' >> "${STATE_DIR}/observed.log"
+  printf 'daemon query failed\n' >&2
+  exit 1
+fi
+exec "${STATE_DIR}/bin/_fake_docker_ps.orig" "$@"
+EOF
+  else
+    _wrap_double _fake_docker_res <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "${FAIL_LIST_KIND}" && "${2:-}" == "ls" && -f "${STATE_DIR}/cleanup_list_armed" ]]; then
+  rm -f "${STATE_DIR}/cleanup_list_armed"
+  printf 'failed_list=%s\n' "${FAIL_LIST_KIND}" >> "${STATE_DIR}/observed.log"
+  printf 'daemon query failed\n' >&2
+  exit 1
+fi
+exec "${STATE_DIR}/bin/_fake_docker_res.orig" "$@"
+EOF
+  fi
+}
+
+_assert_cleanup_list_failed() {
+  local _kind="${1}"
+  _assert_failed_for "cleanup ${_kind} list"
+  grep -q "^failed_list=${_kind}$" "${STATE_DIR}/observed.log" \
+    || fail "missing cleanup ${_kind} list call after custom runtime stop"
+  refute_output --partial "Real prune via just docker prune"
+  _error_line_has "${_kind}" \
+    || fail "no ERROR line names ${_kind} when listing fails during cleanup: ${output}"
+}
+
+@test "acceptance custom runtime: fails and names container when listing containers fails during cleanup (#2706)" {
+  _fail_cleanup_list container
+  _run_acceptance ""
+  _assert_cleanup_list_failed container
+}
