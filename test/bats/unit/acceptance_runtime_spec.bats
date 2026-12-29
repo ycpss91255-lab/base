@@ -900,3 +900,11 @@ _assert_failed_for() {
     || fail "failure output must name RestartCount: ${output}"
   assert_output --partial "2"
 }
+
+@test "acceptance custom runtime: cleans up this run's containers, networks and volumes on failure without touching other runs (#2706)" {
+  _run_acceptance "env_mismatch"
+  _assert_failed_for "failure cleanup"
+  grep -q '^probed_env=' "${STATE_DIR}/observed.log" \
+    || fail "missing custom runtime check before failure cleanup"
+  _assert_clean_and_isolated
+}
