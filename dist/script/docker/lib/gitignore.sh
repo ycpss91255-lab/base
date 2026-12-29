@@ -126,6 +126,24 @@ EOF
 }
 # stale-path-lint: allow-end
 
+_ignore_file_cr() {
+  local _line _cr=""
+  [[ -f "$1" ]] || return 0
+  while IFS= read -r _line; do
+    [[ "${_line}" == *$'\r' ]] || return 0
+    _cr=$'\r'
+  done < "$1"
+  printf '%s' "${_cr}"
+}
+
+_write_ignore_lines() {
+  local _cr="$1" _entry
+  shift
+  for _entry in "$@"; do
+    printf '%s%s\n' "${_entry}" "${_cr}"
+  done
+}
+
 # _prune_retired_entries <path>
 #   Delete every _retired_gitignore_entries line from <path>'s MANAGED half
 #   -- the lines below the `# managed by template` marker, which is the half
@@ -171,15 +189,17 @@ _prune_retired_entries() {
 
   local _tmp
   _tmp="$(mktemp "${_path}.XXXXXX")" || return 0
-  if awk -v marker="${_marker_ln}" -v retired="$(printf '%s\n' "${_retired[@]}")" '
+  if awk -v cr="$(_ignore_file_cr "${_path}")" -v marker="${_marker_ln}" -v retired="$(printf '%s\n' "${_retired[@]}")" '
       BEGIN { _n = split(retired, _r, "\n") }
       {
+        line = $0
+        sub(/\r$/, "", line)
         if (NR > marker) {
           for (_i = 1; _i <= _n; _i++) {
-            if (_r[_i] != "" && $0 == _r[_i]) { next }
+            if (_r[_i] != "" && line == _r[_i]) { next }
           }
         }
-        print
+        print ($0 ~ /\r$/ ? $0 : $0 cr)
       }
     ' "${_path}" > "${_tmp}"; then
     # The rewrite comes from a bare mktemp (0600); give it the file's own
@@ -222,7 +242,8 @@ _sync_managed_entries() {
   local _path="$1"
   local _emitter="$2"
   local -a _missing=()
-  local _entry
+  local _entry _cr
+  _cr="$(_ignore_file_cr "${_path}")"
 
   # Retract before adding: the prune must run even when nothing is missing,
   # which is the common case for an up-to-date repo.
@@ -230,7 +251,7 @@ _sync_managed_entries() {
 
   while IFS= read -r _entry; do
     [[ -z "${_entry}" ]] && continue
-    if [[ ! -f "${_path}" ]] || ! grep -qxF "${_entry}" "${_path}"; then
+    if [[ ! -f "${_path}" ]] || ! grep -qxF -e "${_entry}" -e "${_entry}"$'\r' -- "${_path}"; then
       _missing+=("${_entry}")
     fi
   done < <("${_emitter}")
@@ -257,17 +278,17 @@ _sync_managed_entries() {
     local _last
     _last="$(tail -c 1 -- "${_path}"; printf 'x')"
     if [[ "${_last}" != $'\nx' ]]; then
-      printf '\n' >> "${_path}"
+      printf '%s\n' "${_cr}" >> "${_path}"
     fi
   fi
 
   # Marker comment added only if absent — keeps re-syncs from stacking
   # comments on every release.
   if ! grep -q '^# managed by template' "${_path}"; then
-    printf '# managed by template (do not remove)\n' >> "${_path}"
+    printf '# managed by template (do not remove)%s\n' "${_cr}" >> "${_path}"
   fi
 
-  printf '%s\n' "${_missing[@]}" >> "${_path}"
+  _write_ignore_lines "${_cr}" "${_missing[@]}" >> "${_path}"
 }
 
 # _sync_gitignore <path>
@@ -343,7 +364,7 @@ _sync_logging_gitignore() {
   _collect_logging "${_base}" _global _per_svc
 
   local -a _candidates=()
-  local _line _k _v
+  local _line _k _v _raw _cr
   if [[ -n "${_global}" ]]; then
     while IFS= read -r _line; do
       [[ -z "${_line}" ]] && continue
@@ -401,8 +422,10 @@ _sync_logging_gitignore() {
   #   legacy   below a pre-bounded marker -- consume only what the
   #            block itself would have emitted (see the header note)
   local -a _pre=() _post=() _orphans=()
+  _cr="$(_ignore_file_cr "${_gitignore}")"
   local _state="outside" _seen_marker=0 _migrated=0 _begin_line=0 _lineno=0
-  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+  while IFS= read -r _raw || { [[ -n "${_raw}" ]] && _raw+="${_cr}"; }; do
+    _line="${_raw%$'\r'}"
     _lineno=$(( _lineno + 1 ))
 
     if [[ "${_state}" == "managed" ]]; then
@@ -418,7 +441,7 @@ _sync_logging_gitignore() {
       fi
       _state="outside"
       [[ "${_line}" =~ ^/.+/$ ]] && _orphans+=("${_line}")
-      _post+=("${_line}")
+      _post+=("${_raw}")
       continue
     fi
 
@@ -448,9 +471,9 @@ _sync_logging_gitignore() {
     fi
 
     if (( _seen_marker )); then
-      _post+=("${_line}")
+      _post+=("${_raw}")
     else
-      _pre+=("${_line}")
+      _pre+=("${_raw}")
     fi
   done < "${_gitignore}"
 
@@ -476,9 +499,7 @@ _sync_logging_gitignore() {
       printf '%s\n' "${_pre[@]}"
     fi
     if (( ${#_desired[@]} > 0 )); then
-      printf '%s\n' "${_marker_begin}"
-      printf '%s\n' "${_desired[@]}"
-      printf '%s\n' "${_marker_end}"
+      _write_ignore_lines "${_cr}" "${_marker_begin}" "${_desired[@]}" "${_marker_end}"
     fi
     if (( ${#_post[@]} > 0 )); then
       printf '%s\n' "${_post[@]}"
