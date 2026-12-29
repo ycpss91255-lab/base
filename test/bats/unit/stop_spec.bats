@@ -66,6 +66,39 @@ check_down() {
   ! grep -Eq '^docker (network|image) prune ' "${BATS_TEST_TMPDIR}/docker.log"
 }
 
+record_stop_effects() {
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOF'
+_reclaim_orphan_projects() {
+  if [[ "${DRY_RUN}" != true ]]; then
+    touch "${BATS_TEST_TMPDIR}/reclaimed"
+  fi
+}
+EOF
+}
+
+assert_no_stop_effects() {
+  [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+  run grep -E '^docker (network|image) prune( |$)' "${BATS_TEST_TMPDIR}/docker.log"
+  [ "$status" -eq 1 ]
+  [[ ! -e "${BATS_TEST_TMPDIR}/reclaimed" ]]
+}
+
+@test "stop forwards --dry-run=true after -- and previews the entire stop (base#2573)" {
+  record_stop_effects
+  DRY_RUN_EXPECTED=true check_down ' <--dry-run=true>' --prune -- --dry-run=true
+  assert_no_stop_effects
+}
+
+@test "stop forwards --dry-run=false after -- and runs hooks, prune and reclaim (base#2573)" {
+  record_stop_effects
+  check_down ' <--dry-run=false>' --prune -- --dry-run=false
+  assert_hook_argv pre --prune -- --dry-run=false
+  assert_hook_argv post --prune -- --dry-run=false
+  grep -q '^docker network prune ' "${BATS_TEST_TMPDIR}/docker.log"
+  grep -q '^docker image prune ' "${BATS_TEST_TMPDIR}/docker.log"
+  [[ -e "${BATS_TEST_TMPDIR}/reclaimed" ]]
+}
+
 @test "test_stop_without_separator" {
   local alt="${SANDBOX%/*}/alt"
   mkdir -p "${alt}"
