@@ -54,6 +54,36 @@ EOF
   assert_line $'environment\tenv_1\tFOO=2'
 }
 
+@test "setup set keeps trailing comments on single-line triple-quoted strings (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[lifecycle]
+watchdog_check = """a "b" # in""" # out
+
+[environment]
+env_1 = '''x # y''' # lit
+env_2 = """B="q"""" # four
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[lifecycle]
+watchdog_check = "echo ready" # out
+
+[environment]
+env_1 = "A=1" # lit
+env_2 = "B=2" # four
+EOF
+
+  run main set lifecycle.watchdog_check 'echo ready' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_1 A=1 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run main set environment.env_2 B=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
 @test "setup set preserves hash inside double-quoted, single-quoted, escaped and tight-comment values (#2982)" {
   cat > "${TEMP_DIR}/setup.toml" <<'EOF'
 [environment]
