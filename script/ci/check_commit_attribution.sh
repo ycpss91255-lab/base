@@ -7,8 +7,7 @@
 # Walks `git rev-list BASE_SHA..HEAD_SHA` and matches each commit's message
 # against the marker list of the local attribution hook, the addresses in
 # its trailers against the model vendor's noreply address, and its author
-# and committer emails against that address. The list is copied here
-# because the hook lives outside the repository and CI cannot read it.
+# and committer emails against that address.
 # Prints `::error::commit <sha>: <marker>` for each hit and exits 1 when any
 # commit hits.
 set -euo pipefail
@@ -38,13 +37,15 @@ done
 # The hook's marker list, one pattern per alternative so each hit names the
 # marker it found, built from parts so the repository's own attribution
 # guards do not fire on this file, base#1989.
-model="Cla""ude"
-footer="Generated with (\\[)?${model} Code"
-coauthor="Co-Authored-By:[[:space:]]*${model}"
-# The model vendor's noreply address. A trailer under any key that uses it
-# fails; prose that names it, or an address that only contains it, does
-# not, base#1989.
-addr="noreply@""anthropic.com"
+_tool="Cl""aude"
+_generated="Generated"" with "
+_co_author="Co-Authored""-By:"
+_name_boundary='([[:space:][:punct:]]|$)'
+_generated_marker="${_generated}(\[${_tool}${_name_boundary}|${_tool}${_name_boundary})"
+_co_author_marker="^${_co_author}[[:blank:]]*${_tool}${_name_boundary}"
+coauthor="${_co_author}[[:space:]]*${_tool}"
+_vendor_address="noreply@""anthropic"'.com'
+_co_author_address="^${_co_author}.*<${_vendor_address}>[[:space:]]*$"
 # One email-shaped token: the run around an @ up to white space, an angle
 # bracket, a comma, a semicolon, a colon, a quote or a parenthesis, so the
 # address is read whole wherever a trailer value puts it, base#1989.
@@ -61,7 +62,7 @@ _hit() {
 # _is_noreply <text>: true when a line of <text> is the noreply address,
 # compared whole and without regard to case, base#1989.
 _is_noreply() {
-  grep -qixF "${addr}" <<<"$1"
+  grep -qixF "${_vendor_address}" <<<"$1"
 }
 
 while IFS= read -r sha; do
@@ -70,17 +71,17 @@ while IFS= read -r sha; do
   # with a space before the colon in canonical `key: value` form, so the
   # marker list sees it too, base#1989.
   msg="$(git log -1 --format='%B%n%(trailers:unfold)' "${sha}")"
-  if grep -qiE "${footer}" <<<"${msg}"; then
+  if grep -qiE "${_generated_marker}" <<<"${msg}"; then
     _hit "${sha}" "generated-with footer in message"
   fi
-  if grep -qiE "${coauthor}" <<<"${msg}"; then
+  if grep -qiE -e "${_co_author_marker}" -e "${coauthor}" <<<"${msg}"; then
     _hit "${sha}" "co-author trailer naming the model in message"
   fi
   # Each address in the trailer lines git parses out of the message, so a
   # prose line inside the trailer block is left out, base#1989.
   trailers="$(git log -1 --format='%(trailers:only)' "${sha}")"
   emails="$(grep -oE "${email_token}" <<<"${trailers}" || true)"
-  if _is_noreply "${emails}"; then
+  if grep -qiE "${_co_author_address}" <<<"${msg}" || _is_noreply "${emails}"; then
     _hit "${sha}" "noreply address in message"
   fi
   # The address as the author identity is attribution even when the message
