@@ -322,3 +322,17 @@ EOF
   cmp "${TEMP_DIR}/env.apply" "${TEMP_DIR}/env.build"
   cmp "${TEMP_DIR}/env.apply" "${TEMP_DIR}/env.run"
 }
+
+@test "setup apply keeps deferred INI files and exits non-zero when backup destination is unusable (#3037)" {
+  local _repo="${TEMP_DIR}/unusable-bak"
+  _i3037_drift_repo "${_repo}" 0
+  mkdir "${_repo}/.setup.conf.bak" "${_repo}/.setup.conf.local.bak"
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_failure
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf")" "600"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
+  assert_equal "$(ls -A "${_repo}/.setup.conf.bak")" ""
+  assert_equal "$(ls -A "${_repo}/.setup.conf.local.bak")" ""
+}
