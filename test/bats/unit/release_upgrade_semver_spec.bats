@@ -278,6 +278,25 @@ _run_check() {
   done
 }
 
+@test "check_upgrade_semver.sh: uses dist/script/base/upgrade.sh when a root forwarder upgrade.sh is also present" {
+  _require_check
+  local _repo="${SCRATCH}/forwarder"
+  _init_repo "${_repo}"
+  mkdir -p "${_repo}/dist/script/base"
+  _no_cmp_body > "${_repo}/upgrade.sh"
+  _rc9_upgrade_body > "${_repo}/dist/script/base/upgrade.sh"
+  git -C "${_repo}" add -A
+  git -C "${_repo}" commit -q -m "release v0.43.0-rc9"
+  git -C "${_repo}" tag v0.43.0-rc9
+
+  run --separate-stderr _run_check "${_repo}" v0.43.0
+  assert_success
+
+  run --separate-stderr _run_check "${_repo}" v0.43.0-rc10
+  assert_failure
+  assert_stderr_contains "v0.43.0-rc9"
+}
+
 _release_step_index() {
   local _field="${1}" _re="${2}"
   STEP_FIELD="${_field}" STEP_RE="${_re}" yq \
