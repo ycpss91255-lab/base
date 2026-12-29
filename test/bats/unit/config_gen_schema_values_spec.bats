@@ -419,3 +419,15 @@ _parity_check_case() {
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
 }
+
+@test "reserved build args: shell and config-gen check both leave stage build args unjudged (#3071)" {
+  local _bad=() _out="" _k
+  for _k in USER_NAME USER_GROUP USER_UID USER_GID PYTHON_VERSION; do
+    _out="$(_parity_check_case accept "stage_${_k}" \
+      "[[\"stage:dev\".build.args]]\nkey = \"${_k}\"\nvalue = \"val\"\n")" || _bad+=("${_out}")
+  done
+  _out="$(_parity_check_case accept "stage_TARGETARCH" \
+    "[build]\ntarget_arch = \"arm64\"\n\n[[\"stage:dev\".build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n")" || _bad+=("${_out}")
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}
