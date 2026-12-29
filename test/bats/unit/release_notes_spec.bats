@@ -1385,3 +1385,97 @@ _final_with_steps() {
   [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
   [[ "${stderr}" == *v0.43.0* ]]
 }
+
+@test "release_notes.sh: upgrade commands with --lang, single quotes, or backslash continuation targeting an RC are refused (#2132)" {
+  local _line
+  for _line in \
+    '1. 執行 `just base upgrade --lang en v0.43.0-rc9`。' \
+    '1. 執行 `./.base/upgrade.sh --lang zh-TW v0.43.0-rc9`。' \
+    '1. 執行 `./.base/dist/script/base/upgrade.sh --lang en v0.43.0-rc9`。' \
+    "1. 執行 \`just base upgrade 'v0.43.0-rc9'\`。" \
+    "1. 執行 \`./.base/upgrade.sh 'v0.43.0-rc9'\`。" \
+    "1. 執行 \`./.base/upgrade.sh --lang en 'v0.43.0-rc9'\`。"; do
+    _final_with_steps "${_line}"
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"${_line}"* ]]
+  done
+
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   just base upgrade \' \
+    '     v0.43.0-rc9' \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'v0.43.0-rc9'* ]]
+
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    '     --lang en v0.43.0-rc9' \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'--lang en v0.43.0-rc9'* ]]
+
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    '     --lang zh-TW \' \
+    "     'v0.43.0-rc9'" \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"'v0.43.0-rc9'"* ]]
+}
+
+@test "release_notes.sh: intermediate RC exception applies to --lang, single quotes, and backslash continuation (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '   執行 `just base upgrade --lang en v0.43.0-rc9`，' \
+    "   或執行 \`./.base/upgrade.sh 'v0.43.0-rc9'\`。" \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    '     --lang zh-TW \' \
+    "     'v0.43.0-rc9'" \
+    '   ```'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial 'just base upgrade --lang en v0.43.0-rc9'
+  assert_output --partial "./.base/upgrade.sh 'v0.43.0-rc9'"
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    "   執行 \`./.base/upgrade.sh --lang en 'v0.43.0-rc8'\`。"
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"./.base/upgrade.sh --lang en 'v0.43.0-rc8'"* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '   ```bash' \
+    '   just base upgrade \' \
+    '     v0.43.0-rc8' \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'v0.43.0-rc8'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，執行 `just base upgrade v0.43.0-rc9`。' \
+    '2. 執行 `just base upgrade --lang en v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade --lang en v0.43.0-rc9'* ]]
+}
