@@ -1339,3 +1339,13 @@ _final_with_steps() {
   [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
   [[ "${stderr}" == *v0.43.0* ]]
 }
+
+@test "release_notes.sh: an RC target inside a closed HTML comment written as inline code is refused with the line (#2132)" {
+  local _line='1. 保留 `<!-- just base upgrade v0.43.0-rc9 -->` 這一行。'
+  _final_with_steps "${_line}"
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${_line}"* ]]
+}
