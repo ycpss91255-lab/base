@@ -216,3 +216,152 @@ setup() {
   [[ "${stderr}" == *"alpha#1"* ]]
   [[ "${stderr}" == *"beta#2"* ]]
 }
+
+@test "single_issue_pr.sh: inline code between a keyword and a reference does not join them (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\nFix `upgrade.sh` #2 idempotency'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'Closes `x` #1, closes #2'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'`Closes` #1\nCloses #2'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'Closes #1\nCloses `x` #2, closes #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+
+  export PR_CLOSING_REFS=""
+  unset PR_BODY
+  export PR_COMMITS=$'Closes #1\nFix `upgrade.sh` #2 idempotency'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_COMMITS=$'Closes `x` #1, closes #2'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+}
+
+@test "single_issue_pr.sh: a closing keyword inside a tilde code fence in PR_BODY is ignored (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\n~~~\nCloses #2\n~~~'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'Closes #1\n~~~\n```\nCloses #2\n~~~\nCloses #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+
+  export PR_BODY=$'Closes #1\n```\n~~~\nCloses #2\n```\nCloses #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: a closing keyword inside a tilde code fence in PR_COMMITS still counts (base#1695)" {
+  export PR_CLOSING_REFS=""
+  unset PR_BODY
+  export PR_COMMITS=$'Closes #1\n~~~\nCloses #2\n~~~'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: an HTML comment in a one-line PR_BODY is ignored (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY='Closes #1 <!-- Closes #2 -->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_COMMITS=$'```\nexample\n```'
+  export PR_BODY='Closes #1 <!-- Closes #2 -->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_COMMITS=$'```\nexample\n```'
+  export PR_BODY='Closes #1 <!-- Closes #2 --> Closes #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: an HTML comment in a one-line PR_COMMITS still counts (base#1695)" {
+  export PR_CLOSING_REFS=""
+  unset PR_BODY
+  export PR_COMMITS='Closes #1 <!-- Closes #2 -->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: with both sources parsed offline a tilde fence is skipped only in PR_BODY (base#1695)" {
+  unset PR_CLOSING_REFS
+  export PR_COMMITS=$'Closes #1\n~~~\nCloses #2\n~~~'
+  export PR_BODY=$'Closes #1\n~~~\nCloses #3\n~~~'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#2"* ]]
+  [[ "${stderr}" != *"#3"* ]]
+}
+
+@test "single_issue_pr.sh: an HTML comment spanning lines in PR_BODY is ignored (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\n<!--\nCloses #2\n-->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+}
+
+@test "single_issue_pr.sh: offline PR_BODY counts references after a CRLF backtick fence (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\r\n```\r\nCloses #2\r\n```\r\nCloses #3\r\n'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: offline PR_BODY counts references after a CRLF tilde fence (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\r\n~~~\r\nCloses #2\r\n~~~\r\nCloses #3\r\n'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
