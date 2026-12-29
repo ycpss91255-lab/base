@@ -615,3 +615,17 @@ _expand_marker_var() {
     assert_output --partial "::error::commit ${_sha}: generated-with footer in message"
   done
 }
+
+@test "check_commit_attribution.sh: a co-author with the vendor address before another paragraph fails like the commit-msg hook (base#1997)" {
+  local _msg _msg_file="${BATS_TEST_TMPDIR}/msg.txt" _sha
+  _msg="$(printf 'feat: x\n\n%s: Contributor <%s>\n\nMore details.' "$(_cab)" "$(_addr)")"
+  printf '%s\n' "${_msg}" > "${_msg_file}"
+  run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+  assert_equal "${status}" 1
+
+  _commit "${_msg}"
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: noreply address in message"
+}
