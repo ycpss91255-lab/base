@@ -355,3 +355,54 @@ exec $(PATH="${PATH#"${MOCK_DIR}:"}" command -v cat) \"\$@\""
   run ls -A "${TMPDIR}"
   assert_output ""
 }
+
+_assert_caller_handler_decides() {
+  local _sig="${1}" _mode _cat _marker _calls _pid _rc _i
+  _files 3
+  _cat="$(command -v cat)"
+  for _mode in hash stream; do
+    _marker="${BATS_TEST_TMPDIR}/handler-ready-${_sig}-${_mode}"
+    _calls="${BATS_TEST_TMPDIR}/handler-calls-${_sig}-${_mode}"
+    mock_cmd cat "[ \"\$#\" -gt 3 ] || exec ${_cat} \"\$@\"
+: > '${_marker}'
+exec sleep 30"
+    set -m
+    env --default-signal=INT CALLS="${_calls}" \
+      bash -c '
+        source /source/dist/script/docker/lib/project_reclaim.sh
+        trap "echo HANDLER >> \"\$CALLS\"; exit 7" "$4"
+        trap "echo EXIT >> \"\$CALLS\"" EXIT
+        if [[ "$1" == hash ]]; then
+          _reclaim_tool_dockerfile_hash "$2" "$3"
+        else
+          _reclaim_tool_digest_stream "$2" "$3" "$(printf "d/f0\nd/f1\nd/f2\n")"
+        fi
+      ' _ "${_mode}" "${DF}" "${CTX}" "${_sig}" > /dev/null 2>&1 &
+    _pid=$!
+    set +m
+    for (( _i = 0; _i < 100; _i++ )); do
+      [[ -e "${_marker}" ]] && break
+      sleep 0.1
+    done
+    [[ -e "${_marker}" ]] || { kill -KILL -- -"${_pid}" 2>/dev/null || true; fail "batch cat never started (${_sig} ${_mode})"; }
+    kill -s "${_sig}" -- -"${_pid}"
+    _rc=0
+    wait "${_pid}" || _rc=$?
+    for (( _i = 0; _i < 100; _i++ )); do
+      kill -0 -- -"${_pid}" 2>/dev/null || break
+      sleep 0.1
+    done
+    assert_equal "${_mode}: $("${_cat}" "${_calls}" 2>/dev/null || true)" "${_mode}: HANDLER"$'\n'"EXIT"
+    assert_equal "${_mode}: ${_rc}" "${_mode}: 7"
+    run ls -A "${TMPDIR}"
+    assert_output ""
+  done
+}
+
+@test "tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)" {
+  _assert_caller_handler_decides INT
+}
+
+@test "tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)" {
+  _assert_caller_handler_decides TERM
+}
