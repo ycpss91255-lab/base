@@ -10767,7 +10767,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (128)
+### test/bats/unit/tui_editor_flow_spec.bats (130)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10940,6 +10940,7 @@ the shipped tree rather than kept as a roster
 | `_do_reset: apply failure places rerun and backup restore commands before reason in every locale (#2963)` | - |
 | `_do_reset: apply failure forces text log format via real log.sh without leaking LOG_FORMAT (#2963)` | - |
 | `_do_reset: apply failure truncates overlong stderr for msgbox with localized terminal notice while keeping full stderr (#2963)` | - |
+| `_do_reset: apply failure keeps part of an overlong multibyte reason in the msgbox (#2963)` | - |
 | `_do_reset: apply success keeps screen and output unchanged (#2963)` | - |
 | `main: a section subcommand jumps straight to that section's editor` | `resources` is a SCHEMA_SECTIONS member, so `_tui_known_subcommand` accepts it and main dispatches straight to `_edit_section_<name>`. That CLI path is the section editor's only caller -- no menu row reaches it -- and this is the test that says so. |
 | `main: the gpu alias opens the deploy editor without the collision notice` | `deploy` is Compose's name for the GPU section and collides with `setup.sh deploy`; `gpu` is the unambiguous spelling of the same editor. The alias has to resolve to the same editor and stay silent about a collision the user has already avoided. |
@@ -10957,6 +10958,7 @@ the shipped tree rather than kept as a roster
 | `main: first-run apply failure places rerun command before reason in every locale (#2963)` | - |
 | `main: first-run apply failure forces text log format via real log.sh without leaking LOG_FORMAT (#2963)` | - |
 | `main: first-run apply failure truncates overlong stderr for msgbox with localized terminal notice while keeping full stderr (#2963)` | - |
+| `main: first-run apply failure keeps part of an overlong multibyte reason in the msgbox (#2963)` | - |
 | `main: first-run apply success keeps screen and output unchanged (#2963)` | - |
 | `main: the path it commits to is one of the layers the readers resolve` | the editor's save target has to be a layer the readers actually resolve. For the whole of ADR-00000037's freeze it was not: main wrote `<repo>/.setup.conf` while `_setup_conf_layers` named only `.toml` layers, so a save had no effect at all (base#1232). The chain is DERIVED from `_setup_conf_layers` rather than spelled as a filename here -- the claim is membership of the chain, so a layer that is renamed or relocated keeps this test honest instead of pinning today's name. |
 | `main: -h prints usage and does not open the menu` | -h must print usage rather than open the TUI, and it is the one path a user reaches when they do not know the subcommand names. |

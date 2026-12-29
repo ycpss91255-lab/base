@@ -1893,6 +1893,50 @@ assert_truncated_apply_notice() {
   done
 }
 
+write_overlong_multibyte_apply_stub() {
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' '[[ "${1}" == reset ]] && exit 0'
+    printf '%s\n' 'for (( i = 1; i <= 2000; i++ )); do'
+    printf '%s\n' '  printf "原因%04d：無法寫入設定檔，請檢查磁碟空間與目錄權限後再試一次。\n" "${i}"'
+    printf '%s\n' 'done >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+}
+
+assert_overlong_reason_kept() {
+  local _bodyfile="${1}" _err="${2}" _bytes _kept
+  local _line_re='原因[0-9]{4}：無法寫入設定檔，請檢查磁碟空間與目錄權限後再試一次。'
+  _bytes="$(wc -c < "${_err}")"
+  (( _bytes >= 131072 )) || fail "terminal stderr has only ${_bytes} bytes"
+  assert_equal "$(grep -Ec "${_line_re}" "${_err}")" 2000
+  [ -s "${_bodyfile}" ] || fail "msgbox did not open for ${_bytes}-byte multibyte stderr"
+  _kept="$(grep -Ec "${_line_re}" "${_bodyfile}" || true)"
+  (( _kept > 0 )) || fail "msgbox kept no complete reason line: $(head -c 2000 "${_bodyfile}")"
+}
+
+@test "_do_reset: apply failure keeps part of an overlong multibyte reason in the msgbox (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  write_overlong_multibyte_apply_stub
+  local -x LC_ALL=C.UTF-8
+  local _bodyfile="${BATS_TEST_TMPDIR}/reset_kept_body" _err="${BATS_TEST_TMPDIR}/reset_kept_err" _rc=0
+  : > "${_bodyfile}"
+  _tui_msgbox() {
+    if (( $(printf '%s' "${2:-}" | wc -c) >= 131072 )); then return 126; fi
+    printf '%s\n' "${2:-}" > "${_bodyfile}"
+  }
+  _LANG=zh-TW
+  _tui_init_lang
+  queue "0|"
+  _do_reset 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -ne 0 ]
+  assert_overlong_reason_kept "${_bodyfile}" "${_err}"
+}
+
 @test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
   stub_chain
   stub_apply
@@ -2317,6 +2361,23 @@ stub_main_deps() {
     [[ -z "${_seen[${_notice}]:-}" ]] || fail "${_lang} truncation notice repeats ${_seen[${_notice}]}: ${_notice}"
     _seen["${_notice}"]="${_lang}"
   done
+}
+
+@test "main: first-run apply failure keeps part of an overlong multibyte reason in the msgbox (#2963)" {
+  stub_main_deps
+  write_overlong_multibyte_apply_stub
+  local -x LC_ALL=C.UTF-8
+  local _bodyfile="${BATS_TEST_TMPDIR}/main_kept_body" _err="${BATS_TEST_TMPDIR}/main_kept_err" _rc=0
+  : > "${_bodyfile}"
+  _tui_msgbox() {
+    if (( $(printf '%s' "${2:-}" | wc -c) >= 131072 )); then return 126; fi
+    printf '%s\n' "${2:-}" > "${_bodyfile}"
+  }
+  _MENU_RC=1
+  ( main --lang zh-TW ) 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -eq 0 ]
+  grep -Fqx -- 'main_menu' "${_MARK}"
+  assert_overlong_reason_kept "${_bodyfile}" "${_err}"
 }
 
 @test "main: first-run apply success keeps screen and output unchanged (#2963)" {
