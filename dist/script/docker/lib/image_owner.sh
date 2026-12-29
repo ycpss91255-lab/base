@@ -256,14 +256,44 @@ _release_held_images() {
   return 0
 }
 
+_held_cutoff() {
+  local _value="$1" _part _seconds _total=0
+  if [[ "${_value}" =~ ^[0-9]{1,11}([.][0-9]+)?$ ]]; then
+    printf '%s\n' "${_value%%.*}"
+    return
+  fi
+  if [[ "${_value}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.+-]+Z?)?$ ]]; then
+    _reclaim_epoch "${_value}"
+    return
+  fi
+  while [[ -n "${_value}" ]]; do
+    [[ "${_value}" =~ ^([0-9]{1,10})([smhd]) ]] || return 1
+    _part="${BASH_REMATCH[0]}"
+    _seconds="$(_reclaim_duration_seconds "$((10#${BASH_REMATCH[1]}))${BASH_REMATCH[2]}")" || return 1
+    _total=$(( _total + _seconds ))
+    _value="${_value#"${_part}"}"
+  done
+  local _now
+  _now="$(date +%s)" || return 1
+  printf '%s\n' "$(( _now - _total ))"
+}
+
+_held_old_enough() {
+  local _epoch
+  [[ "$2" =~ ^[0-9]+$ ]] || return 1
+  _epoch="$(_reclaim_created_epoch image "$1")"
+  [[ "${_epoch}" =~ ^[0-9]+$ ]] && (( _epoch < $2 ))
+}
+
 _prune_held_images() {
   local _repo="${1:?_prune_held_images requires a repository}"
-  local _held _kind="" _path="" _keeper
+  local _held _kind="" _path="" _keeper _cutoff
+  _cutoff="$(_held_cutoff "${2:-24h}")" || _cutoff=""
   local -a _left=()
   while IFS= read -r _held; do
     [[ -n "${_held}" ]] || continue
     _image_owner "${_held}" _kind _path
-    if ! _keeper="$(_held_keeper "${_held}")" \
+    if ! _keeper="$(_held_keeper "${_held}")" || ! _held_old_enough "${_held}" "${_cutoff}" \
         || [[ "${_kind}" == elsewhere ]] \
         || [[ "${_kind}" == unrecorded && "${_keeper}" != "$(_checkout_path)" ]]; then
       _left+=("${_held} ($(_owner_text "${_held}"))")
