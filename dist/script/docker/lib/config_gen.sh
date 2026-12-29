@@ -373,7 +373,7 @@ config_gen_run() {
   local _cgr_tmp _cgr_rc=0 _cgr_diag=0
   _cgr_tmp=$(mktemp -d) || return 1
   "${_cgr_cmd[@]}" run --format nul "${@:3}" \
-    > "$_cgr_tmp/out" 2> "$_cgr_tmp/err" || _cgr_rc=$?
+    < /dev/null > "$_cgr_tmp/out" 2> "$_cgr_tmp/err" || _cgr_rc=$?
   _config_gen_decode_frames "$_cgr_tmp/err" run && _cgr_diag=1
   if ((_cgr_rc == 0)); then
     _config_gen_answers "$1" "$2" "$_cgr_tmp/out" || _cgr_rc=1
