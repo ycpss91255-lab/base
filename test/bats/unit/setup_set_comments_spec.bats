@@ -676,3 +676,242 @@ EOF
   assert_line $'network\tport_1\t9090:8080'
   assert_line $'additional_contexts\tcontext_1\tctx=./b'
 }
+
+@test "setup set drops multiline continuation text with hash when rewriting array entry (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = """foo\
+x=#secret"""
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A"
+value = "2"
+EOF
+
+  local -a _keys=(build.arg_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/tui.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+
+  run main set build.arg_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+}
+
+@test "setup set keeps only real trailing comment after multiline basic string in array entry (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = """foo\
+k=v # inner\
+m=w""" # keep-basic
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = "2" # keep-basic
+EOF
+
+  local -a _keys=(build.arg_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/tui.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+
+  run main set build.arg_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+}
+
+@test "setup set keeps only real trailing comment after multiline literal string in array entry (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = '''
+k=v # inner''' # keep-lit
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = "2" # keep-lit
+EOF
+
+  local -a _keys=(build.arg_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/tui.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+
+  run main set build.arg_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+}
+
+@test "setup set ignores header-like line inside multiline string when updating next array entry (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = """
+[[build.args]] #\
+bar""" # va
+
+[[build.args]]
+key = "B" # kb
+value = "1" # vb
+
+[network]
+mode = "host" # keep net
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = """
+[[build.args]] #\
+bar""" # va
+
+[[build.args]]
+key = "B" # kb
+value = "2" # vb
+
+[network]
+mode = "host" # keep net
+EOF
+
+  local -a _keys=(build.arg_2)
+  local -a _vals=(B=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/tui.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=[[build.args]] #bar'
+  assert_line $'build\targ_2\tB=2'
+  assert_line $'network\tmode\thost'
+
+  run main set build.arg_2 B=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=[[build.args]] #bar'
+  assert_line $'build\targ_2\tB=2'
+  assert_line $'network\tmode\thost'
+}
+
+@test "setup set ignores header-like line inside multiline string when counting array entries (#2982)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = """
+[[build.args]] #\
+bar""" # va
+
+[[build.args]]
+key = "B" # kb
+value = "1" # vb
+
+[network]
+mode = "host" # keep net
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[[build.args]]
+key = "A" # ka
+value = """
+[[build.args]] #\
+bar""" # va
+
+[[build.args]]
+key = "B" # kb
+value = "1" # vb
+
+[[build.args]]
+key = "C"
+value = "3"
+
+[network]
+mode = "host" # keep net
+EOF
+
+  local -a _keys=(build.arg_3)
+  local -a _vals=(C=3)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/tui.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=[[build.args]] #bar'
+  assert_line $'build\targ_2\tB=1'
+  assert_line $'build\targ_3\tC=3'
+  assert_line $'network\tmode\thost'
+
+  run main set build.arg_3 C=3 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=[[build.args]] #bar'
+  assert_line $'build\targ_2\tB=1'
+  assert_line $'build\targ_3\tC=3'
+  assert_line $'network\tmode\thost'
+}
