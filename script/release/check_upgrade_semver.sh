@@ -3,7 +3,7 @@ set -euo pipefail
 export LC_ALL=C GIT_NO_LAZY_FETCH=1
 
 # shellcheck source=script/release/tag_format.sh
-source "$(dirname -- "${BASH_SOURCE[0]}")/tag_format.sh"
+source "$(dirname -- "${BASH_SOURCE[0]:-$0}")/tag_format.sh"
 
 older_than() {
   local left="${1#v}" right="${2#v}" i
