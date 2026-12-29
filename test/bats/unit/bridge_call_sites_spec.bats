@@ -8,7 +8,8 @@
 # why: the Go config-gen path replaces bridge call sites one by one while both
 # paths coexist; without an inventory, progress is only answerable by grep.
 # The spec scans dist/ for non-comment call sites outside toml_bridge.sh and
-# compares the `file:line` set with the first column of the inventory table.
+# compares the `file:func` set (with `#N` for repeated calls in one function
+# and `<top>` outside functions) with the first column of the inventory table.
 # Expected rows below are the worked literals from the issue, not recomputed
 # from the scan.
 
@@ -20,8 +21,7 @@ setup() {
   DOC_REL="doc/guide/bridge-call-sites.md"
   LIB_REL="dist/script/docker/lib"
   SCRATCH="$(mktemp -d)"
-  # a table row whose first cell is a `file:line` code span
-  ROW_RE='^\|[[:space:]]*`[^`]+:[0-9]+`'
+  ROW_RE='^\|[[:space:]]*`[^`]+:[^`]+`'
 }
 
 teardown() {
@@ -29,26 +29,27 @@ teardown() {
   return 0
 }
 
-# _scan_sites ROOT -> sorted unique `file:line` of call sites under ROOT/dist
-# (lib-relative path), skipping comment lines and toml_bridge.sh itself.
 _scan_sites() {
   local _root="${1}"
   ( cd "${_root}/${LIB_REL}" \
-    && grep -rnE '^[^#]*toml_bridge_(parse|merge)' . \
-      | grep -v '^\./toml_bridge\.sh:' \
-      | sed -E 's#^\./##; s#^([^:]+:[0-9]+):.*#\1#' \
-      | sort -u )
+    && find . -type f ! -path './toml_bridge.sh' -exec awk '
+      FNR == 1 { fn = "<top>"; f = FILENAME; sub(/^\.\//, "", f) }
+      /^\}/ { fn = "<top>" }
+      /^[A-Za-z_][A-Za-z0-9_]*\(\)[ \t]*\{/ { fn = $0; sub(/\(\).*/, "", fn) }
+      /^[^#]*toml_bridge_(parse|merge)/ {
+        key = f ":" fn
+        c[key]++
+        print (c[key] == 1 ? key : key "#" c[key])
+      }
+    ' {} + | sort -u )
 }
 
-# _doc_sites DOC -> every `file:line` first-column cell, in order (dups kept).
 _doc_sites() {
   local _doc="${1}"
   grep -E "${ROW_RE}" "${_doc}" \
-    | sed -E 's#^\|[[:space:]]*`([^`]+:[0-9]+)`.*#\1#'
+    | sed -E 's#^\|[[:space:]]*`([^`]+:[^`]+)`.*#\1#' || true
 }
 
-# _check ROOT -> 0 when the doc and the scan agree; else prints the
-# offending `file:line` values (missing / stale / duplicate) and returns 1.
 _check() {
   local _root="${1}" _doc _scan _listed _rc=0
   _doc="${_root}/${DOC_REL}"
@@ -61,11 +62,11 @@ _check() {
   local _x
   while IFS= read -r _x; do
     [[ -z "${_x}" ]] && continue
-    grep -qxF "${_x}" <<<"${_listed}" || { echo "unlisted call site: ${_x}"; _rc=1; }
+    grep -qxF -- "${_x}" <<<"${_listed}" || { echo "unlisted call site: ${_x}"; _rc=1; }
   done <<<"${_scan}"
   while IFS= read -r _x; do
     [[ -z "${_x}" ]] && continue
-    grep -qxF "${_x}" <<<"${_scan}" || { echo "stale row: ${_x}"; _rc=1; }
+    grep -qxF -- "${_x}" <<<"${_scan}" || { echo "stale row: ${_x}"; _rc=1; }
   done <<<"$(sort -u <<<"${_listed}")"
   while IFS= read -r _x; do
     [[ -z "${_x}" ]] && continue
@@ -96,20 +97,20 @@ _mk_scratch() {
 @test "each known call site has exactly one row with its slice" {
   local _row
   while IFS='|' read -r _loc _slice; do
-    _row="$(grep -E "^\|[[:space:]]*\`${_loc}\`" "${ROOT}/${DOC_REL}")"
-    [ "$(wc -l <<<"${_row}")" -eq 1 ] || { echo "rows for ${_loc}: ${_row}"; false; }
+    _row="$(grep -E "^\|[[:space:]]*\`${_loc}\`" "${ROOT}/${DOC_REL}" || true)"
+    [ -n "${_row}" ] && [ "$(wc -l <<<"${_row}")" -eq 1 ] || { echo "rows for ${_loc}: ${_row}"; false; }
     [[ "${_row}" == *"${_slice}"* ]] || { echo "${_loc}: want ${_slice}, got ${_row}"; false; }
   done <<'EOF'
-conf.sh:189|#1870
-conf.sh:600|#1870
-conf.sh:2216|#1883
-conf.sh:2233|#1883
-conf.sh:2338|#1883
-setup_conf.sh:337|#1872
-setup_cmd.sh:164|#1871
-config_summary.sh:267|#1881
-dockerfile_migrate.sh:594|#1882
-ini_to_toml_migrate.sh:212|#1452
+conf.sh:_toml_tokenize|#1870
+conf.sh:_conf_load_layers|#1870
+conf.sh:_conf_toml_removal_applied|#1883
+conf.sh:_conf_toml_removal_applied#2|#1883
+conf.sh:_conf_commit_toml|#1883
+setup_conf.sh:_setup_conf_local_sections|#1872
+setup_cmd.sh:_setup_conf_check_known|#1871
+config_summary.sh:_print_config_summary|#1881
+dockerfile_migrate.sh:_dfm_conf_declares_redirect|#1882
+ini_to_toml_migrate.sh:_ini_to_toml_commit|#1452
 EOF
 }
 
@@ -118,7 +119,6 @@ EOF
   local _line _n=0
   while IFS= read -r _line; do
     _n=$((_n + 1))
-    # columns: file:line | call | command | slice | status
     local _cmd _status
     _cmd="$(awk -F'|' '{gsub(/^[ \t]+|[ \t]+$/,"",$4); print $4}' <<<"${_line}")"
     _status="$(awk -F'|' '{gsub(/^[ \t]+|[ \t]+$/,"",$6); print $6}' <<<"${_line}")"
@@ -129,28 +129,25 @@ EOF
 }
 
 # why: proves the scan detects an unlisted site and tells the author where, not just that something is wrong.
-@test "an unlisted call site fails the spec and names its file:line" {
+@test "an unlisted call site fails the spec and names its key" {
   _mk_scratch
   run _check "${SCRATCH}"
   [ "${status}" -eq 0 ] || { echo "precondition: ${output}"; false; }
-  printf 'toml_bridge_parse x --kv\n' >> "${SCRATCH}/${LIB_REL}/conf.sh"
-  local _n
-  _n="$(wc -l < "${SCRATCH}/${LIB_REL}/conf.sh")"
+  printf '_extra_probe() {\n  toml_bridge_parse x --kv\n}\n' >> "${SCRATCH}/${LIB_REL}/conf.sh"
   run _check "${SCRATCH}"
   [ "${status}" -ne 0 ]
-  [[ "${output}" == *"conf.sh:${_n}"* ]]
+  [[ "${output}" == *"unlisted call site: conf.sh:_extra_probe"* ]]
 }
 
 # why: proves a row whose call site is gone is reported, so the doc cannot rot after a refactor.
-@test "a stale row fails the spec and names its file:line" {
+@test "a stale row fails the spec and names its key" {
   _mk_scratch
   run _check "${SCRATCH}"
   [ "${status}" -eq 0 ] || { echo "precondition: ${output}"; false; }
-  # shift every conf.sh line down by one so the listed lines no longer match
-  sed -i '1i # shift' "${SCRATCH}/${LIB_REL}/conf.sh"
+  sed -i '/toml_bridge_parse/d' "${SCRATCH}/${LIB_REL}/setup_cmd.sh"
   run _check "${SCRATCH}"
   [ "${status}" -ne 0 ]
-  [[ "${output}" == *"conf.sh:189"* ]]
+  [[ "${output}" == *"stale row: setup_cmd.sh:_setup_conf_check_known"* ]]
 }
 
 # why: proves one site cannot be listed twice, which would hide a missing neighbour behind a matching count.
@@ -159,10 +156,41 @@ EOF
   run _check "${SCRATCH}"
   [ "${status}" -eq 0 ] || { echo "precondition: ${output}"; false; }
   local _row
-  _row="$(grep -E '^\|[[:space:]]*`setup_cmd.sh:164`' "${SCRATCH}/${DOC_REL}")"
-  [ -n "${_row}" ] || { echo "precondition: no setup_cmd.sh:164 row"; false; }
+  _row="$(grep -E '^\|[[:space:]]*`setup_cmd.sh:_setup_conf_check_known`' "${SCRATCH}/${DOC_REL}")"
+  [ -n "${_row}" ] || { echo "precondition: no setup_cmd.sh:_setup_conf_check_known row"; false; }
   printf '%s\n' "${_row}" >> "${SCRATCH}/${DOC_REL}"
   run _check "${SCRATCH}"
   [ "${status}" -ne 0 ]
-  [[ "${output}" == *"setup_cmd.sh:164"* ]]
+  [[ "${output}" == *"duplicate row: setup_cmd.sh:_setup_conf_check_known"* ]]
+}
+
+@test "prepending a line to a lib file keeps the inventory green" {
+  _mk_scratch
+  run _check "${SCRATCH}"
+  [ "${status}" -eq 0 ] || { echo "precondition: ${output}"; false; }
+  sed -i '1i # shift' "${SCRATCH}/${LIB_REL}/conf.sh"
+  run _check "${SCRATCH}"
+  [ "${status}" -eq 0 ] || { echo "${output}"; false; }
+}
+
+@test "an extra call inside a listed function fails and names its numbered key" {
+  _mk_scratch
+  run _check "${SCRATCH}"
+  [ "${status}" -eq 0 ] || { echo "precondition: ${output}"; false; }
+  awk '{print} /toml_bridge_parse/{print "  toml_bridge_parse x --kv"}' \
+    "${SCRATCH}/${LIB_REL}/setup_cmd.sh" > "${SCRATCH}/setup_cmd.tmp"
+  mv "${SCRATCH}/setup_cmd.tmp" "${SCRATCH}/${LIB_REL}/setup_cmd.sh"
+  run _check "${SCRATCH}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"unlisted call site: setup_cmd.sh:_setup_conf_check_known#2"* ]]
+}
+
+@test "a call outside any function fails and names file:<top>" {
+  _mk_scratch
+  run _check "${SCRATCH}"
+  [ "${status}" -eq 0 ] || { echo "precondition: ${output}"; false; }
+  printf 'toml_bridge_parse x --kv\n' >> "${SCRATCH}/${LIB_REL}/conf.sh"
+  run _check "${SCRATCH}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"unlisted call site: conf.sh:<top>"* ]]
 }
