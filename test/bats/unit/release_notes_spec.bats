@@ -957,3 +957,110 @@ _notes_with_lossy_assembler() (
   assert_output --partial '從 v0.43.0-rc9 升級'
   assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
 }
+
+@test "release_notes.sh: a final release publishes its lead text unchanged, line for line (#2132)" {
+  local _lead
+  _lead="$(printf '%s\n' \
+    '第一段摘要。' \
+    '' \
+    '- 摘要清單項目' \
+    '' \
+    '**下游升級步驟**（第一次升級時執行舊版 upgrade.sh）。先確認工作樹乾淨。' \
+    '' \
+    '1. 執行升級：' \
+    '' \
+    '   ```bash' \
+    '   just base upgrade v0.9.0' \
+    '' \
+    '   ### Fixed' \
+    '   ```' \
+    '' \
+    '### 升級後確認' \
+    '' \
+    '2. 確認 CI 通過。' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '最後一行說明。')"
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    "${_lead}" \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  [[ "${output}" == "${_lead}"$'\n'* ]] || fail "lead changed: ${output}"
+  refute_output --partial 'final category entry'
+}
+
+@test "release_notes.sh: a patch release links its own tag and the series file that holds it (#2132)" {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-04-20' \
+    '' \
+    '修補版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.1`。' \
+    '' \
+    '## [v0.9.1-rc1] - 2026-04-15' \
+    '' \
+    '### Fixed' \
+    '- patch candidate entry (#3, PR #4)' \
+    '' \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '前一版摘要。'
+
+  run "${NOTES}" v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial '修補版摘要。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.9.1/doc/changelog/v0.9.md'
+  refute_output --partial 'patch candidate entry'
+  refute_output --partial '前一版摘要。'
+}
+
+@test "release_notes.sh: a link definition inside the upgrade steps never cuts the steps below it silently (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '- 本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '2. 連結定義之後的步驟。'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  if [ "${status}" -eq 0 ]; then
+    assert_output --partial '2. 連結定義之後的步驟。'
+  else
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+    [[ "${stderr}" == *v0.9.0* ]]
+  fi
+}
+
+@test "release_notes.sh: an RC whose own steps target an RC is published exactly as written (#2132)" {
+  local _body
+  _body="$(printf '%s\n' \
+    '候選版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0-rc2`。' \
+    '' \
+    '### Fixed' \
+    '- the candidate fix (#2, PR #3)')"
+  _series v0.9 '## [v0.9.0-rc2] - 2026-04-02' '' "${_body}"
+
+  run "${NOTES}" v0.9.0-rc2 "${CL}"
+  assert_success
+  assert_output "${_body}"
+}
