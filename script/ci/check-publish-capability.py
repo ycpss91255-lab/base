@@ -15,9 +15,23 @@ ACTIONS = {
     "svenstaro/upload-release-action", "marvinpinto/action-automatic-releases",
 }
 WORKER = re.compile(r"(?:^|/)\.github/workflows/(?:publish|release)-worker\.ya?ml$")
+NEGATIVE = {"false", "0", "no", "off"}
+ARGUMENT = r"""(?:[^\s'";|&]|'[^']*'|"[^"]*")+"""
+OPTIONS = re.compile(
+    r"\b(docker|podman|nerdctl|buildah|skopeo|oras|crane|helm|git|gh|compose|buildx|"
+    r"imagetools|registry|release|image|manifest|npm|pnpm|yarn|cargo|twine|ctr|regctl)"
+    r"(?:[ \t]+(?:"
+    r"(?:-[CcRfHpl]|--(?:config|context|host|builder|file|repo|git-dir|work-tree|"
+    r"project-name|project-directory|profile|namespace|log-level|address|connection))"
+    rf"(?:=|[ \t]+){ARGUMENT}"
+    r"|--?(?!(?:push|output|o|dry-run)\b)[\w-]+(?:=[^\s;|&]+)?))+(?=[ \t])"
+)
+BUILDX = re.compile(r"\bdocker\s+buildx\s+(build|imagetools\s+create)\b", re.IGNORECASE)
+OUTPUT = re.compile(rf"(?:^|\s)(?:--output|-o)(?:=|\s+)({ARGUMENT})")
 COMMAND = re.compile(
     r"\b(?:"
-    r"(?:docker|podman|nerdctl|buildah)\s+(?:(?:image|compose|manifest)\s+)?push"
+    r"(?:(?:docker|podman|nerdctl|buildah|skopeo|oras|crane)|helm\s+registry)\s+login"
+    r"|(?:docker|podman|nerdctl|buildah)\s+(?:(?:image|compose|manifest)\s+)?push"
     r"|docker\s+(?:buildx\s+)?(?:build|bake)\b(?=[^\n]*[ \t]--push\b(?!=(?:false|0)\b))"
     r"|ctr\s+(?:images?|i)\s+push|helm\s+push"
     r"|gh\s+release\s+(?:create|upload|edit)"
@@ -75,14 +89,44 @@ def validate_job(job):
             raise ValueError("expected either run or uses in step")
 
 
+def publishes_output(outputs):
+    for field in re.split(r"[,\n]", str(outputs)):
+        key, separator, value = field.strip().strip("'\"").partition("=")
+        if not separator:
+            continue
+        value = value.strip().strip("'\"").lower()
+        if key.strip() == "type" and value == "registry":
+            return True
+        if key.strip() == "push" and value not in NEGATIVE:
+            return True
+    return False
+
+
+def command_reason(text):
+    joined = re.sub(r"\\\r?\n", "", str(text))
+    for command in re.split(r"[\n;|&]", joined):
+        normalized = OPTIONS.sub(r"\1", command)
+        match = COMMAND.search(normalized)
+        if match:
+            return " ".join(match.group().split())
+        for build in BUILDX.finditer(normalized):
+            args = normalized[build.end():]
+            if build[1].lower() == "build":
+                if any(publishes_output(option[1]) for option in OUTPUT.finditer(args)):
+                    return "docker buildx build with publishing output"
+            elif not re.search(r"(?:^|\s)--dry-run(?:=true)?(?:\s|$)", args):
+                return "docker buildx imagetools create"
+    return None
+
+
 def node_reason(node):
     action = node.get("uses", "").partition("@")[0].lower()
     if action in ACTIONS or WORKER.search(action):
         return f"uses: {action}"
     for field, text in [("run", node.get("run", "")), *node.get("env", {}).items()]:
-        match = COMMAND.search(re.sub(r"\\\r?\n", "", str(text)))
-        if match:
-            return f"{field}: {' '.join(match.group().split())}"
+        reason = command_reason(text)
+        if reason:
+            return f"{field}: {reason}"
     return None
 
 
@@ -98,9 +142,11 @@ def job_reason(job, defaults):
     if reason:
         return reason
     for step in job.get("steps", []):
-        push = step.get("with", {}).get("push", False)
-        if str(push).strip().lower() not in ("false", "0", "no", "off"):
+        inputs = step.get("with", {})
+        if str(inputs.get("push", False)).strip().lower() not in NEGATIVE:
             return "with.push may be true"
+        if publishes_output(inputs.get("outputs", "")):
+            return "with.outputs may publish"
         reason = node_reason(step)
         if reason:
             return reason
