@@ -1405,6 +1405,24 @@ CONF
   assert_success
 }
 
+@test "_sync_logging_gitignore: updates CRLF block above a user line without trailing newline in CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '# user above\r\n%s\r\n/old/\r\n%s\r\n/user-below/' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_f}"
+  printf '# user above\r\n%s\r\n/log/\r\n%s\r\n/user-below/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
 @test "_sync_logging_gitignore: migrates legacy CRLF block in place with CRLF and preserves orphans (#2994)" {
   local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
   _stage_logging_conf <<'CONF'
