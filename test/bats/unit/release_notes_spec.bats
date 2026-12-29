@@ -1798,3 +1798,55 @@ _final_with_steps() {
   [[ "${_guidance}" =~ (--\>|close|remove|delete|關閉|閉合|移除|刪除|補上) ]] \
     || fail "no corrective action for an unclosed comment: ${stderr}"
 }
+
+@test "release_notes.sh: a code fence left open in a final release lead is named in the refusal and is not closed by a fence in the RC section below (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```bash' \
+    '   echo unclosed' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)' \
+    '' \
+    '```bash' \
+    '## 產生設定' \
+    'just setup' \
+    '```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
+    || fail "the open fence is not named: ${stderr}"
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '```bash' \
+    'echo unclosed in summary' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
+    || fail "the open fence is not named: ${stderr}"
+}
