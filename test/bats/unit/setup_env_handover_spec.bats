@@ -810,6 +810,20 @@ BODY
   refute_output --partial ".env.bak"
 }
 
+@test "changing a setup.toml default keeps reminding only about the added variable (base#2843)" {
+  _generated_env
+  printf 'MY_EXTRA=secret-value\n' >> "${TEMP_DIR}/.env"
+  _apply_ok
+  _assert_warns MY_EXTRA ".env.bak"
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  _assert_warns MY_EXTRA ".env.bak"
+  refute_output --partial "BASE_KEEP"
+  _apply_ok
+  _assert_warns MY_EXTRA ".env.bak"
+  refute_output --partial "BASE_KEEP"
+}
+
 @test "apply backs up a generated .env whose value was edited and says so (base#2843)" {
   _generated_env
   sed -i "s/^BASE_KEEP=.*/BASE_KEEP='edited'/" "${TEMP_DIR}/.env"
