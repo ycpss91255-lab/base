@@ -465,3 +465,53 @@ YAML
 YAML
   _expect_publishers check.yml:case0 check.yml:case1 check.yml:case2
 }
+
+@test "publish_capability: checks buildx exporters and imagetools (#1082)" {
+  _write_release_workflow
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  cat >> "$WF_DIR/check.yml" <<'YAML'
+  case0:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build --output type=local,dest=out .'
+  case1:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build -o type=docker .'
+  case2:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build --output=type=image,push=false .'
+  case3:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx imagetools create --dry-run -t app:v1 app:tmp'
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  cat >> "$WF_DIR/check.yml" <<'YAML'
+  case0:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build --output type=registry .'
+  case1:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build -o type=image,push=true .'
+  case2:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build --output=type=image,push=${{ inputs.publish }} .'
+  case3:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx build -o type=registry .'
+  case4:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'docker buildx imagetools create -t app:v1 app:tmp'
+YAML
+  _expect_publishers check.yml:case0 check.yml:case1 check.yml:case2 check.yml:case3 check.yml:case4
+}
