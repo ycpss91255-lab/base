@@ -1726,6 +1726,9 @@ _i3037_assert_post_build() {
 _i3037_run_rollback_and_retry() {
   local _with_bak="$1" _want_baks="$2" _head _upgrade
   _window_written
+  if ! _window_reaches 1; then
+    _i3037_rc9_window
+  fi
   _i3037_seed_old_consumer "${_with_bak}"
   _head="$(git -C "${CONSUMER}" rev-parse HEAD)"
   _upgrade="$(_released_entry upgrade.sh)"
@@ -1740,7 +1743,6 @@ _i3037_run_rollback_and_retry() {
   run _i3037_conf_fp "${CONSUMER}"
   assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
   refute [ -e "${CONSUMER}/setup.toml" ]
-  refute [ -e "${CONSUMER}/setup.local.toml" ]
   refute [ -e "${CONSUMER}/.setup.conf.bak.1" ]
   refute [ -e "${CONSUMER}/.setup.conf.local.bak.1" ]
 

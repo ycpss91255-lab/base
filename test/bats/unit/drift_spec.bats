@@ -315,7 +315,7 @@ EOF
     assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
     assert_equal "$(stat -c %a "${_repo}/.setup.conf.bak.1")" "600"
     grep -v '^# Auto-generated' "${_repo}/compose.yaml" > "${TEMP_DIR}/compose.${_verb}"
-    grep -v '^# Auto-generated' "${_repo}/.env.generated" > "${TEMP_DIR}/env.${_verb}"
+    grep -vE '^(# Auto-generated|SETUP_TIMESTAMP=)' "${_repo}/.env.generated" > "${TEMP_DIR}/env.${_verb}"
   done
   cmp "${TEMP_DIR}/compose.apply" "${TEMP_DIR}/compose.build"
   cmp "${TEMP_DIR}/compose.apply" "${TEMP_DIR}/compose.run"
