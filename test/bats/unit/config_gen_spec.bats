@@ -1132,3 +1132,25 @@ config_gen_run ans \"\${CGR_NQ}\"
     [[ ! -e "${_pwn}" ]] || fail "query count expression was evaluated"
   done
 }
+
+@test "config-gen: run counts the frames themselves when END agrees with the query count" {
+  _cgr_seed_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _mode _shape _nq
+  for _mode in image native; do
+    for _shape in one_of_two two_of_one one_of_zero; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      case "${_shape}" in
+        one_of_two) _nq=2; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 2 ;;
+        two_of_one) _nq=1; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 A 1 present 0 END 1 ;;
+        one_of_zero) _nq=0; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 0 ;;
+      esac
+      rm -f -- "${_vars}" "${_keep}"
+      _cgr_run_refusal_case "${_mode}" "${_nq}" "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_malformed
+      assert_equal "$(cat -- "${_vars}")" ""
+      assert_equal "$(cat -- "${_keep}")" "/keep"
+    done
+  done
+}
