@@ -679,6 +679,24 @@ _to_crlf() {
   assert_success
 }
 
+@test "_sync_gitignore: ignores only one trailing CR when matching entries (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf '.env\r\r\ncompose.yaml\r\n' > "${_f}"
+  {
+    printf '.env\r\r\ncompose.yaml\r\n'
+    printf '# managed by template (do not remove)\r\n'
+    _canonical_without compose.yaml | _to_crlf
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
 # why: Trailing-newline guarantee
 @test "_sync_gitignore: ends with newline so future appends start on their own line" {
   local _f="${TMP_DIR}/.gitignore"
