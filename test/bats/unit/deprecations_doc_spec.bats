@@ -26,6 +26,21 @@ _code_has_name() {
   LC_ALL=C grep -qE -- '(^|[^A-Za-z0-9_.])'"${_escaped}"'($|[^A-Za-z0-9_.])'
 }
 
+_runtime_after_removal() {
+  awk '
+    /^## / { inside = ($0 == "## `[deploy] runtime` -> `[deploy] gpu_runtime`"); sec = 0 }
+    inside && /^- \*\*/ { sec = /^- \*\*After removal/ }
+    inside && sec { print }
+  ' "${DOC}"
+}
+
+_runtime_stage_after_removal() {
+  _runtime_after_removal | awk '
+    /^  - / { item = ($0 ~ /`deploy\.runtime`/ && $0 ~ /`\[stage:/) }
+    item { print }
+  ' | tr '\n' ' ' | tr -s ' '
+}
+
 @test "doc/deprecations.md: the [deploy] runtime removal list names every file that reads the alias (base#2564)" {
   local _list _files _file _missing=""
   _list="$(_runtime_removal_list)"
@@ -67,4 +82,22 @@ _code_has_name() {
   done < <(_runtime_removal_list)
   [ "${_seen}" -gt 0 ] || fail "the removal list names nothing; the guard checked nothing"
   [ -z "${_missing}" ] || fail "named in the removal list but not in the file:${_missing}"
+}
+
+@test "doc/deprecations.md: After removal explains stage deploy.runtime falls back to [deploy] (base#3006)" {
+  local _item
+  _item="$(_runtime_stage_after_removal)"
+  [ -n "${_item}" ] || fail "${DOC} has no After removal entry for [stage:<name>] deploy.runtime"
+  ! grep -qiE 'stops working' <<< "${_item}" || fail "After removal still claims the stage GPU setting stops working"
+  grep -q -- '\[deploy\]' <<< "${_item}" || fail "After removal does not explain that the stage falls back to [deploy]"
+  grep -qiE '(fall(s|ing)? back|inherit|use[sd]?|take[sn]?|keep[s]?|revert[s]?|resolv|default[s]? to)' <<< "${_item}" || fail "After removal does not state that the stage uses the [deploy] value"
+}
+
+@test "doc/deprecations.md: After removal explains deploy bundle skips stage deploy.runtime without warning (base#3006)" {
+  local _item
+  _item="$(_runtime_stage_after_removal)"
+  [ -n "${_item}" ] || fail "${DOC} has no After removal entry for [stage:<name>] deploy.runtime"
+  grep -qiE 'apply.*warn|warn.*apply' <<< "${_item}" || fail "After removal does not state that apply prints a warning"
+  grep -qiE '\bbundle\b' <<< "${_item}" || fail "After removal does not mention generating a deploy bundle"
+  grep -qiE 'bundle.*(no ([a-z]+ )?warn|without ([a-z]+ )?warn|(does not|doesn'\''t|never) ([a-z]+ ){0,3}warn|silent)|(no ([a-z]+ )?warn|without ([a-z]+ )?warn|(does not|doesn'\''t|never) ([a-z]+ ){0,3}warn|silent).*bundle|warn.*\bnone\b.*bundle' <<< "${_item}" || fail "After removal does not explain that deploy bundle generation emits no warning"
 }
