@@ -726,3 +726,109 @@ _upgrade_then_rollback() {
   _assert_warns MY_EXTRA ".env.bak"
   _assert_same hand .env.bak
 }
+
+_publish_releases() {
+  local _work="${TMP_ROOT}/work"
+  mkdir "${_work}"
+  tar -C /source --exclude=./.git --exclude=./.prev-release --exclude=./coverage \
+    --exclude=./log -cf - . | tar -C "${_work}" -x -o -f -
+  git -C "${_work}" init -q -b main
+  git -C "${_work}" config user.email t@t
+  git -C "${_work}" config user.name t
+  printf 'v99.0.0\n' > "${_work}/.version"
+  git -C "${_work}" add -A
+  git -C "${_work}" commit -q -m v99.0.0
+  git -C "${_work}" tag v99.0.0
+  printf 'v99.0.1\n' > "${_work}/.version"
+  printf '%s\n' "$1" >> "${_work}/dist/script/base/init.sh"
+  git -C "${_work}" commit -q -a -m v99.0.1
+  git -C "${_work}" tag v99.0.1
+  git init --bare -q "${TMP_ROOT}/remote.git"
+  git -C "${_work}" push -q "${TMP_ROOT}/remote.git" v99.0.0 v99.0.1
+}
+
+_released_consumer() {
+  _publish_releases "$1"
+  rm -rf .base
+  git init -q -b main
+  git config user.email t@t
+  git config user.name t
+  git commit -q --allow-empty -m init
+  git subtree add -q --prefix=.base "file://${TMP_ROOT}/remote.git" v99.0.0 --squash
+  _installed
+  rm -f .env.local
+  git add -A
+  git commit -q -m install
+}
+
+_run_upgrade() {
+  run env TEMPLATE_REMOTE="file://${TMP_ROOT}/remote.git" \
+    bash .base/dist/script/base/upgrade.sh v99.0.1
+}
+
+_upgrade_fails_after_resync() {
+  local _want _head
+  _want="$(_env_files)"
+  _head="$(git rev-parse HEAD)"
+  _run_upgrade
+  assert_failure 7
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert [ -f "${TMP_ROOT}/resynced" ]
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  assert_equal "$(cat .base/.version)" "v99.0.0"
+  run _env_files
+  assert_output "${_want}"
+}
+
+_failing_tail() {
+  printf ': > %q\nexit 7' "${TMP_ROOT}/resynced"
+}
+
+@test "upgrade.sh that fails after the resync leaves a hand-written .env alone (base#2843)" {
+  _released_consumer "$(_failing_tail)"
+  _hand_written
+  chmod 600 .env
+  _upgrade_fails_after_resync
+  _assert_same hand .env
+  assert [ ! -e .env.local ]
+}
+
+@test "upgrade.sh that fails after the resync leaves .env, .env.local and every backup alone (base#2843)" {
+  _released_consumer "$(_failing_tail)"
+  _both
+  printf 'OLD=1\n' > .env.bak
+  printf 'OLDER=1\n' > .env.bak.1
+  chmod 600 .env .env.bak
+  _upgrade_fails_after_resync
+  _assert_same hand .env
+  _assert_same local .env.local
+}
+
+@test "upgrade.sh leaves a hand-written .env for the first run to move (base#2843)" {
+  _released_consumer ":"
+  _hand_written
+  _run_upgrade
+  assert_success
+  assert_equal "$(cat .base/.version)" "v99.0.1"
+  _assert_same hand .env
+  assert [ ! -e .env.local ]
+  _wrapper_ok run
+  _assert_warns ".env.local"
+  _assert_same hand .env.local
+}
+
+@test "upgrade.sh leaves both files for the first apply to set .env aside (base#2843)" {
+  _released_consumer ":"
+  _both
+  _run_upgrade
+  assert_success
+  assert_equal "$(cat .base/.version)" "v99.0.1"
+  _assert_same hand .env
+  _assert_same local .env.local
+  assert [ ! -e .env.bak ]
+  run bash script/setup.sh apply
+  assert_success
+  _assert_warns MY_TOKEN ".env.bak"
+  _assert_same hand .env.bak
+  _assert_same local .env.local
+}

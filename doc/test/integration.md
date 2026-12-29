@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **842 tests**.
+Integration specs under `test/bats/integration/`: **846 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1236,7 +1236,7 @@ second case drives that, and asserts nothing is staged.
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
 
-### test/bats/integration/env_handover_spec.bats (43)
+### test/bats/integration/env_handover_spec.bats (47)
 
 | Test | Description |
 |------|-------------|
@@ -1283,6 +1283,10 @@ second case drives that, and asserts nothing is staged.
 | `build on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
 | `run on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
 | `the TUI backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves a hand-written .env alone (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `upgrade.sh leaves a hand-written .env for the first run to move (base#2843)` | - |
+| `upgrade.sh leaves both files for the first apply to set .env aside (base#2843)` | - |
 
 ### test/bats/integration/fresh_clone_portability_spec.bats (2)
 
