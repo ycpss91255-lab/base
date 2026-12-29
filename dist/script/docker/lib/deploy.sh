@@ -434,6 +434,35 @@ _resolve_deploy_context() {
   _rdc_out["logging_per_svc_str"]="${_logging_per_svc_str}"
 }
 
+_deploy_shm_size_scalar() {
+  local _v="${1-}"
+  if _validate_shm_size "${_v}"; then
+    printf '%s' "${_v}"
+    return 0
+  fi
+  _compose_yaml_scalar "${_v}"
+}
+
+_deploy_gpu_caps_yaml() {
+  local -a _caps_arr=()
+  read -ra _caps_arr <<< "${1-}"
+  local _out="[" _first=1 _c _item=""
+  for _c in "${_caps_arr[@]}"; do
+    if _validate_gpu_capabilities "${_c}"; then
+      _item="${_c}"
+    else
+      _yaml_dq "${_c}" _item
+    fi
+    if (( _first )); then
+      _out+="${_item}"
+      _first=0
+    else
+      _out+=", ${_item}"
+    fi
+  done
+  printf '%s]' "${_out}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_resolved_compose <base> <stage> <image_ref> <container> <out>
 #                            [<binds_assoc>] [<ctx_assoc>] [<modes_assoc>]
@@ -611,21 +640,21 @@ _generate_resolved_compose() {
     # privileged (literal; the field has no ${PRIVILEGED} env layer).
     [[ "${_priv}" == "true" ]] && printf '    privileged: true\n'
     # ipc: literal; the private default is omitted.
-    [[ -n "${_eff_ipc}" && "${_eff_ipc}" != "private" ]] && printf '    ipc: %s\n' "${_eff_ipc}"
+    [[ -n "${_eff_ipc}" && "${_eff_ipc}" != "private" ]] && printf '    ipc: %s\n' "$(_compose_yaml_scalar "${_eff_ipc}")"
     # pid: the two forms Docker takes as a literal (see
     # _pid_mode_emits); `private` is its own default and is rejected as a
     # literal. This read `== host` and nothing else, so an operator who
     # set `container:<name>` -- which the validator accepts and the TUI
     # offers -- got a bundle with no `pid:` line (base#1094).
-    _pid_mode_emits "${_eff_pid}" && printf '    pid: %s\n' "${_eff_pid}"
+    _pid_mode_emits "${_eff_pid}" && printf '    pid: %s\n' "$(_compose_yaml_scalar "${_eff_pid}")"
     # runtime: only when explicitly set / non-auto / non-off.
     if [[ -n "${_eff_runtime}" && "${_eff_runtime}" != "off" && "${_eff_runtime}" != "auto" ]]; then
-      printf '    runtime: %s\n' "${_eff_runtime}"
+      printf '    runtime: %s\n' "$(_compose_yaml_scalar "${_eff_runtime}")"
     fi
     # network: literal host, or a named bridge network (declared below).
     _warn_network_name_inert "${_eff_net_name}" "${_eff_net_mode}"
     if [[ "${_eff_net_mode}" == "bridge" && -n "${_eff_net_name}" ]]; then
-      printf '    networks:\n      - %s\n' "${_eff_net_name}"
+      printf '    networks:\n      - %s\n' "$(_compose_yaml_scalar "${_eff_net_name}")"
     elif [[ "${_eff_net_mode}" == "host" ]]; then
       printf '    network_mode: host\n'
     fi
@@ -658,10 +687,11 @@ YAML
     _warn_ports_inert "${_eff["ports"]}" "${_eff_net_mode}"
     if [[ -n "${_eff["ports"]}" && "${_eff_net_mode}" == "bridge" ]]; then
       printf '    ports:\n'
-      local _sp
+      local _sp _sp_dq=""
       while IFS= read -r _sp; do
         [[ -z "${_sp}" ]] && continue
-        printf '      - "%s"\n' "${_sp}"
+        _yaml_dq "${_sp}" _sp_dq
+        printf '      - %s\n' "${_sp_dq}"
       done <<< "${_eff["ports"]}"
     fi
     # volumes: GUI X11 binds (when gui) + tunable-manifest config binds +
@@ -704,7 +734,7 @@ YAML
         [[ -z "${_d}" ]] && continue
         _device_has_propagation "${_d}" && continue
         if [[ "${_has_plain}" != "true" ]]; then printf '    devices:\n'; _has_plain=true; fi
-        printf '      - %s\n' "${_d}"
+        printf '      - %s\n' "$(_compose_yaml_scalar "${_d}")"
       done <<< "${_devices_str}"
     fi
     _emit_cgroup_rules_block "${_grc_ctx["cgroup_rule_str"]}"
@@ -717,21 +747,15 @@ YAML
       "${_grc_ctx["logging_global_str"]-}" "${_grc_ctx["logging_per_svc_str"]-}"
     # shm_size only when ipc != host; reported when it is dropped.
     _warn_shm_size_inert "${_shm}" "${_eff_ipc}"
-    [[ -n "${_shm}" && "${_eff_ipc}" != "host" ]] && printf '    shm_size: %s\n' "${_shm}"
+    [[ -n "${_shm}" && "${_eff_ipc}" != "host" ]] && printf '    shm_size: %s\n' "$(_deploy_shm_size_scalar "${_shm}")"
     # GPU reservation block (shared emitter) when gpu resolves on.
     if [[ "${_eff["gpu"]}" == "true" ]]; then
-      local -a _caps_arr=(); read -ra _caps_arr <<< "${_eff["gpu_caps"]}"
-      local _caps_yaml="[" _cf=1 _c
-      for _c in "${_caps_arr[@]}"; do
-        if (( _cf )); then _caps_yaml+="${_c}"; _cf=0; else _caps_yaml+=", ${_c}"; fi
-      done
-      _caps_yaml+="]"
-      _emit_gpu_deploy_block "${_eff["gpu"]}" "${_eff["gpu_count"]}" "${_caps_yaml}"
+      _emit_gpu_deploy_block "${_eff["gpu"]}" "${_eff["gpu_count"]}" "$(_deploy_gpu_caps_yaml "${_eff["gpu_caps"]}")"
     fi
     # Top-level networks: declare the named bridge so the field host creates
     # it (self-contained; no external prerequisite).
     if [[ "${_eff_net_mode}" == "bridge" && -n "${_eff_net_name}" ]]; then
-      printf '\nnetworks:\n  %s:\n    driver: bridge\n' "${_eff_net_name}"
+      printf '\nnetworks:\n  %s:\n    driver: bridge\n' "$(_compose_yaml_scalar "${_eff_net_name}")"
     fi
   } > "${_out}"
 }
