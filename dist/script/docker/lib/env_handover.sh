@@ -12,12 +12,27 @@ _env_body_checksum() {
   printf '%s' "${_sum%% *}"
 }
 
+_env_default_entries() {
+  local _line _digest _manifest="${2-}"
+  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+    [[ "${_line}" == *=* && "${_line}" != '#'* ]] || continue
+    _digest="$(printf '%s\n' "${_line}" | sha256sum)" || return 1
+    _digest="${_digest%% *}"
+    if (( $# == 1 )); then
+      printf '%s,' "${_digest}"
+    elif [[ ",${_manifest}" == *",${_digest},"* ]]; then
+      printf '%s\n' "${_line}"
+    fi
+  done < "$1"
+}
+
 _env_unchanged() {
   local _first _sum
   IFS= read -r _first < "$1" || return 1
   if [[ "${_first}" == *' sha256='* ]]; then
     _sum="$(_env_body_checksum "$1")" || return 1
-    [[ "${_first##* sha256=}" == "${_sum}" ]]
+    _first="${_first##* sha256=}"
+    [[ "${_first%% *}" == "${_sum}" ]]
   else
     awk '
       FILENAME == ARGV[1] { generated[$0] = 1; next }
@@ -41,7 +56,7 @@ _env_reset_defaults() {
 }
 
 _env_scan_keys() {
-  awk -v cache="$1" '
+  awk -v cache="$1" -v legacy="$5" '
     function cache_field(k) {
       if (index(entry, k "=") != 1) return 0
       return (args || k ~ /^(USER_NAME|USER_GROUP|USER_UID|USER_GID|HARDWARE|DOCKER_HUB_USER|GPU_ENABLED|IMAGE_NAME|WS_PATH)$/ ||
@@ -49,7 +64,7 @@ _env_scan_keys() {
         k ~ /^(SETUP_CONF_HASH|SETUP_DOCKERFILE_HASH|SETUP_GUI_DETECTED|SETUP_TIMESTAMP|XAUTHORITY|TARGET_ARCH|BUILD_NETWORK)$/)
     }
     function collect() {
-      if (FILENAME == ARGV[2]) seen[key] = 1
+      if (FILENAME == ARGV[2] || (legacy && FILENAME == ARGV[1])) seen[key] = 1
       else if (FILENAME != ARGV[4]) defaults[entry] = 1
       else if (!cache || !cache_field(key)) {
         extra = 1
@@ -93,18 +108,23 @@ _env_scan_keys() {
 
 _env_missing_keys() {
   local _backup="$1" _root="$2" _defaults=/dev/null _local=/dev/null
-  local _header _reset="" _cache=0
+  local _header _reset="" _cache=0 _legacy=0
   if grep -q '^SETUP_CONF_HASH=' "${_backup}"; then
     _cache=1
   elif _env_generated "${_backup}"; then
     _defaults="${_root}/.env"
     _env_unchanged "${_backup}" "${_defaults}" && return 0
-    if IFS= read -r _header < "${_backup}" && [[ "${_header}" != *' sha256='* ]]; then
+    IFS= read -r _header < "${_backup}" || return 1
+    if [[ "${_header}" == *' sha256='*' entries='* ]]; then
+      _defaults=/dev/null
+      _reset="$(_env_default_entries "${_backup}" "${_header##* entries=}")" || return 1
+    elif [[ "${_header}" != *' sha256='* ]]; then
+      _legacy=1
       _reset="$(_env_reset_defaults "${_root}/setup.toml.bak")"
     fi
   fi
   [[ ! -f "${_root}/.env.local" ]] || _local="${_root}/.env.local"
-  _env_scan_keys "${_cache}" "${_defaults}" "${_local}" "${_backup}" <<< "${_reset}"
+  _env_scan_keys "${_cache}" "${_defaults}" "${_local}" "${_backup}" "${_legacy}" <<< "${_reset}"
 }
 
 _env_backup_notice() {
@@ -119,10 +139,10 @@ _env_backup_notice() {
     _log_warn setup env_backup_pending "display=${_msg}" "backup=${_name}" "keys=${_keys}"
   else
     case "${_LANG:-en}" in
-      zh-TW) _msg="已將修改過的 .env 另存為 ${_name}。請檢查備份，將需要的設定放入 .env.local。" ;;
-      zh-CN) _msg="已将修改过的 .env 另存为 ${_name}。请检查备份，将需要的设置放入 .env.local。" ;;
-      ja) _msg="変更された .env を ${_name} に保存しました。内容を確認し、必要な設定を .env.local に追加してください。" ;;
-      *) _msg="Saved changes from .env in ${_name}. Review them and put overrides in .env.local." ;;
+      zh-TW) _msg="已將 .env 另存為 ${_name}。請對照目前的 .env 與 .env.local 檢查備份。" ;;
+      zh-CN) _msg="已将 .env 另存为 ${_name}。请对照当前的 .env 和 .env.local 检查备份。" ;;
+      ja) _msg=".env を ${_name} に保存しました。現在の .env と .env.local と比較してください。" ;;
+      *) _msg="Saved .env in ${_name}. Review the backup against the current .env and .env.local." ;;
     esac
     _log_warn setup env_backup_saved "display=${_msg}" "backup=${_name}"
   fi
@@ -198,9 +218,10 @@ _env_stage_copy() {
 }
 
 _env_stage_handover() {
-  local _sum
+  local _sum _entries
   _sum="$(_env_body_checksum "$2/.env")" || return 1
-  sed -i "1s/\$/ sha256=${_sum}/" "$2/.env" || return 1
+  _entries="$(_env_default_entries "$2/.env")" || return 1
+  sed -i "1s/\$/ sha256=${_sum} entries=${_entries}/" "$2/.env" || return 1
   _env_select_destination "$1" "$2" || return 1
   if [[ -n "${_saved_env}" || -f "$1/.env.bak" ]] || compgen -G "$1/.env.bak.[0-9]*" >/dev/null; then
     if ! _env_stage_ignores "$1" "$2"; then

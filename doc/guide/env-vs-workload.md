@@ -46,8 +46,10 @@ An edit to the generated `.env` stops taking effect when setup replaces it.
 Setup checks the file against the checksum in its first line and backs up
 a changed file, even for a comment-only edit. For older generated files
 without a checksum, setup checks whether each nonblank, non-comment line
-still appears verbatim in the new defaults. A new default or a changed
-header alone does not trigger a backup.
+still appears verbatim in the new defaults. If you only added comments
+to a generated file without a checksum, setup replaces the file without
+preserving those comments. A hand-written file containing only comments
+is preserved.
 
 Setup names the backup when it saves your changes. If the file contains
 only comments or all names are already in `.env.local`, the notice appears
@@ -59,9 +61,17 @@ reports additional variable names. It cannot distinguish edits to cache
 fields or assignments added directly to the extra build arguments block
 from the output of the old generator. Review the backup for those changes.
 
-For a generated file, setup skips
-assignments that still match the generated defaults. For generated backups
-without a checksum, setup also skips lines that exactly match what it would
-emit from `[environment]` entries named `env_N` in `setup.toml.bak`. This
-check requires a readable regular file and skips symlinks. Setup also skips
-names already defined in `.env.local`. Only the remaining names trigger reminders.
+New files include a checksum for each generated assignment in the header.
+Setup uses those checksums to recognize the original defaults even after
+`setup.toml` changes. It keeps reminding you about edited values and added
+variables until you define their names in `.env.local` or remove the backup.
+A line containing only a variable name without an assignment does not
+trigger reminders.
+
+For a generated file without checksums, setup cannot tell whether a changed
+value came from a local edit or a new default. It saves the file and reports
+the backup once for names that the current defaults already define. Review
+the differences before overriding a new default. Other names still trigger
+reminders unless they are in `.env.local` or their assignments exactly match
+the `[environment]` entries named `env_N` in a readable, regular
+`setup.toml.bak`. Setup skips symlinks when reading that backup.
