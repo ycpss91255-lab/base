@@ -1591,6 +1591,55 @@ $(diff -u "${TEMP_DIR}/lf.out" "${TEMP_DIR}/stripped")"
   _assert_smoke_crlf_parity repo_smoke_copy "${_in}" "${_want}"
 }
 
+_show_cr() {
+  local _line
+  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+    printf '%s\n' "${_line//$'\r'/<CR>}"
+  done < "$1"
+}
+
+_assert_smoke_mixed_eol() {
+  local _mig="$1" _in="$2" _want="$3"
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  printf '%s' "${_in}" > "${TEMP_DIR}/in.mixed"
+  printf '%s' "${_want}" > "${TEMP_DIR}/want.mixed"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    cp "${TEMP_DIR}/in.mixed" "${DF}"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}' && _migrate_${_mig}_apply '${DF}'"
+    assert_success
+    cmp -s "${TEMP_DIR}/want.mixed" "${DF}" \
+      || fail "mixed EOL mismatch under ${_engine}:
+$(diff -u <(_show_cr "${TEMP_DIR}/want.mixed") <(_show_cr "${DF}"))"
+    cp "${DF}" "${DF}.after"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}'"
+    assert_failure 1
+    run bash -c "$(_src); _migrate_${_mig}_apply '${DF}'"
+    assert_success
+    refute_output --partial "Dockerfile patched"
+    cmp -s "${DF}.after" "${DF}" || fail "mixed EOL not idempotent under ${_engine}"
+  done <<< "${_engines}"
+  PATH="${_path}"
+}
+
+@test "migration (smoke-copy): mixed LF and CRLF preserves each line ending under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _in _want
+  _in=$'FROM devel AS devel-test\r\nCOPY .base/test/smoke/ /smoke_test/\nFROM devel AS devel-test\nCOPY .base/test/smoke/ /smoke_test/\r\nCOPY .base/test/smoke/ \\\r\n     /smoke_test/\nCOPY \\\r\n     .base/test/smoke/test_helper.bash \\\n     .base/test/smoke/script_help.bats \\\r\n     /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\r\nCOPY .base/dist/test/bats/smoke/shared/ /smoke_test/\nCOPY .base/dist/test/bats/smoke/devel-test/ /smoke_test/\nFROM devel AS devel-test\nCOPY .base/dist/test/bats/smoke/shared/ /smoke_test/\r\nCOPY .base/dist/test/bats/smoke/devel-test/ /smoke_test/\r\nCOPY .base/dist/test/bats/smoke/shared/ \\\r\n     /smoke_test/\nCOPY .base/dist/test/bats/smoke/devel-test/ \\\r\n     /smoke_test/\nCOPY \\\r\n     .base/dist/test/bats/smoke/shared/test_helper.bash \\\n     .base/dist/test/bats/smoke/devel-test/script_help.bats \\\r\n     /smoke_test/\n'
+  _assert_smoke_mixed_eol smoke_copy "${_in}" "${_want}"
+}
+
+@test "migration (repo-smoke-copy): mixed LF and CRLF preserves each line ending under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _in _want
+  _in=$'FROM devel AS devel-test\r\nCOPY test/smoke/ /smoke_test/\nFROM devel AS devel-test\nCOPY test/smoke/ /smoke_test/\r\nCOPY \\\r\n     test/smoke/ \\\n     /smoke_test/\r\nCOPY \\\n     test/smoke/repo_helper.bash \\\r\n     test/smoke/own.bats \\\n     /smoke_test/\r\n'
+  _want=$'FROM devel AS devel-test\r\nCOPY test/bats/smoke/shared/ /smoke_test/\nCOPY test/bats/smoke/devel-test/ /smoke_test/\nFROM devel AS devel-test\nCOPY test/bats/smoke/shared/ /smoke_test/\r\nCOPY test/bats/smoke/devel-test/ /smoke_test/\r\nCOPY \\\r\n     test/bats/smoke/shared/ \\\n     /smoke_test/\r\nCOPY \\\r\n     test/bats/smoke/devel-test/ \\\n     /smoke_test/\r\nCOPY \\\n     test/bats/smoke/shared/repo_helper.bash \\\r\n     test/bats/smoke/devel-test/own.bats \\\n     /smoke_test/\r\n'
+  _assert_smoke_mixed_eol repo_smoke_copy "${_in}" "${_want}"
+}
+
 # ── migration (flat-to-dist): v0.41.0 flat .base/ layout -> .base/dist/ ──────
 # The stable layout deployed on every consumer is the FLAT one: .base/config,
 # .base/script/... . The dist relocation deleted both. downstream_to_dist
