@@ -1304,9 +1304,6 @@ _init_existing_repo() {
   _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
-  if [[ ! -e "${REPO_ROOT}/.env.local" && ! -L "${REPO_ROOT}/.env.local" ]] && ! _init_defer_env; then
-    _migrate_env_to_local "${REPO_ROOT}"
-  fi
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
   # INI-to-TOML format migration of the repo's OWN configuration
   # (ADR-00000037). Runs AFTER the legacy setup.conf relocation above,
