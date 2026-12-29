@@ -2719,6 +2719,12 @@ jobs:
             '+refs/heads/main:refs/remotes/origin/main'
           bash script/ci/verify-tag-on-main.sh
 
+      - name: Fetch version tags
+        run: git fetch --no-tags --depth=1 origin 'refs/tags/v*:refs/tags/v*'
+
+      - name: Check upgrade compatibility with published versions
+        run: script/release/check_upgrade_semver.sh "${GITHUB_REF_NAME}"
+
       - name: Assemble release notes for current tag
         # script/release/release_notes.sh, not an inline awk. The awk this
         # replaces printed everything between `## [<tag>]` and the next
