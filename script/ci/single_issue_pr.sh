@@ -12,6 +12,37 @@
 
 set -euo pipefail
 
+closing_refs() {
+  printf '%s\n' "${PR_CLOSING_REFS:-}"
+  {
+    printf '%s\n' "${PR_COMMITS:-}" |
+      awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
+      sed 's/`[^`]*`/./g' |
+      sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g'
+    # Offline fallback: with PR_CLOSING_REFS unset the PR body is parsed.
+    if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
+      printf '.\n'
+      printf '%s\n' "${PR_BODY:-}" |
+        awk '
+          /^[[:space:]]*(```|~~~)/ {
+            match($1, /^`+|^~+/)
+            marker = substr($1, 1, RLENGTH)
+            if (!fence) fence = marker
+            else if (index($1, fence) == 1 && $1 == marker && NF == 1) fence = ""
+            next
+          }
+          !fence
+        ' |
+        sed 's/`[^`]*`/./g' |
+        sed -e ':a' -e '$!{N;ba;}' -e 's/<!--[^>]*-->//g'
+    fi
+  } |
+    tr '\n' ' ' |
+    sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
+    { grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' || true; } |
+    grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
+}
+
 main() {
   local -A seen=()
   local -a refs=()
@@ -19,25 +50,7 @@ main() {
   while IFS= read -r ref; do
     [[ -n "${ref}" ]] || continue
     seen[${ref}]=1
-  done < <({
-    printf '%s\n' "${PR_CLOSING_REFS:-}"
-    # Text inside a fenced code block, inline code or an HTML comment is
-    # quoted or hidden, not a directive.
-    {
-      printf '%s\n' "${PR_COMMITS:-}"
-      # Offline fallback: with PR_CLOSING_REFS unset the PR body is parsed.
-      if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
-        printf '%s\n' "${PR_BODY:-}"
-      fi
-    } |
-      awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
-      sed "s/\`[^\`]*\`//g" |
-      sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g' |
-      tr '\n' ' ' |
-      sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
-      { grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' || true; } |
-      grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
-  } | sort -u)
+  done < <(closing_refs | sort -u)
 
   # Issue numbers are per repository: owner/repo#N values stay distinct.
   # A bare #N is the same issue as a qualified ref with that number.
