@@ -642,6 +642,19 @@ SCRIPT
   assert_output ""
 }
 
+@test "_load_env rejects an unmatched single quote inside a double-quoted default or alternate word (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr
+  for expr in "\"\${ENV_U:-it's}\"" "pre\"\${ENV_U-it's}\"post" "\"\${ENV_V:+it's}\"" "\"\${ENV_V:-it's}\""; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run env -u ENV_U ENV_V=val bash -c 'set -a; source "$1"' bash "${file}"
+    assert_failure
+    run env -u ENV_U LOG_FORMAT=json ENV_V=val bash -e -c 'source "$1"; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    assert_output --partial "BAD=${expr//\"/\\\"}"
+  done
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
