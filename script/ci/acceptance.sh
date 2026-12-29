@@ -209,20 +209,27 @@ _assert_runnability() {
   just docker exec rm -f "${work}/.e2e_probe"
 }
 
-# _assert_no_leftovers <what> -- no container and no project network of
-# this run survive.
 _assert_no_leftovers() {
   # Each listing is captured whole before it is searched: piping it into
   # `grep -q` lets grep exit at the first match, the writer takes SIGPIPE,
   # and pipefail turns a FOUND leftover into "not found".
   local names networks volumes
-  volumes="$(docker volume ls --format '{{.Name}}')"
+  if ! volumes="$(docker volume ls --format '{{.Name}}')"; then
+    echo "ERROR: $1 failed to list volumes"
+    return 1
+  fi
   if grep -Fq "${REPO_NAME}_" <<< "${volumes}"; then
     echo "ERROR: ${1} left a ${REPO_NAME} volume behind"
     return 1
   fi
-  names="$(docker ps -a --format '{{.Names}}')"
-  networks="$(docker network ls --format '{{.Name}}')"
+  if ! names="$(docker ps -a --format '{{.Names}}')"; then
+    echo "ERROR: $1 failed to list containers"
+    return 1
+  fi
+  if ! networks="$(docker network ls --format '{{.Name}}')"; then
+    echo "ERROR: $1 failed to list networks"
+    return 1
+  fi
   # (5a) no project container remains.
   if grep -q "${REPO_NAME}" <<< "${names}"; then
     echo "ERROR: ${1} left a ${REPO_NAME} container behind"
