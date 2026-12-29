@@ -20,6 +20,12 @@ _runtime_alias_files() {
     --exclude='*_test.go' --exclude-dir=testdata | sort
 }
 
+_code_has_name() {
+  local _name="$1" _escaped
+  _escaped="$(printf '%s' "${_name}" | sed 's/[][\.^$*+?(){}|]/\\&/g')"
+  LC_ALL=C grep -qE -- '(^|[^A-Za-z0-9_.])'"${_escaped}"'($|[^A-Za-z0-9_.])'
+}
+
 @test "doc/deprecations.md: the [deploy] runtime removal list names every file that reads the alias (base#2564)" {
   local _list _files _file _missing=""
   _list="$(_runtime_removal_list)"
@@ -56,7 +62,7 @@ _runtime_alias_files() {
     while IFS= read -r _name; do
       [ -n "${_name}" ] || continue
       _seen=$(( _seen + 1 ))
-      grep -qwF -- "${_name}" <<< "${_code}" || _missing+=" ${_path}:${_name}"
+      _code_has_name "${_name}" <<< "${_code}" || _missing+=" ${_path}:${_name}"
     done < <(grep -oE '`[^`]+`' <<< "${_line}" | tr -d '`')
   done < <(_runtime_removal_list)
   [ "${_seen}" -gt 0 ] || fail "the removal list names nothing; the guard checked nothing"
