@@ -688,3 +688,50 @@ jobs:
 YAML
   _expect_publishers check.yml:stash check.yml:manifest
 }
+
+@test "publish_capability: ignores separators inside quotes when checking commands (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  benign:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker build --label "a;b" .
+          docker build --label 'a;b' .
+          docker buildx build --build-arg "URL=http://h/?a=1&b=2" .
+          docker buildx build --build-arg 'URL=http://h/?a=1&b=2' .
+          docker buildx build --output "type=image,name=a|b,push=false" .
+          docker buildx build --output 'type=image,name=a|b,push=false' .
+          docker build --label "a;b" . && echo --push
+          docker build --label 'a;b' . && echo --push
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  unclosed_dq:
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "unclosed; docker push ghcr.io/example/app:latest'}]
+  unclosed_sq:
+    runs-on: ubuntu-latest
+    steps: [{run: "echo 'unclosed && git push origin v1"}]
+YAML
+  _expect_publishers check.yml:unclosed_dq check.yml:unclosed_sq
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  semi_dq: {runs-on: ubuntu-latest, steps: [{run: 'docker build --label "a;b" --push .'}]}
+  semi_sq: {runs-on: ubuntu-latest, steps: [{run: "docker build --label 'a;b' --push ."}]}
+  amp_dq: {runs-on: ubuntu-latest, steps: [{run: 'docker buildx build --build-arg "URL=http://h/?a=1&b=2" --push .'}]}
+  amp_sq: {runs-on: ubuntu-latest, steps: [{run: "docker buildx build --build-arg 'URL=http://h/?a=1&b=2' --push ."}]}
+  pipe_dq: {runs-on: ubuntu-latest, steps: [{run: 'docker buildx build --output "type=image,name=a|b,push=true" .'}]}
+  pipe_sq: {runs-on: ubuntu-latest, steps: [{run: "docker buildx build --output 'type=image,name=a|b,push=true' ."}]}
+YAML
+  _expect_publishers check.yml:semi_dq check.yml:semi_sq check.yml:amp_dq \
+    check.yml:amp_sq check.yml:pipe_dq check.yml:pipe_sq
+}
