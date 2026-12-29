@@ -31,7 +31,7 @@ usage() {
   case "${_LANG}" in
     zh-TW)
       cat >&2 <<'EOF'
-用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 停止並移除容器。
 
@@ -47,11 +47,13 @@ usage() {
                     再執行 down。讓 stop 流程的可見訊號跟 build/run/exec 對齊。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  --                停止解析 wrapper 選項，後續參數原樣交給 docker compose down。
+                    注意：stop -v 在停止前列出容器，stop -- -v 會刪除專案的 volume。
 EOF
       ;;
     zh-CN)
       cat >&2 <<'EOF'
-用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 停止并移除容器。
 
@@ -67,11 +69,13 @@ EOF
                     再执行 down。让 stop 流程的可见信号跟 build/run/exec 对齐。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  --                停止解析 wrapper 选项，后续参数原样交给 docker compose down。
+                    注意：stop -v 在停止前列出容器，stop -- -v 会删除项目的 volume。
 EOF
       ;;
     ja)
       cat >&2 <<'EOF'
-使用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+使用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 コンテナを停止・削除します。
 
@@ -87,11 +91,13 @@ EOF
                     前に出力。stop の可視シグナルを build/run/exec と揃える。
   -vv, --very-verbose
                     -v に加え wrapper 自体の bash trace（set -x）。
+  --                wrapper オプションの解析を終了し、以降の引数をそのまま docker compose down に渡す。
+                    注意：stop -v は停止前にコンテナ一覧を表示し、stop -- -v はプロジェクトの volume を削除します。
 EOF
       ;;
     *)
       cat >&2 <<'EOF'
-Usage: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+Usage: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 Stop and remove containers.
 
@@ -111,6 +117,10 @@ Options:
                     of the previous no-op BUILDKIT_PROGRESS=plain export.
   -vv, --very-verbose
                     -v plus bash trace (set -x) on the wrapper itself.
+  --                Stop parsing wrapper options and forward remaining arguments
+                    as-is to docker compose down.
+                    Warning: stop -v lists containers, whereas stop -- -v
+                    removes project volumes.
 EOF
       ;;
   esac
@@ -151,39 +161,31 @@ _down_project() {
   _wrapper_down_project stop "${PASSTHROUGH[@]}"
 }
 
-main() {
-  local -a ORIG_ARGV=("$@")
-  _transcript_begin  # capture this run's output (no-op if disabled)
-  # shared --lang pre-pass. See lib/wrapper.sh.
-  _wrapper_lang_prepass stop "$@"
+_mark_passthrough_dry_run() {
+  local _arg
+  for _arg in "$@"; do
+    [[ "${_arg}" == --dry-run ]] || continue
+    DRY_RUN=true
+    break
+  done
+}
 
-  local DO_PRUNE=false
-  # VERBOSE is declared here, like every other flag this parser owns, so
-  # -v/--verbose is the ONE way to switch the listing on. Left undeclared it
-  # was also readable from the environment -- an ambient input nobody
-  # designed, documented or named privately. `local` is visible to
-  # _down_project (bash scopes dynamically), which is the only reader.
-  local VERBOSE=false
-  DRY_RUN=false
-
+_parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --)
+        shift
+        PASSTHROUGH+=("$@")
+        _mark_passthrough_dry_run "$@"
+        break
+        ;;
       -h|--help)
         usage
         ;;
       -C|--chdir)
-        # Already consumed by the file-scope pre-pass that overrides
-        # FILE_PATH; skip flag + value here. Without this branch the
-        # `*)` catch-all below would dump -C / DIR into PASSTHROUGH and
-        # docker compose down would reject them.
         shift 2
         ;;
       --prune)
-        # Opt-in lightweight cleanup after compose down. Reclaims orphan
-        # networks (10m grace, the common "address pool exhausted" fix)
-        # and dangling images (24h grace). Volumes + buildx cache are
-        # intentionally NOT covered here — use ./prune.sh for those.
-        # Refs
         DO_PRUNE=true
         shift
         ;;
@@ -192,10 +194,6 @@ main() {
         shift
         ;;
       -v|--verbose)
-        # Print the container list belonging to the compose project
-        # before tearing it down. BUILDKIT_PROGRESS=plain (the old
-        # behaviour) had zero effect on `docker compose down`; replaced
-        # with real verbose output.
         VERBOSE=true
         export BUILDKIT_PROGRESS=plain
         shift
@@ -217,6 +215,18 @@ main() {
         ;;
     esac
   done
+}
+
+main() {
+  local -a ORIG_ARGV=("$@")
+  _transcript_begin
+  _wrapper_lang_prepass stop "$@"
+
+  local DO_PRUNE=false
+  local VERBOSE=false
+  DRY_RUN=false
+
+  _parse_args "$@"
   export DRY_RUN
 
   # Load .env.generated so DOCKER_HUB_USER / IMAGE_NAME are available

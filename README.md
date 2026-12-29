@@ -258,8 +258,14 @@ Downstream READMEs link here instead of duplicating the table. Each
 | `--gui auto\|force\|off` | yes (#338) | yes (#338) | — | — | yes (apply, #338) | — | — |
 | `--no-x11-cookie` | yes (#338) | yes (#338) | — | — | yes (apply, #338) | — | — |
 | `--print-resolved` | — | — | — | — | yes (apply, #338) | — | — |
-| `--` separator | — | yes | yes (#289) | — | yes (per subcommand) | — | — |
+| `--` separator | — | yes | yes (#289) | yes (#2573) | yes (per subcommand) | — | — |
 | Positional meaning | TARGET | CMD | CMD | `docker compose down` pass-through | subcommand name | — | section name |
+
+**Warning** — `stop.sh -v` lists containers before shutdown. `stop.sh -- -v`
+forwards `-v` to `docker compose down` and **removes project volumes**.
+The wrapper strips the first `--` and forwards all following arguments
+unchanged; `--dry-run` after `--` also keeps hooks and cleanup in preview
+mode.
 
 The three shape decisions behind the table (positional plus `-t` on
 `build.sh`, no `-t` on `stop.sh`, subcommand-first `setup.sh`) are recorded

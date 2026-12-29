@@ -250,7 +250,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 | すべての namespace の一覧 | `just` | トップレベルの概要。`just --list`（と引数なしの `just <ns>`）は英語のままです -- just 自身の一覧表示は横取りできないため、翻訳版の入口は `just <ns> help` です。 |
 | `just <ns> --help` | （使わない） | ダッシュ付きの名前は `just` の recipe / alias にできないので横取りできません。`just` は `Did you mean 'help'?` と表示し、`just <ns> help` を案内します。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 3fdf7b21e999 f43ee7d094db -->
+<!-- sync: wrapper-ux-cheat-sheet-291 7e69f15231c3 8c97954e4568 -->
 ### Wrapper UX チートシート（#291）
 
 ユーザー向けの各スクリプトが受け付けるものの唯一の正式リファレンスです。
@@ -271,8 +271,13 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 | `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply、#338） | — | — |
 | `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply、#338） | — | — |
 | `--print-resolved` | — | — | — | — | yes（apply、#338） | — | — |
-| `--` 区切り | — | yes | yes（#289） | — | yes（サブコマンドごと） | — | — |
+| `--` 区切り | — | yes | yes（#289） | yes（#2573） | yes（サブコマンドごと） | — | — |
 | positional の意味 | TARGET | CMD | CMD | `docker compose down` への pass-through | サブコマンド名 | — | セクション名 |
+
+**警告** — `stop.sh -v` は停止前にコンテナを一覧表示します。`stop.sh -- -v` は
+`-v` をそのまま `docker compose down` に渡し、**プロジェクトの volume を削除**します。
+wrapper は最初の `--` を取り除き、以降の引数をそのまま渡します。`--` の後に
+`--dry-run` がある場合も、hook やクリーンアップは実行せずプレビューのままにします。
 
 表の背後にある 3 つの形の決定（`build.sh` の positional と `-t` の併用、
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は

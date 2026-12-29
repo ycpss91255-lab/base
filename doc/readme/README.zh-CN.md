@@ -241,7 +241,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 | 列出所有 namespace | `just` | 最上层总览。`just --list`（以及直接打 `just <ns>`）保持英文 -- just 原生的列表拦截不到；翻译版的入口是 `just <ns> help`。 |
 | `just <ns> --help` | （避免使用） | 带 dash 的名称不能当 `just` 的 recipe / alias，所以拦截不到；`just` 会打印 `Did you mean 'help'?`，并引导你改用 `just <ns> help`。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 3fdf7b21e999 31d52c23e20d -->
+<!-- sync: wrapper-ux-cheat-sheet-291 7e69f15231c3 8c2cf26c8e76 -->
 ### Wrapper UX 速查表（#291）
 
 各个面向用户的脚本接受哪些参数，以这里为唯一的正式参考。
@@ -262,8 +262,12 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 | `--gui auto\|force\|off` | yes（#338） | yes（#338） | — | — | yes（apply，#338） | — | — |
 | `--no-x11-cookie` | yes（#338） | yes（#338） | — | — | yes（apply，#338） | — | — |
 | `--print-resolved` | — | — | — | — | yes（apply，#338） | — | — |
-| `--` 分隔符 | — | yes | yes（#289） | — | yes（各子命令） | — | — |
+| `--` 分隔符 | — | yes | yes（#289） | yes（#2573） | yes（各子命令） | — | — |
 | positional 的含义 | TARGET | CMD | CMD | 直接转交给 `docker compose down` | 子命令名称 | — | 区段名称 |
+
+**警告** — `stop.sh -v` 会在停止前列出容器；`stop.sh -- -v` 会将 `-v` 原样交给
+`docker compose down` 并**删除项目的 volume**。wrapper 会移除第一个 `--` 并原样
+转交后续参数；`--` 之后出现 `--dry-run` 时，hook 与清理也一并维持预览模式。
 
 这张表背后的三个形式决定（`build.sh` 同时接受 positional 与 `-t`、
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
