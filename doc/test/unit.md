@@ -1814,7 +1814,7 @@ still arrive as 1.
 | `yaml_step_run: a step that carries no run: yields NOTHING, not 'null' (#1013)` | The load-bearing case for every caller's `[ -s ... ]` guard. yq answers a missing key with the literal `null` at status 0, which is a one-line script the guard accepts and bash runs as a command -- so a spec asserting "this step fails" passes on `null: command not found` against a workflow whose step runs no shell at all. |
 | `yaml_step_run: a step name that matches nothing yields nothing (#1013)` | The other end of the same contract -- a step name that resolves to nothing (a rename, a typo) must be empty output, which is what turns a caller's guard into a loud failure instead of a silently empty run. |
 
-### test/bats/unit/completions_spec.bats (21)
+### test/bats/unit/completions_spec.bats (25)
 
 Unit tests for the opt-in shell tab-completion installer
 `dist/script/base/completions.sh` (#653, ADR-00000011), reached as `just
@@ -1847,6 +1847,10 @@ hint, default `$SHELL` detection, and uninstall.
 | `installing over its own file makes no backup (#2956)` | - |
 | `uninstall keeps a user's own file and prints where and why, for every shell (#2956)` | - |
 | `uninstall keeps an installed file the user added a line to (#2956)` | - |
+| `install replaces a symbolic link and leaves the linked file alone (#2956)` | - |
+| `uninstall keeps a symbolic link, even to the same content (#2956)` | - |
+| `install leaves the other name of a hard-linked file alone (#2956)` | - |
+| `install refuses a dangling link and a directory (#2956)` | - |
 
 ### test/bats/unit/compose_emit/blocks_spec.bats (42)
 

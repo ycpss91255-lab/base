@@ -334,3 +334,51 @@ zsh ${ZSH_TARGET}"
     assert_output --partial "kept ${_file}"
   done
 }
+
+@test "install replaces a symbolic link and leaves the linked file alone (#2956)" {
+  _mine "${SANDBOX}/dotfiles/just"
+  mkdir -p "$(dirname "${BASH_TARGET}")"
+  ln -s "${SANDBOX}/dotfiles/just" "${BASH_TARGET}"
+  run "${COMPLETIONS}" install --shell bash
+  assert_success
+  assert_equal "$(cat "${SANDBOX}/dotfiles/just")" "mine: ${SANDBOX}/dotfiles/just"
+  assert [ ! -L "${BASH_TARGET}.bak" ]
+  assert_equal "$(cat "${BASH_TARGET}.bak")" "mine: ${SANDBOX}/dotfiles/just"
+  assert [ ! -L "${BASH_TARGET}" ]
+  assert_equal "$(cat "${BASH_TARGET}")" 'eval "$(JUST_COMPLETE=bash just)"'
+}
+
+@test "uninstall keeps a symbolic link, even to the same content (#2956)" {
+  mkdir -p "${SANDBOX}/dotfiles" "$(dirname "${BASH_TARGET}")"
+  printf 'eval "$(JUST_COMPLETE=bash just)"\n' > "${SANDBOX}/dotfiles/just"
+  ln -s "${SANDBOX}/dotfiles/just" "${BASH_TARGET}"
+  run "${COMPLETIONS}" uninstall --shell bash
+  assert_success
+  assert [ -L "${BASH_TARGET}" ]
+  assert_output --partial "symbolic link"
+  assert_output --partial "rm -- ${BASH_TARGET}"
+}
+
+@test "install leaves the other name of a hard-linked file alone (#2956)" {
+  _mine "${BASH_TARGET}"
+  ln "${BASH_TARGET}" "${SANDBOX}/other"
+  run "${COMPLETIONS}" install --shell bash
+  assert_success
+  assert_equal "$(cat "${SANDBOX}/other")" "mine: ${BASH_TARGET}"
+  assert_equal "$(cat "${BASH_TARGET}.bak")" "mine: ${BASH_TARGET}"
+}
+
+@test "install refuses a dangling link and a directory (#2956)" {
+  mkdir -p "$(dirname "${BASH_TARGET}")"
+  ln -s "${SANDBOX}/absent" "${BASH_TARGET}"
+  run "${COMPLETIONS}" install --shell bash
+  assert_failure
+  assert [ -L "${BASH_TARGET}" ]
+  assert [ ! -e "${SANDBOX}/absent" ]
+  rm "${BASH_TARGET}"
+  mkdir "${BASH_TARGET}"
+  run "${COMPLETIONS}" install --shell bash
+  assert_failure
+  run ls -A "${BASH_TARGET}"
+  assert_output ""
+}
