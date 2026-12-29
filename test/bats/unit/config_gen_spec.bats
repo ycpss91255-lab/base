@@ -1184,3 +1184,21 @@ outer
   assert_refusal 1 config_gen_stream_truncated
   assert_equal "$(cat -- "${_vars}")" ""
 }
+
+@test "config-gen: run refuses a prefix that carries an expression or whitespace without evaluating it" {
+  _cgr_seed_subtree
+  local _prefix _pwn="${BATS_TEST_TMPDIR}/prefix.pwned"
+  for _prefix in "a[\$(touch '${_pwn}')]" "ans;touch '${_pwn}'" "ans b" $'ans\n'; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 1
+    export CGR_PREFIX="${_prefix}"
+    _cgr_exec_mode native "
+source '${CG}'
+config_gen_run \"\${CGR_PREFIX}\" 1
+"
+    assert_refusal 2 config_gen_usage_invalid
+    assert_equal "$(cat -- "${CGR_STEP_COUNT}")" 0
+    [[ ! -e "${_pwn}" ]] || fail "prefix expression was evaluated"
+  done
+}
