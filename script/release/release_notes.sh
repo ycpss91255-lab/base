@@ -97,9 +97,9 @@ _index_sections() {
 _section_body() {
   local _tag="${1}" _i
   local -a _lines=()
-  mapfile -t _lines < "${_RN_FILE["${_tag}"]}"
+  mapfile -t _lines < "${_RN_FILE["${_tag}"]}" || return 1
   for (( _i = _RN_START["${_tag}"]; _i < _RN_END["${_tag}"]; _i++ )); do
-    printf '%s\n' "${_lines[_i]}"
+    printf '%s\n' "${_lines[_i]}" || return 1
   done
 }
 
@@ -108,7 +108,7 @@ _section_entries() {
   local -a _lines=()
   _file="${_RN_FILE["${_tag}"]}"
   _start="${_RN_START["${_tag}"]}"
-  mapfile -t _lines < "${_file}"
+  mapfile -t _lines < "${_file}" || return 1
   _end="${#_lines[@]}"
   for _other in "${!_RN_START[@]}"; do
     [[ "${_RN_FILE["${_other}"]}" == "${_file}" ]] || continue
@@ -152,11 +152,14 @@ _trim_trailing_blanks() {
 }
 
 _assemble() {
-  local _tag="$1" _line _current='' _key _fence='' _lead_text
+  _section_body "$1" | _assemble_body
+}
+
+_assemble_body() {
+  local _line _current='' _key _fence='' _lead_text
   local -A _bucket=()
-  local -a _order=() _lead=() _body=()
-  mapfile -t _body < <(_section_body "${_tag}")
-  for _line in "${_body[@]}"; do
+  local -a _order=() _lead=()
+  while IFS= read -r _line; do
     if _is_fence_delimiter "${_line}"; then
       if [[ -z "${_fence}" ]]; then
         _fence="${_RN_FENCE_CHAR}"
@@ -180,21 +183,21 @@ _assemble() {
     fi
   done
 
-  _lead_text="$(printf '%s\n' "${_lead[@]}" | _trim_blank_edges)"
+  _lead_text="$(printf '%s\n' "${_lead[@]}" | _trim_blank_edges)" || return 1
   if [[ -n "${_lead_text}" ]]; then
-    printf '%s\n\n' "${_lead_text}"
+    printf '%s\n\n' "${_lead_text}" || return 1
   fi
 
   # Roster order first, then other headings in first-seen order.
   local -a _emitted=()
   for _key in "${CHANGELOG_CATEGORIES[@]}"; do
     [[ -n "${_bucket["${_key}"]+set}" ]] || continue
-    _emit_category "${_key}" "${_bucket["${_key}"]}"
+    _emit_category "${_key}" "${_bucket["${_key}"]}" || return 1
     _emitted+=("${_key}")
   done
   for _key in "${_order[@]}"; do
     _in_list "${_key}" "${_emitted[@]}" && continue
-    _emit_category "${_key}" "${_bucket["${_key}"]}"
+    _emit_category "${_key}" "${_bucket["${_key}"]}" || return 1
     _emitted+=("${_key}")
   done
 }
@@ -221,8 +224,8 @@ _count_entries() {
 
 # _emit_category <name> <body> -- one heading and its merged list.
 _emit_category() {
-  printf '### %s\n' "${1}"
-  printf '%s' "${2}" | _trim_trailing_blanks
+  printf '### %s\n' "${1}" || return 1
+  printf '%s' "${2}" | _trim_trailing_blanks || return 1
   printf '\n'
 }
 
@@ -238,7 +241,7 @@ _final_notes() {
 _candidate_notes() {
   local _tag="$1"
   local _notes
-  _notes="$(_assemble "${_tag}")"
+  _notes="$(_assemble "${_tag}")" || return 1
   if ! grep -q '^- ' <<< "${_notes}"; then
     err "REFUSING: the assembled notes for ${_tag} carry no entry." \
         "Add an entry under ## [${_tag}] in ${_RN_FILE[${_tag}]}."
@@ -246,8 +249,8 @@ _candidate_notes() {
   fi
 
   local _source_entries _emitted_entries
-  _source_entries="$(_section_entries "${_tag}")"
-  _emitted_entries="$(_count_entries <<< "${_notes}")"
+  _source_entries="$(_section_entries "${_tag}")" || return 1
+  _emitted_entries="$(_count_entries <<< "${_notes}")" || return 1
   if (( _emitted_entries < _source_entries )); then
     err "REFUSING: the assembled notes for ${_tag} carry" \
         "${_emitted_entries} of the ${_source_entries} entry bullets their" \

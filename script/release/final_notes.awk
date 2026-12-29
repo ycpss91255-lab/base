@@ -2,6 +2,7 @@ BEGIN {
   split(categories, names)
   for (i in names) category["### " names[i]] = 1
   rc = "v[0-9]+[.][0-9]+[.][0-9]+-rc[0-9]+"
+  intermediate = "中繼版本[[:space:]]+(" rc "|`" rc "`)"
   command = "(just[[:space:]]+base[[:space:]]+upgrade|upgrade[.]sh)[[:space:]]+"
   command = command "(--lang[[:space:]]+[^[:space:]]+[[:space:]]+)?"
   workflow = "/[.]github/workflows/[^[:space:]@]+@"
@@ -64,10 +65,10 @@ function record_step(line, heading,    version, joined) {
   if (!fence && line ~ /^[0-9]+[.)][[:space:]]/) step = NR
   else if (!fence && blank && line ~ /^[^[:space:]]/) step = 0
   blank = (line ~ /^[[:space:]]*$/)
-  if (step && !fence && match(line, "中繼版本[[:space:]]+" rc)) {
+  if (step && !fence && match(line, intermediate)) {
     version = substr(line, RSTART, RLENGTH)
-    sub(/^中繼版本[[:space:]]+/, "", version)
-    allowed[step] = version
+    match(version, rc)
+    allowed[step] = substr(version, RSTART, RLENGTH)
   }
   joined = prefix line
   if (line ~ /-rc[0-9]/) {
@@ -80,7 +81,7 @@ function record_step(line, heading,    version, joined) {
 
 NR <= start { next }
 {
-  if ($0 ~ /^## /) exit
+  if ($0 ~ /^## \[/ || (!fence && $0 ~ /^## /)) exit
   line = fence ? $0 : visible($0)
   heading = comment ? $0 : line
   sub(/[[:space:]]+$/, "", heading)
