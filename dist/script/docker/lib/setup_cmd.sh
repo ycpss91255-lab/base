@@ -1688,6 +1688,13 @@ _setup_apply_commit() {
 }
 
 # ════════════════════════════════════════════════════════════════════
+_setup_finish_ini() {
+  [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
+  # shellcheck source=dist/script/docker/lib/ini_to_toml_migrate.sh
+  source "${_SETUP_LIB_DIR}/ini_to_toml_migrate.sh"
+  _ini_upgrade_finish "$@"
+}
+
 # _setup_apply
 #
 # Subcommand handler for `setup.sh apply`. Regenerates .env.generated +
@@ -2495,6 +2502,7 @@ _setup_apply() {
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
+  _setup_finish_ini "${_base_path}" apply || return 1
   if [[ -n "${_legacy_backup}" && "${_quiet}" -eq 0 ]]; then
     _config_backup_notice setup "${_container_env_file}" "${_legacy_backup}"
   fi

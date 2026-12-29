@@ -1279,6 +1279,23 @@ _init_disarm_rollback() {
   _init_rollback_cleanup
 }
 
+_init_legacy_upgrade_parent() {
+  local -a _argv=()
+  mapfile -d '' -t -n 2 _argv 2>/dev/null < "/proc/${PPID}/cmdline" || return 1
+  (( ${#_argv[@]} == 2 )) || return 1
+  [[ "${_argv[0]##*/}" == bash && "${_argv[1]##*/}" == upgrade.sh ]]
+}
+
+_init_defer_env() {
+  local _message
+  if [[ "${_WRAPPER_VERB:-}" != upgrade ]]; then
+    _init_legacy_upgrade_parent || return 1
+  fi
+  [[ "$(git -C "${REPO_ROOT}" cat-file -t "HEAD^1:${TEMPLATE_REL}" 2>/dev/null)" == tree ]] || return 1
+  _message="$(git -C "${REPO_ROOT}" log -1 --format=%B HEAD^2 2>/dev/null)" || return 1
+  grep -qxF "git-subtree-dir: ${TEMPLATE_REL}" <<< "${_message}"
+}
+
 # ── Existing repo initialization ────────────────────────────────────────────
 
 _init_existing_repo() {
@@ -1308,9 +1325,7 @@ _init_existing_repo() {
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
   # INI-to-TOML format migration of the repo's OWN configuration
   # (ADR-00000037). Runs AFTER the legacy setup.conf relocation above,
-  # which is what ensures the INI file is at the repo root. Gated on the
-  # source existing and the target NOT existing, so it is a no-op on a
-  # repo that already carries setup.toml.
+  # which is what ensures the INI file is at the repo root.
   #
   # A declined conversion stops the resync. Everything after this point
   # ends in `main` calling setup, which seeds a `setup.toml` from the
@@ -1320,7 +1335,11 @@ _init_existing_repo() {
   # run either. The refusal names the file and what the parser objected
   # to; the rollback trap armed above puts back what the resync had
   # already rewritten.
-  _migrate_ini_to_toml "${REPO_ROOT}" \
+  local _defer_ini=0
+  if _init_defer_env; then
+    _defer_ini=1
+  fi
+  _migrate_ini_to_toml "${REPO_ROOT}" "${_defer_ini}" \
     || _error "the INI-to-TOML migration above declined, and the resync stops here rather than letting setup seed a setup.toml from the template defaults over a configuration that is still only INI. Nothing after this point ran. Resolve the file the refusal names, then re-run."
   # The sibling converter `_migrate_env_local_to_toml` is deliberately
   # NOT called here yet (base#1163). It moves the operator's `.env.local`
@@ -1979,7 +1998,7 @@ _call_setup() {
     return 0
   fi
   _log "Running setup.sh to generate .env + compose.yaml"
-  if ! bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
+  if ! _BASE_INIT_APPLY=1 bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
     _log "WARNING: setup.sh exited non-zero; inspect manually and rerun just docker setup apply"
   fi
 

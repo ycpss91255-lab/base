@@ -210,7 +210,7 @@ _ini_to_toml_commit() {
 
   local _why=""
   if _why="$(toml_bridge_parse "${_tmp}" --kv 2>&1 >/dev/null)"; then
-    mv -f -- "${_tmp}" "${_toml}"
+    mv -f -- "${_tmp}" "${_toml}" || return 1
     return 0
   fi
 
@@ -664,27 +664,87 @@ _ini_to_toml_record() {
 
 # ── Migration entry points ────────────────────────────────────────────
 
-# _migrate_ini_to_toml <repo_root>
-#
-# stale-path-lint: allow-begin -- _migrate_ini_to_toml's contract is stated per row of that table, so it names each row's source
-# Convert every row of _ini_to_toml_conversions whose source is present
-# and whose target is not: .setup.conf -> setup.toml and
-# .setup.conf.local -> setup.local.toml today. Each row is gated
-# independently on [[ -f source && ! -f target ]].
-#
-# The rename of each source is gated a second time, on its conversion
-# having parsed: a row that _ini_to_toml_convert refused has already said
-# so and left both files alone, so there is nothing to retire and nothing
-# to announce. Each row answers for itself -- a repo whose .setup.conf
-# converts and whose .setup.conf.local does not keeps the conversion it
-# got.
-# stale-path-lint: allow-end
-#
-# ONE announcement body for every row, with the two file names in it,
-# rather than one body per row. The two bodies this replaced said the
-# same thing about two rows of one table, which made the registry a
-# third place a conversion had to be added.
-#
+_ini_digest() {
+  local _sum
+  _sum="$(sha256sum < "$1")" || return 1
+  printf '%s' "${_sum%% *}"
+}
+
+_ini_conversion_path() {
+  git -C "$1" rev-parse --path-format=absolute --git-path "base-converted$2"
+}
+
+_ini_upgrade_notice() {
+  local _service="$1" _src="$2" _dst="$3" _event="$4" _message
+  if [[ "${_event}" == upgrade_source_kept ]]; then
+    case "${_LANG:-en}" in
+      zh-TW) _message="${_src} 已轉換成 ${_dst}，現在以 ${_dst} 為準。下次執行 just docker build、run 或 setup apply 時會將原檔移成備份" ;;
+      zh-CN) _message="${_src} 已转换为 ${_dst}，现在以 ${_dst} 为准。下次执行 just docker build、run 或 setup apply 时会将原文件移为备份" ;;
+      ja) _message="${_src} を ${_dst} に変換しました。現在は ${_dst} が有効です。次の just docker build、run または setup apply で元のファイルをバックアップに移します" ;;
+      *) _message="${_src} was converted to ${_dst}, which is now in effect. The next just docker build, run or setup apply moves the original to a backup" ;;
+    esac
+  else
+    case "${_LANG:-en}" in
+      zh-TW) _message="已保留 ${_src}。目前生效的是 ${_dst}，請將需要的設定寫入 ${_dst}" ;;
+      zh-CN) _message="已保留 ${_src}。当前生效的是 ${_dst}，请将需要的设置写入 ${_dst}" ;;
+      ja) _message="${_src} はそのまま残しました。現在有効な ${_dst} に必要な設定を書き込んでください" ;;
+      *) _message="Kept ${_src}. Put any settings you need in ${_dst}, which is in effect" ;;
+    esac
+  fi
+  _log_warn "${_service}" "${_event}" "display=${_message}" "path=${_src}" "target=${_dst}" "upgrade_state=upgrade"
+}
+
+_ini_upgrade_convert() {
+  local _root="$1" _src="$2" _dst="$3" _record _before _after _base
+  local _ini="$1/$2" _toml="$1/$3" _old_ini="" _old_toml="" _old_base=""
+  _record="$(_ini_conversion_path "${_root}" "${_src}")" || return 1
+  _base="$(git -C "${_root}" rev-parse HEAD^1)" || return 1
+  _before="$(_ini_digest "${_ini}")" || return 1
+  if [[ -e "${_toml}" || -L "${_toml}" ]]; then
+    if [[ ! -L "${_toml}" && -f "${_toml}" && -f "${_record}" ]] &&
+        read -r _old_ini _old_toml _old_base < "${_record}" &&
+        [[ "${_old_base}" == "${_base}" && "${_old_toml}" == "$(_ini_digest "${_toml}")" ]]; then
+      if [[ "${_old_ini}" == "${_before}" ]]; then
+        _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
+        return
+      fi
+    else
+      rm -f -- "${_record}" || return 1
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
+    fi
+  fi
+  _ini_to_toml_convert "${_ini}" "${_toml}" || return 1
+  _after="$(_ini_digest "${_toml}")" || return 1
+  printf '%s %s %s\n' "${_before}" "${_after}" "${_base}" > "${_record}" || return 1
+  _ini_to_toml_record "${_dst}"
+  _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
+}
+
+_ini_upgrade_finish() {
+  local _root="${1%/}" _mode="$2" _src _dst _record _ini _sum _rest _bak _rc=0
+  [[ "${_BASE_INIT_APPLY:-}" != 1 ]] || return 0
+  while IFS=$'\t' read -r _src _dst; do
+    _ini="${_root}/${_src}"
+    [[ -f "${_ini}" && -f "${_root}/${_dst}" ]] || continue
+    _record="$(_ini_conversion_path "${_root}" "${_src}" 2>/dev/null)" || continue
+    if [[ ! -f "${_record}" || -L "${_ini}" ]] ||
+        ! read -r _sum _rest < "${_record}" ||
+        [[ -z "${_sum}" || "${_sum}" != "$(_ini_digest "${_ini}")" ]] ||
+        git -C "${_root}" ls-files --error-unmatch -- "${_src}" >/dev/null 2>&1; then
+      _ini_upgrade_notice setup "${_src}" "${_dst}" upgrade_source_ignored >&2
+    elif [[ "${_mode}" == check ]]; then
+      _rc=1
+    else
+      _bak="$(_config_backup_path "${_ini}")" || return 1
+      _config_backup setup "${_ini}" >&2 || return 1
+      _config_backup_is_copy "${_ini}" "${_bak}" || return 1
+      rm -f -- "${_ini}" "${_record}" || return 1
+    fi
+  done < <(_ini_to_toml_conversions)
+  return "${_rc}"
+}
+
 # A refusal in any row is then reported to the CALLER as a non-zero
 # answer, and that is the half that makes the containment hold. Nothing
 # downstream of the resync knows a migration was declined: `main` goes on
@@ -702,7 +762,12 @@ _migrate_ini_to_toml() {
     [[ -n "${_src}" && -n "${_dst}" ]] || continue
     _ini="${_root%/}/${_src}"
     _toml="${_root%/}/${_dst}"
-    [[ -f "${_ini}" && ! -f "${_toml}" ]] || continue
+    [[ -f "${_ini}" ]] || continue
+    if [[ "${2:-0}" == 1 ]] && ! git -C "${_root}" ls-files --error-unmatch -- "${_src}" >/dev/null 2>&1; then
+      _ini_upgrade_convert "${_root}" "${_src}" "${_dst}" || _rc=1
+      continue
+    fi
+    [[ ! -f "${_toml}" ]] || continue
     if _ini_to_toml_convert "${_ini}" "${_toml}"; then
       _bak="$(_config_backup_path "${_ini}")"
       if ! _config_backup init "${_ini}" 1 \
