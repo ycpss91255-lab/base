@@ -1323,10 +1323,6 @@ _init_existing_repo() {
   # what SEEDS a default `setup.toml` and so destroys the evidence that
   # the repo ever had a configuration of its own.
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
-  # INI-to-TOML format migration of the repo's OWN configuration
-  # (ADR-00000037). Runs AFTER the legacy setup.conf relocation above,
-  # which is what ensures the INI file is at the repo root.
-  #
   # A declined conversion stops the resync. Everything after this point
   # ends in `main` calling setup, which seeds a `setup.toml` from the
   # template defaults -- and that seeded file satisfies the migration's
