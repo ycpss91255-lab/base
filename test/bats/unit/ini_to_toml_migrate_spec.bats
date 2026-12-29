@@ -1917,3 +1917,39 @@ _i3037_subtree_add_repo() {
   assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
   refute [ -e "${_repo}/.setup.conf.local.bak" ]
 }
+
+@test "upgrade init does not overwrite edited setup.toml or setup.local.toml and warns naming both INI layers (#3037)" {
+  local _lang _repo _line _norm
+  local -A _seen=()
+  _i3037_mock_docker
+  for _lang in en zh-TW zh-CN ja; do
+    _repo="${TEMP_DIR}/edited-${_lang}"
+    _i3037_init_repo "${_repo}"
+    _i3037_upgrade_merge "${_repo}"
+    _i3037_seed_untracked_ini "${_repo}"
+    printf '[network]\nipc = "shareable"\n' > "${_repo}/setup.toml"
+    printf '[resources]\nshm_size = "999m"\n' > "${_repo}/setup.local.toml"
+    cd "${_repo}"
+    run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+      _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh --lang "${_lang}"
+    assert_success
+    grep -Fq 'ipc = "shareable"' "${_repo}/setup.toml"
+    grep -Fq 'shm_size = "999m"' "${_repo}/setup.local.toml"
+    cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+    cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+    assert_equal "$(stat -c %a "${_repo}/.setup.conf")" "600"
+    assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
+    refute [ -e "${_repo}/.setup.conf.bak.1" ]
+    refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+    _line="$(grep -F '.setup.conf' <<< "${output}" | grep -vF '.setup.conf.local' | grep -F 'setup.toml' | head -n 1 || true)"
+    [[ -n "${_line}" ]] || fail "${_lang} missing warning naming .setup.conf and setup.toml: ${output}"
+    _norm="${_line//${_repo}/REPO}"
+    [[ -z "${_seen[conf:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[conf:${_norm}]}: ${_norm}"
+    _seen[conf:${_norm}]="${_lang}"
+    _line="$(grep -F '.setup.conf.local' <<< "${output}" | grep -F 'setup.local.toml' | head -n 1 || true)"
+    [[ -n "${_line}" ]] || fail "${_lang} missing warning naming .setup.conf.local and setup.local.toml: ${output}"
+    _norm="${_line//${_repo}/REPO}"
+    [[ -z "${_seen[local:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[local:${_norm}]}: ${_norm}"
+    _seen[local:${_norm}]="${_lang}"
+  done
+}
