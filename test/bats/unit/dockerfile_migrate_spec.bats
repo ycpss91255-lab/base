@@ -1480,6 +1480,101 @@ DOCKERFILE
   assert [ "${_base_at}" -lt "${_repo_at}" ]
 }
 
+_seed_smoke_crlf_trees() {
+  mkdir -p "${TEMP_DIR}/.base/dist/test/bats/smoke/shared" \
+    "${TEMP_DIR}/.base/dist/test/bats/smoke/devel-test" \
+    "${TEMP_DIR}/test/bats/smoke/shared" \
+    "${TEMP_DIR}/test/bats/smoke/devel-test"
+  : > "${TEMP_DIR}/.base/dist/test/bats/smoke/shared/test_helper.bash"
+  : > "${TEMP_DIR}/.base/dist/test/bats/smoke/devel-test/script_help.bats"
+  : > "${TEMP_DIR}/.base/dist/test/bats/smoke/shared/ambiguous.bats"
+  : > "${TEMP_DIR}/.base/dist/test/bats/smoke/devel-test/ambiguous.bats"
+  : > "${TEMP_DIR}/test/bats/smoke/shared/repo_helper.bash"
+  : > "${TEMP_DIR}/test/bats/smoke/devel-test/own.bats"
+  : > "${TEMP_DIR}/test/bats/smoke/shared/dup.bats"
+  : > "${TEMP_DIR}/test/bats/smoke/devel-test/dup.bats"
+}
+
+_to_crlf() {
+  local _line
+  while IFS= read -r _line; do
+    printf '%s\r\n' "${_line}"
+  done < "$1" > "$2"
+}
+
+_assert_all_crlf() {
+  local _line _n=0
+  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+    _n=$((_n + 1))
+    [[ "${_line}" == *$'\r' && "${_line%$'\r'}" != *$'\r'* ]] \
+      || fail "line ${_n} does not end with a single CR in $1"
+  done < "$1"
+  [ "${_n}" -gt 0 ]
+}
+
+_assert_no_cr() {
+  local _line _n=0
+  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+    _n=$((_n + 1))
+    [[ "${_line}" != *$'\r'* ]] || fail "line ${_n} has unexpected CR in $1"
+  done < "$1"
+  [ "${_n}" -gt 0 ]
+}
+
+_assert_smoke_crlf_parity() {
+  local _mig="$1" _lf_in="$2" _want_lf="$3"
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  printf '%s' "${_lf_in}" > "${TEMP_DIR}/in.lf"
+  printf '%s' "${_want_lf}" > "${TEMP_DIR}/want.lf"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    cp "${TEMP_DIR}/in.lf" "${DF}"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}' && _migrate_${_mig}_apply '${DF}'"
+    assert_success
+    _assert_no_cr "${DF}"
+    cmp -s "${TEMP_DIR}/want.lf" "${DF}" \
+      || fail "LF mismatch under ${_engine}:
+$(diff -u "${TEMP_DIR}/want.lf" "${DF}")"
+    cp "${DF}" "${TEMP_DIR}/lf.out"
+
+    _to_crlf "${TEMP_DIR}/in.lf" "${DF}"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}' && _migrate_${_mig}_apply '${DF}'"
+    assert_success
+    _assert_all_crlf "${DF}"
+    tr -d '\r' < "${DF}" > "${TEMP_DIR}/stripped"
+    cmp -s "${TEMP_DIR}/lf.out" "${TEMP_DIR}/stripped" \
+      || fail "CRLF stripped differs from LF under ${_engine}:
+$(diff -u "${TEMP_DIR}/lf.out" "${TEMP_DIR}/stripped")"
+
+    cp "${DF}" "${DF}.after"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}'"
+    assert_failure 1
+    run bash -c "$(_src); _migrate_${_mig}_apply '${DF}'"
+    assert_success
+    refute_output --partial "Dockerfile patched"
+    cmp -s "${DF}.after" "${DF}" || fail "CRLF not idempotent under ${_engine}"
+  done <<< "${_engines}"
+  PATH="${_path}"
+}
+
+@test "migration (smoke-copy): CRLF single-line COPY matches LF, keeps CR, and is idempotent under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _in _want
+  _in=$'FROM devel AS devel-test\nCOPY .base/test/smoke/ /smoke_test/\nCOPY .base/test/smoke/test_helper.bash .base/test/smoke/script_help.bats /smoke_test/\nCOPY test/smoke/ /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\nCOPY .base/dist/test/bats/smoke/shared/ /smoke_test/\nCOPY .base/dist/test/bats/smoke/devel-test/ /smoke_test/\nCOPY .base/dist/test/bats/smoke/shared/test_helper.bash .base/dist/test/bats/smoke/devel-test/script_help.bats /smoke_test/\nCOPY test/smoke/ /smoke_test/\n'
+  _assert_smoke_crlf_parity smoke_copy "${_in}" "${_want}"
+}
+
+@test "migration (repo-smoke-copy): CRLF single-line COPY matches LF, keeps CR, and is idempotent under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _in _want
+  _in=$'FROM devel AS devel-test\nCOPY test/smoke/ /smoke_test/\nCOPY test/smoke/repo_helper.bash test/smoke/own.bats /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\nCOPY test/bats/smoke/shared/ /smoke_test/\nCOPY test/bats/smoke/devel-test/ /smoke_test/\nCOPY test/bats/smoke/shared/repo_helper.bash test/bats/smoke/devel-test/own.bats /smoke_test/\n'
+  _assert_smoke_crlf_parity repo_smoke_copy "${_in}" "${_want}"
+}
+
 # ── migration (flat-to-dist): v0.41.0 flat .base/ layout -> .base/dist/ ──────
 # The stable layout deployed on every consumer is the FLAT one: .base/config,
 # .base/script/... . The dist relocation deleted both. downstream_to_dist
