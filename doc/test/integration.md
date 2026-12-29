@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **799 tests**.
+Integration specs under `test/bats/integration/`: **826 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1235,6 +1235,38 @@ second case drives that, and asserts nothing is staged.
 |------|-------------|
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
+
+### test/bats/integration/env_handover_spec.bats (27)
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup build runs on drift moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on drift moves a hand-written .env (base#2843)` | - |
+| `build goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `run goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `every build repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `every run repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `build and run stop warning once .env.local has the variable (base#2843)` | - |
+| `build names a variable that only a numbered backup still has (base#2843)` | - |
+| `build raises no warning about the backup reset takes (base#2843)` | - |
+| `build raises no warning about the backup an old gen-conf --force left (base#2843)` | - |
+| `build says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `the TUI shows the warning when it saves (base#2843)` | - |
+| `the TUI shows what happened to a hand-written .env on its first run (base#2843)` | - |
+| `the TUI shows the warning when it resets (base#2843)` | - |
+| `an apply killed during the commit loses nothing and the next one finishes (base#2843)` | - |
+| `two applies at once keep one copy of the hand-written .env (base#2843)` | - |
+| `apply waits for the repo lock before it touches .env (base#2843)` | - |
+| `apply keeps a .env.local written while it waits for the repo lock (base#2843)` | - |
+| `apply keeps a hand-written .env on a host without flock (base#2843)` | - |
+| `apply stops and keeps .env when .env.local cannot be written (base#2843)` | - |
+| `apply stops and keeps .env when the backup cannot be written (base#2843)` | - |
+| `apply warns about an unreadable .env.bak and finishes (base#2843)` | - |
+| `apply saves a hand-written .env beside an unreadable .env.bak (base#2843)` | - |
+| `build goes on past an unreadable .env.bak (base#2843)` | - |
+| `run goes on past an unreadable .env.bak (base#2843)` | - |
 
 ### test/bats/integration/fresh_clone_portability_spec.bats (2)
 
