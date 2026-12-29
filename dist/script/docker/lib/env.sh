@@ -141,12 +141,28 @@ _env_checked_line() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
+  set -- "${1}" "${2-}" 0 ""
   # shellcheck disable=SC2094
   while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
-    _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
+    if [[ -n "${2}" ]]; then
+      set -- "${1}" "${2}" "$((${3} + 1))" "${4}"
+      if ! _env_parse_line "${_le_line}" _le_key _le_value; then
+        if [[ -z "${_le_key}" ]]; then
+          _log_err compose env_line_invalid "display=${_le_file}:${3}: expected KEY=VALUE"
+          return 1
+        fi
+        set -- "${1}" "${2}" "${3}" "${4}${4:+, }${3}"
+        continue
+      fi
+    else
+      _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
+    fi
     [[ -n "${_le_key}" ]] || continue
-    export "${_le_key}=${_le_value}"
-  done < "${_le_file}"
+    export "${_le_key}=${_le_value}" || return 1
+  done < "${_le_file}" || return 1
+  if [[ -n "${2}" ]]; then
+    printf -v "${2}" '%s' "${4}"
+  fi
 }
 
 _load_env_optional() {

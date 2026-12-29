@@ -1995,7 +1995,16 @@ _setup_apply() {
   fi
 
   if [[ -f "${_prior_env_file}" ]]; then
-    _load_env "${_prior_env_file}"
+    if [[ "${_legacy_cache}" == 1 ]]; then
+      _load_env "${_prior_env_file}"
+    else
+      local _skipped_lines=""
+      _load_env "${_prior_env_file}" _skipped_lines
+      if [[ -n "${_skipped_lines}" ]]; then
+        _log_warn setup env_lines_skipped \
+          "display=$(_setup_msg warnings env_lines_skipped): ${_prior_env_file}:${_skipped_lines}"
+      fi
+    fi
   fi
 
   # ── Detections ──

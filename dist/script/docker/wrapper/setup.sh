@@ -110,6 +110,10 @@ _setup_msg_warnings() {
     zh-CN:empty_repo_conf) echo "repo 的 setup.toml 没有任何 section 覆写 — 全部 section 将使用模板默认值" ;;
     ja:empty_repo_conf)    echo "repo の setup.toml にセクション上書きがありません — 全ての section でテンプレートのデフォルト値を使用します" ;;
     *:empty_repo_conf)     echo "per-repo setup.toml has no section overrides — using template defaults for all sections" ;;
+    zh-TW:env_lines_skipped) echo "已略過舊設定檔中無法解析的行" ;;
+    zh-CN:env_lines_skipped) echo "已跳过旧配置文件中无法解析的行" ;;
+    ja:env_lines_skipped)    echo "以前の設定ファイルで解析できない行をスキップしました" ;;
+    *:env_lines_skipped)     echo "Skipped unparseable lines in the previous configuration file" ;;
     zh-TW:group_name_replaced) echo "主要群組的名稱不能在容器內使用，改用其他名稱；GID 不變，檔案權限不受影響" ;;
     zh-CN:group_name_replaced) echo "主要群组的名称不能在容器内使用，改用其他名称；GID 不变，文件权限不受影响" ;;
     ja:group_name_replaced)    echo "プライマリグループ名はコンテナ内で使えないため別の名前を使います。GID は変わらず、ファイルの権限に影響はありません" ;;
