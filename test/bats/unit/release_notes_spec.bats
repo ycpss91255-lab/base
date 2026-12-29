@@ -1518,3 +1518,33 @@ _final_with_steps() {
   [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
   [[ "${stderr}" == *v0.43.0* ]]
 }
+
+@test "release_notes.sh: an unindented continuation without a preceding blank line stays in the intermediate step, while one after a blank line ends it (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，' \
+    '執行 `just base upgrade v0.43.0-rc9`，' \
+    '並更新 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '執行 `just base upgrade v0.43.0-rc9`，'
+  assert_output --partial 'build-worker.yaml@v0.43.0-rc9'
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，' \
+    '執行 `just base upgrade v0.43.0-rc8`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc8'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，' \
+    '執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '' \
+    '後續另外執行 `just base upgrade v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
+}
