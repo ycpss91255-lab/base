@@ -835,13 +835,12 @@ _just_template_dispatch() {
 
 _just_base_sandbox() {
   local _dir="${1}"
-  mkdir -p "${_dir}/.base/dist/script/base" "${_dir}/.base/dist/script/docker/lib" \
-    "${_dir}/script/base" "${_dir}/a/b"
-  cp /source/dist/script/base/justfile.base "${_dir}/.base/dist/script/base/justfile.base"
-  ln -s ../../.base/dist/script/base/justfile.base "${_dir}/a/b/justfile"
+  mkdir -p "${_dir}/.base/dist/script/base" "${_dir}/script/base" \
+    "${_dir}/a/b" "${_dir}/a/docker/lib"
+  cp /source/dist/script/base/justfile.base "${_dir}/a/b/justfile"
   local _s
   for _s in .base/dist/script/base/upgrade.sh .base/dist/script/base/init.sh \
-            script/base/completions.sh .base/dist/script/docker/lib/help.sh; do
+            script/base/completions.sh a/docker/lib/help.sh; do
     cat > "${_dir}/${_s}" <<STUB
 #!/usr/bin/env bash
 printf 'n=%s\n' "\$#" >> '${_dir}/.dispatch_log'
