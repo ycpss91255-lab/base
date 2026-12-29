@@ -2418,43 +2418,46 @@ _conf_toml_skip_triple() {
   return 1
 }
 
+_conf_toml_skip_string() {
+  local _css_line="${1}" _css_q="${2}" _css_esc=0 _css_c
+  local -n _css_i="${3}"
+  [[ "${_css_q}" == '"' ]] && _css_esc=1
+  if [[ "${_css_line:_css_i:3}" == "${_css_q}${_css_q}${_css_q}" ]]; then
+    _conf_toml_skip_triple "${_css_line}" "${_css_q}" "${_css_esc}" "${3}"
+    return
+  fi
+  _css_i=$(( _css_i + 1 ))
+  while (( _css_i < ${#_css_line} )); do
+    _css_c="${_css_line:_css_i:1}"
+    _css_i=$(( _css_i + 1 ))
+    if [[ "${_css_c}" == "${_css_q}" ]]; then return 0; fi
+    if (( _css_esc )) && [[ "${_css_c}" == "\\" ]]; then
+      _css_i=$(( _css_i + 1 ))
+    fi
+  done
+  return 1
+}
+
 _conf_toml_inline_comment() {
   local _ctic_line="${1-}"
   local -n _ctic_out="${2:?"${FUNCNAME[0]}: missing outvar"}"
   _ctic_out=""
   [[ "${_ctic_line}" == *'#'* ]] || return 0
-  local _ctic_i=0 _ctic_n=${#_ctic_line} _ctic_st=0 _ctic_eq=0 _ctic_ws=-1 _ctic_c
+  local _ctic_i=0 _ctic_n=${#_ctic_line} _ctic_eq=0 _ctic_ws=-1 _ctic_c
   while (( _ctic_i < _ctic_n )); do
     _ctic_c="${_ctic_line:_ctic_i:1}"
-    if (( _ctic_st == 0 )); then
-      if [[ "${_ctic_c}" == ' ' || "${_ctic_c}" == $'\t' ]]; then
-        if (( _ctic_ws < 0 )); then _ctic_ws="${_ctic_i}"; fi
-      elif [[ "${_ctic_c}" == '#' && "${_ctic_eq}" -eq 1 ]]; then
-        if (( _ctic_ws >= 0 )); then _ctic_out="${_ctic_line:_ctic_ws}"; else _ctic_out="${_ctic_line:_ctic_i}"; fi
-        return 0
-      elif [[ "${_ctic_c}" == '"' ]]; then
-        _ctic_ws=-1
-        if [[ "${_ctic_line:_ctic_i:3}" == '"""' ]]; then
-          _conf_toml_skip_triple "${_ctic_line}" '"' 1 _ctic_i || return 0
-          continue
-        fi
-        _ctic_st=1
-      elif [[ "${_ctic_c}" == "'" ]]; then
-        _ctic_ws=-1
-        if [[ "${_ctic_line:_ctic_i:3}" == "'''" ]]; then
-          _conf_toml_skip_triple "${_ctic_line}" "'" 0 _ctic_i || return 0
-          continue
-        fi
-        _ctic_st=2
-      else
-        _ctic_ws=-1
-        if [[ "${_ctic_c}" == '=' ]]; then _ctic_eq=1; fi
-      fi
-    elif (( _ctic_st == 1 )); then
-      if [[ "${_ctic_c}" == "\\" ]]; then _ctic_i=$(( _ctic_i + 1 ))
-      elif [[ "${_ctic_c}" == '"' ]]; then _ctic_st=0; fi
-    elif [[ "${_ctic_c}" == "'" ]]; then
-      _ctic_st=0
+    if [[ "${_ctic_c}" == ' ' || "${_ctic_c}" == $'\t' ]]; then
+      if (( _ctic_ws < 0 )); then _ctic_ws="${_ctic_i}"; fi
+    elif [[ "${_ctic_c}" == '#' && "${_ctic_eq}" -eq 1 ]]; then
+      if (( _ctic_ws >= 0 )); then _ctic_out="${_ctic_line:_ctic_ws}"; else _ctic_out="${_ctic_line:_ctic_i}"; fi
+      return 0
+    elif [[ "${_ctic_c}" == '"' || "${_ctic_c}" == "'" ]]; then
+      _ctic_ws=-1
+      _conf_toml_skip_string "${_ctic_line}" "${_ctic_c}" _ctic_i || return 0
+      continue
+    else
+      _ctic_ws=-1
+      if [[ "${_ctic_c}" == '=' ]]; then _ctic_eq=1; fi
     fi
     _ctic_i=$(( _ctic_i + 1 ))
   done
@@ -2469,6 +2472,17 @@ _conf_fmt_kv_keep() {
     _conf_toml_inline_comment "${_cfkk_orig}" _cfkk_cmt
     _cfkk_out+="${_cfkk_cmt}"
   fi
+}
+
+_conf_toml_append_missing_fields() {
+  local -n _cam_order="${1}" _cam_map="${2}" _cam_done="${3}" _cam_out="${4}"
+  local _cam_key
+  for _cam_key in ${_cam_order[@]+"${_cam_order[@]}"}; do
+    if [[ -z "${_cam_done[${_cam_key}]+x}" ]]; then
+      _cam_out+=("${_cam_map[${_cam_key}]}")
+      _cam_done["${_cam_key}"]=1
+    fi
+  done
 }
 
 _conf_toml_rewrite_aot_block() {
@@ -2509,12 +2523,7 @@ _conf_toml_rewrite_aot_block() {
       _cr_out+=("${_cr_l}")
     fi
     if (( _cr_i == _cr_last )); then
-      for _cr_fk in ${_cr_order[@]+"${_cr_order[@]}"}; do
-        if [[ -z "${_cr_done[${_cr_fk}]+x}" ]]; then
-          _cr_out+=("${_cr_map[${_cr_fk}]}")
-          _cr_done["${_cr_fk}"]=1
-        fi
-      done
+      _conf_toml_append_missing_fields _cr_order _cr_map _cr_done _cr_out
     fi
   done
 }
@@ -2572,6 +2581,15 @@ _wsc_flush_aot_block() {
   __aot_skip=0
 }
 
+_conf_scalar_header_matches() {
+  local _csh_toml="${1}" _csh_name="${2}" _csh_section="${3}"
+  if (( _csh_toml )); then
+    [[ "${_csh_name}" != \[* ]] || return 1
+    _conf_header_name "${2}" _csh_name
+  fi
+  [[ "${_csh_name}" == "${_csh_section}" ]]
+}
+
 # _conf_upsert_scalar <src> <dst> <toml> <section> <key> <value> [<note>]
 #
 # The scalar half of _upsert_conf_value: rewrite <src> into <dst> with
@@ -2582,7 +2600,7 @@ _conf_upsert_scalar() {
   local _src="${1:?}" _dst="${2:?}" _toml="${3:?}"
   local _section="${4:?}" _key="${5:?}" _value="${6-}" _note="${7-}"
 
-  local __line __hline __current="" __raw __rest __kv __kv_out __hdr
+  local __line __hline __raw __rest __kv __kv_out __hdr
   local __matched=0 __in_sect=0 __sect_found=0
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
@@ -2596,32 +2614,13 @@ _conf_upsert_scalar() {
         __matched=1
       fi
       __in_sect=0
-      if (( _toml )) && [[ "${__raw}" == \[* ]]; then
-        # `[[...]]`: an array-of-tables block, no table's scalar scope
-        __current=""
-      else
-        if (( _toml )); then
-          _conf_header_name "${__raw}" __current
-        else
-          __current="${__raw}"
-        fi
-        if [[ "${__current}" == "${_section}" ]]; then
-          __in_sect=1
-          __sect_found=1
-        fi
+      if _conf_scalar_header_matches "${_toml}" "${__raw}" "${_section}"; then
+        __in_sect=1
+        __sect_found=1
       fi
       printf '%s\n' "${__line}" >> "${_dst}"
       continue
     fi
-    # A line is a comment when `#` is its FIRST non-blank character --
-    # the rule `_ini_tokenize` (the canonical reader) applies, so an
-    # inline `#` is part of the value, not a comment marker. The guard
-    # used to skip any line containing a space-then-hash as well, which
-    # fired on a VALUE carrying one (a lifecycle.watchdog_check shell
-    # command, an [environment] entry): the existing key never matched,
-    # the in-place replace was skipped, and a second `key = ...` was
-    # appended at the section end. Reads are last-wins, so the duplicate
-    # corrupted the file without changing behaviour.
     if (( __in_sect )) && _conf_is_kv_line "${__line}"; then
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
