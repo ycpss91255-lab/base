@@ -251,3 +251,118 @@ release: contents: write'
   run grep -F 'refs/heads/main:refs/remotes/origin/main' <<< "${_body}"
   assert_success
 }
+
+_write_zip_shim() {
+  cat > "${1}" << 'EOF'
+#!/usr/bin/env python3
+import argparse
+import os
+from pathlib import Path
+import zipfile
+
+parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+parser.add_argument("-r", "--recurse-paths", action="store_true")
+parser.add_argument("-y", "--symlinks", action="store_true")
+parser.add_argument("-q", "--quiet", action="store_true")
+parser.add_argument("archive")
+parser.add_argument("paths", nargs="+", type=Path)
+args = parser.parse_args()
+
+def add_entry(archive, path):
+    if args.symlinks and path.is_symlink():
+        entry = zipfile.ZipInfo(str(path))
+        entry.create_system = 3
+        entry.external_attr = path.lstat().st_mode << 16
+        archive.writestr(entry, os.fsencode(os.readlink(path)))
+        return
+
+    archive.write(path)
+    if args.recurse_paths and path.is_dir():
+        for child in path.iterdir():
+            add_entry(archive, child)
+
+with zipfile.ZipFile(args.archive, "w") as archive:
+    for path in args.paths:
+        add_entry(archive, path)
+EOF
+  chmod +x "${1}"
+}
+
+_setup_symlink_consumer() {
+  local _consumer="${1}"
+  mkdir -p "${_consumer}/.base/dist/script" \
+    "${_consumer}/.base/dist/lib" \
+    "${_consumer}/script"
+  ln -s /source "${_consumer}/.release-base"
+  printf 'FROM scratch\n' > "${_consumer}/Dockerfile"
+  printf '#!/usr/bin/env bash\necho ok\n' > "${_consumer}/.base/dist/script/run.sh"
+  printf 'helper_ok() { return 0; }\n' > "${_consumer}/.base/dist/lib/helper.sh"
+  ln -s '../.base/dist/script/run.sh' "${_consumer}/script/run.sh"
+  ln -s '../.base/dist/lib' "${_consumer}/script/lib"
+}
+
+_run_archive_step() {
+  local _consumer="${1}" _bin="${2}" _script="${3}"
+  cd "${_consumer}"
+  env \
+    PATH="${_bin}:${PATH}" \
+    ARCHIVE_NAME_PREFIX='consumer' \
+    VERSION='v1.0.0' \
+    RELEASE_EXTRA_FILES='' \
+    bash -eo pipefail "${_script}"
+}
+
+_list_symlinks() {
+  local _root="${1}" _path _rel _target
+  while IFS= read -r _path; do
+    [[ -n "${_path}" ]] || continue
+    _rel="${_path#"${_root}"/}"
+    _target="$(readlink "${_path}")"
+    printf '%s -> %s\n' "${_rel}" "${_target}"
+  done < <(find "${_root}" -type l | LC_ALL=C sort)
+}
+
+@test "release-worker.yaml: Create release archive preserves file and directory symlinks in zip (#3018)" {
+  local _body
+  _body="$(RW_STEP='Create release archive' yq -r \
+    '.jobs.release.steps[] | select(.name == strenv(RW_STEP)) | .run' \
+    "${WF}")"
+  [[ -n "${_body}" && "${_body}" != 'null' ]] || fail \
+    "${WF} has no 'Create release archive' step in its release job"
+
+  local _RW_TMP="${BATS_TEST_TMPDIR}"
+  local _consumer="${_RW_TMP}/consumer"
+  local _bin="${_RW_TMP}/bin"
+  local _run_script="${_RW_TMP}/create-archive.sh"
+  local _tar_out="${_RW_TMP}/tar-out"
+  local _zip_out="${_RW_TMP}/zip-out"
+  mkdir -p "${_bin}" "${_tar_out}" "${_zip_out}"
+
+  _setup_symlink_consumer "${_consumer}"
+  _write_zip_shim "${_bin}/zip"
+  printf '%s\n' "${_body}" > "${_run_script}"
+
+  run _run_archive_step "${_consumer}" "${_bin}" "${_run_script}"
+  assert_success
+
+  run tar xzf "${_consumer}/consumer-v1.0.0.tar.gz" -C "${_tar_out}"
+  assert_success
+  run unzip -q "${_consumer}/consumer-v1.0.0.zip" -d "${_zip_out}"
+  assert_success
+
+  local _want_links _tar_links _zip_links
+  _want_links="$(printf '%s\n%s\n' \
+    'consumer-v1.0.0/script/lib -> ../.base/dist/lib' \
+    'consumer-v1.0.0/script/run.sh -> ../.base/dist/script/run.sh')"
+  _tar_links="$(_list_symlinks "${_tar_out}")"
+  _zip_links="$(_list_symlinks "${_zip_out}")"
+
+  if [[ "${_tar_links}" != "${_want_links}" ]]; then
+    fail "$(printf 'tar.gz symlinks mismatch\nexpected:\n%s\nactual:\n%s' \
+      "${_want_links}" "${_tar_links:-<none>}")"
+  fi
+  if [[ "${_zip_links}" != "${_tar_links}" ]]; then
+    fail "$(printf 'zip symlinks differ from tar.gz\ntar.gz symlinks:\n%s\nzip symlinks:\n%s' \
+      "${_tar_links}" "${_zip_links:-<none>}")"
+  fi
+}

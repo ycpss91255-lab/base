@@ -7169,7 +7169,7 @@ false.
 | `just release worker-refs runs worker_refs.sh with its arguments unsplit (base#2196)` | - |
 | `the release order moves the workflow refs after .version and before the release commit (base#2196)` | - |
 
-### test/bats/unit/release_worker_yaml_spec.bats (16)
+### test/bats/unit/release_worker_yaml_spec.bats (17)
 
 Structural assertions for `.github/workflows/release-worker.yaml`'s archive
 step. The step used to hardcode the payload as operands of one `cp -r`; `cp`
@@ -7220,6 +7220,7 @@ tag ref to read (#829)
 | `release-worker.yaml: prerelease is derived from the resolved version, not the ref (#829)` | The #1012 shape: a decision about a version read off a ref that does not carry one. `contains(github.ref_name, "-")` is false for every branch, so a direct call cutting an RC would publish it as a full release -- and `publish-worker` defaults consumers to whatever the newest full release left. The flag comes from the resolver, which derived it from the version actually being released (#829, refs #1012). |
 | `release-worker.yaml: a release step verifies the commit is on main (base#1143)` | The tag ruleset (base#1124) admits any commit that passed CI, including one that went green in a PR that was never merged; a Release cut from such a commit ships code that never reached main. The guard that refuses it is a tested script, not an expression -- the same split as the version resolver and the archive assembler -- and the release job delegates to it here. |
 | `release-worker.yaml: the on-main guard fetches origin main before checking (base#1143)` | The guard runs a git query and does not fetch; the release job's checkout is shallow and carries no remote main, so the workflow must bring origin/main before the guard runs or the query fails closed on every release. Lock the fetch into the same step so neither can be removed alone. |
+| `release-worker.yaml: Create release archive preserves file and directory symlinks in zip (#3018)` | - |
 
 ### test/bats/unit/residue_guard_spec.bats (22)
 
