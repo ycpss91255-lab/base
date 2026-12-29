@@ -782,7 +782,7 @@ jobs:
         # a build that ran and passed (base#1602).
         if: ${{ steps.build_devel_test.outcome == 'success' && !inputs.disable_cache }}
         env:
-          BUILD_METADATA: ${{ steps.build_devel_test.outputs.metadata }}
+          BUILD_METADATA: ${{ format('{{"buildx.build.ref":{0}}}', toJSON(fromJSON(steps.build_devel_test.outputs.metadata || '{}')['buildx.build.ref'])) }}
           CACHE_EXPORT_LABEL: devel-test
         run: bash .worker-base/script/ci/build_worker/cache_export_warn.sh
 
@@ -841,7 +841,7 @@ jobs:
         # a build that ran and passed (base#1602).
         if: ${{ steps.build_devel.outcome == 'success' && !inputs.disable_cache }}
         env:
-          BUILD_METADATA: ${{ steps.build_devel.outputs.metadata }}
+          BUILD_METADATA: ${{ format('{{"buildx.build.ref":{0}}}', toJSON(fromJSON(steps.build_devel.outputs.metadata || '{}')['buildx.build.ref'])) }}
           CACHE_EXPORT_LABEL: devel
         run: bash .worker-base/script/ci/build_worker/cache_export_warn.sh
 
@@ -940,7 +940,7 @@ jobs:
         # a build that ran and passed (base#1602).
         if: ${{ steps.build_runtime_test.outcome == 'success' && !inputs.disable_cache }}
         env:
-          BUILD_METADATA: ${{ steps.build_runtime_test.outputs.metadata }}
+          BUILD_METADATA: ${{ format('{{"buildx.build.ref":{0}}}', toJSON(fromJSON(steps.build_runtime_test.outputs.metadata || '{}')['buildx.build.ref'])) }}
           CACHE_EXPORT_LABEL: runtime-test
         run: bash .worker-base/script/ci/build_worker/cache_export_warn.sh
 
@@ -998,7 +998,7 @@ jobs:
         # a build that ran and passed (base#1602).
         if: ${{ steps.build_runtime.outcome == 'success' && !inputs.disable_cache }}
         env:
-          BUILD_METADATA: ${{ steps.build_runtime.outputs.metadata }}
+          BUILD_METADATA: ${{ format('{{"buildx.build.ref":{0}}}', toJSON(fromJSON(steps.build_runtime.outputs.metadata || '{}')['buildx.build.ref'])) }}
           CACHE_EXPORT_LABEL: runtime
         run: bash .worker-base/script/ci/build_worker/cache_export_warn.sh
 
@@ -1171,7 +1171,7 @@ jobs:
               # Reached only when the test-stage build ran and passed, as
               # for the stage build below (base#1602).
               if [ "${DISABLE_CACHE:-}" != "true" ]; then
-                BUILD_METADATA="$(cat "${RUNNER_TEMP}/${test_stage}.json")" \
+                BUILD_METADATA="$(jq -c '{"buildx.build.ref": ."buildx.build.ref"}' "${RUNNER_TEMP}/${test_stage}.json" 2>/dev/null || true)" \
                   CACHE_EXPORT_LABEL="${test_stage}" \
                   bash .worker-base/script/ci/build_worker/cache_export_warn.sh
               fi
@@ -1185,7 +1185,7 @@ jobs:
             # export is ignore-error=true, so read the build's own record
             # and warn when it did not finish (base#1602).
             if [ "${DISABLE_CACHE:-}" != "true" ]; then
-              BUILD_METADATA="$(cat "${RUNNER_TEMP}/${stage}.json")" \
+              BUILD_METADATA="$(jq -c '{"buildx.build.ref": ."buildx.build.ref"}' "${RUNNER_TEMP}/${stage}.json" 2>/dev/null || true)" \
                 CACHE_EXPORT_LABEL="${stage}" \
                 bash .worker-base/script/ci/build_worker/cache_export_warn.sh
             fi
