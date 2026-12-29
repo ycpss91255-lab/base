@@ -9535,7 +9535,7 @@ runs).
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 | `stop.sh refuses -- -v when another checkout shares the project (base#2573)` | - |
 
-### test/bats/unit/stop_spec.bats (12)
+### test/bats/unit/stop_spec.bats (13)
 
 | Test | Description |
 |------|-------------|
@@ -9548,6 +9548,7 @@ runs).
 | `stop forwards --dry-run=false after -- and runs hooks, prune and reclaim (base#2573)` | - |
 | `stop forwards --help after -- without hooks or cleanup (base#2573)` | - |
 | `stop forwards -h after -- without hooks or cleanup (base#2573)` | - |
+| `stop forwards --help after another option behind -- without hooks or cleanup (base#2573)` | - |
 | `stop propagates compose failure for forwarded help without hooks or cleanup (base#2573)` | - |
 | `test_stop_without_separator` | - |
 | `test_stop_help_separator_volumes` | - |

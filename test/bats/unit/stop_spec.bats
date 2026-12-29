@@ -111,6 +111,12 @@ assert_no_stop_effects() {
   assert_no_stop_effects
 }
 
+@test "stop forwards --help after another option behind -- without hooks or cleanup (base#2573)" {
+  record_stop_effects
+  check_down ' <--timeout> <10> <--help>' --prune -- --timeout 10 --help
+  assert_no_stop_effects
+}
+
 @test "stop propagates compose failure for forwarded help without hooks or cleanup (base#2573)" {
   record_stop_effects
   cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOF'
