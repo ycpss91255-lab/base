@@ -216,3 +216,41 @@ setup() {
   [[ "${stderr}" == *"alpha#1"* ]]
   [[ "${stderr}" == *"beta#2"* ]]
 }
+
+@test "single_issue_pr.sh: inline code between a keyword and a reference does not join them (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\nFix `upgrade.sh` #2 idempotency'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'Closes `x` #1, closes #2'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'`Closes` #1\nCloses #2'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_BODY=$'Closes #1\nCloses `x` #2, closes #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+
+  export PR_CLOSING_REFS=""
+  unset PR_BODY
+  export PR_COMMITS=$'Closes #1\nFix `upgrade.sh` #2 idempotency'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_COMMITS=$'Closes `x` #1, closes #2'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+}
