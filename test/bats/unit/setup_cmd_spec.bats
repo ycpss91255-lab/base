@@ -21,10 +21,19 @@ load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 @test "apply rejects an explicitly supplied invalid group with format guidance (#2958)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   export USER_GROUP="domain admins"
-  _apply_primary_group devs
-  assert_failure
-  assert_output --partial "USER_GROUP"
-  assert_output --regexp 'space|character|format|match|allowed|must'
+  local -A expected=(
+    [en]='1-32 characters with no space or '\'' " ` ; & | < > ( , : ), may contain $ only at the end, must not be all digits, and must not start with - + ~'
+    [zh-TW]='須為 1 到 32 個字元，不含空白或 '\'' " ` ; & | < > ( , : )，$ 只能出現在結尾，不可全為數字，開頭不可為 - + ~'
+    [zh-CN]='须为 1 到 32 个字符，不含空白或 '\'' " ` ; & | < > ( , : )，$ 只能出现在结尾，不可全为数字，开头不可为 - + ~'
+    [ja]='1〜32 文字で、空白と '\'' " ` ; & | < > ( , : ) を含まず、$ は末尾にのみ使用でき、数字だけではなく、- + ~ で始まらない必要があります'
+  )
+  local lang
+  for lang in en zh-TW zh-CN ja; do
+    _apply_primary_group devs "${lang}"
+    assert_failure
+    assert_output --partial "USER_GROUP"
+    assert_output --partial "${expected[${lang}]}"
+  done
 }
 
 @test "apply repairs a generated file containing an unquoted group (#2958)" {
