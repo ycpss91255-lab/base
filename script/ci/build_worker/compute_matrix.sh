@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# compute_matrix.sh -- platform -> build matrix resolver for the reusable
-# Docker build worker (build-worker.yaml).
-#
 # Parses the caller's comma-separated `platforms` input into the
 # strategy.matrix `include` list the build job fans out over, mapping each
 # supported platform to its native runner label + canonical HARDWARE
@@ -21,8 +18,6 @@
 #         Whitespace around entries and empty segments are tolerated.
 # Output: the matrix JSON object `{"include":[...]}` on stdout.
 # Exit  : 0 on success; 1 on an unsupported platform or an empty result
-#         (with a message on stderr). The logic is CI-host-agnostic: only
-#         build-worker.yaml binds the PLATFORMS env + stdout to GitHub.
 
 set -euo pipefail
 
