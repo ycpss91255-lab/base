@@ -19,7 +19,6 @@ closing_refs() {
       awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
       sed 's/`[^`]*`/./g' |
       sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g'
-    # Offline fallback: with PR_CLOSING_REFS unset the PR body is parsed.
     if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
       printf '.\n'
       printf '%s\n' "${PR_BODY:-}" |
