@@ -12,14 +12,19 @@
 
 set -euo pipefail
 
-main() {
-  local -A seen=()
-  local -a refs=()
-  local ref other dup
-  while IFS= read -r ref; do
-    [[ -n "${ref}" ]] || continue
-    seen[${ref}]=1
-  done < <({
+parse_step() {
+  local status
+  "$@" && return 0
+  status=$?
+  if [[ "$1" == grep && "${status}" == 1 ]]; then
+    return 0
+  fi
+  printf 'single-issue-pr: %s failed (exit %d)\n' "$1" "${status}" >&2
+  return "${status}"
+}
+
+collect_refs() {
+  {
     printf '%s\n' "${PR_CLOSING_REFS:-}"
     # Text inside a fenced code block, inline code or an HTML comment is
     # quoted or hidden, not a directive.
@@ -30,14 +35,25 @@ main() {
         printf '%s\n' "${PR_BODY:-}"
       fi
     } |
-      awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
-      sed "s/\`[^\`]*\`//g" |
-      sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g' |
-      tr '\n' ' ' |
-      sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
-      { grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' || true; } |
-      grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
-  } | sort -u)
+      parse_step awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
+      parse_step sed "s/\`[^\`]*\`//g" |
+      parse_step sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g' |
+      parse_step tr '\n' ' ' |
+      parse_step sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
+      parse_step grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' |
+      parse_step grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
+  } | parse_step sort -u
+}
+
+main() {
+  local -A seen=()
+  local -a refs=()
+  local ref other dup parsed
+  parsed="$(collect_refs)" || return $?
+  while IFS= read -r ref; do
+    [[ -n "${ref}" ]] || continue
+    seen[${ref}]=1
+  done <<< "${parsed}"
 
   # Issue numbers are per repository: owner/repo#N values stay distinct.
   # A bare #N is the same issue as a qualified ref with that number.
