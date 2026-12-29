@@ -147,6 +147,48 @@ esac'
   done
 }
 
+@test "apply rejects unsupported expansions in TZ and APT_MIRROR build args before writing (#2958)" {
+  local -A defaults=(
+    [TZ]='Asia/Taipei'
+    [APT_MIRROR_UBUNTU]='tw.archive.ubuntu.com'
+    [APT_MIRROR_DEBIAN]='mirror.twds.com.tw'
+  )
+  local key op dir
+  for key in TZ APT_MIRROR_UBUNTU APT_MIRROR_DEBIAN; do
+    dir="${TEMP_DIR}/fresh-${key}"
+    mkdir -p "${dir}"
+    sed "s|${defaults[${key}]}|\${X%v}|" /source/dist/setup.toml > "${dir}/setup.toml"
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+    assert_failure
+    assert_output --partial "${key}"
+    for op in ':-' '-' ':+' '+'; do
+      [[ "${output}" =~ \$\{[a-zA-Z_][a-zA-Z_0-9]*"${op}"[^}]*\} ]]
+    done
+    assert [ ! -e "${dir}/.env.generated" ]
+  done
+  dir="${TEMP_DIR}/existing"
+  mkdir -p "${dir}"
+  cp /source/dist/setup.toml "${dir}/setup.toml"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_success
+  sed 's|Asia/Taipei|${X:=d}|' /source/dist/setup.toml > "${dir}/setup.toml"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_failure
+  assert_output --partial "TZ"
+  assert grep -Fxq 'TZ=Asia/Taipei' "${dir}/.env.generated"
+  sed 's|Asia/Taipei|${HOST_TZ:-Europe/Paris}|' /source/dist/setup.toml > "${dir}/setup.toml"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_success
+  assert grep -Fxq 'TZ=${HOST_TZ:-Europe/Paris}' "${dir}/.env.generated"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_success
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
