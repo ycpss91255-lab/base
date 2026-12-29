@@ -266,11 +266,28 @@ _final_notes() {
       image = "ghcr[.]io/[^[:space:]:]+:"
       target = "(" command "|" workflow "|" image ")[\"]?" rc
     }
-    function visible(s,    result) {
+    function code_end(s, width,    pos) {
+      pos = width
+      while (match(substr(s, pos + 1), /`+/)) {
+        pos += RSTART + RLENGTH - 1
+        if (RLENGTH == width) return pos
+      }
+      return width
+    }
+    function visible(s,    result, opener, last) {
       while (comment || index(s, "<!--")) {
         if (!comment) {
-          result = result substr(s, 1, index(s, "<!--") - 1)
-          s = substr(s, index(s, "<!--") + 4)
+          opener = index(s, "<!--")
+          if (match(s, /`+/) && RSTART < opener) {
+            result = result substr(s, 1, RSTART - 1)
+            s = substr(s, RSTART)
+            last = code_end(s, RLENGTH)
+            result = result substr(s, 1, last)
+            s = substr(s, last + 1)
+            continue
+          }
+          result = result substr(s, 1, opener - 1)
+          s = substr(s, opener + 4)
           comment = 1
         }
         if (!index(s, "-->")) return result
@@ -293,10 +310,11 @@ _final_notes() {
     }
     NR <= start { next }
     {
+      if (!fence && $0 ~ /^## /) exit
       line = fence ? $0 : visible($0)
-      heading = line
+      heading = comment ? $0 : line
       sub(/[[:space:]]+$/, "", heading)
-      if (!fence && (line ~ /^## / || heading in category)) exit
+      if (!fence && heading in category) exit
       print
       if (match(line, /^[[:space:]]*(~~~+|```+)/)) {
         mark = substr(line, 1, RLENGTH)
@@ -331,6 +349,10 @@ _final_notes() {
         original = raw[i]
         step = group[i]
         check_targets(text[i])
+      }
+      if (comment) {
+        print "[release-notes] REFUSING: unclosed HTML comment before the end of the release lead." > "/dev/stderr"
+        exit 1
       }
       if (!summary || !steps || bad) exit 1
     }
