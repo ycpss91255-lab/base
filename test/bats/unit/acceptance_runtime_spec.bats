@@ -975,3 +975,9 @@ _assert_dropped_setting_reported() {
   _run_acceptance ""
   _assert_dropped_setting_reported "environment"
 }
+
+@test "acceptance custom runtime: names .env.local and the expected value when the variable is absent from the container (#2706)" {
+  _drop_custom_setting env_local.tsv
+  _run_acceptance ""
+  _assert_dropped_setting_reported ".env.local"
+}

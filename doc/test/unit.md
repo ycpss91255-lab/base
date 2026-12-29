@@ -107,7 +107,7 @@ a refusal as "do not release".
 | `abi-gate: refuses an unparseable upstream compat declaration` | A declaration the gate cannot parse is not a satisfied constraint. It is refused rather than dropped, which is what an ignored unreadable input amounts to. |
 | `abi-gate: a refusal prints nothing on stdout and names the dependency` | The fail-closed property the wiring rests on. A refusal that printed a partial decision would leave an output key for a later job to gate on. It writes to stderr only, so there is no `decision` key at all, and the dependency is named there for whoever reads the log. |
 
-### test/bats/unit/acceptance_runtime_spec.bats (11)
+### test/bats/unit/acceptance_runtime_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -122,6 +122,7 @@ a refusal as "do not release".
 | `acceptance custom runtime: cleans up this run's containers, networks and volumes on failure without touching other runs (#2706)` | - |
 | `acceptance custom runtime: fails when a run-scoped volume remains after teardown (#2706)` | - |
 | `acceptance custom runtime: names environment and the expected value when the variable is absent from the container (#2706)` | - |
+| `acceptance custom runtime: names .env.local and the expected value when the variable is absent from the container (#2706)` | - |
 
 ### test/bats/unit/action_ref_agreement_lint_spec.bats (20)
 
