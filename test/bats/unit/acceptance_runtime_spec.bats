@@ -778,10 +778,34 @@ _assert_config_restored() {
     || fail ".env.local was not restored for subsequent steps"
 }
 
+_meta_val() {
+  awk -F= -v k="$1" '$1==k{val=substr($0, index($0,"=")+1)} END{print val}' "${STATE_DIR}/meta.env"
+}
+
+_assert_failed_for() {
+  if (( status == 0 )); then
+    fail "missing ${1} runtime check: acceptance.sh exited 0 without catching ineffective ${1}"
+  fi
+}
+
 @test "acceptance custom runtime: applies non-default settings, verifies all six, cleans up and restores config (#2706)" {
   _run_acceptance ""
   assert_success
   _assert_all_six_probed
   _assert_clean_and_isolated
   _assert_config_restored
+}
+
+@test "acceptance custom runtime: fails with setting and values when environment does not take effect (#2706)" {
+  _run_acceptance "env_mismatch"
+  _assert_failed_for "environment"
+  grep -q '^probed_env=' "${STATE_DIR}/observed.log" \
+    || fail "missing environment runtime check: printenv was never queried for setup.toml environment"
+  local _k _v
+  _k="$(_meta_val CUSTOM_ENV_KEY)"
+  _v="$(_meta_val CUSTOM_ENV_VAL)"
+  grep -Eqi "(environment|${_k})" <<<"${output}" \
+    || fail "failure output must name environment setting (${_k}): ${output}"
+  assert_output --partial "${_v}"
+  assert_output --partial "wrong-env-val-2706"
 }
