@@ -289,3 +289,37 @@ setup() {
   [[ "${stderr}" == *"#1"* ]]
   [[ "${stderr}" == *"#2"* ]]
 }
+
+@test "single_issue_pr.sh: an HTML comment in a one-line PR_BODY is ignored (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY='Closes #1 <!-- Closes #2 -->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_COMMITS=$'```\nexample\n```'
+  export PR_BODY='Closes #1 <!-- Closes #2 -->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+
+  export PR_COMMITS=$'```\nexample\n```'
+  export PR_BODY='Closes #1 <!-- Closes #2 --> Closes #3'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: an HTML comment in a one-line PR_COMMITS still counts (base#1695)" {
+  export PR_CLOSING_REFS=""
+  unset PR_BODY
+  export PR_COMMITS='Closes #1 <!-- Closes #2 -->'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#2"* ]]
+}
