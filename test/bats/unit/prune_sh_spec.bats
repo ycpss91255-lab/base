@@ -1289,3 +1289,47 @@ TOML
   assert [ -e "${_rec_fresh}" ]
   assert [ -e "${_rec_bad}" ]
 }
+
+@test "prune.sh --images only lists kept tags whose suffix or kept record is missing, legacy, corrupt, unreadable, or mismatched (base#1551)" {
+  _kept_images_setup
+  : > "${DOCKER_STORE_FILE}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  local _rec_leg _rec_cor _rec_unr _rec_tag _rec_ok _content
+  {
+    printf 'mockuser/mockimg:devel-kept-123456789abc\tsha256:1111111111110000000000000000000000000000000000000000000000000001\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
+    printf 'mockuser/mockimg:devel-kept-222222222222\tsha256:2222222222220000000000000000000000000000000000000000000000000002\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
+    printf 'mockuser/mockimg:devel-kept-333333333333\tsha256:3333333333330000000000000000000000000000000000000000000000000003\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
+  } > "${DOCKER_STORE_FILE}"
+  printf '%s\n' "${CO_B_REAL}" > "${XDG_STATE_HOME}/base-docker/kept/333333333333"
+
+  _rec_leg="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:4444444444440000000000000000000000000000000000000000000000000004" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  printf '%s\n' "${CO_B_REAL}" > "${_rec_leg}"
+
+  _rec_cor="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:5555555555550000000000000000000000000000000000000000000000000005" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  printf 'corrupt-record\n' > "${_rec_cor}"
+
+  _rec_unr="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:6666666666660000000000000000000000000000000000000000000000000006" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  rm -f "${_rec_unr}" && mkdir "${_rec_unr}"
+
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:7777777777770000000000000000000000000000000000000000000000000007" "${CO_A_ID}" "2020-01-01T00:00:00Z" >/dev/null
+  awk -F'\t' '$1 != "mockuser/mockimg:devel-kept-777777777777"' "${DOCKER_STORE_FILE}" > "${DOCKER_STORE_FILE}.tmp"
+  printf 'mockuser/mockimg:devel-kept-777777777777\tsha256:7777777777770000000000000000000000000000000000000000000000009999\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}" >> "${DOCKER_STORE_FILE}.tmp"
+  mv -f "${DOCKER_STORE_FILE}.tmp" "${DOCKER_STORE_FILE}"
+
+  _rec_tag="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:8888888888880000000000000000000000000000000000000000000000000008" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  _content="$(< "${_rec_tag}")"
+  printf '%s\n' "${_content//mockuser\/mockimg:devel-kept-888888888888/mockuser\/mockimg:other-kept-888888888888}" > "${_rec_tag}"
+
+  _rec_ok="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:9999999999990000000000000000000000000000000000000000000000000009" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  local _suf
+  for _suf in 123456789abc 222222222222 333333333333 444444444444 555555555555 666666666666 777777777777 888888888888; do
+    assert_output --partial "mockuser/mockimg:devel-kept-${_suf}"
+  done
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output "mockuser/mockimg:devel-kept-999999999999"
+  assert [ ! -e "${_rec_ok}" ]
+}

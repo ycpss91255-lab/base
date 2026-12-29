@@ -795,12 +795,15 @@ EOS
   export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
   export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
   export DOCKER_PRE_CHECKOUT_LABEL=""
-  local _real _state="${XDG_STATE_HOME}/base-docker" _id
+  local _real _state="${XDG_STATE_HOME}/base-docker" _id _rec
   _real="$(cd -- "${SANDBOX}" && pwd -P)"
   run bash "${SANDBOX}/build.sh" devel
   assert_success
-  assert [ -f "${_state}/kept/aaaa11111111" ]
-  assert_equal "$(cat "${_state}/kept/aaaa11111111")" "${_real}"
+  _rec="$(_build_kept_files | head -n 1)"
+  assert [ -f "${_rec}" ]
+  grep -qF "mockuser/mockimg:devel-kept-aaaa11111111" "${_rec}"
+  grep -qF "${DOCKER_INSPECT_PRE_ID}" "${_rec}"
+  grep -qF "${_real}" "${_rec}"
   _id="$(cat "${TEMP_DIR}/compose_checkout_id")"
   assert_regex "${_id}" '^[0-9a-f]{32}$'
   assert_equal "$(cat "${_state}/checkouts/${_id}")" "${_real}"
@@ -900,4 +903,37 @@ _assert_no_prune_help() {
   run bash "${SANDBOX}/build.sh" --lang ja --help
   assert_success
   _assert_no_prune_help '(保持.*(タグ|tag)|-kept-|残.*(タグ|tag))' '(他|別).*(ディレクトリ|checkout).*(保持|残)'
+}
+
+@test "build.sh does not remove a kept-shaped tag whose suffix or kept record does not match (base#1551)" {
+  local _rec_ok
+  _rec_ok="$(_seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:3333333333330000000000000000000000000000000000000000000000000003" "${OWN_CHECKOUT_ID}")"
+  {
+    printf 'mockuser/mockimg:devel-kept-123456789abc\tsha256:1111111111110000000000000000000000000000000000000000000000000001\t%s\n' "${OWN_CHECKOUT_ID}"
+    printf 'mockuser/mockimg:devel-kept-222222222222\tsha256:2222222222220000000000000000000000000000000000000000000000000002\t%s\n' "${OWN_CHECKOUT_ID}"
+  } >> "${DOCKER_STORE_FILE}"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-333333333333"
+  refute_output --partial "devel-kept-123456789abc"
+  refute_output --partial "devel-kept-222222222222"
+  assert [ ! -e "${_rec_ok}" ]
+}
+
+@test "build.sh succeeds without deleting the foreign image when writing the kept record fails (base#1551)" {
+  mkdir -p "${XDG_STATE_HOME}/base-docker"
+  : > "${XDG_STATE_HOME}/base-docker/kept"
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL=""
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
 }

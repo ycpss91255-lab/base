@@ -281,3 +281,85 @@ rmi r:a-kept-cccccccccccc"
   assert [ -e "${_rec_fresh}" ]
   assert [ -e "${_rec_bad}" ]
 }
+
+@test "holding writes a kept record with full tag, full id, and directory, and write failure does not fail or delete (base#1551)" {
+  local _rec
+  _rec="$(_seed_held "${FILE_PATH}" r:devel "${ID_A}" "")"
+  assert [ -f "${_rec}" ]
+  grep -qF "r:devel-kept-aaaaaaaaaaaa" "${_rec}"
+  grep -qF "${ID_A}" "${_rec}"
+  grep -qF "${FILE_PATH}" "${_rec}"
+
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  mkdir -p "${XDG_STATE_HOME}/base-docker"
+  : > "${XDG_STATE_HOME}/base-docker/kept"
+  _image r:runtime "${ID_B}" ""
+  : > "${DOCKER_LOG}"
+  run _lib _hold_foreign_images r:runtime
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_B} r:runtime-kept-bbbbbbbbbbbb"
+}
+
+_seed_invalid_kept_matrix() {
+  local _id1="sha256:1111111111110000000000000000000000000000000000000000000000000001"
+  local _id2="sha256:2222222222220000000000000000000000000000000000000000000000000002"
+  local _id3="sha256:3333333333330000000000000000000000000000000000000000000000000003"
+  local _id4="sha256:4444444444440000000000000000000000000000000000000000000000000004"
+  local _id5="sha256:5555555555550000000000000000000000000000000000000000000000000005"
+  local _id6="sha256:6666666666660000000000000000000000000000000000000000000000000006"
+  local _id7="sha256:7777777777770000000000000000000000000000000000000000000000000007"
+  local _id7_alt="sha256:7777777777770000000000000000000000000000000000000000000000009999"
+  local _id8="sha256:8888888888880000000000000000000000000000000000000000000000000008"
+  local _id9="sha256:9999999999990000000000000000000000000000000000000000000000000009"
+  local _rec4 _rec5 _rec6 _rec8 _content
+
+  _image r:devel-kept-123456789abc "${_id1}" "${HERE}" "2020-01-01T00:00:00Z"
+  _image r:devel-kept-222222222222 "${_id2}" "${HERE}" "2020-01-01T00:00:00Z"
+  _image r:devel-kept-333333333333 "${_id3}" "${HERE}" "2020-01-01T00:00:00Z"
+  _state kept/333333333333 "${TEMP_DIR}/other"
+
+  _rec4="$(_seed_held "${TEMP_DIR}/other" r:devel "${_id4}" "${HERE}" "2020-01-01T00:00:00Z")"
+  printf '%s\n' "${TEMP_DIR}/other" > "${_rec4}"
+
+  _rec5="$(_seed_held "${TEMP_DIR}/other" r:devel "${_id5}" "${HERE}" "2020-01-01T00:00:00Z")"
+  printf 'corrupt-record\n' > "${_rec5}"
+
+  _rec6="$(_seed_held "${TEMP_DIR}/other" r:devel "${_id6}" "${HERE}" "2020-01-01T00:00:00Z")"
+  rm -f "${_rec6}" && mkdir "${_rec6}"
+
+  _seed_held "${TEMP_DIR}/other" r:devel "${_id7}" "${HERE}" "2020-01-01T00:00:00Z" >/dev/null
+  _image r:devel-kept-777777777777 "${_id7_alt}" "${HERE}" "2020-01-01T00:00:00Z"
+
+  _rec8="$(_seed_held "${TEMP_DIR}/other" r:devel "${_id8}" "${HERE}" "2020-01-01T00:00:00Z")"
+  _content="$(< "${_rec8}")"
+  printf '%s\n' "${_content//r:devel-kept-888888888888/r:other-kept-888888888888}" > "${_rec8}"
+
+  MATRIX_OK_REC="$(_seed_held "${TEMP_DIR}/other" r:devel "${_id9}" "${HERE}" "2020-01-01T00:00:00Z")"
+}
+
+@test "release refuses kept-shaped tags with mismatched suffix or missing, legacy, corrupt, unreadable, or mismatched records (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  _seed_invalid_kept_matrix
+  _image r:devel "${ID_E}" "${HERE}"
+  FAIL_VERB=rmi run _lib _release_held_images r:devel
+  assert_success
+  assert [ -f "${MATRIX_OK_REC}" ]
+  : > "${DOCKER_LOG}"
+  run _lib _release_held_images r:devel
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-999999999999"
+  assert [ ! -e "${MATRIX_OK_REC}" ]
+}
+
+@test "prune only lists kept-shaped tags with mismatched suffix or missing, legacy, corrupt, unreadable, or mismatched records (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  _seed_invalid_kept_matrix
+  run _lib _prune_held_images r 24h
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-999999999999"
+  assert [ ! -e "${MATRIX_OK_REC}" ]
+  local _suf
+  for _suf in 123456789abc 222222222222 333333333333 444444444444 555555555555 666666666666 777777777777 888888888888; do
+    assert_output --partial "r:devel-kept-${_suf}"
+  done
+}
