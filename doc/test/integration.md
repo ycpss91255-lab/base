@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **847 tests**.
+Integration specs under `test/bats/integration/`: **848 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1236,7 +1236,7 @@ second case drives that, and asserts nothing is staged.
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
 
-### test/bats/integration/env_handover_spec.bats (48)
+### test/bats/integration/env_handover_spec.bats (49)
 
 | Test | Description |
 |------|-------------|
@@ -1270,6 +1270,7 @@ second case drives that, and asserts nothing is staged.
 | `init on a first install keeps a hand-written .env and says so (base#2843)` | - |
 | `init on a first install with both files sets .env aside like apply (base#2843)` | - |
 | `init on an installed repo moves a hand-written .env like apply (base#2843)` | - |
+| `init untracks a git-tracked hand-written .env and moves it to .env.local (base#2843)` | - |
 | `init on an installed repo with both files sets .env aside like apply (base#2843)` | - |
 | `init backs up an edited generated .env like apply (base#2843)` | - |
 | `init says where it saved a .env whose names .env.local already has (base#2843)` | - |

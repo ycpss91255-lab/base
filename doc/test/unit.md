@@ -8784,16 +8784,18 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (69)
+### test/bats/unit/setup_env_handover_spec.bats (71)
 
 | Test | Description |
 |------|-------------|
 | `apply moves a hand-written .env to .env.local and compose loads its values (base#2843)` | - |
+| `apply migration notice names the command that regenerates .env (base#1355)` | - |
 | `apply over an existing .env.generated still moves a hand-written .env (base#2843)` | - |
 | `apply treats the marker below the first line as hand-written (base#2843)` | - |
 | `apply keeps the lines of a comment-only hand-written .env (base#2843)` | - |
 | `apply replaces an empty .env without a backup (base#2843)` | - |
 | `apply does not report an empty .env as moved (base#2843)` | - |
+| `apply with no .env scaffolds .env.local without user keys or a move notice (base#2843)` | - |
 | `a refused apply leaves a hand-written .env where it was (base#2843)` | - |
 | `apply with .env.local sets .env aside as .env.bak and changes neither content (base#2843)` | - |
 | `apply keeps an existing .env.bak and takes the next number (base#2843)` | - |
