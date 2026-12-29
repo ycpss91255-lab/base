@@ -238,6 +238,25 @@ esac'
   done
 }
 
+@test "apply keeps the values after unparseable lines in a prior generated file and names the file once (#2958)" {
+  local workspace="${TEMP_DIR}/prior-workspace"
+  mkdir -p "${workspace}"
+  workspace="$(cd "${workspace}" && pwd -P)"
+  unset WS_PATH
+  local lines notes=0
+  for lines in USER_GROUP=devs "USER_GROUP=dom'users" 'USER_GROUP=corp$1' \
+    $'USER_NAME=o\'neil\nUSER_GROUP=corp$1'; do
+    rm -f "${TEMP_DIR}/setup.toml"
+    printf '%s\nWS_PATH=%s\n' "${lines}" "${workspace}" > "${TEMP_DIR}/.env.generated"
+    _apply_primary_group devs
+    assert_success
+    assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" "${notes}"
+    assert grep -Fxq "WS_PATH=${workspace}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+    notes=1
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
