@@ -1747,6 +1747,60 @@ EOF
   done
 }
 
+@test "_do_reset: apply failure forces text log format via real log.sh without leaking LOG_FORMAT (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  local _flag="${BATS_TEST_TMPDIR}/reset_fail_flag"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'unset _DOCKER_LIB_LOG_SOURCED _LOG_IS_TTY FORCE_COLOR'
+    printf '%s\n' 'source /source/dist/script/docker/lib/log.sh'
+    printf 'if [[ "${1}" == reset ]]; then\n'
+    printf '  if [[ -f %q ]]; then\n' "${_flag}"
+    printf '%s\n' '    _log_fatal setup conf_reset_aborted display="reset denied: locked"'
+    printf '%s\n' '    exit 1'
+    printf '%s\n' '  fi'
+    printf '%s\n' '  exit 0'
+    printf '%s\n' 'fi'
+    printf '%s\n' '_log_fatal setup apply_output_unusable display="cannot write compose.yaml: disk full"'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/reset_logfmt_body" _err="${BATS_TEST_TMPDIR}/reset_logfmt_err" _err2="${BATS_TEST_TMPDIR}/reset_logfmt_err2"
+  local _had_fmt=0 _saved_fmt="" _mode _rc _rc2 _body
+  if [[ -n "${LOG_FORMAT+x}" ]]; then _had_fmt=1; _saved_fmt="${LOG_FORMAT}"; fi
+  _tui_msgbox() { printf '%s\n' "$@" >> "${_BOXFILE}"; printf '%s' "${2:-}" > "${_bodyfile}"; return 0; }
+  for _mode in unset json; do
+    rm -f "${_flag}"
+    : > "${_bodyfile}"
+    if [[ "${_mode}" == unset ]]; then unset LOG_FORMAT; else export LOG_FORMAT=json; fi
+    queue "0|"
+    _rc=0
+    _do_reset 2>"${_err}" || _rc="$?"
+    [ "${_rc}" -ne 0 ]
+    _body="$(cat "${_bodyfile}")"
+    [[ "${_body}" == *"[setup] FATAL: cannot write compose.yaml: disk full"* ]] || fail "${_mode} msgbox not text format: ${_body}"
+    [[ "${_body}" != *'"severity_text"'* && "${_body}" != *'{"timestamp":'* ]] || fail "${_mode} msgbox showed JSON: ${_body}"
+    grep -Fq -- '[setup] FATAL: cannot write compose.yaml: disk full' "${_err}"
+    if [[ "${_mode}" == unset ]]; then
+      [[ -z "${LOG_FORMAT+x}" ]] || fail "LOG_FORMAT leaked into shell: ${LOG_FORMAT}"
+    else
+      [[ "${LOG_FORMAT:-}" == "json" ]] || fail "LOG_FORMAT changed to ${LOG_FORMAT-<unset>}"
+    fi
+    : > "${_flag}"
+    queue "0|"
+    _rc2=0
+    _do_reset 2>"${_err2}" || _rc2="$?"
+    [ "${_rc2}" -ne 0 ]
+    grep -Fq -- '"severity_text":"FATAL"' "${_err2}"
+    grep -Fq -- '"body":"conf_reset_aborted"' "${_err2}"
+    grep -Fq -- '"display":"reset denied: locked"' "${_err2}"
+  done
+  if (( _had_fmt )); then export LOG_FORMAT="${_saved_fmt}"; else unset LOG_FORMAT; fi
+}
+
 @test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
   stub_chain
   stub_apply
@@ -2078,6 +2132,59 @@ stub_main_deps() {
     [ -n "${_retry_line}" ] || fail "${_lang} missing rerun command: $(cat "${_bodyfile}")"
     [ -n "${_reason_line}" ] || fail "${_lang} missing failure reason: $(cat "${_bodyfile}")"
     (( _retry_line < _reason_line )) || fail "${_lang} rerun line ${_retry_line} not before reason line ${_reason_line}"
+    grep -Fqx -- 'main_menu' "${_MARK}"
+  done
+}
+
+@test "main: first-run apply failure forces text log format via real log.sh without leaking LOG_FORMAT (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'unset _DOCKER_LIB_LOG_SOURCED _LOG_IS_TTY FORCE_COLOR'
+    printf '%s\n' 'source /source/dist/script/docker/lib/log.sh'
+    printf '%s\n' 'if [[ "${1}" == probe ]]; then'
+    printf '%s\n' '  _log_fatal setup conf_write_failed display="save probe: unchanged format"'
+    printf '%s\n' '  exit 1'
+    printf '%s\n' 'fi'
+    printf '%s\n' '_log_fatal setup apply_output_unusable display="cannot write compose.yaml: readonly"'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/main_logfmt_body" _err="${BATS_TEST_TMPDIR}/main_logfmt_err"
+  local _probe_env="${BATS_TEST_TMPDIR}/main_logfmt_env" _probe_err="${BATS_TEST_TMPDIR}/main_logfmt_probe"
+  _tui_msgbox() {
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    printf '%s' "${2:-}" > "${_bodyfile}"
+    return 0
+  }
+  _commit_and_setup() {
+    printf '%s' "${LOG_FORMAT-<unset>}" > "${_probe_env}"
+    "${_TUI_SCRIPT_DIR}/setup.sh" probe 2>"${_probe_err}" || true
+    printf 'commit %s\n' "${1}" >> "${_MARK}"
+  }
+  _MENU_RC=0
+  local _mode _rc _body _want_env
+  for _mode in unset json; do
+    : > "${_MARK}"
+    : > "${_bodyfile}"
+    : > "${_probe_env}"
+    : > "${_probe_err}"
+    _rc=0
+    (
+      if [[ "${_mode}" == unset ]]; then unset LOG_FORMAT; else export LOG_FORMAT=json; fi
+      main --lang en
+    ) 2>"${_err}" || _rc="$?"
+    [ "${_rc}" -eq 0 ]
+    _body="$(cat "${_bodyfile}")"
+    [[ "${_body}" == *"[setup] FATAL: cannot write compose.yaml: readonly"* ]] || fail "${_mode} msgbox not text format: ${_body}"
+    [[ "${_body}" != *'"severity_text"'* && "${_body}" != *'{"timestamp":'* ]] || fail "${_mode} msgbox showed JSON: ${_body}"
+    grep -Fq -- '[setup] FATAL: cannot write compose.yaml: readonly' "${_err}"
+    if [[ "${_mode}" == unset ]]; then _want_env="<unset>"; else _want_env="json"; fi
+    assert_equal "$(cat "${_probe_env}")" "${_want_env}"
+    grep -Fq -- '"severity_text":"FATAL"' "${_probe_err}"
+    grep -Fq -- '"body":"conf_write_failed"' "${_probe_err}"
+    grep -Fq -- '"display":"save probe: unchanged format"' "${_probe_err}"
     grep -Fqx -- 'main_menu' "${_MARK}"
   done
 }
