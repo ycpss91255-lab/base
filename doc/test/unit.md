@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (27)
+### test/bats/unit/release_notes_spec.bats (32)
 
 | Test | Description |
 |------|-------------|
@@ -6947,6 +6947,11 @@ naming the path and what its absence costs.
 | `release_notes.sh: the release-body limit is enforced in bytes at the exact 125000 boundary (#2132)` | - |
 | `release_notes.sh: an RC tag keeps its exact entries without adding a final series link (#2132)` | - |
 | `release_notes.sh: the version in .version assembles release notes from the live tree (#2132)` | - |
+| `release_notes.sh: a final release without a summary is refused, naming file and section (#2132)` | - |
+| `release_notes.sh: a final release without an upgrade steps heading is refused, naming file and section (#2132)` | - |
+| `release_notes.sh: an upgrade steps heading after the first category heading does not count as lead (#2132)` | - |
+| `release_notes.sh: an upgrade steps heading with only blank lines or HTML comments is refused (#2132)` | - |
+| `release_notes.sh: an upgrade steps heading followed immediately by another bold heading is refused (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 

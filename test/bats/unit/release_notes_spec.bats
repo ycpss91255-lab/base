@@ -599,3 +599,192 @@ _notes_with_lossy_assembler() (
   assert_success
   [ -n "${output}" ]
 }
+
+@test "release_notes.sh: a final release without a summary is refused, naming file and section (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '<!-- TODO: summary -->' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '<!--' \
+    '  待補摘要' \
+    '-->' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: a final release without an upgrade steps heading is refused, naming file and section (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '```markdown' \
+    '**下游升級步驟**' \
+    '1. 範例指令。' \
+    '```' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: an upgrade steps heading after the first category heading does not count as lead (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: an upgrade steps heading with only blank lines or HTML comments is refused (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '<!-- TODO: steps -->' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '<!--' \
+    '  待補步驟' \
+    '-->' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: an upgrade steps heading followed immediately by another bold heading is refused (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '1. 已知問題不是升級步驟。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
