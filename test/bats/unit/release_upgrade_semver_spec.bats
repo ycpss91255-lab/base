@@ -277,3 +277,136 @@ _run_check() {
     [[ -n "${stderr}" ]] || fail "expected format error on stderr for ${_t}"
   done
 }
+
+_release_step_index() {
+  local _field="${1}" _re="${2}"
+  STEP_FIELD="${_field}" STEP_RE="${_re}" yq \
+    '[.jobs.release.steps | to_entries | .[] | select((.value[strenv(STEP_FIELD)] // "") | test(strenv(STEP_RE))) | .key][0] // ""' \
+    "${WF}"
+}
+
+_release_step_run() {
+  STEP_I="${1}" yq '.jobs.release.steps[env(STEP_I)].run // ""' "${WF}"
+}
+
+_release_step_continue_on_error() {
+  STEP_I="${1}" yq '.jobs.release.steps[env(STEP_I)]["continue-on-error"] // false' "${WF}"
+}
+
+_write_release_step_script() {
+  local _idx="${1}" _tag="${2}" _wd="${3}" _out="${4}"
+  local _run _env_lines _entry _k _v
+  _run="$(_release_step_run "${_idx}" | canonical_expr)"
+  _env_lines="$(STEP_I="${_idx}" yq '(.jobs.release.steps[env(STEP_I)].env // {}) | to_entries | .[] | .key + "=" + (.value | tostring)' "${WF}" | canonical_expr)"
+  {
+    printf 'export GITHUB_REF_NAME=%q\n' "${_tag}"
+    printf 'export GITHUB_REF=%q\n' "refs/tags/${_tag}"
+    while IFS= read -r _entry; do
+      [[ -n "${_entry}" ]] || continue
+      _k="${_entry%%=*}"
+      _v="${_entry#*=}"
+      _v="${_v//\$\{\{ github.ref_name \}\}/${_tag}}"
+      _v="${_v//\$\{\{ github.ref \}\}/refs/tags/${_tag}}"
+      printf 'export %s=%q\n' "${_k}" "${_v}"
+    done <<< "${_env_lines}"
+    printf 'cd %q\n' "${_wd}"
+    _run="${_run//\$\{\{ github.ref_name \}\}/${_tag}}"
+    _run="${_run//\$\{\{ github.ref \}\}/refs/tags/${_tag}}"
+    printf '%s\n' "${_run}"
+  } > "${_out}"
+}
+
+_make_stub_check() {
+  local _wd="${1}" _log="${2}" _rc="${3}"
+  mkdir -p "${_wd}/script/release"
+  cat > "${_wd}/script/release/check_upgrade_semver.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\${1:-}" > "${_log}"
+exit ${_rc}
+EOF
+  chmod +x "${_wd}/script/release/check_upgrade_semver.sh"
+}
+
+@test "self-test.yaml: release job fetches refs/tags/v* with depth 1 after verify-tag-on-main and checks upgrade semver before creating Release" {
+  local _verify _fetch _check _publish _fetch_code _fetch_ln _check_ln
+  _verify="$(_release_step_index run 'script/ci/verify-tag-on-main\.sh')"
+  _fetch="$(_release_step_index run '(?s)git[[:space:]]+fetch.*refs/tags/v\*')"
+  _check="$(_release_step_index run 'script/release/check_upgrade_semver\.sh')"
+  _publish="$(_release_step_index uses '^softprops/action-gh-release@')"
+
+  [[ -n "${_verify}" ]] || fail "no release step runs script/ci/verify-tag-on-main.sh"
+  [[ -n "${_publish}" ]] || fail "no softprops/action-gh-release step in release job"
+  [[ -n "${_fetch}" ]] || fail "no release step fetches refs/tags/v*"
+  [[ -n "${_check}" ]] || fail "no release step runs script/release/check_upgrade_semver.sh"
+
+  (( _verify < _fetch )) || fail "tag fetch step (${_fetch}) must run after verify-tag-on-main (${_verify})"
+  (( _fetch <= _check )) || fail "tag fetch step (${_fetch}) must run before check_upgrade_semver.sh (${_check})"
+  (( _check < _publish )) || fail "check_upgrade_semver.sh step (${_check}) must run before Create GitHub Release (${_publish})"
+
+  [[ "$(_release_step_continue_on_error "${_fetch}")" != "true" ]] || fail "tag fetch step must not set continue-on-error: true"
+  [[ "$(_release_step_continue_on_error "${_check}")" != "true" ]] || fail "semver check step must not set continue-on-error: true"
+
+  _fetch_code="$(_release_step_run "${_fetch}" | strip_comments)"
+  [[ "${_fetch_code}" =~ --depth(=|[[:space:]]+)1 ]] || fail "tag fetch step must pass --depth=1"
+  [[ "${_fetch_code}" == *'refs/tags/v*'* ]] || fail "tag fetch step must fetch refs/tags/v*"
+  if [[ "${_fetch_code}" =~ (^|[[:space:]])--tags([[:space:]]|$) ]]; then
+    fail "tag fetch step must fetch only refs/tags/v*, not --tags"
+  fi
+  if (( _fetch == _check )); then
+    _fetch_ln="$(printf '%s\n' "${_fetch_code}" | grep -nE 'git[[:space:]]+fetch' | cut -d: -f1)"
+    _check_ln="$(printf '%s\n' "${_fetch_code}" | grep -nF 'script/release/check_upgrade_semver.sh' | cut -d: -f1)"
+    (( ${_fetch_ln%%$'\n'*} < ${_check_ln%%$'\n'*} )) || fail "git fetch must precede check_upgrade_semver.sh within the step"
+  fi
+}
+
+@test "self-test.yaml: release job passes depth 1 and refs/tags/v* to git fetch and stops when fetch fails" {
+  local _fetch _args
+  _fetch="$(_release_step_index run '(?s)git[[:space:]]+fetch.*refs/tags/v\*')"
+  [[ -n "${_fetch}" ]] || fail "no release step fetches refs/tags/v*"
+
+  _make_stub_check "${SCRATCH}/wd-fetch" "${SCRATCH}/check.args" 0
+  create_mock_dir
+  mock_cmd git "printf '%s\n' \"\$*\" >> \"${SCRATCH}/git.args\"; exit 0"
+  _write_release_step_script "${_fetch}" v0.43.0-rc10 "${SCRATCH}/wd-fetch" "${BATS_TEST_TMPDIR}/fetch_step.sh"
+
+  run bash --noprofile --norc -eo pipefail "${BATS_TEST_TMPDIR}/fetch_step.sh"
+  assert_success
+  _args="$(cat "${SCRATCH}/git.args")"
+  [[ "${_args}" =~ fetch ]] || fail "git fetch was not invoked: ${_args}"
+  [[ "${_args}" =~ --depth(=|[[:space:]]+)1 ]] || fail "git fetch missing --depth=1: ${_args}"
+  [[ "${_args}" == *'refs/tags/v*'* ]] || fail "git fetch missing refs/tags/v*: ${_args}"
+  if [[ "${_args}" =~ (^|[[:space:]])--tags([[:space:]]|$) ]]; then
+    fail "git fetch must not use --tags: ${_args}"
+  fi
+
+  rm -f "${SCRATCH}/check.args"
+  mock_cmd git 'exit 128'
+  run bash --noprofile --norc -eo pipefail "${BATS_TEST_TMPDIR}/fetch_step.sh"
+  assert_failure
+  [[ ! -f "${SCRATCH}/check.args" ]] || fail "check_upgrade_semver.sh ran even though git fetch failed"
+}
+
+@test "self-test.yaml: release job passes the pushed tag to check_upgrade_semver.sh and stops when it refuses" {
+  local _check _seen
+  _check="$(_release_step_index run 'script/release/check_upgrade_semver\.sh')"
+  [[ -n "${_check}" ]] || fail "no release step runs script/release/check_upgrade_semver.sh"
+
+  create_mock_dir
+  mock_cmd git 'exit 0'
+
+  _make_stub_check "${SCRATCH}/wd-fail" "${SCRATCH}/seen-fail.tag" 1
+  _write_release_step_script "${_check}" v0.43.0-rc10 "${SCRATCH}/wd-fail" "${BATS_TEST_TMPDIR}/check_fail.sh"
+  run bash --noprofile --norc -eo pipefail "${BATS_TEST_TMPDIR}/check_fail.sh"
+  assert_failure
+  _seen="$(cat "${SCRATCH}/seen-fail.tag")"
+  [[ "${_seen}" == "v0.43.0-rc10" || "${_seen}" == "refs/tags/v0.43.0-rc10" ]] \
+    || fail "expected pushed tag v0.43.0-rc10, got '${_seen}'"
+
+  _make_stub_check "${SCRATCH}/wd-pass" "${SCRATCH}/seen-pass.tag" 0
+  _write_release_step_script "${_check}" v0.44.0 "${SCRATCH}/wd-pass" "${BATS_TEST_TMPDIR}/check_pass.sh"
+  run bash --noprofile --norc -eo pipefail "${BATS_TEST_TMPDIR}/check_pass.sh"
+  assert_success
+  _seen="$(cat "${SCRATCH}/seen-pass.tag")"
+  [[ "${_seen}" == "v0.44.0" || "${_seen}" == "refs/tags/v0.44.0" ]] \
+    || fail "expected pushed tag v0.44.0, got '${_seen}'"
+}

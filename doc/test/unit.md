@@ -7118,7 +7118,7 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
 
-### test/bats/unit/release_upgrade_semver_spec.bats (9)
+### test/bats/unit/release_upgrade_semver_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -7131,6 +7131,9 @@ each moved `:latest`.
 | `check_upgrade_semver.sh: fails on stderr when no eligible older tag exists` | - |
 | `check_upgrade_semver.sh: fails on stderr when upgrade.sh is missing or defines no _semver_cmp` | - |
 | `check_upgrade_semver.sh: rejects missing or invalid tag names on stderr` | - |
+| `self-test.yaml: release job fetches refs/tags/v* with depth 1 after verify-tag-on-main and checks upgrade semver before creating Release` | - |
+| `self-test.yaml: release job passes depth 1 and refs/tags/v* to git fetch and stops when fetch fails` | - |
+| `self-test.yaml: release job passes the pushed tag to check_upgrade_semver.sh and stops when it refuses` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
