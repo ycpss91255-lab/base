@@ -250,7 +250,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 | すべての namespace の一覧 | `just` | トップレベルの概要。`just --list`（と引数なしの `just <ns>`）は英語のままです -- just 自身の一覧表示は横取りできないため、翻訳版の入口は `just <ns> help` です。 |
 | `just <ns> --help` | （使わない） | ダッシュ付きの名前は `just` の recipe / alias にできないので横取りできません。`just` は `Did you mean 'help'?` と表示し、`just <ns> help` を案内します。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 7e69f15231c3 8c97954e4568 -->
+<!-- sync: wrapper-ux-cheat-sheet-291 e6c728113d6e 6b4f75fb07a7 -->
 ### Wrapper UX チートシート（#291）
 
 ユーザー向けの各スクリプトが受け付けるものの唯一の正式リファレンスです。
@@ -277,7 +277,10 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 **警告** — `stop.sh -v` は停止前にコンテナを一覧表示します。`stop.sh -- -v` は
 `-v` をそのまま `docker compose down` に渡し、**プロジェクトの volume を削除**します。
 wrapper は最初の `--` を取り除き、以降の引数をそのまま渡します。`--` の後に
-`--dry-run` がある場合も、hook やクリーンアップは実行せずプレビューのままにします。
+`--dry-run` または `--dry-run=true` があると全処理をプレビューします。
+`--dry-run=false` ではプレビューは有効になりません。`--` の後に `--help` または
+`-h` があると Compose のヘルプを表示し、その終了コードを返します。
+プレビューとヘルプ表示では hook、クリーンアップ、自動回収を実行しません。
 
 表の背後にある 3 つの形の決定（`build.sh` の positional と `-t` の併用、
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は

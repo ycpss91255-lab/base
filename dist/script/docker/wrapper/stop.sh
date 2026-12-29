@@ -49,6 +49,8 @@ usage() {
                     -v 再加 wrapper 本身的 bash trace（set -x）。
   --                停止解析 wrapper 選項，後續參數原樣交給 docker compose down。
                     注意：stop -v 在停止前列出容器，stop -- -v 會刪除專案的 volume。
+                    -- 後的 --dry-run 或 --dry-run=true 會預覽整個流程，--dry-run=false 不啟用預覽。
+                    -- 後的 --help 或 -h 只顯示 Compose 說明，略過 hook、清理與回收。
 EOF
       ;;
     zh-CN)
@@ -71,6 +73,8 @@ EOF
                     -v 再加 wrapper 本身的 bash trace（set -x）。
   --                停止解析 wrapper 选项，后续参数原样交给 docker compose down。
                     注意：stop -v 在停止前列出容器，stop -- -v 会删除项目的 volume。
+                    -- 后的 --dry-run 或 --dry-run=true 会预览整个流程，--dry-run=false 不启用预览。
+                    -- 后的 --help 或 -h 只显示 Compose 帮助，跳过 hook、清理与回收。
 EOF
       ;;
     ja)
@@ -93,6 +97,8 @@ EOF
                     -v に加え wrapper 自体の bash trace（set -x）。
   --                wrapper オプションの解析を終了し、以降の引数をそのまま docker compose down に渡す。
                     注意：stop -v は停止前にコンテナ一覧を表示し、stop -- -v はプロジェクトの volume を削除します。
+                    -- の後の --dry-run または --dry-run=true は全処理をプレビューします。--dry-run=false では有効になりません。
+                    -- の後の --help または -h は Compose のヘルプのみを表示し、hook、削除、自動回収を省略します。
 EOF
       ;;
     *)
@@ -121,6 +127,10 @@ Options:
                     as-is to docker compose down.
                     Warning: stop -v lists containers, whereas stop -- -v
                     removes project volumes.
+                    After --, --dry-run or --dry-run=true previews the entire
+                    stop. --dry-run=false does not enable preview mode.
+                    After --, --help or -h shows Compose help without running
+                    hooks, pruning or reclaiming resources.
 EOF
       ;;
   esac
@@ -161,12 +171,13 @@ _down_project() {
   _wrapper_down_project stop "${PASSTHROUGH[@]}"
 }
 
-_mark_passthrough_dry_run() {
+_check_passthrough_flags() {
   local _arg
   for _arg in "$@"; do
-    [[ "${_arg}" == --dry-run ]] || continue
-    DRY_RUN=true
-    break
+    case "${_arg}" in
+      --dry-run|--dry-run=true) DRY_RUN=true ;;
+      --help|-h) COMPOSE_HELP=true ;;
+    esac
   done
 }
 
@@ -176,7 +187,7 @@ _parse_args() {
       --)
         shift
         PASSTHROUGH+=("$@")
-        _mark_passthrough_dry_run "$@"
+        _check_passthrough_flags "$@"
         break
         ;;
       -h|--help)
@@ -223,6 +234,7 @@ main() {
   _wrapper_lang_prepass stop "$@"
 
   local DO_PRUNE=false
+  local COMPOSE_HELP=false
   local VERBOSE=false
   DRY_RUN=false
 
@@ -234,6 +246,11 @@ main() {
   # cache and never will, and the verb that ENDS a flow must not be the
   # one verb in it that refuses to run there.
   _load_env_optional "${FILE_PATH}/.env.generated"
+
+  if [[ "${COMPOSE_HELP}" == true ]]; then
+    _down_project
+    return
+  fi
 
   # pre-stop hook fires after env load, before docker stop.
   # Skipped under --dry-run.
