@@ -766,3 +766,18 @@ EOS
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 }
+
+@test "build.sh records this directory for the images it builds and for the ones it keeps (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL=""
+  local _real _state="${XDG_STATE_HOME}/base-docker" _id
+  _real="$(cd -- "${SANDBOX}" && pwd -P)"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -f "${_state}/kept/aaaa11111111" ]
+  assert_equal "$(cat "${_state}/kept/aaaa11111111")" "${_real}"
+  _id="$(cat "${TEMP_DIR}/compose_checkout_id")"
+  assert_regex "${_id}" '^[0-9a-f]{32}$'
+  assert_equal "$(cat "${_state}/checkouts/${_id}")" "${_real}"
+}
