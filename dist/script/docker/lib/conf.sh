@@ -1432,6 +1432,39 @@ _wsc_emit_blanks() {
   done
 }
 
+_wsc_slurp_tpl() {
+  local _tpl="${1:?}" _toml="${2:?}"
+  local -n _wst_out="${3:?}"
+  local __line __ml_open='^[^#=]+=[[:space:]]*("""|'"'''"')(.*)$' __ml_close __ml_part
+  _wst_out=()
+  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+    if (( _toml )) && [[ "${__line}" =~ ${__ml_open} ]]; then
+      __ml_part="${BASH_REMATCH[2]}"
+      __ml_close="${BASH_REMATCH[1]}"
+      [[ "${__ml_close}" == '"""' ]] && __ml_close='(^|[^\\])(\\\\)*"""'
+      while [[ ! "${__ml_part}" =~ ${__ml_close} ]]; do
+        IFS= read -r __ml_part || [[ -n "${__ml_part}" ]] || break
+        __line+=$'\n'"${__ml_part}"
+      done
+    fi
+    _wst_out+=("${__line}")
+  done < "${_tpl}"
+}
+
+_wsc_skip_removed_line() {
+  if [[ -z "${1}" ]]; then
+    __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
+  elif [[ "${1}" =~ ^[[:space:]]*# ]]; then
+    if (( __wsc_nw > 0 && __wsc_skip_blank > __wsc_blank )); then
+      __wsc_blank=${__wsc_skip_blank}
+    fi
+    __aot_skip=2
+    _wsc_emit "${1}"
+  else
+    __wsc_skip_blank=0
+  fi
+}
+
 # _wsc_end_table
 #
 # _wsc_end_table [eof]
@@ -1630,9 +1663,7 @@ _write_setup_conf() {
   # first so the subsequent truncate-and-rewrite is safe regardless of
   # whether dst and tpl are distinct files.
   local -a __tpl_lines=()
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
-    __tpl_lines+=("${__line}")
-  done < "${_tpl}"
+  _wsc_slurp_tpl "${_tpl}" "${__toml}" __tpl_lines
 
   # Write to a sibling temp file and atomically `mv` it over _dst at the
   # very end. The previous in-place `: > "${_dst}"` truncated the user's
@@ -1794,15 +1825,7 @@ _write_setup_conf() {
     fi
     if (( __toml )) && [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" __p
-      _wsc_flush_aot_block
-      if [[ -n "${__current}" ]]; then
-        _wsc_end_table
-        __current=""
-      fi
-      if [[ -n "${__aot_cur}" && "${__aot_cur}" != "${__p}" ]] \
-         && (( ${__aot_seen[${__aot_cur}]:-0} >= ${__aot_total[${__aot_cur}]:-0} )); then
-        _wsc_close_aot "${__aot_cur}"
-      fi
+      _wsc_finish_section "${__p}"
       __aot_cur="${__p}"
       __aot_seen["${__p}"]=$(( ${__aot_seen["${__p}"]:-0} + 1 ))
       __aot_skip=0
@@ -1836,7 +1859,7 @@ _write_setup_conf() {
           __aot_val="${__override[${__nskey}]}"
           __aot_buf=()
           __emitted[${__nskey}]=1
-          __aot_skip=2
+          __aot_skip=3
         fi
         continue
       fi
@@ -1847,16 +1870,7 @@ _write_setup_conf() {
       # Taken before the flushes below: the TOML renderers match
       # patterns of their own, and BASH_REMATCH is one global.
       __raw="${BASH_REMATCH[1]}"
-      _wsc_flush_aot_block
-      # Flush not-yet-emitted overrides belonging to the section we are
-      # about to leave (those are "added" keys with no template line).
-      if [[ -n "${__current}" ]]; then
-        _wsc_end_table
-      fi
-      if [[ -n "${__aot_cur}" ]] \
-         && (( ${__aot_seen[${__aot_cur}]:-0} >= ${__aot_total[${__aot_cur}]:-0} )); then
-        _wsc_close_aot "${__aot_cur}"
-      fi
+      _wsc_finish_section ""
       __aot_cur=""
       __aot_skip=0
       if (( __toml )); then
@@ -1869,14 +1883,13 @@ _write_setup_conf() {
       continue
     fi
     if (( __aot_skip == 1 )); then
-      if [[ -z "${__line}" ]]; then
-        __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
-      else
-        __wsc_skip_blank=0
-      fi
+      _wsc_skip_removed_line "${__line}"
       continue
     fi
-    if (( __aot_skip == 2 )); then
+    if (( __aot_skip == 2 )) && _conf_is_kv_line "${__line}"; then
+      continue
+    fi
+    if (( __aot_skip == 3 )); then
       __aot_buf+=("${__line}")
       continue
     fi
@@ -2531,8 +2544,20 @@ _conf_toml_aot_count() {
   done < "${_ctac_src}"
 }
 
+_wsc_finish_section() {
+  _wsc_flush_aot_block
+  if [[ -n "${__current}" ]]; then
+    _wsc_end_table
+    __current=""
+  fi
+  if [[ -n "${__aot_cur}" && "${__aot_cur}" != "${1}" ]] \
+     && (( ${__aot_seen[${__aot_cur}]:-0} >= ${__aot_total[${__aot_cur}]:-0} )); then
+    _wsc_close_aot "${__aot_cur}"
+  fi
+}
+
 _wsc_flush_aot_block() {
-  (( __aot_skip == 2 )) || return 0
+  (( __aot_skip == 3 )) || return 0
   local -a _wfab_out=()
   local _wfab_i
   _conf_toml_rewrite_aot_block "${__aot_cur}" "${__aot_val}" __aot_buf _wfab_out
