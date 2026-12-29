@@ -423,3 +423,19 @@ _check() {
   assert_line --regexp '^::error::.*fork point'
   refute_output --partial 'all declared'
 }
+
+@test "check_removed_tests.sh: zero tests at the fork point fails even when the branch adds one (base#2921)" {
+  git switch -q main
+  git rm -q "${A}" "${B}"
+  _commit "base without tests"
+  git switch -q work
+  git merge -q main
+  _spec "${A}" one
+  _commit "test: x"
+
+  _check
+  assert_failure 1
+  assert_line --regexp '^::error::.*([Nn]o tests?|0 test)'
+  assert_line --regexp '^::error::.*fork point'
+  refute_output --partial 'all declared'
+}
