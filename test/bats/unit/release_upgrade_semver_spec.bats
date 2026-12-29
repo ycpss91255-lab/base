@@ -297,6 +297,37 @@ _run_check() {
   assert_stderr_contains "v0.43.0-rc9"
 }
 
+@test "check_upgrade_semver.sh: fails and names every uncheckable tag even when other older tags pass" {
+  _require_check
+  local _repo="${SCRATCH}/mixed-file"
+  _init_repo "${_repo}"
+  _tag_commit "${_repo}" v0.41.1 upgrade.sh _fixed_cmp_body 1
+  _tag_commit "${_repo}" v0.42.0 ""
+  _tag_commit "${_repo}" v0.42.1 dist/script/base/upgrade.sh _fixed_cmp_body 1
+  run --separate-stderr _run_check "${_repo}" v0.42.9
+  assert_failure
+  assert_stderr_contains "v0.42.0"
+
+  _repo="${SCRATCH}/mixed-fn"
+  _init_repo "${_repo}"
+  _tag_commit "${_repo}" v0.41.1 upgrade.sh _fixed_cmp_body 1
+  _tag_commit "${_repo}" v0.42.0 dist/script/base/upgrade.sh _no_cmp_body
+  _tag_commit "${_repo}" v0.42.1 dist/script/base/upgrade.sh _fixed_cmp_body 1
+  run --separate-stderr _run_check "${_repo}" v0.42.9
+  assert_failure
+  assert_stderr_contains "v0.42.0"
+
+  _repo="${SCRATCH}/mixed-all"
+  _init_repo "${_repo}"
+  _tag_commit "${_repo}" v0.42.0 ""
+  _tag_commit "${_repo}" v0.42.1 dist/script/base/upgrade.sh _no_cmp_body
+  _tag_commit "${_repo}" v0.42.2 dist/script/base/upgrade.sh _fixed_cmp_body 2
+  _tag_commit "${_repo}" v0.42.3 dist/script/base/upgrade.sh _fixed_cmp_body 1
+  run --separate-stderr _run_check "${_repo}" v0.42.9
+  assert_failure
+  assert_stderr_contains "v0.42.0" "v0.42.1" "v0.42.2"
+}
+
 _release_step_index() {
   local _field="${1}" _re="${2}"
   STEP_FIELD="${_field}" STEP_RE="${_re}" yq \
