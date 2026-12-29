@@ -142,3 +142,132 @@ YAML
   run --separate-stderr python3 "${SCRIPT}" "${WF_DIR}" "main.yaml"
   assert_success
 }
+
+_expect_publishers() {
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_failure 1
+  assert_equal "${#stderr_lines[@]}" "$#"
+  local pair prefix
+  for pair in "$@"; do
+    prefix="${pair%:*}: job '${pair#*:}' can publish: "
+    local line found=false
+    for line in "${stderr_lines[@]}"; do
+      if [[ "$line" == "$prefix"*[^[:space:]]* ]]; then
+        found=true
+      fi
+    done
+    assert_equal "$found" true
+  done
+}
+
+@test "publish_capability: rejects the same image push under any workflow name (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/hotfix.yaml" <<'YAML'
+on: push
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker push ghcr.io/example/app:latest
+YAML
+  _expect_publishers hotfix.yaml:image
+  mv "$WF_DIR/hotfix.yaml" "$WF_DIR/base-version-monitor.yaml"
+  _expect_publishers base-version-monitor.yaml:image
+  mv "$WF_DIR/base-version-monitor.yaml" "$WF_DIR/lint.yml"
+  _expect_publishers lint.yml:image
+}
+
+@test "publish_capability: reports release, tag, continued build and env commands across files (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/tools.yaml" <<'YAML'
+on: push
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create v1
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git push origin refs/tags/v1
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker buildx build \
+            --push .
+YAML
+  cat > "$WF_DIR/env.yml" <<'YAML'
+on: push
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env: {CMD: npm publish}
+    steps:
+      - run: echo ready
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ready
+        env: {CMD: docker push example/app}
+YAML
+  _expect_publishers tools.yaml:release tools.yaml:tag tools.yaml:build env.yml:package env.yml:upload
+}
+
+@test "publish_capability: uses inherited permissions unless the job overrides them (#1082)" {
+  _write_release_workflow
+  local scope
+  for scope in contents packages deployments pages id-token attestations; do
+    cat > "$WF_DIR/access.yaml" <<YAML
+on: push
+permissions: {$scope: write}
+jobs:
+  inherited:
+    runs-on: ubuntu-latest
+    steps: [{run: echo ready}]
+  restricted:
+    permissions: {contents: read}
+    runs-on: ubuntu-latest
+    steps: [{run: echo ready}]
+  elevated:
+    permissions: write-all
+    runs-on: ubuntu-latest
+    steps: [{run: echo ready}]
+YAML
+    _expect_publishers access.yaml:inherited access.yaml:elevated
+  done
+}
+
+@test "publish_capability: detects publishing actions, workers and possible push inputs (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/actions.yaml" <<'YAML'
+on: push
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    steps: [{uses: docker/login-action@v3}]
+  release:
+    runs-on: ubuntu-latest
+    steps: [{uses: softprops/action-gh-release@v2}]
+  package:
+    runs-on: ubuntu-latest
+    steps: [{uses: pypa/gh-action-pypi-publish@release/v1}]
+  worker:
+    uses: ./.github/workflows/publish-worker.yaml
+  archive:
+    uses: ./.github/workflows/release-worker.yaml
+  direct:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {push: true}
+  conditional:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          push: ${{ github.ref_type == 'tag' }}
+YAML
+  _expect_publishers actions.yaml:login actions.yaml:release actions.yaml:package \
+    actions.yaml:worker actions.yaml:archive actions.yaml:direct actions.yaml:conditional
+}
