@@ -620,3 +620,31 @@ YAML
   _expect_publishers check.yml:action_registry check.yml:action_push \
     check.yml:command_registry check.yml:command_push
 }
+
+@test "publish_capability: checks options before registry login (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps: [{run: docker --config dir logout registry.example}]
+  helm:
+    runs-on: ubuntu-latest
+    steps: [{run: helm --debug registry logout registry.example}]
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps: [{run: docker --config dir login registry.example}]
+  helm:
+    runs-on: ubuntu-latest
+    steps: [{run: helm --debug registry login registry.example}]
+YAML
+  _expect_publishers check.yml:docker check.yml:helm
+}
