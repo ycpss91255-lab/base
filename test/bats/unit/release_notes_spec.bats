@@ -1349,3 +1349,15 @@ _final_with_steps() {
   [ -z "${output}" ]
   [[ "${stderr}" == *"${_line}"* ]]
 }
+
+@test "release_notes.sh: an unclosed HTML comment before the first category is refused, naming file and section (#2132)" {
+  _final_with_steps \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
