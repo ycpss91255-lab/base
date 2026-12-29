@@ -85,7 +85,7 @@ var validators = map[string]rule{
 	// The numbered families, keyed by schema.sh's trailing-_ prefix.
 	"image.rule_":                  {valid: validImageRule, kinds: kindsString},
 	"security.security_opt_":       {valid: validSecurityOpt, kinds: kindsString},
-	"build.arg_":                   {valid: validEnvKV, kinds: kindsString},
+	"build.arg_":                   {valid: validBuildArg, kinds: kindsString},
 	"volumes.mount_":               {valid: validMount, kinds: kindsString},
 	"devices.device_":              {valid: validMount, kinds: kindsString},
 	"devices.cgroup_rule_":         {valid: cgroupRule.MatchString, kinds: kindsString},
@@ -364,6 +364,22 @@ func validSecurityOpt(text string) bool {
 // validEnvKV ports _validate_env_kv: one line `KEY=` with any value.
 func validEnvKV(text string) bool {
 	return !strings.Contains(text, "\n") && envKV.MatchString(text)
+}
+
+func isReservedUserBuildArg(name string) bool {
+	switch name {
+	case "USER_NAME", "USER_GROUP", "USER_UID", "USER_GID":
+		return true
+	}
+	return false
+}
+
+func validBuildArg(text string) bool {
+	if !validEnvKV(text) {
+		return false
+	}
+	name, _, _ := strings.Cut(text, "=")
+	return !isReservedUserBuildArg(name)
 }
 
 // mountModes are _validate_mount's propagation and access words.

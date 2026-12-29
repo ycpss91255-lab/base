@@ -227,6 +227,27 @@ _setup_msg_deploy() {
   esac
 }
 
+_setup_msg_build() {
+  case "${_LANG}:${1:?}" in
+    zh-TW:reserved_arg)
+      echo "此參數由 base 依主機帳號自動帶入，請移除該項目" ;;
+    zh-CN:reserved_arg)
+      echo "此参数由 base 按主机账号自动带入，请移除该项目" ;;
+    ja:reserved_arg)
+      echo "この引数は base がホストアカウントから自動設定するため、該当項目を削除してください" ;;
+    *:reserved_arg)
+      echo "base fills it automatically from the host account; please remove this entry" ;;
+    zh-TW:targetarch_conflict)
+      echo "[[build.args]] 的 TARGETARCH 與 [build] target_arch 不可同時設定；兩者只能保留其一，建議使用 [build] target_arch" ;;
+    zh-CN:targetarch_conflict)
+      echo "[[build.args]] 的 TARGETARCH 与 [build] target_arch 不可同时设置；两者只能保留其一，建议使用 [build] target_arch" ;;
+    ja:targetarch_conflict)
+      echo "[[build.args]] の TARGETARCH と [build] target_arch は同時に指定できません。どちらか一方だけを残し、[build] target_arch の使用を推奨します" ;;
+    *:targetarch_conflict)
+      echo "[[build.args]] TARGETARCH cannot be set together with [build] target_arch; keep only one, and prefer using [build] target_arch" ;;
+  esac
+}
+
 _setup_msg() {
   local _category="${1:?_setup_msg requires category}"
   local _key="${2:?_setup_msg requires key}"

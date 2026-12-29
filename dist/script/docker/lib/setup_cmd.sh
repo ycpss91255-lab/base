@@ -177,6 +177,55 @@ _setup_conf_check_known() {
   (( _bad == 0 ))
 }
 
+_setup_check_layer_build_args() {
+  local _layer="${1:?"${FUNCNAME[0]}: missing layer"}"
+  _conf_load_layers _SBA_CONF "${_layer}" || return 1
+  local -n _sba_es=_SBA_CONF__es
+  local -n _sba_k=_SBA_CONF__keys
+  local -n _sba_v=_SBA_CONF__vals
+  local _i _arg_name _bad=0
+  for (( _i = 0; _i < ${#_sba_k[@]}; _i++ )); do
+    [[ "${_sba_es[_i]}" == "build" && "${_sba_k[_i]}" == arg_* ]] || continue
+    _arg_name="${_sba_v[_i]%%=*}"
+    if _is_reserved_user_build_arg "${_arg_name}"; then
+      _log_err setup apply_reserved_build_arg \
+        "display=[setup] apply: ${_layer}: [[build.args]] ${_arg_name}: $(_setup_msg build reserved_arg)" \
+        "file=${_layer}" "key=${_arg_name}"
+      _bad=1
+    fi
+  done
+  unset -n _sba_es _sba_k _sba_v
+  (( _bad == 0 ))
+}
+
+_setup_check_reserved_build_args() {
+  local _base="${1:?"${FUNCNAME[0]}: missing base_path"}"
+  local -a _sba_layers=()
+  _setup_conf_layers "${_base}" _sba_layers || return 1
+  local _layer _bad=0
+  for _layer in "${_sba_layers[@]}"; do
+    [[ -e "${_layer}" && "${_layer}" == *.toml ]] || continue
+    _setup_check_layer_build_args "${_layer}" || _bad=1
+  done
+  (( _bad == 0 )) || return 1
+  _setup_conf_handle "${_base}" _SBA_MERGED || return 1
+  local _target_arch=""
+  _conf_get_into _SBA_MERGED build target_arch "" _target_arch
+  [[ -n "${_target_arch}" ]] || return 0
+  local -a _sba_args=()
+  _conf_list_sorted _SBA_MERGED build "arg_" _sba_args
+  local _arg
+  for _arg in "${_sba_args[@]}"; do
+    if [[ "${_arg%%=*}" == "TARGETARCH" ]]; then
+      _log_err setup apply_targetarch_conflict \
+        "display=$(_setup_msg build targetarch_conflict)" \
+        "key=TARGETARCH"
+      return 1
+    fi
+  done
+  return 0
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_conf_key_origin <base_path> <section> <key> <outvar>
 #
@@ -1890,6 +1939,7 @@ _setup_apply() {
   # A table or key no reader knows is refused before anything is
   # written, naming the layer it is in (base#1328).
   _setup_conf_check_known "${_base_path}" || return 1
+  _setup_check_reserved_build_args "${_base_path}" || return 1
 
   # Where the emitted set goes. The repo itself with no --output, which is
   # every existing checkout and leaves that path byte-identical; otherwise

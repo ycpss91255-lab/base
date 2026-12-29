@@ -103,6 +103,16 @@ func (d *decoder) checkEntries(p []string, b *bound) map[*bound]bool {
 		}); f != nil {
 			d.refuseField("conf_entry_field_needs", p, n, f)
 			refused[e] = true
+			continue
+		}
+		if slices.Equal(p, []string{"build", "args"}) {
+			if f := firstBy(e, func(c *bound) bool {
+				key, _ := c.value.(string)
+				return c.node.Key == "key" && isReservedUserBuildArg(key)
+			}); f != nil {
+				d.refuseField("conf_value_invalid", p, n, f)
+				refused[e] = true
+			}
 		}
 	}
 	return refused
@@ -283,4 +293,47 @@ func numberedUnder(key, prefix string) bool {
 		}
 	}
 	return true
+}
+
+const EventTargetArchConflict = "conf_build_arg_targetarch_conflict"
+
+func CheckTargetArchConflict(t *Tree, deferred []Deferred) (Refusal, bool) {
+	for _, c := range t.Nodes[0].Children {
+		if c.Kind != ChildNode || c.Key != "build" {
+			continue
+		}
+		return checkBuildTargetArch(t.Nodes[c.Node].Children, deferred)
+	}
+	return Refusal{}, false
+}
+
+func checkBuildTargetArch(children []Child, deferred []Deferred) (Refusal, bool) {
+	hasTargetArch := false
+	var argsDefer int
+	hasArgs := false
+	for _, c := range children {
+		if c.Kind == ChildRow && c.Key == "target_arch" {
+			hasTargetArch = c.Row.Value.Text != ""
+		}
+		if c.Kind == ChildDeferred && c.Key == "args" {
+			argsDefer = c.Defer
+			hasArgs = true
+		}
+	}
+	if !hasTargetArch || !hasArgs {
+		return Refusal{}, false
+	}
+	for _, item := range deferred[argsDefer].Value.Items {
+		for _, m := range item.Members {
+			if m.Key == "key" && m.Value.Scalar.Text == "TARGETARCH" {
+				return Refusal{
+					Event: EventTargetArchConflict,
+					Path:  []string{"build", "args"},
+					Line:  m.Value.Line,
+					Col:   1,
+				}, true
+			}
+		}
+	}
+	return Refusal{}, false
 }

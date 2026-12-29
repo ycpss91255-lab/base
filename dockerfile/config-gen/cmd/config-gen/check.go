@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/load"
+	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/merge"
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/schema"
 )
 
@@ -42,22 +44,23 @@ func diagField(s string) string {
 
 // displays is the display text of each refusal event, given the key.
 var displays = map[string]string{
-	"conf_unknown_key":           "unknown key %s; no reader reads it, so the default would apply instead",
-	"conf_unknown_table":         "unknown table [%s]; no reader knows it, so its settings would be dropped",
-	"conf_top_level_key":         "key %s is written outside any table",
-	"conf_value_type_refused":    "the value of %s is not of the type the key takes",
-	"conf_value_invalid":         "the value of %s is not one the key accepts",
-	"conf_key_char_refused":      "the name %s holds a tab, LF or CR",
-	"conf_value_newline_refused": "the value of %s holds an LF or CR",
-	"conf_value_nul_refused":     "%s holds U+0000",
-	"conf_toml_parse_failed":     "the layer is not valid TOML (near %s)",
-	"conf_entry_not_table":       "%s is not a table, so the entry cannot be read",
-	"conf_entry_no_gating_field": "%s carries none of the fields its family is read from",
-	"conf_entry_unknown_field":   "%s is a field its family does not read",
-	"conf_entry_field_needs":     "%s is written without the field it is read beside",
-	"conf_family_two_spellings":  "%s is carried two ways: as a numbered key and in its family's array",
-	"merge_no_files":             "no layer was given, so there is nothing to merge",
-	"merge_layer_not_regular":    "the layer is not a regular file",
+	"conf_unknown_key":                   "unknown key %s; no reader reads it, so the default would apply instead",
+	"conf_unknown_table":                 "unknown table [%s]; no reader knows it, so its settings would be dropped",
+	"conf_top_level_key":                 "key %s is written outside any table",
+	"conf_value_type_refused":            "the value of %s is not of the type the key takes",
+	"conf_value_invalid":                 "the value of %s is not one the key accepts",
+	"conf_key_char_refused":              "the name %s holds a tab, LF or CR",
+	"conf_value_newline_refused":         "the value of %s holds an LF or CR",
+	"conf_value_nul_refused":             "%s holds U+0000",
+	"conf_toml_parse_failed":             "the layer is not valid TOML (near %s)",
+	"conf_entry_not_table":               "%s is not a table, so the entry cannot be read",
+	"conf_entry_no_gating_field":         "%s carries none of the fields its family is read from",
+	"conf_entry_unknown_field":           "%s is a field its family does not read",
+	"conf_entry_field_needs":             "%s is written without the field it is read beside",
+	"conf_family_two_spellings":          "%s is carried two ways: as a numbered key and in its family's array",
+	"conf_build_arg_targetarch_conflict": "%s conflicts with [build] target_arch; keep only one and prefer [build] target_arch",
+	"merge_no_files":                     "no layer was given, so there is nothing to merge",
+	"merge_layer_not_regular":            "the layer is not a regular file",
 }
 
 // check is `config-gen check [--] <layer>...` (base#1442): it reads and
@@ -77,6 +80,7 @@ func check(args []string, _, stderr io.Writer) error {
 		return writeFrames(stderr, exitUsage, err, frame{event: "config_gen_check_usage", display: err.Error()})
 	}
 	var frames []frame
+	var decoded []load.Layer
 	status := exitOK
 	for _, path := range layers {
 		src, err := readLayer(path)
@@ -85,13 +89,22 @@ func check(args []string, _, stderr io.Writer) error {
 			status = exitPanic
 			continue
 		}
-		_, refusals := schema.Decode(src)
+		cfg, refusals := schema.Decode(src)
 		for _, r := range refusals {
 			key := r.Key()
 			frames = append(frames, frame{event: r.Event, file: path, line: r.Line, col: r.Col, key: key, display: fmt.Sprintf(displays[r.Event], key)})
 			if status == exitOK {
 				status = exitError
 			}
+		}
+		decoded = append(decoded, load.Layer{Path: path, Config: cfg})
+	}
+	if status == exitOK {
+		merged := merge.Merge(decoded)
+		if r, ok := schema.CheckTargetArchConflict(&merged.Tree, merged.Deferred); ok {
+			key := r.Key()
+			frames = append(frames, frame{event: r.Event, file: layers[len(layers)-1], line: r.Line, col: r.Col, key: key, display: fmt.Sprintf(displays[r.Event], key)})
+			status = exitError
 		}
 	}
 	if status == exitOK {

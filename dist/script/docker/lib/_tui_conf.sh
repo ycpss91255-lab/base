@@ -198,6 +198,22 @@ _validate_env_kv() {
   return 1
 }
 
+_is_reserved_user_build_arg() {
+  case "${1-}" in
+    USER_NAME|USER_GROUP|USER_UID|USER_GID) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+_validate_build_arg() {
+  local _v="${1-}"
+  _validate_env_kv "${_v}" || return 1
+  if _is_reserved_user_build_arg "${_v%%=*}"; then
+    return 1
+  fi
+  return 0
+}
+
 # _validate_additional_context <value>
 #
 # Compose `build.additional_contexts` entry. Format:

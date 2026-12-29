@@ -92,7 +92,7 @@ declare -gA SCHEMA_VALIDATOR=(
   # ── list keys (numbered suffix normalised to the trailing-_ prefix) ─
   [image.rule_]=_validate_image_rule
   [security.security_opt_]=_validate_security_opt
-  [build.arg_]=_validate_env_kv
+  [build.arg_]=_validate_build_arg
   [volumes.mount_]=_validate_mount
   [devices.device_]=_validate_mount
   [devices.cgroup_rule_]=_validate_cgroup_rule

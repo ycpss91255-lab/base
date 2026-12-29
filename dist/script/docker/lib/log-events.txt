@@ -30,6 +30,8 @@ conf_local_override_unusable
 apply_output_unusable
 apply_unknown_table
 apply_unknown_key
+apply_reserved_build_arg
+apply_targetarch_conflict
 apply_conf_value_empty
 apply_commit_failed
 apply_rollback_incomplete
@@ -515,6 +517,7 @@ conf_entry_no_gating_field
 conf_entry_unknown_field
 conf_entry_field_needs
 conf_family_two_spellings
+conf_build_arg_targetarch_conflict
 config_gen_check_usage
 config_gen_check_input_failed
 config_gen_query_usage
