@@ -73,6 +73,8 @@ _assert_img_absent() {
 }
 
 _prune_images_without_host_wide_prune() {
+  local _dir="$1"
+  shift
   local _bin="${TMP_ROOT}/bin"
   mkdir -p "${_bin}"
   cat > "${_bin}/docker" <<EOS
@@ -84,7 +86,7 @@ fi
 exec "$(command -v docker)" "\$@"
 EOS
   chmod +x "${_bin}/docker"
-  PATH="${_bin}:${PATH}" "$1/script/prune.sh" --images
+  PATH="${_bin}:${PATH}" "${_dir}/script/prune.sh" --images "$@"
 }
 
 @test "two checkouts sharing one tag keep all stages of A before B builds and auto-remove kept tag when A rebuilds (base#1551)" {
@@ -233,7 +235,8 @@ EOS
   [ "${status}" -eq 0 ]
   [ "$(_img_id "${TAG_PREFIX}:devel-kept-${_a_12}")" = "${_a_id}" ]
 
-  run _prune_images_without_host_wide_prune "${B}"
+  sleep 2
+  run _prune_images_without_host_wide_prune "${B}" --until 1s
   echo "${output}"
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"intercepted docker image prune"* ]]
@@ -243,7 +246,7 @@ EOS
   [[ "${output}" == *"${A}"* ]]
   [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_legacy_12}"* ]]
 
-  run _prune_images_without_host_wide_prune "${A}"
+  run _prune_images_without_host_wide_prune "${A}" --until 1s
   echo "${output}"
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"intercepted docker image prune"* ]]

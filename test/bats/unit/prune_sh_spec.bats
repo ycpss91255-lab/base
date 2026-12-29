@@ -895,6 +895,34 @@ EOS
   FILE_PATH="${1}" bash "${TEMP_DIR}/prune_owner_id.sh"
 }
 
+_prune_kept_files() {
+  local _dir="${XDG_STATE_HOME}/base-docker/kept"
+  [[ -d "${_dir}" ]] || return 0
+  find "${_dir}" -maxdepth 1 -type f | LC_ALL=C sort
+}
+
+_prune_seed_kept() {
+  local _keeper="$1" _base_tag="$2" _id="$3" _lbl="$4" _cr="${5-2020-01-01T00:00:00Z}"
+  local _before _after _tmp
+  cat > "${TEMP_DIR}/prune_seed_kept.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/_lib.sh
+source /source/dist/script/docker/lib/wrapper.sh
+_hold_image "$@"
+EOS
+  _before="$(_prune_kept_files)"
+  _tmp="${DOCKER_STORE_FILE}.seed"
+  awk -F'\t' -v t="${_base_tag}" '$1 != t' "${DOCKER_STORE_FILE}" > "${_tmp}"
+  printf '%s\t%s\t%s\t%s\n' "${_base_tag}" "${_id}" "${_lbl}" "${_cr}" >> "${_tmp}"
+  mv -f "${_tmp}" "${DOCKER_STORE_FILE}"
+  FILE_PATH="${_keeper}" bash "${TEMP_DIR}/prune_seed_kept.sh" "${_base_tag}" "${_id}"
+  awk -F'\t' -v t="${_base_tag}" '$1 != t' "${DOCKER_STORE_FILE}" > "${_tmp}"
+  mv -f "${_tmp}" "${DOCKER_STORE_FILE}"
+  _after="$(_prune_kept_files)"
+  comm -13 <(printf '%s\n' "${_before}") <(printf '%s\n' "${_after}") | sed '/^$/d' | head -n 1
+}
+
 _kept_images_setup() {
   export XDG_STATE_HOME="${TEMP_DIR}/state"
   export CONFIG_GEN_IMAGE="config-gen:prune-spec"
@@ -923,9 +951,23 @@ if [[ "${1:-}" == "run" ]]; then
   done
   exit 0
 fi
-if [[ "${1:-}" == "image" && "${2:-}" == "prune" ]]; then
+if [[ "${2:-}" == "prune" && ( "${1:-}" == "image" || "${1:-}" == "network" || "${1:-}" == "builder" ) ]]; then
   printf '%s\n' "$*" >> "${DOCKER_PRUNE_LOG}"
   exit 0
+fi
+if [[ "${1:-}" == "tag" ]]; then
+  _src="${2:-}" _dst="${3:-}"
+  while IFS=$'\t' read -r _ref _id _lbl _cr; do
+    [[ -n "${_id}" ]] || continue
+    if [[ "${_ref}" == "${_src}" || "${_id}" == "${_src}" ]]; then
+      _tmp="${_store}.tmp"
+      awk -F'\t' -v d="${_dst}" '$1 != d' "${_store}" > "${_tmp}"
+      printf '%s\t%s\t%s\t%s\n' "${_dst}" "${_id}" "${_lbl}" "${_cr:-2020-01-01T00:00:00Z}" >> "${_tmp}"
+      mv -f "${_tmp}" "${_store}"
+      exit 0
+    fi
+  done < "${_store}"
+  exit 1
 fi
 if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect" ]]; then
   [[ "${1}" == "image" ]] && shift 2 || shift
@@ -942,10 +984,10 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
   _rc=0
   for _target in "${_targets[@]}"; do
     _hit=""
-    while IFS=$'\t' read -r _ref _id _lbl; do
+    while IFS=$'\t' read -r _ref _id _lbl _cr; do
       [[ -n "${_id}" ]] || continue
       if [[ "${_ref}" == "${_target}" || "${_id}" == "${_target}" || "sha256:${_target}" == "${_id}" ]]; then
-        _hit="${_id}"$'\t'"${_lbl}"
+        _hit="${_id}"$'\t'"${_lbl}"$'\t'"${_cr:-2020-01-01T00:00:00Z}"
         break
       fi
     done < "${_store}"
@@ -954,17 +996,26 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]] || [[ "${1:-}" == "inspect
       continue
     fi
     _id="${_hit%%$'\t'*}"
-    _lbl="${_hit#*$'\t'}"
-    if [[ -z "${_fmt}" ]]; then
+    _rest="${_hit#*$'\t'}"
+    _lbl="${_rest%%$'\t'*}"
+    _cr="${_rest#*$'\t'}"
+    [[ "${_cr}" == "<empty>" ]] && _cr=""
+    if [[ "${_fmt}" == *RepoTags* ]]; then
+      while IFS=$'\t' read -r _ref _rid _rlbl _rcr; do
+        [[ "${_rid}" == "${_id}" && "${_ref}" != "<none>:<none>" ]] && printf '%s\n' "${_ref}"
+      done < "${_store}"
+    elif [[ -z "${_fmt}" ]]; then
       if [[ -n "${_lbl}" ]]; then
-        printf '[{"Id":"%s","Config":{"Labels":{"base.image.checkout":"%s"}}}]\n' "${_id}" "${_lbl}"
+        printf '[{"Id":"%s","Created":"%s","Config":{"Labels":{"base.image.checkout":"%s"}}}]\n' "${_id}" "${_cr}" "${_lbl}"
       else
-        printf '[{"Id":"%s","Config":{"Labels":{}}}]\n' "${_id}"
+        printf '[{"Id":"%s","Created":"%s","Config":{"Labels":{}}}]\n' "${_id}" "${_cr}"
       fi
     else
       _out="${_fmt}"
       _out="${_out//'{{.Id}}'/${_id}}"
       _out="${_out//'{{.ID}}'/${_id}}"
+      _out="${_out//'{{json .Created}}'/"\"${_cr}\""}"
+      _out="${_out//'{{.Created}}'/${_cr}}"
       _out="${_out//'{{index .Config.Labels "base.image.checkout"}}'/${_lbl}}"
       _out="${_out//'{{index .Config.Labels '\''base.image.checkout'\''}}'/${_lbl}}"
       _out="${_out//'{{with .Config.Labels}}{{index . "base.image.checkout"}}{{end}}'/${_lbl}}"
@@ -994,8 +1045,10 @@ if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${
     esac
   done
   [[ -n "${_pos_ref}" ]] && _filters+=("reference=${_pos_ref}")
-  while IFS=$'\t' read -r _ref _id _lbl; do
+  while IFS=$'\t' read -r _ref _id _lbl _cr; do
     [[ -n "${_id}" ]] || continue
+    _cr="${_cr:-2020-01-01T00:00:00Z}"
+    [[ "${_cr}" == "<empty>" ]] && _cr=""
     _keep=true
     for _f in "${_filters[@]}"; do
       if [[ "${_f}" == reference=* ]]; then
@@ -1027,6 +1080,7 @@ if [[ "${1:-}" == "images" || ( "${1:-}" == "image" && ( "${2:-}" == "ls" || "${
       _line="${_line//'{{.Tag}}'/${_tag}}"
       _line="${_line//'{{.ID}}'/${_shown}}"
       _line="${_line//'{{.Id}}'/${_shown}}"
+      _line="${_line//'{{.CreatedAt}}'/${_cr}}"
       _line="${_line//'{{.Label "base.image.checkout"}}'/${_lbl}}"
       _line="${_line//'{{"\t"}}'/$'\t'}"
       _line="${_line//'\t'/$'\t'}"
@@ -1038,6 +1092,12 @@ fi
 if [[ "${1:-}" == "rmi" ]]; then
   shift
   printf '%s\n' "$*" >> "${DOCKER_RMI_LOG}"
+  for _arg in "$@"; do
+    [[ "${_arg}" == -* ]] && continue
+    _tmp="${_store}.tmp"
+    awk -F'\t' -v t="${_arg}" '$1 != t' "${_store}" > "${_tmp}"
+    mv -f "${_tmp}" "${_store}"
+  done
   exit 0
 fi
 exit 0
@@ -1080,18 +1140,17 @@ TOML
   CO_B_ID="${CO_B_ID:-22222222222222222222222222222222}"
   mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts" "${XDG_STATE_HOME}/base-docker/kept"
   printf '%s\n' "${CO_B_REAL}" > "${XDG_STATE_HOME}/base-docker/checkouts/${CO_B_ID}"
-  printf '%s\n' "${CO_B_REAL}" > "${XDG_STATE_HOME}/base-docker/kept/dddd44444444"
-  printf '%s\n' "${CO_A_REAL}" > "${XDG_STATE_HOME}/base-docker/kept/ffff66666666"
+
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${CO_A_ID}" >/dev/null
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:runtime "sha256:bbbb222222220000000000000000000000000000000000000000000000000000" "${CO_A_ID}" >/dev/null
+  _prune_seed_kept "${CO_A}" mockuser/mockimg:devel "sha256:cccc333333330000000000000000000000000000000000000000000000000000" "${CO_B_ID}" >/dev/null
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:devel "sha256:dddd444444440000000000000000000000000000000000000000000000000000" "" >/dev/null
+  _prune_seed_kept "${CO_A}" mockuser/mockimg:devel "sha256:ffff666666660000000000000000000000000000000000000000000000000000" "" >/dev/null
 
   {
-    printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
-    printf 'mockuser/mockimg:runtime-kept-bbbb22222222\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
-    printf 'mockuser/mockimg:devel-kept-cccc33333333\tsha256:cccc333333330000000000000000000000000000000000000000000000000000\t%s\n' "${CO_B_ID}"
-    printf 'mockuser/mockimg:devel-kept-dddd44444444\tsha256:dddd444444440000000000000000000000000000000000000000000000000000\t\n'
-    printf 'mockuser/mockimg:devel-kept-ffff66666666\tsha256:ffff666666660000000000000000000000000000000000000000000000000000\t\n'
-    printf 'mockuser/mockimg:my-kept-copy\tsha256:1234567890ab0000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
-    printf 'mockuser/mockimg:devel\tsha256:eeee555555550000000000000000000000000000000000000000000000000000\t%s\n' "${CO_A_ID}"
-  } > "${DOCKER_STORE_FILE}"
+    printf 'mockuser/mockimg:my-kept-copy\tsha256:1234567890ab0000000000000000000000000000000000000000000000000000\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
+    printf 'mockuser/mockimg:devel\tsha256:eeee555555550000000000000000000000000000000000000000000000000000\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}"
+  } >> "${DOCKER_STORE_FILE}"
 }
 
 @test "prune.sh --images removes kept tags of this checkout and only lists kept tags of other checkouts (base#1551)" {

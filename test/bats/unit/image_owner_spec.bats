@@ -21,24 +21,70 @@ EOS
 #!/usr/bin/env bash
 ref="${!#}" key="${!#//[\/:]/_}"
 case "$1 ${2-}" in
-  "image ls") for f in "${IMAGES}"/*; do [[ -e "${f}" ]] && sed -n 3p "${f}"; done; exit 0 ;;
+  "image ls")
+    for f in "${IMAGES}"/*; do
+      [[ -e "${f}" ]] || continue
+      case "$*" in
+        *CreatedAt*) printf '%s\t%s\n' "$(sed -n 3p "${f}")" "$(sed -n 4p "${f}")" ;;
+        *) sed -n 3p "${f}" ;;
+      esac
+    done
+    exit 0 ;;
   "image inspect")
     [[ -f "${IMAGES}/${key}" ]] || key="$(cd "${IMAGES}" && grep -lxF -- "${ref}" * | head -n 1)"
     [[ -f "${IMAGES}/${key}" ]] || exit 1
+    _id="$(sed -n 1p "${IMAGES}/${key}")"
+    _lbl="$(sed -n 2p "${IMAGES}/${key}")"
+    _cr="$(sed -n 4p "${IMAGES}/${key}")"
     case "$*" in
-      *Labels*) sed -n 2p "${IMAGES}/${key}" ;;
       *RepoTags*) printf '%s\n' "${OTHER_TAGS-}" ;;
-      *) sed -n 1p "${IMAGES}/${key}" ;;
+      *)
+        _fmt=""
+        while [[ $# -gt 0 ]]; do
+          case "$1" in
+            --format|-f) _fmt="$2"; shift 2 ;;
+            --format=*) _fmt="${1#--format=}"; shift ;;
+            *) shift ;;
+          esac
+        done
+        if [[ -z "${_fmt}" ]]; then
+          printf '%s\n' "${_id}"
+        else
+          _out="${_fmt}"
+          _out="${_out//'{{.Id}}'/${_id}}"
+          _out="${_out//'{{.ID}}'/${_id}}"
+          _out="${_out//'{{json .Created}}'/"\"${_cr}\""}"
+          _out="${_out//'{{.Created}}'/${_cr}}"
+          _out="${_out//'{{index .Config.Labels "base.image.checkout"}}'/${_lbl}}"
+          _out="${_out//'{{"\t"}}'/$'\t'}"
+          _out="${_out//'\t'/$'\t'}"
+          printf '%s\n' "${_out}"
+        fi ;;
     esac
     exit 0 ;;
 esac
 echo "$*" >> "${DOCKER_LOG}"
-[[ "$1" != "${FAIL_VERB:-none}" ]]
+[[ "$1" != "${FAIL_VERB:-none}" ]] || exit 1
+case "$1" in
+  tag)
+    _src_key="${2//[\/:]/_}"
+    [[ -f "${IMAGES}/${_src_key}" ]] || _src_key="$(cd "${IMAGES}" && grep -lxF -- "$2" * | head -n 1)"
+    if [[ -f "${IMAGES}/${_src_key}" ]]; then
+      printf '%s\n' "$(sed -n 1p "${IMAGES}/${_src_key}")" "$(sed -n 2p "${IMAGES}/${_src_key}")" "$3" "$(sed -n 4p "${IMAGES}/${_src_key}")" > "${IMAGES}/${3//[\/:]/_}"
+    fi ;;
+  rmi)
+    rm -f "${IMAGES}/${2//[\/:]/_}" ;;
+esac
 EOS
   chmod +x "${TEMP_DIR}/bin/docker"
   export PATH="${TEMP_DIR}/bin:${PATH}"
   HERE="$(_lib _checkout_id 2>/dev/null || true)"
   THERE="$(FILE_PATH="${TEMP_DIR}/other" _lib _checkout_id 2>/dev/null || true)"
+  ID_A="sha256:aaaaaaaaaaaa0000000000000000000000000000000000000000000000000001"
+  ID_B="sha256:bbbbbbbbbbbb0000000000000000000000000000000000000000000000000002"
+  ID_C="sha256:cccccccccccc0000000000000000000000000000000000000000000000000003"
+  ID_D="sha256:dddddddddddd0000000000000000000000000000000000000000000000000004"
+  ID_E="sha256:eeeeeeeeeeee0000000000000000000000000000000000000000000000000005"
 }
 
 teardown() {
@@ -49,11 +95,32 @@ _lib() {
   bash "${TEMP_DIR}/run_lib.sh" "$@"
 }
 
-_image() { printf '%s\n' "$2" "$3" "$1" > "${IMAGES}/${1//[\/:]/_}"; }
+_image() {
+  local _cr="${4-2020-01-01T00:00:00Z}"
+  printf '%s\n' "$2" "$3" "$1" "${_cr}" > "${IMAGES}/${1//[\/:]/_}"
+}
 
 _state() {
   mkdir -p "${XDG_STATE_HOME}/base-docker/${1%/*}"
   printf '%s\n' "$2" > "${XDG_STATE_HOME}/base-docker/$1"
+}
+
+_kept_record_files() {
+  local _dir="${XDG_STATE_HOME}/base-docker/kept"
+  [[ -d "${_dir}" ]] || return 0
+  find "${_dir}" -maxdepth 1 -type f | LC_ALL=C sort
+}
+
+_seed_held() {
+  local _keeper="$1" _tag="$2" _id="$3" _lbl="$4" _cr="${5-2020-01-01T00:00:00Z}"
+  local _before _after
+  _before="$(_kept_record_files)"
+  _image "${_tag}" "${_id}" "${_lbl}" "${_cr}"
+  FILE_PATH="${_keeper}" _lib _hold_image "${_tag}" "${_id}"
+  rm -f "${IMAGES}/${_tag//[\/:]/_}"
+  : > "${DOCKER_LOG}"
+  _after="$(_kept_record_files)"
+  comm -13 <(printf '%s\n' "${_before}") <(printf '%s\n' "${_after}") | sed '/^$/d' | head -n 1
 }
 
 @test "a checkout id is stable, differs per path, and follows a symlink (base#1551)" {
@@ -99,17 +166,17 @@ _state() {
   assert_regex "${HERE}" '^[0-9a-f]{32}$'
   local _label
   for _label in "" "<no value>" "${HERE}0" "${THERE}"; do
-    _image t:own sha256:aaaaaaaaaaaa1 "${_label}"
+    _image t:own "${ID_A}" "${_label}"
     run _lib _built_here t:own
     assert_failure
   done
-  _image t:own sha256:aaaaaaaaaaaa1 "${HERE}0"
+  _image t:own "${ID_A}" "${HERE}0"
   run _lib _owner_text t:own
   assert_output "does not record which directory built it"
-  _image t:own sha256:aaaaaaaaaaaa1 "${HERE}"
-  _lib _built_here t:own
-  _image t:own sha256:aaaaaaaaaaaa1 "${THERE}"
   _state "checkouts/${THERE}" "${TEMP_DIR}/other"
+  _image t:own "${ID_A}" "${HERE}"
+  _lib _built_here t:own
+  _image t:own "${ID_A}" "${THERE}"
   run _lib _built_here t:own
   assert_failure
   _state "checkouts/${THERE}" "${TEMP_DIR}/gone"
@@ -117,7 +184,7 @@ _state() {
 }
 
 @test "an image docker could not keep is reported, not listed as kept (base#1551)" {
-  _image r:devel sha256:aaaaaaaaaaaa1 ""
+  _image r:devel "${ID_A}" ""
   cat > "${TEMP_DIR}/run_both.sh" <<'EOS'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -134,51 +201,56 @@ EOS
 
 @test "an image that keeps another tag, or is absent, needs no kept tag (base#1551)" {
   assert_regex "${HERE}" '^[0-9a-f]{32}$'
-  _image r:devel sha256:aaaaaaaaaaaa1 ""
+  _image r:devel "${ID_A}" ""
   OTHER_TAGS=r:v1 run _lib _hold_foreign_images r:devel
   assert_success
   run _lib _hold_foreign_images r:absent
   assert_success
-  _image r:mine sha256:bbbbbbbbbbbb2 "${HERE}"
+  _image r:mine "${ID_B}" "${HERE}"
   run _lib _hold_foreign_images r:mine
   assert_success
   assert [ ! -s "${DOCKER_LOG}" ]
   run _lib _hold_foreign_images r:devel
-  assert_equal "$(cat "${DOCKER_LOG}")" "tag sha256:aaaaaaaaaaaa1 r:devel-kept-aaaaaaaaaaaa"
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
 }
 
 @test "a build releases kept tags of its own and of the current image only (base#1551)" {
   assert_regex "${HERE}" '^[0-9a-f]{32}$'
-  _image r:devel sha256:cccccccccccc3 "${HERE}"
-  _image r:devel-kept-aaaaaaaaaaaa sha256:aaaaaaaaaaaa1 "${HERE}"
-  _image r:devel-kept-bbbbbbbbbbbb sha256:bbbbbbbbbbbb2 "${THERE}"
-  _image r:devel-kept-cccccccccccc sha256:cccccccccccc3 ""
-  _state kept/aaaaaaaaaaaa "${TEMP_DIR}/other"
+  local _rec_a _rec_b _rec_c
+  _rec_a="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}")"
+  _rec_b="$(_seed_held "${FILE_PATH}" r:devel "${ID_B}" "${THERE}")"
+  _rec_c="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_C}" "")"
+  _image r:devel "${ID_C}" "${HERE}"
   run _lib _release_held_images r:devel
   assert_success
   assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-aaaaaaaaaaaa
 rmi r:devel-kept-cccccccccccc"
-  assert [ ! -e "${XDG_STATE_HOME}/base-docker/kept/aaaaaaaaaaaa" ]
+  assert [ -n "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ]
+  assert [ -n "${_rec_c}" ]
+  assert [ ! -e "${_rec_a}" ]
+  assert [ -e "${_rec_b}" ]
+  assert [ ! -e "${_rec_c}" ]
 }
 
 @test "prune removes what this directory built or kept and lists the rest (base#1551)" {
   assert_regex "${HERE}" '^[0-9a-f]{32}$'
-  _image r:a-kept-aaaaaaaaaaaa sha256:aaaaaaaaaaaa1 "${HERE}"
-  _image r:a-kept-bbbbbbbbbbbb sha256:bbbbbbbbbbbb2 "${THERE}"
-  _image r:a-kept-cccccccccccc sha256:cccccccccccc3 ""
-  _image r:a-kept-dddddddddddd sha256:dddddddddddd4 ""
-  _image r:my-kept-copy sha256:eeeeeeeeeeee5 "${HERE}"
   _state "checkouts/${THERE}" "${TEMP_DIR}/other"
-  _state kept/bbbbbbbbbbbb "${FILE_PATH}"
-  _state kept/cccccccccccc "${FILE_PATH}"
-  _state kept/dddddddddddd "${TEMP_DIR}/other"
+  local _rec_a _rec_c
+  _rec_a="$(_seed_held "${TEMP_DIR}/other" r:a "${ID_A}" "${HERE}")"
+  _seed_held "${FILE_PATH}" r:a "${ID_B}" "${THERE}" >/dev/null
+  _rec_c="$(_seed_held "${FILE_PATH}" r:a "${ID_C}" "")"
+  _seed_held "${TEMP_DIR}/other" r:a "${ID_D}" "" >/dev/null
+  _image r:my-kept-copy "${ID_E}" "${HERE}"
+  assert [ -f "${_rec_a}" ]
+  assert [ -f "${_rec_c}" ]
   DRY_RUN=true run _lib _prune_held_images r
   assert_success
   assert [ ! -s "${DOCKER_LOG}" ]
-  assert [ -e "${XDG_STATE_HOME}/base-docker/kept/cccccccccccc" ]
+  assert [ -e "${_rec_c}" ]
   FAIL_VERB=rmi run _lib _prune_held_images r
   assert_success
-  assert [ -e "${XDG_STATE_HOME}/base-docker/kept/cccccccccccc" ]
+  assert [ -e "${_rec_c}" ]
   : > "${DOCKER_LOG}"
   run _lib _prune_held_images r
   assert_success
@@ -186,8 +258,9 @@ rmi r:devel-kept-cccccccccccc"
 rmi r:a-kept-cccccccccccc"
   assert_output --partial "r:a-kept-bbbbbbbbbbbb (built by ${TEMP_DIR}/other)"
   assert_output --partial "r:a-kept-dddddddddddd (does not record which directory built it)"
-  assert [ ! -e "${XDG_STATE_HOME}/base-docker/kept/cccccccccccc" ]
-  rm "${IMAGES}"/*
+  assert [ ! -e "${_rec_a}" ]
+  assert [ ! -e "${_rec_c}" ]
+  rm -f "${IMAGES}"/*
   run _lib _prune_held_images r
   refute_output
 }

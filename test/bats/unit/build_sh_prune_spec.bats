@@ -63,6 +63,27 @@ _know_checkout() {
   printf '%s\n' "${_real}" > "${XDG_STATE_HOME}/base-docker/checkouts/${_id}"
 }
 
+_seed_kept_in_store() {
+  local _keeper="$1" _base_tag="$2" _id="$3" _lbl="$4" _tmp
+  cat > "${TEMP_DIR}/seed_kept.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/_lib.sh
+source /source/dist/script/docker/lib/wrapper.sh
+_hold_image "$@"
+EOS
+  : > "${DOCKER_STORE_SEEDED}"
+  _tmp="${DOCKER_STORE_FILE}.seed"
+  awk -F'\t' -v t="${_base_tag}" '$1 != t' "${DOCKER_STORE_FILE}" > "${_tmp}"
+  printf '%s\t%s\t%s\n' "${_base_tag}" "${_id}" "${_lbl}" >> "${_tmp}"
+  mv -f "${_tmp}" "${DOCKER_STORE_FILE}"
+  FILE_PATH="${_keeper}" bash "${TEMP_DIR}/seed_kept.sh" "${_base_tag}" "${_id}"
+  awk -F'\t' -v t="${_base_tag}" '$1 != t' "${DOCKER_STORE_FILE}" > "${_tmp}"
+  mv -f "${_tmp}" "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_TAG_LOG}"
+  : > "${DOCKER_CALL_LOG}"
+}
+
 _setup_checkout_dir() {
   local _dir="${1}" _img="${2:-mockimg}"
   mkdir -p "${_dir}/.base/dist/script/docker/lib" \
@@ -664,12 +685,10 @@ teardown() {
   _other_id="${_other_id:-11111111111111111111111111111111}"
   _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
 
-  {
-    printf 'mockuser/mockimg:devel\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}"
-    printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${_own_id}"
-    printf 'mockuser/mockimg:devel-kept-cccc33333333\tsha256:cccc333333330000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}"
-    printf 'mockuser/mockimg:runtime-kept-dddd44444444\tsha256:dddd444444440000000000000000000000000000000000000000000000000000\t%s\n' "${_own_id}"
-  } > "${DOCKER_STORE_FILE}"
+  _seed_kept_in_store "${_other}" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${_own_id}"
+  _seed_kept_in_store "${SANDBOX}" mockuser/mockimg:devel "sha256:cccc333333330000000000000000000000000000000000000000000000000000" "${_other_id}"
+  _seed_kept_in_store "${_other}" mockuser/mockimg:runtime "sha256:dddd444444440000000000000000000000000000000000000000000000000000" "${_own_id}"
+  printf 'mockuser/mockimg:devel\tsha256:bbbb222222220000000000000000000000000000000000000000000000000000\t%s\n' "${_other_id}" >> "${DOCKER_STORE_FILE}"
   : > "${DOCKER_STORE_SEEDED}"
   export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000000"
 
@@ -688,9 +707,7 @@ teardown() {
 
 @test "build.sh keeps this checkout's kept tag when the rebuild fails (base#1551)" {
   local _own_id="${OWN_CHECKOUT_ID:-22222222222222222222222222222222}"
-  {
-    printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' "${_own_id}"
-  } > "${DOCKER_STORE_FILE}"
+  _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${_own_id}"
   : > "${DOCKER_STORE_SEEDED}"
   export DOCKER_BUILD_RC=1
 
@@ -819,8 +836,7 @@ _run_without_build_wrapper() {
 }
 
 @test "run.sh removes its own kept devel tag after building devel itself (base#1551)" {
-  printf 'mockuser/mockimg:devel-kept-aaaa11111111\tsha256:aaaa111111110000000000000000000000000000000000000000000000000000\t%s\n' \
-    "${OWN_CHECKOUT_ID}" > "${DOCKER_STORE_FILE}"
+  _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${OWN_CHECKOUT_ID}"
   _run_without_build_wrapper
   assert_output --regexp 'compose .* build devel.*rmi mockuser/mockimg:devel-kept-aaaa11111111'
 }
