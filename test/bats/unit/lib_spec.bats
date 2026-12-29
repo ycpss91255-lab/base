@@ -100,6 +100,19 @@ SCRIPT
     '7072652dff2d706f7374')"
 }
 
+@test "_load_env accepts non-UTF-8 bytes in comments and after a backslash under a UTF-8 locale (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/non-utf8-comment.env"
+  printf '# note \xa4\xa4\nPLAIN=one # note \xff\nQUOTED="two" # note \xfe\nESCAPED=a\\\xffb\nAFTER=last\n' > "${file}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n" "${PLAIN}" "${QUOTED}" "${AFTER}"
+    printf "%s" "${ESCAPED}" | od -An -tx1 | tr -d " \n"
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' 'one' 'two' 'last' '61ff62')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
