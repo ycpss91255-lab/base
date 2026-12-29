@@ -1924,3 +1924,96 @@ _final_with_steps() {
   [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
     || fail "the open fence is not named: ${stderr}"
 }
+
+_notes_with_failing_trim() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _trim_blank_edges() {
+    printf '本正式版摘要。\n'
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_assemble() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _assemble() {
+    printf '### Added\n- partial entry (#1, PR #2)\n'
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_section_entries() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _section_entries() {
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_count_entries() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _count_entries() {
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_emitted_count() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _section_entries() {
+    printf '1'
+  }
+  _count_entries() {
+    printf '1'
+    return 143
+  }
+  main "$@"
+)
+
+@test "release_notes.sh: an RC assembly or final trim failure after partial output exits non-zero with empty stdout (#2132)" {
+  _final_with_steps '1. 執行 `just base upgrade v0.43.0`。'
+  run --separate-stderr _notes_with_failing_trim v0.43.0 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    '### Added' \
+    '- partial entry (#1, PR #2)'
+  run --separate-stderr _notes_with_failing_assemble v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC source entry count failure with no output exits non-zero with empty stdout (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    '### Added' \
+    '- an entry (#1, PR #2)'
+  run --separate-stderr _notes_with_failing_section_entries v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC emitted entry count failure exits non-zero with empty stdout (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    '### Added' \
+    '- an entry (#1, PR #2)'
+  run --separate-stderr _notes_with_failing_count_entries v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+
+  run --separate-stderr _notes_with_failing_emitted_count v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}

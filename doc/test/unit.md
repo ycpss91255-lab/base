@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (64)
+### test/bats/unit/release_notes_spec.bats (67)
 
 | Test | Description |
 |------|-------------|
@@ -6984,6 +6984,9 @@ naming the path and what its absence costs.
 | `release_notes.sh: RC target and unclosed comment refusals state the corrective action apart from the path and the quoted line (#2132)` | - |
 | `release_notes.sh: a code fence left open in a final release lead is named in the refusal and is not closed by a fence in the RC section below (#2132)` | - |
 | `release_notes.sh: a closed code fence containing a non-version '## ' line preserves the lead verbatim while an unclosed fence still stops at '## [' (#2132)` | - |
+| `release_notes.sh: an RC assembly or final trim failure after partial output exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC source entry count failure with no output exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC emitted entry count failure exits non-zero with empty stdout (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 
