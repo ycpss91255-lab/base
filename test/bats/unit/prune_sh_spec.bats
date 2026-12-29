@@ -1498,3 +1498,23 @@ _seed_mid_and_other_kept() {
   assert_output ""
   assert [ -f "${REC_MID}" ]
 }
+
+@test "prune.sh --images takes image settings only from .env.generated, not from the caller environment (base#1551)" {
+  _kept_images_setup
+  export IMAGE_NAME=mockimg DOCKER_HUB_USER=mockuser
+  printf 'WS_PATH=/data\n' > "${CO_A}/.env.generated"
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert_output --regexp '(kept|\.env\.generated|IMAGE_NAME)'
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  export IMAGE_NAME=elsewhere DOCKER_HUB_USER=nobody
+  printf 'DOCKER_HUB_USER=mockuser\nIMAGE_NAME=mockimg\n' > "${CO_A}/.env.generated"
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_line "mockuser/mockimg:devel-kept-aaaa11111111"
+}
