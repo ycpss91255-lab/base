@@ -1053,3 +1053,31 @@ printf '%s|%s|%s|%s|%s\n' \"\${ans_status[*]}\" \"\${ans_nrec[*]}\" \"\${ans_2_n
     assert_output ""
   done
 }
+
+@test "config-gen: run clears prior answers when no image can be built and keeps look-alike variables" {
+  _seed_cg_subtree
+  _mock_docker fail
+  _cg_poison_native
+  CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT=json _cgr_run_script "
+source '${CG}'
+ans_status=(old)
+ans_nrec=(1)
+ans_12_nfield=(1)
+ans_12_name=(k)
+ans_12_value=(v)
+ans_b_status=(keep1)
+ans_b_0_value=(keep2)
+xans_status=(keep3)
+ans_statusx=keep4
+ans_nrec_total=keep5
+ans_0_values=keep6
+config_gen_run ans 1
+rc=\$?
+compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' && exit 92
+[[ \"\${ans_b_status[0]-} \${ans_b_0_value[0]-} \${xans_status[0]-}\" == 'keep1 keep2 keep3' ]] || exit 93
+[[ \"\${ans_statusx-} \${ans_nrec_total-} \${ans_0_values-}\" == 'keep4 keep5 keep6' ]] || exit 94
+exit \"\${rc}\"
+"
+  assert_refusal 1 config_gen_build_failed
+  assert_cg_calls image build
+}
