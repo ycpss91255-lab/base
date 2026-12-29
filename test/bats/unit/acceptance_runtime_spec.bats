@@ -877,3 +877,16 @@ _assert_failed_for() {
   grep -Eq "(67108864|65536|64)" <<<"${output}" \
     || fail "failure output must include actual /dev/shm size (64m / 65536 / 67108864): ${output}"
 }
+
+@test "acceptance custom runtime: fails with setting and values when custom stage container is not running (#2706)" {
+  _run_acceptance "stage_exited"
+  _assert_failed_for "custom stage"
+  local _st
+  _st="$(_meta_val CUSTOM_STAGE)"
+  [[ -n "${_st}" ]] \
+    || fail "missing custom stage runtime check: no custom stage was started via just docker run -t <stage> -d"
+  grep -Eqi "(stage|${_st})" <<<"${output}" \
+    || fail "failure output must name custom stage (${_st}): ${output}"
+  grep -Eqi "(exited|not running|running|status)" <<<"${output}" \
+    || fail "failure output must include expected and actual status for custom stage: ${output}"
+}
