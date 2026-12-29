@@ -1256,3 +1256,47 @@ done < '${_in}' > '${_out}'
     assert_equal "$(cat -- "${CGR_STEP_COUNT}")" 3
   done
 }
+
+@test "config-gen: run clears caller nameref answer names without looping or touching their targets" {
+  _cgr_seed_subtree
+  _cg_mock_docker 'exit 99'
+  _cgr_stub_native_run
+  local _out="${BATS_TEST_TMPDIR}/nameref.out" _vars="${BATS_TEST_TMPDIR}/nameref.vars"
+  local _script="${BATS_TEST_TMPDIR}/nameref-driver.sh"
+
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 k v END 1
+  printf '%s\n' "
+source '${CG}'
+real=keep
+declare -n ans_status=real
+config_gen_run ans 1
+rc=\$?
+printf '%s|%s|%s\n' \"\${ans_status[0]-}\" \"\${ans_0_value[0]-}\" \"\${real-UNSET}\" > '${_out}'
+exit \"\${rc}\"
+" > "${_script}"
+  PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT=json run --separate-stderr timeout 10 bash "${_script}"
+  assert_success
+  assert_output ""
+  assert_equal "${stderr}" ""
+  assert_equal "$(cat -- "${_out}")" "present|v|keep"
+
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0
+  printf '%s\n' "
+source '${CG}'
+real=keep2
+declare -n ans_0_value=real
+config_gen_run ans 1
+rc=\$?
+compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' | LC_ALL=C sort > '${_vars}' || true
+printf '%s\n' \"\${real-UNSET}\" > '${_out}'
+exit \"\${rc}\"
+" > "${_script}"
+  PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT=json run --separate-stderr timeout 10 bash "${_script}"
+  assert_refusal 1 config_gen_stream_truncated
+  assert_equal "$(cat -- "${_vars}")" ""
+  assert_equal "$(cat -- "${_out}")" "keep2"
+}
