@@ -326,3 +326,22 @@ _assert_exact_line() {
     _assert_yq_str "${_out}" '.services.runtime.shm_size' "${_v}"
   done
 }
+
+@test "_generate_resolved_compose: empty network_name and private pid under bridge emit no networks or pid key (#2971)" {
+  local _d="${BATS_TEST_TMPDIR}/empty-net"
+  local _out="${_d}/compose.yaml"
+  _gen_resolved "${_d}" "${_out}" \
+    "[deploy]" 'gpu_mode = "off"' 'dri_groups = "off"' \
+    "[gui]" 'mode = "off"' \
+    "[network]" 'mode = "bridge"' 'pid = "private"' 'network_name = ""'
+  _assert_yq_str "${_out}" '.services.runtime.image' 'img'
+  run yq '.services.runtime | has("networks")' "${_out}"
+  assert_success
+  assert_output 'false'
+  run yq 'has("networks")' "${_out}"
+  assert_success
+  assert_output 'false'
+  run yq '.services.runtime | has("pid")' "${_out}"
+  assert_success
+  assert_output 'false'
+}
