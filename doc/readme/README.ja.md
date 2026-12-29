@@ -499,7 +499,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 再生成は常に安全です。`--setup` はその場で再生成を強制し、TTY では
 `setup_tui.sh` を先に開きます。
 
-<!-- sync: setupsh-subcommands 59c1ae1e764b 59e8a18d1bfa -->
+<!-- sync: setupsh-subcommands 4c9921f57876 0c6929ca1f30 -->
 ### setup.sh のサブコマンド
 
 `setup.sh` は git 風のバックエンドで、明示的なサブコマンドを持ち、
@@ -513,7 +513,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 | `set <section>.<key> <value>` | 単一キーを書く。`--local` で commit 済みの `setup.toml` ではなく gitignored の `setup.local.toml` に書く。付けない場合、`setup.local.toml` が定義済みの section を書くと名前付きで警告 |
 | `show <section>[.<key>]` | 単一キーまたは section 全体を読む |
 | `list [<section>]` | key = value 形式のダンプ |
-| `add <section>.<list> <value>` | リスト型 section（`mount_*` / `env_*` / `port_*` …）に追加。空きスロットを優先、なければ `max+1`。`--local` 可 |
+| `add <section>.<list> <value>` | リスト型 section（`mount_*` / `env_*` / `port_*` …）に追加。空きスロットを優先、なければ `max+1`（ただし `mount_*` はワークスペース用の 1 番目を使わず 2 番目以降を使う。設定には `setup set volumes.mount_1 <ソース>:<コンテナパス>` を使用）。`--local` 可 |
 | `remove <section>.<key>` / `<section>.<list> <value>` | キーまたは値の一致で削除。`--local` 可 |
 | `reset [-y\|--yes]` | テンプレート既定に戻す。旧 `setup.toml`、`.env`、`.env.generated` を `<ファイル名>.bak` へバックアップ（内容の異なる既存のバックアップは上書きせず `.bak.1`、`.bak.2`… に保存）。`.env.local` には触れない |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | フィールド配備 bundle をビルド。[field-deploy.md](../guide/field-deploy.md) 参照 |

@@ -994,26 +994,25 @@ _setup_toml_entry_label() {
   _stel_out="${_stel_hdr}${_stel_fields:+ ${_stel_fields}}"
 }
 
-# ════════════════════════════════════════════════════════════════════
-# _setup_add
-#
-# Subcommand handler for `setup.sh add <section>.<list> <value>`.
-# Finds the next available numeric suffix N (max-existing + 1, or 1
-# when the section has no entries with that prefix) and writes
-# `<list>_N = <value>` via `_upsert_conf_value`. Bootstraps setup.toml
-# from the template default if absent so first-time users can `add`
-# before they ever ran `apply`. Validators fire through
-# `_setup_validate_kv` against the synthesized key, so e.g.
-# `add volumes.mount` enforces the same `_validate_mount` that
-# `set volumes.mount_3` does. Does NOT regenerate .env.generated.
-#
-# Numbering uses max+1 (never fills gaps left by remove). Predictable
-# for tooling; matches the TUI's `_edit_list_section` "next slot"
-# behaviour.
-#
-# Usage: _setup_add <section>.<list> <value>
-#                   [--base-path PATH] [--lang LANG]
-# ════════════════════════════════════════════════════════════════════
+_setup_add_slot() {
+  local _section="${1:?}" _prefix="${2:?}"
+  local -n _sas_max="${3:?}" _sas_slot="${4:?}"
+  local _first=1 _i _n _empty=""
+  _mount_first_add_slot "${_section}" "${_prefix}" _first
+  _sas_max=0
+  for (( _i=0; _i<${#_keys[@]}; _i++ )); do
+    [[ "${_keys[_i]}" == "${_section}.${_prefix}"* ]] || continue
+    _n="${_keys[_i]##*_}"
+    [[ "${_n}" =~ ^[0-9]+$ ]] || continue
+    (( _n <= _sas_max )) || _sas_max="${_n}"
+    if [[ -z "${_empty}" && -z "${_vals[_i]}" ]] && (( _n >= _first )); then
+      _empty="${_n}"
+    fi
+  done
+  _sas_slot="${_empty:-$(( _sas_max + 1 ))}"
+  (( _sas_slot >= _first )) || _sas_slot="${_first}"
+}
+
 _setup_add() {
   local _base_path=""
   local _spec="" _value="" _have_value=0
@@ -1128,35 +1127,6 @@ _setup_add() {
   local _conf=""
   _setup_write_target "${_base_path}" "${_is_local}" _conf
 
-  # Scan keys[] for "<section>.<list>_<digits>". Pick the first slot
-  # whose value is empty (reuses placeholder slots from the template
-  # default, matches the TUI's `_edit_list_section` behaviour); fall
-  # back to max+1 when every populated slot has content. Reads the
-  # merged effective view (template ← repo override) so the new index
-  # lands past any inherited template slot the user hasn't yet bumped.
-  # The read goes through the format-dispatching reader: on a TOML file
-  # the numbered keys are `[[array of tables]]` blocks the bridge numbers
-  # back, which the INI tokenizer cannot see, and a slot computed from
-  # an empty view is always 1 -- every `add` would overwrite the first
-  # entry instead of appending.
-  # THE EFFECTIVE LIST, and it is a real merge of the layers AT OR BELOW
-  # the write target. The paragraph above always claimed this; the code
-  # under it was an if/elif that took the target file's OWN section
-  # whenever that section had any key at all -- "replace strategy: only
-  # .local entries exist for this section" -- which was true under the
-  # pre-ADR-37 blanket section-replace and is not true now. Measured: a
-  # repo `setup.toml` carrying only `[build] network = "host"` inherits
-  # the template's three build arguments, and `add build.arg FOO=bar`
-  # read the repo section, chose `arg_1`, and wrote an array of ONE --
-  # which array-replace then made the whole effective list. The two
-  # mirrors and the timezone were gone, from a command whose entire job
-  # is to append.
-  #
-  # AT OR BELOW, not the whole chain: materialising a layer ABOVE the
-  # target would copy it down. For a write to the committed `setup.toml`
-  # the baseline is template + repo, so the operator's gitignored
-  # `setup.local.toml` entries are never written into the file everyone
-  # else gets.
   local -a _sects=() _keys=() _vals=()
   local -a _local_k=() _local_v=()
   _parse_conf_section "${_conf}" "${_section}" _local_k _local_v
@@ -1168,13 +1138,6 @@ _setup_add() {
   else
     _sa_below=("${_sa_layers[@]:0:${#_sa_layers[@]}-1}")
   fi
-  # A FAILED READ IS NOT AN EMPTY LIST. Taken as one, the slot search
-  # below finds no entry, picks index 1, and the write lands on top of
-  # whatever is already there while reporting success -- an `add` that
-  # overwrites. `_conf_load_layers` has already said what went wrong
-  # (`conf_toml_merge_failed`: it refuses to report an empty
-  # configuration as a loaded one), so this stops BEFORE any write
-  # rather than restating the cause.
   if ! _conf_load_layers _SETUP_ADD_EFF "${_sa_below[@]}"; then
     _log_err setup conf_write_failed \
       "display=$(_setup_msg errors invalid_value): ${_section}.${_list} -- the effective configuration could not be read, so the slot to append at is unknown and nothing was written" \
@@ -1190,27 +1153,8 @@ _setup_add() {
     _keys+=("${_section}.${_sa_k[_ei]}")
     _vals+=("${_sa_v[_ei]}")
   done
-  local _max=0 _empty_idx="" _i _k _suffix
-  for (( _i=0; _i<${#_keys[@]}; _i++ )); do
-    _k="${_keys[_i]}"
-    if [[ "${_k}" == "${_section}.${_list}_"* ]]; then
-      _suffix="${_k##*_}"
-      if [[ "${_suffix}" =~ ^[0-9]+$ ]]; then
-        if (( _suffix > _max )); then
-          _max="${_suffix}"
-        fi
-        if [[ -z "${_empty_idx}" && -z "${_vals[_i]}" ]]; then
-          _empty_idx="${_suffix}"
-        fi
-      fi
-    fi
-  done
-  local _new_idx
-  if [[ -n "${_empty_idx}" ]]; then
-    _new_idx="${_empty_idx}"
-  else
-    _new_idx=$(( _max + 1 ))
-  fi
+  local _max=0 _new_idx=0
+  _setup_add_slot "${_section}" "${_list}_" _max _new_idx
   local _new_key="${_list}_${_new_idx}"
 
   if ! _setup_validate_kv "${_section}" "${_new_key}" "${_value}"; then
@@ -1280,6 +1224,10 @@ _setup_add() {
     printf '[setup] add %s\n' "${_sa_label}"
     printf '[setup] file: %s\n' "${_conf}"
     printf "[setup] next: run 'just docker build' (auto-applies) or 'just docker setup apply' to regenerate .env / .env.generated / compose.yaml\n"
+  fi
+
+  if [[ "${_section}.${_list}" == volumes.mount ]]; then
+    _warn_mount_source_missing '[[volumes]]' "${_value}" || true
   fi
 
   # Same diagnostics as `set` -- `add network.port` is the other way in,
@@ -1884,15 +1832,6 @@ _setup_apply() {
     _out_dir="$(cd -- "${_output}" && pwd -P)"
   fi
 
-  # "The repo is not mutated by a call" is a property of the whole apply,
-  # not of its writers: _reconcile_workspace_path rewrites
-  # <repo>/setup.toml on first-time bootstrap and when mount_1 carries an
-  # absolute path that is stale on this machine. Both are right for a
-  # developer's own apply and wrong for an orchestrator's Nth call, which
-  # must not race the other N-1 over one file.
-  #
-  # Two halves, because neither alone is both safe and complete.
-  #
   # The bootstrap -- no <repo>/setup.toml at all -- is PREVENTED below,
   # before the reconciliation runs, by requiring the repo's own layer to
   # exist. That is the case an orchestrator actually hits (a fresh clone
@@ -2084,18 +2023,6 @@ _setup_apply() {
 
   # ── WS_PATH + workspace mount ──
   #
-  # mount_1 can be:
-  #   - `${WS_PATH}:/home/${USER_NAME}/work` — portable form (default
-  #     since v0.9.4). docker-compose resolves ${WS_PATH} from .env on
-  #     each machine. setup.sh re-runs detect_ws_path locally.
-  #   - absolute host path — user pinned a specific directory. Honored
-  #     as long as the path exists on this machine.
-  #   - stale absolute path (baked from another machine, path absent
-  #     locally) — warn, auto-migrate mount_1 back to the portable
-  #     ${WS_PATH} form, and re-detect locally.
-  #   - empty — user opted out; skip the mount but still detect WS_PATH
-  #     so .env remains populated.
-  #
   # First-time bootstrap (no <repo>/setup.toml) copies the template and
   # writes mount_1 in the portable form.
   local _repo_conf="${_base_path}/setup.toml"
@@ -2123,7 +2050,7 @@ _setup_apply() {
   if (( _output_set )); then
     if _setup_conf_chain_changed _ap_chain _ap_chain_pre; then
       _log_err setup apply_repo_conf_mutated \
-        "display=[setup] apply: the configuration chain under ${_base_path} changed while this call ran, and an --output call must not change it. The change is LEFT IN PLACE rather than reverted -- it may be another process's -- so inspect it: a stale absolute [volumes] mount_1 is migrated to the portable form by any apply, and is warned about by name above. Settle the repo with 'setup apply' and call again." \
+        "display=[setup] apply: the configuration chain under ${_base_path} changed while this call ran, and an --output call must not change it. The change is LEFT IN PLACE rather than reverted -- it may be another process's -- so inspect it. Apply rewrites a missing absolute source in volumes.mount_1 only for a workspace mount targeting /home/<user>/work or /work and warns about it by name above. Settle the repo with 'setup apply' and call again." \
         "path=${_base_path}"
       return 1
     fi

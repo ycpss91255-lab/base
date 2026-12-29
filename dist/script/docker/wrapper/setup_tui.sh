@@ -2240,11 +2240,8 @@ _edit_list_section() {
     case "${_choice}" in
       back|"") return 0 ;;
       add)
-        # Pick the lowest index >= 1 that is free — either the key does
-        # not exist, or its value is empty (user cleared it = opted out,
-        # safe to reuse). Prevents `mount_2` from appearing when the
-        # user cleared `mount_1`, which would leave a confusing hole.
         local _next=1 _v
+        _mount_first_add_slot "${_section}" "${_prefix}" _next
         while :; do
           _v="$(_override_get "${_section}.${_prefix}${_next}" "")"
           [[ -z "${_v}" ]] && break
@@ -2254,8 +2251,6 @@ _edit_list_section() {
           "$(_tui_msg "${_entry_key}")" "${_err_key}" || true
         ;;
       "${_prefix}"*)
-        # Direct edit: click item -> inputbox. Empty value marks the key
-        # for removal (no separate Edit/Remove sub-menu).
         _edit_list_entry "${_section}" "${_prefix}" "${_choice#"${_prefix}"}" \
           "$(_tui_msg "${_entry_key}")" "${_err_key}" || true
         ;;
@@ -2274,9 +2269,12 @@ _edit_list_entry() {
   _cur="$(_override_get "${_nskey}" "")"
   while :; do
     _v="$(_tui_inputbox "${_title}" "${_prompt}" "${_cur}")" || return 0
-    # Empty input = delete the entry (user opted out).
     if [[ -z "${_v}" ]]; then
-      _mark_removed "${_nskey}"
+      if [[ "${_nskey}" == volumes.mount_1 ]]; then
+        _override_set "${_nskey}" ""
+      else
+        _mark_removed "${_nskey}"
+      fi
       return 0
     fi
     # Non-empty: validate through the shared registry, keyed by
@@ -3042,6 +3040,25 @@ _do_reset() {
 
 # ── Commit & trigger setup.sh ────────────────────────────────────────────
 
+_tui_pad_ws_slot() {
+  local -n _tpws_k="${1:?}" _tpws_v="${2:?}"
+  _tui_in_list volumes.mount_1 "${_TUI_REMOVED[@]+"${_TUI_REMOVED[@]}"}" && return 0
+  local _has_other=0 _has_one=0 _k _n
+  for _k in "${_tpws_k[@]+"${_tpws_k[@]}"}"; do
+    [[ "${_k}" == volumes.mount_* ]] || continue
+    _n="${_k#volumes.mount_}"
+    [[ "${_n}" =~ ^[0-9]+$ ]] || continue
+    if (( _n == 1 )); then
+      _has_one=1
+    else
+      _has_other=1
+    fi
+  done
+  (( _has_other && ! _has_one )) || return 0
+  _tpws_k=(volumes.mount_1 "${_tpws_k[@]}")
+  _tpws_v=("" "${_tpws_v[@]}")
+}
+
 # _commit_and_setup <repo_conf> <tpl_conf>
 #
 # Write the session's edits into <repo_conf> -- this repo's own layer of
@@ -3122,6 +3139,7 @@ _commit_and_setup() {
     done
     (( _found )) || { _final_keys+=("${_k}"); _final_values+=("${_TUI_OVR_VALUES[i]}"); }
   done
+  _tui_pad_ws_slot _final_keys _final_values
 
   # The destination's own lines are the template to copy when it exists,
   # so every comment, every untouched key and every untouched array block
