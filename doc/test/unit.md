@@ -4374,7 +4374,7 @@ hold the hook to leaving ordinary messages alone.
 | `commit-msg: a message that only mentions a path is not refused (base#2485)` | A message about the tooling is not attribution. A hook that matched on a bare word or path would refuse the commits that document the hooks themselves. |
 | `commit-msg: called directly, exits 1 on a marker and 0 without one (base#2485)` | The hook's own contract, outside git: exit 1 on a marker and 0 without one. Callers other than git (a CI check, a wrapper) rely on the exact status, not just non-zero. |
 
-### test/bats/unit/githooks_spec.bats (22)
+### test/bats/unit/githooks_spec.bats (26)
 
 Unit tests for the local git hooks (`.githooks/pre-push`) and their
 installer (`script/githooks/install.sh`). The pre-push hook is the first,
@@ -4407,6 +4407,10 @@ silently disable hooks that are already in use.
 | `install: refuses to shadow a global core.hooksPath and keeps global hooks running` | A global core.hooksPath must not be silently shadowed by writing a local config; the installer refuses and the user's global hooks keep running |
 | `install --check: reports the effective global core.hooksPath when not active` | When a global core.hooksPath is active instead of .githooks, --check reports the effective path rather than an empty local value |
 | `install --check: passes when global core.hooksPath already points to .githooks` | When global core.hooksPath already resolves to .githooks, tracked hooks are effectively active so --check passes |
+| `install: refuses when worktree core.hooksPath is set to another path, even with --force` | Worktree config overrides local config, so install.sh cannot make .githooks active while a worktree core.hooksPath points elsewhere and must refuse with or without --force |
+| `install --check and install: fail when worktree core.hooksPath overrides local .githooks` | When worktree config overrides a local core.hooksPath=.githooks, tracked hooks do not run, so both --check and install must report the effective override and fail |
+| `install --check: respects a linked worktree core.hooksPath override independently of main worktree` | In a linked worktree with its own worktree core.hooksPath, --check must fail there while still passing in the main worktree where local .githooks remains effective |
+| `install --check: passes when worktree core.hooksPath already points to .githooks` | When worktree core.hooksPath itself resolves to .githooks without a local entry, tracked hooks are effectively active so --check passes |
 
 ### test/bats/unit/gitignore_spec.bats (57)
 
