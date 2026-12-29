@@ -150,19 +150,58 @@ _compose_image_tags() {
     done
 }
 
+_held_record() {
+  local _key
+  _key="$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)" || return 1
+  [[ "${_key}" =~ ^[0-9a-f]{64}$ ]] || return 1
+  _checkout_state_file "kept/${_key}"
+}
+
+_save_held_image() {
+  local _file _tmp _path
+  _file="$(_held_record "$1")" || return 0
+  _path="$(_checkout_path)"
+  [[ "${_path}" == /* && "${_path}" != *$'\n'* ]] || return 0
+  mkdir -p -- "${_file%/*}" 2>/dev/null || return 0
+  _tmp="$(mktemp "${_file}.XXXXXXXX" 2>/dev/null)" || return 0
+  if ! { printf '%s\n' "$1" "$2" "${_path}" > "${_tmp}" && mv -fT -- "${_tmp}" "${_file}"; } 2>/dev/null; then
+    rm -f -- "${_tmp}" || true
+  fi
+}
+
+_held_keeper() {
+  local _file _suffix="${1##*-kept-}" _actual
+  local -a _fields=()
+  _file="$(_held_record "$1")" || return 1
+  [[ -f "${_file}" && ! -L "${_file}" && -r "${_file}" ]] || return 1
+  mapfile -t _fields < "${_file}" || return 1
+  [[ ${#_fields[@]} == 3 && "${_fields[0]}" == "$1" && "${_fields[2]}" == /* ]] || return 1
+  printf '%s\n' "${_fields[@]}" | cmp -s - "${_file}" || return 1
+  _actual="$(_image_id "$1")"
+  [[ "${_actual}" =~ ^sha256:[0-9a-f]{64}$ && "${_actual}" == "${_fields[1]}" \
+      && "${_actual}" == "sha256:${_suffix}"* ]] || return 1
+  printf '%s\n' "${_fields[2]}"
+}
+
 _hold_image() {
   local _ref="${1:?_hold_image requires a tag}"
   local _id="${2:?_hold_image requires an image ID}"
   local _held="${_ref}-kept-${_id:7:12}"
   [[ -z "$(_other_tags_of "${_ref}" "${_id}")" ]] || return 0
-  if ! docker tag "${_id}" "${_held}"; then
+  local _occupied
+  _occupied="$(_image_id "${_held}")"
+  if [[ -n "${_occupied}" ]]; then
+    _held="${_ref}-kept-${_id#sha256:}"
+    _occupied="$(_image_id "${_held}")"
+  fi
+  if [[ -n "${_occupied}" ]] || ! docker tag "${_id}" "${_held}"; then
     # shellcheck disable=SC2059
     _log_warn build build_keep_image_failed \
       "display=$(printf "$(_image_owner_msg keep_failed)" "${_id:7:12}" "${_ref}")" \
       "image_id=${_id:7:12}"
     return 0
   fi
-  _write_checkout_state "kept/${_id:7:12}"
+  _save_held_image "${_held}" "${_id}"
   _HELD_REFS+=("${_held}")
   _HELD_IMAGES+=("${_held} (image ${_id:7:12}, $(_owner_text "${_id}"))")
 }
@@ -194,12 +233,12 @@ $(_image_owner_msg cleanup)
 _held_tags() {
   docker image ls --filter "reference=${1:?_held_tags requires a pattern}-kept-*" \
     --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
-    | grep -E -- '-kept-[0-9a-f]{12}$' || true
+    | grep -E -- '-kept-([0-9a-f]{12}|[0-9a-f]{64})$' || true
 }
 
 _forget_held_image() {
   local _file
-  _file="$(_checkout_state_file "kept/${1##*-kept-}")" || return 0
+  _file="$(_held_record "$1")" || return 0
   rm -f -- "${_file}" || true
 }
 
@@ -209,6 +248,7 @@ _release_held_images() {
   _now="$(_image_id "${_full_tag}")"
   while IFS= read -r _held; do
     [[ -n "${_held}" ]] || continue
+    _held_keeper "${_held}" >/dev/null || continue
     if [[ -n "${_now}" && "$(_image_id "${_held}")" == "${_now}" ]] || _built_here "${_held}"; then
       docker rmi "${_held}" >/dev/null 2>&1 && _forget_held_image "${_held}"
     fi
@@ -223,9 +263,9 @@ _prune_held_images() {
   while IFS= read -r _held; do
     [[ -n "${_held}" ]] || continue
     _image_owner "${_held}" _kind _path
-    _keeper="$(_read_checkout_state "kept/${_held##*-kept-}")"
-    if [[ "${_kind}" != own ]] \
-        && { [[ "${_kind}" == elsewhere ]] || [[ "${_keeper}" != "$(_checkout_path)" ]]; }; then
+    if ! _keeper="$(_held_keeper "${_held}")" \
+        || [[ "${_kind}" == elsewhere ]] \
+        || [[ "${_kind}" == unrecorded && "${_keeper}" != "$(_checkout_path)" ]]; then
       _left+=("${_held} ($(_owner_text "${_held}"))")
       continue
     fi
