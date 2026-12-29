@@ -518,7 +518,7 @@ EOF
 @test "setup set keeps comments whose own text holds hashes, quotes and shell characters (#2982)" {
   cat > "${TEMP_DIR}/setup.toml" <<'EOF'
 [network]
-mode = "host" # see #12, was "bridge"
+mode = "host" # see #1, was "bridge"
 ipc = "host" # it's 'old' \n %s & = "x
 network_name = "" # empty "" at first
 
@@ -536,7 +536,7 @@ value = "1" # it's #1, was "0"
 EOF
   cat > "${TEMP_DIR}/want.toml" <<'EOF'
 [network]
-mode = "bridge" # see #12, was "bridge"
+mode = "bridge" # see #1, was "bridge"
 ipc = "private" # it's 'old' \n %s & = "x
 network_name = "net1" # empty "" at first
 

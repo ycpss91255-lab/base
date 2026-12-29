@@ -2796,7 +2796,7 @@ EOF
   printf '[gui]\nmode = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
   cat > "${_CHAIN_REPO}/setup.toml" <<'EOF'
 [network]
-mode = "host" # see #12, was "bridge"
+mode = "host" # see #1, was "bridge"
 
 [environment]
 env_1 = "A=it's #1" # don't "touch" #2
@@ -2839,7 +2839,7 @@ EOF
   assert_line --index 1 'B=say "#2"'
   assert_equal "$(effective_family volumes volumes)" "/x:/y"
 
-  run grep -Fx 'mode = "bridge" # see #12, was "bridge"' "${_CHAIN_REPO}/setup.toml"
+  run grep -Fx 'mode = "bridge" # see #1, was "bridge"' "${_CHAIN_REPO}/setup.toml"
   assert_success
   run grep -Fx "env_1 = \"A=it's #9\" # don't \"touch\" #2" "${_CHAIN_REPO}/setup.toml"
   assert_success
