@@ -890,3 +890,13 @@ _assert_failed_for() {
   grep -Eqi "(exited|not running|running|status)" <<<"${output}" \
     || fail "failure output must include expected and actual status for custom stage: ${output}"
 }
+
+@test "acceptance custom runtime: catches flapping custom stage whose RestartCount rises after initial check (#2706)" {
+  _run_acceptance "stage_flapping"
+  _assert_failed_for "custom stage flapping"
+  grep -q '^probed_stage_restart=' "${STATE_DIR}/observed.log" \
+    || fail "missing RestartCount observation: docker inspect was never queried for RestartCount"
+  grep -qi 'restart' <<<"${output}" \
+    || fail "failure output must name RestartCount: ${output}"
+  assert_output --partial "2"
+}
