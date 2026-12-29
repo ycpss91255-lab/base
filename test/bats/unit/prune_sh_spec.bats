@@ -1544,3 +1544,61 @@ _seed_mid_and_other_kept() {
   run cat "${DOCKER_RMI_LOG}"
   assert_line "mockuser/mockimg:devel-kept-aaaa11111111"
 }
+
+_assert_prune_query_fail_line() {
+  local _line
+  _line="$(grep -F "$1" <<< "${output}" | head -n 1)"
+  assert [ -n "${_line}" ]
+  [[ "${_line}" != *"()"* ]]
+  [[ "${_line}" != *"does not record which directory built it"* ]]
+  [[ "${_line,,}" =~ (query|lookup|inspect|read|check|could\ not|failed|unable) ]]
+}
+
+@test "prune.sh --images leaves kept images alone with a reason when Docker lookups fail and prunes normally when lookups succeed (base#1551)" {
+  _kept_images_setup
+  DOCKER_FAIL_INSPECT_FMT="base.image.checkout" DOCKER_FAIL_INSPECT_TARGET="cccc33333333" \
+    run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  _assert_prune_query_fail_line "mockuser/mockimg:devel-kept-cccc33333333"
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "cccc33333333"
+
+  _kept_images_setup
+  DOCKER_FAIL_INSPECT_FMT=".Id" DOCKER_FAIL_INSPECT_TARGET="aaaa11111111" \
+    run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  _assert_prune_query_fail_line "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "aaaa11111111"
+
+  _kept_images_setup
+  DOCKER_FAIL_INSPECT_FMT="Created" DOCKER_FAIL_INSPECT_TARGET="aaaa11111111" \
+    run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  _assert_prune_query_fail_line "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "aaaa11111111"
+
+  _kept_images_setup
+  DOCKER_FAIL_LS=1 run bash "${CO_A}/prune.sh" --all
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  [[ "${output,,}" =~ (list|query|lookup|inspect|could\ not|failed|unable) ]]
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "image prune"
+  assert_output --partial "builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  _kept_images_setup
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  assert_output --partial "mockuser/mockimg:devel-kept-ffff66666666"
+  refute_output --partial "cccc33333333"
+}

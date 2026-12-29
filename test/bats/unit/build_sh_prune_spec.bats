@@ -1015,3 +1015,99 @@ _assert_no_prune_help() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 }
+
+@test "build.sh warns without overwriting occupied kept tags when pre-build or kept-tag lookups fail (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id
+  local _id_a="sha256:aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _hex_a="aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _id_c="sha256:cccc333333330000000000000000000000000000000000000000000000000003"
+  local _id_d="sha256:dddd444444440000000000000000000000000000000000000000000000000004"
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
+
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\t%s\t%s\n' "${_id_c}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  DOCKER_FAIL_INSPECT_TARGET="devel-kept-aaaa11111111" run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_output --partial "Could not keep image aaaa11111111"
+  run cat "${DOCKER_TAG_LOG}"
+  refute_line --regexp 'mockuser/mockimg:devel-kept-aaaa11111111$'
+  grep -qF $'mockuser/mockimg:devel-kept-aaaa11111111\t'"${_id_c}" "${DOCKER_STORE_FILE}"
+
+  : > "${DOCKER_TAG_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\t%s\t%s\n' "${_id_c}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-%s\t%s\t%s\n' "${_hex_a}" "${_id_d}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  DOCKER_FAIL_INSPECT_TARGET="devel-kept-${_hex_a}" run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_output --partial "Could not keep image aaaa11111111"
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output ""
+  grep -qF $'mockuser/mockimg:devel-kept-'"${_hex_a}"$'\t'"${_id_d}" "${DOCKER_STORE_FILE}"
+
+  : > "${DOCKER_TAG_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}" > "${DOCKER_STORE_FILE}"
+  DOCKER_FAIL_INSPECT_TARGET="mockuser/mockimg:devel" DOCKER_FAIL_INSPECT_FMT=".Id" run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_output --partial "mockuser/mockimg:devel"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  : > "${DOCKER_TAG_LOG}"
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\t%s\t%s\n' "${_id_c}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
+  refute_line --regexp 'mockuser/mockimg:devel-kept-aaaa11111111$'
+}
+
+@test "build.sh skips pruning displaced predecessor and explains when post-build or RepoTags lookup fails (base#1551)" {
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa000000000000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb000000000000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_ID_OTHER_TAGS="mockuser/mockimg:bl-devel"
+
+  DOCKER_FAIL_INSPECT_FMT="RepoTags" run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  [[ "${output,,}" =~ (skip|keep|leave|could\ not|failed|unable|query|lookup|inspect) ]]
+  [[ "${output,,}" =~ (tag|predecessor|prune|aaaa00000000) ]]
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  rm -f "${DOCKER_STORE_SEEDED}" "${DOCKER_BUILD_RAN}"
+  : > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_RMI_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  export DOCKER_PRE_ID_OTHER_TAGS=""
+  DOCKER_FAIL_AFTER_BUILD=1 DOCKER_FAIL_INSPECT_TARGET="mockuser/mockimg:devel" DOCKER_FAIL_INSPECT_FMT=".Id" \
+    run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  rm -f "${DOCKER_STORE_SEEDED}" "${DOCKER_BUILD_RAN}"
+  : > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "sha256:aaaa00000000"
+}

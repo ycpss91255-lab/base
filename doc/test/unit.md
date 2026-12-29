@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (29)
+### test/bats/unit/build_sh_prune_spec.bats (31)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -522,6 +522,8 @@ mentions the `--no-prune` flag.
 | `build.sh does not remove a kept-shaped tag whose suffix or kept record does not match (base#1551)` | - |
 | `build.sh succeeds without deleting the foreign image when writing the kept record fails (base#1551)` | - |
 | `build.sh falls back to full id when short kept tag is occupied, warns when both are occupied, and releases 64-hex kept tags (base#1551)` | - |
+| `build.sh warns without overwriting occupied kept tags when pre-build or kept-tag lookups fail (base#1551)` | - |
+| `build.sh skips pruning displaced predecessor and explains when post-build or RepoTags lookup fails (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
@@ -4738,7 +4740,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/image_owner_spec.bats (15)
+### test/bats/unit/image_owner_spec.bats (17)
 
 | Test | Description |
 |------|-------------|
@@ -4757,6 +4759,8 @@ forwarding for caller abort, and DRY_RUN skip.
 | `prune only lists kept-shaped tags with mismatched suffix or missing, legacy, corrupt, unreadable, or mismatched records (base#1551)` | - |
 | `holding falls back to full 64-hex id when short kept tag is occupied and warns without overwriting when both are occupied (base#1551)` | - |
 | `release and prune recognize both 12-hex and full 64-hex kept suffixes (base#1551)` | - |
+| `holding does not overwrite short or full kept tags when occupancy lookup fails and warns on stage lookup failure (base#1551)` | - |
+| `release and prune refuse to remove kept images when Docker lookups fail and clean up when lookups succeed (base#1551)` | - |
 
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 
@@ -6581,7 +6585,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (73)
+### test/bats/unit/prune_sh_spec.bats (74)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6714,6 +6718,7 @@ fallback is present.
 | `prune.sh --images removes no kept image when its creation time is empty or --until is newer than it or unreadable (base#1551)` | - |
 | `prune.sh --images --dry-run plans removal only for kept images past the cutoff (base#1551)` | - |
 | `prune.sh --images takes image settings only from .env.generated, not from the caller environment (base#1551)` | - |
+| `prune.sh --images leaves kept images alone with a reason when Docker lookups fail and prunes normally when lookups succeed (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 

@@ -465,3 +465,172 @@ EOS
   assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
   assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
 }
+
+_write_hold_report_script() {
+  cat > "${TEMP_DIR}/run_hold_report.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/_lib.sh
+source /source/dist/script/docker/lib/wrapper.sh
+_hold_foreign_images "$1"
+_report_held_images
+EOS
+}
+
+_seed_query_fail_fixture() {
+  rm -f "${IMAGES}"/*
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  _state "checkouts/${THERE}" "${TEMP_DIR}/other"
+  Q_REC_A="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+  Q_REC_B="$(_seed_held "${FILE_PATH}" r:devel "${ID_B}" "${THERE}" "2020-01-01T00:00:00Z")"
+  Q_REC_C="$(_seed_held "${FILE_PATH}" r:devel "${ID_C}" "" "2020-01-01T00:00:00Z")"
+}
+
+_assert_query_fail_reason() {
+  local _line
+  _line="$(grep -F "$1" <<< "${output}" | head -n 1)"
+  assert [ -n "${_line}" ]
+  [[ "${_line}" != *"()"* ]]
+  [[ "${_line}" != *"does not record which directory built it"* ]]
+  [[ "${_line,,}" =~ (query|lookup|inspect|read|check|could\ not|failed|unable) ]]
+}
+
+@test "holding does not overwrite short or full kept tags when occupancy lookup fails and warns on stage lookup failure (base#1551)" {
+  local _hex_a="${ID_A#sha256:}"
+  _write_hold_report_script
+
+  _image r:devel "${ID_A}" "${THERE}"
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  FAIL_INSPECT_TARGET="devel-kept-aaaaaaaaaaaa" run bash "${TEMP_DIR}/run_hold_report.sh" r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-aaaaaaaaaaaa")" "${ID_C}"
+  assert_output --partial "Could not keep image aaaaaaaaaaaa"
+  run cat "${DOCKER_LOG}"
+  refute_line --regexp 'r:devel-kept-aaaaaaaaaaaa$'
+
+  _image "r:devel-kept-${_hex_a}" "${ID_D}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  FAIL_INSPECT_TARGET="devel-kept-${_hex_a}" run bash "${TEMP_DIR}/run_hold_report.sh" r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-${_hex_a}")" "${ID_D}"
+  assert_output --partial "Could not keep image aaaaaaaaaaaa"
+  assert [ ! -s "${DOCKER_LOG}" ]
+
+  rm -f "${IMAGES}"/*
+  _image r:devel "${ID_A}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  FAIL_INSPECT_TARGET="r:devel" run bash "${TEMP_DIR}/run_hold_report.sh" r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ ! -s "${DOCKER_LOG}" ]
+  assert_output --partial "r:devel"
+  run _lib _hold_foreign_images r:absent
+  assert_success
+  refute_output
+
+  rm -f "${IMAGES}"/*
+  _image r:devel "${ID_A}" "${HERE}"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  FAIL_INSPECT_FMT="base.image.checkout" run bash "${TEMP_DIR}/run_hold_report.sh" r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
+  _assert_query_fail_reason "r:devel-kept-aaaaaaaaaaaa"
+
+  rm -f "${IMAGES}"/*
+  _image r:devel "${ID_A}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  OTHER_TAGS=r:v1 FAIL_INSPECT_FMT="RepoTags" run _lib _hold_foreign_images r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
+
+  rm -f "${IMAGES}"/*
+  _image r:devel "${ID_A}" "${THERE}"
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  run bash "${TEMP_DIR}/run_hold_report.sh" r:devel
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-${_hex_a}"
+}
+
+@test "release and prune refuse to remove kept images when Docker lookups fail and clean up when lookups succeed (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  _seed_query_fail_fixture
+  FAIL_INSPECT_FMT="base.image.checkout" FAIL_INSPECT_TARGET="bbbbbbbbbbbb" run _lib _prune_held_images r 24h
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ -f "${Q_REC_B}" ]
+  _assert_query_fail_reason "r:devel-kept-bbbbbbbbbbbb"
+  run cat "${DOCKER_LOG}"
+  refute_output --partial "bbbbbbbbbbbb"
+
+  _seed_query_fail_fixture
+  FAIL_INSPECT_FMT=".Id" FAIL_INSPECT_TARGET="aaaaaaaaaaaa" run _lib _prune_held_images r 24h
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ -f "${Q_REC_A}" ]
+  _assert_query_fail_reason "r:devel-kept-aaaaaaaaaaaa"
+  run cat "${DOCKER_LOG}"
+  refute_output --partial "aaaaaaaaaaaa"
+
+  _seed_query_fail_fixture
+  FAIL_INSPECT_FMT="Created" FAIL_INSPECT_TARGET="aaaaaaaaaaaa" run _lib _prune_held_images r 24h
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ -f "${Q_REC_A}" ]
+  _assert_query_fail_reason "r:devel-kept-aaaaaaaaaaaa"
+  run cat "${DOCKER_LOG}"
+  refute_output --partial "aaaaaaaaaaaa"
+
+  _seed_query_fail_fixture
+  FAIL_LS=1 run _lib _prune_held_images r 24h
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ ! -s "${DOCKER_LOG}" ]
+  assert [ -f "${Q_REC_A}" ]
+  [[ "${output,,}" =~ (list|query|lookup|inspect|could\ not|failed|unable) ]]
+
+  _seed_query_fail_fixture
+  _image r:devel "${ID_C}" "${HERE}"
+  FAIL_LS=1 run _lib _release_held_images r:devel
+  assert_success
+  assert [ ! -s "${DOCKER_LOG}" ]
+  assert [ -f "${Q_REC_A}" ]
+  : > "${DOCKER_FAIL_LOG}"
+  FAIL_INSPECT_FMT="base.image.checkout" FAIL_INSPECT_TARGET="aaaaaaaaaaaa" run _lib _release_held_images r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ -f "${Q_REC_A}" ]
+  run cat "${DOCKER_LOG}"
+  refute_output --partial "aaaaaaaaaaaa"
+  : > "${DOCKER_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  FAIL_INSPECT_FMT=".Id" run _lib _release_held_images r:devel
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert [ ! -s "${DOCKER_LOG}" ]
+  assert [ -f "${Q_REC_A}" ]
+  assert [ -f "${Q_REC_C}" ]
+
+  _seed_query_fail_fixture
+  run _lib _prune_held_images r 24h
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rmi r:devel-kept-aaaaaaaaaaaa"
+  assert_output --partial "rmi r:devel-kept-cccccccccccc"
+  refute_output --partial "bbbbbbbbbbbb"
+  assert [ ! -e "${Q_REC_A}" ]
+  assert [ -f "${Q_REC_B}" ]
+  assert [ ! -e "${Q_REC_C}" ]
+}
