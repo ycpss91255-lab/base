@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **799 tests**.
+Integration specs under `test/bats/integration/`: **801 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -52,6 +52,13 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `build manifest --list: self-describes the contract, and demands no permission (#980)` | - |
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
+
+### test/bats/integration/completions_keep_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
+| `real just: a user's own files survive install and uninstall (#2956)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
