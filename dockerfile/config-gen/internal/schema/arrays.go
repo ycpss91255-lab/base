@@ -54,7 +54,7 @@ var fieldNeeds = map[string]map[string]string{
 // belongs, is refused as conf_value_type_refused at that field, the
 // first in sorted order, as the bridge's _check_entry checks it after
 // the unknown field. An element carrying a field without the field its
-// family needs beside it (fieldNeeds) is refused, checked last, as
+// family needs beside it (fieldNeeds) is refused before reserved build arguments as
 // conf_entry_field_needs at that field, the first in sorted order, as
 // the bridge walks _FIELD_NEEDS sorted. A field-less element, the cleared
 // slot, carries nothing and is not refused (base#1443). An element
@@ -105,17 +105,32 @@ func (d *decoder) checkEntries(p []string, b *bound) map[*bound]bool {
 			refused[e] = true
 			continue
 		}
-		if slices.Equal(p, []string{"build", "args"}) {
-			if f := firstBy(e, func(c *bound) bool {
-				key, _ := c.value.(string)
-				return c.node.Key == "key" && isReservedUserBuildArg(key)
-			}); f != nil {
-				d.refuseField("conf_value_invalid", p, n, f)
-				refused[e] = true
-			}
+		if slices.Equal(p, []string{"build", "args"}) && d.rejectReservedArg(p, n, e) {
+			refused[e] = true
 		}
 	}
 	return refused
+}
+
+func buildArgName(key string) string {
+	name, _, _ := strings.Cut(key, "=")
+	return name
+}
+
+func (d *decoder) rejectReservedArg(p []string, n int, e *bound) bool {
+	for _, f := range e.children {
+		if f.node.Key != "key" {
+			continue
+		}
+		key, _ := f.value.(string)
+		name := buildArgName(key)
+		if isReservedUserBuildArg(name) {
+			d.refuseField("conf_value_invalid", p, n, f)
+			d.refusals[len(d.refusals)-1].BuildArg = name
+			return true
+		}
+	}
+	return false
 }
 
 // refuseEntry refuses entry n, the element e, of the family at path p,
@@ -325,7 +340,7 @@ func checkBuildTargetArch(children []Child, deferred []Deferred) (Refusal, bool)
 	}
 	for _, item := range deferred[argsDefer].Value.Items {
 		for _, m := range item.Members {
-			if m.Key == "key" && m.Value.Scalar.Text == "TARGETARCH" {
+			if m.Key == "key" && buildArgName(m.Value.Scalar.Text) == "TARGETARCH" {
 				return Refusal{
 					Event: EventTargetArchConflict,
 					Path:  []string{"build", "args"},

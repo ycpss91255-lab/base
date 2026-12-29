@@ -378,8 +378,7 @@ func validBuildArg(text string) bool {
 	if !validEnvKV(text) {
 		return false
 	}
-	name, _, _ := strings.Cut(text, "=")
-	return !isReservedUserBuildArg(name)
+	return !isReservedUserBuildArg(buildArgName(text))
 }
 
 // mountModes are _validate_mount's propagation and access words.

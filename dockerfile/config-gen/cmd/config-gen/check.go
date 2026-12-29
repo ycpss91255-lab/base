@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -58,17 +59,18 @@ var displays = map[string]string{
 	"conf_entry_unknown_field":           "%s is a field its family does not read",
 	"conf_entry_field_needs":             "%s is written without the field it is read beside",
 	"conf_family_two_spellings":          "%s is carried two ways: as a numbered key and in its family's array",
-	"conf_build_arg_targetarch_conflict": "%s conflicts with [build] target_arch; keep only one and prefer [build] target_arch",
+	"conf_build_arg_targetarch_conflict": "%s (TARGETARCH) conflicts with [build] target_arch; keep only one and prefer [build] target_arch",
 	"merge_no_files":                     "no layer was given, so there is nothing to merge",
 	"merge_layer_not_regular":            "the layer is not a regular file",
 }
 
 // check is `config-gen check [--] <layer>...` (base#1442): it reads and
-// decodes each layer and reports every refusal as one diagnostic frame on
+// decodes each layer, checks the merged build arguments if all layers pass,
+// and reports every refusal as one diagnostic frame on
 // stderr, naming the file, line, column and key. stdout is never written.
 //
-//	0  every layer decoded with no refusal; nothing is written
-//	1  a layer was refused
+//	0  all checks passed; nothing is written
+//	1  a layer was refused or the merged build arguments conflict
 //	2  usage: no layer, or an argument before `--` starting with `-`;
 //	   one config_gen_check_usage frame
 //	4  a layer is missing, not a regular file or unreadable (one
@@ -91,8 +93,7 @@ func check(args []string, _, stderr io.Writer) error {
 		}
 		cfg, refusals := schema.Decode(src)
 		for _, r := range refusals {
-			key := r.Key()
-			frames = append(frames, frame{event: r.Event, file: path, line: r.Line, col: r.Col, key: key, display: fmt.Sprintf(displays[r.Event], key)})
+			frames = append(frames, refusalFrame(path, r))
 			if status == exitOK {
 				status = exitError
 			}
@@ -102,8 +103,7 @@ func check(args []string, _, stderr io.Writer) error {
 	if status == exitOK {
 		merged := merge.Merge(decoded)
 		if r, ok := schema.CheckTargetArchConflict(&merged.Tree, merged.Deferred); ok {
-			key := r.Key()
-			frames = append(frames, frame{event: r.Event, file: layers[len(layers)-1], line: r.Line, col: r.Col, key: key, display: fmt.Sprintf(displays[r.Event], key)})
+			frames = append(frames, refusalFrame(arraySource(decoded, r.Path), r))
 			status = exitError
 		}
 	}
@@ -111,6 +111,26 @@ func check(args []string, _, stderr io.Writer) error {
 		return nil
 	}
 	return writeFrames(stderr, status, fmt.Errorf("%d diagnostic(s)", len(frames)), frames...)
+}
+
+func arraySource(layers []load.Layer, path []string) string {
+	for i := len(layers) - 1; i >= 0; i-- {
+		for _, a := range layers[i].Config.Deferred {
+			if slices.Equal(a.Path, path) {
+				return layers[i].Path
+			}
+		}
+	}
+	return ""
+}
+
+func refusalFrame(path string, r schema.Refusal) frame {
+	key := r.Key()
+	display := fmt.Sprintf(displays[r.Event], key)
+	if r.BuildArg != "" {
+		display = fmt.Sprintf("%s: base supplies %s from the host account automatically; remove this entry", key, r.BuildArg)
+	}
+	return frame{event: r.Event, file: path, line: r.Line, col: r.Col, key: key, display: display}
 }
 
 // checkArgs is the layer list of check's arguments.

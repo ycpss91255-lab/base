@@ -32,6 +32,7 @@ type Refusal struct {
 	Entry    int
 	Field    string
 	HasField bool
+	BuildArg string
 }
 
 // Key is the name a diagnostic gives the refusal: Path joined with ".",
