@@ -363,3 +363,75 @@ _seed_invalid_kept_matrix() {
     assert_output --partial "r:devel-kept-${_suf}"
   done
 }
+
+@test "holding falls back to full 64-hex id when short kept tag is occupied and warns without overwriting when both are occupied (base#1551)" {
+  local _hex_a="${ID_A#sha256:}" _rec
+  cat > "${TEMP_DIR}/run_hold_report.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/_lib.sh
+source /source/dist/script/docker/lib/wrapper.sh
+_hold_foreign_images r:devel
+_report_held_images
+EOS
+  _image r:devel "${ID_A}" "${THERE}"
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}"
+  run bash "${TEMP_DIR}/run_hold_report.sh"
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-${_hex_a}"
+  assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-aaaaaaaaaaaa")" "${ID_C}"
+  assert_output --partial "r:devel-kept-${_hex_a}"
+  _rec="$(_kept_record_files | head -n 1)"
+  assert [ -f "${_rec}" ]
+  grep -qF "r:devel-kept-${_hex_a}" "${_rec}"
+  grep -qF "${ID_A}" "${_rec}"
+  grep -qF "${FILE_PATH}" "${_rec}"
+
+  rm -f "${IMAGES}"/*
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  : > "${DOCKER_LOG}"
+  _image r:devel "${ID_A}" "${THERE}"
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}"
+  _image "r:devel-kept-${_hex_a}" "${ID_D}" "${THERE}"
+  run bash "${TEMP_DIR}/run_hold_report.sh"
+  assert_success
+  assert [ ! -s "${DOCKER_LOG}" ]
+  assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-aaaaaaaaaaaa")" "${ID_C}"
+  assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-${_hex_a}")" "${ID_D}"
+  assert_output --partial "Could not keep image aaaaaaaaaaaa"
+  refute_output --partial "docker rmi"
+}
+
+@test "release and prune recognize both 12-hex and full 64-hex kept suffixes (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  local _hex_a="${ID_A#sha256:}" _rec_a _rec_b
+  _state "checkouts/${THERE}" "${TEMP_DIR}/other"
+
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}" "2020-01-01T00:00:00Z"
+  _rec_a="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+  _rec_b="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_B}" "${HERE}" "2020-01-01T00:00:00Z")"
+  _image r:devel "${ID_E}" "${HERE}" "2020-01-01T00:00:00Z"
+  run _lib _release_held_images r:devel
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rmi r:devel-kept-${_hex_a}"
+  assert_output --partial "rmi r:devel-kept-bbbbbbbbbbbb"
+  refute_output --partial "rmi r:devel-kept-aaaaaaaaaaaa"
+  assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
+
+  rm -f "${IMAGES}"/*
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  : > "${DOCKER_LOG}"
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}" "2020-01-01T00:00:00Z"
+  _rec_a="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+  _rec_b="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_B}" "${HERE}" "2020-01-01T00:00:00Z")"
+  run _lib _prune_held_images r 24h
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rmi r:devel-kept-${_hex_a}"
+  assert_output --partial "rmi r:devel-kept-bbbbbbbbbbbb"
+  refute_output --partial "rmi r:devel-kept-aaaaaaaaaaaa"
+  assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
+}

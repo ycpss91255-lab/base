@@ -937,3 +937,53 @@ _assert_no_prune_help() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 }
+
+@test "build.sh falls back to full id when short kept tag is occupied, warns when both are occupied, and releases 64-hex kept tags (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id
+  local _id_a="sha256:aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _hex_a="aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _id_c="sha256:cccc333333330000000000000000000000000000000000000000000000000003"
+  local _id_d="sha256:dddd444444440000000000000000000000000000000000000000000000000004"
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\t%s\t%s\n' "${_id_c}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
+  refute_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  : > "${DOCKER_TAG_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  export DOCKER_INSPECT_POST_ID="sha256:ffff666666660000000000000000000000000000000000000000000000000006"
+  run bash "${_other}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
+  refute_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+
+  : > "${DOCKER_TAG_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_id_a}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-aaaa11111111\t%s\t%s\n' "${_id_c}" "${_other_id}"
+    printf 'mockuser/mockimg:devel-kept-%s\t%s\t%s\n' "${_hex_a}" "${_id_d}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_output --partial "Could not keep image aaaa11111111"
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output ""
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}

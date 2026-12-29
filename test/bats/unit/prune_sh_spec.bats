@@ -1333,3 +1333,27 @@ TOML
   assert_output "mockuser/mockimg:devel-kept-999999999999"
   assert [ ! -e "${_rec_ok}" ]
 }
+
+@test "prune.sh --images removes eligible full 64-hex kept tags as well as 12-hex ones (base#1551)" {
+  _kept_images_setup
+  : > "${DOCKER_STORE_FILE}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  local _id_a="sha256:aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _hex_a="aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _id_b="sha256:bbbb222222220000000000000000000000000000000000000000000000000002"
+  local _id_c="sha256:cccc333333330000000000000000000000000000000000000000000000000003"
+  local _rec_a _rec_b
+  printf 'mockuser/mockimg:devel-kept-aaaa11111111\t%s\t%s\t2020-01-01T00:00:00Z\n' "${_id_c}" "${CO_B_ID}" > "${DOCKER_STORE_FILE}"
+  _rec_a="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:devel "${_id_a}" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+  _rec_b="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:runtime "${_id_b}" "${CO_A_ID}" "2020-01-01T00:00:00Z")"
+
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  refute_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
+}
