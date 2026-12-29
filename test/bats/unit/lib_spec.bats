@@ -502,6 +502,22 @@ SCRIPT
   assert_output ""
 }
 
+@test "_load_env rejects unmatched quotes with env_line_invalid (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr escaped
+  for expr in 'a"b' '"abc' 'abc"' '"a""b' '"a\"' "a'b" "'abc" "abc'" "'a''b" \
+    '"a'\''b' "'a\"b" 'a"b'\''c' '${ENV_U:-"unclosed}' '${ENV_U:-'\''unclosed}' \
+    '"${ENV_U:-"unclosed}"' '${ENV_V:-"unclosed}' '${ENV_V:-'\''unclosed}' \
+    '${ENV_V:+"unclosed}' "\$'unclosed"; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run env -u ENV_U LOG_FORMAT=json ENV_V=val bash -e -c 'source "$1"; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    escaped="${expr//\\/\\\\}"
+    escaped="${escaped//\"/\\\"}"
+    assert_output --partial "BAD=${escaped}"
+  done
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
