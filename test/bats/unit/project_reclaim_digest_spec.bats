@@ -169,6 +169,26 @@ exit \"\${_rc}\""
   [[ "${stderr}" != *"is COPYed from the build context"* ]] || fail "a readable file is called unreadable: ${stderr}"
 }
 
+@test "tool image digest: a file missing only while the last partial batch is read is refused by name and leaves no files behind (base#2783)" {
+  _files 200
+  assert_equal "$(_reclaim_tool_context_files "${CTX}" d | tail -n 1)" d/f99
+  local _cat
+  _cat="$(command -v cat)"
+  mock_cmd cat "[ \"\$#\" -gt 3 ] || exec ${_cat} \"\$@\"
+mv '${CTX}/d/f99' '${BATS_TEST_TMPDIR}/away'
+${_cat} \"\$@\"
+_rc=\$?
+mv '${BATS_TEST_TMPDIR}/away' '${CTX}/d/f99'
+exit \"\${_rc}\""
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_failure
+  [[ "${stderr}" == *"${CTX}/d/f99"*"could be read again right after"* ]] \
+    || fail "the refusal does not name the file: ${stderr}"
+  assert_equal "$(grep -c 'could be read again right after' <<< "${stderr}")" 1
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}
+
 @test "tool image digest: a fixed input keeps its fixed digest (base#2783)" {
   mkdir "${CTX}/d/sub"
   printf 'last\n' > "${CTX}/z"
