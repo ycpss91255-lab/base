@@ -159,15 +159,10 @@ _i3037_drift_repo() {
     chmod 600 "${_dir}/.setup.conf.bak" "${_dir}/.setup.conf.local.bak"
   fi
   ( cd "${_dir}" && env _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh ) >/dev/null 2>&1
-  if [[ ! -e "${_dir}/.setup.conf" ]]; then
-    cp "${TEMP_DIR}/orig.conf" "${_dir}/.setup.conf"
-    cp "${TEMP_DIR}/orig.local" "${_dir}/.setup.conf.local"
-    chmod 600 "${_dir}/.setup.conf" "${_dir}/.setup.conf.local"
-    rm -f "${_dir}/.setup.conf.bak.1" "${_dir}/.setup.conf.local.bak.1"
-    if [[ "${_with_bak}" != "1" ]]; then
-      rm -f "${_dir}/.setup.conf.bak" "${_dir}/.setup.conf.local.bak"
-    fi
-  fi
+  assert [ -f "${_dir}/.setup.conf" ]
+  assert [ -f "${_dir}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_dir}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_dir}/.setup.conf.local"
 }
 
 _i3037_check_locale_warn() {
