@@ -1801,6 +1801,98 @@ EOF
   if (( _had_fmt )); then export LOG_FORMAT="${_saved_fmt}"; else unset LOG_FORMAT; fi
 }
 
+write_overlong_apply_stub() {
+  local _modefile="${1}" _with_reset="${2:-0}"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    if [[ "${_with_reset}" == "1" ]]; then
+      printf 'if [[ "${1}" == reset ]]; then\n'
+      printf '  cp -- %q %q\n' "${_CHAIN_REPO}/setup.toml" "${_CHAIN_REPO}/setup.toml.bak"
+      printf '  rm -f -- %q\n' "${_CHAIN_REPO}/setup.toml"
+      printf '  exit 0\n'
+      printf 'fi\n'
+    fi
+    printf 'if [[ -f %q ]]; then\n' "${_modefile}"
+    printf '%s\n' '  printf "APPLY_ERR_LINE_HEAD_2963\n" >&2'
+    printf '%s\n' '  awk '\''BEGIN { p = "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"; for (i = 1; i <= 2200; i++) printf "APPLY_ERR_LINE_%04d_%s\n", i, p }'\'' >&2'
+    printf '%s\n' '  printf "APPLY_ERR_LINE_TAIL_2963\n" >&2'
+    printf '%s\n' 'else'
+    printf '%s\n' '  printf "APPLY_ERR_LINE_SHORT_2963\n" >&2'
+    printf '%s\n' 'fi'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+}
+
+assert_truncated_apply_notice() {
+  local _lang="${1}" _shortfile="${2}" _bodyfile="${3}" _err="${4}" _out_var="${5}"
+  local _body_bytes _err_bytes _body _found _term_re
+  [ -s "${_bodyfile}" ] || fail "${_lang} msgbox did not open for >=131072-byte stderr"
+  _body_bytes="$(wc -c < "${_bodyfile}")"
+  _err_bytes="$(wc -c < "${_err}")"
+  (( _body_bytes < 131072 )) || fail "${_lang} msgbox body ${_body_bytes} bytes >= 131072"
+  (( _err_bytes >= 131072 )) || fail "${_lang} terminal stderr was truncated to ${_err_bytes} bytes"
+  grep -Fq -- 'APPLY_ERR_LINE_HEAD_2963' "${_err}"
+  grep -Fq -- 'APPLY_ERR_LINE_TAIL_2963' "${_err}"
+  _body="$(cat "${_bodyfile}")"
+  [[ "${_body}" == *"just docker setup apply"* ]] || fail "${_lang} msgbox missing rerun command"
+  _found="$(grep -Fvx -f "${_shortfile}" "${_bodyfile}" | sed -E 's/^APPLY_ERR_LINE_[A-Z0-9_]*//' | grep -vE '^[A-Z0-9_.[:space:]]*$' || true)"
+  [[ -n "${_found}" ]] || fail "${_lang} msgbox missing truncation notice"
+  case "${_lang}" in
+    en)    _term_re='[Tt]erminal|stderr' ;;
+    zh-TW) _term_re='終端|stderr' ;;
+    zh-CN) _term_re='终端|stderr' ;;
+    ja)    _term_re='端末|ターミナル|stderr' ;;
+  esac
+  printf '%s\n' "${_found}" | grep -Eq "${_term_re}" || fail "${_lang} truncation notice does not direct to terminal: ${_found}"
+  printf -v "${_out_var}" '%s' "${_found}"
+}
+
+@test "_do_reset: apply failure truncates overlong stderr for msgbox with localized terminal notice while keeping full stderr (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  local _modefile="${BATS_TEST_TMPDIR}/reset_long_mode" _bodyfile="${BATS_TEST_TMPDIR}/reset_long_body"
+  local _shortfile="${BATS_TEST_TMPDIR}/reset_short_body" _err="${BATS_TEST_TMPDIR}/reset_long_err"
+  local _lang _rc _body _notice
+  local -A _seen=()
+  write_overlong_apply_stub "${_modefile}" 1
+  _tui_msgbox() {
+    local _arg _bytes
+    for _arg in "$@"; do
+      _bytes="$(printf '%s' "${_arg}" | wc -c)"
+      if (( _bytes >= 131072 )); then return 126; fi
+    done
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    printf '%s\n' "${2:-}" > "${_bodyfile}"
+    return 0
+  }
+  for _lang in en zh-TW zh-CN ja; do
+    _LANG="${_lang}"
+    _tui_init_lang
+    rm -f "${_modefile}" "${_CHAIN_REPO}/setup.toml"*
+    printf '[network]\nmode = "bridge"\n' > "${_CHAIN_REPO}/setup.toml"
+    : > "${_bodyfile}"
+    queue "0|"
+    _do_reset 2>/dev/null || true
+    grep -v '^$' "${_bodyfile}" > "${_shortfile}"
+    : > "${_modefile}"
+    rm -f "${_CHAIN_REPO}/setup.toml"*
+    printf '[network]\nmode = "bridge"\n' > "${_CHAIN_REPO}/setup.toml"
+    : > "${_bodyfile}"
+    queue "0|"
+    _rc=0
+    _do_reset 2>"${_err}" || _rc="$?"
+    [ "${_rc}" -ne 0 ]
+    assert_truncated_apply_notice "${_lang}" "${_shortfile}" "${_bodyfile}" "${_err}" _notice
+    _body="$(cat "${_bodyfile}")"
+    [[ "${_body}" == *"setup.toml.bak"* && "${_body}" == *"cp -- "* ]] || fail "${_lang} msgbox missing backup restore command"
+    [[ -z "${_seen[${_notice}]:-}" ]] || fail "${_lang} truncation notice repeats ${_seen[${_notice}]}: ${_notice}"
+    _seen["${_notice}"]="${_lang}"
+  done
+}
+
 @test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
   stub_chain
   stub_apply
@@ -2186,6 +2278,44 @@ stub_main_deps() {
     grep -Fq -- '"body":"conf_write_failed"' "${_probe_err}"
     grep -Fq -- '"display":"save probe: unchanged format"' "${_probe_err}"
     grep -Fqx -- 'main_menu' "${_MARK}"
+  done
+}
+
+@test "main: first-run apply failure truncates overlong stderr for msgbox with localized terminal notice while keeping full stderr (#2963)" {
+  stub_main_deps
+  local _modefile="${BATS_TEST_TMPDIR}/main_long_mode" _bodyfile="${BATS_TEST_TMPDIR}/main_long_body"
+  local _shortfile="${BATS_TEST_TMPDIR}/main_short_body" _err="${BATS_TEST_TMPDIR}/main_long_err"
+  local _lang _rc _notice
+  local -A _seen=()
+  write_overlong_apply_stub "${_modefile}" 0
+  _tui_msgbox() {
+    local _arg _bytes
+    for _arg in "$@"; do
+      _bytes="$(printf '%s' "${_arg}" | wc -c)"
+      if (( _bytes >= 131072 )); then return 126; fi
+    done
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    printf '%s\n' "${2:-}" > "${_bodyfile}"
+    return 0
+  }
+  _MENU_RC=1
+  for _lang in en zh-TW zh-CN ja; do
+    rm -f "${_modefile}"
+    : > "${_MARK}"
+    : > "${_bodyfile}"
+    ( main --lang "${_lang}" ) 2>/dev/null || true
+    grep -v '^$' "${_bodyfile}" > "${_shortfile}"
+    : > "${_modefile}"
+    : > "${_MARK}"
+    : > "${_bodyfile}"
+    _rc=0
+    ( main --lang "${_lang}" ) 2>"${_err}" || _rc="$?"
+    [ "${_rc}" -eq 0 ]
+    assert_truncated_apply_notice "${_lang}" "${_shortfile}" "${_bodyfile}" "${_err}" _notice
+    assert_equal "$(cat "${_MARK}")" $'msgbox\nmain_menu'
+    [[ -z "${_seen[${_notice}]:-}" ]] || fail "${_lang} truncation notice repeats ${_seen[${_notice}]}: ${_notice}"
+    _seen["${_notice}"]="${_lang}"
   done
 }
 
