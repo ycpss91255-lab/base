@@ -421,3 +421,47 @@ YAML
   done
   _expect_publishers "${expected[@]}"
 }
+
+@test "publish_capability: checks action output destinations (#1082)" {
+  _write_release_workflow
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  cat >> "$WF_DIR/check.yml" <<'YAML'
+  case0:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {outputs: 'type=local,dest=out'}
+  case1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {outputs: 'type=docker'}
+  case2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {outputs: 'type=image,push=false'}
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  cat >> "$WF_DIR/check.yml" <<'YAML'
+  case0:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {outputs: 'type=registry'}
+  case1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {outputs: 'type=image,push=true'}
+  case2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with: {outputs: 'type=image,push=${{ inputs.publish }}'}
+YAML
+  _expect_publishers check.yml:case0 check.yml:case1 check.yml:case2
+}
