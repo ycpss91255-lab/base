@@ -288,14 +288,26 @@ YAML
 @test "publish_capability: returns 2 and identifies malformed or ambiguous workflows (#1082)" {
   _write_release_workflow
   local content
-  for content in '' 'jobs: [' 'on: push' 'jobs: []' 'jobs: {broken: 1}' \
-    'jobs: {broken: {steps: invalid}}' \
+  for content in '' 'jobs: [' 'on: push' \
     $'on: push\njobs: {one: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}\n---\non: push\njobs: {two: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}'; do
     printf '%s' "$content" > "$WF_DIR/broken.yml"
     run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
     assert_failure 2
     [[ "$stderr" == *broken.yml* ]]
   done
+  local reason
+  while IFS='|' read -r reason content; do
+    printf '%b\n' "$content" > "$WF_DIR/broken.yml"
+    run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+    assert_failure 2
+    [[ "$stderr" == *broken.yml*"$reason"* ]]
+  done <<'CASES'
+expected workflow with triggers|jobs: {lint: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}
+expected nonempty jobs mapping|on: push\njobs: []
+expected job or step mapping|on: push\njobs: {broken: 1}
+expected runs-on and nonempty steps|on: push\njobs: {broken: {steps: invalid}}
+expected runs-on and nonempty steps|on: push\njobs: {broken: {runs-on: ubuntu-latest, steps: invalid}}
+CASES
 }
 
 @test "publish_capability: returns 2 when yq is unavailable (#1082)" {
