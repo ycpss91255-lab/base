@@ -640,3 +640,20 @@ _expand_marker_var() {
   assert_equal "${status}" 1
   assert_output --partial "::error::commit ${_sha}: noreply address in message"
 }
+
+@test "check_commit_attribution.sh: a co-author with the vendor address is listed once per commit wherever the line stands (base#1997)" {
+  local _line _body _sha _count
+  local -a _shas=()
+  _line="$(printf '%s: Contributor <%s>' "$(_cab)" "$(_addr)")"
+  for _body in "${_line}" "${_line}"$'\n\nMore details.' "${_line}"$'\n\nMore details.\n\n'"${_line}"; do
+    _commit "$(printf 'feat: x\n\n%s' "${_body}")"
+    _shas+=("$(git -C "${REPO}" rev-parse HEAD)")
+  done
+
+  _run_pr
+  assert_equal "${status}" 1
+  for _sha in "${_shas[@]}"; do
+    _count="$(grep -cxF "::error::commit ${_sha}: noreply address in message" <<<"${output}" || true)"
+    assert_equal "${_count}" 1
+  done
+}
