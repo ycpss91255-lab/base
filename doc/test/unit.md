@@ -1275,7 +1275,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (34)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (35)
 
 | Test | Description |
 |------|-------------|
@@ -1313,6 +1313,7 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)` | - |
 | `check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)` | - |
 | `check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)` | - |
+| `check_commit_attribution.sh: a co-author with the vendor address before another paragraph fails like the commit-msg hook (base#1997)` | - |
 
 ### test/bats/unit/ci_check_removed_tests_spec.bats (31)
 

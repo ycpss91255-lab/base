@@ -565,7 +565,6 @@ _expand_marker_var() {
 
 @test "check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)" {
   local _hook="/source/script/githooks/commit-msg.sh"
-  local _exempt="_co_author_address"
   local -a _vars=()
   mapfile -t _vars < <(
     sed -E 's/^[[:space:]]*#.*//' "${_hook}" \
@@ -575,10 +574,8 @@ _expand_marker_var() {
   )
   (( ${#_vars[@]} > 0 )) || fail "no marker rule variables found in ${_hook}"
 
-  local _var _hook_val _ci_val _checked=0
+  local _var _hook_val _ci_val
   for _var in "${_vars[@]}"; do
-    [[ "${_var}" == "${_exempt}" ]] && continue
-    _checked=$((_checked + 1))
     run _expand_marker_var "${_hook}" "${_var}"
     assert_equal "${status}" 0
     _hook_val="${output}"
@@ -593,7 +590,6 @@ _expand_marker_var() {
     [[ "${_ci_val}" == "${_hook_val}" ]] \
       || fail "expanded value of ${_var} in check_commit_attribution.sh differs from commit-msg.sh"
   done
-  (( _checked > 0 )) || fail "only exempted variables found in ${_hook}"
 }
 
 @test "check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)" {
