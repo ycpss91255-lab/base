@@ -142,3 +142,53 @@ func TestCheckReservedBuildArgsMergedLayers(t *testing.T) {
 		})
 	}
 }
+
+func TestQueryEffectiveResolvedTargetArchConflict(t *testing.T) {
+	const both = "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
+	cases := []struct {
+		name  string
+		upper string
+	}{
+		{"upper layer clears target_arch", "[build]\ntarget_arch = \"\"\n"},
+		{"upper layer replaces args", "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lower := writeLayer(t, both)
+			upper := writeLayer(t, tc.upper)
+			status, stdout, stderr := runQuery(queryArgs(lower, upper)...)
+			if status != 0 || stderr != "" || stdout == "" {
+				t.Fatalf("query = %d, stdout %q, stderr %q; want status 0 with non-empty JSON and empty stderr", status, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestCheckReservedUserBuildArgsInAnyLayer(t *testing.T) {
+	const custom = "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"
+	for _, arg := range []string{"USER_NAME", "USER_GROUP", "USER_UID", "USER_GID"} {
+		reserved := "[[build.args]]\nkey = \"" + arg + "\"\nvalue = \"val\"\n"
+		t.Run("lower/"+arg, func(t *testing.T) {
+			lower := writeLayer(t, reserved)
+			upper := writeLayer(t, custom)
+			status, fr := runCheckRaw(t, lower, upper)
+			if status != 1 || len(fr) == 0 {
+				t.Fatalf("check = %d, frames = %q; want status 1 with frame(s)", status, fr)
+			}
+			if fr[0][3] != lower {
+				t.Errorf("frame file = %q, want lower layer %q", fr[0][3], lower)
+			}
+		})
+		t.Run("upper/"+arg, func(t *testing.T) {
+			lower := writeLayer(t, custom)
+			upper := writeLayer(t, reserved)
+			status, fr := runCheckRaw(t, lower, upper)
+			if status != 1 || len(fr) == 0 {
+				t.Fatalf("check = %d, frames = %q; want status 1 with frame(s)", status, fr)
+			}
+			if fr[0][3] != upper {
+				t.Errorf("frame file = %q, want upper layer %q", fr[0][3], upper)
+			}
+		})
+	}
+}

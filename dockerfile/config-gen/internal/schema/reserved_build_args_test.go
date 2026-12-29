@@ -59,7 +59,6 @@ func TestDecodeReservedBuildArgs(t *testing.T) {
 		{"USER_UID empty", "[[build.args]]\nkey = \"USER_UID\"\nvalue = \"\"\n"},
 		{"USER_GID value", "[[build.args]]\nkey = \"USER_GID\"\nvalue = \"1000\"\n"},
 		{"USER_GID empty", "[[build.args]]\nkey = \"USER_GID\"\nvalue = \"\"\n"},
-		{"TARGETARCH with target_arch", "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"},
 	}
 	for _, tc := range refused {
 		t.Run("refuse/"+tc.name, func(t *testing.T) {
@@ -74,6 +73,7 @@ func TestDecodeReservedBuildArgs(t *testing.T) {
 		name string
 		src  string
 	}{
+		{"TARGETARCH with target_arch", "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"},
 		{"TARGETARCH alone", "[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"arm64\"\n"},
 		{"TARGETARCH with empty target_arch", "[build]\ntarget_arch = \"\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"arm64\"\n"},
 		{"APT_MIRROR_UBUNTU", "[[build.args]]\nkey = \"APT_MIRROR_UBUNTU\"\nvalue = \"mirror.example.org\"\n"},

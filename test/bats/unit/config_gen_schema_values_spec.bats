@@ -343,10 +343,10 @@ _probe_kind() {
 }
 
 _parity_check_case() {
-  local _want="${1}" _name="${2}" _base_toml="${3}" _local_toml="${4-}"
+  local _want="${1}" _name="${2}" _base_toml="${3}" _local_toml="${4-}" _expect_file="${5-}"
   local _bin="${CONFIG_GEN_BIN:-config-gen}"
   local _dir="${TEMP_DIR}/parity_${_name}"
-  local _sh_rc=0 _cg_rc=0
+  local _sh_rc=0 _cg_rc=0 _sh_out="" _cg_out=""
   mkdir -p "${_dir}"
   # toml-fixture-lint: allow helper receives valid TOML literal from caller
   printf '%b' "${_base_toml}" > "${_dir}/setup.toml"
@@ -358,12 +358,16 @@ _parity_check_case() {
     _sh_args+=(--local-conf "${_dir}/override.toml")
     _cg_args+=("${_dir}/override.toml")
   fi
-  SETUP_LANG=en WRAPPER_TRANSCRIPT=false LOG_FORMAT=text \
-    bash /source/dist/script/docker/wrapper/setup.sh "${_sh_args[@]}" >/dev/null 2>&1 || _sh_rc=$?
-  "${_bin}" "${_cg_args[@]}" >/dev/null 2>&1 || _cg_rc=$?
+  _sh_out="$(SETUP_LANG=en WRAPPER_TRANSCRIPT=false LOG_FORMAT=text \
+    bash /source/dist/script/docker/wrapper/setup.sh "${_sh_args[@]}" 2>&1)" || _sh_rc=$?
+  _cg_out="$("${_bin}" "${_cg_args[@]}" 2>&1)" || _cg_rc=$?
   if [[ "${_want}" == refuse ]]; then
     [[ "${_sh_rc}" -ne 0 && "${_cg_rc}" -eq 1 ]] \
       || { printf '%s: want refuse, got shell=%s config-gen=%s\n' "${_name}" "${_sh_rc}" "${_cg_rc}"; return 1; }
+    if [[ -n "${_expect_file}" ]]; then
+      [[ "${_sh_out}" == *"${_dir}/${_expect_file}"* && "${_cg_out}" == *"${_dir}/${_expect_file}"* ]] \
+        || { printf '%s: want file %s in both outputs\n' "${_name}" "${_expect_file}"; return 1; }
+    fi
   else
     [[ "${_sh_rc}" -eq 0 && "${_cg_rc}" -eq 0 ]] \
       || { printf '%s: want accept, got shell=%s config-gen=%s\n' "${_name}" "${_sh_rc}" "${_cg_rc}"; return 1; }
@@ -398,19 +402,20 @@ _parity_check_case() {
 }
 
 @test "reserved build args: shell and config-gen check agree on an empty TARGETARCH and on merged layers (#3071)" {
-  local _bad=() _out="" _refuse _accept
+  local _bad=() _out="" _k
   local _both="[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
+  local _custom="[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"
   _out="$(_parity_check_case refuse "targetarch_empty" \
     "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"\"\n")" || _bad+=("${_out}")
   _out="$(_parity_check_case accept "upper_clears_target_arch" "${_both}" \
     "[build]\ntarget_arch = \"\"\n")" || _bad+=("${_out}")
-  _out="$(_parity_check_case accept "upper_replaces_args" "${_both}" \
-    "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n")" || _bad+=("${_out}")
-  _refuse="$(_parity_check_case refuse "hidden_user_r" "[[build.args]]\nkey = \"USER_GROUP\"\nvalue = \"staff\"\n" \
-    "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n")" \
-    || _accept="$(_parity_check_case accept "hidden_user_a" "[[build.args]]\nkey = \"USER_GROUP\"\nvalue = \"staff\"\n" \
-      "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n")" \
-    || _bad+=("${_refuse}; ${_accept}")
+  _out="$(_parity_check_case accept "upper_replaces_args" "${_both}" "${_custom}")" || _bad+=("${_out}")
+  for _k in USER_NAME USER_GROUP USER_UID USER_GID; do
+    _out="$(_parity_check_case refuse "hidden_${_k}" \
+      "[[build.args]]\nkey = \"${_k}\"\nvalue = \"val\"\n" "${_custom}" "setup.toml")" || _bad+=("${_out}")
+    _out="$(_parity_check_case refuse "upper_${_k}" \
+      "${_custom}" "[[build.args]]\nkey = \"${_k}\"\nvalue = \"val\"\n" "override.toml")" || _bad+=("${_out}")
+  done
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
 }
