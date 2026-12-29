@@ -270,13 +270,26 @@ _config_gen_count_valid() {
     [[ ${#1} -lt 19 || $1 < 9223372036854775808 ]]
 }
 
+_config_gen_unset_answers() {
+  local _cgr_answer _cgr_depth
+  for _cgr_answer in "$@"; do
+    _cgr_depth=${#FUNCNAME[@]}
+    while declare -p "$_cgr_answer" > /dev/null 2>&1; do
+      ((_cgr_depth-- > 0)) || return 1
+      if [[ -R $_cgr_answer ]]; then
+        unset -n "$_cgr_answer" || return 1
+      else
+        unset -v "$_cgr_answer" || return 1
+      fi
+    done
+  done
+}
+
 _config_gen_clear_answers() {
   local _cgr_var
   while IFS= read -r _cgr_var; do
     if [[ ${_cgr_var#"$1"_} =~ ^(status|nrec|[0-9]+_(nfield|name|value))$ ]]; then
-      while compgen -A variable -X "!$_cgr_var" "$_cgr_var" > /dev/null; do
-        unset -v "$_cgr_var" || return 1
-      done
+      _config_gen_unset_answers "$_cgr_var" || return 1
     fi
   done < <(compgen -A variable "$1"_)
 }
@@ -318,8 +331,13 @@ _config_gen_validate() {
 }
 
 _config_gen_publish() {
+  local _cgr_i
+  _config_gen_unset_answers "${1}_status" "${1}_nrec" || return 1
+  for _cgr_i in "${!_cgr_states[@]}"; do
+    _config_gen_unset_answers "${1}_${_cgr_i}_"{nfield,name,value} || return 1
+  done
   local -n _cgr_s="${1}_status" _cgr_n="${1}_nrec"
-  local _cgr_i _cgr_r=0 _cgr_f=0 _cgr_len
+  local _cgr_r=0 _cgr_f=0 _cgr_len
   _cgr_s=("${_cgr_states[@]}")
   _cgr_n=("${_cgr_records[@]}")
   for _cgr_i in "${!_cgr_states[@]}"; do
