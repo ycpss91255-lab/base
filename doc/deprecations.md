@@ -76,9 +76,10 @@ v1.0.0** and remove every entry's legacy path.
 - **After removal:** the old key fails differently in the two tables.
   - `runtime` under `[deploy]`: `apply` stops with an error.
   - `deploy.runtime` under `[stage:<name>]`: `apply` succeeds and prints one
-    warning that the key is not allowed. The key is ignored, so
-    `compose.yaml` loses `runtime: nvidia` for that stage and its GPU setting
-    stops working.
+    warning that the key is not allowed. Field-deploy bundle generation
+    skips the key without warning. In both cases, the stage ignores the old
+    key and uses the runtime resolved from `[deploy]` unless the stage sets
+    `deploy.gpu_runtime`.
 - **Before removal:** the v1.0.0 downstream-upgrade workflow must rewrite both
   keys, `[deploy] runtime` and every `[stage:<name>] deploy.runtime`.
 
