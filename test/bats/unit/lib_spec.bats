@@ -113,6 +113,76 @@ SCRIPT
   assert_output "$(printf '%s\n' 'one' 'two' 'last' '61ff62')"
 }
 
+@test "_load_env exports LC_ALL from the file and keeps loading non-UTF-8 lines after it (#2958)" {
+  local file1="${BATS_TEST_TMPDIR}/lc-all-utf8.env"
+  local file2="${BATS_TEST_TMPDIR}/lc-all-override.env"
+  printf 'LC_ALL=C.UTF-8\nWS_PATH=/tmp/dir-\xff\xfe/work\nLEAD=x\xc3\nENDFF=y\xff\n# note \xff\nAFTER=last\n' > "${file1}"
+  printf 'LC_ALL=ja_JP.UTF-8\n' > "${file2}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n" "$(printenv LC_ALL)" "${AFTER}"
+    printf "%s" "${WS_PATH}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${LEAD}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${ENDFF}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    _load_env "$3"
+    printenv LC_ALL
+  ' bash "${LIB}" "${file1}" "${file2}"
+  assert_success
+  assert_output "$(printf '%s\n' \
+    'C.UTF-8' \
+    'last' \
+    '2f746d702f6469722dfffe2f776f726b' \
+    '78c3' \
+    '79ff' \
+    'ja_JP.UTF-8')"
+  run env -u LC_ALL bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv LC_ALL
+  ' bash "${LIB}" "${file2}"
+  assert_success
+  assert_output "ja_JP.UTF-8"
+}
+
+@test "_load_env expands LC_ALL from the file, the caller, or unset rather than C (#2958)" {
+  local ref_only="${BATS_TEST_TMPDIR}/lc-ref-only.env"
+  local set_and_ref="${BATS_TEST_TMPDIR}/lc-set-and-ref.env"
+  printf '%s\n' 'BRACE=${LC_ALL}' 'BARE=$LC_ALL' 'WRAPPED="pre-${LC_ALL}-post"' > "${ref_only}"
+  printf '%s\n' 'BEFORE=${LC_ALL}' 'LC_ALL=ja_JP.UTF-8' 'AFTER=${LC_ALL}' > "${set_and_ref}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n%s\n%s\n" "${BRACE}" "${BARE}" "${WRAPPED}" "$(printenv LC_ALL)"
+  ' bash "${LIB}" "${ref_only}"
+  assert_success
+  assert_output "$(printf '%s\n' 'C.UTF-8' 'C.UTF-8' 'pre-C.UTF-8-post' 'C.UTF-8')"
+  run env -u LC_ALL bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "<%s>\n<%s>\n%s\n%s\n" "${BRACE}" "${BARE}" "${WRAPPED}" "${LC_ALL-<unset>}"
+  ' bash "${LIB}" "${ref_only}"
+  assert_success
+  assert_output "$(printf '%s\n' '<>' '<>' 'pre--post' '<unset>')"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n%s\n" "${BEFORE}" "${AFTER}" "$(printenv LC_ALL)"
+  ' bash "${LIB}" "${set_and_ref}"
+  assert_success
+  assert_output "$(printf '%s\n' 'C.UTF-8' 'ja_JP.UTF-8' 'ja_JP.UTF-8')"
+  run env -u LC_ALL bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "<%s>\n%s\n%s\n" "${BEFORE}" "${AFTER}" "$(printenv LC_ALL)"
+  ' bash "${LIB}" "${set_and_ref}"
+  assert_success
+  assert_output "$(printf '%s\n' '<>' 'ja_JP.UTF-8' 'ja_JP.UTF-8')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
