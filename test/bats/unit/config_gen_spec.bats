@@ -1300,3 +1300,28 @@ exit \"\${rc}\"
   assert_equal "$(cat -- "${_vars}")" ""
   assert_equal "$(cat -- "${_out}")" "keep2"
 }
+
+@test "config-gen: run strips pre-declared integer array attribute so answer values are not evaluated" {
+  _cgr_seed_subtree
+  local _pwn="${BATS_TEST_TMPDIR}/attr.pwned" _got="${BATS_TEST_TMPDIR}/attr.got"
+  local _payload="a[\$(touch '${_pwn}')]"
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 k "${_payload}" END 1
+  _cgr_exec_mode native "
+source '${CG}'
+declare -ai ans_status
+declare -ai ans_0_name
+declare -ai ans_0_value
+config_gen_run ans 1
+rc=\$?
+printf '%s|%s|%s' \"\${ans_status[0]-}\" \"\${ans_0_name[0]-}\" \"\${ans_0_value[0]-}\" > '${_got}'
+exit \"\${rc}\"
+"
+  assert_success
+  assert_output ""
+  assert_equal "${stderr}" ""
+  [[ ! -e "${_pwn}" ]] || fail "integer array attribute evaluated response value"
+  cmp -s -- "${_got}" <(printf 'present|k|%s' "${_payload}") \
+    || fail "decoded values differed: [$(cat -- "${_got}")], expected [present|k|${_payload}]"
+}
