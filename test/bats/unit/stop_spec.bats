@@ -99,6 +99,31 @@ assert_no_stop_effects() {
   [[ -e "${BATS_TEST_TMPDIR}/reclaimed" ]]
 }
 
+@test "stop forwards --help after -- without hooks or cleanup (base#2573)" {
+  record_stop_effects
+  check_down ' <--help>' --prune -- --help
+  assert_no_stop_effects
+}
+
+@test "stop forwards -h after -- without hooks or cleanup (base#2573)" {
+  record_stop_effects
+  check_down ' <-h>' --prune -- -h
+  assert_no_stop_effects
+}
+
+@test "stop propagates compose failure for forwarded help without hooks or cleanup (base#2573)" {
+  record_stop_effects
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOF'
+_compose_project() {
+  printf 'compose <%s>\n' "$*"
+  return 42
+}
+EOF
+  run -42 bash "${SANDBOX}/stop.sh" --prune -- --help
+  grep -Fx 'compose <down --remove-orphans --help>' <<< "$output"
+  assert_no_stop_effects
+}
+
 @test "test_stop_without_separator" {
   local alt="${SANDBOX%/*}/alt"
   mkdir -p "${alt}"
