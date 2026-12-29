@@ -811,3 +811,33 @@ _assert_install_cmp_read_error() {
   run ls -A "${FISH_TARGET%/*}"
   assert_output "${FISH_TARGET##*/}"
 }
+
+@test "install zsh fails with a read error and keeps _just when cmp exits 2 (#2956)" {
+  local _real_cmp _stub="${SANDBOX}/cmp-zsh"
+  _real_cmp="$(command -v cmp)"
+  _stub_cmp_once "${_stub}" 2 "${_real_cmp}"
+  _assert_install_cmp_read_error zsh "${ZSH_TARGET}" "${_stub}"
+  assert [ -e "${SANDBOX}/cmp.called" ]
+  _stub_cmp_fixed "${_stub}" 2
+  _assert_install_cmp_read_error zsh "${ZSH_TARGET}" "${_stub}"
+}
+
+@test "install replaces a symbolic link even to the same content, for every shell (#2956)" {
+  local _sh _file _linked
+  while read -r _sh _file; do
+    "${COMPLETIONS}" install --shell "${_sh}"
+    _linked="${SANDBOX}/dotfiles/${_sh}"
+    mkdir -p "${SANDBOX}/dotfiles"
+    mv "${_file}" "${_linked}"
+    cp "${_linked}" "${SANDBOX}/${_sh}.before"
+    ln -s "${_linked}" "${_file}"
+    run "${COMPLETIONS}" install --shell "${_sh}"
+    assert_success
+    assert [ -f "${_file}" ]
+    assert [ ! -L "${_file}" ]
+    cmp "${SANDBOX}/${_sh}.before" "${_file}"
+    cmp "${SANDBOX}/${_sh}.before" "${_linked}"
+  done <<< "bash ${BASH_TARGET}
+fish ${FISH_TARGET}
+zsh ${ZSH_TARGET}"
+}
