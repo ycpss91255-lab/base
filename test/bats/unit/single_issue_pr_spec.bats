@@ -343,3 +343,25 @@ setup() {
   run --separate-stderr bash "${CHECK}"
   assert_success
 }
+
+@test "single_issue_pr.sh: offline PR_BODY counts references after a CRLF backtick fence (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\r\n```\r\nCloses #2\r\n```\r\nCloses #3\r\n'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
+
+@test "single_issue_pr.sh: offline PR_BODY counts references after a CRLF tilde fence (base#1695)" {
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\r\n~~~\r\nCloses #2\r\n~~~\r\nCloses #3\r\n'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#3"* ]]
+  [[ "${stderr}" != *"#2"* ]]
+}
