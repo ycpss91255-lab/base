@@ -1765,12 +1765,8 @@ _write_setup_conf() {
     return 1
   fi
 
-  # Walk state: __current is the table whose scalar keys are in scope;
-  # __aot_cur the array-of-tables path whose block is in scope (one of
-  # the two is always empty); __aot_skip says what to do with the body of
-  # the current block: 0 copy, 1 drop (removed), 2 drop its key lines
-  # (replaced, the new fields already written).
-  local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv __fields
+  local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv __aot_val=""
+  local -a __aot_buf=()
   # __wsc_blank: blank lines read and not yet written (see _wsc_emit);
   # __wsc_nw: non-blank lines written so far; __wsc_tbl_*: where the
   # current `[table]` started and whether this save removed a key of it
@@ -1798,6 +1794,7 @@ _write_setup_conf() {
     fi
     if (( __toml )) && [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" __p
+      _wsc_flush_aot_block
       if [[ -n "${__current}" ]]; then
         _wsc_end_table
         __current=""
@@ -1836,8 +1833,8 @@ _write_setup_conf() {
         fi
         _wsc_emit "${__line}"
         if [[ -n "${__override[${__nskey}]+x}" ]]; then
-          _conf_toml_aot_fields "${__p}" "${__override[${__nskey}]}" __fields
-          _wsc_emit "${__fields}"
+          __aot_val="${__override[${__nskey}]}"
+          __aot_buf=()
           __emitted[${__nskey}]=1
           __aot_skip=2
         fi
@@ -1850,6 +1847,7 @@ _write_setup_conf() {
       # Taken before the flushes below: the TOML renderers match
       # patterns of their own, and BASH_REMATCH is one global.
       __raw="${BASH_REMATCH[1]}"
+      _wsc_flush_aot_block
       # Flush not-yet-emitted overrides belonging to the section we are
       # about to leave (those are "added" keys with no template line).
       if [[ -n "${__current}" ]]; then
@@ -1878,7 +1876,8 @@ _write_setup_conf() {
       fi
       continue
     fi
-    if (( __aot_skip == 2 )) && _conf_is_kv_line "${__line}"; then
+    if (( __aot_skip == 2 )); then
+      __aot_buf+=("${__line}")
       continue
     fi
     if [[ -z "${__line}" ]]; then
@@ -1925,7 +1924,7 @@ _write_setup_conf() {
         continue
       fi
       if [[ -n "${__override[${__nskey}]+x}" ]]; then
-        _conf_fmt_kv "${__toml}" "${__rest}" "${__override[${__nskey}]}" __kv
+        _conf_fmt_kv_keep "${__toml}" "${__rest}" "${__override[${__nskey}]}" "${__line}" __kv
         _wsc_emit "${__kv}"
         __emitted[${__nskey}]=1
         continue
@@ -1934,6 +1933,7 @@ _write_setup_conf() {
     _wsc_emit "${__line}"
   done
 
+  _wsc_flush_aot_block
   # Flush leftovers belonging to the final section / final block kind
   if [[ -n "${__current}" ]]; then
     # No header follows, so no separator is owed to one: the file keeps
@@ -2385,6 +2385,168 @@ _CONF_ADD_TABLE_NOTE="# added by setup add; removed with its last entry"
 # file it started from (base#1363).
 _CONF_ADD_DECL_NOTE="# setup remove restores this once the list is empty: "
 
+_conf_toml_skip_triple() {
+  local _ctst_line="${1}" _ctst_q="${2}" _ctst_esc="${3}"
+  local -n _ctst_i="${4}"
+  local _ctst_n=${#_ctst_line} _ctst_del="${_ctst_q}${_ctst_q}${_ctst_q}" _ctst_c
+  _ctst_i=$(( _ctst_i + 3 ))
+  while (( _ctst_i < _ctst_n )); do
+    _ctst_c="${_ctst_line:_ctst_i:1}"
+    if (( _ctst_esc )) && [[ "${_ctst_c}" == '\' ]]; then
+      _ctst_i=$(( _ctst_i + 2 )); continue
+    fi
+    if [[ "${_ctst_line:_ctst_i:3}" == "${_ctst_del}" ]]; then
+      while [[ "${_ctst_line:_ctst_i+3:1}" == "${_ctst_q}" ]]; do _ctst_i=$(( _ctst_i + 1 )); done
+      _ctst_i=$(( _ctst_i + 3 ))
+      return 0
+    fi
+    _ctst_i=$(( _ctst_i + 1 ))
+  done
+  return 1
+}
+
+_conf_toml_inline_comment() {
+  local _ctic_line="${1-}"
+  local -n _ctic_out="${2:?"${FUNCNAME[0]}: missing outvar"}"
+  _ctic_out=""
+  [[ "${_ctic_line}" == *'#'* ]] || return 0
+  local _ctic_i=0 _ctic_n=${#_ctic_line} _ctic_st=0 _ctic_eq=0 _ctic_ws=-1 _ctic_c
+  while (( _ctic_i < _ctic_n )); do
+    _ctic_c="${_ctic_line:_ctic_i:1}"
+    if (( _ctic_st == 0 )); then
+      if [[ "${_ctic_c}" == ' ' || "${_ctic_c}" == $'\t' ]]; then
+        if (( _ctic_ws < 0 )); then _ctic_ws="${_ctic_i}"; fi
+      elif [[ "${_ctic_c}" == '#' && "${_ctic_eq}" -eq 1 ]]; then
+        if (( _ctic_ws >= 0 )); then _ctic_out="${_ctic_line:_ctic_ws}"; else _ctic_out="${_ctic_line:_ctic_i}"; fi
+        return 0
+      elif [[ "${_ctic_c}" == '"' ]]; then
+        _ctic_ws=-1
+        if [[ "${_ctic_line:_ctic_i:3}" == '"""' ]]; then
+          _conf_toml_skip_triple "${_ctic_line}" '"' 1 _ctic_i || return 0
+          continue
+        fi
+        _ctic_st=1
+      elif [[ "${_ctic_c}" == "'" ]]; then
+        _ctic_ws=-1
+        if [[ "${_ctic_line:_ctic_i:3}" == "'''" ]]; then
+          _conf_toml_skip_triple "${_ctic_line}" "'" 0 _ctic_i || return 0
+          continue
+        fi
+        _ctic_st=2
+      else
+        _ctic_ws=-1
+        if [[ "${_ctic_c}" == '=' ]]; then _ctic_eq=1; fi
+      fi
+    elif (( _ctic_st == 1 )); then
+      if [[ "${_ctic_c}" == '\' ]]; then _ctic_i=$(( _ctic_i + 1 ))
+      elif [[ "${_ctic_c}" == '"' ]]; then _ctic_st=0; fi
+    elif [[ "${_ctic_c}" == "'" ]]; then
+      _ctic_st=0
+    fi
+    _ctic_i=$(( _ctic_i + 1 ))
+  done
+}
+
+_conf_fmt_kv_keep() {
+  local _cfkk_toml="${1-0}" _cfkk_k="${2-}" _cfkk_v="${3-}" _cfkk_orig="${4-}"
+  local -n _cfkk_out="${5:?"${FUNCNAME[0]}: missing outvar"}"
+  _conf_fmt_kv "${_cfkk_toml}" "${_cfkk_k}" "${_cfkk_v}" _cfkk_out
+  if (( _cfkk_toml )); then
+    local _cfkk_cmt=""
+    _conf_toml_inline_comment "${_cfkk_orig}" _cfkk_cmt
+    _cfkk_out+="${_cfkk_cmt}"
+  fi
+}
+
+_conf_toml_rewrite_aot_block() {
+  local _cr_path="${1:?}" _cr_val="${2-}"
+  local -n _cr_in="${3:?}" _cr_out="${4:?}"
+  local _cr_fields="" _cr_fl _cr_fk _cr_i _cr_last=-1 _cr_l _cr_k _cr_cmt
+  local -a _cr_order=()
+  local -A _cr_map=() _cr_done=()
+  _cr_out=()
+  _conf_toml_aot_fields "${_cr_path}" "${_cr_val}" _cr_fields
+  while IFS= read -r _cr_fl; do
+    [[ -n "${_cr_fl}" ]] || continue
+    _conf_line_key "${_cr_fl}" _cr_fk
+    [[ -n "${_cr_fk}" ]] || continue
+    _cr_order+=("${_cr_fk}")
+    _cr_map["${_cr_fk}"]="${_cr_fl}"
+  done <<< "${_cr_fields}"
+  for (( _cr_i = 0; _cr_i < ${#_cr_in[@]}; _cr_i++ )); do
+    if _conf_is_kv_line "${_cr_in[_cr_i]}"; then _cr_last="${_cr_i}"; fi
+  done
+  if (( _cr_last < 0 )); then
+    for _cr_fk in ${_cr_order[@]+"${_cr_order[@]}"}; do _cr_out+=("${_cr_map[${_cr_fk}]}"); done
+    for (( _cr_i = 0; _cr_i < ${#_cr_in[@]}; _cr_i++ )); do _cr_out+=("${_cr_in[_cr_i]}"); done
+    return 0
+  fi
+  for (( _cr_i = 0; _cr_i < ${#_cr_in[@]}; _cr_i++ )); do
+    _cr_l="${_cr_in[_cr_i]}"
+    if _conf_is_kv_line "${_cr_l}"; then
+      _conf_line_key "${_cr_l}" _cr_k
+      _conf_toml_inline_comment "${_cr_l}" _cr_cmt
+      if [[ -n "${_cr_k}" && -n "${_cr_map[${_cr_k}]+x}" && -z "${_cr_done[${_cr_k}]+x}" ]]; then
+        _cr_out+=("${_cr_map[${_cr_k}]}${_cr_cmt}")
+        _cr_done["${_cr_k}"]=1
+      elif [[ -n "${_cr_cmt}" ]]; then
+        _cr_out+=("${_cr_cmt#"${_cr_cmt%%[![:space:]]*}"}")
+      fi
+    else
+      _cr_out+=("${_cr_l}")
+    fi
+    if (( _cr_i == _cr_last )); then
+      for _cr_fk in ${_cr_order[@]+"${_cr_order[@]}"}; do
+        if [[ -z "${_cr_done[${_cr_fk}]+x}" ]]; then
+          _cr_out+=("${_cr_map[${_cr_fk}]}")
+          _cr_done["${_cr_fk}"]=1
+        fi
+      done
+    fi
+  done
+}
+
+_conf_toml_flush_aot_block() {
+  local _cfab_dst="${1:?}" _cfab_path="${2:?}" _cfab_val="${3-}"
+  local -n _cfab_buf="${4:?}"
+  local -a _cfab_out=()
+  local _cfab_i
+  _conf_toml_rewrite_aot_block "${_cfab_path}" "${_cfab_val}" _cfab_buf _cfab_out
+  for (( _cfab_i = 0; _cfab_i < ${#_cfab_out[@]}; _cfab_i++ )); do
+    printf '%s\n' "${_cfab_out[_cfab_i]}" >> "${_cfab_dst}"
+  done
+  _cfab_buf=()
+}
+
+_conf_toml_aot_count() {
+  local _ctac_src="${1:?}" _ctac_path="${2:?}" _ctac_line _ctac_hline _ctac_p
+  local -n _ctac_out="${3:?}"
+  _ctac_out=0
+  while IFS= read -r _ctac_line || [[ -n "${_ctac_line}" ]]; do
+    _conf_toml_header_uncomment "${_ctac_line}" _ctac_hline
+    if [[ "${_ctac_hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
+      _conf_header_name "${BASH_REMATCH[1]}" _ctac_p
+      if [[ "${_ctac_p}" == "${_ctac_path}" ]]; then _ctac_out=$(( _ctac_out + 1 )); fi
+    fi
+  done < "${_ctac_src}"
+}
+
+_wsc_flush_aot_block() {
+  (( __aot_skip == 2 )) || return 0
+  local -a _wfab_out=()
+  local _wfab_i
+  _conf_toml_rewrite_aot_block "${__aot_cur}" "${__aot_val}" __aot_buf _wfab_out
+  for (( _wfab_i = 0; _wfab_i < ${#_wfab_out[@]}; _wfab_i++ )); do
+    if [[ -z "${_wfab_out[_wfab_i]}" ]]; then
+      __wsc_blank=$(( __wsc_blank + 1 ))
+    else
+      _wsc_emit "${_wfab_out[_wfab_i]}"
+    fi
+  done
+  __aot_buf=()
+  __aot_skip=0
+}
+
 # _conf_upsert_scalar <src> <dst> <toml> <section> <key> <value> [<note>]
 #
 # The scalar half of _upsert_conf_value: rewrite <src> into <dst> with
@@ -2395,7 +2557,7 @@ _conf_upsert_scalar() {
   local _src="${1:?}" _dst="${2:?}" _toml="${3:?}"
   local _section="${4:?}" _key="${5:?}" _value="${6-}" _note="${7-}"
 
-  local __line __hline __current="" __raw __rest __kv __hdr
+  local __line __hline __current="" __raw __rest __kv __kv_out __hdr
   local __matched=0 __in_sect=0 __sect_found=0
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
@@ -2438,7 +2600,8 @@ _conf_upsert_scalar() {
     if (( __in_sect )) && _conf_is_kv_line "${__line}"; then
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
-        printf '%s\n' "${__kv}" >> "${_dst}"
+        _conf_fmt_kv_keep "${_toml}" "${_key}" "${_value}" "${__line}" __kv_out
+        printf '%s\n' "${__kv_out}" >> "${_dst}"
         __matched=1
         continue
       fi
@@ -2512,25 +2675,20 @@ _conf_toml_upsert_aot() {
 
   local __line __hline __p __total=0 __seen=0 __in_block=0 __replacing=0 __matched=0
   local __cur_table="" __in_aot=0 __eap=""
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
-    _conf_toml_header_uncomment "${__line}" __hline
-    if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
-      _conf_header_name "${BASH_REMATCH[1]}" __p
-      [[ "${__p}" == "${_path}" ]] && __total=$(( __total + 1 ))
-    fi
-  done < "${_src}"
+  local -a __aot_buf=()
+  _conf_toml_aot_count "${_src}" "${_path}" __total
 
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
     _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" __p
+      if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; __replacing=0; fi
       if (( __in_block && !__matched && __seen == __total )); then
         _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
         printf '[[%s]]\n%s\n\n' "${_path}" "${__fields}" >> "${_dst}"
         __matched=1
       fi
       __in_block=0
-      __replacing=0
       __in_aot=1
       __cur_table=""
       if [[ "${__p}" == "${_path}" ]]; then
@@ -2538,23 +2696,24 @@ _conf_toml_upsert_aot() {
         __in_block=1
         printf '%s\n' "${__line}" >> "${_dst}"
         if (( __seen == _index )); then
-          printf '%s\n' "${__fields}" >> "${_dst}"
+          __aot_buf=()
           __replacing=1
           __matched=1
         fi
         continue
       fi
     elif [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
+      _conf_header_name "${BASH_REMATCH[1]}" __cur_table
+      if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; __replacing=0; fi
       if (( __in_block && !__matched && __seen == __total )); then
         _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
         printf '[[%s]]\n%s\n\n' "${_path}" "${__fields}" >> "${_dst}"
         __matched=1
       fi
       __in_block=0
-      __replacing=0
       __in_aot=0
-      _conf_header_name "${BASH_REMATCH[1]}" __cur_table
-    elif (( __replacing )) && _conf_is_kv_line "${__line}"; then
+    elif (( __replacing )); then
+      __aot_buf+=("${__line}")
       continue
     elif (( ! __in_aot )) \
          && _conf_toml_empty_array_decl "${__line}" "${__cur_table}" __eap \
@@ -2571,6 +2730,7 @@ _conf_toml_upsert_aot() {
     printf '%s\n' "${__line}" >> "${_dst}"
   done < "${_src}"
 
+  if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; fi
   if (( !__matched )); then
     printf '\n' >> "${_dst}"
     _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
