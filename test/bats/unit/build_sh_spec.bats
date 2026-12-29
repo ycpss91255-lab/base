@@ -1640,3 +1640,43 @@ EOF
   run bash "${SANDBOX}/build.sh" runtime-test
   _assert_runtime_test_disabled_failure
 }
+
+_assert_runtime_test_overlay_file() {
+  local _repo="${TEMP_DIR}/repo\${NAME}" _want_file _got_file
+  _seed_runtime_test_sandbox
+  cp -a "${SANDBOX}" "${_repo}"
+  _install_rt_overlay_docker_stub
+  _want_file="$(readlink -f -- "${TEMP_DIR}")/repo\$\${NAME}/compose.yaml"
+
+  run env "$@" TEST_TOOLS_IMAGE=pinned:1 bash "${_repo}/build.sh" runtime-test
+  assert_success
+  _got_file="$(yq -r '.services["runtime-test"].extends.file' "${RT_OVERLAY_COPY}")"
+  assert_equal "${_got_file}" "${_want_file}"
+}
+
+@test "build.sh runtime-test escapes literal \${NAME} in overlay extends.file when NAME is unset (#2933)" {
+  _assert_runtime_test_overlay_file -u NAME
+}
+
+@test "build.sh runtime-test escapes literal \${NAME} in overlay extends.file when NAME is set (#2933)" {
+  _assert_runtime_test_overlay_file NAME=other
+}
+
+@test "build.sh runtime-test escapes literal \${NAME} in overlay image (#2933)" {
+  local _got_img _overlay_path
+  _seed_runtime_test_sandbox
+  {
+    echo "USER_NAME=tester"
+    echo "PROJECT_NAME=mockuser-mockimg"
+  } > "${SANDBOX}/.env.generated"
+  _install_rt_overlay_docker_stub
+
+  run env -u NAME DOCKER_HUB_USER="mock\${NAME}" IMAGE_NAME="img\${NAME}" TEST_TOOLS_IMAGE=pinned:1 bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  assert [ -s "${RT_OVERLAY_PATH_FILE}" ]
+  assert [ -f "${RT_OVERLAY_COPY}" ]
+  _overlay_path="$(cat "${RT_OVERLAY_PATH_FILE}")"
+  assert [ ! -e "${_overlay_path}" ]
+  _got_img="$(yq -r '.services["runtime-test"].image' "${RT_OVERLAY_COPY}")"
+  assert_equal "${_got_img}" "mock\$\${NAME}/img\$\${NAME}:runtime-test"
+}
