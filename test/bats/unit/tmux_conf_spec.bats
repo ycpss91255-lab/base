@@ -401,3 +401,80 @@ _tmux_shortcut_uses_prefix() {
     assert_failure
   fi
 }
+
+_tmux_documentable_chords() {
+  awk '
+    function bare(s) {
+      if (length(s) > 2 && s ~ /^["\047].*["\047]$/) return substr(s, 2, length(s) - 2)
+      return s
+    }
+    BEGIN { bound["prefix\td"]; bound["prefix\tw"]; bound["prefix\tD"] }
+    /^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+prefix[[:space:]]/ { bound["prefix-key\t" $4] }
+    /^[[:space:]]*(un)?bind-key[[:space:]]/ {
+      table = "prefix"
+      for (i = 2; i < NF && $i ~ /^-./; i++) {
+        if ($i == "-T") table = $(++i)
+        else if ($i == "-N") i++
+        else if ($i ~ /n/) table = "root"
+      }
+      if ($1 == "unbind-key") delete bound[table "\t" bare($i)]
+      else bound[table "\t" bare($i)]
+    }
+    END { for (chord in bound) print chord }
+  ' "${CONF}"
+}
+
+_tmux_readme_row_chords() {
+  awk -F'\t' '
+    function is_mod(s) { return tolower(s) ~ /^(prefix|ctrl|control|alt|meta)$/ }
+    function add_mod(s) {
+      s = tolower(s)
+      if (s ~ /^c/) ctrl = "C-"
+      else if (s != "prefix") alt = "M-"
+    }
+    function emit(key) {
+      print table "\t" alt ctrl key "\t" $1 " => " $2
+      seen++; ctrl = base_ctrl; alt = base_alt
+    }
+    function token(s, parts, count, j) {
+      while (match(s, /^[A-Za-z]+[+-]./) && (is_mod(substr(s, 1, RLENGTH - 2)) || s ~ /^[CM]-/)) {
+        add_mod(substr(s, 1, RLENGTH - 2))
+        s = substr(s, RLENGTH)
+      }
+      if (is_mod(s)) { add_mod(s); return }
+      count = (length(s) > 1) ? split(s, parts, "/") : 0
+      if (count < 2) { emit(s); return }
+      for (j = 1; j <= count; j++) emit(parts[j])
+    }
+    function gap(s) {
+      if (s ~ />/) ctrl = alt = base_ctrl = base_alt = ""
+      if (s ~ /</) { base_ctrl = ctrl; base_alt = alt }
+    }
+    {
+      cell = $1; seen = 0; ctrl = alt = base_ctrl = base_alt = ""
+      plain = tolower(cell); gsub(/(no|without)[[:space:]-]+prefix/, "", plain)
+      table = (plain ~ /prefix/) ? "prefix" : "root"
+      if (table == "root" && tolower($2) ~ /^[^a-z]*prefix([[:space:]]+key)?[^a-z]*$/) table = "prefix-key"
+      while (match(cell, /kbd:\[[^]]*\]|`[^`]+`/)) {
+        gap(substr(cell, 1, RSTART - 1))
+        body = substr(cell, RSTART, RLENGTH); cell = substr(cell, RSTART + RLENGTH)
+        sub(/^(kbd:\[|`)/, "", body); sub(/[]`]$/, "", body)
+        n = split(body, word, /[[:space:],]+/)
+        for (i = 1; i <= n; i++) if (word[i] != "" && (word[i] != "+" || i == n)) token(word[i])
+      }
+      if (!seen) print table "\t(no key)\t" $1 " => " $2
+    }
+  '
+}
+
+@test "README.adoc shortcut table rows all resolve to a tmux.conf or default binding" {
+  local _rows _unresolved
+  _rows="$(_tmux_readme_shortcut_rows)"
+  assert [ -n "${_rows}" ]
+
+  _unresolved="$(awk -F'\t' '
+    NR == FNR { bound[$1 FS $2]; next }
+    !(($1 FS $2) in bound) { print $1 " " $2 ": " $3 }
+  ' <(_tmux_documentable_chords) <(_tmux_readme_row_chords <<< "${_rows}"))"
+  assert_equal "${_unresolved}" ""
+}
