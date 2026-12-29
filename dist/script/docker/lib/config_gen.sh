@@ -265,6 +265,7 @@ config_gen_tables() {
 }
 
 _config_gen_count_valid() {
+  # shellcheck disable=SC2071
   [[ $1 =~ ^(0|[1-9][0-9]{0,18})$ ]] &&
     [[ ${#1} -lt 19 || $1 < 9223372036854775808 ]]
 }
