@@ -416,7 +416,7 @@ EOS
   run cat "${DOCKER_LOG}"
   assert_output --partial "rmi r:devel-kept-${_hex_a}"
   assert_output --partial "rmi r:devel-kept-bbbbbbbbbbbb"
-  refute_output --partial "rmi r:devel-kept-aaaaaaaaaaaa"
+  refute_line "rmi r:devel-kept-aaaaaaaaaaaa"
   assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
   assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
 
@@ -431,7 +431,7 @@ EOS
   run cat "${DOCKER_LOG}"
   assert_output --partial "rmi r:devel-kept-${_hex_a}"
   assert_output --partial "rmi r:devel-kept-bbbbbbbbbbbb"
-  refute_output --partial "rmi r:devel-kept-aaaaaaaaaaaa"
+  refute_line "rmi r:devel-kept-aaaaaaaaaaaa"
   assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
   assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
 }

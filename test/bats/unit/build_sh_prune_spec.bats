@@ -959,7 +959,7 @@ _assert_no_prune_help() {
   assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
   run cat "${DOCKER_TAG_LOG}"
   assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
-  refute_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  refute_line --regexp 'mockuser/mockimg:devel-kept-aaaa11111111$'
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 
@@ -970,7 +970,7 @@ _assert_no_prune_help() {
   assert_success
   run cat "${DOCKER_RMI_LOG}"
   assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
-  refute_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  refute_line --regexp 'mockuser/mockimg:devel-kept-aaaa11111111$'
 
   : > "${DOCKER_TAG_LOG}"
   : > "${DOCKER_RMI_LOG}"

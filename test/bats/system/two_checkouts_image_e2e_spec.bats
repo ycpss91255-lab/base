@@ -273,14 +273,23 @@ EOS
   docker image inspect "${_a_id}" >/dev/null
 }
 
+_add_fresh_layer() {
+  local _with_layer
+  _with_layer="$(awk '{ print } /^FROM devel-base AS devel$/ { print "RUN date > /built-at" }' "$1/Dockerfile")"
+  printf '%s\n' "${_with_layer}" > "$1/Dockerfile"
+}
+
 @test "prune --images applies default 24h and --until age cutoff to real kept images without touching host images (base#1551)" {
   _init_pair
   _write_dockerfile "${A}" "${UNIQ}-age-A"
   _write_dockerfile "${B}" "${UNIQ}-age-B"
+  _add_fresh_layer "${A}"
   run "${A}/script/build.sh" --no-cache devel
   [ "${status}" -eq 0 ] || { echo "${output}"; false; }
-  local _a_id _a_12
+  local _a_id _a_12 _a_created
   _a_id="$(_img_id "${TAG_PREFIX}:devel")"
+  _a_created="$(date -d "$(docker image inspect --format '{{.Created}}' "${_a_id}")" +%s)"
+  (( $(date +%s) - _a_created < 3600 ))
   _a_12="${_a_id#sha256:}"
   _a_12="${_a_12:0:12}"
 
