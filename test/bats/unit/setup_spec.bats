@@ -2251,3 +2251,136 @@ EOF
   run cmp "${TEMP_DIR}/before.toml" "${TEMP_DIR}/setup.toml"
   assert_success
 }
+
+_run_setup_apply_in() {
+  local _repo="$1"
+  run bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply --base-path "$1" 2>&1
+  ' _ "${_repo}"
+}
+
+_assert_local_stale_warn() {
+  local _out="$1" _mount="$2" _warn_line=""
+  _warn_line="$(printf '%s\n' "${_out}" | grep 'WARN' | grep -F 'setup.local.toml' | grep -F -- "${_mount}" || true)"
+  [[ -n "${_warn_line}" ]] || fail "expected WARN line naming setup.local.toml and '${_mount}', got: ${_out}"
+  [[ "${_out}" != *"Replaced it in"* ]] || fail "unexpected rewrite claim in output: ${_out}"
+  [[ "${_out}" != *"Commit the updated setup.toml"* ]] || fail "unexpected commit hint in output: ${_out}"
+}
+
+@test "apply keeps setup.toml and setup.local.toml untouched when stale workspace mount comes from setup.local.toml (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/srv/mine"
+target = "/workspace"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  _run_setup_apply_in "${_repo}"
+  assert_success
+  _assert_local_stale_warn "${output}" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+  assert [ ! -e "${_repo}/setup.toml.bak" ]
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	/srv/mine:/workspace'
+
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "apply keeps setup.toml untouched when setup.local.toml has stale /work mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/srv/mine"
+target = "/workspace"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  _run_setup_apply_in "${_repo}"
+  assert_success
+  _assert_local_stale_warn "${output}" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "apply still rewrites stale workspace mount in setup.toml when setup.local.toml does not define volumes (#3139)" {
+  local _repo_plain="${TEMP_DIR}/repo_plain"
+  local _repo_local="${TEMP_DIR}/repo_local"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo_plain}" "${_repo_local}"
+  local _plain_real _local_real
+  _plain_real="$(cd "${_repo_plain}" && pwd -P)"
+  _local_real="$(cd "${_repo_local}" && pwd -P)"
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_plain}/setup.toml"
+  _run_setup_apply_in "${_repo_plain}"
+  assert_success
+  assert_output --partial "Replaced it in ${_repo_plain}/setup.toml"
+  assert_output --partial "'${_mount}'"
+  run toml_bridge_parse "${_repo_plain}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	${WS_PATH}:/home/${USER_NAME}/work'
+  run grep '^WS_PATH=' "${_repo_plain}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_plain_real}"
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_local}/setup.toml"
+  cat > "${_repo_local}/setup.local.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  cp "${_repo_local}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  _run_setup_apply_in "${_repo_local}"
+  assert_success
+  assert_output --partial "Replaced it in ${_repo_local}/setup.toml"
+  assert_output --partial "'${_mount}'"
+  run cmp "${_repo_local}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+  run toml_bridge_parse "${_repo_local}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	${WS_PATH}:/home/${USER_NAME}/work'
+  run grep '^WS_PATH=' "${_repo_local}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_local_real}"
+}

@@ -8798,7 +8798,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
-### test/bats/unit/setup_spec.bats (138)
+### test/bats/unit/setup_spec.bats (141)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8953,6 +8953,9 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts a per-stage key, [logging.<svc>] and a free-form reader key (base#1328)` | - |
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
+| `apply keeps setup.toml and setup.local.toml untouched when stale workspace mount comes from setup.local.toml (#3139)` | - |
+| `apply keeps setup.toml untouched when setup.local.toml has stale /work mount (#3139)` | - |
+| `apply still rewrites stale workspace mount in setup.toml when setup.local.toml does not define volumes (#3139)` | - |
 
 ### test/bats/unit/setup_workspace_slot_spec.bats (25)
 
