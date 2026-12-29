@@ -17,7 +17,7 @@ closing_refs() {
   {
     printf '%s\n' "${PR_COMMITS:-}" |
       awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
-      sed 's/`[^`]*`/./g' |
+      sed "s/\`[^\`]*\`/./g" |
       sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g'
     if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
       printf '.\n'
@@ -32,7 +32,7 @@ closing_refs() {
           }
           !fence
         ' |
-        sed 's/`[^`]*`/./g' |
+        sed "s/\`[^\`]*\`/./g" |
         sed -e ':a' -e '$!{N;ba;}' -e 's/<!--[^>]*-->//g'
     fi
   } |
