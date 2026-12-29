@@ -287,6 +287,10 @@ setup 只在第一次 scaffold，之后永不覆写，你自己的值放在那�
   列在 [upgrade.sh 会改写你 repo 里的哪些文件](#upgradesh-会改写你-repo-里的哪些文件)。
 - **本机**、gitignored、属于你：`setup.local.toml` 与 `.env.local`。
 
+用 `setup set` 修改单行值或在 TUI 中保存时，每个键都会保留自己的行尾注释。
+例如，`mode = "host" # LAN` 会变成 `mode = "bridge" # LAN`。
+清单中的字段和 `setup set --local` 也一样。引号内的 `#` 属于值。
+
 `.env.generated` 保留后缀的理由不同 —— 它只喂 compose 的 `${VAR}` 插值、
 从不进容器，后缀标的是类别而非归属。
 
