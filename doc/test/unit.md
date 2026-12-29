@@ -425,12 +425,13 @@ empty API answer).
 | `name_host_groups: a nameless gid triggers sudo groupadd hostgrp<gid>` | #589 behaviour (mocked) |
 | `name_host_groups: a named gid does not trigger groupadd` | #589 idempotent skip (mocked) |
 
-### test/bats/unit/bridge_call_sites_spec.bats (7)
+### test/bats/unit/bridge_call_sites_spec.bats (10)
 
 the Go config-gen path replaces bridge call sites one by one while both
 paths coexist; without an inventory, progress is only answerable by grep.
 The spec scans dist/ for non-comment call sites outside toml_bridge.sh and
-compares the `file:line` set with the first column of the inventory table.
+compares the `file:func` set (with `#N` for repeated calls in one function
+and `<top>` outside functions) with the first column of the inventory table.
 Expected rows below are the worked literals from the issue, not recomputed
 from the scan.
 
@@ -440,9 +441,12 @@ from the scan.
 | `the real tree and the inventory agree` | the load-bearing case: it ties the doc to the dist/ scan so a new or removed bridge call site cannot land without a row (base#1939). |
 | `each known call site has exactly one row with its slice` | pins the ten call sites named in the issue to their slice, so a row cannot be dropped or re-slotted silently. |
 | `config-gen command and status columns are never empty` | a row without a Go command or status is an inventory that maps nothing; this stops placeholders being left blank. |
-| `an unlisted call site fails the spec and names its file:line` | proves the scan detects an unlisted site and tells the author where, not just that something is wrong. |
-| `a stale row fails the spec and names its file:line` | proves a row whose call site is gone is reported, so the doc cannot rot after a refactor. |
+| `an unlisted call site fails the spec and names its key` | proves the scan detects an unlisted site and tells the author where, not just that something is wrong. |
+| `a stale row fails the spec and names its key` | proves a row whose call site is gone is reported, so the doc cannot rot after a refactor. |
 | `a duplicate row fails the spec` | proves one site cannot be listed twice, which would hide a missing neighbour behind a matching count. |
+| `prepending a line to a lib file keeps the inventory green` | - |
+| `an extra call inside a listed function fails and names its numbered key` | - |
+| `a call outside any function fails and names file:<top>` | - |
 
 ### test/bats/unit/build/options_spec.bats (8)
 
@@ -3119,7 +3123,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_spec.bats (14)
+### test/bats/unit/deploy_compose_spec.bats (18)
 
 | Test | Description |
 |------|-------------|
@@ -3137,6 +3141,10 @@ not inherit it.
 | `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
 | `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
 | `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
+| `_generate_resolved_compose: invalid [lifecycle] restart warns once with bad value and fallback unless-stopped (#2972)` | - |
+| `_generate_resolved_compose: valid, empty, and unset [lifecycle] restart stay quiet while invalid warns (#2972)` | - |
+| `_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)` | - |
+| `_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)` | - |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 
@@ -3701,7 +3709,7 @@ force-rewrite).
 | `migration (entrypoint-orchestrator): the WARN notice logs dockerfile_entrypoint_advisory (base#1364)` | A WARN-severity advisory carrying an INFO-style "started" body is the mismatch the issue reports. The body has to name the advisory: a WARN that changed nothing logged as, say, upgrade_completed would be the same mismatch with a different word |
 | `dockerfile_migrate.sh: no log call uses the upgrade_started body (base#1364)` | The three runtime arms above sample the lib; this pins the rest of its log calls, none of which announces the upgrade |
 
-### test/bats/unit/dockerignore_spec.bats (11)
+### test/bats/unit/dockerignore_spec.bats (12)
 
 Unit tests for the `.dockerignore` canonical-sync helpers in
 `script/docker/lib/gitignore.sh` (#604). `_canonical_dockerignore_entries`
@@ -3712,6 +3720,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 
 | Test | Description |
 |------|-------------|
+| `_canonical_dockerignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)` | - |
 | `_canonical_dockerignore_entries: emits the derived-artifact set (#604)` | Membership |
 | `_canonical_dockerignore_entries: shares the single canonical source with gitignore (no drift) (#604)` | Anti-drift invariant |
 | `_canonical_dockerignore_entries: list is stable order (#604)` | Deterministic output |
@@ -4404,13 +4413,15 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (55)
+### test/bats/unit/gitignore_spec.bats (57)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
 
 | Test | Description |
 |------|-------------|
+| `_canonical_gitignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)` | - |
+| `_sync_gitignore: git ignores every numbered backup setup reset can write (#2732)` | - |
 | `_canonical_gitignore_entries: emits exactly the canonical lines, and not one substitution (#502, #507, #606, #832, #879, #893, #868, #1133, #1137)` | - |
 | `_canonical_gitignore_entries: advertises setup.local.toml again (#893)` | - |
 | `no entry is both canonical and retired (#893)` | - |
@@ -4721,7 +4732,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (78)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4736,6 +4747,10 @@ the source INI where it was, writes no target, and says so
 
 | Test | Description |
 |------|-------------|
+| `init prints working localized restore commands for both INI layers under a path with a space (#2732)` | - |
+| `init reuses identical INI backups beyond a numbering gap (#2732)` | - |
+| `init keeps both INI layers when their backup destinations are unusable (#2732)` | - |
+| `init preserves both INI layers alongside earlier backups (#2732)` | - |
 | `_migrate_ini_to_toml converts scalar keys to quoted TOML strings (#1137)` | A plain scalar key becomes a TOML quoted string |
 | `_migrate_ini_to_toml emits empty values as empty TOML strings (#1137)` | Empty values become empty TOML strings |
 | `_migrate_ini_to_toml converts image rule_N to [[image.rules]] (#1137)` | The eight numbered-key patterns each become the right AoT shape |
@@ -8333,7 +8348,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (237)
+### test/bats/unit/setup_cmd_spec.bats (246)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8350,6 +8365,15 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 
 | Test | Description |
 |------|-------------|
+| `apply names the numbered legacy backup with a working restore command in each locale (#2732)` | - |
+| `apply reuses an identical legacy backup beyond a numbering gap (#2732)` | - |
+| `reset refuses an unusable backup destination without changing the source (#2732)` | - |
+| `reset words the numbered backup notice differently in each locale (#2732)` | - |
+| `reset restore commands run as printed for all three files under a path with a space (#2732)` | - |
+| `apply promotes legacy caches without replacing an older backup (#2732)` | - |
+| `reset prints a working numbered restore command in each locale (#2732)` | - |
+| `reset reuses identical backups beyond a numbering gap (#2732)` | - |
+| `reset preserves all three originals and numbers changed copies (#2732)` | - |
 | `main no-arg prints help and exits 0 (#49 Phase B-4 BREAKING)` | - |
 | `main legacy flag-only invocation now errors (#49 Phase B-4 BREAKING)` | - |
 | `main apply subcommand regenerates .env + compose.yaml` | - |
@@ -8912,7 +8936,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `fresh bootstrap: empty dir + main apply emits workspace mount in compose.yaml (#201 regression)` | - |
 | `workspace opt-out: cleared mount_1 means no workspace mount in compose` | - |
 | `setup.sh remove: slot 1 of [volumes] is refused, so WS_PATH is not redirected into a surviving bind` | base#1148. Removing an entry of a `[[volumes]]` array COMPACTS the ones after it, and slot 1 is the workspace bind -- by POSITION and nothing else. So `setup.sh remove volumes.mount_1` promoted the operator's next bind into the workspace position. Measured on this fixture: the removal reported success and exit 0, no warning was emitted, and `_reconcile_workspace_path` read the promoted absolute source as a deliberately pinned workspace -- WS_PATH resolved to the data directory, so the container's workspace bound there instead of the repo. The removal is refused now, which is asked here of the reconciliation and of the real merge rather than of the file text. |
-| `setup.sh remove: a refused slot-1 removal leaves no bind for the stale-path rewrite to overwrite` | base#1148, the other face of the same promotion. When the bind compacted into slot 1 names a source that does NOT exist on this machine, the reconciliation does not stay quiet: it reads it as a stale absolute path, WARNs `conf_mount_stale_path`, and rewrites slot 1 to the portable workspace mount -- so the operator's own bind is gone from the file on the next apply, replaced by a workspace mount they did not ask for. With the removal refused there is nothing in slot 1 but the workspace bind, so the reconciliation says nothing and writes nothing. |
+| `setup.sh remove: a refused slot-1 removal leaves no bind for the stale-path rewrite to overwrite` | base#1148, the other face of the same promotion. With the removal refused there is nothing in slot 1 but the workspace bind, so the reconciliation says nothing and writes nothing. |
 | `setup.sh set: clearing mount_1 still opts out with an extra bind present` | Clearing is not removing, and only the removal is contained. README publishes "clear it to opt out of mounting a workspace" and v0.9 rules that setup.sh does not re-populate it, so the command the refusal above names has to keep working on the very fixture that refusal fires on -- including leaving the extra bind in slot 2 where the operator put it. The cleared branch of the reconciliation is the silent one that touches no file, which is what the second parse pins. |
 | `setup.sh set: prints 3-line confirmation by default` | - |
 | `setup.sh set --quiet: produces empty stdout` | - |
@@ -8951,6 +8975,36 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts a per-stage key, [logging.<svc>] and a free-form reader key (base#1328)` | - |
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
+
+### test/bats/unit/setup_workspace_slot_spec.bats (25)
+
+| Test | Description |
+|------|-------------|
+| `add volumes.mount after clearing the workspace: an existing directory keeps WS_PATH (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a missing directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a file survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a named volume survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a relative directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a ${HOME} source survives apply (#2929)` | - |
+| `add volumes.mount after removing the only mount leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount to a setup.toml without [[volumes]] leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount after clearing slot 1 of two mounts appends as the third (#2929)` | - |
+| `add --local after clearing the workspace leaves setup.toml byte-identical (#2929)` | - |
+| `a data mount alone in slot 1 of setup.local.toml leaves setup.toml byte-identical (#2929)` | - |
+| `add warns when the source directory is missing and names the whole mount (#2929)` | - |
+| `add does not warn for a file, named volume, relative or variable source (#2929)` | - |
+| `add still reuses an empty slot of the other lists (#2929)` | - |
+| `apply keeps a custom container path in slot 1 and still takes WS_PATH from it (#2929)` | - |
+| `apply keeps a missing source mounted at a custom container path and says what it did (#2929)` | - |
+| `apply keeps a file, named volume, relative or variable source in slot 1 and prints WS_PATH (#2929)` | - |
+| `apply says nothing about the portable workspace mount or a cleared slot 1 (#2929)` | - |
+| `apply rewrites a stale workspace mount, naming the whole mount and the replacement (#2929)` | - |
+| `every kind of source added after removing the only mount survives apply (#2929)` | - |
+| `every kind of source added to a setup.toml without [[volumes]] survives apply (#2929)` | - |
+| `apply keeps a missing source whose container path only resembles the workspace (#2929)` | - |
+| `apply rewrites a stale workspace mount under a literal user name or /work (#2929)` | - |
+| `remove volumes.mount_1 is still refused without claiming apply overwrites the next mount (#2929)` | - |
+| `apply --print-resolved keeps the mount_1 note off stdout (#2929)` | - |
 
 ### test/bats/unit/shell_metrics_spec.bats (59)
 
@@ -10773,7 +10827,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (117)
+### test/bats/unit/tui_editor_flow_spec.bats (116)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10938,6 +10992,7 @@ the shipped tree rather than kept as a roster
 | `_do_reset: confirmed, it resets through setup.sh, re-applies and clears edits` | reset means "go back to the template". That is three things at once -- drop this repo's own layer, re-seed it from the template, and throw away the pending edits -- and leaving any one of them out gives the user a menu that still shows values the chain no longer resolves. The drop is delegated to `setup.sh reset`, which IS "replace the repo's setup.toml with the template baseline" and archives the file it replaces; a second `rm -f` here would be a second meaning for Reset. So the assertions are that the subcommand was dispatched, that apply followed it, and that the baseline afterwards is what the REAL merge answers -- the template's value, not the override the user had pending. |
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |
 | `_do_reset: the per-worktree layer survives a reset and still shows` | reset drops THIS REPO's layer and the operator's per-worktree file is not this repo's -- it is gitignored, never touched by tooling, and `setup.sh reset` leaves it alone. So a reset on a machine carrying one does not go "back to template defaults" there, and the menus have to keep showing what is actually in force rather than the template. |
+| `_do_reset: msgbox shows numbered backups and working restore commands in every locale (#2732)` | - |
 | `main: a section subcommand jumps straight to that section's editor` | `resources` is a SCHEMA_SECTIONS member, so `_tui_known_subcommand` accepts it and main dispatches straight to `_edit_section_<name>`. That CLI path is the section editor's only caller -- no menu row reaches it -- and this is the test that says so. |
 | `main: the gpu alias opens the deploy editor without the collision notice` | `deploy` is Compose's name for the GPU section and collides with `setup.sh deploy`; `gpu` is the unambiguous spelling of the same editor. The alias has to resolve to the same editor and stay silent about a collision the user has already avoided. |
 | `main: the deploy spelling opens the same editor and says which deploy it is` | the colliding spelling still works, but the user is told which of the two `deploy` commands they just got. Dropping the notice makes the two indistinguishable. |
@@ -10970,6 +11025,10 @@ the shipped tree rather than kept as a roster
 | `_edit_section_lifecycle: an unrecognised restart policy is not written` | `restart:` goes into compose verbatim; a policy docker does not know fails the service at start, so an unrecognised one is refused here and the key is left alone. |
 | `_edit_section_gui: stores the picked mode, and nothing on Esc` | the GUI editor is a single radio and the flow suite only ever proved the menu reaches it. Its job is to store the picked mode -- and to store nothing when the user escapes. |
 | `_edit_section_volumes / _edit_section_tmpfs: each opens its own list` | volumes and tmpfs are one-line wrappers over the shared list editor, and the section/prefix pair they pass is the only thing that distinguishes them. A swapped pair files a bind mount as a tmpfs. |
+| `_edit_section_volumes + _commit_and_setup: clearing mount_1 then adding in the same session keeps mount_1 empty (#2929)` | - |
+| `_edit_section_volumes + _commit_and_setup: clearing mount_1, saving, reopening then adding keeps mount_1 empty (#2929)` | - |
+| `_edit_section_volumes + _commit_and_setup: adding when setup.toml has no [[volumes]] keeps mount_1 empty (#2929)` | - |
+| `_edit_section_volumes + _commit_and_setup: adding when setup.toml declares volumes = [] keeps mount_1 empty (#2929)` | - |
 | `_render_main_menu: advanced opens the advanced sub-menu` | Advanced is the only route to security, named contexts and Reset, and the main menu is the only route to Advanced. |
 | `_render_runtime_menu: envinfo shows the guidance page and writes nothing` | the env-vars info page is guidance, not an editor -- the S2 invariant is that the TUI never writes .env. Reaching it must show the page and leave the config untouched. |
 | `_render_advanced_menu: offers per-stage when stages exist, and routes reset` | the per-stage row is conditional on the Dockerfile having a non-baseline stage, and Reset is the destructive entry. Both are dispatched from this menu and nowhere else. BOTH directions of the condition are asserted: offering per-stage on a Dockerfile with only a baseline stage opens an editor over an empty stage list, and asserting only the stages-exist branch leaves the condition itself untested -- making the row unconditional passed a suite that checked just the positive side. |
@@ -10983,7 +11042,7 @@ the shipped tree rather than kept as a roster
 | `_commit_and_setup: hashes and quotes in comments and array fields stay on their side (#2982)` | - |
 | `_commit_and_setup: every array-of-tables family keeps its inline comments (#2982)` | - |
 
-### test/bats/unit/tui_flow_spec.bats (106)
+### test/bats/unit/tui_flow_spec.bats (107)
 
 Interactive-flow tests for `setup_tui.sh` (#189). Sources `setup_tui.sh`
 directly and overrides `_tui_menu` / `_tui_select` / `_tui_inputbox` /
@@ -11087,6 +11146,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_swap_image_rule: source empty — moves target into source slot` | - |
 | `_swap_image_rule: both empty is a no-op` | - |
 | `_edit_list_section env_: add then back writes env_1` | - |
+| `_edit_list_section mount_: add keeps a cleared slot 1 empty and fills slot 2 (#2929)` | - |
 | `_edit_list_section env_: invalid value shows msgbox + retries` | - |
 | `_edit_list_section env_: empty input on existing entry marks removed` | - |
 | `_edit_list_section env_: add → next free index is max+1` | - |
@@ -11310,7 +11370,7 @@ overlay; writes no override)
 | `_edit_list_section: an unknown list has no label row, and fails rather than drawing a blank screen (base#994)` | The labels stopped being call-site arguments and became a table, and the failure mode moved with them: a missing row can no longer be a wrong argument, it is a screen with no words on it. This is the case that keeps that from rendering -- an unknown (section, prefix) pair fails loudly instead of drawing a menu whose title, Add and Back rows are empty strings, which is the silent-failure shape invariant 2 exists to refuse. |
 | `_edit_list_section: every list editor the TUI ships has a complete label row (base#994)` | The complement, and the reason the guard is not vacuous: every list the TUI actually ships has a complete row, so the failure above can only ever be a typo or an editor somebody added without a screen. The population is DERIVED from setup_tui.sh's own `_edit_list_section` call sites, because the editor this case exists to catch is the twelfth one -- added with no `_TUI_LIST_LABELS` row, which a hand-written list of eleven pairs would not know to ask about. The floor below is the only remembered number, and it is there so a derivation that silently matched nothing cannot pass over an empty set. |
 | `_edit_list_section shows mount_1 when value is non-empty` | - |
-| `_edit_list_section add reuses empty mount_1 slot instead of leapfrogging` | - |
+| `_edit_list_section add reuses empty env_1 slot instead of leapfrogging` | - |
 | `_edit_list_section add uses max+1 when no empty slots exist` | - |
 | `_edit_list_section skips empty value from menu display` | - |
 | `_detect_mig returns 0 when nvidia-smi reports Enabled` | - |
