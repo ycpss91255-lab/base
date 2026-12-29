@@ -322,8 +322,8 @@ _cgr_init_steps() {
   export CGR_STEPS="${BATS_TEST_TMPDIR}/cgr-steps"
   export CGR_INNER_CALLS="${BATS_TEST_TMPDIR}/cgr-inner-calls"
   export CGR_STEP_COUNT="${BATS_TEST_TMPDIR}/cgr-step.count"
-  rm -rf -- "${CGR_STEPS}" "${CGR_INNER_CALLS}" "${CGR_STEP_COUNT}"
-  mkdir -p "${CGR_STEPS}" "${CGR_INNER_CALLS}"
+  rm -rf -- "${CGR_STEPS}" "${CGR_INNER_CALLS}" "${CGR_STEP_COUNT}" "${BATS_TEST_TMPDIR}/calls"
+  mkdir -p "${CGR_STEPS}" "${CGR_INNER_CALLS}" "${BATS_TEST_TMPDIR}/calls"
   printf '0\n' > "${CGR_STEP_COUNT}"
 }
 
@@ -437,11 +437,11 @@ _cgr_exec_mode() {
   local _mode="$1" _body="$2"
   cleanup_mock_dir || true
   if [[ "${_mode}" == image ]]; then
-    _cgr_mock_docker_run
+    TMPDIR="${BATS_TEST_TMPDIR}" _cgr_mock_docker_run
     _cg_poison_native
     CONFIG_GEN_FORCE_DOCKER=1 LOG_FORMAT="${CGR_LOG_FORMAT:-json}" _cgr_run_script "${_body}"
   else
-    _cg_mock_docker 'exit 99'
+    TMPDIR="${BATS_TEST_TMPDIR}" _cg_mock_docker 'exit 99'
     _cgr_stub_native_run
     PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=0 LOG_FORMAT="${CGR_LOG_FORMAT:-json}" _cgr_run_script "${_body}"
   fi
