@@ -940,3 +940,34 @@ BODY
   _apply_ok
   refute_output --partial ".env.bak"
 }
+
+_assert_says_how_to_stop() {
+  run main apply --base-path "${TEMP_DIR}" --lang "$1"
+  assert_success
+  _assert_warns MY_TOKEN ROS_DOMAIN_ID ".env.bak"
+  assert_line --regexp "(\.env\.bak.*($2)|($2).*\.env\.bak)"
+}
+
+@test "the warning says in every language that deleting the backup stops it (base#2843)" {
+  _conf
+  _hand_written
+  printf 'LOG_LEVEL=debug\n' > "${TEMP_DIR}/.env.local"
+  _assert_says_how_to_stop en '[Rr]emov|[Dd]elet'
+  _assert_says_how_to_stop zh-TW '刪除'
+  _assert_says_how_to_stop zh-CN '删除'
+  _assert_says_how_to_stop ja '削除'
+}
+
+@test "the json log records name the variables and the backup but no value (base#2843)" {
+  _conf
+  _multiline_env > "${TEMP_DIR}/.env"
+  printf 'MY_TOKEN=secret-value\n' >> "${TEMP_DIR}/.env"
+  printf 'LOG_LEVEL=debug\n' > "${TEMP_DIR}/.env.local"
+  export LOG_FORMAT=json
+  _apply_ok
+  _assert_warns MY_TOKEN CERT AFTER_TOKEN ".env.bak"
+  _refute_multiline_values
+  _apply_ok
+  _assert_warns MY_TOKEN CERT AFTER_TOKEN ".env.bak"
+  _refute_multiline_values
+}
