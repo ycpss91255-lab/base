@@ -153,13 +153,14 @@ flowchart LR
 | `script/run.sh` | Run containers (X11/Wayland support; same `--setup` semantics as `build.sh`; `--build` opt-in pre-flight `./script/build.sh test` for fresh-clone CI parity) |
 | `script/exec.sh` | Exec into running containers |
 | `script/stop.sh` | Stop and remove containers |
-| `script/prune.sh` | Prune dangling images / build cache for the repo |
+| `script/prune.sh` | Prune dangling images and build cache. `--images` also cleans up kept tags and lists images belonging to other live checkouts |
 | `script/setup_tui.sh` | Interactive setup.toml editor (dialog / whiptail front-end) |
 | `dist/script/docker/wrapper/setup.sh` | Auto-detect system parameters and generate `.env` / `.env.generated` + `compose.yaml` |
 | `dist/script/docker/lib/_lib.sh` | Core wrapper library (`_load_env`, `_compose`, `_compose_project`, ...) |
 | `dist/script/docker/lib/bootstrap.sh` | Common wrapper initialization and arg parsing |
 | `dist/script/docker/lib/compose.sh` | `docker compose` invocation wrapper + project naming |
 | `dist/script/docker/lib/compose_emit.sh` | `compose.yaml` renderer |
+| `dist/script/docker/lib/image_owner.sh` | Preserves other checkouts’ images as `<tag>-kept-<ID>` before a build reuses a tag |
 | `dist/script/docker/lib/conf.sh` | setup.toml read/write (TOML; legacy INI for migration) |
 | `dist/script/docker/lib/toml_bridge.sh` | TOML parser bridge (native or containerised) |
 | `dist/script/docker/lib/config_gen.sh` | Shell side of the Go config generator ([ADR-00000039](doc/adr/00000039-config-generator-in-go.md)) |

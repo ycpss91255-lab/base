@@ -151,7 +151,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included a0d828952feb d90ae256767e -->
+<!-- sync: whats-included dfca946575a8 cf29eddd1a2f -->
 ### 含まれるもの
 
 | ファイル | 説明 |
@@ -160,13 +160,14 @@ flowchart LR
 | `script/run.sh` | コンテナを起動（X11/Wayland 対応。`--setup` の意味は `build.sh` と同じ。`--build` で先に `./script/build.sh test` を実行し fresh-clone の CI と同等の検証） |
 | `script/exec.sh` | 実行中のコンテナに入る |
 | `script/stop.sh` | コンテナを停止・削除 |
-| `script/prune.sh` | この repo の dangling image / build cache を削除 |
+| `script/prune.sh` | dangling image とビルドキャッシュを削除。`--images` は保留タグも整理し、現存する別のディレクトリで作成したイメージは一覧表示のみ |
 | `script/setup_tui.sh` | 対話式 setup.toml エディタ（dialog / whiptail フロントエンド） |
 | `dist/script/docker/wrapper/setup.sh` | システムパラメータを自動検出し `.env` / `.env.generated` + `compose.yaml` を生成 |
 | `dist/script/docker/lib/_lib.sh` | 共通 wrapper ライブラリ（`_load_env`、`_compose`、`_compose_project` など） |
 | `dist/script/docker/lib/bootstrap.sh` | wrapper 共通の初期化と引数解析 |
 | `dist/script/docker/lib/compose.sh` | `docker compose` 呼び出しラッパー + project 命名 |
 | `dist/script/docker/lib/compose_emit.sh` | `compose.yaml` のレンダラ |
+| `dist/script/docker/lib/image_owner.sh` | ビルド前に同じタグを使う別のディレクトリのイメージを `<tag>-kept-<ID>` として残す |
 | `dist/script/docker/lib/conf.sh` | setup.toml の読み書き（TOML。移行用に旧 INI も読む） |
 | `dist/script/docker/lib/toml_bridge.sh` | TOML パーサのブリッジ（ネイティブまたはコンテナ） |
 | `dist/script/docker/lib/config_gen.sh` | Go 設定ジェネレータのシェル側（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |

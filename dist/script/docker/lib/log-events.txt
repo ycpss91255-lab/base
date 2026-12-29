@@ -111,6 +111,9 @@ build_bootstrap
 build_drift_regen
 build_prune_displaced
 build_prune_skip_tagged
+build_kept_images
+build_keep_image_failed
+prune_kept_images_left
 build_no_env
 build_rerun_setup
 build_test_tools_version_missing

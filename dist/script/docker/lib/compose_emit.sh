@@ -602,6 +602,11 @@ _emit_additional_contexts_block() {
   done <<< "${_additional_contexts_str}"
 }
 
+_emit_build_checkout_label() {
+  # shellcheck disable=SC2016
+  printf '      labels:\n        base.image.checkout: "${BASE_CHECKOUT_ID:-}"\n'
+}
+
 # TARGETARCH line emitter: only when target_arch is set. Empty =
 # omit the line entirely so BuildKit auto-fills TARGETARCH from the
 # host. Shared between devel + test service blocks below.
@@ -1094,6 +1099,7 @@ _emit_stage_service() {
       dockerfile: Dockerfile
       target: ${_emit_stage}
 YAML
+    _emit_build_checkout_label
     _emit_additional_contexts_block "${_additional_contexts_str}"
     cat <<YAML
     image: \${DOCKER_HUB_USER:-local}/${_name}:${_svc}
@@ -1172,6 +1178,7 @@ YAML
       dockerfile: Dockerfile
       target: ${_emit_stage}
 YAML
+  _emit_build_checkout_label
   _emit_additional_contexts_block "${_additional_contexts_str}"
   _emit_build_network_line "${_build_network}"
   cat <<YAML
@@ -1688,6 +1695,7 @@ services:
       dockerfile: Dockerfile
       target: devel
 YAML
+    _emit_build_checkout_label
     _emit_additional_contexts_block "${_additional_contexts_str}"
     _emit_build_network_line "${_build_network}"
     cat <<YAML

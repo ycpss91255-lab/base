@@ -31,6 +31,9 @@ if [[ -n "${_DOCKER_LIB_WRAPPER_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_WRAPPER_SOURCED=1
 
+# shellcheck source=dist/script/docker/lib/image_owner.sh
+source "$(dirname -- "${BASH_SOURCE[0]:-$0}")/image_owner.sh"
+
 # ── _msg dispatcher ───────────────────────────────────────────────────
 #
 # Every wrapper that emits i18n strings declares its own per-category
@@ -819,7 +822,8 @@ _wrapper_setup_sync() {
     # carry no user-owned data, so regenerating on drift is always safe and
     # saves the user from remembering `--setup`. Subprocess invocation
     # avoids the _msg shadow class.
-    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
+    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}" \
+        || _compose_lacks_image_owner "${_file_path}/compose.yaml"; then
       _log_info "${_verb}" "${_verb}_drift_regen" "display=$(_msg drift regen)"
       "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
     fi

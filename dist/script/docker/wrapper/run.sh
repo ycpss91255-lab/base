@@ -329,7 +329,9 @@ _prepare_target_image() {
     _require_own_project
     _target_image_present "${_full_tag}" && return 0
   fi
+  _prepare_image_build "${_full_tag}"
   _compose_project build "${TARGET}"
+  _release_held_images "${_full_tag}"
   _require_own_project
 }
 

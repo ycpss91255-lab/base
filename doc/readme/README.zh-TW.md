@@ -145,7 +145,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included a0d828952feb 2ce90fbe5be1 -->
+<!-- sync: whats-included dfca946575a8 dd7029cd6ff9 -->
 ### 包含內容
 
 | 檔案 | 說明 |
@@ -154,13 +154,14 @@ flowchart LR
 | `script/run.sh` | 執行容器（支援 X11/Wayland；`--setup` 語意與 `build.sh` 相同；`--build` 會先跑 `./script/build.sh test`，取得與 fresh-clone CI 相同的驗證） |
 | `script/exec.sh` | 進入執行中的容器 |
 | `script/stop.sh` | 停止並移除容器 |
-| `script/prune.sh` | 清理這個 repo 的懸空 image / build cache |
+| `script/prune.sh` | 清理懸空映像與建置快取。`--images` 也清理保留的 tag，其他仍存在的目錄所建的映像只列出 |
 | `script/setup_tui.sh` | 互動式 setup.toml 編輯器（dialog / whiptail 前端） |
 | `dist/script/docker/wrapper/setup.sh` | 自動偵測系統參數並產生 `.env` / `.env.generated` + `compose.yaml` |
 | `dist/script/docker/lib/_lib.sh` | 共用 helper（`_load_env`、`_compose`、`_compose_project` 等） |
 | `dist/script/docker/lib/bootstrap.sh` | wrapper 共用初始化與參數解析 |
 | `dist/script/docker/lib/compose.sh` | `docker compose` 呼叫包裝 + project 命名 |
 | `dist/script/docker/lib/compose_emit.sh` | `compose.yaml` 產生器 |
+| `dist/script/docker/lib/image_owner.sh` | 建置前以 `<tag>-kept-<ID>` 保留其他目錄共用同一 tag 的映像 |
 | `dist/script/docker/lib/conf.sh` | setup.toml 讀寫（TOML；遷移時讀舊 INI） |
 | `dist/script/docker/lib/toml_bridge.sh` | TOML parser 橋接（原生或容器化） |
 | `dist/script/docker/lib/config_gen.sh` | Go 設定產生器的 shell 端（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |
