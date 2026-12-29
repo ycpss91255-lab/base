@@ -288,7 +288,6 @@ _print_notes() {
 }
 
 main() {
-  # Strict mode here, not at file scope: the file is sourceable.
   set -euo pipefail
 
   local _tag="${1:-}"
