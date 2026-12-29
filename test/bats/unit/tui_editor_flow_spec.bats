@@ -1679,6 +1679,32 @@ EOF
   done
 }
 
+@test "_do_reset: apply failure strips ANSI escapes from msgbox while keeping stderr colors (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' '[[ "${1}" == reset ]] && exit 0'
+    printf '%s\n' 'printf "2026-01-01T00:00:00.000000Z \033[1;31m[setup] FATAL:\033[0m apply failed: bad config\n\033[33m[setup] WARN :\033[0m check setup.toml\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/reset_ansi_body" _err="${BATS_TEST_TMPDIR}/reset_ansi_err" _rc=0 _body
+  : > "${_bodyfile}"
+  _tui_msgbox() { printf '%s\n' "$@" >> "${_BOXFILE}"; printf '%s' "${2:-}" > "${_bodyfile}"; return 0; }
+  queue "0|"
+  _do_reset 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -ne 0 ]
+  _body="$(cat "${_bodyfile}")"
+  [[ "${_body}" != *$'\033'* ]] || fail "msgbox still contains ANSI escape: $(printf '%q' "${_body}")"
+  [[ "${_body}" == *"[setup] FATAL: apply failed: bad config"* ]] || fail "msgbox missing plain FATAL reason: ${_body}"
+  [[ "${_body}" == *"[setup] WARN : check setup.toml"* ]] || fail "msgbox missing plain WARN reason: ${_body}"
+  grep -Fq -- $'\033[1;31m[setup] FATAL:\033[0m apply failed: bad config' "${_err}"
+  grep -Fq -- $'\033[33m[setup] WARN :\033[0m check setup.toml' "${_err}"
+}
+
 @test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
   stub_chain
   stub_apply
@@ -1953,6 +1979,34 @@ stub_main_deps() {
     grep -Fq -- 'apply boom: strict mode' "${_err}" || fail "msgbox rc ${_BOX_RC}: stderr lost the reason"
     assert_equal "$(cat "${_MARK}")" $'msgbox\nmain_menu'
   done
+}
+
+@test "main: first-run apply failure strips ANSI escapes from msgbox while keeping stderr colors (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'printf "2026-01-01T00:00:00.000000Z \033[1;31m[setup] FATAL:\033[0m apply failed: bad config\n\033[33m[setup] WARN :\033[0m check setup.toml\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/main_ansi_body" _err="${BATS_TEST_TMPDIR}/main_ansi_err" _rc=0 _body
+  : > "${_bodyfile}"
+  _tui_msgbox() {
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    printf '%s' "${2:-}" > "${_bodyfile}"
+    return 0
+  }
+  _MENU_RC=1
+  ( main --lang en ) 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -eq 0 ]
+  _body="$(cat "${_bodyfile}")"
+  [[ "${_body}" != *$'\033'* ]] || fail "msgbox still contains ANSI escape: $(printf '%q' "${_body}")"
+  [[ "${_body}" == *"[setup] FATAL: apply failed: bad config"* ]] || fail "msgbox missing plain FATAL reason: ${_body}"
+  [[ "${_body}" == *"[setup] WARN : check setup.toml"* ]] || fail "msgbox missing plain WARN reason: ${_body}"
+  grep -Fq -- $'\033[1;31m[setup] FATAL:\033[0m apply failed: bad config' "${_err}"
+  grep -Fq -- $'\033[33m[setup] WARN :\033[0m check setup.toml' "${_err}"
+  grep -Fqx -- 'main_menu' "${_MARK}"
 }
 
 @test "main: first-run apply success keeps screen and output unchanged (#2963)" {
