@@ -1600,7 +1600,7 @@ EOF
   [ "${#_TUI_REMOVED[@]}" -eq 0 ]
   assert_equal "${_TUI_CURRENT[network.mode]}" "none"
   if warned "$(_tui_msg reset.done)"; then fail "unexpected reset.done in msgbox: $(cat "${_BOXFILE}")"; fi
-  if warned "$(_tui_msg err.reset_failed)"; then fail "unexpected err.reset_failed in msgbox: $(cat "${_BOXFILE}")"; fi
+  if [[ "$(cat "${_BOXFILE}")" == *"$(_tui_msg err.reset_failed)"* ]]; then fail "unexpected err.reset_failed in msgbox: $(cat "${_BOXFILE}")"; fi
   warned "[setup] apply failed: mktemp error"
   warned "detail: tmpdir unavailable"
   warned "just docker setup apply"
