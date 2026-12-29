@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (32)
+### test/bats/unit/release_notes_spec.bats (38)
 
 | Test | Description |
 |------|-------------|
@@ -6952,6 +6952,12 @@ naming the path and what its absence costs.
 | `release_notes.sh: an upgrade steps heading after the first category heading does not count as lead (#2132)` | - |
 | `release_notes.sh: an upgrade steps heading with only blank lines or HTML comments is refused (#2132)` | - |
 | `release_notes.sh: an upgrade steps heading followed immediately by another bold heading is refused (#2132)` | - |
+| `release_notes.sh: upgrade steps targeting an RC in commands, workflows, or images are refused (#2132)` | - |
+| `release_notes.sh: multiple RC targets across the lead after upgrade steps heading are all reported (#2132)` | - |
+| `release_notes.sh: mentioning a final version on the same line does not excuse an RC target without an intermediate marker (#2132)` | - |
+| `release_notes.sh: a numbered step declaring an intermediate RC allows that RC across continuations and code fences (#2132)` | - |
+| `release_notes.sh: an intermediate RC exception does not permit other RCs or other numbered steps (#2132)` | - |
+| `release_notes.sh: mentioning an RC as the source version is allowed (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 
