@@ -183,6 +183,34 @@ SCRIPT
   assert_output "$(printf '%s\n' '<>' 'ja_JP.UTF-8' 'ja_JP.UTF-8')"
 }
 
+@test "_load_env expands default and alternate words for unset, empty and nonempty variables (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  cat > "${file}" <<'ENV'
+TZ=${HOST_TZ:-Europe/Paris}
+MISSING=${X:-d}/${X-d}/${X:+a}/${X+a}
+Y=inner
+NESTED="${X:-${Y:-fallback} word}"
+BLANK=pre${X:-}post
+BEFORE=${LC_ALL:-fallback}/${LC_ALL-fallback}
+LC_ALL=
+EMPTY_LOCALE=${LC_ALL:-fallback}/${LC_ALL-fallback}
+LC_ALL=C.UTF-8
+AFTER=${LC_ALL:-fallback}
+X=
+EMPTY=${X:-d}/${X-d}/${X:+a}/${X+a}
+X=value
+FULL=${X:-d}/${X-d}/${X:+a}/${X+a}
+ENV
+  run env -u LC_ALL -u X -u HOST_TZ bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv TZ MISSING NESTED BLANK BEFORE EMPTY_LOCALE AFTER EMPTY FULL
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' Europe/Paris 'd/d//' 'inner word' prepost \
+    fallback/fallback fallback/ C.UTF-8 'd///a' 'value/value/a/a')"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
