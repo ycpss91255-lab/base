@@ -1718,3 +1718,33 @@ _final_with_steps() {
   [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
   [[ "${stderr}" == *v0.43.0* ]]
 }
+
+@test "release_notes.sh: every continued upgrade command targeting an RC is reported, and a source RC mentioned after a final command is not (#2132)" {
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   just base upgrade \' \
+    '     --lang en v0.43.0-rc9' \
+    '   ./.base/upgrade.sh \' \
+    "     'v0.43.0-rc8'" \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'--lang en v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *"'v0.43.0-rc8'"* ]]
+
+  _final_with_steps \
+    '1. 執行 `just base upgrade --lang en v0.43.0`，取代 v0.43.0-rc9。' \
+    '2. 執行 `just base upgrade`，會從 v0.43.0-rc9 升級。' \
+    '3. 執行下列指令：' \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    "     --lang en 'v0.43.0'" \
+    '   ```' \
+    '   完成後不再使用 v0.43.0-rc9。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '取代 v0.43.0-rc9。'
+  assert_output --partial '完成後不再使用 v0.43.0-rc9。'
+}
