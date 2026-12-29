@@ -1184,8 +1184,8 @@ _prepare_runtime_test_overlay() {
   _atexit _runtime_test_overlay_cleanup
   local _compose_abs _compose_q _image_q
   _compose_abs="$(readlink -f -- "${FILE_PATH}/compose.yaml" 2>/dev/null || printf '%s' "${FILE_PATH}/compose.yaml")"
-  _yaml_dq "${_compose_abs}" _compose_q
-  _yaml_dq "${_full_tag}" _image_q
+  _yaml_dq "$(_compose_escape_root "${_compose_abs}")" _compose_q
+  _yaml_dq "$(_compose_escape_root "${_full_tag}")" _image_q
   cat > "${_RUNTIME_TEST_OVERLAY}" <<EOF
 services:
   runtime-test:
