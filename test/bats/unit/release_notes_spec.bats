@@ -1771,3 +1771,30 @@ _final_with_steps() {
   assert_success
   assert_output --partial 'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'
 }
+
+@test "release_notes.sh: RC target and unclosed comment refusals state the corrective action apart from the path and the quoted line (#2132)" {
+  local _line _guidance
+  _line='1. 執行 `just base upgrade v0.43.0-rc9`。'
+  _final_with_steps "${_line}"
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  _guidance="${stderr//"${CL}"/}"
+  _guidance="${_guidance//"${_line}"/}"
+  [[ "${_guidance,,}" =~ (replace|change|update|intermediate|改|換|更新|中繼版本) ]] \
+    || fail "no corrective action for an RC target: ${stderr}"
+
+  _final_with_steps \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 說明'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  _guidance="${stderr//"${CL}"/}"
+  _guidance="${_guidance,,}"
+  _guidance="${_guidance//unclosed/}"
+  _guidance="${_guidance//未關閉/}"
+  _guidance="${_guidance//未閉合/}"
+  [[ "${_guidance}" =~ (--\>|close|remove|delete|關閉|閉合|移除|刪除|補上) ]] \
+    || fail "no corrective action for an unclosed comment: ${stderr}"
+}
