@@ -2667,3 +2667,35 @@ EOF
   assert_success
   assert_output "WS_PATH=${_ctrl_real}"
 }
+
+@test "apply re-detects WS_PATH over an inherited value when setup.local.toml has a stale workspace mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _inherited="${TEMP_DIR}/inherited"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}" "${_inherited}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = ""
+target = ""
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  WS_PATH="${_inherited}" _run_setup_apply_args --base-path "${_repo}"
+  assert_success
+  local _apply_output="${output}"
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  _assert_local_stale_warn "${_apply_output}" "${_mount}"
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+}
