@@ -479,6 +479,77 @@ _pins_curl() {
   assert_output 'https://example.invalid/a-v2.0.0.bin'
 }
 
+_curl_args_stub() {
+  local _bin="${BATS_TEST_TMPDIR}/curlbin"
+  mkdir -p "${_bin}" "${BATS_TEST_TMPDIR}/fx"
+  cat > "${_bin}/curl" <<STUB
+#!/bin/sh
+: > "${BATS_TEST_TMPDIR}/curl.args"
+for a; do
+  printf '%s\n' "\$a" >> "${BATS_TEST_TMPDIR}/curl.args"
+  u="\$a"
+done
+[ "${1}" = 0 ] || exit ${1}
+exec cat -- "${BATS_TEST_TMPDIR}/fx/\${u#https://example.invalid/}"
+STUB
+  chmod +x "${_bin}/curl"
+}
+
+_assert_curl_retry_flags() {
+  local _args_file="${BATS_TEST_TMPDIR}/curl.args"
+  local _retry_val="" _has_all_errors=0 _expect_retry=0 _arg
+  while IFS= read -r _arg; do
+    [[ "${_arg}" == "--" ]] && break
+    if (( _expect_retry )); then
+      _retry_val="${_arg}"
+      _expect_retry=0
+      continue
+    fi
+    case "${_arg}" in
+      --retry) _expect_retry=1 ;;
+      --retry=*) _retry_val="${_arg#--retry=}" ;;
+      --retry-all-errors) _has_all_errors=1 ;;
+    esac
+  done < "${_args_file}"
+  [[ "${_retry_val}" == "5" ]] \
+    || fail "expected curl --retry 5, got '${_retry_val}' in: $(tr '\n' ' ' < "${_args_file}")"
+  (( _has_all_errors == 1 )) \
+    || fail "expected curl --retry-all-errors in: $(tr '\n' ' ' < "${_args_file}")"
+}
+
+@test "pins: --set passes retry flags to curl when fetching an https asset (base#1733)" {
+  _curl_args_stub 0
+  printf 'abc' > "${BATS_TEST_TMPDIR}/fx/a-v2.0.0.bin"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:https://example.invalid/a-{version}.bin' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run grep -Fx 'ARG FOO_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  _assert_curl_retry_flags
+}
+
+@test "pins: --set passes retry flags to curl when fetching an https checksum file (base#1733)" {
+  _curl_args_stub 0
+  printf '%s  %s\n' \
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa foo-v2.0.0-other.tar.gz \
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb foo-v2.0.0-linux.tar.gz \
+    > "${BATS_TEST_TMPDIR}/fx/SHA256SUMS-v2.0.0"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@file:https://example.invalid/SHA256SUMS-{version}:foo-{version}-linux.tar.gz' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run grep -Fx 'ARG FOO_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  _assert_curl_retry_flags
+}
+
 # why: A marker that names a checksum ARG the file does not declare must refuse the
 # bump with nothing written; skipping it would commit "version bumped, digest
 # stale" (base#1676). The fixture URL is absent, so the refusal cannot depend on
