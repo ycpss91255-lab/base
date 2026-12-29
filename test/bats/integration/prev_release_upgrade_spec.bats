@@ -1770,3 +1770,64 @@ _i3037_run_rollback_and_retry() {
 @test "a released upgrade.sh failing after init keeps .setup.conf and .setup.conf.local without prior backups (#3037)" {
   _i3037_run_rollback_and_retry 0 1
 }
+
+_i3037_rc9_window() {
+  local _tag="v0.43.0-rc9" _blob="c6684937bf84f75cddae4c2b414a08163091b40d" _fixture
+  _fixture="/source/test/fixtures/released/${_tag}/upgrade.sh.txt"
+  assert_equal "$(cd "${BATS_TEST_TMPDIR}" && git hash-object --no-filters "${_fixture}")" "${_blob}"
+  PREV_RELEASE_DIR="${BATS_TEST_TMPDIR}/prev-release"
+  TAGS_FILE="${PREV_RELEASE_DIR}/tags.txt"
+  _copy_tree /source "${PREV_RELEASE_DIR}/${_tag}" \
+    --exclude=./.git --exclude=./.prev-release --exclude=./coverage --exclude=./log
+  printf '%s\n' "${_tag}" > "${PREV_RELEASE_DIR}/${_tag}/.version"
+  cat "${_fixture}" > "${PREV_RELEASE_DIR}/${_tag}/dist/script/base/upgrade.sh"
+  printf '%s\n' "${_tag}" > "${TAGS_FILE}"
+}
+
+_i3037_rc9_upgrade() {
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json TEMPLATE_REMOTE="file://${CUR_BARE}" \
+    ./.base/dist/script/base/upgrade.sh "${NEXT_VER}"
+}
+
+_i3037_rc9_rollback_and_retry() {
+  local _with_bak="$1" _want_baks="$2" _head
+  _i3037_rc9_window
+  _i3037_seed_old_consumer "${_with_bak}"
+  cd "${CONSUMER}"
+  assert_equal "$(git rev-parse HEAD:.base/dist/script/base/upgrade.sh)" "c6684937bf84f75cddae4c2b414a08163091b40d"
+  _head="$(git rev-parse HEAD)"
+
+  _i3037_mock_bin 1
+  _i3037_rc9_upgrade
+  assert_failure 4
+  assert_output --partial 'setup.toml'
+  assert_output --partial 'upgrade_rollback_started'
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  refute [ -e .setup.conf.bak.1 ]
+  refute [ -e .setup.conf.local.bak.1 ]
+
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run git log --name-only --format= "${_head}..HEAD" -- '.setup.conf*'
+  assert_success
+  assert_output ""
+
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  _i3037_assert_post_build "${CONSUMER}" "${BATS_TEST_TMPDIR}/cr.before" "${_want_baks}"
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files and prior backups, never commits them, and the retry builds with them (#3037)" {
+  _i3037_rc9_rollback_and_retry 1 2
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files in place when no backup exists (#3037)" {
+  _i3037_rc9_rollback_and_retry 0 1
+}
