@@ -1456,3 +1456,45 @@ TOML
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 }
+
+_seed_mid_and_other_kept() {
+  _kept_images_setup
+  : > "${DOCKER_STORE_FILE}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  local _ago48
+  _ago48="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' "$(( $(date +%s) - 48 * 3600 ))")"
+  REC_MID="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:mid "sha256:2222222222220000000000000000000000000000000000000000000000000002" "${CO_A_ID}" "${_ago48}")"
+  REC_OTHER="$(_prune_seed_kept "${CO_B}" mockuser/mockimg:other "sha256:3333333333330000000000000000000000000000000000000000000000000003" "${CO_A_ID}" "$1")"
+}
+
+@test "prune.sh --images removes no kept image when its creation time is empty or --until is newer than it or unreadable (base#1551)" {
+  _seed_mid_and_other_kept "<empty>"
+  local _until
+  for _until in someday 72h30m 7d 2020-06-01T00:00:00Z; do
+    run bash "${CO_A}/prune.sh" --images --until "${_until}"
+    run cat "${DOCKER_RMI_LOG}"
+    assert_output ""
+  done
+  assert [ -f "${REC_MID}" ]
+  assert [ -f "${REC_OTHER}" ]
+
+  run bash "${CO_A}/prune.sh" --images --until 30m
+  assert_success
+  assert_output --partial "mockuser/mockimg:other-kept-333333333333"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output "mockuser/mockimg:mid-kept-222222222222"
+  assert [ ! -e "${REC_MID}" ]
+  assert [ -f "${REC_OTHER}" ]
+}
+
+@test "prune.sh --images --dry-run plans removal only for kept images past the cutoff (base#1551)" {
+  _seed_mid_and_other_kept "$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' -1)"
+  run bash "${CO_A}/prune.sh" --images --dry-run
+  assert_success
+  assert_line "[dry-run] docker rmi mockuser/mockimg:mid-kept-222222222222"
+  refute_line "[dry-run] docker rmi mockuser/mockimg:other-kept-333333333333"
+  assert_output --partial "mockuser/mockimg:other-kept-333333333333"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  assert [ -f "${REC_MID}" ]
+}
