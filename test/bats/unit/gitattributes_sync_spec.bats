@@ -563,6 +563,26 @@ _assert_refused_unchanged() {
   assert_output ""
 }
 
+@test "_sync_gitattributes: logs gitattributes_sync_failed when creating a missing file cannot open the target (base#2255)" {
+  LOG_FORMAT=json run _sync_gitattributes "${SCRATCH}/missing/.gitattributes"
+  assert_failure
+  assert_output --partial '"body":"gitattributes_sync_failed"'
+  assert_output --partial '"service.name":"init"'
+  assert_output --partial '"severity_text":"ERROR"'
+  refute_output --partial 'unregistered log body'
+}
+
+@test "_sync_gitattributes: logs gitattributes_sync_failed when writing the block to a new file fails (base#2255)" {
+  cat() { return 1; }
+  LOG_FORMAT=json run _sync_gitattributes "${ATTRS}"
+  unset -f cat
+  assert_failure
+  assert_output --partial '"body":"gitattributes_sync_failed"'
+  assert_output --partial '"service.name":"init"'
+  assert_output --partial '"severity_text":"ERROR"'
+  refute_output --partial 'unregistered log body'
+}
+
 # ── Wiring ─────────────────────────────────────────────────────────────────
 
 # why: _log_* is strict -- an unregistered event prints the registry's refusal
