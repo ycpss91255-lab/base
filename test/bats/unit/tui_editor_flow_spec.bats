@@ -1654,6 +1654,31 @@ EOF
   done
 }
 
+@test "_do_reset: apply failure names the files left ungenerated in every locale (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' '[[ "${1}" == reset ]] && exit 0'
+    printf '%s\n' 'printf "apply boom: disk full\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _lang _file
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${_BOXFILE}"
+    _LANG="${_lang}"
+    _tui_init_lang
+    queue "0|"
+    _do_reset 2>/dev/null || true
+    for _file in compose.yaml .env.generated; do
+      warned "${_file}" || fail "${_lang} msgbox does not name ${_file}: $(cat "${_BOXFILE}")"
+    done
+  done
+}
+
 @test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
   stub_chain
   stub_apply

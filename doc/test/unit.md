@@ -10767,7 +10767,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (118)
+### test/bats/unit/tui_editor_flow_spec.bats (119)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10935,6 +10935,7 @@ the shipped tree rather than kept as a roster
 | `_do_reset: msgbox shows numbered backups and working restore commands in every locale (#2732)` | - |
 | `_do_reset: apply failure reports reason and rerun command, keeps stderr, clears edits, reloads, shows backups, and returns non-zero (#2963)` | - |
 | `_do_reset: apply failure shows distinct localized msgbox text in all four locales without relying on temp files (#2963)` | - |
+| `_do_reset: apply failure names the files left ungenerated in every locale (#2963)` | - |
 | `_do_reset: apply success keeps screen and output unchanged (#2963)` | - |
 | `main: a section subcommand jumps straight to that section's editor` | `resources` is a SCHEMA_SECTIONS member, so `_tui_known_subcommand` accepts it and main dispatches straight to `_edit_section_<name>`. That CLI path is the section editor's only caller -- no menu row reaches it -- and this is the test that says so. |
 | `main: the gpu alias opens the deploy editor without the collision notice` | `deploy` is Compose's name for the GPU section and collides with `setup.sh deploy`; `gpu` is the unambiguous spelling of the same editor. The alias has to resolve to the same editor and stay silent about a collision the user has already avoided. |
