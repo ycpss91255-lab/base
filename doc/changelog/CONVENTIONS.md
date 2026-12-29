@@ -99,22 +99,20 @@ by bracketing it with `<!-- changelog-entry-lint: allow-begin -- <why> -->` and
 
 ## The paragraph above the first category
 
-A section may open with prose before its first `### ` heading. For the tag
-being released that paragraph is **published as written**, at the top of the
-GitHub release page above the merged entries, so write what a reader of that
-page needs -- what the release is for, what to do before their next build --
-or write nothing.
+For a final tag (`vX.Y.Z`), write a summary followed by a line starting
+with `**下游升級步驟**` and the downstream upgrade steps below it. The heading
+may include extra text. Blank lines and HTML comments alone do not count.
+Keep both parts above the first category from `changelog_categories.sh`.
 
-Do not write it to point at the RC sections. A promoted final's notes are the
-union of its own section and every `-rcN` section under it
-(`script/release/release_notes.sh`), so "the entries stay under the RC
-headings that introduced them" is a sentence about this directory's layout,
-printed on a page that already carries those entries. The assembler cannot
-tell it from a release summary -- both are prose under a section with no
-categories of its own -- and it publishes rather than guesses, because the
-alternative deletes the summary too.
+`script/release/release_notes.sh` publishes that opening text, including
+code blocks and other subheadings, then links to the series file at the
+tag. All category entries and RC sections stay in the file. The complete
+page, including the link, must fit in 125,000 bytes.
 
-An `-rcN` section's own lead is dropped unless it carries a `- ` entry: it
-says which candidate this is, which the reader of the final tag is not being
-told. A bullet under no heading is an entry that happens to sit above the
-first category, and travels to the page with the sentence introducing it.
+Check upgrade commands, workflow references and ghcr.io images for stale
+RC targets. If an intermediate version is required, name it explicitly
+in a numbered step (for example, `1. 先升到中繼版本 v0.43.0-rc9`). Only
+that step may target that RC. Source versions may mention RCs freely.
+
+An RC page keeps its own opening text and category entries. It must have
+at least one entry, and every entry must reach the page.
