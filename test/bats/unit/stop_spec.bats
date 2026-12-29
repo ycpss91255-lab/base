@@ -320,3 +320,23 @@ EOF
   assert_forwarded_help_skipped -t=5 -h
   assert_forwarded_help_skipped foo --help
 }
+
+@test "stop skips hooks and cleanup when any forwarded boolean value is invalid (base#2573)" {
+  record_stop_effects
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOF'
+_compose_project() {
+  printf 'compose dry=%s <%s>\n' "${DRY_RUN}" "$*"
+  return 42
+}
+EOF
+  local input
+  local -a args
+  for input in '--help=yes --help=false' '--dry-run=yes --dry-run=false' '-h=yes' '--help --help=yes' '--help --dry-run=yes'; do
+    read -ra args <<< "${input}"
+    reset_stop_effects
+    printf 'input: --prune -- %s\n' "${input}"
+    run -42 bash "${SANDBOX}/stop.sh" --prune -- "${args[@]}"
+    grep -Fx -- "compose dry=false <down --remove-orphans ${input}>" <<< "${output}"
+    assert_no_stop_effects
+  done
+}
