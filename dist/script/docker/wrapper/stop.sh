@@ -285,14 +285,18 @@ main() {
 
   _parse_args "$@"
   export DRY_RUN
+  _run_stop "${COMPOSE_ONLY}" "${PASSTHROUGH[@]}"
+}
 
+_run_stop() {
   # Load .env.generated so DOCKER_HUB_USER / IMAGE_NAME are available
   # below. OPTIONAL: a self-managed checkout (base itself) has no such
   # cache and never will, and the verb that ENDS a flow must not be the
   # one verb in it that refuses to run there.
   _load_env_optional "${FILE_PATH}/.env.generated"
 
-  if [[ "${COMPOSE_ONLY}" == true ]]; then
+  PASSTHROUGH=("${@:2}")
+  if [[ "$1" == true ]]; then
     _compute_project_name
     DRY_RUN=false COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
     return
