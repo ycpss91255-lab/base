@@ -256,15 +256,20 @@ _emit_category() {
 
 _final_notes() {
   local _tag="$1" _file="${_RN_FILE[$1]}" _lead
-  _lead="$(awk -v start="${_RN_START[$1]}" -v categories="${CHANGELOG_CATEGORIES[*]}" '
+  _lead="$(awk -v tag="${_tag}" -v start="${_RN_START[$1]}" -v categories="${CHANGELOG_CATEGORIES[*]}" '
     BEGIN {
       split(categories, names)
       for (i in names) category["### " names[i]] = 1
       rc = "v[0-9]+[.][0-9]+[.][0-9]+-rc[0-9]+"
       command = "(just[[:space:]]+base[[:space:]]+upgrade|upgrade[.]sh)[[:space:]]+"
+      command = command "(--lang[[:space:]]+[^[:space:]]+[[:space:]]+)?"
       workflow = "/[.]github/workflows/[^[:space:]@]+@"
       image = "ghcr[.]io/[^[:space:]:]+:"
-      target = "(" command "|" workflow "|" image ")[\"]?" rc
+      target = "(" command "|" workflow "|" image ")[\"\047]?" rc
+    }
+    function refuse(message) {
+      print "[release-notes] REFUSING: " FILENAME " under ## [" tag "]: " message > "/dev/stderr"
+      bad = 1
     }
     function code_end(s, width,    pos) {
       pos = width
@@ -302,15 +307,14 @@ _final_notes() {
         s = substr(s, RSTART + RLENGTH)
         match(hit, rc "$")
         if (substr(hit, RSTART) != allowed[step]) {
-          print "[release-notes] REFUSING: " original > "/dev/stderr"
-          bad = 1
+          refuse("Replace the RC target with " tag " or declare the intermediate version in this step: " original)
           return
         }
       }
     }
     NR <= start { next }
     {
-      if (!fence && $0 ~ /^## /) exit
+      if ($0 ~ /^## /) exit
       line = fence ? $0 : visible($0)
       heading = comment ? $0 : line
       sub(/[[:space:]]+$/, "", heading)
@@ -320,7 +324,9 @@ _final_notes() {
         mark = substr(line, 1, RLENGTH)
         sub(/^[[:space:]]+/, "", mark)
         if (!fence) fence = mark
-        else if (index(mark, fence) == 1) fence = ""
+        else if (index(mark, fence) == 1 && substr(line, RLENGTH + 1) ~ /^[[:space:]]*$/) fence = ""
+        blank = 0
+        prefix = ""
         next
       }
       if (!fence && !upgrade && line ~ /^\*\*下游升級步驟\*\*/) upgrade = NR
@@ -328,20 +334,23 @@ _final_notes() {
         if (line ~ /[^[:space:]]/) summary = 1
         next
       }
-      if (NR > upgrade && !fence && line ~ /^\*\*.+\*\*/) ended = 1
+      if (NR > upgrade && !fence && heading ~ /^\*\*[^*]+\*\*$/) ended = 1
       if (NR > upgrade && !ended && line ~ /[^[:space:]]/) steps = 1
       if (!fence && line ~ /^[0-9]+[.)][[:space:]]/) step = NR
-      else if (!fence && line ~ /^[^[:space:]]/) step = 0
+      else if (!fence && blank && line ~ /^[^[:space:]]/) step = 0
+      blank = (line ~ /^[[:space:]]*$/)
       if (step && !fence && match(line, "中繼版本[[:space:]]+" rc)) {
         version = substr(line, RSTART, RLENGTH)
         sub(/^中繼版本[[:space:]]+/, "", version)
         allowed[step] = version
       }
+      joined = prefix line
       if (line ~ /-rc[0-9]/) {
         raw[NR] = $0
-        text[NR] = line
+        text[NR] = joined
         group[NR] = step
       }
+      prefix = sub(/\\$/, "", joined) ? joined : ""
     }
     END {
       for (i = start + 1; i <= NR; i++) {
@@ -350,16 +359,15 @@ _final_notes() {
         step = group[i]
         check_targets(text[i])
       }
-      if (comment) {
-        print "[release-notes] REFUSING: unclosed HTML comment before the end of the release lead." > "/dev/stderr"
-        exit 1
+      if (comment) refuse("Close the HTML comment with --> before the end of the lead.")
+      else if (fence) refuse("Close the code block with a matching fence before the next section.")
+      else {
+        if (!summary) refuse("Add a summary before **下游升級步驟**.")
+        if (!steps) refuse("Add **下游升級步驟** followed by the upgrade steps before the first category.")
       }
-      if (!summary || !steps || bad) exit 1
+      if (bad) exit 1
     }
-  ' "${_file}" | _trim_blank_edges)" || {
-    err "REFUSING: in ${_file} under ## [${_tag}], add a summary and **下游升級步驟** with upgrade steps targeting ${_tag}."
-    return 1
-  }
+  ' "${_file}" | _trim_blank_edges)" || return 1
   printf '%s\n\n[完整變更紀錄](https://github.com/ycpss91255-lab/base/blob/%s/doc/changelog/%s)\n' \
     "${_lead}" "${_tag}" "${_file##*/}"
 }
@@ -370,8 +378,7 @@ _candidate_notes() {
   _notes="$(_assemble "${_tag}")"
   if ! grep -q '^- ' <<< "${_notes}"; then
     err "REFUSING: the assembled notes for ${_tag} carry no entry." \
-        "Sections read: ${_tag}. A promoted release whose section" \
-        "only points at its RCs needs those RC sections present to union."
+        "Add an entry under ## [${_tag}] in ${_RN_FILE[${_tag}]}."
     return 1
   fi
 
@@ -431,6 +438,11 @@ main() {
   local _size
   _size="$(LC_ALL=C printf '%s' "${_notes}" | wc -c)"
   if (( _size > _RELEASE_NOTES_MAX )); then
+    if [[ "${_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes, over ${_RELEASE_NOTES_MAX}." \
+          "Shorten the summary and upgrade steps before the first category in ${_RN_FILE[${_tag}]}."
+      return 1
+    fi
     err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes," \
         "over GitHub's ${_RELEASE_NOTES_MAX}-character release body limit." \
         "Sections read: ${_tag}. action-gh-release would reject this" \
