@@ -4405,7 +4405,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (64)
+### test/bats/unit/gitignore_spec.bats (70)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4476,6 +4476,12 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_sync_logging_gitignore: legacy migration reports orphaned entries (#876)` | - |
 | `_sync_managed_entries: appends without a spurious blank line (#876)` | - |
 | `_sync_gitignore + _sync_logging_gitignore converge over repeated passes (#876)` | - |
+| `_sync_logging_gitignore: updates CRLF managed block in place without duplicating and preserves CRLF (#2994)` | - |
+| `_sync_logging_gitignore: appends new managed block in CRLF to CRLF file without trailing newline (#2994)` | - |
+| `_sync_logging_gitignore: migrates legacy CRLF block in place with CRLF and preserves orphans (#2994)` | - |
+| `_sync_logging_gitignore: drops CRLF managed block when local_path is cleared and preserves CRLF user lines (#2994)` | - |
+| `_sync_logging_gitignore: refuses malformed CRLF managed blocks and leaves file byte-identical (#2994)` | - |
+| `_sync_logging_gitignore: rewrites block in LF for mixed CRLF/LF file without converting user lines (#2994)` | - |
 
 ### test/bats/unit/gomod_oracle_spec.bats (9)
 

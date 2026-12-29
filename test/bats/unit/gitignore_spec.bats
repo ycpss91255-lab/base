@@ -1332,3 +1332,138 @@ CONF
   _sync_logging_gitignore "${TMP_DIR}"
   assert_equal "$(cat "${TMP_DIR}/.gitignore")" "${_snapshot}"
 }
+
+@test "_sync_logging_gitignore: updates CRLF managed block in place without duplicating and preserves CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '# user above\r\n%s\r\n/old/\r\n%s\r\n/user-below/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_f}"
+  printf '# user above\r\n%s\r\n/log/\r\n%s\r\n/user-below/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_logging_gitignore: appends new managed block in CRLF to CRLF file without trailing newline (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '# user\r\n.env\r\ncompose.yaml' > "${_f}"
+  printf '# user\r\n.env\r\ncompose.yaml\r\n%s\r\n/log/\r\n%s\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_logging_gitignore: migrates legacy CRLF block in place with CRLF and preserves orphans (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '# user\r\n%s\r\n/log/\r\n/stale/\r\n' "${_LOGGING_LEGACY}" > "${_f}"
+  printf '# user\r\n%s\r\n/log/\r\n%s\r\n/stale/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  assert_output --partial "gitignore_managed_block_migrated"
+  assert_output --partial "gitignore_managed_block_orphans"
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_logging_gitignore: drops CRLF managed block when local_path is cleared and preserves CRLF user lines (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = ""
+CONF
+  printf '# user above\r\n%s\r\n/log/\r\n%s\r\n/user-below/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_f}"
+  printf '# user above\r\n/user-below/\r\n' > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_logging_gitignore: refuses malformed CRLF managed blocks and leaves file byte-identical (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _before="${TMP_DIR}/before"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '%s\r\n/log/\r\n/build/\r\n' "${_LOGGING_BEGIN}" > "${_f}"
+  cp -- "${_f}" "${_before}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_failure
+  assert_output --partial "gitignore_managed_block_invalid"
+  run cmp -- "${_before}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_failure
+  run cmp -- "${_before}" "${_f}"
+  assert_success
+
+  printf '/build/\r\n%s\r\n' "${_LOGGING_END}" > "${_f}"
+  cp -- "${_f}" "${_before}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_failure
+  assert_output --partial "gitignore_managed_block_invalid"
+  run cmp -- "${_before}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_failure
+  run cmp -- "${_before}" "${_f}"
+  assert_success
+
+  printf '%s\r\n/a/\r\n%s\r\n%s\r\n/b/\r\n%s\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_f}"
+  cp -- "${_f}" "${_before}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_failure
+  assert_output --partial "gitignore_managed_block_invalid"
+  run cmp -- "${_before}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_failure
+  run cmp -- "${_before}" "${_f}"
+  assert_success
+}
+
+@test "_sync_logging_gitignore: rewrites block in LF for mixed CRLF/LF file without converting user lines (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  _stage_logging_conf <<'CONF'
+[logging]
+local_path = "./log/"
+CONF
+  printf '# user-crlf\r\n# user-lf\n%s\r\n/old/\r\n%s\r\n/tail-crlf/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_f}"
+  printf '# user-crlf\r\n# user-lf\n%s\n/log/\n%s\n/tail-crlf/\r\n' "${_LOGGING_BEGIN}" "${_LOGGING_END}" > "${_want}"
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_logging_gitignore "${TMP_DIR}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
