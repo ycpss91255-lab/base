@@ -565,3 +565,58 @@ YAML
 YAML
   _expect_publishers check.yml:case0 check.yml:case1 check.yml:case2 check.yml:case3 check.yml:case4
 }
+
+@test "publish_capability: checks every output when several are listed (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          outputs: |
+            type=local,dest=out
+            type=image,push=false
+  command:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker buildx build --output type=local,dest=out -o type=docker .
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  action_registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          outputs: |
+            type=local,dest=out
+            type=registry
+  action_push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v6
+        with:
+          outputs: |
+            type=image,push=false
+            type=image,push=true
+  command_registry:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker buildx build --output type=local,dest=out \
+            --output type=registry .
+  command_push:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker buildx build -o type=image,push=false -o type=image,push=true .
+YAML
+  _expect_publishers check.yml:action_registry check.yml:action_push \
+    check.yml:command_registry check.yml:command_push
+}
