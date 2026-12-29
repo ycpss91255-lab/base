@@ -103,6 +103,28 @@ esac'
   done
 }
 
+@test "apply preserves hash, right bracket, trailing dollar, and other usable groups through env round-trip (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name loaded
+  for name in 'a#b' '#x' 'a]b' ']x' 'x$' 'a+b' 'a~b' 'a[b' 'a%b' 'a=b'; do
+    _apply_primary_group "${name}"
+    assert_success
+    refute_output --partial "${name}"
+    refute_output --partial grp5678
+    assert grep -Fxq "USER_GROUP=${name}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+    loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s" "${USER_GROUP}"' bash "${TEMP_DIR}/.env.generated")"
+    assert_equal "${loaded}" "${name}"
+  done
+  for name in 'a,b' '~x' '+x' '-x' 'a:b'; do
+    _apply_primary_group "${name}"
+    assert_success
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
