@@ -550,6 +550,63 @@ _assert_curl_retry_flags() {
   _assert_curl_retry_flags
 }
 
+_curl_interrupted_stub() {
+  local _bin="${BATS_TEST_TMPDIR}/curlbin"
+  mkdir -p "${_bin}" "${BATS_TEST_TMPDIR}/fx"
+  cat > "${_bin}/curl" <<STUB
+#!/bin/sh
+d="${BATS_TEST_TMPDIR}"
+STUB
+  cat >> "${_bin}/curl" <<'STUB'
+o=""; r=""; p=""
+for a; do
+  case "$p" in -o|--output|-[!-]*o) o="$a" ;; esac
+  case "$a" in --retry) r=1 ;; esac
+  p="$a"; u="$a"
+done
+f="$d/fx/${u#https://example.invalid/}"
+[ -z "$o" ] || exec > "$o"
+if [ ! -e "$d/curl.interrupted" ]; then
+  : > "$d/curl.interrupted"
+  head -c 1 "$f"
+  [ -n "$r" ] || exit 18
+  [ -z "$o" ] || exec > "$o"
+fi
+exec cat -- "$f"
+STUB
+  chmod +x "${_bin}/curl"
+}
+
+@test "pins: --set writes the whole asset's digest when an https fetch is interrupted once (base#1733)" {
+  _curl_interrupted_stub
+  printf 'abc' > "${BATS_TEST_TMPDIR}/fx/a-v2.0.0.bin"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:https://example.invalid/a-{version}.bin' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run cat "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_line 'ARG FOO_VERSION=v2.0.0'
+  assert_line 'ARG FOO_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+}
+
+@test "pins: --set takes the asset's digest when an https checksum file fetch is interrupted once (base#1733)" {
+  _curl_interrupted_stub
+  printf '%s  %s\n' \
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb foo-v2.0.0-linux.tar.gz \
+    > "${BATS_TEST_TMPDIR}/fx/SHA256SUMS-v2.0.0"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@file:https://example.invalid/SHA256SUMS-{version}:foo-{version}-linux.tar.gz' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run cat "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_line 'ARG FOO_VERSION=v2.0.0'
+  assert_line 'ARG FOO_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+}
+
 # why: A marker that names a checksum ARG the file does not declare must refuse the
 # bump with nothing written; skipping it would commit "version bumped, digest
 # stale" (base#1676). The fixture URL is absent, so the refusal cannot depend on
