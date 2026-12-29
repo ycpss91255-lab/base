@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ -n "${_DOCKER_LIB_ENV_HANDOVER_SOURCED:-}" ]]; then
+  return 0
+fi
+_DOCKER_LIB_ENV_HANDOVER_SOURCED=1
+
 _env_generated() {
   local _first=""
   IFS= read -r _first < "$1" || [[ -n "${_first}" ]] || return 1

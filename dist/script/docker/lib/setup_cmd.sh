@@ -19,6 +19,12 @@ if [[ -n "${_DOCKER_LIB_SETUP_CMD_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_SETUP_CMD_SOURCED=1
 
+_SETUP_CMD_LIB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
+# shellcheck disable=SC1091
+source "${_SETUP_CMD_LIB_DIR}/env_emit.sh"
+# shellcheck disable=SC1091
+source "${_SETUP_CMD_LIB_DIR}/env_handover.sh"
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_known_section <section>
 #
@@ -1588,13 +1594,6 @@ _setup_reset() {
   fi
 }
 
-# ════════════════════════════════════════════════════════════════════
-_SETUP_CMD_LIB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
-# shellcheck disable=SC1091
-source "${_SETUP_CMD_LIB_DIR}/env_emit.sh"
-# shellcheck disable=SC1091
-source "${_SETUP_CMD_LIB_DIR}/env_handover.sh"
-
 _setup_apply_commit() {
   (
     local _fd
@@ -2451,11 +2450,6 @@ _setup_apply() {
     "${project_name_pending}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
 
-  # `[environment]` list and the [lifecycle] WATCHDOG_* block land here
-  # rather than in compose's `environment:`, so `.env.local` can override
-  # them (compose ranks `environment:` above `env_file`). `.env.generated`
-  # is passed in as the interpolation source for `${VAR}` references,
-  # which an env_file value would otherwise carry through literally.
   write_container_env "${_stg_container_env_file}" \
     "${_env_str}" "${watchdog_env_str}" "${_stg_env_file}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }

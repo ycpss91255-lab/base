@@ -766,13 +766,6 @@ _upgrade() {
   # instead, selected on the version interval the upgrade crosses, and run
   # from the init.sh resync at Step 3 below.
 
-  # base#1086: a repo still carrying the old path is exactly a repo on
-  # v0.41.0 or earlier, whose vendored driver has never heard of the
-  # migration -- so the call fired one release too late, against a tree
-  # whose configuration the missed hop had already replaced with the
-  # template defaults. It lives in lib/setup_conf_migrate.sh, called from
-  # the Step 3 resync below.
-
   # Snapshot HEAD so the post-pull integrity check can roll back if
   # git-subtree corrupts the tree. Captured AFTER the pre-pull migration
   # commits, so a rollback preserves what they rewrote.
