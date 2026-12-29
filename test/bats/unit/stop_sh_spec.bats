@@ -643,3 +643,28 @@ EOS
   refute_line --regexp '^docker (stop|rm) .*cid-other'
   refute_output --partial "down --remove-orphans"
 }
+
+@test "stop.sh handles unquoted group names and rejects unparseable env lines without executing commands (#2958)" {
+  local marker="${TEMP_DIR}/ran"
+  printf '#!/usr/bin/env bash\ntouch %q\n' "${marker}" > "${BIN_DIR}/admins"
+  chmod +x "${BIN_DIR}/admins"
+  printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\nPROJECT_NAME=mockuser-mockimg\nUSER_GROUP=domain admins\nUSER_GID=5678\n' \
+    > "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/stop.sh" --dry-run
+  assert_success
+  assert_output --partial "mockuser-mockimg"
+  assert_output --partial "down --remove-orphans"
+  assert [ ! -e "${marker}" ]
+
+  local line
+  for line in "USER_GROUP=dom'users" 'USER_GROUP=corp$1' \
+    "USER_GROUP=dom'\$(touch '${marker}')" "USER_GROUP=corp\$1 \$(touch '${marker}')"; do
+    printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\nPROJECT_NAME=mockuser-mockimg\n%s\nUSER_GID=5678\n' \
+      "${line}" > "${SANDBOX}/.env.generated"
+    LOG_FORMAT=json run bash "${SANDBOX}/stop.sh" --dry-run
+    assert_failure
+    assert_output --partial "env_line_invalid"
+    refute_output --partial "down --remove-orphans"
+    assert [ ! -e "${marker}" ]
+  done
+}
