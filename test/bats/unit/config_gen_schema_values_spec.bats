@@ -504,3 +504,15 @@ TOML
   printf '%s\n' "${_bad[@]}"
   [ "${#_bad[@]}" -eq 0 ]
 }
+
+@test "reserved build args: shell and config-gen check both accept keys containing equals that name no reserved arg (#3071)" {
+  local _bad=() _out="" _k
+  for _k in MYARG MY_USER_GROUP USER_NAMES TARGETARCH; do
+    _out="$(_parity_check_case accept "eq_allow_${_k}" \
+      "[[build.args]]\nkey = \"${_k}=x\"\nvalue = \"y\"\n")" || _bad+=("${_out}")
+  done
+  _out="$(_parity_check_case accept "eq_allow_with_target_arch" \
+    "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"MYARG=TARGETARCH\"\nvalue = \"y\"\n")" || _bad+=("${_out}")
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}
