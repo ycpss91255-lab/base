@@ -9010,7 +9010,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_run_shell_metrics: reports all three metrics in one run (#994)` | The combined report is what `just test metrics` runs, so it has to say all three states in one pass rather than stopping at the first -- a report that stopped would hide two thirds of the tree behind whichever metric ran first. |
 | `_run_shell_metrics: FAILS when ONE metric is past its ceiling (#994)` | The combined report has three verdicts to reconcile and one exit status to say them in. Failing when ANY metric is past its own ceiling is what keeps it from being the loosest of the three -- the shape a caller would reach for if it reported the union but judged by the minimum. |
 
-### test/bats/unit/single_issue_pr_spec.bats (22)
+### test/bats/unit/single_issue_pr_spec.bats (24)
 
 Nothing read what a PR will close, so "Closes #1 Closes #2" passed every
 check. These specs pin the verdict at the script's public interface,
@@ -9040,6 +9040,8 @@ base#1629.
 | `single_issue_pr.sh: fails and names sort when sort fails while parsing commits (#2948)` | - |
 | `single_issue_pr.sh: commit messages with no issues pass with no stderr (#2948)` | - |
 | `single_issue_pr.sh: fails when reading the exemption reason fails (#2948)` | - |
+| `single_issue_pr.sh: fails and names only sed when any single sed call fails (#2948)` | - |
+| `single_issue_pr.sh: fails and names only grep when any single grep call fails (#2948)` | - |
 
 ### test/bats/unit/smoke_harness_spec.bats (15)
 
