@@ -380,6 +380,24 @@ EOF
   assert_success
 }
 
+@test "_sync_gitignore: pruning a CRLF file without trailing newline keeps every line CRLF (#2994)" {
+  _stub_retired
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf '# user\r\n# managed by template (do not remove)\r\n.env\r\nlegacy.retired\r\ncompose.yaml' > "${_f}"
+  {
+    printf '# user\r\n# managed by template (do not remove)\r\n.env\r\ncompose.yaml\r\n'
+    _canonical_without .env compose.yaml | _to_crlf
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
 # why: Deterministic output
 @test "_canonical_gitignore_entries: list is stable order" {
   # Two calls must produce byte-identical output (consumers may diff).

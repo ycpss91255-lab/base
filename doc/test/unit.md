@@ -4409,7 +4409,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (70)
+### test/bats/unit/gitignore_spec.bats (71)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4431,6 +4431,7 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_sync_gitignore: pruning a retired entry is idempotent (#879)` | - |
 | `_prune_retired_entries: prunes CRLF retired entry below marker while keeping above-marker and CRLF bytes (#2994)` | - |
 | `_sync_gitignore: prunes CRLF retired entry below marker and keeps CRLF on full sync (#2994)` | - |
+| `_sync_gitignore: pruning a CRLF file without trailing newline keeps every line CRLF (#2994)` | - |
 | `_canonical_gitignore_entries: list is stable order` | Deterministic output |
 | `_sync_gitignore: creates the file when missing, with marker block + all entries` | Greenfield |
 | `_sync_gitignore: empty file gets marker block + all entries appended` | Empty file |
