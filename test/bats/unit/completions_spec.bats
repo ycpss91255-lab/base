@@ -209,7 +209,7 @@ assert_missing_completion_value() {
   cd "$SANDBOX"
   mkdir -p script/base script/docker/lib
   cp "$COMPLETIONS" /source/dist/script/base/justfile.base script/base/
-  cp /source/dist/script/docker/lib/i18n.sh script/docker/lib/
+  cp -a /source/dist/script/docker/lib/. script/docker/lib/
   printf "%s\n" "mod base 'script/base/justfile.base'" > justfile
   export SHELL=/bin/bash
   cp -r home baseline
