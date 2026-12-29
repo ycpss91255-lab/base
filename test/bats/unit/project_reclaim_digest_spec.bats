@@ -328,3 +328,30 @@ _assert_caller_traps_preserved() {
   _assert_signal_cleanup TERM 143
   _assert_caller_traps_preserved
 }
+
+@test "tool image digest: persistently unreadable files keep the filename and cat error reason (base#2783)" {
+  _files 200
+  mock_cmd cat "rm -f '${CTX}/d/f150'
+exec $(PATH="${PATH#"${MOCK_DIR}:"}" command -v cat) \"\$@\""
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_failure
+  [[ "${stderr}" == *"${CTX}/d/f150 is COPYed from the build context but its bytes could not be read"* ]] \
+    || fail "the missing file is not named: ${stderr}"
+  [[ "${stderr}" == *"No such file or directory"* ]] \
+    || fail "cat error reason for missing file was dropped: ${stderr}"
+  rm -f "${MOCK_DIR}/cat"
+  _files 3
+  ln -s /proc/self/mem "${CTX}/d/f1x"
+  local _cat_err _reason
+  _cat_err="$(cat "${CTX}/d/f1x" 2>&1 || true)"
+  _reason="${_cat_err##*: }"
+  [[ -n "${_reason}" ]] || fail "cat produced no error reason for ${CTX}/d/f1x"
+  run --separate-stderr _reclaim_tool_dockerfile_hash "${DF}" "${CTX}"
+  assert_failure
+  [[ "${stderr}" == *"${CTX}/d/f1x is COPYed from the build context but its bytes could not be read"* ]] \
+    || fail "the unreadable file is not named: ${stderr}"
+  [[ "${stderr}" == *"${_reason}"* ]] \
+    || fail "cat error reason (${_reason}) was dropped: ${stderr}"
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}
