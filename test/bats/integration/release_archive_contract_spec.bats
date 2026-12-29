@@ -305,3 +305,17 @@ _manifest_declares() {
   assert_output --partial 'optional path absent, not archived: justfile ('
   assert_output --partial 'optional path absent, not archived: setup.toml ('
 }
+
+# why: Prevents the manifest's unarchived-files note from contradicting the
+# payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017)
+@test "archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)" {
+  run grep -F '.setup.conf' "${MANIFEST}"
+  assert_failure
+  local _note
+  _note="$(awk '/^# NOT ARCHIVED/{p=1} p{if (/^#/) print; else exit}' "${MANIFEST}")"
+  [ -n "${_note}" ]
+  run grep -F 'compose.yaml' <<< "${_note}"
+  assert_success
+  run grep -F 'setup.toml' <<< "${_note}"
+  assert_failure
+}
