@@ -1,15 +1,16 @@
 = TMUX
 :experimental:
 :toc: left
-// :imagesdir: images
 
 == Install
-run install script
+Install tmux and Git first. Run the following command from this directory.
+It replaces `~/.tmux/plugins/tpm` with a fresh clone of TPM, overwrites
+`~/.config/tmux/tmux.conf`, and installs the configured plugins.
+Back up any local changes first.
 
 [source, shell]
 ----
-chmod +x install.sh
-./install.sh
+./setup.sh
 ----
 
 == Description
@@ -30,88 +31,86 @@ pkill tmux # kill all tmux sessions
 
 ==== Keyboard shortcuts
 
-// TODO: review list
+For shortcuts marked kbd:[prefix], press and release kbd:[Ctrl+s] first,
+then press the indicated key. Other shortcuts work directly.
+Uppercase and lowercase letters have different actions.
+
+|===
+|Shortcut |Description
+
+|kbd:[Ctrl+s]
+|Prefix key
+
+|kbd:[prefix], kbd:[:]
+|Reload the tmux configuration.
+
+|kbd:[prefix], kbd:[C]
+|Create a new session.
+
+|kbd:[prefix], kbd:[R]
+|Rename the session.
 
 |kbd:[prefix], kbd:[d]
-|.
+|Detach the current client.
+
+|kbd:[prefix], kbd:[D]
+|Choose a client to detach.
+
+|kbd:[prefix], kbd:[c]
+|Create a new window.
+
+|kbd:[prefix], kbd:[r]
+|Rename the window.
+
+|kbd:[prefix], kbd:[w]
+|Browse sessions and windows in a tree.
+
+|kbd:[prefix], kbd:[']
+|Choose a window.
+
+|kbd:[prefix], kbd:[s]
+|Split the window into top and bottom panes.
+
+|kbd:[prefix], kbd:[v]
+|Split the window into left and right panes.
+
+|kbd:[prefix], kbd:[h]
+|Swap the window with the previous window.
+
+|kbd:[prefix], kbd:[l]
+|Swap the window with the next window.
+
+|kbd:[prefix], kbd:[k]
+|Swap the pane with the previous pane.
+
+|kbd:[prefix], kbd:[j]
+|Swap the pane with the next pane.
+
+|kbd:[Ctrl+h]
+|Select the previous window.
+
+|kbd:[Ctrl+l]
+|Select the next window.
+
+|kbd:[Ctrl+k]
+|Select the previous pane.
+
+|kbd:[Ctrl+j]
+|Select the next pane.
+
+|kbd:[Alt+h]
+|Resize the pane left by three columns.
+
+|kbd:[Alt+l]
+|Resize the pane right by three columns.
+
+|kbd:[Alt+k]
+|Resize the pane up by one row.
+
+|kbd:[Alt+j]
+|Resize the pane down by one row.
+
+|kbd:[F1]
+|Open htop in a new pane below.
 
 |===
-|shortcut |description
-
-|kbd:[Ctrl], kbd:[w]
-|*prefix key*.
-
-|kbd:[prefix + d] or kbd:[Ctrl], kbd:[d]
-|detach client.
-
-|kbd:[prefix + r]
-|reload tmux config.
-
-|kbd:[prefix + w]
-|choose tree.
-
-|kbd:[prefix + D]
-|choose client.
-
-|kbd:[prefix + "]
-|choose session.
-
-|kbd:[prefix + S]
-|new session.
-
-|kbd:[prefix] + kbd:[Alt], kbd:[r]
-|rename session.
-
-|kbd:[prefix + R]
-|rename window.
-
-|kbd:[prefix] + <kbd:[c] or kbd:[Ctrl + c]>
-|new session.
-
-|kbd:[prefix] + <kbd:[h] or kbd:[l]> or <kbd:[Ctrl], kbd:[h] or kbd:[Ctrl], kbd:[l]>
-|switch window to previous kbd:[h] or next kbd:[l].
-
-|kbd:[prefix] + <kbd:[H] or kbd:[L]>
-|switch client previous kbd:[H] or next kbd:[L].
-
-|kbd:[prefix] + kbd:[Ctrl], kbd:[l]
-|clear window.
-
-|kbd:[prefix] + <kbd:[Ctrl], kbd:[s] or kbd:[Ctrl], kbd:[r]>
-|save kbd:[s] or restore kbd:[r] work status.
-
-|kbd:[prefix + ']
-|choose window.
-
-2+^.^|*session*
-
-2+^.^|*window*
-
-2+^.^|*pane*
-
-|kbd:[prefix] + <kbd:[s] or kbd:[v]>
-|split window vertical kbd:[s], horizontal kbd:[v].
-
-|kbd:[prefix] + <kbd:[+] or kbd:[=] or kbd:[<] or kbd:[>]>
-|resize pane to the up kbd:[+] or down kbd:[=] left kbd:[<] or right kbd:[>].
-
-|kbd:[prefix] + <kbd:[j] or kbd:[k]> or <kbd:[Ctrl], kbd:[j] or kbd:[Ctrl], kbd:[k]>
-|switch pane to previous kbd:[j] or next kbd:[k].
-
-|kbd:[prefix] + <kbd:[J] or kbd:[K]>
-|swap pane with previous kbd:[J] or next kbd:[K].
-
-|kbd:[prefix + F12]
-|vertical split window and open htop.
-
-|===
-
-== Remove
-
-run remove script
-
-[source, shell]
-----
-chmod +x ./remove.sh
-./remove.sh
-----
