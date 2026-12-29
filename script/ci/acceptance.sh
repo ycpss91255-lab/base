@@ -473,7 +473,6 @@ EOF
   printf 'mounted-content\n' > accept-probe
   printf '\nACCEPT_LOCAL=from-local\n' >> .env.local
   printf '\nFROM devel AS acceptprobe\nCMD ["sleep", "infinity"]\n' >> Dockerfile
-  just docker setup apply
 }
 
 _runtime_equal() {
@@ -540,6 +539,9 @@ _assert_custom_runtime() {
     if [[ -f .env.local ]]; then cp .env.local "${TMP_ROOT}/"; fi
     trap _restore_runtime EXIT
     _configure_runtime
+    local apply_start=$SECONDS
+    _assert_setup_apply
+    echo "Shared setup checks passed in $((SECONDS - apply_start)) seconds"
     _assert_runtime_stage
   )
 }
@@ -561,10 +563,9 @@ main() {
   _assert_teardown
   _assert_foreground_run
   _assert_start
-  _assert_setup_apply
   local start=$SECONDS
   _assert_custom_runtime
-  echo "Custom runtime checks passed in $((SECONDS - start)) seconds"
+  echo "Setup and custom runtime checks passed in $((SECONDS - start)) seconds"
   _assert_prune
   _assert_base_update
   _assert_completions
