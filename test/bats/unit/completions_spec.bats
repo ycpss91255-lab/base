@@ -569,3 +569,26 @@ zsh ${ZSH_TARGET}"
   run find "${ZSH_TARGET%/*}" -name '_*'
   assert_output ""
 }
+
+@test "uninstall distinguishes equal and different files from cmp read errors (#2956)" {
+  _mine "${BASH_TARGET}"
+  mock_cmd cmp 'exit 1'
+  run "${COMPLETIONS}" uninstall --shell bash
+  assert_success
+  assert_output --partial "content differs"
+  assert_equal "$(cat "${BASH_TARGET}")" "mine: ${BASH_TARGET}"
+
+  mock_cmd cmp 'exit 0'
+  run "${COMPLETIONS}" uninstall --shell bash
+  assert_success
+  assert [ ! -e "${BASH_TARGET}" ]
+
+  _mine "${BASH_TARGET}"
+  mock_cmd cmp 'exit 2'
+  run "${COMPLETIONS}" uninstall --shell bash
+  assert_equal "$(cat "${BASH_TARGET}")" "mine: ${BASH_TARGET}"
+  assert_failure
+  assert_output --partial "${BASH_TARGET}"
+  assert_output --regexp '(cannot|could not|failed to|unable to) read|read (error|failed)'
+  refute_output --partial "content differs"
+}
