@@ -405,3 +405,33 @@ _tag_line() {
   assert_output --partial "active"
   refute_output --partial "not active"
 }
+
+# why: An empty worktree core.hooksPath is still set and overrides local
+# config, so install.sh cannot make .githooks active and must refuse, with or
+# without --force, instead of treating the empty value as unset
+@test "install: refuses when worktree core.hooksPath is set to an empty value, even with --force" {
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath ""
+
+  run bash -c 'cd "$1" && "$2"' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+
+  run bash -c 'cd "$1" && "$2" --force' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  run git -C "${REPO}" config --local --get core.hooksPath
+  assert_failure
+}
+
+# why: An empty worktree core.hooksPath overrides a local .githooks, so the
+# tracked hooks do not run and --check must not report them as active
+@test "install --check: fails when an empty worktree core.hooksPath overrides local .githooks" {
+  git -C "${REPO}" config --local core.hooksPath .githooks
+  git -C "${REPO}" config extensions.worktreeConfig true
+  git -C "${REPO}" config --worktree core.hooksPath ""
+
+  run bash -c 'cd "$1" && "$2" --check' _ "${REPO}" "${INSTALL}"
+  assert_failure
+  assert_output --partial "not active"
+}
