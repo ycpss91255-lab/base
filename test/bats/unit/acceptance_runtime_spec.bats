@@ -823,3 +823,17 @@ _assert_failed_for() {
   assert_output --partial "${_v}"
   assert_output --partial "wrong-local-val-2706"
 }
+
+@test "acceptance custom runtime: fails with setting and values when volumes mount content does not match (#2706)" {
+  _run_acceptance "volume_mismatch"
+  _assert_failed_for "volumes"
+  grep -q '^probed_volume=' "${STATE_DIR}/observed.log" \
+    || fail "missing volumes runtime check: mounted host file was never read inside container"
+  local _p _v
+  _p="$(_meta_val CUSTOM_VOL_PATH)"
+  _v="$(_meta_val CUSTOM_VOL_VAL)"
+  grep -Eqi "(volume|${_p})" <<<"${output}" \
+    || fail "failure output must name volumes setting (${_p}): ${output}"
+  assert_output --partial "${_v}"
+  assert_output --partial "wrong-volume-content-2706"
+}
