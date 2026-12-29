@@ -101,12 +101,6 @@ _smoke_seed_stage_dirs() {
 # _migrate_smoke_tree <repo_root>
 #   Move a flat test/smoke/ onto the per-stage layout.
 #
-#   Why HERE and not in upgrade.sh: an upgrade is driven by the CONSUMER'S
-#   OWN vendored upgrade.sh, a copy that shipped in an older release and
-#   cannot be changed retroactively. The one piece of current code such an
-#   upgrade runs is the freshly pulled init.sh, re-executed as its resync
-#   step -- the same reasoning _migrate_env_to_local spells out, and the
-#   only seam that reaches a repo upgrading FROM an old release.
 #
 #   Apply policy matches the rest of the migration family: a shape it
 #   recognises is healed idempotently, and anything ambiguous is warned

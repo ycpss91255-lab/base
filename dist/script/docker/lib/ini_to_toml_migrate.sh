@@ -27,14 +27,6 @@
 # what the parser objected to. The refusal is recoverable; the rename
 # was not.
 #
-# ── Why HERE and not in upgrade.sh ─────────────────────────────────
-#
-# Same reasoning as _migrate_env_to_local, _migrate_legacy_setup_conf,
-# and _migrate_smoke_tree: an upgrade is driven by the CONSUMER'S OWN
-# vendored upgrade.sh, a copy that shipped before TOML support existed.
-# init.sh is the one piece of CURRENT code the upgrade re-runs (Step 3
-# resync), so the migration runs from the existing-repo resync path.
-#
 # ── Numbered-key -> array-of-tables mapping ────────────────────────
 #
 # A numbered INI key becomes the `[[array of tables]]` block the SHIPPED

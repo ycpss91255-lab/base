@@ -823,43 +823,42 @@ Dockerfile，<code>test-tools</code> 用 <code>COPY --from</code> 取得它的�
 <!-- existing: Step 2 -->
 <rect x="60" y="234" width="300" height="28" rx="3" fill="var(--gen-fill)" stroke="var(--gen)" stroke-width="0.8"/>
 <text x="68" y="252" font-size="7.5" fill="var(--gen)" font-weight="600">2</text>
-<text x="84" y="252" font-size="7.5" fill="var(--text-1)">_migrate_env_to_local（.env → .env.local）</text>
+<text x="84" y="252" font-size="7.5" fill="var(--text-1)">_migrate_legacy_setup_conf（config/ → root）</text>
 
 <line x1="210" y1="265" x2="210" y2="274" stroke="var(--arrow)" stroke-width="0.8" marker-end="url(#ar7)"/>
 
 <!-- existing: Step 3 -->
 <rect x="60" y="278" width="300" height="28" rx="3" fill="var(--gen-fill)" stroke="var(--gen)" stroke-width="0.8"/>
 <text x="68" y="296" font-size="7.5" fill="var(--gen)" font-weight="600">3</text>
-<text x="84" y="296" font-size="7.5" fill="var(--text-1)">_migrate_legacy_setup_conf（config/ → root）</text>
+<text x="84" y="296" font-size="7.5" fill="var(--text-1)">_migrate_ini_to_toml（setup.conf → setup.toml）</text>
 
 <line x1="210" y1="309" x2="210" y2="318" stroke="var(--arrow)" stroke-width="0.8" marker-end="url(#ar7)"/>
 
 <!-- existing: Step 4 -->
 <rect x="60" y="322" width="300" height="28" rx="3" fill="var(--gen-fill)" stroke="var(--gen)" stroke-width="0.8"/>
 <text x="68" y="340" font-size="7.5" fill="var(--gen)" font-weight="600">4</text>
-<text x="84" y="340" font-size="7.5" fill="var(--text-1)">_create_symlinks（7 wrappers + justfile）</text>
+<text x="84" y="340" font-size="7.5" fill="var(--text-1)">run_interval_migrations（依升級版本執行）</text>
 
 <line x1="210" y1="353" x2="210" y2="362" stroke="var(--arrow)" stroke-width="0.8" marker-end="url(#ar7)"/>
 
 <!-- existing: Step 5 -->
 <rect x="60" y="366" width="300" height="28" rx="3" fill="var(--gen-fill)" stroke="var(--gen)" stroke-width="0.8"/>
 <text x="68" y="384" font-size="7.5" fill="var(--gen)" font-weight="600">5</text>
-<text x="84" y="384" font-size="7.5" fill="var(--text-1)">同步 workflow + 建立 hook stubs</text>
+<text x="84" y="384" font-size="7.5" fill="var(--text-1)">建立連結並同步忽略規則</text>
 
 <line x1="210" y1="397" x2="210" y2="406" stroke="var(--arrow)" stroke-width="0.8" marker-end="url(#ar7)"/>
 
 <!-- existing: Step 6 -->
 <rect x="60" y="410" width="300" height="28" rx="3" fill="var(--gen-fill)" stroke="var(--gen)" stroke-width="0.8"/>
 <text x="68" y="428" font-size="7.5" fill="var(--gen)" font-weight="600">6</text>
-<text x="84" y="428" font-size="7.5" fill="var(--text-1)">_migrate_smoke_tree + _migrate_dockerfile</text>
+<text x="84" y="428" font-size="7.5" fill="var(--text-1)">建立 hook stubs 並同步監控 workflow</text>
 
 <line x1="210" y1="441" x2="210" y2="450" stroke="var(--arrow)" stroke-width="0.8" marker-end="url(#ar7)"/>
 
-<!-- existing: Step 7 (TOML migration) -->
 <rect x="60" y="454" width="300" height="36" rx="3" fill="var(--gen-fill)" stroke="var(--gen)" stroke-width="1.2"/>
 <text x="68" y="470" font-size="7.5" fill="var(--gen)" font-weight="600">7</text>
-<text x="84" y="470" font-size="7.5" fill="var(--text-1)" font-weight="500">TOML 遷移：.setup.conf → setup.toml</text>
-<text x="84" y="484" font-size="7" fill="var(--gen)">自動轉換（ADR-37）</text>
+<text x="84" y="470" font-size="7.5" fill="var(--text-1)" font-weight="500">_migrate_smoke_tree + _migrate_dockerfile</text>
+<text x="84" y="484" font-size="7" fill="var(--gen)">同步測試目錄與建置路徑</text>
 
 <line x1="210" y1="493" x2="210" y2="502" stroke="var(--arrow)" stroke-width="0.8" marker-end="url(#ar7)"/>
 
@@ -905,7 +904,7 @@ Dockerfile，<code>test-tools</code> 用 <code>COPY --from</code> 取得它的�
 <rect x="260" y="566" width="360" height="30" rx="15" fill="var(--overlay-fill)" stroke="var(--overlay)" stroke-width="1.2"/>
 <text x="440" y="585" text-anchor="middle" font-size="9" fill="var(--overlay)" font-weight="600">_call_setup → setup.sh apply（sec. 4 生成 pipeline）</text>
 </svg>
-<figcaption><code>init.sh</code> 偵測既有/新 repo（菱形判斷）。左側既有 repo 路徑有 7 個步驟（含 TOML 自動轉換），右側新 repo 路徑有 3 個步驟。兩條路徑最終都呼叫 <code>setup.sh apply</code>。升級後 resync 走左側路徑。</figcaption>
+<figcaption><code>init.sh</code> 偵測既有/新 repo（菱形判斷）。左側既有 repo 路徑有 7 個步驟（含 TOML 自動轉換），右側新 repo 路徑有 3 個步驟。兩條路徑最終都呼叫 <code>setup.sh apply</code>。一般套用會在檢查輸出後搬移或備份手寫的 <code>.env</code>。升級時保留原檔，延至下次 apply、build 或 run 處理。</figcaption>
 </figure>
 
 <!-- 8. upgrade Flow -->

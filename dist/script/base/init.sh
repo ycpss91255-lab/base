@@ -982,20 +982,9 @@ _init_record_write() {
 #                                  whole tree back would revert work this
 #                                  run never touched.
 #     _migrate_dockerfile          Dockerfile, script/entrypoint.sh
-#     the .env -> .env.local rename  both names. Neither is recoverable
-#                                  from git -- they are gitignored and
-#                                  hand-written -- so they are named here
-#                                  even though the migration that moves
-#                                  them lands separately.
 #     the setup.toml relocation    setup.toml, the name it moves the
 #                                  override TO. The name it moves FROM is
 #                                  already covered by `config` above.
-#                                  Named for the same reason the .env pair
-#                                  is: a rollback that put config/ back
-#                                  while leaving the new root file in
-#                                  place would hand the consumer two
-#                                  copies of its own configuration and no
-#                                  way to tell which the tooling reads.
 #
 #   The retired root wrappers come from _init_retired_root_paths below,
 #   which is also what _create_symlinks deletes from and what the staging

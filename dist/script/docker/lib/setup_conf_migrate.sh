@@ -27,17 +27,6 @@
 # cannot run in (base#1086).
 # stale-path-lint: allow-end
 #
-# `init.sh` is the one piece of CURRENT code such an upgrade executes:
-# every released `upgrade.sh` re-runs the freshly pulled `init.sh` as its
-# Step 3 resync. So the migration runs from the existing-repo resync,
-# before anything can regenerate over the result -- the same reasoning
-# `_migrate_env_to_local` (lib/env_emit.sh) and `_migrate_smoke_tree`
-# (lib/smoke_migrate.sh) spell out, and the third instance of the
-# asymmetry ADR-00000006 records: work a released caller cannot do belongs
-# on the new tree's side of the boundary. It also covers the path an
-# upgrade never takes at all -- a repo that RE-ESTABLISHES its subtree
-# (drop `.base/`, `git subtree add` at the new tag, run `init.sh`) loses
-# its config the same way, and never runs `upgrade.sh` to be helped by it.
 #
 # ── Why BOTH-exist merges rather than refuses ───────────────────────────
 #

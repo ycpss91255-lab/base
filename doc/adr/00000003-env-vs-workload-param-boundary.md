@@ -282,18 +282,14 @@ env_file value is truncated at an inline ` #` and a double-quoted one has
 
 ### Migration
 
-Every downstream repo has a hand-written, gitignored, unrecoverable `.env`
-under the old rule. `_migrate_env_to_local` renames it to `.env.local`
-before anything can regenerate, gated on the file's own content (an
-auto-gen marker, or no assignment line at all, means there is nothing of
-the user's to move) so it fires once and is inert after.
+Each clone can have its own hand-written `.env`, even if another clone
+performed the upgrade. Before replacing the file, `setup apply` stages
+its contents as `.env.local` when that path is absent. If an override
+file already exists, setup preserves it and saves the hand-written file
+as `.env.bak` or a numbered backup. It also backs up edits to generated
+files. The move and the generated outputs commit or roll back together.
 
-It is called from `init.sh`, not from `upgrade.sh`, and that is the
-load-bearing detail: an upgrade is driven by the consumer's OWN vendored
-`upgrade.sh`, which shipped in an older release and cannot be changed
-retroactively, so a migration added to `upgrade.sh` would first run one
-release too late -- after the rename had already taken effect. Every
-release's `upgrade.sh` re-runs the freshly pulled `init.sh` as its resync
-step, which makes that the earliest point in the upgrade running current
-code, and nothing between there and the user's next `just setup` writes
-`.env`.
+An ordinary `init.sh` delegates this work to `setup apply`. During an
+upgrade, the resync leaves both files and their backups in place so a
+rollback preserves local settings. The first subsequent apply, build or
+run handles the handover, even when the configuration has not changed.
