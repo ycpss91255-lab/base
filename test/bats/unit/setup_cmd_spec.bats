@@ -189,6 +189,55 @@ esac'
   assert_success
 }
 
+@test "apply skips unparseable lines in a prior generated file, names the file, and regenerates while other commands fail (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  ln -s /source/dist/script/docker/lib "${TEMP_DIR}/lib"
+  local stop_bin="${TEMP_DIR}/stop-bin"
+  mkdir -p "${stop_bin}"
+  printf '#!/usr/bin/env bash\nif [[ "$1" == "ps" ]]; then exit 0; fi\nprintf "docker"\nprintf " %%q" "$@"\nprintf "\\n"\n' \
+    > "${stop_bin}/docker"
+  chmod +x "${stop_bin}/docker"
+  local marker="${TEMP_DIR}/ran"
+  local line bad
+  for line in "USER_GROUP=dom'users" 'USER_GROUP=corp$1' \
+    "USER_GROUP=dom'\$(touch '${marker}')" "USER_GROUP=corp\$1 \$(touch '${marker}')"; do
+    printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\nPROJECT_NAME=mockuser-mockimg\n%s\nUSER_GID=5678\n' \
+      "${line}" > "${TEMP_DIR}/.env.generated"
+    run env PATH="${stop_bin}:${PATH}" LOG_FORMAT=json \
+      bash /source/dist/script/docker/wrapper/exec.sh -C "${TEMP_DIR}" --dry-run
+    assert_failure
+    assert_output --partial "env_line_invalid"
+    assert [ ! -e "${marker}" ]
+    run env PATH="${stop_bin}:${PATH}" LOG_FORMAT=json \
+      bash /source/dist/script/docker/wrapper/stop.sh -C "${TEMP_DIR}" --dry-run
+    assert_failure
+    assert_output --partial "env_line_invalid"
+    assert [ ! -e "${marker}" ]
+    _apply_primary_group devs
+    assert_success
+    assert_output --partial "${TEMP_DIR}/.env.generated"
+    assert [ ! -e "${marker}" ]
+    assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+    run env PATH="${stop_bin}:${PATH}" \
+      bash /source/dist/script/docker/wrapper/stop.sh -C "${TEMP_DIR}" --dry-run
+    assert_success
+    assert_output --partial "down --remove-orphans"
+  done
+  _apply_primary_group devs
+  assert_success
+  refute_output --partial "${TEMP_DIR}/.env.generated"
+  for bad in "dom'users" 'corp$1'; do
+    printf 'USER_GROUP=%s\nUSER_GID=5678\n' "${bad}" > "${TEMP_DIR}/.env.generated"
+    _apply_primary_group "${bad}"
+    assert_success
+    assert_output --partial "${TEMP_DIR}/.env.generated"
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
