@@ -645,6 +645,24 @@ _to_crlf() {
   assert_success
 }
 
+@test "_sync_gitignore: completes a trailing CR with only LF before appending missing entries in CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf '# user\r\n.env\r\ncompose.yaml\r' > "${_f}"
+  {
+    printf '# user\r\n.env\r\ncompose.yaml\r\n'
+    printf '# managed by template (do not remove)\r\n'
+    _canonical_without .env compose.yaml | _to_crlf
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
 @test "_sync_gitignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)" {
   local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
   printf '# user-crlf\r\n.env\r\n# user-lf\ncompose.yaml\n# managed by template (do not remove)\r\n' > "${_f}"

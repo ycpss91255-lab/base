@@ -4409,7 +4409,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (74)
+### test/bats/unit/gitignore_spec.bats (75)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4444,6 +4444,7 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_sync_gitignore: complete CRLF file is left byte-identical without appending (#2994)` | - |
 | `_sync_gitignore: CRLF file with existing CRLF marker appends only missing entries in CRLF (#2994)` | - |
 | `_sync_gitignore: CRLF file without trailing newline terminates last line and appends in CRLF (#2994)` | - |
+| `_sync_gitignore: completes a trailing CR with only LF before appending missing entries in CRLF (#2994)` | - |
 | `_sync_gitignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)` | - |
 | `_sync_gitignore: preserves pre-existing duplicate entries in CRLF file without adding another (#2994)` | - |
 | `_sync_gitignore: ignores only one trailing CR when matching entries (#2994)` | - |
