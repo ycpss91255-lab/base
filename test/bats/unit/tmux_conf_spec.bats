@@ -179,3 +179,35 @@ _tmux_readme_shortcut_rows() {
   run grep -Fq 'Ctrl], kbd:[w]' "${README}"
   assert_failure
 }
+
+@test "README.adoc install docs reference setup.sh and omit nonexistent scripts" {
+  local _script _scripts
+  assert [ -f "${TMUX_DIR}/setup.sh" ]
+
+  run grep -q 'setup\.sh' "${README}"
+  assert_success
+
+  run grep -q 'install\.sh' "${README}"
+  assert_failure
+
+  run grep -q 'remove\.sh' "${README}"
+  assert_failure
+
+  _scripts="$(awk '{
+    s = $0
+    while (match(s, /[A-Za-z0-9_.-]+\.sh/)) {
+      print substr(s, RSTART, RLENGTH)
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }' "${README}" | sort -u)"
+  assert [ -n "${_scripts}" ]
+  while IFS= read -r _script; do
+    [[ -n "${_script}" ]] || continue
+    assert [ -f "${TMUX_DIR}/${_script}" ]
+  done <<< "${_scripts}"
+
+  if [[ ! -f "${TMUX_DIR}/remove.sh" ]]; then
+    run grep -Eq '^==+[[:space:]]+Remove([[:space:]]|$)' "${README}"
+    assert_failure
+  fi
+}
