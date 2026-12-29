@@ -914,6 +914,22 @@ BODY
   assert_success
 }
 
+@test "apply saves a no-checksum .env whose value and default both changed and says so once (base#2843)" {
+  _conf
+  _old_generated_env
+  sed -i "s/^BASE_KEEP=.*/BASE_KEEP='secret-value'/" "${TEMP_DIR}/.env"
+  cp "${TEMP_DIR}/.env" "${BATS_TEST_TMPDIR}/hand"
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  assert_output --partial ".env.bak"
+  refute_output --partial "secret-value"
+  _assert_same hand .env.bak
+  _apply_ok
+  refute_output --partial ".env.bak"
+  refute_output --partial "BASE_KEEP"
+  _assert_same hand .env.bak
+}
+
 @test "apply finds a line added to a .env that has no checksum (base#2843)" {
   _conf
   _old_generated_env
