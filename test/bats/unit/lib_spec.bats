@@ -518,6 +518,96 @@ SCRIPT
   done
 }
 
+@test "_load_env matches bash for tilde after a colon or inside a word, joined ANSI-C quotes and literal braces (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/joined.sh"
+  cat > "${script}" <<'SCRIPT'
+source "$1"
+file="$2"
+{
+cat <<'CASES'
+a:~/b
+~/a:~/b
+~:~
+a:~
+a:"~/b"
+"a":~/b
+a:\~/b
+$ENV_V:~/b
+${ENV_V}:~/b
+a=~/b
+~"/ws"
+~$ENV_V
+~\/ws
+${ENV_U:-a:~/b}
+${ENV_U:-~:~/b}
+${ENV_U:-~/a:~/b}
+"${ENV_U:-a:~/b}"
+a${ENV_U:-~/b}
+a:${ENV_U:-~/b}
+"a"${ENV_U:-~/b}
+${ENV_U:-${ENV_U:-~/b}}
+${ENV_U:-a${ENV_U:-~/b}}
+${ENV_U:-~"/ws"}
+${ENV_U:-~}/ws
+a$'b'c
+$'a'"b"
+$'a'b
+"a"$'b'
+$'a b' # tail
+$'a\tb'c
+$'it\'s'x
+$'a''b'
+$'a'$'b'
+$'a\\'
+"$'a'"
+${ENV_U:-$'a b'}
+$"a b"
+a$"b c"
+"$"a
+"a"$
+a"$"b
+a}b
+"a}b"
+a\}b
+"a\}b"
+"${ENV_V}}"
+"${ENV_V}\}"
+"${ENV_U:-a}\}"
+"${ENV_U:-{a\}}"
+"${ENV_U:-"a\}b"}"
+${ENV_U:-"a\}b"}
+"${ENV_U:-"$ENV_V"}"
+"${ENV_U:-~/"a b"}"
+"${ENV_U:-"~/ws"}"
+"${ENV_U:-'}'}"
+"${ENV_U:-'"a b"'}"
+"a\\"b
+a"\\"b
+"a"#b
+a"b"#c
+"a" # it's
+a #c "d
+''''
+""""
+CASES
+printf '%s\n' 'a\ '
+} | while IFS= read -r expr; do
+  printf 'ENV_R=%s\n' "${expr}" > "${file}"
+  if ! want="$(set -a; source "${file}" && printf '%s.' "${ENV_R-<unset>}")"; then
+    printf 'BASH_ERR %s\n' "${expr}"
+  elif ! got="$(_load_env "${file}" && printf '%s.' "${ENV_R-<unset>}")"; then
+    printf 'LOAD_ERR %s want=%q\n' "${expr}" "${want}"
+  elif [[ "${got}" != "${want}" ]]; then
+    printf 'MISMATCH %s want=%q got=%q\n' "${expr}" "${want}" "${got}"
+  fi
+done
+SCRIPT
+  run env -u ENV_U -u ENV_R ENV_V="val" HOME="/var/tmp/env-home" LC_ALL="C.UTF-8" \
+    bash "${script}" "${LIB}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
