@@ -4,10 +4,6 @@
 #
 # Usage: EVENT_NAME=<event> BASE_SHA=<oid> HEAD_SHA=<oid> check_commit_attribution.sh
 #
-# Walks `git rev-list BASE_SHA..HEAD_SHA` and matches each commit's message
-# against the marker list of the local attribution hook, the addresses in
-# its trailers against the model vendor's noreply address, and its author
-# and committer emails against that address.
 # Prints `::error::commit <sha>: <marker>` for each hit and exits 1 when any
 # commit hits.
 set -euo pipefail
