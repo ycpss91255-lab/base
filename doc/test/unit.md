@@ -2724,7 +2724,7 @@ the shell's word and not the Go package's.
 | `s6_sections: every source=shell row is what _setup_conf_check_known reports` | The Go half (TestCheckSectionsCorpus) holds config-gen check on every corpus/s6/sections/ file equal to s6_sections.tsv. This half holds the table's source=shell rows equal to what the real _setup_conf_check_known reports for the same file, so the section-text classification ([logging.""], stage tables, empty arrays judged by their first entry's row) is the shell's, not the Go package's (base#1442 review round 3 finding 1). |
 | `s6_kinds: the int and bool keys are the keys _schema_validate types, each with every wrong-kind row` | The Go half (TestCheckKinds) refuses a value of another TOML kind at every key s6_kinds.tsv marks int or bool. This half holds that set equal to the keys schema.sh itself types, read off _schema_validate on a pinned probe set for every SCHEMA_VALIDATOR key, in both directions: a typed key added to schema.sh with no rows fails here, and so does a row marking a key the shell does not type. Each typed key must also carry every wrong-kind row for its kind (int: "3", 3.0, true, 1979-05-27; bool: "true", 1, 1.0) and an accept row (base#1442 review round 3). |
 
-### test/bats/unit/config_gen_spec.bats (32)
+### test/bats/unit/config_gen_spec.bats (33)
 
 the config generator ships as a Go module under dockerfile/config-gen with
 dockerfile/Dockerfile.config-gen, and nothing on a consumer host builds it.
@@ -2771,6 +2771,7 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: invalid run arguments return usage status before selecting or starting a producer` | - |
 | `config-gen: a failed run with only a diagnostic frame returns its status without config_gen_run_failed` | - |
 | `config-gen: run refuses a cut at every field, wrapping numbers and an answerless stream` | - |
+| `config-gen: run answers a set -euo pipefail caller and leaves no temp directory` | - |
 
 ### test/bats/unit/config_gen_tables_spec.bats (22)
 

@@ -1008,3 +1008,48 @@ exit \$rc
   assert_refusal 1 config_gen_stream_malformed
   assert_equal "$(cat -- "${_vars}")" ""
 }
+
+@test "config-gen: run answers a set -euo pipefail caller and leaves no temp directory" {
+  _seed_cg_subtree
+  local _mode _out_file="${BATS_TEST_TMPDIR}/strict.seen" _tmpd="${BATS_TEST_TMPDIR}/strict-tmpd"
+  mkdir -p "${_tmpd}"
+  local _body="
+set -euo pipefail
+source '${CG}'
+export TMPDIR='${_tmpd}'
+config_gen_run ans 3
+set +u
+printf '%s|%s|%s|%s|%s\n' \"\${ans_status[*]}\" \"\${ans_nrec[*]}\" \"\${ans_2_nfield[*]}\" \"\${ans_2_name[*]}\" \"\${ans_2_value[*]}\" > '${_out_file}'
+"
+  for _mode in image native; do
+    rm -f -- "${_out_file}"
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 A 1 absent 0 A 2 present 2 0 1 k v END 3
+    _cgr_exec_mode "${_mode}" "${_body}"
+    assert_success
+    assert_equal "${stderr}" ""
+    assert_equal "$(cat -- "${_out_file}")" "present absent present|0 0 2|0 1|k|v"
+    run find "${_tmpd}" -mindepth 1
+    assert_output ""
+
+    rm -f -- "${_out_file}"
+    _cgr_init_steps
+    _cgr_set_step 1 4
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0
+    _cgr_exec_mode "${_mode}" "${_body}"
+    assert_refusal 4 config_gen_run_failed "status=4"
+    [[ ! -e "${_out_file}" ]] || fail "the caller went on after a failed run"
+    run find "${_tmpd}" -mindepth 1
+    assert_output ""
+
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0
+    _cgr_exec_mode "${_mode}" "${_body}"
+    assert_refusal 1 config_gen_stream_truncated
+    [[ ! -e "${_out_file}" ]] || fail "the caller went on after a truncated stream"
+    run find "${_tmpd}" -mindepth 1
+    assert_output ""
+  done
+}
