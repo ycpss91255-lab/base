@@ -10333,7 +10333,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (98)
+### test/bats/unit/tool_pins_spec.bats (101)
 
 | Test | Description |
 |------|-------------|
@@ -10419,6 +10419,9 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `pins: --set on a Dockerfile pin beside a go.mod runs no docker and touches only the Dockerfile (base#1440)` | Only a go.mod bump or a golang minor bump needs Go. A bump of a Dockerfile pin, with a tracked go.mod in the tree, runs no docker: the stub would answer 99, and images.log stays empty. The tree differs only by the Dockerfile, holding the bump (base#1440). |
 | `pins: --set golang within the minor runs no docker and touches only the Dockerfile (base#1440)` | A golang bump within the minor moves no `go` directive, so no go.mod or go.sum is rewritten and no go.sum is regenerated: docker never runs (the stub would answer 99) and only the Dockerfile changes (base#1440). |
 | `pins: --set refuses sha256= on the golang pin and changes no byte (base#1676)` | A golang bump rewrites go.mod and go.sum files beside the Dockerfile, and the checksum backup covers the Dockerfile alone, so a digest failure after a cross-minor bump would leave the go.mod files moved. --set refuses sha256= on the golang pin before any fetch or write (base#1676). The fixture asset exists, so the refusal cannot be a fetch failure. |
+| `pins: --set refuses sha256= on a go.mod pin and leaves no temp file (base#1733)` | - |
+| `pins: --set with sha256= removes its backup temp file when backup copy fails (base#1733)` | - |
+| `pins: --set with sha256= removes its backup temp file on success and on rollback (base#1733)` | - |
 | `pins: --set golang to another minor whose second module's tidy fails leaves every file alone (base#1440)` | A golang minor bump is one change to the Dockerfile and every go.mod and go.sum it moves. Committing module m and then failing on m2 leaves m saying `go 1.28` under a golang:1.27.2 pin. A tidy that fails on the second module (the stub exits 1 for m2) is go_sum_tidy, and all five files keep their literal bytes, with no temp or backup copy left beside any of them (base#1440). |
 | `pins: --set golang to another minor with a tracked go.mod that has no go line is go_directive_missing (base#1440)` | A golang minor bump rewrites the `go` directive of every tracked go.mod; a tracked go.mod with no `go` directive has no line to move, and skipping it would commit a Dockerfile the directive check then refuses for that module (go=-). The bump is refused as go_directive_missing before docker is called, and the Dockerfile and both modules keep their literal bytes (base#1440). |
 | `pins: --set golang to another minor whose Dockerfile rename fails leaves every file alone (base#1440)` | A golang minor bump commits every go.mod, every go.sum and the Dockerfile as one change. The Dockerfile is the last file renamed; when that rename fails, a commit that has already put `go 1.28` and the new go.sum into each module leaves them under a golang:1.27.2 pin, which the directive check then refuses. The mv stub fails only the rename onto Dockerfile.config-gen and passes every other rename to the real mv. The bump is commit_failed, all five files keep their literal bytes, and no temp or backup copy is left beside any of them (base#1440). |

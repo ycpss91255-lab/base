@@ -1939,6 +1939,72 @@ printf "golang.org/x/mod v0.21.0 h1:new=\n"'
   _assert_tree_delta
 }
 
+@test "pins: --set refuses sha256= on a go.mod pin and leaves no temp file (base#1733)" {
+  local _fx="${BATS_TEST_TMPDIR}/fx"
+  mkdir -p "${_fx}"
+  printf 'abc' > "${_fx}/a-v0.22.0.bin"
+  _golang_pin
+  _gomod 'module example.com/m' '' 'go 1.27' '' \
+    "// tool-pin: xmod github-release golang/mod sha256=XMOD_SHA256@asset:file://${_fx}/a-{version}.bin" \
+    'require golang.org/x/mod v0.21.0'
+  _docker_stub 'exit 99'
+  _tree_snap
+  _pins_json --set xmod v0.22.0
+  assert_failure
+  [[ "${stderr}" == *'sha256= options are applied to a single-file pin only'* ]] \
+    || fail "stderr: ${stderr}"
+  _assert_bytes "${BATS_TEST_TMPDIR}/docker/images.log"
+  _assert_tree_delta
+}
+
+@test "pins: --set with sha256= removes its backup temp file when backup copy fails (base#1733)" {
+  local _fx="${BATS_TEST_TMPDIR}/fx"
+  mkdir -p "${_fx}"
+  printf 'abc' > "${_fx}/a-v2.0.0.bin"
+  _dockerfile \
+    "# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:file://${_fx}/a-{version}.bin" \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _stub cp 1
+  _tree_snap
+  _pins_json --set foo v2.0.0
+  assert_failure
+  _assert_tree_delta
+}
+
+@test "pins: --set with sha256= removes its backup temp file on success and on rollback (base#1733)" {
+  local _fx="${BATS_TEST_TMPDIR}/fx"
+  local _df="${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  mkdir -p "${_fx}"
+  printf 'abc' > "${_fx}/a-v2.0.0.bin"
+  printf 'def' > "${_fx}/a-v3.0.0.bin"
+  _dockerfile \
+    "# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:file://${_fx}/a-{version}.bin" \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _tree_snap
+  _pins_json --set foo v2.0.0
+  assert_success
+  _assert_tree_delta "~${_df}"
+  _tree_snap
+  STUB_BIN="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "${STUB_BIN}"
+  local _real_mv
+  _real_mv="$(command -v mv)"
+  cat > "${STUB_BIN}/mv" <<STUB
+#!/bin/sh
+n=\$(cat "${BATS_TEST_TMPDIR}/mv.n" 2>/dev/null || echo 0)
+n=\$((n + 1))
+echo "\$n" > "${BATS_TEST_TMPDIR}/mv.n"
+[ "\$n" -eq 2 ] && exit 1
+exec "${_real_mv}" "\$@"
+STUB
+  chmod +x "${STUB_BIN}/mv"
+  _pins_json --set foo v3.0.0
+  assert_failure
+  _assert_tree_delta
+}
+
 # _minor_modules -- two tracked modules beside the golang pin, each with a
 # go.sum: ${SCRATCH}/m requires golang.org/x/mod, ${SCRATCH}/m2
 # golang.org/x/text, both at `go 1.27`.
