@@ -1640,6 +1640,64 @@ $(diff -u <(_show_cr "${TEMP_DIR}/want.mixed") <(_show_cr "${DF}"))"
   _assert_smoke_mixed_eol repo_smoke_copy "${_in}" "${_want}"
 }
 
+_assert_smoke_crlf_unresolvable() {
+  local _mig="$1" _single_in="$2" _cont_in="$3" _cont_want_lf="$4"
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  printf '%s' "${_single_in}" > "${TEMP_DIR}/single.lf"
+  printf '%s' "${_cont_in}" > "${TEMP_DIR}/cont.lf"
+  printf '%s' "${_cont_want_lf}" > "${TEMP_DIR}/cont.want"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+
+    _to_crlf "${TEMP_DIR}/single.lf" "${DF}"
+    cp "${DF}" "${DF}.orig"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}' && _migrate_${_mig}_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial "resolve it by hand"
+    refute_output --partial "Dockerfile patched"
+    _assert_all_crlf "${DF}"
+    cmp -s "${DF}.orig" "${DF}" || fail "single-line unresolvable modified under ${_engine}"
+
+    _to_crlf "${TEMP_DIR}/cont.lf" "${DF}"
+    run bash -c "$(_src); _migrate_${_mig}_detect '${DF}' && _migrate_${_mig}_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial "resolve it by hand"
+    _assert_all_crlf "${DF}"
+    tr -d '\r' < "${DF}" > "${TEMP_DIR}/stripped"
+    cmp -s "${TEMP_DIR}/cont.want" "${TEMP_DIR}/stripped" \
+      || fail "continued unresolvable mismatch under ${_engine}:
+$(diff -u "${TEMP_DIR}/cont.want" "${TEMP_DIR}/stripped")"
+
+    cp "${DF}" "${DF}.after"
+    run bash -c "$(_src); _migrate_${_mig}_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial "resolve it by hand"
+    refute_output --partial "Dockerfile patched"
+    cmp -s "${DF}.after" "${DF}" || fail "second run changed file under ${_engine}"
+  done <<< "${_engines}"
+  PATH="${_path}"
+}
+
+@test "migration (smoke-copy): CRLF unresolvable specs stay unchanged, keep CR, and warn under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _single _cont _want
+  _single=$'FROM devel AS devel-test\nCOPY .base/test/smoke/retired.bats /smoke_test/retired.bats\nCOPY .base/test/smoke/ambiguous.bats /smoke_test/ambiguous.bats\n'
+  _cont=$'FROM devel AS devel-test\nCOPY \\\n     .base/test/smoke/test_helper.bash \\\n     .base/test/smoke/retired.bats \\\n     .base/test/smoke/ambiguous.bats \\\n     /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\nCOPY \\\n     .base/dist/test/bats/smoke/shared/test_helper.bash \\\n     .base/test/smoke/retired.bats \\\n     .base/test/smoke/ambiguous.bats \\\n     /smoke_test/\n'
+  _assert_smoke_crlf_unresolvable smoke_copy "${_single}" "${_cont}" "${_want}"
+}
+
+@test "migration (repo-smoke-copy): CRLF unresolvable specs stay unchanged, keep CR, and warn under every awk (#2756)" {
+  _seed_smoke_crlf_trees
+  local _single _cont _want
+  _single=$'FROM devel AS devel-test\nCOPY test/smoke/missing.bats /smoke_test/missing.bats\nCOPY test/smoke/dup.bats /smoke_test/dup.bats\n'
+  _cont=$'FROM devel AS devel-test\nCOPY \\\n     test/smoke/own.bats \\\n     test/smoke/missing.bats \\\n     test/smoke/dup.bats \\\n     /smoke_test/\n'
+  _want=$'FROM devel AS devel-test\nCOPY \\\n     test/bats/smoke/devel-test/own.bats \\\n     test/smoke/missing.bats \\\n     test/smoke/dup.bats \\\n     /smoke_test/\n'
+  _assert_smoke_crlf_unresolvable repo_smoke_copy "${_single}" "${_cont}" "${_want}"
+}
+
 # ── migration (flat-to-dist): v0.41.0 flat .base/ layout -> .base/dist/ ──────
 # The stable layout deployed on every consumer is the FLAT one: .base/config,
 # .base/script/... . The dist relocation deleted both. downstream_to_dist

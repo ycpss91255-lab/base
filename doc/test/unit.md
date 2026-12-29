@@ -3490,7 +3490,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (201)
+### test/bats/unit/dockerfile_migrate_spec.bats (203)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3578,6 +3578,8 @@ force-rewrite).
 | `migration (repo-smoke-copy): CRLF continued COPY matches LF, keeps CR, and is idempotent under every awk (#2756)` | - |
 | `migration (smoke-copy): mixed LF and CRLF preserves each line ending under every awk (#2756)` | - |
 | `migration (repo-smoke-copy): mixed LF and CRLF preserves each line ending under every awk (#2756)` | - |
+| `migration (smoke-copy): CRLF unresolvable specs stay unchanged, keep CR, and warn under every awk (#2756)` | - |
+| `migration (repo-smoke-copy): CRLF unresolvable specs stay unchanged, keep CR, and warn under every awk (#2756)` | - |
 | `migration (flat-to-dist): rewrites the flat lint-stage lib/wrapper COPYs (#915)` | - |
 | `migration (flat-to-dist): rewrites the flat config COPY (#915)` | - |
 | `migration (flat-to-dist): idempotent — detect false on an already-dist Dockerfile (#915)` | The rewrite inserts dist/ after .base/, so a pattern loose enough to match its own output would insert it again on the next upgrade. |
