@@ -84,6 +84,26 @@ esac'
   assert_equal "${_group}" grp5678
 }
 
+@test "detect_user_info preserves hash, right bracket, trailing dollar, and other usable group names (#2958)" {
+  local _user _group _uid _gid _name
+  mock_cmd "id" '
+case "$1" in
+  -gn) printf "%s\n" "$FAKE_GROUP" ;;
+  -g) echo 5678 ;;
+  -u) echo 1234 ;;
+  -un) echo tester ;;
+esac'
+  for _name in 'a#b' '#x' 'a]b' ']x' 'x$' 'a+b' 'a~b' 'a[b' 'a%b' 'a=b' 'a!b' 'a^b' 'a{b' 'a}b' 'a.b' 'a/b' 'a*b' 'a?b'; do
+    FAKE_GROUP="${_name}" detect_user_info _user _group _uid _gid
+    assert_equal "${_group}" "${_name}"
+  done
+  for _name in 'a,b' '~x' '+x' '-x' 'a:b' '$x' 'a$b'; do
+    FAKE_GROUP="${_name}" detect_user_info _user _group _uid _gid
+    assert_equal "${_gid}" 5678
+    assert_equal "${_group}" grp5678
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # detect_hardware
 # ════════════════════════════════════════════════════════════════════
