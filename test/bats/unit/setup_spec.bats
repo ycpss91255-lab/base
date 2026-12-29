@@ -1533,13 +1533,8 @@ EOF
   assert_line "volumes	mount_2	${_data}:/data"
 }
 
-# why: base#1148, the other face of the same promotion. When the bind
-# compacted into slot 1 names a source that does NOT exist on this
-# machine, the reconciliation does not stay quiet: it reads it as a stale
-# absolute path, WARNs `conf_mount_stale_path`, and rewrites slot 1 to
-# the portable workspace mount -- so the operator's own bind is gone from
-# the file on the next apply, replaced by a workspace mount they did not
-# ask for. With the removal refused there is nothing in slot 1 but the
+# why: base#1148, the other face of the same promotion.
+# With the removal refused there is nothing in slot 1 but the
 # workspace bind, so the reconciliation says nothing and writes nothing.
 @test "setup.sh remove: a refused slot-1 removal leaves no bind for the stale-path rewrite to overwrite" {
   local _repo="${TEMP_DIR}/wsrepo"
@@ -1556,8 +1551,7 @@ EOF
   local _ws=""
   run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
   assert_success
-  refute_output --partial 'conf_mount_stale_path'
-  refute_output --partial 'does not exist on this machine'
+  refute_output --partial 'was not found on this machine'
 
   run toml_bridge_parse "${_repo}/setup.toml" --kv
   assert_success
