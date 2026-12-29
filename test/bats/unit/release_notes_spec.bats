@@ -2049,3 +2049,55 @@ _notes_with_failing_emitted_count() (
   [[ "${stderr}" == *'build-worker.yaml@v0.43.0-rc9'* ]]
   [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
 }
+
+_notes_with_failing_section_body() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _section_body() {
+    printf '%s\n' '### Added' '- an entry (#1, PR #2)'
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_trailing_trim() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _trim_trailing_blanks() {
+    printf '%s\n' '- an entry (#1, PR #2)'
+    return 143
+  }
+  main "$@"
+)
+
+_rc_with_lead_and_continuation() {
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    'Candidate summary.' \
+    '' \
+    '### Added' \
+    '- an entry (#1, PR #2)' \
+    '  continuation of the entry'
+}
+
+@test "release_notes.sh: an RC section read failure that keeps every entry exits non-zero with empty stdout (#2132)" {
+  _rc_with_lead_and_continuation
+  run --separate-stderr _notes_with_failing_section_body v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC lead trim failure inside assembly exits non-zero with empty stdout (#2132)" {
+  _rc_with_lead_and_continuation
+  run --separate-stderr _notes_with_failing_trim v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC category trim failure that keeps every entry exits non-zero with empty stdout (#2132)" {
+  _rc_with_lead_and_continuation
+  run --separate-stderr _notes_with_failing_trailing_trim v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}

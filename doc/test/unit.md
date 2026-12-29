@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (68)
+### test/bats/unit/release_notes_spec.bats (71)
 
 | Test | Description |
 |------|-------------|
@@ -6988,6 +6988,9 @@ naming the path and what its absence costs.
 | `release_notes.sh: an RC source entry count failure with no output exits non-zero with empty stdout (#2132)` | - |
 | `release_notes.sh: an RC emitted entry count failure exits non-zero with empty stdout (#2132)` | - |
 | `release_notes.sh: a backtick-wrapped intermediate RC allows only that RC within the same step (#2132)` | - |
+| `release_notes.sh: an RC section read failure that keeps every entry exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC lead trim failure inside assembly exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC category trim failure that keeps every entry exits non-zero with empty stdout (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 
