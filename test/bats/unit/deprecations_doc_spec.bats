@@ -41,6 +41,10 @@ _runtime_stage_after_removal() {
   ' | tr '\n' ' ' | tr -s ' '
 }
 
+_clauses_naming() {
+  sed -E 's/([.;]|,? (but|while|whereas)) /\n/g' | grep -iE -- "\\b$1\\b" || true
+}
+
 @test "doc/deprecations.md: the [deploy] runtime removal list names every file that reads the alias (base#2564)" {
   local _list _files _file _missing=""
   _list="$(_runtime_removal_list)"
@@ -100,4 +104,15 @@ _runtime_stage_after_removal() {
   grep -qiE 'apply.*warn|warn.*apply' <<< "${_item}" || fail "After removal does not state that apply prints a warning"
   grep -qiE '\bbundle\b' <<< "${_item}" || fail "After removal does not mention generating a deploy bundle"
   grep -qiE 'bundle.*(no ([a-z]+ )?warn|without ([a-z]+ )?warn|(does not|doesn'\''t|never) ([a-z]+ ){0,3}warn|silent)|(no ([a-z]+ )?warn|without ([a-z]+ )?warn|(does not|doesn'\''t|never) ([a-z]+ ){0,3}warn|silent).*bundle|warn.*\bnone\b.*bundle' <<< "${_item}" || fail "After removal does not explain that deploy bundle generation emits no warning"
+}
+
+@test "doc/deprecations.md: After removal gives the warning to apply and none to the deploy bundle (base#3006)" {
+  local _item _apply _bundle
+  local _quiet='\b(no|without|never|do(es)? not|doesn'\''t)( [a-z]+){0,3} warn|\bsilent'
+  _item="$(_runtime_stage_after_removal)"
+  _apply="$(_clauses_naming apply <<< "${_item}" | grep -iE 'warn' | grep -viE "${_quiet}" || true)"
+  _bundle="$(_clauses_naming bundle <<< "${_item}")"
+  [ -n "${_apply}" ] || fail "no After removal clause says that apply prints a warning"
+  [ -n "${_bundle}" ] || fail "no After removal clause names the deploy bundle"
+  grep -qiE "${_quiet}" <<< "${_bundle}" || fail "the After removal clause on the deploy bundle does not say there is no warning: ${_bundle}"
 }

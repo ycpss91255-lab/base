@@ -3300,7 +3300,7 @@ are refused before any build or bundle step.
 | `setup_tui --help names the distinction in all four locales (#879)` | - |
 | `setup.sh --help distinguishes the deploy subcommand from the section (#879)` | - |
 
-### test/bats/unit/deprecations_doc_spec.bats (5)
+### test/bats/unit/deprecations_doc_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
@@ -3309,6 +3309,7 @@ are refused before any build or bundle step.
 | `doc/deprecations.md: every name in the [deploy] runtime removal list is in the code of its file (base#2564)` | - |
 | `doc/deprecations.md: After removal explains stage deploy.runtime falls back to [deploy] (base#3006)` | - |
 | `doc/deprecations.md: After removal explains deploy bundle skips stage deploy.runtime without warning (base#3006)` | - |
+| `doc/deprecations.md: After removal gives the warning to apply and none to the deploy bundle (base#3006)` | - |
 
 ### test/bats/unit/derived_figures_lint_spec.bats (131)
 
