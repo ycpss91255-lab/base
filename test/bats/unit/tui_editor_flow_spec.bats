@@ -1901,7 +1901,14 @@ stub_main_deps() {
     ) >"${_out}" 2>"${_err}" || _rc="$?"
     [ "${_rc}" -eq 0 ]
     _body="$(cat "${_bodyfile}")"
+    _LANG="${_lang}"
+    _tui_init_lang
     [[ -n "${_body}" ]] || fail "${_lang} msgbox body was empty"
+    [[ "${_body}" == *"compose.yaml"* ]] || fail "${_lang} msgbox missing compose.yaml: ${_body}"
+    [[ "${_body}" == *".env.generated"* ]] || fail "${_lang} msgbox missing .env.generated: ${_body}"
+    [[ "${_body}" != *"$(_tui_msg reset.done)"* ]] || fail "${_lang} msgbox showed reset.done: ${_body}"
+    [[ "${_body}" != *"$(_tui_msg err.reset_apply)"* ]] || fail "${_lang} msgbox showed err.reset_apply: ${_body}"
+    [[ "${_body}" != *"$(_tui_msg err.reset_failed)"* ]] || fail "${_lang} msgbox showed err.reset_failed: ${_body}"
     [[ "${_body}" == *"apply boom: readonly tmp"* ]] || fail "${_lang} msgbox missing reason: ${_body}"
     [[ "${_body}" == *"just docker setup apply"* ]] || fail "${_lang} msgbox missing rerun command: ${_body}"
     grep -Fq -- 'apply boom: readonly tmp' "${_err}"
