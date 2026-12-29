@@ -1262,3 +1262,9 @@ _assert_cleanup_list_failed() {
   _run_acceptance ""
   _assert_cleanup_list_failed container
 }
+
+@test "acceptance custom runtime: fails and names network when listing networks fails during cleanup (#2706)" {
+  _fail_cleanup_list network
+  _run_acceptance ""
+  _assert_cleanup_list_failed network
+}
