@@ -432,3 +432,26 @@ zsh ${ZSH_TARGET}"
   assert_output --partial ".bak"
   assert_output --partial "is kept"
 }
+
+@test "a file that differs only by a blank last line is kept by uninstall and backed up by install (#2956)" {
+  local _file
+  "${COMPLETIONS}" install --shell all
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    echo >> "${_file}"
+    cp "${_file}" "${SANDBOX}/${_file##*/}.expected"
+  done
+  run "${COMPLETIONS}" uninstall --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    run cmp "${SANDBOX}/${_file##*/}.expected" "${_file}"
+    assert_success
+  done
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  for _file in "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"; do
+    run cmp "${SANDBOX}/${_file##*/}.expected" "${_file}.bak"
+    assert_success
+    run cmp -s "${_file}" "${_file}.bak"
+    assert_failure
+  done
+}
