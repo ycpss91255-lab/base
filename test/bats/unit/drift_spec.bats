@@ -267,6 +267,29 @@ _i3037_check_locale_warn() {
   done
 }
 
+@test "setup apply decides each INI layer on its own when only one was modified after upgrade (#3037)" {
+  local _repo _kept _moved _target _orig
+  while read -r _kept _target _moved _orig; do
+    _repo="${TEMP_DIR}/mixed${_kept}"
+    _i3037_drift_repo "${_repo}" 1
+    printf '# edited after upgrade\n' >> "${_repo}/${_kept}"
+    cp "${_repo}/${_kept}" "${TEMP_DIR}/kept"
+    run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --lang en
+    assert_success
+    grep -F "${_kept}" <<< "${output}" | grep -Fq "${_target}"
+    cmp "${TEMP_DIR}/kept" "${_repo}/${_kept}"
+    refute [ -e "${_repo}/${_kept}.bak.1" ]
+    refute [ -e "${_repo}/${_moved}" ]
+    cmp "${TEMP_DIR}/${_orig}" "${_repo}/${_moved}.bak.1"
+    assert_equal "$(stat -c %a "${_repo}/${_moved}.bak.1")" "600"
+    run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}" --lang en
+    assert_success
+  done <<'EOF'
+.setup.conf setup.toml .setup.conf.local orig.local
+.setup.conf.local setup.local.toml .setup.conf orig.conf
+EOF
+}
+
 @test "during INI and TOML coexistence build, run, and setup apply agree and preserve setup.toml edits (#3037)" {
   local _repo="${TEMP_DIR}/coexist" _verb
   _i3037_drift_repo "${_repo}" 1
