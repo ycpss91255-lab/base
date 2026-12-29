@@ -271,3 +271,37 @@ YAML
   _expect_publishers actions.yaml:login actions.yaml:release actions.yaml:package \
     actions.yaml:worker actions.yaml:archive actions.yaml:direct actions.yaml:conditional
 }
+
+@test "publish_capability: returns 2 for wrong arguments or missing inputs (#1082)" {
+  _write_release_workflow
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR"
+  assert_failure 2
+  [[ -n "$stderr" ]]
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR/absent" main.yaml
+  assert_failure 2
+  [[ -n "$stderr" ]]
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" missing.yml
+  assert_failure 2
+  [[ "$stderr" == *missing.yml* ]]
+}
+
+@test "publish_capability: returns 2 and identifies malformed or ambiguous workflows (#1082)" {
+  _write_release_workflow
+  local content
+  for content in '' 'jobs: [' 'on: push' 'jobs: []' 'jobs: {broken: 1}' \
+    'jobs: {broken: {steps: invalid}}' \
+    $'on: push\njobs: {one: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}\n---\non: push\njobs: {two: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}'; do
+    printf '%s' "$content" > "$WF_DIR/broken.yml"
+    run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+    assert_failure 2
+    [[ "$stderr" == *broken.yml* ]]
+  done
+}
+
+@test "publish_capability: returns 2 when yq is unavailable (#1082)" {
+  _write_release_workflow
+  printf '%s\n' 'on: push' 'jobs: {lint: {runs-on: ubuntu-latest, steps: [{run: echo ok}]}}' > "$WF_DIR/lint.yaml"
+  run --separate-stderr env PATH="$BATS_TEST_TMPDIR" "$(command -v python3)" "$SCRIPT" "$WF_DIR" main.yaml
+  assert_failure 2
+  [[ "$stderr" == *yq* ]]
+}
