@@ -1096,3 +1096,49 @@ EOF
     || fail "missing custom stage run: no container, network and volume existed to clean up"
   _assert_clean_and_isolated
 }
+
+_track_generated_and_probe() {
+  _wrap_double just <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+rc=0
+"${STATE_DIR}/bin/just.orig" "$@" || rc=$?
+if [[ -f setup.toml && -f Dockerfile ]]; then
+  if [[ -f "${STATE_DIR}/base_setup.toml" ]] && ! cmp -s "${STATE_DIR}/base_setup.toml" setup.toml; then
+    printf '1\n' > "${STATE_DIR}/saw_custom"
+  fi
+  if [[ ! -f "${STATE_DIR}/saw_custom" && -f .env && -f .env.generated && -f compose.yaml ]]; then
+    cp .env "${STATE_DIR}/base_env"
+    cp .env.generated "${STATE_DIR}/base_env_generated"
+    cp compose.yaml "${STATE_DIR}/base_compose.yaml"
+  fi
+  if [[ -e accept-probe ]]; then
+    printf '1\n' > "${STATE_DIR}/saw_accept_probe"
+  fi
+  if [[ -f .env ]]; then cp .env "${STATE_DIR}/last_env"; else printf '__MISSING__\n' > "${STATE_DIR}/last_env"; fi
+  if [[ -f .env.generated ]]; then cp .env.generated "${STATE_DIR}/last_env_generated"; else printf '__MISSING__\n' > "${STATE_DIR}/last_env_generated"; fi
+  if [[ -f compose.yaml ]]; then cp compose.yaml "${STATE_DIR}/last_compose.yaml"; else printf '__MISSING__\n' > "${STATE_DIR}/last_compose.yaml"; fi
+  if [[ -e accept-probe ]]; then printf '1\n' > "${STATE_DIR}/last_accept_probe"; else printf '0\n' > "${STATE_DIR}/last_accept_probe"; fi
+fi
+exit "${rc}"
+EOF
+}
+
+@test "acceptance custom runtime: restores .env, .env.generated and compose.yaml and removes accept-probe after leaving (#2706)" {
+  _track_generated_and_probe
+  _run_acceptance ""
+  assert_success
+  _assert_all_six_probed
+  [[ -f "${STATE_DIR}/base_compose.yaml" ]] \
+    || fail "missing baseline .env/.env.generated/compose.yaml snapshot before custom runtime"
+  [[ -f "${STATE_DIR}/saw_accept_probe" ]] \
+    || fail "accept-probe was never created during custom runtime"
+  diff -u "${STATE_DIR}/base_env" "${STATE_DIR}/last_env" \
+    || fail ".env was not restored to its prior content after leaving custom runtime"
+  diff -u "${STATE_DIR}/base_env_generated" "${STATE_DIR}/last_env_generated" \
+    || fail ".env.generated was not restored to its prior content after leaving custom runtime"
+  diff -u "${STATE_DIR}/base_compose.yaml" "${STATE_DIR}/last_compose.yaml" \
+    || fail "compose.yaml was not restored to its prior content after leaving custom runtime"
+  [[ "$(cat "${STATE_DIR}/last_accept_probe")" == "0" ]] \
+    || fail "accept-probe still existed after leaving custom runtime"
+}
