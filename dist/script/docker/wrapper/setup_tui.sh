@@ -158,6 +158,9 @@ _TUI_MSG_EN[err.per_stage_invalid]=$'Invalid value -- nothing was stored.\n\nA p
 _TUI_MSG_EN[reset.title]="Reset to defaults"
 _TUI_MSG_EN[reset.confirm]=$'Reset ALL settings to template defaults?\n\n  - <repo>/setup.toml is replaced by the template baseline\n    (existing files are archived as setup.toml.bak,\n     .env.bak and .env.generated.bak; a name already in use\n     gets a number, such as .bak.1)\n  - setup.sh re-runs to regenerate from template\n  - Your current customizations will be LOST\n  - <repo>/setup.local.toml is yours and is NOT touched\n\nThis cannot be undone.'
 _TUI_MSG_EN[reset.done]="All settings reset to template defaults."
+_TUI_MSG_EN[err.reset_apply]="Settings were reset, but compose.yaml and .env.generated were not regenerated."
+_TUI_MSG_EN[err.first_apply]="Could not generate compose.yaml and .env.generated."
+_TUI_MSG_EN[apply.retry]="Retry with: just docker setup apply"
 _TUI_MSG_EN[security.title]="Security"
 _TUI_MSG_EN[security.menu]="Select: privileged / cap_add / cap_drop / security_opt"
 _TUI_MSG_EN[security.back]="Back to main menu"
@@ -405,6 +408,9 @@ _TUI_MSG_ZH_TW[err.per_stage_invalid]=$'值不合法 —— 未寫入任何內�
 _TUI_MSG_ZH_TW[reset.title]="重置為預設值"
 _TUI_MSG_ZH_TW[reset.confirm]=$'重置所有設定為 template 預設值？\n\n  - 以 template 基線取代 <repo>/setup.toml\n    （現有檔案會備份為 setup.toml.bak、\n      .env.bak 和 .env.generated.bak；\n      檔名已被使用時加編號，例如 .bak.1）\n  - 重跑 setup.sh 從 template 重建\n  - 你目前的客製化會遺失\n  - <repo>/setup.local.toml 屬於你，不會被動到\n\n無法復原。'
 _TUI_MSG_ZH_TW[reset.done]="所有設定已重置為預設值。"
+_TUI_MSG_ZH_TW[err.reset_apply]="設定已重置，但未重新產生 compose.yaml 和 .env.generated。"
+_TUI_MSG_ZH_TW[err.first_apply]="無法產生 compose.yaml 和 .env.generated。"
+_TUI_MSG_ZH_TW[apply.retry]="請重新執行: just docker setup apply"
 _TUI_MSG_ZH_TW[security.title]="Security"
 _TUI_MSG_ZH_TW[security.menu]="選擇：privileged／cap_add／cap_drop／security_opt"
 _TUI_MSG_ZH_TW[security.back]="回主選單"
@@ -650,6 +656,9 @@ _TUI_MSG_ZH_CN[err.per_stage_invalid]=$'值不合法 —— 未写入任何内�
 _TUI_MSG_ZH_CN[reset.title]="重置为默认值"
 _TUI_MSG_ZH_CN[reset.confirm]=$'重置所有设定为 template 默认值？\n\n  - 以 template 基线替换 <repo>/setup.toml\n    （现有文件会备份为 setup.toml.bak、\n      .env.bak 和 .env.generated.bak；\n      文件名已被使用时加编号，例如 .bak.1）\n  - 重跑 setup.sh 从 template 重建\n  - 你当前的定制会丢失\n  - <repo>/setup.local.toml 属于你，不会被改动\n\n无法撤销。'
 _TUI_MSG_ZH_CN[reset.done]="所有设定已重置为默认值。"
+_TUI_MSG_ZH_CN[err.reset_apply]="设置已重置，但未重新生成 compose.yaml 和 .env.generated。"
+_TUI_MSG_ZH_CN[err.first_apply]="无法生成 compose.yaml 和 .env.generated。"
+_TUI_MSG_ZH_CN[apply.retry]="请重新执行: just docker setup apply"
 _TUI_MSG_ZH_CN[security.title]="Security"
 _TUI_MSG_ZH_CN[security.menu]="选择：privileged／cap_add／cap_drop／security_opt"
 _TUI_MSG_ZH_CN[security.back]="回主菜单"
@@ -895,6 +904,9 @@ _TUI_MSG_JA[err.per_stage_invalid]=$'値が不正です —— 何も書き込�
 _TUI_MSG_JA[reset.title]="デフォルトにリセット"
 _TUI_MSG_JA[reset.confirm]=$'全ての設定を template のデフォルトにリセット？\n\n  - <repo>/setup.toml を template のベースラインで置き換え\n    （既存ファイルは setup.toml.bak、.env.bak、\n      .env.generated.bak として保存。\n      名前が使用済みなら .bak.1 のように番号を付けます）\n  - setup.sh を再実行して template から再生成\n  - 現在のカスタマイズは失われます\n  - <repo>/setup.local.toml はあなたのもので、変更しません\n\n元に戻せません。'
 _TUI_MSG_JA[reset.done]="全ての設定がデフォルトにリセットされました。"
+_TUI_MSG_JA[err.reset_apply]="設定はリセットされましたが、compose.yaml と .env.generated は再生成されませんでした。"
+_TUI_MSG_JA[err.first_apply]="compose.yaml と .env.generated を生成できませんでした。"
+_TUI_MSG_JA[apply.retry]="再実行してください: just docker setup apply"
 _TUI_MSG_JA[security.title]="Security"
 _TUI_MSG_JA[security.menu]="選択：privileged／cap_add／cap_drop／security_opt"
 _TUI_MSG_JA[security.back]="メインメニューへ戻る"
@@ -2999,6 +3011,20 @@ _render_advanced_menu() {
   done
 }
 
+_tui_apply() {
+  local _reason
+  if _reason="$("${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
+      --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" 2>&1 >/dev/null)"; then
+    return 0
+  fi
+  if [[ -n "${_reason}" ]]; then
+    printf '%s\n' "${_reason}" >&2
+  fi
+  _tui_msgbox "$(_tui_msg "$1")" \
+    "$(_tui_msg "$2")"$'\n\n'"${_reason}"$'\n\n'"$(_tui_msg apply.retry)${3:+$'\n\n'}${3:-}" || true
+  return 1
+}
+
 # _do_reset
 #
 # Drop this repo's overrides and go back to the template baseline, then
@@ -3030,13 +3056,13 @@ _do_reset() {
     _tui_msgbox "$(_tui_msg reset.title)" "$(_tui_msg err.reset_failed)"
     return 2
   fi
-  "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
-    --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-    >/dev/null 2>&1 || true
+  local _apply_rc=0
+  _tui_apply reset.title err.reset_apply "${_backups}" || _apply_rc=$?
   _TUI_OVR_KEYS=()
   _TUI_OVR_VALUES=()
   _TUI_REMOVED=()
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || return 1
+  (( _apply_rc == 0 )) || return "${_apply_rc}"
   _tui_msgbox "$(_tui_msg reset.title)" "$(_tui_msg reset.done)${_backups:+$'\n\n'}${_backups}"
 }
 
@@ -3326,18 +3352,7 @@ _warn_if_deploy_word_ambiguous() {
     "$(_tui_msg deploy.ambiguous.body)"
 }
 
-main() {
-  local -a ORIG_ARGV=("$@")
-  _transcript_begin  # capture pre-launch phase; detach before the TUI
-  local _subcmd=""
-  # What the user actually typed, kept so the deploy-word notice can fire
-  # on the ambiguous spelling and stay silent on the unambiguous one.
-  local _subcmd_raw=""
-  # Remember the raw --lang value if sanitize rejects it, so we can
-  # surface the warning INSIDE the TUI (the stderr message from
-  # _sanitize_lang gets hidden by curses once dialog takes over).
-  local _bad_lang_input=""
-
+_tui_parse_args() {
   while [[ $# -gt 0 ]]; do
     case "${1}" in
       -h|--help) usage ;;
@@ -3372,6 +3387,9 @@ main() {
     esac
   done
 
+}
+
+_tui_prepare() {
   _tui_init_lang
 
   if ! _backend_detect; then
@@ -3390,17 +3408,11 @@ main() {
   # `<repo>/setup.toml`; the template layer supplies the file's structure
   # on a first run. The menus' baseline is a different question -- the
   # whole chain merged -- and _load_current answers it.
-  local _repo_conf="${_TUI_BASE_PATH}/setup.toml"
-  local _tpl_conf="${_TUI_TPL_DIR}/setup.toml"
   # First-run bootstrap: when no per-repo setup.toml exists yet, run
   # setup.sh apply so mount_1 detection seeds the file before the TUI
   # opens its menus.
   if [[ ! -f "${_repo_conf}" ]]; then
-    # --quiet so apply's confirmation lines don't double-print after the
-    # TUI's own `[tui] saved` line.
-    "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
-      --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-      >/dev/null 2>&1 || true
+    _tui_apply title err.first_apply || true
   fi
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || exit 2
 
@@ -3408,6 +3420,16 @@ main() {
   # show the EFFECTIVE values, that layer included, and a save goes to the
   # committed one.
   _tui_local_layer_notice "${_TUI_BASE_PATH}"
+}
+
+main() {
+  local -a ORIG_ARGV=("$@")
+  _transcript_begin  # capture pre-launch phase; detach before the TUI
+  local _subcmd="" _subcmd_raw="" _bad_lang_input=""
+  _tui_parse_args "$@"
+  local _repo_conf="${_TUI_BASE_PATH}/setup.toml"
+  local _tpl_conf="${_TUI_TPL_DIR}/setup.toml"
+  _tui_prepare
 
   # pre-tui hook fires before TUI launches. Skipped under
   # --dry-run.
