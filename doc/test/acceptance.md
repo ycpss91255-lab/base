@@ -53,16 +53,17 @@ each time:
   #386 auto-cleanup, `just docker start` (build + run), a real `just
   docker prune --networks`, `just docker setup apply` (regenerates
   `.env.generated` + `compose.yaml`). Issue #769.
-- **Custom configuration runtime checks** -- overrides `setup.toml` and
-  `.env.local` with non-default values via `just docker setup`
-  (`environment`, `.env.local`, `volumes`, `network.mode = bridge` with
-  a port mapping, `network.ipc = private` with `resources.shm_size`) and
-  adds a custom Dockerfile stage started with `just docker run -t
-  <stage> -d`, verifies every effective value inside the running
-  container (including repeated status and `RestartCount` observation
-  for the custom stage), asserts full teardown of containers, networks
-  and volumes on both success and failure, and restores the original
-  configuration for subsequent steps. Issue #2706.
+- **Custom configuration runtime checks** -- edits `setup.toml` and
+  `.env.local` directly with non-default values (`environment`,
+  `.env.local`, `volumes`, `network.mode = bridge` with a port mapping,
+  `network.ipc = private` with `resources.shm_size`), regenerates the
+  derived files via `just docker setup apply`, and adds a custom
+  Dockerfile stage started with `just docker run -t <stage> -d`, verifies
+  every effective value inside the running container (including repeated
+  status and `RestartCount` observation for the custom stage), asserts
+  full teardown of containers, networks and volumes on both success and
+  failure, and restores the original configuration for subsequent steps.
+  Issue #2706.
 - **Base-management verbs** -- `just base update` (version verdict) and
   `just base completions install / uninstall` (round-trip). Issue #769.
 - **Repo-local scaffolding** -- `just template new <name>` scaffolds a
