@@ -1274,3 +1274,38 @@ _assert_cleanup_list_failed() {
   _run_acceptance ""
   _assert_cleanup_list_failed volume
 }
+
+_track_setup_apply() {
+  _wrap_double just <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "docker" && "${2:-}" == "setup" && " $* " == *" apply "* ]]; then
+  s=0
+  d=0
+  l=0
+  if [[ -f "${STATE_DIR}/base_setup.toml" ]] && ! cmp -s "${STATE_DIR}/base_setup.toml" setup.toml; then s=1; fi
+  if [[ -f "${STATE_DIR}/base_dockerfile" ]] && ! cmp -s "${STATE_DIR}/base_dockerfile" Dockerfile; then d=1; fi
+  if [[ -f .env.local && -f "${STATE_DIR}/base_env_local" ]] && ! cmp -s "${STATE_DIR}/base_env_local" .env.local; then l=1; fi
+  printf 'apply\tsetup=%s\tdockerfile=%s\tlocal=%s\n' "${s}" "${d}" "${l}" >> "${STATE_DIR}/setup_apply.log"
+fi
+exec "${STATE_DIR}/bin/just.orig" "$@"
+EOF
+}
+
+@test "acceptance custom runtime: runs setup apply only once and only after writing custom settings (#2706)" {
+  _track_setup_apply
+  _run_acceptance ""
+  assert_success
+  _assert_all_six_probed
+  _assert_clean_and_isolated
+  _assert_config_restored
+  [[ -s "${STATE_DIR}/setup_apply.log" ]] \
+    || fail "just docker setup apply was never invoked"
+  local _count _line
+  _count="$(wc -l < "${STATE_DIR}/setup_apply.log" | tr -d '[:space:]')"
+  (( _count == 1 )) \
+    || fail "expected 1 'just docker setup apply' call after writing custom settings, got ${_count}: $(cat "${STATE_DIR}/setup_apply.log")"
+  _line="$(cat "${STATE_DIR}/setup_apply.log")"
+  [[ "${_line}" == $'apply\tsetup=1\tdockerfile=1\tlocal=1' ]] \
+    || fail "setup apply must run after writing custom setup.toml, Dockerfile and .env.local; got: ${_line}"
+}
