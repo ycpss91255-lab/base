@@ -42,12 +42,16 @@ setup() {
   A="${TMP_ROOT}/a/${UNIQ}"
   B="${TMP_ROOT}/b/${UNIQ}"
   export TMP_ROOT UNIQ WS_NAME A B
+}
+
+_init_pair() {
   _init_consumer "${A}" "A"
   _init_consumer "${B}" "B"
-  HUB_USER="$(sed -n 's/^DOCKER_HUB_USER=//p' "${A}/.env.generated" | tr -d '"')"
-  TAG_PREFIX="${HUB_USER}/${UNIQ}"
-  export HUB_USER TAG_PREFIX
+  TAG_PREFIX="$(_hub_user "${A}")/${UNIQ}"
+  export TAG_PREFIX
 }
+
+_hub_user() { sed -n 's/^DOCKER_HUB_USER=//p' "$1/.env.generated" | tr -d '"'; }
 
 teardown() {
   [[ -n "${UNIQ:-}" ]] || return 0
@@ -68,7 +72,23 @@ _assert_img_absent() {
   fi
 }
 
+_prune_images_without_host_wide_prune() {
+  local _bin="${TMP_ROOT}/bin"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/docker" <<EOS
+#!/usr/bin/env bash
+if [[ "\${1:-} \${2:-}" == "image prune" ]]; then
+  printf 'intercepted docker %s\n' "\$*"
+  exit 0
+fi
+exec "$(command -v docker)" "\$@"
+EOS
+  chmod +x "${_bin}/docker"
+  PATH="${_bin}:${PATH}" "$1/script/prune.sh" --images
+}
+
 @test "two checkouts sharing one tag keep all stages of A before B builds and auto-remove kept tag when A rebuilds (base#1551)" {
+  _init_pair
   run "${A}/script/build.sh" devel
   [ "${status}" -eq 0 ] || { echo "${output}"; false; }
   run "${A}/script/build.sh" runtime
@@ -131,7 +151,7 @@ _assert_img_absent() {
   _img2="$(sed -n 's/^IMAGE_NAME=//p' "${_r2}/.env.generated" | tr -d '"')"
   [ "${_img1}" = "${WS_NAME}" ]
   [ "${_img2}" = "${WS_NAME}" ]
-  _ws_tag="${HUB_USER}/${WS_NAME}:devel"
+  _ws_tag="$(_hub_user "${_r1}")/${WS_NAME}:devel"
 
   run "${_r1}/script/build.sh" devel
   [ "${status}" -eq 0 ] || { echo "${output}"; false; }
@@ -150,6 +170,7 @@ _assert_img_absent() {
 }
 
 @test "own displaced predecessor and a deleted checkout image are pruned without kept tags (base#1551)" {
+  _init_pair
   run "${A}/script/build.sh" devel
   [ "${status}" -eq 0 ] || { echo "${output}"; false; }
   local _id1 _id2 _id3 _kept
@@ -183,9 +204,10 @@ _assert_img_absent() {
 }
 
 @test "unlabeled legacy image is kept once on upgrade and prune --images removes only this checkout kept tags (base#1551)" {
+  _init_pair
   local _legacy_dir="${TMP_ROOT}/legacy" _legacy_id _legacy_12 _a_id _a_12
   mkdir -p "${_legacy_dir}"
-  printf 'FROM alpine:3.20\nLABEL e2e.legacy="1"\n' > "${_legacy_dir}/Dockerfile"
+  printf 'FROM alpine:3.20\nLABEL e2e.legacy="%s"\n' "${UNIQ}" > "${_legacy_dir}/Dockerfile"
   docker build -q -t "${TAG_PREFIX}:devel" "${_legacy_dir}" >/dev/null
   _legacy_id="$(_img_id "${TAG_PREFIX}:devel")"
   _legacy_12="${_legacy_id#sha256:}"
@@ -211,23 +233,26 @@ _assert_img_absent() {
   [ "${status}" -eq 0 ]
   [ "$(_img_id "${TAG_PREFIX}:devel-kept-${_a_12}")" = "${_a_id}" ]
 
-  run "${B}/script/prune.sh" --images
+  run _prune_images_without_host_wide_prune "${B}"
   echo "${output}"
   [ "${status}" -eq 0 ]
+  [[ "${output}" == *"intercepted docker image prune"* ]]
   docker image inspect "${TAG_PREFIX}:devel-kept-${_a_12}" >/dev/null
   docker image inspect "${TAG_PREFIX}:devel-kept-${_legacy_12}" >/dev/null
   [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_a_12}"* ]]
   [[ "${output}" == *"${A}"* ]]
   [[ "${output}" == *"${TAG_PREFIX}:devel-kept-${_legacy_12}"* ]]
 
-  run "${A}/script/prune.sh" --images
+  run _prune_images_without_host_wide_prune "${A}"
   echo "${output}"
   [ "${status}" -eq 0 ]
+  [[ "${output}" == *"intercepted docker image prune"* ]]
   _assert_img_absent "${TAG_PREFIX}:devel-kept-${_a_12}"
   _assert_img_absent "${TAG_PREFIX}:devel-kept-${_legacy_12}"
 }
 
 @test "identical Dockerfiles in A and B do not let B delete what A built (base#1551)" {
+  _init_pair
   _write_dockerfile "${A}" "same"
   _write_dockerfile "${B}" "same"
   run "${A}/script/build.sh" devel

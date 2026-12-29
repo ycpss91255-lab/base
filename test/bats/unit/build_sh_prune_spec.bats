@@ -538,10 +538,6 @@ teardown() {
   (( _tag_d_ln < _build_ln ))
   (( _tag_r_ln < _build_ln ))
 
-  run cat "${DOCKER_RMI_LOG}"
-  refute_output --partial "aaaa11111111"
-  refute_output --partial "bbbb22222222"
-
   assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
   assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
   assert_output --partial "aaaa11111111"
@@ -552,6 +548,10 @@ teardown() {
   [ "$(wc -l <<< "${_rmi_lines}")" -eq 1 ]
   [[ "${_rmi_lines}" == *"mockuser/mockimg:devel-kept-aaaa11111111"* ]]
   [[ "${_rmi_lines}" == *"mockuser/mockimg:runtime-kept-bbbb22222222"* ]]
+
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "aaaa11111111"
+  refute_output --partial "bbbb22222222"
 }
 
 @test "build.sh keeps unlabeled legacy images before build and does not rmi them (base#1551)" {

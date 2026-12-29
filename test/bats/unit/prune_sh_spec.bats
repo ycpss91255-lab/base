@@ -1081,6 +1081,9 @@ TOML
   _kept_images_setup
   run bash "${CO_A}/prune.sh" --images
   assert_success
+  assert_output --partial "mockuser/mockimg:devel-kept-cccc33333333"
+  assert_output --partial "${CO_B_REAL}"
+  assert_output --partial "mockuser/mockimg:devel-kept-dddd44444444"
 
   run cat "${DOCKER_PRUNE_LOG}"
   assert_output --partial "image prune -f --filter until=24h"
@@ -1095,10 +1098,6 @@ TOML
   [[ "${_rmi}" != *"my-kept-copy"* ]]
   run grep -vxF "mockuser/mockimg:devel" <<< "${_rmi}"
   [[ "${_rmi}" != *"eeee55555555"* ]]
-
-  assert_output --partial "mockuser/mockimg:devel-kept-cccc33333333"
-  assert_output --partial "${CO_B_REAL}"
-  assert_output --partial "mockuser/mockimg:devel-kept-dddd44444444"
 }
 
 @test "prune.sh --images --dry-run previews kept tag removal without running docker rmi (base#1551)" {
