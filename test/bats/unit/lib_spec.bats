@@ -211,6 +211,32 @@ ENV
     fallback/fallback fallback/ C.UTF-8 'd///a' 'value/value/a/a')"
 }
 
+@test "_load_env rejects unsupported expansions with line and syntax guidance while protecting literals (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr op
+  cat > "${file}" <<'ENV'
+LITERAL='${X:=word}'
+ESCAPED=\${X:?msg}
+ENV
+  run bash -e -c 'source "$1"; _load_env "$2"; printenv LITERAL ESCAPED' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' '${X:=word}' '${X:?msg}')"
+  for expr in '${X:-$(touch marker)}' '${X:-`touch marker`}'; do
+    printf 'VALUE=%s\n' "${expr}" > "${file}"
+    run bash -e -c 'source "$1"; cd "$3"; unset X; _load_env "$2"' bash "${LIB}" "${file}" "${BATS_TEST_TMPDIR}"
+    [ ! -e "${BATS_TEST_TMPDIR}/marker" ]
+  done
+  for expr in '${X:=d}' '${X:?msg}' '${X?msg}' '${#X}' '${X%v}'; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run bash -e -c 'source "$1"; unset X; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    assert_output --partial "BAD=${expr}"
+    for op in ':-' '-' ':+' '+'; do
+      [[ "${output}" =~ \$\{[a-zA-Z_][a-zA-Z_0-9]*"${op}"[^}]*\} ]]
+    done
+  done
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
