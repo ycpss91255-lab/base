@@ -981,3 +981,9 @@ _assert_dropped_setting_reported() {
   _run_acceptance ""
   _assert_dropped_setting_reported ".env.local"
 }
+
+@test "acceptance custom runtime: names volumes and the expected content when the mount is absent from the container (#2706)" {
+  _drop_custom_setting volumes.tsv
+  _run_acceptance ""
+  _assert_dropped_setting_reported "volume"
+}
