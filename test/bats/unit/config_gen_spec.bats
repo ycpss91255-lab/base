@@ -858,3 +858,63 @@ exit \"\${rc}\"
   assert_stderr_contains "[config_gen] ERROR:"
   refute_stderr_contains "ERROR: config_gen_stream_malformed"
 }
+
+@test "config-gen: nonzero status suppresses complete and partial answers even with diagnostics" {
+  _seed_cg_subtree
+  local _mode _rc _vars="$BATS_TEST_TMPDIR/vars" _keep="$BATS_TEST_TMPDIR/keep"
+  local _tmp="$BATS_TEST_TMPDIR/scratch"
+  mkdir "$_tmp"
+  for _mode in image native; do
+    for _rc in 1 4 7; do
+      _cgr_init_steps
+      _cgr_set_step 1 "$_rc"
+      case "$_rc" in
+        1) _cgr_write_tokens "$CGR_STEPS/out.1" CG1 A 0 present 1 1 k v END 1 ;;
+        4)
+          _cgr_write_tokens "$CGR_STEPS/out.1" CG1 A 0 present 1 1 k
+          _cgr_write_tokens "$CGR_STEPS/err.1" D error config_gen_output_failed - 0 0 "" "write failed"
+          ;;
+      esac
+      TMPDIR="$_tmp" _cgr_run_refusal_case "$_mode" 1 "$_vars" "$_keep"
+      assert_refusal "$_rc" config_gen_run_failed "status=$_rc"
+      if [[ "$_rc" == 4 ]]; then
+        assert_logged_event config_gen_output_failed
+        assert_stderr_contains "write failed"
+      fi
+      refute_stderr_contains config_gen_stream_
+      [[ -f "$_vars" && ! -s "$_vars" ]]
+      assert_equal "$(cat "$_keep")" /keep
+      run find "$_tmp" -mindepth 1
+      assert_output ""
+    done
+  done
+}
+
+@test "config-gen: a failed two-query run clears all five prior answers and preserves unrelated variables" {
+  _seed_cg_subtree
+  local _mode
+  for _mode in image native; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "$CGR_STEPS/out.1" CG1 \
+      A 0 present 1 1 k a A 1 present 1 1 k b A 2 present 1 1 k c \
+      A 3 present 1 1 k d A 4 present 1 1 k e END 5
+    _cgr_set_step 2 4
+    _cgr_write_tokens "$CGR_STEPS/out.2" CG1 A 0 present 0
+    _cgr_exec_mode "$_mode" "
+source '$CG'
+ans_dir=/keep
+ans_4_value_extra=other
+ans_x_name=label
+config_gen_run ans 5 || exit \$?
+[[ \${ans_4_value[0]} == e ]] || exit 90
+config_gen_run ans 2
+rc=\$?
+[[ \$ans_dir == /keep && \$ans_4_value_extra == other && \$ans_x_name == label ]] || exit 91
+compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' && exit 92
+exit \$rc
+"
+    assert_refusal 4 config_gen_run_failed "status=4"
+    assert_equal "$(cat "$CGR_STEP_COUNT")" 2
+  done
+}
