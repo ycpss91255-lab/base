@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **806 tests**.
+Integration specs under `test/bats/integration/`: **808 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1488,7 +1488,7 @@ costs this repo nothing.
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
 
-### test/bats/integration/prev_release_upgrade_spec.bats (26)
+### test/bats/integration/prev_release_upgrade_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -1518,6 +1518,8 @@ costs this repo nothing.
 | `the published v0.43.0-rc9 upgrade.sh failing after init adopts .setup.conf.local edits made before retry (#3037)` | - |
 | `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and modified .setup.conf.local with warning (#3037)` | - |
 | `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)` | - |
 
 ### test/bats/integration/release_archive_contract_spec.bats (11)
 

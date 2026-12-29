@@ -1917,3 +1917,74 @@ _i3037_rc9_fail_once() {
   grep -Fq 'shm_size = 777m' "${CONSUMER}/.setup.conf.local"
   grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
 }
+
+@test "the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)" {
+  local _s _f
+  _i3037_rc9_fail_once
+  printf 'note\n' > "${CONSUMER}/note.txt"
+  git -C "${CONSUMER}" add note.txt
+  git -C "${CONSUMER}" commit -q -m "chore: commit before retry"
+  printf '[resources]\nshm_size = 888m\n' > "${CONSUMER}/.setup.conf.local"
+  chmod 600 "${CONSUMER}/.setup.conf.local"
+  _i3037_conf_fp "${CONSUMER}" > "${BATS_TEST_TMPDIR}/cr.before"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  refute_output --partial 'upgrade_source_ignored'
+  grep -Fq 'shm_size = "888m"' "${CONSUMER}/setup.local.toml"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  grep -Fx 'IPC_MODE=private' "${CONSUMER}/.env.generated"
+  grep -qE 'shm_size:.*888m' "${CONSUMER}/compose.yaml"
+  run grep -qE 'shm_size:.*777m' "${CONSUMER}/compose.yaml"
+  assert_failure
+  while read -r _ _ _s _; do
+    sha256sum "${CONSUMER}"/.setup.conf* 2>/dev/null | grep -Fq "${_s}"
+  done < "${BATS_TEST_TMPDIR}/cr.before"
+  refute [ -e "${CONSUMER}/.setup.conf" ]
+  refute [ -e "${CONSUMER}/.setup.conf.local" ]
+  for _f in "${CONSUMER}"/.setup.conf*; do
+    assert_equal "$(stat -c %a "${_f}")" "600"
+    git -C "${CONSUMER}" check-ignore -q "${_f#"${CONSUMER}/"}"
+  done
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)" {
+  _i3037_rc9_fail_once
+  printf 'note\n' > "${CONSUMER}/note.txt"
+  git -C "${CONSUMER}" add note.txt
+  git -C "${CONSUMER}" commit -q -m "chore: commit before retry"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  refute_output --partial 'upgrade_source_ignored'
+  grep -Fq 'shm_size = "777m"' "${CONSUMER}/setup.local.toml"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  _i3037_assert_post_build "${CONSUMER}" "${BATS_TEST_TMPDIR}/cr.before" 2
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  refute_output --partial '.setup.conf'
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+}
