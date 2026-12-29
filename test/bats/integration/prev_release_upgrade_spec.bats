@@ -1647,3 +1647,126 @@ _set_consumer_lifecycle_restart() {
   run _consumer_lifecycle_restart
   assert_output "no"
 }
+
+_i3037_conf_fp() {
+  local _dir="$1" _f
+  for _f in .setup.conf .setup.conf.bak .setup.conf.local .setup.conf.local.bak; do
+    [[ -e "${_dir}/${_f}" ]] || continue
+    printf '%s %s %s\n' "${_f}" "$(stat -c %a "${_dir}/${_f}")" "$(sha256sum < "${_dir}/${_f}")"
+  done
+}
+
+_i3037_mock_bin() {
+  local _fail_sed="${1:-0}" _dir="${BATS_TEST_TMPDIR}/mock" _real_sed
+  _real_sed="$(command -v sed)"
+  rm -rf "${_dir}"
+  mkdir -p "${_dir}"
+  printf '#!/bin/bash\ncase "$1" in\n  image) exit 0 ;;\n  run) exec /usr/local/bin/toml-bridge --tables ;;\n  *) exit 1 ;;\nesac\n' > "${_dir}/docker"
+  chmod +x "${_dir}/docker"
+  if [[ "${_fail_sed}" == "1" ]]; then
+    printf '#!/bin/bash\nfor _a in "$@"; do\n  case "${_a}" in *main.yaml) exit 4 ;; esac\ndone\nexec %q "$@"\n' "${_real_sed}" > "${_dir}/sed"
+    chmod +x "${_dir}/sed"
+  fi
+}
+
+_i3037_seed_old_consumer() {
+  local _with_bak="${1:-1}" _tag _work
+  _seed_current_remote
+  if _window_reaches 1; then
+    _tag="$(_release_tag 1)"
+    _seed_released_remote "${_tag}"
+  else
+    _tag="v0.43.0-rc9"
+    _work="${BATS_TEST_TMPDIR}/released"
+    _copy_tree /source "${_work}" --exclude=./.git --exclude=./.prev-release --exclude=./coverage --exclude=./log
+    printf '%s\n' "${_tag}" > "${_work}/.version"
+    _git_init_repo "${_work}"
+    git -C "${_work}" add -A
+    git -C "${_work}" commit -q -m "${_tag}"
+    git -C "${_work}" tag "${_tag}"
+    git init --bare -q "${OLD_BARE}"
+    git -C "${_work}" push -q "${OLD_BARE}" "${_tag}"
+  fi
+  _seed_consumer "${_tag}"
+  git -C "${CONSUMER}" rm -q --cached --ignore-unmatch setup.toml .setup.conf
+  rm -f "${CONSUMER}/setup.toml" "${CONSUMER}/.setup.conf"
+  grep -vE '\.bak\.\[0-9\]\*$' "${CONSUMER}/.gitignore" > "${BATS_TEST_TMPDIR}/gi"
+  mv "${BATS_TEST_TMPDIR}/gi" "${CONSUMER}/.gitignore"
+  mkdir -p "${CONSUMER}/.github/workflows"
+  printf 'jobs:\n  b:\n    uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@%s\n' "${_tag}" > "${CONSUMER}/.github/workflows/main.yaml"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "chore: pre-upgrade state"
+  printf '[network]\nipc = private\n' > "${CONSUMER}/.setup.conf"
+  printf '[resources]\nshm_size = 777m\n' > "${CONSUMER}/.setup.conf.local"
+  if [[ "${_with_bak}" == "1" ]]; then
+    printf '# OLD\n' > "${CONSUMER}/.setup.conf.bak"
+    printf '# OLD local\n' > "${CONSUMER}/.setup.conf.local.bak"
+  fi
+  chmod 600 "${CONSUMER}"/.setup.conf*
+  _i3037_conf_fp "${CONSUMER}" > "${BATS_TEST_TMPDIR}/cr.before"
+}
+
+_i3037_assert_post_build() {
+  local _dir="$1" _before="$2" _want="$3" _s _f
+  grep -Fx 'IPC_MODE=private' "${_dir}/.env.generated"
+  grep -qE 'shm_size:.*777m' "${_dir}/compose.yaml"
+  while read -r _ _ _s _; do
+    sha256sum "${_dir}"/.setup.conf* 2>/dev/null | grep -Fq "${_s}"
+  done < "${_before}"
+  refute [ -e "${_dir}/.setup.conf" ]
+  refute [ -e "${_dir}/.setup.conf.local" ]
+  for _f in "${_dir}"/.setup.conf*; do
+    assert_equal "$(stat -c %a "${_f}")" "600"
+    git -C "${_dir}" check-ignore -q "${_f#"${_dir}/"}"
+  done
+  assert_equal "$(find "${_dir}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "${_want}"
+  assert_equal "$(find "${_dir}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "${_want}"
+}
+
+_i3037_run_rollback_and_retry() {
+  local _with_bak="$1" _want_baks="$2" _head _upgrade
+  _window_written
+  _i3037_seed_old_consumer "${_with_bak}"
+  _head="$(git -C "${CONSUMER}" rev-parse HEAD)"
+  _upgrade="$(_released_entry upgrade.sh)"
+  _i3037_mock_bin 1
+  cd "${CONSUMER}"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    TEMPLATE_REMOTE="file://${CUR_BARE}" "${_upgrade}" "${NEXT_VER}"
+  assert_failure 4
+  assert_output --partial 'setup.toml'
+  assert_output --partial 'repo restored to pre-upgrade state'
+  assert_equal "$(git -C "${CONSUMER}" rev-parse HEAD)" "${_head}"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  refute [ -e "${CONSUMER}/setup.toml" ]
+  refute [ -e "${CONSUMER}/setup.local.toml" ]
+  refute [ -e "${CONSUMER}/.setup.conf.bak.1" ]
+  refute [ -e "${CONSUMER}/.setup.conf.local.bak.1" ]
+
+  _i3037_mock_bin 0
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json TEMPLATE_REMOTE="file://${CUR_BARE}" "${_upgrade}" "${NEXT_VER}"
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  assert_output --partial 'setup.toml'
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  _i3037_assert_post_build "${CONSUMER}" "${BATS_TEST_TMPDIR}/cr.before" "${_want_baks}"
+
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "${_want_baks}"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "${_want_baks}"
+}
+
+@test "a released upgrade.sh failing after init keeps .setup.conf, .setup.conf.local and prior backups, and retry + build uses old settings (#3037)" {
+  _i3037_run_rollback_and_retry 1 2
+}
+
+@test "a released upgrade.sh failing after init keeps .setup.conf and .setup.conf.local without prior backups (#3037)" {
+  _i3037_run_rollback_and_retry 0 1
+}
