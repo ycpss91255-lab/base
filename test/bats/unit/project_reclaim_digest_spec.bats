@@ -228,3 +228,21 @@ exit \"\${_rc}\""
   run ls -A "${TMPDIR}"
   assert_output ""
 }
+
+@test "tool image digest: a file list redirection failure exits non-zero and leaves no temp dir (base#2783)" {
+  local _long_dir _i
+  _long_dir="${CTX}/d/$(printf '%0180d' 0)"
+  mkdir -p "${_long_dir}"
+  for (( _i = 0; _i < 800; _i++ )); do
+    : > "${_long_dir}/f${_i}"
+  done
+  run --separate-stderr bash -c '
+    source /source/dist/script/docker/lib/project_reclaim.sh
+    trap "" XFSZ
+    ulimit -f 1
+    _reclaim_tool_dockerfile_hash "$1" "$2"
+  ' _ "${DF}" "${CTX}"
+  assert_failure
+  run ls -A "${TMPDIR}"
+  assert_output ""
+}

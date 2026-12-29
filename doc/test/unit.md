@@ -6487,7 +6487,7 @@ here with no daemon.
 | `probe: end to end, an image reporting a STALE version is refused (#947)` | The whole point of the probe, asserted end to end: present but out of date is a refusal, not a pass |
 | `probe: the Dockerfile defaults to this checkout's, not the caller's cwd (#947)` | A cwd change must not silently turn the comparison into an unreadable-pin refusal |
 
-### test/bats/unit/project_reclaim_digest_spec.bats (13)
+### test/bats/unit/project_reclaim_digest_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -6504,6 +6504,7 @@ here with no daemon.
 | `tool image digest: a fixed input keeps its fixed digest (base#2783)` | - |
 | `tool image digest: a file that exists but cannot be read is refused by name (base#2783)` | - |
 | `tool image digest: a full temporary directory leaves no files and no messages behind (base#2783)` | - |
+| `tool image digest: a file list redirection failure exits non-zero and leaves no temp dir (base#2783)` | - |
 
 ### test/bats/unit/project_reclaim_spec.bats (44)
 
