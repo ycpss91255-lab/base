@@ -1064,3 +1064,45 @@ _notes_with_lossy_assembler() (
   assert_success
   assert_output "${_body}"
 }
+
+_final_with_summary() {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    "${1}" \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+}
+
+@test "release_notes.sh: a final release counts its series link toward the exact 125000-byte limit (#2132)" {
+  local _overhead _room
+  _final_with_summary x
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  assert_output --partial '/blob/v0.9.0/doc/changelog/v0.9.md'
+  _overhead=$(( $(printf '%s' "${output}" | wc -c) - 1 ))
+  _room=$(( 125000 - _overhead ))
+
+  _final_with_summary "$(printf 'x%.0s' $(seq 1 "${_room}"))"
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  [ "$(printf '%s' "${output}" | wc -c)" -eq 125000 ]
+
+  _final_with_summary "$(printf 'x%.0s' $(seq 1 $(( _room + 1 ))))"
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *125001* ]]
+  [[ "${stderr}" == *125000* ]]
+
+  _final_with_summary "$(printf '字%.0s' $(seq 1 50000))"
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *125000* ]]
+}

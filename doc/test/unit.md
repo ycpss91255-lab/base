@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (42)
+### test/bats/unit/release_notes_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -6962,6 +6962,7 @@ naming the path and what its absence costs.
 | `release_notes.sh: a patch release links its own tag and the series file that holds it (#2132)` | - |
 | `release_notes.sh: a link definition inside the upgrade steps never cuts the steps below it silently (#2132)` | - |
 | `release_notes.sh: an RC whose own steps target an RC is published exactly as written (#2132)` | - |
+| `release_notes.sh: a final release counts its series link toward the exact 125000-byte limit (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 
