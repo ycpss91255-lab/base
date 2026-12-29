@@ -102,9 +102,18 @@ def publishes_output(outputs):
     return False
 
 
-def command_reason(text):
+def split_commands(text):
     joined = re.sub(r"\\\r?\n", "", str(text))
-    for command in re.split(r"[\n;|&]", joined):
+    start = 0
+    for token in re.finditer(r"""'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\\['"\\]|([\n;|&])""", joined):
+        if token[1]:
+            yield joined[start:token.start()]
+            start = token.end()
+    yield joined[start:]
+
+
+def command_reason(text):
+    for command in split_commands(text):
         normalized = OPTIONS.sub(r"\1", command)
         match = COMMAND.search(normalized)
         if match:
