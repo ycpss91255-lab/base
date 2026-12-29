@@ -6916,7 +6916,7 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (21)
+### test/bats/unit/release_notes_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
@@ -6941,6 +6941,12 @@ naming the path and what its absence costs.
 | `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | - |
 | `release_notes.sh: the version being released has exactly one section in the live tree` | The regression stated as a property of the REAL tree rather than of a fixture, so it still holds for a version whose notes are too large to assemble. This is the assertion that would have caught a doc-only heading rename before the release job ran on it. |
 | `release_notes.sh: a real released tag assembles from the live tree` | - |
+| `release_notes.sh: a final release outputs its summary, full upgrade steps, and series link without merging RCs or categories (#2132)` | - |
+| `release_notes.sh: oversized RC sections do not refuse a concise final release (#2132)` | - |
+| `release_notes.sh: a final release whose own body exceeds the byte limit is refused without truncation (#2132)` | - |
+| `release_notes.sh: the release-body limit is enforced in bytes at the exact 125000 boundary (#2132)` | - |
+| `release_notes.sh: an RC tag keeps its exact entries without adding a final series link (#2132)` | - |
+| `release_notes.sh: the version in .version assembles release notes from the live tree (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 

@@ -443,3 +443,159 @@ _notes_with_lossy_assembler() (
   assert_output --partial '### '
   [ -n "${lines[0]}" ]
 }
+
+@test "release_notes.sh: a final release outputs its summary, full upgrade steps, and series link without merging RCs or categories (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版整合 v0.43 系列的變更。' \
+    '' \
+    '**下游升級步驟**（第一次升級時執行舊版 upgrade.sh）' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```markdown' \
+    '   ## [v0.0.0] - 1970-01-01' \
+    '   ### Added' \
+    '   - example inside code fence' \
+    '   ```' \
+    '- 確認 git status --short 乾淨' \
+    '' \
+    '### 升級後確認' \
+    '' \
+    '2. 確認 CI 通過。' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '1. 測試範例。' \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  [ "${lines[0]}" = '本正式版整合 v0.43 系列的變更。' ]
+  assert_output --partial '**下游升級步驟**（第一次升級時執行舊版 upgrade.sh）'
+  assert_output --partial '## [v0.0.0] - 1970-01-01'
+  assert_output --partial '- example inside code fence'
+  assert_output --partial '- 確認 git status --short 乾淨'
+  assert_output --partial '### 升級後確認'
+  assert_output --partial '2. 確認 CI 通過。'
+  assert_output --partial '**已知問題**'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  [[ "${lines[${#lines[@]}-1]}" == *'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'* ]]
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final category entry'
+  refute_output --partial 'rc candidate entry'
+}
+
+@test "release_notes.sh: oversized RC sections do not refuse a concise final release (#2132)" {
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 700))"
+  {
+    printf '%s\n' \
+      '## [v0.9.0] - 2026-04-10' \
+      '' \
+      '本正式版為 v0.9 精簡摘要。' \
+      '' \
+      '**下游升級步驟**' \
+      '' \
+      '1. 執行 `just base upgrade v0.9.0`。' \
+      '' \
+      '## [v0.9.0-rc2] - 2026-04-05' \
+      '' \
+      '### Added'
+    local _i
+    for _i in $(seq 1 100); do
+      printf -- '- **oversized rc2 entry %s** (#%s, PR #%s) -- %s\n' "${_i}" "${_i}" "${_i}" "${_pad}"
+    done
+    printf '\n## [v0.9.0-rc1] - 2026-04-01\n\n### Fixed\n'
+    for _i in $(seq 1 100); do
+      printf -- '- **oversized rc1 entry %s** (#%s, PR #%s) -- %s\n' "${_i}" "${_i}" "${_i}" "${_pad}"
+    done
+    printf '\n[v0.9.0]: https://example.invalid/compare/v0.8.0...v0.9.0\n'
+  } > "${CL}/v0.9.md"
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  assert_output --partial '本正式版為 v0.9 精簡摘要。'
+  assert_output --partial '1. 執行 `just base upgrade v0.9.0`。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.9.0/doc/changelog/v0.9.md'
+  refute_output --partial 'oversized rc1 entry'
+  refute_output --partial 'oversized rc2 entry'
+  refute_output --partial 'example.invalid'
+}
+
+@test "release_notes.sh: a final release whose own body exceeds the byte limit is refused without truncation (#2132)" {
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 125001))"
+  {
+    printf '%s\n' \
+      '## [v0.9.0] - 2026-04-10' \
+      '' \
+      "${_pad}" \
+      '' \
+      '**下游升級步驟**' \
+      '' \
+      '1. 執行 `just base upgrade v0.9.0`。'
+  } > "${CL}/v0.9.md"
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *125000* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: the release-body limit is enforced in bytes at the exact 125000 boundary (#2132)" {
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-01\n\n### Added\n- '
+    printf 'x%.0s' $(seq 1 124988)
+    printf '\n'
+  } > "${CL}/v0.9.md"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_success
+
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-01\n\n### Added\n- '
+    printf 'x%.0s' $(seq 1 124989)
+    printf '\n'
+  } > "${CL}/v0.9.md"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  assert_output --partial '125001 bytes'
+  assert_output --partial '125000'
+
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-01\n\n### Added\n- '
+    printf '字%.0s' $(seq 1 50000)
+    printf '\n'
+  } > "${CL}/v0.9.md"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  assert_output --partial '125000'
+}
+
+@test "release_notes.sh: an RC tag keeps its exact entries without adding a final series link (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0-rc2] - 2026-04-02' \
+    '' \
+    '### Fixed' \
+    '- the candidate fix (#2, PR #3)'
+
+  run "${NOTES}" v0.9.0-rc2 "${CL}"
+  assert_success
+  assert_output --partial '### Fixed'
+  assert_output --partial '- the candidate fix (#2, PR #3)'
+  refute_output --partial '/doc/changelog/v0.9.md'
+}
+
+@test "release_notes.sh: the version in .version assembles release notes from the live tree (#2132)" {
+  run "${NOTES}" "$(< /source/.version)"
+  assert_success
+  [ -n "${output}" ]
+}
