@@ -252,6 +252,27 @@ ENV
   assert_output "$(printf '%s\n' preC.UTF-8post a/a)"
 }
 
+@test "_load_env expands unquoted spaces and nested variables in default and alternate words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  cat > "${file}" <<'ENV'
+SPACED=${X:-a b}
+SKIPPED=pre${X:+${Y:-z}}post
+X=v
+Y=in
+PAIR="${X:+$X/$Y}"
+ALT=${X:+${Y} word}
+NONE=pre${X:+}post
+KEPT=${X:-${Y} word}
+ENV
+  run env -u X -u Y bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv SPACED SKIPPED PAIR ALT NONE KEPT
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' 'a b' prepost v/in 'in word' prepost v)"
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
