@@ -7118,6 +7118,20 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
 
+### test/bats/unit/release_upgrade_semver_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `check_upgrade_semver.sh: rejects v0.43.0-rc10 against real v0.43.0-rc9 comparator and names it on stderr` | - |
+| `check_upgrade_semver.sh: passes v0.43.0, v0.43.1-rc1, v0.44.0-rc1 and refs/tags/ form without mutating repo` | - |
+| `check_upgrade_semver.sh: lists every offending tag instead of stopping at the first` | - |
+| `check_upgrade_semver.sh: skips newer or equal tags, tags below v0.41.0, and non-version tags` | - |
+| `check_upgrade_semver.sh: reads upgrade.sh from all three historical paths` | - |
+| `check_upgrade_semver.sh: accepts only exit code 1 from _semver_cmp and refuses 0, 2, or other statuses` | - |
+| `check_upgrade_semver.sh: fails on stderr when no eligible older tag exists` | - |
+| `check_upgrade_semver.sh: fails on stderr when upgrade.sh is missing or defines no _semver_cmp` | - |
+| `check_upgrade_semver.sh: rejects missing or invalid tag names on stderr` | - |
+
 ### test/bats/unit/release_version_spec.bats (12)
 
 Unit tests for `script/ci/release-version.sh`, the resolver that decides
