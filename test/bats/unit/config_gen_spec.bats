@@ -1325,3 +1325,70 @@ exit \"\${rc}\"
   cmp -s -- "${_got}" <(printf 'present|k|%s' "${_payload}") \
     || fail "decoded values differed: [$(cat -- "${_got}")], expected [present|k|${_payload}]"
 }
+
+@test "config-gen: run refuses wrong-case tags and statuses under nocasematch and preserves caller shopt" {
+  _cgr_seed_subtree
+  local _vars="${BATS_TEST_TMPDIR}/ncm.vars" _opt="${BATS_TEST_TMPDIR}/ncm.opt" _keep="${BATS_TEST_TMPDIR}/ncm.keep"
+  local _shape
+  for _shape in lower_hdr lower_tag upper_present upper_absent lower_end; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    case "${_shape}" in
+      lower_hdr) _cgr_write_tokens "${CGR_STEPS}/out.1" cg1 A 0 present 0 END 1 ;;
+      lower_tag) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 a 0 present 0 END 1 ;;
+      upper_present) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 PRESENT 0 END 1 ;;
+      upper_absent) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 ABSENT 0 END 1 ;;
+      lower_end) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 end 1 ;;
+    esac
+    rm -f -- "${_vars}" "${_opt}" "${_keep}"
+    _cgr_exec_mode native "
+source '${CG}'
+ans_status=(stale)
+ans_STATUS=keep
+shopt -s nocasematch
+config_gen_run ans 1
+rc=\$?
+shopt -q nocasematch && printf 'on\n' > '${_opt}' || printf 'off\n' > '${_opt}'
+compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' | LC_ALL=C sort > '${_vars}' || true
+printf '%s\n' \"\${ans_STATUS-UNSET}\" > '${_keep}'
+exit \"\${rc}\"
+"
+    assert_refusal 1 config_gen_stream_malformed
+    assert_equal "$(cat -- "${_opt}")" "on"
+    assert_equal "$(cat -- "${_vars}")" ""
+    assert_equal "$(cat -- "${_keep}")" "keep"
+  done
+
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 k v END 1
+  rm -f -- "${_opt}" "${_keep}"
+  _cgr_exec_mode native "
+source '${CG}'
+ans_STATUS=keep
+shopt -s nocasematch
+config_gen_run ans 1
+rc=\$?
+shopt -q nocasematch && printf 'on\n' > '${_opt}' || printf 'off\n' > '${_opt}'
+printf '%s|%s\n' \"\${ans_status[0]-}\" \"\${ans_STATUS-UNSET}\" > '${_keep}'
+exit \"\${rc}\"
+"
+  assert_success
+  assert_equal "$(cat -- "${_opt}")" "on"
+  assert_equal "$(cat -- "${_keep}")" "present|keep"
+
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 1
+  rm -f -- "${_opt}"
+  _cgr_exec_mode native "
+source '${CG}'
+shopt -u nocasematch
+config_gen_run ans 1
+rc=\$?
+shopt -q nocasematch && printf 'on\n' > '${_opt}' || printf 'off\n' > '${_opt}'
+exit \"\${rc}\"
+"
+  assert_success
+  assert_equal "$(cat -- "${_opt}")" "off"
+}
