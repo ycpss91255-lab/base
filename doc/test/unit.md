@@ -10333,7 +10333,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (97)
+### test/bats/unit/tool_pins_spec.bats (98)
 
 | Test | Description |
 |------|-------------|
@@ -10375,6 +10375,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `pins: --list fails on a sha256 option that names no source (base#1676)` | A sha256= option with no `@<source>` names an ARG but no way to derive its digest; accepting it would leave that ARG stale after a bump, so the read fails and names the pin (base#1676). |
 | `pins: --list gives a marker without sha256= no checksums, after one that has them (base#1676)` | The checksums column belongs to one marker. A second marker in the same file that declares no sha256= must read `-`, or a bump of it would try to rewrite the first pin's checksum ARG (base#1676). |
 | `pins: the shipped shellcheck marker declares both checksum ARGs, each declared once (base#1676)` | The shellcheck checksum ARGs are the first real pins that must move with their version; a marker that does not declare them leaves a bump half done (base#1676). Read from the shipped Dockerfile, not a fixture. |
+| `pins: shellcheck checksum comment in Dockerfile.test-tools describes regeneration (base#1733)` | - |
 | `pins: every checksum ARG of the shipped test-tools Dockerfile is named by a sha256= option (base#1676)` | A checksum ARG no marker names is left stale by every bump of its tool, which is how the hadolint digests (base#1672) stayed behind (review round 1, base#1676). Every *_SHA256_* ARG of the shipped test-tools Dockerfile must be named by a sha256= option in the --list checksum column; the ARGs are read from the file, not listed here, so a new one is covered without editing this. |
 | `pins: --set rewrites an image tag in place, on its own line` | An image tag is the other target shape a bump must rewrite, and it lives on its own line inside a nested YAML block |
 | `pins: --set is a no-op when the pin already names that version` | A bump run twice must not report a change it did not make, or the workflow opens a proposal with an empty diff |
