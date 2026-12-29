@@ -3368,7 +3368,6 @@ _tui_parse_args() {
       --lang)
         _LANG="${2:?"--lang requires a value"}"
         local _lang_before="${_LANG}"
-        # Silence sanitize's stderr — the TUI msgbox below replaces it.
         _sanitize_lang _LANG "tui" 2>/dev/null
         if [[ "${_LANG}" != "${_lang_before}" ]]; then
           _bad_lang_input="${_lang_before}"
@@ -3395,7 +3394,6 @@ _tui_parse_args() {
         ;;
     esac
   done
-
 }
 
 _tui_prepare() {
@@ -3413,10 +3411,6 @@ _tui_prepare() {
   # one this is before the GPU editor opens.
   _warn_if_deploy_word_ambiguous "${_subcmd_raw}"
 
-  # The editor's save target is this repo's own layer of the conf chain,
-  # `<repo>/setup.toml`; the template layer supplies the file's structure
-  # on a first run. The menus' baseline is a different question -- the
-  # whole chain merged -- and _load_current answers it.
   # First-run bootstrap: when no per-repo setup.toml exists yet, run
   # setup.sh apply so mount_1 detection seeds the file before the TUI
   # opens its menus.
