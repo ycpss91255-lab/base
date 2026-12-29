@@ -1065,3 +1065,34 @@ EOF
   _error_line_has "$(_meta_val CUSTOM_STAGE)" "running" "exited" \
     || fail "no ERROR line names the custom stage with expected and actual status: ${output}"
 }
+
+_give_stage_a_volume() {
+  _wrap_double _fake_just_run <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+"${STATE_DIR}/bin/_fake_just_run.orig" "$@"
+repo_name="$(basename "${PWD}")"
+awk -F'\t' -v r="${repo_name}" 'index($1, r) && $2!="devel"{f=1} END{exit !f}' \
+  "${STATE_DIR}/containers.tsv" || exit 0
+printf '%s_stage_vol\n' "${repo_name}" >> "${STATE_DIR}/volumes.list"
+printf 'stage_volume_created=1\n' >> "${STATE_DIR}/observed.log"
+EOF
+  _wrap_double _fake_just_stop <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+args=()
+for a in "$@"; do
+  [[ "${a}" == "-v" ]] || args+=("${a}")
+done
+exec "${STATE_DIR}/bin/_fake_just_stop.orig" "${args[@]+"${args[@]}"}"
+EOF
+}
+
+@test "acceptance custom runtime: removes the custom stage container, network and volume when the stage check fails (#2706)" {
+  _give_stage_a_volume
+  _run_acceptance "stage_exited"
+  _assert_failed_for "custom stage failure cleanup"
+  grep -q '^stage_volume_created=1$' "${STATE_DIR}/observed.log" \
+    || fail "missing custom stage run: no container, network and volume existed to clean up"
+  _assert_clean_and_isolated
+}
