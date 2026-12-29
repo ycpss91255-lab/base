@@ -1911,6 +1911,43 @@ stub_main_deps() {
   done
 }
 
+@test "main: first-run apply failure still opens the menu under errexit however the msgbox is closed (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'printf "apply boom: strict mode\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  _tui_msgbox() {
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    return "${_BOX_RC}"
+  }
+  _MENU_RC=1
+  local _driver="${BATS_TEST_TMPDIR}/strict_main.sh" _err="${BATS_TEST_TMPDIR}/strict_err" _rc _BOX_RC
+  for _BOX_RC in 0 255; do
+    : > "${_MARK}"
+    : > "${_BOXFILE}"
+    {
+      printf '%s\n' '#!/usr/bin/env bash'
+      printf '%s\n' 'source /source/dist/script/docker/wrapper/setup_tui.sh'
+      declare -p _TUI_SCRIPT_DIR _TUI_TPL_DIR _TUI_BASE_PATH _MARK _BOXFILE _MENU_RC _BOX_RC
+      declare -f _transcript_begin _transcript_detach _run_pre_hook _run_post_hook \
+        _backend_detect _load_current _commit_and_setup _render_main_menu _tui_msgbox _tui_clear
+      printf '%s\n' 'set -euo pipefail' 'main --lang en'
+    } > "${_driver}"
+    _rc=0
+    bash "${_driver}" 2>"${_err}" || _rc="$?"
+    [[ "${_rc}" -eq 0 ]] || fail "msgbox rc ${_BOX_RC}: main exited ${_rc}: $(cat "${_err}")"
+    grep -Fqx -- 'main_menu' "${_MARK}" || fail "msgbox rc ${_BOX_RC}: the menu never opened"
+    warned "apply boom: strict mode" || fail "msgbox rc ${_BOX_RC}: no msgbox carried the reason"
+    warned "just docker setup apply" || fail "msgbox rc ${_BOX_RC}: no msgbox carried the rerun command"
+    grep -Fq -- 'apply boom: strict mode' "${_err}" || fail "msgbox rc ${_BOX_RC}: stderr lost the reason"
+    assert_equal "$(cat "${_MARK}")" $'msgbox\nmain_menu'
+  done
+}
+
 @test "main: first-run apply success keeps screen and output unchanged (#2963)" {
   stub_main_deps
   {

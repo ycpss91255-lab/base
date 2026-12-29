@@ -10767,7 +10767,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (119)
+### test/bats/unit/tui_editor_flow_spec.bats (120)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10948,6 +10948,7 @@ the shipped tree rather than kept as a roster
 | `main: seeds the per-repo conf with an apply run when none exists` | on a repo that has never been set up there is no setup.toml to load, so the menus would open on an empty config. main seeds it by running apply first; skipping that is how mount_1 detection went missing. |
 | `main: first-run apply failure shows msgbox with reason and rerun command before menu, keeps stderr, and still opens menu (#2963)` | - |
 | `main: first-run apply failure shows distinct localized msgbox text in all four locales without relying on temp files (#2963)` | - |
+| `main: first-run apply failure still opens the menu under errexit however the msgbox is closed (#2963)` | - |
 | `main: first-run apply success keeps screen and output unchanged (#2963)` | - |
 | `main: the path it commits to is one of the layers the readers resolve` | the editor's save target has to be a layer the readers actually resolve. For the whole of ADR-00000037's freeze it was not: main wrote `<repo>/.setup.conf` while `_setup_conf_layers` named only `.toml` layers, so a save had no effect at all (base#1232). The chain is DERIVED from `_setup_conf_layers` rather than spelled as a filename here -- the claim is membership of the chain, so a layer that is renamed or relocated keeps this test honest instead of pinning today's name. |
 | `main: -h prints usage and does not open the menu` | -h must print usage rather than open the TUI, and it is the one path a user reaches when they do not know the subcommand names. |
