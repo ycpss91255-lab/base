@@ -1309,3 +1309,32 @@ EOF
   [[ "${_line}" == $'apply\tsetup=1\tdockerfile=1\tlocal=1' ]] \
     || fail "setup apply must run after writing custom setup.toml, Dockerfile and .env.local; got: ${_line}"
 }
+
+_track_custom_apply_artifacts() {
+  _wrap_double just <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+custom=0
+if [[ "${1:-}" == "docker" && "${2:-}" == "setup" && " $* " == *" apply "* ]]; then
+  if [[ -f "${STATE_DIR}/base_setup.toml" ]] && ! cmp -s "${STATE_DIR}/base_setup.toml" setup.toml; then custom=1; fi
+fi
+if (( custom )); then
+  for f in .env.generated compose.yaml; do
+    if [[ -e "${f}" ]]; then printf '%s\n' "${f}" >> "${STATE_DIR}/stale_before_apply.log"; fi
+  done
+  printf '1\n' > "${STATE_DIR}/saw_custom_apply"
+fi
+exec "${STATE_DIR}/bin/just.orig" "$@"
+EOF
+}
+
+@test "acceptance custom runtime: deletes .env.generated and compose.yaml before the setup apply that uses custom settings (#2706)" {
+  _track_custom_apply_artifacts
+  _run_acceptance ""
+  assert_success
+  _assert_all_six_probed
+  [[ -f "${STATE_DIR}/saw_custom_apply" ]] \
+    || fail "just docker setup apply was never invoked with custom settings"
+  [[ ! -s "${STATE_DIR}/stale_before_apply.log" ]] \
+    || fail "derived files still existed before the custom setup apply, so regeneration was not proven: $(paste -sd ' ' "${STATE_DIR}/stale_before_apply.log")"
+}
