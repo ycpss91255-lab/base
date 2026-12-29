@@ -797,6 +797,48 @@ BODY
   _assert_regenerated
 }
 
+@test "a user-edited default in a checksummed .env keeps reminding after setup.toml changes (base#2843)" {
+  _generated_env
+  sed -i "s/^BASE_KEEP=.*/BASE_KEEP='secret-value'/" "${TEMP_DIR}/.env"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  printf 'BASE_KEEP=secret-value\n' >> "${TEMP_DIR}/.env.local"
+  _apply_ok
+  refute_output --partial "BASE_KEEP"
+  refute_output --partial ".env.bak"
+}
+
+@test "a user-edited default in a checksummed .env still reminds when setup.toml also changed (base#2843)" {
+  _generated_env
+  sed -i "s/^BASE_KEEP=.*/BASE_KEEP='secret-value'/" "${TEMP_DIR}/.env"
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+}
+
+@test "a hand-written .env key matching a setup.toml default keeps reminding after default changes (base#2843)" {
+  _conf
+  printf 'BASE_KEEP=secret-value\n' | tee "${BATS_TEST_TMPDIR}/hand" > "${TEMP_DIR}/.env"
+  printf 'LOG_LEVEL=debug\n' > "${TEMP_DIR}/.env.local"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  _assert_same hand .env.bak
+  sed -i 's/BASE_KEEP=one/BASE_KEEP=two/' "${TEMP_DIR}/setup.toml"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+  _apply_ok
+  _assert_warns BASE_KEEP ".env.bak"
+}
+
 @test "apply backs up a generated .env with an added comment line and says so (base#2843)" {
   _generated_env
   printf '# remember the blue robot\n' >> "${TEMP_DIR}/.env"
