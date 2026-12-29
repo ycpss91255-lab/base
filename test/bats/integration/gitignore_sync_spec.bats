@@ -304,6 +304,26 @@ EOF
   assert_equal "${_second}" "${_first}"
 }
 
+@test "init.sh existing-repo: fills both CRLF ignore files once without duplicates or mixed endings (#2994)" {
+  _seed_existing_repo
+  local _file _pass
+  printf 'script/\n.env\n' > .dockerignore
+  bash .base/dist/script/base/init.sh
+  for _file in .gitignore .dockerignore; do
+    grep -qxF 'compose.yaml' "${_file}"
+    sed 's/$/\r/' "${_file}" > "${TMP_ROOT}/${_file}.want"
+  done
+  printf '.env\r\n.claude/\r\n' > .gitignore
+  printf 'script/\r\n.env\r\n' > .dockerignore
+  for _pass in 1 2; do
+    run bash .base/dist/script/base/init.sh
+    assert_success
+    for _file in .gitignore .dockerignore; do
+      cmp -- "${TMP_ROOT}/${_file}.want" "${_file}" || fail "${_file} changed on CRLF pass ${_pass}"
+    done
+  done
+}
+
 @test "init.sh existing-repo: appends missing canonical entries to a user .dockerignore, preserving build-context lines (#604)" {
   _seed_existing_repo
   # User-authored .dockerignore with a hand-maintained build-context line

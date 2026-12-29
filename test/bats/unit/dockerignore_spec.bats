@@ -180,3 +180,95 @@ teardown() {
   run grep -xF '.env' "${_f}"
   assert_success
 }
+
+_docker_canonical_without() {
+  local _entry _skip _found
+  while IFS= read -r _entry; do
+    [[ -n "${_entry}" ]] || continue
+    _found=0
+    for _skip in "$@"; do
+      if [[ "${_entry}" == "${_skip}" ]]; then
+        _found=1
+        break
+      fi
+    done
+    (( _found )) || printf '%s\n' "${_entry}"
+  done < <(_canonical_dockerignore_entries)
+}
+
+_docker_to_crlf() {
+  local _line
+  while IFS= read -r _line; do
+    printf '%s\r\n' "${_line}"
+  done
+}
+
+@test "_sync_dockerignore: matches CRLF entries without duplicating and preserves CRLF (#2994)" {
+  local _f="${TMP_DIR}/.dockerignore" _want="${TMP_DIR}/want"
+  printf 'script/\r\n.env\r\ncompose.yaml\r\n' > "${_f}"
+  {
+    printf 'script/\r\n.env\r\ncompose.yaml\r\n'
+    printf '# managed by template (do not remove)\r\n'
+    _docker_canonical_without .env compose.yaml | _docker_to_crlf
+  } > "${_want}"
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_dockerignore: CRLF file without trailing newline terminates last line and appends in CRLF (#2994)" {
+  local _f="${TMP_DIR}/.dockerignore" _want="${TMP_DIR}/want"
+  printf 'script/\r\n.env\r\ncompose.yaml' > "${_f}"
+  {
+    printf 'script/\r\n.env\r\ncompose.yaml\r\n'
+    printf '# managed by template (do not remove)\r\n'
+    _docker_canonical_without .env compose.yaml | _docker_to_crlf
+  } > "${_want}"
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_dockerignore: complete CRLF file is left byte-identical without appending (#2994)" {
+  local _f="${TMP_DIR}/.dockerignore" _want="${TMP_DIR}/want"
+  {
+    printf 'script/\r\n# managed by template (do not remove)\r\n'
+    _canonical_dockerignore_entries | _docker_to_crlf
+  } > "${_f}"
+  cp -- "${_f}" "${_want}"
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_dockerignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)" {
+  local _f="${TMP_DIR}/.dockerignore" _want="${TMP_DIR}/want"
+  printf 'script/\r\n.env\r\ntest/\ncompose.yaml\n# managed by template (do not remove)\r\n' > "${_f}"
+  {
+    cat -- "${_f}"
+    _docker_canonical_without .env compose.yaml
+  } > "${_want}"
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_dockerignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}

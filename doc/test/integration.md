@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **799 tests**.
+Integration specs under `test/bats/integration/`: **800 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1280,7 +1280,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (20)
+### test/bats/integration/gitignore_sync_spec.bats (21)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1306,6 +1306,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 | `init.sh existing-repo: untracks compose.yaml that was committed` | 15-repo drift heal |
 | `init.sh existing-repo: setup.conf stays committed across init runs (#201)` | 2-file model: setup.conf is user override |
 | `init.sh existing-repo: idempotent — second run produces no .gitignore changes` | Re-run no-op |
+| `init.sh existing-repo: fills both CRLF ignore files once without duplicates or mixed endings (#2994)` | - |
 | `init.sh existing-repo: appends missing canonical entries to a user .dockerignore, preserving build-context lines (#604)` | - |
 | `init.sh existing-repo: idempotent — second run produces no .dockerignore changes (#604)` | - |
 | `upgrade.sh end-to-end: synced .gitignore + untracked compose.yaml in single commit` | One-shot upgrade |

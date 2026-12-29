@@ -3701,7 +3701,7 @@ force-rewrite).
 | `migration (entrypoint-orchestrator): the WARN notice logs dockerfile_entrypoint_advisory (base#1364)` | A WARN-severity advisory carrying an INFO-style "started" body is the mismatch the issue reports. The body has to name the advisory: a WARN that changed nothing logged as, say, upgrade_completed would be the same mismatch with a different word |
 | `dockerfile_migrate.sh: no log call uses the upgrade_started body (base#1364)` | The three runtime arms above sample the lib; this pins the rest of its log calls, none of which announces the upgrade |
 
-### test/bats/unit/dockerignore_spec.bats (12)
+### test/bats/unit/dockerignore_spec.bats (16)
 
 Unit tests for the `.dockerignore` canonical-sync helpers in
 `script/docker/lib/gitignore.sh` (#604). `_canonical_dockerignore_entries`
@@ -3724,6 +3724,10 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: idempotent — second run leaves the file unchanged (#604)` | Idempotency |
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
+| `_sync_dockerignore: matches CRLF entries without duplicating and preserves CRLF (#2994)` | - |
+| `_sync_dockerignore: CRLF file without trailing newline terminates last line and appends in CRLF (#2994)` | - |
+| `_sync_dockerignore: complete CRLF file is left byte-identical without appending (#2994)` | - |
+| `_sync_dockerignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)` | - |
 
 ### test/bats/unit/drift_spec.bats (6)
 
@@ -4405,7 +4409,7 @@ silently disable hooks that are already in use.
 | `install --check: fails before install and passes after` | The verify step says whether the hooks are active, by exit status |
 | `install: a different fresh repo stays without core.hooksPath` | Other repos, such as the ones the suite creates, never get the hooks |
 
-### test/bats/unit/gitignore_spec.bats (57)
+### test/bats/unit/gitignore_spec.bats (73)
 
 Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 `.gitignore` set + sync/untrack helpers introduced for issue #172.
@@ -4425,6 +4429,9 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_prune_retired_entries: the rewritten file keeps its exact mode under umask 077 (base#1356)` | The prune lands its rewrite with `mv` from a `mktemp` sibling, which mktemp creates at 0600. .gitignore / .dockerignore are the user's own committed files: a 0664 or 0644 one must come back at exactly that mode. A restrictive umask (077) so a hardcoded mode or a umask-derived one cannot pass -- only the file's own mode can (the base#1323 precedent). |
 | `_prune_retired_entries refuses the replacement, cleans the temp + errors when the mode cannot be restored (base#1356)` | When the rewrite cannot take the file's mode, landing it anyway would leave .gitignore / .dockerignore at mktemp's 0600 -- the defect the chmod is there to stop (base#1356). The prune is abandoned instead: the file keeps its bytes and its mode, the temp is removed, and the failure is reported rather than swallowed. |
 | `_sync_gitignore: pruning a retired entry is idempotent (#879)` | - |
+| `_prune_retired_entries: prunes CRLF retired entry below marker while keeping above-marker and CRLF bytes (#2994)` | - |
+| `_sync_gitignore: prunes CRLF retired entry below marker and keeps CRLF on full sync (#2994)` | - |
+| `_sync_gitignore: pruning a CRLF file without trailing newline keeps every line CRLF (#2994)` | - |
 | `_canonical_gitignore_entries: list is stable order` | Deterministic output |
 | `_sync_gitignore: creates the file when missing, with marker block + all entries` | Greenfield |
 | `_sync_gitignore: empty file gets marker block + all entries appended` | Empty file |
@@ -4433,7 +4440,13 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_sync_gitignore: preserves user-defined lines (bridge.yaml, .env.gpg, .claude/)` | User-line preservation |
 | `_sync_gitignore: idempotent — second invocation produces no further changes` | Idempotency |
 | `_sync_gitignore: no duplicate canonical lines after re-run` | No-dup invariant |
-| `_sync_gitignore: documented constraint -- CRLF entries are not matched (LF-only) (#692)` | #692 LF-only presence-match constraint |
+| `_sync_gitignore: matches CRLF entries without duplicating and preserves CRLF (#2994)` | - |
+| `_sync_gitignore: complete CRLF file is left byte-identical without appending (#2994)` | - |
+| `_sync_gitignore: CRLF file with existing CRLF marker appends only missing entries in CRLF (#2994)` | - |
+| `_sync_gitignore: CRLF file without trailing newline terminates last line and appends in CRLF (#2994)` | - |
+| `_sync_gitignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)` | - |
+| `_sync_gitignore: preserves pre-existing duplicate entries in CRLF file without adding another (#2994)` | - |
+| `_sync_gitignore: ignores only one trailing CR when matching entries (#2994)` | - |
 | `_sync_gitignore: ends with newline so future appends start on their own line` | Trailing-newline guarantee |
 | `_untrack_canonical_in_repo: git rm --cached for tracked compose.yaml` | 15-repo drift fix |
 | `_untrack_canonical_in_repo: leaves untracked files alone` | Scope guard |
@@ -4469,6 +4482,13 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_sync_logging_gitignore: legacy migration reports orphaned entries (#876)` | - |
 | `_sync_managed_entries: appends without a spurious blank line (#876)` | - |
 | `_sync_gitignore + _sync_logging_gitignore converge over repeated passes (#876)` | - |
+| `_sync_logging_gitignore: updates CRLF managed block in place without duplicating and preserves CRLF (#2994)` | - |
+| `_sync_logging_gitignore: appends new managed block in CRLF to CRLF file without trailing newline (#2994)` | - |
+| `_sync_logging_gitignore: updates CRLF block above a user line without trailing newline in CRLF (#2994)` | - |
+| `_sync_logging_gitignore: migrates legacy CRLF block in place with CRLF and preserves orphans (#2994)` | - |
+| `_sync_logging_gitignore: drops CRLF managed block when local_path is cleared and preserves CRLF user lines (#2994)` | - |
+| `_sync_logging_gitignore: refuses malformed CRLF managed blocks and leaves file byte-identical (#2994)` | - |
+| `_sync_logging_gitignore: rewrites block in LF for mixed CRLF/LF file without converting user lines (#2994)` | - |
 
 ### test/bats/unit/gomod_oracle_spec.bats (9)
 
