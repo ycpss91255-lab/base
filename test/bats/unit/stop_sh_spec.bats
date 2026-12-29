@@ -698,7 +698,8 @@ EOS
     refute_output --partial "another checkout"
     refute_output --partial "cannot be applied"
     grep -Eq '^docker compose (.* )?down (.* )?--help$' "${TEMP_DIR}/docker.log"
-    ! grep -Eq '^docker (ps|network|image|stop|rm) ' "${TEMP_DIR}/docker.log"
+    run grep -E '^docker (ps|network|image|stop|rm) ' "${TEMP_DIR}/docker.log"
+    assert_equal "${status}" 1
     [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
     [[ ! -e "${TEMP_DIR}/reclaimed" ]]
   done
