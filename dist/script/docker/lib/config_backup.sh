@@ -11,9 +11,10 @@ _config_backup_is_copy() {
 
 _config_backup_existing() {
   local _src="${1:?"${FUNCNAME[0]}: missing file"}" _f _suffix
-  for _f in "${_src}.bak" "${_src}".bak.[0-9]*; do
-    _suffix="${_f#"${_src}.bak."}"
-    if [[ "${_f}" != "${_src}.bak" && ! "${_suffix}" =~ ^[0-9]+$ ]]; then
+  local _base="${2:-${_src}}"
+  for _f in "${_base}.bak" "${_base}".bak.[0-9]*; do
+    _suffix="${_f#"${_base}.bak."}"
+    if [[ "${_f}" != "${_base}.bak" && ! "${_suffix}" =~ ^[0-9]+$ ]]; then
       continue
     fi
     if _config_backup_is_copy "${_src}" "${_f}"; then
@@ -26,15 +27,15 @@ _config_backup_existing() {
 
 _config_backup_path() {
   local _src="${1:?"${FUNCNAME[0]}: missing file"}"
-  local _dst _n=0
-  if _dst="$(_config_backup_existing "${_src}")"; then
+  local _base="${2:-${_src}}" _dst _n=0
+  if _dst="$(_config_backup_existing "${_src}" "${_base}")"; then
     printf '%s\n' "${_dst}"
     return 0
   fi
-  _dst="${_src}.bak"
+  _dst="${_base}.bak"
   while [[ -f "${_dst}" || -L "${_dst}" ]]; do
     _n=$(( _n + 1 ))
-    _dst="${_src}.bak.${_n}"
+    _dst="${_base}.bak.${_n}"
   done
   printf '%s\n' "${_dst}"
 }
@@ -77,7 +78,7 @@ _config_backup() {
   local _service="${1:?"${FUNCNAME[0]}: missing service"}"
   local _src="${2:?"${FUNCNAME[0]}: missing file"}"
   local _quiet="${3:-0}" _dst
-  _dst="$(_config_backup_path "${_src}")" || return 1
+  _dst="$(_config_backup_path "${_src}" "${4:-${_src}}")" || return 1
   if ! _config_backup_is_copy "${_src}" "${_dst}"; then
     if [[ -e "${_dst}" || -L "${_dst}" ]]; then
       _config_backup_failed "${_service}" "${_src}" "${_dst}"
