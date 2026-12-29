@@ -309,6 +309,199 @@ ENV
   done
 }
 
+@test "_load_env matches bash across quote forms, expansions, positions, escapes and tilde (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/matrix.sh"
+  cat > "${script}" <<'SCRIPT'
+source "$1"
+file="$2"
+unset ENV_U
+{
+cat <<'CASES'
+plain
+$ENV_V
+${ENV_V}
+$ENV_V/p
+p/$ENV_V/q
+p/$ENV_V
+${ENV_V}/p
+p/${ENV_V}/q
+p/${ENV_V}
+${ENV_U:-d}
+${ENV_U-d}
+${ENV_E:-d}
+${ENV_E-d}
+${ENV_V:+a}
+${ENV_V+a}
+${ENV_E:+a}
+${ENV_E+a}
+${ENV_U:-a}/b
+p/${ENV_U:-mid}/q
+p/${ENV_U:-end}
+${ENV_U:-${ENV_Y}}
+'plain'
+'$ENV_V'
+'${ENV_V}'
+'${ENV_U:-d}'
+'~'
+'~/ws'
+'a\b'
+'a\"b'
+'a\$ENV_V'
+'say "hi"'
+''
+"plain"
+"$ENV_V"
+"${ENV_V}"
+"${ENV_U:-d}"
+"${ENV_V:+a}"
+"${ENV_U:-${ENV_Y}}"
+"~"
+"~/ws"
+"a\"b"
+"a\\b"
+"a\$ENV_V"
+"a\`b"
+"a\nb"
+"a\ b"
+"it's"
+""
+"$HOME"/p
+"$ENV_V"/p
+'a b'/p
+"~"/ws
+~/"a b"
+a"b c"d
+pre"mid"post
+pre'mid'post
+pre"$ENV_V"post
+pre"${ENV_U:-"a b"}"post
+pre'${ENV_U:-a}'post
+pre"$ENV_V ${ENV_U:-x}"post
+pre"${LC_ALL:-fb}"post
+"${LC_ALL}"/p
+p/"$ENV_V"
+p/'a b'
+${ENV_U:-a}/"q r"
+${ENV_U:-$ENV_V}/"$ENV_V"
+a"b#c"d # tail
+a" #b"
+a"b"   # comment
+"a #b" # comment
+'a #b' # comment
+"a""b"
+'a''b'
+"a"'b'
+'a'"b"
+"$ENV_V"'$ENV_V'
+'$ENV_V'"$ENV_V"
+'$LC_ALL'"$LC_ALL"
+""a
+a""
+''a
+a''
+~""
+a$ENV_V"b"
+${ENV_V}"b"
+"a"$ENV_V
+'a'$ENV_V
+"a"${ENV_U:-d}
+'a'${ENV_U:-d}
+"${ENV_U:-"a b"}"
+"${ENV_U-"a b"}"
+"${ENV_V:+"a b"}"
+"${ENV_V+"a b"}"
+"${ENV_U:-"a\"b"}"
+"${ENV_U:-"a}b"}"
+"${ENV_U:-${ENV_U:-"a b"}}"
+"${ENV_U:-'a b'}"
+${ENV_U:-"a b"}
+${ENV_U:-'a b'}
+${ENV_U:-"a""b"}
+${ENV_U:-'a''b'}
+${ENV_U:-"a"'b'}
+${ENV_U:-pre"a b"post}
+${ENV_U:-pre'a b'post}
+${ENV_U:-"a}b"}
+${ENV_U:-'a}b'}
+${ENV_U:-'say "hi"'}
+"${ENV_U:-a\}b}"
+"${ENV_U:-a\"b}"
+"${ENV_U:-a\\b}"
+"${ENV_U:-a\$ENV_V}"
+"${ENV_U:-a\nb}"
+"${ENV_U:-a\ b}"
+${ENV_U:-a\}b}
+${ENV_U:-a\ b}
+${ENV_U:-a\\b}
+${ENV_U:-a\"b}
+${ENV_U:-a\'b}
+${ENV_U:-a\$ENV_V}
+a\ b
+a\\b
+a\"b
+a\'b
+a\$ENV_V
+\~/ws
+corp\team
+a#b
+~
+~/
+~/ws
+~/$ENV_V
+a~b
+a/~/b
+${ENV_U:-~}
+${ENV_U:-~/ws}
+${ENV_U-~}
+${ENV_U-~/ws}
+${ENV_E:-~}
+${ENV_E:-~/ws}
+${ENV_E+~}
+${ENV_E+~/ws}
+${ENV_V:+~}
+${ENV_V:+~/ws}
+${ENV_V+~}
+${ENV_V+~/ws}
+${ENV_U:-~/$ENV_V}
+${ENV_U:-~/"a b"}
+"${ENV_U:-~}"
+"${ENV_U:-~/ws}"
+"${ENV_U-~}"
+"${ENV_U-~/ws}"
+"${ENV_V:+~}"
+"${ENV_V:+~/ws}"
+"${ENV_V+~}"
+"${ENV_V+~/ws}"
+${ENV_U:-"~/ws"}
+${ENV_U:-'~/ws'}
+${ENV_U:-\~/ws}
+${ENV_U:-a/~/ws}
+CASES
+printf '%s\n' '"a""b"   '
+} | while IFS= read -r expr; do
+  [[ -z "${expr}" ]] && continue
+  printf 'ENV_R=%s\n' "${expr}" > "${file}"
+  if ! want="$(set -a; unset ENV_R; source "${file}" && printf '%s.' "${ENV_R-<unset>}")"; then
+    printf 'BASH_ERR %s\n' "${expr}"
+    continue
+  fi
+  want="${want%.}"
+  unset ENV_R
+  if ! _load_env "${file}"; then
+    printf 'LOAD_ERR %s want=%q\n' "${expr}" "${want}"
+    continue
+  fi
+  got="${ENV_R-<unset>}"
+  [[ "${got}" == "${want}" ]] \
+    || printf 'MISMATCH %s want=%q got=%q\n' "${expr}" "${want}" "${got}"
+done
+SCRIPT
+  run env -u ENV_U ENV_E="" ENV_V="val" ENV_Y="in ner" HOME="/var/tmp/env-home" LC_ALL="C.UTF-8" \
+    bash "${script}" "${LIB}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
