@@ -1081,3 +1081,21 @@ exit \"\${rc}\"
   assert_refusal 1 config_gen_build_failed
   assert_cg_calls image build
 }
+
+@test "config-gen: run refuses a query count that wraps or carries an expression without evaluating it" {
+  _seed_cg_subtree
+  local _nq _pwn="${BATS_TEST_TMPDIR}/count.pwned"
+  for _nq in 9223372036854775808 18446744073709551617 " 1" $'1\n' 0x1 "1+0" "a[\$(touch '${_pwn}')]"; do
+    _cgr_init_steps
+    _cgr_set_step 1 0
+    _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 1
+    export CGR_NQ="${_nq}"
+    _cgr_exec_mode native "
+source '${CG}'
+config_gen_run ans \"\${CGR_NQ}\"
+"
+    assert_refusal 2 config_gen_usage_invalid
+    assert_equal "$(cat -- "${CGR_STEP_COUNT}")" 0
+    [[ ! -e "${_pwn}" ]] || fail "query count expression was evaluated"
+  done
+}
