@@ -389,3 +389,35 @@ YAML
     assert_success
   done
 }
+
+@test "publish_capability: checks registry login commands (#1082)" {
+  _write_release_workflow
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  local tool
+  for tool in docker podman nerdctl buildah skopeo oras crane "helm registry"; do
+    printf '  %s: {runs-on: ubuntu-latest, steps: [{run: "%s logout registry.example"}]}\n' \
+      "${tool%% *}" "$tool" >> "$WF_DIR/check.yml"
+  done
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  printf 'on: push\njobs:\n' > "$WF_DIR/check.yml"
+  local expected=() name
+  for tool in docker podman nerdctl buildah skopeo oras crane "helm registry"; do
+    name="${tool%% *}"
+    cat >> "$WF_DIR/check.yml" <<YAML
+  ${name}_run:
+    runs-on: ubuntu-latest
+    steps: [{run: "$tool login registry.example"}]
+  ${name}_job:
+    runs-on: ubuntu-latest
+    env: {CMD: "$tool login registry.example"}
+    steps: [{run: echo ok}]
+  ${name}_step:
+    runs-on: ubuntu-latest
+    steps: [{run: echo ok, env: {CMD: "$tool login registry.example"}}]
+YAML
+    expected+=("check.yml:${name}_run" "check.yml:${name}_job" "check.yml:${name}_step")
+  done
+  _expect_publishers "${expected[@]}"
+}
