@@ -22,12 +22,16 @@ set -euo pipefail
 # i18n.sh provides _resolve_lang / _sanitize_lang. completions.sh is
 # a human-facing `base` namespace recipe, so it accepts --lang and honors
 # SETUP_LANG/$LANG like the docker wrappers, even though its diagnostics are
-# English-only pending the localized pass. Located relative to this
+# mostly in English. Located relative to this
 # script's real path so it resolves through the consumer symlink into
 # .base/dist/script/base/completions.sh.
 _completions_self="$(readlink -f -- "${BASH_SOURCE[0]:-$0}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]:-$0}")"
 # shellcheck source=dist/script/docker/lib/i18n.sh
 source "$(dirname -- "${_completions_self}")/../docker/lib/i18n.sh"
+# shellcheck source=dist/script/docker/lib/log.sh
+source "$(dirname -- "${_completions_self}")/../docker/lib/log.sh"
+# shellcheck source=dist/script/docker/lib/config_backup.sh
+source "$(dirname -- "${_completions_self}")/../docker/lib/config_backup.sh"
 unset _completions_self
 
 # ── messaging ───────────────────────────────────────────────────────────────
@@ -49,8 +53,11 @@ Usage: completions.sh <install|uninstall> [--shell bash|zsh|fish|all]
 Opt-in shell tab-completion for `just`. Writes the dynamic completion loader
 into the shell's standard auto-load directory; never edits a shell rc.
 
-  install     write the completion loader for the selected shell(s)
-  uninstall   remove the completion loader for the selected shell(s)
+  install     back up different content or a symbolic link's contents to
+              .bak, .bak.1, ... before replacing it. Refuse broken links
+              and directories. Leave identical regular files unchanged.
+  uninstall   remove only a regular file matching the current loader.
+              A modified file or symbolic link is kept.
 
   --shell     bash | zsh | fish | all  (default: detect from $SHELL)
   --lang      en | zh-TW | zh-CN | ja  (default: auto-detect from
@@ -97,34 +104,40 @@ _detect_shell() {
 
 # ── install ─────────────────────────────────────────────────────────────────
 
-_install_bash() {
-  local target
-  target="$(_bash_target)"
-  mkdir -p "$(dirname "${target}")"
-  # The bash loader is written verbatim -- the $(...) must reach the file so it
-  # evaluates the dynamic completer at shell startup, not here.
-  # shellcheck disable=SC2016
-  printf 'eval "$(JUST_COMPLETE=bash just)"\n' > "${target}"
-  _msg "installed bash completions -> ${target}"
+_loader() {
+  if [[ "$1" == bash ]]; then
+    # shellcheck disable=SC2016
+    printf 'eval "$(JUST_COMPLETE=bash just)"\n'
+  else
+    JUST_COMPLETE="$1" just
+  fi
 }
 
-_install_fish() {
-  local target
-  target="$(_fish_target)"
-  mkdir -p "$(dirname "${target}")"
-  JUST_COMPLETE=fish just > "${target}"
-  _msg "installed fish completions -> ${target}"
-}
-
-_install_zsh() {
-  local dir target
-  dir="$(_zsh_dir)"
-  target="$(_zsh_target)"
-  mkdir -p "${dir}"
-  JUST_COMPLETE=zsh just > "${target}"
-  _msg "installed zsh completions -> ${target}"
-  _zsh_fpath_hint "${dir}"
-}
+_install_one() (
+  local shell="$1" target="$2" dir tmp
+  dir="$(dirname -- "${target}")"
+  if [[ ( -e "${target}" || -L "${target}" ) && ! -f "${target}" ]]; then
+    _err "cannot install over ${target}"
+    return 1
+  fi
+  mkdir -p -- "${dir}"
+  tmp="$(mktemp -d -- "${dir}/.completions.XXXXXXXX")"
+  trap 'rm -f -- "${tmp}/loader"; rmdir -- "${tmp}"' EXIT
+  if ! _loader "${shell}" > "${tmp}/loader"; then
+    _err "could not generate completions for ${target}"
+    return 1
+  fi
+  if [[ -L "${target}" ]] || ! cmp -s -- "${target}" "${tmp}/loader"; then
+    if [[ -f "${target}" ]]; then
+      _config_backup completions "${target}" >&2 || return 1
+    fi
+    mv -fT -- "${tmp}/loader" "${target}"
+  fi
+  _msg "installed ${shell} completions -> ${target}"
+  if [[ "${shell}" == zsh ]]; then
+    _zsh_fpath_hint "${dir}"
+  fi
+)
 
 # Print a one-line hint (stdout) telling the user how to put the zsh
 # site-functions dir on $fpath -- only when it is not already there. Never
@@ -155,35 +168,43 @@ _zsh_fpath_hint() {
 
 # ── uninstall ───────────────────────────────────────────────────────────────
 
-_uninstall_one() {
-  local target="$1"
-  if [[ -e "${target}" || -L "${target}" ]]; then
-    rm -f "${target}"
-    _msg "removed ${target}"
-  else
+_uninstall_one() (
+  local shell="$1" target="$2" tmp reason remove
+  if [[ -L "${target}" ]]; then
+    reason="symbolic link"
+  elif [[ ! -e "${target}" ]]; then
     _msg "nothing to remove at ${target}"
+    return 0
+  elif [[ ! -f "${target}" ]]; then
+    _msg "kept ${target} (not a regular file)"
+    return 0
+  else
+    tmp="$(mktemp)"
+    trap 'rm -f -- "${tmp}"' EXIT
+    if ! _loader "${shell}" > "${tmp}"; then
+      reason="could not generate the current loader"
+    elif cmp -s -- "${tmp}" "${target}"; then
+      rm -f -- "${target}"
+      _msg "removed ${target}"
+      return 0
+    else
+      reason="content differs, possibly generated by an older just"
+    fi
   fi
-}
-
-# ── dispatch ────────────────────────────────────────────────────────────────
+  printf -v remove 'rm -- %q' "${target}"
+  _msg "kept ${target} (${reason}). To remove it: ${remove}"
+)
 
 _do() {
-  local action="$1" shell="$2"
+  local action="$1" shell="$2" target
+  case "${shell}" in
+    bash) target="$(_bash_target)" ;;
+    zsh) target="$(_zsh_target)" ;;
+    fish) target="$(_fish_target)" ;;
+  esac
   case "${action}" in
-    install)
-      case "${shell}" in
-        bash) _install_bash ;;
-        zsh) _install_zsh ;;
-        fish) _install_fish ;;
-      esac
-      ;;
-    uninstall)
-      case "${shell}" in
-        bash) _uninstall_one "$(_bash_target)" ;;
-        zsh) _uninstall_one "$(_zsh_target)" ;;
-        fish) _uninstall_one "$(_fish_target)" ;;
-      esac
-      ;;
+    install) _install_one "${shell}" "${target}" ;;
+    uninstall) _uninstall_one "${shell}" "${target}" ;;
   esac
 }
 
