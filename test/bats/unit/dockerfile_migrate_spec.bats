@@ -1873,6 +1873,80 @@ EOF
   assert_failure 1
 }
 
+@test "migration (runtime-dir-copy): collapses CRLF unquoted helper COPYs across every awk (base#2145)" {
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  printf '%s\r\n' \
+    'FROM busybox AS devel' \
+    'COPY --chmod=0755 .base/dist/script/docker/runtime/ /usr/local/lib/base/' \
+    > "${DF}.want"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    printf '%s\r\n' \
+      'FROM busybox AS devel' \
+      'COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh /usr/local/lib/base/logging.sh' \
+      'COPY --chmod=0755 .base/dist/script/docker/runtime/logrotate.sh /usr/local/lib/base/logrotate.sh  ' \
+      'COPY --chmod=0755 .base/dist/script/docker/runtime/watchdog.sh /usr/local/lib/base/watchdog.sh' \
+      > "${DF}"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}' && _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial 'Dockerfile patched'
+    refute_output --partial 'collapse it by hand'
+    cmp -s "${DF}.want" "${DF}" || fail "under ${_engine}:
+$(od -An -tx1 -tc "${DF}")"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}'"
+    assert_failure 1
+  done <<< "${_engines}"
+}
+
+@test "migration (runtime-dir-copy): preserves quotes for CRLF quoted destinations across every awk (base#2145)" {
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  printf '%s\r\n' \
+    'FROM busybox AS devel' \
+    'COPY --chmod=0755 .base/dist/script/docker/runtime/ "/usr/local/lib/base/"' \
+    > "${DF}.want"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    printf '%s\r\n' \
+      'FROM busybox AS devel' \
+      'COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh "/usr/local/lib/base/logging.sh"' \
+      'COPY --chmod=0755 .base/dist/script/docker/runtime/watchdog.sh "/usr/local/lib/base/watchdog.sh"' \
+      > "${DF}"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}' && _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial 'Dockerfile patched'
+    refute_output --partial 'collapse it by hand'
+    cmp -s "${DF}.want" "${DF}" || fail "under ${_engine}:
+$(od -An -tx1 -tc "${DF}")"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}'"
+    assert_failure 1
+  done <<< "${_engines}"
+}
+
+@test "migration (runtime-dir-copy): skips CRLF backslash-continued COPY and warns across every awk (base#2145)" {
+  local _engine _engines _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    printf '%s\r\n' \
+      'FROM busybox AS devel' \
+      'COPY .base/dist/script/docker/runtime/logging.sh \' \
+      '     /usr/local/lib/base/logging.sh' \
+      > "${DF}"
+    cp "${DF}" "${DF}.before"
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}' && _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    refute_output --partial 'Dockerfile patched'
+    assert_output --partial 'collapse it by hand'
+    cmp -s "${DF}.before" "${DF}" || fail "under ${_engine}:
+$(od -An -tx1 -tc "${DF}")"
+  done <<< "${_engines}"
+}
+
 # ── the shape the REAL consumers carry ──────────────────────────────────────
 #
 # Not a synthesised fixture: base's own new-repo fixture is written by
