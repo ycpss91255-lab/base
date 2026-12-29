@@ -215,7 +215,12 @@ _assert_no_leftovers() {
   # Each listing is captured whole before it is searched: piping it into
   # `grep -q` lets grep exit at the first match, the writer takes SIGPIPE,
   # and pipefail turns a FOUND leftover into "not found".
-  local names networks
+  local names networks volumes
+  volumes="$(docker volume ls --format '{{.Name}}')"
+  if grep -Fq "${REPO_NAME}_" <<< "${volumes}"; then
+    echo "ERROR: ${1} left a ${REPO_NAME} volume behind"
+    return 1
+  fi
   names="$(docker ps -a --format '{{.Names}}')"
   networks="$(docker network ls --format '{{.Name}}')"
   # (5a) no project container remains.
@@ -441,6 +446,95 @@ _cleanup_tmp() {
   fi
 }
 
+_configure_runtime() {
+  sed -e 's/^mode = "host"$/mode = "bridge"/' \
+      -e 's/^ipc = "host"$/ipc = "private"/' \
+      -e 's/^shm_size = ""$/shm_size = "128m"/' \
+      -e '/^\[environment\]$/a\env_1 = "ACCEPT_SETUP=from-toml"' \
+      "${TMP_ROOT}/setup.toml" > setup.toml
+  cat >> setup.toml <<'EOF'
+
+[[network.ports]]
+host = 0
+container = 18081
+
+[[volumes]]
+source = "./accept-probe"
+target = "/opt/accept-probe"
+mode = "ro"
+EOF
+  printf 'mounted-content\n' > accept-probe
+  printf '\nACCEPT_LOCAL=from-local\n' >> .env.local
+  printf '\nFROM devel AS acceptprobe\nCMD ["sleep", "infinity"]\n' >> Dockerfile
+  just docker setup apply
+}
+
+_runtime_equal() {
+  if [[ "$2" != "$3" ]]; then
+    echo "ERROR: $1 expected '$2', actual '${3:-<missing>}'"
+    return 1
+  fi
+}
+
+_runtime_exec() {
+  local setting="$1" expected="$2" actual
+  shift 2
+  actual="$(QUIET=1 just docker exec -t acceptprobe "$@" | tr -d '\r')" || actual="<missing>"
+  _runtime_equal "${setting}" "${expected}" "${actual}"
+}
+
+_assert_runtime_values() {
+  local ports size
+  _runtime_exec environment.ACCEPT_SETUP from-toml printenv ACCEPT_SETUP
+  _runtime_exec .env.local.ACCEPT_LOCAL from-local printenv ACCEPT_LOCAL
+  _runtime_exec volumes mounted-content cat /opt/accept-probe
+  ports="$(docker port "$1" 18081/tcp)" || ports=""
+  if ! grep -Eq ':[1-9][0-9]*$' <<< "${ports}"; then
+    echo "ERROR: network.ports expected 18081/tcp published, actual '${ports:-<missing>}'"
+    return 1
+  fi
+  size="$(QUIET=1 just docker exec -t acceptprobe df -B1 --output=size /dev/shm | tail -n1 | tr -d '[:space:]')" || size=""
+  _runtime_equal resources.shm_size 134217728 "${size}"
+}
+
+_assert_runtime_stage() {
+  local cname state i
+  if ! just docker build acceptprobe || ! just docker run -t acceptprobe -d; then
+    echo "ERROR: stage acceptprobe expected running RestartCount=0, actual build or launch failed"
+    return 1
+  fi
+  cname="$(docker ps -a --filter "name=${REPO_NAME}-acceptprobe-" --format '{{.Names}}')"
+  for i in 1 2 3; do
+    if (( i > 1 )); then sleep 1; fi
+    state="$(docker inspect -f '{{.State.Status}} RestartCount={{.RestartCount}}' "${cname}")" || state=""
+    _runtime_equal "stage acceptprobe" "running RestartCount=0" "${state}"
+    if (( i == 1 )); then _assert_runtime_values "${cname}"; fi
+  done
+}
+
+_restore_runtime() {
+  local rc=$?
+  just docker stop --volumes || rc=1
+  _assert_no_leftovers "custom runtime" || rc=1
+  cp "${TMP_ROOT}"/{setup.toml,Dockerfile,.env,.env.generated,compose.yaml} .
+  if [[ -f "${TMP_ROOT}/.env.local" ]]; then
+    cp "${TMP_ROOT}/.env.local" .
+  else
+    rm -f .env.local
+  fi
+  rm -f accept-probe
+  exit "${rc}"
+}
+
+_assert_custom_runtime() (
+  _step "Verify custom runtime settings"
+  cp setup.toml Dockerfile .env .env.generated compose.yaml "${TMP_ROOT}/"
+  if [[ -f .env.local ]]; then cp .env.local "${TMP_ROOT}/"; fi
+  trap _restore_runtime EXIT
+  _configure_runtime
+  _assert_runtime_stage
+)
+
 main() {
   : "${CI_RUN_KEY:?acceptance.sh: CI_RUN_KEY is required -- it keys every name this run creates}"
   : "${TEST_TOOLS_IMAGE:?acceptance.sh: TEST_TOOLS_IMAGE is required -- the consumer lint stage is built FROM it}"
@@ -459,6 +553,9 @@ main() {
   _assert_foreground_run
   _assert_start
   _assert_setup_apply
+  local start=$SECONDS
+  _assert_custom_runtime
+  echo "Custom runtime checks passed in $((SECONDS - start)) seconds"
   _assert_prune
   _assert_base_update
   _assert_completions
