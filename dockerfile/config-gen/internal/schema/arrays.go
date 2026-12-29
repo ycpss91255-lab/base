@@ -54,9 +54,11 @@ var fieldNeeds = map[string]map[string]string{
 // belongs, is refused as conf_value_type_refused at that field, the
 // first in sorted order, as the bridge's _check_entry checks it after
 // the unknown field. An element carrying a field without the field its
-// family needs beside it (fieldNeeds) is refused before reserved build arguments as
+// family needs beside it (fieldNeeds) is refused as
 // conf_entry_field_needs at that field, the first in sorted order, as
-// the bridge walks _FIELD_NEEDS sorted. A field-less element, the cleared
+// the bridge walks _FIELD_NEEDS sorted. After these checks, a reserved
+// host account name in build.args is refused as conf_value_invalid at
+// the key field. A field-less element, the cleared
 // slot, carries nothing and is not refused (base#1443). An element
 // holding a name that keyCharEvent refuses keeps that refusal as its only
 // one, as base#1442 decided. It returns the elements it refused, so
@@ -323,22 +325,26 @@ func CheckTargetArchConflict(t *Tree, deferred []Deferred) (Refusal, bool) {
 }
 
 func checkBuildTargetArch(children []Child, deferred []Deferred) (Refusal, bool) {
-	hasTargetArch := false
-	var argsDefer int
-	hasArgs := false
-	for _, c := range children {
-		if c.Kind == ChildRow && c.Key == "target_arch" {
-			hasTargetArch = c.Row.Value.Text != ""
-		}
-		if c.Kind == ChildDeferred && c.Key == "args" {
-			argsDefer = c.Defer
-			hasArgs = true
-		}
-	}
-	if !hasTargetArch || !hasArgs {
+	if !slices.ContainsFunc(children, func(c Child) bool {
+		return c.Kind == ChildRow && c.Key == "target_arch" && c.Row.Value.Text != ""
+	}) {
 		return Refusal{}, false
 	}
-	for _, item := range deferred[argsDefer].Value.Items {
+	var args []Value
+	for _, c := range children {
+		if c.Kind == ChildRow && numberedUnder(c.Key, "arg") && buildArgName(c.Row.Value.Text) == "TARGETARCH" {
+			return Refusal{
+				Event: EventTargetArchConflict,
+				Path:  []string{"build", c.Key},
+				Line:  c.Row.Line,
+				Col:   1,
+			}, true
+		}
+		if c.Kind == ChildDeferred && c.Key == "args" {
+			args = deferred[c.Defer].Value.Items
+		}
+	}
+	for _, item := range args {
 		for _, m := range item.Members {
 			if m.Key == "key" && buildArgName(m.Value.Scalar.Text) == "TARGETARCH" {
 				return Refusal{

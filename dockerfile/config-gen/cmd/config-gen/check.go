@@ -103,7 +103,7 @@ func check(args []string, _, stderr io.Writer) error {
 	if status == exitOK {
 		merged := merge.Merge(decoded)
 		if r, ok := schema.CheckTargetArchConflict(&merged.Tree, merged.Deferred); ok {
-			frames = append(frames, refusalFrame(arraySource(decoded, r.Path), r))
+			frames = append(frames, refusalFrame(buildArgSource(decoded, r.Path), r))
 			status = exitError
 		}
 	}
@@ -113,10 +113,14 @@ func check(args []string, _, stderr io.Writer) error {
 	return writeFrames(stderr, status, fmt.Errorf("%d diagnostic(s)", len(frames)), frames...)
 }
 
-func arraySource(layers []load.Layer, path []string) string {
+func buildArgSource(layers []load.Layer, path []string) string {
+	parent, key := path[:len(path)-1], path[len(path)-1]
 	for i := len(layers) - 1; i >= 0; i-- {
-		for _, a := range layers[i].Config.Deferred {
-			if slices.Equal(a.Path, path) {
+		for _, node := range layers[i].Config.Tree.Nodes {
+			if !slices.Equal(node.Path, parent) {
+				continue
+			}
+			if slices.ContainsFunc(node.Children, func(c schema.Child) bool { return c.Key == key }) {
 				return layers[i].Path
 			}
 		}
