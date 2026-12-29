@@ -344,3 +344,36 @@ jobs:
 YAML
   _expect_publishers hotfix.yaml:hotfix hotfix.yaml:granted hotfix.yaml:image hotfix.yaml:archive
 }
+
+@test "publish_capability: accepts benign jobs under publish-like filenames (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/publish.yaml" <<'YAML'
+on: pull_request
+permissions: read-all
+jobs:
+  reusable:
+    uses: ./.github/workflows/lint.yaml
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      id-token: none
+    env: {MODE: check}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: |
+          docker pull ghcr.io/example/app:latest
+          docker buildx build .
+          gh release view v1
+          git fetch origin
+          npm test
+YAML
+  local name
+  for name in publish.yaml release-worker.yml; do
+    [[ "$name" == publish.yaml ]] || mv "$WF_DIR/publish.yaml" "$WF_DIR/$name"
+    run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+    assert_success
+  done
+}
