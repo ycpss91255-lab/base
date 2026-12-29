@@ -10767,7 +10767,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (112)
+### test/bats/unit/tui_editor_flow_spec.bats (118)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -10933,6 +10933,9 @@ the shipped tree rather than kept as a roster
 | `_do_reset: a failed reset keeps the pending edits and does not claim success` | a failed reset is not a reset. The status used to be swallowed with `\|\| true`, so the editor went on to throw away every pending edit, reload a configuration that had not changed, and report that all settings were reset -- misleading success with the operator's unsaved work gone as well. On failure the session has to survive intact. |
 | `_do_reset: the per-worktree layer survives a reset and still shows` | reset drops THIS REPO's layer and the operator's per-worktree file is not this repo's -- it is gitignored, never touched by tooling, and `setup.sh reset` leaves it alone. So a reset on a machine carrying one does not go "back to template defaults" there, and the menus have to keep showing what is actually in force rather than the template. |
 | `_do_reset: msgbox shows numbered backups and working restore commands in every locale (#2732)` | - |
+| `_do_reset: apply failure reports reason and rerun command, keeps stderr, clears edits, reloads, shows backups, and returns non-zero (#2963)` | - |
+| `_do_reset: apply failure shows distinct localized msgbox text in all four locales without relying on temp files (#2963)` | - |
+| `_do_reset: apply success keeps screen and output unchanged (#2963)` | - |
 | `main: a section subcommand jumps straight to that section's editor` | `resources` is a SCHEMA_SECTIONS member, so `_tui_known_subcommand` accepts it and main dispatches straight to `_edit_section_<name>`. That CLI path is the section editor's only caller -- no menu row reaches it -- and this is the test that says so. |
 | `main: the gpu alias opens the deploy editor without the collision notice` | `deploy` is Compose's name for the GPU section and collides with `setup.sh deploy`; `gpu` is the unambiguous spelling of the same editor. The alias has to resolve to the same editor and stay silent about a collision the user has already avoided. |
 | `main: the deploy spelling opens the same editor and says which deploy it is` | the colliding spelling still works, but the user is told which of the two `deploy` commands they just got. Dropping the notice makes the two indistinguishable. |
@@ -10942,6 +10945,9 @@ the shipped tree rather than kept as a roster
 | `main: cancelling the main menu saves nothing` | Cancel at the main menu means discard. Committing anyway would write the partial edits the user just backed out of. |
 | `main: Save & Exit commits and then runs the post hook` | Save & Exit is the only path that writes, and the post-tui hook fires after the write so a repo's hook sees the regenerated compose.yaml. |
 | `main: seeds the per-repo conf with an apply run when none exists` | on a repo that has never been set up there is no setup.toml to load, so the menus would open on an empty config. main seeds it by running apply first; skipping that is how mount_1 detection went missing. |
+| `main: first-run apply failure shows msgbox with reason and rerun command before menu, keeps stderr, and still opens menu (#2963)` | - |
+| `main: first-run apply failure shows distinct localized msgbox text in all four locales without relying on temp files (#2963)` | - |
+| `main: first-run apply success keeps screen and output unchanged (#2963)` | - |
 | `main: the path it commits to is one of the layers the readers resolve` | the editor's save target has to be a layer the readers actually resolve. For the whole of ADR-00000037's freeze it was not: main wrote `<repo>/.setup.conf` while `_setup_conf_layers` named only `.toml` layers, so a save had no effect at all (base#1232). The chain is DERIVED from `_setup_conf_layers` rather than spelled as a filename here -- the claim is membership of the chain, so a layer that is renamed or relocated keeps this test honest instead of pinning today's name. |
 | `main: -h prints usage and does not open the menu` | -h must print usage rather than open the TUI, and it is the one path a user reaches when they do not know the subcommand names. |
 | `_tui_canonical_section: gpu resolves to deploy, other names are themselves` | `gpu` is an alias, not a section; everything else is its own name. Canonicalising the wrong way round would send `deploy` to a `_edit_section_gpu` that does not exist. |

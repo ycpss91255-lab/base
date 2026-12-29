@@ -1558,6 +1558,125 @@ EOF
   done
 }
 
+@test "_do_reset: apply failure reports reason and rerun command, keeps stderr, clears edits, reloads, shows backups, and returns non-zero (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[network]\nmode = "bridge"\n' > "${_CHAIN_REPO}/setup.toml"
+  printf 'OLD_ENV=1\n' > "${_CHAIN_REPO}/.env"
+  printf 'IMAGE_NAME=old\n' > "${_CHAIN_REPO}/.env.generated"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf 'if [[ "${1}" == reset ]]; then\n'
+    printf '  cp -- %q %q\n' "${_CHAIN_REPO}/setup.toml" "${_CHAIN_REPO}/setup.toml.bak"
+    printf '  rm -f -- %q\n' "${_CHAIN_REPO}/setup.toml"
+    printf '  exit 0\n'
+    printf 'fi\n'
+    printf '%s\n' 'printf "apply stdout noise\n"'
+    printf '%s\n' 'printf "[setup] apply failed: mktemp error\ndetail: tmpdir unavailable\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _override_set network.mode host
+  _mark_removed network.ipc
+  local _out="${BATS_TEST_TMPDIR}/reset_out" _err="${BATS_TEST_TMPDIR}/reset_err"
+  local _old_tmpdir="${TMPDIR:-}" _rc=0 _cmd
+  TMPDIR="${BATS_TEST_TMPDIR}/missing-tmp"
+  mktemp() { return 1; }
+  queue "0|"
+  _do_reset >"${_out}" 2>"${_err}" || _rc="$?"
+  unset -f mktemp
+  if [[ -n "${_old_tmpdir}" ]]; then TMPDIR="${_old_tmpdir}"; else unset TMPDIR; fi
+  [ "${_rc}" -ne 0 ]
+  [ "${#_TUI_OVR_KEYS[@]}" -eq 0 ]
+  [ "${#_TUI_REMOVED[@]}" -eq 0 ]
+  assert_equal "${_TUI_CURRENT[network.mode]}" "none"
+  if warned "$(_tui_msg reset.done)"; then fail "unexpected reset.done in msgbox: $(cat "${_BOXFILE}")"; fi
+  if warned "$(_tui_msg err.reset_failed)"; then fail "unexpected err.reset_failed in msgbox: $(cat "${_BOXFILE}")"; fi
+  warned "[setup] apply failed: mktemp error"
+  warned "detail: tmpdir unavailable"
+  warned "just docker setup apply"
+  warned "setup.toml.bak"
+  grep -Fq -- '[setup] apply failed: mktemp error' "${_err}"
+  grep -Fq -- 'detail: tmpdir unavailable' "${_err}"
+  [ ! -s "${_out}" ]
+  _cmd="$(sed -nE 's/^.*(cp -- .*\/setup\.toml\.bak[^ ]* .*)$/\1/p' "${_BOXFILE}")"
+  [[ -n "${_cmd}" ]] || fail "msgbox missing restore command: $(cat "${_BOXFILE}")"
+  bash -c "${_cmd}"
+  assert_equal "$(cat "${_CHAIN_REPO}/setup.toml")" $'[network]\nmode = "bridge"'
+}
+
+@test "_do_reset: apply failure shows distinct localized msgbox text in all four locales without relying on temp files (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' '[[ "${1}" == reset ]] && exit 0'
+    printf '%s\n' 'printf "apply boom: disk full\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/reset_body" _out="${BATS_TEST_TMPDIR}/reset_out" _err="${BATS_TEST_TMPDIR}/reset_err"
+  _tui_msgbox() { printf '%s\n' "$@" >> "${_BOXFILE}"; printf '%s\n' "${2:-}" >> "${_bodyfile}"; return 0; }
+  local _old_tmpdir="${TMPDIR:-}" _lang _rc _body
+  local -A _seen=()
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${_BOXFILE}"
+    : > "${_bodyfile}"
+    _LANG="${_lang}"
+    _tui_init_lang
+    TMPDIR="${BATS_TEST_TMPDIR}/missing-tmp"
+    mktemp() { return 1; }
+    queue "0|"
+    _rc=0
+    _do_reset >"${_out}" 2>"${_err}" || _rc="$?"
+    unset -f mktemp
+    if [[ -n "${_old_tmpdir}" ]]; then TMPDIR="${_old_tmpdir}"; else unset TMPDIR; fi
+    [ "${_rc}" -ne 0 ]
+    _body="$(cat "${_bodyfile}")"
+    [[ -n "${_body}" ]] || fail "${_lang} msgbox body was empty"
+    [[ "${_body}" != *"$(_tui_msg reset.done)"* ]] || fail "${_lang} still showed reset.done"
+    [[ "${_body}" == *"apply boom: disk full"* ]] || fail "${_lang} msgbox missing reason: ${_body}"
+    [[ "${_body}" == *"just docker setup apply"* ]] || fail "${_lang} msgbox missing rerun command: ${_body}"
+    grep -Fq -- 'apply boom: disk full' "${_err}"
+    [[ -z "${_seen[${_body}]:-}" ]] || fail "${_lang} repeats ${_seen[${_body}]}: ${_body}"
+    _seen["${_body}"]="${_lang}"
+  done
+}
+
+@test "_do_reset: apply success keeps screen and output unchanged (#2963)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "none"\n' > "${_CHAIN_TPL}/setup.toml"
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'if [[ "${1}" == apply ]]; then'
+    printf '%s\n' '  printf "apply stdout chatter\n"'
+    printf '%s\n' '  printf "apply stderr chatter\n" >&2'
+    printf '%s\n' 'fi'
+    printf '%s\n' 'exit 0'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/reset_ok_body" _out="${BATS_TEST_TMPDIR}/reset_ok_out" _err="${BATS_TEST_TMPDIR}/reset_ok_err"
+  : > "${_bodyfile}"
+  _tui_msgbox() { printf '%s\n' "$@" >> "${_BOXFILE}"; printf '%s' "${2:-}" > "${_bodyfile}"; return 0; }
+  _override_set network.mode host
+  queue "0|"
+  local _rc=0
+  _do_reset >"${_out}" 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -eq 0 ]
+  [ ! -s "${_out}" ]
+  [ ! -s "${_err}" ]
+  assert_equal "$(cat "${_bodyfile}")" "$(_tui_msg reset.done)"
+  [ "${#_TUI_OVR_KEYS[@]}" -eq 0 ]
+  assert_equal "${_TUI_CURRENT[network.mode]}" "none"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # main
 # ════════════════════════════════════════════════════════════════════
@@ -1683,6 +1802,101 @@ stub_main_deps() {
   run main
   assert_success
   grep -q -- 'apply' "${_APPLY}"
+}
+
+@test "main: first-run apply failure shows msgbox with reason and rerun command before menu, keeps stderr, and still opens menu (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'printf "apply stdout noise\n"'
+    printf '%s\n' 'printf "[setup] apply failed: readonly tmp\ndetail: no temp space\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  _tui_msgbox() {
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    return 0
+  }
+  _MENU_RC=1
+  local _out="${BATS_TEST_TMPDIR}/main_out" _err="${BATS_TEST_TMPDIR}/main_err" _rc=0
+  (
+    TMPDIR="${BATS_TEST_TMPDIR}/missing-tmp"
+    mktemp() { return 1; }
+    main --lang en
+  ) >"${_out}" 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -eq 0 ]
+  [ ! -s "${_out}" ]
+  grep -Fq -- '[setup] apply failed: readonly tmp' "${_err}"
+  grep -Fq -- 'detail: no temp space' "${_err}"
+  warned "[setup] apply failed: readonly tmp"
+  warned "detail: no temp space"
+  warned "just docker setup apply"
+  local _msg_line _menu_line
+  _msg_line="$(grep -nFx -- 'msgbox' "${_MARK}" | head -n 1 | cut -d: -f1)"
+  _menu_line="$(grep -nFx -- 'main_menu' "${_MARK}" | head -n 1 | cut -d: -f1)"
+  [ -n "${_msg_line}" ]
+  [ -n "${_menu_line}" ]
+  [ "${_msg_line}" -lt "${_menu_line}" ]
+}
+
+@test "main: first-run apply failure shows distinct localized msgbox text in all four locales without relying on temp files (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'printf "apply boom: readonly tmp\n" >&2'
+    printf '%s\n' 'exit 1'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  local _bodyfile="${BATS_TEST_TMPDIR}/main_body" _out="${BATS_TEST_TMPDIR}/main_out" _err="${BATS_TEST_TMPDIR}/main_err"
+  _tui_msgbox() {
+    printf 'msgbox\n' >> "${_MARK}"
+    printf '%s\n' "$@" >> "${_BOXFILE}"
+    printf '%s\n' "${2:-}" >> "${_bodyfile}"
+    return 0
+  }
+  _MENU_RC=1
+  local _lang _rc _body
+  local -A _seen=()
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${_MARK}"
+    : > "${_BOXFILE}"
+    : > "${_bodyfile}"
+    _rc=0
+    (
+      TMPDIR="${BATS_TEST_TMPDIR}/missing-tmp"
+      mktemp() { return 1; }
+      main --lang "${_lang}"
+    ) >"${_out}" 2>"${_err}" || _rc="$?"
+    [ "${_rc}" -eq 0 ]
+    _body="$(cat "${_bodyfile}")"
+    [[ -n "${_body}" ]] || fail "${_lang} msgbox body was empty"
+    [[ "${_body}" == *"apply boom: readonly tmp"* ]] || fail "${_lang} msgbox missing reason: ${_body}"
+    [[ "${_body}" == *"just docker setup apply"* ]] || fail "${_lang} msgbox missing rerun command: ${_body}"
+    grep -Fq -- 'apply boom: readonly tmp' "${_err}"
+    grep -Fqx -- 'main_menu' "${_MARK}"
+    [[ -z "${_seen[${_body}]:-}" ]] || fail "${_lang} repeats ${_seen[${_body}]}: ${_body}"
+    _seen["${_body}"]="${_lang}"
+  done
+}
+
+@test "main: first-run apply success keeps screen and output unchanged (#2963)" {
+  stub_main_deps
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'printf "apply stdout chatter\n"'
+    printf '%s\n' 'printf "apply stderr chatter\n" >&2'
+    printf '%s\n' 'exit 0'
+  } > "${_TUI_SCRIPT_DIR}/setup.sh"
+  chmod +x "${_TUI_SCRIPT_DIR}/setup.sh"
+  _MENU_RC=1
+  local _out="${BATS_TEST_TMPDIR}/main_ok_out" _err="${BATS_TEST_TMPDIR}/main_ok_err" _rc=0
+  ( main --lang en ) >"${_out}" 2>"${_err}" || _rc="$?"
+  [ "${_rc}" -eq 0 ]
+  [ ! -s "${_out}" ]
+  [ ! -s "${_err}" ]
+  never_warned
+  grep -Fqx -- 'main_menu' "${_MARK}"
 }
 
 # why: the editor's save target has to be a layer the readers actually
