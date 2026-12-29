@@ -772,3 +772,31 @@ _assert_base_dispatch() {
   assert_failure 2
   _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
 }
+
+@test "just base init, upgrade, and update work when repo path and subtree prefix contain spaces (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo with space"
+  _setup_base_prefix_repo "${_repo}" "docker/my vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/upgrade.sh" "${_root}" --check
+}
