@@ -291,3 +291,32 @@ EOF
     assert_no_stop_effects
   done
 }
+
+@test "stop skips hooks and cleanup for forwarded -h=true (base#2573)" {
+  record_stop_effects
+  assert_forwarded_help_skipped -h=true
+}
+
+@test "stop runs normal flow when forwarded -h is overridden by --help=false (base#2573)" {
+  record_stop_effects
+  assert_normal_stop_flow -h --help=false
+}
+
+@test "stop runs normal flow when a short-flag cluster ending in -t takes -h as its value (base#2573)" {
+  record_stop_effects
+  assert_normal_stop_flow -vt -h
+}
+
+@test "stop runs normal flow for forwarded -h=false alone or in a short-flag cluster (base#2573)" {
+  record_stop_effects
+  assert_normal_stop_flow -h=false
+  assert_normal_stop_flow -vh=false
+}
+
+@test "stop skips hooks and cleanup for forwarded -h after an override, an attached value or a service name (base#2573)" {
+  record_stop_effects
+  assert_forwarded_help_skipped --help=false -h
+  assert_forwarded_help_skipped -vt5 -h
+  assert_forwarded_help_skipped -t=5 -h
+  assert_forwarded_help_skipped foo --help
+}
