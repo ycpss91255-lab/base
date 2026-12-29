@@ -475,14 +475,15 @@ _reclaim_tool_dockerfile_hash() {
 # DIRECTORY and then globs it, so an unreadable member never meets a
 # guard at all, and its bytes would simply go missing from a digest that
 # still looked perfectly ordinary.
-_reclaim_tool_digest_stream() {
+_reclaim_tool_digest_stream() (
   local _dockerfile="${1:?_reclaim_tool_digest_stream requires <dockerfile>}"
   local _context="${2:?_reclaim_tool_digest_stream requires <context_root>}"
   local _relpaths="${3-}"
   cat -- "${_dockerfile}" || return 1
   [[ -n "${_relpaths}" ]] || return 0
-  local _tmp _r _rc=0
+  local _tmp="" _r _rc=0
   local -a _batch=()
+  trap '[[ -z "${_tmp:-}" ]] || rm -rf -- "${_tmp}"' EXIT
   _tmp="$(mktemp -d 2>/dev/null)" || _tmp=""
   while IFS= read -r _r; do
     [[ -n "${_r}" ]] || continue
@@ -490,13 +491,12 @@ _reclaim_tool_digest_stream() {
     (( ${#_batch[@]} < 128 )) && continue
     _reclaim_tool_digest_batch "${_tmp}" "${_context}" "${_batch[@]}" || { _rc=1; break; }
     _batch=()
-  done <<< "${_relpaths}"
+  done <<< "${_relpaths}" || _rc=1
   if (( _rc == 0 && ${#_batch[@]} > 0 )); then
     _reclaim_tool_digest_batch "${_tmp}" "${_context}" "${_batch[@]}" || _rc=1
   fi
-  [[ -z "${_tmp}" ]] || rm -rf -- "${_tmp}"
   return "${_rc}"
-}
+)
 
 _reclaim_tool_digest_batch() {
   local _tmp="${1-}" _context="${2:?_reclaim_tool_digest_batch requires <context_root>}"
@@ -513,7 +513,7 @@ _reclaim_tool_digest_batch() {
   if (( ${#_inputs[@]} > 0 )); then
     { _err="$(cat -- "${_inputs[@]}" 2>&1 >&3)"; } 3>&1 && return 0
     for _r in "$@"; do
-      cat -- "${_context%/}/${_r}" > /dev/null 2>&1 && continue
+      cat -- "${_context%/}/${_r}" > /dev/null && continue
       _reclaim_tool_digest_unreadable "${_context%/}/${_r}"
       return 1
     done
