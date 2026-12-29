@@ -203,45 +203,45 @@ jobs:
     # Every job of a worker bounds itself: GitHub's default is six hours,
     # and it applies per matrix shard.
     timeout-minutes: 5
-    # Expands `inputs.platforms` into a matrix and exits; no checkout, no
-    # package. Its siblings `publish` and `merge` declare their own grants
-    # already -- this one inherited the CALLER's until #957.
     permissions:
       contents: read
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
       artifact_key: ${{ steps.key.outputs.key }}
     steps:
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
+        uses: actions/checkout@v7
+        with:
+          repository: ycpss91255-lab/base
+          ref: ${{ job.workflow_sha }}
+          path: .worker-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .worker-base rev-parse HEAD)"
+          if ! expected="$(git -C .worker-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
+            exit 1
+          fi
       - id: set
         env:
           PLATFORMS: ${{ inputs.platforms }}
         run: |
-          items=""
-          IFS=',' read -ra plats <<< "${PLATFORMS}"
-          for p in "${plats[@]}"; do
-            p="$(echo "${p}" | tr -d '[:space:]')"
-            case "${p}" in
-              linux/amd64)
-                items+='{"platform":"linux/amd64","runner":"ubuntu-latest","hardware":"x86_64"},'
-                ;;
-              linux/arm64)
-                items+='{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","hardware":"aarch64"},'
-                ;;
-              "")
-                continue
-                ;;
-              *)
-                echo "::error::Unsupported platform '${p}'. Supported: linux/amd64, linux/arm64"
-                exit 1
-                ;;
-            esac
-          done
-          if [ -z "${items}" ]; then
-            echo "::error::No valid platforms found in '${PLATFORMS}'"
-            exit 1
-          fi
-          json="{\"include\":[${items%,}]}"
-          echo "matrix=${json}" >> "${GITHUB_OUTPUT}"
+          matrix="$(bash .worker-base/script/ci/build_worker/compute_matrix.sh)"
+          echo "matrix=${matrix}" >> "${GITHUB_OUTPUT}"
 
       # Artifacts belong to the workflow RUN, and a multi-variant caller
       # calls this worker several times in one run (a matrix over its

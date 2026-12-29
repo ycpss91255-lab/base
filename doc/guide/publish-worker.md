@@ -17,7 +17,7 @@ repos that other repos consume via Docker `FROM`.
 | `registry` | string | no | `"ghcr.io"` | Container registry hostname. GHCR uses GITHUB_TOKEN auth automatically |
 | `target` | string | no | `"devel"` | Dockerfile target stage to publish. `devel` for app-base usage; `runtime` for production images |
 | `build_args` | string | no | `""` | Multi-line KEY=VALUE build args (same shape as build-worker) |
-| `platforms` | string | no | `"linux/amd64"` | Comma-separated target platforms; multi-arch publishes a single multi-arch manifest under each tag |
+| `platforms` | string | no | `"linux/amd64"` | Separate platforms with commas, even across lines. A newline alone between platforms fails the job. Multi-arch publishes a single manifest under each tag. |
 | `context_path` | string | no | `"."` | Build context (mirrors build-worker) |
 | `dockerfile_path` | string | no | `""` | Optional explicit Dockerfile path |
 | `build_contexts` | string | no | `""` | Optional newline-separated `<name>=<location>` build contexts |

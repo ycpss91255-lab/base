@@ -114,11 +114,13 @@ _compute_matrix_for() {
   fi
   _dir="${SCRATCH}/matrix"
   mkdir -p "${_dir}"
+  ln -sfn /source "${_dir}/.worker-base"
   printf '%s\n' "${_body}" > "${_dir}/step.sh"
   : > "${_dir}/output"
   (
+    cd -- "${_dir}" || exit 2
     PLATFORMS="${_platforms}" GITHUB_OUTPUT="${_dir}/output" \
-      bash "${_dir}/step.sh" >/dev/null
+      bash -e "${_dir}/step.sh" >/dev/null
   ) || return 1
   sed -n 's/^matrix=//p' "${_dir}/output"
 }
@@ -619,10 +621,88 @@ _confirm_step_for() {
 @test "publish-worker.yaml: compute-matrix maps platforms to native runners" {
   run code_grep -E '^  compute-matrix:' "${WF}"
   assert_success
-  run code_grep -F 'ubuntu-24.04-arm' "${WF}"
+  run _compute_matrix_for 'linux/amd64,linux/arm64'
   assert_success
-  run code_grep -F 'ubuntu-latest' "${WF}"
+  assert_output '{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","hardware":"x86_64"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","hardware":"aarch64"}]}'
+  run _compute_matrix_for 'linux/amd64'
   assert_success
+  assert_output '{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","hardware":"x86_64"}]}'
+}
+
+@test "publish-worker.yaml: a comma-separated platforms input spread over several lines keeps every platform (base#2161)" {
+  local _want
+  _want="$(PLATFORMS=$'linux/amd64,\nlinux/arm64\n' bash /source/script/ci/build_worker/compute_matrix.sh)"
+  assert_equal "${_want}" '{"include":[{"platform":"linux/amd64","runner":"ubuntu-latest","hardware":"x86_64"},{"platform":"linux/arm64","runner":"ubuntu-24.04-arm","hardware":"aarch64"}]}'
+  run _compute_matrix_for $'linux/amd64,\nlinux/arm64\n'
+  assert_success
+  assert_output "${_want}"
+}
+
+@test "publish-worker.yaml: a platforms input separated by newlines alone fails instead of dropping platforms (base#2161)" {
+  run env PLATFORMS=$'linux/amd64\nlinux/arm64\n' bash /source/script/ci/build_worker/compute_matrix.sh
+  assert_failure 1
+  assert_output --partial "unsupported platform 'linux/amd64linux/arm64'"
+  run _compute_matrix_for $'linux/amd64\nlinux/arm64\n'
+  assert_failure 1
+  assert_output --partial "unsupported platform 'linux/amd64linux/arm64'"
+  refute_output --partial '"include"'
+  [ ! -s "${SCRATCH}/matrix/output" ]
+}
+
+@test "publish-worker.yaml: compute-matrix checks out and verifies base at job.workflow_sha before running compute_matrix.sh (base#2161)" {
+  local _json _checkout_idx _set_idx _require _verify _req_var _req_body _ver_var _ver_body _dir _head _bad
+  _json="$(yq -o=json '.jobs."compute-matrix".steps' "${WF}")"
+  run jq -er '[to_entries[] | select((.value.uses // "" | startswith("actions/checkout@")) and .value.with.path == ".worker-base")] | length' <<< "${_json}"
+  assert_success
+  assert_output '1'
+
+  _checkout_idx="$(jq -er 'to_entries[] | select((.value.uses // "" | startswith("actions/checkout@")) and .value.with.path == ".worker-base") | .key' <<< "${_json}")"
+  _set_idx="$(jq -er 'to_entries[] | select(.value.id == "set") | .key' <<< "${_json}")"
+  (( _checkout_idx > 0 ))
+  (( _checkout_idx + 1 < _set_idx ))
+
+  run jq -er --argjson i "${_checkout_idx}" '.[$i].with.repository' <<< "${_json}"
+  assert_success
+  assert_output 'ycpss91255-lab/base'
+  run jq -er --argjson i "${_checkout_idx}" '.[$i].with.ref // "" | gsub("[[:space:]]"; "")' <<< "${_json}"
+  assert_success
+  assert_output '${{job.workflow_sha}}'
+
+  _require="$(jq -ce --argjson i "$((_checkout_idx - 1))" '.[$i] | select(.run and (has("if") | not) and (."continue-on-error" // false | not))' <<< "${_json}")"
+  _req_var="$(jq -er '.env | to_entries[] | select((.value | tostring | gsub("[[:space:]]"; "")) == "${{job.workflow_sha}}") | .key' <<< "${_require}")"
+  _req_body="$(jq -er '.run' <<< "${_require}")"
+
+  _dir="${SCRATCH}/checkout-order"
+  mkdir -p "${_dir}"
+  printf '%s\n' "${_req_body}" > "${_dir}/require.sh"
+  run env "${_req_var}=0123456789abcdef0123456789abcdef01234567" bash -eo pipefail "${_dir}/require.sh"
+  assert_success
+  for _bad in "" "0123456789abcdef" "z123456789abcdef0123456789abcdef01234567"; do
+    run env "${_req_var}=${_bad}" bash -eo pipefail "${_dir}/require.sh"
+    assert_failure
+  done
+
+  _verify="$(jq -ce --argjson i "$((_checkout_idx + 1))" '.[$i] | select(.run and (has("if") | not) and (."continue-on-error" // false | not))' <<< "${_json}")"
+  _ver_var="$(jq -er '.env | to_entries[] | select((.value | tostring | gsub("[[:space:]]"; "")) == "${{job.workflow_sha}}") | .key' <<< "${_verify}")"
+  _ver_body="$(jq -er '.run' <<< "${_verify}")"
+  printf '%s\n' "${_ver_body}" > "${_dir}/verify.sh"
+
+  git init -q "${_dir}/.worker-base"
+  GIT_AUTHOR_NAME=fixture GIT_COMMITTER_NAME=fixture \
+    GIT_AUTHOR_EMAIL=fixture@example.invalid GIT_COMMITTER_EMAIL=fixture@example.invalid \
+    git -C "${_dir}/.worker-base" commit -q --allow-empty -m fixture
+  _head="$(git -C "${_dir}/.worker-base" rev-parse HEAD)"
+
+  pushd "${_dir}" >/dev/null
+  run env "${_ver_var}=${_head}" bash -eo pipefail "${_dir}/verify.sh"
+  assert_success
+  run env "${_ver_var}=0123456789abcdef0123456789abcdef01234567" bash -eo pipefail "${_dir}/verify.sh"
+  assert_failure
+  popd >/dev/null
+
+  run yaml_step_run "${WF}" compute-matrix set
+  assert_success
+  assert_output --partial '.worker-base/script/ci/build_worker/compute_matrix.sh'
 }
 
 @test "publish-worker.yaml: build shards run on the matrix runner" {
