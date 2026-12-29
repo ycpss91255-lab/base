@@ -694,3 +694,167 @@ config_gen_run ans 1
   run find "${_tmpd}" -mindepth 1
   assert_output ""
 }
+
+_cgr_run_refusal_case() {
+  local _mode="$1" _nq="$2" _vars="$3" _keep="$4"
+  _cgr_exec_mode "${_mode}" "
+source '${CG}'
+ans_status=(stale)
+ans_nrec=(9)
+ans_0_nfield=(1)
+ans_0_name=(oldk)
+ans_0_value=(oldv)
+ans_dir=/keep
+config_gen_run ans '${_nq}'
+rc=\$?
+compgen -v | grep -E '^ans_(status|nrec|[0-9]+_(nfield|name|value))$' | LC_ALL=C sort > '${_vars}' || true
+printf '%s\n' \"\${ans_dir}\" > '${_keep}'
+exit \"\${rc}\"
+"
+}
+
+@test "config-gen: run refuses missing header, bad frame tag, bad status and absent with records as config_gen_stream_malformed" {
+  _seed_cg_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _mode _shape _nq
+  for _mode in image native; do
+    for _shape in no_header bad_header bad_tag bad_status empty_status absent_recs; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      _nq=1
+      case "${_shape}" in
+        no_header) _cgr_write_tokens "${CGR_STEPS}/out.1" A 0 present 0 END 1 ;;
+        bad_header) _nq=0; _cgr_write_tokens "${CGR_STEPS}/out.1" CG2 END 0 ;;
+        bad_tag) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 X 0 present 0 END 1 ;;
+        bad_status) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 yes 0 END 1 ;;
+        empty_status) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 "" 0 END 1 ;;
+        absent_recs) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 absent 1 0 END 1 ;;
+      esac
+      _cgr_run_refusal_case "${_mode}" "${_nq}" "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_malformed
+      assert_equal "$(cat -- "${_vars}")" ""
+      assert_equal "$(cat -- "${_keep}")" "/keep"
+    done
+  done
+}
+
+@test "config-gen: run refuses wrong index order and count mismatches as config_gen_stream_malformed" {
+  _seed_cg_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _mode _shape _nq
+  for _mode in image native; do
+    for _shape in start_one skip_idx dup_idx end_high end_low fewer_than_req more_than_req; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      case "${_shape}" in
+        start_one) _nq=1; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 1 present 0 END 1 ;;
+        skip_idx) _nq=2; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 A 2 present 0 END 2 ;;
+        dup_idx) _nq=2; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 A 0 present 0 END 2 ;;
+        end_high) _nq=1; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 2 ;;
+        end_low) _nq=1; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 0 ;;
+        fewer_than_req) _nq=2; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 1 ;;
+        more_than_req) _nq=1; _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 A 1 present 0 END 2 ;;
+      esac
+      _cgr_run_refusal_case "${_mode}" "${_nq}" "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_malformed
+      assert_equal "$(cat -- "${_vars}")" ""
+      assert_equal "$(cat -- "${_keep}")" "/keep"
+    done
+  done
+}
+
+@test "config-gen: run refuses non-canonical numbers, overflow and arithmetic injection without evaluating them" {
+  _seed_cg_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _pwn="${BATS_TEST_TMPDIR}/arith.pwned"
+  local _inj="a[\$(touch '${_pwn}')]"
+  local _pos _bad
+  for _pos in idx nrec nfield end; do
+    for _bad in 00 01 08 +0 +1 -1 "" 999999999999999999999999999999 "${_inj}"; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      case "${_pos}" in
+        idx) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A "${_bad}" present 0 END 1 ;;
+        nrec) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present "${_bad}" 0 END 1 ;;
+        nfield) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 "${_bad}" k v END 1 ;;
+        end) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END "${_bad}" ;;
+      esac
+      _cgr_run_refusal_case native 1 "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_malformed
+      assert_equal "$(cat -- "${_vars}")" ""
+      assert_equal "$(cat -- "${_keep}")" "/keep"
+      [[ ! -e "${_pwn}" ]] || fail "arithmetic injection executed for ${_pos}=${_bad}"
+    done
+  done
+}
+
+@test "config-gen: run refuses truncated streams and missing END trailer as config_gen_stream_truncated" {
+  _seed_cg_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _tmpd="${BATS_TEST_TMPDIR}/trunc-tmpd" _mode _shape
+  mkdir -p "${_tmpd}"
+  for _mode in image native; do
+    for _shape in empty hdr_nonul no_end end_nocnt end_nonul no_val val_nonul no_nfield; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      case "${_shape}" in
+        empty) : > "${CGR_STEPS}/out.1" ;;
+        hdr_nonul) printf 'CG1' > "${CGR_STEPS}/out.1" ;;
+        no_end) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 ;;
+        end_nocnt) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END ;;
+        end_nonul) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END; printf '1' >> "${CGR_STEPS}/out.1" ;;
+        no_val) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value ;;
+        val_nonul) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 1 value; printf 'x' >> "${CGR_STEPS}/out.1" ;;
+        no_nfield) _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 1 ;;
+      esac
+      TMPDIR="${_tmpd}" _cgr_run_refusal_case "${_mode}" 1 "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_truncated
+      assert_equal "$(cat -- "${_vars}")" ""
+      assert_equal "$(cat -- "${_keep}")" "/keep"
+      run find "${_tmpd}" -mindepth 1
+      assert_output ""
+    done
+  done
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0
+  CGR_LOG_FORMAT=text _cgr_run_refusal_case native 1 "${_vars}" "${_keep}"
+  assert_failure 1
+  assert_output ""
+  assert_stderr_contains "[config_gen] ERROR:"
+  refute_stderr_contains "ERROR: config_gen_stream_truncated"
+}
+
+@test "config-gen: run refuses trailing bytes after END trailer as config_gen_stream_malformed" {
+  _seed_cg_subtree
+  local _vars="${BATS_TEST_TMPDIR}/vars.seen" _keep="${BATS_TEST_TMPDIR}/keep.seen"
+  local _tmpd="${BATS_TEST_TMPDIR}/trail-tmpd" _mode _tail
+  mkdir -p "${_tmpd}"
+  for _mode in image native; do
+    for _tail in char newline nul; do
+      _cgr_init_steps
+      _cgr_set_step 1 0
+      _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 1
+      case "${_tail}" in
+        char) printf 'x' >> "${CGR_STEPS}/out.1" ;;
+        newline) printf '\n' >> "${CGR_STEPS}/out.1" ;;
+        nul) printf '\000' >> "${CGR_STEPS}/out.1" ;;
+      esac
+      TMPDIR="${_tmpd}" _cgr_run_refusal_case "${_mode}" 1 "${_vars}" "${_keep}"
+      assert_refusal 1 config_gen_stream_malformed
+      assert_equal "$(cat -- "${_vars}")" ""
+      assert_equal "$(cat -- "${_keep}")" "/keep"
+      run find "${_tmpd}" -mindepth 1
+      assert_output ""
+    done
+  done
+  _cgr_init_steps
+  _cgr_set_step 1 0
+  _cgr_write_tokens "${CGR_STEPS}/out.1" CG1 A 0 present 0 END 1
+  printf 'x' >> "${CGR_STEPS}/out.1"
+  CGR_LOG_FORMAT=text _cgr_run_refusal_case native 1 "${_vars}" "${_keep}"
+  assert_failure 1
+  assert_output ""
+  assert_stderr_contains "[config_gen] ERROR:"
+  refute_stderr_contains "ERROR: config_gen_stream_malformed"
+}
