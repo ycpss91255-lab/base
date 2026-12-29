@@ -264,10 +264,13 @@ Downstream READMEs link here instead of duplicating the table. Each
 **Warning** — `stop.sh -v` lists containers before shutdown. `stop.sh -- -v`
 forwards `-v` to `docker compose down` and **removes project volumes**.
 The wrapper strips the first `--` and forwards all following arguments
-unchanged. After `--`, `--dry-run` and `--dry-run=true` preview the entire
-stop. `--dry-run=false` does not enable preview mode. With `--help` or `-h`
-after `--`, the wrapper shows Compose help and returns its exit code.
-Both preview and help skip hooks, pruning and automatic reclamation.
+unchanged. After `--`, `--dry-run` previews the entire stop. `--help` or `-h`
+(including `-vh`) goes directly to Compose even on a shared project.
+Both flags default to true when present. Use `=` to set them to
+`1/t/T/true/True/TRUE` (true) or `0/f/F/false/False/FALSE` (false).
+The last value for each flag wins. A wrapper `--dry-run` before `--` stays in effect.
+Preview, help and invalid boolean values skip hooks, pruning and automatic
+reclamation. Help and invalid values return the Compose exit code.
 
 The three shape decisions behind the table (positional plus `-t` on
 `build.sh`, no `-t` on `stop.sh`, subcommand-first `setup.sh`) are recorded

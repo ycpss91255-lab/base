@@ -241,7 +241,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 | 列出所有 namespace | `just` | 最上层总览。`just --list`（以及直接打 `just <ns>`）保持英文 -- just 原生的列表拦截不到；翻译版的入口是 `just <ns> help`。 |
 | `just <ns> --help` | （避免使用） | 带 dash 的名称不能当 `just` 的 recipe / alias，所以拦截不到；`just` 会打印 `Did you mean 'help'?`，并引导你改用 `just <ns> help`。 |
 
-<!-- sync: wrapper-ux-cheat-sheet-291 e6c728113d6e 3b0704af5253 -->
+<!-- sync: wrapper-ux-cheat-sheet-291 e7fe76947afb 2259d086ef0e -->
 ### Wrapper UX 速查表（#291）
 
 各个面向用户的脚本接受哪些参数，以这里为唯一的正式参考。
@@ -267,9 +267,11 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 
 **警告** — `stop.sh -v` 会在停止前列出容器；`stop.sh -- -v` 会将 `-v` 原样交给
 `docker compose down` 并**删除项目的 volume**。wrapper 会移除第一个 `--` 并原样
-转交后续参数。`--` 后的 `--dry-run` 或 `--dry-run=true` 会预览整个流程，
-`--dry-run=false` 不启用预览。`--` 后的 `--help` 或 `-h` 会显示 Compose 帮助并
-返回其退出码。预览与显示帮助都会跳过 hook、实际清理与自动回收。
+转交后续参数。`--` 后的 `--dry-run` 会预览整个流程，`--help` 或 `-h`（含 `-vh`）
+即使在共享项目中也直接显示 Compose 帮助。两者省略值时为真，可用 `=` 指定
+真值 `1/t/T/true/True/TRUE` 或假值 `0/f/F/false/False/FALSE`。各选项以最后一次为准，
+分隔符前的 `--dry-run` 仍有效。预览、帮助与无效布尔值都跳过 hook、清理与自动回收。
+帮助与无效值会返回 Compose 的退出码。
 
 这张表背后的三个形式决定（`build.sh` 同时接受 positional 与 `-t`、
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在

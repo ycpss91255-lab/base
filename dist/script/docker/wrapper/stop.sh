@@ -49,8 +49,9 @@ usage() {
                     -v 再加 wrapper 本身的 bash trace（set -x）。
   --                停止解析 wrapper 選項，後續參數原樣交給 docker compose down。
                     注意：stop -v 在停止前列出容器，stop -- -v 會刪除專案的 volume。
-                    -- 後的 --dry-run 或 --dry-run=true 會預覽整個流程，--dry-run=false 不啟用預覽。
-                    -- 後的 --help 或 -h 只顯示 Compose 說明，略過 hook、清理與回收。
+                    -- 後的 --dry-run 預覽整個流程，--help 或 -h（含 -vh）直接顯示 Compose 說明。
+                    兩者可用 = 指定布林值，省略為真。真值 1/t/T/true/True/TRUE，假值 0/f/F/false/False/FALSE。
+                    預覽、說明或布林值無效時，略過 hook、清理與回收。
 EOF
       ;;
     zh-CN)
@@ -73,8 +74,9 @@ EOF
                     -v 再加 wrapper 本身的 bash trace（set -x）。
   --                停止解析 wrapper 选项，后续参数原样交给 docker compose down。
                     注意：stop -v 在停止前列出容器，stop -- -v 会删除项目的 volume。
-                    -- 后的 --dry-run 或 --dry-run=true 会预览整个流程，--dry-run=false 不启用预览。
-                    -- 后的 --help 或 -h 只显示 Compose 帮助，跳过 hook、清理与回收。
+                    -- 后的 --dry-run 预览整个流程，--help 或 -h（含 -vh）直接显示 Compose 帮助。
+                    两者可用 = 指定布尔值，省略为真。真值 1/t/T/true/True/TRUE，假值 0/f/F/false/False/FALSE。
+                    预览、帮助或布尔值无效时，跳过 hook、清理与回收。
 EOF
       ;;
     ja)
@@ -97,8 +99,9 @@ EOF
                     -v に加え wrapper 自体の bash trace（set -x）。
   --                wrapper オプションの解析を終了し、以降の引数をそのまま docker compose down に渡す。
                     注意：stop -v は停止前にコンテナ一覧を表示し、stop -- -v はプロジェクトの volume を削除します。
-                    -- の後の --dry-run または --dry-run=true は全処理をプレビューします。--dry-run=false では有効になりません。
-                    -- の後の --help または -h は Compose のヘルプのみを表示し、hook、削除、自動回収を省略します。
+                    -- の後の --dry-run は全処理をプレビューし、--help または -h（-vh も可）は Compose のヘルプを表示します。
+                    どちらも = で真偽値を指定できます。真は 1/t/T/true/True/TRUE（省略時）、偽は 0/f/F/false/False/FALSE です。
+                    プレビュー、ヘルプ表示、無効な真偽値の場合は hook、削除、自動回収を省略します。
 EOF
       ;;
     *)
@@ -127,10 +130,11 @@ Options:
                     as-is to docker compose down.
                     Warning: stop -v lists containers, whereas stop -- -v
                     removes project volumes.
-                    After --, --dry-run or --dry-run=true previews the entire
-                    stop. --dry-run=false does not enable preview mode.
-                    After --, --help or -h shows Compose help without running
-                    hooks, pruning or reclaiming resources.
+                    After --, --dry-run previews the entire stop. --help or -h
+                    (including -vh) shows Compose help directly. Both accept
+                    =1/t/T/true/True/TRUE (default true) or =0/f/F/false/False/FALSE.
+                    Preview, help and invalid boolean values skip hooks,
+                    pruning and automatic reclamation.
 EOF
       ;;
   esac
@@ -171,14 +175,55 @@ _down_project() {
   _wrapper_down_project stop "${PASSTHROUGH[@]}"
 }
 
+_compose_bool() {
+  case "$1" in
+    1|t|T|TRUE|true|True) printf true ;;
+    0|f|F|FALSE|false|False) printf false ;;
+    *) return 1 ;;
+  esac
+}
+
 _check_passthrough_flags() {
-  local _arg
-  for _arg in "$@"; do
-    case "${_arg}" in
-      --dry-run|--dry-run=true) DRY_RUN=true ;;
-      --help|-h) COMPOSE_HELP=true ;;
+  local arg short value preview=false help=false
+  while (( $# )); do
+    arg="$1"
+    shift
+    case "${arg}" in
+      --) break ;;
+      --rmi|--timeout)
+        if (( $# )); then shift; fi
+        ;;
+      --help|--dry-run) set -- "${arg}=true" "$@" ;;
+      --help=*|--dry-run=*)
+        if ! value="$(_compose_bool "${arg#*=}")"; then
+          COMPOSE_ONLY=true
+          return
+        fi
+        if [[ "${arg}" == --help=* ]]; then
+          help="${value}"
+        else
+          preview="${value}"
+        fi
+        ;;
+      --*) ;;
+      -?*)
+        short="${arg#-}"
+        while [[ -n "${short}" ]]; do
+          case "${short}" in
+            t) if (( $# )); then shift; fi; break ;;
+            t*|v=*) break ;;
+            h=*) set -- "--help${short#h}" "$@"; break ;;
+            h*) help=true ;;
+            v*) ;;
+            *) break ;;
+          esac
+          short="${short:1}"
+        done
+        ;;
     esac
   done
+  COMPOSE_ONLY="${help}"
+  if [[ "${preview}" == true ]]; then DRY_RUN=true; fi
 }
 
 _parse_args() {
@@ -234,7 +279,7 @@ main() {
   _wrapper_lang_prepass stop "$@"
 
   local DO_PRUNE=false
-  local COMPOSE_HELP=false
+  local COMPOSE_ONLY=false
   local VERBOSE=false
   DRY_RUN=false
 
@@ -247,8 +292,9 @@ main() {
   # one verb in it that refuses to run there.
   _load_env_optional "${FILE_PATH}/.env.generated"
 
-  if [[ "${COMPOSE_HELP}" == true ]]; then
-    _down_project
+  if [[ "${COMPOSE_ONLY}" == true ]]; then
+    _compute_project_name
+    DRY_RUN=false COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
     return
   fi
 
