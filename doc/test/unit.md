@@ -3123,7 +3123,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_spec.bats (14)
+### test/bats/unit/deploy_compose_spec.bats (18)
 
 | Test | Description |
 |------|-------------|
@@ -3141,6 +3141,10 @@ not inherit it.
 | `_generate_resolved_compose: gui X11 still owns the environment: block (#840)` | - |
 | `_generate_resolved_compose: restart defaults to unless-stopped, an explicit policy wins (#840)` | - |
 | `_generate_resolved_compose: a malformed [lifecycle] restart falls back to the field default (#840)` | - |
+| `_generate_resolved_compose: invalid [lifecycle] restart warns once with bad value and fallback unless-stopped (#2972)` | - |
+| `_generate_resolved_compose: valid, empty, and unset [lifecycle] restart stay quiet while invalid warns (#2972)` | - |
+| `_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)` | - |
+| `_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)` | - |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 
@@ -8987,7 +8991,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `fresh bootstrap: empty dir + main apply emits workspace mount in compose.yaml (#201 regression)` | - |
 | `workspace opt-out: cleared mount_1 means no workspace mount in compose` | - |
 | `setup.sh remove: slot 1 of [volumes] is refused, so WS_PATH is not redirected into a surviving bind` | base#1148. Removing an entry of a `[[volumes]]` array COMPACTS the ones after it, and slot 1 is the workspace bind -- by POSITION and nothing else. So `setup.sh remove volumes.mount_1` promoted the operator's next bind into the workspace position. Measured on this fixture: the removal reported success and exit 0, no warning was emitted, and `_reconcile_workspace_path` read the promoted absolute source as a deliberately pinned workspace -- WS_PATH resolved to the data directory, so the container's workspace bound there instead of the repo. The removal is refused now, which is asked here of the reconciliation and of the real merge rather than of the file text. |
-| `setup.sh remove: a refused slot-1 removal leaves no bind for the stale-path rewrite to overwrite` | base#1148, the other face of the same promotion. When the bind compacted into slot 1 names a source that does NOT exist on this machine, the reconciliation does not stay quiet: it reads it as a stale absolute path, WARNs `conf_mount_stale_path`, and rewrites slot 1 to the portable workspace mount -- so the operator's own bind is gone from the file on the next apply, replaced by a workspace mount they did not ask for. With the removal refused there is nothing in slot 1 but the workspace bind, so the reconciliation says nothing and writes nothing. |
+| `setup.sh remove: a refused slot-1 removal leaves no bind for the stale-path rewrite to overwrite` | base#1148, the other face of the same promotion. With the removal refused there is nothing in slot 1 but the workspace bind, so the reconciliation says nothing and writes nothing. |
 | `setup.sh set: clearing mount_1 still opts out with an extra bind present` | Clearing is not removing, and only the removal is contained. README publishes "clear it to opt out of mounting a workspace" and v0.9 rules that setup.sh does not re-populate it, so the command the refusal above names has to keep working on the very fixture that refusal fires on -- including leaving the extra bind in slot 2 where the operator put it. The cleared branch of the reconciliation is the silent one that touches no file, which is what the second parse pins. |
 | `setup.sh set: prints 3-line confirmation by default` | - |
 | `setup.sh set --quiet: produces empty stdout` | - |
@@ -9026,6 +9030,36 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts a per-stage key, [logging.<svc>] and a free-form reader key (base#1328)` | - |
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
+
+### test/bats/unit/setup_workspace_slot_spec.bats (25)
+
+| Test | Description |
+|------|-------------|
+| `add volumes.mount after clearing the workspace: an existing directory keeps WS_PATH (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a missing directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a file survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a named volume survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a relative directory survives apply (#2929)` | - |
+| `add volumes.mount after clearing the workspace: a ${HOME} source survives apply (#2929)` | - |
+| `add volumes.mount after removing the only mount leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount to a setup.toml without [[volumes]] leaves slot 1 empty (#2929)` | - |
+| `add volumes.mount after clearing slot 1 of two mounts appends as the third (#2929)` | - |
+| `add --local after clearing the workspace leaves setup.toml byte-identical (#2929)` | - |
+| `a data mount alone in slot 1 of setup.local.toml leaves setup.toml byte-identical (#2929)` | - |
+| `add warns when the source directory is missing and names the whole mount (#2929)` | - |
+| `add does not warn for a file, named volume, relative or variable source (#2929)` | - |
+| `add still reuses an empty slot of the other lists (#2929)` | - |
+| `apply keeps a custom container path in slot 1 and still takes WS_PATH from it (#2929)` | - |
+| `apply keeps a missing source mounted at a custom container path and says what it did (#2929)` | - |
+| `apply keeps a file, named volume, relative or variable source in slot 1 and prints WS_PATH (#2929)` | - |
+| `apply says nothing about the portable workspace mount or a cleared slot 1 (#2929)` | - |
+| `apply rewrites a stale workspace mount, naming the whole mount and the replacement (#2929)` | - |
+| `every kind of source added after removing the only mount survives apply (#2929)` | - |
+| `every kind of source added to a setup.toml without [[volumes]] survives apply (#2929)` | - |
+| `apply keeps a missing source whose container path only resembles the workspace (#2929)` | - |
+| `apply rewrites a stale workspace mount under a literal user name or /work (#2929)` | - |
+| `remove volumes.mount_1 is still refused without claiming apply overwrites the next mount (#2929)` | - |
+| `apply --print-resolved keeps the mount_1 note off stdout (#2929)` | - |
 
 ### test/bats/unit/shell_metrics_spec.bats (59)
 
@@ -10847,7 +10881,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (112)
+### test/bats/unit/tui_editor_flow_spec.bats (116)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -11045,6 +11079,10 @@ the shipped tree rather than kept as a roster
 | `_edit_section_lifecycle: an unrecognised restart policy is not written` | `restart:` goes into compose verbatim; a policy docker does not know fails the service at start, so an unrecognised one is refused here and the key is left alone. |
 | `_edit_section_gui: stores the picked mode, and nothing on Esc` | the GUI editor is a single radio and the flow suite only ever proved the menu reaches it. Its job is to store the picked mode -- and to store nothing when the user escapes. |
 | `_edit_section_volumes / _edit_section_tmpfs: each opens its own list` | volumes and tmpfs are one-line wrappers over the shared list editor, and the section/prefix pair they pass is the only thing that distinguishes them. A swapped pair files a bind mount as a tmpfs. |
+| `_edit_section_volumes + _commit_and_setup: clearing mount_1 then adding in the same session keeps mount_1 empty (#2929)` | - |
+| `_edit_section_volumes + _commit_and_setup: clearing mount_1, saving, reopening then adding keeps mount_1 empty (#2929)` | - |
+| `_edit_section_volumes + _commit_and_setup: adding when setup.toml has no [[volumes]] keeps mount_1 empty (#2929)` | - |
+| `_edit_section_volumes + _commit_and_setup: adding when setup.toml declares volumes = [] keeps mount_1 empty (#2929)` | - |
 | `_render_main_menu: advanced opens the advanced sub-menu` | Advanced is the only route to security, named contexts and Reset, and the main menu is the only route to Advanced. |
 | `_render_runtime_menu: envinfo shows the guidance page and writes nothing` | the env-vars info page is guidance, not an editor -- the S2 invariant is that the TUI never writes .env. Reaching it must show the page and leave the config untouched. |
 | `_render_advanced_menu: offers per-stage when stages exist, and routes reset` | the per-stage row is conditional on the Dockerfile having a non-baseline stage, and Reset is the destructive entry. Both are dispatched from this menu and nowhere else. BOTH directions of the condition are asserted: offering per-stage on a Dockerfile with only a baseline stage opens an editor over an empty stage list, and asserting only the stages-exist branch leaves the condition itself untested -- making the row unconditional passed a suite that checked just the positive side. |
@@ -11052,7 +11090,7 @@ the shipped tree rather than kept as a roster
 | `_edit_stage_list: an entry already in the config is offered and can be edited` | a stage list built only from pending overrides would not OFFER the entries already in setup.conf, and the user would have to retype a mount to change it. The row has to be rendered -- asserted here, because the queue would dispatch the click either way -- and editing it has to replace the value rather than append a second entry. |
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
 
-### test/bats/unit/tui_flow_spec.bats (106)
+### test/bats/unit/tui_flow_spec.bats (107)
 
 Interactive-flow tests for `setup_tui.sh` (#189). Sources `setup_tui.sh`
 directly and overrides `_tui_menu` / `_tui_select` / `_tui_inputbox` /
@@ -11156,6 +11194,7 @@ unknown args, tracks `SCHEMA_SECTIONS` additions)
 | `_swap_image_rule: source empty — moves target into source slot` | - |
 | `_swap_image_rule: both empty is a no-op` | - |
 | `_edit_list_section env_: add then back writes env_1` | - |
+| `_edit_list_section mount_: add keeps a cleared slot 1 empty and fills slot 2 (#2929)` | - |
 | `_edit_list_section env_: invalid value shows msgbox + retries` | - |
 | `_edit_list_section env_: empty input on existing entry marks removed` | - |
 | `_edit_list_section env_: add → next free index is max+1` | - |
@@ -11379,7 +11418,7 @@ overlay; writes no override)
 | `_edit_list_section: an unknown list has no label row, and fails rather than drawing a blank screen (base#994)` | The labels stopped being call-site arguments and became a table, and the failure mode moved with them: a missing row can no longer be a wrong argument, it is a screen with no words on it. This is the case that keeps that from rendering -- an unknown (section, prefix) pair fails loudly instead of drawing a menu whose title, Add and Back rows are empty strings, which is the silent-failure shape invariant 2 exists to refuse. |
 | `_edit_list_section: every list editor the TUI ships has a complete label row (base#994)` | The complement, and the reason the guard is not vacuous: every list the TUI actually ships has a complete row, so the failure above can only ever be a typo or an editor somebody added without a screen. The population is DERIVED from setup_tui.sh's own `_edit_list_section` call sites, because the editor this case exists to catch is the twelfth one -- added with no `_TUI_LIST_LABELS` row, which a hand-written list of eleven pairs would not know to ask about. The floor below is the only remembered number, and it is there so a derivation that silently matched nothing cannot pass over an empty set. |
 | `_edit_list_section shows mount_1 when value is non-empty` | - |
-| `_edit_list_section add reuses empty mount_1 slot instead of leapfrogging` | - |
+| `_edit_list_section add reuses empty env_1 slot instead of leapfrogging` | - |
 | `_edit_list_section add uses max+1 when no empty slots exist` | - |
 | `_edit_list_section skips empty value from menu display` | - |
 | `_detect_mig returns 0 when nvidia-smi reports Enabled` | - |
