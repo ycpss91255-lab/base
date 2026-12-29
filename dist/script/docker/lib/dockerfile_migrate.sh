@@ -2047,6 +2047,7 @@ _migrate_runtime_dir_copy_apply() {
     }
     BEGIN { _stage = 0 }
     {
+      _cr = sub(/\r$/, "") ? "\r" : ""
       _line = $0
       sub(/[ \t]+$/, "", _line)
       # Stage tracking decides the scope of the de-duplication: two stages
@@ -2079,7 +2080,7 @@ _migrate_runtime_dir_copy_apply() {
         if (_key in _seen) { next }
         _seen[_key] = 1
       }
-      print _line
+      print _line _cr
     }
   ' "${_file}" > "${_tmp}"
   _dfm_install "${_file}" "${_tmp}"
