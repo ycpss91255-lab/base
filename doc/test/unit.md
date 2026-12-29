@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (21)
+### test/bats/unit/build_sh_prune_spec.bats (22)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -514,6 +514,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh explains the kept image and prints the docker rmi command on its own line in all four languages (base#1551)` | - |
 | `build.sh does not prune a foreign predecessor it failed to keep (base#1551)` | - |
 | `build.sh records this directory for the images it builds and for the ones it keeps (base#1551)` | - |
+| `run.sh hands compose the same checkout id as build.sh when it builds the image itself (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 

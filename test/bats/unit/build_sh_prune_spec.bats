@@ -781,3 +781,21 @@ EOS
   assert_regex "${_id}" '^[0-9a-f]{32}$'
   assert_equal "$(cat "${_state}/checkouts/${_id}")" "${_real}"
 }
+
+@test "run.sh hands compose the same checkout id as build.sh when it builds the image itself (base#1551)" {
+  local _from_build
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  _from_build="$(cat "${TEMP_DIR}/compose_checkout_id")"
+
+  ln -s /source/dist/script/docker/wrapper/run.sh "${SANDBOX}/run.sh"
+  rm "${SANDBOX}/build.sh" "${TEMP_DIR}/compose_checkout_id"
+  : > "${DOCKER_CALL_LOG}"
+  BASE_CHECKOUT_ID=inherited run bash "${SANDBOX}/run.sh" -d -t devel
+  assert_success
+  run cat "${DOCKER_CALL_LOG}"
+  assert_output --regexp 'compose .* build devel'
+  run cat "${TEMP_DIR}/compose_checkout_id"
+  assert_output --regexp '^[0-9a-f]{32}$'
+  assert_output "${_from_build}"
+}
