@@ -9537,7 +9537,7 @@ runs).
 | `stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)` | - |
 | `stop.sh calls only compose for forwarded help on a shared project (base#2573)` | - |
 
-### test/bats/unit/stop_spec.bats (26)
+### test/bats/unit/stop_spec.bats (29)
 
 | Test | Description |
 |------|-------------|
@@ -9567,6 +9567,9 @@ runs).
 | `stop runs normal flow for forwarded -h=false alone or in a short-flag cluster (base#2573)` | - |
 | `stop skips hooks and cleanup for forwarded -h after an override, an attached value or a service name (base#2573)` | - |
 | `stop skips hooks and cleanup when any forwarded boolean value is invalid (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=true from .env.generated during --prune --dry-run (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=true from .env.generated during --prune (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=false from .env.generated for forwarded --help (base#2573)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 

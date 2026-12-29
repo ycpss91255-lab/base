@@ -340,3 +340,32 @@ EOF
     assert_no_stop_effects
   done
 }
+
+@test "stop ignores COMPOSE_ONLY=true from .env.generated during --prune --dry-run (base#2573)" {
+  record_stop_effects
+  printf 'COMPOSE_ONLY=true\n' > "${SANDBOX}/.env.generated"
+  DRY_RUN_EXPECTED=true check_down '' --prune --dry-run
+  grep -q '^docker ps --all ' "${BATS_TEST_TMPDIR}/docker.log"
+  assert_no_stop_effects
+}
+
+@test "stop ignores COMPOSE_ONLY=true from .env.generated during --prune (base#2573)" {
+  record_stop_effects
+  printf 'COMPOSE_ONLY=true\n' > "${SANDBOX}/.env.generated"
+  check_down '' --prune
+  grep -q '^docker ps --all ' "${BATS_TEST_TMPDIR}/docker.log"
+  assert_hook_argv pre --prune
+  assert_hook_argv post --prune
+  grep -q '^docker network prune ' "${BATS_TEST_TMPDIR}/docker.log"
+  grep -q '^docker image prune ' "${BATS_TEST_TMPDIR}/docker.log"
+  [[ -e "${BATS_TEST_TMPDIR}/reclaimed" ]]
+}
+
+@test "stop ignores COMPOSE_ONLY=false from .env.generated for forwarded --help (base#2573)" {
+  record_stop_effects
+  printf 'COMPOSE_ONLY=false\n' > "${SANDBOX}/.env.generated"
+  check_down ' <--help>' --prune -- --help
+  assert_no_stop_effects
+  run grep -E '^docker ps ' "${BATS_TEST_TMPDIR}/docker.log"
+  [ "$status" -eq 1 ]
+}
