@@ -1520,6 +1520,44 @@ EOF
   assert_equal "${_TUI_CURRENT[gui.mode]}" "off"
 }
 
+@test "_do_reset: msgbox shows numbered backups and working restore commands in every locale (#2732)" {
+  local _repo="${BATS_TEST_TMPDIR}/my repo" _lang _pair _f _bak _cmd _notice
+  local -A _seen=()
+  mkdir -p "${_repo}"
+  printf 'FROM busybox AS devel\n' > "${_repo}/Dockerfile"
+  _TUI_BASE_PATH="${_repo}"
+  _TUI_TPL_DIR="/source/dist"
+  for _lang in en zh-TW zh-CN ja; do
+    rm -f "${_repo}/setup.toml"* "${_repo}/.env"* "${_repo}/compose.yaml"
+    printf '# first\n' > "${_repo}/setup.toml.bak"
+    printf '[network]\nmode = "bridge"\n' > "${_repo}/setup.toml"
+    printf 'MINE_ENV=%s\n' "${_lang}" > "${_repo}/.env"
+    printf '# first\n' > "${_repo}/.env.generated.bak"
+    printf 'MINE_GEN=%s\n' "${_lang}" > "${_repo}/.env.generated"
+    : > "${_BOXFILE}"
+    _LANG="${_lang}"
+    _tui_init_lang
+    queue "0|"
+    _do_reset
+    assert_equal "$(cat "${_repo}/setup.toml.bak")" '# first'
+    assert_equal "$(cat "${_repo}/.env.generated.bak")" '# first'
+    for _pair in 'setup.toml:setup.toml.bak.1' '.env:.env.bak' '.env.generated:.env.generated.bak.1'; do
+      _f="${_pair%%:*}"
+      _bak="${_pair#*:}"
+      _cmd="$(sed -nE "s/^.*(cp -- .*\/${_bak//./\\.}['\"]? .*)$/\1/p" "${_BOXFILE}")"
+      [[ -n "${_cmd}" ]] || fail "${_lang} msgbox missing restore command for ${_bak}: $(cat "${_BOXFILE}")"
+      rm -f "${_repo}/${_f}"
+      bash -c "${_cmd}"
+    done
+    assert_equal "$(cat "${_repo}/setup.toml")" $'[network]\nmode = "bridge"'
+    assert_equal "$(cat "${_repo}/.env")" "MINE_ENV=${_lang}"
+    assert_equal "$(cat "${_repo}/.env.generated")" "MINE_GEN=${_lang}"
+    _notice="$(grep -F 'setup.toml.bak.1' "${_BOXFILE}" | tr -d '0-9')"
+    [[ -z "${_seen[${_notice}]:-}" ]] || fail "${_lang} repeats ${_seen[${_notice}]}: ${_notice}"
+    _seen["${_notice}"]="${_lang}"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # main
 # ════════════════════════════════════════════════════════════════════
@@ -2311,10 +2349,99 @@ ${_why}"
 @test "_edit_section_volumes / _edit_section_tmpfs: each opens its own list" {
   queue "0|add" "0|/tmp:/tmp" "0|back"
   _edit_section_volumes
-  [[ "$(ovr_get volumes.mount_1)" == "/tmp:/tmp" ]]
+  [[ "$(ovr_get volumes.mount_2)" == "/tmp:/tmp" ]]
+  run ovr_get volumes.mount_1
+  assert_failure
   queue "0|add" "0|/run:size=64m" "0|back"
   _edit_section_tmpfs
   [[ "$(ovr_get tmpfs.tmpfs_1)" == "/run:size=64m" ]]
+}
+
+_assert_tui_volumes_slot2() {
+  local _want="${1}"
+  run toml_bridge_parse "${_CHAIN_REPO}/setup.toml" --kv
+  assert_success
+  assert_line $'volumes\tmount_1\t'
+  assert_line $'volumes\tmount_2\t'"${_want}"
+  assert_equal "$(effective volumes mount_1)" ""
+  assert_equal "$(effective volumes mount_2)" "${_want}"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: clearing mount_1 then adding in the same session keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+EOF
+  cp "${_CHAIN_TPL}/setup.toml" "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|mount_1" "0|" "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: clearing mount_1, saving, reopening then adding keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+EOF
+  cp "${_CHAIN_TPL}/setup.toml" "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|mount_1" "0|" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _TUI_OVR_KEYS=()
+  _TUI_OVR_VALUES=()
+  _TUI_REMOVED=()
+  _TUI_CURRENT=()
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: adding when setup.toml has no [[volumes]] keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[network]\nmode = "host"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '[network]\nmode = "host"\n' > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
+}
+
+@test "_edit_section_volumes + _commit_and_setup: adding when setup.toml declares volumes = [] keeps mount_1 empty (#2929)" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  cat > "${_CHAIN_TPL}/setup.toml" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+EOF
+  printf 'volumes = []\n\n[network]\nmode = "host"\n' > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  queue "0|add" "0|/data:/data" "0|back"
+  _edit_section_volumes
+  run _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  assert_success
+  _assert_tui_volumes_slot2 "/data:/data"
 }
 
 # why: Advanced is the only route to security, named contexts and Reset, and

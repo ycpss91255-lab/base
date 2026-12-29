@@ -150,18 +150,18 @@ _setup_msg_usage() {
 
 _setup_msg_reset() {
   case "${_LANG}:${1:?}" in
-    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak）。繼續嗎？" ;;
-    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak）。继续吗？" ;;
-    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ）。続行しますか？" ;;
-    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak)" ;;
+    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak，檔名已被使用時加編號，例如 .bak.1）。繼續嗎？" ;;
+    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak，文件名已被使用时加编号，例如 .bak.1）。继续吗？" ;;
+    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ。名前が使用済みなら .bak.1 のように番号を付けます）。続行しますか？" ;;
+    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak; a name already in use gets a number, such as .bak.1)" ;;
     zh-TW:aborted)   echo "已取消，未變更任何檔案" ;;
     zh-CN:aborted)   echo "已取消，未更改任何文件" ;;
     ja:aborted)      echo "中断されました。ファイルは変更されていません" ;;
     *:aborted)       echo "Aborted; no files changed" ;;
-    zh-TW:done)      echo "setup.toml 已重設為模板預設值（先前內容備份於 .bak）" ;;
-    zh-CN:done)      echo "setup.toml 已重置为模板默认值（之前内容备份至 .bak）" ;;
-    ja:done)         echo "setup.toml をテンプレートのデフォルトにリセットしました（旧内容は .bak に保存）" ;;
-    *:done)          echo "setup.toml reset to template default (prior contents saved to .bak)" ;;
+    zh-TW:done)      echo "setup.toml 已重設為模板預設值（先前內容的備份路徑見上方訊息）" ;;
+    zh-CN:done)      echo "setup.toml 已重置为模板默认值（之前内容的备份路径见上方消息）" ;;
+    ja:done)         echo "setup.toml をテンプレートのデフォルトにリセットしました（旧内容のバックアップ先は上のメッセージを参照）" ;;
+    *:done)          echo "setup.toml reset to template default (backup paths listed above)" ;;
     zh-TW:needs_yes) echo "非互動模式：請加 --yes 才會執行 reset（避免誤刪）" ;;
     zh-CN:needs_yes) echo "非交互模式：请加 --yes 才会执行 reset（避免误删）" ;;
     ja:needs_yes)    echo "非対話モード: --yes を指定しないと reset は実行されません（誤削除防止）" ;;
@@ -197,6 +197,10 @@ _setup_msg_lifecycle() {
     zh-CN:restart_invalid) echo "setup.toml:[lifecycle] restart 的值无效（需为 no、always、unless-stopped、on-failure 或 on-failure:N），已跳过 restart 字段" ;;
     ja:restart_invalid)    echo "setup.toml:[lifecycle] restart の値が無効です（no、always、unless-stopped、on-failure、on-failure:N のいずれかにしてください）。restart フィールドは省略されます" ;;
     *:restart_invalid)     echo "setup.toml:[lifecycle] restart is invalid (not one of no/always/unless-stopped/on-failure/on-failure:N), so the restart field is omitted" ;;
+    zh-TW:deploy_restart_invalid) echo "setup.toml:[lifecycle] restart 的值無效（需為 no、always、unless-stopped、on-failure 或 on-failure:N），改用 unless-stopped" ;;
+    zh-CN:deploy_restart_invalid) echo "setup.toml:[lifecycle] restart 的值无效（需为 no、always、unless-stopped、on-failure 或 on-failure:N），改用 unless-stopped" ;;
+    ja:deploy_restart_invalid)    echo "setup.toml:[lifecycle] restart の値が無効です（no、always、unless-stopped、on-failure、on-failure:N のいずれかにしてください）。unless-stopped を使用します" ;;
+    *:deploy_restart_invalid)     echo "setup.toml:[lifecycle] restart is invalid (not one of no/always/unless-stopped/on-failure/on-failure:N), using unless-stopped instead" ;;
     zh-TW:init_invalid)    echo "setup.toml:[lifecycle] init 的值無效（需為 true 或 false），已略過 init 欄位" ;;
     zh-CN:init_invalid)    echo "setup.toml:[lifecycle] init 的值无效（需为 true 或 false），已跳过 init 字段" ;;
     ja:init_invalid)       echo "setup.toml:[lifecycle] init の値が無効です（true または false にしてください）。init フィールドは省略されます" ;;
@@ -319,6 +323,8 @@ Subcommands:
                 Overwrite setup.toml with the template default. Existing
                 setup.toml, .env, and .env.generated are saved to
                 setup.toml.bak, .env.bak, and .env.generated.bak.
+                An existing backup with other content is kept; the new
+                one becomes .bak.1, .bak.2, and so on.
                 Without --yes, prompts for confirmation; non-tty
                 without --yes refuses to proceed.
   deploy [--stage S] [--output D] [--dry-run] [-y|--yes]
@@ -419,7 +425,9 @@ Apply-only options (ADR-00000036):
                         apply that would have to (a first-time bootstrap,
                         or a stale absolute source in the first
                         `[[volumes]]` entry) is refused instead, and the
-                        plain `apply` settles it.
+                        plain `apply` settles it. A missing absolute
+                        source triggers this rewrite only for a workspace
+                        mount targeting /home/<user>/work or /work.
 
 Outputs (apply only — both derived artifacts, gitignored):
   <output>/.env.generated   Resolved variables + SETUP_* drift metadata

@@ -434,6 +434,23 @@ _resolve_deploy_context() {
   _rdc_out["logging_per_svc_str"]="${_logging_per_svc_str}"
 }
 
+_resolve_deploy_restart() {
+  local _value="${1-}"
+  local -n _rdr_out="${2:?"${FUNCNAME[0]}: missing out var"}"
+  if [[ -z "${_value}" ]]; then
+    _rdr_out="unless-stopped"
+    return 0
+  fi
+  if ! _validate_restart "${_value}"; then
+    _log_warn setup deploy_lifecycle_restart_invalid \
+      "display=$(_setup_msg lifecycle deploy_restart_invalid) (restart=${_value})" \
+      "restart=${_value}" "fallback=unless-stopped"
+    _rdr_out="unless-stopped"
+    return 0
+  fi
+  _rdr_out="${_value}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_resolved_compose <base> <stage> <image_ref> <container> <out>
 #                            [<binds_assoc>] [<ctx_assoc>] [<modes_assoc>]
@@ -585,10 +602,8 @@ _generate_resolved_compose() {
   # silent override. apply does no schema revalidation, so a hand-edited
   # value is validated here and a malformed one falls back to the default
   # rather than breaking `docker compose up` (mirrors _emit_restart_line).
-  local _restart="${_grc_ctx["restart_policy"]:-}"
-  if ! _validate_restart "${_restart}"; then
-    _restart="unless-stopped"
-  fi
+  local _restart=""
+  _resolve_deploy_restart "${_grc_ctx["restart_policy"]:-}" _restart
 
   {
     printf '# AUTO-GENERATED self-contained field deploy compose. DO NOT EDIT.\n'

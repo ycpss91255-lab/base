@@ -18,6 +18,35 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "_canonical_gitignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)" {
+  run _canonical_gitignore_entries
+  assert_success
+  assert_line '.env.bak.[0-9]*'
+  assert_line '.env.generated.bak.[0-9]*'
+  assert_line '.env.local.bak.[0-9]*'
+  assert_line '.setup.conf.bak.[0-9]*'
+  assert_line 'setup.toml.bak.[0-9]*'
+  assert_line '.setup.conf.local.bak.[0-9]*'
+  refute_line '*.bak.[0-9]*'
+}
+
+@test "_sync_gitignore: git ignores every numbered backup setup reset can write (#2732)" {
+  git -C "${TMP_DIR}" init -q
+  run _sync_gitignore "${TMP_DIR}/.gitignore"
+  assert_success
+  local _f
+  for _f in setup.toml.bak.1 .env.bak.2 .env.generated.bak.12 .env.local.bak.3 .setup.conf.bak.4 .setup.conf.local.bak.5; do
+    : > "${TMP_DIR}/${_f}"
+    run git -C "${TMP_DIR}" check-ignore -q -- "${_f}"
+    assert_success
+  done
+  for _f in notes.bak.1 data.csv.bak.2; do
+    : > "${TMP_DIR}/${_f}"
+    run git -C "${TMP_DIR}" check-ignore -q -- "${_f}"
+    assert_failure
+  done
+}
+
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   # _sync_logging_gitignore (added in PR-B) reads setup.conf via
@@ -76,14 +105,20 @@ teardown() {
 .env.local.toml
 .env.generated
 .env.bak
+.env.bak.[0-9]*
 .env.generated.bak
+.env.generated.bak.[0-9]*
 .env.local.bak
+.env.local.bak.[0-9]*
 env.local.toml
 compose.yaml
 .setup.conf.bak
+.setup.conf.bak.[0-9]*
 setup.toml.bak
+setup.toml.bak.[0-9]*
 .setup.conf.local
 .setup.conf.local.bak
+.setup.conf.local.bak.[0-9]*
 setup.local.toml
 coverage/
 .Dockerfile.generated
@@ -359,14 +394,20 @@ EOF
 .env.local.toml
 .env.generated
 .env.bak
+.env.bak.[0-9]*
 .env.generated.bak
+.env.generated.bak.[0-9]*
 .env.local.bak
+.env.local.bak.[0-9]*
 env.local.toml
 compose.yaml
 .setup.conf.bak
+.setup.conf.bak.[0-9]*
 setup.toml.bak
+setup.toml.bak.[0-9]*
 .setup.conf.local
 .setup.conf.local.bak
+.setup.conf.local.bak.[0-9]*
 setup.local.toml
 coverage/
 .Dockerfile.generated

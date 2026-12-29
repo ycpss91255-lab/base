@@ -1432,6 +1432,39 @@ _wsc_emit_blanks() {
   done
 }
 
+_wsc_slurp_tpl() {
+  local _tpl="${1:?}" _toml="${2:?}"
+  local -n _wst_out="${3:?}"
+  local __line __ml_open='^[^#=]+=[[:space:]]*("""|'"'''"')(.*)$' __ml_close __ml_part
+  _wst_out=()
+  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+    if (( _toml )) && [[ "${__line}" =~ ${__ml_open} ]]; then
+      __ml_part="${BASH_REMATCH[2]}"
+      __ml_close="${BASH_REMATCH[1]}"
+      [[ "${__ml_close}" == '"""' ]] && __ml_close='(^|[^\\])(\\\\)*"""'
+      while [[ ! "${__ml_part}" =~ ${__ml_close} ]]; do
+        IFS= read -r __ml_part || [[ -n "${__ml_part}" ]] || break
+        __line+=$'\n'"${__ml_part}"
+      done
+    fi
+    _wst_out+=("${__line}")
+  done < "${_tpl}"
+}
+
+_wsc_skip_removed_line() {
+  if [[ -z "${1}" ]]; then
+    __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
+  elif [[ "${1}" =~ ^[[:space:]]*# ]]; then
+    if (( __wsc_nw > 0 && __wsc_skip_blank > __wsc_blank )); then
+      __wsc_blank=${__wsc_skip_blank}
+    fi
+    __aot_skip=2
+    _wsc_emit "${1}"
+  else
+    __wsc_skip_blank=0
+  fi
+}
+
 # _wsc_end_table
 #
 # _wsc_end_table [eof]
@@ -1496,29 +1529,6 @@ _wsc_begin_table() {
 # `[volumes]` to something that is not the workspace bind. One for every
 # other save.
 #
-# Removing an entry of an array of tables COMPACTS the ones after it, and
-# for every family but one that is simply the list getting shorter. Slot
-# 1 of `[volumes]` is the workspace bind, identified by POSITION and
-# nothing else, so a removal there promotes the operator's next mount
-# into the workspace position. Measured on a two-mount file, both ways:
-#   - the promoted source EXISTS on this machine ->
-#     `_reconcile_workspace_path` reads it as a deliberately pinned
-#     workspace and warns about nothing, so WS_PATH resolves to the
-#     operator's data directory and the container's workspace binds
-#     there instead of the repo;
-#   - the source is ABSENT -> the stale-path branch WARNs and overwrites
-#     that bind with the portable workspace mount on the next apply, so
-#     the operator's own mount is gone from the file.
-# Neither outcome is a removal of `mount_1`, and both are silent at the
-# moment the operator asks for one.
-#
-# So the save is REFUSED, before the rewrite is built and with <dst>
-# untouched -- the answer the converter already gives for the six INI
-# shapes it cannot represent faithfully, rather than guessing. The
-# message names the CLEAR instead: an empty `mount_1` is the published
-# opt-out, `setup.sh` does not re-populate it, and it moves no other
-# slot. Clearing is not removing; only the removal is contained here.
-#
 # NARROW, or it would be a blanket ban on `remove` over `[volumes]`. The
 # question asked is whether anything is LEFT to occupy slot 1, which is
 # exactly `__aot_empty` not naming `volumes`: a removal that empties the
@@ -1541,7 +1551,7 @@ _wsc_refuse_ws_slot_move() {
   (( ${__aot_total[volumes]:-0} >= 1 )) || return 1
   [[ -z "${__aot_empty[volumes]:-}" ]] || return 1
   _log_err conf conf_write_ws_slot_refused \
-    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. That bind would become the container's workspace when its source exists on this machine, and would itself be overwritten by the portable workspace mount on the next apply when it does not. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index. base#1233 carries how the workspace bind should be identified." \
+    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. That bind would become the container's workspace when its source exists on this machine. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index. base#1233 carries how the workspace bind should be identified." \
     "file=${_dst}" "key=${_slot}"
   return 0
 }
@@ -1630,9 +1640,7 @@ _write_setup_conf() {
   # first so the subsequent truncate-and-rewrite is safe regardless of
   # whether dst and tpl are distinct files.
   local -a __tpl_lines=()
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
-    __tpl_lines+=("${__line}")
-  done < "${_tpl}"
+  _wsc_slurp_tpl "${_tpl}" "${__toml}" __tpl_lines
 
   # Write to a sibling temp file and atomically `mv` it over _dst at the
   # very end. The previous in-place `: > "${_dst}"` truncated the user's
@@ -1765,11 +1773,6 @@ _write_setup_conf() {
     return 1
   fi
 
-  # Walk state: __current is the table whose scalar keys are in scope;
-  # __aot_cur the array-of-tables path whose block is in scope (one of
-  # the two is always empty); __aot_skip says what to do with the body of
-  # the current block: 0 copy, 1 drop (removed), 2 drop its key lines
-  # (replaced, the new fields already written).
   local __current="" __aot_cur="" __aot_skip=0 __nskey __raw __rest __hdr __kv __fields
   # __wsc_blank: blank lines read and not yet written (see _wsc_emit);
   # __wsc_nw: non-blank lines written so far; __wsc_tbl_*: where the
@@ -1811,23 +1814,6 @@ _write_setup_conf() {
       __aot_skip=0
       if _conf_toml_aot_nskey "${__p}" "${__aot_seen["${__p}"]}" __nskey; then
         if [[ -n "${__removed[${__nskey}]+x}" ]]; then
-          # REMOVAL COMPACTS: skipping this block renumbers every block
-          # after it. That is correct for every family but one. Slot 1 of
-          # `[volumes]` is the workspace bind, identified by POSITION and
-          # nothing else, so `remove volumes.mount_1` would make what was
-          # `mount_2` into the workspace -- and
-          # `_reconcile_workspace_path` then either honours the promoted
-          # source as a pinned workspace (silently, when it exists) or
-          # overwrites the operator's own bind with the portable
-          # workspace mount. Such a save never reaches this line:
-          # `_wsc_refuse_ws_slot_move` declines it up front, with the
-          # file untouched, whenever anything would be left to promote.
-          # base#1233 still carries how the workspace bind SHOULD be
-          # identified, and ADR-00000022 publishes the positional
-          # convention any answer would depart from; the refusal contains
-          # the edit without answering either, and writes nothing that
-          # would commit to an answer -- the same note
-          # `_setup_remove`'s header carries one level up.
           __emitted[${__nskey}]=1
           __aot_skip=1
           __wsc_tail_removed=1
@@ -1871,11 +1857,7 @@ _write_setup_conf() {
       continue
     fi
     if (( __aot_skip == 1 )); then
-      if [[ -z "${__line}" ]]; then
-        __wsc_skip_blank=$(( __wsc_skip_blank + 1 ))
-      else
-        __wsc_skip_blank=0
-      fi
+      _wsc_skip_removed_line "${__line}"
       continue
     fi
     if (( __aot_skip == 2 )) && _conf_is_kv_line "${__line}"; then
