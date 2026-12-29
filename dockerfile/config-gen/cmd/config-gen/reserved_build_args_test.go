@@ -339,3 +339,66 @@ func TestCheckReservedBuildArgsKeyWithEquals(t *testing.T) {
 		assertTargetArchFrame(t, fr, lower, "2")
 	})
 }
+
+func TestCheckNumberedTargetArchConflict(t *testing.T) {
+	const arch = "[build]\ntarget_arch = \"arm64\"\n"
+	const twoArgs = "[build]\narg_1 = \"PYTHON_VERSION=3.12\"\narg_2 = \"TARGETARCH=amd64\"\n"
+	cases := []struct {
+		name      string
+		layers    []string
+		wantLayer int
+		wantLine  string
+		wantKey   string
+	}{
+		{"same layer", []string{"[build]\ntarget_arch = \"arm64\"\narg_1 = \"TARGETARCH=amd64\"\n"}, 0, "3", "build.arg_1"},
+		{"same layer empty value", []string{"[build]\ntarget_arch = \"arm64\"\narg_2 = \"TARGETARCH=\"\n"}, 0, "3", "build.arg_2"},
+		{"lower target_arch upper arg_N", []string{arch, twoArgs}, 1, "3", "build.arg_2"},
+		{"lower arg_N upper target_arch", []string{twoArgs, arch}, 0, "3", "build.arg_2"},
+		{"three layers middle replaces lower arg_1", []string{"[build]\narg_1 = \"TARGETARCH=386\"\n", "[build]\narg_2 = \"PYTHON_VERSION=3.12\"\narg_1 = \"TARGETARCH=amd64\"\n", arch}, 1, "3", "build.arg_1"},
+		{"three layers lower arg_1 kept while middle adds arg_2", []string{"[build]\narg_1 = \"TARGETARCH=amd64\"\n", "[build]\narg_2 = \"PYTHON_VERSION=3.12\"\n", arch}, 0, "2", "build.arg_1"},
+		{"three layers middle arg_N with unrelated upper", []string{arch, twoArgs, "[gui]\nmode = \"off\"\n"}, 1, "3", "build.arg_2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := make([]string, len(tc.layers))
+			for i, src := range tc.layers {
+				paths[i] = writeLayer(t, src)
+			}
+			status, fr := runCheckRaw(t, paths...)
+			if status != 1 {
+				t.Fatalf("check = %d, frames = %q; want status 1", status, fr)
+			}
+			assertTargetArchFrame(t, fr, paths[tc.wantLayer], tc.wantLine)
+			if fr[0][6] != tc.wantKey {
+				t.Errorf("frame key = %q, want %q", fr[0][6], tc.wantKey)
+			}
+		})
+	}
+}
+
+func TestCheckNumberedBuildArgsAccepted(t *testing.T) {
+	const both = "[build]\ntarget_arch = \"arm64\"\narg_1 = \"TARGETARCH=amd64\"\n"
+	cases := []struct {
+		name   string
+		layers []string
+	}{
+		{"TARGETARCH alone", []string{"[build]\narg_1 = \"TARGETARCH=arm64\"\n"}},
+		{"upper layer clears target_arch", []string{both, "[build]\ntarget_arch = \"\"\n"}},
+		{"override clears target_arch and sets arg_1", []string{"[build]\ntarget_arch = \"arm64\"\n", "[build]\ntarget_arch = \"\"\narg_1 = \"TARGETARCH=amd64\"\n"}},
+		{"upper layer clears conflicting arg_1", []string{both, "[build]\narg_1 = \"\"\n"}},
+		{"upper layer replaces conflicting arg_1", []string{both, "[build]\narg_1 = \"PYTHON_VERSION=3.12\"\n"}},
+		{"other numbered args with target_arch", []string{"[build]\ntarget_arch = \"arm64\"\narg_1 = \"APT_MIRROR_UBUNTU=mirror.example.org\"\narg_2 = \"APT_MIRROR_DEBIAN=deb.example.org\"\narg_3 = \"TZ=Asia/Tokyo\"\narg_4 = \"PYTHON_VERSION=3.12\"\narg_5 = \"MYARG=TARGETARCH\"\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			paths := make([]string, len(tc.layers))
+			for i, src := range tc.layers {
+				paths[i] = writeLayer(t, src)
+			}
+			status, fr := runCheckRaw(t, paths...)
+			if status != 0 || len(fr) != 0 {
+				t.Fatalf("check = %d, frames = %q; want status 0 and no frame", status, fr)
+			}
+		})
+	}
+}

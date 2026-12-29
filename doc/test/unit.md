@@ -2698,7 +2698,7 @@ fixture bytes, since the bridge reports no position.
 | `s7 corpus: every fixture's own verdict, event and key are the bridge's, its apply _layer_verdict's` | Each fixture's verdict is the bridge's --kv status on it: 1 for refuse, 0 for accept and for a differs:<exception> verdict, which the generator refuses on purpose while the bridge reads it. A refuse verdict's event and key are the ones the bridge's refusal message names, and every fixture's apply is _layer_verdict's verdict on it, so a fixture the generator accepts and apply refuses is recorded as such. A fixture with no `# expect:` line fails here, as in the Go half (base#1443 review round 4 finding 1). |
 | `s7 corpus: no file of corpus/s7 but a fixture names a fixture` | The base#1395 plan's corpus rule: readers discover fixtures by globbing and no index or manifest file lists them, so adding a fixture touches no shared file. No other file of corpus/s7 names a corpus/s7 fixture (base#1443 review round 4 finding 1). |
 
-### test/bats/unit/config_gen_schema_values_spec.bats (15)
+### test/bats/unit/config_gen_schema_values_spec.bats (17)
 
 The Go generator's schema.Validate and the shell's _schema_validate must
 accept and refuse the same values. Both read one shared table,
@@ -2724,6 +2724,8 @@ the shell's word and not the Go package's.
 | `reserved build args: shell and config-gen check both refuse keys containing equals for USER_* and conflicting TARGETARCH (#3071)` | - |
 | `reserved build args: shell and config-gen check both accept keys containing equals that name no reserved arg (#3071)` | - |
 | `reserved build args: config-gen check reports a three-layer TARGETARCH conflict at the layer whose args take effect (#3071)` | - |
+| `reserved build args: shell and config-gen check agree on numbered arg_N TARGETARCH conflicts and guards (#3071)` | - |
+| `reserved build args: config-gen check reports numbered arg_N TARGETARCH conflict at the numbered key file and line (#3071)` | - |
 
 ### test/bats/unit/config_gen_spec.bats (17)
 

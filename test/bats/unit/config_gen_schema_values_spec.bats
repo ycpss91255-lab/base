@@ -548,3 +548,151 @@ TOML
   [ "${_f[4]}" = "6" ]
   [ "${_f[3]}" = "${TEMP_DIR}/middle.toml" ]
 }
+
+_write_numbered_fixtures() {
+  local _f="${1}"
+  mkdir -p "${_f}"
+  cat > "${_f}/both.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+arg_1 = "TARGETARCH=amd64"
+TOML
+  cat > "${_f}/empty_val.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+arg_2 = "TARGETARCH="
+TOML
+  cat > "${_f}/arch.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+TOML
+  cat > "${_f}/arg.toml" <<'TOML'
+[build]
+arg_1 = "PYTHON_VERSION=3.12"
+arg_2 = "TARGETARCH=amd64"
+TOML
+  cat > "${_f}/alone.toml" <<'TOML'
+[build]
+arg_1 = "TARGETARCH=arm64"
+TOML
+  cat > "${_f}/clear_arch.toml" <<'TOML'
+[build]
+target_arch = ""
+TOML
+  cat > "${_f}/clear_arg.toml" <<'TOML'
+[build]
+arg_1 = ""
+TOML
+  cat > "${_f}/replace_arg.toml" <<'TOML'
+[build]
+arg_1 = "PYTHON_VERSION=3.12"
+TOML
+  cat > "${_f}/others.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+arg_1 = "APT_MIRROR_UBUNTU=mirror.example.org"
+arg_2 = "APT_MIRROR_DEBIAN=deb.example.org"
+arg_3 = "TZ=Asia/Tokyo"
+arg_4 = "PYTHON_VERSION=3.12"
+arg_5 = "MYARG=TARGETARCH"
+TOML
+}
+
+_parity_numbered_case() {
+  local _want="${1}" _name="${2}" _base_src="${3}" _local_src="${4-}"
+  local _bin="${CONFIG_GEN_BIN:-config-gen}"
+  local _notpl="${TEMP_DIR}/notpl"
+  local _dir="${TEMP_DIR}/num_${_name}"
+  local _sh_rc=0 _cg_rc=0 _sh_out=""
+  if [[ ! -f "${_notpl}/script/docker/wrapper/setup.sh" ]]; then
+    mkdir -p "${_notpl}/script/docker/wrapper"
+    cp /source/dist/script/docker/wrapper/setup.sh "${_notpl}/script/docker/wrapper/setup.sh"
+    ln -s /source/dist/script/docker/lib "${_notpl}/script/docker/lib"
+  fi
+  mkdir -p "${_dir}"
+  cp "${_base_src}" "${_dir}/setup.toml"
+  local -a _sh_args=(apply --base-path "${_dir}")
+  local -a _cg_args=(check "${_dir}/setup.toml")
+  if [[ -n "${_local_src}" ]]; then
+    cp "${_local_src}" "${_dir}/override.toml"
+    _sh_args+=(--local-conf "${_dir}/override.toml")
+    _cg_args+=("${_dir}/override.toml")
+  fi
+  _sh_out="$(SETUP_LANG=en WRAPPER_TRANSCRIPT=false LOG_FORMAT=text \
+    bash "${_notpl}/script/docker/wrapper/setup.sh" "${_sh_args[@]}" 2>&1)" || _sh_rc=$?
+  "${_bin}" "${_cg_args[@]}" >/dev/null 2>&1 || _cg_rc=$?
+  if [[ "${_want}" == refuse ]]; then
+    [[ "${_sh_rc}" -ne 0 && "${_sh_out}" == *TARGETARCH* && "${_sh_out}" == *target_arch* && "${_cg_rc}" -eq 1 ]] \
+      || { printf '%s: want targetarch refuse, got shell=%s config-gen=%s (%s)\n' "${_name}" "${_sh_rc}" "${_cg_rc}" "${_sh_out//$'\n'/ }"; return 1; }
+  else
+    [[ "${_sh_rc}" -eq 0 && "${_cg_rc}" -eq 0 ]] \
+      || { printf '%s: want accept, got shell=%s config-gen=%s (%s)\n' "${_name}" "${_sh_rc}" "${_cg_rc}" "${_sh_out//$'\n'/ }"; return 1; }
+  fi
+}
+
+_assert_targetarch_numbered_frame() {
+  local _want_file="${1}" _want_line="${2}" _want_key="${3}"
+  shift 3
+  local _bin="${CONFIG_GEN_BIN:-config-gen}" _rc=0
+  local -a _f=()
+  "${_bin}" check "$@" 2>"${TEMP_DIR}/numbered.err" || _rc=$?
+  [ "${_rc}" -eq 1 ]
+  mapfile -d '' -t _f < "${TEMP_DIR}/numbered.err"
+  [ "${#_f[@]}" -eq 8 ]
+  [ "${_f[2]}" = "conf_build_arg_targetarch_conflict" ]
+  [ "${_f[3]}" = "${_want_file}" ]
+  [ "${_f[4]}" = "${_want_line}" ]
+  [ "${_f[6]}" = "${_want_key}" ]
+  [[ "${_f[7]}" == *TARGETARCH* && "${_f[7]}" == *target_arch* ]]
+}
+
+@test "reserved build args: shell and config-gen check agree on numbered arg_N TARGETARCH conflicts and guards (#3071)" {
+  local _f="${TEMP_DIR}/num_fx" _bad=() _out=""
+  _write_numbered_fixtures "${_f}"
+  _out="$(_parity_numbered_case refuse "same" "${_f}/both.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case refuse "empty" "${_f}/empty_val.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case refuse "lower_arch" "${_f}/arch.toml" "${_f}/arg.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case refuse "lower_arg" "${_f}/arg.toml" "${_f}/arch.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case accept "alone" "${_f}/alone.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case accept "cleared_arch" "${_f}/both.toml" "${_f}/clear_arch.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case accept "cleared_arg" "${_f}/both.toml" "${_f}/clear_arg.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case accept "replaced_arg" "${_f}/both.toml" "${_f}/replace_arg.toml")" || _bad+=("${_out}")
+  _out="$(_parity_numbered_case accept "others" "${_f}/others.toml")" || _bad+=("${_out}")
+  printf '%s\n' "${_bad[@]}"
+  [ "${#_bad[@]}" -eq 0 ]
+}
+
+@test "reserved build args: config-gen check reports numbered arg_N TARGETARCH conflict at the numbered key file and line (#3071)" {
+  local _d="${TEMP_DIR}/num_diag"
+  mkdir -p "${_d}"
+  cat > "${_d}/same.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+arg_1 = "TARGETARCH=amd64"
+TOML
+  _assert_targetarch_numbered_frame "${_d}/same.toml" "3" "build.arg_1" "${_d}/same.toml"
+
+  cat > "${_d}/arch.toml" <<'TOML'
+[build]
+target_arch = "arm64"
+TOML
+  cat > "${_d}/arg.toml" <<'TOML'
+[build]
+arg_1 = "PYTHON_VERSION=3.12"
+arg_2 = "TARGETARCH=amd64"
+TOML
+  _assert_targetarch_numbered_frame "${_d}/arg.toml" "3" "build.arg_2" "${_d}/arg.toml" "${_d}/arch.toml"
+  _assert_targetarch_numbered_frame "${_d}/arg.toml" "3" "build.arg_2" "${_d}/arch.toml" "${_d}/arg.toml"
+
+  cat > "${_d}/lower.toml" <<'TOML'
+[build]
+arg_1 = "TARGETARCH=386"
+TOML
+  cat > "${_d}/middle.toml" <<'TOML'
+[build]
+arg_2 = "PYTHON_VERSION=3.12"
+arg_1 = "TARGETARCH=amd64"
+TOML
+  _assert_targetarch_numbered_frame "${_d}/middle.toml" "3" "build.arg_1" \
+    "${_d}/lower.toml" "${_d}/middle.toml" "${_d}/arch.toml"
+}
