@@ -1775,7 +1775,7 @@ _dfm_smoke_rewrite() {
     }
     # Emit the buffered statement as it stands.
     function emit(   i) {
-      for (i = 1; i <= nb; i++) { print buf[i] }
+      for (i = 1; i <= nb; i++) { print buf[i] cr[i] }
     }
     # Emit the buffered statement with the FIRST wholesale smoke source
     # re-rooted at prefix, wherever in the statement that source sits.
@@ -1787,7 +1787,7 @@ _dfm_smoke_rewrite() {
           sub(retired "/?", prefix, line)
           done = 1
         }
-        print line
+        print line cr[i]
       }
     }
     function reset() {
@@ -1857,7 +1857,9 @@ _dfm_smoke_rewrite() {
       }
     }
     {
-      buf[++nb] = $0
+      nb++
+      cr[nb] = sub(/\r$/, "", $0) ? "\r" : ""
+      buf[nb] = $0
       joined = joined $0
       if ($0 ~ /\\[ \t]*$/) {
         sub(/\\[ \t]*$/, " ", joined)
