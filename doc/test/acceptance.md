@@ -56,9 +56,10 @@ each time:
 - **Custom configuration runtime checks** -- edits `setup.toml` and
   `.env.local` directly with non-default values (`environment`,
   `.env.local`, `volumes`, `network.mode = bridge` with a port mapping,
-  `network.ipc = private` with `resources.shm_size`), regenerates the
-  derived files via `just docker setup apply`, and adds a custom
-  Dockerfile stage started with `just docker run -t <stage> -d`, verifies
+  `network.ipc = private` with `resources.shm_size`), adds a custom
+  Dockerfile stage, then deletes and regenerates the derived files via
+  the single `just docker setup apply` above, starts the stage with
+  `just docker run -t <stage> -d`, verifies
   every effective value inside the running container (including repeated
   status and `RestartCount` observation for the custom stage), asserts
   full teardown of containers, networks and volumes on both success and
