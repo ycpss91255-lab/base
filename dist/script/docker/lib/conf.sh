@@ -1496,13 +1496,6 @@ _wsc_begin_table() {
 # `[volumes]` to something that is not the workspace bind. One for every
 # other save.
 #
-# So the save is REFUSED, before the rewrite is built and with <dst>
-# untouched -- the answer the converter already gives for the six INI
-# shapes it cannot represent faithfully, rather than guessing. The
-# message names the CLEAR instead: an empty `mount_1` is the published
-# opt-out, `setup.sh` does not re-populate it, and it moves no other
-# slot. Clearing is not removing; only the removal is contained here.
-#
 # NARROW, or it would be a blanket ban on `remove` over `[volumes]`. The
 # question asked is whether anything is LEFT to occupy slot 1, which is
 # exactly `__aot_empty` not naming `volumes`: a removal that empties the

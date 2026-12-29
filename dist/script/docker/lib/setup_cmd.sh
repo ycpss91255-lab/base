@@ -1138,13 +1138,6 @@ _setup_add() {
   else
     _sa_below=("${_sa_layers[@]:0:${#_sa_layers[@]}-1}")
   fi
-  # A FAILED READ IS NOT AN EMPTY LIST. Taken as one, the slot search
-  # below finds no entry, picks index 1, and the write lands on top of
-  # whatever is already there while reporting success -- an `add` that
-  # overwrites. `_conf_load_layers` has already said what went wrong
-  # (`conf_toml_merge_failed`: it refuses to report an empty
-  # configuration as a loaded one), so this stops BEFORE any write
-  # rather than restating the cause.
   if ! _conf_load_layers _SETUP_ADD_EFF "${_sa_below[@]}"; then
     _log_err setup conf_write_failed \
       "display=$(_setup_msg errors invalid_value): ${_section}.${_list} -- the effective configuration could not be read, so the slot to append at is unknown and nothing was written" \
@@ -1876,8 +1869,6 @@ _setup_apply() {
     _out_dir="$(cd -- "${_output}" && pwd -P)"
   fi
 
-  # Two halves, because neither alone is both safe and complete.
-  #
   # The bootstrap -- no <repo>/setup.toml at all -- is PREVENTED below,
   # before the reconciliation runs, by requiring the repo's own layer to
   # exist. That is the case an orchestrator actually hits (a fresh clone

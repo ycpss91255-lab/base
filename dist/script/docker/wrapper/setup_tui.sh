@@ -2249,8 +2249,6 @@ _edit_list_section() {
           "$(_tui_msg "${_entry_key}")" "${_err_key}" || true
         ;;
       "${_prefix}"*)
-        # Direct edit: click item -> inputbox. Empty value marks the key
-        # for removal (no separate Edit/Remove sub-menu).
         _edit_list_entry "${_section}" "${_prefix}" "${_choice#"${_prefix}"}" \
           "$(_tui_msg "${_entry_key}")" "${_err_key}" || true
         ;;
@@ -2269,7 +2267,6 @@ _edit_list_entry() {
   _cur="$(_override_get "${_nskey}" "")"
   while :; do
     _v="$(_tui_inputbox "${_title}" "${_prompt}" "${_cur}")" || return 0
-    # Empty input = delete the entry (user opted out).
     if [[ -z "${_v}" ]]; then
       if [[ "${_nskey}" == volumes.mount_1 ]]; then
         _override_set "${_nskey}" ""
