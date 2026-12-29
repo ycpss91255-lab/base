@@ -485,6 +485,14 @@ _pins_arg_lines() {
   grep -nE "^[[:space:]]*ARG[[:space:]]+${2}=" "${1}" || true
 }
 
+_pins_fetch() (
+  local _tmp
+  _tmp="$(mktemp)" || return 1
+  trap 'rm -f -- "${_tmp}"' EXIT
+  curl -fsSL --retry 5 --retry-all-errors -o "${_tmp}" -- "${1}" || return 1
+  cat -- "${_tmp}"
+)
+
 # _pins_checksum_digests <version> <spec...>
 #
 # Each spec is <ARG>@asset:<url> or <ARG>@file:<url>:<asset>; {version} in
@@ -514,13 +522,13 @@ _pins_checksum_digests() {
       if [[ "${_url}" == file://* ]]; then
         _body="$(cat -- "${_url#file://}")" || return 1
       else
-        _body="$(curl -fsSL -- "${_url}")" || return 1
+        _body="$(_pins_fetch "${_url}")" || return 1
       fi
       _digest="$(awk -v n="${_name}" '$2 == n || $2 == "*" n { print $1; exit }' <<< "${_body}")"
     elif [[ "${_url}" == file://* ]]; then
       _digest="$(sha256sum < "${_url#file://}")" || return 1
     else
-      _digest="$(curl -fsSL -- "${_url}" | sha256sum)" || return 1
+      _digest="$(_pins_fetch "${_url}" | sha256sum)" || return 1
     fi
     _digest="${_digest%% *}"
     if [[ ! "${_digest}" =~ ^[0-9a-fA-F]{64}$ ]]; then
