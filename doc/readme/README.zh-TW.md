@@ -269,7 +269,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 6a9caad59702 2664c4c820f0 -->
+<!-- sync: per-repo-runtime-configuration 37c876dd161d a301c25e14e2 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -302,7 +302,15 @@ setup 只在第一次 scaffold，之後永不覆寫，你自己的值放在那�
 `mount_1` 為真實來源；清空該欄即可放棄掛 workspace。
 `./.base/dist/script/base/init.sh --gen-conf` 做同樣的單純複製，該檔已存在時
 會拒絕（`--force` 會先把現有的 `setup.toml`、`.env`、`.env.generated` 備份成
-`setup.toml.bak`、`.env.bak`、`.env.generated.bak`）。
+`setup.toml.bak`、`.env.bak`、`.env.generated.bak`；既有備份內容不同時會保留，
+新備份改名為 `<name>.bak.1`、`.bak.2`…）。
+
+備份不會自動刪除，`just docker prune` 也不會清。確定全部不需要後，在 repo 根目錄
+自行刪除（拿掉最後的 `xargs` 那段只會列出檔名）：
+
+```bash
+ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
 ### 單一 conf、15 個 section
@@ -470,7 +478,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 資料，重生永遠安全。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands 783f1d9ffc65 40939ee2063b -->
+<!-- sync: setupsh-subcommands 4c9921f57876 a85dd0b1bf8c -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -484,9 +492,9 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 | `set <section>.<key> <value>` | 寫單一鍵值。`--local` 改寫 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加時，若寫的 section 已被 `setup.local.toml` 定義會指名警告 |
 | `show <section>[.<key>]` | 讀單鍵或整 section |
 | `list [<section>]` | key = value 形式的 dump |
-| `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`。可加 `--local` |
+| `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`，但 `mount_*` 不使用第 1 個位置（保留給工作目錄，要設定請用 `setup set volumes.mount_1 <來源>:<容器路徑>`）。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值刪除。可加 `--local` |
-| `reset [-y\|--yes]` | 回復 template 預設；舊 `setup.toml` → `setup.toml.bak`、舊 `.env` → `.env.bak`、舊 `.env.generated` → `.env.generated.bak`。不會動 `.env.local` |
+| `reset [-y\|--yes]` | 回復 template 預設；備份舊 `setup.toml`、`.env`、`.env.generated` 為 `<檔名>.bak`（既有備份內容不同時保留原檔並改用 `.bak.1`、`.bak.2`…）。不會動 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；見 [field-deploy.md](../guide/field-deploy.md) |
 
 有型別的鍵會走 `_tui_conf.sh` 的 validator（與 TUI 同一套）。`set` / `add` /
@@ -495,7 +503,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 只印 help：v0.11.0 拿掉隱式 `apply` 的紀錄見
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored a3a31b52be28 aa89eb3d4fc7 -->
+<!-- sync: derived-artifacts-gitignored 67994caa97c3 dac951e34bf9 -->
 ### 衍生檔（gitignored）
 
 - `.env.generated` — compose 插值用的變數（含解析後的 `PROJECT_NAME`）
@@ -515,7 +523,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 > **從 v0.43.0 之前升級**：`.env` 以前是手寫檔。`just base upgrade` 會在任何
 > 東西重生它之前，先幫你把手寫的 `.env` 改名成 `.env.local`。若你略過那條
 > 升級路徑而先跑了 `setup`，只有當該檔是舊的插值 cache 時值才會留在
-> `.env.bak`，否則請從自己的備份還原。
+> `.env.bak`（既有備份內容不同時則為 `.env.bak.1`…），否則請從自己的備份還原。
 
 `setup.local.toml` 在上一層是同樣的形狀：gitignored、屬於你、工具永不改寫。
 它是設定的*輸入*而不是產出 —— 見
