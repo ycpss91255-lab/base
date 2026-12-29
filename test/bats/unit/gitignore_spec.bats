@@ -495,21 +495,133 @@ EOF
   assert_output "1"
 }
 
-# why: #692 LF-only presence-match constraint
-@test "_sync_gitignore: documented constraint -- CRLF entries are not matched (LF-only) (#692)" {
-  # _sync_managed_entries decides presence with `grep -qxF` (exact whole-LF-line
-  # match). A .gitignore saved with CRLF stores `.env\r`, which is NOT equal to
-  # `.env`, so the canonical entry is treated as missing and re-appended -- the
-  # file then carries both `.env\r` and `.env`. This pins that documented
-  # LF-only constraint (downstream .gitignore must use LF); a future CRLF
-  # normalisation would flip this to a single-entry assertion.
-  local _f="${TMP_DIR}/.gitignore"
-  printf '.env\r\ncompose.yaml\r\n' > "${_f}"
-  _sync_gitignore "${_f}"
-  # The CRLF-terminated `.env\r` is preserved AND a fresh LF `.env` is appended.
-  run grep -c '^\.env$' "${_f}"
-  assert_output "1"
-  assert [ "$(grep -c $'\.env\r$' "${_f}")" -eq 1 ]
+_canonical_without() {
+  local _entry _skip _found
+  while IFS= read -r _entry; do
+    [[ -n "${_entry}" ]] || continue
+    _found=0
+    for _skip in "$@"; do
+      if [[ "${_entry}" == "${_skip}" ]]; then
+        _found=1
+        break
+      fi
+    done
+    (( _found )) || printf '%s\n' "${_entry}"
+  done < <(_canonical_gitignore_entries)
+}
+
+_to_crlf() {
+  local _line
+  while IFS= read -r _line; do
+    printf '%s\r\n' "${_line}"
+  done
+}
+
+@test "_sync_gitignore: matches CRLF entries without duplicating and preserves CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf '# user\r\n.env\r\ncompose.yaml\r\ncustom/\r\n' > "${_f}"
+  {
+    printf '# user\r\n.env\r\ncompose.yaml\r\ncustom/\r\n'
+    printf '# managed by template (do not remove)\r\n'
+    _canonical_without .env compose.yaml | _to_crlf
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_gitignore: complete CRLF file is left byte-identical without appending (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  {
+    printf '# user\r\n# managed by template (do not remove)\r\n'
+    _canonical_gitignore_entries | _to_crlf
+  } > "${_f}"
+  cp -- "${_f}" "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_gitignore: CRLF file with existing CRLF marker appends only missing entries in CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  {
+    printf '# user\r\n# managed by template (do not remove)\r\n'
+    _canonical_without log/ /deploy/ | _to_crlf
+  } > "${_f}"
+  {
+    cat -- "${_f}"
+    printf 'log/\r\n/deploy/\r\n'
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_gitignore: CRLF file without trailing newline terminates last line and appends in CRLF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf '# user\r\n.env\r\ncompose.yaml' > "${_f}"
+  {
+    printf '# user\r\n.env\r\ncompose.yaml\r\n'
+    printf '# managed by template (do not remove)\r\n'
+    _canonical_without .env compose.yaml | _to_crlf
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_gitignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  printf '# user-crlf\r\n.env\r\n# user-lf\ncompose.yaml\n# managed by template (do not remove)\r\n' > "${_f}"
+  {
+    cat -- "${_f}"
+    _canonical_without .env compose.yaml
+  } > "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+}
+
+@test "_sync_gitignore: preserves pre-existing duplicate entries in CRLF file without adding another (#2994)" {
+  local _f="${TMP_DIR}/.gitignore" _want="${TMP_DIR}/want"
+  {
+    printf '.env\r\n.env\r\n'
+    _canonical_without .env | _to_crlf
+  } > "${_f}"
+  cp -- "${_f}" "${_want}"
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
+  run _sync_gitignore "${_f}"
+  assert_success
+  run cmp -- "${_want}" "${_f}"
+  assert_success
 }
 
 # why: Trailing-newline guarantee
