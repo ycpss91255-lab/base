@@ -1602,3 +1602,91 @@ _assert_prune_query_fail_line() {
   assert_output --partial "mockuser/mockimg:devel-kept-ffff66666666"
   refute_output --partial "cccc33333333"
 }
+
+_seed_left_reasons_matrix() {
+  _kept_images_setup
+  : > "${DOCKER_STORE_FILE}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/kept"
+  local _now
+  _now="$(TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T' -1)"
+  _prune_seed_kept "${CO_A}" mockuser/mockimg:other "sha256:1111111111110000000000000000000000000000000000000000000000000001" "${CO_B_ID}" "2020-01-01T00:00:00Z" >/dev/null
+  _prune_seed_kept "${CO_A}" mockuser/mockimg:elsewhere "sha256:6666666666660000000000000000000000000000000000000000000000000006" "99999999999999999999999999999999" "2020-01-01T00:00:00Z" >/dev/null
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:nosrc "sha256:2222222222220000000000000000000000000000000000000000000000000002" "" "2020-01-01T00:00:00Z" >/dev/null
+  _prune_seed_kept "${CO_B}" mockuser/mockimg:fresh "sha256:3333333333330000000000000000000000000000000000000000000000000003" "${CO_A_ID}" "${_now}" >/dev/null
+  printf 'mockuser/mockimg:badrec-kept-444444444444\tsha256:4444444444440000000000000000000000000000000000000000000000000004\t%s\t2020-01-01T00:00:00Z\n' "${CO_A_ID}" >> "${DOCKER_STORE_FILE}"
+  _prune_seed_kept "${CO_A}" mockuser/mockimg:qfail "sha256:5555555555550000000000000000000000000000000000000000000000000005" "${CO_B_ID}" "2020-01-01T00:00:00Z" >/dev/null
+}
+
+_reason_for_tag() {
+  local _line
+  _line="$(grep -F "$1" <<< "${output}" | head -n 1)"
+  [[ "${_line}" =~ \((.+)\)$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+_assert_left_reasons_locale() {
+  local _lang="$1" _old_head="$2" _head_rx="$3" _else_rx="$4" _nosrc_rx="$5" _young_rx="$6" _rec_rx="$7" _qfail_rx="$8"
+  local _head _r_other _r_else _r_nosrc _r_young _r_rec _r_qfail
+  : > "${DOCKER_RMI_LOG}"
+  : > "${DOCKER_FAIL_LOG}"
+  DOCKER_FAIL_INSPECT_FMT="base.image.checkout" DOCKER_FAIL_INSPECT_TARGET="555555555555" \
+    run bash "${CO_A}/prune.sh" --lang "${_lang}" --images
+  assert_success
+  assert [ -s "${DOCKER_FAIL_LOG}" ]
+  refute_output --partial "()"
+  refute_output --partial "${_old_head}"
+  assert_output --partial "docker rmi <tag>"
+  _head="$(grep -F 'docker rmi <tag>' <<< "${output}" | head -n 1)"
+  [[ "${_head,,}" =~ ${_head_rx} ]]
+  _r_other="$(_reason_for_tag "mockuser/mockimg:other-kept-111111111111")"
+  _r_else="$(_reason_for_tag "mockuser/mockimg:elsewhere-kept-666666666666")"
+  _r_nosrc="$(_reason_for_tag "mockuser/mockimg:nosrc-kept-222222222222")"
+  _r_young="$(_reason_for_tag "mockuser/mockimg:fresh-kept-333333333333")"
+  _r_rec="$(_reason_for_tag "mockuser/mockimg:badrec-kept-444444444444")"
+  _r_qfail="$(_reason_for_tag "mockuser/mockimg:qfail-kept-555555555555")"
+  [[ "${_r_other}" == *"${CO_B_REAL}"* ]]
+  [[ "${_r_else,,}" =~ ${_else_rx} ]]
+  [[ "${_r_nosrc,,}" =~ ${_nosrc_rx} ]]
+  [[ "${_r_young,,}" =~ ${_young_rx} ]]
+  [[ "${_r_rec,,}" =~ ${_rec_rx} ]]
+  [[ "${_r_qfail,,}" =~ ${_qfail_rx} ]]
+  assert_equal "$(printf '%s\n' "${_r_else}" "${_r_nosrc}" "${_r_young}" "${_r_rec}" "${_r_qfail}" | sort -u | wc -l)" 5
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  printf '%s\n' "${_head#*INFO : }" >> "${TEMP_DIR}/left_heads"
+}
+
+@test "prune.sh --images lists actual left-alone reasons and heading without empty parens in all four languages (base#1551)" {
+  _seed_left_reasons_matrix
+  : > "${TEMP_DIR}/left_heads"
+  _assert_left_reasons_locale en "another directory may still need them" \
+    '(left alone|not removed|kept|not deleted)' \
+    '(another|other).*(director|checkout)' \
+    '(does not record|no.*record|unrecorded|unknown source)' \
+    '(new|recent|cutoff|until|(^|[^[:alpha:]])age([^[:alpha:]]|$)|old enough|not reached|within|young|time)' \
+    '(record|mismatch|suffix|unverified|does not match|no matching)' \
+    '(query|lookup|inspect|read|check|could not|failed|unable)'
+  _assert_left_reasons_locale zh-TW "可能還有其他目錄需要" \
+    '(沒有刪除|未刪除|保留)' \
+    '(另一個|其他).*(目錄|checkout)' \
+    '(沒有記錄|無來源記錄|沒有來源|無記錄)' \
+    '(未達|未滿|時間|期限|太新|建立時間)' \
+    '(紀錄|記錄|後綴)' \
+    '(查詢|讀取|檢查|無法|失敗)'
+  _assert_left_reasons_locale zh-CN "可能还有其他目录需要" \
+    '(没有删除|未删除|保留)' \
+    '(另一个|其他).*(目录|checkout)' \
+    '(没有记录|无来源记录|没有来源|无记录)' \
+    '(未达|未满|时间|期限|太新|创建时间)' \
+    '(记录|后缀)' \
+    '(查询|读取|检查|无法|失败)'
+  _assert_left_reasons_locale ja "別のディレクトリが必要としている可能性があるため" \
+    '(残しました|削除しませんでした|削除せず|保持)' \
+    '(別の|他の).*(ディレクトリ|checkout)' \
+    '(記録なし|記録がない|記録がありません)' \
+    '(時間|経過|未満|新しい|期限|満たない)' \
+    '(記録|一致|不一致|サフィックス)' \
+    '(取得|照会|確認|読み取|クエリ|失敗|でき)'
+  assert_equal "$(sort -u "${TEMP_DIR}/left_heads" | wc -l)" 4
+}
