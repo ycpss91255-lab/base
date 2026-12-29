@@ -34,8 +34,18 @@ nothing would report it.
 
 ### Recovering local settings after an upgrade
 
-Run `just docker setup apply` in each clone that still has a hand-written
-`.env`. If `.env.local` was absent, look there for your settings. If it
+After upgrading, run `just docker setup apply`, `just docker build` or
+`just docker run` once in each clone before using `docker compose` directly.
+The upgrade leaves local files in place for rollback. Until the first
+apply, Compose may fail because `.env.local` does not yet exist.
+
+In v0.42.0, a value in `setup.toml` took precedence over the same variable
+in a hand-written `.env`. After migration, `.env.local` takes precedence
+over the defaults from `setup.toml`. If the two values differ, the container
+now receives the local value. Remove the variable from `.env.local` to use
+the shared default.
+
+If `.env.local` was absent, look there for your settings. If it
 already existed, check the backup named in the warning (`.env.bak`,
 `.env.bak.1`, and so on). Compose never loads the backup. Copy only the
 settings you want into `.env.local`. A warning stops when that file defines
