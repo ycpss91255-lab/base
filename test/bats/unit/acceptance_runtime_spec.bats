@@ -915,3 +915,63 @@ _assert_failed_for() {
   grep -qi 'volume' <<<"${output}" \
     || fail "failure output must name leftover volume: ${output}"
 }
+
+_wrap_double() {
+  mv "${BIN_DIR}/${1}" "${BIN_DIR}/${1}.orig"
+  cat > "${BIN_DIR}/${1}"
+  chmod +x "${BIN_DIR}/${1}"
+}
+
+_drop_custom_setting() {
+  export DROPPED_TSV="${1}"
+  _wrap_double _capture_service_state <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+"${STATE_DIR}/bin/_capture_service_state.orig" "$@"
+tsv="${STATE_DIR}/svcs/${1}/${DROPPED_TSV}"
+base="${STATE_DIR}/dropped_base.tsv"
+[[ -f "${base}" ]] || cp "${tsv}" "${base}"
+awk 'FILENAME==ARGV[1]{b[$0]=1; next} !($0 in b)' "${base}" "${tsv}" > "${STATE_DIR}/dropped_rows.tsv"
+while IFS=$'\t' read -r left right; do
+  if [[ "${DROPPED_TSV}" != "volumes.tsv" ]]; then
+    printf '%s\t%s\n' "${left}" "${right}" >> "${STATE_DIR}/dropped.tsv"
+    continue
+  fi
+  while IFS= read -r file; do
+    printf '%s\t%s\n' "${right}" "$(head -n1 "${file}")" >> "${STATE_DIR}/dropped.tsv"
+  done < <(find "${left}" -type f)
+done < "${STATE_DIR}/dropped_rows.tsv"
+cp "${base}" "${tsv}"
+EOF
+}
+
+_error_line_has() {
+  local _line _re _ok
+  while IFS= read -r _line; do
+    [[ "${_line}" == ERROR:* ]] || continue
+    _ok=1
+    for _re in "$@"; do
+      grep -Eqi -- "${_re}" <<<"${_line}" || _ok=0
+    done
+    (( _ok )) && return 0
+  done <<<"${output}"
+  return 1
+}
+
+_assert_dropped_setting_reported() {
+  local _name="${1}" _key _val
+  _assert_failed_for "${_name}"
+  [[ -s "${STATE_DIR}/dropped.tsv" ]] \
+    || fail "missing ${_name} runtime check: no non-default ${_name} value was ever applied"
+  while IFS=$'\t' read -r _key _val; do
+    [[ -n "${_val}" ]] || continue
+    _error_line_has "(${_name//./\\.}|${_key})" "${_val}" && return 0
+  done < "${STATE_DIR}/dropped.tsv"
+  fail "no ERROR line names ${_name} and its expected value when the setting is absent: ${output}"
+}
+
+@test "acceptance custom runtime: names environment and the expected value when the variable is absent from the container (#2706)" {
+  _drop_custom_setting env.tsv
+  _run_acceptance ""
+  _assert_dropped_setting_reported "environment"
+}
