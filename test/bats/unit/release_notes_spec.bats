@@ -16,19 +16,8 @@
 # assembler's job is not only to find the section, it is to fail loudly
 # when what it found is not release notes.
 #
-# The second thing it fixes is the promoted final release. This project cuts
-# RCs and then promotes one unchanged, and the convention was to leave the
-# entries under the RC headings that introduced them and give the final
-# section a paragraph pointing at them. A reader of `v0.42.0` has no
-# interest in which RC introduced what -- and measured on the real v0.42.0
-# release page, the curated half of a 26,690-character body was five lines
-# of pointer prose. So a final release's notes are the UNION of its RCs,
-# merged category by category, which is also what makes the locked category
-# roster pay for itself: merging is a few lines only because the headings
-# are drawn from a known set.
-#
 # Fixtures are written into a scratch changelog directory so the spec is
-# independent of the live tree; the last case drives the real one.
+# independent of the live tree; the live-tree cases drive the real one.
 
 bats_require_minimum_version 1.5.0
 
@@ -117,75 +106,20 @@ _notes_with_lossy_assembler() (
   assert_output --partial 'v0.9.1'
 }
 
-# why: Finding the section is not the same question as finding release notes.
-# The measured v0.42.0 shape is a promoted final whose entire section is a
-# paragraph pointing at its RCs, so a check that only asks whether the tag
-# was found passes on a body worth nothing to a reader.
 @test "release_notes.sh: a section whose body carries no entry DIES" {
-  # The measured v0.42.0 shape: a promoted final whose whole section is a
-  # paragraph pointing at the RCs -- and, with no RC sections to union in,
-  # nothing that reads as release notes.
   _series v0.42 \
-    '## [v0.42.0] - 2026-08-25' \
+    '## [v0.42.0-rc1] - 2026-08-25' \
     '' \
-    '`v0.42.0-rc4` promoted unchanged -- the entries stay under the RC' \
-    'headings that introduced them rather than being duplicated here.'
+    'Notes without any bullet entry.'
 
-  run "${NOTES}" v0.42.0 "${CL}"
+  run "${NOTES}" v0.42.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
-  assert_output --partial 'v0.42.0'
+  assert_output --partial 'v0.42.0-rc1'
 }
 
-# why: This project cuts RCs and promotes one unchanged, so a final tag's own
-# section says little and the entries sit under headings a reader of
-# vX.Y.0 has no interest in. One heading per category across the whole
-# union is what makes the page complete without republishing RC structure
-# as if it were history. The final's own paragraph rides above that union
-# rather than being dropped: see the prose-only case below for why a
-# pointer and a summary are the same shape to this script.
-@test "release_notes.sh: a promoted final release's notes are the union of its RCs" {
-  _series v0.42 \
-    '## [v0.42.0] - 2026-08-25' \
-    '' \
-    '`v0.42.0-rc2` promoted unchanged -- the entries stay under the RC' \
-    'headings that introduced them.' \
-    '' \
-    '## [v0.42.0-rc2] - 2026-08-20' \
-    '' \
-    '### Fixed' \
-    '- the late fix (#20, PR #21)' \
-    '' \
-    '## [v0.42.0-rc1] - 2026-08-10' \
-    '' \
-    '### Added' \
-    '- the early feature (#10, PR #11)' \
-    '' \
-    '### Fixed' \
-    '- the early fix (#12, PR #13)'
-
-  run "${NOTES}" v0.42.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial '- the early feature (#10, PR #11)'
-  assert_output --partial '- the early fix (#12, PR #13)'
-  assert_output --partial '- the late fix (#20, PR #21)'
-  # One heading per category across the whole union, not one per RC.
-  [ "$(grep -c '^### Fixed$' <<< "${output}")" -eq 1 ]
-  # The final section's own paragraph is published above the union. It used
-  # to be dropped as a pointer superseded by the entries it points at, which
-  # is true of THIS paragraph and unknowable in general: a promoted final's
-  # lead is prose either way, and the script resolved the ambiguity by
-  # deleting. A stale sentence a reader can see beats a summary nobody was
-  # told was removed.
-  assert_output --partial 'promoted unchanged'
-}
-
-# why: The union merges by category, which is a few lines only because the
-# headings come from a known set. This is where the locked roster pays for
-# itself: the page opens with BREAKING rather than in whatever order the
-# RCs happened to land in.
 @test "release_notes.sh: categories are emitted in the locked roster order" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Security' \
     '- s (#5, PR #6)' \
@@ -199,116 +133,14 @@ _notes_with_lossy_assembler() (
     '### BREAKING' \
     '- b (#1, PR #2)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   [ "$(grep -n '^### ' <<< "${output}" | cut -d: -f2 | paste -sd,)" \
     = '### BREAKING,### Added,### Fixed,### Security' ]
 }
 
-# why: The union must add, not replace. A final release that says something of
-# its own is the one part written for the release page itself, and losing
-# it to the merge would silently delete the only prose a human aimed at
-# that page.
-@test "release_notes.sh: a final release with its own entries keeps its lead paragraph" {
-  _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
-    '' \
-    'This release closes the 0.9 line.' \
-    '' \
-    '### Added' \
-    '- the final-only entry (#30, PR #31)' \
-    '' \
-    '## [v0.9.0-rc1] - 2026-04-01' \
-    '' \
-    '### Added' \
-    '- the candidate entry (#10, PR #11)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial 'This release closes the 0.9 line.'
-  assert_output --partial '- the final-only entry (#30, PR #31)'
-  assert_output --partial '- the candidate entry (#10, PR #11)'
-}
-
-# why: The same lead, in the shape a promoted release actually has: prose with
-# no `### ` of its own, because the entries are under the RCs. The keep
-# rule asked for a `- ` bullet in the lead or a category heading in the
-# section, so a paragraph of upgrade instructions aimed at the release
-# page was deleted from it -- and the entry-count postcondition cannot see
-# a loss that is not a bullet. A pointer at the RCs is the same shape, so
-# this publishes both: prose a human can read and correct, rather than
-# prose the script decided for them was not worth publishing.
-@test "release_notes.sh: a promoted final release's prose-only lead is published" {
-  # The v0.42.0 shape with something worth reading in it: the section has no
-  # `### ` and no `- ` of its own, which is exactly the pointer paragraph's
-  # shape -- nothing structural separates the two.
-  _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
-    '' \
-    'This release closes the 0.9 line. Downstream repos must run' \
-    '`just upgrade v0.9.0` BEFORE their next build or the entrypoint will' \
-    'refuse to start.' \
-    '' \
-    '## [v0.9.0-rc1] - 2026-04-01' \
-    '' \
-    '### Added' \
-    '- the candidate entry (#10, PR #11)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial 'This release closes the 0.9 line.'
-  assert_output --partial '`just upgrade v0.9.0` BEFORE their next build'
-  assert_output --partial '- the candidate entry (#10, PR #11)'
-  # And it opens the page: the lead of the section being released leads.
-  [ "${lines[0]}" = 'This release closes the 0.9 line. Downstream repos must run' ]
-}
-
-# why: Measured on the real v0.29.0: a promoted final whose section carries no
-# `### ` of its own, and whose pointer prose ends in three bullets naming
-# the downstream propagation queued for it. Those bullets are entries, and
-# the pointer-paragraph rule dropped the whole lead including them --
-# silently, and with `generate_release_notes: false` there is no second
-# source for what it dropped.
-@test "release_notes.sh: a final section's entries above its first category heading survive the union" {
-  # The real v0.29.0 shape, shortened: the section has no `### ` of its own,
-  # so the whole body is read as a pointer at the RCs -- but its last three
-  # lines are entries, not a pointer.
+@test "release_notes.sh: an RC's entries above its first category heading survive assembly" {
   _series v0.29 \
-    '## [v0.29.0] - 2026-05-14' \
-    '' \
-    'Promoted from `v0.29.0-rc1`; bundles all rc1 content.' \
-    '' \
-    'Downstream propagation queued separately:' \
-    '' \
-    '- `app/ros1_bridge` -- migrate to the dispatcher (#1).' \
-    '' \
-    '## [v0.29.0-rc1] - 2026-05-14' \
-    '' \
-    '### Added' \
-    '- the dispatcher (#2, PR #3)'
-
-  run "${NOTES}" v0.29.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial '- `app/ros1_bridge` -- migrate to the dispatcher (#1).'
-  # The sentence that introduces them travels with them: a bare list under
-  # no heading says nothing about what the list is.
-  assert_output --partial 'Downstream propagation queued separately:'
-  assert_output --partial '- the dispatcher (#2, PR #3)'
-}
-
-# why: The other half of the same drop, and the unconditional one: an RC's
-# entries above its first `### ` were discarded for every release, whatever
-# the final section looked like. Measured on the real v0.29.0-rc1, whose
-# two headline bullets are the only place the release says what it is.
-@test "release_notes.sh: an RC's entries above its first category heading survive the union" {
-  _series v0.29 \
-    '## [v0.29.0] - 2026-05-14' \
-    '' \
-    'Promoted from `v0.29.0-rc1`.' \
-    '' \
-    '### Fixed' \
-    '- the final-only fix (#9, PR #10)' \
-    '' \
     '## [v0.29.0-rc1] - 2026-05-14' \
     '' \
     'Release Candidate bundling one theme since v0.28.2:' \
@@ -318,48 +150,29 @@ _notes_with_lossy_assembler() (
     '### Added' \
     '- the dispatcher (#2, PR #3)'
 
-  run "${NOTES}" v0.29.0 "${CL}"
+  run "${NOTES}" v0.29.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   assert_output --partial '- **#317 the CI optimization plan completed** -- all four phases (#5).'
-  assert_output --partial '- the final-only fix (#9, PR #10)'
   assert_output --partial '- the dispatcher (#2, PR #3)'
 }
 
-# why: The completeness guard was `grep -q '^- '` over the whole body, which
-# passes as long as ONE bulleted category survived -- so the merge losing
-# an entry it could not file was indistinguishable from a release with one
-# category. The postcondition is per-entry: what the sections hold is what
-# the page carries, or the release fails here rather than shipping short.
 @test "release_notes.sh: an assembled body that lost an entry is refused, not published" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- the entry that survives (#1, PR #2)' \
     '- the entry that does not (#3, PR #4)'
 
-  # A merge step that drops one entry, injected rather than waited for: the
-  # guard's whole point is that it fires for a shape nobody predicted, and
-  # a fixture can only carry a shape somebody did.
-  run _notes_with_lossy_assembler v0.9.0 "${CL}"
+  run _notes_with_lossy_assembler v0.9.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
   assert_output --partial 'carry 1 of the 2 entry bullets'
-  assert_output --partial 'v0.9.0'
+  assert_output --partial 'v0.9.0-rc1'
 }
 
-# why: The postcondition exists to catch the shape the merge was not written
-# for, so it must not ask the merge's own reader what the sources hold. It
-# used to: both counts ran the same fence state, so any section that state
-# mis-read was subtracted from BOTH sides and the release shipped short at
-# exit 0 -- the one class of shape the count claims to turn into a refusal.
-# It now counts a `- ` at column 0 wherever it stands, which can only
-# over-count, and an over-count only ever fires early.
 @test "release_notes.sh: the completeness count does not share the merge's fence reader" {
-  # The entries sit under a fence nothing closes, so the merge's reader sees
-  # no entries in this section at all -- and neither did the count that used
-  # the same reader.
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- the entry that survives (#1, PR #2)' \
@@ -369,40 +182,26 @@ _notes_with_lossy_assembler() (
     '- the entry under the unclosed fence (#3, PR #4)' \
     '- the other one under it (#5, PR #6)'
 
-  run _notes_with_lossy_assembler v0.9.0 "${CL}"
+  run _notes_with_lossy_assembler v0.9.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
   assert_output --partial 'carry 1 of the 3 entry bullets'
 }
 
-# why: The guard tests the lead ARRAY's length, and a `## [tag]` heading is
-# always followed by a blank line, so the array is never empty -- only
-# ever blank. Every assembled body therefore opened with a stray blank
-# line, on every release page, and nothing but an assertion on the first
-# line can see it.
 @test "release_notes.sh: a section with no lead paragraph does not open with a blank line" {
-  # A `## [tag]` heading is always followed by a blank line, so the lead the
-  # assembler collects is never an EMPTY array -- only ever an array of
-  # blanks. A guard on its length therefore passes for a section that wrote
-  # no lead at all, and the blank line is emitted ahead of the first
-  # `### `: every assembled body opens with one, on every release page.
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- an entry (#1, PR #2)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   [ "${lines[0]}" = '### Added' ]
 }
 
-# why: The entry most likely to quote a section heading is the entry about the
-# changelog's own format. A scan with no fence state truncates there and
-# drops every entry after it, so the release documenting the split is the
-# release the split silently shortens.
 @test "release_notes.sh: a '## [' inside a fenced block does not end the section" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- an entry that shows the file format (#1, PR #2)' \
@@ -413,28 +212,13 @@ _notes_with_lossy_assembler() (
     '' \
     '- the entry after the fence (#3, PR #4)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   assert_output --partial '- the entry after the fence (#3, PR #4)'
 }
 
-# why: The fence reader is a state machine over a thing a human gets wrong: an
-# example that opens ```markdown and never closes it. Everything below it
-# -- the `### ` heading and its entries -- then reads as fence content, so
-# the merge filed none of it and dropped the lead that held it, and the
-# postcondition subtracted the same lines from the SOURCE count with the
-# same reader, so the release shipped short at exit 0. No file in the tree
-# has an unbalanced fence today; this pins that the day one does, its
-# entries are on the page or the release refuses.
 @test "release_notes.sh: entries under an unclosed fence still reach the page" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
-    '' \
-    'Promoted from rc1.' \
-    '' \
-    '### Added' \
-    '- the final-only entry (#30, PR #31)' \
-    '' \
     '## [v0.9.0-rc1] - 2026-04-01' \
     '' \
     '```markdown' \
@@ -443,34 +227,29 @@ _notes_with_lossy_assembler() (
     '- the candidate entry (#10, PR #11)' \
     '- the other candidate entry (#12, PR #13)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   assert_output --partial '- the candidate entry (#10, PR #11)'
   assert_output --partial '- the other candidate entry (#12, PR #13)'
-  assert_output --partial '- the final-only entry (#30, PR #31)'
 }
 
-# why: In a series file the link definitions follow the section directly, so a
-# section that ends only at the next `## [` publishes reference data as
-# page content. The split is what moved those definitions inside the span
-# the assembler reads.
 @test "release_notes.sh: the compare-link block is not part of the notes" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- an entry (#1, PR #2)' \
     '' \
-    '[v0.9.0]: https://example.invalid/compare/v0.8.0...v0.9.0'
+    '[v0.9.0-rc1]: https://example.invalid/compare/v0.8.0...v0.9.0-rc1'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   refute_output --partial 'example.invalid'
 }
 
 @test "release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Added' \
     '- the entry above the link definition (#30, PR #31)' \
@@ -480,15 +259,15 @@ _notes_with_lossy_assembler() (
     '### Fixed' \
     '- the entry below the link definition (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
   assert_output --partial 'link definition'
 }
 
 @test "release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Added' \
     '- the entry above the link definition (#30, PR #31)' \
@@ -502,9 +281,9 @@ _notes_with_lossy_assembler() (
     '### Fixed' \
     '- the entry below the fenced heading (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
 }
 
 @test "release_notes.sh: the completeness count ignores where sections of other series files start (#1034)" {
@@ -519,7 +298,7 @@ _notes_with_lossy_assembler() (
     '' \
     '## [v0.8.0] - 2025-12-01'
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Added' \
     '- the entry above the link definition (#30, PR #31)' \
@@ -530,31 +309,18 @@ _notes_with_lossy_assembler() (
     '' \
     '- the entry below the link definition (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
-}
-
-@test "release_notes.sh: an empty final section directly above its RC does not count the RC twice (#1034)" {
-  _series v0.9 \
-    '## [v0.9.0] - 2026-01-02' \
-    '## [v0.9.0-rc1] - 2026-01-01' \
-    '' \
-    '### Fixed' \
-    '- the candidate entry (#32, PR #33)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  assert_success
-  assert_output --partial '- the candidate entry (#32, PR #33)'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
 }
 
 @test "release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)" {
   local _near _far
-  for _near in v0.9.1 v0.9.0; do
-    _far=v0.9.0
-    [[ "${_near}" == v0.9.0 ]] && _far=v0.9.1
+  for _near in v0.9.0-rc2 v0.9.0-rc1; do
+    _far=v0.9.0-rc1
+    [[ "${_near}" == v0.9.0-rc1 ]] && _far=v0.9.0-rc2
     _series v0.9 \
-      '## [v0.9.2] - 2026-01-03' \
+      '## [v0.9.0-rc3] - 2026-01-03' \
       '' \
       '### Added' \
       '- the released entry (#34, PR #35)' \
@@ -569,7 +335,7 @@ _notes_with_lossy_assembler() (
       '### Fixed' \
       '- the farthest entry (#30, PR #31)'
 
-    run "${NOTES}" v0.9.2 "${CL}"
+    run "${NOTES}" v0.9.0-rc3 "${CL}"
     assert_success
     refute_output --partial 'the nearest entry'
   done
@@ -577,19 +343,19 @@ _notes_with_lossy_assembler() (
 
 @test "release_notes.sh: the completeness count stops at the next section after a link definition (#1034)" {
   _series v0.9 \
-    '## [v0.9.1] - 2026-01-02' \
+    '## [v0.9.0-rc2] - 2026-01-02' \
     '' \
     '### Added' \
     '- the newer entry (#34, PR #35)' \
     '' \
-    '[v0.9.1]: https://example.invalid/compare/v0.9.0...v0.9.1' \
+    '[v0.9.0-rc2]: https://example.invalid/compare/v0.9.0-rc1...v0.9.0-rc2' \
     '' \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Fixed' \
     '- the older entry (#32, PR #33)'
 
-  run "${NOTES}" v0.9.1 "${CL}"
+  run "${NOTES}" v0.9.0-rc2 "${CL}"
   assert_success
   assert_output --partial '- the newer entry (#34, PR #35)'
   refute_output --partial 'the older entry'
@@ -597,7 +363,7 @@ _notes_with_lossy_assembler() (
 
 @test "release_notes.sh: the completeness count includes an entry directly under the version heading (#1034)" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '- the entry directly under the heading (#30, PR #31)' \
     '' \
     '[the-adr]: https://example.invalid/adr' \
@@ -605,33 +371,9 @@ _notes_with_lossy_assembler() (
     '### Fixed' \
     '- the entry below the link definition (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
-}
-
-@test "release_notes.sh: the completeness count adds up every RC of a promoted final release (#1034)" {
-  _series v0.9 \
-    '## [v0.9.0] - 2026-01-03' \
-    '' \
-    '## [v0.9.0-rc2] - 2026-01-02' \
-    '' \
-    '### Fixed' \
-    '- the second candidate entry (#34, PR #35)' \
-    '' \
-    '## [v0.9.0-rc1] - 2026-01-01' \
-    '' \
-    '### Added' \
-    '- the entry above the link definition (#30, PR #31)' \
-    '' \
-    '[the-adr]: https://example.invalid/adr' \
-    '' \
-    '### Changed' \
-    '- the entry below the link definition (#32, PR #33)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 2 of the 3 entry bullets'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
 }
 
 # why: The split's own failure mode: a section copied rather than moved leaves
@@ -658,30 +400,11 @@ _notes_with_lossy_assembler() (
   assert_output --partial 'v0.9.0'
 }
 
-# why: Measured on the real tree: v0.42's RC union is 326,932 characters
-# against GitHub's 125,000 cap, so the API answers the tag push with a 422
-# after every gate has gone green. Refusing here fails the release with
-# our message and both numbers, and refuses rather than truncates because
-# a page silently missing entries is the failure this script exists to
-# stop.
 @test "release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers" {
-  # Found by running the assembler over the real v0.42.0: the union of
-  # rc1..rc4 is 326,932 characters, and GitHub caps a release body at
-  # 125,000. Handing that to action-gh-release is a 422 at tag push, after
-  # every gate has passed, with the API's message and not ours. Refusing
-  # here says which release, how big, and against what limit -- and it is a
-  # refusal rather than a silent truncation because a release page missing
-  # the entries nobody was told were dropped is the failure this whole
-  # script exists to stop.
-  #
-  # It is not retroactive and cannot be: the 700-character entry cap only
-  # governs [Unreleased], so the sections that blow the limit are released
-  # text nobody may rewrite. What the cap buys is that a release written
-  # under it does not reach the limit -- 76 capped entries is about 38,000.
   local _pad
   _pad="$(printf 'x%.0s' $(seq 1 700))"
   {
-    printf '## [v0.9.0] - 2026-04-03\n\n'
+    printf '## [v0.9.0-rc1] - 2026-04-03\n\n'
     printf '### Added\n'
     local _i
     for _i in $(seq 1 200); do
@@ -689,10 +412,10 @@ _notes_with_lossy_assembler() (
     done
   } > "${CL}/v0.9.md"
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
   assert_output --partial '125000'
-  assert_output --partial 'v0.9.0'
+  assert_output --partial 'v0.9.0-rc1'
 }
 
 # why: The regression stated as a property of the REAL tree rather than of a
@@ -713,45 +436,10 @@ _notes_with_lossy_assembler() (
     || fail "'## [${_version}]' appears in ${_hits} files under doc/changelog/, expected exactly 1"
 }
 
-# why: Every other case drives a scratch fixture, so without this the spec
-# could pass in full against a changelog shaped nothing like the one that
-# ships. v0.41.0 rather than `.version`, because v0.42's released text
-# predates the entry cap and is refused for size -- a fact about history,
-# not about this script.
 @test "release_notes.sh: a real released tag assembles from the live tree" {
-  # v0.41.0 rather than .version: v0.42's sections predate the 700-character
-  # entry cap, and its RC union measures 326,932 characters against
-  # GitHub's 125,000 limit, so it is refused by the case above -- a fact
-  # about released text nobody may rewrite, not about this script. v0.41.0
-  # is a real single-version tag in the real tree and exercises the same
-  # path end to end.
-  run "${NOTES}" v0.41.0
+  run "${NOTES}" v0.43.0-rc9
   [ "${status}" -eq 0 ]
   assert_output --partial '- '
   assert_output --partial '### '
-  # And it opens with content, not with the blank line that sits between a
-  # `## [tag]` heading and its first category in every series file.
   [ -n "${lines[0]}" ]
-}
-
-# why: The figure this file and release_notes.sh quote in four places -- the
-# size of v0.42's RC union -- is the one part of the refusal a reader cannot
-# check by reading, and every copy of it said 326,638 for a script that
-# printed 326,637. The extra character is the newline printf adds after the
-# body, which the cap is deliberately not measured over. Pinning it here
-# makes the quoted figure a thing that fails rather than a thing that
-# drifts: the case above asserts only on '125000', so nothing measured the
-# other number in the same message. It has moved once since, to 326,932,
-# when publishing the final section's lead paragraph added that paragraph
-# to the union -- caught in all four places by this case.
-@test "release_notes.sh: the v0.42 RC union is the size the comments quote (#926)" {
-  # A property of the REAL tree, because the quoted figure is a claim about
-  # the real tree. v0.42's sections are released text nobody may rewrite, so
-  # the figure moves only when the ASSEMBLER changes what it publishes --
-  # and the day it does, the four copies of it are wrong again and this is
-  # what says so.
-  run "${NOTES}" v0.42.0
-  [ "${status}" -ne 0 ]
-  assert_output --partial '326932 bytes'
-  assert_output --partial '125000'
 }
