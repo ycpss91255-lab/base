@@ -3424,7 +3424,7 @@ _tui_prepare() {
 
 main() {
   local -a ORIG_ARGV=("$@")
-  _transcript_begin  # capture pre-launch phase; detach before the TUI
+  _transcript_begin
   local _subcmd="" _subcmd_raw="" _bad_lang_input=""
   _tui_parse_args "$@"
   local _repo_conf="${_TUI_BASE_PATH}/setup.toml"
