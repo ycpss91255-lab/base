@@ -833,11 +833,6 @@ _just_template_dispatch() {
   assert_failure
 }
 
-# _just_base_sandbox <dir> -- the `base` namespace with every backing
-# script replaced by a recorder. The fifth and last of these. The `a/b`
-# nesting is load-bearing: justfile.base carries
-# `set working-directory := '../..'`, so the recipes run two levels up and
-# reach `./.base/dist/script/base/` and `script/base/` from there.
 _just_base_sandbox() {
   local _dir="${1}"
   mkdir -p "${_dir}/.base/dist/script/base" "${_dir}/.base/dist/script/docker/lib" \
