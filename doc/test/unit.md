@@ -3701,7 +3701,7 @@ force-rewrite).
 | `migration (entrypoint-orchestrator): the WARN notice logs dockerfile_entrypoint_advisory (base#1364)` | A WARN-severity advisory carrying an INFO-style "started" body is the mismatch the issue reports. The body has to name the advisory: a WARN that changed nothing logged as, say, upgrade_completed would be the same mismatch with a different word |
 | `dockerfile_migrate.sh: no log call uses the upgrade_started body (base#1364)` | The three runtime arms above sample the lib; this pins the rest of its log calls, none of which announces the upgrade |
 
-### test/bats/unit/dockerignore_spec.bats (12)
+### test/bats/unit/dockerignore_spec.bats (16)
 
 Unit tests for the `.dockerignore` canonical-sync helpers in
 `script/docker/lib/gitignore.sh` (#604). `_canonical_dockerignore_entries`
@@ -3724,6 +3724,10 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: idempotent — second run leaves the file unchanged (#604)` | Idempotency |
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
+| `_sync_dockerignore: matches CRLF entries without duplicating and preserves CRLF (#2994)` | - |
+| `_sync_dockerignore: CRLF file without trailing newline terminates last line and appends in CRLF (#2994)` | - |
+| `_sync_dockerignore: complete CRLF file is left byte-identical without appending (#2994)` | - |
+| `_sync_dockerignore: mixed CRLF and LF file matches both without converting existing lines and appends in LF (#2994)` | - |
 
 ### test/bats/unit/drift_spec.bats (6)
 
