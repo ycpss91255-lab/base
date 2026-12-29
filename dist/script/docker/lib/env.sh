@@ -62,6 +62,7 @@ _env_value_decode() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key _le_value
+  local LC_ALL=C
   while IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
     [[ "${_le_line}" =~ ^[[:space:]]*(\#.*)?$ ]] && continue
     if [[ ! "${_le_line}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
@@ -75,17 +76,6 @@ _load_env() {
   done < "${_le_file}"
 }
 
-# _load_env_optional sources the given env file when it is there, and does
-# nothing at all when it is not.
-#
-# The distinction it draws is between a file that is MISSING and a file
-# that is BROKEN. `.env.generated` is a configured consumer's
-# interpolation cache: a self-managed checkout (base itself -- no
-# `setup.toml`, no `.base/` subtree, a hand-authored compose.yaml) never
-# writes one and never will, so its absence is that checkout's normal
-# state and not an error to report. A file that EXISTS and fails to source
-# still aborts the caller, exactly as _load_env does.
-#
 # One rule, not five. Every wrapper faces the same question, and the
 # wrappers that answered it inline are the reason three of them answered
 # it differently: build.sh and prune.sh guarded the source, stop / run /
