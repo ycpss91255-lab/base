@@ -331,3 +331,37 @@ EOF
   assert_equal "$(ls -A "${_repo}/.setup.conf.bak")" ""
   assert_equal "$(ls -A "${_repo}/.setup.conf.local.bak")" ""
 }
+
+@test "setup apply --output keeps deferred INI files and backups untouched until plain apply (#3037)" {
+  local _repo="${TEMP_DIR}/out-repo" _out="${TEMP_DIR}/out-dir" _f
+  _i3037_drift_repo "${_repo}" 1
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --output "${_out}"
+  assert_success
+  assert [ -f "${_out}/.env.generated" ]
+  assert [ -f "${_out}/compose.yaml" ]
+  grep -Fx 'IPC_MODE=private' "${_out}/.env.generated"
+  grep -qE 'shm_size:.*777m' "${_out}/compose.yaml"
+  assert_equal "$(cd "${_repo}" && printf '%s\n' .setup.conf* | LC_ALL=C sort)" $'.setup.conf\n.setup.conf.bak\n.setup.conf.local\n.setup.conf.local.bak'
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  for _f in .setup.conf .setup.conf.local .setup.conf.bak .setup.conf.local.bak; do
+    assert_equal "$(stat -c %a "${_repo}/${_f}")" "600"
+  done
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_success
+  refute [ -e "${_repo}/.setup.conf" ]
+  refute [ -e "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  for _f in .setup.conf.bak .setup.conf.bak.1 .setup.conf.local.bak .setup.conf.local.bak.1; do
+    assert_equal "$(stat -c %a "${_repo}/${_f}")" "600"
+  done
+  assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${_repo}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+}
