@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -43,8 +44,11 @@ func TestCheckReservedUserBuildArgs(t *testing.T) {
 			if fr[0][3] != path {
 				t.Errorf("frame file = %q, want %q", fr[0][3], path)
 			}
-			if !strings.Contains(fr[0][7], tc.arg) && !strings.Contains(fr[0][6], "build.args") {
-				t.Errorf("frame key=%q display=%q, want reference to %s or build.args", fr[0][6], fr[0][7], tc.arg)
+			if !strings.Contains(fr[0][6], "build.args") {
+				t.Errorf("frame key = %q, want build.args path", fr[0][6])
+			}
+			if !strings.Contains(fr[0][7], tc.arg) {
+				t.Errorf("frame key=%q display=%q, want display to contain %s", fr[0][6], fr[0][7], tc.arg)
 			}
 		})
 	}
@@ -118,17 +122,45 @@ func TestCheckTargetArchConflictAndAllowedBuildArgs(t *testing.T) {
 	}
 }
 
+func assertTargetArchFrame(t *testing.T, fr [][]string, wantFile, wantLine string) {
+	t.Helper()
+	if len(fr) != 1 {
+		t.Fatalf("frames = %q, want 1 frame", fr)
+	}
+	f := fr[0]
+	if f[2] != "conf_build_arg_targetarch_conflict" {
+		t.Errorf("frame event = %q, want conf_build_arg_targetarch_conflict", f[2])
+	}
+	if f[3] != wantFile {
+		t.Errorf("frame file = %q, want %q", f[3], wantFile)
+	}
+	if f[4] != wantLine {
+		t.Errorf("frame line = %q, want %q", f[4], wantLine)
+	}
+	if !strings.Contains(f[7], "TARGETARCH") || !strings.Contains(f[7], "target_arch") {
+		t.Errorf("frame display = %q, want TARGETARCH and target_arch", f[7])
+	}
+	tmpl, ok := wantDisplay[f[2]]
+	if !ok {
+		t.Fatalf("wantDisplay has no row for %s", f[2])
+	}
+	if want := fmt.Sprintf(tmpl, f[6]); f[7] != want {
+		t.Errorf("frame display = %q, want %q", f[7], want)
+	}
+}
+
 func TestCheckReservedBuildArgsMergedLayers(t *testing.T) {
 	const both = "[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"amd64\"\n"
 	cases := []struct {
-		name   string
-		layers []string
-		want   int
+		name     string
+		layers   []string
+		want     int
+		wantLine string
 	}{
-		{"numbered USER_NAME", []string{"[build]\narg_1 = \"USER_NAME=alice\"\n"}, 1},
-		{"empty TARGETARCH with target_arch", []string{"[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"\"\n"}, 1},
-		{"upper layer clears target_arch", []string{both, "[build]\ntarget_arch = \"\"\n"}, 0},
-		{"upper layer replaces the args", []string{both, "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"}, 0},
+		{"numbered USER_NAME", []string{"[build]\narg_1 = \"USER_NAME=alice\"\n"}, 1, ""},
+		{"empty TARGETARCH with target_arch", []string{"[build]\ntarget_arch = \"arm64\"\n\n[[build.args]]\nkey = \"TARGETARCH\"\nvalue = \"\"\n"}, 1, "5"},
+		{"upper layer clears target_arch", []string{both, "[build]\ntarget_arch = \"\"\n"}, 0, ""},
+		{"upper layer replaces the args", []string{both, "[[build.args]]\nkey = \"PYTHON_VERSION\"\nvalue = \"3.12\"\n"}, 0, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,8 +168,22 @@ func TestCheckReservedBuildArgsMergedLayers(t *testing.T) {
 			for i, src := range tc.layers {
 				paths[i] = writeLayer(t, src)
 			}
-			if status, fr := runCheckRaw(t, paths...); status != tc.want {
+			status, fr := runCheckRaw(t, paths...)
+			if status != tc.want {
 				t.Fatalf("check = %d, frames = %q; want status %d", status, fr, tc.want)
+			}
+			if tc.want == 0 {
+				if len(fr) != 0 {
+					t.Errorf("frames = %q, want none", fr)
+				}
+				return
+			}
+			if tc.wantLine != "" {
+				assertTargetArchFrame(t, fr, paths[0], tc.wantLine)
+				return
+			}
+			if len(fr) == 0 || fr[0][3] != paths[0] || !strings.Contains(fr[0][7], "build.arg_1") {
+				t.Errorf("frames = %q, want file %q and display mentioning build.arg_1", fr, paths[0])
 			}
 		})
 	}
@@ -178,6 +224,9 @@ func TestCheckReservedUserBuildArgsInAnyLayer(t *testing.T) {
 			if fr[0][3] != lower {
 				t.Errorf("frame file = %q, want lower layer %q", fr[0][3], lower)
 			}
+			if !strings.Contains(fr[0][7], arg) {
+				t.Errorf("frame display = %q, want %s", fr[0][7], arg)
+			}
 		})
 		t.Run("upper/"+arg, func(t *testing.T) {
 			lower := writeLayer(t, custom)
@@ -188,6 +237,9 @@ func TestCheckReservedUserBuildArgsInAnyLayer(t *testing.T) {
 			}
 			if fr[0][3] != upper {
 				t.Errorf("frame file = %q, want upper layer %q", fr[0][3], upper)
+			}
+			if !strings.Contains(fr[0][7], arg) {
+				t.Errorf("frame display = %q, want %s", fr[0][7], arg)
 			}
 		})
 	}

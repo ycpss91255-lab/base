@@ -53,20 +53,21 @@ func writeLayer(t *testing.T, src string) string {
 // text the test states rather than to whatever the production table
 // holds (base#1443 review round 2 finding 1).
 var wantDisplay = map[string]string{
-	"conf_unknown_key":           "unknown key %s; no reader reads it, so the default would apply instead",
-	"conf_unknown_table":         "unknown table [%s]; no reader knows it, so its settings would be dropped",
-	"conf_top_level_key":         "key %s is written outside any table",
-	"conf_value_type_refused":    "the value of %s is not of the type the key takes",
-	"conf_value_invalid":         "the value of %s is not one the key accepts",
-	"conf_key_char_refused":      "the name %s holds a tab, LF or CR",
-	"conf_value_newline_refused": "the value of %s holds an LF or CR",
-	"conf_value_nul_refused":     "%s holds U+0000",
-	"conf_toml_parse_failed":     "the layer is not valid TOML (near %s)",
-	"conf_entry_not_table":       "%s is not a table, so the entry cannot be read",
-	"conf_entry_no_gating_field": "%s carries none of the fields its family is read from",
-	"conf_entry_unknown_field":   "%s is a field its family does not read",
-	"conf_entry_field_needs":     "%s is written without the field it is read beside",
-	"conf_family_two_spellings":  "%s is carried two ways: as a numbered key and in its family's array",
+	"conf_unknown_key":                   "unknown key %s; no reader reads it, so the default would apply instead",
+	"conf_unknown_table":                 "unknown table [%s]; no reader knows it, so its settings would be dropped",
+	"conf_top_level_key":                 "key %s is written outside any table",
+	"conf_value_type_refused":            "the value of %s is not of the type the key takes",
+	"conf_value_invalid":                 "the value of %s is not one the key accepts",
+	"conf_key_char_refused":              "the name %s holds a tab, LF or CR",
+	"conf_value_newline_refused":         "the value of %s holds an LF or CR",
+	"conf_value_nul_refused":             "%s holds U+0000",
+	"conf_toml_parse_failed":             "the layer is not valid TOML (near %s)",
+	"conf_entry_not_table":               "%s is not a table, so the entry cannot be read",
+	"conf_entry_no_gating_field":         "%s carries none of the fields its family is read from",
+	"conf_entry_unknown_field":           "%s is a field its family does not read",
+	"conf_entry_field_needs":             "%s is written without the field it is read beside",
+	"conf_family_two_spellings":          "%s is carried two ways: as a numbered key and in its family's array",
+	"conf_build_arg_targetarch_conflict": "%s (TARGETARCH) conflicts with [build] target_arch; keep only one and prefer [build] target_arch",
 }
 
 // runCheck runs `config-gen check <path>` and returns its status and its
