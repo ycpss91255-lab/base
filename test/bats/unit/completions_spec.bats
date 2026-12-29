@@ -382,3 +382,53 @@ zsh ${ZSH_TARGET}"
   run ls -A "${BASH_TARGET}"
   assert_output ""
 }
+
+@test "a just that fails changes nothing on install or uninstall (#2956)" {
+  mock_cmd "just" 'echo partial; exit 1'
+  _mine "${FISH_TARGET}"
+  run "${COMPLETIONS}" install --shell fish
+  assert_failure
+  assert_output --partial "${FISH_TARGET}"
+  assert_equal "$(cat "${FISH_TARGET}")" "mine: ${FISH_TARGET}"
+  assert [ ! -e "${FISH_TARGET}.bak" ]
+  printf 'partial\n' > "${FISH_TARGET}"
+  run "${COMPLETIONS}" uninstall --shell fish
+  assert_success
+  assert_equal "$(cat "${FISH_TARGET}" 2>/dev/null)" "partial"
+  run "${COMPLETIONS}" install --shell zsh
+  assert_failure
+  assert [ ! -e "${ZSH_TARGET}" ]
+}
+
+@test "install changes nothing when the backup cannot be written (#2956)" {
+  _mine "${BASH_TARGET}"
+  mkdir "${BASH_TARGET}.bak"
+  run "${COMPLETIONS}" install --shell bash
+  assert_failure
+  assert_equal "$(cat "${BASH_TARGET}")" "mine: ${BASH_TARGET}"
+}
+
+@test "install zsh prints nothing but the fpath hint on stdout, also with a backup (#2956)" {
+  _mine "${ZSH_TARGET}"
+  LOG_FORMAT=text run --separate-stderr "${COMPLETIONS}" install --shell zsh
+  assert_success
+  assert_output "fpath+=(${XDG_DATA_HOME}/zsh/site-functions); autoload -U compinit; compinit"
+  assert [ -f "${ZSH_TARGET}.bak" ]
+  run printf '%s\n' "${stderr}"
+  assert_output --partial "${ZSH_TARGET}.bak"
+}
+
+@test "a new loader gets the permissions of the umask (#2956)" {
+  umask 022
+  run "${COMPLETIONS}" install --shell all
+  assert_success
+  run stat -c %a "${BASH_TARGET}" "${FISH_TARGET}" "${ZSH_TARGET}"
+  assert_output $'644\n644\n644'
+}
+
+@test "--help says what happens to a user's own file (#2956)" {
+  run "${COMPLETIONS}" --help
+  assert_success
+  assert_output --partial ".bak"
+  assert_output --partial "is kept"
+}
