@@ -1040,3 +1040,28 @@ _assert_mismatch_reported() {
     _assert_mismatch_reported "${_fault}"
   done
 }
+
+_exit_stage_after_first_status() {
+  _wrap_double _fake_docker_inspect <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+"${STATE_DIR}/bin/_fake_docker_inspect.orig" "$@"
+[[ "$*" == *State.Status* || "$*" == *State.Running* ]] || exit 0
+awk -F'\t' -v OFS='\t' '$1 !~ /^other-job/ && $2!="devel" && $3=="running"{$3="exited"} {print}' \
+  "${STATE_DIR}/containers.tsv" > "${STATE_DIR}/containers.later"
+if ! cmp -s "${STATE_DIR}/containers.later" "${STATE_DIR}/containers.tsv"; then
+  printf 'stage_exited_later=1\n' >> "${STATE_DIR}/observed.log"
+fi
+mv "${STATE_DIR}/containers.later" "${STATE_DIR}/containers.tsv"
+EOF
+}
+
+@test "acceptance custom runtime: catches a custom stage that exits after the first check with RestartCount still 0 (#2706)" {
+  _exit_stage_after_first_status
+  _run_acceptance ""
+  _assert_failed_for "repeated custom stage status"
+  grep -q '^stage_exited_later=1$' "${STATE_DIR}/observed.log" \
+    || fail "missing custom stage status check: a running custom stage was never inspected"
+  _error_line_has "$(_meta_val CUSTOM_STAGE)" "running" "exited" \
+    || fail "no ERROR line names the custom stage with expected and actual status: ${output}"
+}
