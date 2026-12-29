@@ -1106,3 +1106,93 @@ _final_with_summary() {
   [ -z "${output}" ]
   [[ "${stderr}" == *125000* ]]
 }
+
+_final_with_steps() {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    "$@" \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+}
+
+@test "release_notes.sh: an RC target after a final one and a worker placeholder reference are refused with the line (#2132)" {
+  local _line
+  for _line in \
+    '1. v0.41.0 用 `./.base/upgrade.sh v0.43.0`；v0.42.0 用 `just base upgrade v0.43.0-rc9`。' \
+    '2. 每一行都應為 `ycpss91255-lab/base/.github/workflows/<worker>@v0.43.0-rc9`。'; do
+    _final_with_steps "${_line}"
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"${_line}"* ]]
+  done
+}
+
+@test "release_notes.sh: an intermediate RC does not excuse another RC sharing its leading digits (#2132)" {
+  local _declared _used
+  for _declared in rc1 rc10; do
+    _used=rc10
+    [[ "${_declared}" == rc10 ]] && _used=rc1
+    _final_with_steps \
+      "1. 先升到中繼版本 v0.43.0-${_declared}：" \
+      "   \`just base upgrade v0.43.0-${_used}\`。"
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"just base upgrade v0.43.0-${_used}"* ]]
+  done
+}
+
+@test "release_notes.sh: an intermediate RC excuses neither earlier steps, a two-digit next step, nor a later paragraph (#2132)" {
+  _final_with_steps \
+    '9. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '10. 先升到中繼版本 v0.43.0-rc9，執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '11. 更新 `ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0-rc9`。' \
+    '' \
+    '**補充說明**' \
+    '' \
+    '映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *'release-worker.yaml@v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'* ]]
+  [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '' \
+    '**補充說明**' \
+    '' \
+    '映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: numbered lines nested or fenced inside an intermediate step stay part of it (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '' \
+    '   1. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '   2. 執行下列指令：' \
+    '' \
+    '   ```bash' \
+    '   2. ./.base/upgrade.sh v0.43.0-rc9' \
+    '   ```' \
+    '' \
+    '   映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。' \
+    '2. 執行 `just base upgrade v0.43.0`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '   2. ./.base/upgrade.sh v0.43.0-rc9'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+}
