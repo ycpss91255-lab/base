@@ -710,8 +710,9 @@ _ini_upgrade_notice() {
 
 _ini_tracking() {
   local _root="$1" _mode="$2" _src _dst _err _status
-  local -n _states="$3" _paths="$4"
-  local _lookup _path
+  local -n _states="$3" _record_paths="$4"
+  local _lookup _path _service=setup
+  [[ "${_mode}" != init ]] || _service=init
   while IFS=$'\t' read -r _src _dst; do
     [[ -f "${_root}/${_src}" ]] || continue
     if [[ "${_mode}" != init ]]; then
@@ -733,13 +734,14 @@ _ini_tracking() {
       fi
       continue
     fi
-    _paths["${_src}"]="${_path}"
+    _record_paths["${_src}"]="${_path}"
     if _err="$(git -C "${_root}" ls-files --error-unmatch -- "${_src}" 2>&1 >/dev/null)"; then
       _states["${_src}"]=tracked
     else
       _status=$?
       if (( _status != 1 )); then
-        printf '%s\n' "${_err:-git ls-files failed (${_status})}" >&2
+        _log_err "${_service}" ini_to_toml_tracking_failed \
+          "display=${_err:-git ls-files failed (${_status})}"
         return "${_status}"
       fi
       _states["${_src}"]=untracked
