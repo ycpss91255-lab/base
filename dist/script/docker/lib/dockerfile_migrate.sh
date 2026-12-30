@@ -2058,8 +2058,8 @@ _migrate_runtime_dir_copy_apply() {
           _line !~ /\\$/ && NF >= 3) {
         _dest = $NF
         _quote = ""
-        if (_dest ~ /^".*"$/) {
-          _quote = "\""
+        if (_dest ~ /^".*"$/ || _dest ~ /^\047.*\047$/) {
+          _quote = substr(_dest, 1, 1)
           _dest = substr(_dest, 2, length(_dest) - 2)
         }
         _dest = _quote _dirpart(_dest) _quote
