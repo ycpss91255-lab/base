@@ -1382,3 +1382,22 @@ printf '\033[1;31mmid-publish orphan\033[0m\n'"
   assert_output --partial "transcript_complete exit_code=0"
   assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
 }
+
+@test "transcript: 復原的 .log 沿用原始檔 0640 與 0600 權限，不受收尾時 umask 影響 (#2666)" {
+  local _dir="${TMP_DIR}/log/build" _group_raw _private_raw
+  umask 027
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  umask 077
+  _kill_transcript_run "00-22222222222222222222222222222222-aabbccddeeff0011-01"
+  _group_raw="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _private_raw="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  assert_equal "$(stat -c '%a' "${_group_raw}")" "640"
+  assert_equal "$(stat -c '%a' "${_private_raw}")" "600"
+  umask 022
+  _run_transcript_harness build "TRACEPARENT='00-33333333333333333333333333333333-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_group_raw}" ]
+  assert [ ! -e "${_private_raw}" ]
+  assert_equal "$(stat -c '%a' "${_private_raw%.raw}")" "600"
+  assert_equal "$(stat -c '%a' "${_group_raw%.raw}")" "640"
+}
