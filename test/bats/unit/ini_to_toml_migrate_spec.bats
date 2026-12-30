@@ -2695,3 +2695,14 @@ _linked_pair() {
   assert_output --partial 'Kept .setup.conf. Put any settings you need in setup.toml, which is in effect'
   assert_output --partial 'Kept .setup.conf.local. Put any settings you need in setup.local.toml, which is in effect'
 }
+
+@test "check-drift keeps linked sources without requesting another apply" {
+  _linked_pair -sfn
+  run env _BASE_INIT_APPLY=1 bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  run bash script/setup.sh check-drift --base-path "$PWD"
+  refute_output --partial 'moves the original to a backup'
+  assert_success
+  assert_output --partial 'setup.toml, which is in effect'
+  assert_output --partial 'setup.local.toml, which is in effect'
+}
