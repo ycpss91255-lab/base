@@ -2202,3 +2202,28 @@ _i3037_subtree_add_repo() {
   cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
   assert_equal "$(ls -A "${_repo}/setup.local.toml.bak")" ""
 }
+
+@test "upgrade init fails with reason and touches no files when git ls-files exits non-1 (#3037)" {
+  local _repo="${TEMP_DIR}/git-ls-fail" _real_git
+  _i3037_mock_docker
+  _real_git="$(command -v git)"
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  printf '#!/bin/bash\n_has_ls=0\n_has_eu=0\nfor _a in "$@"; do\n  [[ "${_a}" == "ls-files" ]] && _has_ls=1\n  [[ "${_a}" == "--error-unmatch" ]] && _has_eu=1\ndone\nif (( _has_ls && _has_eu )); then\n  echo "fatal: index file corrupt" >&2\n  exit 128\nfi\nexec %q "$@"\n' "${_real_git}" > "${TEMP_DIR}/mock/git"
+  chmod +x "${TEMP_DIR}/mock/git"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  rm -f "${TEMP_DIR}/mock/git"
+  assert_failure
+  assert_output --partial 'fatal: index file corrupt'
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  refute [ -e "${_repo}/setup.toml" ]
+  refute [ -e "${_repo}/setup.local.toml" ]
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+}
