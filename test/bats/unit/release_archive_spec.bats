@@ -446,3 +446,223 @@ _archive_list() {
   assert_output --partial 'optional'
   assert_output --partial 'doc/'
 }
+
+@test "release-archive: archives manifest paths under RELEASE_CONTEXT_PATH keeping repo-relative layout (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/' 'docker/test/bats/smoke/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|base|.base/|the vendored base toolchain|nothing to run' \
+    'optional|smoke|test/bats/smoke/ test/smoke/|the smoke specs|no assertions'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/docker/.base/payload.txt" ]
+  [ -f "${REPO}/${DEST}/docker/test/bats/smoke/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  [ ! -e "${REPO}/${DEST}/.base" ]
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker//'
+}
+
+@test "release-archive: trailing slash in RELEASE_CONTEXT_PATH matches bare subdir without double slash (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|base|.base/|the vendored base toolchain|nothing to run'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  local _bare_output="${output}"
+  rm -rf "${REPO}/${DEST}"
+  RELEASE_CONTEXT_PATH='docker/' run _archive
+  assert_success
+  assert_output "${_bare_output}"
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/docker/.base/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  refute_output --partial 'docker//'
+}
+
+@test "release-archive: unset, empty, and dot RELEASE_CONTEXT_PATH produce identical output (#2715)" {
+  _seed 'Dockerfile' 'doc/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'optional|docs|doc/|the documentation tree|undocumented'
+  run _archive
+  assert_success
+  local _baseline="${output}"
+  [ -f "${REPO}/${DEST}/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/doc/payload.txt" ]
+  rm -rf "${REPO}/${DEST}"
+  RELEASE_CONTEXT_PATH='' run _archive
+  assert_success
+  assert_output "${_baseline}"
+  [ -f "${REPO}/${DEST}/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/doc/payload.txt" ]
+  rm -rf "${REPO}/${DEST}"
+  RELEASE_CONTEXT_PATH='.' run _archive
+  assert_success
+  assert_output "${_baseline}"
+  [ -f "${REPO}/${DEST}/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/doc/payload.txt" ]
+}
+
+@test "release-archive: extra_files stays repo-root-relative under RELEASE_CONTEXT_PATH without colliding with subdir files (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/README.md' 'README.md' 'config/'
+  printf 'subdir readme\n' > "${REPO}/docker/README.md"
+  printf 'root readme\n' > "${REPO}/README.md"
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'optional|readme|README.md|the top-level readme|undocumented'
+  RELEASE_CONTEXT_PATH='docker' RELEASE_EXTRA_FILES='README.md config/' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/docker/README.md" ]
+  [ -f "${REPO}/${DEST}/README.md" ]
+  [ -f "${REPO}/${DEST}/config/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/docker/config" ]
+  run cat "${REPO}/${DEST}/docker/README.md"
+  assert_success
+  assert_output 'subdir readme'
+  run cat "${REPO}/${DEST}/README.md"
+  assert_success
+  assert_output 'root readme'
+}
+
+@test "release-archive: missing required path under RELEASE_CONTEXT_PATH reports subdir-prefixed path and leaves no archive (#2715)" {
+  _seed 'Dockerfile' 'docker/.base/' 'docker/README.md'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|the archive would build nothing' \
+    'required|base|.base/|the vendored base toolchain|nothing to run' \
+    'optional|readme|README.md|the readme|docs lost'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_failure
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker/.base/'
+  refute_output --partial 'cannot stat'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: missing required path under trailing-slash RELEASE_CONTEXT_PATH avoids double slash (#2715)" {
+  _seed 'docker/.base/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|base|.base/|the vendored base toolchain|nothing to run'
+  RELEASE_CONTEXT_PATH='docker/' run _archive
+  assert_failure
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker//'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: absolute RELEASE_CONTEXT_PATH is rejected naming context_path without leaving archive (#2715)" {
+  _seed 'Dockerfile'
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  RELEASE_CONTEXT_PATH='/etc' run _archive
+  assert_failure
+  assert_output --partial 'context_path'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: parent traversal in RELEASE_CONTEXT_PATH is rejected naming context_path without leaving archive (#2715)" {
+  _seed 'Dockerfile'
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _bad
+  for _bad in '..' '../escape' 'docker/../escape'; do
+    RELEASE_CONTEXT_PATH="${_bad}" run _archive
+    assert_failure
+    assert_output --partial 'context_path'
+    [ ! -e "${REPO}/${DEST}" ]
+  done
+}
+
+@test "release-archive: RELEASE_CONTEXT_PATH ignores same-named paths at the repo root (#2715)" {
+  _seed 'Dockerfile' 'doc/' 'README.md' 'docker/Dockerfile' 'docker/doc/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'optional|docs|doc/|the documentation tree|undocumented' \
+    'optional|readme|README.md|the top-level readme|undocumented'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  assert_line 'release-archive: archived docker/Dockerfile'
+  assert_line 'release-archive: archived docker/doc/'
+  refute_line 'release-archive: archived Dockerfile'
+  refute_line 'release-archive: archived doc/'
+  refute_line 'release-archive: archived README.md'
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  [ ! -e "${REPO}/${DEST}/doc" ]
+  [ ! -e "${REPO}/${DEST}/README.md" ]
+  [ ! -e "${REPO}/${DEST}/docker/README.md" ]
+  run cat "${REPO}/${DEST}/docker/Dockerfile"
+  assert_success
+  assert_output 'content of docker/Dockerfile'
+  run cat "${REPO}/${DEST}/docker/doc/payload.txt"
+  assert_success
+  assert_output 'content of docker/doc/'
+}
+
+@test "release-archive: empty and dot RELEASE_CONTEXT_PATH report bare repo-root paths (#2715)" {
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _root
+  for _root in '' '.'; do
+    rm -rf "${REPO:?}/${DEST}" "${REPO}/Dockerfile"
+    RELEASE_CONTEXT_PATH="${_root}" run _archive
+    assert_failure 1
+    assert_line '    missing: Dockerfile'
+    [ ! -e "${REPO}/${DEST}" ]
+    _seed 'Dockerfile'
+    RELEASE_CONTEXT_PATH="${_root}" run _archive
+    assert_success
+    assert_line 'release-archive: archived Dockerfile'
+    [ -f "${REPO}/${DEST}/Dockerfile" ]
+  done
+}
+
+@test "release-archive: RELEASE_CONTEXT_PATH applies to every candidate of an entry (#2715)" {
+  _seed 'docker/test/smoke/' 'test/smoke/'
+  _manifest 'required|smoke|test/bats/smoke/ test/smoke/|the smoke specs|no assertions'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  assert_line 'release-archive: archived docker/test/smoke/'
+  refute_line 'release-archive: archived test/smoke/'
+  [ ! -e "${REPO}/${DEST}/test" ]
+  run cat "${REPO}/${DEST}/docker/test/smoke/payload.txt"
+  assert_success
+  assert_output 'content of docker/test/smoke/'
+}
+
+@test "release-archive: a missing required entry names every candidate under RELEASE_CONTEXT_PATH (#2715)" {
+  _seed 'docker/Dockerfile'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|smoke|test/bats/smoke/ test/smoke/|the smoke specs|no assertions'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_failure 1
+  assert_output --partial 'docker/test/bats/smoke/'
+  assert_output --partial 'docker/test/smoke/'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: an absolute RELEASE_CONTEXT_PATH is rejected even when the payload exists there (#2715)" {
+  _seed 'Dockerfile' 'docker/Dockerfile'
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _bad
+  for _bad in "${REPO}/docker" "${REPO}/docker/" '/'; do
+    RELEASE_CONTEXT_PATH="${_bad}" run _archive
+    assert_failure
+    assert_output --partial 'context_path'
+    [ ! -e "${REPO}/${DEST}" ]
+  done
+}
+
+@test "release-archive: a RELEASE_CONTEXT_PATH with parent traversal is rejected even when the payload exists there (#2715)" {
+  _seed 'Dockerfile' 'docker/Dockerfile'
+  printf 'outside\n' > "${TMP_DIR}/Dockerfile"
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _bad
+  for _bad in '..' '../' 'docker/..' 'docker/../docker'; do
+    RELEASE_CONTEXT_PATH="${_bad}" run _archive
+    assert_failure
+    assert_output --partial 'context_path'
+    [ ! -e "${REPO}/${DEST}" ]
+  done
+}

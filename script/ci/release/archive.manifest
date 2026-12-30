@@ -2,7 +2,7 @@
 #
 # Each non-comment line is ONE thing the reusable release worker puts in the
 # archive it uploads at tag time. script/ci/release-archive.sh reads this
-# file from the consumer's checkout root and assembles the payload from it.
+# file at the checkout root and resolves candidates under context_path.
 #
 # Reading this file IS the payload contract. Adding a path is a single new
 # line here; no shell changes.

@@ -738,13 +738,14 @@ worker 以自身 ref 取出的 base checkout 中的 `.version` 推導而來，�
 `@vX.Y.Z`，同時也釘住了工具映像。這件事以前由 `test_tools_version` 參數
 承載，預設是滾動的 `latest`；仍在傳該參數的呼叫端必須移除那一行。
 
-<!-- sync: release-workeryaml-inputs 89f7de4f5d1a 942b3438f5a6 -->
+<!-- sync: release-workeryaml-inputs 6f23e9fa4ed0 f99534f61e11 -->
 ### release-worker.yaml 參數
 
 | 參數 | 類型 | 必填 | 預設值 | 說明 |
 |------|------|------|--------|------|
 | `archive_name_prefix` | string | 是 | - | Archive 名稱前綴 |
-| `extra_files` | string | 否 | `""` | 額外檔案（空格分隔） |
+| `context_path` | string | 否 | `.` | 清單路徑的基準目錄。封存內保留相對於儲存庫根目錄的路徑。 |
+| `extra_files` | string | 否 | `""` | 相對於儲存庫根目錄的額外檔案（空格分隔） |
 | `version` | string | 否 | `""` | 要發布的版本（`vX.Y.Z`）。走 tag 觸發路徑時留空，版本會從所推的 tag 讀出。若要從非 tag 的 run 直接呼叫這個 worker 就傳入它：用預設 `GITHUB_TOKEN` 產生的事件不會啟動新的 workflow run，所以要自動發布已合併變更的 repo，靠推 tag 到不了這裡。不是 `vX.Y.Z[-suffix]` 的值會被拒絕，而不是照樣拿來發布 |
 
 `publish-worker.yaml`（opt-in，給其他 repo 會 `FROM` 的基礎 image repo）在推

@@ -13,11 +13,16 @@ on:
         required: true
         type: string
         description: "Archive name prefix (e.g. ros_noetic)"
+      context_path:
+        required: false
+        type: string
+        default: "."
+        description: "Repository-relative directory containing the manifest payload"
       extra_files:
         required: false
         type: string
         default: ""
-        description: "Space-separated list of extra files/dirs to include in archive"
+        description: "Space-separated repository-relative extra files/dirs to include in archive"
       version:
         required: false
         type: string
@@ -163,6 +168,7 @@ jobs:
       - name: Create release archive
         env:
           ARCHIVE_NAME_PREFIX: ${{ inputs.archive_name_prefix }}
+          RELEASE_CONTEXT_PATH: ${{ inputs.context_path }}
           RELEASE_EXTRA_FILES: ${{ inputs.extra_files }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |

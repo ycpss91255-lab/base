@@ -39,8 +39,6 @@
 #   release-archive.sh <manifest> <archive-dir>   # assemble the payload
 #   release-archive.sh --list <manifest>          # print the payload contract
 #
-# Run from the consumer checkout root; every path is resolved relative to
-# the current directory. Caller-supplied extras come from the environment:
 #   RELEASE_EXTRA_FILES  space-separated repo-relative paths; each is
 #                        archived when present and skipped when not.
 #
@@ -177,10 +175,10 @@ _list() {
 
 # ── assembly ─────────────────────────────────────────────────────────────────
 
-_assemble() {
-  local manifest="$1" dest="$2"
+_resolve_manifest() {
+  local manifest="$1" prefix="$2"
   local kind key paths desc consequence
-  local -a present=() missing_required=() absent_optional=() extras=()
+  local -a resolved
   local declared=0 candidate found
 
   # Pass 1 -- resolve the whole manifest before touching the filesystem. A
@@ -193,12 +191,15 @@ _assemble() {
     declared=$((declared + 1))
 
     found=0
+    resolved=()
     for candidate in ${paths}; do
       if _path_is_unsafe "${candidate}"; then
         printf "release-archive: malformed manifest '%s': path '%s' (item %s) escapes the archive directory\n" \
           "${manifest}" "${candidate}" "${key}" >&2
         return 1
       fi
+      candidate="${prefix}${candidate}"
+      resolved+=("${candidate}")
       if [[ -e "${candidate}" ]]; then
         present+=("${candidate}")
         found=1
@@ -206,6 +207,9 @@ _assemble() {
     done
 
     if [[ "${found}" -eq 0 ]]; then
+      if [[ -n "${prefix}" ]]; then
+        paths="${resolved[*]}"
+      fi
       if [[ "${kind}" == "required" ]]; then
         missing_required+=("${key}|${paths}|${desc}|${consequence}")
       else
@@ -221,7 +225,9 @@ _assemble() {
       "${manifest}" >&2
     return 2
   fi
+}
 
+_resolve_extras() {
   # Caller-supplied extras are resolved in the same pass-1 spirit: an unsafe
   # path is refused before anything is copied, an absent one is skipped (as
   # it always was -- extras have never been mandatory).
@@ -238,6 +244,23 @@ _assemble() {
       printf 'release-archive: extra_files entry absent, not archived: %s\n' "${extra}"
     fi
   done
+}
+
+_assemble() {
+  local manifest="$1" dest="$2" context="${RELEASE_CONTEXT_PATH:-.}"
+  local -a present=() missing_required=() absent_optional=() extras=()
+  if _path_is_unsafe "${context}"; then
+    printf "release-archive: unsafe context_path '%s' -- refusing\n" "${context}" >&2
+    return 1
+  fi
+  while [[ "${context}" == */ ]]; do
+    context="${context%/}"
+  done
+  if [[ "${context}" == "." ]]; then
+    context=""
+  fi
+  _resolve_manifest "${manifest}" "${context:+${context}/}" || return "$?"
+  _resolve_extras || return "$?"
 
   if [[ "${#missing_required[@]}" -gt 0 ]]; then
     local entry m_key m_paths m_desc m_consequence
@@ -264,6 +287,11 @@ _assemble() {
     return 1
   fi
 
+  _write_archive "${dest}"
+}
+
+_write_archive() {
+  local dest="$1" entry
   # Pass 2 -- the payload is known good; build it.
   mkdir -p "${dest}"
 

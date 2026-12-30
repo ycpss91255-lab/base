@@ -789,13 +789,14 @@ jobs:
 な `latest` だった。まだこの入力を渡している呼び出し側は、その行を削除する
 必要がある。
 
-<!-- sync: release-workeryaml-inputs 89f7de4f5d1a 1d1cefd1f85c -->
+<!-- sync: release-workeryaml-inputs 6f23e9fa4ed0 3281828611f9 -->
 ### release-worker.yaml パラメータ
 
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |------------|------|------|------------|------|
 | `archive_name_prefix` | string | はい | - | アーカイブ名プレフィックス |
-| `extra_files` | string | いいえ | `""` | 追加ファイル（スペース区切り） |
+| `context_path` | string | いいえ | `.` | マニフェストの基準ディレクトリ。アーカイブ内ではリポジトリルートからの相対パスを保持します。 |
+| `extra_files` | string | いいえ | `""` | リポジトリルートからの相対パスで指定する追加ファイル（スペース区切り） |
 | `version` | string | いいえ | `""` | リリースするバージョン（`vX.Y.Z`）。tag 経由の経路では未設定のままにすると、push された tag から読み取られる。tag 以外の run からこの worker を直接呼ぶ場合に渡す：既定の `GITHUB_TOKEN` で作成されたイベントは新しい workflow run を開始しないため、マージ済みの変更を自動リリースする repo は tag を push しても到達できない。`vX.Y.Z[-suffix]` でない値はリリースされず拒否される |
 
 `publish-worker.yaml`（opt-in。他の repo が `FROM` する基盤イメージ repo 向け）
