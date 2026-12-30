@@ -200,3 +200,20 @@ _accept_prose() {
   run _run_doc_catalogue
   assert_success
 }
+
+@test "doc-catalogue: register in test.sh and reach a lint-static matrix group (base#2643)" {
+  run yq '.jobs["lint-static"].strategy.matrix.group[]' /source/.github/workflows/self-test.yaml
+  assert_success
+  local -a _groups=("${lines[@]}")
+  run bash -c '
+    source /source/script/test/test.sh
+    for group in "$@"; do
+      _lint_group_members "$group" || exit 1
+    done
+  ' bash "${_groups[@]}"
+  assert_success
+  assert_line "doc-catalogue"
+  run bash -c 'source /source/script/test/test.sh; printf "%s\n" "${_LINT_TOOLS[@]}"'
+  assert_success
+  assert_line "doc-catalogue"
+}
