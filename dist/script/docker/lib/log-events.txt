@@ -110,6 +110,9 @@ deploy_failed
 deploy_done
 deploy_manifest_malformed
 deploy_manifest_dup_basename
+deploy_extract_cleanup_failed
+deploy_extract_retained
+deploy_extract_create_failed
 deploy_manifest_no_baked_default
 deploy_mktemp_failed
 deploy_work_rm_refused

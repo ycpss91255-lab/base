@@ -1212,6 +1212,100 @@ _deploy_work_dir_safe() {
 }
 
 # ════════════════════════════════════════════════════════════════════
+_deploy_pid_start() {
+  local _stat
+  IFS= read -r _stat < "/proc/$1/stat" || return 1
+  local -a _fields
+  read -ra _fields <<< "${_stat##*) }"
+  [[ ${_fields[19]:-} =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${_fields[19]}"
+}
+
+_deploy_extract_owner() {
+  local _boot _ns _start _nonce="${RANDOM}${RANDOM}${RANDOM}"
+  if read -r _boot < /proc/sys/kernel/random/boot_id &&
+     [[ -n ${_boot} ]] &&
+     _ns=$(stat -Lc %i "/proc/$1/ns/pid") && [[ -n ${_ns} ]] &&
+     _start=$(_deploy_pid_start "$1"); then
+    printf '%s' "${UID}:${_boot}:${_ns}:$1:${_start}:${_nonce}"
+  else
+    printf '%s' "unknown:$1:${_nonce}"
+  fi
+}
+
+_deploy_cleanup_extract() {
+  local _ids _id _filter="label=base.deploy.owner=$1" _failed=0
+  if _ids=$(docker ps -aq --no-trunc --filter "${_filter}"); then
+    while read -r _id; do
+      [[ -n ${_id} ]] || continue
+      docker rm -f "${_id}" >/dev/null || _failed=1
+    done <<< "${_ids}"
+  else
+    _failed=1
+  fi
+  if (( _failed )); then
+    _log_warn setup deploy_extract_cleanup_failed \
+      "display=[setup] deploy: check docker ps -a --filter ${_filter} and run docker rm -f <ID>"
+  fi
+}
+
+_deploy_reclaim_extract() {
+  local _list _id _owner _pid _start _actual _domain=${1%:*:*:*}
+  _list=$(docker ps -a --no-trunc --filter label=base.deploy.owner \
+    --format '{{.ID}}|{{json (.Label "base.deploy.owner")}}') || return 0
+  while IFS='|' read -r _id _owner; do
+    [[ -n ${_id} ]] || continue
+    if [[ ${_owner} == \"*\" ]]; then
+      _owner=${_owner:1:-1}
+    fi
+    if [[ $1 != unknown:* && ${_owner%:*:*:*} == "${_domain}" &&
+          ${_owner#"${_domain}:"} =~ ^([1-9][0-9]*):([0-9]+):[0-9]+$ ]]; then
+      _pid=${BASH_REMATCH[1]}
+      _start=${BASH_REMATCH[2]}
+      if [[ ! -d /proc/${_pid} ]]; then
+        docker rm -f "${_id}" >/dev/null && continue
+      elif _actual=$(_deploy_pid_start "${_pid}"); then
+        [[ ${_actual} == "${_start}" ]] && continue
+        docker rm -f "${_id}" >/dev/null && continue
+      fi
+    fi
+    _log_warn setup deploy_extract_retained \
+      "display=[setup] deploy: retained container ${_id}. If unused, run docker rm -f ${_id}"
+  done <<< "${_list}"
+}
+
+_deploy_extract_defaults() {
+  local _xc='<container-ID>' _id_file="${_work}/.extract-id" _status=0
+  if [[ ${DRY_RUN:-false} == true ]]; then
+    _dry_run_cmd docker create --label "base.deploy.owner=$1" "${_image}"
+  else
+    docker create --label "base.deploy.owner=$1" "${_image}" > "${_id_file}" || _status=$?
+    if (( _status == 0 )); then
+      if ! read -r _xc < "${_id_file}" || [[ -z ${_xc} ]]; then
+        _status=1
+      fi
+    fi
+    rm -f -- "${_id_file}" || return 1
+    if (( _status )); then
+      _log_err setup deploy_extract_create_failed \
+        "display=[setup] deploy: docker create failed or returned no complete container ID"
+      return "${_status}"
+    fi
+  fi
+  local _bn _cp_ok
+  for _bn in "${!_binds[@]}"; do
+    _cp_ok=1
+    _dry_run_cmd docker cp "${_xc}:${_binds["${_bn}"]}" "${_work}/config/${_bn}" || _cp_ok=0
+    if [[ "${DRY_RUN:-false}" != "true" ]] \
+       && { (( ! _cp_ok )) || [[ ! -f "${_work}/config/${_bn}" ]]; }; then
+      _log_err setup deploy_manifest_no_baked_default \
+        "display=[setup] deploy: config/<component>/deploy.manifest declares ${_binds["${_bn}"]} as tunable, but the ${_stage} image bakes no file there. The Dockerfile must COPY or create a default file at ${_binds["${_bn}"]} (the field bind mounts an editable copy over that baked default; ADR-00000023)." \
+        "path=${_binds["${_bn}"]}" "stage=${_stage}"
+      return 1
+    fi
+  done
+}
+
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
 # Orchestrate the self-contained field-deploy FOLDER (ADR-00000023 sec.3;
@@ -1279,8 +1373,10 @@ _generate_deploy_bundle() {
     eval "_pt=(${_prev_trap#trap -- })"
     _caller_trap="${_pt[0]}"
   fi
-  # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
-  trap "__s=\$?; rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  local _exit_action
+  _exit_action="rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}"
+  # shellcheck disable=SC2064
+  trap "__s=\$?; ${_exit_action}" EXIT
   mkdir -p "${_work}/config"
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
@@ -1343,25 +1439,17 @@ _generate_deploy_bundle() {
   # file" error. Catch it here at generate time with a clear, actionable
   # message instead (never-fail-silently, PRD invariant 2).
   if (( _rc == 0 )) && (( ${#_binds[@]} > 0 )); then
-    local _xc="${_container}-cfgextract"
-    _dry_run_cmd docker create --name "${_xc}" "${_image}" || _rc=$?
-    local _bn _cp_ok
-    for _bn in "${!_binds[@]}"; do
-      (( _rc == 0 )) || break
-      _cp_ok=1
-      _dry_run_cmd docker cp "${_xc}:${_binds["${_bn}"]}" "${_work}/config/${_bn}" || _cp_ok=0
-      # A real run must land a regular file. DRY_RUN only plans (docker cp is
-      # echoed, nothing is written), so skip the existence check there.
-      if [[ "${DRY_RUN:-false}" != "true" ]] \
-         && { (( ! _cp_ok )) || [[ ! -f "${_work}/config/${_bn}" ]]; }; then
-        _log_err setup deploy_manifest_no_baked_default \
-          "display=[setup] deploy: config/<component>/deploy.manifest declares ${_binds["${_bn}"]} as tunable, but the ${_stage} image bakes no file there. The Dockerfile must COPY or create a default file at ${_binds["${_bn}"]} (the field bind mounts an editable copy over that baked default; ADR-00000023)." \
-          "path=${_binds["${_bn}"]}" "stage=${_stage}"
-        _rc=1
-        break
-      fi
-    done
-    _dry_run_cmd docker rm -f "${_xc}" || true
+    local _owner _deploy_pid=${BASHPID}
+    _owner=$(_deploy_extract_owner "${_deploy_pid}")
+    if [[ ${DRY_RUN:-false} != true ]]; then
+      _deploy_reclaim_extract "${_owner}" || true
+      # shellcheck disable=SC2064
+      trap "__s=\$?; _deploy_cleanup_extract ${_owner} || :; ${_exit_action}" EXIT
+    fi
+    _deploy_extract_defaults "${_owner}" || _rc=$?
+    if [[ ${DRY_RUN:-false} != true ]]; then
+      _deploy_cleanup_extract "${_owner}" || true
+    fi
   fi
 
   # Install the assembled bundle into the output folder.
