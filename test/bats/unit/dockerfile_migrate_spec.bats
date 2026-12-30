@@ -3347,6 +3347,45 @@ source /opt/ros/a/setup.bash"
   _m8_decline_twice "$cmd" unguarded
 }
 
+@test "migration 8 (nounset-source): guard command substitution over several lines (base#2151)" {
+  local cmd='out="$(
+  source /opt/ros/a/setup.bash
+  echo ok
+)"'
+  _m8_check_twice "$cmd
+echo \"\$out\"" "set +u
+$cmd
+set -u
+echo \"\$out\"" $'sourced\nok\nend'
+}
+
+@test "migration 8 (nounset-source): guard eval in single quotes or over several lines (base#2151)" {
+  local cmd
+  for cmd in "eval 'source /opt/ros/a/setup.bash'" 'eval "
+source /opt/ros/a/setup.bash
+"'; do
+    _m8_literal_paths_twice "$cmd" "set +u
+$cmd
+set -u"
+  done
+}
+
+@test "migration 8 (nounset-source): paths in comments and heredoc bodies need no guard (base#2151)" {
+  local block
+  for block in 'if false; then # see /opt/ros/a/setup.bash
+  :
+fi' 'if true; then cat <<END >/dev/null
+source /opt/ros/a/setup.bash
+END
+fi'; do
+    _m8_check_twice "$block
+source /opt/ros/b/setup.bash" "$block
+set +u
+source /opt/ros/b/setup.bash
+set -u" $'sourced\nend'
+  done
+}
+
 @test "migration 8 (nounset-source): decline across then list (base#2151)" {
   _m8_decline_twice 'if false; then : &&
   source /opt/ros/a/setup.bash
