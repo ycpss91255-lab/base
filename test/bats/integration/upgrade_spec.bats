@@ -2504,3 +2504,24 @@ _failed_history_query() {
 @test "failed references query stops undo with a diagnostic (base#2825)" {
   _failed_history_query 2
 }
+
+@test "README undo uses the configured template remote (base#2825)" {
+  cd "$DOWN_DIR"
+  local _pre
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _prepare_steps
+  export TEMPLATE_REMOTE="file://$TMPL_BARE"
+  git config protocol.https.allow never
+  local _block _refs _merge
+  _block="$(_readme_undo_block /source/README.md)"
+  run bash -c "$(head -n 1 <<< "$_block")"
+  assert_success
+  _refs="$(grep -m 1 ' chore: update template references to ' <<< "$output")"
+  _merge="$(grep -m 1 ' chore: upgrade .base subtree to ' <<< "$output")"
+  tail -n +2 <<< "$_block" | sed -e "s|<references-commit>|${_refs%% *}|" \
+    -e "s|<subtree-commit>|${_merge%% *}|" > "$BATS_TEST_TMPDIR/steps"
+  _run_steps
+  _assert_undone "$_pre"
+  _assert_upgrades_again
+}
