@@ -2660,3 +2660,8 @@ _assert_linked_apply() {
   _linked_upgrade .setup.conf setup.toml
   _assert_linked_apply .setup.conf setup.toml
 }
+
+@test "apply preserves local settings through a TOML symlink" {
+  _linked_upgrade .setup.conf.local setup.local.toml
+  _assert_linked_apply .setup.conf.local setup.local.toml
+}
