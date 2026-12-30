@@ -3071,3 +3071,37 @@ EOF
     done
   done
 }
+
+@test "_reconcile_workspace_path fails when volumes cannot be reloaded after keeping a stale local mount (#3139)" {
+  local _case _repo _local_file _override _ws _reconcile_out
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    _local_file="${_repo}/setup.local.toml" _override=""
+    if [[ "${_case}" == override ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml" _override="${_local_file}"
+    fi
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${TEMP_DIR}/absent/${_case}-work" > "${_local_file}"
+    local -a _vk=() _vv=()
+    _SETUP_CONF_LOCAL="${_override}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    # toml-fixture-lint: allow broken TOML in setup.toml makes only the volumes reload fail
+    printf '[[volumes]]\nsource = "unterminated\n' > "${_repo}/setup.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    _SETUP_CONF_LOCAL="${_override}" run _reconcile_workspace_path \
+      "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    assert_failure
+    _reconcile_out="${output}"
+    printf '%s\n' "${_reconcile_out}" | grep 'ERROR' | grep -qF -- "${_repo}/setup.toml" \
+      || fail "expected ERROR line naming ${_repo}/setup.toml, got: ${_reconcile_out}"
+    [[ "${_reconcile_out}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_reconcile_out}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+  done
+}
