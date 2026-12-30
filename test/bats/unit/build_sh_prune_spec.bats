@@ -870,6 +870,7 @@ _run_without_build_wrapper() {
 
 @test "run.sh removes its own kept devel tag after building devel itself (base#1551)" {
   _seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${OWN_CHECKOUT_ID}" >/dev/null
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
   _run_without_build_wrapper
   assert_output --regexp 'compose .* build devel.*rmi mockuser/mockimg:devel-kept-aaaa11111111'
 }
@@ -1064,6 +1065,7 @@ _assert_no_prune_help() {
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
   assert_output --partial "mockuser/mockimg:devel"
+  [[ "${output,,}" =~ (query|lookup|inspect|read|check|could\ not|failed|unable) ]]
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 
@@ -1101,6 +1103,8 @@ _assert_no_prune_help() {
     run bash "${SANDBOX}/build.sh" devel
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
+  assert_output --partial "mockuser/mockimg:devel"
+  [[ "${output,,}" =~ (query|lookup|inspect|read|check|could\ not|failed|unable) ]]
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 

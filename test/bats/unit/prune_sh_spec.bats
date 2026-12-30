@@ -1379,8 +1379,10 @@ TOML
   assert_output --partial "mockuser/mockimg:devel-kept-${_hex_a}"
   assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
   refute_line --regexp 'mockuser/mockimg:devel-kept-aaaa11111111$'
-  assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
-  assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
+  assert [ -n "${_rec_a}" ]
+  assert [ ! -e "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ]
+  assert [ ! -e "${_rec_b}" ]
 }
 
 @test "prune.sh --images and --all read image settings without executing .env.generated when paths contain spaces (base#1551)" {

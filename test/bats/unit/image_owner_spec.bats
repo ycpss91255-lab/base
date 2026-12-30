@@ -448,8 +448,10 @@ EOS
   assert_output --partial "rmi r:devel-kept-${_hex_a}"
   assert_output --partial "rmi r:devel-kept-bbbbbbbbbbbb"
   refute_line "rmi r:devel-kept-aaaaaaaaaaaa"
-  assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
-  assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
+  assert [ -n "${_rec_a}" ]
+  assert [ ! -e "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ]
+  assert [ ! -e "${_rec_b}" ]
 
   rm -f "${IMAGES}"/*
   rm -rf "${XDG_STATE_HOME}/base-docker/kept"
@@ -463,8 +465,10 @@ EOS
   assert_output --partial "rmi r:devel-kept-${_hex_a}"
   assert_output --partial "rmi r:devel-kept-bbbbbbbbbbbb"
   refute_line "rmi r:devel-kept-aaaaaaaaaaaa"
-  assert [ -n "${_rec_a}" ] && assert [ ! -e "${_rec_a}" ]
-  assert [ -n "${_rec_b}" ] && assert [ ! -e "${_rec_b}" ]
+  assert [ -n "${_rec_a}" ]
+  assert [ ! -e "${_rec_a}" ]
+  assert [ -n "${_rec_b}" ]
+  assert [ ! -e "${_rec_b}" ]
 }
 
 _write_hold_report_script() {
@@ -606,6 +610,7 @@ _assert_query_fail_reason() {
   _image r:devel "${ID_C}" "${HERE}"
   FAIL_LS=1 run _lib _release_held_images r:devel
   assert_success
+  _assert_query_fail_reason "r:devel"
   assert [ ! -s "${DOCKER_LOG}" ]
   assert [ -f "${Q_REC_A}" ]
   : > "${DOCKER_FAIL_LOG}"
@@ -613,6 +618,7 @@ _assert_query_fail_reason() {
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
   assert [ -f "${Q_REC_A}" ]
+  _assert_query_fail_reason "r:devel-kept-aaaaaaaaaaaa"
   run cat "${DOCKER_LOG}"
   refute_output --partial "aaaaaaaaaaaa"
   _seed_query_fail_fixture
@@ -620,6 +626,7 @@ _assert_query_fail_reason() {
   FAIL_INSPECT_FMT=".Id" run _lib _release_held_images r:devel
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
+  _assert_query_fail_reason "r:devel"
   assert [ ! -s "${DOCKER_LOG}" ]
   assert [ -f "${Q_REC_A}" ]
   assert [ -f "${Q_REC_C}" ]
@@ -689,6 +696,7 @@ _assert_query_fail_reason() {
   FAIL_INSPECT_FMT=".Id" FAIL_INSPECT_TARGET=" r:devel " run _lib _release_held_images r:devel
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
+  _assert_query_fail_reason "r:devel"
   run cat "${DOCKER_LOG}"
   refute_output --partial "cccccccccccc"
   assert [ -f "${Q_REC_C}" ]
