@@ -15,9 +15,16 @@
 
 ---
 
-<!-- sync: table-of-contents 9cc5123f8582 c75921497c39 -->
+<!-- sync: start-here bfcabdb333b1 fa076bd88c81 -->
+## 從這裡開始
+
+- 下游使用者請依照 [TL;DR](#tldr) 在自己的 Docker repo 加入 `.base` subtree。
+- base 開發者請在 clone 後先依照[開發指南](../guide/contributing.md)啟用 Git hook。
+
+<!-- sync: table-of-contents e908613a1c91 e8bf90c33aec -->
 ## 目錄
 
+- [從這裡開始](#從這裡開始)
 - [TL;DR](#tldr)
 - [必要條件](#必要條件)
 - [概述](#概述)
@@ -30,8 +37,10 @@
 
 ---
 
-<!-- sync: tldr bd7bd82eb318 48033accfaba -->
+<!-- sync: tldr 047422e8dd5a 7378b29d88af -->
 ## TL;DR
+
+以下步驟供下游使用者在自己的 Docker repo 執行。
 
 ```bash
 # 從零開始的新 repo：首個 commit + subtree + 一次性 bootstrap
@@ -752,38 +761,10 @@ tag 時把 Dockerfile 的某個 target stage 推到 registry；它的參數、�
 範例，以及 base release 的 source archive 與下游 release 有何不同，見
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests 549910696633 c6b6b764481c -->
+<!-- sync: development-and-tests 90bcc50c07e0 fd39244b3993 -->
 ## 開發與測試
 
-在 base checkout 內（`script/test/justfile.test`）：
-
-```bash
-just test               # 所有 linter + Bats（no kcov），透過 docker compose
-just test lint          # lint 階段的全部 linter
-just test lint --shellcheck   # 只跑一個 linter（--hadolint、--readme-sync、...）
-just test coverage      # Bats 全套跑在 kcov 下；不跑 lint 階段
-just test coverage-local      # 同樣的 kcov 執行，本機 in-job 模式
-just test go            # Go config-gen：build、lint、test、覆蓋率 floor、mutation
-just test system        # opt-in 的 System 層（需要 host docker）
-just test acceptance    # Acceptance 層：真的 scaffold 一個 consumer
-just test smoke         # 出貨的 smoke spec
-just release coverage-badge   # 從 coverage/ 重新產生 doc/badge/coverage.svg
-just githooks install   # 啟用 .githooks/ 裡的 git hook（只影響這個 repo）
-just githooks check     # 確認 hook 已啟用（啟用時 exit 0）
-```
-
-每個 clone 執行一次 `just githooks install`。之後 `pre-push` hook 會在每次 push
-前擋下名稱不是 `vX.Y.Z` 或 `vX.Y.Z-rcN` 的 tag，並跑 `workflow-run-name` lint，
-不需要 Docker；CI 也跑同樣的檢查，仍是真正的關卡。
-`commit-msg` hook 會拒絕含有 AI 歸屬標記的 commit 訊息。
-
-覆蓋率徽章是 Bats 全套對 Bash 原始碼量到的 kcov 行覆蓋率，每次 release 量一次；
-Go 套件由各自的 per-package floor 把關（`just test go`）。量測方式見
-[ADR-00000008](../adr/00000008-coverage-sharded-pr-gate.md)，測試索引見
-[TEST.md](../test/TEST.md)（各類型清單：[unit](../test/unit.md) /
-[integration](../test/integration.md) / [system](../test/system.md) /
-[acceptance](../test/acceptance.md) / [smoke](../test/smoke.md)），所有 recipe
-見 `script/test/justfile.test`。
+Git hook、測試、覆蓋率與 PR 流程請見[開發指南](../guide/contributing.md)。
 
 <!-- sync: directory-structure ab00213e0736 6357d4d54ddf -->
 ## 目錄結構
