@@ -1417,8 +1417,6 @@ _generate_deploy_bundle() {
 # IPC/privileged always read from env var refs; .env provides values.
 # ════════════════════════════════════════════════════════════════════
 
-# _expand_env_cross_refs <input-newline-list> <output-array-name>
-#
 # Reads `KEY=VALUE` entries (one per line, blank lines skipped) and
 # substitutes `${KEY}` references in each value with the value of an
 # earlier-seen sibling KEY. Order-sensitive: forward references (a value
@@ -1427,26 +1425,24 @@ _generate_deploy_bundle() {
 # own substitution layer (.env / shell env) gets a chance at file-load
 # time, surfacing genuinely undefined names visibly rather than silently
 # substituting empty.
-#
-# Resolvespreviously, sibling cross-references in
-# `[environment] env_N` were emitted literally and compose's `${VAR}`
-# substitution does NOT consult sibling environment entries -- so e.g.
-#   env_1 = BUILD_TARGET=production
-#   env_2 = LD_LIBRARY_PATH=/foo/${BUILD_TARGET}/lib
-# would ship `LD_LIBRARY_PATH=/foo//lib` to the container.
 _expand_env_cross_refs() {
   local _input="$1"
   local -n _expand_out_arr="$2"
+  local _cache_entries="${3:-0}"
   _expand_out_arr=()
   declare -A _seen=()
   local _line _k _v _ref_k _expanded _match
-  local _ref_pattern='\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}'
+  local _ref_pattern='\$\{([a-zA-Z0-9_.-]+)\}'
   while IFS= read -r _line; do
     [[ -z "${_line}" ]] && continue
     _k="${_line%%=*}"
     _v="${_line#*=}"
-    _expanded="${_v}"
-    if (( ${#_expand_out_arr[@]} >= ${3:-0} )); then
+    if (( ${#_expand_out_arr[@]} < _cache_entries )) && [[ "${_v}" == \"*\" ]]; then
+      _expanded="${_v:1:-1}"
+      _expanded="${_expanded//\\\"/\"}"
+      _expanded="${_expanded//\\\$/\$}"
+      _expanded="${_expanded//\\\\/\\}"
+    else
       _expanded=""
       while [[ "${_v}" =~ ${_ref_pattern} ]]; do
         _match="${BASH_REMATCH[0]}"

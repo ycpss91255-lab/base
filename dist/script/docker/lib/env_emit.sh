@@ -31,14 +31,13 @@ _quote_generated_value() {
   local -n _qgv_value="$1"
   local LC_ALL=C _safe=$'^[a-zA-Z0-9_./:@%+,=\200-\377-]*$'
   local _group='^[][a-zA-Z0-9_#%+=-][][a-zA-Z0-9_#%+=~-]*\$?$'
-  local _expansion='^\$\{[a-zA-Z_][a-zA-Z0-9_]*(:?[+-][a-zA-Z0-9_./:@%+,=-]*)?\}$'
-  if [[ "${2-}" != quoted && "${_qgv_value}" =~ ${_safe} ]]; then
+  local _mode="${2:-literal}"
+  if [[ "${_mode}" != quoted && "${_qgv_value}" =~ ${_safe} ]]; then
     return 0
   fi
-  case "$1" in
-    _user_group) [[ "${_qgv_value}" =~ ${_group} ]] && return 0 ;;
-    _tz|_apt_mirror_ubuntu|_apt_mirror_debian)
-      [[ "${_qgv_value}" =~ ${_expansion} ]] && return 0 ;;
+  case "${_mode}" in
+    group) [[ "${_qgv_value}" =~ ${_group} ]] && return 0 ;;
+    expandable) [[ "${_qgv_value}" == *'$'* ]] && return 0 ;;
   esac
   _qgv_value="${_qgv_value//\\/\\\\}"
   _qgv_value="${_qgv_value//\"/\\\"}"
@@ -113,12 +112,16 @@ write_env() {
   local _project_name_pending="${1:-}"
 
   local _field
-  for _field in _user_name _user_group _uid _gid _hardware _docker_hub_user \
-    _gpu_detected _image_name _ws_path _apt_mirror_ubuntu _apt_mirror_debian \
-    _tz _network_mode _ipc_mode _pid_mode _privileged _gpu_count \
+  for _field in _user_name _uid _gid _hardware _docker_hub_user \
+    _gpu_detected _image_name _ws_path \
+    _network_mode _ipc_mode _pid_mode _privileged _gpu_count \
     _network_name _target_arch _build_network _ssh_x11_xauth _project_name _project_name_pending; do
     _quote_generated_value "${_field}"
   done
+  _quote_generated_value _user_group group
+  _quote_generated_value _tz expandable
+  _quote_generated_value _apt_mirror_ubuntu expandable
+  _quote_generated_value _apt_mirror_debian expandable
   _quote_generated_value _gpu_caps quoted
   local _comment=""
   _comment="$(_setup_msg env comment)"
@@ -317,12 +320,11 @@ write_container_env() {
   # results to drop again.
   local _seed="" _cache_count=0
   if [[ -n "${_cache_file}" && -f "${_cache_file}" ]]; then
-    local _cl _cache_key _cache_value
+    local _cl
     while IFS= read -r _cl || [[ -n "${_cl}" ]]; do
       # Assignments only: comments and blanks are not siblings.
       [[ "${_cl}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
-      _env_parse_line "${_cl}" _cache_key _cache_value || continue
-      _seed+="${_cache_key}=${_cache_value}"$'\n'
+      _seed+="${_cl}"$'\n'
       _cache_count=$(( _cache_count + 1 ))
     done < "${_cache_file}"
   fi
