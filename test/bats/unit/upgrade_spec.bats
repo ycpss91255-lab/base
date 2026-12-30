@@ -1545,3 +1545,44 @@ _check_empty_version() {
   assert_success
   assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
 }
+
+@test "upgrade.sh names trailing argument after --force --gen-conf and rejects invalid --force forms (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  local extra bad_case
+  local -a args
+  for extra in --bogus v1.2.3; do
+    run ./.base/dist/script/base/upgrade.sh --force --gen-conf "${extra}"
+    assert_failure 1
+    assert_output --partial "Unknown argument: ${extra}"
+    refute_output --partial "Unknown argument: --force"
+    refute_output --partial "Unknown argument: --gen-conf"
+    [[ ! -e calls ]]
+  done
+
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf --check
+  assert_failure 2
+  assert_output --partial "Unknown argument: --check"
+  refute_output --partial "Unknown argument: --force"
+  refute_output --partial "Unknown argument: --gen-conf"
+  [[ ! -e calls ]]
+
+  run ./.base/dist/script/base/upgrade.sh --force --check
+  assert_failure 2
+  assert_output --partial "Unknown argument: --force"
+  refute_output --partial "Local:"
+  [[ ! -e calls ]]
+
+  for bad_case in \
+    "--force" "--force v1.2.3" "--force --help" "--force --force" \
+    "--force --gen-conf --force" "--gen-conf --force --force" \
+    "--force --bogus --gen-conf" "v1.2.3 --force --gen-conf"; do
+    read -r -a args <<< "${bad_case}"
+    run ./.base/dist/script/base/upgrade.sh "${args[@]}"
+    assert_failure 1
+    assert_output --partial "Unknown argument: --force"
+    refute_output --partial "Upgrading:"
+    refute_output --partial "Usage:"
+    [[ ! -e calls ]]
+  done
+}
