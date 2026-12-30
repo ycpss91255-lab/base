@@ -203,7 +203,25 @@ EOF
   fi
 }
 
-# ════════════════════════════════════════════════════════════════════
+_env_root_assignment() {
+  local _line="$1" _key="$2"
+  local _root="^[[:space:]]*['\"]?environment['\"]?[[:space:]]*"
+  local _assignment="^[[:space:]]*['\"]?${_key}['\"]?[[:space:]]*="
+  local _quoted="\"([^\"\\\\]|\\\\.)*\"|'[^']*'"
+  local _entry="^[[:space:]]*[^=]+=[[:space:]]*(${_quoted})[[:space:]]*,"
+  if [[ "${_line}" =~ ${_root}[.] ]]; then
+    [[ "${_line#*"${BASH_REMATCH[0]}"}" =~ ${_assignment} ]]
+    return
+  fi
+  [[ "${_line}" =~ ${_root}=[[:space:]]*\{ ]] || return 1
+  _line="${_line#*\{}"
+  until [[ "${_line}" =~ ${_assignment} ]]; do
+    [[ "${_line}" =~ ${_entry} ]] || return 1
+    _line="${_line#*"${BASH_REMATCH[0]}"}"
+  done
+  return 0
+}
+
 _env_entry_location() {
   local -n _keys_ref="$1"
   local _key="${_keys_ref[$2]-}" _file _line _n _section _breaks
@@ -216,14 +234,15 @@ _env_entry_location() {
     _file="${_layers[_layer]}"
     [[ -f "${_file}" ]] || continue
     _wsc_slurp_tpl "${_file}" 1 _lines
-    _section=0
+    _section=root
     _n=1
     for _line in "${_lines[@]}"; do
       if [[ "${_line}" =~ ^[[:space:]]*\[ ]]; then
-        _section=0
-        [[ "${_line}" =~ ${_header} ]] && _section=1
-      elif (( _section )) && [[ "${_line}" =~ ${_assignment} ]]; then
-        printf '%s:%d ' "${_file##*/}" "${_n}"
+        _section=other
+        [[ "${_line}" =~ ${_header} ]] && _section=environment
+      elif [[ "${_section}" == environment && "${_line}" =~ ${_assignment} ]] ||
+           { [[ "${_section}" == root ]] && _env_root_assignment "${_line}" "${_key}"; }; then
+        printf '%s:%d' "${_file##*/}" "${_n}"
         return 0
       fi
       _breaks="${_line//[!$'\n']/}"
@@ -232,16 +251,35 @@ _env_entry_location() {
   done
 }
 
-_warn_unresolved_env() {
-  local _value="${1#*=}" _name="${1%%=*}" _refs="" _msg _where=""
-  local _pattern='\$\{[^}]*\}'
-  while [[ "${_value}" =~ ${_pattern} ]]; do
-    _refs+="${_refs:+ }${BASH_REMATCH[0]}"
-    _value="${_value#*"${BASH_REMATCH[0]}"}"
+_env_original_refs() {
+  local _value="$1" _depth=0 _i _start _ref _refs=""
+  local -n _resolved_ref="$2"
+  for (( _i = 0; _i < ${#_value}; _i++ )); do
+    if (( _depth == 0 )); then
+      [[ "${_value:_i:2}" == \$\{ ]] || continue
+      _start=${_i}
+      _i=$(( _i + 1 ))
+      _depth=1
+    elif [[ "${_value:_i:1}" == '{' ]]; then
+      _depth=$(( _depth + 1 ))
+    elif [[ "${_value:_i:1}" == '}' ]]; then
+      _depth=$(( _depth - 1 ))
+      (( _depth == 0 )) || continue
+      _ref="${_value:_start:_i-_start+1}"
+      if [[ "${_ref}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$ ]] &&
+         [[ "${_resolved_ref[${BASH_REMATCH[1]}]-}" == yes ]]; then
+        continue
+      fi
+      _refs+="${_refs:+ }${_ref}"
+    fi
   done
-  [[ -n "${_refs}" ]] || return 0
-  if [[ -n "${3-}" ]]; then
-    _where="$(_env_entry_location "$3" "$2" "${@:4}")"
+  printf '%s' "${_refs}"
+}
+
+_warn_unresolved_env() {
+  local _name="$1" _refs="$2" _msg _where=""
+  if [[ -n "${4-}" ]]; then
+    _where="$(_env_entry_location "$4" "$3" "${@:5}")"
   fi
   case "${_LANG:-en}" in
     zh-TW) _msg="參照未展開，將保留原文。共用預設值請在 setup.toml 寫固定值。若要依主機環境變動，請將該設定從 setup.toml 移到 .env.local，值不要加單引號。" ;;
@@ -249,10 +287,32 @@ _warn_unresolved_env() {
     ja) _msg="参照は展開されず、そのまま渡されます。共通の既定値は setup.toml に固定値で指定してください。ホスト環境に合わせるには設定を setup.toml から .env.local に移し、値をシングルクォートで囲まないでください。" ;;
     *) _msg="Unresolved references remain literal. Set a fixed shared default in setup.toml. For host-dependent values, move the entry from setup.toml to .env.local without single quotes around the value." ;;
   esac
-  _log_warn setup env_reference_unresolved "display=${_where}${_name}: ${_refs} — ${_msg}" >&2
+  _log_warn setup env_reference_unresolved "display=${_where:+${_where} }${_name}: ${_refs} — ${_msg}" \
+    "key=${_name}" ${_where:+"path=${_where}"} >&2
 }
 
-# write_container_env <out> <env_str> <watchdog_env_str> [<cache_file>] [<service_env_str>]
+_warn_env_entries() {
+  local -n _expanded_ref="$1"
+  local _input="$2" _skip="$3" _i=0 _raw _name _refs
+  local -A _resolved=()
+  shift 3
+  while IFS= read -r _raw; do
+    [[ -n "${_raw}" ]] || continue
+    _name="${_raw%%=*}"
+    if [[ "${_expanded_ref[_i]}" == *\$\{*\}* ]]; then
+      if (( _i >= _skip )); then
+        _refs="$(_env_original_refs "${_raw#*=}" _resolved)"
+        _warn_unresolved_env "${_name}" "${_refs}" "$(( _i - _skip ))" "$@"
+      fi
+      _resolved["${_name}"]=no
+    else
+      _resolved["${_name}"]=yes
+    fi
+    _i=$(( _i + 1 ))
+  done <<< "${_input}"
+}
+
+# ════════════════════════════════════════════════════════════════════
 #
 # What lands here is everything the container is meant to receive as a
 # DEFAULT and that an operator may want to retune without a rebuild:
@@ -353,6 +413,7 @@ write_container_env() {
   local -a _wce_lines=()
   if [[ -n "${_env_str}" ]]; then
     _expand_env_cross_refs "${_seed}${_env_str}" _wce_lines
+    _warn_env_entries _wce_lines "${_seed}${_env_str}" "${_cache_count}" "${@:6}"
   fi
 
   {
@@ -369,7 +430,6 @@ EOF
       printf '\n# ── [environment] env_N (from setup.toml) ──\n'
       local _i
       for (( _i = _cache_count; _i < ${#_wce_lines[@]}; _i++ )); do
-        _warn_unresolved_env "${_wce_lines[_i]}" "$(( _i - _cache_count ))" "${@:6}"
         _emit_env_file_line "${_wce_lines[_i]}"
       done
     fi

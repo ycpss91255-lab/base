@@ -682,13 +682,6 @@ _conf_load_merged() {
   _conf_load_layers "${_h}" "${_tpl}" "${_repo}"
 }
 
-# _conf_list_sorted <handle> <section> <prefix> <outvar_array>
-#
-# Collect entries in <section> whose key is "<prefix><N>" (numeric suffix),
-# skip empty values (opt-out), sort by the numeric suffix, and return the
-# VALUES in that order into <outvar_array>. The opaque-handle equivalent of
-# setup.sh's _get_conf_list_sorted (which reads raw parallel arrays).
-#
 # THE TIE IS NOT FILE ORDER, and that is a parked question, not a settled
 # one. `sort -t: -k1,1n` is not stable, so two entries at the SAME index
 # fall through to the whole-line comparison and resolve in alphabetical
