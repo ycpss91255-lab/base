@@ -963,6 +963,10 @@ if [[ "${1:-}" == "run" ]]; then
 fi
 if [[ "${2:-}" == "prune" && ( "${1:-}" == "image" || "${1:-}" == "network" || "${1:-}" == "builder" ) ]]; then
   printf '%s\n' "$*" >> "${DOCKER_PRUNE_LOG}"
+  if [[ "${DOCKER_CONCURRENT_PRUNE_KIND:-}" == "${1}" ]]; then
+    printf 'Error response from daemon: a prune operation is already running\n' >&2
+    exit 1
+  fi
   exit 0
 fi
 if [[ "${1:-}" == "tag" ]]; then
@@ -1740,4 +1744,44 @@ _assert_left_reasons_locale() {
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
   assert [ -f "${_rec_keep}" ]
+}
+
+@test "prune.sh --images and --all skip kept image cleanup with a reason when image prune is skipped as concurrent and continue (base#1551)" {
+  _kept_images_setup
+  local _kept_before
+  _kept_before="$(_prune_kept_files)"
+
+  DOCKER_CONCURRENT_PRUNE_KIND=image run bash "${CO_A}/prune.sh" --images
+  assert_success
+  assert_output --partial "skipped image"
+  refute_output --partial "cccc33333333"
+  [[ "${output,,}" =~ (^|[^-])(kept|preserved|retained)[[:space:]-]+(image|tag) ]]
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  assert_equal "$(_prune_kept_files)" "${_kept_before}"
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  DOCKER_CONCURRENT_PRUNE_KIND=image run bash "${CO_A}/prune.sh" --all
+  assert_success
+  assert_output --partial "skipped image"
+  refute_output --partial "cccc33333333"
+  [[ "${output,,}" =~ (^|[^-])(kept|preserved|retained)[[:space:]-]+(image|tag) ]]
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "network prune"
+  assert_output --partial "image prune"
+  assert_output --partial "builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  assert_equal "$(_prune_kept_files)" "${_kept_before}"
+
+  : > "${DOCKER_PRUNE_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  assert_output --partial "mockuser/mockimg:devel-kept-ffff66666666"
+  refute_output --partial "cccc33333333"
 }
