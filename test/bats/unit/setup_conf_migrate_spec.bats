@@ -392,3 +392,22 @@ _scan_refs() {
     [[ "$record" == *'"body":"setup_conf_stale_reference"'* ]]
   done
 }
+
+@test "stale setup.conf warning identifies the location and TOML replacement in four languages" {
+  local lang message
+  local -A seen=()
+  git -C "$TEMP_DIR" init -q
+  printf 'FROM alpine\nCOPY config/docker/setup.conf /tmp/setup.conf\n' > "$TEMP_DIR/Dockerfile"
+  git -C "$TEMP_DIR" add Dockerfile
+  for lang in en zh-TW zh-CN ja; do
+    _scan_refs "$lang"
+    assert_equal "${#lines[@]}" 1
+    assert_output --partial "Dockerfile:2"
+    assert_output --partial "config/docker/setup.conf"
+    assert_output --partial "setup.toml"
+    assert_output --partial "TOML"
+    message="${output#*WARN}"
+    [[ -z "${seen[$message]:-}" ]]
+    seen[$message]=1
+  done
+}
