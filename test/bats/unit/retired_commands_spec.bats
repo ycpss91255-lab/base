@@ -393,3 +393,20 @@ $output"
   _expect README 3 ./stop.sh 'just docker stop'
   assert_equal "${#lines[@]}" 5
 }
+
+@test "default makefiles and explicit CI makefiles suppress commands independently" {
+  printf '%s\n' 'make build' 'make -f Makefile.ci init' > README
+  git add README
+  local file
+  for file in GNUmakefile makefile Makefile Makefile.ci; do
+    touch "$file"
+    _scan
+    if [[ "$file" == Makefile.ci ]]; then
+      _expect README 1 'make build' 'just docker build'
+    else
+      _expect README 2 'make -f Makefile.ci init' 'just base init'
+    fi
+    assert_equal "${#lines[@]}" 2
+    rm "$file"
+  done
+}
