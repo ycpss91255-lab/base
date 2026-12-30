@@ -89,12 +89,14 @@ _clauses_naming() {
 }
 
 @test "doc/deprecations.md: After removal explains stage deploy.runtime falls back to [deploy] (base#3006)" {
-  local _item
+  local _item _fallback
+  local _verb='\b(fall(s|ing)? back|inherit(s|ed|ing)?|use[sd]?|take[sn]?|keeps?|reverts?|resolv(e[sd]?|ing)|defaults? to)\b'
+  local _negative="\b(no|not|never|without|cannot|[a-z]+n['’]t)\b"
   _item="$(_runtime_stage_after_removal)"
   [ -n "${_item}" ] || fail "${DOC} has no After removal entry for [stage:<name>] deploy.runtime"
   ! grep -qiE 'stops working' <<< "${_item}" || fail "After removal still claims the stage GPU setting stops working"
-  grep -q -- '\[deploy\]' <<< "${_item}" || fail "After removal does not explain that the stage falls back to [deploy]"
-  grep -qiE '(fall(s|ing)? back|inherit|use[sd]?|take[sn]?|keep[s]?|revert[s]?|resolv|default[s]? to)' <<< "${_item}" || fail "After removal does not state that the stage uses the [deploy] value"
+  _fallback="$(_clauses_naming deploy <<< "${_item}" | grep -F '[deploy]' | grep -viE "${_negative}" || true)"
+  grep -qiE "${_verb}" <<< "${_fallback}" || fail "After removal does not state that the stage uses the [deploy] value"
 }
 
 @test "doc/deprecations.md: After removal explains deploy bundle skips stage deploy.runtime without warning (base#3006)" {
