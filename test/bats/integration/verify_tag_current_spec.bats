@@ -343,3 +343,19 @@ _worker_step_index() {
   run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
   assert_failure
 }
+
+@test "verify_tag_current.sh: only the exact tag ref of RELEASE_TAG counts as its tag run, not a ref with a similar name" {
+  local _ref _kind
+  for _ref in refs/heads/v1.2.3 refs/tags/v1.2.3-rc1 refs/tags/old/v1.2.3; do
+    _verify_release "${_ref}" v1.2.3
+    assert_success
+    assert_output ''
+    for _kind in light annotated; do
+      _tag "${_kind}" "${OTHER}"
+      _verify_release "${_ref}" v1.2.3
+      _assert_direct_refused "${OTHER}"
+      _assert_direct_refused "${CHECKED}"
+    done
+    git -C "${REMOTE}" tag -d v1.2.3
+  done
+}
