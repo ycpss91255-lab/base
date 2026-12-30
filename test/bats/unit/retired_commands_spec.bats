@@ -337,3 +337,21 @@ $output"
   _expect README 3 'just run' 'just docker run'
   assert_equal "${#lines[@]}" 4
 }
+
+@test "run and exec stop at operands but consume option values" {
+  printf '%s\n' './run.sh --no-env -d' './run.sh -t runtime --no-env' './exec.sh printf --no-env' \
+    './script/run.sh --target runtime --no-env' './script/exec.sh -C dir --no-env' \
+    'just docker exec --chdir dir --no-env' 'just docker run --lang en --no-env' \
+    './build.sh test --no-env' 'just docker exec printf "%s" --no-env' \
+    './script/run.sh echo --no-env' './script/exec.sh -- --no-env' 'just docker run # --no-env' \
+    './script/build.sh -- --no-env' 'just docker stop # --no-env' './run.sh echo --no-env' \
+    './script/exec.sh echo --no-env' 'just docker run echo --no-env' > README
+  git add README
+  _scan
+  local n
+  for n in 1 2 15; do _expect README "$n" ./run.sh 'just docker run'; done
+  _expect README 3 ./exec.sh 'just docker exec'
+  _expect README 8 ./build.sh 'just docker build'
+  for n in 1 2 4 5 6 7 8; do _expect README "$n" --no-env 'Remove this option'; done
+  assert_equal "${#lines[@]}" 13
+}
