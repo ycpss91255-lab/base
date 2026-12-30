@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/wire"
@@ -166,6 +167,44 @@ func TestRunRegistration(t *testing.T) {
 				registerRunQuery(name, 1, nil)
 			} else {
 				registerRunPhase(name, nil)
+			}
+		})
+	}
+}
+
+func TestRunUsage(t *testing.T) {
+	installRunSteps(t, func(name string, s *runState) *runFailure {
+		t.Errorf("ran %s on a usage error", name)
+		return nil
+	})
+	bad := writeLayer(t, "[deploy]\nbogus = 1\n")
+	cases := []struct {
+		name, token string
+		args        []string
+	}{
+		{"no arguments", "--format", nil},
+		{"no format", "--format", []string{"--layers", bad}},
+		{"format without a value", "--format", []string{"--layers", bad, "--format"}},
+		{"format twice", "--format", []string{"--format", "nul", "--layers", bad, "--format", "nul"}},
+		{"json format", "json", []string{"--layers", bad, "--format", "json"}},
+		{"layers without a path", "--layers", []string{"--layers", "--format", "nul"}},
+		{"second layers without a path", "--layers", []string{"--layers", bad, "--format", "nul", "--layers"}},
+		{"facts", "--facts", []string{"--layers", bad, "--format", "nul", "--facts", "x"}},
+		{"out dir", "--out-dir", []string{"--layers", bad, "--format", "nul", "--out-dir", "x"}},
+		{"render", "--render", []string{"--layers", bad, "--format", "nul", "--render", "x"}},
+		{"unknown flag", "--unknown", []string{"--unknown", "--layers", bad, "--format", "nul"}},
+		{"extra argument", "extra", []string{"--layers", bad, "--format", "nul", "extra"}},
+		{"unknown query", "mystery", []string{"--layers", bad, "--format", "nul", "--", "mystery"}},
+		{"unknown later query", "mystery", []string{"--layers", bad, "--format", "nul", "--", "first", "mystery"}},
+		{"surplus query argument", "surplus", []string{"--layers", bad, "--format", "nul", "--", "second", "x", "surplus"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rc, out, diag := runQuery(append([]string{"run"}, c.args...)...)
+			fields := strings.Split(diag, "\x00")
+			if rc != 2 || out != "" || len(fields) != 9 || fields[2] != "config_gen_run_usage" ||
+				!strings.Contains(fields[7], c.token) {
+				t.Fatalf("rc %d stdout %q stderr %q, want usage naming %q", rc, out, diag, c.token)
 			}
 		})
 	}
