@@ -569,7 +569,7 @@ _i3037_unrecorded_pair() {
   done
 }
 
-@test "setup skips tracking but warns without conversion records inside and outside Git (#3037)" {
+_i3037_unrecorded_dirs() {
   local _repo="$TEMP_DIR/source" _dir _ipc _toml _fail
   _i3037_drift_repo "$_repo" 0
   git init -q "$TEMP_DIR/tree"
@@ -583,7 +583,7 @@ fi
 exec "$REAL_GIT" "$@"
 EOF
   chmod +x "$MOCK_DIR/git"
-  for _dir in "$TEMP_DIR/out" "$TEMP_DIR/out/sub" "$TEMP_DIR/tree" "$TEMP_DIR/tree/sub"; do
+  for _dir in "$1" "$1/sub"; do
     mkdir -p "$_dir"
     cp "$_repo/Dockerfile" "$_dir/"
     for _fail in no yes; do
@@ -595,6 +595,14 @@ EOF
       done
     done
   done
+}
+
+@test "setup skips tracking but warns without conversion records outside Git (#3037)" {
+  _i3037_unrecorded_dirs "$TEMP_DIR/out"
+}
+
+@test "setup skips tracking but warns without conversion records inside Git (#3037)" {
+  _i3037_unrecorded_dirs "$TEMP_DIR/tree"
 }
 
 @test "setup apply in a child leaves matching INI and the parent conversion pending (#3037)" {
@@ -926,4 +934,123 @@ _i2923_dry_run() {
 
 @test "run dry-run warns without regenerating unchanged settings (#2923)" {
   _i2923_dry_run run
+}
+
+_i2923_run_setup() {
+  run bash /source/dist/script/docker/wrapper/setup.sh "$1" --base-path "$PWD" --lang "${2:-en}"
+  assert_success
+  _notice="$(grep -F './.base/dist/script/base/init.sh' <<< "$output" || true)"
+}
+
+_i2923_bare_dir() {
+  mkdir "$1"
+  cd "$1" || return 1
+  cp /source/dist/dockerfile/Dockerfile .
+}
+
+@test "setup names the active source in four languages before and after setup.toml exists (#2923)" {
+  local _lang _state _notice _norm
+  local -A _notices=() _seen=()
+  local -A _defaults=([en]='template defaults' [zh-TW]='(模板|範本).*預設' [zh-CN]='模板.*默认' [ja]='テンプレート.*(デフォルト|既定)')
+  _i2923_bare_dir "$TEMP_DIR/states"
+  printf '[network]\nipc = private\n' > .setup.conf
+  for _state in absent present; do
+    for _lang in en zh-TW zh-CN ja; do
+      _i2923_run_setup check-drift "$_lang"
+      _notices["$_state:$_lang"]="$_notice"
+    done
+    [[ $_state == present ]] || _i2923_run_setup apply
+  done
+  assert [ -f setup.toml ]
+  for _lang in en zh-TW zh-CN ja; do
+    [[ ${_notices["absent:$_lang"]} =~ ${_defaults[$_lang]} ]] || fail "$_lang does not name the defaults"
+    for _state in absent present; do
+      [[ ${_notices["$_state:$_lang"]} == *setup.toml* ]] || fail "$_state $_lang does not name setup.toml"
+      _norm="$(_i3037_norm_log_line "${_notices["$_state:$_lang"]}" "$PWD")"
+      _seen["$_norm"]=1
+    done
+  done
+  assert_equal "${#_seen[@]}" 8
+}
+
+@test "setup names template defaults when a recorded setup.toml was deleted (#2923)" {
+  local _repo="$TEMP_DIR/recorded" _verb _notice _missing=''
+  _i3037_drift_repo "$_repo" 0
+  cd "$_repo"
+  printf '[network]\nipc = host\n' > .setup.conf
+  cp .setup.conf "$TEMP_DIR/input"
+  rm -f setup.toml setup.local.toml .env.generated
+  for _verb in check-drift apply; do
+    _i2923_run_setup "$_verb"
+    [[ ${_notice%%[Ii]f *} == *'template defaults'* ]] || _missing+=" $_verb"
+  done
+  assert [ -f setup.toml ]
+  _i2923_run_setup check-drift
+  assert_equal "$_notice" ''
+  assert_output --partial 'Kept .setup.conf.'
+  cmp "$TEMP_DIR/input" .setup.conf
+  assert_equal "$_missing" ''
+}
+
+@test "setup warns about the team INI next to a setup.toml without sections (#2923)" {
+  local _notice
+  _i2923_bare_dir "$TEMP_DIR/empty-toml"
+  printf '[network]\nipc = private\n' > .setup.conf
+  : > setup.toml
+  _i2923_run_setup check-drift
+  assert_output --partial 'per-repo setup.toml has no section overrides'
+  [[ ${_notice%%[Ii]f *} == *setup.toml* ]]
+}
+
+@test "setup warns for a team INI that is empty or cannot be converted without printing it (#2923)" {
+  local _content _verb _notice _missing='' _n=0
+  for _content in '' 'not an ini canary2923' $'[environment]\nenv_1 = A=canary2923\nenv_1 = B=canary2923'; do
+    _n=$((_n + 1))
+    _i2923_bare_dir "$TEMP_DIR/content-$_n"
+    printf '%s' "$_content" > .setup.conf
+    cp .setup.conf "$TEMP_DIR/input"
+    for _verb in check-drift apply check-drift; do
+      _i2923_run_setup "$_verb"
+      refute_output --partial 'canary2923'
+      cmp "$TEMP_DIR/input" .setup.conf
+      refute [ -e .setup.conf.bak ]
+      [[ $_notice == *WARN*.setup.conf* ]] || _missing+=" $_n:$_verb"
+    done
+  done
+  assert_equal "$_missing" ''
+}
+
+@test "setup logs setup_conf_unconverted with the file and its active source as fields (#2923)" {
+  local _verb _absent _present _notice
+  local _file='":"([^"]*/)?\.setup\.conf"' _toml='":"([^"]*/)?setup\.toml"'
+  export LOG_FORMAT=json
+  _i2923_bare_dir "$TEMP_DIR/event"
+  printf '[network]\nipc = private\n' > .setup.conf
+  _i2923_run_setup apply
+  _absent="$(grep -F '"body":"setup_conf_unconverted"' <<< "$output" || true)"
+  _i2923_run_setup check-drift
+  _present="$(grep -F '"body":"setup_conf_unconverted"' <<< "$output" || true)"
+  [[ $_absent == *'"severity_text":"WARN"'* && $_present == *'"severity_text":"WARN"'* ]]
+  [[ $_absent =~ $_file ]]
+  [[ $_present =~ $_file ]]
+  [[ ! $_absent =~ $_toml ]]
+  [[ $_present =~ $_toml ]]
+}
+
+@test "setup keeps setup.toml and stops warning once the team INI is moved away (#2923)" {
+  local _before _verb _notice
+  _i2923_bare_dir "$TEMP_DIR/keep-toml"
+  printf '[network]\nipc = private\n' > .setup.conf
+  printf '[network]\nipc = "shareable"\n' > setup.toml
+  cp setup.toml "$TEMP_DIR/active"
+  _i2923_run_setup apply
+  _before="$_notice"
+  mv .setup.conf "$TEMP_DIR/moved"
+  for _verb in check-drift apply; do
+    _i2923_run_setup "$_verb"
+    refute_output --partial '.setup.conf'
+  done
+  cmp "$TEMP_DIR/active" setup.toml
+  grep -Fx 'IPC_MODE=shareable' .env.generated
+  [[ $_before == *.setup.conf* ]]
 }

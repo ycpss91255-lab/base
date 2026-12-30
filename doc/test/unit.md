@@ -3770,7 +3770,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (36)
+### test/bats/unit/drift_spec.bats (43)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3797,7 +3797,8 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `setup apply and check-drift fail with reason and keep INI files when git index is unreadable (#3037)` | - |
 | `setup apply --local-conf retires shared INI while leaving default local INI untouched and silent until plain apply (#3037)` | - |
 | `setup check-drift and apply print the git error itself when the git index is corrupt (#3037)` | - |
-| `setup skips tracking but warns without conversion records inside and outside Git (#3037)` | - |
+| `setup skips tracking but warns without conversion records outside Git (#3037)` | - |
+| `setup skips tracking but warns without conversion records inside Git (#3037)` | - |
 | `setup apply in a child leaves matching INI and the parent conversion pending (#3037)` | - |
 | `setup reports conversion path failure without consuming either INI (#3037)` | - |
 | `setup checks tracking only for the INI layer that has a conversion record (#3037)` | - |
@@ -3813,6 +3814,12 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `setup stops warning after the suggested rename and init restore team settings (#2923)` | - |
 | `build dry-run warns again without regenerating unchanged settings (#2923)` | - |
 | `run dry-run warns without regenerating unchanged settings (#2923)` | - |
+| `setup names the active source in four languages before and after setup.toml exists (#2923)` | - |
+| `setup names template defaults when a recorded setup.toml was deleted (#2923)` | - |
+| `setup warns about the team INI next to a setup.toml without sections (#2923)` | - |
+| `setup warns for a team INI that is empty or cannot be converted without printing it (#2923)` | - |
+| `setup logs setup_conf_unconverted with the file and its active source as fields (#2923)` | - |
+| `setup keeps setup.toml and stops warning once the team INI is moved away (#2923)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 
