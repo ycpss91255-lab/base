@@ -366,6 +366,13 @@ _redetect_ws_path() {
   fi
 }
 
+_report_workspace_mount_change() {
+  _log_err setup conf_write_failed \
+    "display=The first mount (volumes.mount_1) in $1 changed while setup was running. No files were written." \
+    "path=$1" "section=volumes" "key=mount_1"
+  return 1
+}
+
 _reconcile_stale_workspace_mount() {
   local _base="${1:?}" _repo_conf="${2:?}" _mount="${3:?}" _ws="${4:?}" _portable="${5:?}"
   local -n _stale_keys="${6:?}" _stale_values="${7:?}"
@@ -376,7 +383,10 @@ _reconcile_stale_workspace_mount() {
   _conf_load_layers _STALE_MOUNT_CONF "${_local_file}" || return 1
   _conf_get_into _STALE_MOUNT_CONF volumes mount_1 "" _local_mount
   if [[ -n "${_local_mount}" ]]; then
-    [[ "${_local_mount}" == "${_mount}" ]] || return 1
+    if [[ "${_local_mount}" != "${_mount}" ]]; then
+      _report_workspace_mount_change "${_local_file}"
+      return 1
+    fi
     _warn_mount_source_missing "volumes.mount_1 in ${_local_file}" "${_mount}" \
       "WS_PATH is auto-detected as '${_ws}'."
     return
@@ -384,9 +394,14 @@ _reconcile_stale_workspace_mount() {
   local _repo_mount=""
   _conf_load_layers _STALE_MOUNT_CONF "${_repo_conf}" || return 1
   _conf_get_into _STALE_MOUNT_CONF volumes mount_1 "" _repo_mount
-  [[ "${_repo_mount}" == "${_mount}" ]] || return 1
+  if [[ "${_repo_mount}" != "${_mount}" ]]; then
+    _report_workspace_mount_change "${_repo_conf}"
+    return 1
+  fi
   _upsert_conf_value "${_repo_conf}" "volumes" "mount_1" \
-    "${_portable}" || return 1
+    "${_portable}"
+  local _upsert_rc=$?
+  (( _upsert_rc == 0 )) || return "${_upsert_rc}"
   _log_warn setup conf_mount_stale_path "display=the first [[volumes]] entry (volumes.mount_1) '${_mount}' mounts the workspace from a path that does not exist on this machine, usually a stale absolute path committed from a different machine. Replaced it in ${_repo_conf} with '${_portable}' and auto-detected WS_PATH as '${_ws}'. Commit the updated setup.toml to share." "path=${_host}" "mount=${_mount}"
   _load_setup_conf "${_base}" volumes _stale_keys _stale_values
 }
@@ -406,12 +421,14 @@ _reconcile_workspace_path() {
       detect_ws_path _rwp_ws "${_rwp_base}"
     fi
     [[ -d "${_rwp_ws}" ]] && _rwp_ws="$(cd "${_rwp_ws}" && pwd -P)"
-    local _tpl_conf
-    _tpl_conf="${_SETUP_SCRIPT_DIR}/../../../setup.toml"
+    local _tpl_conf="${_SETUP_SCRIPT_DIR}/../../../setup.toml"
     if [[ -f "${_tpl_conf}" ]]; then
       cp "${_tpl_conf}" "${_rwp_repo_conf}"
-      _upsert_conf_value "${_rwp_repo_conf}" "volumes" "mount_1" \
-        "${_ws_portable_form}"
+      local _bootstrap_rc=$?
+      (( _bootstrap_rc == 0 )) || return "${_bootstrap_rc}"
+      _upsert_conf_value "${_rwp_repo_conf}" "volumes" "mount_1" "${_ws_portable_form}"
+      _bootstrap_rc=$?
+      (( _bootstrap_rc == 0 )) || return "${_bootstrap_rc}"
       _rwp_vk=(); _rwp_vv=()
       _load_setup_conf "${_rwp_base}" "volumes" _rwp_vk _rwp_vv
     fi
@@ -428,6 +445,8 @@ _reconcile_workspace_path() {
       _redetect_ws_path _rwp_ws "${_rwp_base}"
       _reconcile_stale_workspace_mount "${_rwp_base}" "${_rwp_repo_conf}" "${_mount_1}" \
         "${_rwp_ws}" "${_ws_portable_form}" _rwp_vk _rwp_vv
+      local _stale_rc=$?
+      (( _stale_rc == 0 )) || return "${_stale_rc}"
     else
       _redetect_ws_path _rwp_ws "${_rwp_base}"
       _keep_first_mount "${_mount_1}" "${_rwp_ws}"
