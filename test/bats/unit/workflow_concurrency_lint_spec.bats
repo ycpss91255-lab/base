@@ -72,6 +72,15 @@ YAML
   _collision a.yml b.yaml
 }
 
+@test "workflow-concurrency: a quoted workflow name expands without its quotes or comment" {
+  cat > "$WF_DIR/a.yaml" <<'YAML'
+name: "Deploy" # production
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+YAML
+  echo 'concurrency: deploy-${{ github.sha }}' > "$WF_DIR/b.yaml"
+  _collision a.yaml b.yaml
+}
+
 @test "workflow-concurrency: comments, run bodies and step inputs do not define groups" {
   echo 'concurrency: shared' > "$WF_DIR/a.yaml"
   cat > "$WF_DIR/b.yaml" <<'YAML'
