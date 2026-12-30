@@ -849,3 +849,19 @@ YAML
 0 docker buildx imagetools create -t org/image --dry-run app:tmp
 CASES
 }
+
+@test "publish_capability: distinguishes option values from package and compose subcommands (#1082)" {
+  _check_run_cases <<'CASES'
+1 npm --prefix d publish
+1 pnpm --filter pkg publish
+1 pnpm --dir d publish
+1 yarn --cwd d publish
+1 docker compose --progress plain push
+1 docker compose --ansi never push
+1 docker compose --parallel 2 push
+0 npm --prefix publish ci
+0 pnpm --filter publish build
+0 yarn --cwd publish build
+0 docker compose --progress plain up
+CASES
+}
