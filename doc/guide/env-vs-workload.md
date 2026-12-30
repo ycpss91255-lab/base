@@ -34,6 +34,12 @@ nothing would report it.
 
 ### Recovering local settings after an upgrade
 
+Upgrade leaves handwritten or edited `compose.yaml` files in place. The next
+apply, build or run saves a copy before replacing the file. Check the warning
+for the backup name (`compose.yaml.bak`, `compose.yaml.bak.1`, etc.) and
+transfer needed settings to `setup.toml`. For older files without a checksum,
+setup saves a copy if the new output lacks any nonblank, noncomment line.
+
 After upgrading, run `just docker setup apply`, `just docker build` or
 `just docker run` once in each clone before using `docker compose` directly.
 The upgrade leaves local files in place for rollback. Until the first

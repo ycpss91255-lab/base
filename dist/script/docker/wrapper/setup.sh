@@ -275,6 +275,10 @@ Save; run directly for non-interactive / scripted / CI use.
 
 Subcommands:
   apply         Regenerate .env / .env.generated / compose.yaml.
+                Before replacing a handwritten or edited compose.yaml,
+                save compose.yaml.bak (numbered if needed) and warn even
+                in quiet mode. Put settings you need in setup.toml.
+                Upgrade defers this until the next apply, build or run.
                 A bare ./setup.sh (no subcommand) prints this help;
                 name `apply` explicitly to regenerate.
 EOF

@@ -904,7 +904,7 @@ Dockerfile，<code>test-tools</code> 用 <code>COPY --from</code> 取得它的�
 <rect x="260" y="566" width="360" height="30" rx="15" fill="var(--overlay-fill)" stroke="var(--overlay)" stroke-width="1.2"/>
 <text x="440" y="585" text-anchor="middle" font-size="9" fill="var(--overlay)" font-weight="600">_call_setup → setup.sh apply（sec. 4 生成 pipeline）</text>
 </svg>
-<figcaption><code>init.sh</code> 偵測既有/新 repo（菱形判斷）。左側既有 repo 路徑有 7 個步驟（含 TOML 自動轉換），右側新 repo 路徑有 3 個步驟。兩條路徑最終都呼叫 <code>setup.sh apply</code>。一般套用會在檢查輸出後搬移或備份手寫的 <code>.env</code>。升級時保留原檔，延至下次 apply、build 或 run 處理。</figcaption>
+<figcaption><code>init.sh</code> 偵測既有/新 repo（菱形判斷）。左側既有 repo 路徑有 7 個步驟（含 TOML 自動轉換），右側新 repo 路徑有 3 個步驟。兩條路徑最終都呼叫 <code>setup.sh apply</code>。一般套用會在檢查輸出後搬移或備份手寫的 <code>.env</code>。手寫或改過的 <code>compose.yaml</code> 會先備份為 <code>compose.yaml.bak</code> 並提示將設定寫入 <code>setup.toml</code>。升級時保留原檔，延至下次 apply、build 或 run 處理。</figcaption>
 </figure>
 
 <!-- 8. upgrade Flow -->
