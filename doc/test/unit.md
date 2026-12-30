@@ -439,7 +439,7 @@ from the scan.
 |------|-------------|
 | `inventory doc exists` | the inventory is the artefact base#1939 asks for; every other case reads it, so its absence must fail on its own line. |
 | `the real tree and the inventory agree` | the load-bearing case: it ties the doc to the dist/ scan so a new or removed bridge call site cannot land without a row (base#1939). |
-| `each known call site has exactly one row with its slice` | pins the ten call sites named in the issue to their slice, so a row cannot be dropped or re-slotted silently. |
+| `each known call site has exactly one row with its slice` | pins the twelve call sites named in the issue to their slice, so a row cannot be dropped or re-slotted silently. |
 | `config-gen command and status columns are never empty` | a row without a Go command or status is an inventory that maps nothing; this stops placeholders being left blank. |
 | `an unlisted call site fails the spec and names its key` | proves the scan detects an unlisted site and tells the author where, not just that something is wrong. |
 | `a stale row fails the spec and names its key` | proves a row whose call site is gone is reported, so the doc cannot rot after a refactor. |

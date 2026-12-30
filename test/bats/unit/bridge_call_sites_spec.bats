@@ -93,7 +93,7 @@ _mk_scratch() {
   [ "${status}" -eq 0 ] || { echo "${output}"; false; }
 }
 
-# why: pins the ten call sites named in the issue to their slice, so a row cannot be dropped or re-slotted silently.
+# why: pins the twelve call sites named in the issue to their slice, so a row cannot be dropped or re-slotted silently.
 @test "each known call site has exactly one row with its slice" {
   local _row
   while IFS='|' read -r _loc _slice; do
@@ -105,6 +105,8 @@ conf.sh:_toml_tokenize|#1870
 conf.sh:_conf_load_layers|#1870
 conf.sh:_conf_toml_removal_applied|#1883
 conf.sh:_conf_toml_removal_applied#2|#1883
+conf.sh:_conf_toml_unasked_loss|#1883
+conf.sh:_conf_toml_unasked_loss#2|#1883
 conf.sh:_conf_commit_toml|#1883
 setup_conf.sh:_setup_conf_local_sections|#1872
 setup_cmd.sh:_setup_conf_check_known|#1871
@@ -125,7 +127,7 @@ EOF
     [ -n "${_cmd}" ] || { echo "empty command: ${_line}"; false; }
     [ -n "${_status}" ] || { echo "empty status: ${_line}"; false; }
   done < <(grep -E "${ROW_RE}" "${ROOT}/${DOC_REL}")
-  [ "${_n}" -eq 10 ]
+  [ "${_n}" -eq 12 ]
 }
 
 # why: proves the scan detects an unlisted site and tells the author where, not just that something is wrong.
