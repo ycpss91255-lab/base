@@ -1474,3 +1474,18 @@ _assert_no_build_backups() {
   _assert_no_build_backups
   assert [ ! -s "${MOCK_SETUP_LOG}" ]
 }
+
+@test "build.sh --dry-run on drift runs check-drift, preserves config files, and previews apply" {
+  _seed_full_build_sandbox
+  local _before _after
+  _before="$(_build_config_snapshot)"
+  MOCK_DRIFT_RC=1 run bash "${SANDBOX}/build.sh" --dry-run
+  assert_success
+  assert_line "[dry-run] ${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${SANDBOX} --lang en"
+  _after="$(_build_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_build_backups
+  run cat "${MOCK_SETUP_LOG}"
+  assert_line "check-drift --base-path ${SANDBOX} --lang en"
+  refute_output --partial "apply"
+}
