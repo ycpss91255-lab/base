@@ -1335,6 +1335,37 @@ EOS
   [ "$(grep -c ' ps -aq runtime' "${EXIT_LOG}")" -eq 2 ]
 }
 
+_vanishing_container_fixture() {
+  _exit_code_fixture
+  export PS_LISTED="${TEMP_DIR}/listed"
+  mv "${BIN_DIR}/docker" "${BIN_DIR}/docker-base"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1" == inspect && " $* " == *" cid-gone "* ]]; then
+  "${0}-base" "$@"
+  exit 1
+fi
+if [[ "$1" == compose && "$*" == *" ps -aq runtime" ]]; then
+  if [[ -f "${PS_LISTED}" ]]; then
+    [[ -z "${RECHECK_FAIL:-}" ]] || exit 1
+    echo cid-1
+  else
+    touch "${PS_LISTED}"
+    printf '%s\n' cid-gone cid-1
+  fi
+  exit 0
+fi
+exec "${0}-base" "$@"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+@test "run.sh returns the remaining container failure after another disappears" {
+  _vanishing_container_fixture
+  export CONTAINER_RC=3
+  run -3 bash "${SANDBOX}/run.sh" -t runtime
+}
+
 @test "run.sh localizes foreground exit code errors" {
   _exit_code_fixture
   export PS_FAIL=1
