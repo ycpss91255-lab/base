@@ -711,6 +711,37 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
   [ "${output}" -eq 4 ]
 }
 
+_assert_stage_runtime() {
+  local -a keys=() values=()
+  local -A parent=([runtime]=auto [gui]=false [gpu]=true [gpu_count]=all [gpu_caps]=""
+    [net_mode]="" [ipc_mode]="" [pid_mode]="" [net_name]="" [volumes_top]=""
+    [env_top]="" [ports_top]="" [cap_add_top]="" [cap_drop_top]="" [security_opt_top]="")
+  local -A flags=()
+  local key value
+  for key in deploy.runtime deploy.gpu_runtime; do
+    value="$(_override_get "stage:extra.${key}" "")"
+    if [[ -n "${value}" ]]; then
+      keys+=("${key}")
+      values+=("${value}")
+    fi
+  done
+  _setup_msg() { printf '%s' "$2"; }
+  _resolve_docker_flags keys values parent flags
+  [[ "${flags[runtime]}" == "$1" ]]
+}
+
+@test "_edit_stage_deploy: gpu_runtime replaces the runtime row and sets the resolved stage runtime" {
+  queue "0|gpu_runtime" "0|nvidia" "0|__back"
+  _edit_stage_deploy extra
+  [[ "$(ovr_get stage:extra.deploy.gpu_runtime)" == nvidia ]]
+  [[ "${#_TUI_OVR_KEYS[@]}" -eq 1 ]]
+  _assert_stage_runtime nvidia
+  [[ ! -s "${_BOXFILE}" ]]
+  grep -Fxq gpu_runtime "${_MFILE}"
+  [[ "$(grep -Fxc runtime "${_MFILE}")" == 0 ]]
+  [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | tail -n1)" == nvidia ]]
+}
+
 # why: privileged is bundled into the stage's network screen for the user's
 # convenience, but it lives in [security] in setup.conf. Writing it under
 # `network.` would produce a key nothing reads.

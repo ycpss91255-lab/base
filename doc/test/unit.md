@@ -10999,7 +10999,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (122)
+### test/bats/unit/tui_editor_flow_spec.bats (123)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -11132,6 +11132,7 @@ the shipped tree rather than kept as a roster
 | `_edit_per_stage_one: each row opens its own stage editor with the stage name` | five sections share one submenu and each has its own editor. A row wired to the wrong editor writes a correct-looking key into the wrong section of the stage. |
 | `_edit_stage_deploy: a picked key is written under the stage's deploy namespace` | a per-stage key only overrides its stage if it is written under the `stage:<name>.` namespace; the same key without it is a global change. |
 | `_edit_stage_deploy: unset keys show the inherit placeholder` | a stage with no override inherits the top-level value, and the row has to say that rather than show an empty cell. |
+| `_edit_stage_deploy: gpu_runtime replaces the runtime row and sets the resolved stage runtime` | - |
 | `_edit_stage_network: privileged is written into the stage's security section` | privileged is bundled into the stage's network screen for the user's convenience, but it lives in [security] in setup.conf. Writing it under `network.` would produce a key nothing reads. |
 | `_edit_stage_network: mode, ipc and network_name keep their own keys` | the three scalar rows share one dispatch arm; each has to keep its own dotted key or they overwrite one another. |
 | `_edit_stage_network: ports opens the stage's own port list` | the ports row is a sub-list, not a scalar; its entries have to land as numbered port_N keys inside the stage's network section. |
