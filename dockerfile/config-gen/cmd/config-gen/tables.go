@@ -35,8 +35,7 @@ func init() {
 // exits 4 with one `config_gen_output_failed` frame. That includes a
 // stdout pipe whose reader is gone: SIGPIPE is routed to a channel here,
 // so the write returns EPIPE instead of the Go runtime killing the
-// process (os/signal); only this command does so, other commands keep
-// the default.
+// process (os/signal).
 func tablesCmd(args []string, stdout, stderr io.Writer) error {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	if rc := runTables(args, stdout, stderr, syscall.Open); rc != exitOK {
