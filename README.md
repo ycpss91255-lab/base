@@ -203,10 +203,10 @@ flowchart LR
 | `dockerfile/config-gen/go.mod` | The Go config generator module ([ADR-00000039](doc/adr/00000039-config-generator-in-go.md)) |
 | `.github/workflows/` | Reusable workers + base CI |
 
-Test content is laid out **tool-first** -- `test/<tool>/<category>/`
-for specs (e.g. `test/bats/unit/`) and `test/lint/<tool>/` for linters --
-so adding a tool is a new folder, not a new command surface. The category
-vocabulary is ISTQB-aligned (levels Unit / Integration / System /
+Test specs follow a **tool-first** layout under `test/<tool>/<category>/`
+(e.g. `test/bats/unit/`). Each lint check has a driver at
+`script/test/drivers/<tool>.sh`. Hadolint reads `dist/.hadolint.yaml`.
+Test categories are ISTQB-aligned (levels Unit / Integration / System /
 Acceptance + the Smoke type); see
 [ADR-00000018](doc/adr/00000018-istqb-test-taxonomy.md) and
 [ADR-00000012](doc/adr/00000012-tool-first-test-layout.md) (supersedes the

@@ -151,7 +151,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included a0d828952feb d90ae256767e -->
+<!-- sync: whats-included d24188c856ed a35e47d7bc88 -->
 ### 含まれるもの
 
 | ファイル | 説明 |
@@ -210,10 +210,10 @@ flowchart LR
 | `dockerfile/config-gen/go.mod` | Go 設定ジェネレータのモジュール（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |
 | `.github/workflows/` | reusable worker + base 自身の CI |
 
-テストは **tool-first** で配置します — spec は `test/<tool>/<category>/`
-（例：`test/bats/unit/`）、linter は `test/lint/<tool>/` — そのため
-ツールの追加は新しいフォルダの追加であり、新しいコマンド面の追加では
-ありません。分類語彙は ISTQB 準拠（Unit / Integration / System /
+テストの spec は **tool-first** で `test/<tool>/<category>/`
+（例：`test/bats/unit/`）に配置します。各 lint チェックの driver は
+`script/test/drivers/<tool>.sh` にあり、Hadolint は `dist/.hadolint.yaml`
+を読み込みます。分類語彙は ISTQB 準拠（Unit / Integration / System /
 Acceptance の 4 レベル + Smoke タイプ）です。
 [ADR-00000018](../adr/00000018-istqb-test-taxonomy.md) と
 [ADR-00000012](../adr/00000012-tool-first-test-layout.md)
