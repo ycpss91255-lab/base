@@ -1189,9 +1189,12 @@ _reclaim_version_tags() {
   (( ${#_tags[@]} )) || return 0
   _reclaim_pinned_versions "$1" _pinned || return 1
   [[ -n "${_keep}" ]] || _keep="$(_reclaim_keep_window "${#_pinned[@]}")"
-  [[ "${_keep}" =~ ^[0-9]+$ ]] || return 1
+  if [[ ! "${_keep}" =~ ^[0-9]+$ ]]; then
+    _log_err reclaim reclaim_bad_keep "display=not a count: ${_keep}; retiring no version tags." "keep=${_keep}"
+    return 1
+  fi
   for _ref in "${_tags[@]}"; do
-    _reclaim_in_list "${_ref}" "${_pinned[@]}" && continue
+    _reclaim_in_list "${_ref}" "${TEST_TOOLS_IMAGE:-}" "${_pinned[@]}" && continue
     if ! _users="$(docker ps -aq --filter "ancestor=${_ref}" 2>/dev/null)"; then
       _log_err reclaim reclaim_containers_unreadable "display=cannot check containers using ${_ref}."
       return 1
