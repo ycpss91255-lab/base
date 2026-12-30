@@ -3776,6 +3776,204 @@ _df_apt_mirror_run() {
   rm -rf "${_root}"
 }
 
+_df_apt_mirror_with_retry_script() {
+  _df_sys_block "${1:?_df_apt_mirror_with_retry_script: missing file}" | awk '
+    /^RUN / && /\/etc\/apt\/sources\.list/ { in_r = 1; sub(/^RUN /, "") }
+    in_r && /apt-retry\.sh/ { sub(/[[:space:]]*\\[[:space:]]*$/, ""); print; exit }
+    in_r
+  '
+}
+
+_df_apt_write_sources_list() {
+  mkdir -p "$1/sources.list.d"
+  printf '%s\n' \
+    'deb http://archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main' \
+    > "$1/sources.list"
+}
+
+_df_apt_write_ubuntu_sources() {
+  mkdir -p "$1/sources.list.d"
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://archive.ubuntu.com/ubuntu/' \
+    'Suites: noble noble-updates noble-backports' \
+    '' \
+    'Types: deb' \
+    'URIs: http://security.ubuntu.com/ubuntu/' \
+    'Suites: noble-security' \
+    > "$1/sources.list.d/ubuntu.sources"
+}
+
+_df_apt_mirror_make_sed_stub() {
+  local _bin="$1" _fail_path="$2" _real_sed
+  _real_sed="$(command -v sed)"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/sed" <<EOF
+#!/usr/bin/env bash
+for _arg in "\$@"; do
+  if [[ "\${_arg}" == "${_fail_path}" ]]; then
+    exit 1
+  fi
+done
+exec "${_real_sed}" "\$@"
+EOF
+  chmod +x "${_bin}/sed"
+}
+
+_df_apt_mirror_guard_run() {
+  local _root="$1" _mirror="$2" _marker="$3" _path_prefix="${4:-}"
+  local _script _retry _run_path
+  _script="$(_df_apt_mirror_with_retry_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *APT_MIRROR_UBUNTU* ]] \
+    || fail "apt mirror rewrite not found in the sys stage"
+  [[ "${_script}" == */usr/local/libexec/base/apt-retry.sh* ]] \
+    || fail "apt-retry.sh not found after apt mirror rewrite in the sys stage"
+  _retry="${BATS_TEST_TMPDIR}/apt-retry-stub.sh"
+  cat > "${_retry}" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "${_marker}"
+EOF
+  chmod +x "${_retry}"
+  _script="${_script//\/etc\/apt/${_root}}"
+  _script="${_script//\/usr\/local\/libexec\/base\/apt-retry.sh/${_retry}}"
+  printf '%s\n' "${_script}" > "${BATS_TEST_TMPDIR}/apt_mirror_guard.sh"
+  _run_path="${PATH}"
+  if [[ -n "${_path_prefix}" ]]; then
+    _run_path="${_path_prefix}:${PATH}"
+  fi
+  run env PATH="${_run_path}" APT_MIRROR_UBUNTU="${_mirror}" \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/apt_mirror_guard.sh"
+}
+
+@test "Dockerfile.example apt mirror: sys stage command does not swallow errors with || true (#3041)" {
+  local _script
+  _script="$(_df_apt_mirror_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *APT_MIRROR_UBUNTU* ]] \
+    || fail "apt mirror rewrite not found in the sys stage"
+  run grep -E '\|\|[[:space:]]*true\b' <<< "${_script}"
+  assert_failure
+  [ "${status}" -eq 1 ]
+}
+
+@test "Dockerfile.example apt mirror: aborts without running apt-retry.sh when sources.list rewrite fails (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _bin="${BATS_TEST_TMPDIR}/bin" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_sources_list "${_root}"
+  _df_apt_mirror_make_sed_stub "${_bin}" "${_root}/sources.list"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}" "${_bin}"
+  assert_failure
+  assert [ ! -e "${_marker}" ]
+}
+
+@test "Dockerfile.example apt mirror: aborts without running apt-retry.sh when ubuntu.sources rewrite fails (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _bin="${BATS_TEST_TMPDIR}/bin" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_ubuntu_sources "${_root}"
+  _df_apt_mirror_make_sed_stub "${_bin}" "${_root}/sources.list.d/ubuntu.sources"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}" "${_bin}"
+  assert_failure
+  assert [ ! -e "${_marker}" ]
+}
+
+@test "Dockerfile.example apt mirror: aborts when sources.list fails and ubuntu.sources succeeds (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _bin="${BATS_TEST_TMPDIR}/bin" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_sources_list "${_root}"
+  _df_apt_write_ubuntu_sources "${_root}"
+  _df_apt_mirror_make_sed_stub "${_bin}" "${_root}/sources.list"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}" "${_bin}"
+  assert_failure
+  assert [ ! -e "${_marker}" ]
+}
+
+@test "Dockerfile.example apt mirror: aborts when ubuntu.sources fails and sources.list succeeds (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _bin="${BATS_TEST_TMPDIR}/bin" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_sources_list "${_root}"
+  _df_apt_write_ubuntu_sources "${_root}"
+  _df_apt_mirror_make_sed_stub "${_bin}" "${_root}/sources.list.d/ubuntu.sources"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}" "${_bin}"
+  assert_failure
+  assert [ ! -e "${_marker}" ]
+}
+
+@test "Dockerfile.example apt mirror: rewrites sources.list only and runs apt-retry.sh when ubuntu.sources is absent (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_sources_list "${_root}"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}"
+  assert_success
+  refute_output --partial "No such file"
+  assert [ -f "${_marker}" ]
+  run cat "${_root}/sources.list"
+  assert_output "$(printf '%s\n' \
+    'deb http://tw.archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main')"
+}
+
+@test "Dockerfile.example apt mirror: rewrites ubuntu.sources only and runs apt-retry.sh when sources.list is absent (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_ubuntu_sources "${_root}"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}"
+  assert_success
+  refute_output --partial "No such file"
+  assert [ -f "${_marker}" ]
+  run grep '^URIs:' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output "$(printf '%s\n' \
+    'URIs: http://tw.archive.ubuntu.com/ubuntu/' \
+    'URIs: http://security.ubuntu.com/ubuntu/')"
+}
+
+@test "Dockerfile.example apt mirror: rewrites both sources.list and ubuntu.sources and runs apt-retry.sh when both exist (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  _df_apt_write_sources_list "${_root}"
+  _df_apt_write_ubuntu_sources "${_root}"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}"
+  assert_success
+  assert [ -f "${_marker}" ]
+  run cat "${_root}/sources.list"
+  assert_output "$(printf '%s\n' \
+    'deb http://tw.archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main')"
+  run grep '^URIs:' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output "$(printf '%s\n' \
+    'URIs: http://tw.archive.ubuntu.com/ubuntu/' \
+    'URIs: http://security.ubuntu.com/ubuntu/')"
+}
+
+@test "Dockerfile.example apt mirror: continues to apt-retry.sh when neither Ubuntu sources file exists (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  mkdir -p "${_root}/sources.list.d"
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://deb.debian.org/debian' \
+    'Suites: bookworm' \
+    > "${_root}/sources.list.d/debian.sources"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}"
+  assert_success
+  refute_output --partial "No such file"
+  assert [ -f "${_marker}" ]
+  run cat "${_root}/sources.list.d/debian.sources"
+  assert_output "$(printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://deb.debian.org/debian' \
+    'Suites: bookworm')"
+}
+
+@test "Dockerfile.example apt mirror: continues to apt-retry.sh when existing source file has no archive.ubuntu.com (#3041)" {
+  local _root="${BATS_TEST_TMPDIR}/apt" _marker="${BATS_TEST_TMPDIR}/retry.called"
+  mkdir -p "${_root}/sources.list.d"
+  printf '%s\n' 'deb http://mirror.example.org/ubuntu/ jammy main' > "${_root}/sources.list"
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://security.ubuntu.com/ubuntu/' \
+    'Suites: noble-security' \
+    > "${_root}/sources.list.d/ubuntu.sources"
+  _df_apt_mirror_guard_run "${_root}" tw.archive.ubuntu.com "${_marker}"
+  assert_success
+  assert [ -f "${_marker}" ]
+  run cat "${_root}/sources.list"
+  assert_output 'deb http://mirror.example.org/ubuntu/ jammy main'
+  run grep '^URIs:' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output 'URIs: http://security.ubuntu.com/ubuntu/'
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Dockerfile.example: ENV alignment with downstream fleet
 #

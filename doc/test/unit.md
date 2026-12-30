@@ -9721,7 +9721,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (179)
+### test/bats/unit/template_spec.bats (189)
 
 | Test | Description |
 |------|-------------|
@@ -9888,6 +9888,16 @@ the resolved subtree root means "this is the base template source itself".
 | `Dockerfile.example has no SETUP_DIR or pip references (#407)` | - |
 | `Dockerfile.example apt mirror: rewriting sources.list twice equals rewriting it once (base#2590)` | - |
 | `Dockerfile.example apt mirror: rewrites deb822 ubuntu.sources, twice equals once (base#2590)` | - |
+| `Dockerfile.example apt mirror: sys stage command does not swallow errors with \|\| true (#3041)` | - |
+| `Dockerfile.example apt mirror: aborts without running apt-retry.sh when sources.list rewrite fails (#3041)` | - |
+| `Dockerfile.example apt mirror: aborts without running apt-retry.sh when ubuntu.sources rewrite fails (#3041)` | - |
+| `Dockerfile.example apt mirror: aborts when sources.list fails and ubuntu.sources succeeds (#3041)` | - |
+| `Dockerfile.example apt mirror: aborts when ubuntu.sources fails and sources.list succeeds (#3041)` | - |
+| `Dockerfile.example apt mirror: rewrites sources.list only and runs apt-retry.sh when ubuntu.sources is absent (#3041)` | - |
+| `Dockerfile.example apt mirror: rewrites ubuntu.sources only and runs apt-retry.sh when sources.list is absent (#3041)` | - |
+| `Dockerfile.example apt mirror: rewrites both sources.list and ubuntu.sources and runs apt-retry.sh when both exist (#3041)` | - |
+| `Dockerfile.example apt mirror: continues to apt-retry.sh when neither Ubuntu sources file exists (#3041)` | - |
+| `Dockerfile.example apt mirror: continues to apt-retry.sh when existing source file has no archive.ubuntu.com (#3041)` | - |
 | `Dockerfile.example declares ENV TZ (matches downstream fleet, #210)` | runtime $TZ alignment |
 | `Dockerfile.example declares ENV LANGUAGE=en_US:en (matches downstream fleet, #210)` | runtime $LANGUAGE alignment |
 | `release-test-tools.yaml exists and pushes to ghcr.io/ycpss91255-lab/test-tools` | GHCR publisher |
