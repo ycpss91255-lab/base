@@ -10026,7 +10026,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (189)
+### test/bats/unit/template_spec.bats (190)
 
 | Test | Description |
 |------|-------------|
@@ -10150,6 +10150,7 @@ the resolved subtree root means "this is the base template source itself".
 | `upgrade.sh main.yaml rewrite acts on inline uses: values only (base#2118)` | Only the value of a `uses:` is a ref an upgrade owns: a note that records which ref a repo came from is the repo's own history, and rewriting it makes the note false. A ref that is quoted, inline or commented out is still a `uses:` and still moves (base#2118) |
 | `upgrade.sh main.yaml rewrite reaches each inline spelling under both slugs (base#2118)` | Each of these is a ref the rewrite used to reach, under both the retired and the current slug; losing one leaves a consumer's job pinned to an org that no longer resolves, or to the old release (base#2118) |
 | `upgrade.sh main.yaml rewrite leaves a key that only ends in uses alone (base#2118)` | The line that bumps the ref needs the left boundary as much as the one that moves the org: a key merely ending in `uses` is not a `uses`, whichever slug it carries (base#2118) |
+| `upgrade.sh main.yaml rewrite keeps each delimiter after a release ref` | - |
 | `build-worker.yaml: no legacy in-job test-tools build step` | v0.9.13 GHCR migration |
 | `build-worker.yaml: derives the tooling image from the version-matched checkout (closes #1122)` | the tooling image is derived from the version-matched checkout, not taken as an input (closes #1122) |
 | `build-worker.yaml: does not resurrect the GITHUB_WORKFLOW_REF parse step` | regression guard |
