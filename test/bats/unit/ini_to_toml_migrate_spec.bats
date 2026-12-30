@@ -1767,6 +1767,18 @@ _i3037_assert_non_defer_retires() {
   assert_equal "$(cat "${_dir}/.setup.conf.local.bak")" '# OLD local'
 }
 
+_i3037_norm_log_line() {
+  local _s="$1" _repo="${2:-}"
+  [[ -z "${_repo}" ]] || _s="${_s//${_repo}/REPO}"
+  [[ -z "${TEMP_DIR:-}" ]] || _s="${_s//${TEMP_DIR}/TMP}"
+  printf '%s\n' "${_s}" | sed -E \
+    -e 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z[[:space:]]+//' \
+    -e 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z/TS/g' \
+    -e 's/"thread\.id":"[0-9]+"/"thread.id":"PID"/g' \
+    -e 's/(^|[^[:alnum:]_])pid=[0-9]+/\1pid=PID/g' \
+    -e 's|/tmp/tmp\.[A-Za-z0-9._-]+|TMP|g'
+}
+
 @test "upgrade init keeps untracked .setup.conf and .setup.conf.local with prior backups and emits upgrade_state (#3037)" {
   local _repo="${TEMP_DIR}/repo" _f
   _i3037_mock_docker
@@ -1809,12 +1821,12 @@ _i3037_assert_non_defer_retires() {
     assert [ -f "${_repo}/.setup.conf.local" ]
     _line="$(grep -F '.setup.conf' <<< "${output}" | grep -F 'setup.toml' | grep -F 'setup apply' | head -n 1 || true)"
     [[ -n "${_line}" ]] || fail "${_lang} missing deferred notice for .setup.conf: ${output}"
-    _norm="${_line//${_repo}/REPO}"
+    _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
     [[ -z "${_seen[conf:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[conf:${_norm}]}: ${_norm}"
     _seen[conf:${_norm}]="${_lang}"
     _line="$(grep -F '.setup.conf.local' <<< "${output}" | grep -F 'setup.local.toml' | grep -F 'setup apply' | head -n 1 || true)"
     [[ -n "${_line}" ]] || fail "${_lang} missing deferred notice for .setup.conf.local: ${output}"
-    _norm="${_line//${_repo}/REPO}"
+    _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
     [[ -z "${_seen[local:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[local:${_norm}]}: ${_norm}"
     _seen[local:${_norm}]="${_lang}"
   done
@@ -1943,12 +1955,12 @@ _i3037_subtree_add_repo() {
     refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
     _line="$(grep -F '.setup.conf' <<< "${output}" | grep -vF '.setup.conf.local' | grep -F 'setup.toml' | head -n 1 || true)"
     [[ -n "${_line}" ]] || fail "${_lang} missing warning naming .setup.conf and setup.toml: ${output}"
-    _norm="${_line//${_repo}/REPO}"
+    _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
     [[ -z "${_seen[conf:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[conf:${_norm}]}: ${_norm}"
     _seen[conf:${_norm}]="${_lang}"
     _line="$(grep -F '.setup.conf.local' <<< "${output}" | grep -F 'setup.local.toml' | head -n 1 || true)"
     [[ -n "${_line}" ]] || fail "${_lang} missing warning naming .setup.conf.local and setup.local.toml: ${output}"
-    _norm="${_line//${_repo}/REPO}"
+    _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
     [[ -z "${_seen[local:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[local:${_norm}]}: ${_norm}"
     _seen[local:${_norm}]="${_lang}"
   done

@@ -165,12 +165,24 @@ _i3037_drift_repo() {
   cmp "${TEMP_DIR}/orig.local" "${_dir}/.setup.conf.local"
 }
 
+_i3037_norm_log_line() {
+  local _s="$1" _repo="${2:-}"
+  [[ -z "${_repo}" ]] || _s="${_s//${_repo}/REPO}"
+  [[ -z "${TEMP_DIR:-}" ]] || _s="${_s//${TEMP_DIR}/TMP}"
+  printf '%s\n' "${_s}" | sed -E \
+    -e 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z[[:space:]]+//' \
+    -e 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z/TS/g' \
+    -e 's/"thread\.id":"[0-9]+"/"thread.id":"PID"/g' \
+    -e 's/(^|[^[:alnum:]_])pid=[0-9]+/\1pid=PID/g' \
+    -e 's|/tmp/tmp\.[A-Za-z0-9._-]+|TMP|g'
+}
+
 _i3037_check_locale_warn() {
   local _repo="$1" _lang="$2" _src="$3" _dst="$4" _key="$5" _line _norm
   local -n _seen_ref="$6"
   _line="$(grep -F "${_src}" <<< "${output}" | grep -F "${_dst}" | head -n 1 || true)"
   [[ -n "${_line}" ]] || fail "${_lang} missing warning naming ${_src} and ${_dst}: ${output}"
-  _norm="${_line//${_repo}/REPO}"
+  _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
   [[ -z "${_seen_ref[${_key}:${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen_ref[${_key}:${_norm}]}: ${_norm}"
   _seen_ref[${_key}:${_norm}]="${_lang}"
 }
@@ -229,7 +241,7 @@ _i3037_check_locale_warn() {
     assert_success
     _line="$(grep -F '.setup.conf.bak.1' <<< "${output}" | grep -F 'cp -- ' | head -n 1 || true)"
     [[ -n "${_line}" ]] || fail "${_lang} missing restore command for .setup.conf.bak.1: ${output}"
-    _norm="${_line//${_repo}/REPO}"
+    _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
     [[ -z "${_seen[${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[${_norm}]}: ${_norm}"
     _seen[${_norm}]="${_lang}"
   done
@@ -395,7 +407,7 @@ EOF
 }
 
 @test "setup check-drift prints distinct localized pending INI notices in four locales (#3037)" {
-  local _repo="${TEMP_DIR}/pending-locales" _lang _src _dst _line
+  local _repo="${TEMP_DIR}/pending-locales" _lang _src _dst _line _norm
   local -A _seen=()
   _i3037_drift_repo "${_repo}" 1
   for _lang in en zh-TW zh-CN ja; do
@@ -404,9 +416,9 @@ EOF
     while read -r _src _dst; do
       _line="$(grep -F "${_src}" <<< "${output}" | grep -F "${_dst}" | head -n 1 || true)"
       [[ -n "${_line}" ]] || fail "${_lang} missing pending notice naming ${_src} and ${_dst}: ${output}"
-      _line="${_line#* }"
-      [[ -z "${_seen[${_line}]:-}" ]] || fail "${_lang} repeats ${_seen[${_line}]}: ${_line}"
-      _seen[${_line}]="${_lang}"
+      _norm="$(_i3037_norm_log_line "${_line}" "${_repo}")"
+      [[ -z "${_seen[${_norm}]:-}" ]] || fail "${_lang} repeats ${_seen[${_norm}]}: ${_norm}"
+      _seen[${_norm}]="${_lang}"
     done <<< $'.setup.conf setup.toml\n.setup.conf.local setup.local.toml'
     cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
     cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
