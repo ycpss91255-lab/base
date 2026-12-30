@@ -47,6 +47,9 @@ case "$1 ${2-}" in
         *) _ref="$1"; shift ;;
       esac
     done
+    if [[ -n "${INSPECT_STDERR_WARN:-}" ]]; then
+      printf '%s\n' "${INSPECT_STDERR_WARN}" >&2
+    fi
     if [[ -n "${FAIL_INSPECT_TARGET:-}" || -n "${FAIL_INSPECT_FMT:-}" ]]; then
       _lower="${_fmt,,}"
       if [[ ( -z "${FAIL_INSPECT_TARGET:-}" || " ${_ref} " == *"${FAIL_INSPECT_TARGET}"* ) \
@@ -60,7 +63,7 @@ case "$1 ${2-}" in
     [[ -f "${IMAGES}/${key}" ]] || key="$(cd "${IMAGES}" && grep -lxF -- "${_ref}" * 2>/dev/null | head -n 1 || true)"
     if [[ -z "${key}" || ! -f "${IMAGES}/${key}" ]]; then
       printf '\n'
-      printf 'Error response from daemon: No such image: %s\n' "${_ref}" >&2
+      printf '%sNo such image: %s\n' "${INSPECT_ABSENT_PREFIX:-Error response from daemon: }" "${_ref}" >&2
       exit 1
     fi
     _id="$(sed -n 1p "${IMAGES}/${key}")"
@@ -83,6 +86,7 @@ case "$1 ${2-}" in
           printf '%s\n' "${_out}"
         fi ;;
     esac
+    [[ "${INSPECT_STDOUT_EXTRA_BLANK:-0}" != "1" ]] || printf '\n'
     exit 0 ;;
 esac
 echo "$*" >> "${DOCKER_LOG}"
@@ -783,4 +787,60 @@ EOS
   assert_success
   refute_output
   assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:runtime-kept-aaaaaaaaaaaa"
+}
+
+@test "image lookup separates stdout and stderr so warnings and both absent prefixes work while real failures still fail (base#1551)" {
+  local _warn="WARNING: Error loading config file: /proc/version/config.json: not a directory"
+  _image r:devel "${ID_A}" "${THERE}"
+
+  INSPECT_STDERR_WARN="${_warn}" INSPECT_STDOUT_EXTRA_BLANK=1 run --separate-stderr _lib _image_id r:devel
+  assert_success
+  assert_output "${ID_A}"
+
+  INSPECT_STDERR_WARN="${_warn}" run --separate-stderr _lib _image_id r:absent
+  assert_success
+  assert_output ""
+
+  INSPECT_ABSENT_PREFIX="Error: " run --separate-stderr _lib _image_id r:absent
+  assert_success
+  assert_output ""
+
+  INSPECT_ABSENT_PREFIX="Error: " INSPECT_STDERR_WARN="${_warn}" run --separate-stderr _lib _image_id r:absent
+  assert_success
+  assert_output ""
+
+  FAIL_INSPECT_TARGET="r:devel" INSPECT_STDERR_WARN="${_warn}" run --separate-stderr _lib _image_id r:devel
+  assert_failure
+
+  : > "${DOCKER_LOG}"
+  INSPECT_STDERR_WARN="${_warn}" INSPECT_STDOUT_EXTRA_BLANK=1 run _lib _hold_foreign_images r:devel
+  assert_success
+  refute_output
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
+
+  rm -f "${IMAGES}/r_devel-kept-aaaaaaaaaaaa"
+  : > "${DOCKER_LOG}"
+  INSPECT_ABSENT_PREFIX="Error: " INSPECT_STDERR_WARN="${_warn}" INSPECT_STDOUT_EXTRA_BLANK=1 \
+    run _lib _hold_foreign_images r:devel
+  assert_success
+  refute_output
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
+
+  rm -f "${IMAGES}/r_devel-kept-aaaaaaaaaaaa"
+  _image r:devel-kept-aaaaaaaaaaaa "${ID_C}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  FAIL_INSPECT_TARGET="devel-kept-aaaaaaaaaaaa" INSPECT_STDERR_WARN="${_warn}" \
+    run _lib _hold_foreign_images r:devel
+  assert_success
+  assert_output --partial "Could not keep image aaaaaaaaaaaa"
+  assert_equal "$(sed -n 1p "${IMAGES}/r_devel-kept-aaaaaaaaaaaa")" "${ID_C}"
+  run cat "${DOCKER_LOG}"
+  assert_output ""
+
+  rm -f "${IMAGES}/r_devel-kept-aaaaaaaaaaaa"
+  : > "${DOCKER_LOG}"
+  run _lib _hold_foreign_images r:devel
+  assert_success
+  refute_output
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
 }

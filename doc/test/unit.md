@@ -4746,7 +4746,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/image_owner_spec.bats (22)
+### test/bats/unit/image_owner_spec.bats (23)
 
 | Test | Description |
 |------|-------------|
@@ -4772,6 +4772,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `release keeps own kept tags with a reason when the built tag does not exist and releases them when it exists (base#1551)` | - |
 | `unreadable checkout state record keeps the image during hold and lists it with a reason during prune (base#1551)` | - |
 | `compose tag extraction ignores invalid tags from variable expansions while keeping valid stage tags (base#1551)` | - |
+| `image lookup separates stdout and stderr so warnings and both absent prefixes work while real failures still fail (base#1551)` | - |
 
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 
