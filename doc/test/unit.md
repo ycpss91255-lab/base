@@ -11126,7 +11126,7 @@ overlay; writes no override)
 | `the migration scan reports a migration injected into upgrade.sh (base#1110)` | Driving the rule red by hand, as a test, so it can never pass by never firing. The injected function is added to a copy of the REAL file through the REAL scanner, so this arm fails the moment the detector stops detecting -- which is the failure the two arms above cannot tell from success |
 | `the migration scan reads the 'function name' spelling too (base#1110)` | The `function name {` spelling is the one an author reaching for a way around a name rule would find first, and a scanner that only read `name() {` would report the file clean with a migration sitting in it |
 
-### test/bats/unit/upgrade_spec.bats (78)
+### test/bats/unit/upgrade_spec.bats (103)
 
 Unit tests for `upgrade.sh` helpers. Uses the sed-range pattern to extract
 one function at a time into a minimal harness (with `_log` / `_error`
@@ -11238,6 +11238,31 @@ back is in upgrade_migration_reachability_spec.bats.
 | `main: --check still runs the check (base#2536)` | - |
 | `main: --gen-conf alone still calls init.sh --gen-conf (base#2536)` | - |
 | `main: --help still prints usage and runs nothing (base#2536)` | - |
+| `upgrade #2961: INT during init restores the consumer` | - |
+| `upgrade #2961: TERM during init restores the consumer` | - |
+| `upgrade #2961: HUP during init restores the consumer` | - |
+| `upgrade #2961: a second signal during reset leaves rollback intact` | - |
+| `upgrade #2961: failed reset prints a recovery command with the original commit` | - |
+| `upgrade #2961: interrupted subtree pull clears the unfinished merge` | - |
+| `upgrade #2961: interrupt after the pull commit restores the consumer` | - |
+| `upgrade #2961: INT with the transcript on restores the consumer` | - |
+| `upgrade #2961: TERM with the transcript on restores the consumer` | - |
+| `upgrade #2961: HUP with the transcript on restores the consumer` | - |
+| `upgrade #2961: interrupted subtree pull keeps uncommitted edits` | - |
+| `upgrade #2961: edits made during the fetch survive an interrupt` | - |
+| `upgrade #2961: a late interrupt keeps the .env that init renamed` | - |
+| `upgrade #2961: a second INT during the real reset does not fail the rollback` | - |
+| `upgrade #2961: a second TERM during the real reset does not fail the rollback` | - |
+| `upgrade #2961: a second HUP during the real reset does not fail the rollback` | - |
+| `upgrade #2961: a failed upgrade never resets past the user's merge commit` | - |
+| `upgrade #2961: an interrupt while .env.local is being copied does not truncate it` | - |
+| `upgrade #2961: a copy that fails part way does not truncate .env.local` | - |
+| `upgrade #2961: an edit made during the pull survives a signal right after it` | - |
+| `upgrade #2961: a large unrelated ignored file does not block the upgrade` | - |
+| `upgrade #2961: an interrupted pull is rolled back or prints the recovery command` | - |
+| `upgrade #2961: an unreadable ignored file does not block the upgrade` | - |
+| `upgrade: interrupt at final commit preserves untracked smoke tests and workflow edits` | - |
+| `upgrade: interrupt at final commit preserves files ignored by an untracked .gitignore` | - |
 
 ### test/bats/unit/upstream_spec.bats (10)
 

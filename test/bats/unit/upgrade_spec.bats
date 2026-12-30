@@ -1798,3 +1798,41 @@ MKTEMP
   assert_equal "$(cat .base/.version)" v9.0.1
   assert_equal "$(cat .env.secret)" secret
 }
+
+_interrupt_final_commit() {
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  _real_upgrade TERM
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+}
+
+@test "upgrade: interrupt at final commit preserves untracked smoke tests and workflow edits" {
+  _real_consumer
+  mkdir -p test/smoke .github/workflows
+  echo 'echo local' > test/smoke/wip.bats
+  echo 'name: local workflow' > .github/workflows/main.yaml
+  cp test/smoke/wip.bats "$TEMP_DIR/smoke"
+  cp .github/workflows/main.yaml "$TEMP_DIR/workflow"
+  _interrupt_final_commit
+  cmp "$TEMP_DIR/smoke" test/smoke/wip.bats
+  cmp "$TEMP_DIR/workflow" .github/workflows/main.yaml
+}
+
+@test "upgrade: interrupt at final commit preserves files ignored by an untracked .gitignore" {
+  _real_consumer
+  git rm -q --cached .gitignore
+  git commit -qm untrack-ignore
+  before="$(git rev-parse HEAD)"
+  echo 'mydata/' >> .gitignore
+  mkdir mydata
+  echo precious > mydata/local.db
+  cp mydata/local.db "$TEMP_DIR/data"
+  cp .gitignore "$TEMP_DIR/ignore"
+  _interrupt_final_commit
+  cmp "$TEMP_DIR/data" mydata/local.db
+  cmp "$TEMP_DIR/ignore" .gitignore
+}
