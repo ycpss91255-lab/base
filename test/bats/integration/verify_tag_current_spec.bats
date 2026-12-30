@@ -6,6 +6,7 @@ setup() {
   load "${BATS_TEST_DIRNAME}/../unit/test_helper"
   SCRIPT=/source/script/ci/verify_tag_current.sh
   WF=/source/.github/workflows/self-test.yaml
+  RTT_WF=/source/.github/workflows/release-test-tools.yaml
   create_mock_dir
   mock_cmd sleep 'exit 0'
   REMOTE="${BATS_TEST_TMPDIR}/remote"
@@ -46,6 +47,10 @@ _assert_refused() {
 
 _step_index() {
   EXPR="$1" yq '.jobs.release.steps | to_entries | .[] | select((.value.run // .value.uses) | test(strenv(EXPR))) | .key' "${WF}"
+}
+
+_merge_step_index() {
+  EXPR="$1" yq '.jobs.merge.steps | to_entries | .[] | select(((.value.run // .value.uses // "") | split("\n") | map(select(test("^[[:space:]]*#") | not)) | join("\n")) | test(strenv(EXPR))) | .key' "${RTT_WF}"
 }
 
 @test "verify_tag_current.sh: a tag that still points at the checked commit is admitted (base#2856)" {
@@ -143,4 +148,51 @@ _step_index() {
     run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
     assert_failure
   done
+}
+
+@test "release-test-tools.yaml: the last step before manifest creation asks whether the tag moved on tag pushes, and its refusal stops the job (base#2937)" {
+  local _checkout _check _publish _if _shell _key _kind
+  _checkout="$(_merge_step_index '^actions/checkout@')"
+  _check="$(_merge_step_index 'script/ci/verify_tag_current\.sh')"
+  _publish="$(_merge_step_index 'imagetools[[:space:]]+create')"
+  [[ "${_checkout}" =~ ^[0-9]+$ ]] || fail "expected one checkout step, got '${_checkout}'"
+  [[ "${_publish}" =~ ^[0-9]+$ ]] || fail "expected one publish step, got '${_publish}'"
+  [[ "${_check}" =~ ^[0-9]+$ ]] || fail "no merge step runs script/ci/verify_tag_current.sh"
+  (( _checkout < _check )) || fail "the tag check is step ${_check}, before checkout step ${_checkout}"
+  (( _check == _publish - 1 )) || fail "the tag check is step ${_check}, the publish is step ${_publish}"
+
+  _if="$(I="${_check}" yq '.jobs.merge.steps[env(I)].if // ""' "${RTT_WF}")"
+  assert_equal "${_if}" "startsWith(github.ref, 'refs/tags/')"
+  for _key in continue-on-error env working-directory; do
+    [[ "$(I="${_check}" K="${_key}" yq '.jobs.merge.steps[env(I)] | has(strenv(K))' "${RTT_WF}")" == false ]] \
+      || fail "the tag check sets '${_key}:'"
+  done
+  _shell="$(I="${_check}" yq '.jobs.merge.steps[env(I)].shell // ""' "${RTT_WF}")"
+  [[ -z "${_shell}" || "${_shell}" == bash ]] || fail "the tag check sets shell '${_shell}'"
+  [[ "$(yq '.jobs.merge | has("continue-on-error")' "${RTT_WF}")" == false ]] \
+    || fail "the merge job sets continue-on-error:"
+  [[ "$(I="${_publish}" yq '.jobs.merge.steps[env(I)] | has("if")' "${RTT_WF}")" == false ]] \
+    || fail "the publish step has its own if:, so it can run after a refusal"
+
+  I="${_check}" yq '.jobs.merge.steps[env(I)].run' "${RTT_WF}" > "${BATS_TEST_TMPDIR}/step.sh"
+  mkdir -p script/ci
+  cp -p /source/script/ci/verify_tag_current.sh /source/script/ci/retry.sh script/ci/
+  for _kind in light annotated; do
+    _tag "${_kind}" "${CHECKED}"
+    run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
+    assert_success
+    _tag "${_kind}" "${OTHER}"
+    run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
+    assert_failure 1
+    assert_output --partial "${OTHER}"
+  done
+  git -C "${REMOTE}" tag -d v1.2.3 >/dev/null
+  run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
+  assert_failure 1
+  assert_output --partial 'no longer exists'
+  _tag light "${CHECKED}"
+  git remote set-url origin "file://${BATS_TEST_TMPDIR}/missing"
+  run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
+  assert_failure 1
+  assert_output --partial 'could not be read'
 }
