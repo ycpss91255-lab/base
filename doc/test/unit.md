@@ -7559,7 +7559,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
-### test/bats/unit/retired_commands_spec.bats (5)
+### test/bats/unit/retired_commands_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
@@ -7568,6 +7568,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `scan matches complete commands at shell positions and ignores prose and valid paths` | - |
 | `retired options belong only to the preceding wrapper in the same command` | - |
 | `consumer scripts Makefile and local recipes suppress only owned commands` | - |
+| `scan stays silent outside git and for empty or current docs under pipefail` | - |
 
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 

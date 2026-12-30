@@ -139,3 +139,20 @@ _expect() {
   _expect README 5 'just build' 'just docker build'
   assert_equal "${#lines[@]}" 3
 }
+
+@test "scan stays silent outside git and for empty or current docs under pipefail" {
+  mkdir "$BATS_TEST_TMPDIR/plain"
+  echo './run.sh' > "$BATS_TEST_TMPDIR/plain/README"
+  _scan
+  assert_output ''
+  echo 'just docker build' > README
+  git add README
+  _scan
+  assert_output ''
+  echo './run.sh' > README
+  git add README
+  _scan
+  _expect README 1 ./run.sh 'just docker run'
+  _scan en "$BATS_TEST_TMPDIR/plain"
+  assert_output ''
+}
