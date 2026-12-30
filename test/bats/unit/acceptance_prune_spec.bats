@@ -98,3 +98,17 @@ _run_prune() {
   [[ "$output" == *'another prune is running on this daemon, skipped network'* ]]
   [[ "$output" == *'Deleted Networks:'* ]]
 }
+
+@test "acceptance prune reports contention after 60 skipped attempts" {
+  _run_prune busy
+  [ "$status" -ne 0 ]
+  [[ "$output" != *'did not remove the probe network'* ]]
+  local expected=$'create\nsleep 2\nprune' i message
+  for ((i = 1; i < 60; i++)); do
+    expected+=$'\nsleep 5\nprune'
+  done
+  [ "$trace" = "$expected" ]
+  message="$(grep '^ERROR.*another prune kept running' <<< "$output")"
+  grep -qw 60 <<< "$message"
+  [ "$(grep -c 'a prune operation is already running' <<< "$output")" -eq 60 ]
+}
