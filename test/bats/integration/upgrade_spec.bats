@@ -2153,3 +2153,57 @@ _assert_unreachable_remote_locale_text() {
   refute_output --partial "local edits"
   _assert_repo_unchanged "${_pre_head}"
 }
+
+@test "upgrade.sh reports missing version when only nested refs end with that version (#2882)" {
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" \
+    refs/tags/v0.9.7:refs/tags/backup/v0.99.0 \
+    refs/tags/v0.9.7:refs/heads/release/v0.99.0
+
+  cd "${DOWN_DIR}"
+  local _pre_head
+  _pre_head="$(git rev-parse HEAD)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  _assert_repo_unchanged "${_pre_head}"
+}
+
+@test "upgrade.sh keeps subtree pull failed message when remote tag exists (#2882)" {
+  cd "${DOWN_DIR}"
+  printf 'dirty\n' >> README.md
+  local _pre_head _pre_status
+  _pre_head="$(git rev-parse HEAD)"
+  _pre_status="$(git status --porcelain)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_tag_not_found"
+  refute_output --partial "upgrade_fetch_failed"
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+}
+
+@test "upgrade.sh does not run the failure ref query when the upgrade succeeds (#2882)" {
+  cd "${DOWN_DIR}"
+  local _real_git _stub_dir _calls
+  _real_git="$(command -v git)"
+  _stub_dir="${BATS_TEST_TMPDIR}/success_spy"
+  _calls="${BATS_TEST_TMPDIR}/success_git_calls.txt"
+  mkdir -p "${_stub_dir}"
+  cat > "${_stub_dir}/git" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "${_calls}"
+exec "${_real_git}" "\$@"
+STUB
+  chmod +x "${_stub_dir}/git"
+
+  run env PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_equal "$(cat .base/.version)" "v0.9.7"
+  grep -q '^subtree pull' "${_calls}"
+  refute grep -Eq 'ls-remote.*--exit-code' "${_calls}"
+}
