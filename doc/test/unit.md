@@ -3183,7 +3183,7 @@ not inherit it.
 | `_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)` | - |
 | `_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)` | - |
 
-### test/bats/unit/deploy_extract_container_spec.bats (3)
+### test/bats/unit/deploy_extract_container_spec.bats (4)
 
 Deploy extraction must isolate each invocation and recover only abandoned
 containers.
@@ -3193,6 +3193,7 @@ containers.
 | `deploy extraction ships only bundle files` | Temporary extraction metadata must stay out of field bundles. |
 | `dry run plans create and cp without docker calls` | Planning extraction must leave the daemon untouched. |
 | `cp interruption removes only the current container` | cp interruption removes only the current container. |
+| `create interruption removes container and work directory` | create interruption removes container and work directory. |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 

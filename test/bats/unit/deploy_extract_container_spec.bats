@@ -139,3 +139,17 @@ _live_owner() {
     rm "$STATE/interrupted"
   done
 }
+
+# why: create interruption removes container and work directory.
+@test "create interruption removes container and work directory" {
+  _fixture
+  local sig
+  for sig in TERM HUP; do
+    AT=create SIGNAL="$sig" _deploy
+    assert_failure
+    [ -e "$STATE/interrupted" ]
+    [ ! -e "$(cat "$STATE/work")" ]
+    [ ! -e "$STATE/owners/$(cat "$STATE/last")" ]
+    rm "$STATE/interrupted"
+  done
+}
