@@ -865,3 +865,26 @@ CASES
 0 docker compose --progress plain up
 CASES
 }
+
+@test "publish_capability: distinguishes switches from valued options by tool (#1082)" {
+  _check_run_cases <<'CASES'
+1 npm --progress publish --access public
+1 pnpm --parallel publish --no-git-checks
+1 pnpm -r --parallel publish --no-git-checks
+1 yarn --progress publish --tag next
+1 npm -f publish --access public
+1 npm -l publish --tag next
+1 yarn -p publish --tag next
+1 git -p push origin v1
+1 docker compose --progress plain push app
+1 docker compose --parallel 2 push app
+1 git -c user.name=a -C repo push origin v1
+0 npm --progress ci
+0 pnpm --parallel build
+0 git -p log
+0 npm --prefix publish ci
+0 git -C push status -s
+0 docker compose --progress push up -d
+0 docker compose -f push up -d
+CASES
+}

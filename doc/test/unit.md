@@ -6673,7 +6673,7 @@ fallback is present.
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
-### test/bats/unit/publish_capability_spec.bats (27)
+### test/bats/unit/publish_capability_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -6704,6 +6704,7 @@ fallback is present.
 | `publish_capability: distinguishes compose push from an env filename (#1082)` | - |
 | `publish_capability: preserves build flags after image names (#1082)` | - |
 | `publish_capability: distinguishes option values from package and compose subcommands (#1082)` | - |
+| `publish_capability: distinguishes switches from valued options by tool (#1082)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
