@@ -1162,3 +1162,280 @@ _upsert_conf_value '${_ini}' network mode host"
   run --separate-stderr bash "${TEMP_DIR}/run.sh"
   _tw_assert_declined_unchanged "${_ini}" "${TEMP_DIR}/before.conf" "${_dir}" "${_entries}" "__READ__"
 }
+
+@test "_upsert_conf_value: refuses write when rewrite loses an unasked setting (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+
+[environment]
+env_1 = "X=1"
+EOF
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  cat > "${TEMP_DIR}/run.sh" <<EOF
+export LOG_FORMAT=text
+source /source/dist/script/docker/lib/conf.sh
+_conf_upsert_scalar() {
+  printf '[network]\nmode = "host"\n' > "\${2}"
+}
+_upsert_conf_value '${_conf}' network mode host
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "environment.env_1"
+}
+
+@test "_write_setup_conf: refuses save when rewrite loses or alters an unasked setting (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+ipc = "host"
+
+[environment]
+env_1 = "X=1"
+EOF
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+
+  cat > "${TEMP_DIR}/run_drop.sh" <<EOF
+export LOG_FORMAT=text
+source /source/dist/script/docker/lib/conf.sh
+_orig="\$(declare -f _wsc_emit)"
+eval "\${_orig/_wsc_emit/_real_wsc_emit}"
+_wsc_emit() {
+  [[ "\${1}" == "[environment]" || "\${1}" == env_1* ]] && return 0
+  _real_wsc_emit "\$@"
+}
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_conf}' _k _v
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run_drop.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "environment.env_1"
+
+  cat > "${TEMP_DIR}/run_alter.sh" <<EOF
+export LOG_FORMAT=text
+source /source/dist/script/docker/lib/conf.sh
+_orig="\$(declare -f _wsc_emit)"
+eval "\${_orig/_wsc_emit/_real_wsc_emit}"
+_wsc_emit() {
+  if [[ "\${1}" == 'ipc = "host"' ]]; then
+    _real_wsc_emit 'ipc = "private"'
+    return
+  fi
+  _real_wsc_emit "\$@"
+}
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_conf}' _k _v
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run_alter.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "network.ipc"
+}
+
+@test "setup.sh remove: leaves no temp files when rewrite loses an unasked setting (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+
+[environment]
+env_1 = "X=1"
+EOF
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  cat > "${TEMP_DIR}/run.sh" <<EOF
+export LOG_FORMAT=text
+source /source/dist/script/docker/wrapper/setup.sh
+_orig="\$(declare -f _wsc_emit)"
+eval "\${_orig/_wsc_emit/_real_wsc_emit}"
+_wsc_emit() {
+  [[ "\${1}" == "[network]" || "\${1}" == mode* ]] && return 0
+  _real_wsc_emit "\$@"
+}
+main remove environment.env_1 --base-path '${_dir}' -q
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "network.mode"
+}
+
+@test "setup.sh remove, emptying a list, and add-then-remove succeed (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml"
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+
+[environment]
+env_1 = "X=1"
+EOF
+  cat > "${TEMP_DIR}/run.sh" <<EOF
+source /source/dist/script/docker/wrapper/setup.sh
+main remove environment.env_1 --base-path '${_dir}' -q || exit 11
+main remove build.arg_1 --base-path '${_dir}' -q || exit 12
+main remove build.arg_1 --base-path '${_dir}' -q || exit 13
+main add build.arg C=3 --base-path '${_dir}' -q || exit 14
+main remove build.arg C=3 --base-path '${_dir}' -q || exit 15
+EOF
+  run bash "${TEMP_DIR}/run.sh"
+  assert_success
+  run toml_bridge_parse "${_conf}" --kv
+  assert_success
+  assert_line $'network\tmode\tbridge'
+  refute_line --regexp '^build\targ_'
+  refute_line --regexp '^environment\tenv_'
+  run grep -Fx 'args = []' "${_conf}"
+  assert_success
+}
+
+@test "writers: accept multiline string containing section-header-like text (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml"
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+
+[[build.args]]
+key = "A"
+value = """
+[environment] #\
+bar"""
+EOF
+  cat > "${TEMP_DIR}/run.sh" <<EOF
+source /source/dist/script/docker/wrapper/setup.sh
+main set network.mode host --base-path '${_dir}' -q
+EOF
+  run bash "${TEMP_DIR}/run.sh"
+  assert_success
+
+  local -a _k=(network.mode) _v=(none)
+  run _write_setup_conf "${_conf}" "${_conf}" _k _v
+  assert_success
+
+  run toml_bridge_parse "${_conf}" --kv
+  assert_success
+  assert_line $'network\tmode\tnone'
+  assert_line $'build\targ_1\tA=[environment] #bar'
+}
+
+@test "_write_setup_conf: accepts simultaneous list update and removal in same family (#3136)" {
+  cat > "${CONF}" <<'EOF'
+[network]
+mode = "bridge"
+
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+
+[[build.args]]
+key = "C"
+value = "3"
+EOF
+  local -a _k=(build.arg_2) _v=(B=20)
+  run _write_setup_conf "${CONF}" "${CONF}" _k _v 'build.arg_1'
+  assert_success
+
+  run toml_bridge_parse "${CONF}" --kv
+  assert_success
+  assert_line $'network\tmode\tbridge'
+  assert_line $'build\targ_1\tB=20'
+  assert_line $'build\targ_2\tC=3'
+  refute_line --regexp '^build\targ_3\t'
+}
+
+@test "writers: accept files without trailing newline and empty files (#3136)" {
+  printf '[network]\nmode = "bridge"\n\n[environment]\nenv_1 = "X=1"' > "${CONF}"
+  run _upsert_conf_value "${CONF}" network mode host
+  assert_success
+  local -a _k=(environment.env_1) _v=(Y=2)
+  run _write_setup_conf "${CONF}" "${CONF}" _k _v
+  assert_success
+  run toml_bridge_parse "${CONF}" --kv
+  assert_success
+  assert_line $'network\tmode\thost'
+  assert_line $'environment\tenv_1\tY=2'
+
+  local _empty="${TEMP_DIR}/empty.toml"
+  : > "${_empty}"
+  run _upsert_conf_value "${_empty}" network mode bridge
+  assert_success
+  run toml_bridge_parse "${_empty}" --kv
+  assert_success
+  assert_line $'network\tmode\tbridge'
+
+  local _empty2="${TEMP_DIR}/empty2.toml"
+  : > "${_empty2}"
+  local -a _k2=(network.mode) _v2=(host)
+  run _write_setup_conf "${_empty2}" "${_empty2}" _k2 _v2
+  assert_success
+  run toml_bridge_parse "${_empty2}" --kv
+  assert_success
+  assert_line $'network\tmode\thost'
+}
+
+@test "writers: compare against template source, handle dotted names, and skip unparseable source baseline (#3136)" {
+  local _dst="${TEMP_DIR}/dst.toml" _src="${TEMP_DIR}/src.toml"
+  printf '[environment]\nenv_1 = "OLD=1"\n' > "${_dst}"
+  printf '[network]\nmode = "bridge"\n' > "${_src}"
+  local -a _k=(network.mode) _v=(host)
+  run _write_setup_conf "${_dst}" "${_src}" _k _v
+  assert_success
+  run toml_bridge_parse "${_dst}" --kv
+  assert_success
+  assert_line $'network\tmode\thost'
+  refute_line --regexp '^environment\tenv_1\t'
+
+  cat > "${CONF}" <<'EOF'
+[network]
+mode = "bridge"
+
+[logging.web]
+driver = "json-file"
+
+["stage:headless"]
+gui.mode = "off"
+EOF
+  local -a _kd=(logging.web.driver stage:headless.gui.mode) _vd=(local x11)
+  run _write_setup_conf "${CONF}" "${CONF}" _kd _vd
+  assert_success
+  run _upsert_conf_value "${CONF}" logging.web driver json-file
+  assert_success
+  run toml_bridge_parse "${CONF}" --kv
+  assert_success
+  assert_line $'logging.web\tdriver\tjson-file'
+  assert_line $'stage:headless\tgui.mode\tx11'
+  assert_line $'network\tmode\tbridge'
+
+  cat > "${CONF}" <<'EOF'
+[network]
+mode = "bridge"
+
+[lifecycle]
+watchdog_check = """
+line1
+line2
+"""
+EOF
+  local -a _ku=(lifecycle.watchdog_check) _vu=('pgrep ok')
+  run _write_setup_conf "${CONF}" "${CONF}" _ku _vu
+  assert_success
+  run toml_bridge_parse "${CONF}" --kv
+  assert_success
+  assert_line $'lifecycle\twatchdog_check\tpgrep ok'
+  assert_line $'network\tmode\tbridge'
+}

@@ -2281,7 +2281,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (42)
+### test/bats/unit/conf_toml_writer_spec.bats (50)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2338,6 +2338,14 @@ docker interaction from inside the test.
 | `writers: refuse write when last section is truncated with section count unchanged (#3136)` | - |
 | `_write_setup_conf: refuses write when reading is interrupted inside a multiline string (#3136)` | - |
 | `_upsert_conf_value: refuses non-TOML write when reading is interrupted (#3136)` | - |
+| `_upsert_conf_value: refuses write when rewrite loses an unasked setting (#3136)` | - |
+| `_write_setup_conf: refuses save when rewrite loses or alters an unasked setting (#3136)` | - |
+| `setup.sh remove: leaves no temp files when rewrite loses an unasked setting (#3136)` | - |
+| `setup.sh remove, emptying a list, and add-then-remove succeed (#3136)` | - |
+| `writers: accept multiline string containing section-header-like text (#3136)` | - |
+| `_write_setup_conf: accepts simultaneous list update and removal in same family (#3136)` | - |
+| `writers: accept files without trailing newline and empty files (#3136)` | - |
+| `writers: compare against template source, handle dotted names, and skip unparseable source baseline (#3136)` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (3)
 
