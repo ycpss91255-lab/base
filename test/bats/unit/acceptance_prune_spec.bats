@@ -40,6 +40,10 @@ just() {
       echo 'Cannot connect to the Docker daemon' >&2
       return 1
       ;;
+    busy_error)
+      echo 'Error response from daemon: a prune operation is already running' >&2
+      return 1
+      ;;
     retained) return 0 ;;
     retry | busy | vanished)
       if [[ "$scenario" == busy || "$attempt" == 1 ]]; then
@@ -118,4 +122,11 @@ _run_prune() {
   [ "$status" -eq 0 ]
   [ "$trace" = $'create\nsleep 2\nprune\nsleep 5\nprune\nlist' ]
   [[ "$output" == *'a prune operation is already running'* ]]
+}
+
+@test "acceptance prune does not retry a nonzero exit that mentions contention" {
+  _run_prune busy_error
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'a prune operation is already running'* ]]
+  [ "$trace" = $'create\nsleep 2\nprune' ]
 }
