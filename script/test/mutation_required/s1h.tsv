@@ -6,9 +6,9 @@
 # once in <subject> and is replaced by <new> (empty <new> deletes), both
 # written with the three escapes \\ \t \n. `just test mutation-required`
 # probes every row and passes only when each one is PINNED.
-override-verbatim	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  if [[ -n "${!_override:-}" ]]; then	  if false; then	^config-gen: CONFIG_GEN_IMAGE is used verbatim with no inspect and no build$
-memo-early-return	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  [[ -n "${!_memo:-}" ]] && return 0	  :	^config-gen: resolve memoises in the caller's shell: one inspect for three resolves$
-memo-publish	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  printf -v "${_memo}" '%s' "${_image}"	  :	^config-gen: resolve memoises in the caller's shell: one inspect for three resolves$
+override-verbatim	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  if [[ -n "${!_tir_override:-}" ]]; then	  if false; then	^config-gen: CONFIG_GEN_IMAGE is used verbatim with no inspect and no build$
+memo-early-return	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  [[ -n "${!_tir_memo:-}" ]] && return 0	  :	^config-gen: resolve memoises in the caller's shell: one inspect for three resolves$
+memo-publish	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  printf -v "${_tir_memo}" '%s' "${_tir_image}"	  :	^config-gen: resolve memoises in the caller's shell: one inspect for three resolves$
 build-exit	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	    "status=${_rc}"\n  return 1	    "status=${_rc}"\n  exit 1	^config-gen: a failed build does not exit the caller$
 build-fold	dist/script/docker/lib/tool_image.sh	test/bats/unit/config_gen_spec.bats	  _out="${_out//$'\\n'/ }"	  :	^config-gen: a failed build refuses with config_gen_build_failed$
 docker-missing	dist/script/docker/lib/config_gen.sh	test/bats/unit/config_gen_spec.bats	  if ! command -v docker > /dev/null 2>&1; then	  if false; then	^config-gen: docker missing from PATH refuses with config_gen_docker_missing$
