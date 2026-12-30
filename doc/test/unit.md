@@ -2281,7 +2281,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (40)
+### test/bats/unit/conf_toml_writer_spec.bats (41)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2336,6 +2336,7 @@ docker interaction from inside the test.
 | `writers keep non-TOML INI behavior when header comment contains ]` | - |
 | `setup set and _write_setup_conf update first list entry when header comment contains ]` | - |
 | `setup set and _write_setup_conf update second list entry when first header comment contains ]` | - |
+| `setup set and _write_setup_conf update table key when header comment contains ]` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (3)
 
