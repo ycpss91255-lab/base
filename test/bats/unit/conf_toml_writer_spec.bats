@@ -987,3 +987,178 @@ EOF
     assert_output "${_expect}"
   done
 }
+
+_tw_snapshot_dir() {
+  ( cd "${1}" && ls -1A | LC_ALL=C sort )
+}
+
+_tw_write_truncated_read_script() {
+  local _script="${1}" _target="${2}" _lim="${3}" _fmt="${4}" _body="${5}"
+  cat > "${_script}" <<EOF
+export LOG_FORMAT=${_fmt}
+_TR_TARGET='${_target}'
+_TR_LIM=${_lim}
+_TR_N=0
+read() {
+  if [[ /proc/\${BASHPID}/fd/0 -ef "\${_TR_TARGET}" ]]; then
+    _TR_N=\$(( _TR_N + 1 ))
+    if (( _TR_N >= _TR_LIM )); then
+      if [[ "\${!#}" =~ ^[A-Za-z_][A-Za-z0-9_]*\$ ]]; then
+        printf -v "\${!#}" ''
+      else
+        REPLY=''
+      fi
+      return 1
+    fi
+  fi
+  builtin read "\$@"
+}
+${_body}
+EOF
+}
+
+_tw_assert_declined_unchanged() {
+  local _conf="${1}" _before="${2}" _dir="${3}" _entries="${4}" _reason="${5}"
+  (( status != 0 )) || fail "expected non-zero status, got 0; stderr=${stderr}"
+  assert_equal "${output}" ""
+  refute_stderr_contains "unregistered log body"
+  assert_stderr_contains "WRITE DECLINED"
+  [[ "${stderr,,}" == *"nothing was written"* ]] || fail "missing 'nothing was written' in stderr: ${stderr}"
+  [[ "${stderr,,}" == *"unchanged"* ]] || fail "missing 'unchanged' in stderr: ${stderr}"
+  if [[ "${_reason}" == "__READ__" ]]; then
+    [[ "${stderr,,}" == *"read"* || "${stderr,,}" == *"incomplete"* ]] \
+      || fail "missing read failure explanation in stderr: ${stderr}"
+  else
+    assert_stderr_contains "${_reason}"
+  fi
+  run cmp "${_before}" "${_conf}"
+  assert_success
+  assert_equal "$(_tw_snapshot_dir "${_dir}")" "${_entries}"
+}
+
+_tw_seed_multi_section_toml() {
+  cat > "${1}" <<'EOF'
+[network]
+mode = "bridge"
+
+[[build.args]]
+key = "A"
+value = "1"
+
+[environment]
+env_1 = "X=1"
+EOF
+}
+
+@test "setup.sh set: refuses write when reading setup.toml is interrupted (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_multi_section_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_conf}" 4 text \
+    "source /source/dist/script/docker/wrapper/setup.sh
+main set network.mode host --base-path '${_dir}' -q"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "__READ__"
+}
+
+@test "_upsert_conf_value: refuses list item write when reading setup.toml is interrupted (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_multi_section_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_conf}" 4 text \
+    "source /source/dist/script/docker/lib/conf.sh
+_upsert_conf_value '${_conf}' build arg_1 'A=2'"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "__READ__"
+}
+
+@test "_write_setup_conf: refuses TUI save when reading setup.toml is interrupted (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_multi_section_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_conf}" 4 text \
+    "source /source/dist/script/docker/lib/conf.sh
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_conf}' _k _v"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "__READ__"
+}
+
+@test "writers: refuse write when last section is truncated with section count unchanged (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+
+[environment]
+env_1 = "X=1"
+env_2 = "Y=2"
+EOF
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+
+  _tw_write_truncated_read_script "${TEMP_DIR}/run_upsert.sh" "${_conf}" 6 text \
+    "source /source/dist/script/docker/lib/conf.sh
+_upsert_conf_value '${_conf}' network mode host"
+  run --separate-stderr bash "${TEMP_DIR}/run_upsert.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "__READ__"
+
+  _tw_write_truncated_read_script "${TEMP_DIR}/run_wsc.sh" "${_conf}" 6 text \
+    "source /source/dist/script/docker/lib/conf.sh
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_conf}' _k _v"
+  run --separate-stderr bash "${TEMP_DIR}/run_wsc.sh"
+  _tw_assert_declined_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_dir}" "${_entries}" "__READ__"
+}
+
+@test "_write_setup_conf: refuses write when reading is interrupted inside a multiline string (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  cat > "${_conf}" <<'EOF'
+[network]
+mode = "bridge"
+
+[lifecycle]
+watchdog_check = """
+line1
+line2
+"""
+EOF
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_conf}" 7 json \
+    "source /source/dist/script/docker/lib/conf.sh
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_conf}' _k _v"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_read_incomplete "file=${_conf}"
+  run cmp "${TEMP_DIR}/before.toml" "${_conf}"
+  assert_success
+  assert_equal "$(_tw_snapshot_dir "${_dir}")" "${_entries}"
+}
+
+@test "_upsert_conf_value: refuses non-TOML write when reading is interrupted (#3136)" {
+  local _dir="${TEMP_DIR}/case" _ini="${TEMP_DIR}/case/.setup.conf" _entries
+  mkdir -p "${_dir}"
+  cat > "${_ini}" <<'EOF'
+[network]
+mode = bridge
+
+[environment]
+env_1 = X=1
+EOF
+  cp "${_ini}" "${TEMP_DIR}/before.conf"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_ini}" 4 text \
+    "source /source/dist/script/docker/lib/conf.sh
+_upsert_conf_value '${_ini}' network mode host"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  _tw_assert_declined_unchanged "${_ini}" "${TEMP_DIR}/before.conf" "${_dir}" "${_entries}" "__READ__"
+}
