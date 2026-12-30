@@ -712,6 +712,14 @@ _two_pinned_tags() {
   } > "${DOCKER_STATE}"
 }
 
+@test "tag retention with xtrace keeps current and peer pins when the recency window is empty" {
+  _two_pinned_tags
+  run bash -c "source ${LIB}; set -x; _reclaim_tool_tags '${ROOT}' 0"
+  assert_success
+  run cat "${DOCKER_REMOVED}"
+  assert_output "image test-tools:222222222222"
+}
+
 @test "tag retention forwards successful Dockerfile read diagnostics to stderr and keeps both pins" {
   _two_pinned_tags
   cat > "${BIN_DIR}/cat" <<'EOF'
