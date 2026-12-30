@@ -1836,3 +1836,30 @@ HOOK
   cmp "$TEMP_DIR/data" mydata/local.db
   cmp "$TEMP_DIR/ignore" .gitignore
 }
+
+@test "upgrade: interrupt at final commit puts back the untracked smoke files init moved" {
+  _real_consumer
+  echo 'FROM alpine' > Dockerfile
+  git add Dockerfile
+  git commit -qm dockerfile
+  before="$(git rev-parse HEAD)"
+  echo '*.local' >> .git/info/exclude
+  mkdir -p test/smoke/helpers
+  echo 'echo wip' > test/smoke/wip.bats
+  echo 'echo helper' > test/smoke/helpers/common.bash
+  echo 'token=kept' > test/smoke/settings.local
+  cp -a test/smoke "$TEMP_DIR/smoke"
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+if [[ ! -e test/smoke ]] && git diff --cached --name-only | grep -qx test/bats/smoke/shared/wip.bats; then
+  touch "$PROBE_DIR/moved"
+fi
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  _real_upgrade TERM
+  test -f "$TEMP_DIR/moved"
+  assert_equal "$status" 143
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  diff -r "$TEMP_DIR/smoke" test/smoke
+}
