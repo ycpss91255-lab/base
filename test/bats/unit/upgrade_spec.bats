@@ -1502,3 +1502,46 @@ _check_empty_version() {
 @test "just base upgrade preserves the distinction between an empty and omitted version (#2883)" {
   _check_empty_version just base upgrade
 }
+
+@test "upgrade.sh forwards --force --gen-conf as --gen-conf --force to init.sh (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "just base upgrade forwards --force --gen-conf as --gen-conf --force to init.sh (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run just base upgrade --force --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "upgrade.sh --force --gen-conf backs up and replaces existing setup.toml (#2735)" {
+  _setup_gen_conf_consumer
+  cp setup.toml original
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf
+  assert_success
+  cmp original setup.toml.bak
+  cmp .base/dist/setup.toml setup.toml
+}
+
+@test "upgrade.sh normalizes --force --gen-conf regardless of --lang position (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run ./.base/dist/script/base/upgrade.sh --lang en --force --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+
+  : > calls
+  run ./.base/dist/script/base/upgrade.sh --force --lang en --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+
+  : > calls
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf --lang en
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
