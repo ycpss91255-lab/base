@@ -232,3 +232,34 @@ YAML
     fi
   done
 }
+
+@test "docker compose --env-file and _load_env resolve identical account, network mode and GPU values (#2960)" {
+  local _env="${BATS_TEST_TMPDIR}/.env.generated"
+  local _compose="${BATS_TEST_TMPDIR}/compose-account.yaml"
+  local _group='CORP\domain users'
+  local _hub='hub$HOME'
+  local _netmode='container:it$HOME'
+  local _caps='gpu "x" $HOME'
+  cat > "${_compose}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    environment:
+      USER_GROUP: ${USER_GROUP}
+      DOCKER_HUB_USER: ${DOCKER_HUB_USER}
+      NETWORK_MODE: ${NETWORK_MODE}
+      GPU_CAPABILITIES: ${GPU_CAPABILITIES}
+YAML
+  write_env "${_env}" \
+    "alice" "${_group}" "1000" "1000" \
+    "x86_64" "${_hub}" "false" \
+    "myrepo" "/w/plain" \
+    "tw.archive.ubuntu.com" "mirror.twds.com.tw" "Asia/Taipei" \
+    "${_netmode}" "host" "private" "false" \
+    "all" "${_caps}" \
+    "false" "confhash" "dockerhash"
+  _assert_env_and_compose_match "${_env}" "${_compose}" USER_GROUP "${_group}"
+  _assert_env_and_compose_match "${_env}" "${_compose}" DOCKER_HUB_USER "${_hub}"
+  _assert_env_and_compose_match "${_env}" "${_compose}" NETWORK_MODE "${_netmode}"
+  _assert_env_and_compose_match "${_env}" "${_compose}" GPU_CAPABILITIES "${_caps}"
+}
