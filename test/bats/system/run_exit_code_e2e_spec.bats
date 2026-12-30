@@ -1,0 +1,56 @@
+#!/usr/bin/env bats
+
+setup() {
+  if [[ ! -S /var/run/docker.sock ]] || ! docker compose version >/dev/null 2>&1; then
+    skip "requires docker and compose"
+  fi
+  export LOG_FORMAT=text QUIET=1 BASE_RECLAIM_GRACE=36500d
+  TMP_ROOT="$(mktemp -d -t base-exit-XXXXXX)"
+  UNIQ="exitcode$(printf '%s' "${TMP_ROOT##*-}" | tr '[:upper:]' '[:lower:]')"
+  mkdir -p "${TMP_ROOT}/${UNIQ}/.base" "${TMP_ROOT}/${UNIQ}/script"
+  cd "${TMP_ROOT}/${UNIQ}"
+  cp -a /source/dist /source/dockerfile /source/.version .base/
+  ln -s ../.base/dist/script/docker/wrapper/run.sh script/run.sh
+  mkdir script/docker
+  ln -s ../../.base/dist/script/docker/justfile.docker script/docker/justfile.docker
+  ln -s ../.base/dist/script/justfile script/justfile
+  ln -s script/justfile justfile
+  cat > Dockerfile <<'DOCK'
+FROM alpine:3.20 AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM sys AS runtime-base
+FROM runtime-base AS runtime
+CMD ["sh", "-c", "sleep 1; exit 3"]
+DOCK
+}
+
+_prepare_stage() {
+  printf '%s\n' '[deploy]' 'gpu_mode = "off"' 'dri_groups = "off"' \
+    '[gui]' 'mode = "off"' '[lifecycle]' "restart = \"$1\"" > setup.toml
+  timeout 60 .base/dist/script/docker/wrapper/setup.sh apply --base-path "$PWD"
+  PROJECT="$(sed -n 's/^PROJECT_NAME=//p' .env.generated | tr -d '"')"
+  [ -n "${PROJECT}" ]
+}
+
+_ids() {
+  docker ps -aq --filter "label=com.docker.compose.project=${PROJECT}"
+}
+
+teardown() {
+  if [[ -n "${PROJECT:-}" ]]; then
+    _ids | xargs -r docker rm -f >/dev/null
+    docker network ls -q --filter "label=com.docker.compose.project=${PROJECT}" | xargs -r docker network rm >/dev/null
+  fi
+  [[ -n "${UNIQ:-}" ]] || return 0
+  docker images --filter "reference=*/${UNIQ}" --format '{{.Repository}}:{{.Tag}}' | xargs -r docker rmi -f >/dev/null
+  rm -rf "${TMP_ROOT}"
+}
+
+@test "run.sh returns the foreground runtime exit code and removes the container" {
+  _prepare_stage no
+  run timeout -k 10 120 ./script/run.sh -t runtime
+  echo "status=$status $output"
+  [ -z "$(_ids)" ]
+  [ "$status" -eq 3 ]
+}
