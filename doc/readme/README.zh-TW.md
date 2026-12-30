@@ -269,13 +269,13 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 17f2ce2fc9b5 -->
+<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 10df61c74dc0 -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
 （GPU 保留、GUI env/volumes、network mode、額外 volume mounts）。
 `setup.sh` 讀它 + 系統偵測後重新產生 `.env`、`.env.generated` 與
-`compose.yaml`。請把自己的設定寫在 `.env.local`，setup 會保留已存在的
+`compose.yaml`。請勿手動編輯這些產生檔。將個人設定寫在 `.env.local`，setup 會保留已存在的
 `.env.local`。
 
 這些檔案分成三組：
@@ -475,7 +475,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 修改。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands b8e795eb2fa4 091bdf7e6efb -->
+<!-- sync: setupsh-subcommands d9bac80224aa 1e2e29e35e22 -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -489,7 +489,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 | `set <section>.<key> <value>` | 寫單一鍵值。`--local` 改寫 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加時，若寫的 section 已被 `setup.local.toml` 定義會指名警告 |
 | `show <section>[.<key>]` | 讀單鍵或整 section |
 | `list [<section>]` | key = value 形式的 dump |
-| `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`。可加 `--local` |
+| `add <section>.<list> <value>` | 加到清單型 section（`mount_*` / `env_*` / `port_*` …）；優先填空 slot，否則用 `max+1`，但 `mount_*` 不使用第 1 個位置（保留給工作目錄，要設定請用 `setup set volumes.mount_1 <來源>:<容器路徑>`）。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值刪除。可加 `--local` |
 | `reset [-y\|--yes]` | 回復 template 預設；備份舊 `setup.toml`、`.env`、`.env.generated` 為 `<檔名>.bak`（既有備份內容不同時保留原檔並改用 `.bak.1`、`.bak.2`…）。不會動 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；見 [field-deploy.md](../guide/field-deploy.md) |
@@ -500,7 +500,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 只印 help：v0.11.0 拿掉隱式 `apply` 的紀錄見
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored 353cf390b03b ddbaaac72a00 -->
+<!-- sync: derived-artifacts-gitignored 353cf390b03b f8368e3c6e69 -->
 ### 衍生檔（gitignored）
 
 - `.env.generated` — compose 插值用的變數（含解析後的 `PROJECT_NAME`）
@@ -514,7 +514,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 再載入 `.env.local`，所以同名變數以後者為準。若兩個檔案都不存在，
 apply 會建立只有註解的 `.env.local`，供你填入設定。
 
-**從 v0.42.0 或更早版本升級時**，每個 clone 都可以執行 `just docker setup apply`，
+**從 v0.42.0 或更早版本升級時**，請在每個 clone 執行 `just docker setup apply`，
 包括只拉取同事升級結果的 clone。`build`、`run` 或 TUI 儲存時觸發的 `apply`
 也遵循相同規則。
 

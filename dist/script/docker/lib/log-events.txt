@@ -90,7 +90,9 @@ conf_empty_repo_conf
 conf_template_missing
 conf_reset_aborted
 conf_reset_needs_yes
+conf_mount_source_missing
 conf_mount_stale_path
+conf_mount_ws_detected
 network_ports_inert
 network_name_inert
 resources_shm_size_inert
@@ -108,6 +110,7 @@ deploy_manifest_no_baked_default
 deploy_mktemp_failed
 deploy_work_rm_refused
 deploy_stage_absent
+deploy_lifecycle_restart_invalid
 
 # build.sh
 build_started

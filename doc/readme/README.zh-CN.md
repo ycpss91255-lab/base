@@ -269,13 +269,13 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 fc3e41e0733d -->
+<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 8be1cd19c7bd -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
 （GPU 保留、GUI env/volumes、network mode、额外 volume mounts）。
 `setup.sh` 读它 + 系统检测后重新产生 `.env`、`.env.generated` 与
-`compose.yaml`。请把自己的设置写在 `.env.local`，setup 会保留已有的
+`compose.yaml`。请勿手动编辑这些生成文件。将个人设置写在 `.env.local`，setup 会保留已有的
 `.env.local`。
 
 这些文件分成三组：
@@ -475,7 +475,7 @@ just docker setup set --local project.name myrepo-wt2
 修改。带 `--setup` 可以立即强制重新生成，在 TTY 下会先打开
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands b8e795eb2fa4 eaa13a9e43e8 -->
+<!-- sync: setupsh-subcommands d9bac80224aa cf89d266f92d -->
 ### setup.sh 子命令
 
 `setup.sh` 是 git 风格的后端，提供明确的子命令，入口是
@@ -489,7 +489,7 @@ just docker setup set --local project.name myrepo-wt2
 | `set <section>.<key> <value>` | 写单一键值。`--local` 改写 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加时，若写的 section 已被 `setup.local.toml` 定义会指名警告 |
 | `show <section>[.<key>]` | 读单键或整 section |
 | `list [<section>]` | key = value 形式的 dump |
-| `add <section>.<list> <value>` | 加到清单型 section（`mount_*` / `env_*` / `port_*` …）；优先填空 slot，否则用 `max+1`。可加 `--local` |
+| `add <section>.<list> <value>` | 加到清单型 section（`mount_*` / `env_*` / `port_*` …）；优先填空 slot，否则用 `max+1`，但 `mount_*` 不使用第 1 个位置（保留给工作目录，要设置请用 `setup set volumes.mount_1 <来源>:<容器路径>`）。可加 `--local` |
 | `remove <section>.<key>` / `<section>.<list> <value>` | 按 key 或按值删除。可加 `--local` |
 | `reset [-y\|--yes]` | 回复 template 默认；备份旧 `setup.toml`、`.env`、`.env.generated` 为 `<文件名>.bak`（既有备份内容不同时保留原文件并改用 `.bak.1`、`.bak.2`…）。不会动 `.env.local` |
 | `deploy [--stage S] [-y] [--dry-run] [--allow-local-override]` | 打包 field 部署 bundle；见 [field-deploy.md](../guide/field-deploy.md) |
@@ -500,7 +500,7 @@ just docker setup set --local project.name myrepo-wt2
 只印 help：v0.11.0 拿掉隐式 `apply` 的纪录见
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored 353cf390b03b a1b8bf0eac61 -->
+<!-- sync: derived-artifacts-gitignored 353cf390b03b 6c88451c27a8 -->
 ### 衍生文件（gitignored）
 
 - `.env.generated` — compose 插值用的变数（含解析后的 `PROJECT_NAME`）
@@ -514,7 +514,7 @@ just docker setup set --local project.name myrepo-wt2
 再加载 `.env.local`，所以同名变量以后者为准。如果两个文件都不存在，
 apply 会创建只有注释的 `.env.local`，供你填入设置。
 
-**从 v0.42.0 或更早版本升级时**，每个克隆都可以执行 `just docker setup apply`，
+**从 v0.42.0 或更早版本升级时**，请在每个克隆中执行 `just docker setup apply`，
 包括只拉取同事升级结果的克隆。`build`、`run` 或 TUI 保存时触发的 `apply`
 也遵循相同规则。
 
