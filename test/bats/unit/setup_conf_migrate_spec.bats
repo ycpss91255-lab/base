@@ -411,3 +411,16 @@ _scan_refs() {
     seen[$message]=1
   done
 }
+
+@test "stale setup.conf references behind a directory prefix or before punctuation are listed" {
+  local old=config/docker/setup.conf line
+  git -C "$TEMP_DIR" init -q
+  printf '%s\n' "CONF=\"\${CONF:-\${HERE}/../$old}\"" "V=\$(cat ./$old)" \
+    "docker run -v \$PWD/$old:/tmp/setup.conf alpine" "cat '$old'; true" > "$TEMP_DIR/bump.sh"
+  git -C "$TEMP_DIR" add bump.sh
+  _scan_refs en
+  assert_equal "${#lines[@]}" 4
+  for line in 1 2 3 4; do
+    assert_output --partial "bump.sh:$line"
+  done
+}
