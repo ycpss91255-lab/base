@@ -235,3 +235,15 @@ _live_owner() {
     assert_failure 1
   done
 }
+
+# why: interrupted cleanup reports lookup and removal commands.
+@test "interrupted cleanup reports lookup and removal commands" {
+  _fixture
+  touch "$STATE/unavailable"
+  AT=cp SIGNAL=TERM _deploy
+  assert_failure
+  [ -e "$STATE/interrupted" ]
+  [[ $output =~ docker\ (ps|container\ ls) ]]
+  assert_output --partial 'base.deploy.owner='
+  assert_output --partial 'docker rm'
+}

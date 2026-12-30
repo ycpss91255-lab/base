@@ -3183,7 +3183,7 @@ not inherit it.
 | `_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)` | - |
 | `_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)` | - |
 
-### test/bats/unit/deploy_extract_container_spec.bats (9)
+### test/bats/unit/deploy_extract_container_spec.bats (10)
 
 Deploy extraction must isolate each invocation and recover only abandoned
 containers.
@@ -3199,6 +3199,7 @@ containers.
 | `next deploy reclaims SIGKILL residue` | next deploy reclaims SIGKILL residue. |
 | `owner checks distinguish reused PID from unknown and live owners` | owner checks distinguish reused PID from unknown and live owners. |
 | `incomplete create output stops extraction and cleans up` | incomplete create output stops extraction and cleans up. |
+| `interrupted cleanup reports lookup and removal commands` | interrupted cleanup reports lookup and removal commands. |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 
