@@ -735,3 +735,44 @@ YAML
   _expect_publishers check.yml:semi_dq check.yml:semi_sq check.yml:amp_dq \
     check.yml:amp_sq check.yml:pipe_dq check.yml:pipe_sq
 }
+
+@test "publish_capability: checks publishing across GitHub expressions (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  benign:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker buildx build -t app:${{ inputs.tag || github.sha }} .
+          docker build -t app:${{ inputs.tag || github.sha }} . && echo --push
+          git -C ${{ github.workspace }} stash push
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  embedded: {runs-on: ubuntu-latest, steps: [{run: "${{ inputs.p && 'docker push app' || 'true' }}"}]}
+  unclosed: {runs-on: ubuntu-latest, steps: [{run: 'echo ${{ inputs.tag || echo fallback; docker push app'}]}
+YAML
+  _expect_publishers check.yml:embedded check.yml:unclosed
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  tag: {runs-on: ubuntu-latest, steps: [{run: 'docker buildx build -t app:${{ inputs.tag || github.sha }} --push .'}]}
+  branch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker build -t app:${{ github.ref == 'refs/heads/main' && 'latest' || 'dev' }} --push .
+  workspace: {runs-on: ubuntu-latest, steps: [{run: 'git -C ${{ github.workspace }} push origin v1'}]}
+  exporter:
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker buildx build -o type=image,name=${{ inputs.tag || github.sha }},push=true .
+YAML
+  _expect_publishers check.yml:tag check.yml:branch check.yml:workspace check.yml:exporter
+}
