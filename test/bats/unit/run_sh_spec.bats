@@ -468,6 +468,14 @@ HOOK
   done
 }
 
+@test "run.sh -Z: rejects an unknown single-dash flag before calling docker" {
+  printf '%s\n' '#!/usr/bin/env bash' 'touch "${TEMP_DIR}/docker.called"' > "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -t devel -Z
+  assert_failure 2
+  assert_output --partial "-Z"
+  [[ ! -e "${TEMP_DIR}/docker.called" ]]
+}
+
 @test "run.sh -- --version: preserves the container command" {
   run bash "${SANDBOX}/run.sh" --dry-run -- --version
   assert_success
