@@ -681,7 +681,8 @@ _ini_conversion_path() {
   done
   _gitdir="${_top}/.git"
   if [[ -f "${_gitdir}" ]]; then
-    read -r _gitdir < "${_gitdir}" || return 1
+    { read -r _gitdir || :; } < "${_gitdir}" || return 1
+    [[ -n "${_gitdir}" ]] || return 0
     _gitdir="${_gitdir#gitdir: }"
     [[ "${_gitdir}" == /* ]] || _gitdir="${_top}/${_gitdir}"
   fi
