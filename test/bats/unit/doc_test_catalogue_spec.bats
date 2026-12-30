@@ -381,3 +381,7 @@ EOF
 @test "doc-catalogue: allow a count of test-related options (base#2643)" {
   _accept_prose 'Use 2 test-related options.'
 }
+
+@test "doc-catalogue: allow a worker count wrapped after test (base#2643)" {
+  _accept_prose $'Run 2 test\nworkers.'
+}
