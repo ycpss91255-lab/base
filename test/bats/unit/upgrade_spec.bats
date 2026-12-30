@@ -1972,3 +1972,37 @@ SMUDGE
   test ! -e .base/new-last
   git diff --exit-code HEAD -- .base
 }
+
+@test "upgrade: a brief untracked listing failure keeps files written during the pull and reports incomplete recovery" {
+  _real_consumer
+  cat > "$TEMP_DIR/bin/git" <<'GIT'
+#!/usr/bin/env bash
+if [[ "$1" == ls-files && " $* " == *" --others "* ]]; then
+  if [[ -f "$PROBE_DIR/pulled" ]]; then
+    touch "$PROBE_DIR/failed"
+    exit 1
+  fi
+elif [[ -f "$PROBE_DIR/failed" ]]; then
+  rm -f "$PROBE_DIR/pulled"
+fi
+PATH="${PATH#*:}" exec git "$@"
+GIT
+  cat > .git/hooks/post-merge <<'HOOK'
+#!/usr/bin/env bash
+echo precious > notes.txt
+touch "$PROBE_DIR/pulled"
+HOOK
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x "$TEMP_DIR/bin/git" .git/hooks/post-merge .git/hooks/pre-commit
+  _run_real "" v9.0.1
+  test -f "$TEMP_DIR/failed"
+  test ! -e "$TEMP_DIR/pulled"
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat notes.txt)" precious
+  refute_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$status" 1
+  assert_output --regexp 'INCOMPLETE|incomplete|NOT fully restored'
+}
