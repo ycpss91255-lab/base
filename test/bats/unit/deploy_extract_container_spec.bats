@@ -281,3 +281,15 @@ _other_uid() {
   done
   assert_output --partial 'docker rm'
 }
+
+# why: A daemon that cannot list containers must not fail an otherwise complete deploy.
+@test "unavailable container list keeps deploy successful and reports commands" {
+  _fixture
+  touch "$STATE/unavailable"
+  _deploy
+  assert_success
+  [ "$(cat "$REPO/out/config/app.yaml")" = default ]
+  [[ $output =~ docker\ (ps|container\ ls) ]]
+  assert_output --partial 'base.deploy.owner='
+  assert_output --partial 'docker rm'
+}
