@@ -813,3 +813,39 @@ YAML
   _expect_publishers check.yml:publisher
   assert_equal "$up_status" 0
 }
+
+_check_run_cases() {
+  local expected command mismatches=0
+  _write_release_workflow
+  while read -r expected command; do
+    cat > "$WF_DIR/check.yml" <<YAML
+on: push
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - run: '$command'
+YAML
+    run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+    printf 'expected=%s actual=%s %s\n%s\n' "$expected" "$status" "$command" "$stderr"
+    if [[ "$status" != "$expected" ]]; then
+      mismatches=$((mismatches + 1))
+    elif [[ "$expected" == 1 && "$stderr" != "check.yml: job 'candidate' can publish: "?* ]]; then
+      mismatches=$((mismatches + 1))
+    fi
+  done
+  assert_equal "$mismatches" 0
+}
+
+@test "publish_capability: preserves build flags after image names (#1082)" {
+  _check_run_cases <<'CASES'
+1 docker build -t ghcr.io/org/image --push .
+1 docker build -t ghcr.io/org/app:release --push .
+1 docker build -t org/docker -q --push=true .
+1 docker buildx build -t org/image --output type=registry .
+0 docker build -t ghcr.io/org/image .
+0 docker build -t org/image --push=false .
+0 docker buildx build -t org/image --output type=local,dest=out .
+0 docker buildx imagetools create -t org/image --dry-run app:tmp
+CASES
+}
