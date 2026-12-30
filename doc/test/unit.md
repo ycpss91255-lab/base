@@ -506,7 +506,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (85)
+### test/bats/unit/build_sh_spec.bats (87)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -633,6 +633,8 @@ build` never runs).
 | `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 | `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
+| `build.sh --setup without --dry-run still rewrites existing config files` | - |
+| `build.sh --reset-conf -y --dry-run still applies when a config file is missing` | - |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 
@@ -7482,7 +7484,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (107)
+### test/bats/unit/run_sh_spec.bats (108)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7639,6 +7641,7 @@ down --remove-orphans` still runs).
 | `just docker run -d as the first command builds with TEST_TOOLS_IMAGE and starts in downstream layout (base#2165)` | - |
 | `run.sh -C builds the missing image of the repo it points at in downstream layout (base#2165)` | - |
 | `run.sh never runs compose build with a blank TEST_TOOLS_IMAGE when script/build.sh leaves no image (base#2165)` | - |
+| `run.sh --setup without --dry-run still rewrites existing config files` | - |
 
 ### test/bats/unit/runtime_smoke_spec.bats (8)
 
@@ -12124,7 +12127,7 @@ from `.base/` when present, and the lookup errors clearly when neither
 | `stop.sh --help: sources _lib.sh from .base/ (#282)` | stop resolves lib from subtree |
 | `build.sh: errors clearly when neither .base/ nor sibling _lib.sh exists (#282)` | Missing-lib hard fail |
 
-### test/bats/unit/wrapper_lib_spec.bats (38)
+### test/bats/unit/wrapper_lib_spec.bats (41)
 
 Unit tests for the wrapper-runtime module `lib/wrapper.sh` (#565), which
 hoists the cross-cutting surfaces the 5 docker wrappers (build / run / exec
@@ -12176,6 +12179,9 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `a FAILING service probe is reported, not silently read as not-running (#920)` | - |
 | `a service probe that answers cleanly stays quiet (#920)` | - |
 | `_wrapper_setup_sync: the rebuilt editor is a dispatch target again (base#1232)` | `build.sh --setup` and `run.sh --setup` on a TTY select setup_tui.sh, and for the length of ADR-00000037's freeze that editor refused on every path after argument parsing -- so the wrapper failed with status 2 BEFORE regenerating and before its main action: the one option whose job is "regenerate now" was the one that could not. The non-TTY path was unaffected, which is why nothing in CI noticed. base#1232 rebuilt the editor on the conf layer chain and lifted the freeze, so both halves move back together: the predicate says the editor MAY be dispatched to, and the shipped editor no longer refuses on the freeze. The second half asserts WHICH refusal, not success: this suite has no TTY and no dialog/whiptail, so the editor still exits 2 -- on the backend probe, which is a different fact and one that proves it got past argument parsing. The status alone would be green either way, which is how a freeze that came back would go unnoticed. And THE PREDICATE IS SOURCED, which the first spelling of this test was not. It ran a bare `run _wrapper_tui_usable` in a shell that had never sourced wrapper.sh, so `run` reported 127 -- command not found -- and `assert_failure` was satisfied by the function's ABSENCE. The gate was green for a reason that had nothing to do with the answer it claimed to pin, and would have stayed green through any change to it in either direction. Every other call in this file goes through `bash -c "source ...; <call>"` for exactly this reason. |
+| `_wrapper_setup_sync without DRY_RUN rewrites files on forced setup, deferred marker, and drift` | - |
+| `_wrapper_setup_sync with DRY_RUN=true still applies when any config file is missing` | - |
+| `_wrapper_settle_project_name under DRY_RUN=true keeps occupied-project warnings unchanged` | - |
 
 ### test/bats/unit/wrapper_option_value_spec.bats (14)
 

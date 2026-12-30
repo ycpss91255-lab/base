@@ -827,3 +827,167 @@ _run_service_probe() {
   refute_output --partial 'frozen'
   refute_output --partial 'ADR-00000037'
 }
+
+_make_writing_setup_sandbox() {
+  local _root="$1"
+  mkdir -p "${_root}/.base/dist/script/docker/wrapper" "${_root}/config/docker"
+  export SETUP_LOG="${TEMP_DIR}/setup.log"
+  : > "${SETUP_LOG}"
+  cat > "${_root}/.base/dist/script/docker/wrapper/setup.sh" <<EOS
+#!/usr/bin/env bash
+set -euo pipefail
+_subcmd="\${1:-apply}"
+case "\${_subcmd}" in
+  check-drift|apply) shift ;;
+  *) _subcmd="apply" ;;
+esac
+_base=""
+_args="\$*"
+while [[ \$# -gt 0 ]]; do
+  case "\$1" in
+    --base-path) _base="\$2"; shift 2 ;;
+    --lang)      shift 2 ;;
+    *)           shift ;;
+  esac
+done
+printf '%s %s\n' "\${_subcmd}" "\${_args}" >> "${SETUP_LOG}"
+if [[ "\${_subcmd}" == "check-drift" ]]; then
+  exit "\${MOCK_DRIFT_RC:-0}"
+fi
+printf 'REWRITTEN_ENV=1\n' > "\${_base}/.env"
+printf 'USER_NAME=rewritten\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n' > "\${_base}/.env.generated"
+printf 'services: {}\n' > "\${_base}/compose.yaml"
+EOS
+  chmod +x "${_root}/.base/dist/script/docker/wrapper/setup.sh"
+}
+
+_seed_full_config_repo() {
+  local _root="$1" _extra="${2-}"
+  _make_writing_setup_sandbox "${_root}"
+  printf 'name = "orig"\n' > "${_root}/setup.toml"
+  printf 'ORIG_ENV=1\n' > "${_root}/.env"
+  {
+    printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n'
+    if [[ -n "${_extra}" ]]; then
+      printf '%s\n' "${_extra}"
+    fi
+  } > "${_root}/.env.generated"
+  printf 'services:\n  devel: {}\n' > "${_root}/compose.yaml"
+  touch -t 202001010000 \
+    "${_root}/setup.toml" "${_root}/.env" \
+    "${_root}/.env.generated" "${_root}/compose.yaml"
+}
+
+_config_state_snapshot() {
+  local _root="$1" _f
+  for _f in setup.toml .env .env.generated compose.yaml; do
+    printf '%s %s %s\n' \
+      "$(stat -c '%Y' "${_root}/${_f}")" \
+      "$(sha256sum < "${_root}/${_f}")" \
+      "${_f}"
+  done
+}
+
+_assert_no_config_backups() {
+  local _root="$1" _f
+  for _f in "${_root}"/*.bak* "${_root}"/.*.bak*; do
+    [[ ! -e "${_f}" ]] || fail "unexpected backup created: ${_f}"
+  done
+}
+
+_run_sync_script() {
+  local _root="$1" _verb="$2"
+  shift 2
+  local _script="${TEMP_DIR}/run_sync.sh" _arg
+  {
+    printf 'source %q\n' "${LIB}/_lib.sh"
+    printf 'source %q\n' "${LIB}/wrapper.sh"
+    printf '_LANG=%q\n' "${MOCK_LANG:-en}"
+    printf 'FILE_PATH=%q\n' "${_root}"
+    printf 'RUN_SETUP=%q\n' "${RUN_SETUP:-false}"
+    printf 'DRY_RUN=%q\n' "${DRY_RUN:-false}"
+    printf 'declare -a SETUP_FORWARD_ARGS=('
+    for _arg in "$@"; do
+      printf ' %q' "${_arg}"
+    done
+    printf ' )\n'
+    printf '%s\n' \
+      "_msg_bootstrap() { echo 'First run'; }" \
+      "_msg_drift() { echo 'regen drift'; }" \
+      "_msg_errors() { case \"\$1\" in no_env) echo 'no env';; rerun_setup) echo 'rerun';; esac; }"
+    printf '_wrapper_setup_sync %q\n' "${_verb}"
+  } > "${_script}"
+  run bash "${_script}"
+}
+
+@test "_wrapper_setup_sync without DRY_RUN rewrites files on forced setup, deferred marker, and drift" {
+  local _r1="${TEMP_DIR}/real_forced" _r2="${TEMP_DIR}/real_deferred" _r3="${TEMP_DIR}/real_drift"
+  local _before _after
+  _seed_full_config_repo "${_r1}"
+  _before="$(_config_state_snapshot "${_r1}")"
+  DRY_RUN=false RUN_SETUP=true _run_sync_script "${_r1}" build --gui off
+  assert_success
+  _after="$(_config_state_snapshot "${_r1}")"
+  [[ "${_before}" != "${_after}" ]] || fail "forced setup did not rewrite config files"
+  run cat "${SETUP_LOG}"
+  assert_output --partial "apply --base-path ${_r1} --lang en --gui off"
+
+  _seed_full_config_repo "${_r2}" "# setup-env-deferred"
+  _before="$(_config_state_snapshot "${_r2}")"
+  DRY_RUN=false RUN_SETUP=false _run_sync_script "${_r2}" run
+  assert_success
+  _after="$(_config_state_snapshot "${_r2}")"
+  [[ "${_before}" != "${_after}" ]] || fail "deferred marker did not rewrite config files"
+  run cat "${SETUP_LOG}"
+  assert_output --partial "apply --base-path ${_r2} --lang en"
+
+  _seed_full_config_repo "${_r3}"
+  _before="$(_config_state_snapshot "${_r3}")"
+  DRY_RUN=false RUN_SETUP=false MOCK_DRIFT_RC=1 _run_sync_script "${_r3}" build
+  assert_success
+  _after="$(_config_state_snapshot "${_r3}")"
+  [[ "${_before}" != "${_after}" ]] || fail "drift did not rewrite config files"
+  run cat "${SETUP_LOG}"
+  assert_output --partial "apply --base-path ${_r3} --lang en"
+}
+
+@test "_wrapper_setup_sync with DRY_RUN=true still applies when any config file is missing" {
+  local _missing _forced _r
+  for _missing in .env.generated setup.toml compose.yaml; do
+    for _forced in false true; do
+      _r="${TEMP_DIR}/miss_${_missing#.}_${_forced}"
+      _seed_full_config_repo "${_r}"
+      rm -f "${_r}/${_missing}"
+      DRY_RUN=true RUN_SETUP="${_forced}" _run_sync_script "${_r}" build
+      assert_success
+      run cat "${SETUP_LOG}"
+      assert_output --partial "apply --base-path ${_r} --lang en"
+      run grep -Fx 'USER_NAME=rewritten' "${_r}/.env.generated"
+      assert_success
+    done
+  done
+}
+
+@test "_wrapper_settle_project_name under DRY_RUN=true keeps occupied-project warnings unchanged" {
+  local _r1="${TEMP_DIR}/occ_c" _r2="${TEMP_DIR}/occ_v" _before _after
+  local _pending_block=$'PROJECT_NAME=local-mockimg\n\n# -- Deferred project rename (adopted once the old project is empty) --\nPROJECT_NAME_PENDING=tester-mockimg'
+  _make_docker_stub
+
+  _seed_full_config_repo "${_r1}" "${_pending_block}"
+  _before="$(_config_state_snapshot "${_r1}")"
+  DOCKER_OCCUPIED="local-mockimg" DOCKER_VOLUMED="" DRY_RUN=true MOCK_DRIFT_RC=0 \
+    _run_sync_script "${_r1}" run
+  assert_success
+  assert_output --partial "still has containers"
+  _after="$(_config_state_snapshot "${_r1}")"
+  assert_equal "${_after}" "${_before}"
+
+  _seed_full_config_repo "${_r2}" "${_pending_block}"
+  _before="$(_config_state_snapshot "${_r2}")"
+  DOCKER_OCCUPIED="" DOCKER_VOLUMED="local-mockimg" DRY_RUN=true MOCK_DRIFT_RC=0 \
+    _run_sync_script "${_r2}" build
+  assert_success
+  assert_output --partial "still holds named volumes"
+  _after="$(_config_state_snapshot "${_r2}")"
+  assert_equal "${_after}" "${_before}"
+}

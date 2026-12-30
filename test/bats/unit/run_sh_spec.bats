@@ -2168,3 +2168,63 @@ _assert_build_image_unresolved_msg() {
     fi
   done
 }
+
+_seed_full_run_sandbox() {
+  cat > "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+_subcmd="${1:-apply}"
+case "${_subcmd}" in
+  check-drift|apply) shift ;;
+  *) _subcmd="apply" ;;
+esac
+_base=""
+_args="$*"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --base-path) _base="$2"; shift 2 ;;
+    --lang)      shift 2 ;;
+    *)           shift ;;
+  esac
+done
+printf '%s %s\n' "${_subcmd}" "${_args}" >> "${MOCK_SETUP_LOG}"
+if [[ "${_subcmd}" == "check-drift" ]]; then
+  exit "${MOCK_DRIFT_RC:-0}"
+fi
+printf 'REWRITTEN_ENV=1\n' > "${_base}/.env"
+printf 'USER_NAME=rewritten\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n' > "${_base}/.env.generated"
+printf 'services: {}\n' > "${_base}/compose.yaml"
+EOS
+  chmod +x "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh"
+  printf 'name = "orig"\n' > "${SANDBOX}/setup.toml"
+  printf 'ORIG_ENV=1\n' > "${SANDBOX}/.env"
+  printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n' > "${SANDBOX}/.env.generated"
+  printf 'services:\n  devel: {}\n' > "${SANDBOX}/compose.yaml"
+  touch -t 202001010000 \
+    "${SANDBOX}/setup.toml" "${SANDBOX}/.env" \
+    "${SANDBOX}/.env.generated" "${SANDBOX}/compose.yaml"
+}
+
+_run_config_snapshot() {
+  local _f
+  for _f in setup.toml .env .env.generated compose.yaml; do
+    printf '%s %s %s\n' \
+      "$(stat -c '%Y' "${SANDBOX}/${_f}")" \
+      "$(sha256sum < "${SANDBOX}/${_f}")" \
+      "${_f}"
+  done
+}
+
+@test "run.sh --setup without --dry-run still rewrites existing config files" {
+  _seed_full_run_sandbox
+  local _before _after
+  _before="$(_run_config_snapshot)"
+  DOCKER_IMAGE_PRESENT=true run bash "${SANDBOX}/run.sh" --setup --detach
+  assert_success
+  _after="$(_run_config_snapshot)"
+  [[ "${_before}" != "${_after}" ]] || fail "run.sh --setup did not rewrite config files"
+  run cat "${MOCK_SETUP_LOG}"
+  assert_output --partial "apply --base-path ${SANDBOX} --lang en"
+  run grep -Fx 'USER_NAME=rewritten' "${SANDBOX}/.env.generated"
+  assert_success
+}
