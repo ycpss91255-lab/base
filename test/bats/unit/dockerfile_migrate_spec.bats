@@ -3360,6 +3360,14 @@ end'
   done
 }
 
+@test "migration 8 (nounset-source): guarded case with space before closing parenthesis (base#2151)" {
+  local _cmd='case x in
+  x ) set +u; source /opt/ros/a/setup.bash; set -u ;;
+esac'
+  _m8_check_twice "${_cmd}" "${_cmd}" 'sourced
+end'
+}
+
 @test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
   _m8_check_twice 'echo hi # note \
 set +u
