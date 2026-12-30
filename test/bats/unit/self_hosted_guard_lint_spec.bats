@@ -1229,3 +1229,58 @@ _gated_on() {
   _if_line "\${{ github.ref && ${_GUARD_TERMS} && github.ref"
   _assert_guard_refuses_heavy "top-level &&"
 }
+
+_INLINE_TERMS="needs.classify.result == 'success' && needs.approval.result == 'success' && !cancelled()"
+
+@test "self-hosted guard: FAILS a continued plain scalar (base#2936)" {
+  _gated_job pull_request "    if: ${_INLINE_TERMS}" "      || always()"
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS a continued double-quoted scalar (base#2936)" {
+  _gated_job pull_request "    if: \"github.ref != '' && ${_GUARD_TERMS} &&" \
+    "      github.ref != '' || always()\""
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS guard terms in a YAML comment (base#2936)" {
+  _gated_job pull_request "    if: always() # && ${_GUARD_TERMS} && x"
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS an escaped disjunction (base#2936)" {
+  _gated_job pull_request "    if: \"${_GUARD_TERMS} && github.ref \\x7c\\x7c always()\""
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS a disjunction after an inline tab (base#2936)" {
+  _gated_job pull_request "    if: ${_INLINE_TERMS}"$'\t'"|| always()"
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS a disjunction after a folded block tab (base#2936)" {
+  _if_line "${_GUARD_TERMS}"$'\t'"|| always()"
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS when yq cannot run (base#2936)" {
+  yq() { return 127; }
+  _gated_job pull_request "    if: ${_INLINE_TERMS}"
+  _assert_guard_refuses_heavy "yq could not read"
+}
+
+@test "self-hosted guard: PASSES safe inline terms (base#2936)" {
+  _gated_job pull_request "    if: ${_INLINE_TERMS}"
+  run _run_self_hosted_guard
+  [ "${status}" -eq 0 ]
+}
+
+@test "self-hosted guard: FAILS inline terms with a trailing comment (base#2936)" {
+  _gated_job pull_request "    if: ${_INLINE_TERMS} # note"
+  _assert_guard_refuses_heavy "top-level &&"
+}
+
+@test "self-hosted guard: FAILS an escaped conjunction after inline terms (base#2936)" {
+  _gated_job pull_request "    if: \"${_INLINE_TERMS} \\x26\\x26 true\""
+  _assert_guard_refuses_heavy "top-level &&"
+}
