@@ -2968,3 +2968,54 @@ exec '${_real_mktemp}' \"\$@\""
       || fail "expected ERROR line saying the mount in ${_changed_file} changed, got: ${output}"
   done
 }
+
+@test "_reconcile_workspace_path reloads volumes after keeping stale local mount when second mount changes (#3139)" {
+  local _case _repo _repo_real _local_file _override _absent _mount _ws _warn _i
+  for _case in modify remove; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    _absent="${TEMP_DIR}/absent/${_case}-work"
+    _mount="${_absent}:/home/\${USER_NAME}/work"
+    mkdir -p "${_repo}"
+    _repo_real="$(cd "${_repo}" && pwd -P)"
+    _local_file="${_repo}/setup.local.toml"
+    _override=""
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    if [[ "${_case}" == remove ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml"
+      _override="${_local_file}"
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n[[volumes]]\nsource = "/srv/old"\ntarget = "/data"\n' \
+      "${_absent}" > "${_local_file}"
+    local -a _vk=() _vv=() _disk_vk=() _disk_vv=()
+    _SETUP_CONF_LOCAL="${_override}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    if [[ "${_case}" == modify ]]; then
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n[[volumes]]\nsource = "/srv/new"\ntarget = "/data"\n' "${_absent}" > "${_local_file}"
+    else
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' "${_absent}" > "${_local_file}"
+    fi
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    _warn="${TEMP_DIR}/reconcile_${_case}.warn"
+    _SETUP_CONF_LOCAL="${_override}" _reconcile_workspace_path \
+      "${_repo}" "${_repo}/setup.toml" _vk _vv _ws >"${_warn}" 2>&1
+    _SETUP_CONF_LOCAL="${_override}" _load_setup_conf "${_repo}" "volumes" _disk_vk _disk_vv
+    assert_equal "${_ws}" "${_repo_real}"
+    assert_equal "${#_vk[@]}" "${#_disk_vk[@]}"
+    assert_equal "${#_vv[@]}" "${#_disk_vv[@]}"
+    for (( _i = 0; _i < ${#_disk_vk[@]}; _i++ )); do
+      assert_equal "${_vk[_i]}" "${_disk_vk[_i]}"
+      assert_equal "${_vv[_i]}" "${_disk_vv[_i]}"
+    done
+    if [[ "${_case}" == modify ]]; then
+      _assert_local_stale_warn "$(cat "${_warn}")" "${_mount}"
+    else
+      _assert_override_stale_warn "$(cat "${_warn}")" "override_${_case}.toml" "${_mount}"
+    fi
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+  done
+}
