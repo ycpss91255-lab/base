@@ -4236,7 +4236,7 @@ Time anchor: created_at 2026-11-28T10:00:00Z is epoch 1795860000 (taken from
 | `generated-workflow-actions: a generator that is not named *.sh is scanned (#987)` | A *.sh glob is a roster of file shapes, and the non-vacuity backstop cannot notice the gap because the one known generator keeps the count at 1 |
 | `generated-workflow-actions: ignores an UNTRACKED generator (#987)` | This driver shares the pin registry's walk, so an untracked generator is outside its population too -- one population, not two that can drift (#987) |
 
-### test/bats/unit/ghcr_cleanup_yaml_spec.bats (46)
+### test/bats/unit/ghcr_cleanup_yaml_spec.bats (47)
 
 Structural assertions for this repo's GHCR package-DELETION surface, DERIVED
 from `.github/workflows/` by the deletion operation a workflow performs
@@ -4304,11 +4304,12 @@ party can move under a job holding `packages: write`.
 | `ghcr-cleanup.yaml: keeps a retention window via older-than` | Without it, a run overlapping a release eats the by-digest pushes pre-merge |
 | `ghcr-cleanup.yaml: preserves the tags downstream consumers pin` | `latest`, `main` and the `v*` series are a strict preserve list |
 | `ghcr-cleanup.yaml: enables the post-run multi-arch validate scan` | A lost platform child shows in the log, not at someone's `docker pull` |
-| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | The rollout safety net cannot be removed by flipping one literal |
+| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | Hardcoding false bypasses the schedule pause and manual preview |
 | `ghcr-cleanup.yaml: workflow_dispatch dry-run input defaults to true` | A manual run previews unless the operator asks otherwise |
 | `ghcr-cleanup.yaml: a dispatch deletes only on a literal false, not on anything-but-true` | Fail-safe, not fail-open: an unexpected input value resolves to dry-run |
 | `ghcr-cleanup.yaml: resolves dry-run in a step, not an && \|\| expression` | `a && b \|\| c` collapses to `c` on the one branch that deletes |
 | `ghcr-cleanup.yaml: scheduled cleanup deletes by default` | - |
+| `ghcr-cleanup.yaml: events other than schedule and workflow_dispatch stay dry` | - |
 | `ghcr-cleanup.yaml: paused cleanup warns and stays dry` | - |
 | `ghcr-cleanup.yaml: unknown enforcement warns and stays dry` | - |
 | `ghcr-cleanup.yaml: targets exactly the test-tools package` | One owner, one package: the one base publishes and owns |

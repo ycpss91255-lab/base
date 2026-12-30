@@ -854,7 +854,7 @@ _exclude_tags() {
 
 # ── Dry-run defaults ─────────────────────────────────────────────────
 
-# why: The rollout safety net cannot be removed by flipping one literal
+# why: Hardcoding false bypasses the schedule pause and manual preview
 @test "ghcr-cleanup.yaml: dry-run is computed, never hardcoded false" {
   run _with_block
   assert_success
@@ -925,7 +925,14 @@ _resolve_mode() {
 
 @test "ghcr-cleanup.yaml: scheduled cleanup deletes by default" {
   _resolve_mode schedule '' '' false
+  refute_output --regexp '(^|[[:space:]])::warning(::| )'
   _resolve_mode schedule true '' false
+  refute_output --regexp '(^|[[:space:]])::warning(::| )'
+}
+
+@test "ghcr-cleanup.yaml: events other than schedule and workflow_dispatch stay dry" {
+  _resolve_mode push '' '' true
+  _resolve_mode push true '' true
 }
 
 @test "ghcr-cleanup.yaml: paused cleanup warns and stays dry" {
