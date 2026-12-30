@@ -2665,3 +2665,25 @@ _assert_linked_apply() {
   _linked_upgrade .setup.conf.local setup.local.toml
   _assert_linked_apply .setup.conf.local setup.local.toml
 }
+
+_linked_pair() {
+  _i3037_mock_docker
+  _i3037_init_repo "$TEMP_DIR/linked"
+  cd "$TEMP_DIR/linked"
+  printf '[network]\nipc = "private"\n' > .setup.conf
+  printf '[resources]\nshm_size = "777m"\n' > .setup.conf.local
+  _i3037_run_upgrade_init
+  ln "$1" .setup.conf setup.toml
+  ln "$1" .setup.conf.local setup.local.toml
+  export PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test SETUP_LANG=en
+}
+
+@test "apply preserves hard-linked team and local settings" {
+  _linked_pair -f
+  run bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  assert [ setup.toml -ef .setup.conf ]
+  assert [ setup.local.toml -ef .setup.conf.local ]
+  refute [ -e .setup.conf.bak ]
+  refute [ -e .setup.conf.local.bak ]
+}
