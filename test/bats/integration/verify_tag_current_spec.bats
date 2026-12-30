@@ -359,3 +359,34 @@ _worker_step_index() {
     git -C "${REMOTE}" tag -d v1.2.3
   done
 }
+
+@test "release-worker.yaml: the tag check reads the tags of the calling repo, not those of the base checkout" {
+  local _check _base _kind
+  _check="$(_worker_step_index 'script/ci/verify_tag_current\.sh')"
+  [[ "${_check}" =~ ^[0-9]+$ ]] || fail "no release step runs script/ci/verify_tag_current.sh"
+  I="${_check}" yq '.jobs.release.steps[env(I)].run' /source/.github/workflows/release-worker.yaml \
+    > "${BATS_TEST_TMPDIR}/worker_step.sh"
+  _base="${BATS_TEST_TMPDIR}/base"
+  git init -q --bare "${_base}"
+  git init -q .release-base
+  git -C .release-base remote add origin "file://${_base}"
+  mkdir -p .release-base/script/ci
+  cp /source/script/ci/verify_tag_current.sh /source/script/ci/retry.sh .release-base/script/ci/
+
+  git -C "${REMOTE}" push -q "${_base}" "${OTHER}:refs/tags/v1.2.3"
+  run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" RELEASE_TAG=v1.2.3 bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+  assert_success
+  for _kind in light annotated; do
+    _tag "${_kind}" "${CHECKED}"
+    run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" RELEASE_TAG=v1.2.3 bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+    assert_success
+  done
+
+  git -C "${REMOTE}" push -q -f "${_base}" "${CHECKED}:refs/tags/v1.2.3"
+  for _kind in light annotated; do
+    _tag "${_kind}" "${OTHER}"
+    run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" RELEASE_TAG=v1.2.3 bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+    assert_failure 1
+    assert_output --partial "${OTHER}"
+  done
+}
