@@ -594,3 +594,12 @@ _comment_prose() {
   refute_output --partial '${ROOT}'
   refute_output --partial "private"
 }
+
+@test "write_container_env reports the original default without leaking an expanded token (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" $'TOKEN=sample-secret\nURL=${VAR:-${TOKEN}}' ""
+  assert_success
+  grep -Fx "URL='\${VAR:-sample-secret}'" "${TEMP_DIR}/.env"
+  refute_output --partial "sample-secret"
+  assert_output --partial 'URL'
+  assert_output --partial '${VAR:-${TOKEN}}'
+}
