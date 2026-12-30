@@ -12,7 +12,7 @@ setup() {
 
 _scan() {
   assert [ -f "$lib/retired_commands.sh" ]
-  run bash -eo pipefail -c '
+  run bash -euo pipefail -c '
     source "$1/i18n.sh"
     source "$1/log.sh"
     source "$1/retired_commands.sh"
@@ -23,7 +23,12 @@ _scan() {
 }
 
 _expect() {
-  assert_line --partial "$1:$2: $3 -> $4"
+  local line want="$1:$2: $3 -> $4"
+  for line in "${lines[@]}"; do
+    [[ "$line" != "$want" && "$line" != *" $want" ]] || return 0
+  done
+  fail "missing line: $want
+$output"
 }
 
 @test "retired command mappings resolve to real docker and base recipes once per line" {
@@ -168,7 +173,7 @@ _expect() {
     assert_line --index 0 --regexp 'WARN +: .+'
     heading="${lines[0]#*WARN }"
     _expect README 1 ./build.sh 'just docker build'
-    _expect README 1 --no-env ''
+    assert_line --regexp 'README:1: --no-env -> .+'
     removal="${output#*README:1: --no-env -> }"
     removal="${removal%%$'\n'*}"
     assert [ -n "$removal" ]
