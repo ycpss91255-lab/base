@@ -28,7 +28,7 @@ several field versions on one host never collides). It contains:
 | File | What it is |
 |---|---|
 | `image.tar.xz` | the `xz`-compressed image (`deploy.sh` `docker load`s it) |
-| `compose.yaml` | fully-resolved compose with `restart: unless-stopped` and no dependency on the development checkout |
+| `compose.yaml` | fully-resolved compose with `restart: unless-stopped` and no `${VAR}` interpolation except `${DISPLAY}` for a GUI stage |
 | `.env` and `.env.local` | generated defaults followed by operator overrides |
 | `config/` | editable copies of each operator-tunable file (see below) |
 | `deploy.sh` | thin `up` / `down` / `logs` launcher |

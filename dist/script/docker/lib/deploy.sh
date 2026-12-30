@@ -1215,12 +1215,13 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
-# ════════════════════════════════════════════════════════════════════
 _install_deploy_bundle() {
-  local _src="$1" _dest="$2" _name _file
-  local -n _tunables="$3"
+  local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
+  local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
+  local -n _tunables="${3:?"${FUNCNAME[0]}: missing binds assoc"}"
+  local _name _file
   if [[ "${DRY_RUN:-false}" != true ]]; then
-    if [[ -e "${_dest}/.env.local" || -L "${_dest}/.env.local" ]]; then
+    if [[ -f "${_dest}/.env.local" ]]; then
       rm -f -- "${_src}/.env.local" || return 1
     fi
     for _name in "${!_tunables[@]}"; do
@@ -1230,10 +1231,11 @@ _install_deploy_bundle() {
       _config_backup setup "${_file}" || return 1
     done
   fi
-  _dry_run_cmd mkdir -p "${_dest}" || return 1
+  _dry_run_cmd mkdir -p "${_dest}" || return
   _dry_run_cmd cp -a "${_src}/." "${_dest}/"
 }
 
+# ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
 # Orchestrate the self-contained field-deploy FOLDER (ADR-00000023 sec.3;
