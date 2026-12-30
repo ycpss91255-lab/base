@@ -33,6 +33,8 @@ bats_require_minimum_version 1.5.0
   assert_line '.env.local.bak.[0-9]*'
   assert_line '.setup.conf.bak.[0-9]*'
   assert_line 'setup.toml.bak.[0-9]*'
+  assert_line 'setup.local.toml.bak'
+  assert_line 'setup.local.toml.bak.[0-9]*'
   assert_line '.setup.conf.local.bak.[0-9]*'
   refute_line '*.bak.[0-9]*'
 }
