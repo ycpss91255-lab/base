@@ -755,3 +755,29 @@ EOF
   cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local"
   refute [ -e "$_repo/.setup.conf.bak" ]
 }
+
+@test "upgrade init in a child records its own conversion and both directories retire their INI (#3037)" {
+  local _repo="$TEMP_DIR/both" _dir="$TEMP_DIR/both/child"
+  _i3037_drift_repo "$_repo" 0
+  mkdir "$_dir"
+  cp -a "$_repo/.base" "$_dir/.base"
+  cp "$_repo/Dockerfile" "$_dir/"
+  printf '[network]\nipc = host\n' > "$_dir/.setup.conf"
+  cp "$_dir/.setup.conf" "$TEMP_DIR/child.conf"
+  cd "$_dir"
+  run env _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "$TEMP_DIR/child.conf" "$_dir/.setup.conf"
+  run bash "$_dir/script/setup.sh" apply --base-path "$_dir"
+  assert_success
+  refute [ -e "$_dir/.setup.conf" ]
+  cmp "$TEMP_DIR/child.conf" "$_dir/.setup.conf.bak"
+  cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf"
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local"
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo"
+  assert_success
+  refute [ -e "$_repo/.setup.conf" ]
+  refute [ -e "$_repo/.setup.conf.local" ]
+  cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
+}
