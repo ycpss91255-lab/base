@@ -90,3 +90,14 @@ removed_only() {
   assert_success
   removed_only "$old_config" "$old_bridge"
 }
+
+@test "prune keeps the newest tag independently for each tool" {
+  printf '%s\n' 'config-gen:111111111111 7' 'test-tools:222222222222 2' \
+    'toml-bridge:333333333333 3' 'config-gen:444444444444 5' \
+    'test-tools:555555555555 1' 'toml-bridge:666666666666 4' \
+    'config-gen:777777777777 6' > "$DATA/images"
+  prune --keep 1
+  assert_success
+  removed_only config-gen:444444444444 config-gen:777777777777 \
+    test-tools:555555555555 toml-bridge:333333333333
+}
