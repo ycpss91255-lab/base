@@ -39,3 +39,11 @@ _assert_inherited() {
   _apply_privileged 'privileged = true' '"security.privileged" = ""'
   _assert_inherited true
 }
+
+@test "set rejects empty security.privileged without changing setup.toml (#2669)" {
+  printf '[security]\nprivileged = true\n' > "$TEMP_DIR/setup.toml"
+  cp "$TEMP_DIR/setup.toml" "$TEMP_DIR/original"
+  LOG_FORMAT=json run --separate-stderr main set security.privileged "" --base-path "$TEMP_DIR"
+  assert_refusal 2 conf_invalid_value section=security key=privileged
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/setup.toml"
+}
