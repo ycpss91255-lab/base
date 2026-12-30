@@ -742,6 +742,34 @@ _assert_stage_runtime() {
   [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | tail -n1)" == nvidia ]]
 }
 
+@test "_edit_stage_deploy: legacy runtime prompts before prefill, survives cancel and yields to a saved gpu_runtime" {
+  _TUI_CURRENT[stage:extra.deploy.runtime]=off
+  local initial="${BATS_TEST_TMPDIR}/initial"
+  _tui_inputbox() {
+    printf '%s\n' "$3" > "${initial}"
+    cat "${_BOXFILE}" >> "${initial}"
+    _tui_pop
+  }
+  queue "0|__back"
+  _edit_stage_deploy extra
+  [[ ! -s "${_BOXFILE}" ]]
+  queue "0|gpu_runtime" "1|" "0|__back"
+  _edit_stage_deploy extra
+  [[ "${#_TUI_OVR_KEYS[@]}" -eq 0 && "${#_TUI_REMOVED[@]}" -eq 0 ]]
+  _assert_stage_runtime off
+  [[ "$(head -n1 "${initial}")" == off ]]
+  grep -Fq extra "${initial}"
+  grep -wq runtime "${initial}"
+  grep -Fq gpu_runtime "${initial}"
+  [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | head -n2 | tail -n1)" == off ]]
+  queue "0|gpu_runtime" "0|nvidia" "0|__back"
+  _edit_stage_deploy extra
+  [[ "$(ovr_get stage:extra.deploy.gpu_runtime)" == nvidia ]]
+  [[ "${#_TUI_OVR_KEYS[@]}" -eq 1 && "${#_TUI_REMOVED[@]}" -eq 0 ]]
+  [[ "$(_override_get stage:extra.deploy.runtime)" == off ]]
+  _assert_stage_runtime nvidia
+}
+
 # why: privileged is bundled into the stage's network screen for the user's
 # convenience, but it lives in [security] in setup.conf. Writing it under
 # `network.` would produce a key nothing reads.
