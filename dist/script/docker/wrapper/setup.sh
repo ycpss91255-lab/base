@@ -244,7 +244,6 @@ fi
 
 # ════════════════════════════════════════════════════════════════════
 # usage
-#
 # ════════════════════════════════════════════════════════════════════
 usage() {
   case "${_LANG}" in
@@ -265,16 +264,19 @@ Subcommands:
                 name `apply` explicitly to regenerate.
 EOF
       case "${_LANG}" in
-        zh-TW) echo '  check-drift   設定同步時回傳 0。需要重新產生設定或有待搬移的舊設定檔時回傳 1，原因寫到 stderr。' ;;
-        zh-CN) echo '  check-drift   设置同步时返回 0。需要重新生成配置或有待移动的旧配置文件时返回 1，原因写到 stderr。' ;;
-        ja) echo '  check-drift   同期済みなら 0、再生成が必要な場合や移動待ちの旧設定ファイルがある場合は 1 を返し、理由を stderr に出力します。' ;;
+        zh-TW) echo '  check-drift   設定同步時回傳 0。需要重新產生設定或有待搬移的舊設定檔時回傳 1，原因寫到 stderr。
+                build.sh 和 run.sh 依此判斷是否自動重新產生設定。' ;;
+        zh-CN) echo '  check-drift   设置同步时返回 0。需要重新生成配置或有待移动的旧配置文件时返回 1，原因写到 stderr。
+                build.sh 和 run.sh 据此判断是否自动重新生成配置。' ;;
+        ja) echo '  check-drift   同期済みなら 0、再生成が必要な場合や移動待ちの旧設定ファイルがある場合は 1 を返し、理由を stderr に出力します。
+                build.sh と run.sh はこの結果から自動再生成の要否を判断します。' ;;
         *) echo "  check-drift   Compare current system / setup.toml against
                 .env.generated's SETUP_* metadata. Exit 0 when in sync.
                 Exit 1 if regeneration is needed or old configuration
-                files await backup. Reasons are printed on stderr." ;;
+                files await backup. Reasons are printed on stderr.
+                Used by build.sh / run.sh to decide auto-regen." ;;
       esac >&2
       cat >&2 <<'EOF'
-                Used by build.sh / run.sh to decide auto-regen.
   set <section>.<key> <value> [--local]
                 Write a single value into <base-path>/setup.toml
                 (creates the section / key if missing). Validates

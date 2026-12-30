@@ -671,9 +671,27 @@ _ini_digest() {
 }
 
 _ini_conversion_path() {
-  local _path
-  _path="$(git -C "$1" rev-parse --git-path "base-converted$2")" || return 1
-  [[ "${_path}" == /* ]] || _path="${1%/}/${_path}"
+  local _dir _top _gitdir _path _key="base-converted$2" _hash
+  _dir="$(cd -- "$1" && pwd -P)" || return 1
+  _top="${_dir}"
+  while [[ ! -e "${_top}/.git" ]]; do
+    [[ "${_top}" != / ]] || return 0
+    _top="${_top%/*}"
+    _top="${_top:-/}"
+  done
+  _gitdir="${_top}/.git"
+  if [[ -f "${_gitdir}" ]]; then
+    read -r _gitdir < "${_gitdir}" || return 1
+    _gitdir="${_gitdir#gitdir: }"
+    [[ "${_gitdir}" == /* ]] || _gitdir="${_top}/${_gitdir}"
+  fi
+  if [[ "${_dir}" != "${_top}" ]]; then
+    _hash="$(printf '%s' "${_dir#"${_top}"/}" | sha256sum)" || return 1
+    _key+=".${_hash%% *}"
+  fi
+  [[ "$3" == create || -f "${_gitdir}/${_key}" ]] || return 0
+  _path="$(git -C "${_dir}" rev-parse --git-path "${_key}")" || return 1
+  [[ "${_path}" == /* ]] || _path="${_dir}/${_path}"
   printf '%s\n' "${_path}"
 }
 
@@ -699,7 +717,8 @@ _ini_upgrade_notice() {
 
 _ini_tracking() {
   local _root="$1" _mode="$2" _src _dst _err _status
-  local -n _states="$3"
+  local -n _states="$3" _paths="$4"
+  local _lookup _path
   while IFS=$'\t' read -r _src _dst; do
     [[ -f "${_root}/${_src}" ]] || continue
     if [[ "${_mode}" != init ]]; then
@@ -709,6 +728,19 @@ _ini_tracking() {
         continue
       fi
     fi
+    _lookup=existing
+    if [[ "${_mode}" == init && ! -e "${_root}/${_dst}" ]]; then
+      _lookup=create
+    fi
+    _path="$(_ini_conversion_path "${_root}" "${_src}" "${_lookup}")" || return 1
+    if [[ -z "${_path}" ]]; then
+      if [[ "${_mode}" == init ]]; then
+        [[ "${_lookup}" != create ]] || return 1
+        _states["${_src}"]=unrecorded
+      fi
+      continue
+    fi
+    _paths["${_src}"]="${_path}"
     if _err="$(git -C "${_root}" ls-files --error-unmatch -- "${_src}" 2>&1 >/dev/null)"; then
       _states["${_src}"]=tracked
     else
@@ -722,14 +754,33 @@ _ini_tracking() {
   done < <(_ini_to_toml_conversions)
 }
 
+_ini_upgrade_active() {
+  local _root="$1" _commit _type _rc
+  local -a _merges=()
+  read -r -a _merges <<< "$2"
+  (( ${#_merges[@]} )) || return 0
+  for _commit in "${_merges[@]}"; do
+    [[ "${_commit}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 0
+    _type="$(git -C "${_root}" cat-file --batch-check='%(objecttype)' <<< "${_commit}")" || return 2
+    [[ "${_type}" != "${_commit} missing" ]] || continue
+    [[ "${_type}" == commit ]] || return 2
+    if git -C "${_root}" merge-base --is-ancestor "${_commit}" HEAD^1; then
+      return 0
+    else
+      _rc=$?
+      (( _rc == 1 )) || return 2
+    fi
+  done
+  return 1
+}
+
 _ini_upgrade_convert() {
-  local _root="$1" _src="$2" _dst="$3" _record _before _after _merge
-  local _ini="$1/$2" _toml="$1/$3" _old_ini _old_toml _old_merge _rolled_back=0
-  _record="$(_ini_conversion_path "${_root}" "${_src}")" || return 1
+  local _root="$1" _src="$2" _dst="$3" _record="$4" _before _after _merge
+  local _ini="$1/$2" _toml="$1/$3" _old_ini _old_toml _merges _active=0
   _merge="$(git -C "${_root}" rev-parse HEAD)" || return 1
   if [[ -e "${_toml}" ]]; then
     if [[ -L "${_toml}" || ! -f "${_toml}" || ! -f "${_record}" ]] ||
-        ! read -r _old_ini _old_toml _old_merge < "${_record}"; then
+        ! read -r _old_ini _old_toml _merges < "${_record}"; then
       _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
       return
     fi
@@ -739,24 +790,24 @@ _ini_upgrade_convert() {
       _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
       return
     fi
-    if [[ "${_old_merge}" =~ ^[0-9a-f]{40,64}$ ]]; then
-      git -C "${_root}" merge-base --is-ancestor "${_old_merge}" HEAD^1 || _rolled_back=$?
-      (( _rolled_back <= 1 )) || return 1
+    if ! _before="$(_ini_digest "${_ini}")"; then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
     fi
-    if ! _before="$(_ini_digest "${_ini}")" || [[ "${_before}" != "${_old_ini}" ]]; then
-      if (( ! _rolled_back )); then
-        _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
-        return
-      fi
-      [[ -n "${_before}" ]] || return 1
-      _config_backup init "${_toml}" || return 1
-    else
-      if (( _rolled_back )); then
-        printf '%s %s %s\n' "${_before}" "${_old_toml}" "${_merge}" > "${_record}" || return 1
+    if [[ "${_before}" == "${_old_ini}" ]]; then
+      if [[ -n "${_merges}" && " ${_merges} " != *" ${_merge} "* ]]; then
+        printf '%s %s %s %s\n' "${_before}" "${_old_toml}" "${_merges}" "${_merge}" > "${_record}" || return 1
       fi
       _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
       return
     fi
+    _ini_upgrade_active "${_root}" "${_merges}" || _active=$?
+    if (( _active == 0 )); then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
+    fi
+    (( _active == 1 )) || return 1
+    _config_backup init "${_toml}" || return 1
   else
     _before="$(_ini_digest "${_ini}")" || return 1
   fi
@@ -770,12 +821,12 @@ _ini_upgrade_convert() {
 _ini_upgrade_finish() {
   local _root="${1%/}" _mode="$2" _src _dst _record _ini _sum _rest _bak _rc=0
   [[ "${_BASE_INIT_APPLY:-}" != 1 ]] || return 0
-  local -A _tracking=()
-  _ini_tracking "${_root}" "${_mode}" _tracking || return 1
+  local -A _tracking=() _records=()
+  _ini_tracking "${_root}" "${_mode}" _tracking _records || return 1
   while IFS=$'\t' read -r _src _dst; do
     _ini="${_root}/${_src}"
     [[ -n "${_tracking[${_src}]:-}" ]] || continue
-    _record="$(_ini_conversion_path "${_root}" "${_src}" 2>/dev/null)" || continue
+    _record="${_records[${_src}]}"
     if [[ ! -f "${_record}" || -L "${_ini}" ]] ||
         ! read -r _sum _rest < "${_record}" ||
         [[ -z "${_sum}" || "${_sum}" != "$(_ini_digest "${_ini}")" ]] ||
@@ -797,9 +848,9 @@ _ini_upgrade_finish() {
 _migrate_ini_to_toml() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
   local _rc=0
-  local -A _tracking=()
+  local -A _tracking=() _records=()
   if [[ "${2:-0}" == 1 ]]; then
-    _ini_tracking "${_root}" init _tracking || return 1
+    _ini_tracking "${_root}" init _tracking _records || return 1
   fi
 
   local _src _dst _ini _toml _bak
@@ -808,8 +859,12 @@ _migrate_ini_to_toml() {
     _ini="${_root%/}/${_src}"
     _toml="${_root%/}/${_dst}"
     [[ -f "${_ini}" ]] || continue
+    if [[ "${_tracking[${_src}]:-}" == unrecorded ]]; then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      continue
+    fi
     if [[ "${_tracking[${_src}]:-}" == untracked ]]; then
-      _ini_upgrade_convert "${_root}" "${_src}" "${_dst}" || _rc=1
+      _ini_upgrade_convert "${_root}" "${_src}" "${_dst}" "${_records[${_src}]}" || _rc=1
       continue
     fi
     [[ ! -f "${_toml}" ]] || continue
