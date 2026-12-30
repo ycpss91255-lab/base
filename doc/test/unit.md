@@ -5151,7 +5151,7 @@ what reaches a wrapper.
 | `set positional-arguments does not disturb template new (base#1289)` | - |
 | `no live line in justfile.template interpolates {{args}} (base#1289)` | a transliteration that reintroduces {{args}} is how this comes back |
 
-### test/bats/unit/justfile_user_spec.bats (49)
+### test/bats/unit/justfile_user_spec.bats (52)
 
 Executable tests for the user-facing layered entry + namespaces (#546 /
 ADR-00000005; ADR-00000011: docker is a namespace, `just docker build`).
@@ -5185,6 +5185,9 @@ status).
 | `just docker start splits mixed shared and build-only flags in order (base#2538)` | - |
 | `just docker start does not run when the build stage fails (base#2538)` | - |
 | `just docker start --help lists which flags reach both stages and which only build (base#2538)` | - |
+| `just docker start --help lists disallowed run-only flags and build-then-run alternative (#2746)` | - |
+| `just docker start --help distinguishes devel from other targets (#2746)` | - |
+| `just docker start rejects run-only flags in real build.sh with exit 2 (#2746)` | - |
 | `just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)` | - |
 | `just base update runs upgrade.sh --check (apt-aligned, #652)` | #652 -- apt-aligned check |
 | `just base init forwards to ./.base/dist/script/base/init.sh (#653, #654, ADR-00000011)` | - |
