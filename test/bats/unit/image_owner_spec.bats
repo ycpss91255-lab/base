@@ -536,7 +536,7 @@ _assert_query_fail_reason() {
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
   assert [ ! -s "${DOCKER_LOG}" ]
-  assert_output --partial "r:devel"
+  _assert_query_fail_reason "r:devel"
   run _lib _hold_foreign_images r:absent
   assert_success
   refute_output

@@ -583,7 +583,9 @@ teardown() {
   _tag_d_ln="$(grep -n 'tag .*mockuser/mockimg:devel-kept-aaaa11111111' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
   _tag_r_ln="$(grep -n 'tag .*mockuser/mockimg:runtime-kept-bbbb22222222' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
   _build_ln="$(grep -n 'compose .* build ' <<< "${_calls}" | head -n 1 | cut -d: -f1)"
-  [ -n "${_tag_d_ln}" ] && [ -n "${_tag_r_ln}" ] && [ -n "${_build_ln}" ]
+  assert [ -n "${_tag_d_ln}" ]
+  assert [ -n "${_tag_r_ln}" ]
+  assert [ -n "${_build_ln}" ]
   (( _tag_d_ln < _build_ln ))
   (( _tag_r_ln < _build_ln ))
 
@@ -1089,8 +1091,8 @@ _assert_no_prune_help() {
   DOCKER_FAIL_INSPECT_FMT="RepoTags" run bash "${SANDBOX}/build.sh" devel
   assert_success
   assert [ -s "${DOCKER_FAIL_LOG}" ]
-  [[ "${output,,}" =~ (skip|keep|leave|could\ not|failed|unable|query|lookup|inspect) ]]
-  [[ "${output,,}" =~ (tag|predecessor|prune|aaaa00000000) ]]
+  assert_output --partial "aaaa00000000"
+  [[ "${output,,}" =~ (query|lookup|inspect|read|check|could\ not|failed|unable) ]]
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 
