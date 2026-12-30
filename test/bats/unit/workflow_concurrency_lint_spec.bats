@@ -144,3 +144,33 @@ _shared_pair() {
   _WORKFLOW_CONCURRENCY_SHARED+=('b.yml|c.yaml|deploy')
   _clean
 }
+
+@test "workflow-concurrency: lint table includes the tool" {
+  local runner=/source/script/test/test.sh
+  assert_spec_subject "$runner" "the lint tool table"
+  run awk '/^readonly _LINT_TOOLS=\(/ {inside=1; next}
+    inside && /^\)/ {exit}
+    inside {sub(/#.*/, ""); print $1}' "$runner"
+  assert_success
+  assert_line workflow-concurrency
+}
+
+@test "workflow-concurrency: exactly one lint-static group runs the tool" {
+  local workflow=/source/.github/workflows/self-test.yaml
+  assert_spec_subject "$workflow" "the lint-static matrix"
+  run lint_group_hits workflow-concurrency "$workflow"
+  assert_success
+  assert_output 1
+}
+
+@test "workflow-concurrency: failure event is registered" {
+  run grep -qx ci_workflow_concurrency /source/dist/script/docker/lib/log-events.txt
+  assert_success
+}
+
+@test "workflow-concurrency: dispatcher calls the driver by name" {
+  local runner=/source/script/test/test.sh
+  assert_spec_subject "$runner" "the lint dispatcher"
+  run grep -Eq '^[[:space:]]*workflow-concurrency\)[[:space:]]*_run_workflow_concurrency' "$runner"
+  assert_success
+}
