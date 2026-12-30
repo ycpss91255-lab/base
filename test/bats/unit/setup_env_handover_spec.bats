@@ -6,6 +6,24 @@ load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 
 _HAND=$'# my tokens\nMY_TOKEN=secret-value\nROS_DOMAIN_ID=42\n'
 
+@test "setup apply keeps all numbered backups ignored in a legacy repo (#3218)" {
+  _conf
+  local names=(.env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml)
+  local name suffix
+  git -C "$TEMP_DIR" init -q
+  {
+    printf '%s\n' '# managed by template (do not remove)'
+    printf '%s.bak.[0-9]*\n' "${names[@]}"
+  } > "$TEMP_DIR/.gitignore"
+  _apply_ok
+  for name in "${names[@]}"; do
+    for suffix in 1 12 123; do
+      run git -C "$TEMP_DIR" check-ignore -q -- "$name.bak.$suffix"
+      assert_success
+    done
+  done
+}
+
 _conf() {
   sed 's/^# env_1 = "DISPLAY="$/env_1 = "BASE_KEEP=one"/' \
     /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"
