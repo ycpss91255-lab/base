@@ -382,6 +382,7 @@ _transcript_publish() {
     _log="${_log%.log}-${_tmp##*.}.log"
   fi
   if _transcript_strip_ansi "${_raw}" "${_tmp}" &&
+     chmod --reference="${_raw}" -- "${_tmp}" &&
      touch -r "${_raw}" "${_tmp}" &&
      mv -nT -- "${_tmp}" "${_log}" && [[ ! -e "${_tmp}" ]]; then
     rm -f -- "${_raw}" || return 1
