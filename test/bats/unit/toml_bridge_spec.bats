@@ -387,7 +387,7 @@ _mock_docker_unreached() {
     assert_success
     assert_output "${_want}"
 
-    _want="$(printf '%s\n' run --rm -v "${_a}:${_a}:ro" -v "${_b}:${_b}:ro" \
+    _want="$(printf '%s\n' run --rm --network none -v "${_a}:${_a}:ro" -v "${_b}:${_b}:ro" \
       "${TOML_BRIDGE_IMAGE}" --merge)"
     [[ "${_flag}" == "-" ]] || _want+=$'\n'"${_flag}"
     _want+=$'\n'"${_a}"$'\n'"${_b}"
@@ -532,7 +532,7 @@ _mock_docker_bridge() {
   mock_cmd "docker" '
 printf "%s\n" "$@" >> "${DOCKER_ARGV}"
 shift 2
-while [[ "${1:-}" == "-v" ]]; do shift 2; done
+while [[ "${1:-}" == "-v" || "${1:-}" == "--network" ]]; do shift 2; done
 shift
 exec /usr/local/bin/toml-bridge "$@"'
 }
@@ -1270,7 +1270,7 @@ _seed_bridge_subtree() {
   run cat "${DOCKER_LOG}"
   assert_line "image inspect ${_image}"
   assert_line "build -t ${_image} -f ${SUB}/dockerfile/Dockerfile.toml-bridge ${SUB}/dockerfile"
-  assert_line "run --rm -i ${_image} --kv"
+  assert_line "run --rm -i --network none ${_image} --kv"
 
   cleanup_mock_dir
 }
@@ -1364,7 +1364,7 @@ toml_bridge_parse '${_toml}' --kv"
   assert_line $'gui\tmode\twayland'
 
   run cat "${DOCKER_LOG}"
-  assert_line "run --rm -i pinned/bridge:v1 --kv"
+  assert_line "run --rm -i --network none pinned/bridge:v1 --kv"
   refute_output --partial "image inspect"
   refute_output --partial "build -t"
 
