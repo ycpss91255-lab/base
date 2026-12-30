@@ -3188,6 +3188,85 @@ _m8_check_twice() {
   done <<< "${_engines}"
 }
 
+_m8_decline_twice() {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _round _entry="${TEMP_DIR}/script/entrypoint.sh"
+  printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\n[[ $- == *u* ]] || exit 1\necho end\n' "$1" > "${TEMP_DIR}/expected"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    cp "${TEMP_DIR}/expected" "${_entry}"
+    for _round in first second; do
+      run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+      assert_success
+      assert_output --partial 'entrypoint unchanged'
+      assert_output --partial '(base#2151)'
+      refute_output --partial 'entrypoint patched'
+      diff "${TEMP_DIR}/expected" "${_entry}" || fail "${_engine}: ${_round}"
+      bash -n "${_entry}"
+      _m8_run
+      if [[ "$2" == unguarded ]]; then
+        assert_failure
+        assert_output --partial 'M8_UNSET: unbound variable'
+      else
+        assert_success
+        assert_output 'end'
+      fi
+    done
+  done <<< "${_engines}"
+}
+
+@test "migration 8 (nounset-source): decline across then list (base#2151)" {
+  _m8_decline_twice 'if false; then : &&
+  source /opt/ros/a/setup.bash
+fi' skipped
+}
+
+@test "migration 8 (nounset-source): decline across if list (base#2151)" {
+  _m8_decline_twice 'if [[ -f /none ]] &&
+  source /opt/ros/a/setup.bash; then echo unexpected
+fi' skipped
+}
+
+@test "migration 8 (nounset-source): decline across continued if (base#2151)" {
+  _m8_decline_twice 'if [[ -f /none ]] \
+  && source /opt/ros/a/setup.bash; then echo unexpected
+fi' skipped
+}
+
+@test "migration 8 (nounset-source): decline across fallback group (base#2151)" {
+  _m8_decline_twice 'source /opt/ros/a/setup.bash || {
+  echo fallback
+}' unguarded
+}
+
+@test "migration 8 (nounset-source): decline across else list (base#2151)" {
+  _m8_decline_twice 'if true; then :
+else : &&
+  source /opt/ros/a/setup.bash
+fi' skipped
+}
+
+@test "migration 8 (nounset-source): decline across closing fi (base#2151)" {
+  _m8_decline_twice 'if false; then
+  source /opt/ros/a/setup.bash; fi' skipped
+}
+
+@test "migration 8 (nounset-source): balanced blocks and keyword arguments (base#2151)" {
+  local _cmd
+  for _cmd in 'if true; then source /opt/ros/a/setup.bash; fi' \
+    '{ source /opt/ros/a/setup.bash; }' \
+    '( source /opt/ros/a/setup.bash )' \
+    ': if { done "then" && source /opt/ros/a/setup.bash'; do
+    _m8_check_twice "${_cmd}" "set +u
+${_cmd}
+set -u" 'sourced
+end'
+  done
+}
+
 @test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
   _m8_check_twice 'echo hi # note \
 set +u
