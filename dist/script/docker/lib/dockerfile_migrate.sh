@@ -1528,15 +1528,6 @@ _migrate_nounset_source_detect() {
 #   the file with each such source bracketed, above any shellcheck directive
 #   that belongs to it. One program for both, so they cannot disagree about
 #   which source is guarded.
-#
-#   The state starts on -- detect has asked _dfm_entry_runs_under_nounset
-#   for the file -- and follows the `set` commands as written, in any
-#   spelling. A `set -u` ends a bracket only when it is not nested deeper
-#   than the `set +u` that opened it -- by indentation, or by standing inside
-#   `(`, `{` or a one-line `then` / `else` / `do`: whether that one runs is
-#   not known here. A bracket that may still be open is read as open, because
-#   leaving a source as the repo wrote it is the side that cannot break a
-#   working container.
 _dfm_nounset_scan() {
   local _entry
   _entry="$(_dfm_entrypoint_path "$2")"
@@ -1556,7 +1547,7 @@ _dfm_nounset_scan() {
     # The command without what it stands inside, which sets nested.
     function bared(cmd) {
       sub(/^[ \t]+/, "", cmd)
-      while (cmd ~ /^([({]|(then|else|do)[ \t]|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\)[ \t])/ && cmd !~ /^(fi|done|esac|[}])\)/) {
+      while (cmd ~ /^([({]|(then|else|do)[ \t]|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\))/ && cmd !~ /^(fi|done|esac|[}])\)/) {
         sub(/^([({]|then|else|do|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\))[ \t]*/, "", cmd)
         if (cmd != "") { nested = 1 }
       }
@@ -1588,18 +1579,26 @@ _dfm_nounset_scan() {
       if (!seen && was && $0 ~ ros) { bare = 1 }
       if ($0 ~ /^[ \t]*\([^(].*\)[ \t]*([;&|<>#0-9].*)?$/) { leave() }
     }
-    function unfinished(    body, tail) {
+    function unfinished(    i, c) {
       phys[++count] = $0
-      body = ($0 ~ /^[ \t]*#/) ? "" : $0
-      if (match(body, /\\+$/) && RLENGTH % 2) {
-        text = text substr(body, 1, length(body) - 1)
-        return 1
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "\\" && quoting != "\047") {
+          if (i == length($0)) { return 1 }
+          c = substr($0, ++i, 1)
+          if (c ~ /[ \t;&|()<>]/) { c = "_" }
+        } else if (quoting != "") {
+          if (c == quoting) { quoting = "" }
+          if (c ~ /[ \t;&|()]/) { c = "_" }
+        } else if (c == "\"" || c == "\047") {
+          quoting = c
+        } else if (c == "#" && (text == "" || text ~ /[ \t;&|()<>]$/)) {
+          break
+        }
+        text = text c
       }
-      text = text body
-      if (!match(text, /(&&|[|]&?)([ \t]+#.*|[ \t]*)$/)) { return 0 }
-      tail = substr(text, RSTART)
-      sub(/[ \t]+#.*$/, "", tail)
-      text = substr(text, 1, RSTART - 1) tail " "
+      if (text !~ /(&&|[|]&?)[ \t]*$/) { return 0 }
+      text = text " "
       return 1
     }
     function statement(    i) {
@@ -1614,6 +1613,7 @@ _dfm_nounset_scan() {
         if (bare) { print "set -u"; on = 1 }
       }
       count = 0
+      quoting = ""
       text = ""
     }
     BEGIN { on = 1; ros = "/opt/ros/.*setup[.]bash" }
