@@ -1456,3 +1456,48 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "_write_setup_conf appends next list entry like setup add when first header comment contains ]" {
+  local _repo="${TEMP_DIR}/add_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+
+[[build.args]]
+key = "C"
+value = "3"
+EOF
+
+  run _run_setup_cmd add build.arg C=3 --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(build.arg_3)
+  local -a _vals=(C=3)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_tui}"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+}
