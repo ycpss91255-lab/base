@@ -349,6 +349,7 @@ value	build	builder_max_used_space	"5PB"	accept	-	builder_max_used_space:PB
 value	build	builder_max_used_space	"5PiB"	accept	-	builder_max_used_space:PiB
 value	build	builder_max_used_space	""	accept	-	empty:allow
 value	build	builder_max_used_space	"20gIb"	accept	-	builder_max_used_space:format
+value	build	builder_max_used_space	"005GB"	accept	-	builder_max_used_space:leading-zero
 value	build	builder_max_used_space	0	refuse	conf_value_invalid	builder_max_used_space:format
 value	build	builder_max_used_space	"101%"	refuse	conf_value_invalid	builder_max_used_space:format
 value	build	builder_max_used_space	"1.5GB"	refuse	conf_value_invalid	builder_max_used_space:format

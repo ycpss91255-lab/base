@@ -44,7 +44,7 @@ rule = "suffix:_ws"
 rule = "@basename"
 
 # ═════════════════════════════════════════════════════════════════════
-# [build] -- Dockerfile build args + arch + build network
+# [build]
 # ═════════════════════════════════════════════════════════════════════
 [build]
 target_arch = ""

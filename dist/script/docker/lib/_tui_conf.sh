@@ -328,9 +328,9 @@ _validate_dedicated_builder() {
 }
 
 _validate_builder_max_used_space() {
-  local value="${1-}"
-  [[ $value =~ ^([1-9][0-9]?|100)%$ ||
-     $value =~ ^0*[1-9][0-9]*([Bb]|[KkMmGgTtPp]([Ii]?[Bb])?)?$ ]]
+  local _v="${1-}"
+  [[ "${_v}" =~ ^([1-9][0-9]?|100)%$ ||
+     "${_v}" =~ ^0*[1-9][0-9]*([Bb]|[KkMmGgTtPp]([Ii]?[Bb])?)?$ ]]
 }
 
 # _validate_build_network <value>

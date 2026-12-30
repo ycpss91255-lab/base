@@ -824,13 +824,6 @@ _conf_toml_str() {
 # other four forms are quoted -- the same rule the _conf_toml_str header
 # applies to array fields, one level further in, and for the same reason:
 # what a value LOOKS like is not its type.
-#
-# The shipped template spells none of those four bare. Measured against
-# dist/setup.toml: its only bare scalars are the booleans `init`,
-# `privileged`, `compress` and `wrapper_transcript` and the plain
-# integers `max_file`, `container_log_keep`, `container_log_days`,
-# `wrapper_transcript_keep` and `wrapper_transcript_days`. Quoting the
-# four therefore changes no template value's type.
 _conf_toml_scalar() {
   local _v="${1-}"
   local -n _cts_out="${2:?"${FUNCNAME[0]}: missing outvar"}"
