@@ -295,3 +295,33 @@ APT_MIRROR_UBUNTU=mirror/$REGION
 TZ='"${_tz}"
   done
 }
+
+@test "write_env preserves network, IPC and PID expressions for _load_env and compose" {
+  local _env="${BATS_TEST_TMPDIR}/.env.generated" _compose="${BATS_TEST_TMPDIR}/compose.yaml"
+  local _mode _loaded _cfg _actual _raw _want='container:db|container:db|container:db'
+  unset NETWORK_MODE IPC_MODE PID_MODE
+  cat > "${_compose}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    environment:
+      NETWORK_MODE: ${NETWORK_MODE}
+      IPC_MODE: ${IPC_MODE}
+      PID_MODE: ${PID_MODE}
+YAML
+  export PEER=db
+  for _mode in 'container:${PEER}' 'container:${PEER:-db}'; do
+    write_env "${_env}" alice alice 1000 1000 x86_64 alice false myrepo /tmp/ws \
+      mirror.example mirror.example UTC "${_mode}" "${_mode}" "${_mode}" false all gpu false confhash dockerhash
+    _loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s" "$NETWORK_MODE|$IPC_MODE|$PID_MODE"' bash "${_env}")"
+    _cfg="$(docker compose --env-file "${_env}" -f "${_compose}" config --format json)"
+    _actual="$(jq -r '.services.devel.environment | [.NETWORK_MODE,.IPC_MODE,.PID_MODE] | join("|")' <<< "${_cfg}")"
+    _raw="$(grep -E '^(NETWORK_MODE|IPC_MODE|PID_MODE)=' "${_env}")"
+    assert_equal "${_loaded}" "${_want}"
+    assert_equal "${_actual}" "${_want}"
+    assert_equal "${_raw}" "NETWORK_MODE=${_mode}
+IPC_MODE=${_mode}
+PID_MODE=${_mode}"
+    unset PEER
+  done
+}
