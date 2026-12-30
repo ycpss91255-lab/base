@@ -2638,7 +2638,7 @@ _linked_upgrade() {
   _i3037_init_repo "$TEMP_DIR/linked"
   cd "$TEMP_DIR/linked"
   export PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test SETUP_LANG=en
-  printf '[resources]\nshm_size = "777m"\n' > "$TEMP_DIR/original"
+  printf '[network]\nipc = "private"\n\n[resources]\nshm_size = "777m"\n' > "$TEMP_DIR/original"
   cp "$TEMP_DIR/original" "$1"
   _i3037_run_upgrade_init
   ln -sfn "$1" "$2"
