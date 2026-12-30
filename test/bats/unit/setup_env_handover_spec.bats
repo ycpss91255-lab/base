@@ -216,6 +216,26 @@ EOF
   assert_output --partial "SHARED_DIFF"
 }
 
+@test "apply migration notice compares quoted, export and colon values as compose loads them (base#2843)" {
+  _conf_override_pair
+  cat > "${TEMP_DIR}/.env" << 'EOF'
+export SHARED_DIFF="hand-secret-override"
+SECOND_DIFF: 'second-hand-override'
+SHARED_SAME="same-secret-value"
+CERT="first-secret-line
+TOML_ONLY=inner-secret-line
+"
+EOF
+  _apply_ok
+  assert_output --partial "Moved .env to .env.local"
+  refute_output --partial "SHARED_SAME"
+  refute_output --partial "TOML_ONLY"
+  refute_output --partial "secret-"
+  refute_output --partial "second-hand-override"
+  assert_output --partial "SHARED_DIFF"
+  assert_output --partial "SECOND_DIFF"
+}
+
 @test "apply over an existing .env.generated still moves a hand-written .env (base#2843)" {
   _generated_env
   rm -f "${TEMP_DIR}/.env.local"
