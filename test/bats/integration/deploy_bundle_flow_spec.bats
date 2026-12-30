@@ -442,3 +442,37 @@ SH
   assert_output --partial "config/"
   assert_output --regexp '(\.bak|[Bb]ack(ed[[:space:]]+)?up)'
 }
+
+@test "deploy flow: re-running deploy fails when existing .env.local is a directory (#2851)" {
+  rm -f "${BUNDLE}/.env.local"
+  mkdir "${BUNDLE}/.env.local"
+  printf 'keep\n' > "${BUNDLE}/.env.local/marker"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_failure
+  [ -d "${BUNDLE}/.env.local" ]
+  assert_equal "$(cat "${BUNDLE}/.env.local/marker")" "keep"
+}
+
+@test "deploy flow: re-running deploy fails when existing .env.local is a broken symlink (#2851)" {
+  local _missing="${TMP_ROOT}/missing/env.local"
+  rm -f "${BUNDLE}/.env.local"
+  ln -s "${_missing}" "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_failure
+  [ -L "${BUNDLE}/.env.local" ]
+  assert_equal "$(readlink "${BUNDLE}/.env.local")" "${_missing}"
+  refute [ -e "${_missing}" ]
+}
+
+@test "deploy flow: re-running deploy keeps a valid .env.local symlink and its target content (#2851)" {
+  local _target="${TMP_ROOT}/shared.env.local"
+  printf 'SITE_TOKEN=linked\n' > "${_target}"
+  rm -f "${BUNDLE}/.env.local"
+  ln -s "${_target}" "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  [ -L "${BUNDLE}/.env.local" ]
+  assert_equal "$(readlink "${BUNDLE}/.env.local")" "${_target}"
+  assert_equal "$(cat "${_target}")" "SITE_TOKEN=linked"
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=linked"
+}
