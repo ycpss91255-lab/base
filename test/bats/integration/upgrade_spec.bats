@@ -2275,3 +2275,22 @@ _readme_undo_once() {
   [[ "${_hint}" =~ untrack|stopped\ tracking|no\ longer\ track ]]
   [[ "${_hint}" =~ restor|overwrit|replac ]]
 }
+
+@test "retrying from subtree pull after the remote returns finishes the undo (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _steps="${BATS_TEST_TMPDIR}/steps"
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _undo_steps
+  mv "${TMPL_BARE}" "${TMPL_BARE}.offline"
+  _run_steps
+  assert_failure
+  assert_output --partial "${TMPL_BARE}"
+  [ ! -e "${BATS_TEST_TMPDIR}/just.log" ]
+  mv "${TMPL_BARE}.offline" "${TMPL_BARE}"
+  sed -n '/^git subtree pull /,$p' "${_steps}" > "${_steps}.retry"
+  mv "${_steps}.retry" "${_steps}"
+  _run_steps
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
