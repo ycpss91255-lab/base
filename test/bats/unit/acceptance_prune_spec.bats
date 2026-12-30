@@ -7,17 +7,17 @@ setup() {
   cat > "${BATS_TEST_TMPDIR}/run.sh" <<'SCRIPT'
 #!/usr/bin/env bash
 source "${BATS_TEST_TMPDIR}/functions.sh"
-probe="${BATS_TEST_TMPDIR}/probe"
+mock_probe_file="${BATS_TEST_TMPDIR}/probe"
 
 docker() {
   case "$*" in
     "network create e2e_prune_probe-ci-retry")
       echo create >> "$calls"
-      touch "$probe"
+      touch "$mock_probe_file"
       ;;
     "network ls"*)
       echo list >> "$calls"
-      if [[ -f "$probe" ]]; then
+      if [[ -f "$mock_probe_file" ]]; then
         echo e2e_prune_probe-ci-retry
       fi
       ;;
@@ -45,10 +45,10 @@ just() {
       return 1
       ;;
     retained) return 0 ;;
-    retry | busy | vanished)
-      if [[ "$scenario" == busy || "$attempt" == 1 ]]; then
-        if [[ "$scenario" == vanished ]]; then
-          rm -f "$probe"
+    retry | busy | vanished | busy_vanished | last | retry_error | retry_retained)
+      if [[ "$scenario" == busy* || "$attempt" == 1 || ( "$scenario" == last && "$attempt" -lt 60 ) ]]; then
+        if [[ "$scenario" == *vanished ]]; then
+          rm -f "$mock_probe_file"
           echo 'Error response from daemon: a prune operation is already running'
           echo '{"body":"prune_skipped_concurrent","attributes":{"display":"another prune is running on this daemon, skipped network"}}' >&2
         else
@@ -57,15 +57,26 @@ just() {
         fi
         return 0
       fi
+      if [[ "$scenario" == retry_error ]]; then
+        echo 'Cannot connect to the Docker daemon' >&2
+        return 17
+      fi
+      if [[ "$scenario" == retry_retained ]]; then
+        return 0
+      fi
       ;;
   esac
-  rm -f "$probe"
+  rm -f "$mock_probe_file"
   echo 'Deleted Networks:'
   echo e2e_prune_probe-ci-retry
 }
 
 _assert_prune
 SCRIPT
+}
+
+teardown() {
+  [ ! -e e2e_prune_probe-ci-retry ]
 }
 
 _run_prune() {
@@ -105,16 +116,25 @@ _run_prune() {
 
 @test "acceptance prune reports contention after 60 skipped attempts" {
   _run_prune busy
+  _assert_contention
+}
+
+_assert_contention() {
   [ "$status" -ne 0 ]
   [[ "$output" != *'did not remove the probe network'* ]]
-  local expected=$'create\nsleep 2\nprune' i message
-  for ((i = 1; i < 60; i++)); do
-    expected+=$'\nsleep 5\nprune'
-  done
-  [ "$trace" = "$expected" ]
+  local message
+  [ "$trace" = "$(_full_trace)" ]
   message="$(grep '^ERROR.*another prune kept running' <<< "$output")"
   grep -qw 60 <<< "$message"
   [ "$(grep -c 'a prune operation is already running' <<< "$output")" -eq 60 ]
+}
+
+_full_trace() {
+  local expected=$'create\nsleep 2\nprune' i
+  for ((i = 1; i < 60; i++)); do
+    expected+=$'\nsleep 5\nprune'
+  done
+  printf '%s' "$expected"
 }
 
 @test "acceptance prune retries even if the probe vanished during the skip" {
@@ -129,4 +149,32 @@ _run_prune() {
   [ "$status" -ne 0 ]
   [[ "$output" == *'a prune operation is already running'* ]]
   [ "$trace" = $'create\nsleep 2\nprune' ]
+}
+
+@test "acceptance prune reports contention even when the probe vanished on the first skip" {
+  _run_prune busy_vanished
+  _assert_contention
+}
+
+@test "acceptance prune succeeds on the last allowed attempt" {
+  _run_prune last
+  [ "$status" -eq 0 ]
+  [ "$trace" = "$(_full_trace)"$'\nlist' ]
+  [ "$(grep -c 'a prune operation is already running' <<< "$output")" -eq 59 ]
+  [[ "$output" == *'Deleted Networks:'* ]]
+}
+
+@test "acceptance prune preserves a daemon error on retry" {
+  _run_prune retry_error
+  [ "$status" -eq 17 ]
+  [ "$trace" = $'create\nsleep 2\nprune\nsleep 5\nprune' ]
+  [[ "$output" == *'a prune operation is already running'*'Cannot connect to the Docker daemon'* ]]
+}
+
+@test "acceptance prune stops when a retry leaves the probe intact" {
+  _run_prune retry_retained
+  [ "$status" -ne 0 ]
+  local expected=$'create\nsleep 2\nprune\nsleep 5\nprune\nlist'
+  [[ "$trace" == "$expected" || "$trace" == "$expected"$'\nlist' ]]
+  [[ "$output" == *'a prune operation is already running'*'ERROR: just docker prune --networks did not remove the probe network'* ]]
 }
