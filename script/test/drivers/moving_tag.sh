@@ -76,6 +76,7 @@ readonly _MOVING_TAG_ALLOWLIST=(
   '.github/workflows/release-test-tools.yaml|untagged|line:IMAGE: |1|ghcr.io/ycpss91255-lab/test-tools|the publish job: the repository the release tags (:<ver>, :latest, :main) are pushed to'
   'script/ci/testtools_image.sh|untagged|line:readonly _TESTTOOLS_IMAGE_REPO=|1|ghcr.io/ycpss91255-lab/test-tools|the repository the version-scoped tag is built from'
   'dist/script/docker/wrapper/build.sh|indirect|line:_test_tools_image=|1|test-tools:${_tt_ver}|the local tag for the pinned .base/.version'
+  "dist/script/docker/lib/deploy.sh|indirect|line:printf 'test-tools:%s|1|test-tools:%s|deploy passes the local tag pinned by .base/.version"
   'script/ci/acceptance.sh|indirect|line:--entrypoint toml-bridge|1|test-tools:${ver}|the local version-scoped tag'
   'script/ci/acceptance.sh|indirect|line:echo "toml-bridge in |1|test-tools:${ver}|message naming the local version-scoped tag'
   "script/ci/job_env.sh|indirect|line:printf 'TEST_TOOLS_IMAGE=test-tools:ci-%s|1|test-tools:ci-%s|the per-job local tag, base#2321"
