@@ -278,7 +278,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration bbd324d78d0c a86cd1fde9e1 -->
+<!-- sync: per-repo-runtime-configuration 1fd77ea396fd 868531d9125b -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -324,7 +324,7 @@ setup は既存の `.env.local` を上書きしません。
 なったら、リポジトリのルートで削除する（最後の `xargs` の部分を外すと一覧表示だけ）：
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->

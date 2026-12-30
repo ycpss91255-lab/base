@@ -269,7 +269,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bbd324d78d0c c3343670545a -->
+<!-- sync: per-repo-runtime-configuration 1fd77ea396fd 881c5a6ddb90 -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
@@ -309,7 +309,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 自行删除（去掉最后的 `xargs` 那段只会列出文件名）：
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->

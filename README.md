@@ -310,7 +310,7 @@ longer need any of them, remove them from the repo root (without the last
 `xargs` part it only lists them):
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 ### One conf, 15 sections
