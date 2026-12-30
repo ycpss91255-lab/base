@@ -372,17 +372,21 @@ _reconcile_stale_workspace_mount() {
   local _host=""
   _mount_host_path "${_mount}" _host
   local _local_file _local_mount=""
-  local -a _local_keys=() _local_values=()
-  _local_file="$(_setup_conf_local_path "${_base}")"
-  _parse_conf_section "${_local_file}" volumes _local_keys _local_values || return 1
-  _get_conf_value _local_keys _local_values mount_1 "" _local_mount
+  _local_file="$(_setup_conf_local_path "${_base}")" || return 1
+  _conf_load_layers _STALE_MOUNT_CONF "${_local_file}" || return 1
+  _conf_get_into _STALE_MOUNT_CONF volumes mount_1 "" _local_mount
   if [[ -n "${_local_mount}" ]]; then
+    [[ "${_local_mount}" == "${_mount}" ]] || return 1
     _warn_mount_source_missing "volumes.mount_1 in ${_local_file}" "${_mount}" \
       "WS_PATH is auto-detected as '${_ws}'."
     return
   fi
+  local _repo_mount=""
+  _conf_load_layers _STALE_MOUNT_CONF "${_repo_conf}" || return 1
+  _conf_get_into _STALE_MOUNT_CONF volumes mount_1 "" _repo_mount
+  [[ "${_repo_mount}" == "${_mount}" ]] || return 1
   _upsert_conf_value "${_repo_conf}" "volumes" "mount_1" \
-    "${_portable}"
+    "${_portable}" || return 1
   _log_warn setup conf_mount_stale_path "display=the first [[volumes]] entry (volumes.mount_1) '${_mount}' mounts the workspace from a path that does not exist on this machine, usually a stale absolute path committed from a different machine. Replaced it in ${_repo_conf} with '${_portable}' and auto-detected WS_PATH as '${_ws}'. Commit the updated setup.toml to share." "path=${_host}" "mount=${_mount}"
   _load_setup_conf "${_base}" volumes _stale_keys _stale_values
 }
