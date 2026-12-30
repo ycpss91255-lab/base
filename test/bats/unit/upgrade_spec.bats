@@ -2106,3 +2106,14 @@ HOOK
   git commit -qm layout
   _check_smoke_link_refused test tests tests smoke/settings.local
 }
+
+@test "upgrade: refuse a tracked test link that points outside the repo" {
+  _real_consumer
+  echo 'FROM alpine' > Dockerfile
+  mkdir -p "$TEMP_DIR/outside/smoke"
+  echo precious > "$TEMP_DIR/outside/smoke/wip.bats"
+  ln -s "$TEMP_DIR/outside" test
+  git add Dockerfile test
+  git commit -qm layout
+  _check_smoke_link_refused test "$TEMP_DIR/outside" "$TEMP_DIR/outside" smoke/wip.bats
+}
