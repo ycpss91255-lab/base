@@ -562,3 +562,67 @@ _assert_watch_refused() {
   assert_equal "${status}" 2
   assert_output --partial 'unknown option'
 }
+
+_alpine_group_tree() {
+  local _a_ver="${1}" _m_ver="${2}" _a_opt="${3:-}" _m_opt="${4:-}"
+  mkdir -p "${SCRATCH}/tree/script/watch" "${SCRATCH}/tree/dist/script" \
+    "${SCRATCH}/tree/dockerfile/config-gen/testdata/golden/s43"
+  printf '%s\n' \
+    '# linked group' \
+    '' \
+    'alpine pin alpine' \
+    'alpine pin migrate-alpine' \
+    'alpine eol dockerfile/Dockerfile' \
+    'alpine image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile alpine' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _dockerfile \
+    "# alpine-eol: ${_a_ver} 2027-11-01" \
+    "# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\\.[0-9]+\$${_a_opt:+ ${_a_opt}}" \
+    "ARG ALPINE_VERSION=${_a_ver}"
+  printf '%s\n' \
+    "# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\\.[0-9]+\$${_m_opt:+ ${_m_opt}}" \
+    "local _alpine_tag='${_m_ver}'" \
+    > "${SCRATCH}/tree/dist/script/migrate.sh"
+  printf '%s\n' \
+    'FROM bats/bats:1.13.0 AS bats-helper' \
+    "FROM alpine:${_a_ver} AS lint-tools" \
+    > "${SCRATCH}/tree/dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile"
+}
+
+@test "watch: drifted pins in one group merge into a single drift row (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  _alpine_group_tree 3.23 3.23
+  _check_json --drift-tsv
+  assert_equal "${status}" 10
+  assert_output $'alpine\t3.23\t3.24\tdockerfile/Dockerfile\t3'
+  [[ "${stderr}" == *'DRIFTED (1)'* ]] || fail "expected DRIFTED (1): ${stderr}"
+}
+
+@test "watch: partial group drift emits the group name with the first lagging pin's location (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  _alpine_group_tree 3.24 3.23
+  _check_json --drift-tsv
+  assert_equal "${status}" 10
+  assert_output $'alpine\t3.23\t3.24\tdist/script/migrate.sh\t2'
+  [[ "${stderr}" == *'DRIFTED (1)'* ]] || fail "expected DRIFTED (1): ${stderr}"
+}
+
+@test "watch: invalid pin-groups.txt exits 1, emits no drift rows, and points out the bad line (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  _alpine_group_tree 3.23 3.23
+  printf '%s\n' 'alpine pin alpine' 'alpine bogus migrate-alpine' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _check_json --drift-tsv
+  assert_equal "${status}" 1
+  assert_output ''
+  [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
+    || fail "expected line 2 in stderr: ${stderr}"
+
+  printf '%s\n' 'alpine pin alpine' 'alpine pin missing-pin' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _check_json --drift-tsv
+  assert_equal "${status}" 1
+  assert_output ''
+  [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
+    || fail "expected line 2 in stderr: ${stderr}"
+}

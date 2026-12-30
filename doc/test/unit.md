@@ -10588,7 +10588,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-version-watch: the bump is performed by the same script a human runs` | The scheduled path and the human path must be one script, or the bump CI proves is not the bump a person can reproduce |
 | `tool-version-watch: it runs on a reserved GitHub-hosted runner` | Both jobs check out and execute repository code, so a self-hosted runner would run it on hardware this repo does not control |
 
-### test/bats/unit/tool_watch_check_spec.bats (24)
+### test/bats/unit/tool_watch_check_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
@@ -10616,6 +10616,9 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `watch: an unreadable tracked file exits 1, not 0 (base#1463)` | An unreadable tracked file used to print `Permission denied` and leave the reader's status 0, so the watch reported the rest as a clean week (base#1463). As root the run drops to nobody, the only user a mode-000 file applies to. |
 | `watch: ungrouped drifted pins remain separate rows even when pin-groups.txt exists (#2546)` | - |
 | `watch: an unknown option is a usage error, distinct from both` | Exit 2 keeps a typo apart from 1 (nothing compared) and 10 (drift), which is what the workflow branches on |
+| `watch: drifted pins in one group merge into a single drift row (#2546)` | - |
+| `watch: partial group drift emits the group name with the first lagging pin's location (#2546)` | - |
+| `watch: invalid pin-groups.txt exits 1, emits no drift rows, and points out the bad line (#2546)` | - |
 
 ### test/bats/unit/tracked_crlf_lint_spec.bats (23)
 
