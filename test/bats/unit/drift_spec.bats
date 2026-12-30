@@ -699,3 +699,27 @@ EOF
     refute [ -e "$_dir/.setup.conf.local.bak" ]
   done
 }
+
+@test "setup in a child ignores the parent conversion for every INI, TOML, and tracking state (#3037)" {
+  local _repo="$TEMP_DIR/parent" _dir="$TEMP_DIR/parent/child" _ipc _toml _fail
+  _i3037_drift_repo "$_repo" 0
+  mkdir "$_dir"
+  cp "$_repo/Dockerfile" "$_dir/"
+  _i3037_mock_tracking
+  for _fail in no yes; do
+    FAIL_TRACKING="$_fail"
+    for _ipc in private host; do
+      for _toml in private host absent; do
+        _i3037_unrecorded_pair "$_dir" "$_ipc" "$_toml"
+      done
+    done
+  done
+  rm "$MOCK_DIR/git"
+  ln -s "$_repo" "$TEMP_DIR/link"
+  run bash "$_repo/script/setup.sh" apply --base-path "$TEMP_DIR/link"
+  assert_success
+  refute [ -e "$_repo/.setup.conf" ]
+  refute [ -e "$_repo/.setup.conf.local" ]
+  cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
+}
