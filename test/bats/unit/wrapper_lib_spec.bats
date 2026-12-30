@@ -991,3 +991,23 @@ _run_sync_script() {
   _after="$(_config_state_snapshot "${_r2}")"
   assert_equal "${_after}" "${_before}"
 }
+
+@test "_wrapper_setup_sync under DRY_RUN=true preserves files and previews apply on deferred marker" {
+  local _v _r _before _after _want
+  for _v in build run; do
+    _r="${TEMP_DIR}/dry_def_${_v}"
+    _seed_full_config_repo "${_r}" "# setup-env-deferred"
+    _before="$(_config_state_snapshot "${_r}")"
+    DRY_RUN=true RUN_SETUP=false _run_sync_script "${_r}" "${_v}"
+    assert_success
+    _after="$(_config_state_snapshot "${_r}")"
+    assert_equal "${_after}" "${_before}"
+    _assert_no_config_backups "${_r}"
+    assert [ ! -s "${SETUP_LOG}" ]
+    _want="[dry-run] ${_r}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${_r} --lang en"
+    grep -Fx "${_want}" <<< "${output}" >/dev/null \
+      || fail "missing preview line: ${_want}; got: ${output}"
+    run grep -qxF '# setup-env-deferred' "${_r}/.env.generated"
+    assert_success
+  done
+}
