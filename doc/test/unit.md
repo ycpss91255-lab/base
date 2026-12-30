@@ -470,7 +470,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (35)
+### test/bats/unit/build_sh_prune_spec.bats (36)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -528,6 +528,7 @@ mentions the `--no-prune` flag.
 | `run.sh leaves no kept tag or record when pre-run hook refuses and holds foreign images only after hook succeeds when building itself (base#1551)` | - |
 | `build.sh and run.sh still keep a foreign image when only the first lookups of its tag fail (base#1551)` | - |
 | `build.sh keeps the foreign image that the pre-build hook left on the tag, not the one it replaced (base#1551)` | - |
+| `build.sh keeps own kept tags with a reason when a successful build produces no target tag and releases them when it does (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
@@ -4744,7 +4745,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/image_owner_spec.bats (19)
+### test/bats/unit/image_owner_spec.bats (20)
 
 | Test | Description |
 |------|-------------|
@@ -4767,6 +4768,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `release and prune refuse to remove kept images when Docker lookups fail and clean up when lookups succeed (base#1551)` | - |
 | `prune supports decimal and millisecond --until durations and explains when --until cannot be parsed (base#1551)` | - |
 | `release keeps an image without a recorded source when only the rebuilt tag cannot be looked up (base#1551)` | - |
+| `release keeps own kept tags with a reason when the built tag does not exist and releases them when it exists (base#1551)` | - |
 
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (74)
 

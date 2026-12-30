@@ -1268,3 +1268,27 @@ EOS
   run cat "${DOCKER_RMI_LOG}"
   refute_output --partial "ffff66666666"
 }
+
+@test "build.sh keeps own kept tags with a reason when a successful build produces no target tag and releases them when it does (base#1551)" {
+  local _rec
+  _rec="$(_seed_kept_in_store "${TEMP_DIR}/other_keeper" mockuser/mockimg:devel "sha256:aaaa111111110000000000000000000000000000000000000000000000000000" "${OWN_CHECKOUT_ID}")"
+  unset DOCKER_INSPECT_PRE_ID DOCKER_INSPECT_POST_ID
+  : > "${DOCKER_STORE_SEEDED}"
+  : > "${DOCKER_RMI_LOG}"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_output --partial "mockuser/mockimg:devel"
+  [[ "${output,,}" =~ (not\ found|no\ such|missing|absent|does\ not\ exist|not\ present|unconfirmed|cannot\ confirm|could\ not|skip|leave|keep|query|lookup|failed|unable) ]]
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+  assert [ -f "${_rec}" ]
+
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
+  : > "${DOCKER_RMI_LOG}"
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert [ ! -e "${_rec}" ]
+}

@@ -707,3 +707,23 @@ _assert_query_fail_reason() {
   assert_output --partial "rmi r:devel-kept-cccccccccccc"
   assert [ ! -e "${Q_REC_C}" ]
 }
+
+@test "release keeps own kept tags with a reason when the built tag does not exist and releases them when it exists (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  local _rec_a
+  _rec_a="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}")"
+  run _lib _release_held_images r:devel
+  assert_success
+  assert_output --partial "r:devel"
+  [[ "${output,,}" =~ (not\ found|no\ such|missing|absent|does\ not\ exist|not\ present|unconfirmed|cannot\ confirm|could\ not|skip|leave|keep|query|lookup|failed|unable) ]]
+  run cat "${DOCKER_LOG}"
+  assert_output ""
+  assert [ -f "${_rec_a}" ]
+
+  _image r:devel "${ID_C}" "${HERE}"
+  : > "${DOCKER_LOG}"
+  run _lib _release_held_images r:devel
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-aaaaaaaaaaaa"
+  assert [ ! -e "${_rec_a}" ]
+}
