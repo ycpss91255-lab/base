@@ -2705,3 +2705,22 @@ _linked_pair() {
   assert_output --partial 'setup.toml, which is in effect'
   assert_output --partial 'setup.local.toml, which is in effect'
 }
+
+@test "check-drift keeps hard-linked sources without requesting another apply" {
+  _i3037_mock_docker
+  _i3037_init_repo "$TEMP_DIR/linked"
+  cd "$TEMP_DIR/linked"
+  export PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test SETUP_LANG=en
+  printf '[lifecycle]\ninit = true\n\n' > .setup.conf
+  cp .setup.conf .setup.conf.local
+  _i3037_run_upgrade_init
+  cmp .setup.conf setup.toml
+  cmp .setup.conf.local setup.local.toml
+  ln -f .setup.conf setup.toml
+  ln -f .setup.conf.local setup.local.toml
+  run bash script/setup.sh check-drift --base-path "$PWD"
+  refute_output --partial 'moves the original to a backup'
+  assert_success
+  assert_output --partial 'Kept .setup.conf. Put any settings you need in setup.toml, which is in effect'
+  assert_output --partial 'Kept .setup.conf.local. Put any settings you need in setup.local.toml, which is in effect'
+}
