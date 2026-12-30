@@ -115,6 +115,7 @@ _released_consumer() {
 _run_upgrade() {
   run env TEMPLATE_REMOTE="file://${TMP_ROOT}/remote.git" \
     bash .base/dist/script/base/upgrade.sh v99.0.1
+  refute_output --partial "compose.yaml.bak"
 }
 
 _failing_tail() {
