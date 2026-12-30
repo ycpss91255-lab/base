@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **790 tests**.
+Integration specs under `test/bats/integration/`: **855 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -52,6 +52,13 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `build manifest --list: self-describes the contract, and demands no permission (#980)` | - |
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
+
+### test/bats/integration/completions_keep_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
+| `real just: a user's own files survive install and uninstall (#2956)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
@@ -1236,6 +1243,62 @@ second case drives that, and asserts nothing is staged.
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
 
+### test/bats/integration/env_handover_spec.bats (51)
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup build runs names the setup.toml keys a moved .env overrides (base#2843)` | - |
+| `the setup run runs names the setup.toml keys a moved .env overrides (base#2843)` | - |
+| `the setup build runs on drift moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on drift moves a hand-written .env (base#2843)` | - |
+| `build goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `run goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `every build repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `every run repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `build and run stop warning once .env.local has the variable (base#2843)` | - |
+| `build names a variable that only a numbered backup still has (base#2843)` | - |
+| `build raises no warning about the backup reset takes (base#2843)` | - |
+| `build raises no warning about the backup an old gen-conf --force left (base#2843)` | - |
+| `build says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `the TUI shows the warning when it saves (base#2843)` | - |
+| `the TUI shows what happened to a hand-written .env on its first run (base#2843)` | - |
+| `the TUI shows the warning when it resets (base#2843)` | - |
+| `an apply killed during the commit loses nothing and the next one finishes (base#2843)` | - |
+| `two applies at once keep one copy of the hand-written .env (base#2843)` | - |
+| `apply waits for the repo lock before it touches .env (base#2843)` | - |
+| `apply keeps a .env.local written while it waits for the repo lock (base#2843)` | - |
+| `apply keeps a hand-written .env on a host without flock (base#2843)` | - |
+| `apply stops and keeps .env when .env.local cannot be written (base#2843)` | - |
+| `apply stops and keeps .env when the backup cannot be written (base#2843)` | - |
+| `apply warns about an unreadable .env.bak and finishes (base#2843)` | - |
+| `apply saves a hand-written .env beside an unreadable .env.bak (base#2843)` | - |
+| `build goes on past an unreadable .env.bak (base#2843)` | - |
+| `run goes on past an unreadable .env.bak (base#2843)` | - |
+| `init on a first install keeps a hand-written .env and says so (base#2843)` | - |
+| `init on a first install with both files sets .env aside like apply (base#2843)` | - |
+| `init on an installed repo moves a hand-written .env like apply (base#2843)` | - |
+| `init untracks a git-tracked hand-written .env and moves it to .env.local (base#2843)` | - |
+| `init on an installed repo with both files sets .env aside like apply (base#2843)` | - |
+| `init backs up an edited generated .env like apply (base#2843)` | - |
+| `init says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `init whose apply is refused leaves a hand-written .env where it was like apply (base#2843)` | - |
+| `init run by hand after an upgrade merge moves a hand-written .env (base#2843)` | - |
+| `upgrade init moves a hand-written .env when HEAD merged no subtree (base#2843)` | - |
+| `upgrade init moves a hand-written .env after the first subtree add (base#2843)` | - |
+| `a rolled back upgrade leaves a hand-written .env alone and the next build moves it (base#2843)` | - |
+| `a rolled back upgrade leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `a rolled back upgrade leaves an edited generated .env for apply to back up (base#2843)` | - |
+| `a failed upgrade driven by v0.41.0 leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `build on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `run on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `the TUI backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves a hand-written .env alone (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `upgrade.sh leaves a hand-written .env for the first run to move (base#2843)` | - |
+| `upgrade.sh leaves both files for the first apply to set .env aside (base#2843)` | - |
+
 ### test/bats/integration/fresh_clone_portability_spec.bats (2)
 
 End-to-end verification for the fresh-clone-on-a-different-machine scenario:
@@ -1280,7 +1343,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (13)
+### test/bats/integration/gitignore_sync_spec.bats (20)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1290,6 +1353,13 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 
 | Test | Description |
 |------|-------------|
+| `build reset prompt lists only destinations that end up holding the originals (#2732)` | - |
+| `init prints working numbered restore commands for all three files in each locale (#2732)` | - |
+| `init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)` | - |
+| `build reset prompt names the actual numbered backup (#2732)` | - |
+| `init refuses an unusable backup destination without changing the source (#2732)` | - |
+| `init --gen-conf --force preserves the first backup across repeated resets (#2732)` | - |
+| `upgrade delegated force reset preserves the first backup (#2732)` | - |
 | `init.sh new-repo: .gitignore contains all canonical entries (#507: runtime.env retired)` | - |
 | `init.sh new-repo: .gitignore has the 'managed by template' marker` | Marker comment present |
 | `init.sh new-repo: .dockerignore contains all canonical derived entries (#604)` | - |
@@ -1402,12 +1472,14 @@ the unit `tui_spec`.
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
 
-### test/bats/integration/init_protected_paths_spec.bats (2)
+### test/bats/integration/init_protected_paths_spec.bats (4)
 
 | Test | Description |
 |------|-------------|
 | `every path the resync touches lies under a protected root (refs #1050)` | The rollback surface is derived from what the resync does, not from a list restated in the spec |
 | `a rollback after a successful INI-to-TOML conversion restores the INI (refs base#1137)` | The other side of the containment pair (base#1137). That pair stopped a FAILED conversion from retiring the INI; this is a conversion that SUCCEEDS and is then rolled back. The migration writes `setup.toml` and renames `.setup.conf` to `.setup.conf.bak`, and the rollback surface named neither the source nor the name it is renamed to -- so the snapshot recorded `setup.toml` as absent and removed it, while the rename was left standing. The repo came out of a failed run carrying no configuration any shipped reader looks at, which is the outcome the containment exists to prevent, reached from the successful direction. |
+| `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
+| `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
 ### test/bats/integration/init_rollback_spec.bats (8)
 
@@ -1526,6 +1598,14 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+
+### test/bats/integration/setup_set_comments_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `setup set with inline comments and hash values matches between config-gen and toml_bridge (#2982)` | - |
+| `setup set --local with inline comments matches across merged layers in config-gen and toml_bridge (#2982)` | - |
+| `TUI _write_setup_conf with inline comments matches between config-gen and toml_bridge (#2982)` | - |
 
 ### test/bats/integration/smoke_layout_convergence_spec.bats (5)
 

@@ -321,9 +321,6 @@ setup() {
     _f="/source/dist/script/docker/wrapper/${_w}.sh"
     run grep -F '_load_env_optional "${FILE_PATH}/.env.generated"' "${_f}"
     assert_success
-    # A bare `_load_env "<path>"` is the unconditional source. The
-    # optional loader's own name survives this pattern (it is followed by
-    # `_optional`, not by a quote), so the two are told apart by shape.
     run grep -E '_load_env "' "${_f}"
     assert_failure
   done
@@ -647,9 +644,9 @@ lib/dockerfile_migrate.sh|_DFM_ARG_USER_PORT='manual port: in sys declare ARG US
 lib/dockerfile_migrate.sh|        if (val ~ /USER_NAME/ || val ~ /\$\{[^}]*$/) form = "root"
 lib/dockerfile_migrate.sh|      _log_warn upgrade dockerfile_unchanged "display=  Dockerfile unchanged: ${_file}:${_ln}: ARG USER defaults to USER_NAME (an earlier upgrade's rewrite) or could not be read -- if sys never declares USER_NAME and creates the user from it, the image may run as root; ${_DFM_ARG_USER_PORT} (base#1322)"
 lib/env_emit.sh|USER_NAME=${_user_name}
+lib/env_handover.sh|      return (args || k ~ /^(USER_NAME|USER_GROUP|USER_UID|USER_GID|HARDWARE|DOCKER_HUB_USER|GPU_ENABLED|IMAGE_NAME|WS_PATH)$/ ||
 lib/setup_cmd.sh|    printf 'USER_NAME=%s\n' "${user_name}"
 lib/setup_detect.sh|  local _ws_portable_form='${WS_PATH}:/home/${USER_NAME}/work'
-lib/setup_detect.sh|      _log_warn setup conf_mount_stale_path "display=the first [[volumes]] entry (volumes.mount_1) has host path '${_mount_1_host}', which does not exist on this machine. This is usually a stale absolute path committed from a different machine. Rewriting volumes.mount_1 to the portable '\${WS_PATH}:/home/\${USER_NAME}/work' form and re-detecting WS_PATH locally. Commit the updated setup.toml to share." "path=${_mount_1_host}"
 wrapper/run.sh|    xhost "+SI:localuser:${USER_NAME}" >/dev/null 2>&1 || true
 wrapper/setup_tui.sh|_TUI_MSG_EN[volumes.edit.prompt]=$'Mount spec\n  - Format: <host>:<container>[:ro|rw]\n  - Empty = delete this entry\n  - Example: /data:/home/${USER_NAME}/data:rw'
 wrapper/setup_tui.sh|_TUI_MSG_JA[volumes.edit.prompt]=$'マウント指定\n  - 形式: <host>:<container>[:ro|rw]\n  - 空 = この項目を削除\n  - 例: /data:/home/${USER_NAME}/data:rw'
