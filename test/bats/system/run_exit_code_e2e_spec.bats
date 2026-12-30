@@ -54,3 +54,11 @@ teardown() {
   [ -z "$(_ids)" ]
   [ "$status" -eq 3 ]
 }
+
+@test "just docker run forwards the foreground runtime exit code and removes the container" {
+  _prepare_stage no
+  run timeout -k 10 120 just docker run -t runtime
+  echo "status=$status $output"
+  [ -z "$(_ids)" ]
+  [ "$status" -eq 3 ]
+}
