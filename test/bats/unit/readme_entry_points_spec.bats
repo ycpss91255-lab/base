@@ -3,6 +3,7 @@
 bats_require_minimum_version 1.5.0
 
 README="/source/README.md"
+CONTRIBUTING="/source/doc/guide/contributing.md"
 
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
@@ -136,4 +137,88 @@ _check_pre_toc_links() {
   _links="$(printf '%s\n' "${_sec}" | _markdown_link_targets)"
   grep -qE '^(\./)?doc/guide/contributing\.md$' <<< "${_links}" \
     || fail "Development and tests does not link to doc/guide/contributing.md"
+}
+
+_fenced_just_commands() {
+  awk '
+    /^(```|~~~)/ { fence = !fence; next }
+    !fence { next }
+    {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      sub(/[[:space:]]*#.*$/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      if (line ~ /^just([[:space:]]|$)/) {
+        printf "%d\t%s\n", NR, line
+      }
+    }
+  ' "${1}"
+}
+
+_check_contributing_links() {
+  local _links
+  _links="$(_markdown_link_targets < "${CONTRIBUTING}")"
+  [[ -n "${_links}" ]] || {
+    printf 'doc/guide/contributing.md has no markdown links\n'
+    return 1
+  }
+  _unresolved_links "/source/doc/guide" "${CONTRIBUTING}" <<< "${_links}"
+}
+
+@test "doc/guide/contributing.md puts just githooks install first before just test (base#2236)" {
+  assert_spec_subject "${CONTRIBUTING}" "base developer guide"
+  local -a _cmds=()
+  mapfile -t _cmds < <(_fenced_just_commands "${CONTRIBUTING}")
+  [[ "${#_cmds[@]}" -gt 0 ]] || fail "doc/guide/contributing.md lists no fenced just commands"
+  local _first="${_cmds[0]#*$'\t'}"
+  [[ "${_first}" == "just githooks install" ]] \
+    || fail "first fenced just command is '${_first}', expected 'just githooks install'"
+  local _install_line="${_cmds[0]%%$'\t'*}" _test_line="" _entry _cmd
+  for _entry in "${_cmds[@]}"; do
+    _cmd="${_entry#*$'\t'}"
+    if [[ "${_cmd}" == "just test" || "${_cmd}" == "just test "* ]]; then
+      _test_line="${_entry%%$'\t'*}"
+      break
+    fi
+  done
+  [[ -n "${_test_line}" ]] || fail "doc/guide/contributing.md lists no 'just test' command"
+  (( _install_line < _test_line )) \
+    || fail "'just githooks install' (line ${_install_line}) must appear before 'just test' (line ${_test_line})"
+}
+
+@test "doc/guide/contributing.md documents just githooks check (base#2236)" {
+  assert_spec_subject "${CONTRIBUTING}" "base developer guide"
+  local _cmds
+  _cmds="$(_fenced_just_commands "${CONTRIBUTING}")"
+  grep -qE $'\tjust githooks check$' <<< "${_cmds}" \
+    || fail "doc/guide/contributing.md does not document 'just githooks check'"
+}
+
+@test "doc/guide/contributing.md preserves Development and tests commands and resolving links (base#2236)" {
+  assert_spec_subject "${CONTRIBUTING}" "base developer guide"
+  local _cmds _cmd _links
+  _cmds="$(_fenced_just_commands "${CONTRIBUTING}")"
+  for _cmd in \
+    "just test" \
+    "just test lint" \
+    "just test coverage" \
+    "just test coverage-local" \
+    "just test go" \
+    "just test system" \
+    "just test acceptance" \
+    "just test smoke" \
+    "just release coverage-badge"; do
+    grep -qE $'\t'"${_cmd}"'$' <<< "${_cmds}" \
+      || fail "doc/guide/contributing.md is missing command '${_cmd}'"
+  done
+  _links="$(_markdown_link_targets < "${CONTRIBUTING}")"
+  grep -qE '^\.\./test/TEST\.md(#|$)' <<< "${_links}" \
+    || fail "doc/guide/contributing.md does not link to ../test/TEST.md"
+  grep -qE '^\.\./adr/00000008-coverage-sharded-pr-gate\.md(#|$)' <<< "${_links}" \
+    || fail "doc/guide/contributing.md does not link to ../adr/00000008-coverage-sharded-pr-gate.md"
+  grep -qE '^\.\./agents/commit-and-pr-sizing\.md(#|$)' <<< "${_links}" \
+    || fail "doc/guide/contributing.md does not link to ../agents/commit-and-pr-sizing.md"
+  run _check_contributing_links
+  assert_success
+  assert_output ""
 }
