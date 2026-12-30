@@ -2503,3 +2503,44 @@ STUB
   assert_line --partial 'bats 1.13.0 -> 1.14.0'
   refute_line --regexp '^manual: '
 }
+
+_stub_mv_fails_once_onto() {
+  local _real_mv _failed="${BATS_TEST_TMPDIR}/mv.failed"
+  _real_mv="$(command -v mv)"
+  rm -f -- "${_failed}"
+  STUB_BIN="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "${STUB_BIN}"
+  cat > "${STUB_BIN}/mv" <<STUB
+#!/bin/sh
+for _d; do :; done
+if [ "\${_d}" = "${1}" ] && [ ! -e "${_failed}" ]; then
+  : > "${_failed}"
+  exit 1
+fi
+exec "${_real_mv}" "\$@"
+STUB
+  chmod +x "${STUB_BIN}/mv"
+}
+
+@test "pins: --set restores every group file whichever file's commit fails (#2546)" {
+  _linked_group_fixture
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43" _target
+  chmod 640 "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  chmod 755 "${SCRATCH}/dist/script/migrate.sh"
+  chmod 664 "${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  chmod 604 "${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  for _target in \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    "${SCRATCH}/dist/script/migrate.sh" \
+    "${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "${_gdir}/s43_hadolint_dl3007_latest.dockerfile"; do
+    _stub_mv_fails_once_onto "${_target}"
+    _tree_snap
+    _pins_json --set alpine 3.24
+    [[ "${status}" -ne 0 ]] \
+      || fail "the bump succeeded although the commit of ${_target##*/} should fail"
+    [[ -e "${BATS_TEST_TMPDIR}/mv.failed" ]] \
+      || fail "no commit of ${_target##*/} was failed"
+    _assert_tree_delta
+  done
+}
