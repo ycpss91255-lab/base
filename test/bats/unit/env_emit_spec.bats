@@ -861,3 +861,22 @@ TZ=Europe/${REGION} x'
   write_container_env "${_out}" 'COPY=${TZ}' "" "${_cache}"
   assert_equal "$(grep '^COPY=' "${_out}")" "COPY='\"alice\"'"
 }
+
+@test "write_container_env keeps outer quotes of cache values holding unescaped quotes or backslashes" {
+  local _cache="${TEMP_DIR}/.env.generated" _out="${TEMP_DIR}/.env"
+  local _i _got _bad=""
+  local -a _pairs=(
+    '"a"b"' "COPY='\"a\"b\"'"
+    '"a\b"' "COPY='\"a\\b\"'"
+    '"a\"' "COPY='\"a\\\"'"
+    '"\"${USER_NAME}"' "COPY='\"\\\"alice\"'"
+  )
+  for (( _i = 0; _i < ${#_pairs[@]}; _i += 2 )); do
+    printf '%s\n' 'USER_NAME=alice' "TZ=${_pairs[_i]}" > "${_cache}"
+    write_container_env "${_out}" 'COPY=${TZ}' "" "${_cache}"
+    _got="$(grep '^COPY=' "${_out}")"
+    [[ "${_got}" == "${_pairs[_i+1]}" ]] \
+      || _bad+="MISMATCH want=<${_pairs[_i+1]}> got=<${_got}>"$'\n'
+  done
+  assert_equal "${_bad}" ""
+}
