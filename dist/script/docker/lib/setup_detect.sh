@@ -388,7 +388,8 @@ _reconcile_stale_workspace_mount() {
       return 1
     fi
     _warn_mount_source_missing "volumes.mount_1 in ${_local_file}" "${_mount}" \
-      "WS_PATH is auto-detected as '${_ws}'."
+      "WS_PATH is auto-detected as '${_ws}'." || true
+    _load_setup_conf "${_base}" volumes _stale_keys _stale_values
     return
   fi
   local _repo_mount=""
