@@ -8830,6 +8830,28 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
+### test/bats/unit/setup_set_comments_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `setup set keeps trailing comment on scalar key and environment entry (#2982)` | - |
+| `setup set keeps trailing comments on single-line triple-quoted strings (#2982)` | - |
+| `setup set tells hashes after unpaired quotes in single-line triple-quoted strings from comments (#2982)` | - |
+| `setup set preserves hash inside double-quoted, single-quoted, escaped and tight-comment values (#2982)` | - |
+| `setup set keeps per-key comments, key order and standalone comments in array entries (#2982)` | - |
+| `setup set preserves inline comments across all array-of-tables families (#2982)` | - |
+| `setup set adds new array fields after last key or under header when block has no keys (#2982)` | - |
+| `setup set turns removed array field comment into standalone line in place (#2982)` | - |
+| `setup set --local keeps inline comments identically to setup.toml (#2982)` | - |
+| `setup set keeps comments whose own text holds hashes, quotes and shell characters (#2982)` | - |
+| `setup set tells hash values from comments in single-quoted, escaped, tight and removed array fields (#2982)` | - |
+| `setup set adds a missing port or context field after the commented field it has (#2982)` | - |
+| `setup set drops multiline continuation text with hash when rewriting array entry (#2982)` | - |
+| `setup set keeps only real trailing comment after multiline basic string in array entry (#2982)` | - |
+| `setup set keeps only real trailing comment after multiline literal string in array entry (#2982)` | - |
+| `setup set ignores header-like line inside multiline string when updating next array entry (#2982)` | - |
+| `setup set ignores header-like line inside multiline string when counting array entries (#2982)` | - |
+
 ### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
@@ -10838,7 +10860,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (116)
+### test/bats/unit/tui_editor_flow_spec.bats (122)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -11046,6 +11068,12 @@ the shipped tree rather than kept as a roster
 | `_render_advanced_menu: no per-stage row when the Dockerfile has no extra stage` | the other half of that condition. A Dockerfile whose only stage is the baseline has nothing for the per-stage editor to edit, so the row must not be offered at all. |
 | `_edit_stage_list: an entry already in the config is offered and can be edited` | a stage list built only from pending overrides would not OFFER the entries already in setup.conf, and the user would have to retype a mount to change it. The row has to be rendered -- asserted here, because the queue would dispatch the click either way -- and editing it has to replace the value rather than append a second entry. |
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
+| `_commit_and_setup: scalar and hash-containing updates keep trailing comments (#2982)` | - |
+| `_commit_and_setup: array updates keep per-key comments, order, additions and removed-field comments (#2982)` | - |
+| `_commit_and_setup: output matches setup set on identical edits with inline comments (#2982)` | - |
+| `_commit_and_setup: editing one array entry keeps the comments of its untouched siblings (#2982)` | - |
+| `_commit_and_setup: hashes and quotes in comments and array fields stay on their side (#2982)` | - |
+| `_commit_and_setup: every array-of-tables family keeps its inline comments (#2982)` | - |
 
 ### test/bats/unit/tui_flow_spec.bats (107)
 

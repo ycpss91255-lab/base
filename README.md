@@ -284,6 +284,11 @@ The files fall into three groups:
   [What upgrade.sh rewrites](#what-upgradesh-rewrites-in-your-repo).
 - **Local**, gitignored and yours: `setup.local.toml` and `.env.local`.
 
+When you change a single-line value with `setup set` or save it in the TUI,
+each key keeps its trailing comment. For example, `mode = "host" # LAN`
+becomes `mode = "bridge" # LAN`. This also applies to list fields and
+`setup set --local`. A `#` inside quotes is part of the value.
+
 `.env.generated` keeps its suffix for a different reason -- it feeds
 compose's `${VAR}` interpolation and never enters a container, so the
 suffix marks a category, not ownership.
