@@ -167,3 +167,22 @@ check_links() {
     [[ "${line//"$target"/}" == *"$path"* ]]
   done
 }
+
+@test "test_relative_target 警告使用相對於 repo 的路徑和連結原本的目標" {
+  local paths=("${existing[@]}" "${scaffold[@]}") path raw line
+  for path in "${paths[@]}"; do
+    mkdir -p "$(dirname "$path")"
+    ln -sr "$outside/${path//\//_}.target" "$path"
+    [[ "$(readlink "$path")" == ../* && ! -e "$path" ]]
+  done
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  for path in "${paths[@]}"; do
+    raw="$(readlink "$path")"
+    echo "Checking $path -> $raw"
+    line="$(grep -F 'WARN' <<< "$output" | grep -F "$raw")"
+    line="${line//"$raw"/}"
+    [[ "$line" == *"$path"* ]]
+    [[ "$line" != *"$repo/$path"* ]]
+  done
+}
