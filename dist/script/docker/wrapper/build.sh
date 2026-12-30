@@ -625,6 +625,8 @@ main() {
     export TEST_TOOLS_IMAGE="${_test_tools_image}"
   fi
 
+  _run_pre_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
+
   local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-local}:${TARGET}"
   local _pre_build_id=""
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true ]]; then
@@ -637,10 +639,6 @@ main() {
   if [[ "${DRY_RUN}" != true ]]; then
     _prepare_image_build "${_full_tag}" "${_pre_build_id}"
   fi
-
-  # pre-build hook fires after env prep, before docker build.
-  # Skipped under --dry-run.
-  _run_pre_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
   # A verification target's checks are BUILD LAYERS, so a cache hit
   # reproduces their result without running them -- and used to print
