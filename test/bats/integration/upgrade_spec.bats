@@ -2259,3 +2259,19 @@ _readme_undo_once() {
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
+
+@test "the refusal explains silent stops, retrying the pull and backing up untracked files (base#2825)" {
+  cd "${DOWN_DIR}"
+  _upgrade_to_v097
+  _undo_steps
+  local _hint="${output,,}"
+  [[ "${_hint}" == *"git diff --quiet"* ]]
+  [[ "${_hint}" =~ silent|no\ output|without\ output|prints\ nothing ]]
+  [[ "${_hint}" == *uncommitted* ]]
+  [[ "${_hint}" =~ (re-?run|retry|resume|repeat).*subtree\ pull|subtree\ pull.*(re-?run|retry|resume|repeat) ]]
+  [[ "${_hint}" =~ following|rest|remaining|onward|after|from\ (there|that|this) ]]
+  [[ "${_hint}" =~ back\ ?up ]]
+  [[ "${_hint}" == *.env* ]]
+  [[ "${_hint}" =~ untrack|stopped\ tracking|no\ longer\ track ]]
+  [[ "${_hint}" =~ restor|overwrit|replac ]]
+}
