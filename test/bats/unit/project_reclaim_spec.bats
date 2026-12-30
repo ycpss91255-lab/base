@@ -726,6 +726,40 @@ EOF
   [[ ! -s "${DOCKER_REMOVED}" ]]
 }
 
+_check_vanished_peer() {
+  local _gone="${TEMP_DIR}/gone" _live="${TEMP_DIR}/live" _pin
+  _vanish_on_read "${_gone}"
+  mkdir -p "${_live}/dockerfile"
+  printf 'FROM debian\n' > "${_live}/dockerfile/Dockerfile.test-tools"
+  _pin="$(_tag $'FROM debian\n')"
+  {
+    if [[ "$1" == before ]]; then _net n1 "${_live}" 86400; fi
+    _net n2 "${_gone}" 86400
+    if [[ "$1" == after ]]; then _net n3 "${_live}" 86400; fi
+    printf 'image|i0|%s||10|\n' "$(_tag $'FROM alpine\n')"
+    printf 'image|i1|%s||9999|\n' "${_pin}"
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+  run bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  [[ ! -e "${_gone}" ]]
+  assert_success
+  assert_output --partial "${_gone}"
+  assert_output --regexp '[Ss]kip'
+  refute_output --partial "No such file or directory"
+  refute_output --partial "could not be read"
+  refute_output --partial "retiring no tooling tags"
+  run cat "${DOCKER_REMOVED}"
+  assert_output "image test-tools:222222222222"
+}
+
+@test "tag retention skips a peer lost during a read and preserves an earlier pin" {
+  _check_vanished_peer before
+}
+
+@test "tag retention skips a peer lost during a read and preserves a later pin" {
+  _check_vanished_peer after
+}
+
 # ── the per-checkout BUILD image ──────────────────────────────────────────
 #
 # The survey behind this found one artifact class that no verb reclaimed:

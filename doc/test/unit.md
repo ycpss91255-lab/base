@@ -6562,7 +6562,7 @@ here with no daemon.
 | `tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)` | - |
 | `tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)` | - |
 
-### test/bats/unit/project_reclaim_spec.bats (46)
+### test/bats/unit/project_reclaim_spec.bats (48)
 
 | Test | Description |
 |------|-------------|
@@ -6602,6 +6602,8 @@ here with no daemon.
 | `a live checkout with no tooling Dockerfile pins nothing and does not stop the retention` | the answer the abort above must stay distinguishable from: no Dockerfile is no pin, not an unknown one |
 | `tag retention refuses an unreadable input in a surviving checkout` | - |
 | `tag retention refuses when the invoking checkout disappears during a read` | - |
+| `tag retention skips a peer lost during a read and preserves an earlier pin` | - |
+| `tag retention skips a peer lost during a read and preserves a later pin` | - |
 | `an image whose checkout is gone is retired` | the case the whole image rule exists for: 275MB per dead checkout that ran `just test smoke`, which no verb could reclaim before. |
 | `an image whose checkout still exists is kept` | the sparing side. A rule that collected a live checkout's image would cost a 275MB rebuild in the middle of someone's work. |
 | `an image inside the grace window is kept` | the window covers a path that is momentarily absent because something is moving or recreating it while its run is in flight -- the one case the existence test cannot see. |
