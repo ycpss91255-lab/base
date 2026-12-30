@@ -2707,3 +2707,51 @@ EOF
   run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
   assert_success
 }
+
+@test "_reconcile_workspace_path fails without rewriting files when reading local conf fails on second read (#3139)" {
+  local _case _repo _local_file _absent _ws _reconcile_out _expect_mount
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    _absent="${TEMP_DIR}/absent/${_case}-work"
+    mkdir -p "${_repo}"
+    if [[ "${_case}" == default ]]; then
+      _local_file="${_repo}/setup.local.toml"
+      _expect_mount='/srv/mine:/workspace'
+      printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    else
+      _local_file="${TEMP_DIR}/override.toml"
+      _expect_mount=''
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${_absent}" > "${_local_file}"
+    local -a _vk=() _vv=()
+    if [[ "${_case}" == override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    else
+      _load_setup_conf "${_repo}" "volumes" _vk _vv
+    fi
+    # toml-fixture-lint: allow broken TOML forces the second personal-conf read to fail
+    printf '[[volumes]]\nsource = "unterminated\n' > "${_local_file}"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    if [[ "${_case}" == override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" run _reconcile_workspace_path \
+        "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    else
+      run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    fi
+    assert_failure
+    _reconcile_out="${output}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+    [[ "${_reconcile_out}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_reconcile_out}"
+    run toml_bridge_parse "${_repo}/setup.toml" --kv
+    assert_success
+    assert_line "volumes	mount_1	${_expect_mount}"
+  done
+}
