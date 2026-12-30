@@ -6765,7 +6765,7 @@ acquiring it, and to any other scope beside it
 | `publish-worker.yaml: the sparse-path check names a second .worker-base script the sparse path leaves out (base#1985)` | - |
 | `publish-worker.yaml: the sparse-path check refuses a .worker-base reference it cannot read (base#1985)` | - |
 
-### test/bats/unit/readme_entry_points_spec.bats (6)
+### test/bats/unit/readme_entry_points_spec.bats (7)
 
 | Test | Description |
 |------|-------------|
@@ -6773,6 +6773,7 @@ acquiring it, and to any other scope beside it
 | `README.md pre-TOC entry links resolve to existing headings or files (base#2236)` | - |
 | `README.md keeps Development and tests heading and links to doc/guide/contributing.md (base#2236)` | - |
 | `doc/guide/contributing.md puts just githooks install first before just test (base#2236)` | - |
+| `doc/guide/contributing.md lists no command of any kind before just githooks install (base#2236)` | - |
 | `doc/guide/contributing.md documents just githooks check (base#2236)` | - |
 | `doc/guide/contributing.md preserves Development and tests commands and resolving links (base#2236)` | - |
 

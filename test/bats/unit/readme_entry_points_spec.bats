@@ -186,6 +186,27 @@ _check_contributing_links() {
     || fail "'just githooks install' (line ${_install_line}) must appear before 'just test' (line ${_test_line})"
 }
 
+_first_fenced_command() {
+  awk '
+    /^(```|~~~)/ { fence = !fence; next }
+    !fence { next }
+    {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      sub(/[[:space:]]*#.*$/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      if (line != "") { print line; exit }
+    }
+  ' "${1}"
+}
+
+@test "doc/guide/contributing.md lists no command of any kind before just githooks install (base#2236)" {
+  assert_spec_subject "${CONTRIBUTING}" "base developer guide"
+  run _first_fenced_command "${CONTRIBUTING}"
+  assert_success
+  assert_output "just githooks install"
+}
+
 @test "doc/guide/contributing.md documents just githooks check (base#2236)" {
   assert_spec_subject "${CONTRIBUTING}" "base developer guide"
   local _cmds
