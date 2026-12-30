@@ -1,52 +1,55 @@
 #!/usr/bin/env bash
 
 _RETIRED_COMMANDS=(
-  './build.sh|just docker build'
-  './run.sh|just docker run'
-  './exec.sh|just docker exec'
-  './stop.sh|just docker stop'
-  './prune.sh|just docker prune'
-  './setup.sh|just docker setup'
-  './setup_tui.sh|just docker setup-tui'
-  './tui.sh|just docker setup-tui'
-  'make build|just docker build'
-  'make run|just docker run'
-  'make start|just docker start'
-  'make exec|just docker exec'
-  'make stop|just docker stop'
-  'make prune|just docker prune'
-  'make setup|just docker setup'
-  'make setup-tui|just docker setup-tui'
-  'make upgrade|just base upgrade'
-  'make upgrade-check|just base update'
-  'just build|just docker build'
-  'just run|just docker run'
-  'just start|just docker start'
-  'just exec|just docker exec'
-  'just stop|just docker stop'
-  'just prune|just docker prune'
-  'just setup|just docker setup'
-  'just setup-tui|just docker setup-tui'
-  'just upgrade|just base upgrade'
-  'just upgrade-check|just base update'
-  'make -f Makefile.ci init|just base init'
-  'make -f Makefile.ci upgrade|just base upgrade'
-  'make -f Makefile.ci upgrade-check|just base update'
+  'script|build.sh|just docker build'
+  'script|run.sh|just docker run'
+  'script|exec.sh|just docker exec'
+  'script|stop.sh|just docker stop'
+  'script|prune.sh|just docker prune'
+  'script|setup.sh|just docker setup'
+  'script|setup_tui.sh|just docker setup-tui'
+  'script|tui.sh|just docker setup-tui'
+  'make|build|just docker build'
+  'make|run|just docker run'
+  'make|start|just docker start'
+  'make|exec|just docker exec'
+  'make|stop|just docker stop'
+  'make|prune|just docker prune'
+  'make|setup|just docker setup'
+  'make|setup-tui|just docker setup-tui'
+  'make|upgrade|just base upgrade'
+  'make|upgrade-check|just base update'
+  'just|build|just docker build'
+  'just|run|just docker run'
+  'just|start|just docker start'
+  'just|exec|just docker exec'
+  'just|stop|just docker stop'
+  'just|prune|just docker prune'
+  'just|setup|just docker setup'
+  'just|setup-tui|just docker setup-tui'
+  'just|upgrade|just base upgrade'
+  'just|upgrade-check|just base update'
+  'make -f Makefile.ci|init|just base init'
+  'make -f Makefile.ci|upgrade|just base upgrade'
+  'make -f Makefile.ci|upgrade-check|just base update'
 )
 
 _retired_targets() {
-  local row old recipes="$root/script/local/justfile.local"
+  local row entry name target old recipes="$root/script/local/justfile.local"
   for row in "${_RETIRED_COMMANDS[@]}"; do
-    old="${row%%|*}"
-    case "$old" in
-      ./*) [[ ! -f "$root/$old" ]] || continue ;;
+    IFS='|' read -r entry name target <<< "$row"
+    old="$entry $name"
+    case "$entry" in
+      script)
+        [[ ! -f "$root/$name" ]] || continue
+        old="./$name" ;;
       make*) [[ ! -f "$root/Makefile" ]] || continue ;;
-      just*)
-        if [[ -f "$recipes" ]] && grep -Eq "^${old#just }([[:blank:]]+[^:]*)?:([^=]|$)" "$recipes"; then
+      just)
+        if [[ -f "$recipes" ]] && grep -Eq "^$name([[:blank:]]+[^:]*)?:([^=]|$)" "$recipes"; then
           continue
         fi ;;
     esac
-    targets["$old"]="${row#*|}"
+    targets["$old"]="$target"
   done
 }
 
@@ -91,7 +94,7 @@ _retired_wrapper() {
   if [[ "$args" =~ [[:space:]]--no-env[[:space:]] ]]; then
     _retired_hit --no-env "$remove"
   fi
-  if [[ "$old" == *' build' || "$old" == ./build.sh || "$old" == ./script/build.sh ]]; then
+  if [[ "${targets[$old]:-$old}" == 'just docker build' || "$old" == ./script/build.sh ]]; then
     if [[ "$args" =~ [[:space:]]--build-arg[=[:space:]] ]]; then
       _retired_hit --build-arg 'setup.toml [[build.args]]'
     fi
