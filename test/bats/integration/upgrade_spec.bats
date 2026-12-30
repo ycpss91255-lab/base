@@ -2628,3 +2628,22 @@ _assert_private_logs() {
 @test "shallow references tip requires history even without a visible upgrade (base#2825)" {
   _shallow_message references 1
 }
+
+@test "failed shallow query stops undo with a diagnostic (base#2825)" {
+  cd "${DOWN_DIR}"
+  _upgrade_to_v097
+  _prepare_steps
+  local _bin="${BATS_TEST_TMPDIR}/bin"
+  printf '%s\n' '#!/bin/bash' \
+    'if [[ "$1" == rev-parse && "$2" == --is-shallow-repository ]]; then' \
+    '  touch "${MARKER}"' '  exit 128' 'fi' 'exec "${REAL_GIT}" "$@"' > "${_bin}/git"
+  chmod +x "${_bin}/git"
+  run env REAL_GIT="$(command -v git)" MARKER="${_bin}/called" PATH="${_bin}:${PATH}" \
+    TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade"
+  refute_output --partial "git revert"
+  refute_output --partial "git subtree pull"
+  [ -f "${_bin}/called" ]
+  [[ "${output,,}" =~ (fail|error|unable|could\ not|cannot).*(query|history|shallow)|(query|history|shallow).*(fail|error) ]]
+}
