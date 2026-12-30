@@ -3647,6 +3647,63 @@ EOF
   assert_failure 1
 }
 
+@test "migration 5 (hadolint): DL3066 reads a pragma the way hadolint does (#2156)" {
+  local _before _after _n=0
+  while IFS='|' read -r _before _after; do
+    printf '%s\n' 'FROM busybox AS devel-test' "${_before}" 'USER root' > "${DF}"
+    if [[ "${_before}" == "${_after}" ]]; then
+      run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+      assert_failure 1 || fail "false detect: ${_before}"
+    else
+      run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+      assert_success || fail "missed detect: ${_before}"
+    fi
+    run bash -c "$(_src); apply_migrations '${DF}'"
+    assert_success
+    run cat "${DF}"
+    assert_output "FROM busybox AS devel-test
+$(printf '%b' "${_after}")
+USER root" || fail "from: ${_before}"
+    run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+    assert_failure 1 || fail "not settled: ${_before}"
+    (( ++_n ))
+  done <<'EOF'
+# hadolint ignore=DL3002, DL3059|# hadolint ignore=DL3002,DL3066, DL3059
+# hadolint ignore=DL3002, DL3066|# hadolint ignore=DL3002, DL3066
+# hadolint ignore=DL3066 , DL3002|# hadolint ignore=DL3066 , DL3002
+# hadolint ignore = DL3066|# hadolint ignore = DL3066
+# hadolint ignore = DL3002|# hadolint ignore = DL3002,DL3066
+#  hadolint  ignore= DL3002|#  hadolint  ignore= DL3002,DL3066
+# hadolint ignore=DL3002 # not DL3066|# hadolint ignore=DL3002,DL3066 # not DL3066
+# hadolint ignore=DL3066 because|# hadolint ignore=DL3066 because\n# hadolint ignore=DL3066
+# hadolint ignore=DL3002 DL3066|# hadolint ignore=DL3002 DL3066\n# hadolint ignore=DL3066
+# hadolint ignore=DL3002,|# hadolint ignore=DL3002,\n# hadolint ignore=DL3066
+# hadolint ignore=DL30661|# hadolint ignore=DL30661,DL3066
+# see hadolint ignore=DL3066|# see hadolint ignore=DL3066\n# hadolint ignore=DL3066
+# hadolint global ignore=DL3002|# hadolint global ignore=DL3002\n# hadolint ignore=DL3066
+RUN echo "hadolint ignore=DL3066"|RUN echo "hadolint ignore=DL3066"\n# hadolint ignore=DL3066
+RUN echo "hadolint ignore=DL3002"|RUN echo "hadolint ignore=DL3002"\n# hadolint ignore=DL3066
+EOF
+  [ "${_n}" -eq 15 ]
+  printf '%s\n' \
+    'FROM busybox AS devel-test' \
+    '  # hadolint ignore=DL3002, DL3059' \
+    '  USER root' \
+    '  # hadolint ignore=DL3066 because' \
+    '  USER root' > "${DF}"
+  run bash -c "$(_src); apply_migrations '${DF}'"
+  assert_success
+  run cat "${DF}"
+  assert_output 'FROM busybox AS devel-test
+  # hadolint ignore=DL3002,DL3066, DL3059
+  USER root
+  # hadolint ignore=DL3066 because
+  # hadolint ignore=DL3066
+  USER root'
+  run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+  assert_failure 1
+}
+
 # ── DL3046: -u is not always the first flag ─────────────────────────────────
 #
 # The DL3046 heal matched `useradd` followed IMMEDIATELY by `-u`, which is
