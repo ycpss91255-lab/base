@@ -1165,3 +1165,12 @@ _run_setup_deploy() {
   assert_hook_argv pre deploy --base-path "${BATS_TEST_TMPDIR}"
   assert_hook_argv post deploy --base-path "${BATS_TEST_TMPDIR}"
 }
+
+@test "setup.sh deploy: trailing --dry-run prints the plan and skips both hooks" {
+  _seed_deploy_hooks
+  _run_setup_deploy --base-path "${BATS_TEST_TMPDIR}" --dry-run
+  assert_success
+  assert_output --partial "[setup] deploy plan:"
+  assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
