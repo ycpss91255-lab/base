@@ -1612,3 +1612,39 @@ session stderr"
   assert [ "${_dir}/latest.log" -ef "${_cur_log}" ]
   assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
 }
+
+_assert_flock_failure_records() {
+  local _dir="${TMP_DIR}/log/build" _log _rc=0
+  printf '#!/usr/bin/env bash\ntouch "%s/fired"\nexit %s\n' "${TMP_DIR}" "$1" > "${TMP_DIR}/flock"
+  chmod +x "${TMP_DIR}/flock"
+  _write_strict_wrapper "${TMP_DIR}/wrapper.sh" build "
+printf 'wrapper stdout\n'
+printf 'wrapper stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}:${PATH}" TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/wrapper.sh" > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -f "${TMP_DIR}/fired" ]
+  _log="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_log}" ]
+  assert [ -L "${_dir}/latest.log" ]
+  assert [ "${_dir}/latest.log" -ef "${_log}" ]
+  assert_equal "$(_count_build_files '*.log.raw')" 0
+  run head -n 1 "${_log}"
+  assert_output --partial "transcript_started"
+  refute_output --partial "owner_pid"
+  run cat "${_log}"
+  assert_output --partial "wrapper stdout"
+  assert_output --partial "wrapper stderr"
+  assert_output --partial "transcript_complete exit_code=7"
+  run cat "${TMP_DIR}/err"
+  assert_output "wrapper stderr"
+}
+
+@test "transcript: flock 回傳 71 仍記錄本次輸出且不寫 owner_pid (#2666)" {
+  _assert_flock_failure_records 71
+}
+
+@test "transcript: flock 回傳 1 仍記錄本次輸出且不寫 owner_pid (#2666)" {
+  _assert_flock_failure_records 1
+}
