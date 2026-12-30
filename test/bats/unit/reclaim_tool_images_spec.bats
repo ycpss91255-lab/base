@@ -171,3 +171,15 @@ removed_only() {
   assert_success
   removed_only config-gen:000000000001 toml-bridge:000000000001 test-tools:000000000001
 }
+
+@test "prune refuses all removals and names a live checkout with missing toml-bridge input" {
+  fixture "$DATA/live"
+  printf 'COPY missing /input\n' >> "$DATA/live/dockerfile/Dockerfile.toml-bridge"
+  printf 'live\n' > "$DATA/networks"
+  printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' \
+    'test-tools:333333333333 3' > "$DATA/images"
+  prune --keep 0
+  assert_failure
+  assert_output --partial "$DATA/live"
+  [ ! -s "$DATA/removed" ]
+}
