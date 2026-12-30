@@ -718,6 +718,10 @@ jobs:
           fi
           echo "toml-bridge: the bundled parser answers with parsed JSON"
 
+      - name: Verify tag still points to this commit
+        if: startsWith(github.ref, 'refs/tags/')
+        run: bash script/ci/verify_tag_current.sh
+
       - name: Create multi-arch manifest
         working-directory: /tmp/digests
         shell: bash

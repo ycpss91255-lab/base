@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **799 tests**.
+Integration specs under `test/bats/integration/`: **800 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1670,7 +1670,7 @@ run.
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
 
-### test/bats/integration/verify_tag_current_spec.bats (8)
+### test/bats/integration/verify_tag_current_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -1682,6 +1682,7 @@ run.
 | `verify_tag_current.sh: a reply cut off by a failure is dropped before the retry (base#2856)` | - |
 | `verify_tag_current.sh: a ref that is not a tag is refused (base#2856)` | - |
 | `self-test.yaml: the last step before the Release asks whether the tag moved, and its refusal stops the job (base#2856)` | - |
+| `release-test-tools.yaml: the last step before manifest creation asks whether the tag moved on tag pushes, and its refusal stops the job (base#2937)` | - |
 
 ### test/bats/integration/verify_tag_on_main_spec.bats (6)
 
