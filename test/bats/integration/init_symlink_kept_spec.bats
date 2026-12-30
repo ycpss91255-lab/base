@@ -214,3 +214,14 @@ check_links() {
     grep -Ei 'manually|yourself|by hand' <<< "$warning"
   done
 }
+
+@test "test_created_hooks 新 repo 沒有連結時顯示已建立 hook" {
+  local path
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  for path in script/hooks/{pre,post}/{build,run,exec,stop,prune,setup,setup_tui}.sh; do
+    [[ -f "$path" && -x "$path" && ! -L "$path" ]]
+  done
+  echo "$output"
+  grep -F 'Created script/hooks/' <<< "$output"
+}
