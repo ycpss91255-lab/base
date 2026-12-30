@@ -183,3 +183,18 @@ _assert_no_compose_backup() {
   _assert_same edited_compose compose.yaml.bak
   _assert_compose_generated
 }
+
+@test "apply backs up a legacy compose.yaml without checksum when it has extra lines (base#2852)" {
+  _generated_compose
+  sed -i '1s/ sha256=.*//' "${TEMP_DIR}/compose.yaml"
+  printf '  legacy_extra:\n    image: busybox\n' >> "${TEMP_DIR}/compose.yaml"
+  cp "${TEMP_DIR}/compose.yaml" "${BATS_TEST_TMPDIR}/legacy_compose"
+  _apply_ok
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "cannot tell whether"
+  _assert_same legacy_compose compose.yaml.bak
+  _assert_compose_generated
+  run grep -F 'legacy_extra:' "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
