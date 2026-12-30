@@ -5219,3 +5219,39 @@ esac'
   assert_success
   assert_output ""
 }
+
+@test "set rejects non-boolean build.dedicated_builder with conf_invalid_value and keeps setup.toml unchanged (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  local val
+  for val in yes no 1 0 TRUE; do
+    LOG_FORMAT=json run --separate-stderr main set build.dedicated_builder "${val}" --base-path "${TEMP_DIR}"
+    assert_refusal 2 conf_invalid_value section=build key=dedicated_builder "build.dedicated_builder"
+    run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+    assert_success
+  done
+  LOG_FORMAT=text run --separate-stderr main set build.dedicated_builder yes --base-path "${TEMP_DIR}"
+  assert_equal "${status}" 2
+  assert_equal "${output}" ""
+  assert_stderr_contains "Invalid value: build.dedicated_builder = yes"
+  run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+  assert_success
+}
+
+@test "set rejects invalid build.builder_max_used_space with conf_invalid_value and keeps setup.toml unchanged (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  local val
+  for val in 0 -5GB 1.5GB GB 0% 101% 20EB; do
+    LOG_FORMAT=json run --separate-stderr main set build.builder_max_used_space "${val}" --base-path "${TEMP_DIR}"
+    assert_refusal 2 conf_invalid_value section=build key=builder_max_used_space "build.builder_max_used_space"
+    run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+    assert_success
+  done
+  LOG_FORMAT=text run --separate-stderr main set build.builder_max_used_space 0 --base-path "${TEMP_DIR}"
+  assert_equal "${status}" 2
+  assert_equal "${output}" ""
+  assert_stderr_contains "Invalid value: build.builder_max_used_space = 0"
+  run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+  assert_success
+}
