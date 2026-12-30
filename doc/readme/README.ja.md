@@ -278,7 +278,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 4b8b787d23ab -->
+<!-- sync: per-repo-runtime-configuration bbd324d78d0c a86cd1fde9e1 -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -298,6 +298,11 @@ setup は既存の `.env.local` を上書きしません。
   [upgrade.sh が repo 内で書き換えるもの](#upgradesh-が-repo-内で書き換えるもの)
   に一覧があります。
 - **ローカル**、gitignored、あなたのもの：`setup.local.toml` と `.env.local`。
+
+`setup set` で 1 行の値を変更した場合も、TUI で保存した場合も、各キーの
+行末コメントは残ります。たとえば `mode = "host" # LAN` は
+`mode = "bridge" # LAN` になります。リストの各フィールドや
+`setup set --local` でも同様です。引用符内の `#` は値の一部です。
 
 `.env.generated` がサフィックスを保つ理由は別で、compose の `${VAR}` 補間の
 ためだけに存在しコンテナには入りません — サフィックスは所有者ではなく分類を

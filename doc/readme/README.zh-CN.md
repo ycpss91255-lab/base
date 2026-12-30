@@ -269,7 +269,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration 94d8ddcdfa62 8be1cd19c7bd -->
+<!-- sync: per-repo-runtime-configuration bbd324d78d0c c3343670545a -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
@@ -286,6 +286,10 @@ dispatch 已知（有文档记载）的限制，不是 bug：
   （`just docker setup set`、TUI）才写 `setup.toml`；升级时的具名 migration
   列在 [upgrade.sh 会改写你 repo 里的哪些文件](#upgradesh-会改写你-repo-里的哪些文件)。
 - **本机**、gitignored、属于你：`setup.local.toml` 与 `.env.local`。
+
+用 `setup set` 修改单行值或在 TUI 中保存时，每个键都会保留自己的行尾注释。
+例如，`mode = "host" # LAN` 会变成 `mode = "bridge" # LAN`。
+清单中的字段和 `setup set --local` 也一样。引号内的 `#` 属于值。
 
 `.env.generated` 保留后缀的理由不同 —— 它只喂 compose 的 `${VAR}` 插值、
 从不进容器，后缀标的是类别而非归属。

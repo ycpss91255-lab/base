@@ -87,6 +87,10 @@ conf_image_name_unknown
 conf_runtime_key_deprecated
 conf_no_repo_conf
 conf_empty_repo_conf
+group_name_replaced
+group_name_invalid
+env_line_invalid
+env_lines_skipped
 conf_template_missing
 conf_reset_aborted
 conf_reset_needs_yes
