@@ -2632,3 +2632,31 @@ _i3037_failing_upgrade_init() {
     done
   done
 }
+
+_linked_upgrade() {
+  _i3037_mock_docker
+  _i3037_init_repo "$TEMP_DIR/linked"
+  cd "$TEMP_DIR/linked"
+  export PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test SETUP_LANG=en
+  printf '[resources]\nshm_size = "777m"\n' > "$TEMP_DIR/original"
+  cp "$TEMP_DIR/original" "$1"
+  _i3037_run_upgrade_init
+  ln -sfn "$1" "$2"
+}
+
+_assert_linked_apply() {
+  run bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  assert [ -L "$2" ]
+  assert [ -r "$2" ]
+  cmp "$TEMP_DIR/original" "$1"
+  refute [ -e "$1.bak" ]
+  run bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  grep -Eq 'shm_size:.*777m' compose.yaml
+}
+
+@test "apply preserves team settings through a TOML symlink" {
+  _linked_upgrade .setup.conf setup.toml
+  _assert_linked_apply .setup.conf setup.toml
+}
