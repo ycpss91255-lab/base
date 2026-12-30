@@ -44,3 +44,9 @@ func TestValidBoundaries(t *testing.T) {
 		t.Error("expected v1.2.3-rc.1-x to be valid")
 	}
 }
+
+func TestValidUppercasePrerelease(t *testing.T) {
+	if !Valid("v1.2.3-RC1") {
+		t.Error("expected v1.2.3-RC1 to be valid")
+	}
+}
