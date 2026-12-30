@@ -2675,3 +2675,12 @@ _assert_private_logs() {
     assert_output "${_want}"
   done
 }
+
+@test "all READMEs explain a silent stop at the shallow check in step 3 (base#2825)" {
+  local _file _step
+  for _file in /source/README.md /source/doc/readme/README.{zh-TW,zh-CN,ja}.md; do
+    _step="$(awk '/is-shallow-repository/ { seen = 1 } seen && /^4\. / { exit } seen && /^3\. / { step = 1 } step' "${_file}")"
+    [[ "${_step}" == *'git diff --quiet'* ]]
+    [[ "${_step}" == *'git fetch --unshallow'* ]]
+  done
+}
