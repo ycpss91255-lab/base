@@ -323,6 +323,16 @@ _validate_target_arch() {
   esac
 }
 
+_validate_dedicated_builder() {
+  [[ ${1-} == true || ${1-} == false ]]
+}
+
+_validate_builder_max_used_space() {
+  local _v="${1-}"
+  [[ "${_v}" =~ ^([1-9][0-9]?|100)%$ ||
+     "${_v}" =~ ^0*[1-9][0-9]*([Bb]|[KkMmGgTtPp]([Ii]?[Bb])?)?$ ]]
+}
+
 # _validate_build_network <value>
 #
 # Accepts empty (Docker default = bridge) or one of the network modes

@@ -5151,3 +5151,123 @@ esac'
   ((_last_inspect < _first_run)) \
     || fail "an image inspect (line ${_last_inspect}) follows the first docker run (line ${_first_run})"
 }
+
+@test "show returns defaults for build.dedicated_builder and build.builder_max_used_space (#2481)" {
+  run main show build.dedicated_builder --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "false"
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "20GB"
+}
+
+@test "show keeps existing build.target_arch and build.network unchanged (#2481)" {
+  run main show build.target_arch --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output ""
+  run main show build.network --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "auto"
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set build.target_arch arm64 --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.target_arch --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "arm64"
+  run main set build.network host --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.network --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "host"
+}
+
+@test "set overrides build.dedicated_builder and build.builder_max_used_space and show reads them back (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set build.dedicated_builder true --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.dedicated_builder --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "true"
+  run main set build.dedicated_builder false --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.dedicated_builder --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "false"
+  run main set build.builder_max_used_space 5GB --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "5GB"
+  run main set build.builder_max_used_space 512000000 --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "512000000"
+  run main set build.builder_max_used_space 20GiB --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "20GiB"
+  run main set build.builder_max_used_space 50% --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "50%"
+  run main set build.builder_max_used_space "" --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output ""
+}
+
+@test "set rejects non-boolean build.dedicated_builder with conf_invalid_value and keeps setup.toml unchanged (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  local val
+  for val in yes no 1 0 TRUE; do
+    LOG_FORMAT=json run --separate-stderr main set build.dedicated_builder "${val}" --base-path "${TEMP_DIR}"
+    assert_refusal 2 conf_invalid_value section=build key=dedicated_builder "build.dedicated_builder"
+    run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+    assert_success
+  done
+  LOG_FORMAT=text run --separate-stderr main set build.dedicated_builder yes --base-path "${TEMP_DIR}"
+  assert_equal "${status}" 2
+  assert_equal "${output}" ""
+  assert_stderr_contains "Invalid value: build.dedicated_builder = yes"
+  run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+  assert_success
+}
+
+@test "set rejects invalid build.builder_max_used_space with conf_invalid_value and keeps setup.toml unchanged (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  local val
+  for val in 0 -5GB 1.5GB GB 0% 101% 20EB; do
+    LOG_FORMAT=json run --separate-stderr main set build.builder_max_used_space "${val}" --base-path "${TEMP_DIR}"
+    assert_refusal 2 conf_invalid_value section=build key=builder_max_used_space "build.builder_max_used_space"
+    run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+    assert_success
+  done
+  LOG_FORMAT=text run --separate-stderr main set build.builder_max_used_space 0 --base-path "${TEMP_DIR}"
+  assert_equal "${status}" 2
+  assert_equal "${output}" ""
+  assert_stderr_contains "Invalid value: build.builder_max_used_space = 0"
+  run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
+  assert_success
+}
+
+@test "apply writes the same compose.yaml after build.dedicated_builder and build.builder_max_used_space are set (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'FROM ubuntu AS devel\n' > "${TEMP_DIR}/Dockerfile"
+  _r1270_apply "${TEMP_DIR}"
+  assert_success
+  _r1270_snapshot "${TEMP_DIR}" "${BATS_TEST_TMPDIR}/before" compose.yaml
+  run main set build.dedicated_builder true --base-path "${TEMP_DIR}"
+  assert_success
+  run main set build.builder_max_used_space 5GB --base-path "${TEMP_DIR}"
+  assert_success
+  _r1270_apply "${TEMP_DIR}"
+  assert_success
+  run diff "${BATS_TEST_TMPDIR}/before/compose.yaml" "${TEMP_DIR}/compose.yaml"
+  assert_success
+}

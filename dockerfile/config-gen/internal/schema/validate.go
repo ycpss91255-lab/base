@@ -42,9 +42,6 @@ var (
 )
 
 // validators is the scalar half of SCHEMA_VALIDATOR by canonical key.
-// The kinds are dist/setup.toml's: bool for init, privileged, compress
-// and wrapper_transcript, int for max_file, the *_keep / *_days and the
-// watchdog counts, string|int for gpu_count, string otherwise.
 var validators = map[string]rule{
 	"project.name":                    {valid: projectName.MatchString, kinds: kindsString},
 	"deploy.gpu_mode":                 {valid: validDetectMode, kinds: kindsString},
@@ -68,6 +65,8 @@ var validators = map[string]rule{
 	"lifecycle.watchdog_notify":       {valid: validWatchdogCmd, kinds: kindsString},
 	"build.target_arch":               {valid: words("", "amd64", "arm64", "arm", "386", "ppc64le", "s390x", "riscv64"), kinds: kindsString},
 	"build.network":                   {valid: words("", "auto", "host", "bridge", "none", "default", "off"), kinds: kindsString},
+	"build.dedicated_builder":         {valid: validBool, kinds: kindsBool},
+	"build.builder_max_used_space":    {valid: builderSpace.MatchString, kinds: []Kind{KindString, KindInt}},
 	"network.network_name":            {valid: networkName.MatchString, kinds: kindsString},
 	"network.mode":                    {valid: containerOr("host", "bridge", "none"), kinds: kindsString},
 	"network.ipc":                     {valid: containerOr("host", "private", "shareable", "none"), kinds: kindsString},
@@ -152,14 +151,6 @@ func Validate(section, key, text string) error {
 }
 
 // kindRefused reports whether s is outside the type of section.key
-// (ADR-00000039: a value outside its field's type is refused at load,
-// base#1314). A key whose kinds are more than the string kind, a bool or
-// an int key or gpu_count's string|int, takes only its kinds, so
-// `privileged = "true"` and `max_file = 3.0` are refused although
-// schema.sh passes their text. Any other key takes any scalar kind and is
-// judged on its text (ADR-00000039 l.121: a date or a number in a string
-// field is an accepted spelling). The empty string stays the default
-// empty policy's at a typed key, as schema.sh accepts it there.
 func kindRefused(section, key string, s Scalar) bool {
 	r, ok := canonical(section, key)
 	if !ok || slices.Equal(r.kinds, kindsString) || slices.Contains(r.kinds, s.Kind) {
@@ -174,6 +165,8 @@ func kindRefused(section, key string, s Scalar) bool {
 // two validators that run under `shopt -s nocasematch`, shmSize and
 // logMaxSize, are sizeWithUnit, which folds ASCII case only.
 var (
+	builderSpace = regexp.MustCompile(`^(([1-9][0-9]?|100)%|0*[1-9][0-9]*([Bb]|[KkMmGgTtPp]([Ii]?[Bb])?)?)$`)
+
 	posInt      = regexp.MustCompile(`^[1-9][0-9]*$`)
 	nonNegInt   = regexp.MustCompile(`^[0-9]+$`)
 	gid         = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
@@ -257,8 +250,6 @@ func fields(text string) []string {
 	return strings.FieldsFunc(text, func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' })
 }
 
-// validBool ports _validate_privileged, _init, _log_compress and
-// _wrapper_transcript.
 var validBool = words("true", "false")
 
 // validGPUCount ports _validate_gpu_count: `all`, or a positive integer.

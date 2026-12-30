@@ -8,18 +8,6 @@ import (
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/testcorpus"
 )
 
-// `config-gen check` judges a value's TOML kind as s6_kinds.tsv lists
-// (base#1442 AC "Wrong types", ADR-00000039 l.121 and l.125). Each row is
-// a one-key layer. An int key (the watchdog counts, max_file, the *_keep
-// and *_days keys) takes only a TOML int and a bool key (privileged, init,
-// compress, wrapper_transcript) only a TOML bool: every other kind is one
-// conf_value_type_refused frame at the key's line, so `max_file = "3"` and
-// `privileged = 1` are refused although the shell passes their text.
-// gpu_count takes a string or an int. Any other key takes any scalar kind
-// and is judged on the bridge's text: `tz = 1979-05-27` and
-// `network_name = 1` pass, and `shm_size = 1.5` is conf_value_invalid, not
-// a type refusal. The bats half holds the int and bool keys of the table
-// equal to the keys schema.sh itself types.
 func TestCheckKinds(t *testing.T) {
 	paths := testcorpus.Glob(t, "corpus/s6/s6_kinds.tsv")
 	data, err := os.ReadFile(paths[0])

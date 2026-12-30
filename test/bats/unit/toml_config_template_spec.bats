@@ -46,7 +46,6 @@ setup() {
   assert_success
 }
 
-# why: [build] owns build args + arch + network
 @test "setup.toml: has [build] table" {
   run grep '^\[build\]' "${SETUP_TOML}"
   assert_success
