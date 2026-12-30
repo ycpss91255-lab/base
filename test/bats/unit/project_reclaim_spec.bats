@@ -684,9 +684,7 @@ _tag() {
 # `just test smoke` builds the smoke harness through compose, which tags
 # it `<project>-smoke` -- one image per checkout, 275MB measured on the
 # development host, produced by a build whose whole result is pass or fail
-# and consumed by nothing afterwards. The orphan sweep did not collect it
-# (it removes networks), and the tooling-tag retention does not either (it
-# matches `test-tools:<12hex>` by name).
+# and consumed by nothing afterwards.
 #
 # WHY THIS IMAGE AND NOT THE TOOLING IMAGE. The header of the file under
 # test argues that a project label on an image names its BUILDER and not

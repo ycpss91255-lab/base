@@ -445,9 +445,7 @@ STUB
 #
 # `just test smoke` is the one verb whose product is an IMAGE rather than a
 # container: compose tags the harness build `<project>-smoke`, one per
-# checkout. Nothing reclaimed it -- not the orphan sweep, which removes
-# networks, and not the tooling-tag retention, which matches
-# `test-tools:<12hex>` by name. Stamping the same label the network carries
+# checkout. Stamping the same label the network carries
 # is what lets the same sweep collect it on the same proof.
 
 # why: the producer side of the image rule: a collector can only read back what
