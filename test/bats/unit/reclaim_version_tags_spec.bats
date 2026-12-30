@@ -226,6 +226,18 @@ removed() {
   removed v1.0.0
 }
 
+@test "prune retires a release that TEST_TOOLS_IMAGE does not name exactly" {
+  images v1.0.0
+  for image in unset '' registry.example/team/test-tools:v1.0.0 test-tools:v1.0.0-rc1; do
+    export TEST_TOOLS_IMAGE="$image"
+    if [[ "$image" == unset ]]; then unset TEST_TOOLS_IMAGE; fi
+    : > "$STATE/removed"
+    prune --keep 0
+    assert_success
+    removed v1.0.0
+  done
+}
+
 @test "prune reports an invalid keep count even when checkout hash resolution fails" {
   mkdir "$STATE/repo/dockerfile"
   echo 'ADD tool /tool' > "$STATE/repo/dockerfile/Dockerfile.test-tools"
