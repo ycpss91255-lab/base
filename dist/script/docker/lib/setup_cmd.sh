@@ -1671,12 +1671,6 @@ _setup_replace_outputs() {
   return 1
 }
 
-_setup_apply_cleanup_memo() {
-  [[ -n "${_SETUP_APPLY_MEMO_DIR:-}" ]] || return 0
-  rm -rf -- "${_SETUP_APPLY_MEMO_DIR}" "${_SETUP_APPLY_MEMO_DIR}.warned" || return 1
-  _SETUP_APPLY_MEMO_DIR=""
-}
-
 # ════════════════════════════════════════════════════════════════════
 # _setup_apply
 #
@@ -1838,11 +1832,16 @@ _setup_apply() {
   fi
 
   local _CONF_LAYERS_MEMO_DIR="" _CONF_LAYERS_MEMO_WARN_FLAG=""
-  if _SETUP_APPLY_MEMO_DIR="$(mktemp -d 2>/dev/null)"; then
+  if _CONF_LAYERS_MEMO_DIR="$(mktemp -d 2>/dev/null)"; then
+    _CONF_LAYERS_MEMO_WARN_FLAG="${_CONF_LAYERS_MEMO_DIR}.warned"
+    local _memo_cleanup
+    printf -v _memo_cleanup '_setup_apply_cleanup_memo() {
+      rm -rf -- %q %q || return 1
+      _setup_apply_cleanup_memo() { :; }
+    }' "${_CONF_LAYERS_MEMO_DIR}" "${_CONF_LAYERS_MEMO_WARN_FLAG}"
+    eval "${_memo_cleanup}"
     _atexit _setup_apply_cleanup_memo
     trap '_setup_apply_cleanup_memo; trap - RETURN' RETURN
-    _CONF_LAYERS_MEMO_DIR="${_SETUP_APPLY_MEMO_DIR}"
-    _CONF_LAYERS_MEMO_WARN_FLAG="${_CONF_LAYERS_MEMO_DIR}.warned"
   fi
 
   _announce_template_default_fallback "${_base_path}"
