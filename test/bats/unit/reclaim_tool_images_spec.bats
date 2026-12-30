@@ -205,3 +205,15 @@ removed_only() {
   assert_output --partial "$DATA/live"
   [ ! -s "$DATA/removed" ]
 }
+
+@test "prune without a subtree skips profile images and retires old test-tools tags" {
+  local deploy="$DATA/deploy"
+  mkdir "$deploy"
+  cp -R "$ROOT/dist/script/docker/"{wrapper,lib} "$deploy/"
+  printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' \
+    'test-tools:333333333333 3' > "$DATA/images"
+  run bash "$deploy/wrapper/prune.sh" -C "$deploy" --tool-tags --keep 0
+  assert_success
+  assert_line --regexp '([Ss]kip.*subtree|subtree.*[Ss]kip)'
+  removed_only test-tools:333333333333
+}
