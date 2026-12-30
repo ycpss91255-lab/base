@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **44 tests**.
+System specs under `test/bats/system/`: **40 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -156,6 +156,13 @@ concurrent `deploy.sh up` calls would race for that name.
 | `field-deploy e2e: an operator .env.local override reaches the RUNNING container` | - |
 | `field-deploy e2e: a container write to an undeclared-rw tunable really FAILS, a declared rw one lands on the host` | read-only default proven by a real write |
 
+### test/bats/system/nonroot_base_image_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `sys stage builds and configures user when BASE_IMAGE ends with a non-root user (#2591)` | - |
+| `sys stage builds and configures user when BASE_IMAGE ends with root (#2591)` | - |
+
 ### test/bats/system/runtime_test_smoke_spec.bats (5)
 
 | Test | Description |
@@ -235,16 +242,5 @@ it the second invocation reports success having executed no specs at all.
 | `a checkout moved while running can still stop its container (base#1550)` | - |
 | `a symlink to A can restart and stop its container (base#1550)` | - |
 | `a container A starts during B's pre-run hook is not replaced by B's run (base#1550)` | - |
-
-### test/bats/system/two_checkouts_image_e2e_spec.bats (6)
-
-| Test | Description |
-|------|-------------|
-| `two checkouts sharing one tag keep all stages of A before B builds and auto-remove kept tag when A rebuilds (base#1551)` | - |
-| `two different repos under one *_ws directory sharing the default image name keep the first repo image (base#1551)` | - |
-| `own displaced predecessor and a deleted checkout image are pruned without kept tags (base#1551)` | - |
-| `unlabeled legacy image is kept once on upgrade and prune --images removes only this checkout kept tags (base#1551)` | - |
-| `identical Dockerfiles in A and B do not let B delete what A built (base#1551)` | - |
-| `prune --images applies default 24h and --until age cutoff to real kept images without touching host images (base#1551)` | - |
 
 <!-- /generated -->
