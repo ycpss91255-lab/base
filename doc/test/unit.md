@@ -10588,7 +10588,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-version-watch: the bump is performed by the same script a human runs` | The scheduled path and the human path must be one script, or the bump CI proves is not the bump a person can reproduce |
 | `tool-version-watch: it runs on a reserved GitHub-hosted runner` | Both jobs check out and execute repository code, so a self-hosted runner would run it on hardware this repo does not control |
 
-### test/bats/unit/tool_watch_check_spec.bats (28)
+### test/bats/unit/tool_watch_check_spec.bats (29)
 
 | Test | Description |
 |------|-------------|
@@ -10620,6 +10620,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `watch: partial group drift emits the group name with the first lagging pin's location (#2546)` | - |
 | `watch: invalid pin-groups.txt exits 1, emits no drift rows, and points out the bad line (#2546)` | - |
 | `watch: skip on any member refuses the whole group (#2546)` | - |
+| `watch: mismatched upstream versions across a group mark the group UNRESOLVED and exit 1 (#2546)` | - |
 
 ### test/bats/unit/tracked_crlf_lint_spec.bats (23)
 

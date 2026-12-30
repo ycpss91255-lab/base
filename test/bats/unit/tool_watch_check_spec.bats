@@ -643,3 +643,24 @@ _alpine_group_tree() {
   [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
   [[ "${stderr}" == *'DRIFTED (0)'* ]] || fail "expected DRIFTED (0): ${stderr}"
 }
+
+@test "watch: mismatched upstream versions across a group mark the group UNRESOLVED and exit 1 (#2546)" {
+  mkdir -p "${SCRATCH}/tree/script/watch" "${SCRATCH}/tree/dist/script"
+  printf '%s\n' 'alpine pin alpine' 'alpine pin migrate-alpine' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _hub_tags library/alpine 3.23 3.24
+  _hub_tags mirror/alpine 3.23 3.25
+  _dockerfile \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.23'
+  printf '%s\n' \
+    '# tool-pin: migrate-alpine dockerhub mirror/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='3.23'" \
+    > "${SCRATCH}/tree/dist/script/migrate.sh"
+  _check_json --drift-tsv
+  assert_equal "${status}" 1
+  assert_output ''
+  [[ "${stderr}" == *'UNRESOLVED (1)'* ]] || fail "expected UNRESOLVED (1): ${stderr}"
+  [[ "${stderr}" == *'DRIFTED (0)'* ]] || fail "expected DRIFTED (0): ${stderr}"
+  [[ "${stderr}" == *'alpine'* ]] || fail "expected alpine in stderr: ${stderr}"
+}
