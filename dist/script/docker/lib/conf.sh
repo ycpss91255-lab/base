@@ -1773,7 +1773,11 @@ _write_setup_conf() {
   # __wsc_skip_blank: blank lines that ended it, read and not written.
   local __wsc_tail_removed=0 __wsc_skip_blank=0
   : > "${_out}"
-  for __line in "${__tpl_lines[@]}"; do
+  local -a __leading=()
+  local __pos
+  if (( __toml )); then _conf_header_comments __tpl_lines __leading; fi
+  for __pos in "${!__tpl_lines[@]}"; do
+    __line="${__tpl_lines[__pos]}"
     # The root-key region ends at the first table header, so that is the
     # last point a root-level array (`volumes`, `tmpfs`) can be declared
     # empty. Written where its blocks used to be, the key would land
@@ -2503,6 +2507,9 @@ _conf_toml_aot_count() {
 
 _wsc_finish_section() {
   _wsc_flush_aot_block
+  if [[ -n "${__leading[__pos]-}" ]] && (( __aot_skip == 1 && __wsc_nw > 0 && __wsc_skip_blank > __wsc_blank )); then
+    __wsc_blank=${__wsc_skip_blank}
+  fi
   if [[ -n "${__current}" ]]; then
     _wsc_end_table
     __current=""
@@ -2510,6 +2517,9 @@ _wsc_finish_section() {
   if [[ -n "${__aot_cur}" && "${__aot_cur}" != "${1}" ]] \
      && (( ${__aot_seen[${__aot_cur}]:-0} >= ${__aot_total[${__aot_cur}]:-0} )); then
     _wsc_close_aot "${__aot_cur}"
+  fi
+  if [[ -n "${__leading[__pos]-}" ]]; then
+    _wsc_emit "${__leading[__pos]%$'\n'}"
   fi
 }
 
@@ -2538,6 +2548,30 @@ _conf_scalar_header_matches() {
   [[ "${_csh_name}" == "${_csh_section}" ]]
 }
 
+_conf_header_comments() {
+  local -n _lines_ref="$1" _prefix_ref="$2"
+  local _at _start _header
+  for _at in "${!_lines_ref[@]}"; do
+    [[ "${_lines_ref[_at]}" =~ ^[[:space:]]*\[ ]] || continue
+    _conf_toml_header_uncomment "${_lines_ref[_at]}" _header
+    [[ "${_header}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]] || continue
+    _start=${_at}
+    while (( _start > 0 )) && [[ "${_lines_ref[_start-1]}" =~ ^[[:space:]]*# && "${_lines_ref[_start-1]}" != "${_CONF_ADD_DECL_NOTE}"* ]]; do
+      _start=$(( _start - 1 ))
+    done
+    (( _start < _at )) || continue
+    if [[ "${3-}" == scalar ]]; then
+      while (( _start > 0 )) && [[ -z "${_lines_ref[_start-1]}" ]]; do
+        _start=$(( _start - 1 ))
+      done
+    fi
+    for (( ; _start < _at; _start++ )); do
+      _prefix_ref[_at]+="${_lines_ref[_start]}"$'\n'
+      unset '_lines_ref[_start]'
+    done
+  done
+}
+
 # _conf_upsert_scalar <src> <dst> <toml> <section> <key> <value> [<note>]
 #
 # The scalar half of _upsert_conf_value: rewrite <src> into <dst> with
@@ -2551,7 +2585,12 @@ _conf_upsert_scalar() {
   local __line __hline __raw __rest __kv __kv_out __hdr
   local __matched=0 __in_sect=0 __sect_found=0
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+  local -a __lines=() __leading=()
+  local __pos
+  _wsc_slurp_tpl "${_src}" "${_toml}" __lines
+  if (( _toml )); then _conf_header_comments __lines __leading scalar; fi
+  for __pos in "${!__lines[@]}"; do
+    __line="${__lines[__pos]}"
     __hline="${__line}"
     (( _toml )) && _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
@@ -2566,20 +2605,23 @@ _conf_upsert_scalar() {
         __in_sect=1
         __sect_found=1
       fi
-      printf '%s\n' "${__line}" >> "${_dst}"
+      printf '%s%s\n' "${__leading[__pos]-}" "${__line}" >> "${_dst}"
       continue
     fi
     if (( __in_sect )) && _conf_is_kv_line "${__line}"; then
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
-        _conf_fmt_kv_keep "${_toml}" "${_key}" "${_value}" "${__line}" __kv_out
+        _conf_fmt_kv_keep "${_toml}" "${_key}" "${_value}" "${__line%%$'\n'*}" __kv_out
         printf '%s\n' "${__kv_out}" >> "${_dst}"
+        if [[ "${__line}" == *$'\n'* ]]; then
+          printf '%s\n' "${__line#*$'\n'}" >> "${_dst}"
+        fi
         __matched=1
         continue
       fi
     fi
     printf '%s\n' "${__line}" >> "${_dst}"
-  done < "${_src}"
+  done
 
   # Still in target section at EOF and key not matched → append
   if (( __in_sect && !__matched )); then
@@ -2630,6 +2672,22 @@ _conf_toml_aot_pad() {
   done
 }
 
+_conf_finish_upsert_block() {
+  if (( __replacing )); then
+    _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf
+    __replacing=0
+  fi
+  if (( __in_block && !__matched && __seen == __total )); then
+    _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
+    printf '[[%s]]\n%s\n' "${_path}" "${__fields}" >> "${_dst}"
+    if [[ -z "${__leading[__pos]-}" ]]; then
+      printf '\n' >> "${_dst}"
+    fi
+    __matched=1
+  fi
+  __in_block=0
+}
+
 # _conf_toml_upsert_aot <src> <dst> <path> <index> <value>
 #
 # The array-of-tables half of _upsert_conf_value: rewrite <src> into
@@ -2650,23 +2708,21 @@ _conf_toml_upsert_aot() {
   local -a __aot_buf=() __aot_lines=()
   _wsc_slurp_tpl "${_src}" 1 __aot_lines
   _conf_toml_aot_count __aot_lines "${_path}" __total
-  for __line in "${__aot_lines[@]}"; do
+  local -a __leading=()
+  local __pos
+  _conf_header_comments __aot_lines __leading
+  for __pos in "${!__aot_lines[@]}"; do
+    __line="${__aot_lines[__pos]}"
     _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" __p
-      if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; __replacing=0; fi
-      if (( __in_block && !__matched && __seen == __total )); then
-        _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
-        printf '[[%s]]\n%s\n\n' "${_path}" "${__fields}" >> "${_dst}"
-        __matched=1
-      fi
-      __in_block=0
+      _conf_finish_upsert_block
       __in_aot=1
       __cur_table=""
       if [[ "${__p}" == "${_path}" ]]; then
         __seen=$(( __seen + 1 ))
         __in_block=1
-        printf '%s\n' "${__line}" >> "${_dst}"
+        printf '%s%s\n' "${__leading[__pos]-}" "${__line}" >> "${_dst}"
         if (( __seen == _index )); then
           __aot_buf=()
           __replacing=1
@@ -2676,13 +2732,7 @@ _conf_toml_upsert_aot() {
       fi
     elif [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
       _conf_header_name "${BASH_REMATCH[1]}" __cur_table
-      if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; __replacing=0; fi
-      if (( __in_block && !__matched && __seen == __total )); then
-        _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
-        printf '[[%s]]\n%s\n\n' "${_path}" "${__fields}" >> "${_dst}"
-        __matched=1
-      fi
-      __in_block=0
+      _conf_finish_upsert_block
       __in_aot=0
     elif (( __replacing )); then
       __aot_buf+=("${__line}")
@@ -2699,7 +2749,7 @@ _conf_toml_upsert_aot() {
       printf '%s%s\n' "${_CONF_ADD_DECL_NOTE}" "${__line}" >> "${_dst}"
       continue
     fi
-    printf '%s\n' "${__line}" >> "${_dst}"
+    printf '%s%s\n' "${__leading[__pos]-}" "${__line}" >> "${_dst}"
   done
 
   if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; fi
