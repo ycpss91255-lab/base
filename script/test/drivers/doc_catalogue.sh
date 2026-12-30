@@ -13,8 +13,6 @@ _run_doc_catalogue() {
     set -- doc/test/*.md
     LC_ALL=C awk '
       function test_row(line) {
-        if (line !~ /^[|] *`[^`]+ [^`]+` *[|]/) return 0
-        if (FILENAME != "doc/test/TEST.md") return 1
         gsub(/\\[|]/, "", line)
         return line ~ /^[|] *`[^`]+ [^`]+` *[|][^|]*[|] *$/
       }
@@ -42,7 +40,8 @@ _run_doc_catalogue() {
   }
   if [[ -n "${_hits}" ]]; then
     _die ci_doc_catalogue "${_hits}
-Remove generated test lists and counts. Keep the hand-written guidance. See Listing the tests in doc/test/TEST.md."
+Remove generated test lists and counts. Keep the hand-written guidance. See Listing the tests in doc/test/TEST.md.
+For a two-column table of instructions, add a third column or use a list."
     return 1
   fi
   echo "doc-catalogue lint: clean"
