@@ -804,3 +804,11 @@ EOF
   done
   assert_equal "${_bad}" ""
 }
+
+@test "write_container_env resolves unquoted mirror references from earlier cache entries" {
+  local _cache="${TEMP_DIR}/.env.generated" _out="${TEMP_DIR}/.env"
+  unset APT_MIRROR_UBUNTU APT_MIRROR_DEBIAN
+  printf '%s\n' 'APT_MIRROR_UBUNTU=mirror.example' 'APT_MIRROR_DEBIAN=${APT_MIRROR_UBUNTU}' > "${_cache}"
+  write_container_env "${_out}" 'COPY=${APT_MIRROR_DEBIAN}' "" "${_cache}"
+  assert_equal "$(grep '^COPY=' "${_out}")" "COPY='mirror.example'"
+}
