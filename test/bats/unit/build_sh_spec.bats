@@ -1516,3 +1516,19 @@ _run_build_on_terminal() {
   run grep -Fx 'USER_NAME=edited' "${SANDBOX}/.env.generated"
   assert_success
 }
+
+@test "build.sh --setup --dry-run on a terminal previews setup_tui.sh and preserves config files" {
+  _seed_full_build_sandbox
+  _seed_tui_editor
+  local _before _after _want
+  _before="$(_build_config_snapshot)"
+  _run_build_on_terminal --setup --dry-run
+  assert_success
+  _after="$(_build_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_build_backups
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
+  _want="[dry-run] ${SANDBOX}/setup_tui.sh --lang en"
+  grep -Fx "${_want}" <<< "${output}" >/dev/null \
+    || fail "missing preview line: ${_want}; got: ${output}"
+}
