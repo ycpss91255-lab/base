@@ -726,6 +726,34 @@ EOF
   [[ ! -s "${DOCKER_REMOVED}" ]]
 }
 
+@test "tag retention refuses when only an input of a surviving checkout disappears during a read" {
+  local _other="${TEMP_DIR}/other"
+  _copy_input "${_other}"
+  printf 'data\n' > "${_other}/payload"
+  export VANISH_FILE="${_other}/payload"
+  cat > "${BIN_DIR}/cat" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ "$arg" == "${VANISH_FILE}" ]]; then
+    rm -f -- "${VANISH_FILE:?}"
+    break
+  fi
+done
+exec /bin/cat "$@"
+EOF
+  chmod +x "${BIN_DIR}/cat"
+  {
+    _net n1 "${_other}" 86400
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+  run bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  [[ -d "${_other}" && ! -e "${_other}/payload" ]]
+  assert_failure 1
+  assert_output --partial "${_other}/payload"
+  assert_output --partial "retiring no tooling tags"
+  [[ ! -s "${DOCKER_REMOVED}" ]]
+}
+
 _check_vanished_peer() {
   local _gone="${TEMP_DIR}/gone" _live="${TEMP_DIR}/live" _pin
   _vanish_on_read "${_gone}"
