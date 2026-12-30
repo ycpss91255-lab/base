@@ -671,3 +671,64 @@ EOF
     fi
   done
 }
+
+@test "write_env round-trips custom values with special characters across user and build settings (#2960)" {
+  local _env="${TEMP_DIR}/.env.generated"
+  local _img="img's \"v1\""
+  local _ub='mirror.example/a$HOME'
+  local _deb='mirror.example/a #b'
+  local _tz='UTC+0\b'
+  local _net="net's \"one\""
+  local _xauth="/w/it's/a\$HOME/.docker.xauth"
+  local _arch="arch's \"one\""
+  local _bnet='net$HOME'
+  local _bargs
+  printf -v _bargs '%s\n' \
+    "ARG_SQUOTE=it's" \
+    'ARG_DQUOTE=say "hi"' \
+    'ARG_DOLLAR=a$HOME' \
+    'ARG_HASH=a #b' \
+    'ARG_BSLASH=a\b\' \
+    'ARG_TILDE=~/dir' \
+    'ARG_COLON_TILDE=a:~/dir' \
+    'ARG_TRAIL=val ' \
+    'ARG_SPACE=/w/my work'
+  write_env "${_env}" \
+    "alice" "alice" "1000" "1000" \
+    "x86_64" "alicehub" "false" \
+    "${_img}" "/w/plain" \
+    "${_ub}" "${_deb}" "${_tz}" \
+    "bridge" "host" "private" "false" \
+    "all" "gpu" \
+    "true" "confhash" "dockerhash" \
+    "${_net}" "${_bargs}" "${_arch}" "${_bnet}" "${_xauth}"
+  run env HOME=/w/other-home bash -e -c '
+    source /source/dist/script/docker/lib/_lib.sh
+    _load_env "$1"
+    shift
+    while (( $# >= 2 )); do
+      k="$1"; want="$2"; shift 2
+      got="${!k-<unset>}"
+      [[ "${got}" == "${want}" ]] || printf "MISMATCH %s want=<%s> got=<%s>\n" "${k}" "${want}" "${got}"
+    done
+  ' bash "${_env}" \
+    IMAGE_NAME "${_img}" \
+    APT_MIRROR_UBUNTU "${_ub}" \
+    APT_MIRROR_DEBIAN "${_deb}" \
+    TZ "${_tz}" \
+    NETWORK_NAME "${_net}" \
+    XAUTHORITY "${_xauth}" \
+    TARGET_ARCH "${_arch}" \
+    BUILD_NETWORK "${_bnet}" \
+    ARG_SQUOTE "it's" \
+    ARG_DQUOTE 'say "hi"' \
+    ARG_DOLLAR 'a$HOME' \
+    ARG_HASH 'a #b' \
+    ARG_BSLASH 'a\b\' \
+    ARG_TILDE '~/dir' \
+    ARG_COLON_TILDE 'a:~/dir' \
+    ARG_TRAIL 'val ' \
+    ARG_SPACE '/w/my work'
+  assert_success
+  assert_output ""
+}

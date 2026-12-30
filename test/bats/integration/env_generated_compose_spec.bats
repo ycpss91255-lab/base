@@ -128,3 +128,107 @@ YAML
     _assert_env_and_compose_match "${_env}" "${_compose_env}" WS_PATH "${_val}" 0
   done
 }
+
+@test "docker compose --env-file and _load_env resolve identical build args and custom values (#2960)" {
+  local _env="${BATS_TEST_TMPDIR}/.env.generated"
+  local _compose="${BATS_TEST_TMPDIR}/compose-args.yaml"
+  local _img="img's \"v1\""
+  local _ub='mirror.example/a$HOME'
+  local _deb='mirror.example/a #b'
+  local _tz='UTC+0\b'
+  local _net="net's \"one\""
+  local _xauth="/w/it's/a\$HOME/.docker.xauth"
+  local _arch="arch's \"one\""
+  local _bnet='net$HOME'
+  local _bargs
+  printf -v _bargs '%s\n' \
+    'ARG_SPACE=/w/my work' \
+    "ARG_SQUOTE=it's" \
+    'ARG_DQUOTE=say "hi"' \
+    'ARG_DOLLAR=a$HOME' \
+    'ARG_HASH=a #b' \
+    'ARG_BSLASH=a\b\' \
+    'ARG_TILDE=~/dir' \
+    'ARG_COLON_TILDE=a:~/dir' \
+    'ARG_TRAIL=val '
+  write_env "${_env}" \
+    "alice" "alice" "1000" "1000" \
+    "x86_64" "alicehub" "false" \
+    "${_img}" "/w/plain" \
+    "${_ub}" "${_deb}" "${_tz}" \
+    "bridge" "host" "private" "false" \
+    "all" "gpu" \
+    "true" "confhash" "dockerhash" \
+    "${_net}" "${_bargs}" "${_arch}" "${_bnet}" "${_xauth}"
+  cat > "${_compose}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    build:
+      context: .
+      args:
+        ARG_SPACE: ${ARG_SPACE}
+        ARG_SQUOTE: ${ARG_SQUOTE}
+        ARG_DQUOTE: ${ARG_DQUOTE}
+        ARG_DOLLAR: ${ARG_DOLLAR}
+        ARG_HASH: ${ARG_HASH}
+        ARG_BSLASH: ${ARG_BSLASH}
+        ARG_TILDE: ${ARG_TILDE}
+        ARG_COLON_TILDE: ${ARG_COLON_TILDE}
+        ARG_TRAIL: ${ARG_TRAIL}
+    environment:
+      IMAGE_NAME: ${IMAGE_NAME}
+      APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU}
+      APT_MIRROR_DEBIAN: ${APT_MIRROR_DEBIAN}
+      TZ: ${TZ}
+      NETWORK_NAME: ${NETWORK_NAME}
+      XAUTHORITY: ${XAUTHORITY}
+      TARGET_ARCH: ${TARGET_ARCH}
+      BUILD_NETWORK: ${BUILD_NETWORK}
+      ARG_SPACE: ${ARG_SPACE}
+      ARG_SQUOTE: ${ARG_SQUOTE}
+      ARG_DQUOTE: ${ARG_DQUOTE}
+      ARG_DOLLAR: ${ARG_DOLLAR}
+      ARG_HASH: ${ARG_HASH}
+      ARG_BSLASH: ${ARG_BSLASH}
+      ARG_TILDE: ${ARG_TILDE}
+      ARG_COLON_TILDE: ${ARG_COLON_TILDE}
+      ARG_TRAIL: ${ARG_TRAIL}
+YAML
+  local _cfg _k _want _loaded _got
+  _cfg="$(env -u TZ -u XAUTHORITY docker compose --env-file "${_env}" -f "${_compose}" config --format json)"
+  local -a _pairs=(
+    ARG_SPACE '/w/my work'
+    IMAGE_NAME "${_img}"
+    APT_MIRROR_UBUNTU "${_ub}"
+    APT_MIRROR_DEBIAN "${_deb}"
+    TZ "${_tz}"
+    NETWORK_NAME "${_net}"
+    XAUTHORITY "${_xauth}"
+    TARGET_ARCH "${_arch}"
+    BUILD_NETWORK "${_bnet}"
+    ARG_SQUOTE "it's"
+    ARG_DQUOTE 'say "hi"'
+    ARG_DOLLAR 'a$HOME'
+    ARG_HASH 'a #b'
+    ARG_BSLASH 'a\b\'
+    ARG_TILDE '~/dir'
+    ARG_COLON_TILDE 'a:~/dir'
+    ARG_TRAIL 'val '
+  )
+  local _i
+  for (( _i = 0; _i < ${#_pairs[@]}; _i += 2 )); do
+    _k="${_pairs[_i]}"
+    _want="${_pairs[_i+1]}"
+    _loaded="$(env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${!2}"' bash "${_env}" "${_k}")"
+    assert_equal "${_loaded%.}" "${_want}"
+    _got="$(printf '%s' "${_cfg}" | jq -r --arg k "${_k}" '.services.devel.environment[$k]')"
+    _got="$(_compose_unescape_dollar "${_got}")"
+    assert_equal "${_got}" "${_want}"
+    if [[ "${_k}" == ARG_* ]]; then
+      _got="$(printf '%s' "${_cfg}" | jq -r --arg k "${_k}" '.services.devel.build.args[$k]')"
+      _got="$(_compose_unescape_dollar "${_got}")"
+      assert_equal "${_got}" "${_want}"
+    fi
+  done
+}
