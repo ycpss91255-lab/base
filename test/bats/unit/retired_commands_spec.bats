@@ -183,3 +183,17 @@ $output"
   assert_equal "${#headings[@]}" 4
   assert_equal "${#removals[@]}" 4
 }
+
+@test "scan emits registered init warnings in structured output" {
+  export LOG_FORMAT=json
+  echo './run.sh' > README
+  git add README
+  _scan
+  assert_output --partial 'README:1: ./run.sh -> just docker run'
+  local line
+  for line in "${lines[@]}"; do
+    assert_regex "$line" '"severity_text":"WARN"'
+    assert_regex "$line" '"body":"retired_command_in_docs"'
+    assert_regex "$line" '"service.name":"init"'
+  done
+}
