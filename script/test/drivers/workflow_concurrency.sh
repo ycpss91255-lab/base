@@ -19,6 +19,7 @@ function scalar(value,    quote) {
       return ""
     }
     value = substr(value, 2, length(value) - 2)
+    if (quote == "\"" && index(value, "\\")) fail("unsupported escape in scalar")
     if (quote == "\047") gsub(/\047\047/, "\047", value)
     return value
   }
@@ -37,6 +38,7 @@ function compare(group,    prefix, i, other) {
       break
     }
     group = substr(group, RLENGTH + 1)
+    if (continuedName) fail("unsupported multiline workflow name")
     prefix = prefix scalar(name)
   }
   prefix = tolower(prefix group)
@@ -57,7 +59,21 @@ function compare(group,    prefix, i, other) {
 function finish(    i) {
   if (pending) fail("missing concurrency group")
   for (i = 1; i <= groups; i++) compare(values[i])
-  groups = pending = depth = 0
+  groups = pending = depth = scalarDepth = continuedName = 0
+}
+
+function mapping(line,    field) {
+  sub(/^[ \t]*/, "", line)
+  if (!match(line, /^("[^"]+"|\047[^\047]+\047|[A-Za-z0-9_.-]+)[ \t]*:/)) {
+    fail("unsupported mapping or explicit key")
+    return ""
+  }
+  field = substr(line, 1, RLENGTH)
+  value = substr(line, RLENGTH + 1)
+  sub(/^[ \t]*/, "", value)
+  if (value ~ /^#/) value = ""
+  sub(/[ \t]*:$/, "", field)
+  return scalar(field)
 }
 
 FILENAME == "-" {
@@ -84,16 +100,32 @@ FNR == 1 {
     pending = 0
   }
   level[++depth] = indent
-  key[depth] = $1
-  value = $0
-  sub(/^[^:]*:[ \t]*/, "", value)
-  if (value ~ /^#/) value = ""
-  if (depth == 1 && $1 == "name:") name = value
-  if ($1 == "concurrency:" && (depth == 1 || (depth == 3 && key[1] == "jobs:"))) {
+  if (scalarDepth && depth > scalarDepth) {
+    if (key[scalarDepth] == "name") continuedName = 1
+    else fail("unsupported multiline group")
+    next
+  }
+  scalarDepth = 0
+  if (depth == 1 && $0 ~ /^[ \t]*(---|\.\.\.)$/) next
+  if ($0 ~ /^[ \t]*-([ \t]|$)/) next
+  inJobs = depth > 1 && key[1] == "jobs"
+  groupField = pending && depth == pending + 1
+  if (depth > 1 && !(inJobs && depth <= 3) && !groupField) next
+  key[depth] = mapping($0)
+  if ((depth == 1 && key[1] == "jobs") || (inJobs && depth == 2)) {
+    if (value != "") fail("unsupported jobs or job mapping")
+  } else if (depth == 1 && key[1] == "name") {
+    name = value
+    scalarDepth = depth
+  } else if (key[depth] == "concurrency" && (depth == 1 || (inJobs && depth == 3))) {
     if (value == "") pending = depth
-    else values[++groups] = scalar(value)
-  } else if (pending && depth == pending + 1 && $1 == "group:") {
+    else {
+      values[++groups] = scalar(value)
+      scalarDepth = depth
+    }
+  } else if (groupField && key[depth] == "group") {
     values[++groups] = scalar(value)
+    scalarDepth = depth
     pending = 0
   }
 }
