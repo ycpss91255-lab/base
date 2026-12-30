@@ -19,6 +19,12 @@ if [[ -n "${_DOCKER_LIB_SETUP_CMD_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_SETUP_CMD_SOURCED=1
 
+_SETUP_CMD_LIB_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
+# shellcheck disable=SC1091
+source "${_SETUP_CMD_LIB_DIR}/env_emit.sh"
+# shellcheck disable=SC1091
+source "${_SETUP_CMD_LIB_DIR}/env_handover.sh"
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_known_section <section>
 #
@@ -1536,40 +1542,63 @@ _setup_reset() {
   fi
 }
 
-# ════════════════════════════════════════════════════════════════════
-# _setup_apply_commit <stage_dir> <staged> <target> [<staged> <target>]...
-#
-# Move each staged file onto its target, as one unit (base#1270).
-# Returns 0 when every target now holds its staged file. Otherwise every
-# target is left as it was before the call and the return is non-zero:
-#
-#   - a target that exists and is not a regular file (a directory, a
-#     symlink, a fifo) is refused before anything is moved: `mv` onto a
-#     directory puts the file INSIDE it and still exits 0;
-#   - every existing target is copied into <stage_dir>/prev first, and a
-#     failed copy refuses before anything is moved;
-#   - a move that fails, or that does not leave a regular file at the
-#     target with the staged file gone, puts back every target the
-#     earlier moves replaced (or removes it, where there was none).
-#
-# Return 1: refused or rolled back; the caller removes <stage_dir>.
-# Return 2: a restore itself failed. The copies under <stage_dir>/prev
-# are then the only record of the previous set, the error names them,
-# and the caller must leave <stage_dir> in place.
-# ════════════════════════════════════════════════════════════════════
 _setup_apply_commit() {
-  local _sac_stage="${1:?"${FUNCNAME[0]}: missing stage dir"}"
+  (
+    local _fd
+    exec {_fd}< "${1%/*}" || return 1
+    _env_lock "${_fd}" || return 1
+    _setup_commit_locked "$@"
+  )
+}
+
+_setup_commit_locked() {
+  local _sac_stage="${1:?}" _root="${1%/*}" _saved_env=""
   shift
   local -a _sac_src=() _sac_dst=() _sac_had=()
+  if [[ "${_INIT_DEFER_ENV:-}" == 1 ]]; then
+    printf '\n# setup-env-deferred\n' >> "${_sac_stage}/.env.generated" || return 1
+  else
+    _env_stage_handover "${_root}" "${_sac_stage}" || return 1
+  fi
   while (( $# >= 2 )); do
+    case "${2##*/}" in
+      .env|.env.local)
+        if [[ "${_INIT_DEFER_ENV:-}" == 1 || "$2" == "${_saved_env}" ]]; then
+          shift 2
+          continue
+        fi
+        if [[ "$2" == */.env.local && -f "$2" ]]; then
+          shift 2
+          continue
+        fi ;;
+    esac
     _sac_src+=("$1")
     _sac_dst+=("$2")
     shift 2
   done
-  local _sac_n="${#_sac_dst[@]}" _i _d
+  local _sac_n="${#_sac_dst[@]}" _sac_prev="${_sac_stage}/prev"
+  _setup_snapshot_outputs || return 1
+  _setup_replace_outputs
+}
 
+_setup_report_handover() {
+  [[ "${_INIT_DEFER_ENV:-}" != 1 ]] || return 0
+  if [[ "${_saved_env}" == */.env.local ]]; then
+    local _overrides
+    _overrides="$(_env_moved_overrides "${_root}/.env" "${_saved_env}")" || _overrides=""
+    _env_moved_notice setup "${_saved_env}" "${_overrides}"
+  fi
+  if (( _legacy_cache && ! _quiet )) && [[ -n "${_saved_env}" ]]; then
+    _config_backup_notice setup "${_root}/.env" "${_saved_env}"
+  fi
+  _env_warn_backups "${_root}" "${_saved_env}"
+}
+
+_setup_snapshot_outputs() {
+  local _i _d
   for (( _i = 0; _i < _sac_n; _i++ )); do
     _d="${_sac_dst[_i]}"
+    [[ "${_d}" != */.env || ! -L "${_d}" ]] || continue
     if [[ -L "${_d}" ]] || { [[ -e "${_d}" ]] && [[ ! -f "${_d}" ]]; }; then
       _log_err setup apply_output_unusable \
         "display=[setup] apply: ${_d} exists and is not a regular file; apply writes a regular file there. Move it aside and re-run. Nothing was written" \
@@ -1578,7 +1607,6 @@ _setup_apply_commit() {
     fi
   done
 
-  local _sac_prev="${_sac_stage}/prev"
   if ! mkdir -- "${_sac_prev}"; then
     _log_err setup apply_commit_failed \
       "display=[setup] apply: could not create ${_sac_prev} to hold the previous set; nothing was written" \
@@ -1588,8 +1616,8 @@ _setup_apply_commit() {
   for (( _i = 0; _i < _sac_n; _i++ )); do
     _d="${_sac_dst[_i]}"
     _sac_had[_i]=0
-    [[ -e "${_d}" ]] || continue
-    if ! cp -p -- "${_d}" "${_sac_prev}/${_i}"; then
+    [[ -e "${_d}" || -L "${_d}" ]] || continue
+    if ! cp -Pp -- "${_d}" "${_sac_prev}/${_i}"; then
       _log_err setup apply_commit_failed \
         "display=[setup] apply: could not copy ${_d} aside before replacing it; nothing was written" \
         "path=${_d}"
@@ -1597,18 +1625,26 @@ _setup_apply_commit() {
     fi
     _sac_had[_i]=1
   done
+}
 
+_setup_replace_outputs() {
+  local _i _d
   local _sac_failed=-1
   for (( _i = 0; _i < _sac_n; _i++ )); do
     _d="${_sac_dst[_i]}"
     if [[ -d "${_d}" ]] \
         || ! mv -f -- "${_sac_src[_i]}" "${_d}" \
-        || [[ -L "${_d}" || ! -f "${_d}" || -e "${_sac_src[_i]}" ]]; then
+        || [[ -e "${_sac_src[_i]}" || -L "${_sac_src[_i]}" ]] \
+        || [[ ! -f "${_d}" && ! -L "${_d}" ]] \
+        || [[ -L "${_d}" && "${_d}" != "${_saved_env}" ]]; then
       _sac_failed="${_i}"
       break
     fi
   done
-  (( _sac_failed < 0 )) && return 0
+  if (( _sac_failed < 0 )); then
+    _setup_report_handover
+    return
+  fi
 
   # Roll back the failed move and every one before it, newest first.
   local -a _sac_lost=()
@@ -1633,6 +1669,13 @@ _setup_apply_commit() {
     "display=[setup] apply: could not move the new ${_sac_dst[_sac_failed]} into place; the previous files were restored and nothing was changed" \
     "path=${_sac_dst[_sac_failed]}"
   return 1
+}
+
+_setup_finish_ini() {
+  [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
+  # shellcheck source=dist/script/docker/lib/ini_to_toml_migrate.sh
+  source "${_SETUP_LIB_DIR}/ini_to_toml_migrate.sh"
+  _ini_upgrade_finish "$@"
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -1761,6 +1804,17 @@ _setup_apply() {
     esac
   fi
 
+  if [[ -n "${USER_GROUP:-}" ]]; then
+    local _given_group=""
+    _container_group_name "${USER_GROUP}" 0 _given_group
+    if [[ "${_given_group}" != "${USER_GROUP}" ]]; then
+      _log_err setup group_name_invalid \
+        "display=USER_GROUP='${USER_GROUP}': $(_setup_msg errors group_name_invalid)" \
+        "value=${USER_GROUP}"
+      return 1
+    fi
+  fi
+
   if [[ -z "${_base_path}" ]]; then
     _base_path="$(cd -- "${_SETUP_SCRIPT_DIR}/../../../../.." && pwd -P)"
   fi
@@ -1879,10 +1933,16 @@ _setup_apply() {
   fi
 
   if [[ -f "${_prior_env_file}" ]]; then
-    set -o allexport
-    # shellcheck disable=SC1090
-    source "${_prior_env_file}"
-    set +o allexport
+    if [[ "${_legacy_cache}" == 1 ]]; then
+      _load_env "${_prior_env_file}"
+    else
+      local _skipped_lines=""
+      _load_env "${_prior_env_file}" _skipped_lines
+      if [[ -n "${_skipped_lines}" ]]; then
+        _log_warn setup env_lines_skipped \
+          "display=$(_setup_msg warnings env_lines_skipped): ${_prior_env_file}:${_skipped_lines}"
+      fi
+    fi
   fi
 
   # ── Detections ──
@@ -1890,7 +1950,13 @@ _setup_apply() {
   local hardware="" docker_hub_user="" gpu_detected="" gui_detected="" image_name=""
   local ws_path="${WS_PATH:-}"
 
-  detect_user_info       user_name user_group user_uid user_gid
+  local host_group=""
+  detect_user_info       user_name user_group user_uid user_gid host_group
+  if [[ "${host_group}" != "${user_group}" ]]; then
+    _log_warn setup group_name_replaced \
+      "display=$(_setup_msg warnings group_name_replaced): '${host_group}' -> '${user_group}' (GID ${user_gid})" \
+      "from=${host_group}" "to=${user_group}" "gid=${user_gid}"
+  fi
   detect_hardware        hardware
   detect_docker_hub_user docker_hub_user
   detect_gpu             gpu_detected
@@ -1971,6 +2037,11 @@ _setup_apply() {
     esac
   done
 
+  local _checked_key="" _checked_value=""
+  for _arg in "TZ=${tz}" "APT_MIRROR_UBUNTU=${apt_mirror_ubuntu}" "APT_MIRROR_DEBIAN=${apt_mirror_debian}"; do
+    _env_checked_line setup.toml "${_arg}" _checked_key _checked_value || return 1
+  done
+
   # TARGETARCH override: scalar `[build] target_arch` sits alongside
   # the arg_N list. Empty = let BuildKit auto-fill from host /
   # --platform (no --build-arg passed, no compose build.arg emitted).
@@ -2042,6 +2113,8 @@ _setup_apply() {
   fi
 
   _reconcile_workspace_path "${_base_path}" "${_repo_conf}" _vol_k _vol_v ws_path
+  local _reconcile_rc=$?
+  (( _reconcile_rc == 0 )) || return "${_reconcile_rc}"
 
   # The photograph is compared HERE, where the mutation happens, rather
   # than beside the writes -- `--print-resolved` returns further down and
@@ -2343,12 +2416,6 @@ _setup_apply() {
     "${project_name_pending}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
 
-  # `.env`: the container-bound defaults, regenerated every apply. The
-  # `[environment]` list and the [lifecycle] WATCHDOG_* block land here
-  # rather than in compose's `environment:`, so `.env.local` can override
-  # them (compose ranks `environment:` above `env_file`). `.env.generated`
-  # is passed in as the interpolation source for `${VAR}` references,
-  # which an env_file value would otherwise carry through literally.
   write_container_env "${_stg_container_env_file}" \
     "${_env_str}" "${watchdog_env_str}" "${_stg_env_file}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
@@ -2397,20 +2464,6 @@ _setup_apply() {
   # Every emitter succeeded: commit the set as one unit. The legacy
   # cache's backup is staged too, so it lands with the set or not at all.
   local -a _commit=()
-  local _legacy_backup=""
-  if (( _legacy_cache )); then
-    _legacy_backup="$(_config_backup_path "${_container_env_file}")"
-    if ! _config_backup_is_copy "${_container_env_file}" "${_legacy_backup}"; then
-      if ! cp -- "${_container_env_file}" "${_stage_dir}/.env.bak"; then
-        _log_err setup apply_commit_failed \
-          "display=[setup] apply: could not back up the legacy cache ${_container_env_file}; nothing was written" \
-          "path=${_container_env_file}"
-        rm -rf -- "${_stage_dir}"
-        return 1
-      fi
-      _commit+=("${_stage_dir}/.env.bak" "${_legacy_backup}")
-    fi
-  fi
   _commit+=("${_stg_env_file}" "${_env_file}")
   _commit+=("${_stg_container_env_file}" "${_container_env_file}")
   if [[ -e "${_stg_env_local_file}" ]]; then
@@ -2422,8 +2475,8 @@ _setup_apply() {
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
-  if [[ -n "${_legacy_backup}" && "${_quiet}" -eq 0 ]]; then
-    _config_backup_notice setup "${_container_env_file}" "${_legacy_backup}"
+  if (( ! _output_set )); then
+    _setup_finish_ini "${_base_path}" apply || return 1
   fi
 
   _report_config_components "${_base_path}" ${_cfg_components[@]+"${_cfg_components[@]}"}

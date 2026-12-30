@@ -192,11 +192,6 @@ _carry_project_name() {
 # _compute_project_name puts PROJECT_NAME in scope for the current
 # invocation.
 #
-# Normal path: `_load_env` has just sourced `.env.generated`, which carries
-# the PROJECT_NAME `setup apply` resolved, so there is nothing to compute --
-# recomputing over it is exactly how a resolved project name used to be
-# discarded.
-#
 # Fallback path: no `.env.generated` at all, in a SELF-MANAGED checkout
 # (base self-use / pre-bootstrap). Then, and only then, _resolve_project_name
 # derives one from whatever is in scope. A `.env.generated` that exists but
