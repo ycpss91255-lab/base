@@ -1199,3 +1199,12 @@ _run_setup_deploy() {
   assert_output --partial "[setup] deploy plan:"
   assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
 }
+
+@test "setup.sh deploy: unknown flag starting with --dry-run still reaches both hooks" {
+  _seed_deploy_hooks
+  _run_setup_deploy --base-path "${BATS_TEST_TMPDIR}" --dry-runx
+  assert_failure 1
+  assert_output --partial "Unknown argument: --dry-runx"
+  assert_hook_argv pre deploy --base-path "${BATS_TEST_TMPDIR}" --dry-runx
+  assert_hook_argv post deploy --base-path "${BATS_TEST_TMPDIR}" --dry-runx
+}
