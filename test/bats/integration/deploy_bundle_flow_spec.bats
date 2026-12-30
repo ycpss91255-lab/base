@@ -476,3 +476,38 @@ SH
   assert_equal "$(cat "${_target}")" "SITE_TOKEN=linked"
   assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=linked"
 }
+
+@test "deploy flow: mkdir failure on output dir preserves exit code rc=143 (#2851)" {
+  local _out="${TMP_ROOT}/out-mkdir-fail"
+  cat > "${SHIM}/mkdir" <<SH
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  if [[ "\${_a}" == "${_out}" ]]; then
+    exit 143
+  fi
+done
+PATH="\${PATH#${SHIM}:}" exec mkdir "\$@"
+SH
+  chmod +x "${SHIM}/mkdir"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_output --partial "rc=143"
+  refute_output --partial "(rc=1)"
+  assert_equal "${status}" 143
+  refute [ -e "${_out}" ]
+}
+
+@test "deploy flow: backup path occupied by a directory exits non-zero and leaves existing files untouched (#2851)" {
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  printf 'OLD-COMPOSE\n' > "${BUNDLE}/compose.yaml"
+  mkdir "${BUNDLE}/config/camera.yaml.bak"
+  printf 'keep-dir\n' > "${BUNDLE}/config/camera.yaml.bak/marker"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_failure
+  assert_output --partial "${BUNDLE}/config/camera.yaml.bak"
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "site: mine"
+  assert_equal "$(cat "${BUNDLE}/compose.yaml")" "OLD-COMPOSE"
+  [ -d "${BUNDLE}/config/camera.yaml.bak" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak/marker")" "keep-dir"
+}
