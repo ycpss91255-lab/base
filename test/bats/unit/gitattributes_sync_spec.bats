@@ -62,8 +62,8 @@ _repo() {
 @test "_canonical_gitattributes_block: keeps *.bat and *.cmd CRLF on checkout (base#2246)" {
   run _canonical_gitattributes_block
   assert_success
-  assert_line '*.bat text eol=crlf'
-  assert_line '*.cmd text eol=crlf'
+  assert_line '*.bat text=auto eol=crlf'
+  assert_line '*.cmd text=auto eol=crlf'
 }
 
 # why: The sync finds its block by these two lines; a block that does not
@@ -446,6 +446,98 @@ _crlf() {
 @test "_sync_gitattributes: an LF block stacked above a CRLF one is refused, file unchanged (base#2253)" {
   { _canonical_gitattributes_block; printf '\n'; _canonical_gitattributes_block | _crlf; } > "${ATTRS}"
   _assert_refused_unchanged
+}
+
+@test "_sync_gitattributes: CRLF-committed .bat and .cmd stay clean in worktree and fresh clone after sync (base#2252)" {
+  local _work="${SCRATCH}/repo" _clone="${SCRATCH}/clone"
+  mkdir -p "${_work}"
+  git -C "${_work}" init -q
+  git -C "${_work}" config user.email t@t
+  git -C "${_work}" config user.name t
+  git -C "${_work}" config core.autocrlf false
+  printf 'echo one\r\necho two\r\n' > "${_work}/run.bat"
+  printf 'echo one\r\necho two\r\n' > "${_work}/run.cmd"
+  git -C "${_work}" add -- run.bat run.cmd
+  git -C "${_work}" commit -q -m "add crlf scripts"
+  run git -C "${_work}" ls-files --eol -- run.bat
+  assert_success
+  assert_output --partial "i/crlf"
+  run git -C "${_work}" ls-files --eol -- run.cmd
+  assert_success
+  assert_output --partial "i/crlf"
+
+  run _sync_gitattributes "${_work}/.gitattributes"
+  assert_success
+  touch -t 202001010000 "${_work}/run.bat" "${_work}/run.cmd"
+
+  run git -C "${_work}" status --porcelain -- run.bat run.cmd
+  assert_success
+  assert_output ""
+  run git -C "${_work}" diff-index --exit-code HEAD -- run.bat run.cmd
+  assert_success
+  assert_output ""
+
+  git -C "${_work}" add -- .gitattributes
+  git -C "${_work}" commit -q -m "sync gitattributes"
+  git clone -q "${_work}" "${_clone}"
+  run git -C "${_clone}" status --porcelain
+  assert_success
+  assert_output ""
+  run git -C "${_clone}" diff-index --exit-code HEAD
+  assert_success
+  assert_output ""
+}
+
+@test "_sync_gitattributes: new .bat and .cmd under text=auto eol=crlf are stored as LF and checked out as CRLF (base#2252)" {
+  local _work="${SCRATCH}/repo" _clone="${SCRATCH}/clone"
+  mkdir -p "${_work}"
+  git -C "${_work}" init -q
+  git -C "${_work}" config user.email t@t
+  git -C "${_work}" config user.name t
+  git -C "${_work}" config core.autocrlf false
+  run _sync_gitattributes "${_work}/.gitattributes"
+  assert_success
+
+  printf 'echo one\r\necho two\r\n' > "${_work}/new.bat"
+  printf 'echo one\r\necho two\r\n' > "${_work}/new.cmd"
+  git -C "${_work}" add -- .gitattributes new.bat new.cmd
+  git -C "${_work}" commit -q -m "add new scripts"
+
+  run git -C "${_work}" ls-files --eol -- new.bat
+  assert_success
+  assert_output --partial "i/lf"
+  run git -C "${_work}" ls-files --eol -- new.cmd
+  assert_success
+  assert_output --partial "i/lf"
+  printf 'echo one\necho two\n' > "${SCRATCH}/want_lf"
+  git -C "${_work}" show HEAD:new.bat > "${SCRATCH}/blob_bat"
+  git -C "${_work}" show HEAD:new.cmd > "${SCRATCH}/blob_cmd"
+  run cmp -- "${SCRATCH}/want_lf" "${SCRATCH}/blob_bat"
+  assert_success
+  run cmp -- "${SCRATCH}/want_lf" "${SCRATCH}/blob_cmd"
+  assert_success
+
+  git clone -q "${_work}" "${_clone}"
+  run git -C "${_clone}" ls-files --eol -- new.bat
+  assert_success
+  assert_output --partial "i/lf"
+  assert_output --partial "w/crlf"
+  run git -C "${_clone}" ls-files --eol -- new.cmd
+  assert_success
+  assert_output --partial "i/lf"
+  assert_output --partial "w/crlf"
+  printf 'echo one\r\necho two\r\n' > "${SCRATCH}/want_crlf"
+  run cmp -- "${SCRATCH}/want_crlf" "${_clone}/new.bat"
+  assert_success
+  run cmp -- "${SCRATCH}/want_crlf" "${_clone}/new.cmd"
+  assert_success
+  run git -C "${_clone}" status --porcelain
+  assert_success
+  assert_output ""
+  [ "$(git -C "${_work}" check-attr text -- new.bat | sed 's/.*: //')" = "auto" ]
+  [ "$(git -C "${_work}" check-attr text -- new.cmd | sed 's/.*: //')" = "auto" ]
+  [ "$(git -C "${_work}" check-attr eol -- new.bat | sed 's/.*: //')" = "crlf" ]
+  [ "$(git -C "${_work}" check-attr eol -- new.cmd | sed 's/.*: //')" = "crlf" ]
 }
 
 # ── A malformed block ──────────────────────────────────────────────────────
