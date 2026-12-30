@@ -748,14 +748,6 @@ _ini_upgrade_finish() {
   return "${_rc}"
 }
 
-# A refusal in any row is then reported to the CALLER as a non-zero
-# answer, and that is the half that makes the containment hold. Nothing
-# downstream of the resync knows a migration was declined: `main` goes on
-# to call setup, which seeds a setup.toml from the template defaults, and
-# the seeded file satisfies this function's own `! -f target` gate. The
-# surviving INI would stop taking effect and would never be converted
-# again. Declining quietly, the way _migrate_smoke_tree declines, is only
-# safe because nothing later writes the smoke tree.
 _migrate_ini_to_toml() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
   local _rc=0

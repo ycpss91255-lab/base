@@ -1687,7 +1687,6 @@ _setup_apply_commit() {
   return 1
 }
 
-# ════════════════════════════════════════════════════════════════════
 _setup_finish_ini() {
   [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
   # shellcheck source=dist/script/docker/lib/ini_to_toml_migrate.sh
@@ -1695,6 +1694,7 @@ _setup_finish_ini() {
   _ini_upgrade_finish "$@"
 }
 
+# ════════════════════════════════════════════════════════════════════
 # _setup_apply
 #
 # Subcommand handler for `setup.sh apply`. Regenerates .env.generated +

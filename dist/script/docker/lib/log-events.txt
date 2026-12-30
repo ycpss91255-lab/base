@@ -262,8 +262,6 @@ init_failed
 init_rollback
 init_rollback_failed
 
-# ini_to_toml_migrate.sh (INI-to-TOML format migration; emitted under
-# the init service because init.sh is the only caller)
 ini_to_toml_migrated
 upgrade_source_kept
 upgrade_source_ignored
