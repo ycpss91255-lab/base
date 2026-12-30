@@ -16,6 +16,28 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "add then remove restores adjacent header comments byte for byte" {
+  printf '[[build.args]]\nkey = "A"\nvalue = "1"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$TEMP_DIR/setup.toml"
+  _assert_roundtrip build.arg B=2
+  printf '[environment]\nenv_1 = "A=1"\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$TEMP_DIR/setup.toml"
+  _assert_roundtrip environment.env B=2
+  cp /source/dist/setup.toml "$TEMP_DIR/setup.toml"
+  _assert_roundtrip build.arg B=2
+}
+
+@test "add leaves detached comments and multiline string content in place" {
+  local file="$TEMP_DIR/setup.toml"
+  local first='[environment]\nenv_1 = """A=one\\\n# still data"""\n# detached\n'
+  printf '%b\n[network]\nmode = "host"\n' "$first" > "$file"
+  run main add environment.env B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'environment\tenv_1\tA=one# still data'
+  printf '%b\nenv_2 = "B=2"\n[network]\nmode = "host"\n' "$first" > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+}
+
 @test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
   local lang dir cmd
   for lang in en zh-TW zh-CN ja; do
