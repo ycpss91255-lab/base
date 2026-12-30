@@ -2518,3 +2518,37 @@ EOF
     done
   done
 }
+
+@test "upgrade init skips tracking for existing TOML without conversion records (#3037)" {
+  local _repo="$TEMP_DIR/unrecorded" _ini _toml _fail
+  _i3037_mock_docker
+  _i3037_init_repo "$_repo"
+  cd "$_repo"
+  export REAL_GIT="$(command -v git)" TRACE_FILE="$TEMP_DIR/tracking"
+  cat > "$TEMP_DIR/mock/git" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" --error-unmatch "* && " $* " == *" .setup.conf "* ]]; then
+  touch "$TRACE_FILE"
+  if [[ $FAIL_TRACKING == yes ]]; then exit 128; fi
+fi
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$TEMP_DIR/mock/git"
+  for _fail in yes no; do
+    export FAIL_TRACKING="$_fail"
+    for _ini in private host; do
+      for _toml in private host; do
+        printf '[network]\nipc = %s\n' "$_ini" > .setup.conf
+        printf '[network]\nipc = "%s"\n' "$_toml" > setup.toml
+        cp .setup.conf "$TEMP_DIR/input"
+        cp setup.toml "$TEMP_DIR/active"
+        _i3037_run_upgrade_init
+        refute [ -e "$TRACE_FILE" ]
+        assert_output --partial '.setup.conf'
+        cmp "$TEMP_DIR/input" .setup.conf
+        cmp "$TEMP_DIR/active" setup.toml
+        refute [ -e .setup.conf.bak ]
+      done
+    done
+  done
+}
