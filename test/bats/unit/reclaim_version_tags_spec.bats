@@ -226,6 +226,18 @@ removed() {
   removed v1.0.0
 }
 
+@test "prune does not widen the default release window for TEST_TOOLS_IMAGE" {
+  for version in v6.0.0 v7.0.0; do
+    checkout "$STATE/$version" "$version"
+    echo "$STATE/$version" >> "$STATE/dirs"
+  done
+  export TEST_TOOLS_IMAGE=test-tools:v8.0.0
+  images v8.0.0 v5.0.0 v3.0.0 v2.0.0 v0.1.0
+  prune
+  assert_success
+  removed v0.1.0
+}
+
 @test "prune retires a release that TEST_TOOLS_IMAGE does not name exactly" {
   images v1.0.0
   for image in unset '' registry.example/team/test-tools:v1.0.0 test-tools:v1.0.0-rc1; do
