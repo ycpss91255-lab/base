@@ -853,3 +853,11 @@ TZ=Europe/${REGION} x'
   _loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s" "$TZ|$APT_MIRROR_UBUNTU|$APT_MIRROR_DEBIAN"' bash "${_env}")"
   assert_equal "${_loaded}" 'Europe/Paris x|mirror/Paris/a b|mirror/Paris/c d'
 }
+
+@test "write_container_env expands unescaped references inside quoted cache values" {
+  local _cache="${TEMP_DIR}/.env.generated" _out="${TEMP_DIR}/.env"
+  export USER_NAME=bob
+  printf '%s\n' 'USER_NAME=alice' 'TZ="${USER_NAME}"' > "${_cache}"
+  write_container_env "${_out}" 'COPY=${TZ}' "" "${_cache}"
+  assert_equal "$(grep '^COPY=' "${_out}")" "COPY='\"alice\"'"
+}
