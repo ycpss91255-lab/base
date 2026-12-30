@@ -364,3 +364,20 @@ $output"
   for n in {1..7}; do _expect README "$n" --no-env 'Remove this option'; done
   assert_equal "${#lines[@]}" 8
 }
+
+@test "CRLF and LF produce identical retired command warnings" {
+  local ending baseline=''
+  for ending in '' $'\r'; do
+    printf '%s\n' "just build$ending" "./run.sh$ending" "just build-x$ending" > README
+    git add README
+    _scan
+    _expect README 1 'just build' 'just docker build'
+    _expect README 2 ./run.sh 'just docker run'
+    assert_equal "${#lines[@]}" 3
+    if [[ -z "$baseline" ]]; then
+      baseline="$(cut -d ' ' -f 2- <<< "$output")"
+    else
+      assert_equal "$(cut -d ' ' -f 2- <<< "$output")" "$baseline"
+    fi
+  done
+}
