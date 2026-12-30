@@ -87,3 +87,30 @@ jobs:
 YAML
   _clean
 }
+
+_invalid() {
+  printf '%s\n' "$1" > "$WF_DIR/bad.yaml"
+  run _check
+  assert_failure
+  assert_output --partial "bad.yaml"
+  assert_output --regexp "$2"
+}
+
+@test "workflow-concurrency: a leading expression leaves no prefix" {
+  _invalid 'concurrency: ${{ github.ref }}' 'prefix|empty'
+}
+
+@test "workflow-concurrency: flow mappings and block scalars fail explicitly" {
+  _invalid 'concurrency: {group: ci}' 'unsupported|flow|mapping'
+  _invalid $'concurrency:\n  group: >-\n    ci' 'unsupported|block|scalar'
+}
+
+@test "workflow-concurrency: missing group fails explicitly" {
+  _invalid $'concurrency:\n  cancel-in-progress: true' 'group'
+}
+
+@test "workflow-concurrency: an empty directory fails explicitly" {
+  run _check
+  assert_failure
+  assert_output --partial "no workflow files"
+}
