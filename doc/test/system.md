@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **40 tests**.
+System specs under `test/bats/system/`: **43 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -163,7 +163,7 @@ concurrent `deploy.sh up` calls would race for that name.
 | `sys stage builds and configures user when BASE_IMAGE ends with a non-root user (#2591)` | - |
 | `sys stage builds and configures user when BASE_IMAGE ends with root (#2591)` | - |
 
-### test/bats/system/runtime_test_smoke_spec.bats (5)
+### test/bats/system/runtime_test_smoke_spec.bats (8)
 
 | Test | Description |
 |------|-------------|

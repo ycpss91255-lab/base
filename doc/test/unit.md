@@ -10026,7 +10026,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (189)
+### test/bats/unit/template_spec.bats (198)
 
 | Test | Description |
 |------|-------------|
