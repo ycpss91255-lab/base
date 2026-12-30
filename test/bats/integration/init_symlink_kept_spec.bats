@@ -186,3 +186,31 @@ check_links() {
     [[ "$line" != *"$repo/$path"* ]]
   done
 }
+
+@test "test_rerun_advice 新 repo 的連結警告符合移除後重跑 init 的實際結果" {
+  local once=(script/entrypoint.sh "${scaffold[@]}") first path warning
+  plant_links "${once[@]}" "${existing[@]}"
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  check_links missing "${once[@]}" "${existing[@]}"
+  first="$output"
+  rm -- "${once[@]}" "${existing[@]}"
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  for path in "${existing[@]}"; do
+    [[ -f "$path" && ! -L "$path" ]]
+    warning="$(grep -F WARN <<< "$first" | grep -F "$path ->")"
+    grep -Ei 're-?run init' <<< "$warning"
+    [[ ! "$warning" =~ (won\'t|will\ not|cannot) ]]
+  done
+  for path in "${once[@]}"; do
+    [[ ! -e "$path" && ! -L "$path" ]]
+  done
+  for path in "${once[@]}"; do
+    warning="$(grep -F WARN <<< "$first" | grep -F "$path ->")"
+    echo "$warning"
+    grep -Ei "re-?run.*init.*(will not|won't|does not|doesn't|cannot).*(creat|restor|generat|bring back|replace)" <<< "$warning"
+    grep -Ei 'first|initial|new repo' <<< "$warning"
+    grep -Ei 'manually|yourself|by hand' <<< "$warning"
+  done
+}
