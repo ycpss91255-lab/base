@@ -177,3 +177,16 @@ _live_owner() {
   run grep -Eq '^(cp|rm) ' "$STATE/calls"
   assert_failure 1
 }
+
+# why: next deploy reclaims SIGKILL residue.
+@test "next deploy reclaims SIGKILL residue" {
+  _fixture
+  AT=cp SIGNAL=KILL _deploy
+  assert_failure 137
+  local stale
+  stale=$(cat "$STATE/last")
+  [ -f "$STATE/owners/$stale" ]
+  _deploy
+  assert_success
+  [ ! -e "$STATE/owners/$stale" ]
+}

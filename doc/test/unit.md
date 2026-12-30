@@ -3183,7 +3183,7 @@ not inherit it.
 | `_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)` | - |
 | `_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)` | - |
 
-### test/bats/unit/deploy_extract_container_spec.bats (6)
+### test/bats/unit/deploy_extract_container_spec.bats (7)
 
 Deploy extraction must isolate each invocation and recover only abandoned
 containers.
@@ -3196,6 +3196,7 @@ containers.
 | `create interruption removes container and work directory` | create interruption removes container and work directory. |
 | `legacy name survives a successful deploy` | legacy name survives a successful deploy. |
 | `create failure preserves status and existing containers` | create failure preserves status and existing containers. |
+| `next deploy reclaims SIGKILL residue` | next deploy reclaims SIGKILL residue. |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 
