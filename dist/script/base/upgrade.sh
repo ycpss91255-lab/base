@@ -418,12 +418,17 @@ _was_untracked_before_upgrade() {
 }
 
 _check_failed_pull_remote() {
-  local _target="$1" _rc=0 _msg _cmd
+  local _target="${1:?"${FUNCNAME[0]}: missing target_ver"}"
+  local _rc=0 _msg _cmd _display_remote="${TEMPLATE_REMOTE}"
+  local _userinfo='^([Hh][Tt][Tt][Pp][Ss]?://)[^/?#]*@(.*)$'
+  if [[ "${_display_remote}" =~ ${_userinfo} ]]; then
+    _display_remote="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+  fi
   git ls-remote --exit-code "${TEMPLATE_REMOTE}" "refs/tags/${_target}" "refs/heads/${_target}" >/dev/null 2>&1 || _rc=$?
   case "${_rc}" in
     0) return 0 ;;
     2)
-      printf -v _cmd 'git ls-remote --tags %q' "${TEMPLATE_REMOTE}"
+      printf -v _cmd 'git ls-remote --tags %q' "${_display_remote}"
       case "${_LANG:-en}" in
         zh-TW) _msg="遠端找不到版本 ${_target}。列出可用版本：" ;;
         zh-CN) _msg="远程仓库中找不到版本 ${_target}。列出可用版本：" ;;
@@ -439,7 +444,7 @@ _check_failed_pull_remote() {
         ja) _msg="リモートリポジトリを読み取れません" ;;
         *) _msg="Could not read remote repository" ;;
       esac
-      _error upgrade_fetch_failed "${_msg}: ${TEMPLATE_REMOTE}"
+      _error upgrade_fetch_failed "${_msg}: ${_display_remote}"
       ;;
   esac
 }
@@ -470,7 +475,7 @@ _abort_failed_subtree_pull() {
       exit 1
     fi
     _log_warn upgrade upgrade_merge_aborted "display=subtree pull left a conflicted merge in progress; aborted it so the repo is not left mid-merge." "status=${_rc}"
-  else
+  elif git diff-index --quiet HEAD && git diff-index --quiet --cached HEAD; then
     _check_failed_pull_remote "${_target}"
   fi
 
