@@ -268,8 +268,11 @@ Usage: ./setup.sh [<subcommand>] [-h|--help] [--base-path <path>] [--lang <en|zh
 
 Regenerate .env / .env.generated / compose.yaml from setup.toml + system
 detection. The standard name is ours, a suffix marks a local variant:
-`.env` is regenerated here, and `.env.local` is yours -- scaffolded once,
-never rewritten, and loaded after `.env` so its keys win.
+`.env` is regenerated here. Compose loads `.env.local` last, so its keys win.
+If you have a nonempty hand-written `.env`, apply moves it to `.env.local`
+or backs it up if `.env.local` already exists. Apply also backs up edits
+to a generated `.env`. Copy settings you need from `.env.bak` or the
+numbered backup into `.env.local`.
 Normally invoked indirectly via `./build.sh --setup` or `./setup_tui.sh`
 Save; run directly for non-interactive / scripted / CI use.
 
@@ -427,7 +430,11 @@ Apply-only options (ADR-00000036):
                         `[[volumes]]` entry) is refused instead, and the
                         plain `apply` settles it. A missing absolute
                         source triggers this rewrite only for a workspace
-                        mount targeting /home/<user>/work or /work.
+                        mount targeting /home/<user>/work or /work
+                        supplied by setup.toml itself. If setup.local.toml
+                        or the file selected by --local-conf supplies the
+                        stale mount, --output proceeds with a warning and
+                        leaves both configuration files unchanged.
 
 Outputs (apply only — both derived artifacts, gitignored):
   <output>/.env.generated   Resolved variables + SETUP_* drift metadata
