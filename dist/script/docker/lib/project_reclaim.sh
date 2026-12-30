@@ -1077,26 +1077,21 @@ _reclaim_pinned_tool_tags() {
   # invocation can prove is in use without asking anything, and on a first
   # run it has no network yet to be found by.
   _paths=("${_root}" "${_paths[@]+"${_paths[@]}"}")
-  local _p _tag _rc _diagnostics _flags=$-
+  local _p _tag _rc _diagnostics
   for _p in "${_paths[@]}"; do
     _rc=0
     _tag="$(
-      set +x
       exec 3>&1
-      _diagnostics="$(
-        {
-          [[ "${_flags}" != *x* ]] || set -x
-          _reclaim_tool_tag_for_path "${_p}" || _rc=$?
-        } 2>&1 >&3
-        printf .
-        exit "${_rc}"
-      )" || _rc=$?
+      _diagnostics="$(_reclaim_tool_tag_for_path "${_p}" 2>&1 >&3)" || _rc=$?
       if (( _rc == 1 )) && [[ "${_p}" != "${_root}" && ! -e "${_p}" ]]; then
         _log_info reclaim reclaim_tool_checkout_vanished \
           "display=skipping checkout ${_p} because it disappeared during the scan." "checkout=${_p}" >&2
         exit 2
       fi
-      printf '%s' "${_diagnostics%.}" >&2
+      if [[ -n "${_diagnostics}" ]]; then
+        _log_warn reclaim reclaim_tool_pin_diagnostics \
+          "display=${_diagnostics}" "checkout=${_p}"
+      fi
       exit "${_rc}"
     )" || _rc=$?
     if (( _rc == 2 )); then
