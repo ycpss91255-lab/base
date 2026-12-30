@@ -2044,3 +2044,76 @@ _i3037_subtree_add_repo() {
   assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
   assert_equal "$(stat -c %a "${_repo}/.setup.conf.local.bak.1")" "600"
 }
+
+@test "upgrade init keeps active TOML and warns when INI is edited after a previous upgrade succeeded (#3037)" {
+  local _repo="${TEMP_DIR}/succeeded-reedit"
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  git -C "${_repo}" add setup.toml
+  git -C "${_repo}" commit -q -m "chore: finish first upgrade"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/first.toml"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
+
+  printf '[network]\nipc = shareable\n' > "${_repo}/.setup.conf"
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  chmod 600 "${_repo}/.setup.conf" "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf" "${TEMP_DIR}/edited.conf"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/edited.local"
+
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "${TEMP_DIR}/first.toml" "${_repo}/setup.toml"
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  grep -Fq 'ipc = "private"' "${_repo}/setup.toml"
+  grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/edited.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf")" "600"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+}
+
+@test "upgrade init does not overwrite TOML when reading a legacy conversion record without merge commit (#3037)" {
+  local _repo="${TEMP_DIR}/legacy-record" _pre_head _rec _f1 _f2
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _pre_head="$(git -C "${_repo}" rev-parse HEAD)"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
+  _rec="$(git -C "${_repo}" rev-parse --git-path base-converted.setup.conf.local)"
+  [[ "${_rec}" == /* ]] || _rec="${_repo}/${_rec}"
+  assert [ -f "${_rec}" ]
+  read -r _f1 _f2 _ < "${_rec}"
+  printf '%s %s\n' "${_f1}" "${_f2}" > "${_rec}"
+
+  git -C "${_repo}" reset -q --hard "${_pre_head}"
+  rm -f "${_repo}/setup.toml"
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  chmod 600 "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/edited.local"
+
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+}
