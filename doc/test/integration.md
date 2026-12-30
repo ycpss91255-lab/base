@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **870 tests**.
+Integration specs under `test/bats/integration/`: **864 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -53,27 +53,12 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
 
-### test/bats/integration/compose_handover_spec.bats (17)
+### test/bats/integration/completions_keep_spec.bats (2)
 
 | Test | Description |
 |------|-------------|
-| `upgrade regenerates an untouched generated compose.yaml without backup (base#2852)` | - |
-| `upgrade regenerates an empty compose.yaml without backup (base#2852)` | - |
-| `upgrade generates a missing compose.yaml without backup (base#2852)` | - |
-| `build on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
-| `run on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
-| `build on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
-| `run on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
-| `init on a first install backs up a hand-written compose.yaml and warns (base#2852)` | - |
-| `init on a first install keeps both hand-written .env and hand-written compose.yaml (base#2852)` | - |
-| `upgrade leaves a hand-written compose.yaml untouched until the first build backs it up (base#2852)` | - |
-| `upgrade leaves an edited compose.yaml untouched until the first apply backs it up (base#2852)` | - |
-| `upgrade leaves a hand-written compose.yaml untouched until the first run backs it up (base#2852)` | - |
-| `upgrade that fails after resync restores a hand-written compose.yaml unchanged (base#2852)` | - |
-| `upgrade writes setup.toml changes into an untouched compose.yaml and build stays silent (base#2852)` | - |
-| `upgrade updates a compose.yaml without checksum that has no extra lines (base#2852)` | - |
-| `upgrade leaves a compose.yaml without checksum but with extra lines until the first build backs it up (base#2852)` | - |
-| `apply backs up a compose.yaml written while it waits for the repo lock (base#2852)` | - |
+| `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
+| `real just: a user's own files survive install and uninstall (#2956)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
@@ -1566,7 +1551,7 @@ costs this repo nothing.
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
 
-### test/bats/integration/prev_release_upgrade_spec.bats (19)
+### test/bats/integration/prev_release_upgrade_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -1589,6 +1574,15 @@ costs this repo nothing.
 | `an interval the history can no longer supply can be named by hand and re-run (base#1097)` | Every warning this runner emits leaves a consumer owed work, and until the interval can be named by hand none of them could be acted on: the released driver commits at Step 4, so the merge the interval was read from is gone before the user has seen the message. The arm drives the recovery through `just base init`, which is what the message tells them to run, on a tree where the automatic path has already correctly declined |
 | `a released upgrade.sh retires the stale devel-scoped restart default (base#1110)` | The population base#1110's migration exists for is a repo arriving from before the rescope, and the defect was that no such repo could reach it. This is that repo, driven by its own released driver over a real pull, reading the answer out of the file the readers use -- the one arm that was impossible to write while the gate read the tree the pull replaces |
 | `a released upgrade.sh leaves a post-rescope restart = no alone (base#1110)` | The fail-safe is the other half, and it is the half the old gate was built to protect: past the rescope a `no` cannot be told from a choice somebody made, so a repo whose interval STARTS at the rescope must keep the value it arrived with. An arm that only proved the rewrite would pass just as well over a migration that rewrote everybody's |
+| `a released upgrade.sh failing after init keeps .setup.conf, .setup.conf.local and prior backups, and retry + build uses old settings (#3037)` | - |
+| `a released upgrade.sh failing after init keeps .setup.conf and .setup.conf.local without prior backups (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files and prior backups, never commits them, and the retry builds with them (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files in place when no backup exists (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init adopts .setup.conf.local edits made before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and modified .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)` | - |
 
 ### test/bats/integration/release_archive_contract_spec.bats (11)
 
