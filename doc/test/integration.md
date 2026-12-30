@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **869 tests**.
+Integration specs under `test/bats/integration/`: **870 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -53,7 +53,7 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
 
-### test/bats/integration/compose_handover_spec.bats (16)
+### test/bats/integration/compose_handover_spec.bats (17)
 
 | Test | Description |
 |------|-------------|
@@ -73,6 +73,7 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `upgrade writes setup.toml changes into an untouched compose.yaml and build stays silent (base#2852)` | - |
 | `upgrade updates a compose.yaml without checksum that has no extra lines (base#2852)` | - |
 | `upgrade leaves a compose.yaml without checksum but with extra lines until the first build backs it up (base#2852)` | - |
+| `apply backs up a compose.yaml written while it waits for the repo lock (base#2852)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 

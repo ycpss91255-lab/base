@@ -360,3 +360,30 @@ _legacy_compose() {
   _assert_same legacy_compose compose.yaml.bak
   _assert_compose_generated
 }
+
+@test "apply backs up a compose.yaml written while it waits for the repo lock (base#2852)" {
+  _clone
+  mkfifo "${TMP_ROOT}/release"
+  (
+    exec {_fd}< "${REPO_DIR}"
+    flock -x "${_fd}"
+    : > "${TMP_ROOT}/held"
+    read -r -t 60 _ <> "${TMP_ROOT}/release"
+  ) 3>&- &
+  local _holder=$!
+  until [[ -e "${TMP_ROOT}/held" ]]; do
+    sleep 0.1
+  done
+  bash script/setup.sh apply > "${TMP_ROOT}/apply.log" 2>&1 3>&- &
+  local _apply=$!
+  sleep 5
+  assert [ ! -e compose.yaml ]
+  _hand_compose
+  printf '\n' > "${TMP_ROOT}/release"
+  local _rc=0
+  wait "${_apply}" || _rc=$?
+  wait "${_holder}"
+  assert_equal "${_rc}" "0"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
