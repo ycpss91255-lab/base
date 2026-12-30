@@ -1233,3 +1233,32 @@ EOS
   run cat "${DOCKER_RMI_LOG}"
   assert_output ""
 }
+
+@test "build.sh keeps the foreign image that the pre-build hook left on the tag, not the one it replaced (base#1551)" {
+  local _other="${TEMP_DIR}/other_repo" _other_id
+  local _own="sha256:aaaa111111110000000000000000000000000000000000000000000000000001"
+  local _foreign="sha256:ffff666666660000000000000000000000000000000000000000000000000006"
+  _setup_checkout_dir "${_other}" mockimg
+  _know_checkout "${_other}"
+  _other_id="$(_owner_id "${_other}")"
+  {
+    printf 'mockuser/mockimg:devel\t%s\t%s\n' "${_own}" "${OWN_CHECKOUT_ID}"
+    printf 'mockuser/incoming:devel\t%s\t%s\n' "${_foreign}" "${_other_id}"
+  } > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_STORE_SEEDED}"
+  mkdir -p "${SANDBOX}/script/hooks/pre"
+  cat > "${SANDBOX}/script/hooks/pre/build.sh" <<'EOS'
+#!/usr/bin/env bash
+docker tag mockuser/incoming:devel mockuser/mockimg:devel
+docker rmi mockuser/incoming:devel
+EOS
+  chmod +x "${SANDBOX}/script/hooks/pre/build.sh"
+  export DOCKER_INSPECT_POST_ID="sha256:eeee555555550000000000000000000000000000000000000000000000000005"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  assert_output --partial "mockuser/mockimg:devel-kept-ffff66666666"
+  grep -qF $'mockuser/mockimg:devel-kept-ffff66666666\t'"${_foreign}" "${DOCKER_STORE_FILE}"
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "ffff66666666"
+}
