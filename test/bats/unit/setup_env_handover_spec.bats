@@ -1231,3 +1231,20 @@ EOF
   assert_line --regexp "WARN.*setup[.]toml:${_line}([^0-9]|$)"
   _assert_warns "TIMEOUT" '${VAR:-600}'
 }
+
+@test "apply points to the winning local file and line for default and explicit overrides (base#2168)" {
+  _conf
+  local _file
+  local -a _args=()
+  for _file in setup.local.toml custom.toml; do
+    printf '%s\n' '[environment]' '' 'env_1 = "LOCAL_WAIT=${HOST_WAIT:-600}"' > "${TEMP_DIR}/${_file}"
+    if [[ "${_file}" == custom.toml ]]; then
+      _args=(--local-conf "${TEMP_DIR}/${_file}")
+    fi
+    run main apply --base-path "${TEMP_DIR}" "${_args[@]}"
+    assert_success
+    grep -Fx "LOCAL_WAIT='\${HOST_WAIT:-600}'" "${TEMP_DIR}/.env"
+    assert_line --regexp "WARN.*${_file}:3([^0-9]|$)"
+    _assert_warns "LOCAL_WAIT" '${HOST_WAIT:-600}'
+  done
+}
