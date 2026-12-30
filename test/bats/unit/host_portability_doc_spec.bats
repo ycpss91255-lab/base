@@ -128,3 +128,10 @@ _md_section_text() {
   assert_output --partial "host tooling supports linux only"
   assert_output --partial "cross-platform host support is a later goal"
 }
+
+@test "doc/PRD.md: Deliberately out of scope states Linux-only host support and cross-platform host support as a later goal (base#1644)" {
+  run _md_section_text "/source/doc/PRD.md" "### Deliberately out of scope"
+  assert_success
+  assert_output --partial "host tooling supports linux only"
+  assert_output --partial "cross-platform host support is a later goal"
+}
