@@ -249,7 +249,7 @@ _live_owner() {
   _fixture
   touch "$STATE/unavailable"
   AT=cp SIGNAL=TERM _deploy
-  assert_failure
+  assert_failure 143
   [ -e "$STATE/interrupted" ]
   [[ $output =~ docker\ (ps|container\ ls) ]]
   assert_output --partial 'base.deploy.owner='
