@@ -3269,6 +3269,21 @@ set -u' 'sourced
 end'
 }
 
+@test "migration 8 (nounset-source): comment right after a separator (base#2151)" {
+  _m8_check_twice 'echo hi;# note \
+set +u
+source /opt/ros/a/setup.bash
+source /opt/ros/overlay/setup.bash
+set -u' 'echo hi;# note \
+set +u
+source /opt/ros/a/setup.bash
+source /opt/ros/overlay/setup.bash
+set -u' 'hi
+sourced
+sourced
+end'
+}
+
 @test "migration 8 (nounset-source): compact guarded case (base#2151)" {
   _m8_check_twice 'case x in
   x)set +u; source /opt/ros/a/setup.bash; set -u ;;
