@@ -3,12 +3,6 @@
 # coverage_badge.sh - render the RELEASE coverage badge as a self-contained
 # SVG committed to the repo (doc/badge/coverage.svg).
 #
-# WHY (ADR-00000008, per-release coverage figure amendment): the README used
-# to draw a STATIC `Coverage-Kcov` shields.io badge. It read the same string
-# whatever coverage did, so it looked like information and carried none. The
-# figure itself is computed on every coverage run by
-# script/test/drivers/coverage_gate.sh and then discarded with the CI run.
-#
 # The three properties that decided the shape:
 #
 #   - SELF-CONTAINED SVG, committed. Nothing external renders it, so it
@@ -30,15 +24,6 @@
 #   - BASH ONLY. N is the kcov line rate of the Bats suite over the Bash
 #     sources. The Go config generator is gated by its own per-package
 #     floors (`just test go`) and never reaches this figure.
-#
-# WHERE THE NUMBER COMES FROM: this script re-runs the gate's OWN merge math
-# (it sources coverage_gate.sh; the per-line union and the path-alias
-# canonicalisation are not re-implemented here) over the kcov reports in
-# <root>/coverage/ -- the output of `just test coverage`. That is the only
-# source with no CI coupling at all: it works identically on a workstation,
-# under GitHub Actions and under GitLab CI, and needs no API, token or
-# artifact download. The cost is a local kcov run before a release, which is
-# minutes; releases are rare.
 #
 # THE REFUSAL IS THE POINT: a release whose coverage never ran -- or ran
 # over part of the suite -- must not publish a stale, a partial or an

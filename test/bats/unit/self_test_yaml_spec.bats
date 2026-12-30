@@ -6152,3 +6152,193 @@ _cpu_cores_lint() {
   assert_success
   assert_output '4'
 }
+
+_cov_report_xml() {
+  local _path="${1}" _fn="${2}" _valid="${3}" _lo="${4}" _hi="${5}" _i
+  mkdir -p "$(dirname "${_path}")"
+  {
+    echo '<?xml version="1.0" ?>'
+    echo '<coverage version="1.9" timestamp="0">'
+    echo '  <packages><package name="p"><classes>'
+    echo "  <class name=\"c\" filename=\"${_fn}\"><lines>"
+    for (( _i = 1; _i <= _valid; _i++ )); do
+      if (( _lo > 0 && _i >= _lo && _i <= _hi )); then
+        echo "    <line number=\"${_i}\" hits=\"1\"/>"
+      else
+        echo "    <line number=\"${_i}\" hits=\"0\"/>"
+      fi
+    done
+    echo '  </lines></class>'
+    echo '  </classes></package></packages>'
+    echo '</coverage>'
+  } > "${_path}"
+}
+
+_setup_coverage_report_repo() {
+  local _repo="${1}" _mode="${2}"
+  rm -rf "${_repo}"
+  mkdir -p "${_repo}/script/test" "${_repo}/test/bats/unit" "${_repo}/test/bats/integration"
+  cp /source/script/test/test.sh "${_repo}/script/test/test.sh"
+  ln -s /source/script/test/drivers "${_repo}/script/test/drivers"
+  ln -s /source/script/watch "${_repo}/script/watch"
+  ln -s /source/dist "${_repo}/dist"
+  printf 'v9.8.7\n' > "${_repo}/.version"
+  printf '#!/usr/bin/env bash\ntrue\n' > "${_repo}/thing.sh"
+  printf 'true\n' > "${_repo}/test/bats/unit/alpha_spec.bats"
+  printf 'true\n' > "${_repo}/test/bats/integration/beta_spec.bats"
+  git -C "${_repo}" init -q -b main
+  git -C "${_repo}" add .version thing.sh script/test/test.sh \
+    test/bats/unit/alpha_spec.bats test/bats/integration/beta_spec.bats
+  git -C "${_repo}" -c user.name=spec -c user.email=spec@example.invalid \
+    commit -q -m initial
+  _cov_report_xml "${_repo}/coverage-shards/coverage-shard-0/kcov-merged/cobertura.xml" \
+    shared.sh 10 1 3
+  _cov_report_xml "${_repo}/coverage-shards/coverage-shard-0/bats.aaa/cobertura.xml" \
+    shared.sh 10 1 10
+  _cov_report_xml "${_repo}/coverage-shards/coverage-shard-1/bats.first/cobertura.xml" \
+    shared.sh 10 4 6
+  _cov_report_xml "${_repo}/coverage-shards/coverage-shard-1/bats.second/cobertura.xml" \
+    shared.sh 10 1 10
+  printf '1 test/bats/unit/alpha_spec.bats\n' \
+    > "${_repo}/coverage-shards/coverage-shard-0/timings.tsv"
+  printf '2 test/bats/integration/beta_spec.bats\n' \
+    > "${_repo}/coverage-shards/coverage-shard-1/timings.tsv"
+  if [[ "${_mode}" == "full" ]]; then
+    printf '1 test/bats/unit/alpha_spec.bats\n2 test/bats/integration/beta_spec.bats\n' \
+      > "${_repo}/test/bats/.shard-weights"
+  else
+    printf '1 test/bats/unit/alpha_spec.bats\n' \
+      > "${_repo}/test/bats/.shard-weights"
+  fi
+}
+
+_extract_coverage_report_prepare() {
+  local _out="${1}" _count
+  _count="$(_yaml_eval "${WF}" '[.jobs["coverage-gate"].steps[] | select((.run // "") | contains("_stamp_coverage_head"))] | length')"
+  [ "${_count}" -eq 1 ] \
+    || fail "coverage-gate must declare one prepare step calling _stamp_coverage_head, found ${_count}"
+  _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select((.run // "") | contains("_stamp_coverage_head")) | .run' > "${_out}"
+  [ -s "${_out}" ] || fail "coverage-gate prepare step has an empty run script"
+}
+
+@test "self-test.yaml: coverage-gate prepare step assembles reports, stamps HEAD as full and feeds coverage_badge.sh (base#2115)" {
+  local _repo="${BATS_TEST_TMPDIR}/cov-prepare-full"
+  local _script="${BATS_TEST_TMPDIR}/cov-prepare-full.sh"
+  local _runner="${BATS_TEST_TMPDIR}/run-prepare-full.sh"
+  local _badge="${BATS_TEST_TMPDIR}/badge.svg"
+  local _head_sha _all_xml _deep_xml _dir _dir_xml _dir_count=0
+  _extract_coverage_report_prepare "${_script}"
+  _setup_coverage_report_repo "${_repo}" full
+  _head_sha="$(git -C "${_repo}" rev-parse HEAD)"
+  printf 'cd %q && bash %q\n' "${_repo}" "${_script}" > "${_runner}"
+  run bash "${_runner}"
+  assert_success
+  [ ! -f "${_repo}/coverage/kcov-merged/cobertura.xml" ]
+  _all_xml="$(find "${_repo}/coverage" -type f -name cobertura.xml | wc -l)"
+  _deep_xml="$(find "${_repo}/coverage" -mindepth 2 -type f -name cobertura.xml | wc -l)"
+  assert_equal "${_all_xml}" 2
+  assert_equal "${_deep_xml}" 2
+  for _dir in "${_repo}"/coverage/*/; do
+    [ -d "${_dir}" ] || continue
+    _dir_count=$(( _dir_count + 1 ))
+    _dir_xml="$(find "${_dir}" -type f -name cobertura.xml | wc -l)"
+    assert_equal "${_dir_xml}" 1
+  done
+  assert_equal "${_dir_count}" 2
+  [ -f "${_repo}/coverage/timings.tsv" ]
+  run cmp "${_repo}/test/bats/.shard-weights" "${_repo}/coverage/timings.tsv"
+  assert_success
+  [ -f "${_repo}/coverage/.head-sha" ]
+  run cat "${_repo}/coverage/.head-sha"
+  assert_success
+  assert_output "$(printf '%s\nscope=full' "${_head_sha}")"
+  run bash /source/script/release/coverage_badge.sh --repo-root "${_repo}" --out "${_badge}"
+  assert_success
+  assert_output --partial "v9.8.7 -> 60.0%"
+  [ -f "${_badge}" ]
+  run cat "${_badge}"
+  assert_success
+  assert_output --partial "60.0% (v9.8.7)"
+}
+
+@test "self-test.yaml: coverage-gate prepare step fails when timings misses a spec (base#2115)" {
+  local _repo="${BATS_TEST_TMPDIR}/cov-prepare-partial"
+  local _script="${BATS_TEST_TMPDIR}/cov-prepare-partial.sh"
+  local _runner="${BATS_TEST_TMPDIR}/run-prepare-partial.sh"
+  _extract_coverage_report_prepare "${_script}"
+  _setup_coverage_report_repo "${_repo}" partial
+  printf 'cd %q && bash %q\n' "${_repo}" "${_script}" > "${_runner}"
+  run bash "${_runner}"
+  assert_failure
+  refute_output --partial "No such file or directory"
+  refute_output --partial "command not found"
+  refute_output --partial "unbound variable"
+  [ -f "${_repo}/coverage/timings.tsv" ]
+  if [ -f "${_repo}/coverage/.head-sha" ]; then
+    run grep -qx 'scope=full' "${_repo}/coverage/.head-sha"
+    assert_failure
+  fi
+}
+
+@test "self-test.yaml: coverage-gate uploads coverage-report with hidden files after verdict and prepare (base#2115)" {
+  local _upload_count _verdict_idx _prepare_idx _upload_idx _prepare_if _upload_if
+  _upload_count="$(_yaml_eval "${WF}" '[.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report")] | length')"
+  [ "${_upload_count}" -eq 1 ] \
+    || fail "coverage-gate must declare one upload-artifact step for coverage-report, found ${_upload_count}"
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .uses'
+  assert_success
+  assert_output 'actions/upload-artifact@v7'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with.path'
+  assert_success
+  assert_output './coverage'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with["include-hidden-files"]'
+  assert_success
+  assert_output 'true'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with["if-no-files-found"]'
+  assert_success
+  assert_output 'error'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with["retention-days"]'
+  assert_success
+  assert_output '7'
+  _prepare_if="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select((.run // "") | contains("_stamp_coverage_head")) | .if // ""')"
+  [[ "${_prepare_if}" != *always\(\)* && "${_prepare_if}" != *failure\(\)* ]] \
+    || fail "coverage-gate prepare step must not run on always() or failure(): ${_prepare_if}"
+  _upload_if="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .if // ""')"
+  [[ "${_upload_if}" != *always\(\)* && "${_upload_if}" != *failure\(\)* ]] \
+    || fail "coverage-report upload step must not run on always() or failure(): ${_upload_if}"
+  _verdict_idx="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps | to_entries | .[] | select((.value.run // "") | contains("coverage_gate.sh --verdict")) | .key')"
+  _prepare_idx="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps | to_entries | .[] | select((.value.run // "") | contains("_stamp_coverage_head")) | .key')"
+  _upload_idx="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps | to_entries | .[] | select(((.value.uses // "") | test("^actions/upload-artifact@")) and .value.with.name == "coverage-report") | .key')"
+  [[ "${_verdict_idx}" =~ ^[0-9]+$ ]] \
+    || fail "coverage-gate has no Coverage verdict step"
+  [[ "${_prepare_idx}" =~ ^[0-9]+$ ]] \
+    || fail "coverage-gate has no prepare step calling _stamp_coverage_head"
+  [[ "${_upload_idx}" =~ ^[0-9]+$ ]] \
+    || fail "coverage-gate has no upload-artifact step for coverage-report"
+  [ "${_verdict_idx}" -lt "${_prepare_idx}" ] \
+    || fail "coverage-gate prepare step (${_prepare_idx}) must come after verdict (${_verdict_idx})"
+  [ "${_prepare_idx}" -lt "${_upload_idx}" ] \
+    || fail "coverage-report upload step (${_upload_idx}) must come after prepare (${_prepare_idx})"
+}
+
+@test "self-test.yaml: coverage-gate cannot upload coverage-report once the verdict or the prepare step failed (base#2115)" {
+  local _step _label _select _count _continue _if
+  for _step in \
+    'verdict|(.run // "") | contains("coverage_gate.sh --verdict")' \
+    'prepare|(.run // "") | contains("_stamp_coverage_head")' \
+    'upload|((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report"'; do
+    _label="${_step%%|*}"
+    _select="${_step#*|}"
+    _count="$(_yaml_eval "${WF}" "[.jobs[\"coverage-gate\"].steps[] | select(${_select})] | length")"
+    [ "${_count}" = 1 ] \
+      || fail "coverage-gate must declare one ${_label} step for coverage-report, found ${_count}"
+    _continue="$(_yaml_eval "${WF}" ".jobs[\"coverage-gate\"].steps[] | select(${_select}) | .[\"continue-on-error\"]")"
+    [[ "${_continue}" == null || "${_continue}" == false ]] \
+      || fail "coverage-gate ${_label} step must not set continue-on-error: ${_continue}"
+    _if="$(_yaml_eval "${WF}" ".jobs[\"coverage-gate\"].steps[] | select(${_select}) | .if")"
+    [[ ! "${_if}" =~ (always|failure|cancelled)[[:space:]]*\( ]] \
+      || fail "coverage-gate ${_label} step must not run past a failed step: ${_if}"
+    [[ ! "${_if}" =~ ^(\$\{\{)?[[:space:]]*false[[:space:]]*(\}\})?$ ]] \
+      || fail "coverage-gate ${_label} step must not be disabled: ${_if}"
+  done
+}

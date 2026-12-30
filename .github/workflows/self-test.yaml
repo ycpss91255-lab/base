@@ -1996,6 +1996,34 @@ jobs:
           run_dirs=(./coverage-shards/*/)
           bash ./script/test/drivers/coverage_gate.sh --verdict "${manifest}" "${run_dirs[@]}"
 
+      - name: Prepare coverage report
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir coverage
+          for shard in ./coverage-shards/*/; do
+            report="${shard}kcov-merged/cobertura.xml"
+            if [[ ! -f "${report}" ]]; then
+              report="$(find "${shard}" -type f -name cobertura.xml | LC_ALL=C sort | sed -n 1p)"
+            fi
+            dest="coverage/$(basename "${shard}")"
+            mkdir "${dest}"
+            cp "${report}" "${dest}/cobertura.xml"
+          done
+          cp test/bats/.shard-weights coverage/timings.tsv
+          source ./script/test/test.sh
+          _stamp_coverage_head "${PWD}"
+          grep -qx 'scope=full' coverage/.head-sha
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: ./coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Save shard-weights cache (main-push only)
         # Only authoritative main-branch pushes refresh the shared weights;
         # PR runs stay read-only so PR-runner noise never poisons them. The
