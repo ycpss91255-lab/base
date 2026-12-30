@@ -1280,6 +1280,19 @@ EOF
   assert_output --regexp 'setup[.]local[.]toml:3([^0-9]|$)'
 }
 
+@test "apply logs the unresolved variable and location as JSON fields without its value (base#2168)" {
+  _conf
+  printf '%s\n' '[environment]' '' 'env_1 = "LOCAL_URL=private/${UNKNOWN}"' \
+    > "${TEMP_DIR}/setup.local.toml"
+  export LOG_FORMAT=json
+  _apply_ok
+  run grep '"env_reference_unresolved"' <<< "${output}"
+  assert_equal "${#lines[@]}" 1
+  refute_output --partial 'private'
+  assert_output --regexp ':[[:space:]]*"LOCAL_URL"'
+  assert_output --regexp ':[[:space:]]*"setup[.]local[.]toml:3"'
+}
+
 @test "apply locates a local inline table overriding the same environment key (base#2168)" {
   _conf
   printf '%s\n' '' '' 'environment = { env_1 = "LOCAL_WAIT=${HOST_WAIT:-600}" }' \

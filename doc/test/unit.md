@@ -8925,7 +8925,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (88)
+### test/bats/unit/setup_env_handover_spec.bats (89)
 
 | Test | Description |
 |------|-------------|
@@ -9016,6 +9016,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply points to the winning local file and line for default and explicit overrides (base#2168)` | - |
 | `apply warns once per entry and names the layer that supplies each one (base#2168)` | - |
 | `apply locates a local dotted key overriding the same environment key (base#2168)` | - |
+| `apply logs the unresolved variable and location as JSON fields without its value (base#2168)` | - |
 | `apply locates a local inline table overriding the same environment key (base#2168)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
