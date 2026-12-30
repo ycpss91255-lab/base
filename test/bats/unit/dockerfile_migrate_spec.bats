@@ -3244,6 +3244,42 @@ EOF
   done <<< "${_engines}"
 }
 
+@test "migration 8 (nounset-source): one-line case branches are read the same under every awk (base#2151)" {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _declined _branch _round _n
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    _n=0
+    while IFS='@' read -r _declined _branch; do
+      printf '#!/usr/bin/env bash\nset -euo pipefail\ncase x in\n  %s\nesac\necho end\n' "${_branch}" \
+        > "${TEMP_DIR}/script/entrypoint.sh"
+      cp "${TEMP_DIR}/script/entrypoint.sh" "${TEMP_DIR}/ep.orig"
+      for _round in first second; do
+        run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+        assert_success
+        refute_output --partial 'entrypoint patched'
+        if [[ "${_declined}" == yes ]]; then
+          assert_output --partial 'entrypoint unchanged'
+        else
+          refute_output --partial 'entrypoint unchanged'
+        fi
+        diff "${TEMP_DIR}/ep.orig" "${TEMP_DIR}/script/entrypoint.sh" \
+          || fail "${_engine}: ${_round} run: ${_branch}"
+      done
+      (( ++_n ))
+    done <<'EOF'
+no@x) set +u; source /opt/ros/a/setup.bash; set -u ;;
+no@y|x) set +u; source /opt/ros/a/setup.bash; set -u ;;
+yes@x) source /opt/ros/a/setup.bash ;;
+yes@y|x) source /opt/ros/a/setup.bash ;;
+EOF
+    [ "${_n}" -eq 4 ]
+  done <<< "${_engines}"
+}
+
 # why: where a function body stands in the file says nothing about when it
 # runs. One written above the `set -u` is called below it.
 @test "migration 8 (nounset-source): a function written before nounset is turned on is still bracketed (base#2149)" {

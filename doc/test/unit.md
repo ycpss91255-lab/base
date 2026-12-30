@@ -3535,7 +3535,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (199)
+### test/bats/unit/dockerfile_migrate_spec.bats (200)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3703,6 +3703,7 @@ force-rewrite).
 | `migration 8 (nounset-source): a guarded one-line case branch is left alone (base#2151)` | - |
 | `migration 8 (nounset-source): a rewrite that would not parse is declined with a warning (base#2151)` | - |
 | `migration 8 (nounset-source): a pipeline or list broken after its operator is bracketed as a whole (base#2151)` | - |
+| `migration 8 (nounset-source): one-line case branches are read the same under every awk (base#2151)` | - |
 | `migration 8 (nounset-source): a function written before nounset is turned on is still bracketed (base#2149)` | where a function body stands in the file says nothing about when it runs. One written above the `set -u` is called below it. |
 | `migration 8 (nounset-source): detect false when no set -u in entrypoint (#579)` | Without nounset the source cannot die on an unbound variable, and a bracket's closing `set -u` would turn it on. |
 | `migration 8 (nounset-source): fires under the orchestrator when the bringup sets nothing (#945)` | The gap the branch's own README migration opens. Keying the guard on an in-file `set -u` covers nothing here -- the bringup seeded before this release has no `set` line at all, and the orchestrator imposes nounset from outside it. This is the FAILS-at-HEAD case; without it the migration stays silent on exactly the path base tells people to take |
