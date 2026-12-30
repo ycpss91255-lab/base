@@ -53,6 +53,7 @@ Integration specs under `test/bats/integration/`: **648 tests**.
 | Count |
 | lib_spec.bats | 54 tests |
 | lib_spec.bats | **54** |
+The unit level has 648 tests
 in the 648 figure
 System (12) and smoke (3)
 EOF
@@ -224,6 +225,10 @@ _accept_prose() {
 
 @test "doc-catalogue: allow a bold HTTP status in prose (base#2643)" {
   _accept_prose 'Use **403** for a forbidden request.'
+}
+
+@test "doc-catalogue: allow a bold number beside words that only contain test or spec (base#2643)" {
+  _accept_prose 'Use **403** for the latest specification.'
 }
 
 @test "doc-catalogue: report the awk exit code without blaming the documents (base#2643)" {
