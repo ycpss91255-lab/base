@@ -6882,7 +6882,7 @@ the capture (#965).
 | `every recipe that reaches docker states its lifecycle` | the anti-decay mechanism. Every other assertion in this file names verbs by hand and so answers only for the recipes that existed when it was written -- which is the failure the issue is about. |
 | `the derived population is not empty, and reaches both namespaces` | a parser that quietly matched nothing would make the check above pass for every tree, which is how a derived population fails. |
 
-### test/bats/unit/release_archive_spec.bats (38)
+### test/bats/unit/release_archive_spec.bats (40)
 
 Unit coverage for `script/ci/release-archive.sh`, the payload assembler the
 reusable release worker runs at tag time. Synthetic manifests over
@@ -6931,6 +6931,8 @@ naming the path and what its absence costs.
 | `release-archive: empty and dot RELEASE_CONTEXT_PATH report bare repo-root paths (#2715)` | - |
 | `release-archive: RELEASE_CONTEXT_PATH applies to every candidate of an entry (#2715)` | - |
 | `release-archive: a missing required entry names every candidate under RELEASE_CONTEXT_PATH (#2715)` | - |
+| `release-archive: an absolute RELEASE_CONTEXT_PATH is rejected even when the payload exists there (#2715)` | - |
+| `release-archive: a RELEASE_CONTEXT_PATH with parent traversal is rejected even when the payload exists there (#2715)` | - |
 
 ### test/bats/unit/release_notes_spec.bats (28)
 

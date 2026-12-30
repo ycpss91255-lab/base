@@ -641,3 +641,28 @@ _archive_list() {
   assert_output --partial 'docker/test/smoke/'
   [ ! -e "${REPO}/${DEST}" ]
 }
+
+@test "release-archive: an absolute RELEASE_CONTEXT_PATH is rejected even when the payload exists there (#2715)" {
+  _seed 'Dockerfile' 'docker/Dockerfile'
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _bad
+  for _bad in "${REPO}/docker" "${REPO}/docker/" '/'; do
+    RELEASE_CONTEXT_PATH="${_bad}" run _archive
+    assert_failure
+    assert_output --partial 'context_path'
+    [ ! -e "${REPO}/${DEST}" ]
+  done
+}
+
+@test "release-archive: a RELEASE_CONTEXT_PATH with parent traversal is rejected even when the payload exists there (#2715)" {
+  _seed 'Dockerfile' 'docker/Dockerfile'
+  printf 'outside\n' > "${TMP_DIR}/Dockerfile"
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _bad
+  for _bad in '..' '../' 'docker/..' 'docker/../docker'; do
+    RELEASE_CONTEXT_PATH="${_bad}" run _archive
+    assert_failure
+    assert_output --partial 'context_path'
+    [ ! -e "${REPO}/${DEST}" ]
+  done
+}
