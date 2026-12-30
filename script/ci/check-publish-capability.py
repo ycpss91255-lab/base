@@ -18,13 +18,19 @@ WORKER = re.compile(r"(?:^|/)\.github/workflows/(?:publish|release)-worker\.ya?m
 NEGATIVE = {"false", "0", "no", "off"}
 EXPRESSION = r"\$\{\{(?:[^'\n}]|'[^'\n]*'|}(?!}))*}}"
 ARGUMENT = rf"""(?:{EXPRESSION}|(?!{EXPRESSION})[^\s'";|&]|'[^']*'|"[^"]*")+"""
-OPTIONS = re.compile(
-    r"\b(docker|podman|nerdctl|buildah|skopeo|oras|crane|helm|git|gh|compose|buildx|"
-    r"imagetools|registry|release|image|manifest|npm|pnpm|yarn|cargo|twine|ctr|regctl)"
-    r"(?:[ \t]+(?:"
-    r"(?:-[CcRfHpl]|--(?:config|context|host|builder|file|env-file|repo|git-dir|work-tree|"
+GIT_OPTIONS = r"(?:-[Cc]|--(?:git-dir|work-tree|namespace))"
+PACKAGE_OPTIONS = r"(?:-C|--(?:config|prefix|filter|dir|cwd))"
+OTHER_OPTIONS = (
+    r"(?:-[CcRfHpl]|--(?:config|context|host|builder|file|env-file|repo|"
     r"project-name|project-directory|profile|namespace|log-level|address|connection|"
-    r"prefix|filter|dir|cwd|progress|ansi|parallel))"
+    r"progress|ansi|parallel))"
+)
+OPTIONS = re.compile(
+    r"\b((?P<git>git)|(?P<package>npm|pnpm|yarn|cargo)|"
+    r"docker|podman|nerdctl|buildah|skopeo|oras|crane|helm|gh|compose|buildx|"
+    r"imagetools|registry|release|image|manifest|twine|ctr|regctl)"
+    r"(?:[ \t]+(?:"
+    rf"(?(git){GIT_OPTIONS}|(?(package){PACKAGE_OPTIONS}|{OTHER_OPTIONS}))"
     rf"(?:=|[ \t]+){ARGUMENT}"
     r"|(?!--?(?:push|output|o|dry-run)\b)--?[\w-]+(?:=[^\s;|&]+)?))+(?=[ \t])"
 )
