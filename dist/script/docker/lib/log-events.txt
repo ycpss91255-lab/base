@@ -430,6 +430,8 @@ project_rename_deferred
 project_rename_deferred_volumes
 project_rename_probe_failed
 project_in_use_elsewhere
+docker_permission_denied
+docker_unreachable
 project_owner_probe_failed
 project_shared_args_rejected
 

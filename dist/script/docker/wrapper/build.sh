@@ -452,6 +452,7 @@ main() {
     esac
   done
   export DRY_RUN
+  _wrapper_check_docker build || exit 1
 
   if [[ "${RESET_CONF}" == true ]]; then
     local _backup_plan
