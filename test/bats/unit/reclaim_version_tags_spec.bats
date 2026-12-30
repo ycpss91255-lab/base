@@ -1,0 +1,71 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+checkout() {
+  mkdir -p "$1/.base/dockerfile"
+  touch "$1/.base/dockerfile/Dockerfile.test-tools"
+  printf '  %s  \n' "$2" > "$1/.base/.version"
+}
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  export LOG_FORMAT=text
+  export STATE="$BATS_TEST_TMPDIR"
+  export PATH="$STATE:$PATH"
+  checkout "$STATE/repo" v4.0.0
+  mkdir -p "$STATE/repo/.base/dist/script/docker"
+  cp -R /source/dist/script/docker/lib "$STATE/repo/.base/dist/script/docker/"
+  ln -s /source/dist/script/docker/wrapper/prune.sh "$STATE/repo/prune.sh"
+  touch "$STATE/removed" "$STATE/calls"
+  cat > "$STATE/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$STATE/calls"
+case "$*" in
+  "images "*) cat "$STATE/images" ;;
+  "network ls "*) if [[ -f "$STATE/network" ]]; then echo abc123; fi ;;
+  "network inspect "*)
+    printf '"2020-01-01T00:00:00Z"\nproject\n%s\n--- end of network facts ---\n' "$(cat "$STATE/network")"
+    ;;
+  "ps -a "*com.docker.compose.project.working_dir*)
+    if [[ -f "$STATE/dirs" ]]; then cat "$STATE/dirs"; fi
+    ;;
+  "ps -aq --filter ancestor="*)
+    ref=${4#ancestor=}
+    if [[ "$ref" == "${FAIL_REF:-}" ]]; then exit 1; fi
+    if [[ "$ref" == "${USED_REF:-}" ]]; then echo abcdef; fi
+    ;;
+  "image inspect "*)
+    case "${!#}" in
+      test-tools:v9.0.0) echo '"unknown"' ;;
+      test-tools:v3.0.0) echo '"2023-01-01T00:00:00Z"' ;;
+      test-tools:v2.0.0|test-tools:bbbbbbbbbbbb) echo '"2022-01-01T00:00:00Z"' ;;
+      *) echo '"2021-01-01T00:00:00Z"' ;;
+    esac
+    ;;
+  "rmi "*) printf '%s\n' "${@:2}" >> "$STATE/removed" ;;
+  *) exit 1 ;;
+esac
+EOS
+  chmod +x "$STATE/docker"
+  cd "$STATE/repo"
+}
+
+images() {
+  printf 'test-tools:%s\n' "$@" > "$STATE/images"
+}
+
+prune() {
+  run bash ./prune.sh --tool-tags "$@"
+}
+
+removed() {
+  assert_equal "$(sort "$STATE/removed")" "$(printf 'test-tools:%s\n' "$@" | sort)"
+}
+
+@test "prune retires unused releases and RCs but keeps the invoking checkout version" {
+  images v4.0.0 v0.42.0 v0.43.0-rc9
+  prune --keep 0
+  assert_success
+  removed v0.42.0 v0.43.0-rc9
+}
