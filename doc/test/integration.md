@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **884 tests**.
+Integration specs under `test/bats/integration/`: **886 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1664,7 +1664,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (87)
+### test/bats/integration/upgrade_spec.bats (89)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1758,6 +1758,8 @@ run.
 | `retrying from subtree pull after the remote returns finishes the undo (base#2825)` | - |
 | `the refusal text says to rerun the later steps too and that .env is overwritten (base#2825)` | - |
 | `the message steps restore from a subdirectory of a path with a space and a quote (base#2825)` | - |
+| `undo explains continuing after conflicts and aborting in the refusal (base#2825)` | - |
+| `undo explains continuing after conflicts and aborting in all READMEs (base#2825)` | - |
 | `shallow merge requires history before message undo (base#2825)` | - |
 | `shallow squash requires history before message undo (base#2825)` | - |
 | `shallow merge requires history before README undo (base#2825)` | - |

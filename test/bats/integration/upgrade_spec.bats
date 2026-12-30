@@ -2363,6 +2363,25 @@ _shallow_message() {
   _assert_upgrades_again
 }
 
+@test "undo explains continuing after conflicts and aborting in the refusal (base#2825)" {
+  cd "$DOWN_DIR"
+  _upgrade_to_v097
+  _undo_steps
+  assert_output --partial "git revert --continue"
+  assert_output --partial "git revert --abort"
+  local _hint="${output,,}"
+  [[ "$_hint" == *conflict* ]]
+  [[ "$_hint" =~ --continue.*(remaining|following|rest|after|next|subsequent) ]]
+}
+
+@test "undo explains continuing after conflicts and aborting in all READMEs (base#2825)" {
+  local _file
+  for _file in /source/README.md /source/doc/readme/README.{zh-TW,zh-CN,ja}.md; do
+    grep -F 'git revert --continue' "$_file"
+    grep -F 'git revert --abort' "$_file"
+  done
+}
+
 _shallow_readme() {
   local _pre _head _block _id
   _shallow_upgrade "$1"
