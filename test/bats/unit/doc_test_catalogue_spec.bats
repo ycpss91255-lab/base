@@ -478,3 +478,7 @@ EOF
     rm "${REPO_ROOT}/doc/test/${_doc}.md"
   done
 }
+
+@test "doc-catalogue: allow a three-column command table in integration.md (base#2643)" {
+  _accept_prose '| `just test unit` | Run unit tests | Local |' integration.md
+}
