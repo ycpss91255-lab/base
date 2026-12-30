@@ -1323,3 +1323,58 @@ _deploy_killed_at_build() {
   [[ ! -e "$first" ]]
   assert_output --partial "$first"
 }
+
+_killed_deploy_record() {
+  _killed_deploy
+  boot="$(cat /proc/sys/kernel/random/boot_id)"
+  record="$(find "$work" -maxdepth 1 -type f -exec grep -lF "$boot" {} \;)"
+  [[ -f "$record" ]]
+}
+
+_replace_in_record() {
+  local content
+  content="$(cat "$1")"
+  [[ "$content" == *"$2"* ]]
+  printf '%s\n' "${content//"$2"/$3}" > "$1"
+}
+
+_next_deploy_keeps_and_reports() {
+  run _deploy_attempt normal
+  assert_success
+  [[ -d "$1" ]]
+  assert_output --partial "$1"
+}
+
+# why: The same PID number means nothing in another container, so a missing process proves nothing there
+@test "_generate_deploy_bundle: keeps and reports a directory recorded in another PID namespace" {
+  _killed_deploy_record
+  local ns
+  ns="$(readlink /proc/self/ns/pid)"
+  ns="${ns//[!0-9]/}"
+  _replace_in_record "$record" "$ns" "1$ns"
+  _next_deploy_keeps_and_reports "$work"
+}
+
+# why: A power cut can leave half a record, which must not read as a dead owner
+@test "_generate_deploy_bundle: keeps and reports a directory whose record is cut short" {
+  _killed_deploy_record
+  local content
+  content="$(cat "$record")"
+  printf '%s' "${content:0:${#content}/2}" > "$record"
+  _next_deploy_keeps_and_reports "$work"
+}
+
+# why: Anyone can point a link at a valid record, so only a regular file counts as evidence
+@test "_generate_deploy_bundle: keeps and reports a directory whose record is a symlink" {
+  _killed_deploy_record
+  mv "$record" "$BATS_TEST_TMPDIR/record"
+  ln -s "$BATS_TEST_TMPDIR/record" "$record"
+  _next_deploy_keeps_and_reports "$work"
+}
+
+# why: A record written by another user cannot authorize a deletion
+@test "_generate_deploy_bundle: keeps and reports a directory whose record belongs to another user" {
+  _killed_deploy_record
+  chown 12345 "$record" || skip "requires chown"
+  _next_deploy_keeps_and_reports "$work"
+}

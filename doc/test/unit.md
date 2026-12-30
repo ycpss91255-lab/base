@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (77)
+### test/bats/unit/deploy_spec.bats (81)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3333,6 +3333,10 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: a reused PID does not protect an orphan` | A live PID with a different start time cannot own the saved image |
 | `_generate_deploy_bundle: leaves another user's directory alone` | A dead process does not grant ownership of another user's files |
 | `_generate_deploy_bundle: a deploy killed during docker build is reclaimed before the next build` | A build can be killed long before the image is saved, and its leftovers must not wait for a later deploy to finish |
+| `_generate_deploy_bundle: keeps and reports a directory recorded in another PID namespace` | The same PID number means nothing in another container, so a missing process proves nothing there |
+| `_generate_deploy_bundle: keeps and reports a directory whose record is cut short` | A power cut can leave half a record, which must not read as a dead owner |
+| `_generate_deploy_bundle: keeps and reports a directory whose record is a symlink` | Anyone can point a link at a valid record, so only a regular file counts as evidence |
+| `_generate_deploy_bundle: keeps and reports a directory whose record belongs to another user` | A record written by another user cannot authorize a deletion |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
