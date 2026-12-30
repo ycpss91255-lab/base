@@ -2331,3 +2331,81 @@ _i3037_subtree_add_repo() {
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
 }
+
+@test "upgrade init keeps active local TOML when INI is edited after a rolled-back upgrade was retried successfully (#3037)" {
+  local _repo="${TEMP_DIR}/retry-succeeded" _pre_head
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _pre_head="$(git -C "${_repo}" rev-parse HEAD)"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
+
+  git -C "${_repo}" reset -q --hard "${_pre_head}"
+  rm -f "${_repo}/setup.toml"
+  git -C "${_repo}" commit -q --allow-empty -m "chore: commit before retry"
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  git -C "${_repo}" add setup.toml
+  git -C "${_repo}" commit -q -m "chore: finish retried upgrade"
+
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/edited.local"
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+}
+
+@test "upgrade init keeps active TOML when only a later upgrade was rolled back and INI is edited before retry (#3037)" {
+  local _repo="${TEMP_DIR}/later-rollback" _good_head
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  git -C "${_repo}" add setup.toml
+  git -C "${_repo}" commit -q -m "chore: finish first upgrade"
+  _good_head="$(git -C "${_repo}" rev-parse HEAD)"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/first.toml"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
+
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  git -C "${_repo}" reset -q --hard "${_good_head}"
+  cmp "${TEMP_DIR}/first.toml" "${_repo}/setup.toml"
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  git -C "${_repo}" commit -q --allow-empty -m "chore: commit before retry"
+
+  printf '[network]\nipc = shareable\n' > "${_repo}/.setup.conf"
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf" "${TEMP_DIR}/edited.conf"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/edited.local"
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "${TEMP_DIR}/first.toml" "${_repo}/setup.toml"
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/edited.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+}
