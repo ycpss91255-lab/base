@@ -2636,3 +2636,47 @@ STUB
   [[ "${stderr}" =~ (pin-groups\.txt:3([^0-9]|$)|line[[:space:]=]+3([^0-9]|$)) ]] \
     || fail "expected line 3 in stderr: ${stderr}"
 }
+
+@test "pins: --set backs up, rewrites, and restores a grouped pin whose file path contains spaces (#2546)" {
+  local _sdir="${SCRATCH}/dist/my scripts" _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  mkdir -p "${SCRATCH}/script/watch" "${_sdir}" "${_gdir}"
+  printf '%s\n' \
+    'alpine pin alpine' \
+    'alpine pin migrate-alpine' \
+    'alpine eol dockerfile/Dockerfile.test-tools' \
+    'alpine image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile alpine' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _dockerfile \
+    '# alpine-eol: 3.23 2027-11-01' \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.23'
+  printf '%s\n' \
+    '# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='3.23'" \
+    > "${_sdir}/migrate.sh"
+  printf '%s\n' 'FROM alpine:3.23 AS lint-tools' \
+    > "${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  chmod 640 "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  chmod 755 "${_sdir}/migrate.sh"
+  chmod 664 "${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta \
+    "~${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    "~${_sdir}/migrate.sh" \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  _assert_bytes "${_sdir}/migrate.sh" \
+    '# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='3.24'"
+  local _target
+  for _target in "${_sdir}/migrate.sh" "${_gdir}/s43_hadolint_pin_latest.dockerfile"; do
+    _stub_mv_fails_once_onto "${_target}"
+    _tree_snap
+    _pins_json --set alpine 3.25
+    assert_failure
+    [[ -e "${BATS_TEST_TMPDIR}/mv.failed" ]] \
+      || fail "no commit of ${_target##*/} was failed"
+    _assert_tree_delta
+  done
+}
