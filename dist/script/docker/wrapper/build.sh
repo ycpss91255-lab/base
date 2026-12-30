@@ -630,8 +630,7 @@ main() {
   local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-local}:${TARGET}"
   local _pre_build_id=""
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true ]]; then
-    _pre_build_id="$(docker image inspect --format '{{.Id}}' \
-      "${_full_tag}" 2>/dev/null || true)"
+    _pre_build_id="$(_image_id "${_full_tag}")" || _image_query_warning build "${_full_tag}"
   fi
   local _own_predecessor=true
   [[ -z "${_pre_build_id}" ]] || _built_here "${_pre_build_id}" || _own_predecessor=false
@@ -1072,8 +1071,10 @@ _prune_predecessor() {
   local _full_tag="${1:?_prune_predecessor requires _full_tag}"
   local _pre_build_id="${2:?_prune_predecessor requires _pre_build_id}"
   local _post_build_id
-  _post_build_id="$(docker image inspect --format '{{.Id}}' \
-    "${_full_tag}" 2>/dev/null || true)"
+  if ! _post_build_id="$(_image_id "${_full_tag}")"; then
+    _image_query_warning build "${_full_tag}"
+    return 0
+  fi
   # Build produced no image (compose `build` is a no-op when the
   # service has no Dockerfile, etc.) → nothing to compare against.
   [[ -z "${_post_build_id}" ]] && return 0
@@ -1086,17 +1087,18 @@ _prune_predecessor() {
   # patterns only, never an ID (base#1338). The rebuilt tag is dropped
   # in case it is still listed against the old ID.
   local _other_tags
-  _other_tags="$(docker image inspect \
-    --format '{{range .RepoTags}}{{println .}}{{end}}' \
-    "${_pre_build_id}" 2>/dev/null \
-    | grep -vxF -e '' -e "${_full_tag}" | paste -sd ' ' - || true)"
+  if ! _other_tags="$(_other_tags_of "${_full_tag}" "${_pre_build_id}")"; then
+    _image_query_warning build "${_pre_build_id}"
+    return 0
+  fi
+  _other_tags="${_other_tags//$'\n'/ }"
   if [[ -n "${_other_tags}" ]]; then
     _log_info build build_prune_skip_tagged "display=skip prune: predecessor still tagged (${_other_tags})" "tags=${_other_tags}"
     return 0
   fi
   [[ "${3:-true}" == true ]] || return 0
-  _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
   docker rmi "${_pre_build_id}" >/dev/null 2>&1 || true
+  _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
 }
 
 main "$@"
