@@ -345,3 +345,18 @@ _legacy_compose() {
   assert_failure
   _assert_no_compose_backup
 }
+
+@test "upgrade leaves a compose.yaml without checksum but with extra lines until the first build backs it up (base#2852)" {
+  _released_consumer ":"
+  _legacy_compose '  legacy_extra:' '    image: busybox'
+  _run_upgrade
+  assert_success
+  _assert_same legacy_compose compose.yaml
+  _assert_no_compose_backup
+  _wrapper_ok build
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "cannot tell whether"
+  _assert_same legacy_compose compose.yaml.bak
+  _assert_compose_generated
+}
