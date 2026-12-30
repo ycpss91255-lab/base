@@ -114,7 +114,7 @@ write_env() {
   local _field
   for _field in _user_name _uid _gid _hardware _docker_hub_user \
     _gpu_detected _image_name _ws_path \
-    _network_mode _ipc_mode _pid_mode _privileged _gpu_count \
+    _privileged _gpu_count \
     _network_name _target_arch _build_network _ssh_x11_xauth _project_name _project_name_pending; do
     _quote_generated_value "${_field}"
   done
@@ -122,6 +122,9 @@ write_env() {
   _quote_generated_value _tz expandable
   _quote_generated_value _apt_mirror_ubuntu expandable
   _quote_generated_value _apt_mirror_debian expandable
+  _quote_generated_value _network_mode expandable
+  _quote_generated_value _ipc_mode expandable
+  _quote_generated_value _pid_mode expandable
   _quote_generated_value _gpu_caps quoted
   local _comment=""
   _comment="$(_setup_msg env comment)"
@@ -314,10 +317,6 @@ write_container_env() {
   local _cache_file="${4-}"
   local _service_env_str="${5-}"
 
-  # Cache entries first: _expand_env_cross_refs resolves each value against
-  # the siblings BEFORE it, so seeding the cache makes every cache key
-  # available to every [environment] entry. _cache_count is how many leading
-  # results to drop again.
   local _seed="" _cache_count=0
   if [[ -n "${_cache_file}" && -f "${_cache_file}" ]]; then
     local _cl
