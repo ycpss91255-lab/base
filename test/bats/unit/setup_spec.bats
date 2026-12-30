@@ -2363,6 +2363,10 @@ EOF
   run grep '^WS_PATH=' "${_repo_plain}/.env.generated"
   assert_success
   assert_output "WS_PATH=${_plain_real}"
+  run grep -F -- '- ${WS_PATH}:/home/${USER_NAME}/work' "${_repo_plain}/compose.yaml"
+  assert_success
+  run grep -F -- "${_absent}" "${_repo_plain}/compose.yaml"
+  assert_failure
 
   printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
     "${_absent}" > "${_repo_local}/setup.toml"
@@ -2383,6 +2387,10 @@ EOF
   run grep '^WS_PATH=' "${_repo_local}/.env.generated"
   assert_success
   assert_output "WS_PATH=${_local_real}"
+  run grep -F -- '- ${WS_PATH}:/home/${USER_NAME}/work' "${_repo_local}/compose.yaml"
+  assert_success
+  run grep -F -- "${_absent}" "${_repo_local}/compose.yaml"
+  assert_failure
 }
 
 @test "_reconcile_workspace_path keeps cleared slot 1 in setup.toml when setup.local.toml has stale workspace mount (#3139)" {
