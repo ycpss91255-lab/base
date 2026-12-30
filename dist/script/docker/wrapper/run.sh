@@ -52,6 +52,10 @@ _msg_drift() {
 
 _msg_errors() {
   case "${_LANG}:${1:?}" in
+    zh-TW:exit_code_failed) echo "無法取得容器的退出碼。" ;;
+    zh-CN:exit_code_failed) echo "无法获取容器的退出码。" ;;
+    ja:exit_code_failed)    echo "コンテナの終了コードを取得できませんでした。" ;;
+    *:exit_code_failed)     echo "Could not read the container exit code." ;;
     zh-TW:no_env)            echo "setup 未產生 .env.generated。" ;;
     zh-CN:no_env)            echo "setup 未生成 .env.generated。" ;;
     ja:no_env)               echo "setup が .env.generated を生成しませんでした。" ;;
@@ -376,23 +380,35 @@ _target_image_present() {
   docker image inspect "${1:?}" --format '{{.Id}}' >/dev/null 2>&1
 }
 
-# _normalize_interactive_rc <rc>
-#
-# A no-CMD foreground session -- a devel attached shell, or a one-shot
-# stage's foreground `compose up` -- carries out the exit status of the
-# LAST command the user ran, not run.sh's own success. An interactive bash
-# exits with $? of its last command, so a Ctrl-C-cleared line ($?=130 =
-# 128 + SIGINT) rides out on the following Ctrl-D / exit. Treat a clean
-# leave (normal exit 0, or 130) as success so `just run` does not flag a
-# scary recipe failure on a perfectly normal exit. Any other code (e.g.
-# 127) still propagates so genuine breakage surfaces. With a CMD (command
-# mode, `just run <cmd>`) this is bypassed and the real exit code is
-# propagated for scripting.
 _normalize_interactive_rc() {
   case "${1:?}" in
     0|130) printf '0' ;;
     *)     printf '%s' "${1}" ;;
   esac
+}
+
+_foreground_up() {
+  local rc=0 ids id
+  _compose_project up "${TARGET}" || rc=$?
+  if (( rc != 0 )) || [[ "${DRY_RUN}" == true ]]; then
+    return "$(_normalize_interactive_rc "${rc}")"
+  fi
+
+  if ! ids=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}"); then
+    _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
+    return 1
+  fi
+  while IFS= read -r id; do
+    [[ -n "${id}" ]] || continue
+    if ! rc=$(docker inspect -f '{{.State.ExitCode}}' "${id}") || [[ ! "${rc}" =~ ^[0-9]+$ ]]; then
+      _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
+      return 1
+    fi
+    if [[ "${rc}" != 0 ]]; then
+      return "$(_normalize_interactive_rc "${rc}")"
+    fi
+  done <<< "${ids}"
+  return 0
 }
 
 main() {
@@ -647,12 +663,8 @@ ${_stop}"
       _transcript_detach  # detach before the foreground override run
       _compose_project run --rm "${TARGET}" "${CMD_ARGS[@]}"
     else
-      # Foreground service: a clean Ctrl-C stop ($?=130) is not a failure;
-      # normalize it (and 0) to 0.
       _transcript_detach  # detach before the foreground attach
-      local _rc=0
-      _compose_project up "${TARGET}" || _rc=$?
-      return "$(_normalize_interactive_rc "${_rc}")"
+      _foreground_up
     fi
   fi
 }

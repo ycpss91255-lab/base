@@ -140,6 +140,7 @@ run_started
 run_bootstrap
 run_drift_regen
 run_already_running
+run_exit_code_failed
 run_no_env
 run_build_image_missing
 run_build_delegating
