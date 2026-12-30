@@ -65,7 +65,11 @@ phase and then detach before the interactive session (`run -d` is
 non-interactive and is captured in full). `log/` is git- and
 docker-ignored automatically.
 
-If conversion fails, the wrapper tries to rename the current raw file
+At exit or before an interactive session, the wrapper waits for both
+output streams to drain and tries to recover interrupted runs for the
+same verb. If recovery fails, it keeps the raw file for a later attempt.
+It then appends the closing line to the current capture. If conversion
+fails, the wrapper tries to rename the current raw file
 directly to `.log` and point `latest.log` at it. This log can contain
 ANSI escapes. If the target already exists, the wrapper keeps the
 `.log.raw` file and leaves `latest.log` unchanged.
@@ -75,7 +79,8 @@ If a wrapper is killed before it finishes, its output stays in a
 skips locked files and symbolic links. It converts unlocked files with
 an owner record to plain `.log` files, preserving their modification
 times so both retention limits apply. A recovered log may lack the
-completion line. Files without an owner record are removed only after
+completion line. Only files with an owner record trigger cleanup of
+matching conversion scratch files. Files without an owner record are removed only after
 `wrapper_transcript_days`. If `flock` is missing or cannot lock the
 current file, the wrapper still records output without an owner record.
 Recovery skips any file it cannot lock.

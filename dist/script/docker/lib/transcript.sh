@@ -400,18 +400,18 @@ _transcript_recover_one() {
   local _raw="$1" _days="$2" _header
   flock -n 9 || return 0
   [[ ! -L "${_raw}" && "${_raw}" -ef /dev/fd/9 ]] || return 0
+  IFS= read -r _header <&9 || _header=""
+  local _prefix=" INFO : transcript_started verb=${_WRAPPER_VERB} trace_id="
+  if [[ ! "${_header}" =~ "${_prefix}"[0-9a-f]{32}" owner_pid="[0-9]+$ ]]; then
+    find "${_raw}" -maxdepth 0 -type f -mtime "+${_days}" -delete
+    return
+  fi
   local _tmp
   for _tmp in "${_raw%.raw}".tmp.????????; do
     [[ -f "${_tmp}" && ! -L "${_tmp}" && "${_tmp##*.}" =~ ^[a-zA-Z0-9]{8}$ ]] || continue
     rm -f -- "${_tmp}" || return 1
   done
-  IFS= read -r _header <&9 || _header=""
-  local _prefix=" INFO : transcript_started verb=${_WRAPPER_VERB} trace_id="
-  if [[ "${_header}" =~ "${_prefix}"[0-9a-f]{32}" owner_pid="[0-9]+$ ]]; then
-    _transcript_publish "${_raw}" >/dev/null
-  else
-    find "${_raw}" -maxdepth 0 -type f -mtime "+${_days}" -delete
-  fi
+  _transcript_publish "${_raw}" >/dev/null
 }
 
 _transcript_recover() {
@@ -434,11 +434,6 @@ _transcript_publish_current() {
 }
 
 # _transcript_finalize <closing_msg>
-#   Shared teardown for both the EXIT handler and _transcript_detach:
-#   restore the original fds (closing each tee's input -> EOF), wait both
-#   tees so the raw capture is flushed (not truncated), append <closing_msg>
-#   to the file (file-only, ordered last), strip ANSI into the final
-#   transcript, repoint latest.log, prune, and mark inactive. Best-effort.
 _transcript_finalize() {
   local _closing="${1:-}" _published
   exec 1>&"${_TRANSCRIPT_ORIG_OUT}" 2>&"${_TRANSCRIPT_ORIG_ERR}"
