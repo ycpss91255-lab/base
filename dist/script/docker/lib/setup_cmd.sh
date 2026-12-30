@@ -1900,8 +1900,8 @@ _setup_apply() {
   # protect the repo from this one is the worse of the two.
   local -a _ap_chain=()
   local -A _ap_chain_pre=()
+  _setup_conf_layers "${_base_path}" _ap_chain || return 1
   if (( _output_set )); then
-    _setup_conf_layers "${_base_path}" _ap_chain || return 1
     _setup_conf_chain_snapshot _ap_chain _ap_chain_pre
   fi
 
@@ -2409,8 +2409,11 @@ _setup_apply() {
     "${project_name_pending}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
 
+  local -a _ap_env_keys=()
+  _conf_list_sorted _APPLY_CONF environment env_ _ap_env_keys keys
   write_container_env "${_stg_container_env_file}" \
-    "${_env_str}" "${watchdog_env_str}" "${_stg_env_file}" \
+    "${_env_str}" "${watchdog_env_str}" "${_stg_env_file}" "" \
+    _ap_env_keys "${_ap_chain[@]}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
 
   # `.env.local`: the operator's overrides. Created once, never rewritten.

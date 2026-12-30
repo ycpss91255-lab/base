@@ -722,7 +722,11 @@ _conf_list_sorted() {
     local _cls_sorted _cls_line
     _cls_sorted="$(printf '%s\n' "${_cls_pairs[@]}" | sort -t: -k1,1n)"
     while IFS= read -r _cls_line; do
-      _cls_out+=("${_cls_line#*:}")
+      if [[ "${5-}" == keys ]]; then
+        _cls_out+=("${_prefix}${_cls_line%%:*}")
+      else
+        _cls_out+=("${_cls_line#*:}")
+      fi
     done <<< "${_cls_sorted}"
   fi
   return 0
