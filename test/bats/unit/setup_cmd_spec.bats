@@ -70,6 +70,35 @@ bats_require_minimum_version 1.5.0
   diff -u "$TEMP_DIR/want" "$TEMP_DIR/added"
 }
 
+@test "test_add_network_spacing: main add keeps the blank line before comments of a following array block" {
+  local file="$TEMP_DIR/setup.toml"
+  local -a first=('[[network.ports]]' 'host = "80"' 'container = "80"')
+  local -a next=('# mounts' '  # workspace' '[[volumes]]' 'source = "/a"' 'target = "/b"')
+  printf '%s\n' "${first[@]}" '' "${next[@]}" > "$file"
+  cp "$file" "$TEMP_DIR/before"
+  run main add network.port 8080:80 --base-path "$TEMP_DIR"
+  assert_success
+  cp "$file" "$TEMP_DIR/added"
+  run main remove network.port 8080:80 --base-path "$TEMP_DIR"
+  assert_success
+  diff -u "$TEMP_DIR/before" "$file"
+  printf '%s\n' "${first[@]}" '' '[[network.ports]]' 'host = "8080"' 'container = "80"' '' "${next[@]}" > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$TEMP_DIR/added"
+}
+
+@test "test_add_template_spacing: main add keeps the blank line before the template comment block" {
+  local file="$TEMP_DIR/setup.toml"
+  cp /source/dist/setup.toml "$file"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  cp "$file" "$TEMP_DIR/added"
+  run main remove build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  cmp /source/dist/setup.toml "$file"
+  awk '{print} /^value = "Asia\/Taipei"$/ {print "\n[[build.args]]\nkey = \"B\"\nvalue = \"2\""}' /source/dist/setup.toml > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$TEMP_DIR/added"
+}
+
 @test "test_add_build: main add inserts build.arg before the next header comments" {
   local file="$TEMP_DIR/setup.toml"
   printf '[[build.args]]\nkey = "A"\nvalue = "1"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$file"
