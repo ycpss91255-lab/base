@@ -90,3 +90,10 @@ removed() {
   removed v1.0.0
   grep -Fx "ps -aq --filter ancestor=$USED_REF" "$STATE/calls"
 }
+
+@test "prune keeps the newest hash and newest release independently" {
+  images v1.0.0 bbbbbbbbbbbb v2.0.0 aaaaaaaaaaaa
+  prune --keep 1
+  assert_success
+  removed aaaaaaaaaaaa v1.0.0
+}
