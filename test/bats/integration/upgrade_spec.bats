@@ -2298,3 +2298,15 @@ _readme_undo_once() {
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
+
+@test "the refusal text says to rerun the later steps too and that .env is overwritten (base#2825)" {
+  cd "${DOWN_DIR}"
+  _upgrade_to_v097
+  _undo_steps
+  local _text _later _back
+  _text="$(printf '%s\n' "${output,,}" | grep -v '^    ' | tr -s '\n ' '  ')"
+  _later='following|below|remaining|onward|the rest[^a-z]|after (it|that|them)|(those|ones|lines|steps|commands|everything) after|from (there|that|this)'
+  _back='restor|overwrit|replac|(put|bring|go|roll|chang)[a-z]* (it |them )?back'
+  [[ "${_text}" =~ subtree\ pull.{0,200}(${_later})|(${_later}).{0,200}subtree\ pull ]]
+  [[ "${_text}" =~ \.env.{0,200}(${_back})|(${_back}).{0,200}\.env ]]
+}
