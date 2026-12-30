@@ -1276,9 +1276,9 @@ main() {
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
       if [[ "${1:-}" == --gen-conf && "${2:-}" == --force ]]; then
-        (( $# <= 2 )) || _error upgrade_unknown_arg "Unknown argument: $3"
+        (( $# <= 2 )) || _error upgrade_unknown_arg "Unknown argument: ${3:-''}"
       else
-        (( $# <= 1 )) || _error upgrade_unknown_arg "Unknown argument: $2"
+        (( $# <= 1 )) || _error upgrade_unknown_arg "Unknown argument: ${2:-''}"
       fi
       ;;
   esac
