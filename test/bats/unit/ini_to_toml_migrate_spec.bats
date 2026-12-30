@@ -2698,8 +2698,7 @@ _linked_pair() {
 
 @test "check-drift keeps linked sources without requesting another apply" {
   _linked_pair -sfn
-  run env _BASE_INIT_APPLY=1 bash script/setup.sh apply --base-path "$PWD"
-  assert_success
+  _i3037_run_upgrade_init
   run bash script/setup.sh check-drift --base-path "$PWD"
   refute_output --partial 'moves the original to a backup'
   assert_success
