@@ -678,3 +678,24 @@ EOF
   refute [ -e "$_repo/.setup.conf.local" ]
   cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
 }
+
+@test "setup outside Git keeps both INI layers without printing any Git error (#3037)" {
+  local _dir="$TEMP_DIR/outside" _verb
+  mkdir "$_dir"
+  cp /source/dist/dockerfile/Dockerfile "$_dir/"
+  printf '[network]\nipc = private\n' > "$_dir/.setup.conf"
+  printf '[resources]\nshm_size = 777m\n' > "$_dir/.setup.conf.local"
+  printf '[network]\nipc = "private"\n' > "$_dir/setup.toml"
+  printf '[resources]\nshm_size = "777m"\n' > "$_dir/setup.local.toml"
+  cp -a "$_dir" "$TEMP_DIR/before"
+  for _verb in check-drift apply check-drift; do
+    run bash /source/dist/script/docker/wrapper/setup.sh "$_verb" --base-path "$_dir"
+    assert_success
+    refute_output --partial 'fatal:'
+    refute_output --partial '.setup.conf'
+    cmp "$TEMP_DIR/before/.setup.conf" "$_dir/.setup.conf"
+    cmp "$TEMP_DIR/before/.setup.conf.local" "$_dir/.setup.conf.local"
+    refute [ -e "$_dir/.setup.conf.bak" ]
+    refute [ -e "$_dir/.setup.conf.local.bak" ]
+  done
+}
