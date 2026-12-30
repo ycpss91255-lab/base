@@ -35,7 +35,7 @@
 # collide; positional CMD also stops parsing; usage documents `--`), and
 # **#580 interactive exit-code normalization** (`_normalize_interactive_rc`
 # maps clean-exit codes 0 and 130 to 0 on the no-CMD foreground paths --
-# devel attached shell and one-shot stage `compose up` -- so a
+# devel attached shell and foreground service -- so a
 # Ctrl-C-cleared line carried out on exit isn't a recipe failure, while a
 # genuine non-clean code like 127 still propagates and command mode `just
 # run <cmd>` keeps the real exit code), and **#679 non-`devel` CMD-override
@@ -1145,11 +1145,9 @@ EOS
 # (command mode, `just run <cmd>`) the real exit code still propagates so
 # scripting can detect genuine failures.
 
-# Installs a real-mode fixture: .env/setup.conf/compose present, image cached
-# (skip the build delegate), and a docker stub whose `compose exec` exits
-# DOCKER_EXEC_RC and foreground `compose up` (no -d) exits DOCKER_UP_RC, so a
-# test can drive run.sh's final exit code. `up -d` (devel pre-step) stays 0.
 _exit_code_fixture() {
+  export EXIT_LOG="${TEMP_DIR}/exit_calls"
+  : > "${EXIT_LOG}"
   {
     echo "USER_NAME=tester"
     echo "IMAGE_NAME=mockimg"
@@ -1160,6 +1158,24 @@ _exit_code_fixture() {
   export DOCKER_IMAGE_PRESENT=true
   cat > "${BIN_DIR}/docker" <<'EOS'
 #!/usr/bin/env bash
+if [[ "$1" == inspect && "$*" == *".State.ExitCode"* ]]; then
+  echo "$*" >> "${EXIT_LOG}"
+  [[ -z "${INSPECT_FAIL:-}" ]] || exit 1
+  for arg in "$@"; do
+    case "$arg" in
+      cid-1) echo "${CONTAINER_RC:-0}" ;;
+      cid-2) echo 7 ;;
+      cid-3) echo 9 ;;
+    esac
+  done
+  exit 0
+fi
+if [[ "$1" == compose && "$*" == *" ps -aq runtime" ]]; then
+  echo "$*" >> "${EXIT_LOG}"
+  [[ -z "${PS_FAIL:-}" ]] || exit 1
+  printf '%s\n' "${CONTAINER_IDS-cid-1}"
+  exit 0
+fi
 if [[ "$1" == "compose" ]]; then
   _is_ps=0
   for _a in "$@"; do
@@ -1215,8 +1231,40 @@ EOS
 
 @test "run.sh: non-devel foreground up exiting 130 normalizes to 0 (#580)" {
   _exit_code_fixture
-  export DOCKER_UP_RC=130
+  export DOCKER_UP_RC=130 CONTAINER_RC=137
   run -0 bash "${SANDBOX}/run.sh" -t runtime
+  [ ! -s "${EXIT_LOG}" ]
+}
+
+@test "run.sh preserves compose errors without querying container status" {
+  _exit_code_fixture
+  export DOCKER_UP_RC=42 CONTAINER_RC=3
+  run -42 bash "${SANDBOX}/run.sh" -t runtime
+  [ ! -s "${EXIT_LOG}" ]
+}
+
+@test "run.sh accepts clean and interrupted foreground containers" {
+  _exit_code_fixture
+  export CONTAINER_RC=0
+  run -0 bash "${SANDBOX}/run.sh" -t runtime
+  export CONTAINER_RC=130
+  run -0 bash "${SANDBOX}/run.sh" -t runtime
+}
+
+@test "run.sh succeeds when the foreground container is already gone" {
+  _exit_code_fixture
+  export CONTAINER_IDS='' INSPECT_FAIL=1
+  run -0 bash "${SANDBOX}/run.sh" -t runtime
+  ! grep -q '^inspect ' "${EXIT_LOG}"
+}
+
+@test "run.sh foreground dry-run only previews up without exit queries" {
+  _exit_code_fixture
+  run -0 bash "${SANDBOX}/run.sh" --dry-run -t runtime
+  assert_output --partial "up runtime"
+  refute_output --partial "ps -aq"
+  refute_output --partial ".State.ExitCode"
+  [ ! -s "${EXIT_LOG}" ]
 }
 
 @test "run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)" {

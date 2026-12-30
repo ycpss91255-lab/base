@@ -7482,7 +7482,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (107)
+### test/bats/unit/run_sh_spec.bats (111)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7513,10 +7513,10 @@ stop.sh and close the worktree-removed-before-stop network leak), and **#448
 don't collide; positional CMD also stops parsing; usage documents `--`), and
 **#580 interactive exit-code normalization** (`_normalize_interactive_rc`
 maps clean-exit codes 0 and 130 to 0 on the no-CMD foreground paths -- devel
-attached shell and one-shot stage `compose up` -- so a Ctrl-C-cleared line
-carried out on exit isn't a recipe failure, while a genuine non-clean code
-like 127 still propagates and command mode `just run <cmd>` keeps the real
-exit code), and **#679 non-`devel` CMD-override dispatch** (a non-`devel`
+attached shell and foreground service -- so a Ctrl-C-cleared line carried
+out on exit isn't a recipe failure, while a genuine non-clean code like 127
+still propagates and command mode `just run <cmd>` keeps the real exit
+code), and **#679 non-`devel` CMD-override dispatch** (a non-`devel`
 one-shot target WITH a CMD dispatches `compose run --rm <SERVICE> <CMD…>` so
 the ENTRYPOINT runs and the override replaces the default CMD — NOT the
 pre-#679 `up -d` + `exec` pair that bypassed the ENTRYPOINT and
@@ -7607,6 +7607,10 @@ down --remove-orphans` still runs).
 | `run.sh: interactive devel shell exiting 127 still propagates (genuine breakage) (#580)` | - |
 | `run.sh: command mode (devel WITH CMD) exiting 130 propagates, not normalized (#580)` | - |
 | `run.sh: non-devel foreground up exiting 130 normalizes to 0 (#580)` | - |
+| `run.sh preserves compose errors without querying container status` | - |
+| `run.sh accepts clean and interrupted foreground containers` | - |
+| `run.sh succeeds when the foreground container is already gone` | - |
+| `run.sh foreground dry-run only previews up without exit queries` | - |
 | `run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)` | - |
 | `run.sh aborts on a failing pre-run hook and skips compose up (#690)` | - |
 | `run.sh foreground post-run hook failure overrides exit while teardown still runs (#690)` | - |
