@@ -161,3 +161,13 @@ removed_only() {
   assert_success
   removed_only config-gen:000000000001 toml-bridge:000000000001 test-tools:000000000001
 }
+
+@test "prune applies BASE_TOOL_TAGS_KEEP separately to each tool" {
+  export BASE_TOOL_TAGS_KEEP=1
+  printf 'config-gen:%012d %d\n' 1 5 2 6 > "$DATA/images"
+  printf 'toml-bridge:%012d %d\n' 1 3 2 4 >> "$DATA/images"
+  printf 'test-tools:%012d %d\n' 1 1 2 2 >> "$DATA/images"
+  prune
+  assert_success
+  removed_only config-gen:000000000001 toml-bridge:000000000001 test-tools:000000000001
+}
