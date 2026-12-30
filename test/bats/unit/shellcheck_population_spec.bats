@@ -111,3 +111,21 @@ teardown() {
   check_read_access
   assert_failure
 }
+
+@test "_run_shellcheck selects extensionless scripts but excludes links and similar interpreters" {
+  for dir in "$tree/dist" "$tree/script"; do
+    printf '#!/bin/sh\n' > "$dir/tool"
+    ln -s tool "$dir/alias"
+    : > "$dir/empty"
+    for name in zsh fish python3; do
+      printf '#!/usr/bin/%s\n' "$name" > "$dir/$name"
+    done
+  done
+  record_files "$tree"
+  for dir in "$tree/dist" "$tree/script"; do
+    assert_line "$dir/tool"
+    for file in alias empty zsh fish python3; do
+      refute_line "$dir/$file"
+    done
+  done
+}
