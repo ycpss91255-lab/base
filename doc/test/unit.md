@@ -7482,7 +7482,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (116)
+### test/bats/unit/run_sh_spec.bats (118)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7611,6 +7611,8 @@ down --remove-orphans` still runs).
 | `run.sh accepts clean and interrupted foreground containers` | - |
 | `run.sh succeeds when the foreground container is already gone` | - |
 | `run.sh foreground dry-run only previews up without exit queries` | - |
+| `run.sh detached runtime ignores the container exit code` | - |
+| `run.sh runtime with CMD returns the command status without exit queries` | - |
 | `run.sh returns the foreground container exit code after successful up` | - |
 | `run.sh returns the first nonzero foreground container exit code` | - |
 | `run.sh reports a failed foreground ps` | - |

@@ -1137,13 +1137,6 @@ EOS
 # ════════════════════════════════════════════════════════════════════
 # — interactive / foreground-up exit-code normalization
 # ════════════════════════════════════════════════════════════════════
-# A no-CMD foreground session (devel attached shell, or a one-shot stage's
-# foreground `compose up`) carries out the exit status of the LAST command the
-# user ran -- e.g. a Ctrl-C-cleared line leaves $?=130 (128 + SIGINT), which
-# then rides out on Ctrl-D / exit. That is not a run.sh failure, so the no-CMD
-# foreground paths normalize the clean-exit codes (0 and 130) to 0. WITH a CMD
-# (command mode, `just run <cmd>`) the real exit code still propagates so
-# scripting can detect genuine failures.
 
 _exit_code_fixture() {
   export EXIT_LOG="${TEMP_DIR}/exit_calls"
@@ -1264,6 +1257,22 @@ EOS
   assert_output --partial "up runtime"
   refute_output --partial "ps -aq"
   refute_output --partial ".State.ExitCode"
+  [ ! -s "${EXIT_LOG}" ]
+}
+
+@test "run.sh detached runtime ignores the container exit code" {
+  _exit_code_fixture
+  export CONTAINER_RC=3
+  run -0 bash "${SANDBOX}/run.sh" -d -t runtime
+  [ ! -s "${EXIT_LOG}" ]
+}
+
+@test "run.sh runtime with CMD returns the command status without exit queries" {
+  _exit_code_fixture
+  export DOCKER_RUN_RC=0 CONTAINER_RC=3
+  run -0 bash "${SANDBOX}/run.sh" -t runtime true
+  export DOCKER_RUN_RC=5
+  run -5 bash "${SANDBOX}/run.sh" -t runtime false
   [ ! -s "${EXIT_LOG}" ]
 }
 
