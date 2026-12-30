@@ -609,3 +609,13 @@ _comment_prose() {
   assert_success
   assert_output --partial '${A:-${B:-1}}'
 }
+
+@test "write_container_env warns for an indirect unresolved default without leaking its expanded token (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'TOKEN=sample-secret\nURL=${VAR:-${TOKEN}}\nLINK=${URL}' ""
+  assert_success
+  grep -Fx "LINK='\${VAR:-sample-secret}'" "${TEMP_DIR}/.env"
+  run grep -F 'LINK' <<< "${output}"
+  assert_equal "${#lines[@]}" 1
+  refute_output --partial "sample-secret"
+}
