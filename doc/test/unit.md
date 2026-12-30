@@ -7483,7 +7483,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (109)
+### test/bats/unit/run_sh_spec.bats (111)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7551,6 +7551,8 @@ down --remove-orphans` still runs).
 | `run.sh devel target routes to 'compose up -d' + 'compose exec'` | - |
 | `run.sh non-devel target without CMD uses 'compose up' foreground (#458)` | - |
 | `run.sh non-devel target WITH CMD uses 'compose run --rm' (#679)` | - |
+| `run.sh --detatch: rejects before calling docker` | - |
+| `run.sh --detatch: four distinct localized errors suggest a standalone separator` | - |
 | `run.sh -- --version: preserves the container command` | - |
 | `run.sh bash -lc 'x': preserves the container command` | - |
 | `run.sh positional args after options become CMD passthrough (devel)` | - |
@@ -7595,11 +7597,11 @@ down --remove-orphans` still runs).
 | `run.sh -C is mentioned in usage help` | - |
 | `run.sh ls -C: -C inside CMD is passed through, not parsed as --chdir (base#2534)` | the bootstrap pre-scan used to walk the whole argv, so a trailing `-C` in the container CMD (`ls -C`) aborted with "-C/--chdir requires a value". It must stop at the first non-option token like the main parser. |
 | `run.sh -- ls -C: -C after -- is passed through, not parsed as --chdir (base#2534)` | usage tells users to put `--` before a CMD carrying a literal -C; the pre-scan must honour `--` or that documented workaround fails. |
-| `run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)` | run.sh's main parser sends any token it has no arm for -- dash or not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same token, or a dash-leading CMD such as `--version -C` dies on a -C the main parser would have passed to the container. |
+| `run.sh --version -C: rejects --version before checking -C (base#2534)` | The directory pre-scan stops at the unknown flag before validating -C. |
 | `run.sh mytool --lang foo: no locale WARNING, --lang reaches the CMD (base#2568)` | AC2 -- `mytool --lang foo` is the CMD's; no locale WARNING. |
 | `run.sh -- mytool --lang foo: no locale WARNING after -- (base#2568)` | - |
 | `run.sh --help mytool --lang zh-TW: --lang inside CMD does not localise usage (base#2568)` | AC2 -- the wrapper's _LANG must not move either. |
-| `run.sh --version --lang foo: an unknown dash token starts the CMD (base#2568)` | an unknown dash token starts the CMD in run.sh's main parser, so the pre-pass must stop there too (same rule as base#2534's --version -C). |
+| `run.sh --version --lang foo: rejects --version before checking --lang (base#2568)` | The language pre-pass stops at the unknown flag before validating --lang. |
 | `run.sh -t devel -C <dir> --help --lang zh-TW: wrapper --lang before CMD still localises usage (base#2568 regression)` | AC3 -- --help before --lang still localises the early usage exit, and value options (-t, --gui, -C) are skipped as pairs. |
 | `run.sh -v / --verbose / -vv / --very-verbose are mentioned in usage help (#311)` | - |
 | `run.sh -v --dry-run is accepted and exits 0 (#311)` | - |
@@ -12153,9 +12155,9 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `_wrapper_lang_prepass threads each wrapper's verb into the warning (#565)` | - |
 | `_wrapper_lang_prepass exec -- tool --lang xx: _LANG unchanged, no warning (base#2568)` | AC2 -- a --lang after `--` belongs to the container CMD. |
 | `_wrapper_lang_prepass exec tool --lang zh-TW: --lang inside CMD is ignored (base#2568)` | exec's main parser ends options at the first non-option token (`*) break`), so a --lang after the CMD start is the CMD's. |
-| `_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)` | AC2 -- run.sh's main parser sends the first unknown token to CMD. |
+| `_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)` | The language pre-pass stops at the first positional command. |
 | `_wrapper_lang_prepass run -- mytool --lang zh-TW: --lang after -- is ignored (base#2568)` | - |
-| `_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)` | run.sh's main parser treats ANY token it has no arm for -- dash or not -- as the CMD start; the pre-pass must stop at the same token, as the -C pre-scan does (base#2534). |
+| `_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)` | The language pre-pass stops at an unknown flag so the main parser can reject it. |
 | `_wrapper_lang_prepass build\|stop\|prune -- --lang zh-TW: stops at -- (base#2568)` | AC4 -- build / stop / prune have no CMD, but `--` still ends the wrapper's own options, matching the -C pre-scan rule (base#2534). |
 | `_wrapper_lang_prepass run/exec: value options before --lang do not end the scan (base#2568 regression)` | AC3 regression -- value-taking options must be skipped as a pair, so their value is not mistaken for the CMD start. -C/--chdir is handled by bootstrap.sh but still sits in argv here and takes a value too. |
 | `_wrapper_lang_prepass build TARGET --lang / stop extra --lang still apply (base#2568 regression)` | AC3 regression -- build keeps parsing options after its positional TARGET, and stop passes unknown tokens through while still parsing, so neither may stop at a non-dash token. |

@@ -444,6 +444,30 @@ HOOK
   refute_output --partial "exec test bash"
 }
 
+@test "run.sh --detatch: rejects before calling docker" {
+  printf '%s\n' '#!/usr/bin/env bash' 'touch "${TEMP_DIR}/docker.called"' > "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" --detatch
+  assert_failure 2
+  assert_output --partial "--detatch"
+  [[ ! -e "${TEMP_DIR}/docker.called" ]]
+}
+
+@test "run.sh --detatch: four distinct localized errors suggest a standalone separator" {
+  local lang message previous
+  local -a messages=()
+  for lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/run.sh" --lang "${lang}" --detatch
+    assert_failure 2
+    message="$(printf '%s\n' "${output}" | grep -F -- '--detatch' | cut -d ' ' -f 2-)"
+    [[ "${message}" == *--detatch* ]]
+    [[ "${message}" =~ (^|[^[:alnum:]_-])--([^[:alnum:]_-]|$) ]]
+    for previous in "${messages[@]}"; do
+      [[ "${message}" != "${previous}" ]]
+    done
+    messages+=("${message}")
+  done
+}
+
 @test "run.sh -- --version: preserves the container command" {
   run bash "${SANDBOX}/run.sh" --dry-run -- --version
   assert_success
@@ -1050,14 +1074,11 @@ EOS
   refute_output --partial "requires a value"
 }
 
-# why: run.sh's main parser sends any token it has no arm for -- dash or
-# not -- to `*) CMD_ARGS+=; break`; the pre-scan must stop at that same
-# token, or a dash-leading CMD such as `--version -C` dies on a -C the
-# main parser would have passed to the container.
-@test "run.sh --version -C: an unknown dash token starts the CMD, as in the main parser (base#2534)" {
+# why: The directory pre-scan stops at the unknown flag before validating -C.
+@test "run.sh --version -C: rejects --version before checking -C (base#2534)" {
   run bash "${SANDBOX}/run.sh" --dry-run --version -C
-  assert_success
-  assert_output --partial "--version -C"
+  assert_failure 2
+  assert_output --partial "--version"
   refute_output --partial "requires a value"
 }
 
@@ -1091,12 +1112,11 @@ EOS
   refute_output --partial "顯示此說明"
 }
 
-# why: an unknown dash token starts the CMD in run.sh's main parser, so
-# the pre-pass must stop there too (same rule as base#2534's --version -C).
-@test "run.sh --version --lang foo: an unknown dash token starts the CMD (base#2568)" {
+# why: The language pre-pass stops at the unknown flag before validating --lang.
+@test "run.sh --version --lang foo: rejects --version before checking --lang (base#2568)" {
   LANG=en_US.UTF-8 run bash "${SANDBOX}/run.sh" --dry-run --version --lang foo
-  assert_success
-  assert_output --partial "--version --lang foo"
+  assert_failure 2
+  assert_output --partial "--version"
   refute_output --partial "WARNING: unsupported --lang"
 }
 

@@ -181,7 +181,7 @@ _prepass_probe() {
   assert_output "LANG=en"
 }
 
-# why: AC2 -- run.sh's main parser sends the first unknown token to CMD.
+# why: The language pre-pass stops at the first positional command.
 @test "_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)" {
   run _prepass_probe run mytool --lang foo
   assert_success
@@ -195,9 +195,7 @@ _prepass_probe() {
   assert_output "LANG=en"
 }
 
-# why: run.sh's main parser treats ANY token it has no arm for -- dash or
-# not -- as the CMD start; the pre-pass must stop at the same token, as
-# the -C pre-scan does (base#2534).
+# why: The language pre-pass stops at an unknown flag so the main parser can reject it.
 @test "_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)" {
   run _prepass_probe run --version --lang zh-TW
   assert_success
