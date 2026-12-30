@@ -156,3 +156,25 @@ _expect() {
   _scan en "$BATS_TEST_TMPDIR/plain"
   assert_output ''
 }
+
+@test "init warnings translate the heading and option removal in all four languages" {
+  echo './build.sh --no-env' > README
+  git add README
+  local lang heading removal
+  local -A headings=() removals=()
+  for lang in en zh-TW zh-CN ja; do
+    _scan "$lang"
+    assert_equal "${#lines[@]}" 3
+    assert_line --index 0 --regexp 'WARN +: .+'
+    heading="${lines[0]#*WARN }"
+    _expect README 1 ./build.sh 'just docker build'
+    _expect README 1 --no-env ''
+    removal="${output#*README:1: --no-env -> }"
+    removal="${removal%%$'\n'*}"
+    assert [ -n "$removal" ]
+    headings["$heading"]=1
+    removals["$removal"]=1
+  done
+  assert_equal "${#headings[@]}" 4
+  assert_equal "${#removals[@]}" 4
+}
