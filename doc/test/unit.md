@@ -7559,7 +7559,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
-### test/bats/unit/retired_commands_spec.bats (11)
+### test/bats/unit/retired_commands_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -7574,6 +7574,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `init warnings use the script of the selected language` | - |
 | `consumer Makefile owns every make command and local recipes match by full name` | - |
 | `retired options are reported after retired make and just commands` | - |
+| `scan skips tracked docs missing from the working tree` | - |
 
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 

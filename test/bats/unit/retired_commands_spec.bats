@@ -245,3 +245,15 @@ $output"
   assert_line --regexp 'README:3: --build-arg -> .*setup[.]toml.*\[\[build[.]args\]\]'
   assert_equal "${#lines[@]}" 8
 }
+
+@test "scan skips tracked docs missing from the working tree" {
+  mkdir doc
+  echo './run.sh' > README.md
+  cp README.md README.gone
+  cp README.md doc/gone.md
+  git add -A
+  rm README.gone doc/gone.md
+  _scan
+  _expect README.md 1 ./run.sh 'just docker run'
+  assert_equal "${#lines[@]}" 2
+}
