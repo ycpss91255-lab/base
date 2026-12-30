@@ -1065,17 +1065,6 @@ _reclaim_live_checkouts() {
 # to, plus the one every live checkout resolves to. A live checkout needing
 # an image is a proof of use, where "it looks unused" is not.
 #
-# Returns non-zero, having said why, when the set CANNOT BE COMPLETED:
-# the artifacts that name the live checkouts could not be listed, or a
-# live checkout's tag could not be resolved. Every caller turns that into
-# an abort, because an incomplete pinned set looks exactly like a complete
-# one, only shorter, and the tag it is missing is the one that then gets
-# retired. A checkout with no tooling Dockerfile at all is a different
-# answer and not a failure: it needs no tooling image, pins none, and the
-# set is complete without it. The producer keeps the two apart by exit
-# status (see _reclaim_tool_tag_for_path), so an empty answer never has
-# to be guessed at here.
-#
 # One pin this knowingly does not carry: a live checkout whose scripts
 # predate the context-inclusive digest resolves the Dockerfile-only tag
 # for its tree, while this resolver pins the context-inclusive one for
@@ -1100,10 +1089,25 @@ _reclaim_pinned_tool_tags() {
   # invocation can prove is in use without asking anything, and on a first
   # run it has no network yet to be found by.
   _paths=("${_root}" "${_paths[@]+"${_paths[@]}"}")
-  local _p _tag _rc
+  local _p _tag _rc _result _diagnostics
   for _p in "${_paths[@]}"; do
     _rc=0
-    _tag="$(_reclaim_tool_tag_for_path "${_p}")" || _rc=$?
+    _result="$(
+      {
+        _tag="$(_reclaim_tool_tag_for_path "${_p}")" || _rc=$?
+        printf '\n%s.' "${_tag}"
+        exit "${_rc}"
+      } 2>&1
+    )" || _rc=$?
+    if (( _rc == 1 )) && [[ "${_p}" != "${_root}" && ! -e "${_p}" ]]; then
+      _log_info reclaim reclaim_tool_checkout_vanished \
+        "display=skipping checkout ${_p} because it disappeared during the scan." "checkout=${_p}"
+      continue
+    fi
+    _diagnostics="${_result%$'\n'*}"
+    printf '%s' "${_diagnostics}" >&2
+    _tag="${_result##*$'\n'}"
+    _tag="${_tag%.}"
     if (( _rc == 2 )); then
       continue
     elif (( _rc != 0 )); then
@@ -1182,14 +1186,6 @@ _reclaim_keep_window() {
 # stays behind an explicit `just docker prune --tool-tags` / `--reclaim`,
 # beside --volumes and --worktree-orphans, and out of anything that runs
 # unasked.
-#
-# ANYTHING ELSE IS LEFT ALONE, by name: an image in another repository, a
-# registry-qualified tag, `test-tools:local`, a tag whose suffix is not 12
-# hex digits, and an image whose creation time cannot be read. A docker
-# read that FAILED aborts before a single removal, for the same reason it
-# does in the project rule, and so does a live checkout whose tooling tag
-# CANNOT BE RESOLVED: "unknown" is not "unpinned", and the pin it would
-# have carried is exactly the one the sweep would otherwise retire.
 _reclaim_tool_tags() {
   local _root="${1:?_reclaim_tool_tags requires <repo_root>}"
 
