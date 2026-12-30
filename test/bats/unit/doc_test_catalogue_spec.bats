@@ -194,7 +194,7 @@ _load_catalogue() {
 
 _accept_prose() {
   _load_catalogue
-  printf '%s\n' "$1" > "${REPO_ROOT}/doc/test/unit.md"
+  printf '%s\n' "$1" > "${REPO_ROOT}/doc/test/${2:-unit.md}"
   run _run_doc_catalogue
   assert_success
 }
@@ -224,11 +224,11 @@ _accept_prose() {
 }
 
 @test "doc-catalogue: allow a bold HTTP status in prose (base#2643)" {
-  _accept_prose 'Use **403** for a forbidden request.'
+  _accept_prose 'Use **403** for a forbidden request.' integration.md
 }
 
 @test "doc-catalogue: allow a bold number beside words that only contain test or spec (base#2643)" {
-  _accept_prose 'Use **403** for the latest specification.'
+  _accept_prose 'Use **403** for the latest specification.' integration.md
 }
 
 @test "doc-catalogue: report the awk exit code without blaming the documents (base#2643)" {
