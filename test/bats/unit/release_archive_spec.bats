@@ -446,3 +446,84 @@ _archive_list() {
   assert_output --partial 'optional'
   assert_output --partial 'doc/'
 }
+
+@test "release-archive: archives manifest paths under RELEASE_CONTEXT_PATH keeping repo-relative layout (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/' 'docker/test/bats/smoke/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|base|.base/|the vendored base toolchain|nothing to run' \
+    'optional|smoke|test/bats/smoke/ test/smoke/|the smoke specs|no assertions'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/docker/.base/payload.txt" ]
+  [ -f "${REPO}/${DEST}/docker/test/bats/smoke/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  [ ! -e "${REPO}/${DEST}/.base" ]
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker//'
+}
+
+@test "release-archive: trailing slash in RELEASE_CONTEXT_PATH matches bare subdir without double slash (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|base|.base/|the vendored base toolchain|nothing to run'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  local _bare_output="${output}"
+  rm -rf "${REPO}/${DEST}"
+  RELEASE_CONTEXT_PATH='docker/' run _archive
+  assert_success
+  assert_output "${_bare_output}"
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/docker/.base/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  refute_output --partial 'docker//'
+}
+
+@test "release-archive: unset, empty, and dot RELEASE_CONTEXT_PATH produce identical output (#2715)" {
+  _seed 'Dockerfile' 'doc/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'optional|docs|doc/|the documentation tree|undocumented'
+  run _archive
+  assert_success
+  local _baseline="${output}"
+  [ -f "${REPO}/${DEST}/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/doc/payload.txt" ]
+  rm -rf "${REPO}/${DEST}"
+  RELEASE_CONTEXT_PATH='' run _archive
+  assert_success
+  assert_output "${_baseline}"
+  [ -f "${REPO}/${DEST}/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/doc/payload.txt" ]
+  rm -rf "${REPO}/${DEST}"
+  RELEASE_CONTEXT_PATH='.' run _archive
+  assert_success
+  assert_output "${_baseline}"
+  [ -f "${REPO}/${DEST}/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/doc/payload.txt" ]
+}
+
+@test "release-archive: extra_files stays repo-root-relative under RELEASE_CONTEXT_PATH without colliding with subdir files (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/README.md' 'README.md' 'config/'
+  printf 'subdir readme\n' > "${REPO}/docker/README.md"
+  printf 'root readme\n' > "${REPO}/README.md"
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'optional|readme|README.md|the top-level readme|undocumented'
+  RELEASE_CONTEXT_PATH='docker' RELEASE_EXTRA_FILES='README.md config/' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -f "${REPO}/${DEST}/docker/README.md" ]
+  [ -f "${REPO}/${DEST}/README.md" ]
+  [ -f "${REPO}/${DEST}/config/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/docker/config" ]
+  run cat "${REPO}/${DEST}/docker/README.md"
+  assert_success
+  assert_output 'subdir readme'
+  run cat "${REPO}/${DEST}/README.md"
+  assert_success
+  assert_output 'root readme'
+}

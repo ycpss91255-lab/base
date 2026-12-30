@@ -6882,7 +6882,7 @@ the capture (#965).
 | `every recipe that reaches docker states its lifecycle` | the anti-decay mechanism. Every other assertion in this file names verbs by hand and so answers only for the recipes that existed when it was written -- which is the failure the issue is about. |
 | `the derived population is not empty, and reaches both namespaces` | a parser that quietly matched nothing would make the check above pass for every tree, which is how a derived population fails. |
 
-### test/bats/unit/release_archive_spec.bats (26)
+### test/bats/unit/release_archive_spec.bats (30)
 
 Unit coverage for `script/ci/release-archive.sh`, the payload assembler the
 reusable release worker runs at tag time. Synthetic manifests over
@@ -6919,6 +6919,10 @@ naming the path and what its absence costs.
 | `release-archive: a missing manifest file is a config error` | Config error (exit 2), distinct from a payload gap |
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
+| `release-archive: archives manifest paths under RELEASE_CONTEXT_PATH keeping repo-relative layout (#2715)` | - |
+| `release-archive: trailing slash in RELEASE_CONTEXT_PATH matches bare subdir without double slash (#2715)` | - |
+| `release-archive: unset, empty, and dot RELEASE_CONTEXT_PATH produce identical output (#2715)` | - |
+| `release-archive: extra_files stays repo-root-relative under RELEASE_CONTEXT_PATH without colliding with subdir files (#2715)` | - |
 
 ### test/bats/unit/release_notes_spec.bats (28)
 
