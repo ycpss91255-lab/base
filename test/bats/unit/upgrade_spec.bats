@@ -1901,3 +1901,17 @@ HOOK
     git diff --exit-code HEAD
   fi
 }
+
+@test "upgrade: interruption before init leaves the inherited DFM marker path untouched" {
+  _real_consumer
+  echo precious > "$TEMP_DIR/user-file"
+  cat > .git/hooks/post-merge <<'HOOK'
+#!/usr/bin/env bash
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/post-merge
+  _UPGRADE_DFM_RAN_FILE="$TEMP_DIR/user-file" _real_upgrade TERM
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat "$TEMP_DIR/user-file")" precious
+}
