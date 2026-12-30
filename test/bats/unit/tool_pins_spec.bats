@@ -2544,3 +2544,20 @@ STUB
     _assert_tree_delta
   done
 }
+
+@test "pins: --set still rewrites a lagging image when every pin of the group is already current (#2546)" {
+  _linked_group_fixture 3.24 3.24 3.24 3.23
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43" _g
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "~${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  for _g in s43_hadolint_pin_latest.dockerfile s43_hadolint_dl3007_latest.dockerfile; do
+    _assert_bytes "${_gdir}/${_g}" \
+      'FROM bats/bats:1.13.0 AS bats-helper' \
+      'FROM alpine:3.24 AS lint-tools' \
+      'SHELL ["/bin/ash", "-o", "pipefail", "-c"]'
+  done
+}
