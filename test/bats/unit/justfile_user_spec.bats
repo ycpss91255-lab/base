@@ -364,6 +364,37 @@ EOS
   done
 }
 
+@test "just docker start --help lists as unusable only flags the real build.sh rejects (#2746)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  local _flat _before _after _segment
+  _flat="$(sed 's/^[[:space:]]*$/./' <<< "${output}" | tr -s '[:space:]' ' ')"
+  _before="${_flat%%--no-rm*}"
+  [[ "${_before}" != "${_flat}" ]] \
+    || fail "expected start --help to list --no-rm among the flags start cannot take"
+  _after="${_flat#*--no-rm}"
+  _segment="${_before##*[.:;]}--no-rm${_after%%[.:;]*}"
+  local -a _flags
+  mapfile -t _flags < <(grep -oE '(^|[^[:alnum:]_-])--?[[:alnum:]][[:alnum:]-]*' <<< "${_segment}" | grep -oE -- '-.*')
+  local _flag
+  for _flag in -d --detach --no-rm --build; do
+    [[ " ${_flags[*]} " == *" ${_flag} "* ]] \
+      || fail "expected ${_flag} in the same list as --no-rm, got: ${_segment}"
+  done
+
+  cp /source/dist/script/docker/lib/* "${TMP_REPO}/.base/dist/script/docker/lib/"
+  ln -sf /source/dist/script/docker/wrapper/build.sh "${TMP_REPO}/script/build.sh"
+  mkdir -p "${TMP_REPO}/stub-bin"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "${TMP_REPO}/stub-bin/docker"
+  chmod +x "${TMP_REPO}/stub-bin/docker"
+  for _flag in "${_flags[@]}"; do
+    LOG_FORMAT=text LANG=C PATH="${TMP_REPO}/stub-bin:${PATH}" run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start "${_flag}"
+    assert_failure 2
+    assert_output --partial "[build] ERROR:"
+    assert_output --partial "${_flag}"
+  done
+}
+
 @test "just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)" {
   run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base upgrade v0.30.0
   assert_success
