@@ -370,3 +370,10 @@ EOF
   assert_failure 1
   assert_output --partial 'doc/test/TEST.md:1:Total tests: **648**.'
 }
+
+@test "doc-catalogue: reject a bold suite count in unit.md prose (base#2643)" {
+  _load_catalogue
+  _reject_catalogue <<'EOF'
+The unit suite holds **648**.
+EOF
+}
