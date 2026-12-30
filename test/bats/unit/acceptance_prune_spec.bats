@@ -1,0 +1,78 @@
+#!/usr/bin/env bats
+
+setup() {
+  export CI_RUN_KEY=retry
+  export calls="${BATS_TEST_TMPDIR}/calls"
+  sed '$d' "${BATS_TEST_DIRNAME}/../../../script/ci/acceptance.sh" > "${BATS_TEST_TMPDIR}/functions.sh"
+  cat > "${BATS_TEST_TMPDIR}/run.sh" <<'SCRIPT'
+#!/usr/bin/env bash
+source "${BATS_TEST_TMPDIR}/functions.sh"
+probe="${BATS_TEST_TMPDIR}/probe"
+
+docker() {
+  case "$*" in
+    "network create e2e_prune_probe-ci-retry")
+      echo create >> "$calls"
+      touch "$probe"
+      ;;
+    "network ls"*)
+      echo list >> "$calls"
+      if [[ -f "$probe" ]]; then
+        echo e2e_prune_probe-ci-retry
+      fi
+      ;;
+    *) exit 91 ;;
+  esac
+}
+
+sleep() {
+  echo "sleep $*" >> "$calls"
+}
+
+just() {
+  [[ "$*" == 'docker prune --networks --until 1s' ]] || exit 92
+  echo prune >> "$calls"
+  local attempt
+  attempt="$(grep -cx prune "$calls")"
+  (( attempt <= 60 )) || exit 93
+  case "$scenario" in
+    error)
+      echo 'Cannot connect to the Docker daemon' >&2
+      return 1
+      ;;
+    retained) return 0 ;;
+  esac
+  rm -f "$probe"
+  echo 'Deleted Networks:'
+  echo e2e_prune_probe-ci-retry
+}
+
+_assert_prune
+SCRIPT
+}
+
+_run_prune() {
+  run env scenario="$1" bash "${BATS_TEST_TMPDIR}/run.sh"
+  trace="$(< "$calls")"
+}
+
+@test "acceptance prune fails immediately when the probe remains" {
+  _run_prune retained
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'ERROR: just docker prune --networks did not remove the probe network'* ]]
+  [[ "$trace" == $'create\nsleep 2\nprune\nlist' || "$trace" == $'create\nsleep 2\nprune\nlist\nlist' ]]
+}
+
+@test "acceptance prune reports a daemon failure without retrying" {
+  _run_prune error
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'Cannot connect to the Docker daemon'* ]]
+  [ "$trace" = $'create\nsleep 2\nprune' ]
+}
+
+@test "acceptance prune succeeds on the first removal" {
+  _run_prune success
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'Deleted Networks:'* ]]
+  [ "$trace" = $'create\nsleep 2\nprune\nlist' ]
+}
