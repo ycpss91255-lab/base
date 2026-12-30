@@ -405,6 +405,19 @@ DOCK
   rm -rf "${_d}"
 }
 
+@test "_bake_config_copy: returns 2 and writes nothing when mktemp gives no path (base#1963)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo" _exit_code
+  mkdir -p "${_repo}/config/app"
+  printf 'FROM scratch AS runtime\nCMD ["/app"]\n' > "${_repo}/Dockerfile"
+  mktemp() { return "${_exit_code}"; }
+  for _exit_code in 1 0; do
+    run _bake_config_copy "${_repo}/Dockerfile" runtime "${_repo}/out" "${_repo}"
+    assert_failure 2
+    assert_output --partial "cannot create a temporary file"
+    refute [ -e "${_repo}/out" ]
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _collect_preset_selectors / the selector half of _report_config_components
 # -- how a repo says WHICH of its curated presets is the one it bakes
