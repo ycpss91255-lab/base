@@ -2324,3 +2324,83 @@ _readme_undo_once() {
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
+
+_shallow_upgrade() {
+  cd "$DOWN_DIR"
+  local _base
+  _base="$(git rev-parse HEAD)"
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  if [[ "$1" == squash ]]; then
+    printf 'chore: upgrade .base subtree to v0.9.7 (#61)\n' > "$BATS_TEST_TMPDIR/msg"
+    _squash_upgrade "$_base" "$BATS_TEST_TMPDIR/msg"
+  else
+    git reset -q --hard HEAD^
+    git rev-parse --verify HEAD^2
+  fi
+  git clone -q --depth 1 "file://$DOWN_DIR" "$BATS_TEST_TMPDIR/shallow"
+  cd "$BATS_TEST_TMPDIR/shallow"
+  git config user.name t
+  git config user.email t@t
+  _head="$(git rev-parse HEAD)"
+  _prepare_steps
+}
+
+_shallow_message() {
+  local _pre _head
+  _shallow_upgrade "$1"
+  run env TEMPLATE_REMOTE="file://$TMPL_BARE" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade"
+  refute_output --partial "git revert"
+  assert_output --partial "git fetch --unshallow"
+  assert_equal "$(git rev-parse HEAD)" "$_head"
+  assert_equal "$(git status --porcelain)" ""
+  git fetch --unshallow
+  _undo_steps
+  _run_steps
+  _assert_undone "$_pre"
+  _assert_upgrades_again
+}
+
+_shallow_readme() {
+  local _pre _head _block _id
+  _shallow_upgrade "$1"
+  _block="$(_readme_undo_block /source/README.md)"
+  run bash -c "$(head -n 1 <<< "$_block")"
+  assert_success
+  _id="$(git rev-parse --short HEAD)"
+  assert_output --partial "$_id chore: upgrade .base subtree to v0.9.7"
+  tail -n +2 <<< "$_block" | sed -e '/<references-commit>/d' -e "s|<subtree-commit>|$_id|" \
+    -e "s|https://github.com/ycpss91255-lab/base.git|file://$TMPL_BARE|" > "$BATS_TEST_TMPDIR/steps"
+  if [[ "$1" == squash ]]; then
+    sed "s/ -m 1 $_id/ $_id/" "$BATS_TEST_TMPDIR/steps" > "$BATS_TEST_TMPDIR/squash"
+    mv "$BATS_TEST_TMPDIR/squash" "$BATS_TEST_TMPDIR/steps"
+  fi
+  _run_steps
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$_head"
+  assert_equal "$(git status --porcelain)" ""
+  [ ! -e "$BATS_TEST_TMPDIR/just.log" ]
+  grep -F 'git fetch --unshallow' /source/README.md
+  git fetch --unshallow
+  _run_steps
+  _assert_undone "$_pre"
+  _assert_upgrades_again
+}
+
+@test "shallow merge requires history before message undo (base#2825)" {
+  _shallow_message merge
+}
+
+@test "shallow squash requires history before message undo (base#2825)" {
+  _shallow_message squash
+}
+
+@test "shallow merge requires history before README undo (base#2825)" {
+  _shallow_readme merge
+}
+
+@test "shallow squash requires history before README undo (base#2825)" {
+  _shallow_readme squash
+}
