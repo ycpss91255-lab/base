@@ -33,6 +33,17 @@ _apply_with_old_backup_rules() {
   done
 }
 
+@test "setup apply stops ignoring .env backup examples in a legacy repo (#3218)" {
+  _apply_with_old_backup_rules
+  local suffix
+  for suffix in 1.example 12.example 12a; do
+    run git -C "$TEMP_DIR" check-ignore -q -- ".env.bak.$suffix"
+    assert_failure 1
+    run _docker_ignored ".env.bak.$suffix"
+    assert_failure 1
+  done
+}
+
 _conf() {
   sed 's/^# env_1 = "DISPLAY="$/env_1 = "BASE_KEEP=one"/' \
     /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"

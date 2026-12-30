@@ -8965,11 +8965,12 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (83)
+### test/bats/unit/setup_env_handover_spec.bats (84)
 
 | Test | Description |
 |------|-------------|
 | `setup apply keeps all numbered backups ignored in a legacy repo (#3218)` | - |
+| `setup apply stops ignoring .env backup examples in a legacy repo (#3218)` | - |
 | `apply moves a hand-written .env to .env.local and compose loads its values (base#2843)` | - |
 | `apply migration notice names the command that regenerates .env (base#1355)` | - |
 | `apply migration notice names differing setup.toml keys in every language without values (base#2843)` | - |
