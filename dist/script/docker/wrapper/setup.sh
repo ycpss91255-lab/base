@@ -430,7 +430,11 @@ Apply-only options (ADR-00000036):
                         `[[volumes]]` entry) is refused instead, and the
                         plain `apply` settles it. A missing absolute
                         source triggers this rewrite only for a workspace
-                        mount targeting /home/<user>/work or /work.
+                        mount targeting /home/<user>/work or /work
+                        supplied by setup.toml itself. If setup.local.toml
+                        or the file selected by --local-conf supplies the
+                        stale mount, --output proceeds with a warning and
+                        leaves both configuration files unchanged.
 
 Outputs (apply only — both derived artifacts, gitignored):
   <output>/.env.generated   Resolved variables + SETUP_* drift metadata

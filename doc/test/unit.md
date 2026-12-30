@@ -8992,7 +8992,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `setup set ignores header-like line inside multiline string when updating next array entry (#2982)` | - |
 | `setup set ignores header-like line inside multiline string when counting array entries (#2982)` | - |
 
-### test/bats/unit/setup_spec.bats (138)
+### test/bats/unit/setup_spec.bats (157)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -9147,6 +9147,25 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts a per-stage key, [logging.<svc>] and a free-form reader key (base#1328)` | - |
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
+| `apply keeps setup.toml and setup.local.toml untouched when stale workspace mount comes from setup.local.toml (#3139)` | - |
+| `apply keeps setup.toml untouched when setup.local.toml has stale /work mount (#3139)` | - |
+| `apply still rewrites stale workspace mount in setup.toml when setup.local.toml does not define volumes (#3139)` | - |
+| `_reconcile_workspace_path keeps cleared slot 1 in setup.toml when setup.local.toml has stale workspace mount (#3139)` | - |
+| `_reconcile_workspace_path keeps setup.toml without volumes untouched when setup.local.toml has stale workspace mount (#3139)` | - |
+| `apply and _reconcile_workspace_path keep both files untouched when both setup.toml and setup.local.toml have stale workspace paths (#3139)` | - |
+| `apply --local-conf keeps setup.toml and override file untouched when stale workspace mount comes from --local-conf (#3139)` | - |
+| `apply --local-conf with --output succeeds without mutating setup.toml when --local-conf has stale workspace mount (#3139)` | - |
+| `apply --local-conf keeps both files untouched when both setup.toml and --local-conf have stale workspace paths (#3139)` | - |
+| `apply re-detects WS_PATH over an inherited value when setup.local.toml has a stale workspace mount (#3139)` | - |
+| `_reconcile_workspace_path fails without rewriting files when reading local conf fails on second read (#3139)` | - |
+| `apply stops without rewriting files or generating output when the personal conf becomes unreadable mid-run (#3139)` | - |
+| `direct setup.sh apply stops without generating output when bootstrapping setup.toml fails (#3139)` | - |
+| `_reconcile_workspace_path reports which file changed mid-run and leaves both files untouched (#3139)` | - |
+| `direct setup.sh apply keeps setup.toml intact when rewriting its stale workspace mount fails partway (#3139)` | - |
+| `_reconcile_workspace_path error says the first mount changed, not only that the files are unchanged (#3139)` | - |
+| `_reconcile_workspace_path reloads volumes after keeping stale local mount when second mount changes (#3139)` | - |
+| `_reconcile_workspace_path succeeds and keeps both files untouched when missing local source appears during re-read (#3139)` | - |
+| `_reconcile_workspace_path fails when volumes cannot be reloaded after keeping a stale local mount (#3139)` | - |
 
 ### test/bats/unit/setup_workspace_slot_spec.bats (25)
 

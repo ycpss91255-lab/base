@@ -2106,6 +2106,8 @@ _setup_apply() {
   fi
 
   _reconcile_workspace_path "${_base_path}" "${_repo_conf}" _vol_k _vol_v ws_path
+  local _reconcile_rc=$?
+  (( _reconcile_rc == 0 )) || return "${_reconcile_rc}"
 
   # The photograph is compared HERE, where the mutation happens, rather
   # than beside the writes -- `--print-resolved` returns further down and
