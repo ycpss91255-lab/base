@@ -2721,3 +2721,20 @@ STUB
   [[ "${stderr}" =~ (pin-groups\.txt:1([^0-9]|$)|line[[:space:]=]+1([^0-9]|$)) ]] \
     || fail "expected line 1 in stderr: ${stderr}"
 }
+
+@test "pins: --set prints the already message on stderr and exits 0 when the whole group is current (#2546)" {
+  _linked_group_fixture 3.24 3.24 3.24 3.24
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  assert_output ''
+  [[ "${stderr}" == *'pins: alpine is already 3.24'* ]] \
+    || fail "expected already message on stderr: ${stderr}"
+  _assert_tree_delta
+  _pins_json --set migrate-alpine 3.24
+  assert_success
+  assert_output ''
+  [[ "${stderr}" =~ pins:\ (alpine|migrate-alpine)\ is\ already\ 3\.24 ]] \
+    || fail "expected already message on stderr: ${stderr}"
+  _assert_tree_delta
+}

@@ -10427,7 +10427,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (109)
+### test/bats/unit/tool_pins_spec.bats (110)
 
 | Test | Description |
 |------|-------------|
@@ -10540,6 +10540,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `pins: --set allows two groups to declare eol markers in the same file while rejecting duplicate eol in one group (#2546)` | - |
 | `pins: --set backs up, rewrites, and restores a grouped pin whose file path contains spaces (#2546)` | - |
 | `pins: --set rejects a group naming a go.mod pin or the golang pin and names the bad line (#2546)` | - |
+| `pins: --set prints the already message on stderr and exits 0 when the whole group is current (#2546)` | - |
 
 ### test/bats/unit/tool_provenance_lint_spec.bats (22)
 
