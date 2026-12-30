@@ -4016,7 +4016,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (69)
+### test/bats/unit/exec_sh_spec.bats (70)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -4073,6 +4073,7 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh: another service being up does not satisfy the precheck (#920)` | - |
 | `exec.sh: a probe still writing cannot make the precheck miss a running service (#905)` | - |
 | `exec.sh -- separator: standalone -- is consumed, CMD flows through (#289)` | - |
+| `exec.sh -- --version: preserves the container command` | - |
 | `exec.sh -- separator: lets a dash-leading CMD pass through (#289)` | - |
 | `exec.sh -- separator: works after -t TARGET (run.sh parity, #289)` | - |
 | `exec.sh: no -- still works for positional CMD (backward compat, #289)` | - |
@@ -7482,7 +7483,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (107)
+### test/bats/unit/run_sh_spec.bats (109)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7550,6 +7551,8 @@ down --remove-orphans` still runs).
 | `run.sh devel target routes to 'compose up -d' + 'compose exec'` | - |
 | `run.sh non-devel target without CMD uses 'compose up' foreground (#458)` | - |
 | `run.sh non-devel target WITH CMD uses 'compose run --rm' (#679)` | - |
+| `run.sh -- --version: preserves the container command` | - |
+| `run.sh bash -lc 'x': preserves the container command` | - |
 | `run.sh positional args after options become CMD passthrough (devel)` | - |
 | `run.sh -t runtime with CMD overrides Dockerfile runtime CMD (#679 compose run --rm)` | - |
 | `run.sh -- separates CMD from run.sh flags (#448)` | - |

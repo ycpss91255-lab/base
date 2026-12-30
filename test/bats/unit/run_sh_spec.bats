@@ -444,6 +444,18 @@ HOOK
   refute_output --partial "exec test bash"
 }
 
+@test "run.sh -- --version: preserves the container command" {
+  run bash "${SANDBOX}/run.sh" --dry-run -- --version
+  assert_success
+  assert_output --partial "exec devel --version"
+}
+
+@test "run.sh bash -lc 'x': preserves the container command" {
+  run bash "${SANDBOX}/run.sh" --dry-run bash -lc 'x'
+  assert_success
+  assert_output --partial "exec devel bash -lc x"
+}
+
 @test "run.sh positional args after options become CMD passthrough (devel)" {
   # New semantics: positionals = cmd, default target = devel.
   # Expect exec of `ls /tmp` inside the devel service.

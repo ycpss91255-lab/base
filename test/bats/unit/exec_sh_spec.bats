@@ -295,6 +295,13 @@ teardown() {
   refute_output --partial " -- "
 }
 
+@test "exec.sh -- --version: preserves the container command" {
+  echo "devel" > "${COMPOSE_PS_FILE}"
+  run bash "${SANDBOX}/exec.sh" --dry-run -- --version
+  assert_success
+  assert_output --partial "exec devel --version"
+}
+
 @test "exec.sh -- separator: lets a dash-leading CMD pass through (#289)" {
   # The whole point of -- is to send a CMD starting with a dash to the
   # container without exec.sh's own option parser capturing it.
