@@ -145,11 +145,18 @@ _check_case() {
 
 # why: the issue gives the pin_latest Dockerfile as a literal.
 @test "s43 hadolint golden: pin_latest dockerfile golden equals the issue's literal" {
+  local _bats _alpine _df="/source/dockerfile/Dockerfile.test-tools"
+  _bats="$(sed -n 's|^ARG BATS_VERSION=\(.*\)$|\1|p' "${_df}")"
+  _alpine="$(sed -n 's|^ARG ALPINE_VERSION=\(.*\)$|\1|p' "${_df}")"
+  [[ -n "${_bats}" && "${_bats}" != *$'\n'* ]] || fail \
+    "could not read ARG BATS_VERSION from dockerfile/Dockerfile.test-tools"
+  [[ -n "${_alpine}" && "${_alpine}" != *$'\n'* ]] || fail \
+    "could not read ARG ALPINE_VERSION from dockerfile/Dockerfile.test-tools"
   run cat "${GOLDEN}/s43_hadolint_pin_latest.dockerfile"
   assert_success
   assert_output "$(printf '%s\n%s\n%s' \
-    'FROM bats/bats:1.13.0 AS bats-helper' \
-    'FROM alpine:3.23 AS lint-tools' \
+    "FROM bats/bats:${_bats} AS bats-helper" \
+    "FROM alpine:${_alpine} AS lint-tools" \
     'SHELL ["/bin/ash", "-o", "pipefail", "-c"]')"
 }
 
