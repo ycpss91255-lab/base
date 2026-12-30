@@ -1556,8 +1556,8 @@ _dfm_nounset_scan() {
     # The command without what it stands inside, which sets nested.
     function bared(cmd) {
       sub(/^[ \t]+/, "", cmd)
-      while (cmd ~ /^([({]|(then|else|do)[ \t]|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\))/) {
-        sub(/^([({]|then|else|do|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\))[ \t]*/, "", cmd)
+      while (cmd ~ /^([({]|(then|else|do)[ \t]|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\)[ \t])/ && cmd !~ /^(fi|done|esac|[}])\)/) {
+        sub(/^([({]|then|else|do|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\))[ \t]*/, "", cmd)
         if (cmd != "") { nested = 1 }
       }
       return cmd
@@ -1588,24 +1588,45 @@ _dfm_nounset_scan() {
       if (!seen && was && $0 ~ ros) { bare = 1 }
       if ($0 ~ /^[ \t]*\([^(].*\)[ \t]*([;&|<>#0-9].*)?$/) { leave() }
     }
-    BEGIN { on = 1; ros = "/opt/ros/.*setup[.]bash" }
-    {
-      bare = 0
-      if ($0 !~ /^[ \t]*#/) { line() }
-      if (mode == "detect") { if (bare) { found = 1 } ; next }
-      if (bare) {
-        print "set +u"
-        if (held != "") { print held; held = "" }
-        print
-        print "set -u"
-        on = 1
-        next
+    function unfinished(    body, tail) {
+      phys[++count] = $0
+      body = ($0 ~ /^[ \t]*#/) ? "" : $0
+      if (match(body, /\\+$/) && RLENGTH % 2) {
+        text = text substr(body, 1, length(body) - 1)
+        return 1
       }
+      text = text body
+      if (!match(text, /(&&|[|]&?)([ \t]+#.*|[ \t]*)$/)) { return 0 }
+      tail = substr(text, RSTART)
+      sub(/[ \t]+#.*$/, "", tail)
+      text = substr(text, 1, RSTART - 1) tail " "
+      return 1
+    }
+    function statement(    i) {
+      bare = 0
+      $0 = text
+      line()
+      if (bare) { found = 1 }
+      if (mode != "detect") {
+        if (bare) { print "set +u" }
+        if (held != "") { print held; held = "" }
+        for (i = 1; i <= count; i++) { print phys[i] }
+        if (bare) { print "set -u"; on = 1 }
+      }
+      count = 0
+      text = ""
+    }
+    BEGIN { on = 1; ros = "/opt/ros/.*setup[.]bash" }
+    !count && /^[ \t]*#/ {
+      if (mode == "detect") { next }
       if (held != "") { print held; held = "" }
       if ($0 ~ /^[ \t]*#[ \t]*shellcheck/) { held = $0; next }
       print
+      next
     }
+    !unfinished() { statement() }
     END {
+      if (count) { statement() }
       if (mode == "detect") { exit (found ? 0 : 1) }
       if (held != "") { print held }
     }
@@ -1618,6 +1639,11 @@ _migrate_nounset_source_apply() {
   local _tmp
   _tmp="$(mktemp)"
   _dfm_nounset_scan apply "$1" > "${_tmp}"
+  if "${BASH}" -n "${_entry}" 2>/dev/null && ! "${BASH}" -n "${_tmp}" 2>/dev/null; then
+    rm -f -- "${_tmp}"
+    _log_warn upgrade entrypoint_advisory "display=  entrypoint unchanged: ${_entry}: a ROS setup.bash source runs under nounset where no line can be added around it, such as a one-line case branch -- write \`set +u; source ...; set -u\` there by hand (base#2151)"
+    return 0
+  fi
   _dfm_install "${_entry}" "${_tmp}"
   if _dfm_take_changed "${_entry}"; then
     _log_info upgrade entrypoint_patched "display=  entrypoint patched: nounset-guard ROS setup.bash source (#567 m8 / #579)"
