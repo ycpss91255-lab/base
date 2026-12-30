@@ -285,3 +285,32 @@ EOF
   assert_failure 1
   assert_output --partial '"body":"ci_doc_catalogue"'
 }
+
+@test "test.sh: dispatch doc-catalogue from its lint options and LINT_TOOL (base#2643)" {
+  run bash -c '
+    unset GITHUB_ACTIONS
+    source /source/script/test/test.sh
+    _run_doc_catalogue() { echo REACHED_DRIVER; }
+    LINT_ONLY=1 LINT_TOOL=doc-catalogue main --ci
+  '
+  assert_success
+  assert_output --partial "REACHED_DRIVER"
+
+  run bash -c '
+    unset GITHUB_ACTIONS
+    source /source/script/test/test.sh
+    _run_doc_catalogue() { echo REACHED_DRIVER; }
+    main --doc-catalogue-only
+  '
+  assert_success
+  assert_output --partial "REACHED_DRIVER"
+
+  run bash -c '
+    unset GITHUB_ACTIONS
+    source /source/script/test/test.sh
+    _run_via_compose() { echo "COMPOSE_TOOL=${LINT_TOOL}"; }
+    main --lint --doc-catalogue
+  '
+  assert_success
+  assert_output --partial "COMPOSE_TOOL=doc-catalogue"
+}
