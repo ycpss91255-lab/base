@@ -2428,3 +2428,65 @@ _linked_group_fixture() {
   _assert_tree_delta
   refute_output --regexp '^manual: '
 }
+
+@test "pins: --set restores all group files' bytes and modes when a mid-group commit fails (#2546)" {
+  _linked_group_fixture 3.23 3.23 3.23 3.23
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  chmod 640 "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  chmod 755 "${SCRATCH}/dist/script/migrate.sh"
+  chmod 664 "${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  chmod 604 "${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  local _real_mv _cnt="${BATS_TEST_TMPDIR}/mv.count"
+  _real_mv="$(command -v mv)"
+  printf '0\n' > "${_cnt}"
+  STUB_BIN="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "${STUB_BIN}"
+  cat > "${STUB_BIN}/mv" <<STUB
+#!/bin/sh
+for _d; do :; done
+case "\${_d}" in
+  "${SCRATCH}/dockerfile/Dockerfile.test-tools"|"${SCRATCH}/dist/script/migrate.sh"|"${_gdir}/s43_hadolint_pin_latest.dockerfile"|"${_gdir}/s43_hadolint_dl3007_latest.dockerfile")
+    _n=\$(cat "${_cnt}")
+    _n=\$((_n + 1))
+    printf '%s\n' "\${_n}" > "${_cnt}"
+    if [ "\${_n}" -eq 2 ]; then exit 1; fi
+    ;;
+esac
+exec "${_real_mv}" "\$@"
+STUB
+  chmod +x "${STUB_BIN}/mv"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_failure
+  _assert_tree_delta
+}
+
+@test "pins: --set fails, names the bad line, and leaves all files intact on invalid pin-groups.txt or missing target (#2546)" {
+  _linked_group_fixture 3.23 3.23 3.23 3.23
+  chmod 640 "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  chmod 755 "${SCRATCH}/dist/script/migrate.sh"
+  printf '%s\n' 'alpine pin alpine' 'alpine bogus migrate-alpine' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_failure
+  _assert_tree_delta
+  [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
+    || fail "expected line 2 in stderr: ${stderr}"
+
+  local _gdir="dockerfile/config-gen/testdata/golden/s43"
+  printf '%s\n' \
+    'alpine pin alpine' \
+    'alpine pin migrate-alpine' \
+    'alpine eol dockerfile/Dockerfile.test-tools' \
+    "alpine image ${_gdir}/s43_hadolint_pin_latest.dockerfile alpine" \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  printf 'FROM ubuntu:24.04 AS other\n' \
+    > "${SCRATCH}/${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_failure
+  _assert_tree_delta
+  [[ "${stderr}" =~ (pin-groups\.txt:4([^0-9]|$)|line[[:space:]=]+4([^0-9]|$)) ]] \
+    || fail "expected line 4 in stderr: ${stderr}"
+}
