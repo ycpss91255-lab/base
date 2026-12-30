@@ -399,3 +399,32 @@ SH
   assert_success
   assert_output --partial "ROS_DOMAIN_ID=42"
 }
+
+@test "deploy flow: a failed backup of the other config/ file also leaves every existing file untouched (#2851)" {
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" "/etc/app/lidar.yaml" \
+    > "${REPO}/config/camera/deploy.manifest"
+  local _out="${TMP_ROOT}/out" _f _before _after
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  for _f in .env .env.local README compose.yaml deploy.sh image.tar.xz \
+    config/camera.yaml config/lidar.yaml; do
+    printf 'existing %s\n' "${_f}" > "${_out}/${_f}"
+  done
+  _before="$(cd "${_out}" && find . -type f ! -name '*.bak*' -exec sha256sum {} + | sort)"
+  cat > "${SHIM}/cp" <<SH
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  case "\${_a}" in
+    */camera.yaml.bak|*/camera.yaml.bak.[0-9]*) exit 1 ;;
+  esac
+done
+PATH="\${PATH#${SHIM}:}" exec cp "\$@"
+SH
+  chmod +x "${SHIM}/cp"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_failure
+  assert_output --partial "${_out}/config/camera.yaml.bak"
+  _after="$(cd "${_out}" && find . -type f ! -name '*.bak*' -exec sha256sum {} + | sort)"
+  assert_equal "${_after}" "${_before}"
+  refute [ -e "${_out}/config/camera.yaml.bak" ]
+}

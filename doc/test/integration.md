@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **808 tests**.
+Integration specs under `test/bats/integration/`: **809 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1190,7 +1190,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (17)
+### test/bats/integration/deploy_bundle_flow_spec.bats (18)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1220,6 +1220,7 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: generated README documents config/ backup on bundle update (#2851)` | - |
 | `deploy flow: re-running deploy backs up only the config/ file that changed (#2851)` | - |
 | `deploy flow: re-running deploy recreates a missing .env.local template (#2851)` | - |
+| `deploy flow: a failed backup of the other config/ file also leaves every existing file untouched (#2851)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 
