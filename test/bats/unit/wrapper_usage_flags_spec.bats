@@ -35,9 +35,11 @@ check_usage() {
       if (!length(parsed) || !length(shown)) fail("empty flag set")
       for (f in parsed) if (!(f in shown)) fail("missing " f)
       for (f in shown) if (!(f in parsed)) fail("extra " f)
-      for (f in shown)
+      for (f in shown) {
+        gsub(/setup\.toml/, "", description[f])
         if ((f == "--gui" || f == "--no-x11-cookie") && description[f] !~ /setup/)
           fail(f " missing setup")
+      }
       if ("--gui" in shown && !index(description["--gui"], "--gui auto|force|off"))
         fail("--gui missing auto|force|off")
       exit failed
