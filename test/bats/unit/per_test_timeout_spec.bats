@@ -286,6 +286,55 @@ ${SLEEPER_OUT}"
   _assert_sleeper_named "kcov _run_coverage_path"
 }
 
+teardown() {
+  if [[ -n "${OUTSIDE_PID:-}" ]]; then
+    kill "${OUTSIDE_PID}" 2>/dev/null || :
+    wait "${OUTSIDE_PID}" 2>/dev/null || :
+  fi
+  if [[ -s "${BATS_TEST_TMPDIR}/timer.pid" ]]; then
+    local _pid
+    read -r _pid < "${BATS_TEST_TMPDIR}/timer.pid"
+    if ps -eo pid,args | awk -v pid="${_pid}" '
+      $1 == pid && $2 == "sleep" && $3 == 51 && NF == 3 {found=1}
+      END {exit !found}'; then
+      kill "${_pid}" 2>/dev/null || :
+    fi
+  fi
+}
+
+@test "per-test timeout: kcov finishes within 20 seconds and leaves no orphan timer" {
+  local _root="${BATS_TEST_TMPDIR}" _start _elapsed _remaining
+  mkdir -p "${_root}/test/bats/unit" "${_root}/coverage"
+  {
+    printf '@test "fixture leaves a timer" {\n'
+    cat <<'FIXTURE'
+  ps -eo pid,ppid,args | awk -v parent="$BATS_killer_pid" '$2 == parent && $3 == "sleep" && $4 == 51 {print $1}' > "$PROBE_LOG"
+  test -s "$PROBE_LOG"
+  kill -KILL "$BATS_killer_pid"
+}
+FIXTURE
+  } > "${_root}/test/bats/unit/timer_spec.bats"
+  DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=17)
+  _start="${SECONDS}"
+  _driver "${_root}" "${_root}/timer.pid" timer _run_coverage_path test/bats/unit/timer_spec.bats \
+    > "${_root}/driver.out" 2>&1 || fail "$(cat "${_root}/driver.out")"
+  _elapsed=$(( SECONDS - _start ))
+  [[ -s "${_root}/timer.pid" ]]
+  _remaining="$(ps -eo args | awk '/^sleep 51$/ {n++} END {print n+0}')"
+  (( _remaining == 0 )) || fail "found ${_remaining} sleep 51 after kcov"
+  (( _elapsed <= 20 )) || fail "kcov took ${_elapsed} seconds with a 51 second timer"
+}
+
+@test "per-test timeout: kcov preserves an unrelated sleep with the same duration" {
+  sleep 57 3>&- &
+  OUTSIDE_PID=$!
+  DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=19)
+  local _value
+  _value="$(_probe outside _run_coverage_path test/bats/unit/probe_a_spec.bats)" || fail "${_value}"
+  [[ "${_value}" == 57 ]]
+  kill -0 "${OUTSIDE_PID}"
+}
+
 # ── the outer bounds ──────────────────────────────────────────────────────
 
 # _step_timeout <workflow> <job> <step-name-regex>
