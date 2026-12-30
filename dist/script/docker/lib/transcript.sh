@@ -410,6 +410,7 @@ _transcript_recover() {
   command -v flock >/dev/null || return 0
   for _raw in "$1"/*.log.raw; do
     [[ "${_raw}" != "${_TRANSCRIPT_RAW}" && -f "${_raw}" && ! -L "${_raw}" ]] || continue
+    # shellcheck disable=SC2094
     { _transcript_recover_one "${_raw}" "$2"; } 2>/dev/null 9<"${_raw}" || true
   done
   return 0
