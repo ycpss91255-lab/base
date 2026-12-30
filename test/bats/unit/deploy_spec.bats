@@ -1144,3 +1144,159 @@ _run_deploy_child_1662() {
   assert_output ""
   rm -rf "${_d}"
 }
+
+_deploy_fixture() {
+  export TMPDIR="$BATS_TEST_TMPDIR/tmp"
+  mkdir "$TMPDIR"
+  _write_deploy_repo "$BATS_TEST_TMPDIR"
+}
+
+_deploy_attempt() {
+  bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    umask 022
+    export DRY_RUN=false SETUP_DETECT_DRI_GROUPS=""
+    _dry_run_cmd() {
+      if [[ $DRY_RUN == true ]]; then return 0; fi
+      case "$1 $2" in
+        "docker save") touch "$4" ;;
+        "docker build")
+          touch "$root/built"
+          if [[ $mode == live ]]; then
+            local current
+            for current in "$TMPDIR"/*; do
+              [[ -d "$current" ]] || return 1
+              (mode=normal; _generate_deploy_bundle "$root" runtime "$root/other") || return 1
+              [[ -d "$current" ]] || return 1
+            done
+          fi ;;
+        "xz -f")
+          if [[ $mode == kill ]]; then
+            echo "$BASHPID" > "$root/pid"
+            kill -KILL "$BASHPID"
+          fi
+          mv "$3" "$3.xz" ;;
+        *) "$@" ;;
+      esac
+    }
+    root=$1 mode=$2
+    case $mode in
+      dry) DRY_RUN=true ;;
+      fail) mkdir() { echo "cannot create $*" >&2; return 1; } ;;
+    esac
+    _generate_deploy_bundle "$root" runtime "$root/out"
+  ' _ "$BATS_TEST_TMPDIR" "$1"
+}
+
+_killed_deploy() {
+  _deploy_fixture
+  run _deploy_attempt kill
+  assert_failure 137
+  local image
+  image="$(find "$TMPDIR" -name image.tar -type f)"
+  [[ -f "$image" ]]
+  work="${image%/*}"
+  while [[ ${work%/*} != "$TMPDIR" ]]; do work="${work%/*}"; done
+}
+
+# why: SIGKILL skips the exit trap and leaves the saved image behind
+@test "_generate_deploy_bundle: next deploy reclaims and reports the killed owner's directory" {
+  _killed_deploy
+  touch "$BATS_TEST_TMPDIR/keep"
+  ln -s "$BATS_TEST_TMPDIR/keep" "$work/link"
+  run _deploy_attempt normal
+  assert_success
+  [[ ! -e "$work" ]]
+  assert_output --partial "$work"
+  [[ -f "$BATS_TEST_TMPDIR/keep" ]]
+}
+
+# why: A preview must leave even a proven orphan alone
+@test "_generate_deploy_bundle: dry run preserves a killed deploy" {
+  _killed_deploy
+  run _deploy_attempt dry
+  assert_success
+  [[ -d "$work" ]]
+}
+
+# why: A matching link cannot turn an unrelated directory into a deletion target
+@test "_generate_deploy_bundle: ignores links, near matches, legacy and empty directories" {
+  _killed_deploy
+  local target="$TMPDIR/base-deploy.0123456789x" empty="$TMPDIR/base-deploy.abcdefghij"
+  mv "$work" "$target"
+  cp -a "$target" "$TMPDIR/tmp.0123456789"
+  ln -s "$target" "$TMPDIR/base-deploy.0123456789"
+  mkdir "$empty"
+  run _deploy_attempt normal
+  assert_success
+  [[ -L "$TMPDIR/base-deploy.0123456789" && -d "$target" && -d "$TMPDIR/tmp.0123456789" ]]
+  [[ -d "$empty" && $output != *"$empty"* ]]
+}
+
+# why: Nonempty directories without readable ownership evidence need manual review
+@test "_generate_deploy_bundle: preserves and reports missing and corrupt records" {
+  _killed_deploy
+  local missing="$TMPDIR/base-deploy.0123456789"
+  mkdir "$missing"
+  touch "$missing/image.tar"
+  find "$work" -maxdepth 1 -type f -exec sh -c 'echo invalid > "$1"' _ {} \;
+  run _deploy_attempt normal
+  assert_success
+  [[ -d "$missing" && -d "$work" ]]
+  assert_output --partial "$missing"
+  assert_output --partial "$work"
+}
+
+# why: Only the field artifacts may travel with the private directory mode
+@test "_generate_deploy_bundle: installed bundle has mode 700 and no owner metadata" {
+  _deploy_fixture
+  run _deploy_attempt normal
+  assert_success
+  local out="$BATS_TEST_TMPDIR/out"
+  [[ $(stat -c %a "$out") == 700 ]]
+  run bash -c 'cd "$1" && find . -mindepth 1 | LC_ALL=C sort' _ "$out"
+  assert_output $'./.env\n./.env.local\n./Dockerfile.deploy\n./README\n./compose.yaml\n./config\n./deploy.sh\n./image.tar.xz'
+}
+
+# why: A partial workspace cannot safely receive a build
+@test "_generate_deploy_bundle: failed subdirectory creation stops before docker build" {
+  _deploy_fixture
+  run _deploy_attempt fail
+  assert_failure
+  assert_output --partial "cannot create"
+  [[ ! -e "$BATS_TEST_TMPDIR/built" ]]
+}
+
+# why: A concurrent deploy can begin while another build is still running
+@test "_generate_deploy_bundle: a live owner keeps its directory" {
+  _deploy_fixture
+  run _deploy_attempt live
+  assert_success
+}
+
+# why: A live PID with a different start time cannot own the saved image
+@test "_generate_deploy_bundle: a reused PID does not protect an orphan" {
+  _killed_deploy
+  [[ ${work##*/} =~ ^base-deploy\.[a-zA-Z0-9]{10}$ ]]
+  local record pid
+  pid="$(cat "$BATS_TEST_TMPDIR/pid")"
+  record="$(find "$work" -maxdepth 1 -type f -exec grep -lw "$pid" {} \;)"
+  [[ -f "$record" ]]
+  sed "s/\\b$pid\\b/$$/g" "$record" > "$work/reused"
+  cat "$work/reused" > "$record"
+  rm "$work/reused"
+  grep -qw "$$" "$record"
+  run _deploy_attempt normal
+  assert_success
+  [[ ! -e "$work" ]]
+  assert_output --partial "$work"
+}
+
+# why: A dead process does not grant ownership of another user's files
+@test "_generate_deploy_bundle: leaves another user's directory alone" {
+  _killed_deploy
+  chown 12345 "$work" || skip "requires chown"
+  run _deploy_attempt normal
+  assert_success
+  [[ -d "$work" ]]
+}

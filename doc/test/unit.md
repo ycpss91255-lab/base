@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (67)
+### test/bats/unit/deploy_spec.bats (76)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3323,6 +3323,15 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: restores the caller EXIT trap on a normal return (base#1662)` | the trap is scoped to the call; the caller's own trap comes back |
 | `_generate_deploy_bundle: leaves no EXIT trap when the caller had none (base#1662)` | with no caller trap there must be none left behind either |
 | `_generate_deploy_bundle: success and failing-build returns leave no work dir (base#1662)` | normal return and a failing build both leave the work dir removed |
+| `_generate_deploy_bundle: next deploy reclaims and reports the killed owner's directory` | SIGKILL skips the exit trap and leaves the saved image behind |
+| `_generate_deploy_bundle: dry run preserves a killed deploy` | A preview must leave even a proven orphan alone |
+| `_generate_deploy_bundle: ignores links, near matches, legacy and empty directories` | A matching link cannot turn an unrelated directory into a deletion target |
+| `_generate_deploy_bundle: preserves and reports missing and corrupt records` | Nonempty directories without readable ownership evidence need manual review |
+| `_generate_deploy_bundle: installed bundle has mode 700 and no owner metadata` | Only the field artifacts may travel with the private directory mode |
+| `_generate_deploy_bundle: failed subdirectory creation stops before docker build` | A partial workspace cannot safely receive a build |
+| `_generate_deploy_bundle: a live owner keeps its directory` | A concurrent deploy can begin while another build is still running |
+| `_generate_deploy_bundle: a reused PID does not protect an orphan` | A live PID with a different start time cannot own the saved image |
+| `_generate_deploy_bundle: leaves another user's directory alone` | A dead process does not grant ownership of another user's files |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
