@@ -1565,6 +1565,29 @@ _dfm_nounset_scan() {
     # What a subshell sets ends with it.
     function enter() { sub_on = on; sub_depth = depth; sub_indent = indent; inside = 1 }
     function leave() { on = sub_on; depth = sub_depth; inside = 0 }
+    function without_tests(s,    out, token, start, check, offset) {
+      start = 1
+      offset = 1
+      while (match(s, /^[ \t]+|^[;&|()]|^[^ \t;&|()]+/)) {
+        token = substr(s, 1, RLENGTH)
+        s = substr(s, RLENGTH + 1)
+        if (token ~ /^[ \t]/) { out = out token; offset += length(token); continue }
+        if (check == "test" && token ~ /^[;&|)]$/) { check = "" }
+        if (check != "") {
+          if (check != "test" && token == check) { check = "" }
+          gsub(/./, "_", token)
+          raw = substr(raw, 1, offset - 1) token substr(raw, offset + length(token))
+        } else if (start && token ~ /^(\[|\[\[|test)$/) {
+          check = (token == "[" ? "]" : (token == "[[" ? "]]" : "test"))
+          start = 0
+        } else {
+          start = (token ~ /^[;&|()]$/ || (start && token ~ /^(if|then|elif|else|while|until|do|!|[{])$/))
+        }
+        out = out token
+        offset += length(token)
+      }
+      return out
+    }
     function line(    part, n, i, was) {
       match($0, /^[ \t]*/)
       indent = RLENGTH
@@ -1576,7 +1599,7 @@ _dfm_nounset_scan() {
       n = split($0, part, /[;&|]+/)
       for (i = 1; i <= n; i++) { command(bared(part[i])) }
       # A path written across the separators above.
-      if (!seen && was && $0 ~ ros) { bare = 1 }
+      if (!seen && was && raw ~ ros) { bare = 1 }
       if ($0 ~ /^[ \t]*\([^(].*\)[ \t]*([;&|<>#0-9].*)?$/) { leave() }
     }
     function crosses_block(s,    words, n, i, w, start, stack, top) {
@@ -1622,48 +1645,78 @@ _dfm_nounset_scan() {
       delimiter[docs] = marker
       return RLENGTH
     }
-    function unfinished(    i, c, len, body) {
+    function quoted(c,    q, nextchar) {
+      q = frame[level]
+      nextchar = substr($0, pos + 1, 1)
+      if (c == "\\" && q != "\047") {
+        if (pos == length($0)) { joined = 1; return "" }
+        c = substr($0, ++pos, 1)
+        return (c ~ /[ \t;&|()<>]/ ? "__" : "_" c)
+      }
+      if (q == "\047" || q == "ansi") {
+        if (c == "\047") { level-- }
+      } else if (c == q) {
+        level--
+      } else if (c == "$" && nextchar ~ /[({]/) {
+        frame[++level] = (nextchar == "(" ? ")" : "}")
+        pos++
+        return "__"
+      } else if (c == "\140") {
+        frame[++level] = c
+      } else if (q != "\"") {
+        if (c == "$" && nextchar == "\047") {
+          frame[++level] = "ansi"
+          pos++
+          return "__"
+        }
+        if (c == "\"" || c == "\047") { frame[++level] = c }
+        else if (c == "(" && q == ")") { frame[++level] = ")" }
+      }
+      return (c ~ /[ \t;&|()<>]/ ? "_" : c)
+    }
+    function unfinished(    c, len, body, first) {
       phys[++count] = $0
       if (reading) {
         body = $0
+        if (body !~ /^[ \t]*#/ && body ~ ros) { docpath = 1 }
         if (tabs[reading]) { sub(/^\t+/, "", body) }
         if (body != delimiter[reading]) { return 1 }
+        docpath = 0
         if (++reading <= docs) { return 1 }
         docs = reading = 0
         return continued
       }
-      for (i = 1; i <= length($0); i++) {
-        c = substr($0, i, 1)
-        if (c == "\\" && quoting != "\047") {
-          if (i == length($0)) { return 1 }
-          c = substr($0, ++i, 1)
-          if (c ~ /[ \t;&|()<>]/) { c = "_" }
-        } else if (quoting != "") {
-          if (c == quoting) { quoting = "" }
-          if (c ~ /[ \t;&|()]/) { c = "_" }
-        } else if (c == "\"" || c == "\047") {
-          quoting = c
+      joined = 0
+      for (pos = 1; pos <= length($0); pos++) {
+        first = pos
+        c = substr($0, pos, 1)
+        if (level || c ~ /[\\\047"\140]/ || (c == "$" && substr($0, pos+1, 1) ~ /[(\047{]/)) {
+          c = quoted(c)
+          if (joined) { return 1 }
         } else if (c == "#" && (text == "" || text ~ /[ \t;&|()<>]$/)) {
           break
-        } else if (c == "<" && text !~ /<$/ && !arithmetic && (len = heredoc(substr($0, i)))) {
-          i += len - 1
-          c = "_"
-        } else if (c == "(" && (arithmetic || substr($0, i, 2) == "((")) {
+        } else if (c == "<" && text !~ /<$/ && !arithmetic && (len = heredoc(substr($0, pos)))) {
+          pos += len - 1
+          c = substr($0, first, len)
+          gsub(/./, "_", c)
+        } else if (c == "(" && (arithmetic || substr($0, pos, 2) == "((")) {
           arithmetic++
         } else if (c == ")" && arithmetic) {
           arithmetic--
         }
+        raw = raw substr($0, first, pos - first + 1)
         text = text c
       }
-      if (quoting != "") { text = text "_"; return 1 }
+      if (level) { text = text "_"; raw = raw "\n"; return 1 }
       continued = (text ~ /(&&|[|]&?)[ \t]*$/)
-      if (continued) { text = text " " }
+      if (continued) { text = text " "; raw = raw " " }
       if (docs) { reading = 1 }
       return docs || continued
     }
     function statement(    i) {
       bare = 0
-      $0 = text
+      if (raw ~ ros) { path = 1 }
+      $0 = (raw ~ ros ? without_tests(text) : text)
       line()
       if (bare) { found = 1 }
       if (mode != "detect") {
@@ -1674,10 +1727,10 @@ _dfm_nounset_scan() {
         if (bare) { print "set -u"; on = 1 }
       }
       count = 0
-      quoting = ""
+      raw = ""
       text = ""
     }
-    BEGIN { on = 1; ros = "(^|[ \t;|&()])(source|[.])[ \t]+.*/opt/ros/.*setup[.]bash" }
+    BEGIN { on = 1; level = 0; ros = "/opt/ros/.*setup[.]bash" }
     !count && /^[ \t]*#/ {
       if (mode == "detect") { next }
       if (held != "") { print held; held = "" }
@@ -1687,6 +1740,7 @@ _dfm_nounset_scan() {
     }
     !unfinished() { statement() }
     END {
+      if ((level || docs || arithmetic) && (path || docpath || raw ~ ros)) { unsafe = found = 1 }
       if (count) { statement() }
       if (mode == "detect") { exit (found ? 0 : 1) }
       if (unsafe) { exit 42 }
