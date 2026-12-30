@@ -554,3 +554,11 @@ _comment_prose() {
   assert_output --partial '${UNKNOWN_C}'
   refute_output --partial "private"
 }
+
+@test "write_container_env warns once for a forward reference (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" $'FIRST=${LATER}\nLATER=ok' ""
+  assert_success
+  assert_output --partial "FIRST"
+  assert_output --partial '${LATER}'
+  assert_equal "${#lines[@]}" 1
+}
