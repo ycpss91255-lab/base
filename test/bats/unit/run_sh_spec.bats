@@ -1273,6 +1273,12 @@ EOS
   run -3 bash "${SANDBOX}/run.sh" -t runtime
 }
 
+@test "run.sh returns the first nonzero foreground container exit code" {
+  _exit_code_fixture
+  export CONTAINER_IDS=$'cid-1\ncid-2\ncid-3' CONTAINER_RC=0
+  run -7 bash "${SANDBOX}/run.sh" -t runtime
+}
+
 @test "run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)" {
   # non-devel + CMD now dispatches via `compose run --rm`, so the
   # real exit code rides out on the `run` stub (DOCKER_RUN_RC), not exec.
