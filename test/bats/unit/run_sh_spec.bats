@@ -309,6 +309,24 @@ _hold_run() {
   return 1
 }
 
+@test "run.sh cleans up an attached devel shell after just disappears (#3003)" {
+  _hold_run just run
+  local left deadline
+  left="$(_leftover)"
+  [[ "$left" == *run.sh* && "$left" == *" exec devel bash"* ]]
+  kill -KILL "$runner"
+  wait "$runner" || true
+  deadline=$((SECONDS + 15))
+  while (( SECONDS < deadline )); do
+    left="$(_leftover)"
+    [[ -f "$RUN_READY.down" && -z "$left" ]] && return 0
+    sleep 0.1
+  done
+  printf 'leftover=%s\n' "$left"
+  cat "$TEMP_DIR/run.log"
+  return 1
+}
+
 @test "run.sh --help exits 0 and shows usage" {
   run bash "${SANDBOX}/run.sh" --help
   assert_success
