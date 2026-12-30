@@ -45,13 +45,15 @@
 # optional: a base layout change can drop a path out of a consumer's tree
 # without taking that consumer's release pipeline down with it.
 #
-# NOT ARCHIVED, deliberately: `.setup.conf` and `compose.yaml` are derived
-# per-host artifacts that setup.sh generates on the consumer's first build
+# NOT ARCHIVED, deliberately: `compose.yaml` is a per-host artifact
+# that setup.sh generates on the consumer's first build
 # (compose.yaml has been gitignored since v0.9.0).
 
 required|dockerfile|Dockerfile|the image definition the release is a snapshot of|the archive would build nothing
 required|base-subtree|.base/|the vendored base subtree the whole toolchain resolves through|the archive would ship entry points that lead nowhere
 optional|wrappers|script/|the wrapper entry points (symlinks into .base/, archived as content)|the archive has no build / run / exec entry points
+optional|justfile|justfile|the root just recipe entry point|just cannot find the consumer's recipes at the archive root
+optional|setup-config|setup.toml|the consumer's setup configuration|setup lacks the consumer's committed settings
 optional|hadolint-config|.hadolint.yaml|the Dockerfile lint configuration|the archive cannot reproduce the repo's lint result
 optional|smoke-specs|test/bats/smoke/ test/smoke/|the per-stage build-time smoke specs, at either historical location|the archive's image builds carry no build-time assertions
 optional|readme|README.md|the top-level README|the archive ships without its entry documentation
