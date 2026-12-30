@@ -1074,3 +1074,96 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "setup set and _write_setup_conf update first list entry when header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "2"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+
+  run _run_setup_cmd set build.arg_1 A=2 --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(build.arg_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+  assert_line $'build\targ_2\tB=1'
+}
+
+@test "setup set and _write_setup_conf update second list entry when first header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+
+  run _run_setup_cmd set build.arg_2 B=2 --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(build.arg_2)
+  local -a _vals=(B=2)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  assert_line $'build\targ_2\tB=2'
+  refute_line --regexp $'^build\targ_3\t'
+}

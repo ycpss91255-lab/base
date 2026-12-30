@@ -2281,7 +2281,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (38)
+### test/bats/unit/conf_toml_writer_spec.bats (40)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2334,6 +2334,8 @@ docker interaction from inside the test.
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
 | `setup set and _write_setup_conf keep quoted header names with ] or # when comment has no ]` | - |
 | `writers keep non-TOML INI behavior when header comment contains ]` | - |
+| `setup set and _write_setup_conf update first list entry when header comment contains ]` | - |
+| `setup set and _write_setup_conf update second list entry when first header comment contains ]` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (3)
 
