@@ -612,6 +612,7 @@ _assert_mktemp_aborted() {
   _write_deploy_repo "${_d}"
   local _calls="${_d}.mkdir-calls"
   _mktemp_abort_case "${_d}" empty "${_calls}"
+  assert_output --partial "mktemp -d failed or printed nothing"
   _assert_mktemp_aborted "${_d}" "${_calls}"
   rm -rf "${_d}" "${_calls}"
 }
