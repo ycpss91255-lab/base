@@ -711,8 +711,8 @@ From the repository root, list Bats declarations with their file names and
 line numbers, then count the declarations across the same trees.
 
 ```sh
-git grep -E -n '^@test' -- 'test/bats/*.bats' 'dist/test/bats/smoke/*.bats'
-git grep -E -h '^@test' -- 'test/bats/*.bats' 'dist/test/bats/smoke/*.bats' | wc -l
+git grep -E -n '^@test' -- test/bats dist/test/bats/smoke
+git grep -E -h '^@test' -- test/bats dist/test/bats/smoke | wc -l
 ```
 
 These commands read tracked files. Use `just test` for the results of an
