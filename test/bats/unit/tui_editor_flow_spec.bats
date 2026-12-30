@@ -794,6 +794,24 @@ _assert_stage_runtime() {
   _assert_stage_runtime auto
 }
 
+@test "_edit_stage_deploy: the legacy runtime suggestion names the stage and both keys in every language" {
+  _TUI_CURRENT[stage:kiosk.deploy.runtime]=off
+  local body="${BATS_TEST_TMPDIR}/body" texts="" text
+  _tui_msgbox() { printf '%s\n' "$2" >> "${body}"; }
+  for _TUI_LANG_UPPER in EN ZH_TW ZH_CN JA; do
+    : > "${body}"
+    queue "0|gpu_runtime" "1|" "0|__back"
+    _edit_stage_deploy kiosk
+    text="$(< "${body}")"
+    [[ "${text}" == *kiosk* ]]
+    [[ "${text}" == *gpu_runtime* ]]
+    LC_ALL=C grep -Eq '(^|[^A-Za-z0-9_])runtime([^A-Za-z0-9_]|$)' "${body}"
+    [[ "${text}" != *"$(_tui_msg deploy.runtime.migrate)"* ]]
+    [[ "${texts}" != *"${text}"* ]]
+    texts+="${text}"
+  done
+}
+
 # why: privileged is bundled into the stage's network screen for the user's
 # convenience, but it lives in [security] in setup.conf. Writing it under
 # `network.` would produce a key nothing reads.
