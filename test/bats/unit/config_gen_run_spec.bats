@@ -27,3 +27,24 @@ request() {
   cmp expected stdout
   [[ ! -s stderr ]]
 }
+
+read_frames() {
+  mapfile -d '' -t fields < stderr
+  printf '%s\0' "${fields[@]}" > rebuilt
+  cmp rebuilt stderr
+}
+
+@test "config-gen run: rc 1 reports both layer refusals with source locations" {
+  printf '[security]\nprivileged = "yes"\n' > type.toml
+  printf '[deploy]\ngpu_cuont = 1\n' > key.toml
+  request 1 --layers type.toml key.toml --format nul
+  [[ ! -s stdout ]]
+  read_frames
+  [[ ${#fields[@]} == 16 ]]
+  [[ "${fields[*]:0:7}" == "D error conf_value_type_refused type.toml 2 1 security.privileged" ]]
+  [[ "${fields[*]:8:7}" == "D error conf_unknown_key key.toml 2 1 deploy.gpu_cuont" ]]
+  request 1 --format nul
+  [[ ! -s stdout ]]
+  read_frames
+  [[ ${#fields[@]} == 8 && ${fields[2]} == merge_no_files ]]
+}
