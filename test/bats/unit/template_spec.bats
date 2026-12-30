@@ -4151,3 +4151,11 @@ _df_user_create_run() {
   _df_user_create_run 1000 team 5000
   assert_output --regexp "(chown|chgrp) ([^[:cntrl:]]* )?([^[:cntrl:] ]*:)?[+]?5000 ${home_root}/dev/?( |$)"
 }
+
+@test "Dockerfile user creation: home group uses numeric GID even when a group has that numeric name" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_line "home-gid=5000"
+  assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
+}
