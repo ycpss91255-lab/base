@@ -2462,3 +2462,23 @@ EOF
   cmp "$TEMP_DIR/orig.local" .setup.conf.local
   refute [ -e setup.local.toml.bak ]
 }
+
+@test "upgrade init treats a pruned merge as rollback only for unedited TOML (#3037)" {
+  _i3037_pruned_upgrade
+  printf '[resources]\nshm_size = 888m\n' > .setup.conf.local
+  _i3037_run_upgrade_init
+  cmp "$TEMP_DIR/converted" setup.local.toml.bak
+  grep -Fq 'shm_size = "888m"' setup.local.toml
+  grep -Fq 'shm_size = 888m' .setup.conf.local
+
+  cd "$TEMP_DIR"
+  mv pruned first
+  _i3037_pruned_upgrade
+  printf '[resources]\nshm_size = "999m"\n' > setup.local.toml
+  printf '[resources]\nshm_size = 888m\n' > .setup.conf.local
+  _i3037_run_upgrade_init
+  grep -Fq 'shm_size = "999m"' setup.local.toml
+  grep -Fq 'shm_size = 888m' .setup.conf.local
+  assert_output --partial '.setup.conf.local'
+  refute [ -e setup.local.toml.bak ]
+}
