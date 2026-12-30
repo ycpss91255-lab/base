@@ -453,10 +453,6 @@ _check_failed_pull_remote() {
 #   in-progress merge -- which `git merge --abort` restores exactly, HEAD,
 #   index and working tree together.
 #
-#   Aborting is safe for the same reason the exit rollback is: git-subtree
-#   refuses to run against a dirty tree, so every change the merge left is
-#   one this run made.
-#
 #   A rescue that itself fails is reported, never swallowed: the user is
 #   holding a mid-merge tree either way, and must hear which one it is.
 #   Neither outcome logs upgrade_rollback: nothing was committed, so there
