@@ -1183,3 +1183,11 @@ _run_setup_deploy() {
   assert_output --partial "[setup] deploy plan:"
   assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
 }
+
+@test "setup.sh deploy: rejected --dry-run for devel skips the post hook" {
+  _seed_deploy_hooks
+  _run_setup_deploy --base-path "${BATS_TEST_TMPDIR}" --stage devel --dry-run
+  assert_failure 1
+  assert_output --partial "'devel' is not a deployable stage"
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}
