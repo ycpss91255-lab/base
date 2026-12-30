@@ -14,12 +14,6 @@
 # clicks until they need it. The single-file changelog already lost its
 # compare links once, around v0.6.8.
 #
-# The index is DERIVED (script/release/changelog_index.sh) and this lint
-# re-derives it and diffs, the same generator/checker split
-# script/test/sync-doc-counts.sh and the doc-counts gate use. That is the
-# answer to "how is the roster kept honest": there is no roster to maintain,
-# only a rendering to disagree with.
-#
 # Detection runs against a controlled temp REPO_ROOT so the spec is
 # independent of the live tree; the last case drives the real one. Shape
 # mirrors changelog_entry_lint_spec.bats.

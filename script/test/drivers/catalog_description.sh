@@ -34,13 +34,6 @@
 #   # why: fails on an unterminated allow-begin
 #   @test "_run_changelog_entry: FAILS on an unterminated allow-begin" {
 #
-# which is WORSE than nothing, because it looks like information and
-# passes this lint. The convention is the primary defence and this lint is
-# only the floor; it is stated for spec authors in doc/test/unit.md's "How
-# this catalogue is maintained" section, and repeated in the failure
-# message below, because the moment somebody meets the rule is the moment
-# they need to know how to satisfy it.
-#
 # Mechanically detecting restatement -- high token overlap between name
 # and description -- was considered and NOT built. The two above differ by
 # a rewording, not by a measurable distance, so the rule would fire on
@@ -58,16 +51,6 @@
 # replaced it on (measured 2026-09-03), plus 893 more in sections with no
 # table at all. With the description at the test there is no shape to hide
 # behind.
-#
-# The MARKER READER is shared with the generator (../spec-markers.sh), not
-# copied: one `# why:` block has exactly one correct reading, and a second
-# copy of that loop would agree on the day it was pasted and drift after.
-# What is deliberately NOT shared is the SCAN -- which files are in scope.
-# That is where leaning on the generator goes vacuous: a lint that
-# inherits the generator's idea of the population agrees, by construction,
-# that a spec the generator has stopped seeing has nothing to check. So
-# the scan is this driver's own, and it is the whole spec tree rather than
-# the five globs the catalogues happen to cover.
 #
 # Non-vacuity: an unusable scan root, or a scan that finds no spec files
 # at all, DIES rather than reporting clean.
@@ -108,14 +91,6 @@ readonly _CATALOG_DESC_NON_ANSWERS_RE='^(n/a|na|nil|none|tbd|todo|unknown)$'
 # alphanumeric run three characters long has no WORD in it, which makes
 # `.`, `-`, `--`, `...` and `?` the placeholder wearing a different hat --
 # and a rule people must satisfy gives them a reason to reach for one.
-#
-# The line is drawn at "has a word in it" rather than at a length on
-# purpose. The catalogues carry honest six-character descriptions ("GPU
-# on", "vi mode", "--dry-run") that say something the test name does not,
-# and this driver's header already argues why a guard whose false
-# positives are the good rows is worse than no guard. Whether a sentence
-# merely RESTATES the name stays a judgement a reviewer makes; this only
-# refuses text that makes no claim at all.
 _catalog_desc_is_placeholder() {
   local _text="${1}"
   _text="${_text#"${_text%%[![:space:]]*}"}"
@@ -219,7 +194,7 @@ _run_catalog_description() {
     # not-reached "clean" echo unreachable even where a caller stubs _die
     # to return instead of exit (e.g. the unit harness).
     _die ci_catalog_description \
-      "${_hard} marker finding(s). A description is a '# why:' comment block on the lines immediately above the '@test' -- see doc/test/unit.md, 'How this catalogue is maintained'. It answers WHY THIS CASE MATTERS: what it defends, whether it is the load-bearing one, what breaks without it. It does NOT restate what the test does, which the name already says at length. Continuation lines are joined with a single space; a bare '#' line inside the block detaches it, and a block with no '@test' beneath it describes nothing."
+      "${_hard} marker finding(s). A description is a '# why:' comment block on the lines immediately above the '@test' -- see doc/test/unit.md, 'Test descriptions'. It answers WHY THIS CASE MATTERS: what it defends, whether it is the load-bearing one, what breaks without it. It does NOT restate what the test does, which the name already says at length. Continuation lines are joined with a single space; a bare '#' line inside the block detaches it, and a block with no '@test' beneath it describes nothing."
     return 1
   fi
 

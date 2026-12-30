@@ -91,8 +91,7 @@
 #
 # Fixtures are written to a scratch directory, never to the checkout: these
 # are tests OF the extractor, so they need shapes the real workflows do not
-# have. The fixtures' own `@test` headers are indented one space, because
-# the doc count generator counts a spec's tests with `grep -c '^@test'`.
+# have.
 #
 # Fixture-only is the point, and it means nothing here can fail on the
 # `permissions:` blocks that landed with this file. The witness for those is
@@ -491,10 +490,6 @@ YAML
 # MENTIONS worker B certified B. So the derivation below resolves the call's
 # own ARGUMENT, and everything it cannot resolve is reported rather than
 # assumed.
-#
-# The fixtures' own `@test` headers are indented by one space: the doc/test
-# count generator counts a spec's tests with `grep -c '^@test'`, so a
-# fixture written at column 0 would be counted as a test of this file.
 
 # why: The defect the class-level guard shipped with: a spec that MENTIONS a
 # worker and separately calls the surface on another one certified both. The

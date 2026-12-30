@@ -303,11 +303,6 @@ call-release: contents: write'
   bash .base/dist/script/base/init.sh
   local _test_md="${REPO_DIR}/doc/test/TEST.md"
   assert [ -f "${_test_md}" ]
-  # Source of truth: grep -cE '^@test' across the generated smoke specs,
-  # identical to base's sync-doc-counts.sh counting mechanism. The
-  # hardcoded "**1 test** total" the pre-S4 scaffold shipped was both a
-  # wrong figure (the spec carries 2 @tests) AND under a `##` heading the
-  # auto-counter's `### <path> (N)` regex cannot match.
   local _actual=0 _f _c
   shopt -s globstar
   for _f in "${REPO_DIR}"/test/bats/smoke/**/*.bats; do
@@ -328,13 +323,9 @@ call-release: contents: write'
   fi
 }
 
-@test "new repo: TEST.md per-file heading is level-3 (### path (N)) so sync-doc-counts can match (S4 item 6)" {
+@test "new repo: TEST.md per-file heading is level-3 (### path (N)) (S4 item 6)" {
   bash .base/dist/script/base/init.sh
   local _test_md="${REPO_DIR}/doc/test/TEST.md"
-  # sync-doc-counts.sh's _sync_headings only rewrites `### <relpath> (N)`
-  # headings; the pre-S4 scaffold used a `## test/bats/... (1)` level-2
-  # heading the regex could never match. Assert a level-3 heading that
-  # points at the generated spec with its real @test count.
   local _spec="test/bats/smoke/shared/${REPO_NAME}_env.bats"
   local _n
   _n="$(grep -cE '^@test' "${REPO_DIR}/${_spec}" 2>/dev/null || true)"

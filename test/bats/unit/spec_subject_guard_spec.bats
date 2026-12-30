@@ -15,11 +15,6 @@
 # writes a one-test spec into BATS_TEST_TMPDIR and runs `bats` over it,
 # asserting on the TAP the inner run emits.
 #
-# The generated `@test` line is INDENTED on purpose: bats accepts leading
-# whitespace, and the doc-count sync counts `^@test` per file, so a
-# column-0 heredoc line would be counted as a test of this file and would
-# earn a phantom catalogue row in doc/test/unit.md.
-#
 # why: `assert_spec_subject` (test/bats/unit/test_helper.bash), the
 # fail-closed opening 54 guards across this suite now share, plus the
 # repo-wide invariant that no spec goes back to the fail-open form. Those

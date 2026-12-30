@@ -30,9 +30,8 @@ one behaviour.
 
 Every change that alters behaviour is developed test first:
 
-1. **Red commit**: the test and the test catalogue generated from it
-   (`doc/test/*.md`), nothing else. The test fails, and it fails for the
-   reason the issue describes, not because of a typo or a missing file.
+1. **Red commit**: include only the test. Check the failure output to
+   confirm the cause matches the issue. Rule out typos and missing files.
 2. **Green commit**: the fix. The same test passes.
 3. **Docs commit**: the changelog entry and other documents.
 

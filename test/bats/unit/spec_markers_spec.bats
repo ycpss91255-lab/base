@@ -3,21 +3,7 @@
 # Unit tests for script/test/spec-markers.sh -- the ONE reader of the
 # `# why:` description markers a spec file carries beside its tests.
 #
-# why: The grammar this reader implements is the whole of the contract
-# between an author and doc/test/*.md: a description is authored on the
-# lines above the `@test` and rendered from there, so what counts as
-# "attached", what counts as a continuation and what counts as detached
-# decides whether a sentence reaches the catalogue at all.
-#
-# Both the generator and the description lint call this one function, so a
-# case here is a case for both. That is deliberate -- a second copy of the
-# attachment loop would agree on the day it was pasted and drift
-# afterwards, which is the defect class the whole change removes.
-#
-# The findings get as much room as the happy path because each one is a
-# silent failure otherwise: a detached block still looks like a
-# description in the file and renders as nothing, and an orphan is what a
-# rename leaves behind.
+# why: The description lint relies on the reader to distinguish attached descriptions from detached or orphaned markers.
 
 bats_require_minimum_version 1.5.0
 
@@ -101,9 +87,7 @@ _scan() {
   assert_output --partial 'FIND:4~detached~'
 }
 
-# why: Two markers for one test are two answers, and the renderer can only
-# use one. Reporting it is what keeps the second from being silently
-# absorbed into the first as prose.
+# why: A nested marker must be reported so the second description cannot silently become part of the first.
 @test "_spec_markers_scan: a second '# why:' inside one block is a nested-marker finding" {
   _scan '#!/usr/bin/env bats' '' '# why: first' '# why: second' \
     '@test "a" {' '}'
@@ -135,10 +119,7 @@ _scan() {
   assert_output --partial 'TEST:8~0~a~'
 }
 
-# why: Twenty-one section blurbs in this tree are two or more paragraphs.
-# Flattening them would destroy structure the generator can reproduce
-# exactly, so a bare `#` means something different here than it does above
-# a test -- there is no `@test` beneath it to detach from.
+# why: A file description can span paragraphs separated by a bare hash.
 @test "_spec_markers_scan: a bare '#' in the FILE block is a paragraph break, not a finding" {
   _scan '#!/usr/bin/env bats' '# why: first paragraph' '#' '# second paragraph' \
     '' 'setup() { :; }' '' '@test "a" {' '}'
@@ -148,11 +129,7 @@ _scan() {
   refute_output --partial 'detached'
 }
 
-# why: When the opening run touches the first `@test`, the file blurb and
-# that test's description are the same lines and no reading of them is
-# right. Guessing either way would put the generator and the lint on
-# different answers, so the ambiguity is reported and the positional rule
-# (attached wins) is applied deterministically.
+# why: An opening block touching the first test is ambiguous, so the reader must report it and prefer the attached description.
 @test "_spec_markers_scan: an opening run touching the first @test is an ambiguous-blurb finding" {
   _scan '#!/usr/bin/env bats' '# why: ambiguous' '@test "a" {' '}'
   assert_success
