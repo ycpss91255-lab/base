@@ -466,3 +466,15 @@ EOF
     rm "${REPO_ROOT}/doc/test/${_doc}.md"
   done
 }
+
+@test "doc-catalogue: reject two columns with an escaped pipe in the description in every level guide (base#2643)" {
+  _load_catalogue
+  local _doc _row='| `a test` | accepts a\|b |'
+  for _doc in unit acceptance integration smoke system; do
+    printf '%s\n' "${_row}" > "${REPO_ROOT}/doc/test/${_doc}.md"
+    run _run_doc_catalogue
+    assert_failure 1
+    assert_output --partial "doc/test/${_doc}.md:1:${_row}"
+    rm "${REPO_ROOT}/doc/test/${_doc}.md"
+  done
+}
