@@ -664,3 +664,19 @@ _alpine_group_tree() {
   [[ "${stderr}" == *'DRIFTED (0)'* ]] || fail "expected DRIFTED (0): ${stderr}"
   [[ "${stderr}" == *'alpine'* ]] || fail "expected alpine in stderr: ${stderr}"
 }
+
+@test "watch: a group with a member ahead of upstream latest is UNRESOLVED and exits 1 (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  local _pair _a _m
+  for _pair in '3.25:3.23' '3.23:3.25' '3.25:3.24'; do
+    _a="${_pair%:*}"
+    _m="${_pair#*:}"
+    _alpine_group_tree "${_a}" "${_m}"
+    _check_json --drift-tsv
+    assert_equal "${status}" 1
+    assert_output ''
+    [[ "${stderr}" == *'UNRESOLVED (1)'* ]] || fail "pair ${_pair}: expected UNRESOLVED (1): ${stderr}"
+    [[ "${stderr}" == *'DRIFTED (0)'* ]] || fail "pair ${_pair}: expected DRIFTED (0): ${stderr}"
+    [[ "${stderr}" == *'alpine'* ]] || fail "pair ${_pair}: expected alpine in stderr: ${stderr}"
+  done
+}
