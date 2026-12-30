@@ -640,3 +640,41 @@ EOF
     refute [ -e "$_repo/.setup.conf.local.bak" ]
   done
 }
+
+_i3037_mock_tracking() {
+  export REAL_GIT="$(command -v git)" TRACE_FILE="$TEMP_DIR/tracking" FAIL_TRACKING=no
+  cat > "$MOCK_DIR/git" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" --error-unmatch "* && " $* " == *" .setup.conf "* ]]; then
+  touch "$TRACE_FILE"
+  if [[ $FAIL_TRACKING == yes ]]; then exit 128; fi
+fi
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$MOCK_DIR/git"
+}
+
+@test "setup checks tracking only for the INI layer that has a conversion record (#3037)" {
+  local _repo="$TEMP_DIR/one-record" _alt="$TEMP_DIR/alt.toml"
+  _i3037_drift_repo "$_repo" 0
+  printf '[resources]\nshm_size = "512m"\n' > "$_alt"
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo" --local-conf "$_alt"
+  assert_success
+  refute [ -e "$_repo/.setup.conf" ]
+  cp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf"
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo" --local-conf "$_alt"
+  assert_success
+  refute_output --partial '.setup.conf'
+  _i3037_mock_tracking
+  FAIL_TRACKING=yes
+  run bash "$_repo/script/setup.sh" check-drift --base-path "$_repo" --lang en
+  assert_failure 1
+  assert_output --partial '.setup.conf.local'
+  refute_output --regexp '\.setup\.conf([^.]|$)'
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo" --lang en
+  assert_success
+  refute [ -e "$TRACE_FILE" ]
+  cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf"
+  refute [ -e "$_repo/.setup.conf.local" ]
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
+}
