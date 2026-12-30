@@ -1429,3 +1429,41 @@ _next_deploy_keeps_and_reports() {
   assert_failure 1
   assert_output "$start"
 }
+
+_deploy_during_mkdir() {
+  bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    export DRY_RUN=false SETUP_DETECT_DRI_GROUPS=""
+    root=$1 mode=$2
+    trap "echo caller" EXIT
+    before=$(trap -p EXIT)
+    mkdir() {
+      case "${!#}" in
+        "$TMPDIR"/base-deploy.*/*)
+          printf "%s\n" "${!#}" > "$root/child"
+          if [[ $mode == term ]]; then kill -TERM "$BASHPID"; fi
+          return 1 ;;
+        *) command mkdir "$@" ;;
+      esac
+    }
+    _generate_deploy_bundle "$root" runtime "$root/out" && exit 2
+    [[ $(trap -p EXIT) == "$before" ]] || exit 3
+  ' _ "$BATS_TEST_TMPDIR" "$1"
+}
+
+@test "_generate_deploy_bundle: TERM during subdirectory creation removes the workspace and exits 143" {
+  _deploy_fixture
+  run _deploy_during_mkdir term
+  assert_failure 143
+  local child
+  child="$(cat "$BATS_TEST_TMPDIR/child")"
+  [[ ! -e ${child%/*} ]]
+}
+
+@test "_generate_deploy_bundle: subdirectory failure restores the caller EXIT trap" {
+  _deploy_fixture
+  run _deploy_during_mkdir fail
+  assert_success
+  [[ -s "$BATS_TEST_TMPDIR/child" ]]
+  assert_output --partial caller
+}
