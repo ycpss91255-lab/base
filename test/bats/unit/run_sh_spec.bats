@@ -2477,3 +2477,9 @@ _event_fixture() {
   cat "$PRIVATE_LOG"
   [ "$(cat "$PRIVATE_LOG")" = $'up user list item value rest\nps user list item value rest' ]
 }
+
+@test "run.sh continues after normalizing container exit 130" {
+  _exit_code_fixture
+  export CONTAINER_RC=130 CONTAINER_IDS=$'cid-1\ncid-2'
+  run -7 bash "$SANDBOX/run.sh" -t runtime
+}
