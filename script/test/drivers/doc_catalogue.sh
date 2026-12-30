@@ -30,8 +30,7 @@ _run_doc_catalogue() {
       /[|] *Count *[|]/ ||
       test_count($0) ||
       /(^|[|])[[:space:]]*\*\*[0-9]+\*\*[[:space:]]*([|]|$)/ ||
-      (/\*\*[0-9]+\*\*/ &&
-       tolower($0) ~ /(^|[^[:alnum:]_])(test|spec|suite|total|case)s?([^[:alnum:]_]|$)/) ||
+      ((FILENAME == "doc/test/TEST.md" || FILENAME == "doc/test/unit.md") && /\*\*[0-9]+\*\*/) ||
       /grand total|in the [0-9N]+ figure|System \([0-9N]+\) and smoke/ ||
       test_row($0) {
         print FILENAME ":" FNR ":" $0
