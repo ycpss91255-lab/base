@@ -176,6 +176,19 @@ removed() {
   removed v0.1.0
 }
 
+@test "prune widens the default release window to the number of distinct live checkout versions" {
+  for version in v1.0.0 v2.0.0 v3.0.0; do
+    checkout "$STATE/$version" "$version"
+    echo "$STATE/$version" >> "$STATE/dirs"
+  done
+  checkout "$STATE/duplicate" v3.0.0
+  echo "$STATE/duplicate" >> "$STATE/dirs"
+  images v5.0.0 v6.0.0 v7.0.0 v8.0.0 v0.1.0
+  prune
+  assert_success
+  removed v0.1.0
+}
+
 @test "prune ignores versions of relative Compose directories and checkouts without a tooling Dockerfile" {
   checkout "$STATE/repo/relative" v1.0.0
   checkout "$STATE/no-tools" v2.0.0
