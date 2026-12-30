@@ -562,3 +562,23 @@ _comment_prose() {
   assert_output --partial '${LATER}'
   assert_equal "${#lines[@]}" 1
 }
+
+@test "write_container_env explains fixed defaults and unquoted overrides in every language (base#2168)" {
+  local _lang _words
+  for _lang in en zh-TW zh-CN ja; do
+    case "${_lang}" in
+      en) _words='[Qq]uot' ;;
+      zh-TW) _words='單引號' ;;
+      zh-CN) _words='单引号' ;;
+      ja) _words='シングルクォート|一重引用符|シングルクオート' ;;
+    esac
+    _LANG="${_lang}" run write_container_env "${TEMP_DIR}/.env" 'WAIT=private-${LIMIT:-600}' ""
+    assert_success
+    assert_output --partial "WAIT"
+    assert_output --partial '${LIMIT:-600}'
+    assert_output --partial "setup.toml"
+    assert_output --partial ".env.local"
+    assert_output --regexp "${_words}"
+    refute_output --partial "private"
+  done
+}
