@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **865 tests**.
+Integration specs under `test/bats/integration/`: **866 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1630,11 +1630,12 @@ months later, which is exactly how this was found.
 | `the migrated repo's per-stage placeholders match a created one byte for byte (#1044)` | Placeholders come from one definition, so they cannot drift |
 | `migrating twice is the same as migrating once (#1044)` | Idempotent end to end, not only per function |
 
-### test/bats/integration/stale_setup_conf_reference_spec.bats (1)
+### test/bats/integration/stale_setup_conf_reference_spec.bats (2)
 
 | Test | Description |
 |------|-------------|
 | `existing repo init warns after migration and on rerun without changing Dockerfile` | - |
+| `init warns only for an existing repo and after setup has run` | - |
 
 ### test/bats/integration/test_tools_pins_spec.bats (1)
 

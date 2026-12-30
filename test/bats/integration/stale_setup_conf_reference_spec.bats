@@ -29,3 +29,25 @@ setup() {
     assert_line --regexp '\[init\] WARN .*Dockerfile:2'
   done
 }
+
+@test "init warns only for an existing repo and after setup has run" {
+  local i setup_at=-1 warn_at=-1
+  git rm -q Dockerfile config/docker/setup.conf
+  printf 'cat config/docker/setup.conf\n' > read.sh
+  git add read.sh
+  git commit -qm "new repo"
+  run ./.base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial "Creating new repo"
+  refute_output --partial "read.sh:1"
+
+  run ./.base/dist/script/base/init.sh
+  assert_success
+  refute_output --partial "Creating new repo"
+  for i in "${!lines[@]}"; do
+    [[ "${lines[i]}" != *"Running setup.sh"* ]] || setup_at=$i
+    [[ "${lines[i]}" != *"[init] WARN "*"read.sh:1"* ]] || warn_at=$i
+  done
+  assert [ "$setup_at" -ge 0 ]
+  assert [ "$warn_at" -gt "$setup_at" ]
+}
