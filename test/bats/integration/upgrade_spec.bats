@@ -2091,3 +2091,77 @@ _squash_upgrade() {
   assert_output --partial "no commit that upgraded .base to v0.9.9"
   refute_output --partial "git revert"
 }
+
+_readme_undo_block() {
+  awk '/^```/ { if (inside && body ~ /git revert/) { printf "%s", body; exit } inside = !inside; body = ""; next }
+    inside && !/^#/ && NF { body = body $0 "\n" }' "$1"
+}
+
+@test "the four READMEs give the same undo commands, and they work (base#2825)" {
+  local _f _block _pre _c _m
+  _block="$(_readme_undo_block /source/README.md)"
+  [ -n "${_block}" ]
+  for _f in /source/doc/readme/README.zh-TW.md /source/doc/readme/README.zh-CN.md /source/doc/readme/README.ja.md; do
+    assert_equal "$(_readme_undo_block "${_f}")" "${_block}"
+  done
+  run grep -nE 'Edit \.base/\.version manually|手改 \.base/\.version|\.base/\.version を手動編集' \
+    /source/README.md /source/doc/readme/README.zh-TW.md /source/doc/readme/README.zh-CN.md /source/doc/readme/README.ja.md
+  assert_failure 1
+  cd "${DOWN_DIR}"
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _prepare_steps
+  run bash -c "$(head -n 1 <<< "${_block}")"
+  assert_success
+  _c="$(sed -n 's/ chore: update template references to v0\.9\.7$//p' <<< "${output}")"
+  _m="$(sed -n 's/ chore: upgrade \.base subtree to v0\.9\.7$//p' <<< "${output}")"
+  [ -n "${_c}" ]
+  [ -n "${_m}" ]
+  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+    | sed -e "s|<references-commit>|${_c}|" -e "s|<subtree-commit>|${_m}|" \
+      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  refute grep -q '<' "${BATS_TEST_TMPDIR}/steps"
+  _run_steps
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
+
+_readme_undo_once() {
+  local _block _c _m
+  _block="$(_readme_undo_block /source/README.md)"
+  [ -n "${_block}" ]
+  run bash -c "$(head -n 1 <<< "${_block}")"
+  assert_success
+  _c="$(grep -m 1 ' chore: update template references to ' <<< "${output}")"
+  _m="$(grep -m 1 ' chore: upgrade \.base subtree to ' <<< "${output}")"
+  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+    | sed -e "s|<references-commit>|${_c%% *}|" -e "s|<subtree-commit>|${_m%% *}|" \
+      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  _run_steps
+}
+
+@test "the README steps can be repeated to go back two upgrades (base#2825)" {
+  local _pre _mid
+  echo v0.9.8 > "${TMPL_WORK}/.version"
+  echo payload > "${TMPL_WORK}/new_in_v098"
+  git -C "${TMPL_WORK}" add -A
+  git -C "${TMPL_WORK}" commit -q -m v0.9.8
+  git -C "${TMPL_WORK}" tag v0.9.8
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.8
+  cd "${DOWN_DIR}"
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _mid="$(git rev-parse 'HEAD^{tree}')"
+  _prepare_steps
+  _tick
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_success
+  _readme_undo_once
+  assert_success
+  assert_equal "$(git rev-parse 'HEAD^{tree}')" "${_mid}"
+  assert_equal "$(cat .base/.version)" "v0.9.7"
+  rm -f "${BATS_TEST_TMPDIR}/just.log"
+  _readme_undo_once
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
