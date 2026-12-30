@@ -3368,6 +3368,92 @@ esac'
 end'
 }
 
+@test "migration 8 (nounset-source): decline across opened loop (base#2151)" {
+  _m8_decline_twice 'while false; do : &&
+  source /opt/ros/a/setup.bash
+done' skipped
+}
+
+@test "migration 8 (nounset-source): decline across opened case (base#2151)" {
+  _m8_decline_twice 'case y in x) : &&
+  source /opt/ros/a/setup.bash
+esac' skipped
+}
+
+@test "migration 8 (nounset-source): decline across opened subshell (base#2151)" {
+  _m8_decline_twice '( false &&
+  source /opt/ros/a/setup.bash
+) || :' skipped
+}
+
+@test "migration 8 (nounset-source): decline across opened group (base#2151)" {
+  _m8_decline_twice 'false && { : &&
+  source /opt/ros/a/setup.bash
+}' skipped
+}
+
+@test "migration 8 (nounset-source): decline across elif list (base#2151)" {
+  _m8_decline_twice 'if true; then :
+elif : &&
+  source /opt/ros/a/setup.bash; then :
+fi' skipped
+}
+
+@test "migration 8 (nounset-source): decline across closing done (base#2151)" {
+  _m8_decline_twice 'while false; do
+  source /opt/ros/a/setup.bash; done' skipped
+}
+
+@test "migration 8 (nounset-source): decline across closing esac (base#2151)" {
+  _m8_decline_twice 'case y in
+  x)
+    source /opt/ros/a/setup.bash ;; esac' skipped
+}
+
+@test "migration 8 (nounset-source): decline across closing function brace (base#2151)" {
+  _m8_decline_twice 'setup_ros() {
+  source /opt/ros/a/setup.bash; }' skipped
+}
+
+@test "migration 8 (nounset-source): decline across closing parenthesis (base#2151)" {
+  _m8_decline_twice '(
+  false && source /opt/ros/a/setup.bash ) || :' skipped
+}
+
+@test "migration 8 (nounset-source): decline keeps an earlier bare source (base#2151)" {
+  _m8_decline_twice 'source /opt/ros/b/setup.bash
+if false; then : &&
+  source /opt/ros/a/setup.bash
+fi' unguarded
+}
+
+@test "migration 8 (nounset-source): decline keeps a later bare source (base#2151)" {
+  _m8_decline_twice 'if false; then : &&
+  source /opt/ros/a/setup.bash
+fi
+source /opt/ros/b/setup.bash' unguarded
+}
+
+@test "migration 8 (nounset-source): open blocks needing no guard do not decline (base#2151)" {
+  local _open
+  for _open in 'if false; then : &&
+  echo skipped
+fi' 'if false; then set +u; : &&
+  source /opt/ros/a/setup.bash; set -u
+fi' 'set +u
+if false; then : &&
+  source /opt/ros/a/setup.bash
+fi
+set -u'; do
+    _m8_check_twice "${_open}
+source /opt/ros/b/setup.bash" "${_open}
+set +u
+source /opt/ros/b/setup.bash
+set -u" 'sourced
+end'
+  done
+}
+
 @test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
   _m8_check_twice 'echo hi # note \
 set +u
