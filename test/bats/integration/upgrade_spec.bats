@@ -2404,3 +2404,35 @@ _shallow_readme() {
 @test "shallow squash requires history before README undo (base#2825)" {
   _shallow_readme squash
 }
+
+_undo_past_body() {
+  cd "$DOWN_DIR"
+  local _want
+  echo keep > NOTES.md
+  git add NOTES.md
+  _want="$(git write-tree)"
+  git rm -qf NOTES.md
+  _upgrade_to_v097
+  echo keep > NOTES.md
+  if [[ "$1" == upgrade* ]]; then
+    printf 'v0.9.7' > .base/.version
+  fi
+  git add NOTES.md .base/.version
+  git commit -q -m notes -m "chore: $1 to v0.9.7"
+  if [[ "$1" == upgrade* ]]; then
+    echo v0.9.7 > .base/.version
+    git commit -q -am newline
+  fi
+  _undo_steps
+  _run_steps
+  _assert_undone "$_want"
+  _assert_upgrades_again
+}
+
+@test "undo ignores a references subject quoted in the body (base#2825)" {
+  _undo_past_body "update template references"
+}
+
+@test "undo ignores an upgrade subject quoted in the body (base#2825)" {
+  _undo_past_body "upgrade .base subtree"
+}
