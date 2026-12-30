@@ -658,6 +658,10 @@ _wrapper_settle_project_name() {
   local _body=""
   if (( _occupied == 1 )); then
     # Empty: the rename can take effect, and nothing of the user's moves.
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+      printf '[dry-run] PROJECT_NAME %s -> %s\n' "${_old}" "${_new}"
+      return 0
+    fi
     _wrapper_record_project_name "${_env}" "${_new}" || return 0
     # shellcheck disable=SC2059  # the i18n template IS the format string
     printf -v _body "$(_wrapper_msg project_renamed)" "${_old}" "${_new}"
@@ -719,11 +723,6 @@ ${_probe_err}"
 #   SETUP_FORWARD_ARGS   array; per-invocation overrides forwarded
 #                        into setup.sh apply (short-circuits the TUI)
 #
-# Phase decision (unchanged from the build/run inline blocks):
-#   - RUN_SETUP=true                          -> interactive run
-#   - missing .env / setup.toml / compose.yaml -> non-interactive bootstrap
-#   - otherwise                                -> drift-check, regen on drift
-#
 # Bootstrap MUST stay non-interactive: compose.yaml is gitignored since
 # v0.9.0, so every fresh clone hits the bootstrap path. Dispatching it
 # through the TUI would leave a cancelled (Esc / Ctrl-C) session with no
@@ -764,21 +763,25 @@ _wrapper_setup_sync() {
   local _file_path="${FILE_PATH:?_wrapper_setup_sync requires FILE_PATH}"
   local _lang="${_LANG:-en}"
 
-  # Self-managed compose (base self-use): base is the template SOURCE
-  # -- it has no `.base/` subtree and ships a hand-authored compose.yaml, so
-  # there is no setup.toml to generate from and regenerating would clobber
-  # it. Skip the whole setup-sync lifecycle. This is the general
-  # "no .base/ subtree + no setup.toml -> the repo manages its own compose"
-  # rule (ADR-00000011 sec.4), not a base special-case; consumers always
-  # carry a `.base/` subtree so this never fires for them.
-  #
-  # Asked through compose.sh's predicate rather than re-stated here: the
-  # same shape decides whether a missing `.env.generated` is normal, and
-  # two copies of that rule would agree today and drift tomorrow.
   if _is_self_managed_repo "${_file_path}"; then
     return 0
   fi
 
+  _wrapper_sync_config "${_verb}" "${_file_path}" "${_lang}"
+  if [[ ! -f "${_file_path}/.env.generated" ]]; then
+    _log_err  "${_verb}" "${_verb}_no_env" "display=$(_msg errors no_env)"
+    _log_info "${_verb}" "${_verb}_rerun_setup" "display=$(_msg errors rerun_setup)"
+    exit 1
+  fi
+  _wrapper_settle_project_name "${_verb}" "${_file_path}"
+}
+
+_wrapper_sync_config() {
+  local _verb="$1" _file_path="$2" _lang="$3"
+  local -a _preview=()
+  if [[ -f "${_file_path}/.env.generated" && -f "${_file_path}/setup.toml" && -f "${_file_path}/compose.yaml" ]]; then
+    _preview=(_dry_run_cmd)
+  fi
   local _setup="${_file_path}/.base/dist/script/docker/wrapper/setup.sh"
   local _tui="${_file_path}/setup_tui.sh"
 
@@ -790,53 +793,22 @@ _wrapper_setup_sync() {
     _forward_args=("${SETUP_FORWARD_ARGS[@]}")
   fi
 
-  # _run_interactive: prefer setup_tui.sh on an interactive TTY when the
-  # symlink is executable AND the editor can act at all; otherwise
-  # non-interactive setup.sh. per-invocation overrides (--gui /
-  # --no-x11-cookie) accumulate in SETUP_FORWARD_ARGS and short-circuit
-  # through setup.sh apply -- the TUI Save would persist them to
-  # setup.toml, the wrong semantics for a debug knob.
-  _run_interactive() {
-    if (( "${#_forward_args[@]}" > 0 )); then
-      "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}" \
-        "${_forward_args[@]}"
-    elif [[ -t 0 && -t 1 && -x "${_tui}" ]] && _wrapper_tui_usable; then
-      "${_tui}" --lang "${_lang}"
-    else
-      "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
-    fi
-  }
-
+  local -a _apply=("${_setup}" apply --base-path "${_file_path}" --lang "${_lang}")
   if [[ "${RUN_SETUP:-false}" == true ]]; then
-    _run_interactive
-  elif [[ ! -f "${_file_path}/.env.generated" ]] \
-      || [[ ! -f "${_file_path}/setup.toml" ]] \
-      || [[ ! -f "${_file_path}/compose.yaml" ]]; then
-    _log_info "${_verb}" "${_verb}_bootstrap" "display=$(_msg bootstrap info)"
-    "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
-  elif grep -qxF '# setup-env-deferred' "${_file_path}/.env.generated"; then
-    "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
-  else
-    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
-      _log_info "${_verb}" "${_verb}_drift_regen" "display=$(_msg drift regen)"
-      "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
+    if (( ${#_forward_args[@]} == 0 )) && [[ -t 0 && -t 1 && -x "${_tui}" ]] && _wrapper_tui_usable; then
+      "${_preview[@]}" "${_tui}" --lang "${_lang}"
     else
-      _env_warn_backups "${_file_path}"
+      "${_preview[@]}" "${_apply[@]}" "${_forward_args[@]}"
     fi
+  elif (( ${#_preview[@]} == 0 )); then
+    _log_info "${_verb}" "${_verb}_bootstrap" "display=$(_msg bootstrap info)"
+    "${_apply[@]}"
+  elif grep -qxF '# setup-env-deferred' "${_file_path}/.env.generated"; then
+    _dry_run_cmd "${_apply[@]}"
+  elif ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
+    _log_info "${_verb}" "${_verb}_drift_regen" "display=$(_msg drift regen)"
+    _dry_run_cmd "${_apply[@]}"
+  else
+    _env_warn_backups "${_file_path}"
   fi
-
-  # Defensive: setup above must leave .env in place. If it did not (user
-  # cancelled an interactive TUI, setup.sh crashed, ...), surface a
-  # useful error instead of letting _load_env fail on a missing file.
-  if [[ ! -f "${_file_path}/.env.generated" ]]; then
-    _log_err  "${_verb}" "${_verb}_no_env" "display=$(_msg errors no_env)"
-    _log_info "${_verb}" "${_verb}_rerun_setup" "display=$(_msg errors rerun_setup)"
-    exit 1
-  fi
-
-  # Last, because it reconciles what setup just wrote against what the
-  # daemon actually has. Runs on every build / run, not only after a regen:
-  # a deferred rename is adopted by the first invocation that finds the old
-  # project empty, and no regen has to happen for that to be true.
-  _wrapper_settle_project_name "${_verb}" "${_file_path}"
 }

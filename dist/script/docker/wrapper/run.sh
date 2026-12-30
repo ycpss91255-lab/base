@@ -134,7 +134,8 @@ usage() {
   --build           在 compose up 前先跑 ./build.sh test（lint + smoke），
                     取得本機 / CI 一致驗證；預設行為依賴 compose auto-build
                     時會跳過 lint+smoke gate (#216)
-  --dry-run         只印出將執行的 docker 指令，不實際執行
+  --dry-run         依目前檔案預覽 docker 指令。設定檔齊全時不改寫，
+                    缺檔時仍會產生設定。
   -v, --verbose     詳細 docker 輸出（BUILDKIT_PROGRESS=plain）。compose 自動 build
                     卡住時用 — 顯示每個 RUN 步驟即時輸出，不再收斂成單行進度條。
   -vv, --very-verbose
@@ -177,7 +178,8 @@ EOF
   --build           在 compose up 前先跑 ./build.sh test（lint + smoke），
                     取得本机 / CI 一致验证；默认行为依赖 compose auto-build
                     时会跳过 lint+smoke gate (#216)
-  --dry-run         只打印将执行的 docker 命令，不实际执行
+  --dry-run         按当前文件预览 docker 命令。配置文件齐全时不改写，
+                    缺少文件时仍会生成配置。
   -v, --verbose     详细 docker 输出（BUILDKIT_PROGRESS=plain）。compose 自动 build
                     卡住时用 — 显示每个 RUN 步骤实时输出，不再收敛成单行进度条。
   -vv, --very-verbose
@@ -225,7 +227,8 @@ EOF
                     ローカル / CI の検証を一致させます。デフォルト動作は
                     compose auto-build に依存しており、lint + smoke gate を
                     スキップします (#216)
-  --dry-run         実行される docker コマンドを表示するのみ（実行はしない）
+  --dry-run         現在のファイルに基づいて docker コマンドを表示します。
+                    設定ファイルが揃っていれば変更せず、不足時は生成します。
   -v, --verbose     docker の詳細出力（BUILDKIT_PROGRESS=plain）。compose 自動
                     build がハングした時に使用 — 各 RUN ステップの stdout/stderr
                     をリアルタイム表示。
@@ -273,7 +276,9 @@ Options:
   --build           Run ./build.sh test (lint + smoke) before compose up
                     so local matches CI; default path relies on Compose
                     auto-build which skips the lint + smoke gate (#216)
-  --dry-run         Print the docker commands that would run, but do not execute
+  --dry-run         Preview docker commands using the current files.
+                    Leave configuration unchanged if all files are present.
+                    Missing files still trigger setup.
   -v, --verbose     Verbose docker output (BUILDKIT_PROGRESS=plain). Use when
                     compose's auto-build appears hung — surfaces each RUN
                     step's real-time stdout/stderr instead of the collapsed

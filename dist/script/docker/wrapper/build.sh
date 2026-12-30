@@ -97,7 +97,8 @@ usage() {
                  image 供 rollback / debug。Buildx cache 不受影響（要清用
                  prune.sh --builder）。
   --clean-tools  build 結束後移除本地 test-tools image（預設保留以加速下次 build）
-  --dry-run      只印出將執行的 docker 指令，不實際執行
+  --dry-run      依目前檔案預覽 docker 指令。設定檔齊全時不改寫，
+                 缺檔時仍會產生設定。
   -v, --verbose  詳細 docker 輸出（BUILDKIT_PROGRESS=plain）。build 卡住時用 —
                  即時顯示每個 RUN 步驟的 stdout/stderr，不再收斂成單行進度條。
   -vv, --very-verbose
@@ -151,7 +152,8 @@ EOF
                  image 供 rollback / debug。Buildx cache 不受影响（要清用
                  prune.sh --builder）。
   --clean-tools  build 结束后移除本地 test-tools image（默认保留以加速下次 build）
-  --dry-run      只打印将执行的 docker 命令，不实际执行
+  --dry-run      按当前文件预览 docker 命令。配置文件齐全时不改写，
+                 缺少文件时仍会生成配置。
   -v, --verbose  详细 docker 输出（BUILDKIT_PROGRESS=plain）。build 卡住时用 —
                  实时显示每个 RUN 步骤的 stdout/stderr，不再收敛成单行进度条。
   -vv, --very-verbose
@@ -209,7 +211,8 @@ EOF
                  し、ロールバック / 比較デバッグに使えます。Buildx cache は触れ
                  ません（`prune.sh --builder` を使用）。
   --clean-tools  build 終了後にローカル test-tools image を削除（デフォルトは保持）
-  --dry-run      実行される docker コマンドを表示するのみ（実行はしない）
+  --dry-run      現在のファイルに基づいて docker コマンドを表示します。
+                 設定ファイルが揃っていれば変更せず、不足時は生成します。
   -v, --verbose  docker の詳細出力（BUILDKIT_PROGRESS=plain）。build がハング
                  した時に使用 — 各 RUN ステップの stdout/stderr をリアルタイム
                  表示し、単一行プログレスバーに畳まれません。
@@ -274,7 +277,9 @@ Options:
                  diff-debug. Buildx cache is never touched (use
                  `prune.sh --builder` for that).
   --clean-tools  Remove the local test-tools image after build (default: keep for faster next build)
-  --dry-run      Print the docker commands that would run, but do not execute
+  --dry-run      Preview docker commands using the current files.
+                 Leave configuration unchanged if all files are present.
+                 Missing files still trigger setup.
   -v, --verbose  Verbose docker output (BUILDKIT_PROGRESS=plain). Use when a
                  build appears hung — surfaces every RUN step's real-time
                  stdout/stderr instead of the collapsed single-line progress
