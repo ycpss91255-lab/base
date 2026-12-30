@@ -3314,6 +3314,30 @@ fi'
   _m8_literal_paths_twice "$cmd" "$cmd"
 }
 
+_m8_after_quote() {
+  bash -n -c "$1"
+  _m8_check_twice "$1
+source /opt/ros/a/setup.bash" "$1
+set +u
+source /opt/ros/a/setup.bash
+set -u" "$2
+sourced
+end"
+}
+
+@test "migration 8 (nounset-source): nested command quotes (base#2151)" {
+  _m8_after_quote "echo \"\$(echo \"can't\")\"" "can't"
+}
+
+@test "migration 8 (nounset-source): nested parameter quotes (base#2151)" {
+  _m8_after_quote "unset x
+echo \"\${x:-\"it's\"}\"" "it's"
+}
+
+@test "migration 8 (nounset-source): escaped ANSI-C apostrophe (base#2151)" {
+  _m8_after_quote "echo \$'it\\'s'" "it's"
+}
+
 @test "migration 8 (nounset-source): decline across then list (base#2151)" {
   _m8_decline_twice 'if false; then : &&
   source /opt/ros/a/setup.bash

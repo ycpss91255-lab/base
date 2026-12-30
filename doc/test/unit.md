@@ -3535,7 +3535,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (249)
+### test/bats/unit/dockerfile_migrate_spec.bats (252)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3707,6 +3707,9 @@ force-rewrite).
 | `migration 8 (nounset-source): exclude path checks alone (base#2151)` | - |
 | `migration 8 (nounset-source): guard path check with inline source (base#2151)` | - |
 | `migration 8 (nounset-source): decline eval across then (base#2151)` | - |
+| `migration 8 (nounset-source): nested command quotes (base#2151)` | - |
+| `migration 8 (nounset-source): nested parameter quotes (base#2151)` | - |
+| `migration 8 (nounset-source): escaped ANSI-C apostrophe (base#2151)` | - |
 | `migration 8 (nounset-source): decline across then list (base#2151)` | - |
 | `migration 8 (nounset-source): decline across if list (base#2151)` | - |
 | `migration 8 (nounset-source): decline across continued if (base#2151)` | - |
