@@ -1409,13 +1409,8 @@ STUB
   cmp .base/dist/setup.toml setup.toml
 }
 
-@test "main: --force is valid only immediately after --gen-conf and rejects trailing arguments (#2616)" {
+@test "main: --force requires --gen-conf and rejects trailing arguments (#2616)" {
   _run_main --force
-  assert_failure 1
-  assert_output --partial "Unknown argument: --force"
-  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
-
-  _run_main --force --gen-conf
   assert_failure 1
   assert_output --partial "Unknown argument: --force"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
@@ -1506,4 +1501,98 @@ _check_empty_version() {
 
 @test "just base upgrade preserves the distinction between an empty and omitted version (#2883)" {
   _check_empty_version just base upgrade
+}
+
+@test "upgrade.sh forwards --force --gen-conf as --gen-conf --force to init.sh (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "just base upgrade forwards --force --gen-conf as --gen-conf --force to init.sh (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run just base upgrade --force --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "upgrade.sh --force --gen-conf backs up and replaces existing setup.toml (#2735)" {
+  _setup_gen_conf_consumer
+  cp setup.toml original
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf
+  assert_success
+  cmp original setup.toml.bak
+  cmp .base/dist/setup.toml setup.toml
+}
+
+@test "upgrade.sh normalizes --force --gen-conf regardless of --lang position (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  run ./.base/dist/script/base/upgrade.sh --lang en --force --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+
+  : > calls
+  run ./.base/dist/script/base/upgrade.sh --force --lang en --gen-conf
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+
+  : > calls
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf --lang en
+  assert_success
+  assert_equal "$(cat calls)" $'2\n--gen-conf\n--force'
+}
+
+@test "upgrade.sh names trailing argument after --force --gen-conf and rejects invalid --force forms (#2735)" {
+  _setup_gen_conf_consumer
+  _stub_gen_conf_init
+  local extra bad_case
+  local -a args
+  for extra in --bogus v1.2.3; do
+    run ./.base/dist/script/base/upgrade.sh --force --gen-conf "${extra}"
+    assert_failure 1
+    assert_output --partial "Unknown argument: ${extra}"
+    refute_output --partial "Unknown argument: --force"
+    refute_output --partial "Unknown argument: --gen-conf"
+    [[ ! -e calls ]]
+  done
+
+  run ./.base/dist/script/base/upgrade.sh --force --gen-conf --check
+  assert_failure 2
+  assert_output --partial "Unknown argument: --check"
+  refute_output --partial "Unknown argument: --force"
+  refute_output --partial "Unknown argument: --gen-conf"
+  [[ ! -e calls ]]
+
+  run ./.base/dist/script/base/upgrade.sh --force --check
+  assert_failure 2
+  assert_output --partial "Unknown argument: --force"
+  refute_output --partial "Local:"
+  [[ ! -e calls ]]
+
+  for bad_case in \
+    "--force" "--force v1.2.3" "--force --help" "--force --force" \
+    "--force --gen-conf --force" "--gen-conf --force --force" \
+    "--force --bogus --gen-conf" "v1.2.3 --force --gen-conf"; do
+    read -r -a args <<< "${bad_case}"
+    run ./.base/dist/script/base/upgrade.sh "${args[@]}"
+    assert_failure 1
+    assert_output --partial "Unknown argument: --force"
+    refute_output --partial "Upgrading:"
+    refute_output --partial "Usage:"
+    [[ ! -e calls ]]
+  done
+}
+
+@test "upgrade.sh --help states --force requires --gen-conf in either order (#2735)" {
+  _setup_gen_conf_consumer
+  run ./.base/dist/script/base/upgrade.sh --help
+  assert_success
+  assert_output --partial "--force"
+  assert_output --partial "--gen-conf"
+  refute_output --regexp '[Oo]nly after --gen-conf'
+  assert_output --regexp '[Ee]ither order|[Aa]ny order|order[- ]independent|[Rr]egardless of order|順序不限'
 }

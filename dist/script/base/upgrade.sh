@@ -1230,8 +1230,8 @@ Arguments:
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
-  --force       Only after --gen-conf. Back up the existing setup.toml
-                before overwriting it.
+  --force       Requires --gen-conf (either order). Back up the existing
+                setup.toml before overwriting it.
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
@@ -1286,6 +1286,9 @@ main() {
     esac
   done
   set -- "${_args[@]+"${_args[@]}"}"
+  if [[ "${1:-}" == --force && "${2:-}" == --gen-conf ]]; then
+    set -- --gen-conf --force "${@:3}"
+  fi
 
   if (( $# > 0 )) && [[ -z "$1" ]]; then
     _error upgrade_empty_version "Version cannot be empty"
