@@ -2483,3 +2483,25 @@ _event_fixture() {
   export CONTAINER_RC=130 CONTAINER_IDS=$'cid-1\ncid-2'
   run -7 bash "$SANDBOX/run.sh" -t runtime
 }
+
+@test "run.sh accepts a stop recorded within the current second after the container finished" {
+  _event_fixture
+  export EVENT_MODE=stop STOP_FILE="$TEMP_DIR/stop-time"
+  mv "$BIN_DIR/docker" "$BIN_DIR/docker-event"
+  cat > "$BIN_DIR/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1" == compose && " $* " == *" up runtime "* ]]; then
+  until (( 10#$(date +%N) < 100000000 )); do sleep 0.02; done
+  date -u +%Y-%m-%dT%H:%M:%S.%NZ > "$STOP_FILE.finish"
+  sleep 0.02
+  date +%s%N > "$STOP_FILE"
+elif [[ -s "$STOP_FILE" ]]; then
+  FINISH_TIME="$(cat "$STOP_FILE.finish")"
+  STOP_NS="$(cat "$STOP_FILE")"
+fi
+exec "$0-event" "$@"
+EOS
+  chmod +x "$BIN_DIR/docker"
+  run -0 bash "$SANDBOX/run.sh" -t runtime
+  [ -s "$STOP_FILE" ]
+}
