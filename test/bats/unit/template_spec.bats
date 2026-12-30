@@ -3408,8 +3408,8 @@ _runtime_account_script() {
   ' | sed 's|/etc/sudoers|"$BATS_TEST_TMPDIR/sudoers"|g'
 }
 
-@test "Runtime account setup adds or renames groups and users independently" {
-  local dir="$BATS_TEST_TMPDIR" cmd uid gid group_call user_call
+_runtime_account_setup() {
+  local dir="$BATS_TEST_TMPDIR" cmd
   _runtime_account_script > "$dir/create"
   [ -s "$dir/create" ] || fail "missing runtime-base user creation RUN"
   cat > "$dir/getent" <<'STUB'
@@ -3420,16 +3420,21 @@ case "$*" in
   *) exit 2 ;;
 esac
 STUB
-  for cmd in groupadd groupmod useradd usermod; do
-    printf '%s\n' '#!/bin/sh' 'echo "${0##*/} $*"' > "$dir/$cmd"
+  for cmd in groupadd groupmod useradd usermod chgrp chown; do
+    printf '%s\n' '#!/bin/sh' 'echo "${0##*/} $*"' '[ "${0##*/}" != "$FAIL_CMD" ]' > "$dir/$cmd"
   done
-  chmod +x "$dir"/{getent,groupadd,groupmod,useradd,usermod}
+  chmod +x "$dir"/{getent,groupadd,groupmod,useradd,usermod,chgrp,chown}
+}
+
+@test "Runtime account setup adds or renames groups and users independently" {
+  local dir="$BATS_TEST_TMPDIR" uid gid group_call user_call
+  _runtime_account_setup
   for uid in 1000 2345; do
     for gid in 1000 3456; do
       group_call="groupadd -g $gid team"
       user_call="useradd -m -l -s /bin/bash -u $uid -g $gid ci"
       if [[ "$gid" == 1000 ]]; then group_call="groupmod -n team original"; fi
-      if [[ "$uid" == 1000 ]]; then user_call="usermod -l ci -d /home/ci -m ubuntu"; fi
+      if [[ "$uid" == 1000 ]]; then user_call="usermod -g $gid -l ci -d /home/ci -m ubuntu"; fi
       : > "$dir/sudoers"
       run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID="$uid" USER_GID="$gid" \
         sh "$dir/create"
@@ -3438,6 +3443,55 @@ STUB
       assert_output "$(printf '%s\n' "$group_call" "$user_call")"
     done
   done
+}
+
+_runtime_existing_uid() {
+  local dir="$BATS_TEST_TMPDIR"
+  _runtime_account_setup
+  sed 's|/home/|$BATS_TEST_TMPDIR/home/|g' "$dir/create" > "$dir/existing"
+  run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID=1000 USER_GID="$1" \
+    FAIL_CMD="${2:-}" sh "$dir/existing"
+}
+
+@test "Runtime changes an existing home group using the numeric GID" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 3456
+  assert_success
+  assert_line "chgrp +3456 $BATS_TEST_TMPDIR/home/ci"
+}
+
+@test "Runtime leaves the home group untouched for a matching GID" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 1000
+  assert_success
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Runtime switches the primary group even without a home directory" {
+  _runtime_existing_uid 3456 chgrp
+  assert_success
+  assert_line --regexp '^usermod (.* )?-g 3456( |$)'
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Runtime stops before changing home or sudoers when usermod fails" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 3456 usermod
+  assert_failure
+  assert_output --partial 'usermod '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+  [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
+}
+
+@test "Runtime fails before writing sudoers when the home group change fails" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 3456 chgrp
+  assert_failure
+  assert_line "chgrp +3456 $BATS_TEST_TMPDIR/home/ci"
+  [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
 }
 
 # why: read from DL3008's own rationale block, and it must name the

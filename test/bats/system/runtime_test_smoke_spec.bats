@@ -146,7 +146,7 @@ _build_template_identity() {
     --progress=plain --no-cache-filter runtime-test \
     --build-arg USER_NAME=ci --build-arg USER_GROUP=team \
     --build-arg "USER_UID=$uid" --build-arg "USER_GID=$gid" \
-    --build-arg 'RUNTIME_SMOKE_CMD=echo "identity=$(id -un):$(id -u):$(id -g):$HOME:$PWD"' \
+    --build-arg 'RUNTIME_SMOKE_CMD=echo "identity=$(id -un):$(id -u):$(id -g):$HOME:$PWD home-gid=$(stat -c %g "$HOME")!"' \
     "$ctx"
   [ "$status" -eq 0 ]
   [[ "$output" =~ identity=[^:[:space:]]+:[0-9]+:[0-9]+:.*DONE ]]
@@ -160,4 +160,9 @@ _build_template_identity() {
 
 @test "runtime-test inherits the configured identity with a new UID and GID" {
   _build_template_identity 2345 3456
+}
+
+@test "runtime-test switches both primary and home groups for an existing Ubuntu UID" {
+  _build_template_identity 1000 3456
+  [[ "$output" == *"home-gid=3456!"* ]]
 }
