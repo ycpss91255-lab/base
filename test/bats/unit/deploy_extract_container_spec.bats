@@ -95,7 +95,7 @@ SH
 }
 
 _deploy() {
-  run setsid -w bash "$STATE/deploy"
+  run env --default-signal=INT setsid -w bash "$STATE/deploy"
 }
 
 # why: Temporary extraction metadata must stay out of field bundles.
