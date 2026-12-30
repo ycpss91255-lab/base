@@ -2217,6 +2217,31 @@ EOS
   assert_success
 }
 
+@test "run.sh keeps going when permission denied is not about the docker socket (base#2700)" {
+  local _err
+  for _err in \
+    "open /root/.docker/config.json: permission denied" \
+    "Permission denied (publickey)."; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env.generated" "${SANDBOX}/compose.yaml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh" -d
+    assert_failure
+    assert_line --index 0 --partial "First run"
+    assert [ -f "${MOCK_SETUP_LOG}" ]
+    run grep -F 'docker ps ' "${DOCKER_ACCESS_LOG}"
+    assert_success
+  done
+}
+
+@test "run.sh -d rejects a CMD with exit 2 before asking docker (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh" -d ls /tmp
+  assert_failure 2
+  assert_line --index 0 --partial "does not accept a CMD"
+  assert [ ! -e "${DOCKER_ACCESS_LOG}" ]
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+}
+
 _strip_log_ts() {
   sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //' <<< "$1"
 }

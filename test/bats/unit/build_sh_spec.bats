@@ -1403,6 +1403,31 @@ EOS
   assert_success
 }
 
+@test "build.sh keeps going when permission denied is not about the docker socket (base#2700)" {
+  local _err
+  for _err in \
+    "open /root/.docker/config.json: permission denied" \
+    "Permission denied (publickey)."; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env.generated" "${SANDBOX}/compose.yaml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/build.sh"
+    assert_failure
+    assert_line --index 0 --partial "First run"
+    assert [ -f "${MOCK_SETUP_LOG}" ]
+    run grep -F 'docker build ' "${DOCKER_ACCESS_LOG}"
+    assert_success
+  done
+}
+
+@test "build.sh rejects an unknown flag with exit 2 before asking docker (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/build.sh" --no-cahce
+  assert_failure 2
+  assert_line --index 0 --partial "--no-cahce"
+  assert [ ! -e "${DOCKER_ACCESS_LOG}" ]
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+}
+
 _strip_log_ts() {
   sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //' <<< "$1"
 }
