@@ -1151,14 +1151,24 @@ _exit_code_fixture() {
   export DOCKER_IMAGE_PRESENT=true
   cat > "${BIN_DIR}/docker" <<'EOS'
 #!/usr/bin/env bash
-if [[ "$1" == inspect && "$*" == *".State.ExitCode"* ]]; then
+if [[ "$1" == inspect && ( "$*" == *".State.ExitCode"* || "$*" == *com.docker.compose.oneoff* ) ]]; then
   echo "$*" >> "${EXIT_LOG}"
   [[ -z "${INSPECT_FAIL:-}" ]] || exit 1
   for arg in "$@"; do
+    oneoff=False
     case "$arg" in
-      cid-1) echo "${CONTAINER_RC:-0}" ;;
-      cid-2) echo 7 ;;
-      cid-3) echo 9 ;;
+      cid-oneoff) code=7; oneoff=True ;;
+      cid-1) code=${CONTAINER_RC:-0} ;;
+      cid-2) code=7 ;;
+      cid-3) code=9 ;;
+      cid-silent) code= ;;
+      *) continue ;;
+    esac
+    case "$*" in
+      *com.docker.compose.oneoff*.State.ExitCode*) echo "$oneoff $code" ;;
+      *.State.ExitCode*com.docker.compose.oneoff*) echo "$code $oneoff" ;;
+      *com.docker.compose.oneoff*) echo "$oneoff" ;;
+      *) echo "$code" ;;
     esac
   done
   exit 0
@@ -1286,6 +1296,18 @@ EOS
   _exit_code_fixture
   export CONTAINER_IDS=$'cid-1\ncid-2\ncid-3' CONTAINER_RC=0
   run -7 bash "${SANDBOX}/run.sh" -t runtime
+}
+
+@test "run.sh ignores a failed one-off before a successful service" {
+  _exit_code_fixture
+  export CONTAINER_IDS=$'cid-oneoff\ncid-1' CONTAINER_RC=0
+  run -0 bash "${SANDBOX}/run.sh" -t runtime
+}
+
+@test "run.sh returns service failure after a failed one-off" {
+  _exit_code_fixture
+  export CONTAINER_IDS=$'cid-oneoff\ncid-1' CONTAINER_RC=3
+  run -3 bash "${SANDBOX}/run.sh" -t runtime
 }
 
 @test "run.sh reports a failed foreground ps" {
