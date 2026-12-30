@@ -2037,6 +2037,16 @@ PY
   done
 }
 
+@test "config-gen: embeds of production files and embeds in Go tests are accepted" {
+  local dir="${BATS_TEST_TMPDIR}/pkg"
+  mkdir -p "${dir}/assets" "${dir}/testdata"
+  touch "${dir}/assets/input" "${dir}/testdata/input"
+  printf 'package pkg\nimport _ "embed"\n//go:embed assets\nvar data string\n' > "${dir}/main.go"
+  printf 'package pkg\nimport _ "embed"\n//go:embed testdata/input\nvar input string\n' > "${dir}/main_test.go"
+  run _check_embeds "${dir}"
+  assert_success
+}
+
 @test "release-test-tools.yaml: last match wins and unsupported patterns report BUG" {
   FILTER_PATHS=$'**\n!dockerfile/config-gen/**\ndockerfile/config-gen/main.go'
   _filter_selects dockerfile/config-gen/main.go
