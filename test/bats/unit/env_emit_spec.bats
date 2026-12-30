@@ -521,3 +521,12 @@ _comment_prose() {
   run grep -xF "ROS_DOMAIN_ID='7'" "${_out}"
   assert_success
 }
+
+@test "write_container_env skips resolved references, bare dollars, watchdog and env.toml (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'ROOT=/opt\nBIN=${ROOT}/bin\nBARE=$HOST_VAR' \
+    'WATCHDOG_CHECK_CMD=echo ${PID}' "" 'SERVICE=${OTHER}'
+  assert_success
+  assert_output ""
+  grep -Fx "BIN='/opt/bin'" "${TEMP_DIR}/.env"
+}

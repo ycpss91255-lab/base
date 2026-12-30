@@ -3860,7 +3860,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (29)
+### test/bats/unit/env_emit_spec.bats (30)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -3896,6 +3896,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env emits env.toml [environment] entries under a service env header (#1135)` | ADR-37 splits service runtime env into env.toml. The emitter must produce a headed section so the operator can see which file each block came from, and each key must land single-quoted (the same format _emit_env_file_line uses for setup.toml entries). |
 | `write_container_env omits the service env section when the parameter is empty (#1135)` | An empty service_env_str means the repo carries no env.toml entries. The section header must not appear -- a headed empty block misleads the operator into thinking the file was read but had nothing. |
 | `write_container_env emits both infra and service env sections (#1135)` | The two env sources (setup.toml infra + env.toml service) and the watchdog block must coexist in one .env file. A merge bug would drop one source or intermingle their headers. |
+| `write_container_env skips resolved references, bare dollars, watchdog and env.toml (base#2168)` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -8917,7 +8918,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (82)
+### test/bats/unit/setup_env_handover_spec.bats (83)
 
 | Test | Description |
 |------|-------------|
@@ -9003,6 +9004,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `an untouched old cache .env with every optional section raises no warning (base#2843)` | - |
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
+| `apply leaves stage-only references to compose without warning (base#2168)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 

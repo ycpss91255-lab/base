@@ -1199,3 +1199,24 @@ _assert_says_how_to_stop() {
   _assert_warns MY_TOKEN CERT AFTER_TOKEN ".env.bak"
   _refute_multiline_values
 }
+
+@test "apply leaves stage-only references to compose without warning (base#2168)" {
+  _conf
+  cat >> "${TEMP_DIR}/setup.toml" <<'EOF'
+
+["stage:probe"]
+"environment.env_2" = "STAGE_ONLY=${STAGE_HOST:-600}"
+EOF
+  cat > "${TEMP_DIR}/Dockerfile" <<'EOF'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS devel-test
+FROM devel AS probe
+EOF
+  export LOG_FORMAT=json
+  _apply_ok
+  grep -F '${STAGE_HOST:-600}' "${TEMP_DIR}/compose.yaml"
+  refute_output --partial "env_reference_unresolved"
+  refute_output --partial "STAGE_ONLY"
+}
