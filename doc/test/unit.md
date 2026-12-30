@@ -5277,10 +5277,28 @@ the hosted hang is established only by its timeout and the log gaps
 | `kcov shard: a concurrent shard's kcov writes no stderr, and no output line reaches 1 KiB` | kcov echoes every marker-less trace line to its stderr, and on CI that stderr is the step's output -- megabyte lines a hosted runner masks at quadratic cost (base#1414). The fragments are not only the payload: a split record leaves a lone tail, and a multi-line record leaves lines of any length. So the assertion reads each slice's RAW stderr, not the bounded tail the driver replays, and admits 0 B of it; the driver's own output must also hold no line of 1 KiB or more. |
 | `kcov shard: a concurrent shard covers exactly the lines a serial run covers` | kcov credits only the FIRST marker on an interleaved line, so a shared pipe loses lines that ran with every test green. The concurrent shard's covered set must equal a serial run's, line for line. |
 
-### test/bats/unit/lib_spec.bats (75)
+### test/bats/unit/lib_spec.bats (93)
 
 | Test | Description |
 |------|-------------|
+| `_load_env exports generated group names without executing their words (#2958)` | - |
+| `_load_env reads back every value the env writer quoted (#2958)` | - |
+| `_load_env strips unquoted backslashes like shell source while preserving escaped backslashes (#2958)` | - |
+| `_load_env reads non-UTF-8 bytes verbatim under a UTF-8 locale and loads remaining lines (#2958)` | - |
+| `_load_env accepts non-UTF-8 bytes in comments and after a backslash under a UTF-8 locale (#2958)` | - |
+| `_load_env exports LC_ALL from the file and keeps loading non-UTF-8 lines after it (#2958)` | - |
+| `_load_env expands LC_ALL from the file, the caller, or unset rather than C (#2958)` | - |
+| `_load_env expands default and alternate words for unset, empty and nonempty variables (#2958)` | - |
+| `_load_env rejects unsupported expansions with line and syntax guidance while protecting literals (#2958)` | - |
+| `_load_env expands LC_ALL inside default words and as an alternate condition (#2958)` | - |
+| `_load_env expands unquoted spaces and nested variables in default and alternate words (#2958)` | - |
+| `_load_env removes quotes and escapes inside default and alternate words (#2958)` | - |
+| `_load_env rejects every other expansion form whatever the variable state and never runs commands (#2958)` | - |
+| `_load_env matches bash across quote forms, expansions, positions, escapes and tilde (#2958)` | - |
+| `_load_env rejects unmatched quotes with env_line_invalid (#2958)` | - |
+| `_load_env matches bash for tilde after a colon or inside a word, joined ANSI-C quotes and literal braces (#2958)` | - |
+| `_load_env never silently loads a value bash reads differently for user tilde, arithmetic, positional and continued lines (#2958)` | - |
+| `_load_env rejects an unmatched single quote inside a double-quoted default or alternate word (#2958)` | - |
 | `_resolve_lang sets 'en' when LANG is unset (#568)` | Default language |
 | `_resolve_lang sets 'zh-TW' for zh_TW.UTF-8 (#568)` | Traditional Chinese |
 | `_resolve_lang sets 'zh-CN' for zh_CN.UTF-8 (#568)` | Simplified Chinese |
@@ -8349,7 +8367,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (246)
+### test/bats/unit/setup_cmd_spec.bats (257)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8375,6 +8393,17 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `reset prints a working numbered restore command in each locale (#2732)` | - |
 | `reset reuses identical backups beyond a numbering gap (#2732)` | - |
 | `reset preserves all three originals and numbers changed copies (#2732)` | - |
+| `apply rejects an explicitly supplied invalid group with format guidance (#2958)` | - |
+| `apply repairs a generated file containing an unquoted group (#2958)` | - |
+| `apply substitutes grp for a GID that has no group name (#2958)` | - |
+| `apply explains the generated group once in each language (#2958)` | - |
+| `apply repairs an unquoted group while the host group is still unusable (#2958)` | - |
+| `apply keeps a usable group without mentioning it (#2958)` | - |
+| `apply preserves hash, right bracket, trailing dollar, and other usable groups through env round-trip (#2958)` | - |
+| `apply accepts an explicitly supplied group holding a hash, right bracket, or trailing dollar (#2958)` | - |
+| `apply rejects unsupported expansions in TZ and APT_MIRROR build args before writing (#2958)` | - |
+| `apply skips unparseable lines in a prior generated file, names the file, and regenerates while other commands fail (#2958)` | - |
+| `apply keeps the values after unparseable lines in a prior generated file and names the file once (#2958)` | - |
 | `main no-arg prints help and exits 0 (#49 Phase B-4 BREAKING)` | - |
 | `main legacy flag-only invocation now errors (#49 Phase B-4 BREAKING)` | - |
 | `main apply subcommand regenerates .env + compose.yaml` | - |
@@ -8724,7 +8753,7 @@ heredocs must advertise `setup.toml`, and no shipped text may still say
 | `_load_setup_conf_full answers non-zero with nothing loaded when the TOML parse fails (base#1398)` | The projection every key-level reader goes through. Without the refusal a malformed setup.toml loads as zero keys with success, so a broken file is indistinguishable from an empty one (base#1398). |
 | `setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)` | - |
 
-### test/bats/unit/setup_detect_spec.bats (53)
+### test/bats/unit/setup_detect_spec.bats (56)
 
 Mirrors `lib/setup_detect.sh`. Isolated host-detection units:
 `detect_user_info`, `detect_hardware`, `detect_docker_hub_user`,
@@ -8738,6 +8767,9 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `detect_user_info uses USER env when set` | - |
 | `detect_user_info falls back to id -un when USER unset` | - |
 | `detect_user_info sets group uid gid correctly` | - |
+| `detect_user_info preserves usable groups and substitutes grp with the host GID (#2958)` | - |
+| `detect_user_info substitutes grp for a group name longer than 32 characters (#2958)` | - |
+| `detect_user_info preserves hash, right bracket, trailing dollar, and other usable group names (#2958)` | - |
 | `detect_hardware returns uname -m output` | - |
 | `detect_docker_hub_user uses docker info username when logged in` | - |
 | `detect_docker_hub_user falls back to USER when docker returns empty` | - |
@@ -9542,7 +9574,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (44)
+### test/bats/unit/stop_sh_spec.bats (45)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9610,6 +9642,7 @@ runs).
 | `stop.sh prints a command that works when the other checkout has no justfile (base#1550)` | - |
 | `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
+| `stop.sh handles unquoted group names and rejects unparseable env lines without executing commands (#2958)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
