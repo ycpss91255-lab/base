@@ -290,3 +290,56 @@ _assert_unreadable() {
   _assert_refused "${OTHER}"
   _assert_refused "${CHECKED}"
 }
+
+_worker_step_index() {
+  EXPR="$1" yq '.jobs.release.steps | to_entries | .[] | select((.value.run // .value.uses) | test(strenv(EXPR))) | .key' \
+    /source/.github/workflows/release-worker.yaml
+}
+
+@test "release-worker.yaml: the last step before the Release verifies RELEASE_TAG and its refusal stops the job" {
+  local _wf _check _publish _key _env_keys _env_val _kind
+  _wf=/source/.github/workflows/release-worker.yaml
+  _check="$(_worker_step_index 'script/ci/verify_tag_current\.sh')"
+  _publish="$(_worker_step_index '^softprops/action-gh-release@')"
+  [[ "${_publish}" =~ ^[0-9]+$ ]] || fail "expected one publish step, got '${_publish}'"
+  [[ "${_check}" =~ ^[0-9]+$ ]] || fail "no release step runs script/ci/verify_tag_current.sh"
+  (( _check == _publish - 1 )) || fail "the tag check is step ${_check}, the publish is step ${_publish}"
+  for _key in if continue-on-error shell working-directory; do
+    [[ "$(I="${_check}" K="${_key}" yq '.jobs.release.steps[env(I)] | has(strenv(K))' "${_wf}")" == false ]] \
+      || fail "the tag check sets '${_key}:'"
+  done
+  [[ "$(I="${_publish}" yq '.jobs.release.steps[env(I)] | has("if")' "${_wf}")" == false ]] \
+    || fail "the publish step has its own if:, so it can run after a refusal"
+  [[ "$(I="${_check}" yq '.jobs.release.steps[env(I)] | has("env")' "${_wf}")" == true ]] \
+    || fail "the tag check does not set env:"
+  _env_keys="$(I="${_check}" yq '.jobs.release.steps[env(I)].env | keys | .[]' "${_wf}")"
+  assert_equal "${_env_keys}" "RELEASE_TAG"
+  _env_val="$(I="${_check}" yq '.jobs.release.steps[env(I)].env.RELEASE_TAG' "${_wf}")"
+  assert_equal "${_env_val}" '${{ steps.version.outputs.version }}'
+
+  I="${_check}" yq '.jobs.release.steps[env(I)].run' "${_wf}" > "${BATS_TEST_TMPDIR}/worker_step.sh"
+  run grep -F '${{' "${BATS_TEST_TMPDIR}/worker_step.sh"
+  assert_failure 1
+  mkdir -p .release-base/script/ci
+  cp /source/script/ci/verify_tag_current.sh /source/script/ci/retry.sh .release-base/script/ci/
+  run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+  assert_success
+  for _kind in light annotated; do
+    _tag "${_kind}" "${CHECKED}"
+    run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+    assert_success
+    run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+    assert_success
+    _tag "${_kind}" "${OTHER}"
+    run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+    assert_failure
+    run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+    assert_failure
+  done
+  git -C "${REMOTE}" tag -d v1.2.3
+  run env GITHUB_REF=refs/tags/v1.2.3 GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+  assert_failure
+  git remote set-url origin "file://${BATS_TEST_TMPDIR}/missing"
+  run env GITHUB_REF=refs/heads/main GITHUB_SHA="${CHECKED}" "${_env_keys}=v1.2.3" bash -e "${BATS_TEST_TMPDIR}/worker_step.sh"
+  assert_failure
+}
