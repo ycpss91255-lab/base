@@ -724,7 +724,8 @@ _warn_left_worker_refs() {
 
 _undo_upgrade_steps() {
   local _ver="${1}" _ver_re="${1//./\\.}" _prefix_re="${TEMPLATE_REL//./\\.}" _pull _refs _mainline=""
-  _pull="$(git log -1 -E --format=%h --grep="^chore: upgrade ${_prefix_re} subtree to ${_ver_re}( \\(#[0-9]+\\))?\$" -- "${TEMPLATE_REL}/.version")"
+  local _upgrade_pattern="^chore: upgrade ${_prefix_re} subtree to ${_ver_re}( \\(#[0-9]+\\))?\$"
+  _pull="$(git log -1 -E --format=%h --grep="${_upgrade_pattern}" -- "${TEMPLATE_REL}/.version")"
   if [[ -z "${_pull}" ]]; then
     printf '  There is no commit that upgraded %s to %s, so there is no upgrade to undo.' "${TEMPLATE_REL}" "${_ver}"
     return 0
