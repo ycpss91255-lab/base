@@ -11,6 +11,8 @@ multi_run/
 # never be committed -- an untracked layer that got committed would
 # silently become everyone's config.
 .setup.conf.local
+setup.local.toml.bak
+setup.local.toml.bak.[0-9]*
 # Wrapper transcripts (#606/#609). base runs its own wrappers during the
 # test suite, which writes transcripts under log/ (any depth, e.g.
 # script/docker/log/). The canonical .gitignore sync targets consumer

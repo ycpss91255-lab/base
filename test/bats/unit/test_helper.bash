@@ -1353,3 +1353,23 @@ assert_hook_argv() {
 canonical_expr() {
   sed -E 's/\$\{\{[[:space:]]*/${{ /g; s/[[:space:]]*\}\}/ }}/g'
 }
+
+_i3037_norm_log_line() {
+  local _s="$1" _repo="${2:-}"
+  [[ -z "${_repo}" ]] || _s="${_s//${_repo}/REPO}"
+  [[ -z "${TEMP_DIR:-}" ]] || _s="${_s//${TEMP_DIR}/TMP}"
+  printf '%s\n' "${_s}" | sed -E \
+    -e 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z[[:space:]]+//' \
+    -e 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z/TS/g' \
+    -e 's/"thread\.id":"[0-9]+"/"thread.id":"PID"/g' \
+    -e 's/(^|[^[:alnum:]_])pid=[0-9]+/\1pid=PID/g' \
+    -e 's|/tmp/tmp\.[A-Za-z0-9._-]+|TMP|g'
+}
+
+_i3037_mock_unreadable_ini_sha256sum() {
+  local _dir="$1" _real_sha
+  _real_sha="$(command -v sha256sum)"
+  mkdir -p "${_dir}"
+  printf '#!/bin/bash\n_in="$(readlink /proc/self/fd/0 2>/dev/null || true)"\nfor _a in "${_in}" "$@"; do\n  case "${_a##*/}" in\n    .setup.conf|.setup.conf.local) echo "sha256sum: ${_a}: Permission denied" >&2; exit 1 ;;\n  esac\ndone\nexec %q "$@"\n' "${_real_sha}" > "${_dir}/sha256sum"
+  chmod +x "${_dir}/sha256sum"
+}
