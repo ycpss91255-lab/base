@@ -3454,6 +3454,39 @@ end'
   done
 }
 
+@test "migration 8 (nounset-source): path test with a taken branch (base#2151)" {
+  _m8_check_twice 'if [[ -f /opt/ros/a/setup.bash ]]; then
+  source /opt/ros/a/setup.bash
+fi' 'if [[ -f /opt/ros/a/setup.bash ]]; then
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'sourced
+end'
+}
+
+@test "migration 8 (nounset-source): path test with a skipped branch (base#2151)" {
+  _m8_check_twice 'if [[ -f /opt/ros/a/setup.bash && -f /none ]]; then
+  source /opt/ros/a/setup.bash
+fi' 'if [[ -f /opt/ros/a/setup.bash && -f /none ]]; then
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'end'
+}
+
+@test "migration 8 (nounset-source): path test written over two lines (base#2151)" {
+  _m8_check_twice 'if [[ -f /opt/ros/a/setup.bash ]] &&
+  [[ -f /none ]]; then
+  source /opt/ros/a/setup.bash
+fi' 'if [[ -f /opt/ros/a/setup.bash ]] &&
+  [[ -f /none ]]; then
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'end'
+}
+
 @test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
   _m8_check_twice 'echo hi # note \
 set +u
