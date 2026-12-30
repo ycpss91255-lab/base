@@ -113,3 +113,12 @@ removed_only() {
   assert_output --partial "$DATA/live"
   [ ! -s "$DATA/removed" ]
 }
+
+@test "prune dry-run lists both tools without invoking rmi" {
+  printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' > "$DATA/images"
+  prune --dry-run --keep 0
+  assert_success
+  assert_output --partial config-gen:111111111111
+  assert_output --partial toml-bridge:222222222222
+  [ ! -s "$DATA/removed" ]
+}
