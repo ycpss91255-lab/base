@@ -114,3 +114,33 @@ _invalid() {
   assert_failure
   assert_output --partial "no workflow files"
 }
+
+_shared_pair() {
+  echo 'concurrency: shared' > "$WF_DIR/a.yaml"
+  echo 'concurrency: shared' > "$WF_DIR/b.yml"
+}
+
+@test "workflow-concurrency: justified sharing works in either order" {
+  _shared_pair
+  _WORKFLOW_CONCURRENCY_SHARED=('a.yaml|b.yml|same deployment')
+  _clean
+  _WORKFLOW_CONCURRENCY_SHARED=('b.yml|a.yaml|same deployment')
+  _clean
+}
+
+@test "workflow-concurrency: whitespace cannot justify sharing" {
+  _shared_pair
+  _WORKFLOW_CONCURRENCY_SHARED=('a.yaml|b.yml|   ')
+  run _check
+  assert_failure
+  assert_output --regexp 'reason|justification|blank'
+}
+
+@test "workflow-concurrency: three files require all three exceptions" {
+  _shared_pair
+  echo 'concurrency: shared' > "$WF_DIR/c.yaml"
+  _WORKFLOW_CONCURRENCY_SHARED=('a.yaml|b.yml|deploy' 'c.yaml|a.yaml|deploy')
+  _collision b.yml c.yaml
+  _WORKFLOW_CONCURRENCY_SHARED+=('b.yml|c.yaml|deploy')
+  _clean
+}

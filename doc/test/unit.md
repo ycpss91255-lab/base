@@ -12171,7 +12171,7 @@ is named on the day it lands rather than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
-### test/bats/unit/workflow_concurrency_lint_spec.bats (10)
+### test/bats/unit/workflow_concurrency_lint_spec.bats (13)
 
 | Test | Description |
 |------|-------------|
@@ -12185,6 +12185,9 @@ is named on the day it lands rather than by the caller who follows it.
 | `workflow-concurrency: flow mappings and block scalars fail explicitly` | - |
 | `workflow-concurrency: missing group fails explicitly` | - |
 | `workflow-concurrency: an empty directory fails explicitly` | - |
+| `workflow-concurrency: justified sharing works in either order` | - |
+| `workflow-concurrency: whitespace cannot justify sharing` | - |
+| `workflow-concurrency: three files require all three exceptions` | - |
 
 ### test/bats/unit/workflow_failure_surface_spec.bats (21)
 
