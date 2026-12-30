@@ -190,3 +190,33 @@ _live_owner() {
   assert_success
   [ ! -e "$STATE/owners/$stale" ]
 }
+
+# why: owner checks distinguish reused PID from unknown and live owners.
+@test "owner checks distinguish reused PID from unknown and live owners" {
+  _fixture
+  _live_owner
+  local owner start boot ns id
+  owner=$(cat "$STATE/owners/aaa111")
+  local pid=$BASHPID
+  start=$(awk '{print $22}' "/proc/$pid/stat")
+  boot=$(cat /proc/sys/kernel/random/boot_id)
+  ns=$(stat -Lc %i "/proc/$pid/ns/pid")
+  echo "${owner/$start/$((start+1))}" > "$STATE/owners/aaa222"
+  echo "${owner/$UID/$((UID+1))}" > "$STATE/owners/aaa333"
+  echo "${owner/$boot/$(cat /proc/sys/kernel/random/uuid)}" > "$STATE/owners/aaa444"
+  echo "${owner/$ns/$((ns+1))}" > "$STATE/owners/aaa555"
+  echo malformed > "$STATE/owners/aaa666"
+  touch "$STATE/owners/aaa777"
+  _deploy
+  assert_success
+  [ ! -e "$STATE/owners/aaa222" ]
+  for id in aaa111 aaa777; do
+    [ -f "$STATE/owners/$id" ]
+    refute_output --partial "$id"
+  done
+  for id in aaa333 aaa444 aaa555 aaa666; do
+    [ -f "$STATE/owners/$id" ]
+    assert_output --partial "$id"
+  done
+  assert_output --partial 'docker rm'
+}
