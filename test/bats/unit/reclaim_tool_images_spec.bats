@@ -61,3 +61,16 @@ removed_only() {
   assert_success
   removed_only config-gen:111111111111 config-gen:222222222222 toml-bridge:333333333333
 }
+
+@test "prune pins both downstream subtree tags with zero keep" {
+  local tree="$DATA/consumer/vendor/tools" config bridge
+  fixture "$tree"
+  ln -s "$tree/dist/script/docker/lib" "$DATA/consumer/lib"
+  config=$(derive "$tree" config_gen)
+  bridge=$(derive "$tree" toml_bridge)
+  printf '%s\n' "$config 1" "$bridge 2" 'config-gen:111111111111 3' \
+    'toml-bridge:222222222222 4' > "$DATA/images"
+  run bash "$tree/dist/script/docker/wrapper/prune.sh" -C "$DATA/consumer" --tool-tags --keep 0
+  assert_success
+  removed_only config-gen:111111111111 toml-bridge:222222222222
+}
