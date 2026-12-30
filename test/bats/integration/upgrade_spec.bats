@@ -2597,3 +2597,24 @@ _assert_private_logs() {
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
+
+@test "renamed squash after undo never selects the reverted upgrade (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _base
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _undo_steps
+  _run_steps
+  _assert_undone "${_pre}"
+  _base="$(git rev-parse HEAD)"
+  _upgrade_to_v097
+  printf 'bump base (#12)\n' > "${BATS_TEST_TMPDIR}/msg"
+  _squash_upgrade "${_base}" "${BATS_TEST_TMPDIR}/msg"
+  assert_equal "$(git log -1 --format=%s -- .base/.version)" "bump base (#12)"
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade"
+  refute_output --partial "git revert"
+  refute_output --partial "git subtree pull"
+  [[ "${output,,}" =~ (title|subject) ]]
+}
