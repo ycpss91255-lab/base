@@ -1648,3 +1648,19 @@ exit 7"
 @test "transcript: flock 回傳 1 仍記錄本次輸出且不寫 owner_pid (#2666)" {
   _assert_flock_failure_records 1
 }
+
+@test "transcript: 未逾期的舊版 .log.raw 與同前綴八碼檔案都原樣保留 (#2666)" {
+  local _dir="${TMP_DIR}/log/build"
+  local _raw="${_dir}/20260618T101112Z-deadbeef.log.raw"
+  local _neighbor="${_raw%.raw}.tmp.Ab12Cd34"
+  mkdir -p "${_dir}"
+  _write_legacy_raw "${_raw}"
+  printf 'unrelated data\n' > "${_neighbor}"
+  cp "${_raw}" "${TMP_DIR}/legacy.orig"
+  cp "${_neighbor}" "${TMP_DIR}/neighbor.orig"
+  _run_transcript_harness build
+  assert_success
+  assert [ -f "${_dir}/latest.log" ]
+  assert cmp "${TMP_DIR}/legacy.orig" "${_raw}"
+  assert cmp "${TMP_DIR}/neighbor.orig" "${_neighbor}"
+}
