@@ -877,10 +877,13 @@ _exclude_tags() {
   # deleting on an exact `false` and treats every other value -- empty
   # included, which is what an input declaration change would produce --
   # as dry-run.
-  run _code_lines
-  assert_success
-  assert_output --partial 'INPUT_DRY_RUN}" == "false"'
-  refute_output --partial 'INPUT_DRY_RUN}" == "true"'
+  local switch input
+  for switch in '' true; do
+    _resolve_mode workflow_dispatch "${switch}" false false
+    for input in true '' invalid; do
+      _resolve_mode workflow_dispatch "${switch}" "${input}" true
+    done
+  done
 }
 
 # why: `a && b || c` collapses to `c` on the one branch that deletes
@@ -896,17 +899,26 @@ _exclude_tags() {
 }
 
 _resolve_mode() {
-  local script
-  script="$(awk '
-    /^      - name: Resolve dry-run mode$/ { mode=1; next }
-    /^      - / { mode=0 }
-    mode && /^        run: \|$/ { body=1; next }
-    body && /[^ ]/ && !/^          / { exit }
-    body { sub(/^          /, ""); print }
-  ' "${WF}")"
-  [[ -n "${script}" ]]
+  local step='Resolve dry-run mode' script pairs pair value
+  local -a step_env=()
+  script="$(yaml_step_run "${WF}" cleanup "${step}")" || fail "${script}"
+  [[ -n "${script}" ]] || fail "no run script in step: ${step}"
+  pairs="$(_yaml_eval "${WF}" ".jobs.cleanup.steps[] | select(.name == \"${step}\") | .env // {} | to_entries | .[] | .key + \"=\" + .value")" || fail "${pairs}"
+  while IFS= read -r pair; do
+    [[ -n "${pair}" ]] || continue
+    value="${pair#*=}"
+    case "${value}" in
+      '${{ github.event_name }}') value="$1" ;;
+      '${{ vars.GHCR_CLEANUP_ENFORCE }}') value="$2" ;;
+      '${{ inputs.dry-run }}') value="$3" ;;
+      *'${{'*) fail "unmodelled step env: ${pair}" ;;
+    esac
+    step_env+=("${pair%%=*}=${value}")
+  done < <(canonical_expr <<< "${pairs}")
+  printf '%s\n' "${script}" > "${SCRATCH}/step.sh"
   : > "${SCRATCH}/mode"
-  run env EVENT="$1" ENFORCE="$2" INPUT_DRY_RUN="$3" GITHUB_OUTPUT="${SCRATCH}/mode" bash -eo pipefail -c "${script}"
+  run env "${step_env[@]}" GITHUB_OUTPUT="${SCRATCH}/mode" \
+    GITHUB_STEP_SUMMARY="${SCRATCH}/summary" bash -eo pipefail "${SCRATCH}/step.sh"
   assert_success
   assert_equal "$(<"${SCRATCH}/mode")" "dry-run=$4"
 }
