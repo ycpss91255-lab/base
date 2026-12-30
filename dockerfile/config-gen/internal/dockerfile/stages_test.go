@@ -33,3 +33,17 @@ func TestStages(t *testing.T) {
 		})
 	}
 }
+
+func TestStagesNeedsSpaceBetweenTokens(t *testing.T) {
+	src := "FROMx AS a\nFROM xAS b\nFROM x ASc\nFROM x AS kept\n"
+	if got, want := Stages([]byte(src)), []string{"kept"}; !slices.Equal(got, want) {
+		t.Fatalf("Stages(%q) = %q, want %q", src, got, want)
+	}
+}
+
+func TestStagesFiltersNamesOnCRLFLines(t *testing.T) {
+	src := "FROM x AS test\r\nFROM x AS a\r\nFROM x AS a\n"
+	if got, want := Stages([]byte(src)), []string{"a"}; !slices.Equal(got, want) {
+		t.Fatalf("Stages(%q) = %q, want %q", src, got, want)
+	}
+}

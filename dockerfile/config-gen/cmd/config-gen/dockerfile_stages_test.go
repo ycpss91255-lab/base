@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"net"
+	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -26,6 +28,27 @@ func TestDockerfileStages(t *testing.T) {
 		rc, out, diag := cli(t, "dockerfile", "stages", tc.path)
 		if rc != 0 || string(out) != tc.want || len(diag) != 0 {
 			t.Errorf("%s: got (%d, %q, %q), want (0, %q, empty)", tc.path, rc, out, diag, tc.want)
+		}
+	}
+}
+
+func TestDockerfileStagesPathFailsToOpen(t *testing.T) {
+	src := modeFile(t, "input", []byte("FROM x AS app\n"), 0o600)
+	sockDir, err := os.MkdirTemp("", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "s")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	for _, path := range []string{filepath.Join(src, "child"), sock} {
+		rc, out, diag := cli(t, "dockerfile", "stages", path)
+		if rc != 0 || len(out) != 0 || len(diag) != 0 {
+			t.Errorf("%s: got (%d, %q, %q), want (0, empty, empty)", path, rc, out, diag)
 		}
 	}
 }

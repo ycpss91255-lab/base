@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **883 tests**.
+Integration specs under `test/bats/integration/`: **884 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1052,12 +1052,13 @@ partition check keeps fixtures and goldens one-to-one.
 | `s43 hash golden: a missing Dockerfile gives empty hash and rc 0` | a missing Dockerfile is not an error, so the Go side needs the same empty result and rc 0. |
 | `s43 hash golden: every hash fixture has exactly one golden and no extra` | a hash fixture with no golden, or a golden with no fixture, must fail. |
 
-### test/bats/integration/config_gen_s43_stages_parity_spec.bats (2)
+### test/bats/integration/config_gen_s43_stages_parity_spec.bats (3)
 
 | Test | Description |
 |------|-------------|
 | `dockerfile stages matches the S43 shell output and stage goldens byte for byte` | - |
 | `dockerfile stages accepts tabs and CRLF and ignores an unterminated last line` | - |
+| `dockerfile stages matches the shell for paths that are not regular files` | - |
 
 ### test/bats/integration/config_gen_s43_wrapper_copy_golden_spec.bats (10)
 

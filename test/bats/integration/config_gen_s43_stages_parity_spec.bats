@@ -51,3 +51,14 @@ compare_stages() {
   printf 'FROM\timage\tAS\tfirst\r\nFROM image AS last' > "${src}"
   compare_stages "${src}"
 }
+
+@test "dockerfile stages matches the shell for paths that are not regular files" {
+  local dir="${BATS_TEST_TMPDIR}/paths" path
+  mkdir "${dir}"
+  printf 'FROM image AS app\n' > "${dir}/file"
+  ln -s "${dir}/missing" "${dir}/dangling"
+  for path in "${dir}/missing" "${dir}/file/child" "${dir}/dangling" "${dir}"; do
+    compare_stages "${path}"
+    [[ ! -s "${BATS_TEST_TMPDIR}/actual" ]]
+  done
+}
