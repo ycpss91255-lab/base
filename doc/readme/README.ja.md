@@ -278,7 +278,7 @@ Acceptance の 4 レベル + Smoke タイプ）です。
 `stop.sh` に `-t` を持たせないこと、サブコマンド先頭の `setup.sh`）は
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md) に記録されています。
 
-<!-- sync: per-repo-runtime-configuration bbd324d78d0c a86cd1fde9e1 -->
+<!-- sync: per-repo-runtime-configuration 1fd77ea396fd 868531d9125b -->
 ## repo ごとのランタイム設定
 
 各下流 repo は 1 つの `setup.toml` で自身のランタイム設定
@@ -324,7 +324,7 @@ setup は既存の `.env.local` を上書きしません。
 なったら、リポジトリのルートで削除する（最後の `xargs` の部分を外すと一覧表示だけ）：
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 35c8ef6fc629 -->
@@ -444,7 +444,7 @@ README が正）：
 
 開発 stack は `container_name:` を emit せず、唯一の例外であるフィールド配備 bundle（`just docker setup deploy`）だけが `container_name:` を焼き込みます —— [naming.md](../guide/naming.md) 参照。
 
-<!-- sync: when-setupsh-runs b504d77fb51e c8f1c6d369db -->
+<!-- sync: when-setupsh-runs 3d0b4aefc399 c06001a93a41 -->
 ### setup.sh の実行タイミング
 
 `setup.sh` は build / run の度に再実行されることはありませんが、名前を
@@ -452,7 +452,7 @@ README が正）：
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** がスケルトン生成後に 1 回自動実行
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** が subtree pull の後に
-  init.sh 経由で `.env.generated` と `compose.yaml` を再生成します。
+  init.sh 経由で `.env.generated` とバックアップ不要の `compose.yaml` を更新します。
   ロールバックに備え、`.env`、`.env.local` とバックアップはそのまま残します。
   次の `apply`、`build`、`run` のいずれかで、ドリフトがなくても `.env` を処理します。
 - **`just docker build --setup` / `just docker run --setup`**（または `-s`）— 明示的に再実行
@@ -461,6 +461,8 @@ README が正）：
   します。`--setup` 指定は不要
 - **Drift**：それ以外では build と run が `setup.sh check-drift` を実行します —
   [ドリフト検出](#ドリフト検出)参照
+
+アップグレード時は、手書きまたは編集済みの `compose.yaml` は次の apply、build、run まで保持します。置換前に `compose.yaml.bak`（必要なら連番付き）に保存して通知します。必要な設定は `setup.toml` に記入してください。チェックサムのない旧ファイルに新しいファイルにない行がある場合も保存します。
 
 > **Fresh-clone の lint カバレッジ（#216）**：image がローカルに
 > キャッシュされていない `just docker run` は Compose auto-build を起動
@@ -504,7 +506,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 `--setup` はその場で再生成を強制し、TTY では
 `setup_tui.sh` を先に開きます。
 
-<!-- sync: setupsh-subcommands d9bac80224aa 0b2ff6ad1b27 -->
+<!-- sync: setupsh-subcommands 6739fe94c8eb 42a5ddda02a4 -->
 ### setup.sh のサブコマンド
 
 `setup.sh` は git 風のバックエンドで、明示的なサブコマンドを持ち、
@@ -514,7 +516,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 | サブコマンド | 用途 |
 |---|---|
 | `apply` | setup.toml とシステム検出結果から `.env`、`.env.generated`、`compose.yaml` を再生成。既存の `.env.local` は保持 |
-| `check-drift` | 同期なら 0、drift なら 1（drift の説明は stderr） |
+| `check-drift` | 同期済みなら 0、drift や移動待ちの旧設定ファイルがある場合は 1（理由は stderr に出力） |
 | `set <section>.<key> <value>` | 単一キーを書く。`--local` で commit 済みの `setup.toml` ではなく gitignored の `setup.local.toml` に書く。付けない場合、`setup.local.toml` が定義済みの section を書くと名前付きで警告 |
 | `show <section>[.<key>]` | 単一キーまたは section 全体を読む |
 | `list [<section>]` | key = value 形式のダンプ |
@@ -570,7 +572,7 @@ Compose は `.env` の後に `.env.local` を読み込むため、同名の変�
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating ae81d427ed0c a6147cf0e998 -->
+<!-- sync: updating 8103b6135a7e 6d0d5e978eb3 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -612,7 +614,7 @@ repo で実行する前に
    バージョン範囲で選ばれる名前付きマイグレーションの実行、`.gitignore` を
    canonical entry set に同期、derived artifact になった旧 tracked ファイル
    （`.env.generated`、`compose.yaml`、…）を `git rm --cached`、最後に
-   `setup.sh apply` を呼んで `.env.generated` + `compose.yaml` を再生成
+   `setup.sh apply` を呼んで `.env.generated` + `compose.yaml` を再生成（バックアップが必要な compose ファイルは保持）
 4. `sed` で `.github/workflows/main.yaml` のうち、同じ行の `uses:` の直後に
    ある（コメント内も含む）すべての
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref を更新し、

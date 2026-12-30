@@ -86,11 +86,6 @@ _check_setup_drift() {
 # ════════════════════════════════════════════════════════════════════
 # _setup_check_drift
 #
-# Subcommand handler for `setup.sh check-drift`. Parses --base-path /
-# --lang flags then delegates to _check_setup_drift, which prints drift
-# descriptions to stderr and returns 1 when the .env metadata no longer
-# matches current system / setup.toml state.
-#
 # Build.sh / run.sh invoke this as a subprocess (instead of sourcing
 # setup.sh) so internal helpers like _setup_msg can never shadow
 # caller-side _msg keys ('s class of bug).
@@ -128,7 +123,10 @@ _setup_check_drift() {
   fi
 
   _announce_template_default_fallback "${_base_path}"
+  local _pending=0
+  _setup_finish_ini "${_base_path}" check || _pending=1
   _check_setup_drift "${_base_path}"
+  return "$(( $? || _pending ))"
 }
 
 # ════════════════════════════════════════════════════════════════════
