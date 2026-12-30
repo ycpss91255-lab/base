@@ -38,6 +38,73 @@ bats_require_minimum_version 1.5.0
   diff -u "$TEMP_DIR/want" "$file"
 }
 
+@test "test_add_build: main add inserts build.arg before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[[build.args]]\nkey = "A"\nvalue = "1"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$file"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\targ_2\tB=2'
+  printf '[[build.args]]\nkey = "A"\nvalue = "1"\n[[build.args]]\nkey = "B"\nvalue = "2"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$TEMP_DIR/want"
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^#/,$p' "$TEMP_DIR/want") <(sed -n '/^#/,$p' "$file")
+}
+
+@test "test_add_volumes: main add inserts volumes.mount before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[[volumes]]\nsource = "/a"\ntarget = "/b"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$file"
+  run main add volumes.mount /c:/d --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'volumes\tmount_2\t/c:/d'
+  printf '[[volumes]]\nsource = "/a"\ntarget = "/b"\n[[volumes]]\nsource = "/c"\ntarget = "/d"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$TEMP_DIR/want"
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^#/,$p' "$TEMP_DIR/want") <(sed -n '/^#/,$p' "$file")
+}
+
+@test "test_add_network: main add inserts network.port before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[[network.ports]]\nhost = "80"\ncontainer = "80"\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$file"
+  run main add network.port 8080:80 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'network\tport_2\t8080:80'
+  printf '[[network.ports]]\nhost = "80"\ncontainer = "80"\n[[network.ports]]\nhost = "8080"\ncontainer = "80"\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$TEMP_DIR/want"
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^#/,$p' "$TEMP_DIR/want") <(sed -n '/^#/,$p' "$file")
+}
+
+@test "test_add_environment: main add inserts environment.env before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[environment]\nenv_1 = "A=1"\n\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$file"
+  run main add environment.env B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'environment\tenv_2\tB=2'
+  printf '[environment]\nenv_1 = "A=1"\nenv_2 = "B=2"\n\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+}
+
+@test "test_add_template: main add keeps the template comment blocks with their original headers" {
+  local file="$TEMP_DIR/setup.toml"
+  cp /source/dist/setup.toml "$file"
+  awk '{print} /^value = "Asia\/Taipei"$/ {print "\n[[build.args]]\nkey = \"B\"\nvalue = \"2\""}' "$file" > "$TEMP_DIR/want"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\targ_4\tB=2'
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^# \[deploy\]/,$p' "$TEMP_DIR/want") <(sed -n '/^# \[deploy\]/,$p' "$file")
+  run main remove build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  cmp /source/dist/setup.toml "$file"
+}
+
 @test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
   local lang dir cmd
   for lang in en zh-TW zh-CN ja; do

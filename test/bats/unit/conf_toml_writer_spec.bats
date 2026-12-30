@@ -21,6 +21,57 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "test_save_build: _write_setup_conf inserts build.arg before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[[build.args]]\nkey = "A"\nvalue = "1"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$file"
+  local -a keys=(build.arg_2) vals=(B=2)
+  _write_setup_conf "$file" "$file" keys vals ""
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\targ_2\tB=2'
+  printf '[[build.args]]\nkey = "A"\nvalue = "1"\n[[build.args]]\nkey = "B"\nvalue = "2"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$TEMP_DIR/want"
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^#/,$p' "$TEMP_DIR/want") <(sed -n '/^#/,$p' "$file")
+}
+
+@test "test_save_volumes: _write_setup_conf inserts volumes.mount before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[[volumes]]\nsource = "/a"\ntarget = "/b"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$file"
+  local -a keys=(volumes.mount_2) vals=(/c:/d)
+  _write_setup_conf "$file" "$file" keys vals ""
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'volumes\tmount_2\t/c:/d'
+  printf '[[volumes]]\nsource = "/a"\ntarget = "/b"\n[[volumes]]\nsource = "/c"\ntarget = "/d"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$TEMP_DIR/want"
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^#/,$p' "$TEMP_DIR/want") <(sed -n '/^#/,$p' "$file")
+}
+
+@test "test_save_network: _write_setup_conf inserts network.port before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[[network.ports]]\nhost = "80"\ncontainer = "80"\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$file"
+  local -a keys=(network.port_2) vals=(8080:80)
+  _write_setup_conf "$file" "$file" keys vals ""
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'network\tport_2\t8080:80'
+  printf '[[network.ports]]\nhost = "80"\ncontainer = "80"\n[[network.ports]]\nhost = "8080"\ncontainer = "80"\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$TEMP_DIR/want"
+  diff -Bu "$TEMP_DIR/want" "$file"
+  diff -u <(sed -n '/^#/,$p' "$TEMP_DIR/want") <(sed -n '/^#/,$p' "$file")
+}
+
+@test "test_save_environment: _write_setup_conf inserts environment.env before the next header comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '[environment]\nenv_1 = "A=1"\n\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$file"
+  local -a keys=(environment.env_2) vals=(B=2)
+  _write_setup_conf "$file" "$file" keys vals ""
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'environment\tenv_2\tB=2'
+  printf '[environment]\nenv_1 = "A=1"\nenv_2 = "B=2"\n\n# mounts\n# workspace\n[[volumes]]\nsource = "/a"\ntarget = "/b"\n' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+}
+
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   # shellcheck source=dist/script/docker/lib/conf.sh
