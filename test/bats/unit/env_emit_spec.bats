@@ -779,3 +779,28 @@ EOF
     assert_success
   done
 }
+
+@test "write_container_env inserts WS_PATH verbatim when the path holds references, double backslashes or ampersands (#2960)" {
+  local _env="${TEMP_DIR}/.env.generated"
+  local _out="${TEMP_DIR}/.env"
+  local _val _got _bad=""
+  for _val in \
+    '/w/a${USER_NAME}b' \
+    '/w/a${TZ}b' \
+    '/w/a\\b' \
+    '/w/R&D'; do
+    write_env "${_env}" \
+      "alice" "alice" "1000" "1000" \
+      "x86_64" "alicehub" "false" \
+      "myrepo" "${_val}" \
+      "tw.archive.ubuntu.com" "mirror.twds.com.tw" "Asia/Taipei" \
+      "host" "host" "private" "false" \
+      "all" "gpu" \
+      "false" "confhash" "dockerhash"
+    write_container_env "${_out}" 'ROS_LOG_DIR=${WS_PATH}/log' "" "${_env}"
+    _got="$(grep '^ROS_LOG_DIR=' "${_out}")"
+    [[ "${_got}" == "ROS_LOG_DIR='${_val}/log'" ]] \
+      || _bad+="MISMATCH want=<${_val}/log> got=<${_got}>"$'\n'
+  done
+  assert_equal "${_bad}" ""
+}
