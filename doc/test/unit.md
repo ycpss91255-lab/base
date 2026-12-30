@@ -12128,7 +12128,7 @@ from `.base/` when present, and the lookup errors clearly when neither
 | `stop.sh --help: sources _lib.sh from .base/ (#282)` | stop resolves lib from subtree |
 | `build.sh: errors clearly when neither .base/ nor sibling _lib.sh exists (#282)` | Missing-lib hard fail |
 
-### test/bats/unit/wrapper_lib_spec.bats (43)
+### test/bats/unit/wrapper_lib_spec.bats (44)
 
 Unit tests for the wrapper-runtime module `lib/wrapper.sh` (#565), which
 hoists the cross-cutting surfaces the 5 docker wrappers (build / run / exec
@@ -12185,6 +12185,7 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `_wrapper_settle_project_name under DRY_RUN=true keeps occupied-project warnings unchanged` | - |
 | `_wrapper_setup_sync under DRY_RUN=true preserves files and previews apply on deferred marker` | - |
 | `_wrapper_setup_sync under DRY_RUN=true previews forced apply with forwarded args and preserves files` | - |
+| `_wrapper_settle_project_name under DRY_RUN=true preserves .env.generated and previews empty-project rename` | - |
 
 ### test/bats/unit/wrapper_option_value_spec.bats (14)
 

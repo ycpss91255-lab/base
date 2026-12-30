@@ -1031,3 +1031,31 @@ EOS
   grep -Fx "${_want}" <<< "${output}" >/dev/null \
     || fail "missing preview line: ${_want}; got: ${output}"
 }
+
+@test "_wrapper_settle_project_name under DRY_RUN=true preserves .env.generated and previews empty-project rename" {
+  local _v _r _before _after _preview _tmp
+  local _pending_block=$'PROJECT_NAME=local-mockimg\n\n# -- Deferred project rename (adopted once the old project is empty) --\nPROJECT_NAME_PENDING=tester-mockimg'
+  _make_docker_stub
+  for _v in build run; do
+    _r="${TEMP_DIR}/dry_ren_${_v}"
+    _seed_full_config_repo "${_r}" "${_pending_block}"
+    _before="$(_config_state_snapshot "${_r}")"
+    DOCKER_OCCUPIED="" DOCKER_VOLUMED="" DRY_RUN=true MOCK_DRIFT_RC=0 \
+      _run_sync_script "${_r}" "${_v}"
+    assert_success
+    refute_output --partial "Compose project name updated"
+    refute_output --partial "project_renamed"
+    _preview="$(grep -E '^\[dry-run\]' <<< "${output}" | grep -F 'local-mockimg' | grep -F 'tester-mockimg' || true)"
+    [[ -n "${_preview}" ]] || fail "missing [dry-run] rename preview with old and new names: ${output}"
+    _after="$(_config_state_snapshot "${_r}")"
+    assert_equal "${_after}" "${_before}"
+    _assert_no_config_backups "${_r}"
+    for _tmp in "${_r}"/.env.generated.*; do
+      [[ ! -e "${_tmp}" ]] || fail "unexpected temp file left behind: ${_tmp}"
+    done
+    run grep -Fx 'PROJECT_NAME=local-mockimg' "${_r}/.env.generated"
+    assert_success
+    run grep -Fx 'PROJECT_NAME_PENDING=tester-mockimg' "${_r}/.env.generated"
+    assert_success
+  done
+}
