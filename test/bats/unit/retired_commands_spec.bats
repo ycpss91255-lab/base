@@ -475,3 +475,20 @@ _use_awk() {
   _expect README 2 --no-env 'Remove this option'
   assert_equal "${#lines[@]}" 4
 }
+
+@test "CRLF and LF report the same options at line ends" {
+  local ending
+  for ending in '' $'\r'; do
+    printf '%s\n' "./build.sh --no-env$ending" "just docker run -t runtime --no-env$ending" \
+      "just docker run --build-arg$ending" "just docker build --build-arg$ending" > README
+    printf '%s\n' "# just docker stop --no-env$ending" "RUN ./run.sh$ending" > Dockerfile
+    git add README Dockerfile
+    _scan
+    _expect README 1 ./build.sh 'just docker build'
+    _expect README 1 --no-env 'Remove this option'
+    _expect README 2 --no-env 'Remove this option'
+    _expect README 4 --build-arg 'setup.toml [[build.args]]'
+    _expect Dockerfile 1 --no-env 'Remove this option'
+    assert_equal "${#lines[@]}" 6
+  done
+}
