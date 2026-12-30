@@ -54,6 +54,22 @@ bats_require_minimum_version 1.5.0
   diff -u "$TEMP_DIR/want" "$TEMP_DIR/added"
 }
 
+@test "test_add_tight_spacing: main add adds no blank line when header comments touch the last block" {
+  local file="$TEMP_DIR/setup.toml"
+  local -a first=('[[build.args]]' 'key = "A"' 'value = "1"')
+  local -a next=('# about net' '  # mode' '[network]' 'mode = "host"')
+  printf '%s\n' "${first[@]}" "${next[@]}" > "$file"
+  cp "$file" "$TEMP_DIR/before"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  cp "$file" "$TEMP_DIR/added"
+  run main remove build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  diff -u "$TEMP_DIR/before" "$file"
+  printf '%s\n' "${first[@]}" '[[build.args]]' 'key = "B"' 'value = "2"' "${next[@]}" > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$TEMP_DIR/added"
+}
+
 @test "test_add_build: main add inserts build.arg before the next header comments" {
   local file="$TEMP_DIR/setup.toml"
   printf '[[build.args]]\nkey = "A"\nvalue = "1"\n# about net\n  # mode\n[network]\nmode = "host"\n' > "$file"
