@@ -7,7 +7,7 @@
 # why: the shell shim compares ${tag#*:} of `tool_image_derive config_gen`
 # against the digest stamped into the test-tools image. The three build paths
 # of that image call this script instead of each deriving the digest, so the
-# script must print exactly that value, move with the config-gen sources and
+# script must print exactly that value, move with production inputs and
 # stay put for everything else, and refuse (empty stdout, non-zero) when no
 # digest can be derived.
 #
@@ -66,7 +66,7 @@ _seed_digest_tree() {
   assert_output "${WANT_DIGEST}"
 }
 
-# why: acceptance 2. The digest follows the config-gen sources and nothing else.
+# why: acceptance 2. The digest follows production inputs.
 @test "config_gen_digest: a content edit under dockerfile/config-gen changes the value" {
   _seed_digest_tree
   printf '// edit\n' >> "${SUB}/dockerfile/config-gen/go.mod"
@@ -137,5 +137,19 @@ _seed_digest_tree() {
     assert_output --regexp '^[0-9a-f]{12}$'
     refute_output "${previous}"
     previous="${output}"
+  done
+}
+
+@test "config_gen_digest: adding or editing root and nested testdata and Go tests preserves the digest" {
+  _seed_digest_tree
+  local path edit ctx="${SUB}/dockerfile/config-gen"
+  mkdir -p "${ctx}/testdata" "${ctx}/internal/sub/testdata"
+  for path in testdata/input internal/sub/testdata/input main_test.go internal/sub/a_test.go; do
+    for edit in first second; do
+      printf '%s\n' "${edit}" >> "${ctx}/${path}"
+      run --separate-stderr bash "${DIGEST_SH}"
+      assert_success
+      assert_output "${WANT_DIGEST}"
+    done
   done
 }
