@@ -761,7 +761,7 @@ MD
   fi
 
   # hook scaffolding under script/hooks/{pre,post}/.
-  _create_hook_stubs
+  _create_hook_stubs report
 }
 
 # ── Existing-repo resync rollback ───────────────────────────────────────────
@@ -1800,6 +1800,9 @@ _create_hook_stubs() {
 exit 0
 HOOK
       chmod 755 "${_file}"
+      if [[ "${1:-}" == report ]]; then
+        _log "  Created script/hooks/${_kind}/${_wrapper}.sh"
+      fi
     done
   done
 }
