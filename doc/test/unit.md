@@ -10665,7 +10665,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (53)
+### test/bats/unit/transcript_spec.bats (55)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10772,6 +10772,8 @@ call begin + detach
 | `transcript: set -euo pipefail 的 wrapper 收尾時轉換孤兒、略過持鎖與未逾期檔案，結束碼不變 (#2666)` | - |
 | `transcript: _transcript_detach 處理孤兒 .log.raw 之後 stderr 仍到使用者、結束碼不變 (#2666)` | - |
 | `transcript: 真實 setup apply 被 SIGKILL 後，下一次 setup apply 把 .log.raw 轉成 .log (#2666)` | - |
+| `transcript: umask 022 下正常與復原的 .log 均沿用原始檔 0644 權限 (#2666)` | - |
+| `transcript: 權限同步失敗時保留 .log.raw 且不留下殘缺 .log (#2666)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 

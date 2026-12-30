@@ -1230,3 +1230,48 @@ child after err"
   assert_success
   assert_output --partial "transcript_started verb=setup"
 }
+
+@test "transcript: umask 022 下正常與復原的 .log 均沿用原始檔 0644 權限 (#2666)" {
+  umask 022
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  local _orphan_raw _orphan_log _normal_log
+  _orphan_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  assert [ -f "${_orphan_raw}" ]
+  assert_equal "$(stat -c '%a' "${_orphan_raw}")" "644"
+  _orphan_log="${_orphan_raw%.raw}"
+  _run_transcript_harness build "TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_orphan_raw}" ]
+  assert [ -f "${_orphan_log}" ]
+  assert_equal "$(stat -c '%a' "${_orphan_log}")" "644"
+  _normal_log="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_normal_log}" ]
+  assert_equal "$(stat -c '%a' "${_normal_log}")" "644"
+}
+
+@test "transcript: 權限同步失敗時保留 .log.raw 且不留下殘缺 .log (#2666)" {
+  umask 022
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  _kill_transcript_run "00-22222222222222222222222222222222-aabbccddeeff0011-01"
+  local _bad_raw _ok_raw _bad_log _chmodbin="${TMP_DIR}/chmodbin" _real_chmod
+  _bad_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  _bad_log="${_bad_raw%.raw}"
+  _real_chmod="$(command -v chmod)"
+  mkdir -p "${_chmodbin}"
+  cat > "${_chmodbin}/chmod" <<STUB
+#!/usr/bin/env bash
+case "\$*" in *'${_bad_log}'*|*'${_bad_raw}'*) exit 1 ;; esac
+exec '${_real_chmod}' "\$@"
+STUB
+  chmod +x "${_chmodbin}/chmod"
+  _run_transcript_harness build "PATH='${_chmodbin}:'\"\${PATH}\" TRACEPARENT='00-33333333333333333333333333333333-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_ok_raw}" ]
+  assert [ -f "${_ok_raw%.raw}" ]
+  assert [ -f "${_bad_raw}" ]
+  assert [ ! -e "${_bad_log}" ]
+  assert_equal "$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f ! -name '*.log' ! -name '*.log.raw' | wc -l)" 0
+  run cat "${_bad_raw}"
+  assert_output --partial "colored orphan"
+}
