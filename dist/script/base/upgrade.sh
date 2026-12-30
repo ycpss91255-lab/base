@@ -725,7 +725,7 @@ _warn_left_worker_refs() {
 _upgrade_commit_by_title() {
   local _pattern="$1" _matches _id _title
   shift
-  _matches="$(git log -E --grep="${_pattern}" --format='%h %s' "$@")" || return 1
+  _matches="$(git log --format='%h %s' "$@")" || return 1
   while read -r _id _title; do
     if [[ "${_title}" =~ ${_pattern} ]]; then
       printf '%s' "${_id}"
@@ -737,8 +737,21 @@ _upgrade_commit_by_title() {
 _undo_upgrade_steps() {
   local _ver="${1}" _ver_re="${1//./\\.}" _prefix_re="${TEMPLATE_REL//./\\.}" _pull _refs _mainline=""
   local _upgrade_pattern="^chore: upgrade ${_prefix_re} subtree to ${_ver_re}( \\(#[0-9]+\\))?\$"
-  local _remote
-  if ! _pull="$(_upgrade_commit_by_title "${_upgrade_pattern}" -- "${TEMPLATE_REL}/.version")"; then
+  local _remote _shallow _refs_pattern="^chore: update template references to ${_ver_re}\$"
+  if ! _shallow="$(git rev-parse --is-shallow-repository)"; then
+    printf '  Shallow repository query failed.'
+    return 0
+  fi
+  if [[ "${_shallow}" == true ]]; then
+    printf '  Missing upgrade history. Run git fetch --unshallow first.'
+    return 0
+  fi
+  if [[ ! "${TEMPLATE_REL}" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+    printf '  Cannot provide undo steps for this subtree directory name.'
+    return 0
+  fi
+  if ! _pull="$(_upgrade_commit_by_title "${_upgrade_pattern}" -1 -s -c --pickaxe-regex \
+    -S"^${_ver_re}\$" -- "${TEMPLATE_REL}/.version")"; then
     printf '  Upgrade history query failed.'
     return 0
   fi
@@ -746,11 +759,7 @@ _undo_upgrade_steps() {
     printf '  Could not find a commit with the expected title for the %s upgrade to %s.' "${TEMPLATE_REL}" "${_ver}"
     return 0
   fi
-  if ! git rev-parse --verify --quiet "${_pull}^1" >/dev/null; then
-    printf '  Missing upgrade history. Run git fetch --unshallow first.'
-    return 0
-  fi
-  if ! _refs="$(_upgrade_commit_by_title "^chore: update template references to ${_ver_re}\$" "${_pull}..HEAD")"; then
+  if ! _refs="$(_upgrade_commit_by_title "${_refs_pattern}" -E --grep="${_refs_pattern}" "${_pull}..HEAD")"; then
     printf '  Reference history query failed.'
     return 0
   fi

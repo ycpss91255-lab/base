@@ -665,10 +665,13 @@ just docker setup apply
 1. Run the query at the repo root. Use the newest commit of each kind for
    the current version. If a squash merge changed the title, find the
    upgrade commit manually before proceeding.
+   The subtree commit must match the result of
+   `git log -1 --format=%h -- .base/.version`.
 2. Skip the first `git revert` if there is no `update template references`
    commit. Remove `-m 1` only if the subtree commit is not a merge commit
    (for example, after a squash merge).
 3. If `git diff --quiet` stops without output, you have uncommitted changes.
+   If the shallow check also stops silently, run `git fetch --unshallow` first.
 4. `git subtree pull` records the restored version for the next upgrade.
    If it fails, rerun just that line and the remaining commands from the
    repo root.

@@ -653,7 +653,7 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
 
-<!-- sync: going-back-to-an-older-version 90c18e3cc626 8bd73c3c1728 -->
+<!-- sync: going-back-to-an-older-version 426d7f2ddf24 b61510f9104f -->
 #### 古いバージョンに戻す
 
 `just base upgrade` は古いバージョンをインストールしません。
@@ -682,10 +682,12 @@ just docker setup apply
 1. repo のルートで現在のバージョンの履歴を検索し、各種類の最新の commit を
    選びます。squash マージ時にタイトルを変更した場合は検索に出ないため、
    先にアップグレードの commit を自分で探してください。
+   subtree の commit は `git log -1 --format=%h -- .base/.version` が示すものを使います。
 2. `update template references` の commit がなければ最初の `git revert` を
    飛ばします。subtree の commit がマージ commit でない場合（squash マージ
    など）に限り、`-m 1` を外します。
 3. `git diff --quiet` で何も表示されずに止まったら、未コミットの変更があります。
+   浅いクローンの確認でも何も表示されずに止まります。先に `git fetch --unshallow` を実行してください。
 4. `git subtree pull` は次回のアップグレード用に復元後のバージョンを記録します。
    失敗したら repo のルートでその行と後続のコマンドだけを再実行してください。
 

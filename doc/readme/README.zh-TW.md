@@ -617,7 +617,7 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
 
-<!-- sync: going-back-to-an-older-version 90c18e3cc626 45ebfa97a05a -->
+<!-- sync: going-back-to-an-older-version 426d7f2ddf24 8b32348796ff -->
 #### 回到較舊的版本
 
 `just base upgrade` 不會安裝較舊的版本，手動修改 `.base/.version` 也行不通。
@@ -643,9 +643,11 @@ just docker setup apply
 
 1. 在 repo 根目錄查詢目前版本的升級紀錄，兩種 commit 各取最新的一筆。
    若 squash 合併時改過標題，查詢會找不到該筆，請先自行找出升級 commit。
+   subtree 的 commit 必須是 `git log -1 --format=%h -- .base/.version` 顯示的那一個。
 2. 沒有 `update template references` 的 commit 就跳過第一個 `git revert`。
    只有 subtree 的 commit 不是 merge commit 時（例如 squash 合併）才拿掉 `-m 1`。
 3. 若停在 `git diff --quiet` 且沒有輸出，代表還有未提交的修改。
+   淺層檢查也會無聲停止，請先執行 `git fetch --unshallow`。
 4. `git subtree pull` 會記錄還原後的版本，供下次升級使用。若這一步失敗，
    在 repo 根目錄重跑這一行與後續指令即可。
 
