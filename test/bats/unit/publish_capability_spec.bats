@@ -776,3 +776,21 @@ jobs:
 YAML
   _expect_publishers check.yml:tag check.yml:branch check.yml:workspace check.yml:exporter
 }
+
+@test "publish_capability: distinguishes crane auth login from logout (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  benign: {runs-on: ubuntu-latest, steps: [{run: crane auth logout ghcr.io}]}
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  assert_success
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  publisher: {runs-on: ubuntu-latest, steps: [{run: crane auth login ghcr.io}]}
+YAML
+  _expect_publishers check.yml:publisher
+}
