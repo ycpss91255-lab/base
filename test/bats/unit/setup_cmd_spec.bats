@@ -5180,3 +5180,42 @@ esac'
   assert_success
   assert_output "host"
 }
+
+@test "set overrides build.dedicated_builder and build.builder_max_used_space and show reads them back (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set build.dedicated_builder true --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.dedicated_builder --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "true"
+  run main set build.dedicated_builder false --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.dedicated_builder --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "false"
+  run main set build.builder_max_used_space 5GB --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "5GB"
+  run main set build.builder_max_used_space 512000000 --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "512000000"
+  run main set build.builder_max_used_space 20GiB --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "20GiB"
+  run main set build.builder_max_used_space 50% --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "50%"
+  run main set build.builder_max_used_space "" --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output ""
+}
