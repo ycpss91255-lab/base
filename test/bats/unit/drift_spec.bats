@@ -468,3 +468,28 @@ EOF
   assert_failure
   refute_output --partial "drift detected"
 }
+
+@test "setup apply and check-drift fail with reason and keep INI files when git index is unreadable (#3037)" {
+  local _repo="${TEMP_DIR}/corrupt-index"
+  _i3037_drift_repo "${_repo}" 1
+  git -C "${_repo}" add -f .setup.conf
+  printf 'not-a-git-index\n' > "${_repo}/.git/index"
+
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_failure
+  assert_output --regexp 'fatal:|index'
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf")" "600"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+
+  run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  assert_output --regexp 'fatal:|index'
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.bak.1" ]
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+}
