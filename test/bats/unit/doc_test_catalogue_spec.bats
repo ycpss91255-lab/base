@@ -482,3 +482,12 @@ EOF
 @test "doc-catalogue: allow a three-column command table in integration.md (base#2643)" {
   _accept_prose '| `just test unit` | Run unit tests | Local |' integration.md
 }
+
+@test "doc-catalogue: suggest adding a column or using a list for a two-column command table (base#2643)" {
+  _load_catalogue
+  printf '%s\n' '| `just test unit` | Run unit tests |' > "${REPO_ROOT}/doc/test/integration.md"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --regexp '[Aa]dd (a |an |one |another )?(extra |third |more )?column'
+  assert_output --regexp '[Uu]se (a )?([[:alpha:]-]+ )?list\b'
+}
