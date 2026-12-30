@@ -1275,3 +1275,110 @@ STUB
   run cat "${_bad_raw}"
   assert_output --partial "colored orphan"
 }
+
+_make_pause_sed_bin() {
+  local _bin="$1" _pattern="$2" _ready="$3" _go="$4" _real_sed
+  _real_sed="$(command -v sed)"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/sed" <<STUB
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  [[ "\${_a}" == *'${_pattern}' ]] || continue
+  : > '${_ready}'
+  _w=0
+  while [[ ! -e '${_go}' && -d '${TMP_DIR}' && _w -lt 400 ]]; do
+    sleep 0.05
+    _w=\$(( _w + 1 ))
+  done
+  [[ -d '${TMP_DIR}' ]] || exit 0
+  break
+done
+exec '${_real_sed}' "\$@"
+STUB
+  chmod +x "${_bin}/sed"
+}
+
+_make_kill_sed_bin() {
+  local _bin="$1" _pattern="$2" _real_sed
+  _real_sed="$(command -v sed)"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/sed" <<STUB
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  [[ "\${_a}" == *'${_pattern}' ]] || continue
+  printf 'partial'
+  exec 1>&-
+  for _fd in /proc/\$\$/fd/*; do
+    _n="\${_fd##*/}"
+    (( _n > 2 )) && { exec {_n}>&-; } 2>/dev/null || true
+  done
+  if [[ -n "\${_KILL_WRAPPER_PID:-}" ]]; then
+    if [[ "\${PPID}" != "\${_KILL_WRAPPER_PID}" ]]; then
+      kill -KILL "\${PPID}" 2>/dev/null || true
+    fi
+    kill -KILL "\${_KILL_WRAPPER_PID}" 2>/dev/null || true
+  fi
+  exit 137
+done
+exec '${_real_sed}' "\$@"
+STUB
+  chmod +x "${_bin}/sed"
+}
+
+_wait_marker() {
+  local _path="$1" _i
+  for (( _i = 0; _i < 400; _i++ )); do
+    [[ -e "${_path}" ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+@test "transcript: 轉換途中被 SIGKILL 後下次收尾復原內容、清除殘留暫存檔且不碰使用中的檔案 (#2666)" {
+  local _dir="${TMP_DIR}/log/build" _bg_pid _bg_rc=0
+  local _live_raw _live_tmp _killed_raw _stale_tmp
+  _make_pause_sed_bin "${TMP_DIR}/pausesed" "-22222222.log.raw" "${TMP_DIR}/conv_ready" "${TMP_DIR}/conv_go"
+  _make_kill_sed_bin "${TMP_DIR}/killsed" "-11111111.log.raw"
+  _write_strict_wrapper "${TMP_DIR}/inflight.sh" build "printf 'in-flight conversion\n'"
+  PATH="${TMP_DIR}/pausesed:${PATH}" TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/inflight.sh" > /dev/null 2>&1 3>&- &
+  _bg_pid=$!
+  _wait_marker "${TMP_DIR}/conv_ready"
+  _live_raw="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  _live_tmp="$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' ! -name '*.log.raw')"
+  assert [ -f "${_live_raw}" ]
+  assert [ -f "${_live_tmp}" ]
+  _write_strict_wrapper "${TMP_DIR}/victim.sh" build "export _KILL_WRAPPER_PID=\$\$
+printf '\033[1;31mmid-publish orphan\033[0m\n'"
+  run env PATH="${TMP_DIR}/killsed:${PATH}" TRACEPARENT="00-11111111111111111111111111111111-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/victim.sh"
+  assert_failure 137
+  _killed_raw="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _stale_tmp="$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' ! -name '*.log.raw' ! -path "${_live_tmp}")"
+  assert [ -f "${_killed_raw}" ]
+  assert [ -f "${_stale_tmp}" ]
+  assert [ ! -e "${_killed_raw%.raw}" ]
+  assert [ -f "${_live_tmp}" ]
+  _run_transcript_harness build "TRACEPARENT='00-33333333333333333333333333333333-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_killed_raw}" ]
+  assert [ -f "${_killed_raw%.raw}" ]
+  assert [ ! -e "${_stale_tmp}" ]
+  run grep -F $'\033[' "${_killed_raw%.raw}"
+  assert_failure
+  run cat "${_killed_raw%.raw}"
+  assert_output --partial "mid-publish orphan"
+  assert [ -f "${_live_raw}" ]
+  assert [ ! -e "${_live_raw%.raw}" ]
+  assert [ -f "${_live_tmp}" ]
+  : > "${TMP_DIR}/conv_go"
+  wait "${_bg_pid}" || _bg_rc=$?
+  assert_equal "${_bg_rc}" 0
+  assert [ ! -e "${_live_raw}" ]
+  assert [ -f "${_live_raw%.raw}" ]
+  assert [ ! -e "${_live_tmp}" ]
+  run cat "${_live_raw%.raw}"
+  assert_output --partial "in-flight conversion"
+  assert_output --partial "transcript_complete exit_code=0"
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
+}
