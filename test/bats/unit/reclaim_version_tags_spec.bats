@@ -81,3 +81,12 @@ removed() {
   assert_success
   removed v3.0.0
 }
+
+@test "prune excludes container ancestors before counting recent releases" {
+  export USED_REF=test-tools:v3.0.0
+  images v1.0.0 v3.0.0 v2.0.0
+  prune --keep 1
+  assert_success
+  removed v1.0.0
+  grep -Fx "ps -aq --filter ancestor=$USED_REF" "$STATE/calls"
+}

@@ -6964,12 +6964,13 @@ the capture (#965).
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
-### test/bats/unit/reclaim_version_tags_spec.bats (2)
+### test/bats/unit/reclaim_version_tags_spec.bats (3)
 
 | Test | Description |
 |------|-------------|
 | `prune retires unused releases and RCs but keeps the invoking checkout version` | - |
 | `prune keeps live network and Compose checkouts but retires a vanished checkout version` | - |
+| `prune excludes container ancestors before counting recent releases` | - |
 
 ### test/bats/unit/reclaim_wiring_spec.bats (32)
 
