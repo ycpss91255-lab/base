@@ -90,3 +90,20 @@ _expect() {
   done
   assert_equal "${#lines[@]}" 5
 }
+
+@test "scan matches complete commands at shell positions and ignores prose and valid paths" {
+  printf '%s\n' 'make build && just run; make stop | just exec' '$ just start' \
+    'Use `make prune` now' 'We just build images and make setup easy' \
+    './build.sh.bak ./.base/dist/script/build.sh ../build.sh foo/build.sh' \
+    'make builder' 'just build-x' './script/build.sh' 'just docker build' \
+    'docker build --build-arg A=B .' 'setup.conf .env.example' > README
+  git add README
+  _scan
+  _expect README 1 'make build' 'just docker build'
+  _expect README 1 'just run' 'just docker run'
+  _expect README 1 'make stop' 'just docker stop'
+  _expect README 1 'just exec' 'just docker exec'
+  _expect README 2 'just start' 'just docker start'
+  _expect README 3 'make prune' 'just docker prune'
+  assert_equal "${#lines[@]}" 7
+}
