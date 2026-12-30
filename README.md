@@ -444,16 +444,17 @@ when you ask for it by name either — these trigger it:
   after the subtree merge. It refreshes `.env.generated` and any `compose.yaml` that needs no backup
   but leaves `.env`, `.env.local` and their backups untouched for rollback.
   The next `apply`, `build` or `run` handles `.env` even without drift.
-- Before replacing a handwritten or edited `compose.yaml`, setup warns and
-  saves it as `compose.yaml.bak` (numbered if needed). Move settings you need
-  to `setup.toml`. Upgrade leaves such files for the next apply, build or run.
-  Older files without a checksum may also get a backup if lines disappear.
 - **`just docker build --setup` / `just docker run --setup`** (or `-s`) re-runs it on demand
 - **First-time bootstrap**: `just docker build` / `just docker run` auto-run
   setup.sh the very first time (when `.env.generated` is missing, e.g. after
   a fresh CI clone) — no manual `--setup` needed
 - **Drift**: otherwise, build and run call `setup.sh check-drift` — see
   [Drift detection](#drift-detection)
+
+Before replacing a handwritten or edited `compose.yaml`, setup warns and
+saves it as `compose.yaml.bak` (numbered if needed). Move settings you need
+to `setup.toml`. Upgrade leaves such files for the next apply, build or run.
+Older files without a checksum may also get a backup if lines disappear.
 
 > **Fresh-clone lint coverage (#216)**: `just docker run` on a clone with no
 > image cached locally triggers Compose's auto-build, which only walks

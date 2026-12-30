@@ -423,7 +423,7 @@ just docker setup set --local project.name myrepo-wt2
 
 開發 stack 不 emit `container_name:`，唯一的例外是 field deploy bundle（`just docker setup deploy`），它確實會寫死一個 `container_name:` —— 見 [naming.md](../guide/naming.md)。
 
-<!-- sync: when-setupsh-runs c3de8c39c180 842076b76785 -->
+<!-- sync: when-setupsh-runs 3d0b4aefc399 5efe8a34a388 -->
 ### setup.sh 什麼時候跑
 
 `setup.sh` 不會在每次 build / run 都重跑，但也不是只有你明確要求時才
@@ -434,13 +434,14 @@ just docker setup set --local project.name myrepo-wt2
   更新 `.env.generated` 和不需備份的 `compose.yaml`。為了能回復升級，這一步保留
   `.env`、`.env.local` 和備份。下一次 `apply`、`build` 或 `run` 即使沒有
   drift 也會處理 `.env`。
-  手寫或改過的 `compose.yaml` 留到下次 apply、build 或 run 才處理。取代前會備份為 `compose.yaml.bak`（必要時加編號）並提示。請將需要的設定寫入 `setup.toml`。舊檔沒有檢查碼且有新檔缺少的內容時也會備份。
 - **`just docker build --setup` / `just docker run --setup`**（或 `-s`）— 手動觸發重跑
 - **首次 bootstrap**：`just docker build` / `just docker run` 首次執行
   （`.env.generated` 尚未存在，例如 CI 新 clone）會自動跑 setup.sh，不用帶
   `--setup`
 - **Drift**：其他情況下，build 與 run 會跑 `setup.sh check-drift` — 見
   [Drift 偵測](#drift-偵測)
+
+升級時，手寫或改過的 `compose.yaml` 留到下次 apply、build 或 run 才處理。取代前會備份為 `compose.yaml.bak`（必要時加編號）並提示。請將需要的設定寫入 `setup.toml`。舊檔沒有檢查碼且有新檔缺少的內容時也會備份。
 
 > **Fresh-clone lint 覆蓋率（#216）**：`just docker run` 在本機沒 image
 > cached 時會走 Compose auto-build — 但 auto-build **只 build

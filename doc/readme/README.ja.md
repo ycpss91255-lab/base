@@ -444,7 +444,7 @@ README が正）：
 
 開発 stack は `container_name:` を emit せず、唯一の例外であるフィールド配備 bundle（`just docker setup deploy`）だけが `container_name:` を焼き込みます —— [naming.md](../guide/naming.md) 参照。
 
-<!-- sync: when-setupsh-runs c3de8c39c180 8b08506edbca -->
+<!-- sync: when-setupsh-runs 3d0b4aefc399 c06001a93a41 -->
 ### setup.sh の実行タイミング
 
 `setup.sh` は build / run の度に再実行されることはありませんが、名前を
@@ -455,13 +455,14 @@ README が正）：
   init.sh 経由で `.env.generated` とバックアップ不要の `compose.yaml` を更新します。
   ロールバックに備え、`.env`、`.env.local` とバックアップはそのまま残します。
   次の `apply`、`build`、`run` のいずれかで、ドリフトがなくても `.env` を処理します。
-  手書きまたは編集済みの `compose.yaml` は次の apply、build、run まで保持します。置換前に `compose.yaml.bak`（必要なら連番付き）に保存して通知します。必要な設定は `setup.toml` に記入してください。チェックサムのない旧ファイルに新しいファイルにない行がある場合も保存します。
 - **`just docker build --setup` / `just docker run --setup`**（または `-s`）— 明示的に再実行
 - **初回 bootstrap**：`just docker build` / `just docker run` は
   `.env.generated` が無い初回実行（CI の新規 clone 等）で setup.sh を自動実行
   します。`--setup` 指定は不要
 - **Drift**：それ以外では build と run が `setup.sh check-drift` を実行します —
   [ドリフト検出](#ドリフト検出)参照
+
+アップグレード時は、手書きまたは編集済みの `compose.yaml` は次の apply、build、run まで保持します。置換前に `compose.yaml.bak`（必要なら連番付き）に保存して通知します。必要な設定は `setup.toml` に記入してください。チェックサムのない旧ファイルに新しいファイルにない行がある場合も保存します。
 
 > **Fresh-clone の lint カバレッジ（#216）**：image がローカルに
 > キャッシュされていない `just docker run` は Compose auto-build を起動
