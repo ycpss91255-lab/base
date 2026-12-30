@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -207,5 +208,75 @@ func TestRunUsage(t *testing.T) {
 				t.Fatalf("rc %d stdout %q stderr %q, want usage naming %q", rc, out, diag, c.token)
 			}
 		})
+	}
+}
+
+func TestRunLoadRefusals(t *testing.T) {
+	installRunSteps(t, func(name string, s *runState) *runFailure {
+		t.Errorf("ran %s after a refused load", name)
+		return nil
+	})
+	bad := writeLayer(t, "[deploy]\nbogus = 1\n")
+	unreadable := filepath.Join(writeLayer(t, ""), "child")
+	cases := []struct {
+		name   string
+		layers []string
+		status int
+		want   [][]string
+	}{
+		{"no layers", nil, 1, [][]string{{"merge_no_files", "", "0", "0", ""}}},
+		{"refused", []string{bad}, 1, [][]string{{"conf_unknown_key", bad, "2", "1", "deploy.bogus"}}},
+		{"unreadable last", []string{bad, unreadable}, 4, [][]string{
+			{"conf_unknown_key", bad, "2", "1", "deploy.bogus"},
+			{"config_gen_check_input_failed", unreadable, "0", "0", ""},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			args := []string{"run", "--format", "nul"}
+			if len(c.layers) > 0 {
+				args = append(append(args, "--layers"), c.layers...)
+			}
+			args = append(args, "--", "first")
+			rc, out, diag := runQuery(args...)
+			fields := strings.Split(diag, "\x00")
+			if rc != c.status || out != "" || len(fields) != 8*len(c.want)+1 {
+				t.Fatalf("rc %d stdout %q stderr %q", rc, out, diag)
+			}
+			for i, want := range c.want {
+				if got := fields[8*i+2 : 8*i+7]; !slices.Equal(got, want) {
+					t.Errorf("frame %d = %q, want %q", i, got, want)
+				}
+			}
+			var stdout bytes.Buffer
+			var broken runBrokenWriter
+			if rc := run(args, &stdout, &broken); rc != 4 || stdout.Len() != 0 || broken.calls == 0 {
+				t.Errorf("unwritable diagnostics: rc %d stdout %q calls %d", rc, stdout.Bytes(), broken.calls)
+			}
+		})
+	}
+}
+
+func TestRunFailureFrames(t *testing.T) {
+	installRunSteps(t, func(name string, s *runState) *runFailure {
+		if name != "first" {
+			return nil
+		}
+		return &runFailure{status: 3, frames: []frame{
+			{event: "merge_no_files", key: "a", display: "one"},
+			{event: "merge_no_files", key: "b", display: "two"},
+		}}
+	})
+	args := []string{"run", "--layers", writeLayer(t, ""), "--format", "nul", "--", "first"}
+	rc, out, diag := runQuery(args...)
+	want := "D\x00error\x00merge_no_files\x00\x000\x000\x00a\x00one\x00" +
+		"D\x00error\x00merge_no_files\x00\x000\x000\x00b\x00two\x00"
+	if rc != 3 || out != "" || diag != want {
+		t.Fatalf("rc %d stdout %q stderr %q", rc, out, diag)
+	}
+	var stdout bytes.Buffer
+	var broken runBrokenWriter
+	if rc := run(args, &stdout, &broken); rc != 4 || stdout.Len() != 0 || broken.calls == 0 {
+		t.Fatalf("unwritable diagnostics: rc %d stdout %q calls %d", rc, stdout.Bytes(), broken.calls)
 	}
 }

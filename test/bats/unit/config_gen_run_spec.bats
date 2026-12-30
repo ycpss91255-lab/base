@@ -105,3 +105,13 @@ usage_error() {
   [[ ${#fields[@]} == 8 && ${fields[2]} == config_gen_run_usage ]]
   [[ "${fields[7]}" == *mystery* ]]
 }
+
+@test "config-gen run: an unreadable layer after a refused one still gives rc 4" {
+  printf '[deploy]\nbogus = 1\n' > bad.toml
+  request 4 --layers bad.toml valid.toml/child --format nul
+  [[ ! -s stdout ]]
+  read_frames
+  [[ ${#fields[@]} == 16 ]]
+  [[ "${fields[*]:0:7}" == "D error conf_unknown_key bad.toml 2 1 deploy.bogus" ]]
+  [[ "${fields[*]:8:4}" == "D error config_gen_check_input_failed valid.toml/child" ]]
+}
