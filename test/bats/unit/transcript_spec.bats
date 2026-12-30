@@ -1195,3 +1195,34 @@ child after err"
   assert_success
   assert_output --partial "orphan output"
 }
+
+@test "transcript: 真實 setup apply 被 SIGKILL 後，下一次 setup apply 把 .log.raw 轉成 .log (#2666)" {
+  local _repo="${TMP_DIR}/repo" _raw
+  local _setup=/source/dist/script/docker/wrapper/setup.sh
+  local MOCK_DIR="${TMP_DIR}/mock"
+  mkdir -p "${MOCK_DIR}" "${_repo}/script/hooks/pre"
+  export PATH="${MOCK_DIR}:${PATH}"
+  mock_config_gen_docker
+  cp /source/dist/setup.toml "${_repo}/setup.toml"
+  printf 'FROM ubuntu AS devel\n' > "${_repo}/Dockerfile"
+  printf '#!/usr/bin/env bash\nkill -KILL "${PPID}"\n' > "${_repo}/script/hooks/pre/setup.sh"
+  chmod +x "${_repo}/script/hooks/pre/setup.sh"
+  cd "${_repo}"
+  run env -u FILE_PATH WRAPPER_TRANSCRIPT=true SETUP_LANG=en \
+    TRACEPARENT="00-11111111111111111111111111111111-aabbccddeeff0011-01" \
+    bash "${_setup}" apply --base-path "${_repo}"
+  assert_failure 137
+  _raw="$(find "${_repo}/log/setup" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  assert [ -f "${_raw}" ]
+  rm "${_repo}/script/hooks/pre/setup.sh"
+  run env -u FILE_PATH WRAPPER_TRANSCRIPT=true SETUP_LANG=en \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${_setup}" apply --base-path "${_repo}"
+  assert_success
+  run cat "${_repo}/log/setup/latest.log"
+  assert_output --partial "transcript_complete exit_code=0"
+  assert [ ! -e "${_raw}" ]
+  run cat "${_raw%.raw}"
+  assert_success
+  assert_output --partial "transcript_started verb=setup"
+}
