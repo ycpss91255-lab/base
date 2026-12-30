@@ -326,13 +326,24 @@ FIXTURE
 }
 
 @test "per-test timeout: kcov preserves an unrelated sleep with the same duration" {
-  sleep 57 3>&- &
+  local _root="${BATS_TEST_TMPDIR}" _seen
+  mkdir -p "${_root}/test/bats/unit" "${_root}/coverage"
+  {
+    printf '@test "fixture records its trace descriptor" {\n'
+    cat <<'FIXTURE'
+  printf '%s %s\n' "${BASH_XTRACEFD:-unset}" "${BATS_TEST_TIMEOUT:-unset}" > "$PROBE_LOG"
+}
+FIXTURE
+  } > "${_root}/test/bats/unit/trace_spec.bats"
+  sleep 57 3>&- 256> >(cat > /dev/null 3>&-) &
   OUTSIDE_PID=$!
   DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=19)
-  local _value
-  _value="$(_probe outside _run_coverage_path test/bats/unit/probe_a_spec.bats)" || fail "${_value}"
-  [[ "${_value}" == 57 ]]
-  kill -0 "${OUTSIDE_PID}"
+  _driver "${_root}" "${_root}/trace.log" outside _run_coverage_path test/bats/unit/trace_spec.bats \
+    > "${_root}/driver.out" 2>&1 || fail "$(cat "${_root}/driver.out")"
+  _seen="$(cat "${_root}/trace.log")"
+  [[ "${_seen}" == "256 57" ]] || \
+    fail "kcov traced on descriptor and bound '${_seen}', the outside sleep holds descriptor 256 for 57 seconds"
+  kill -0 "${OUTSIDE_PID}" || fail "the run killed a sleep that holds another pipe"
 }
 
 # ── the outer bounds ──────────────────────────────────────────────────────
