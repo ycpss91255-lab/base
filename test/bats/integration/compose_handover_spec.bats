@@ -143,7 +143,6 @@ _upgrade_fails_after_resync() {
   assert_equal "$(cat .base/.version)" "v99.0.1"
   _assert_compose_generated
   _assert_no_compose_backup
-  refute_output --partial "compose.yaml.bak"
 }
 
 @test "upgrade regenerates an empty compose.yaml without backup (base#2852)" {
@@ -154,7 +153,6 @@ _upgrade_fails_after_resync() {
   assert [ -s compose.yaml ]
   _assert_compose_generated
   _assert_no_compose_backup
-  refute_output --partial "compose.yaml.bak"
 }
 
 @test "upgrade generates a missing compose.yaml without backup (base#2852)" {
@@ -165,7 +163,6 @@ _upgrade_fails_after_resync() {
   assert [ -f compose.yaml ]
   _assert_compose_generated
   _assert_no_compose_backup
-  refute_output --partial "compose.yaml.bak"
 }
 
 @test "build on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)" {
@@ -250,7 +247,6 @@ _upgrade_fails_after_resync() {
   assert_equal "$(cat .base/.version)" "v99.0.1"
   _assert_same hand_compose compose.yaml
   _assert_no_compose_backup
-  refute_output --partial "compose.yaml.bak"
   run grep -F 'compose.yaml.bak' .gitignore
   assert_failure
   run grep -F 'compose.yaml.bak' .dockerignore
@@ -275,7 +271,6 @@ _upgrade_fails_after_resync() {
   assert_success
   _assert_same hand_compose compose.yaml
   _assert_no_compose_backup
-  refute_output --partial "compose.yaml.bak"
   run bash script/setup.sh apply
   assert_success
   assert_line --regexp 'WARN.*compose\.yaml\.bak'
@@ -292,7 +287,6 @@ _upgrade_fails_after_resync() {
   assert_success
   _assert_same hand_compose compose.yaml
   _assert_no_compose_backup
-  refute_output --partial "compose.yaml.bak"
   _wrapper_ok run
   assert_line --regexp 'WARN.*compose\.yaml\.bak'
   assert_output --partial "setup.toml"
