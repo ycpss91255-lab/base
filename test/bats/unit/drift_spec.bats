@@ -781,3 +781,30 @@ EOF
   cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
   cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
 }
+
+@test "setup reads a gitfile without a trailing newline and retires only recorded INI (#3037)" {
+  local _repo="$TEMP_DIR/source" _dir="$TEMP_DIR/unrecorded"
+  _i3037_drift_repo "$_repo" 0
+  git init -q --separate-git-dir="$TEMP_DIR/meta" "$_dir"
+  printf 'gitdir: %s' "$TEMP_DIR/meta" > "$_dir/.git"
+  cp "$_repo/Dockerfile" "$_dir/"
+  _i3037_unrecorded_pair "$_dir" private host
+
+  mv "$_repo/.git" "$TEMP_DIR/recorded"
+  printf 'gitdir: %s' "$TEMP_DIR/recorded" > "$_repo/.git"
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo"
+  assert_success
+  refute [ -e "$_repo/.setup.conf" ]
+  refute [ -e "$_repo/.setup.conf.local" ]
+  cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
+}
+
+@test "setup preserves unrecorded INI with an empty gitfile (#3037)" {
+  local _repo="$TEMP_DIR/source" _dir="$TEMP_DIR/unrecorded"
+  _i3037_drift_repo "$_repo" 0
+  mkdir "$_dir"
+  : > "$_dir/.git"
+  cp "$_repo/Dockerfile" "$_dir/"
+  _i3037_unrecorded_pair "$_dir" private host
+}
