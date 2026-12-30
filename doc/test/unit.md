@@ -714,7 +714,7 @@ to zero build jobs.
 | `compute_matrix: empty platform list fails (no matrix -> no jobs guard)` | - |
 | `compute_matrix: all-empty segments fail (whitespace-only -> no jobs guard)` | - |
 
-### test/bats/unit/build_worker_concurrency_spec.bats (11)
+### test/bats/unit/build_worker_concurrency_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -729,6 +729,7 @@ to zero build jobs.
 | `fields in concurrency group are separated so shifting characters across any pair changes the group (#3009)` | - |
 | `non-pull_request events whose payload carries a PR number still isolate runs and never cancel (#3009)` | - |
 | `calls and platforms within one non-pull_request run get different groups (#3009)` | - |
+| `calls stay apart when input values contain hyphens or slashes (#3009)` | - |
 
 ### test/bats/unit/build_worker_runtime_stages_spec.bats (16)
 

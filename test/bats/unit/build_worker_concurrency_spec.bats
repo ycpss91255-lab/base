@@ -797,3 +797,17 @@ _eval_job_as_event_with_pr_payload() {
     done
   done
 }
+
+@test "calls stay apart when input values contain hyphens or slashes (#3009)" {
+  local _job _ev _g1 _g2
+  for _job in build docker-build; do
+    for _ev in pull_request push; do
+      _g1="$(CTX_EVENT="${_ev}" CTX_IMAGE="ros1_bridge-humble" CTX_VARIANT="desktop" _eval_job group "${_job}")"
+      _g2="$(CTX_EVENT="${_ev}" CTX_IMAGE="ros1_bridge" CTX_VARIANT="humble-desktop" _eval_job group "${_job}")"
+      [[ "${_g1}" != "${_g2}" ]]
+      _g1="$(CTX_EVENT="${_ev}" CTX_CONTEXT="docker/gpu" CTX_DOCKERFILE="Dockerfile" _eval_job group "${_job}")"
+      _g2="$(CTX_EVENT="${_ev}" CTX_CONTEXT="docker" CTX_DOCKERFILE="gpu/Dockerfile" _eval_job group "${_job}")"
+      [[ "${_g1}" != "${_g2}" ]]
+    done
+  done
+}
