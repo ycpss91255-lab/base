@@ -157,16 +157,20 @@ func installRunSteps(t *testing.T, visit func(string, *runState) *runFailure) {
 
 func TestRunRegistration(t *testing.T) {
 	installRunSteps(t, func(string, *runState) *runFailure { return nil })
-	for _, name := range []string{"load", "query", "other", "check", "first"} {
+	for _, name := range []string{"load", "query", "other", "check", "first", "negative"} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
 					t.Errorf("registration of %s succeeded", name)
 				}
 			}()
-			if name == "first" {
+			switch name {
+			case "negative":
+				t.Cleanup(func() { delete(runQueries, name) })
+				registerRunQuery(name, -1, nil)
+			case "first":
 				registerRunQuery(name, 1, nil)
-			} else {
+			default:
 				registerRunPhase(name, nil)
 			}
 		})
@@ -279,6 +283,9 @@ func TestRunAnswersReachLaterPhases(t *testing.T) {
 }
 
 func TestRunFailureFrames(t *testing.T) {
+	if exitAbsent != 3 {
+		t.Fatalf("exitAbsent = %d, want 3", exitAbsent)
+	}
 	installRunSteps(t, func(name string, s *runState) *runFailure {
 		if name != "first" {
 			return nil

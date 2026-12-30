@@ -3,7 +3,10 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  [[ -x "${CONFIG_GEN_BIN:-}" ]]
+  if [[ -z "${CONFIG_GEN_BIN:-}" || ! -x "$CONFIG_GEN_BIN" ]]; then
+    printf "ci_config_gen_unprovisioned: CONFIG_GEN_BIN='%s' is not executable\n" "${CONFIG_GEN_BIN:-}"
+    return 1
+  fi
   cd "$BATS_TEST_TMPDIR"
   printf '[deploy]\ngpu_runtime = "off"\n' > valid.toml
 }
