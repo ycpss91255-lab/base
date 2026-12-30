@@ -120,3 +120,18 @@ removed() {
   removed aaaaaaaaaaaa
   assert_failure
 }
+
+@test "prune dry run lists exactly the releases removed by a real run" {
+  images v1.0.0 v2.0.0 v3.0.0 v4.0.0
+  prune --keep 1 --dry-run
+  assert_success
+  [ ! -s "$STATE/removed" ]
+  local preview
+  preview="$(grep -oE 'test-tools:[^[:space:],"]+' <<< "$output" | sort -u)"
+  run grep '^rmi ' "$STATE/calls"
+  assert_failure 1
+  prune --keep 1
+  assert_success
+  removed v1.0.0 v2.0.0
+  assert_equal "$preview" "$(sort "$STATE/removed")"
+}
