@@ -46,6 +46,9 @@ setup() {
   _write_drift_libs
   _write_setup_toml
   _write_readme
+  _write_localized ja
+  _write_localized zh-CN
+  _write_localized zh-TW
   _write_runner
   _write_test_justfile
   _write_consumer_justfiles
@@ -656,6 +659,12 @@ _assert_overview_rejects() {
 # ════════════════════════════════════════════════════════════════════
 # _run_derived_figures: scan-surface guard
 # ════════════════════════════════════════════════════════════════════
+
+@test "_run_derived_figures: accepts an additional valid README translation (base#2967)" {
+  _write_localized fr
+  run _run_derived_figures
+  assert_success
+}
 
 @test "_run_derived_figures: FAILS when a required doc file is missing (no vacuous pass) (#874)" {
   rm -f "${SCRATCH}/CONTEXT.md"
