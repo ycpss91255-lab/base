@@ -228,3 +228,37 @@ _accept_prose() {
   assert_success
   assert_line "doc-catalogue"
 }
+
+@test "doc-catalogue: check every document, TEST.md included (base#2643)" {
+  _load_catalogue
+  local _dir="${REPO_ROOT}/doc/test"
+  printf '%s\n' '# Tests' '<!-- generated: catalogue sections -->' \
+    '### test/bats/unit/lib_spec.bats (54)' 'Suite: **648 tests**.' > "${_dir}/TEST.md"
+  printf '%s\n' '# Acceptance' 'Acceptance specs under `test/bats/acceptance/`: **0 tests**.' \
+    > "${_dir}/acceptance.md"
+  printf '%s\n' '# Smoke' 'Shared smoke specs that ship under `dist/test/bats/smoke/`: **39 tests**.' \
+    > "${_dir}/smoke.md"
+  printf '%s\n' '# System' 'System specs under `test/bats/system/`: **40 tests**.' \
+    > "${_dir}/system.md"
+  printf '%s\n' '# Unit' > "${_dir}/unit.md"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial 'doc/test/TEST.md:2:<!-- generated: catalogue sections -->'
+  assert_output --partial 'doc/test/TEST.md:3:### test/bats/unit/lib_spec.bats (54)'
+  assert_output --partial 'doc/test/TEST.md:4:Suite: **648 tests**.'
+  assert_output --partial 'doc/test/acceptance.md:2:Acceptance specs under `test/bats/acceptance/`: **0 tests**.'
+  assert_output --partial 'doc/test/smoke.md:2:Shared smoke specs that ship under `dist/test/bats/smoke/`: **39 tests**.'
+  assert_output --partial 'doc/test/system.md:2:System specs under `test/bats/system/`: **40 tests**.'
+}
+
+@test "doc-catalogue: recognise lines copied from the removed catalogue (base#2643)" {
+  _load_catalogue
+  _reject_catalogue <<'EOF'
+### test/bats/integration/apk_mirror_spec.bats (2)
+### dist/test/bats/smoke/devel-test/display_env.bats (5)
+| `build.sh -h exits 0` | Wrapper smoke |
+| `run.sh grants the X11 host ACL under an X11 session` | X11 session grants `+local:` and not `+SI:localuser` |
+| `_run_errexit_bang: PASSES on '\|\| return 1' / '\|\| fail', which CAN fail the test (#956)` | - |
+| `no spec opens with a fail-open '\|\| skip' existence guard` | The repo-wide invariant, so the idiom cannot creep back in |
+EOF
+}
