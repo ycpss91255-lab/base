@@ -1202,3 +1202,72 @@ EOF
   assert_success
   assert_line $'network\tmode\tbridge'
 }
+
+@test "setup set and _write_setup_conf recognize quoted header names with ] or # before comment containing ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[logging."a]b#c"] # note [x]
+driver = "json-file"
+
+[logging.'d]e#f'] # tag [y]
+driver = "json-file"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[logging."a]b#c"] # note [x]
+driver = "local"
+
+[logging.'d]e#f'] # tag [y]
+driver = "local"
+EOF
+
+  run _run_setup_cmd set 'logging.a]b#c.driver' local --base-path "${_repo}" -q
+  assert_success
+  run _run_setup_cmd set 'logging.d]e#f.driver' local --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=('logging.a]b#c.driver' 'logging.d]e#f.driver')
+  local -a _vals=(local local)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'logging.a]b#c\tdriver\tlocal'
+  assert_line $'logging.d]e#f\tdriver\tlocal'
+}
+
+@test "_conf_toml_header_uncomment handles escaped quotes in headers and keeps non-header lines verbatim" {
+  local _out _trimmed _line
+
+  _conf_toml_header_uncomment '[logging."a\"]b"] # note [x]' _out
+  _trimmed="${_out%"${_out##*[![:space:]]}"}"
+  assert_equal "${_trimmed}" '[logging."a\"]b"]'
+
+  _conf_toml_header_uncomment '[logging."a\\"] # note [x]' _out
+  _trimmed="${_out%"${_out##*[![:space:]]}"}"
+  assert_equal "${_trimmed}" '[logging."a\\"]'
+
+  _conf_toml_header_uncomment '[["build"."args"]] # first [x]' _out
+  _trimmed="${_out%"${_out##*[![:space:]]}"}"
+  assert_equal "${_trimmed}" '[["build"."args"]]'
+
+  for _line in \
+    '  [1, 2], # array elem' \
+    '[network] extra # note' \
+    '[network]] # extra bracket' \
+    '[[build.args] # missing bracket'; do
+    _conf_toml_header_uncomment "${_line}" _out
+    assert_equal "${_out}" "${_line}"
+  done
+}
