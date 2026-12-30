@@ -2587,3 +2587,52 @@ STUB
     fail "unexpected manual line: ${output}"
   fi
 }
+
+@test "pins: --set allows two groups to declare eol markers in the same file while rejecting duplicate eol in one group (#2546)" {
+  mkdir -p "${SCRATCH}/script/watch"
+  printf '%s\n' \
+    'alpine pin alpine' \
+    'alpine eol dockerfile/Dockerfile.test-tools' \
+    'bats pin bats' \
+    'bats eol dockerfile/Dockerfile.test-tools' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _dockerfile \
+    '# bats-eol: 1.13.0 2027-11-01' \
+    '# tool-pin: bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    'ARG BATS_VERSION=1.13.0' \
+    '# alpine-eol: 3.23 2027-11-01' \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.23'
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta "~${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  _assert_bytes "${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    '# bats-eol: 1.13.0 2027-11-01' \
+    '# tool-pin: bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    'ARG BATS_VERSION=1.13.0' \
+    '# alpine-eol: 3.24 2027-11-01' \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.24'
+  assert_line --regexp '^manual: .*dockerfile/Dockerfile\.test-tools:4([^0-9]|$)'
+  assert_equal "$(grep -c '^manual: ' <<< "${output}")" 1
+  _tree_snap
+  _pins_json --set bats 1.14.0
+  assert_success
+  _assert_tree_delta "~${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  grep -Fxq '# bats-eol: 1.14.0 2027-11-01' "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  grep -Fxq '# alpine-eol: 3.24 2027-11-01' "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_line --regexp '^manual: .*dockerfile/Dockerfile\.test-tools:1([^0-9]|$)'
+  assert_equal "$(grep -c '^manual: ' <<< "${output}")" 1
+  printf '%s\n' \
+    'alpine pin alpine' \
+    'alpine eol dockerfile/Dockerfile.test-tools' \
+    'alpine eol dockerfile/Dockerfile.test-tools' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _tree_snap
+  _pins_json --set alpine 3.25
+  assert_failure
+  _assert_tree_delta
+  [[ "${stderr}" =~ (pin-groups\.txt:3([^0-9]|$)|line[[:space:]=]+3([^0-9]|$)) ]] \
+    || fail "expected line 3 in stderr: ${stderr}"
+}
