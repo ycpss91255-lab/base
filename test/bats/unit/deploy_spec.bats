@@ -1163,6 +1163,20 @@ _run_deploy_child_1662() {
   rm -rf "${_d}"
 }
 
+@test "_generate_deploy_bundle: cleans up and restores the caller EXIT trap after config mktemp fails (base#1963)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo"
+  _write_deploy_repo "${_repo}"
+  mkdir -p "${_repo}/config/app"
+  run _run_deploy_child_1662 "${_repo}" \
+    'mktemp() { (( $# )) && command mktemp "$@"; }; trap "echo CALLER_ONCE" EXIT; _before="$(trap -p EXIT)"' \
+    '[[ "$(trap -p EXIT)" == "${_before}" ]] && echo TRAP_RESTORED; printf "LEFT=[%s]\n" "$(ls -A "${TMPDIR}")"'
+  assert_success
+  assert_output --partial "cannot create a temporary file"
+  assert_output --partial "TRAP_RESTORED"
+  assert_output --partial "LEFT=[]"
+  [[ "$(grep -c CALLER_ONCE <<<"${output}")" == "1" ]]
+}
+
 # why: with no caller trap there must be none left behind either
 @test "_generate_deploy_bundle: leaves no EXIT trap when the caller had none (base#1662)" {
   local _d; _d="$(mktemp -d)"
