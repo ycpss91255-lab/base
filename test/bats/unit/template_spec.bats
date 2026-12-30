@@ -3490,6 +3490,7 @@ _runtime_existing_uid() {
 }
 
 @test "Runtime stops before changing home or sudoers when usermod fails" {
+  local cmd gid
   mkdir -p "$BATS_TEST_TMPDIR/home/ci"
   _runtime_existing_uid 3456 usermod
   assert_failure
@@ -3497,6 +3498,16 @@ _runtime_existing_uid() {
   refute_output --partial 'chgrp '
   refute_output --partial 'chown '
   [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
+
+  for cmd in groupadd groupmod useradd; do
+    gid=3456
+    if [[ "$cmd" == groupmod ]]; then gid=1000; fi
+    run env PATH="$BATS_TEST_TMPDIR:$PATH" USER_NAME=ci USER_GROUP=team USER_UID=2345 USER_GID="$gid" \
+      FAIL_CMD="$cmd" sh "$BATS_TEST_TMPDIR/create"
+    assert_failure
+    assert_output --partial "$cmd "
+    [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
+  done
 }
 
 @test "Runtime fails before writing sudoers when the home group change fails" {
