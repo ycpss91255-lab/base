@@ -921,6 +921,11 @@ _resolve_mode() {
   assert_output --regexp '(^|[[:space:]])::warning(::| )'
 }
 
+@test "ghcr-cleanup.yaml: unknown enforcement warns and stays dry" {
+  _resolve_mode schedule invalid '' true
+  assert_output --regexp '(^|[[:space:]])::warning(::| )'
+}
+
 # ── Scope ────────────────────────────────────────────────────────────
 
 # why: One owner, one package: the one base publishes and owns
