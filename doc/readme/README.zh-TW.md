@@ -617,7 +617,7 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
 
-<!-- sync: going-back-to-an-older-version f7cbcd12272e 56a1cc4f5230 -->
+<!-- sync: going-back-to-an-older-version 90c18e3cc626 45ebfa97a05a -->
 #### 回到較舊的版本
 
 `just base upgrade` 不會安裝較舊的版本，手動修改 `.base/.version` 也行不通。
@@ -626,13 +626,18 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
 
 請先備份升級時停止追蹤的檔案（例如 `.env`），還原會把這些檔案覆寫成升級前的內容。
 
+淺層 clone 可能讓 Git 把升級誤認為首次提交，還原時刪除追蹤中的檔案。查詢前先執行 `git fetch --unshallow`。若使用其他範本來源，請設定 `TEMPLATE_REMOTE`。
+
+還原遇到衝突時，解決後執行 `git revert --continue`，再執行後續指令。若要放棄這次還原，執行 `git revert --abort`。
+
 ```bash
-git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+git log --format='%h %s' | grep -E "^[0-9a-f]+ chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
 cd "$(git rev-parse --show-toplevel)" &&
+test "$(git rev-parse --is-shallow-repository)" = false &&
 git diff --quiet HEAD &&
 git revert --no-edit <references-commit> &&
 git revert --no-edit -m 1 <subtree-commit> &&
-git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
+git subtree pull --prefix=.base "${TEMPLATE_REMOTE:-https://github.com/ycpss91255-lab/base.git}" "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
 just docker setup apply
 ```
 

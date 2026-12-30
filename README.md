@@ -647,13 +647,18 @@ Commit or stash your changes first.
 Back up files the upgrade stopped tracking, such as `.env`. Reverting
 restores their pre-upgrade contents.
 
+In a shallow clone, Git can mistake the upgrade for the first commit and delete tracked files. Run `git fetch --unshallow` before looking up commits. Set `TEMPLATE_REMOTE` if you use a different template URL.
+
+If a revert conflicts, resolve it, run `git revert --continue`, then run the remaining commands. To cancel the current revert, run `git revert --abort`.
+
 ```bash
-git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+git log --format='%h %s' | grep -E "^[0-9a-f]+ chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
 cd "$(git rev-parse --show-toplevel)" &&
+test "$(git rev-parse --is-shallow-repository)" = false &&
 git diff --quiet HEAD &&
 git revert --no-edit <references-commit> &&
 git revert --no-edit -m 1 <subtree-commit> &&
-git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
+git subtree pull --prefix=.base "${TEMPLATE_REMOTE:-https://github.com/ycpss91255-lab/base.git}" "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
 just docker setup apply
 ```
 

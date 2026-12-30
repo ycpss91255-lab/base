@@ -653,7 +653,7 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
 
-<!-- sync: going-back-to-an-older-version f7cbcd12272e 553196d9a86f -->
+<!-- sync: going-back-to-an-older-version 90c18e3cc626 8bd73c3c1728 -->
 #### 古いバージョンに戻す
 
 `just base upgrade` は古いバージョンをインストールしません。
@@ -664,13 +664,18 @@ push した後でも使えます。変更をすべて commit または stash し
 アップグレードで追跡対象から外れたファイル（`.env` など）は、先にバックアップ
 してください。取り消すとアップグレード前の内容で上書きされます。
 
+浅いクローンでは Git がアップグレードを最初のコミットとみなし、取り消すと追跡中のファイルが削除されることがあります。検索前に `git fetch --unshallow` を実行してください。別のテンプレート URL を使う場合は `TEMPLATE_REMOTE` を設定します。
+
+競合を解消したら `git revert --continue` を実行し、後続のコマンドを実行します。今回の取り消しを中止するには `git revert --abort` を実行します。
+
 ```bash
-git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+git log --format='%h %s' | grep -E "^[0-9a-f]+ chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
 cd "$(git rev-parse --show-toplevel)" &&
+test "$(git rev-parse --is-shallow-repository)" = false &&
 git diff --quiet HEAD &&
 git revert --no-edit <references-commit> &&
 git revert --no-edit -m 1 <subtree-commit> &&
-git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
+git subtree pull --prefix=.base "${TEMPLATE_REMOTE:-https://github.com/ycpss91255-lab/base.git}" "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
 just docker setup apply
 ```
 

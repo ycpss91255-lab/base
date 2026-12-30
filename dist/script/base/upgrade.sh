@@ -722,26 +722,56 @@ _warn_left_worker_refs() {
 
 # ── Upgrade ──────────────────────────────────────────────────────────────────
 
+_upgrade_commit_by_title() {
+  local _pattern="$1" _matches _id _title
+  shift
+  _matches="$(git log -E --grep="${_pattern}" --format='%h %s' "$@")" || return 1
+  while read -r _id _title; do
+    if [[ "${_title}" =~ ${_pattern} ]]; then
+      printf '%s' "${_id}"
+      break
+    fi
+  done <<< "${_matches}"
+}
+
 _undo_upgrade_steps() {
   local _ver="${1}" _ver_re="${1//./\\.}" _prefix_re="${TEMPLATE_REL//./\\.}" _pull _refs _mainline=""
   local _upgrade_pattern="^chore: upgrade ${_prefix_re} subtree to ${_ver_re}( \\(#[0-9]+\\))?\$"
-  _pull="$(git log -1 -E --format=%h --grep="${_upgrade_pattern}" -- "${TEMPLATE_REL}/.version")"
+  local _remote
+  if ! _pull="$(_upgrade_commit_by_title "${_upgrade_pattern}" -- "${TEMPLATE_REL}/.version")"; then
+    printf '  Upgrade history query failed.'
+    return 0
+  fi
   if [[ -z "${_pull}" ]]; then
     printf '  Could not find a commit with the expected title for the %s upgrade to %s.' "${TEMPLATE_REL}" "${_ver}"
     return 0
   fi
-  _refs="$(git log -1 -E --format=%h --grep="^chore: update template references to ${_ver_re}\$" "${_pull}..HEAD")"
+  if ! git rev-parse --verify --quiet "${_pull}^1" >/dev/null; then
+    printf '  Missing upgrade history. Run git fetch --unshallow first.'
+    return 0
+  fi
+  if ! _refs="$(_upgrade_commit_by_title "^chore: update template references to ${_ver_re}\$" "${_pull}..HEAD")"; then
+    printf '  Reference history query failed.'
+    return 0
+  fi
   if git rev-parse --verify --quiet "${_pull}^2" >/dev/null; then _mainline="-m 1 "; fi
   printf '  To undo the upgrade to %s, commit or stash your changes first.\n' "${_ver}"
   printf '  Back up files the upgrade stopped tracking (such as .env). Reverting restores their previous contents.\n'
   printf '  If git diff --quiet stops without output, you have uncommitted changes.\n'
+  printf '  Resolve conflicts, run git revert --continue, then run the remaining commands. To cancel, run git revert --abort.\n'
   printf '  If git subtree pull fails, rerun that line and the remaining commands from the repo root.\n'
   printf '    cd %q &&\n' "${REPO_ROOT}"
   printf '    git diff --quiet HEAD &&\n'
+  if [[ "${TEMPLATE_REMOTE}" =~ ://[^/]*@ || "${TEMPLATE_REMOTE}" == *'?'* ]]; then
+    _remote="\"\${TEMPLATE_REMOTE}\""
+    printf "    : \"\${TEMPLATE_REMOTE:?Set TEMPLATE_REMOTE to the template URL first}\" &&\n"
+  else
+    printf -v _remote '%q' "${TEMPLATE_REMOTE}"
+  fi
   [[ -z "${_refs}" ]] || printf '    git revert --no-edit %s &&\n' "${_refs}"
   printf '    git revert --no-edit %s%s &&\n' "${_mainline}" "${_pull}"
-  printf "    git subtree pull --prefix=%q %q \"\$(cat %s/.version)\" --squash -m \"chore: record the restored %s version\" &&\n" \
-    "${TEMPLATE_REL}" "${TEMPLATE_REMOTE}" "${TEMPLATE_REL}" "${TEMPLATE_REL}"
+  printf "    git subtree pull --prefix=%q %s \"\$(cat %s/.version)\" --squash -m \"chore: record the restored %s version\" &&\n" \
+    "${TEMPLATE_REL}" "${_remote}" "${TEMPLATE_REL}" "${TEMPLATE_REL}"
   printf '    just docker setup apply'
 }
 
