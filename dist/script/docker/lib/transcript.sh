@@ -422,6 +422,14 @@ _transcript_recover() {
   return 0
 }
 
+_transcript_publish_current() {
+  _transcript_publish "${_TRANSCRIPT_RAW}" && return 0
+  [[ -f "${_TRANSCRIPT_RAW}" && ! -L "${_TRANSCRIPT_RAW}" ]] || return 1
+  mv -nT -- "${_TRANSCRIPT_RAW}" "${_TRANSCRIPT_FILE}" || return 1
+  [[ ! -e "${_TRANSCRIPT_RAW}" ]] || return 1
+  printf '%s' "${_TRANSCRIPT_FILE}"
+}
+
 # _transcript_finalize <closing_msg>
 #   Shared teardown for both the EXIT handler and _transcript_detach:
 #   restore the original fds (closing each tee's input -> EOF), wait both
@@ -444,7 +452,7 @@ _transcript_finalize() {
     _transcript_meta_line "INFO" "${_closing}" >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
   fi
   if [[ -f "${_TRANSCRIPT_RAW:-}" ]]; then
-    if _published="$(_transcript_publish "${_TRANSCRIPT_RAW}" 2>/dev/null)" &&
+    if _published="$(_transcript_publish_current 2>/dev/null)" &&
        declare -F _logrotate_repoint >/dev/null 2>&1; then
       _logrotate_repoint "${_published}" "latest.log"
     fi

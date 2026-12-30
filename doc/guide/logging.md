@@ -50,12 +50,12 @@ container-ops verb (`just docker build` / `setup` / `stop` / `prune` /
 debugging:
 
 ```
-log/<verb>/<UTC-ts>-<traceid8>.log    # ANSI stripped; terminal keeps colour
+log/<verb>/<UTC-ts>-<traceid8>.log    # normally ANSI stripped
 log/<verb>/latest.log                 # symlink to the most recent run
 ```
 
 The terminal output is unchanged (stdout and stderr stay separate); the
-transcript is a faithful copy with ANSI escapes removed, ending in a
+transcript normally copies the output without ANSI escapes, ending in a
 `transcript_complete exit_code=… duration=…s` line. Retention keeps the
 most recent `wrapper_transcript_keep` (20) per verb and drops anything
 older than `wrapper_transcript_days` (14), stricter wins. Turn it off
@@ -64,6 +64,11 @@ with `[logging] wrapper_transcript = false`. Interactive verbs
 phase and then detach before the interactive session (`run -d` is
 non-interactive and is captured in full). `log/` is git- and
 docker-ignored automatically.
+
+If conversion fails, the wrapper tries to rename the current raw file
+directly to `.log` and point `latest.log` at it. This log can contain
+ANSI escapes. If the target already exists, the wrapper keeps the
+`.log.raw` file and leaves `latest.log` unchanged.
 
 If a wrapper is killed before it finishes, its output stays in a
 `.log.raw` file. With `flock`, the next transcript for the same verb

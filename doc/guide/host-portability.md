@@ -39,6 +39,7 @@ Copies the mode of an existing file onto its replacement.
 | `dist/script/docker/lib/dockerfile_migrate.sh` | `_dfm_install` | no fallback |
 | `dist/script/docker/lib/gitattributes.sh` | `_gitattributes_install` | logs an error and leaves the file unchanged |
 | `dist/script/docker/lib/gitignore.sh` | `_prune_retired_entries` | logs an error and leaves the file unchanged |
+| `dist/script/docker/lib/transcript.sh` | `_transcript_publish` | the wrapper tries to rename the current raw log without overwriting an existing log and leaves interrupted runs' raw logs for retry |
 | `dist/script/docker/lib/wrapper.sh` | `_wrapper_record_project_name` | ignored |
 
 ### `stat -c`
