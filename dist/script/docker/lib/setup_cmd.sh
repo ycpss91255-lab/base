@@ -1276,9 +1276,6 @@ _setup_add() {
 # CLEARS mount_1 -- the published opt-out, which moves no other slot --
 # and the refusal's message says so.
 #
-# base#1233 still carries how the workspace bind should be identified;
-# the refusal contains the edit without answering that.
-#
 # For an INI destination the old paragraph was right: remaining keys keep
 # their suffixes and a gap is tolerated.
 #
