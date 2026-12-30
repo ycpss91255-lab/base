@@ -8633,7 +8633,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
-### test/bats/unit/setup_compose_handover_spec.bats (11)
+### test/bats/unit/setup_compose_handover_spec.bats (17)
 
 | Test | Description |
 |------|-------------|
@@ -8648,6 +8648,12 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply writes a body checksum on compose.yaml and backs up an edited copy (base#2852)` | - |
 | `apply backs up a generated compose.yaml when a comment line is added (base#2852)` | - |
 | `apply backs up a legacy compose.yaml without checksum when it has extra lines (base#2852)` | - |
+| `apply keeps an existing compose.yaml.bak and takes the next number (base#2852)` | - |
+| `apply does not take a link to compose.yaml for its backup (base#2852)` | - |
+| `apply reuses an existing compose.yaml backup with identical content (base#2852)` | - |
+| `apply again after backing up compose.yaml adds no second backup (base#2852)` | - |
+| `apply keeps the backup mode no wider than compose.yaml (base#2852)` | - |
+| `apply --output backs up a hand-written compose.yaml in the output directory (base#2852)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
