@@ -167,11 +167,19 @@ _seed_held() {
 }
 
 @test "a checkout id differs per host (base#1551)" {
-  [[ ! -s /etc/machine-id ]] || skip "this host has a machine-id, so the name fallback is not used"
+  local machine_id=""
+  [[ ! -r /etc/machine-id ]] || machine_id="$(cat /etc/machine-id)"
   assert_regex "${HERE}" '^[0-9a-f]{32}$'
-  printf '#!/usr/bin/env bash\necho elsewhere\n' > "${TEMP_DIR}/bin/uname"
+  printf '#!/usr/bin/env bash\necho %q\n' "$(uname -n)-elsewhere" > "${TEMP_DIR}/bin/uname"
   chmod +x "${TEMP_DIR}/bin/uname"
-  refute [ "$(_lib _checkout_id)" = "${HERE}" ]
+  run _lib _checkout_id
+  assert_success
+  assert_regex "${output}" '^[0-9a-f]{32}$'
+  if [[ -n "${machine_id}" ]]; then
+    assert_output "${HERE}"
+  else
+    refute_output "${HERE}"
+  fi
 }
 
 @test "without a usable state directory nothing is written and nothing fails (base#1551)" {
