@@ -2421,3 +2421,44 @@ _i3037_subtree_add_repo() {
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
 }
+
+_i3037_run_upgrade_init() {
+  _i3037_upgrade_merge "$PWD"
+  run env PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+}
+
+_i3037_pruned_upgrade() {
+  local _repo="$TEMP_DIR/pruned" _old
+  _i3037_mock_docker
+  _i3037_init_repo "$_repo"
+  _i3037_seed_untracked_ini "$_repo"
+  cd "$_repo"
+  _i3037_run_upgrade_init
+  cp setup.local.toml "$TEMP_DIR/converted"
+  _old="$(git rev-parse HEAD)"
+  git reset -q --hard HEAD^1
+  git reflog expire --expire=now --all
+  git prune --expire=now
+  run git cat-file -e "$_old"
+  assert_failure
+  git commit -q --allow-empty -m retry
+  rm -f setup.toml
+}
+
+@test "upgrade init skips ancestry checks for unchanged INI after a pruned merge (#3037)" {
+  _i3037_pruned_upgrade
+  export REAL_GIT="$(command -v git)" ANCESTRY="$TEMP_DIR/ancestry"
+  cat > "$TEMP_DIR/mock/git" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" --is-ancestor "* ]]; then touch "$ANCESTRY"; fi
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$TEMP_DIR/mock/git"
+  _i3037_run_upgrade_init
+  refute [ -e "$ANCESTRY" ]
+  cmp "$TEMP_DIR/converted" setup.local.toml
+  cmp "$TEMP_DIR/orig.local" .setup.conf.local
+  refute [ -e setup.local.toml.bak ]
+}
