@@ -86,6 +86,21 @@ _wrapper_ok() {
   assert_success
 }
 
+_wrapper_real_ok() {
+  mock_cmd docker 'case "$1" in
+  image|build|compose|ps|volume|rmi) exit 0 ;;
+  run) exec /usr/local/bin/toml-bridge --tables ;;
+  *) exit 1 ;;
+esac'
+  mock_cmd xhost 'exit 0'
+  if [[ "$1" == "run" ]]; then
+    run bash "script/run.sh" -d
+  else
+    run bash "script/$1.sh"
+  fi
+  assert_success
+}
+
 _tui() {
   local _backend
   for _backend in dialog whiptail; do
@@ -243,7 +258,7 @@ _assert_wrapper_names_override() {
 @test "the setup build runs on drift moves a hand-written .env (base#2843)" {
   _drifted
   _hand_written
-  _wrapper_ok build
+  _wrapper_real_ok build
   assert_output --partial "setup.toml drifted"
   _assert_same hand .env.local
 }
@@ -251,7 +266,7 @@ _assert_wrapper_names_override() {
 @test "the setup run runs on drift moves a hand-written .env (base#2843)" {
   _drifted
   _hand_written
-  _wrapper_ok run
+  _wrapper_real_ok run
   assert_output --partial "setup.toml drifted"
   _assert_same hand .env.local
 }
@@ -702,7 +717,7 @@ _upgrade_then_rollback() {
   assert [ ! -e .env.local ]
   _upgrade_init
   _assert_same hand .env
-  _wrapper_ok build
+  _wrapper_real_ok build
   _assert_same hand .env.local
 }
 
@@ -760,7 +775,7 @@ _upgrade_then_rollback() {
   _drifted
   printf 'MY_EXTRA=secret-value\n' >> .env
   cp .env "${TMP_ROOT}/hand"
-  _wrapper_ok build
+  _wrapper_real_ok build
   assert_output --partial "setup.toml drifted"
   _assert_warns MY_EXTRA ".env.bak"
   _assert_same hand .env.bak
@@ -770,7 +785,7 @@ _upgrade_then_rollback() {
   _drifted
   printf 'MY_EXTRA=secret-value\n' >> .env
   cp .env "${TMP_ROOT}/hand"
-  _wrapper_ok run
+  _wrapper_real_ok run
   assert_output --partial "setup.toml drifted"
   _assert_warns MY_EXTRA ".env.bak"
   _assert_same hand .env.bak
@@ -870,7 +885,7 @@ _failing_tail() {
   assert_equal "$(cat .base/.version)" "v99.0.1"
   _assert_same hand .env
   assert [ ! -e .env.local ]
-  _wrapper_ok run
+  _wrapper_real_ok run
   _assert_warns ".env.local"
   _assert_same hand .env.local
 }

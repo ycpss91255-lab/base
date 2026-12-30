@@ -209,7 +209,7 @@ case "${_subcmd}" in
 esac
 EOS
   chmod +x "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh"
-  run bash "${SANDBOX}/build.sh" --dry-run
+  run bash "${SANDBOX}/build.sh"
   assert_success
   assert_output --partial "regenerating"
   assert [ -f "${MOCK_SETUP_LOG}" ]

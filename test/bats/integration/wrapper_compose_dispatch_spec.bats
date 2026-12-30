@@ -158,9 +158,20 @@ teardown() {
   assert_output --partial "docker compose -p ${_recorded}"
 }
 
+_mock_docker_for_real_build() {
+  mock_cmd docker 'case "$1" in
+  image|build|compose|ps|volume|rmi) exit 0 ;;
+  run) exec /usr/local/bin/toml-bridge --tables ;;
+  *) exit 1 ;;
+esac'
+}
+
 @test "[project] name in setup.local.toml moves BOTH the -p and the emitted name:" {
+  _mock_docker_for_real_build
   printf '[project]\nname = "%s"\n' "myapp-worktree-2" \
     > "${REPO_DIR}/setup.local.toml"
+  run bash "${REPO_DIR}/build.sh"
+  assert_success
   run bash "${REPO_DIR}/build.sh" --dry-run
   assert_success
   assert_output --partial "docker compose -p myapp-worktree-2"
@@ -178,11 +189,14 @@ teardown() {
   # The acceptance criterion: two worktrees run concurrently after setting
   # the project name in one of them, through the wrappers alone -- no
   # hand-edited derived artifact and no environment variable.
+  _mock_docker_for_real_build
   local _second="${TMP_ROOT}/${REPO_NAME}-2"
   cp -a "${REPO_DIR}" "${_second}"
   printf '[project]\nname = "%s"\n' "myapp-worktree-2" \
     > "${_second}/setup.local.toml"
 
+  run bash "${_second}/build.sh"
+  assert_success
   run bash "${REPO_DIR}/build.sh" --dry-run
   assert_success
   local _first_out="${output}"
