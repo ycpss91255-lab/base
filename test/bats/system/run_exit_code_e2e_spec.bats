@@ -62,3 +62,11 @@ teardown() {
   [ -z "$(_ids)" ]
   [ "$status" -eq 3 ]
 }
+
+@test "foreground runtime restarts twice before returning its final exit code" {
+  _prepare_stage on-failure:2
+  run timeout -k 10 120 ./script/run.sh --no-rm -t runtime
+  echo "status=$status $output"
+  [ "$(docker inspect -f '{{.RestartCount}} {{.State.ExitCode}}' "$(_ids)")" = "2 3" ]
+  [ "$status" -eq 3 ]
+}
