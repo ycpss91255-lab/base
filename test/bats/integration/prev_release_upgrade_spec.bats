@@ -1904,7 +1904,7 @@ _i3037_rc9_fail_once() {
   assert_success
   grep -qE 'shm_size:.*999m' "${CONSUMER}/compose.yaml"
   grep -Fq 'shm_size = 888m' "${CONSUMER}/.setup.conf.local"
-  grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
+  refute [ -e "${CONSUMER}/.setup.conf.local.bak.1" ]
 }
 
 @test "the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)" {
