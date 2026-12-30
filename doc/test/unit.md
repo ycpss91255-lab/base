@@ -12341,6 +12341,12 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `build.sh rejects a missing value after other valid options (base#2787)` | - |
 | `run.sh rejects a missing value after other valid options (base#2787)` | - |
 
+### test/bats/unit/wrapper_usage_flags_spec.bats (1)
+
+| Test | Description |
+|------|-------------|
+| `build and run help match parser flags and describe GUI setup in every locale` | - |
+
 ### test/bats/unit/yaml_permission_surface_spec.bats (36)
 
 Unit tests for the DERIVED job and permission surfaces in
