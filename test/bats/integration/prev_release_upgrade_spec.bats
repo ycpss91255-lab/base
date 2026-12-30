@@ -546,20 +546,12 @@ _assert_release_can_upgrade() {
 # opposite shape: a CLEAN tree whose version file claims a release the
 # upgrade never finished reaching.
 
-# _assert_release_migrates_env <tag>
-#   The consumer is sitting on a release whose rule was ".env is YOURS", so
-#   it has a hand-written, gitignored, unrecoverable .env. The upgrade that
-#   flips the rule is driven by THAT release's upgrade.sh, which knows
-#   nothing about the migration -- so the migration has to ride something
-#   the old driver still calls into on the new tree.
 _assert_release_migrates_env() {
   local _tag="${1:?BUG: _assert_release_migrates_env expects a tag}"
 
   _seed_current_remote
   _seed_released_remote "${_tag}"
   _seed_consumer "${_tag}"
-  # base#1950: the arm models a consumer that has only a hand-written .env;
-  # a newer seed may already carry .env.local, which would mask the migration.
   rm -f "${CONSUMER}/.env.local"
 
   printf '# my machine\nROS_DOMAIN_ID=42\nAPI_TOKEN=secret\n' > "${CONSUMER}/.env"
@@ -570,15 +562,17 @@ _assert_release_migrates_env() {
   run env TEMPLATE_REMOTE="file://${CUR_BARE}" "${_upgrade}" "${NEXT_VER}"
   assert_success
 
-  # The user's file survived, under the name that is now the user's.
+  assert [ ! -e "${CONSUMER}/.env.local" ]
+  run cat "${CONSUMER}/.env"
+  assert_output $'# my machine\nROS_DOMAIN_ID=42\nAPI_TOKEN=secret'
+
+  run bash "${CONSUMER}/script/setup.sh" apply
+  assert_success
+
   assert [ -f "${CONSUMER}/.env.local" ]
   run cat "${CONSUMER}/.env.local"
   assert_output --partial "ROS_DOMAIN_ID=42"
   assert_output --partial "API_TOKEN=secret"
-  # The name it vacated is ours again: init.sh's own `setup apply` has
-  # already regenerated `.env` by the time the upgrade returns, and that
-  # regeneration carries none of the user's values -- which is precisely
-  # the overwrite the migration exists to get ahead of.
   assert [ -f "${CONSUMER}/.env" ]
   run cat "${CONSUMER}/.env"
   assert_output --partial "Auto-generated"
@@ -665,21 +659,6 @@ _resolve_consumer_env() {
 #   converter's own unit arms assert its conversion, and the resync's
 #   protected-path arm is satisfied by the comment-only file the following
 #   apply re-scaffolds under the same name.
-#
-#   Two upgrades, because today's fixture window and tomorrow's put the
-#   operator's file in different places and the arm has to hold in both.
-#   Every release the window can currently supply predates the `.env` ->
-#   `.env.local` rule flip (base#868), so the file the seeded release loads is
-#   `.env`: `_migrate_env_to_local` moves it inside the FIRST resync
-#   (init.sh:1211) and the converter would take it away again further down
-#   that same resync, which is the arm that goes red today. Once the window
-#   slides onto a release past base#868 the seeded file is already the override
-#   file, the first upgrade stops being a migration, and the resync that
-#   runs with an override file simply sitting there -- the steady state
-#   every consumer is permanently in -- is the SECOND one. Asserting after
-#   both is what keeps this arm asking base#1163's question across that
-#   slide instead of going quiet, the way base#1084 records the base#1077 arms
-#   doing.
 #
 #   The sibling base#868 arm cannot stand in for either half: it reads
 #   `.env.local` by name and the loss recreates that name as a comment-only
@@ -1646,4 +1625,345 @@ _set_consumer_lifecycle_restart() {
 
   run _consumer_lifecycle_restart
   assert_output "no"
+}
+
+_i3037_conf_fp() {
+  local _dir="$1" _f
+  for _f in .setup.conf .setup.conf.bak .setup.conf.local .setup.conf.local.bak; do
+    [[ -e "${_dir}/${_f}" ]] || continue
+    printf '%s %s %s\n' "${_f}" "$(stat -c %a "${_dir}/${_f}")" "$(sha256sum < "${_dir}/${_f}")"
+  done
+}
+
+_i3037_mock_bin() {
+  local _fail_sed="${1:-0}" _dir="${BATS_TEST_TMPDIR}/mock" _real_sed
+  _real_sed="$(command -v sed)"
+  rm -rf "${_dir}"
+  mkdir -p "${_dir}"
+  printf '#!/bin/bash\ncase "$1" in\n  image) exit 0 ;;\n  run) exec /usr/local/bin/toml-bridge --tables ;;\n  *) exit 1 ;;\nesac\n' > "${_dir}/docker"
+  chmod +x "${_dir}/docker"
+  if [[ "${_fail_sed}" == "1" ]]; then
+    printf '#!/bin/bash\nfor _a in "$@"; do\n  case "${_a}" in *main.yaml) exit 4 ;; esac\ndone\nexec %q "$@"\n' "${_real_sed}" > "${_dir}/sed"
+    chmod +x "${_dir}/sed"
+  fi
+}
+
+_i3037_seed_old_consumer() {
+  local _with_bak="${1:-1}" _tag _work
+  _seed_current_remote
+  if _window_reaches 1; then
+    _tag="$(_release_tag 1)"
+    _seed_released_remote "${_tag}"
+  else
+    _tag="v0.43.0-rc9"
+    _work="${BATS_TEST_TMPDIR}/released"
+    _copy_tree /source "${_work}" --exclude=./.git --exclude=./.prev-release --exclude=./coverage --exclude=./log
+    printf '%s\n' "${_tag}" > "${_work}/.version"
+    _git_init_repo "${_work}"
+    git -C "${_work}" add -A
+    git -C "${_work}" commit -q -m "${_tag}"
+    git -C "${_work}" tag "${_tag}"
+    git init --bare -q "${OLD_BARE}"
+    git -C "${_work}" push -q "${OLD_BARE}" "${_tag}"
+  fi
+  _seed_consumer "${_tag}"
+  git -C "${CONSUMER}" rm -q --cached --ignore-unmatch setup.toml .setup.conf
+  rm -f "${CONSUMER}/setup.toml" "${CONSUMER}/.setup.conf"
+  grep -vE '\.bak\.\[0-9\]\*$' "${CONSUMER}/.gitignore" > "${BATS_TEST_TMPDIR}/gi"
+  mv "${BATS_TEST_TMPDIR}/gi" "${CONSUMER}/.gitignore"
+  mkdir -p "${CONSUMER}/.github/workflows"
+  printf 'jobs:\n  b:\n    uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@%s\n' "${_tag}" > "${CONSUMER}/.github/workflows/main.yaml"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "chore: pre-upgrade state"
+  printf '[network]\nipc = private\n' > "${CONSUMER}/.setup.conf"
+  printf '[resources]\nshm_size = 777m\n' > "${CONSUMER}/.setup.conf.local"
+  if [[ "${_with_bak}" == "1" ]]; then
+    printf '# OLD\n' > "${CONSUMER}/.setup.conf.bak"
+    printf '# OLD local\n' > "${CONSUMER}/.setup.conf.local.bak"
+  fi
+  chmod 600 "${CONSUMER}"/.setup.conf*
+  _i3037_conf_fp "${CONSUMER}" > "${BATS_TEST_TMPDIR}/cr.before"
+}
+
+_i3037_assert_post_build() {
+  local _dir="$1" _before="$2" _want="$3" _s _f
+  grep -Fx 'IPC_MODE=private' "${_dir}/.env.generated"
+  grep -qE 'shm_size:.*777m' "${_dir}/compose.yaml"
+  while read -r _ _ _s _; do
+    sha256sum "${_dir}"/.setup.conf* 2>/dev/null | grep -Fq "${_s}"
+  done < "${_before}"
+  refute [ -e "${_dir}/.setup.conf" ]
+  refute [ -e "${_dir}/.setup.conf.local" ]
+  for _f in "${_dir}"/.setup.conf*; do
+    assert_equal "$(stat -c %a "${_f}")" "600"
+    git -C "${_dir}" check-ignore -q "${_f#"${_dir}/"}"
+  done
+  assert_equal "$(find "${_dir}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "${_want}"
+  assert_equal "$(find "${_dir}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "${_want}"
+}
+
+_i3037_run_rollback_and_retry() {
+  local _with_bak="$1" _want_baks="$2" _head _upgrade
+  _window_written
+  if ! _window_reaches 1; then
+    _i3037_rc9_window
+  fi
+  _i3037_seed_old_consumer "${_with_bak}"
+  _head="$(git -C "${CONSUMER}" rev-parse HEAD)"
+  _upgrade="$(_released_entry upgrade.sh)"
+  _i3037_mock_bin 1
+  cd "${CONSUMER}"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    TEMPLATE_REMOTE="file://${CUR_BARE}" "${_upgrade}" "${NEXT_VER}"
+  assert_failure 4
+  assert_output --partial 'setup.toml'
+  assert_output --partial 'repo restored to pre-upgrade state'
+  assert_equal "$(git -C "${CONSUMER}" rev-parse HEAD)" "${_head}"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  refute [ -e "${CONSUMER}/setup.toml" ]
+  refute [ -e "${CONSUMER}/.setup.conf.bak.1" ]
+  refute [ -e "${CONSUMER}/.setup.conf.local.bak.1" ]
+
+  _i3037_mock_bin 0
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json TEMPLATE_REMOTE="file://${CUR_BARE}" "${_upgrade}" "${NEXT_VER}"
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  assert_output --partial 'setup.toml'
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  _i3037_assert_post_build "${CONSUMER}" "${BATS_TEST_TMPDIR}/cr.before" "${_want_baks}"
+
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "${_want_baks}"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "${_want_baks}"
+}
+
+@test "a released upgrade.sh failing after init keeps .setup.conf, .setup.conf.local and prior backups, and retry + build uses old settings (#3037)" {
+  _i3037_run_rollback_and_retry 1 2
+}
+
+@test "a released upgrade.sh failing after init keeps .setup.conf and .setup.conf.local without prior backups (#3037)" {
+  _i3037_run_rollback_and_retry 0 1
+}
+
+_i3037_rc9_window() {
+  local _tag="v0.43.0-rc9" _blob="c6684937bf84f75cddae4c2b414a08163091b40d" _fixture
+  _fixture="/source/test/fixtures/released/${_tag}/upgrade.sh.txt"
+  assert_equal "$(cd "${BATS_TEST_TMPDIR}" && git hash-object --no-filters "${_fixture}")" "${_blob}"
+  PREV_RELEASE_DIR="${BATS_TEST_TMPDIR}/prev-release"
+  TAGS_FILE="${PREV_RELEASE_DIR}/tags.txt"
+  _copy_tree /source "${PREV_RELEASE_DIR}/${_tag}" \
+    --exclude=./.git --exclude=./.prev-release --exclude=./coverage --exclude=./log
+  printf '%s\n' "${_tag}" > "${PREV_RELEASE_DIR}/${_tag}/.version"
+  cat "${_fixture}" > "${PREV_RELEASE_DIR}/${_tag}/dist/script/base/upgrade.sh"
+  printf '%s\n' "${_tag}" > "${TAGS_FILE}"
+}
+
+_i3037_rc9_upgrade() {
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json TEMPLATE_REMOTE="file://${CUR_BARE}" \
+    ./.base/dist/script/base/upgrade.sh "${NEXT_VER}"
+}
+
+_i3037_rc9_rollback_and_retry() {
+  local _with_bak="$1" _want_baks="$2" _head
+  _i3037_rc9_window
+  _i3037_seed_old_consumer "${_with_bak}"
+  cd "${CONSUMER}"
+  assert_equal "$(git rev-parse HEAD:.base/dist/script/base/upgrade.sh)" "c6684937bf84f75cddae4c2b414a08163091b40d"
+  _head="$(git rev-parse HEAD)"
+
+  _i3037_mock_bin 1
+  _i3037_rc9_upgrade
+  assert_failure 4
+  assert_output --partial 'setup.toml'
+  assert_output --partial 'upgrade_rollback_started'
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  refute [ -e .setup.conf.bak.1 ]
+  refute [ -e .setup.conf.local.bak.1 ]
+
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run git log --name-only --format= "${_head}..HEAD" -- '.setup.conf*'
+  assert_success
+  assert_output ""
+
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  _i3037_assert_post_build "${CONSUMER}" "${BATS_TEST_TMPDIR}/cr.before" "${_want_baks}"
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files and prior backups, never commits them, and the retry builds with them (#3037)" {
+  _i3037_rc9_rollback_and_retry 1 2
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files in place when no backup exists (#3037)" {
+  _i3037_rc9_rollback_and_retry 0 1
+}
+
+_i3037_rc9_fail_once() {
+  local _head
+  _i3037_rc9_window
+  _i3037_seed_old_consumer 1
+  cd "${CONSUMER}"
+  assert_equal "$(git rev-parse HEAD:.base/dist/script/base/upgrade.sh)" "c6684937bf84f75cddae4c2b414a08163091b40d"
+  _head="$(git rev-parse HEAD)"
+  _i3037_mock_bin 1
+  _i3037_rc9_upgrade
+  assert_failure 4
+  assert_output --partial 'setup.toml'
+  assert_output --partial 'upgrade_rollback_started'
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  refute [ -e .setup.conf.bak.1 ]
+  refute [ -e .setup.conf.local.bak.1 ]
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh failing after init adopts .setup.conf.local edits made before retry (#3037)" {
+  local _s _f
+  _i3037_rc9_fail_once
+  printf '[resources]\nshm_size = 888m\n' > "${CONSUMER}/.setup.conf.local"
+  chmod 600 "${CONSUMER}/.setup.conf.local"
+  _i3037_conf_fp "${CONSUMER}" > "${BATS_TEST_TMPDIR}/cr.before"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  grep -Fq 'shm_size = "888m"' "${CONSUMER}/setup.local.toml"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  grep -Fx 'IPC_MODE=private' "${CONSUMER}/.env.generated"
+  grep -qE 'shm_size:.*888m' "${CONSUMER}/compose.yaml"
+  run grep -qE 'shm_size:.*777m' "${CONSUMER}/compose.yaml"
+  assert_failure
+  while read -r _ _ _s _; do
+    sha256sum "${CONSUMER}"/.setup.conf* 2>/dev/null | grep -Fq "${_s}"
+  done < "${BATS_TEST_TMPDIR}/cr.before"
+  refute [ -e "${CONSUMER}/.setup.conf" ]
+  refute [ -e "${CONSUMER}/.setup.conf.local" ]
+  for _f in "${CONSUMER}"/.setup.conf*; do
+    assert_equal "$(stat -c %a "${_f}")" "600"
+    git -C "${CONSUMER}" check-ignore -q "${_f#"${CONSUMER}/"}"
+  done
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and modified .setup.conf.local with warning (#3037)" {
+  _i3037_rc9_fail_once
+  printf '[resources]\nshm_size = "999m"\n' > "${CONSUMER}/setup.local.toml"
+  printf '[resources]\nshm_size = 888m\n' > "${CONSUMER}/.setup.conf.local"
+  chmod 600 "${CONSUMER}/.setup.conf.local"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  grep -Fq 'shm_size = "999m"' "${CONSUMER}/setup.local.toml"
+  grep -Fq 'shm_size = 888m' "${CONSUMER}/.setup.conf.local"
+  grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test bash script/build.sh --dry-run
+  assert_success
+  grep -qE 'shm_size:.*999m' "${CONSUMER}/compose.yaml"
+  grep -Fq 'shm_size = 888m' "${CONSUMER}/.setup.conf.local"
+  refute [ -e "${CONSUMER}/.setup.conf.local.bak.1" ]
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)" {
+  _i3037_rc9_fail_once
+  printf '[resources]\nshm_size = "999m"\n' > "${CONSUMER}/setup.local.toml"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  grep -Fq 'shm_size = "999m"' "${CONSUMER}/setup.local.toml"
+  grep -Fq 'shm_size = 777m' "${CONSUMER}/.setup.conf.local"
+  grep -F '.setup.conf.local' <<< "${output}" | grep -Fq 'setup.local.toml'
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)" {
+  local _s _f
+  _i3037_rc9_fail_once
+  printf 'note\n' > "${CONSUMER}/note.txt"
+  git -C "${CONSUMER}" add note.txt
+  git -C "${CONSUMER}" commit -q -m "chore: commit before retry"
+  printf '[resources]\nshm_size = 888m\n' > "${CONSUMER}/.setup.conf.local"
+  chmod 600 "${CONSUMER}/.setup.conf.local"
+  _i3037_conf_fp "${CONSUMER}" > "${BATS_TEST_TMPDIR}/cr.before"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  refute_output --partial 'upgrade_source_ignored'
+  grep -Fq 'shm_size = "888m"' "${CONSUMER}/setup.local.toml"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  grep -Fx 'IPC_MODE=private' "${CONSUMER}/.env.generated"
+  grep -qE 'shm_size:.*888m' "${CONSUMER}/compose.yaml"
+  run grep -qE 'shm_size:.*777m' "${CONSUMER}/compose.yaml"
+  assert_failure
+  while read -r _ _ _s _; do
+    sha256sum "${CONSUMER}"/.setup.conf* 2>/dev/null | grep -Fq "${_s}"
+  done < "${BATS_TEST_TMPDIR}/cr.before"
+  refute [ -e "${CONSUMER}/.setup.conf" ]
+  refute [ -e "${CONSUMER}/.setup.conf.local" ]
+  for _f in "${CONSUMER}"/.setup.conf*; do
+    assert_equal "$(stat -c %a "${_f}")" "600"
+    git -C "${CONSUMER}" check-ignore -q "${_f#"${CONSUMER}/"}"
+  done
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
+}
+
+@test "the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)" {
+  _i3037_rc9_fail_once
+  printf 'note\n' > "${CONSUMER}/note.txt"
+  git -C "${CONSUMER}" add note.txt
+  git -C "${CONSUMER}" commit -q -m "chore: commit before retry"
+  _i3037_mock_bin 0
+  _i3037_rc9_upgrade
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  refute_output --partial 'upgrade_source_ignored'
+  grep -Fq 'shm_size = "777m"' "${CONSUMER}/setup.local.toml"
+  run _i3037_conf_fp "${CONSUMER}"
+  assert_output "$(cat "${BATS_TEST_TMPDIR}/cr.before")"
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  _i3037_assert_post_build "${CONSUMER}" "${BATS_TEST_TMPDIR}/cr.before" 2
+  run env PATH="${BATS_TEST_TMPDIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json bash script/build.sh --dry-run
+  assert_success
+  refute_output --partial 'upgrade_source_ignored'
+  refute_output --partial '.setup.conf'
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.bak*' | wc -l)" "2"
+  assert_equal "$(find "${CONSUMER}" -maxdepth 1 -name '.setup.conf.local.bak*' | wc -l)" "2"
 }

@@ -1641,6 +1641,14 @@ why the same defect shipped twice.
 | `setup set --local with inline comments matches across merged layers in config-gen and toml_bridge (#2982)` | - |
 | `TUI _write_setup_conf with inline comments matches between config-gen and toml_bridge (#2982)` | - |
 
+### test/bats/integration/setup_set_comments_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `setup set with inline comments and hash values matches between config-gen and toml_bridge (#2982)` | - |
+| `setup set --local with inline comments matches across merged layers in config-gen and toml_bridge (#2982)` | - |
+| `TUI _write_setup_conf with inline comments matches between config-gen and toml_bridge (#2982)` | - |
+
 ### test/bats/integration/smoke_layout_convergence_spec.bats (5)
 
 The two init.sh paths must converge on the smoke layout. Divergence here is

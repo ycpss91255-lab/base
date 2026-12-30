@@ -1305,11 +1305,10 @@ _b5_setup_tui() {
   assert_output --partial "/foo:/bar"
 }
 
-@test "_edit_list_section add reuses empty mount_1 slot instead of leapfrogging" {
+@test "_edit_list_section add reuses empty env_1 slot instead of leapfrogging" {
   _b5_setup_tui
-  # mount_1 cleared (empty value) + mount_2 populated.
-  _TUI_CURRENT[volumes.mount_1]=""
-  _TUI_CURRENT[volumes.mount_2]="/x:/y"
+  _TUI_CURRENT[environment.env_1]=""
+  _TUI_CURRENT[environment.env_2]="X=y"
 
   # _tui_menu runs inside a command substitution subshell, so a shell
   # counter wouldn't persist across calls. Use a file to sequence the
@@ -1328,18 +1327,16 @@ _b5_setup_tui() {
     return 0
   }
 
-  # _tui_inputbox supplies a new mount value.
   _tui_inputbox() {
-    printf '/new:/new'
+    printf 'NEW=1'
     return 0
   }
 
-  _edit_list_section volumes mount_
+  _edit_list_section environment env_
 
-  # Expect the new mount to land in mount_1 (the empty slot), not mount_3.
-  run _override_get "volumes.mount_1" ""
-  assert_output "/new:/new"
-  run _override_get "volumes.mount_3" ""
+  run _override_get "environment.env_1" ""
+  assert_output "NEW=1"
+  run _override_get "environment.env_3" ""
   assert_output ""
 }
 
