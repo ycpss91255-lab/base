@@ -2454,3 +2454,11 @@ _event_fixture() {
     grep -Eq '^events .*--until[= ][^ ]+' "$EXIT_LOG"
   fi
 }
+
+@test "run.sh treats a stop after the latest start as success" {
+  _event_fixture
+  export EVENT_MODE=stop
+  for code in 143 3 137; do
+    run -0 env CONTAINER_RC="$code" bash "$SANDBOX/run.sh" -t runtime
+  done
+}
