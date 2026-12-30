@@ -5151,3 +5151,32 @@ esac'
   ((_last_inspect < _first_run)) \
     || fail "an image inspect (line ${_last_inspect}) follows the first docker run (line ${_first_run})"
 }
+
+@test "show returns defaults for build.dedicated_builder and build.builder_max_used_space (#2481)" {
+  run main show build.dedicated_builder --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "false"
+  run main show build.builder_max_used_space --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "20GB"
+}
+
+@test "show keeps existing build.target_arch and build.network unchanged (#2481)" {
+  run main show build.target_arch --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output ""
+  run main show build.network --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "auto"
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set build.target_arch arm64 --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.target_arch --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "arm64"
+  run main set build.network host --base-path "${TEMP_DIR}"
+  assert_success
+  run main show build.network --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output "host"
+}
