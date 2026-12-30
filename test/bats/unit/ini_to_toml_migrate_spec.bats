@@ -2513,7 +2513,7 @@ EOF
     git check-ignore -q "setup.local.toml.bak$_suffix"
   done
   for _ignore in .gitignore .dockerignore; do
-    for _pattern in custom-entry setup.local.toml.bak 'setup.local.toml.bak.[0-9]*'; do
+    for _pattern in custom-entry setup.local.toml.bak 'setup.local.toml.bak.[0-9]' 'setup.local.toml.bak.[0-9][0-9]' 'setup.local.toml.bak.[0-9][0-9][0-9]'; do
       grep -Fxq "$_pattern" "$_ignore"
     done
   done
