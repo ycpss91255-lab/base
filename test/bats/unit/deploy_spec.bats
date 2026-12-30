@@ -1415,3 +1415,17 @@ _next_deploy_keeps_and_reports() {
   [[ ! -e "$work" ]]
   assert_output --partial "$work"
 }
+
+@test "_deploy_owner_gone: a caller IFS containing zero preserves the live owner's start time" {
+  local pid="$BASHPID" record start
+  record="$(_deploy_owner_record "$pid")"
+  start="$(_deploy_proc_start "$pid")"
+  run bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    IFS=" 0"
+    _deploy_proc_start "$1" || exit 3
+    _deploy_owner_gone "$2" "$2"
+  ' _ "$pid" "$record"
+  assert_failure 1
+  assert_output "$start"
+}
