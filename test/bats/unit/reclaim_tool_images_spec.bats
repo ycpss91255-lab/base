@@ -132,3 +132,17 @@ removed_only() {
   assert_success
   removed_only test-tools:555555555555
 }
+
+@test "prune skips absent tool Dockerfiles in live checkouts and still retires unused tags" {
+  local bridge
+  mkdir "$DATA/plain"
+  fixture "$DATA/partial"
+  rm -r "$DATA/partial/dockerfile/config-gen" "$DATA/partial/dockerfile/Dockerfile.config-gen"
+  bridge=$(derive "$DATA/partial" toml_bridge)
+  printf '%s\n' plain partial > "$DATA/networks"
+  printf '%s\n' "$bridge 1" 'config-gen:111111111111 2' \
+    'toml-bridge:222222222222 3' > "$DATA/images"
+  prune --keep 0
+  assert_success
+  removed_only config-gen:111111111111 toml-bridge:222222222222
+}

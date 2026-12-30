@@ -6964,7 +6964,7 @@ the capture (#965).
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
-### test/bats/unit/reclaim_tool_images_spec.bats (7)
+### test/bats/unit/reclaim_tool_images_spec.bats (8)
 
 | Test | Description |
 |------|-------------|
@@ -6975,6 +6975,7 @@ the capture (#965).
 | `prune refuses all removals and names a live checkout with missing config-gen input` | - |
 | `prune dry-run lists both tools without invoking rmi` | - |
 | `prune ignores local registry malformed and unknown-age tags` | - |
+| `prune skips absent tool Dockerfiles in live checkouts and still retires unused tags` | - |
 
 ### test/bats/unit/reclaim_wiring_spec.bats (32)
 
