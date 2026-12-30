@@ -2278,3 +2278,56 @@ _i3037_subtree_add_repo() {
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
 }
+
+@test "upgrade init succeeds when existing TOML does not need reading an unreadable INI (#3037)" {
+  local _repo="${TEMP_DIR}/unreadable-norec" _repo2="${TEMP_DIR}/unreadable-edited" _real_sha
+  _i3037_mock_docker
+  _real_sha="$(command -v sha256sum)"
+  printf '#!/bin/bash\n_in="$(readlink /proc/self/fd/0 2>/dev/null || true)"\ncase "${_in}" in\n  */.setup.conf|*/.setup.conf.local) echo "sha256sum: ${_in}: Permission denied" >&2; exit 1 ;;\nesac\nfor _a in "$@"; do\n  case "${_a}" in\n    */.setup.conf|*/.setup.conf.local|.setup.conf|.setup.conf.local) echo "sha256sum: ${_a}: Permission denied" >&2; exit 1 ;;\n  esac\ndone\nexec %q "$@"\n' "${_real_sha}" > "${TEMP_DIR}/mock/sha256sum"
+  chmod +x "${TEMP_DIR}/mock/sha256sum"
+
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  printf '[network]\nipc = "shareable"\n' > "${_repo}/setup.toml"
+  printf '[resources]\nshm_size = "999m"\n' > "${_repo}/setup.local.toml"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  grep -Fq 'ipc = "shareable"' "${_repo}/setup.toml"
+  grep -Fq 'shm_size = "999m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+
+  _i3037_init_repo "${_repo2}"
+  _i3037_upgrade_merge "${_repo2}"
+  _i3037_seed_untracked_ini "${_repo2}"
+  cd "${_repo2}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_failure
+  rm -f "${TEMP_DIR}/mock/sha256sum"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  printf '[network]\nipc = "shareable"\n' > "${_repo2}/setup.toml"
+  printf '[resources]\nshm_size = "999m"\n' > "${_repo2}/setup.local.toml"
+  git -C "${_repo2}" add setup.toml
+  git -C "${_repo2}" commit -q -m "chore: edit setup.toml"
+  _i3037_upgrade_merge "${_repo2}"
+  printf '#!/bin/bash\n_in="$(readlink /proc/self/fd/0 2>/dev/null || true)"\ncase "${_in}" in\n  */.setup.conf|*/.setup.conf.local) echo "sha256sum: ${_in}: Permission denied" >&2; exit 1 ;;\nesac\nfor _a in "$@"; do\n  case "${_a}" in\n    */.setup.conf|*/.setup.conf.local|.setup.conf|.setup.conf.local) echo "sha256sum: ${_a}: Permission denied" >&2; exit 1 ;;\n  esac\ndone\nexec %q "$@"\n' "${_real_sha}" > "${TEMP_DIR}/mock/sha256sum"
+  chmod +x "${TEMP_DIR}/mock/sha256sum"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  rm -f "${TEMP_DIR}/mock/sha256sum"
+  assert_success
+  grep -Fq 'ipc = "shareable"' "${_repo2}/setup.toml"
+  grep -Fq 'shm_size = "999m"' "${_repo2}/setup.local.toml"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo2}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo2}/.setup.conf.local"
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+}
