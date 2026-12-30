@@ -4749,7 +4749,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (98)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (99)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4862,6 +4862,7 @@ the source INI where it was, writes no target, and says so
 | `upgrade init keeps active TOML when only a later upgrade was rolled back and INI is edited before retry (#3037)` | - |
 | `upgrade init skips ancestry checks for unchanged INI after a pruned merge (#3037)` | - |
 | `upgrade init treats a pruned merge as rollback only for unedited TOML (#3037)` | - |
+| `upgrade retry keeps real local TOML backups private and out of Git and Docker (#3037)` | - |
 
 ### test/bats/unit/init_existing_repo_signals_spec.bats (6)
 

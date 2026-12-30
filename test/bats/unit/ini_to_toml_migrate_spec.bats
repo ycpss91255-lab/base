@@ -2482,3 +2482,39 @@ EOF
   assert_output --partial '.setup.conf.local'
   refute [ -e setup.local.toml.bak ]
 }
+
+@test "upgrade retry keeps real local TOML backups private and out of Git and Docker (#3037)" {
+  local _repo="$TEMP_DIR/consumer" _value _suffix _pattern _ignore
+  _i3037_mock_docker
+  _i3037_init_repo "$_repo"
+  _i3037_seed_untracked_ini "$_repo"
+  cd "$_repo"
+  printf 'setup.local.toml\ncustom-entry\n' > .gitignore
+  cp .gitignore .dockerignore
+  git add .gitignore .dockerignore
+  git commit -qm 'existing ignore files'
+  _i3037_run_upgrade_init
+  _suffix=''
+  for _value in 888m 999m; do
+    chmod 600 setup.local.toml
+    cp setup.local.toml "$TEMP_DIR/prior"
+    git reset -q --hard HEAD^1
+    rm -f setup.toml
+    printf '[resources]\nshm_size = %s\n' "$_value" > .setup.conf.local
+    _i3037_run_upgrade_init
+    cmp "$TEMP_DIR/prior" "setup.local.toml.bak$_suffix"
+    assert_equal "$(stat -c %a "setup.local.toml.bak$_suffix")" 600
+    grep -Fq "shm_size = \"$_value\"" setup.local.toml
+    _suffix=.1
+  done
+  git add -A
+  assert_equal "$(git ls-files -- setup.local.toml.bak setup.local.toml.bak.1)" ''
+  for _suffix in '' .1; do
+    git check-ignore -q "setup.local.toml.bak$_suffix"
+  done
+  for _ignore in .gitignore .dockerignore; do
+    for _pattern in custom-entry setup.local.toml.bak 'setup.local.toml.bak.[0-9]*'; do
+      grep -Fxq "$_pattern" "$_ignore"
+    done
+  done
+}
