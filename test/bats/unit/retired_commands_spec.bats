@@ -218,3 +218,15 @@ $output"
     done
   done
 }
+
+@test "consumer Makefile owns every make command and local recipes match by full name" {
+  mkdir -p script/local
+  echo 'all:' > Makefile
+  printf '%s\n' 'exec *args:' '    true' 'build-all:' '    true' > script/local/justfile.local
+  printf '%s\n' 'make build' 'make upgrade' 'just exec' 'just build' './exec.sh' > README
+  git add -A
+  _scan
+  _expect README 4 'just build' 'just docker build'
+  _expect README 5 ./exec.sh 'just docker exec'
+  assert_equal "${#lines[@]}" 3
+}
