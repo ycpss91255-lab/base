@@ -1149,48 +1149,92 @@ _reclaim_keep_window() {
   fi
 }
 
-# _reclaim_tool_tags <repo_root> [keep]
-#
-# Retires local `test-tools:<12hex>` images down to a bounded set: every
-# tag a live checkout resolves (this tree's included) and the <keep> most
-# recently created besides. Everything else is content the machine can
-# rebuild and no checkout on it asks for.
-#
-# The recency window on top of the pinned set is the hedge for the tag
-# whose checkout has moved on but which a branch switch would ask for again
-# in a minute.
-#
-# THIS ONE IS NEVER AUTOMATIC, and the reason is the difference between the
-# two halves of `--reclaim`. The project rule acts on a proof carried by
-# the artifact: this network says which checkout made it, and that checkout
-# is gone. No such proof exists for an image. The tooling tag is
-# content-hash shared ON PURPOSE, so an artifact can name the checkout that
-# BUILT a tag but never the checkouts that use it, and the pinned set below
-# is therefore a measurement of what this collector can currently see --
-# every checkout that has run the suite since the label existed -- rather
-# than evidence that nothing else wants the rest. Two things were measured
-# on the shared host rather than argued: wired into the end of `just test`,
-# the first automatic run retired one tooling image nobody had asked it to;
-# and with the recency window taken out of the way
-# (`--tool-tags --keep 0 --dry-run`) the retention names
-# `test-tools:d717a7bbd9bc` a victim -- the tag the live worktree
-# base-946 resolves, which is not pinned only because that checkout has not
-# run under this label yet. The window is what happens to cover that gap
-# today; it is a hedge, not a proof, and it covers less as tags accumulate.
-# The cost is a rebuild rather than data, which is exactly the point: a
-# removal resting on a measurement is a cost imposed on someone else, so it
-# stays behind an explicit `just docker prune --tool-tags` / `--reclaim`,
-# beside --volumes and --worktree-orphans, and out of anything that runs
-# unasked.
-#
-# ANYTHING ELSE IS LEFT ALONE, by name: an image in another repository, a
-# registry-qualified tag, `test-tools:local`, a tag whose suffix is not 12
-# hex digits, and an image whose creation time cannot be read. A docker
-# read that FAILED aborts before a single removal, for the same reason it
-# does in the project rule, and so does a live checkout whose tooling tag
-# CANNOT BE RESOLVED: "unknown" is not "unpinned", and the pin it would
-# have carried is exactly the one the sweep would otherwise retire.
 _reclaim_tool_tags() {
+  local _rc=0
+  _reclaim_hash_tags "$@" || _rc=1
+  _reclaim_version_tags "$@" || _rc=1
+  return "${_rc}"
+}
+
+_reclaim_pinned_versions() {
+  local -n _pins="$2"
+  local -a _paths=()
+  local _dirs _path _file _version _tag
+  if ! _reclaim_live_checkouts _paths; then
+    _log_err reclaim reclaim_artifacts_unreadable "display=cannot list networks for version tags."
+    return 1
+  fi
+  _paths+=("$1")
+  if ! _dirs="$(docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null)"; then
+    _log_err reclaim reclaim_containers_unreadable "display=cannot list Compose working directories."
+    return 1
+  fi
+  while IFS= read -r _path; do
+    [[ "${_path}" == /* && -d "${_path}" ]] || continue
+    _paths+=("${_path}")
+  done <<< "${_dirs}"
+  for _path in "${_paths[@]}"; do
+    [[ -f "${_path%/}/.base/dockerfile/Dockerfile.test-tools" ]] || continue
+    _file="${_path%/}/.base/.version"
+    if [[ ! -f "${_file}" ]] || ! _version="$(tr -d '[:space:]' < "${_file}")" || [[ -z "${_version}" ]]; then
+      _log_err reclaim reclaim_tool_input_unreadable \
+        "display=cannot resolve test-tools version for ${_path}." "path=${_file}"
+      return 1
+    fi
+    _tag="${_RECLAIM_TOOL_REPO}:${_version}"
+    _reclaim_in_list "${_tag}" "${_pins[@]}" || _pins+=("${_tag}")
+  done
+}
+
+_reclaim_version_tags() {
+  local _images _ref _created _users _ordered _keep="${2-}"
+  local -a _tags=() _pinned=() _dated=() _victims=()
+  if ! _images="$(_reclaim_docker_images)"; then
+    _log_err reclaim reclaim_artifacts_unreadable "display=cannot list images for version tags."
+    return 1
+  fi
+  while IFS= read -r _ref; do
+    [[ "${_ref}" =~ ^test-tools:v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || continue
+    _tags+=("${_ref}")
+  done <<< "${_images}"
+  (( ${#_tags[@]} )) || return 0
+  _reclaim_pinned_versions "$1" _pinned || return 1
+  [[ -n "${_keep}" ]] || _keep="$(_reclaim_keep_window "${#_pinned[@]}")"
+  [[ "${_keep}" =~ ^[0-9]+$ ]] || return 1
+  for _ref in "${_tags[@]}"; do
+    _reclaim_in_list "${_ref}" "${_pinned[@]}" && continue
+    if ! _users="$(docker ps -aq --filter "ancestor=${_ref}" 2>/dev/null)"; then
+      _log_err reclaim reclaim_containers_unreadable "display=cannot check containers using ${_ref}."
+      return 1
+    fi
+    [[ -z "${_users}" ]] || continue
+    _created="$(_reclaim_created_epoch image "${_ref}")"
+    [[ -n "${_created}" ]] || continue
+    _dated+=("${_created}"$'\t'"${_ref}")
+  done
+  (( ${#_dated[@]} )) || return 0
+  _ordered="$(printf '%s\n' "${_dated[@]}" | sort -rn)" || return 1
+  while IFS=$'\t' read -r _created _ref; do
+    if (( 10#${_keep} > 0 )); then
+      _keep=$(( 10#${_keep} - 1 ))
+      continue
+    fi
+    _victims+=("${_ref}")
+  done <<< "${_ordered}"
+  (( ${#_victims[@]} )) || return 0
+  if [[ "${DRY_RUN:-false}" == true ]]; then
+    _log_info reclaim reclaim_tool_tags_dry_run "display=would retire version tags: ${_victims[*]}" "count=${#_victims[@]}"
+    return 0
+  fi
+  _log_info reclaim reclaim_tool_tag_retired "display=retiring version tags: ${_victims[*]}" "count=${#_victims[@]}"
+  for _ref in "${_victims[@]}"; do
+    docker rmi "${_ref}" >/dev/null 2>&1 || _log_warn reclaim reclaim_tool_tag_rm_failed \
+      "display=could not retire ${_ref} (in use, or already gone); leaving it." "image=${_ref}"
+  done
+  return 0
+}
+
+_reclaim_hash_tags() {
   local _root="${1:?_reclaim_tool_tags requires <repo_root>}"
 
   # The collector has said why when it fails, naming the checkout whose

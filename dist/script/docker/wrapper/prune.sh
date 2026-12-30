@@ -105,12 +105,13 @@ usage() {
                     的輸入（沒有這個 label——本機制之前建立的 network 全都如此、label
                     不是絕對路徑、讀不到建立時間）一律「不動」；docker 讀取失敗則直接
                     中止、不刪任何東西。
-  --tool-tags       將本機 `test-tools:<12hex>` image 收斂到「仍存在的 checkout 會解析
-                    到的 tag」加上最近 --keep 個。已發布 / 被指定的 tag 永遠不碰。
+  --tool-tags       回收本機 test-tools 的 12 碼雜湊與版本標籤（含 RC）。
+                    保留現存 checkout 所需的標籤與容器使用的版本。其他下游 repo
+                    若沒有容器也沒有網路路徑標籤，其版本只靠最近 N 個名額保留。
   --grace DURATION  --orphan-projects 的保護窗（預設 6h，或 BASE_RECLAIM_GRACE）。
                     路徑還在本身已經保住正在跑的 checkout；這個窗是留給「路徑因搬移
                     或重建而短暫不存在」的情況。調大只會刪更少。
-  --keep N          --tool-tags 額外保留的最近 tag 數（預設＝仍存在的 checkout 解析出
+  --keep N          雜湊與版本各額外保留最近 N 個（預設為各類現存 checkout 解析出
                     的相異 tag 數，下限 3，或 BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
                     清理由已移除 worktree 所遺留的 tagged image (#388)。對每個
@@ -178,12 +179,13 @@ EOF
                     的输入（没有这个 label——本机制之前创建的 network 全都如此、label
                     不是绝对路径、读不到创建时间）一律「不动」；docker 读取失败则直接
                     中止、不删任何东西。
-  --tool-tags       将本机 `test-tools:<12hex>` image 收敛到「仍存在的 checkout 会解析
-                    到的 tag」加上最近 --keep 个。已发布 / 被指定的 tag 永远不碰。
+  --tool-tags       回收本机 test-tools 的 12 位哈希与版本标签（含 RC）。
+                    保留现存 checkout 所需的标签与容器使用的版本。其他下游 repo
+                    若没有容器也没有网络路径标签，其版本只靠最近 N 个名额保留。
   --grace DURATION  --orphan-projects 的保护窗（默认 6h，或 BASE_RECLAIM_GRACE）。
                     路径还在本身已经保住正在跑的 checkout；这个窗是留给「路径因搬移
                     或重建而短暂不存在」的情况。调大只会删更少。
-  --keep N          --tool-tags 额外保留的最近 tag 数（默认＝仍存在的 checkout 解析出
+  --keep N          哈希与版本各额外保留最近 N 个（默认为各类现存 checkout 解析出
                     的相异 tag 数，下限 3，或 BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
                     清理由已移除 worktree 遗留的 tagged image (#388)。对每个
@@ -256,14 +258,15 @@ EOF
                     network はすべてそう、label が絶対パスでない、作成時刻が読めない）
                     はすべて「触れない」。docker の読み取りが失敗した場合は何も削除
                     せず中止します。
-  --tool-tags       ローカルの `test-tools:<12hex>` image を、まだ存在する checkout が
-                    解決する tag ＋ 直近 --keep 個に収束させます。公開済み / 指定済みの
-                    tag は決して触れません。
+  --tool-tags       ローカルの test-tools の 12 桁のハッシュとバージョン（RC 含む）
+                    のタグを整理します。現存する checkout が必要とするタグと
+                    コンテナが使うバージョンは保持します。コンテナもネットワークの
+                    パスラベルもない他の下流リポジトリは直近 N 件のみで保護されます。
   --grace DURATION  --orphan-projects の保護ウィンドウ（既定 6h、または
                     BASE_RECLAIM_GRACE）。パスが在ること自体が実行中の checkout を
                     既に守るので、このウィンドウは「移動や再作成でパスが一時的に
                     消えている」場合のためのものです。大きくすると削除は減るだけです。
-  --keep N          --tool-tags が追加で保持する直近 tag 数（既定＝まだ存在する
+  --keep N          ハッシュとバージョンごとに直近 N 件を追加で保持（既定＝現存する
                     checkout が解決する相異なる tag の数、下限 3、または
                     BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
@@ -357,11 +360,11 @@ Options:
                     absolute path, an unreadable creation time -- is LEFT
                     ALONE, and a docker read that FAILS aborts without
                     removing anything.
-  --tool-tags       Retire local `test-tools:<12hex>` images down to the tags
-                    a checkout that still exists resolves, plus the --keep
-                    most recent. Published / pinned tags (`test-tools:local`,
-                    a registry-qualified tag, any other repository) are never
-                    touched.
+  --tool-tags       Retire local test-tools 12-hex and version tags (including
+                    RCs). Keep tags needed by live checkouts and versions used
+                    by containers. Other downstream repos with no container
+                    or network path label rely solely on the newest N tags.
+                    Registry-qualified tags and test-tools:local are untouched.
   --grace DURATION  How recent an artifact must be for --orphan-projects to
                     leave it alone regardless (default 6h, or
                     BASE_RECLAIM_GRACE). A checkout that is there already
@@ -369,10 +372,9 @@ Options:
                     path that is momentarily absent because something is
                     moving or re-creating it. Raising it only ever removes
                     less.
-  --keep N          How many recent tooling tags --tool-tags keeps on top of
-                    the ones live checkouts resolve (default: the number of
-                    distinct tags those checkouts resolve, floor 3, or
-                    BASE_TOOL_TAGS_KEEP).
+  --keep N          Keep the newest N additional tags separately for hashes
+                    and versions (default per class: distinct tags resolved
+                    by live checkouts, minimum 3, or BASE_TOOL_TAGS_KEEP).
   --worktree-orphans
                     Remove tagged images left behind by removed worktrees (#388).
                     For each image `<owner>/<name>-<suffix>:<tag>`, check if
