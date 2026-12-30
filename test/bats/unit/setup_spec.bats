@@ -2795,3 +2795,44 @@ exec '${_real_stat}' \"\$@\""
     assert [ ! -e "${_repo}/.env.generated" ]
   done
 }
+
+@test "direct setup.sh apply stops without generating output when bootstrapping setup.toml fails (#3139)" {
+  local _mode _repo_link _repo_write _real_mktemp
+  _real_mktemp="$(command -v mktemp)"
+  for _mode in direct sourced; do
+    _repo_link="${TEMP_DIR}/repo_link_${_mode}"
+    mkdir -p "${_repo_link}"
+    ln -s "${TEMP_DIR}/missing/setup.toml" "${_repo_link}/setup.toml"
+    if [[ "${_mode}" == direct ]]; then
+      run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_repo_link}"
+    else
+      _run_setup_apply_args --base-path "${_repo_link}"
+    fi
+    assert_failure
+    assert [ ! -e "${_repo_link}/compose.yaml" ]
+    assert [ ! -e "${_repo_link}/.env.generated" ]
+  done
+
+  mock_cmd mktemp "case \"\${1-}\" in
+  *setup.toml.*)
+    : > '${TEMP_DIR}/mktemp_hit'
+    exit 1
+    ;;
+esac
+exec '${_real_mktemp}' \"\$@\""
+
+  for _mode in direct sourced; do
+    _repo_write="${TEMP_DIR}/repo_write_${_mode}"
+    mkdir -p "${_repo_write}"
+    rm -f "${TEMP_DIR}/mktemp_hit"
+    if [[ "${_mode}" == direct ]]; then
+      run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_repo_write}"
+    else
+      _run_setup_apply_args --base-path "${_repo_write}"
+    fi
+    assert_failure
+    assert [ -e "${TEMP_DIR}/mktemp_hit" ]
+    assert [ ! -e "${_repo_write}/compose.yaml" ]
+    assert [ ! -e "${_repo_write}/.env.generated" ]
+  done
+}
