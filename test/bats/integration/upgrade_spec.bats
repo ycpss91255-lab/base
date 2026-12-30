@@ -2235,3 +2235,168 @@ STUB
     _assert_repo_unchanged "${_pre_head}"
   done
 }
+
+@test "upgrade.sh strips http and https credentials from missing version and unreachable remote messages (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _msg _cmd _tags
+  local _https_cred="https://fake-user:fake-token-2882@example.invalid/org/base.git"
+  local _https_clean="https://example.invalid/org/base.git"
+  local _http_cred="http://fake-http-token-2882@example.invalid/org/base.git"
+  local _http_clean="http://example.invalid/org/base.git"
+  local _bad_https_cred="https://fake-user:fake-token-2882@example.invalid/org/unreachable.git"
+  local _bad_https_clean="https://example.invalid/org/unreachable.git"
+  local _bad_http_cred="http://fake-http-token-2882@example.invalid/org/unreachable.git"
+  local _bad_http_clean="http://example.invalid/org/unreachable.git"
+  local _missing_repo="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  _pre_head="$(git rev-parse HEAD)"
+
+  git config "url.file://${TMPL_BARE}.insteadOf" "${_https_cred}"
+  git config --add "url.file://${TMPL_BARE}.insteadOf" "${_http_cred}"
+  git config "url.file://${_missing_repo}.insteadOf" "${_bad_https_cred}"
+  git config --add "url.file://${_missing_repo}.insteadOf" "${_bad_http_cred}"
+
+  run env TEMPLATE_REMOTE="${_https_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  refute_output --partial "fake-token-2882"
+  refute_output --partial "fake-user"
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_https_clean}"* ]] \
+    || fail "missing sanitized https remote in message: ${_msg}"
+  _cmd="$(printf '%s\n' "${_msg}" | grep -Eo "git ls-remote --tags (-- )?(['\"]?[^[:space:]'\"]+['\"]?)" | head -n 1)"
+  [ -n "${_cmd}" ] || fail "missing list-tags command in: ${_msg}"
+  [[ "${_cmd}" == *"${_https_clean}"* ]] \
+    || fail "list-tags command does not use sanitized https remote: ${_cmd}"
+  [[ "${_cmd}" != *"fake-token-2882"* && "${_cmd}" != *"fake-user"* ]] \
+    || fail "list-tags command leaked credentials: ${_cmd}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_https_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  refute_output --partial "fake-token-2882"
+  refute_output --partial "fake-user"
+  assert_output --partial "${_https_clean}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env TEMPLATE_REMOTE="${_http_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  refute_output --partial "fake-http-token-2882"
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_http_clean}"* ]] \
+    || fail "missing sanitized http remote in message: ${_msg}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_http_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  refute_output --partial "fake-http-token-2882"
+  assert_output --partial "${_http_clean}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env TEMPLATE_REMOTE="${_bad_https_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  refute_output --partial "fake-token-2882"
+  refute_output --partial "fake-user"
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_bad_https_clean}"* ]] \
+    || fail "missing sanitized https remote in fetch failure message: ${_msg}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_bad_https_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_fetch_failed
+  refute_output --partial "fake-token-2882"
+  refute_output --partial "fake-user"
+  assert_output --partial "${_bad_https_clean}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env TEMPLATE_REMOTE="${_bad_http_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  refute_output --partial "fake-http-token-2882"
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_bad_http_clean}"* ]] \
+    || fail "missing sanitized http remote in fetch failure message: ${_msg}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_bad_http_cred}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_fetch_failed
+  refute_output --partial "fake-http-token-2882"
+  assert_output --partial "${_bad_http_clean}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  git config --add "url.file://${TMPL_BARE}.insteadOf" "${_https_clean}"
+  _tags="$(bash -c "${_cmd}")" || fail "sanitized list-tags command failed to run: ${_cmd}"
+  [[ "${_tags}" == *"refs/tags/v0.9.5"* && "${_tags}" == *"refs/tags/v0.9.7"* ]] \
+    || fail "sanitized list-tags command did not list fixture tags: ${_tags}"
+}
+
+@test "upgrade.sh preserves git@host:path and ssh://git@ remote URLs in error messages (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _msg _cmd
+  local _scp_remote="git@example.invalid:org/base.git"
+  local _scp_bad="git@example.invalid:org/unreachable.git"
+  local _ssh_remote="ssh://git@example.invalid/org/base.git"
+  local _missing_repo="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  _pre_head="$(git rev-parse HEAD)"
+
+  git config "url.file://${TMPL_BARE}.insteadOf" "${_scp_remote}"
+  git config --add "url.file://${TMPL_BARE}.insteadOf" "${_ssh_remote}"
+  git config "url.file://${_missing_repo}.insteadOf" "${_scp_bad}"
+
+  run env TEMPLATE_REMOTE="${_scp_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_scp_remote}"* ]] \
+    || fail "git@host:path remote altered in missing version message: ${_msg}"
+  _cmd="$(printf '%s\n' "${_msg}" | grep -Eo "git ls-remote --tags (-- )?(['\"]?[^[:space:]'\"]+['\"]?)" | head -n 1)"
+  [[ "${_cmd}" == *"${_scp_remote}"* ]] \
+    || fail "git@host:path remote altered in list-tags command: ${_cmd}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_scp_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  assert_output --partial "${_scp_remote}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env TEMPLATE_REMOTE="${_scp_bad}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_scp_bad}"* ]] \
+    || fail "git@host:path remote altered in fetch failure message: ${_msg}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_scp_bad}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_fetch_failed
+  assert_output --partial "${_scp_bad}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env TEMPLATE_REMOTE="${_ssh_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"${_ssh_remote}"* ]] \
+    || fail "ssh://git@ remote altered in missing version message: ${_msg}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_ssh_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  assert_output --partial "${_ssh_remote}"
+  _assert_repo_unchanged "${_pre_head}"
+}
