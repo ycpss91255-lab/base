@@ -454,3 +454,15 @@ EOF
     rm "${REPO_ROOT}/doc/test/${_doc}.md"
   done
 }
+
+@test "doc-catalogue: reject a bold number anywhere in unit.md and TEST.md prose (base#2643)" {
+  _load_catalogue
+  local _doc
+  for _doc in unit TEST; do
+    printf '%s\n' 'Use **403** for a forbidden request.' > "${REPO_ROOT}/doc/test/${_doc}.md"
+    run _run_doc_catalogue
+    assert_failure 1
+    assert_output --partial "doc/test/${_doc}.md:1:Use **403** for a forbidden request."
+    rm "${REPO_ROOT}/doc/test/${_doc}.md"
+  done
+}
