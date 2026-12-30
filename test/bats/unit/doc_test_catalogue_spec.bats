@@ -24,7 +24,10 @@ _lint_document() {
 
 _reject_catalogue() {
   local _line
-  while IFS= read -r _line; do
+  local -a _lines=()
+  mapfile -t _lines
+  [ "${#_lines[@]}" -gt 0 ] || fail "no catalogue lines to check"
+  for _line in "${_lines[@]}"; do
     printf '%s\n' "${_line}" > "${REPO_ROOT}/doc/test/unit.md"
     run _run_doc_catalogue
     assert_failure 1
@@ -203,13 +206,6 @@ _accept_prose() {
 
 @test "doc-catalogue: allow a table of environment variables (base#2643)" {
   _accept_prose '| `DOCKER_HOST` | Docker socket |'
-}
-
-@test "doc-catalogue: lint the repository documents (base#2643)" {
-  _load_catalogue
-  REPO_ROOT=/source
-  run _run_doc_catalogue
-  assert_success
 }
 
 @test "doc-catalogue: register in test.sh and reach a lint-static matrix group (base#2643)" {
