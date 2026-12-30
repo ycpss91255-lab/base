@@ -355,3 +355,12 @@ $output"
   for n in 1 2 4 5 6 7 8; do _expect README "$n" --no-env 'Remove this option'; done
   assert_equal "${#lines[@]}" 13
 }
+
+@test "only base scripts under script own wrapper options" {
+  printf './script/%s.sh --no-env\n' build run exec stop prune setup setup_tui custom tui > README
+  git add README
+  _scan
+  local n
+  for n in {1..7}; do _expect README "$n" --no-env 'Remove this option'; done
+  assert_equal "${#lines[@]}" 8
+}
