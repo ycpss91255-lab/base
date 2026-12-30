@@ -3307,6 +3307,13 @@ $cmd
 set -u" $'sourced\nend'
 }
 
+@test "migration 8 (nounset-source): decline eval across then (base#2151)" {
+  local cmd='if eval "source /opt/ros/a/setup.bash"; then
+  :
+fi'
+  _m8_literal_paths_twice "$cmd" "$cmd"
+}
+
 @test "migration 8 (nounset-source): decline across then list (base#2151)" {
   _m8_decline_twice 'if false; then : &&
   source /opt/ros/a/setup.bash
