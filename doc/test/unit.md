@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (81)
+### test/bats/unit/deploy_spec.bats (82)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3337,6 +3337,7 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: keeps and reports a directory whose record is cut short` | A power cut can leave half a record, which must not read as a dead owner |
 | `_generate_deploy_bundle: keeps and reports a directory whose record is a symlink` | Anyone can point a link at a valid record, so only a regular file counts as evidence |
 | `_generate_deploy_bundle: keeps and reports a directory whose record belongs to another user` | A record written by another user cannot authorize a deletion |
+| `_generate_deploy_bundle: after a reboot only this machine's directory is reclaimed` | A power cut always changes the boot id, but on a shared directory the owner may still run on another machine |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 

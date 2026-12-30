@@ -1378,3 +1378,25 @@ _next_deploy_keeps_and_reports() {
   chown 12345 "$record" || skip "requires chown"
   _next_deploy_keeps_and_reports "$work"
 }
+
+# why: A power cut always changes the boot id, but on a shared directory the owner may still run on another machine
+@test "_generate_deploy_bundle: after a reboot only this machine's directory is reclaimed" {
+  if [[ ! -s /etc/machine-id ]]; then
+    echo 0123456789abcdef0123456789abcdef > "$BATS_TEST_TMPDIR/machine-id"
+    cp "$BATS_TEST_TMPDIR/machine-id" /etc/machine-id || skip "requires a machine id"
+  fi
+  _killed_deploy_record
+  _replace_in_record "$record" "$boot" 00000000-0000-4000-8000-000000000000
+  local other="$TMPDIR/base-deploy.0123456789" id replaced=0
+  cp -a "$work" "$other"
+  for id in "$(cat /etc/machine-id)" "$(uname -n)"; do
+    if grep -qF "$id" "$other/${record##*/}"; then
+      _replace_in_record "$other/${record##*/}" "$id" fedcba9876543210fedcba9876543210
+      replaced=1
+    fi
+  done
+  [[ $replaced == 1 ]]
+  _next_deploy_keeps_and_reports "$other"
+  [[ ! -e "$work" ]]
+  assert_output --partial "$work"
+}
