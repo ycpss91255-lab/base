@@ -2006,3 +2006,48 @@ HOOK
   assert_equal "$status" 1
   assert_output --regexp 'INCOMPLETE|incomplete|NOT fully restored'
 }
+
+_check_smoke_parent_link() {
+  local target="$1"
+  mkdir -p "$target/smoke"
+  echo precious > "$target/smoke/wip.bats"
+  cp -a "$target" "$TEMP_DIR/expected"
+  ln -s "$target" test
+  echo 'FROM alpine' > Dockerfile
+  git add Dockerfile
+  if [[ "$target" == tests ]]; then
+    git add test
+  fi
+  git commit -qm layout
+  before="$(git rev-parse HEAD)"
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  SIGNAL=TERM _run_real "" v9.0.1
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(readlink test)" "$target"
+  if [[ -e "$TEMP_DIR/delivered" ]]; then
+    echo "TERM delivered at final commit"
+  fi
+  cmp "$TEMP_DIR/expected/smoke/wip.bats" "$target/smoke/wip.bats"
+  diff -r "$TEMP_DIR/expected" "$target"
+  git diff --exit-code HEAD
+  git diff --cached --exit-code
+  assert_output --regexp '(^|[^[:alnum:]_/])test([^[:alnum:]_/]|$)'
+  assert_output --regexp 'symlink|symbolic link'
+  refute_output --partial "repo restored to pre-upgrade state"
+  test ! -e "$TEMP_DIR/delivered"
+}
+
+@test "upgrade: refuse a tracked test link before migrating untracked smoke files" {
+  _real_consumer
+  _check_smoke_parent_link tests
+}
+
+@test "upgrade: refuse an untracked test link before migrating external smoke files" {
+  _real_consumer
+  _check_smoke_parent_link "$TEMP_DIR/outside"
+}
