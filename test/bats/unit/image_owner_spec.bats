@@ -844,3 +844,95 @@ EOS
   refute_output
   assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
 }
+
+@test "pre-removal recheck distinguishes a changed or vanished tag from a Docker query failure in all four languages (base#1551)" {
+  assert_regex "${HERE}" '^[0-9a-f]{32}$'
+  local _real="${TEMP_DIR}/bin/docker"
+  mkdir -p "${TEMP_DIR}/recheck"
+  cat > "${TEMP_DIR}/recheck/docker" <<EOS
+#!/usr/bin/env bash
+if [[ "\${1:-} \${2:-}" == "image inspect" && " \$* " == *" r:devel-kept-aaaaaaaaaaaa "* ]]; then
+  if [[ -e "${TEMP_DIR}/recheck/fail_next" && ( " \$* " == *".Id"* || " \$* " == *".ID"* ) ]]; then
+    rm -f "${TEMP_DIR}/recheck/fail_next"
+    printf 'Error response from daemon: temporary failure\n' >&2
+    exit 1
+  fi
+  if [[ " \$* " == *"Created"* ]]; then
+    "${_real}" "\$@"
+    _rc=\$?
+    case "\${RECHECK_MODE:-}" in
+      changed)
+        printf '%s\n' "${ID_B}" "${HERE}" "r:devel-kept-aaaaaaaaaaaa" "2020-01-01T00:00:00Z" > "${IMAGES}/r_devel-kept-aaaaaaaaaaaa" ;;
+      absent)
+        rm -f "${IMAGES}/r_devel-kept-aaaaaaaaaaaa" ;;
+      query_fail)
+        : > "${TEMP_DIR}/recheck/fail_next" ;;
+    esac
+    exit "\${_rc}"
+  fi
+fi
+exec "${_real}" "\$@"
+EOS
+  chmod +x "${TEMP_DIR}/recheck/docker"
+  export PATH="${TEMP_DIR}/recheck:${PATH}"
+
+  local _rec _entry _lang _qfail _rx
+  : > "${TEMP_DIR}/recheck/changed_msgs"
+  : > "${TEMP_DIR}/recheck/absent_msgs"
+  for _entry in \
+    'en|Docker query failed|(chang|mov|differ|mismatch|absent|gone|disappear|no longer|not found|missing|repoint)' \
+    'zh-TW|Docker 查詢失敗|(改變|變更|異動|不同|不符|不存在|消失|已移|換)' \
+    'zh-CN|Docker 查询失败|(改变|变更|变动|不同|不符|不存在|消失|已移|换)' \
+    'ja|Docker への照会に失敗しました|(変わ|変更|異な|一致|存在し|消え|なくな|差し替)'; do
+    IFS='|' read -r _lang _qfail _rx <<< "${_entry}"
+
+    rm -f "${IMAGES}"/* "${TEMP_DIR}/recheck/fail_next"
+    rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+    _rec="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+    : > "${DOCKER_LOG}"
+    _LANG="${_lang}" RECHECK_MODE=changed run _lib _prune_held_images r 24h
+    assert_success
+    assert_output --partial "r:devel-kept-aaaaaaaaaaaa"
+    refute_output --partial "${_qfail}"
+    [[ "${output,,}" =~ ${_rx} ]]
+    assert [ ! -s "${DOCKER_LOG}" ]
+    assert [ -f "${_rec}" ]
+    printf '%s\n' "$(sed -E 's/^[0-9T:.Z+-]+[[:space:]]+//' <<< "${output}")" >> "${TEMP_DIR}/recheck/changed_msgs"
+
+    rm -f "${IMAGES}"/* "${TEMP_DIR}/recheck/fail_next"
+    rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+    _rec="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+    : > "${DOCKER_LOG}"
+    _LANG="${_lang}" RECHECK_MODE=absent run _lib _prune_held_images r 24h
+    assert_success
+    assert_output --partial "r:devel-kept-aaaaaaaaaaaa"
+    refute_output --partial "${_qfail}"
+    [[ "${output,,}" =~ ${_rx} ]]
+    assert [ ! -s "${DOCKER_LOG}" ]
+    assert [ -f "${_rec}" ]
+    printf '%s\n' "$(sed -E 's/^[0-9T:.Z+-]+[[:space:]]+//' <<< "${output}")" >> "${TEMP_DIR}/recheck/absent_msgs"
+
+    rm -f "${IMAGES}"/* "${TEMP_DIR}/recheck/fail_next"
+    rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+    _rec="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+    : > "${DOCKER_LOG}"
+    _LANG="${_lang}" RECHECK_MODE=query_fail run _lib _prune_held_images r 24h
+    assert_success
+    assert_output --partial "r:devel-kept-aaaaaaaaaaaa"
+    assert_output --partial "${_qfail}"
+    assert [ ! -s "${DOCKER_LOG}" ]
+    assert [ -f "${_rec}" ]
+  done
+
+  assert_equal "$(sort -u "${TEMP_DIR}/recheck/changed_msgs" | wc -l)" 4
+  assert_equal "$(sort -u "${TEMP_DIR}/recheck/absent_msgs" | wc -l)" 4
+
+  rm -f "${IMAGES}"/* "${TEMP_DIR}/recheck/fail_next"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  _rec="$(_seed_held "${TEMP_DIR}/other" r:devel "${ID_A}" "${HERE}" "2020-01-01T00:00:00Z")"
+  : > "${DOCKER_LOG}"
+  RECHECK_MODE=unchanged run _lib _prune_held_images r 24h
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-aaaaaaaaaaaa"
+  assert [ ! -e "${_rec}" ]
+}
