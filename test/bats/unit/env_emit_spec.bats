@@ -812,3 +812,11 @@ EOF
   write_container_env "${_out}" 'COPY=${APT_MIRROR_DEBIAN}' "" "${_cache}"
   assert_equal "$(grep '^COPY=' "${_out}")" "COPY='mirror.example'"
 }
+
+@test "write_container_env keeps multiline shell values from adding container variables" {
+  local _cache="${TEMP_DIR}/.env.generated" _out="${TEMP_DIR}/.env"
+  export HOST_TZ=$'UTC\nEXTRA=1'
+  printf '%s\n' 'TZ=${HOST_TZ}' > "${_cache}"
+  write_container_env "${_out}" 'COPY=ok' "" "${_cache}"
+  assert_equal "$(grep -vE '^(#|$)' "${_out}")" "COPY='ok'"
+}
