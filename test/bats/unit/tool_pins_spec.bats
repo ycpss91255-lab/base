@@ -2561,3 +2561,29 @@ STUB
       'SHELL ["/bin/ash", "-o", "pipefail", "-c"]'
   done
 }
+
+@test "pins: --set omits the manual notice when the group's eol series is already at the target version (#2546)" {
+  _linked_group_fixture 3.24 3.23 3.24 3.23
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta \
+    "~${SCRATCH}/dist/script/migrate.sh" \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "~${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  if grep -Eq '^manual: ' <<< "${output}"; then
+    fail "unexpected manual line: ${output}"
+  fi
+
+  _linked_group_fixture 3.24 3.24 3.24 3.23
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "~${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  if grep -Eq '^manual: ' <<< "${output}"; then
+    fail "unexpected manual line: ${output}"
+  fi
+}
