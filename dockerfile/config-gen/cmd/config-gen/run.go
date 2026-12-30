@@ -14,6 +14,8 @@ import (
 
 const exitAbsent = 3
 
+const runUsage = "usage: config-gen run --layers <path>... --format nul [-- <query>...]"
+
 type runState struct {
 	Layers  []load.Layer
 	Answers []wire.Answer
@@ -130,7 +132,7 @@ func runRequest(args []string, stdout, stderr io.Writer) error {
 
 	var plan runPlan
 	if err := plan.parse(args); err != nil {
-		return writeFrames(stderr, exitUsage, err, frame{event: "config_gen_run_usage", display: err.Error()})
+		return writeFrames(stderr, exitUsage, err, frame{event: "config_gen_run_usage", display: err.Error() + "; " + runUsage})
 	}
 	layers, refusals := load.Load(plan.paths)
 	if len(refusals) > 0 {
