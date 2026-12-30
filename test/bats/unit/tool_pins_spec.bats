@@ -651,6 +651,82 @@ _pins_curl() {
   assert_output --partial "file://${_fx}/a-v2.0.0.bin"
 }
 
+@test "pins: --set expands {version_no_v} in a file checksum source and success output (base#1745)" {
+  _curl_stub 0
+  mkdir -p "${BATS_TEST_TMPDIR}/fx/v2.3.4"
+  printf '%s  %s\n' \
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa foo-v2.3.4-linux-amd64.tar.gz \
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb foo-2.3.4-linux-amd64.tar.gz \
+    > "${BATS_TEST_TMPDIR}/fx/v2.3.4/foo-2.3.4-checksums.txt"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@file:https://example.invalid/{version}/foo-{version_no_v}-checksums.txt:foo-{version_no_v}-linux-amd64.tar.gz' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.3.4
+  assert_success
+  assert_output --partial 'FOO_SHA256'
+  assert_output --partial 'file:https://example.invalid/v2.3.4/foo-2.3.4-checksums.txt:foo-2.3.4-linux-amd64.tar.gz'
+  refute_output --partial '{version_no_v}'
+  refute_output --partial '{version}'
+  run grep -Fx 'ARG FOO_VERSION=v2.3.4' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  run grep -Fx 'ARG FOO_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  run cat "${BATS_TEST_TMPDIR}/curl.log"
+  assert_output 'https://example.invalid/v2.3.4/foo-2.3.4-checksums.txt'
+}
+
+@test "pins: --set expands {version_no_v} in an asset source and success output (base#1745)" {
+  _curl_stub 0
+  mkdir -p "${BATS_TEST_TMPDIR}/fx/v2.0.0"
+  printf 'abc' > "${BATS_TEST_TMPDIR}/fx/v2.0.0/a-2.0.0.bin"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:https://example.invalid/{version}/a-{version_no_v}.bin' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  assert_output --partial 'FOO_SHA256'
+  assert_output --partial 'asset:https://example.invalid/v2.0.0/a-2.0.0.bin'
+  refute_output --partial '{version_no_v}'
+  refute_output --partial '{version}'
+  run grep -Fx 'ARG FOO_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  run cat "${BATS_TEST_TMPDIR}/curl.log"
+  assert_output 'https://example.invalid/v2.0.0/a-2.0.0.bin'
+}
+
+@test "pins: --set strips only one leading v for {version_no_v} and leaves versions without v unchanged (base#1745)" {
+  _curl_stub 0
+  mkdir -p "${BATS_TEST_TMPDIR}/fx/vv2.0.0-v1" "${BATS_TEST_TMPDIR}/fx/2.0.0"
+  printf 'abc' > "${BATS_TEST_TMPDIR}/fx/vv2.0.0-v1/a-v2.0.0-v1.bin"
+  : > "${BATS_TEST_TMPDIR}/fx/2.0.0/a-2.0.0.bin"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:https://example.invalid/{version}/a-{version_no_v}.bin' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo vv2.0.0-v1
+  assert_success
+  assert_output --partial 'asset:https://example.invalid/vv2.0.0-v1/a-v2.0.0-v1.bin'
+  refute_output --partial '{version_no_v}'
+  run grep -Fx 'ARG FOO_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  _pins_curl --set foo 2.0.0
+  assert_success
+  assert_output --partial 'asset:https://example.invalid/2.0.0/a-2.0.0.bin'
+  refute_output --partial '{version_no_v}'
+  run grep -Fx 'ARG FOO_SHA256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  run cat "${BATS_TEST_TMPDIR}/curl.log"
+  assert_line --index 0 'https://example.invalid/vv2.0.0-v1/a-v2.0.0-v1.bin'
+  assert_line --index 1 'https://example.invalid/2.0.0/a-2.0.0.bin'
+}
+
 # why: A sha256= option with no `@<source>` names an ARG but no way to derive its
 # digest; accepting it would leave that ARG stale after a bump, so the read
 # fails and names the pin (base#1676).

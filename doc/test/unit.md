@@ -10371,7 +10371,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (95)
+### test/bats/unit/tool_pins_spec.bats (98)
 
 | Test | Description |
 |------|-------------|
@@ -10408,6 +10408,9 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `pins: --set restores the file and exits 1 when the version does not read back after the digests (base#1676)` | The version is read back after the digests; when it does not take, the file must not keep the new digest beside the old version (base#1676). The write that does not take is injected by an `mv` first on pins.sh's PATH: on its 1st call (the version line) it moves the file as asked, then puts the old version back. |
 | `_pins_checksum_digests: a later spec that cannot resolve prints no earlier digest (base#1676)` | The digest resolver is all or nothing: when a later spec cannot be resolved, no digest of an earlier one reaches stdout, so no caller can take a partial list for a whole one (review round 1, base#1676). |
 | `pins: --set success output records each checksum ARG with its source (base#1676)` | A reviewer of a bump proposal must see where each regenerated digest came from; the success output names every sha256 ARG with its source (base#1676). |
+| `pins: --set expands {version_no_v} in a file checksum source and success output (base#1745)` | - |
+| `pins: --set expands {version_no_v} in an asset source and success output (base#1745)` | - |
+| `pins: --set strips only one leading v for {version_no_v} and leaves versions without v unchanged (base#1745)` | - |
 | `pins: --list fails on a sha256 option that names no source (base#1676)` | A sha256= option with no `@<source>` names an ARG but no way to derive its digest; accepting it would leave that ARG stale after a bump, so the read fails and names the pin (base#1676). |
 | `pins: --list gives a marker without sha256= no checksums, after one that has them (base#1676)` | The checksums column belongs to one marker. A second marker in the same file that declares no sha256= must read `-`, or a bump of it would try to rewrite the first pin's checksum ARG (base#1676). |
 | `pins: the shipped shellcheck marker declares both checksum ARGs, each declared once (base#1676)` | The shellcheck checksum ARGs are the first real pins that must move with their version; a marker that does not declare them leaves a bump half done (base#1676). Read from the shipped Dockerfile, not a fixture. |
