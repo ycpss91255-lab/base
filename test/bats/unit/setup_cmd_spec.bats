@@ -88,14 +88,15 @@ bats_require_minimum_version 1.5.0
 
 @test "test_add_template_spacing: main add keeps the blank line before the template comment block" {
   local file="$TEMP_DIR/setup.toml"
-  cp /source/dist/setup.toml "$file"
+  cp /source/dist/setup.toml "$TEMP_DIR/before"
+  cp "$TEMP_DIR/before" "$file"
   run main add build.arg B=2 --base-path "$TEMP_DIR"
   assert_success
   cp "$file" "$TEMP_DIR/added"
   run main remove build.arg B=2 --base-path "$TEMP_DIR"
   assert_success
-  cmp /source/dist/setup.toml "$file"
-  awk '{print} /^value = "Asia\/Taipei"$/ {print "\n[[build.args]]\nkey = \"B\"\nvalue = \"2\""}' /source/dist/setup.toml > "$TEMP_DIR/want"
+  cmp "$TEMP_DIR/before" "$file"
+  awk '{print} /^value = "Asia\/Taipei"$/ {print "\n[[build.args]]\nkey = \"B\"\nvalue = \"2\""}' "$TEMP_DIR/before" > "$TEMP_DIR/want"
   diff -u "$TEMP_DIR/want" "$TEMP_DIR/added"
 }
 
@@ -152,8 +153,9 @@ bats_require_minimum_version 1.5.0
 
 @test "test_add_template: main add keeps the template comment blocks with their original headers" {
   local file="$TEMP_DIR/setup.toml"
-  cp /source/dist/setup.toml "$file"
-  awk '{print} /^value = "Asia\/Taipei"$/ {print "\n[[build.args]]\nkey = \"B\"\nvalue = \"2\""}' "$file" > "$TEMP_DIR/want"
+  cp /source/dist/setup.toml "$TEMP_DIR/before"
+  cp "$TEMP_DIR/before" "$file"
+  awk '{print} /^value = "Asia\/Taipei"$/ {print "\n[[build.args]]\nkey = \"B\"\nvalue = \"2\""}' "$TEMP_DIR/before" > "$TEMP_DIR/want"
   run main add build.arg B=2 --base-path "$TEMP_DIR"
   assert_success
   run toml_bridge_parse "$file" --kv
@@ -163,7 +165,7 @@ bats_require_minimum_version 1.5.0
   diff -u <(sed -n '/^# \[deploy\]/,$p' "$TEMP_DIR/want") <(sed -n '/^# \[deploy\]/,$p' "$file")
   run main remove build.arg B=2 --base-path "$TEMP_DIR"
   assert_success
-  cmp /source/dist/setup.toml "$file"
+  cmp "$TEMP_DIR/before" "$file"
 }
 
 @test "test_restore_lists: add then remove restores comments around every list byte for byte" {

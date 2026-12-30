@@ -111,8 +111,9 @@ _assert_layout() {
 @test "test_save_mixed_key: _write_setup_conf puts a template key between detached and attached comments" {
   local file="$TEMP_DIR/setup.toml"
   local -a keys=(environment.env_1) vals=(B=2)
-  awk '{print} /^# source = "\.\/path"$/ {print "env_1 = \"B=2\""}' /source/dist/setup.toml > "$TEMP_DIR/want"
-  _write_setup_conf "$file" /source/dist/setup.toml keys vals ""
+  cp /source/dist/setup.toml "$TEMP_DIR/before"
+  awk '{print} /^# source = "\.\/path"$/ {print "env_1 = \"B=2\""}' "$TEMP_DIR/before" > "$TEMP_DIR/want"
+  _write_setup_conf "$file" "$TEMP_DIR/before" keys vals ""
   run toml_bridge_parse "$file" --kv
   assert_success
   assert_line $'environment\tenv_1\tB=2'
