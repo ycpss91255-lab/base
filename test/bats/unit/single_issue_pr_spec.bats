@@ -216,3 +216,133 @@ setup() {
   [[ "${stderr}" == *"alpha#1"* ]]
   [[ "${stderr}" == *"beta#2"* ]]
 }
+
+@test "single_issue_pr.sh: all nine closing keywords count GH- and gh- refs as #N (#2949)" {
+  export PR_CLOSING_REFS=""
+  local kw ref
+  for kw in close closes closed fix fixes fixed resolve resolves resolved; do
+    for ref in GH-7 gh-7; do
+      export PR_COMMITS=$'Closes #1\n\n'"${kw} ${ref}"
+      run --separate-stderr bash "${CHECK}"
+      assert_failure 1
+      [[ "${stderr}" == *"2 issues:"* ]]
+      [[ "${stderr}" == *"#1"* ]]
+      [[ "${stderr}" == *"#7"* ]]
+      [[ "${stderr}" != *"${ref}"* ]]
+    done
+  done
+}
+
+@test "single_issue_pr.sh: colon, bold, line-break, closing refs, and PR_BODY fallback count GH- refs as #N (#2949)" {
+  export PR_CLOSING_REFS=""
+  local clause
+  for clause in 'Closes: GH-7' 'fixes: gh-7' '**Closes** GH-7' '**Fixes:** gh-7' $'CLOSES\nGH-7' 'Closes Gh-7'; do
+    export PR_COMMITS=$'Closes #1\n\n'"${clause}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+    [[ "${stderr}" == *"2 issues:"* ]]
+    [[ "${stderr}" == *"#1"* ]]
+    [[ "${stderr}" == *"#7"* ]]
+    [[ "${stderr}" != *"GH-7"* && "${stderr}" != *"gh-7"* && "${stderr}" != *"Gh-7"* ]]
+  done
+  export PR_CLOSING_REFS="ycpss91255-lab/base#1"
+  export PR_COMMITS='Closes GH-7'
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"2 issues:"* ]]
+  [[ "${stderr}" == *"ycpss91255-lab/base#1"* ]]
+  [[ "${stderr}" == *"#7"* ]]
+  [[ "${stderr}" != *"GH-7"* ]]
+  unset PR_CLOSING_REFS PR_COMMITS
+  export PR_BODY=$'Closes #1\n\nCloses GH-7'
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"2 issues:"* ]]
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"#7"* ]]
+  [[ "${stderr}" != *"GH-7"* ]]
+}
+
+@test "single_issue_pr.sh: comma-separated lists count GH- refs alone and mixed with #N or qualified refs (#2949)" {
+  export PR_CLOSING_REFS=""
+  local line
+  for line in 'Closes #1, GH-7' 'Closes GH-1, #7' 'Closes GH-1, gh-7' 'Closes: #1, gh-7'; do
+    export PR_COMMITS="${line}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+    [[ "${stderr}" == *"2 issues:"* ]]
+    [[ "${stderr}" == *"#1"* ]]
+    [[ "${stderr}" == *"#7"* ]]
+    [[ "${stderr}" != *"GH-"* && "${stderr}" != *"gh-"* ]]
+  done
+  export PR_COMMITS='Closes octo/alpha#1, gh-7'
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"2 issues:"* ]]
+  [[ "${stderr}" == *"octo/alpha#1"* ]]
+  [[ "${stderr}" == *"#7"* ]]
+  [[ "${stderr}" != *"gh-7"* ]]
+  export PR_COMMITS='Closes GH-1, octo/alpha#7'
+  run --separate-stderr bash "${CHECK}"
+  assert_failure 1
+  [[ "${stderr}" == *"2 issues:"* ]]
+  [[ "${stderr}" == *"#1"* ]]
+  [[ "${stderr}" == *"octo/alpha#7"* ]]
+  [[ "${stderr}" != *"GH-1"* ]]
+}
+
+@test "single_issue_pr.sh: GH-7 deduplicates with #7, owner/repo#7, and gh-7 (#2949)" {
+  export PR_CLOSING_REFS=""
+  export PR_COMMITS=$'Closes #7\n\nCloses GH-7'
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  export PR_COMMITS=$'Closes ycpss91255-lab/base#7\n\nCloses GH-7'
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  export PR_CLOSING_REFS="ycpss91255-lab/base#7"
+  local ref
+  for ref in GH-7 gh-7; do
+    export PR_COMMITS="Closes ${ref}"
+    run --separate-stderr bash "${CHECK}"
+    assert_success
+  done
+  export PR_CLOSING_REFS=""
+  local msg
+  for msg in $'Closes #1\n\nCloses GH-7\n\nCloses gh-7' 'Closes #1, GH-7, #7, gh-7'; do
+    export PR_COMMITS="${msg}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+    [[ "${stderr}" == *"2 issues:"* ]]
+    [[ "${stderr}" == *"#1"* ]]
+    [[ "${stderr}" == *"#7"* ]]
+    [[ "${stderr}" != *"GH-"* && "${stderr}" != *"gh-"* ]]
+  done
+}
+
+@test "single_issue_pr.sh: non-matching GH- text and quoted GH- directives do not count (#2949)" {
+  export PR_CLOSING_REFS=""
+  local line
+  for line in \
+    'Closes XGH-7' 'Closes GH-abc' 'Closes GH-7abc' 'Closes GH-7_1' \
+    'Closes octo/repo-GH-7' 'Closes foo-GH-7' 'Closes octo/repoGH-7' \
+    'See GH-7' 'Refs gh-7' 'GH-7'; do
+    export PR_COMMITS=$'Closes #1\n\n'"${line}"
+    run --separate-stderr bash "${CHECK}"
+    assert_success
+  done
+  for line in \
+    'Closes #1, XGH-7' 'Closes #1, GH-abc' 'Closes #1, GH-7abc' \
+    'Closes #1, GH-7_1' 'Closes #1, octo/repo-GH-7' 'Closes #1, see GH-7'; do
+    export PR_COMMITS="${line}"
+    run --separate-stderr bash "${CHECK}"
+    assert_success
+  done
+  for line in \
+    $'```\nCloses GH-7\n```' \
+    $'Do not write `Closes GH-7` here.' \
+    '<!-- Closes GH-7 -->'; do
+    export PR_COMMITS=$'Closes #1\n\n'"${line}"
+    run --separate-stderr bash "${CHECK}"
+    assert_success
+  done
+}
