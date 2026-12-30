@@ -21,6 +21,8 @@
 | `conf.sh:_conf_toml_removal_applied` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
 | `conf.sh:_conf_toml_removal_applied#2` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
 | `conf.sh:_conf_commit_toml` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
+| `conf.sh:_conf_toml_unasked_loss` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
+| `conf.sh:_conf_toml_unasked_loss#2` | `toml_bridge_parse --kv` | none yet | S13c #1883 | open |
 | `setup_conf.sh:_setup_conf_local_sections` | `toml_bridge_parse --empty-arrays` | none yet | S10c #1872 | open |
 | `setup_cmd.sh:_setup_conf_check_known` | `toml_bridge_parse --empty-families` | none yet | S10b #1871 | open |
 | `config_summary.sh:_print_config_summary` | `toml_bridge_parse --entries` | none yet | S13a #1881 | open |

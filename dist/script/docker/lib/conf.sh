@@ -1420,23 +1420,38 @@ _wsc_emit_blanks() {
   done
 }
 
+_conf_read_line() {
+  local -n _part="${1:?}" _bytes="${2:?}"
+  _part=""
+  if IFS= read -r _part; then
+    _bytes+="${_part}"$'\n'
+  else
+    _bytes+="${_part}"
+    [[ -n "${_part}" ]]
+  fi
+}
+
 _wsc_slurp_tpl() {
   local _tpl="${1:?}" _toml="${2:?}"
   local -n _wst_out="${3:?}"
   local __line __ml_open='^[^#=]+=[[:space:]]*("""|'"'''"')(.*)$' __ml_close __ml_part
   _wst_out=()
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+  local __bytes=""
+  while _conf_read_line __line __bytes; do
     if (( _toml )) && [[ "${__line}" =~ ${__ml_open} ]]; then
       __ml_part="${BASH_REMATCH[2]}"
       __ml_close="${BASH_REMATCH[1]}"
       [[ "${__ml_close}" == '"""' ]] && __ml_close='(^|[^\\])(\\\\)*"""'
       while [[ ! "${__ml_part}" =~ ${__ml_close} ]]; do
-        IFS= read -r __ml_part || [[ -n "${__ml_part}" ]] || break
+        _conf_read_line __ml_part __bytes || break
         __line+=$'\n'"${__ml_part}"
       done
     fi
     _wst_out+=("${__line}")
-  done < "${_tpl}"
+  done < "${_tpl}" && printf '%s' "${__bytes}" | cmp -s - "${_tpl}" && return 0
+  _log_err conf conf_read_incomplete \
+    "display=[conf] WRITE DECLINED: incomplete read of ${_tpl}, so nothing was written and the original is unchanged." "file=${_tpl}"
+  return 1
 }
 
 _wsc_skip_removed_line() {
@@ -1628,7 +1643,7 @@ _write_setup_conf() {
   # first so the subsequent truncate-and-rewrite is safe regardless of
   # whether dst and tpl are distinct files.
   local -a __tpl_lines=()
-  _wsc_slurp_tpl "${_tpl}" "${__toml}" __tpl_lines
+  _wsc_slurp_tpl "${_tpl}" "${__toml}" __tpl_lines || return 1
 
   # Write to a sibling temp file and atomically `mv` it over _dst at the
   # very end. The previous in-place `: > "${_dst}"` truncated the user's
@@ -2021,6 +2036,9 @@ _write_setup_conf() {
   if (( __toml )) && ! _conf_commit_toml "${_dst}" "${_out}"; then
     return 1
   fi
+  if (( __toml )); then
+    _conf_toml_unasked_loss "${_tpl}" "${_out}" "${_dst}" __override __removed || return 1
+  fi
 
   # And that the removals this writer can be held to actually happened:
   # a removal that did nothing leaves a file the parse gate is happy
@@ -2117,12 +2135,16 @@ _upsert_conf_value() {
     _conf_toml_upsert_aot "${_file}" "${_tmp}" "${__aot_path}" "${__aot_n}" "${_value}"
   else
     _conf_upsert_scalar "${_file}" "${_tmp}" "${__toml}" "${_section}" "${_key}" "${_value}" "${_note}"
-  fi
+  fi || { rm -f -- "${_tmp}"; return 1; }
 
   # THE COMMIT GATE, for a TOML destination: promote the rewrite only once
   # the SHIPPED bridge has parsed it. See _conf_commit_toml.
   if (( __toml )) && ! _conf_commit_toml "${_file}" "${_tmp}" "${_section}" "${_key}"; then
     return 1
+  fi
+  if (( __toml )); then
+    local -A _upsert_keys=(["${_section}.${_key}"]=1) _upsert_removed=()
+    _conf_toml_unasked_loss "${_file}" "${_tmp}" "${_file}" _upsert_keys _upsert_removed || return 1
   fi
 
   # Atomically replace _file only after the rewrite succeeded. A failed
@@ -2325,6 +2347,68 @@ _conf_commit_toml() {
     "file=${_file}" \
     "target=${_what}" \
     "reason=${_why}"
+  return 1
+}
+
+_conf_match_remaining_item() {
+  local -n _items="${1:?}" _next="${2:?}"
+  local _family="${3:?}" _wanted="${4-}" _pos
+  _pos="${_next[${_family}]:-1}"
+  while [[ -n "${_items[${_family}:${_pos}]+x}" ]]; do
+    if [[ "${_items[${_family}:${_pos}]}" == "${_wanted}" ]]; then
+      _next["${_family}"]=$(( _pos + 1 ))
+      return 0
+    fi
+    _pos=$(( _pos + 1 ))
+  done
+  return 1
+}
+
+_conf_toml_unasked_loss() {
+  local _src="${1:?}" _tmp="${2:?}" _dst="${3:?}"
+  local -n _writes="${4:?}" _removals="${5:?}"
+  local _before _after _row _s _k _v _id _path _idx _lost=""
+  local -A _actual=() _shifted=() _cursor=() _remaining=()
+  _before="$(toml_bridge_parse "${_src}" --kv 2>/dev/null)" || return 0
+  if ! _after="$(toml_bridge_parse "${_tmp}" --kv 2>/dev/null)"; then
+    rm -f -- "${_tmp}"
+    _log_err conf conf_write_declined \
+      "display=[conf] WRITE DECLINED for ${_dst}: cannot read rewrite, so nothing was written and ${_dst} is unchanged." \
+      "file=${_dst}" "target=" "reason=unreadable rewrite"
+    return 1
+  fi
+  for _id in "${!_removals[@]}"; do
+    _conf_split_nskey "${_id}" _s _k || continue
+    _conf_toml_aot_slot "${_s}" "${_k}" _path _idx || continue
+    _shifted["${_path}"]=0
+  done
+  while IFS= read -r _row; do
+    [[ -n "${_row}" ]] || continue
+    _conf_kv_split "${_row}" _s _k _v
+    if _conf_toml_aot_slot "${_s}" "${_k}" _path _idx && [[ -n "${_shifted[${_path}]+x}" ]]; then
+      _shifted["${_path}"]=$(( _shifted[${_path}] + 1 ))
+      _remaining["${_path}:${_shifted[${_path}]}"]="${_v}"
+    else
+      _actual["${_s}.${_k}"]="${_v}"
+    fi
+  done <<< "${_after}"
+  while IFS= read -r _row; do
+    [[ -n "${_row}" ]] || continue
+    _conf_kv_split "${_row}" _s _k _v
+    _id="${_s}.${_k}"
+    [[ -z "${_writes[${_id}]+x}${_removals[${_id}]+x}" ]] || continue
+    if _conf_toml_aot_slot "${_s}" "${_k}" _path _idx && [[ -n "${_shifted[${_path}]+x}" ]]; then
+      _conf_match_remaining_item _remaining _cursor "${_path}" "${_v}" && continue
+    elif [[ -n "${_actual[${_id}]+x}" && "${_actual[${_id}]-}" == "${_v}" ]]; then
+      continue
+    fi
+    _lost+="${_lost:+, }${_id}"
+  done <<< "${_before}"
+  [[ -n "${_lost}" ]] || return 0
+  rm -f -- "${_tmp}"
+  _log_err conf conf_write_settings_lost \
+    "display=[conf] WRITE DECLINED for ${_dst}: missing or changed settings: ${_lost}, so nothing was written and ${_dst} is unchanged." \
+    "file=${_dst}" "target=${_lost}"
   return 1
 }
 
@@ -2551,7 +2635,9 @@ _conf_upsert_scalar() {
   local __line __hline __raw __rest __kv __kv_out __hdr
   local __matched=0 __in_sect=0 __sect_found=0
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+  local -a __lines=()
+  _wsc_slurp_tpl "${_src}" 0 __lines || return 1
+  for __line in "${__lines[@]}"; do
     __hline="${__line}"
     (( _toml )) && _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
@@ -2579,7 +2665,7 @@ _conf_upsert_scalar() {
       fi
     fi
     printf '%s\n' "${__line}" >> "${_dst}"
-  done < "${_src}"
+  done
 
   # Still in target section at EOF and key not matched → append
   if (( __in_sect && !__matched )); then
@@ -2648,7 +2734,7 @@ _conf_toml_upsert_aot() {
   local __line __hline __p __total=0 __seen=0 __in_block=0 __replacing=0 __matched=0
   local __cur_table="" __in_aot=0 __eap=""
   local -a __aot_buf=() __aot_lines=()
-  _wsc_slurp_tpl "${_src}" 1 __aot_lines
+  _wsc_slurp_tpl "${_src}" 1 __aot_lines || return 1
   _conf_toml_aot_count __aot_lines "${_path}" __total
   for __line in "${__aot_lines[@]}"; do
     _conf_toml_header_uncomment "${__line}" __hline
