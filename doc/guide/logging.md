@@ -76,7 +76,9 @@ skips locked files and symbolic links. It converts unlocked files with
 an owner record to plain `.log` files, preserving their modification
 times so both retention limits apply. A recovered log may lack the
 completion line. Files without an owner record are removed only after
-`wrapper_transcript_days`. Without `flock`, leftover files stay in place.
+`wrapper_transcript_days`. If `flock` is missing or cannot lock the
+current file, the wrapper still records output without an owner record.
+Recovery skips any file it cannot lock.
 
 ```toml
 [logging]

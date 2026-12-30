@@ -367,8 +367,11 @@ _transcript_open_raw() {
   ( set -C; : > "${_TRANSCRIPT_RAW}" ) || return 1
   command -v flock >/dev/null || return 0
   exec {_TRANSCRIPT_LOCK}>>"${_TRANSCRIPT_RAW}" || return 1
-  if ! flock -n "${_TRANSCRIPT_LOCK}" ||
-     [[ -L "${_TRANSCRIPT_RAW}" || ! "${_TRANSCRIPT_RAW}" -ef /dev/fd/${_TRANSCRIPT_LOCK} ]]; then
+  if ! flock -n "${_TRANSCRIPT_LOCK}"; then
+    _transcript_unlock
+    return 0
+  fi
+  if [[ -L "${_TRANSCRIPT_RAW}" || ! "${_TRANSCRIPT_RAW}" -ef /dev/fd/${_TRANSCRIPT_LOCK} ]]; then
     _transcript_unlock
     return 1
   fi
