@@ -54,3 +54,36 @@ YAML
   echo 'concurrency: ci-release-${{ github.ref }}' > "$WF_DIR/b.yaml"
   _clean
 }
+
+@test "workflow-concurrency: quoted job group matches a single-line yml value with comments" {
+  cat > "$WF_DIR/a.yaml" <<'YAML'
+jobs:
+  build:
+    concurrency:
+      group: "Push-${{ github.sha }}" # per commit
+YAML
+  echo "concurrency: 'push-' # fixed" > "$WF_DIR/b.yml"
+  _collision a.yaml b.yml
+}
+
+@test "workflow-concurrency: unnamed workflow uses its repository path" {
+  echo 'concurrency: ${{ github.workflow }}' > "$WF_DIR/a.yml"
+  echo 'concurrency: .github/workflows/a.yml' > "$WF_DIR/b.yaml"
+  _collision a.yml b.yaml
+}
+
+@test "workflow-concurrency: comments, run bodies and step inputs do not define groups" {
+  echo 'concurrency: shared' > "$WF_DIR/a.yaml"
+  cat > "$WF_DIR/b.yaml" <<'YAML'
+# concurrency: shared
+jobs:
+  build:
+    steps:
+      - run: |
+          concurrency: shared
+      - uses: example/action@v1
+        with:
+          concurrency: shared
+YAML
+  _clean
+}

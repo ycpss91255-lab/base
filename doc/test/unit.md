@@ -12171,13 +12171,16 @@ is named on the day it lands rather than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
-### test/bats/unit/workflow_concurrency_lint_spec.bats (3)
+### test/bats/unit/workflow_concurrency_lint_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
 | `workflow-concurrency: renaming CI collides with release-test-tools regardless of case` | - |
 | `workflow-concurrency: current workflows have distinct prefixes` | - |
 | `workflow-concurrency: overlapping prefixes and repeated groups within one file pass` | - |
+| `workflow-concurrency: quoted job group matches a single-line yml value with comments` | - |
+| `workflow-concurrency: unnamed workflow uses its repository path` | - |
+| `workflow-concurrency: comments, run bodies and step inputs do not define groups` | - |
 
 ### test/bats/unit/workflow_failure_surface_spec.bats (21)
 
