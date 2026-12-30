@@ -1786,6 +1786,24 @@ _assert_left_reasons_locale() {
   refute_output --partial "cccc33333333"
 }
 
+@test "prune.sh --all still cleans kept images when only the network prune is skipped as concurrent (base#1551)" {
+  _kept_images_setup
+
+  DOCKER_CONCURRENT_PRUNE_KIND=network run bash "${CO_A}/prune.sh" --all
+  assert_success
+  assert_output --partial "skipped network"
+  refute_output --partial "skipped image"
+  run cat "${DOCKER_PRUNE_LOG}"
+  assert_output --partial "network prune"
+  assert_output --partial "image prune"
+  assert_output --partial "builder prune"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert_output --partial "mockuser/mockimg:runtime-kept-bbbb22222222"
+  assert_output --partial "mockuser/mockimg:devel-kept-ffff66666666"
+  refute_output --partial "cccc33333333"
+}
+
 @test "prune.sh --images keeps an image with a reason when its checkout state record is unreadable or missing (base#1551)" {
   _kept_images_setup
   local _foreign_id="0123456789abcdef0123456789abcdef" _rec_f _reason
