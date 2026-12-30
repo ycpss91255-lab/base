@@ -2053,6 +2053,33 @@ STUB
   assert_refusal 1 go_mod_golang_pin_missing dockerfile/config-gen/go.mod
 }
 
+@test "pins: --set on an ungrouped pin rewrites only that pin when pin-groups.txt exists (#2546)" {
+  mkdir -p "${SCRATCH}/script/watch"
+  printf '%s\n' \
+    'alpha pin alpha' \
+    'alpha pin migrate-alpha' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _dockerfile \
+    '# tool-pin: alpha github-release owner/alpha' \
+    'ARG ALPHA_VERSION=1.0.0' \
+    '# tool-pin: migrate-alpha github-release owner/alpha' \
+    'ARG MIGRATE_ALPHA_VERSION=1.0.0' \
+    '# tool-pin: solo github-release owner/solo' \
+    'ARG SOLO_VERSION=1.0.0'
+  _tree_snap
+  _pins_json --set solo 2.0.0
+  assert_success
+  _assert_tree_delta "~${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  _assert_bytes "${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    '# tool-pin: alpha github-release owner/alpha' \
+    'ARG ALPHA_VERSION=1.0.0' \
+    '# tool-pin: migrate-alpha github-release owner/alpha' \
+    'ARG MIGRATE_ALPHA_VERSION=1.0.0' \
+    '# tool-pin: solo github-release owner/solo' \
+    'ARG SOLO_VERSION=2.0.0'
+  refute_output --regexp '^manual: '
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Scan roots
 # ════════════════════════════════════════════════════════════════════

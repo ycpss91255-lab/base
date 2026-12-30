@@ -10427,7 +10427,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (95)
+### test/bats/unit/tool_pins_spec.bats (96)
 
 | Test | Description |
 |------|-------------|
@@ -10517,6 +10517,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `_pin_go_directive_check: go 1.26 under golang:1.27.2-trixie is go_mod_go_directive_mismatch (base#1440)` | A go.mod `go` directive names the Go a module needs; the golang pin names the Go that builds it. Nothing compared the two, so `go 1.26` under golang:1.27.2 passed the watch unseen. _pin_go_directive_check compares them by major.minor and refuses a mismatch by name, with both sides and the directive's line (base#1440). |
 | `_pin_go_directive_check: a go.mod with no go directive is go_mod_go_directive_mismatch go=- (base#1440)` | A go.mod with no `go` directive is not "nothing to compare": Go then assumes go 1.16 for the module, which no golang pin of this repo builds. Skipping the file let such a module pass the watch unseen, so it is a mismatch named with go=- and line=0 (base#1440). |
 | `_pin_go_directive_check: a go.mod with no golang pin is go_mod_golang_pin_missing (base#1440)` | With no golang pin there is no Go to compare a `go` directive with. Skipping the compare let a tree that dropped its golang pin pass the watch with every go.mod unchecked, so a tracked go.mod under no pinned golang image is go_mod_golang_pin_missing, named by file (base#1440). |
+| `pins: --set on an ungrouped pin rewrites only that pin when pin-groups.txt exists (#2546)` | - |
 | `pins: a tree yielding no scannable file at all FAILS` | An empty table read as "this repo declares no pins" is indistinguishable from a clean week, which is the one answer the watch must never guess |
 | `pins: --files lists every file it walks, prose and specs aside` | The walk is every tracked file minus the exempt shapes, so what it actually opens is the claim worth checking rather than trusting |
 | `pins: a Dockerfile at a path nothing anticipated is still scanned` | The scan surface is not a roster of directories; it decayed once already, with two live pins sitting outside the three original roots |
@@ -10587,7 +10588,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-version-watch: the bump is performed by the same script a human runs` | The scheduled path and the human path must be one script, or the bump CI proves is not the bump a person can reproduce |
 | `tool-version-watch: it runs on a reserved GitHub-hosted runner` | Both jobs check out and execute repository code, so a self-hosted runner would run it on hardware this repo does not control |
 
-### test/bats/unit/tool_watch_check_spec.bats (23)
+### test/bats/unit/tool_watch_check_spec.bats (24)
 
 | Test | Description |
 |------|-------------|
@@ -10613,6 +10614,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `watch: a go.mod with an unterminated require block is go_mod_unsupported_syntax (base#1440)` | A require block with no closing paren is a go.mod Go rejects; the reader refuses it at the line that opens the block, and the watch with it (base#1440). |
 | `watch: a go 1.26 go.mod under golang:1.27.2 exits 1 before any resolver runs (base#1440)` | A go.mod `go` directive names the Go a module needs and the golang pin the Go that builds it; the watch compared neither, so `go 1.26` under golang:1.27.2 read as a clean week. The directive is checked against the pin before any upstream is asked: the run is refused by name with both sides and the directive's line, and no resolver is called (base#1440). |
 | `watch: an unreadable tracked file exits 1, not 0 (base#1463)` | An unreadable tracked file used to print `Permission denied` and leave the reader's status 0, so the watch reported the rest as a clean week (base#1463). As root the run drops to nobody, the only user a mode-000 file applies to. |
+| `watch: ungrouped drifted pins remain separate rows even when pin-groups.txt exists (#2546)` | - |
 | `watch: an unknown option is a usage error, distinct from both` | Exit 2 keeps a typo apart from 1 (nothing compared) and 10 (drift), which is what the workflow branches on |
 
 ### test/bats/unit/tracked_crlf_lint_spec.bats (23)

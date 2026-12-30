@@ -523,6 +523,33 @@ _assert_watch_refused() {
   refute_output --partial 'CURRENT (1)'
 }
 
+@test "watch: ungrouped drifted pins remain separate rows even when pin-groups.txt exists (#2546)" {
+  mkdir -p "${SCRATCH}/tree/script/watch"
+  printf '%s\n' \
+    'alpha pin alpha' \
+    'alpha pin migrate-alpha' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _release owner/alpha v1.0.0
+  _release owner/solo v2.0.0
+  _dockerfile \
+    '# tool-pin: alpha github-release owner/alpha' \
+    'ARG ALPHA_VERSION=v1.0.0' \
+    '# tool-pin: migrate-alpha github-release owner/alpha' \
+    'ARG MIGRATE_ALPHA_VERSION=v1.0.0' \
+    '# tool-pin: solo-a github-release owner/solo' \
+    'ARG SOLO_A_VERSION=v1.0.0' \
+    '# tool-pin: solo-b github-release owner/solo' \
+    'ARG SOLO_B_VERSION=v1.0.0'
+  _stage
+  PATH="${SCRATCH}/bin:${PATH}" PIN_REPO_ROOT="${SCRATCH}/tree" \
+    WATCH_GITHUB_API="${API}" run --separate-stderr "${CHECK}" --drift-tsv
+  assert_equal "${status}" 10
+  assert_output "$(printf '%s\n%s' \
+    $'solo-a\tv1.0.0\tv2.0.0\tdockerfile/Dockerfile\t6' \
+    $'solo-b\tv1.0.0\tv2.0.0\tdockerfile/Dockerfile\t8')"
+  [[ "${stderr}" == *'DRIFTED (2)'* ]] || fail "expected DRIFTED (2): ${stderr}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Usage
 # ════════════════════════════════════════════════════════════════════
