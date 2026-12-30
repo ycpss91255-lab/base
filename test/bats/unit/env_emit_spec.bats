@@ -530,3 +530,14 @@ _comment_prose() {
   assert_output ""
   grep -Fx "BIN='/opt/bin'" "${TEMP_DIR}/.env"
 }
+
+@test "write_container_env warns once for a literal default without changing it (base#2168)" {
+  export LOG_FORMAT=json
+  run write_container_env "${TEMP_DIR}/.env" 'TIMEOUT=${VAR:-600}' ""
+  assert_success
+  grep -Fx "TIMEOUT='\${VAR:-600}'" "${TEMP_DIR}/.env"
+  assert_output --partial "env_reference_unresolved"
+  assert_output --partial "TIMEOUT"
+  assert_output --partial '${VAR:-600}'
+  assert_equal "${#lines[@]}" 1
+}
