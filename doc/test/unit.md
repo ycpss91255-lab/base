@@ -10665,7 +10665,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (60)
+### test/bats/unit/transcript_spec.bats (63)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10779,6 +10779,9 @@ call begin + detach
 | `transcript: 目前這次執行 sed 轉換失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)` | - |
 | `transcript: 目前這次執行 chmod 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)` | - |
 | `transcript: 目前這次執行轉換失敗但同名 .log 已存在時不覆蓋原檔並保留 .log.raw (#2666)` | - |
+| `transcript: 目前這次執行 mktemp 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)` | - |
+| `transcript: 目前這次執行 touch 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)` | - |
+| `transcript: 目前這次執行暫存檔 mv 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 

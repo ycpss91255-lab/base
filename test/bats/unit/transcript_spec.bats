@@ -1524,3 +1524,49 @@ exit 7"
   assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
   assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' ! -name '*.log.raw' | wc -l)" 0
 }
+
+_assert_current_step_fail_falls_back() {
+  local _cmd="$1" _pattern="$2"
+  local _dir="${TMP_DIR}/log/build" _prev_log _cur_log _rc=0
+  _run_transcript_harness build "TRACEPARENT='00-11111111111111111111111111111111-aabbccddeeff0011-01'"
+  assert_success
+  _prev_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log')"
+  assert [ -f "${_prev_log}" ]
+  assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
+  _make_fail_cmd_bin "${TMP_DIR}/failbin" "${_cmd}" "${_pattern}" ":"
+  _write_strict_wrapper "${TMP_DIR}/cur_step.sh" build "
+printf 'current run stdout\n'
+printf 'current run stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}/failbin:${PATH}" \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/cur_step.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${TMP_DIR}/failbin/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "current run stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "current run stderr"
+  _cur_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_cur_log}" ]
+  run cat "${_cur_log}"
+  assert_output --partial "current run stdout"
+  assert_output --partial "current run stderr"
+  assert_output --partial "transcript_complete exit_code=7"
+  assert [ -L "${_dir}/latest.log" ]
+  assert [ "${_dir}/latest.log" -ef "${_cur_log}" ]
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
+}
+
+@test "transcript: 目前這次執行 mktemp 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)" {
+  _assert_current_step_fail_falls_back mktemp "-22222222.log"
+}
+
+@test "transcript: 目前這次執行 touch 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)" {
+  _assert_current_step_fail_falls_back touch "-22222222.log"
+}
+
+@test "transcript: 目前這次執行暫存檔 mv 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)" {
+  _assert_current_step_fail_falls_back mv "-22222222.log.tmp."
+}
