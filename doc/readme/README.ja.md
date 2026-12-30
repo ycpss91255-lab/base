@@ -543,7 +543,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating da03884858db f03ab74acc64 -->
+<!-- sync: updating e9943e8a692e 4f2f3ebb6e6c -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -616,6 +616,8 @@ resync、sed、マイグレーションの手順は忘れがちです。
 - pull が commit する前は、同梱の `.base/` だけを復元し、未完了の merge
   を破棄します。他の場所の変更は残りますが、`.base/` 内の変更は上書きされ
   ます。
+  既存の未追跡ファイルは残し、`.base/` 内に新しくできた未追跡ファイルのうち、
+  無視対象に含まれないものだけを削除します。
 - commit した後は、開始時の commit まで reset し、pull 中に加えた追跡中の
   ファイルの変更は `git stash` で再適用します。次のファイルは git が追跡して
   いない場合、pull の前にコピーし、その時点の内容で戻します: `.env`, `.env.local`, `.env.generated`, `compose.yaml`, `setup.toml`,
@@ -623,9 +625,13 @@ resync、sed、マイグレーションの手順は忘れがちです。
   `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
   `Dockerfile`, `script/entrypoint.sh`。
   `.github/workflows/main.yaml` と `test/smoke/` 以下のファイルも、無視対象を含めて退避します。
+  `test/smoke` 自体がシンボリックリンクの場合は、先にリンクを移動してください。
+  リンク先を保護するため、取得前にアップグレードを中止します。
   いずれかをコピーできない場合は、何も変更せずにアップグレードを中止します。
   後続の手順の実行中に加えた変更（これらのファイルへの変更を含む）は失われ、
   その間に現れた未追跡のファイルは削除されます。
+  取得後に未追跡ファイルを列挙できない場合、復元時の削除を省き、終了コード 1 で終了します。
+  `git status --untracked-files=all` で確認し、アップグレードが作成したファイルだけを削除してください。
 - pull 中に利用者のコミットを検出すると、リセットを省略します。手動で戻すための
   コマンドが出力されます。
 

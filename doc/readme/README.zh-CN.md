@@ -515,7 +515,7 @@ scaffold 一次，之后永不覆写。可以放心编辑，跑 setup 也不会�
 <!-- sync: upgrading 56de8c94ebd2 cda6dbd6204d -->
 ## 升级
 
-<!-- sync: updating da03884858db 7202073afdc1 -->
+<!-- sync: updating e9943e8a692e 6e79abb5bd68 -->
 ### 更新
 
 前置条件：`git config user.name` / `user.email` 必须有设，working tree
@@ -581,6 +581,7 @@ reset 回它开始时的 commit，并把自己建立的文件清掉，失败的�
 
 - pull 还没 commit 时，只还原内嵌的 `.base/` 并丢掉未完成的合并。其他
   地方的修改保留；`.base/` 内的修改会被覆盖。
+  清理时保留原有的未跟踪文件，只移除 `.base/` 内新增且未被忽略的未跟踪文件。
 - pull 已经 commit 后，repo 会 reset 回开始时的 commit，pull 期间对已跟踪
   文件的修改用 `git stash` 重新应用。下列文件若未被 git 追踪，会在 pull 之前
   复制，再按当时内容放回：`.env`, `.env.local`, `.env.generated`, `compose.yaml`, `setup.toml`,
@@ -588,8 +589,11 @@ reset 回它开始时的 commit，并把自己建立的文件清掉，失败的�
   `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
   `Dockerfile`, `script/entrypoint.sh`。
   另会备份 `.github/workflows/main.yaml` 和 `test/smoke/` 下的文件，包括被忽略的文件。
+  若 `test/smoke` 本身是符号链接，请先移开链接。为保护目标目录内的文件，升级会在拉取前停止。
   其中任何一个无法复制时，升级在改动任何东西之前就停止。后续步骤执行期间的
   修改（包含对这些文件的修改）会丢失，期间出现的未跟踪文件会被删除。
+  若拉取后无法列出未跟踪文件，还原时会跳过清理，以退出码 1 结束。
+  请执行 `git status --untracked-files=all`，只移除升级创建的文件。
 - 检测到你在 pull 期间另做的提交时，程序会跳过重置；输出会给出手动回去的命令。
 
 还原期间忽略后续信号。这依赖 `setsid`；没有它时第二个信号可能让还原失败。

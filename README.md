@@ -597,7 +597,8 @@ everything could be restored.
 
 - While the pull has not committed, only the vendored `.base/` is restored and
   an unfinished merge dropped. Your changes elsewhere stay; changes inside
-  `.base/` are overwritten.
+  `.base/` are overwritten. Cleanup preserves pre-existing untracked files
+  and removes new, non-ignored untracked files only inside `.base/`.
 - Once it has committed, the repo is reset to the commit it started from, and
   the changes to tracked files made during the pull are re-applied with
   `git stash`. These files, where git does not track them, are copied before
@@ -606,9 +607,14 @@ everything could be restored.
   `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
   `Dockerfile`, `script/entrypoint.sh`.
   The same applies to `.github/workflows/main.yaml` and files under `test/smoke/`, including ignored files.
+  If `test/smoke` itself is a symbolic link, move it aside first. The upgrade
+  stops before pulling to protect files in the target directory.
   If one of them cannot be copied, the upgrade stops before changing anything.
   Changes made while the later steps run, to these files too, are lost, and
   untracked files that appear then are removed.
+  If Git cannot list untracked files after the pull, rollback skips cleanup
+  and exits with code 1. Run `git status --untracked-files=all` and remove
+  only files created by the upgrade.
 - If the script detects your own commit during the pull, it skips the reset; the output gives
   the command to go back by hand.
 

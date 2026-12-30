@@ -176,6 +176,7 @@ _UPGRADE_SIGNAL=""
 _UPGRADE_DEFER=""
 _UPGRADE_STASH=""
 _UPGRADE_NO_SWEEP=""
+_UPGRADE_DFM_RAN_FILE=""
 _UPGRADE_BACKUP_DIR=""
 _UPGRADE_BACKUP_KEEP=""
 _UPGRADE_BACKED_UP=()
@@ -344,7 +345,11 @@ _restore_pre_upgrade_state() {
   local _failed=0
   if [[ -n "${_UPGRADE_BACKUP_DIR:-}" ]] && ! _upgrade_restore_files; then
     _failed=1
-  elif [[ -z "${_UPGRADE_NO_SWEEP:-}" ]] && ! _remove_untracked_since_snapshot; then
+  fi
+  if [[ -n "${_UPGRADE_NO_SWEEP:-}" ]]; then
+    _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- could not list untracked files after the pull. Cleanup skipped. Run 'git status --untracked-files=all' and remove only files created by the upgrade."
+    _failed=1
+  elif (( !_failed )) && ! _remove_untracked_since_snapshot; then
     _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- reset to ${_pre_head:0:12}, but some files the upgrade created could not be removed; run 'git status' and delete the untracked files it lists that you did not create (working tree is NOT fully restored)." "commit=${_pre_head:0:12}"
     _failed=1
   fi
@@ -364,7 +369,7 @@ _upgrade_restore_files() {
       mkdir -p -- "$(dirname -- "${_path}")" \
         && _tmp="$(mktemp -d -- "${_path}.XXXXXXXX")" \
         && cp -a -- "${_UPGRADE_BACKUP_DIR}/${_path}" "${_tmp}/file" \
-        && mv -f -- "${_tmp}/file" "${_path}" && rmdir -- "${_tmp}" && continue
+        && mv -fT -- "${_tmp}/file" "${_path}" && rmdir -- "${_tmp}" && continue
       _UPGRADE_BACKUP_KEEP=1
       _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- could not put ${_path} back. Copy it from ${_UPGRADE_BACKUP_DIR}/${_path}"
       _failed=1
@@ -394,7 +399,7 @@ _remove_untracked_since_snapshot() {
     return 1
   fi
   for _path in "${_paths[@]}"; do
-    if [[ -z "${_path}" ]]; then
+    if [[ -z "${_path}" || "${_path}" != "${1:-}"* ]]; then
       continue
     fi
     if _was_untracked_before_upgrade "${_path}"; then
@@ -531,6 +536,10 @@ _upgrade_undo_unfinished_pull() {
   _git_dir="$(git rev-parse --git-dir)"
   if { [[ ! -e "${_git_dir}/MERGE_HEAD" ]] || "${_shield[@]}" git merge --quit; } \
     && "${_shield[@]}" git restore --source=HEAD --staged --worktree -- "${TEMPLATE_REL}"; then
+    if ! _remove_untracked_since_snapshot "${TEMPLATE_REL}/"; then
+      _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- run 'git status --untracked-files=all -- ${TEMPLATE_REL}/' and remove only files created by the pull."
+      return 1
+    fi
     _log_err upgrade upgrade_rollback "display=upgrade aborted; ${TEMPLATE_REL}/ restored, nothing was committed"
     return 0
   fi
@@ -546,6 +555,9 @@ _upgrade_on_signal() {
 }
 
 _upgrade_back_up_files() {
+  if [[ -L test/smoke ]]; then
+    _error upgrade_untracked_snapshot_failed "Cannot safely back up the test/smoke symlink. Move it aside before upgrading."
+  fi
   local _path _listing
   local -a _paths=()
   _listing="$(mktemp)" || return 1
