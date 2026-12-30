@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (68)
+### test/bats/unit/deploy_spec.bats (69)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3289,6 +3289,7 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: aborts and writes nothing when mktemp -d fails (base#1652)` | a failed mktemp must abort before any path is built from an empty dir |
 | `_generate_deploy_bundle: aborts and writes nothing when mktemp -d prints nothing (base#1657)` | mktemp can exit 0 yet print nothing; an empty work dir must abort too |
 | `_generate_deploy_bundle: aborts before build when config mktemp fails (base#1963)` | report failure and clean up the work directory |
+| `_generate_deploy_bundle: aborts before build when config mktemp prints nothing (base#1963)` | report empty output and clean up the work directory |
 | `_generate_deploy_bundle: SIGTERM mid-build removes the work dir (base#1662)` | a signal must not leak the bundle work dir |
 | `_generate_deploy_bundle: dry-run builds from the baked Dockerfile when [environment] is set (#832/#503)` | env-bake build |
 | `_generate_deploy_bundle: dry-run plans a docker cp per tunable-manifest path (#833)` | tunable extract |

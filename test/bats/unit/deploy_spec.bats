@@ -648,6 +648,10 @@ _assert_config_mktemp_abort() {
   _assert_config_mktemp_abort 1
 }
 
+@test "_generate_deploy_bundle: aborts before build when config mktemp prints nothing (base#1963)" {
+  _assert_config_mktemp_abort 0
+}
+
 # why: a signal must not leak the bundle work dir
 @test "_generate_deploy_bundle: SIGTERM mid-build removes the work dir (base#1662)" {
   local _d; _d="$(mktemp -d)"
