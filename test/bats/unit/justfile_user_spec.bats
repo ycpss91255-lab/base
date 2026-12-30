@@ -395,6 +395,19 @@ EOS
   done
 }
 
+@test "just docker start --help ties interactive to devel and foreground to other targets (#2746)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  local _flat
+  _flat="$(sed 's/^[[:space:]]*$/./' <<< "${output}" | tr -s '[:space:]' ' ')"
+  local _devel='[Dd]evel[^.;]*[Ii]nteractive'
+  local _other='([Oo]ther targets?|[Nn]on-devel)[^.;]*[Ff]oreground'
+  [[ "${_flat}" =~ ${_devel} ]] \
+    || fail "expected one sentence to say devel is interactive, got: ${_flat}"
+  [[ "${_flat}" =~ ${_other} ]] \
+    || fail "expected one sentence to say other targets run in the foreground, got: ${_flat}"
+}
+
 @test "just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)" {
   run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base upgrade v0.30.0
   assert_success
