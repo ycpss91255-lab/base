@@ -1320,3 +1320,22 @@ SH
   assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: forwards user-set TEST_TOOLS_IMAGE verbatim when .base/ is absent and test.sh names another image (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/script/test"
+  cat > "${_d}/script/test/test.sh" <<'SH'
+#!/usr/bin/env bash
+echo "self-tools:2026.12"
+SH
+  chmod +x "${_d}/script/test/test.sh"
+  export DRY_RUN=true
+  TEST_TOOLS_IMAGE="ghcr.io/example/test-tools:v1.2.3" SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker build .*--build-arg[ =]TEST_TOOLS_IMAGE=ghcr\.io/example/test-tools:v1\.2\.3([[:space:]]|$)'
+  refute_output --partial "self-tools:2026.12"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
