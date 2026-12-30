@@ -184,3 +184,16 @@ abort_apply() {
   assert_output ''
   [[ -d "$other" && -f "$other/keep" ]]
 }
+
+@test "apply removes only its own memo when TMPDIR contains a space and a quote" {
+  local dir="$work/keep it's"
+  mkdir "$dir"
+  touch "$work/keep"
+  run env TMPDIR="$dir" bash /source/dist/script/docker/wrapper/setup.sh \
+    apply --base-path "$work/repo" -q
+  assert_success
+  [[ -f "$work/keep" ]]
+  run find "$dir" -mindepth 1
+  assert_success
+  assert_output ''
+}
