@@ -2575,3 +2575,27 @@ STUB
     done
   done
 }
+
+@test "upgrade.sh keeps subtree pull failed for an existing tag or branch when an untracked file blocks the merge (#2882)" {
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.7^{commit}:refs/heads/v0.9.9
+
+  cd "${DOWN_DIR}"
+  local _pre_head _pre_status _ref
+  mkdir -p .base/script/docker
+  printf 'user-note-2882\n' > .base/script/docker/new_script.sh
+  git diff-index --quiet HEAD
+  git diff-index --quiet --cached HEAD
+  _pre_head="$(git rev-parse HEAD)"
+  _pre_status="$(git status --porcelain)"
+
+  for _ref in v0.9.7 v0.9.9; do
+    run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh "${_ref}"
+    assert_failure
+    _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+    refute_output --partial "upgrade_tag_not_found"
+    refute_output --partial "upgrade_fetch_failed"
+    _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+    assert_equal "$(cat .base/script/docker/new_script.sh)" "user-note-2882"
+  done
+}
