@@ -982,20 +982,9 @@ _init_record_write() {
 #                                  whole tree back would revert work this
 #                                  run never touched.
 #     _migrate_dockerfile          Dockerfile, script/entrypoint.sh
-#     the .env -> .env.local rename  both names. Neither is recoverable
-#                                  from git -- they are gitignored and
-#                                  hand-written -- so they are named here
-#                                  even though the migration that moves
-#                                  them lands separately.
 #     the setup.toml relocation    setup.toml, the name it moves the
 #                                  override TO. The name it moves FROM is
 #                                  already covered by `config` above.
-#                                  Named for the same reason the .env pair
-#                                  is: a rollback that put config/ back
-#                                  while leaving the new root file in
-#                                  place would hand the consumer two
-#                                  copies of its own configuration and no
-#                                  way to tell which the tooling reads.
 #
 #   The retired root wrappers come from _init_retired_root_paths below,
 #   which is also what _create_symlinks deletes from and what the staging
@@ -1304,24 +1293,6 @@ _init_existing_repo() {
   _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
-  # BEFORE anything can regenerate: a `.env` written back when that name
-  # meant "yours" is moved to `.env.local`. This runs here, not in
-  # upgrade.sh, on purpose. An upgrade is driven by the CONSUMER'S OWN
-  # vendored upgrade.sh -- a copy that shipped in an older release and
-  # knows nothing about the rename -- but every one of those releases
-  # re-runs the NEWLY PULLED init.sh as its resync step, so this is the
-  # earliest point in the upgrade that runs current code. Nothing between
-  # here and the user's next `just setup` writes `.env`.
-  _migrate_env_to_local "${REPO_ROOT}"
-  # And, for the same reason one line up, the per-repo `setup.toml`
-  # override that moved out of `config/` to the repo root. This is
-  # the only place it can run at all: the migration used to live in
-  # upgrade.sh, where the population still carrying the old path -- repos
-  # on v0.41.0 and earlier -- drives with a vendored copy that has never
-  # heard of it, so the upgrade exited 0 and left the repo running on the
-  # template defaults (base#1086). Must precede `_call_setup`, which is
-  # what SEEDS a default `setup.toml` and so destroys the evidence that
-  # the repo ever had a configuration of its own.
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
   # A declined conversion stops the resync. Everything after this point
   # ends in `main` calling setup, which seeds a `setup.toml` from the
@@ -1994,7 +1965,12 @@ _call_setup() {
     return 0
   fi
   _log "Running setup.sh to generate .env + compose.yaml"
-  if ! _BASE_INIT_APPLY=1 bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
+  local _defer=0
+  if _init_defer_env; then
+    _defer=1
+  fi
+  if ! _BASE_INIT_APPLY=1 _INIT_DEFER_ENV="${_defer}" SETUP_LANG="${_LANG:-${SETUP_LANG:-}}" \
+      bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
     _log "WARNING: setup.sh exited non-zero; inspect manually and rerun just docker setup apply"
   fi
 
