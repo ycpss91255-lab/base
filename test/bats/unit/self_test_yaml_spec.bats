@@ -6320,3 +6320,25 @@ _extract_coverage_report_prepare() {
   [ "${_prepare_idx}" -lt "${_upload_idx}" ] \
     || fail "coverage-report upload step (${_upload_idx}) must come after prepare (${_prepare_idx})"
 }
+
+@test "self-test.yaml: coverage-gate cannot upload coverage-report once the verdict or the prepare step failed (base#2115)" {
+  local _step _label _select _count _continue _if
+  for _step in \
+    'verdict|(.run // "") | contains("coverage_gate.sh --verdict")' \
+    'prepare|(.run // "") | contains("_stamp_coverage_head")' \
+    'upload|((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report"'; do
+    _label="${_step%%|*}"
+    _select="${_step#*|}"
+    _count="$(_yaml_eval "${WF}" "[.jobs[\"coverage-gate\"].steps[] | select(${_select})] | length")"
+    [ "${_count}" = 1 ] \
+      || fail "coverage-gate must declare one ${_label} step for coverage-report, found ${_count}"
+    _continue="$(_yaml_eval "${WF}" ".jobs[\"coverage-gate\"].steps[] | select(${_select}) | .[\"continue-on-error\"]")"
+    [[ "${_continue}" == null || "${_continue}" == false ]] \
+      || fail "coverage-gate ${_label} step must not set continue-on-error: ${_continue}"
+    _if="$(_yaml_eval "${WF}" ".jobs[\"coverage-gate\"].steps[] | select(${_select}) | .if")"
+    [[ ! "${_if}" =~ (always|failure|cancelled)[[:space:]]*\( ]] \
+      || fail "coverage-gate ${_label} step must not run past a failed step: ${_if}"
+    [[ ! "${_if}" =~ ^(\$\{\{)?[[:space:]]*false[[:space:]]*(\}\})?$ ]] \
+      || fail "coverage-gate ${_label} step must not be disabled: ${_if}"
+  done
+}

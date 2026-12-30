@@ -7811,7 +7811,7 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES an index expression beside the fail-closed terms (base#1594)` | - |
 | `self-hosted guard: FAILS fail-closed terms inside an expression that never closes (base#1594)` | - |
 
-### test/bats/unit/self_test_yaml_spec.bats (219)
+### test/bats/unit/self_test_yaml_spec.bats (220)
 
 Structural assertions for `.github/workflows/self-test.yaml`. Locks fourteen
 cumulative invariants:
@@ -8350,6 +8350,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: coverage-gate prepare step assembles reports, stamps HEAD as full and feeds coverage_badge.sh (base#2115)` | - |
 | `self-test.yaml: coverage-gate prepare step fails when timings misses a spec (base#2115)` | - |
 | `self-test.yaml: coverage-gate uploads coverage-report with hidden files after verdict and prepare (base#2115)` | - |
+| `self-test.yaml: coverage-gate cannot upload coverage-report once the verdict or the prepare step failed (base#2115)` | - |
 
 ### test/bats/unit/setup_cmd_spec.bats (246)
 
