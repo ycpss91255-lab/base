@@ -204,6 +204,7 @@ _compose_image_tags() {
   printf '%s\n' "${2:?_compose_image_tags requires a tag}"
   sed -n 's/^    image: .*:\([^:]*\)$/\1/p' "${FILE_PATH}/compose.yaml" 2>/dev/null \
     | while IFS= read -r _tag; do
+      [[ "${_tag}" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] || continue
       [[ "${_repo}:${_tag}" == "$2" ]] || printf '%s:%s\n' "${_repo}" "${_tag}"
     done
 }
