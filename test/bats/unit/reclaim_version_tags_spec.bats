@@ -152,3 +152,12 @@ removed() {
   removed aaaaaaaaaaaa
   assert_failure
 }
+
+@test "prune still retires releases when a checkout hash cannot be resolved" {
+  mkdir "$STATE/repo/dockerfile"
+  echo 'ADD tool /tool' > "$STATE/repo/dockerfile/Dockerfile.test-tools"
+  images v1.0.0 aaaaaaaaaaaa
+  prune --keep 0
+  removed v1.0.0
+  assert_failure
+}
