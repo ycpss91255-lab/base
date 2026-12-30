@@ -4308,7 +4308,7 @@ could have said so: that workflow carried no spec at all.
 | `.gitattributes: the generated changelog index merges by union (#926)` | The original scope of the rule, kept rather than assumed: the index is derived and the layout lint re-derives it, so a union duplicate there is reported instead of shipped. |
 | `.gitattributes: CONVENTIONS.md is NOT union-merged (#926)` | The boundary the widened glob nearly crossed. A gitattributes `*` does not cross `/`, so `doc/changelog/*.md` would have covered hand-written prose -- where union merging keeps both copies of a rewritten paragraph in silence, and no gate in this repo reads that file outside its marker block. |
 
-### test/bats/unit/gitattributes_sync_spec.bats (40)
+### test/bats/unit/gitattributes_sync_spec.bats (42)
 
 Unit tests for `dist/script/docker/lib/gitattributes.sh`
 (`_canonical_gitattributes_block`, `_sync_gitattributes`, refs base#2246). A
@@ -4355,6 +4355,8 @@ itself (`git check-attr`) which rule wins.
 | `_sync_gitattributes: a pair with CRLF on only one marker is still read as one block (base#2253)` | - |
 | `_sync_gitattributes: a lone CRLF marker is refused, file unchanged (base#2253)` | - |
 | `_sync_gitattributes: an LF block stacked above a CRLF one is refused, file unchanged (base#2253)` | - |
+| `_sync_gitattributes: CRLF-committed .bat and .cmd stay clean in worktree and fresh clone after sync (base#2252)` | - |
+| `_sync_gitattributes: new .bat and .cmd under text=auto eol=crlf are stored as LF and checked out as CRLF (base#2252)` | - |
 | `_sync_gitattributes: a begin marker with no end marker is refused, file unchanged (base#2246)` | A begin marker with no end gives no place to stop; guessing deletes somebody's rule |
 | `_sync_gitattributes: an end marker with no begin marker is refused, file unchanged (base#2246)` | An end marker with no begin is the same corruption from the other side |
 | `_sync_gitattributes: a repeated marker pair is refused, file unchanged (base#2246)` | Two blocks leave no single one to rewrite |
