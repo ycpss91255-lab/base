@@ -2684,3 +2684,23 @@ _assert_private_logs() {
     [[ "${_step}" == *'git fetch --unshallow'* ]]
   done
 }
+
+@test "a failed shallow query is reported as a failure, not as another cause (base#2825)" {
+  cd "${DOWN_DIR}"
+  _upgrade_to_v097
+  _prepare_steps
+  local _bin="${BATS_TEST_TMPDIR}/bin" _reason
+  printf '%s\n' '#!/bin/bash' \
+    'if [[ "$*" == *--is-shallow-repository* ]]; then exit 128; fi' \
+    'exec "${REAL_GIT}" "$@"' > "${_bin}/git"
+  chmod +x "${_bin}/git"
+  run env LOG_FORMAT=text REAL_GIT="$(command -v git)" PATH="${_bin}:${PATH}" \
+    TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  assert_output --partial "by hand does not work either."
+  refute_output --partial "git revert"
+  _reason="${output##*by hand does not work either.}"
+  _reason="${_reason,,}"
+  [[ "${_reason}" =~ fail|error|unable|cannot|could\ not|couldn.t ]]
+  [[ ! "${_reason}" =~ title|subject ]]
+}
