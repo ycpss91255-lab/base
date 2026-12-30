@@ -6882,7 +6882,7 @@ the capture (#965).
 | `every recipe that reaches docker states its lifecycle` | the anti-decay mechanism. Every other assertion in this file names verbs by hand and so answers only for the recipes that existed when it was written -- which is the failure the issue is about. |
 | `the derived population is not empty, and reaches both namespaces` | a parser that quietly matched nothing would make the check above pass for every tree, which is how a derived population fails. |
 
-### test/bats/unit/release_archive_spec.bats (30)
+### test/bats/unit/release_archive_spec.bats (34)
 
 Unit coverage for `script/ci/release-archive.sh`, the payload assembler the
 reusable release worker runs at tag time. Synthetic manifests over
@@ -6923,6 +6923,10 @@ naming the path and what its absence costs.
 | `release-archive: trailing slash in RELEASE_CONTEXT_PATH matches bare subdir without double slash (#2715)` | - |
 | `release-archive: unset, empty, and dot RELEASE_CONTEXT_PATH produce identical output (#2715)` | - |
 | `release-archive: extra_files stays repo-root-relative under RELEASE_CONTEXT_PATH without colliding with subdir files (#2715)` | - |
+| `release-archive: missing required path under RELEASE_CONTEXT_PATH reports subdir-prefixed path and leaves no archive (#2715)` | - |
+| `release-archive: missing required path under trailing-slash RELEASE_CONTEXT_PATH avoids double slash (#2715)` | - |
+| `release-archive: absolute RELEASE_CONTEXT_PATH is rejected naming context_path without leaving archive (#2715)` | - |
+| `release-archive: parent traversal in RELEASE_CONTEXT_PATH is rejected naming context_path without leaving archive (#2715)` | - |
 
 ### test/bats/unit/release_notes_spec.bats (28)
 

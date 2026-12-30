@@ -527,3 +527,50 @@ _archive_list() {
   assert_success
   assert_output 'root readme'
 }
+
+@test "release-archive: missing required path under RELEASE_CONTEXT_PATH reports subdir-prefixed path and leaves no archive (#2715)" {
+  _seed 'Dockerfile' 'docker/.base/' 'docker/README.md'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|the archive would build nothing' \
+    'required|base|.base/|the vendored base toolchain|nothing to run' \
+    'optional|readme|README.md|the readme|docs lost'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_failure
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker/.base/'
+  refute_output --partial 'cannot stat'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: missing required path under trailing-slash RELEASE_CONTEXT_PATH avoids double slash (#2715)" {
+  _seed 'docker/.base/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|base|.base/|the vendored base toolchain|nothing to run'
+  RELEASE_CONTEXT_PATH='docker/' run _archive
+  assert_failure
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker//'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: absolute RELEASE_CONTEXT_PATH is rejected naming context_path without leaving archive (#2715)" {
+  _seed 'Dockerfile'
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  RELEASE_CONTEXT_PATH='/etc' run _archive
+  assert_failure
+  assert_output --partial 'context_path'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "release-archive: parent traversal in RELEASE_CONTEXT_PATH is rejected naming context_path without leaving archive (#2715)" {
+  _seed 'Dockerfile'
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _bad
+  for _bad in '..' '../escape' 'docker/../escape'; do
+    RELEASE_CONTEXT_PATH="${_bad}" run _archive
+    assert_failure
+    assert_output --partial 'context_path'
+    [ ! -e "${REPO}/${DEST}" ]
+  done
+}
