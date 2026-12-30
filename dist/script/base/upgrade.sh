@@ -910,7 +910,7 @@ _upgrade() {
     _before="$(cat "${main_yaml}")"
     sed -i -E "s#((^|[^A-Za-z0-9_-])uses[\"']?[[:space:]]*:[[:space:]]*[\"']?)${BASE_UPSTREAM_RETIRED_RE}(/\.github/workflows/[A-Za-z0-9._-]+\.ya?ml@)#\1${BASE_UPSTREAM_SLUG}\3#g" "${main_yaml}"
     _relocated="$(cat "${main_yaml}")"
-    sed -i -E "s#((^|[^A-Za-z0-9_-])uses[\"']?[[:space:]]*:[[:space:]]*[\"']?${BASE_UPSTREAM_SLUG//./\\.}/\.github/workflows/[A-Za-z0-9._-]+\.ya?ml)@v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?#\1@${target_ver}#g" "${main_yaml}"
+    sed -i -E "s#((^|[^A-Za-z0-9_-])uses[\"']?[[:space:]]*:[[:space:]]*[\"']?${BASE_UPSTREAM_SLUG//./\\.}/\.github/workflows/[A-Za-z0-9._-]+\.ya?ml)@v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?([][:space:]\"',}]|$)#\1@${target_ver}\4#g" "${main_yaml}"
     # A ref pinned to a commit sha carries no version for the line above to
     # match. It is moved only where its own line names the release it is.
     local _target_sha
