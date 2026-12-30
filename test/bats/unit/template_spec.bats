@@ -4174,3 +4174,20 @@ _df_user_create_run() {
   _df_user_create_run 1000 team 5000
   assert_line --regexp '^usermod (.* )?(-g |--gid[= ])(5000|team)( .*)?$'
 }
+
+@test "Dockerfile user creation: failing primary group change alone fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  usermod() {
+    echo "usermod $*"
+    case " $* " in *" -g "* | *" --gid"*) return 1 ;; esac
+  }
+  export -f usermod
+  : > "${sudoers_file}"
+  run env _root="${home_root}" USER_NAME=dev USER_UID=1000 \
+    USER_GROUP=team USER_GID=5000 \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/user_create.sh"
+  assert_failure
+  assert [ ! -s "${sudoers_file}" ]
+}
