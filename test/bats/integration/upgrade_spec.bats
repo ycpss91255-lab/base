@@ -2202,3 +2202,34 @@ _readme_undo_once() {
   assert_equal "$(git status --porcelain)" " M README.md"
   assert_equal "$(tail -n 1 README.md)" "mine"
 }
+
+@test "the README steps work after a merge commit and after a squash merge (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _base _block _c
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _base="$(git rev-parse HEAD)"
+  _prepare_steps
+  git checkout -q -b up
+  _upgrade_to_v097
+  git checkout -q main
+  _tick
+  git merge -q --no-ff -m "Merge pull request #5 from x/up" -m "chore: upgrade .base subtree to v0.9.7" up
+  _readme_undo_once
+  _assert_undone "${_pre}"
+  rm -f "${BATS_TEST_TMPDIR}/just.log"
+  git reset -q --hard "${_base}"
+  _upgrade_to_v097
+  printf 'chore: upgrade .base subtree to v0.9.7 (#61)\n' > "${BATS_TEST_TMPDIR}/msg"
+  _squash_upgrade "${_base}" "${BATS_TEST_TMPDIR}/msg"
+  _block="$(_readme_undo_block /source/README.md)"
+  run bash -c "$(head -n 1 <<< "${_block}")"
+  assert_success
+  _c="$(git rev-parse --short HEAD)"
+  assert_output "${_c} chore: upgrade .base subtree to v0.9.7 (#61)"
+  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+    | sed -e '/<references-commit>/d' -e 's/ -m 1 <subtree-commit>/ <subtree-commit>/' -e "s|<subtree-commit>|${_c}|" \
+      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  _run_steps
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
