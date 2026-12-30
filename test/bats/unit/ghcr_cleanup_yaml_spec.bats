@@ -916,6 +916,11 @@ _resolve_mode() {
   _resolve_mode schedule true '' false
 }
 
+@test "ghcr-cleanup.yaml: paused cleanup warns and stays dry" {
+  _resolve_mode schedule false '' true
+  assert_output --regexp '(^|[[:space:]])::warning(::| )'
+}
+
 # ── Scope ────────────────────────────────────────────────────────────
 
 # why: One owner, one package: the one base publishes and owns
