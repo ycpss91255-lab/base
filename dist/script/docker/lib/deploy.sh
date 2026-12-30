@@ -231,14 +231,6 @@ _resolve_deploy_version() {
 # the runtime stage. Keeping one resolver means the field deploy can
 # never drift from what `apply` would produce for the same setup.toml.
 #
-# Pure resolution: it does NOT apply the `--gui` CLI / SETUP_GUI env
-# override (apply layers that on top of the returned gui_mode), it does
-# NOT resolve the detection-dependent enabled booleans (callers run
-# _resolve_gpu / _resolve_gui with their own host detection), and it does
-# NOT touch the WS_PATH / mount_1 migration or the device/volume
-# validation warnings (those stay apply-side -- dev-specific side
-# effects).
-#
 # Populated keys: build_network gpu_mode gpu_count gpu_caps
 #   gpu_runtime_mode gui_mode net_mode ipc_mode pid_mode network_name
 #   privileged restart_policy init watchdog_env_str dri_groups_str
