@@ -12171,7 +12171,7 @@ is named on the day it lands rather than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
-### test/bats/unit/workflow_concurrency_lint_spec.bats (20)
+### test/bats/unit/workflow_concurrency_lint_spec.bats (25)
 
 | Test | Description |
 |------|-------------|
@@ -12184,6 +12184,11 @@ is named on the day it lands rather than by the caller who follows it.
 | `workflow-concurrency: comments, run bodies and step inputs do not define groups` | - |
 | `workflow-concurrency: a leading expression leaves no prefix` | - |
 | `workflow-concurrency: flow mappings and block scalars fail explicitly` | - |
+| `workflow-concurrency: quoted concurrency key cannot hide a shared group` | - |
+| `workflow-concurrency: quoted jobs key cannot hide a shared group` | - |
+| `workflow-concurrency: space before the colon cannot hide a shared group` | - |
+| `workflow-concurrency: flow job cannot hide a shared group` | - |
+| `workflow-concurrency: flow jobs mapping cannot hide a shared group` | - |
 | `workflow-concurrency: missing group fails explicitly` | - |
 | `workflow-concurrency: job groups that cannot be judged fail explicitly` | - |
 | `workflow-concurrency: an empty directory fails explicitly` | - |

@@ -114,6 +114,34 @@ _invalid() {
   _invalid $'concurrency:\n  group: >-\n    ci' 'unsupported|block|scalar'
 }
 
+_shared_variant() {
+  echo 'concurrency: shared' > "$WF_DIR/a.yaml"
+  printf '%s\n' "$@" > "$WF_DIR/variant.yml"
+  run _check
+  assert_failure
+  assert_output --partial "variant.yml"
+}
+
+@test "workflow-concurrency: quoted concurrency key cannot hide a shared group" {
+  _shared_variant '"concurrency": shared'
+}
+
+@test "workflow-concurrency: quoted jobs key cannot hide a shared group" {
+  _shared_variant '"jobs":' '  build:' '    concurrency: shared'
+}
+
+@test "workflow-concurrency: space before the colon cannot hide a shared group" {
+  _shared_variant 'concurrency : shared'
+}
+
+@test "workflow-concurrency: flow job cannot hide a shared group" {
+  _shared_variant 'jobs:' '  build: {runs-on: ubuntu-latest, concurrency: shared}'
+}
+
+@test "workflow-concurrency: flow jobs mapping cannot hide a shared group" {
+  _shared_variant 'jobs: {build: {runs-on: ubuntu-latest, concurrency: shared}}'
+}
+
 @test "workflow-concurrency: missing group fails explicitly" {
   _invalid $'concurrency:\n  cancel-in-progress: true' 'group'
 }
