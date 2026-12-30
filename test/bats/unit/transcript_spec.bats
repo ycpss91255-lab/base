@@ -802,3 +802,78 @@ _transcript_lnav_pattern() {
   assert [ ! -e "${TMP_DIR}/log/build/held.log.raw" ]
   assert [ ! -e "${TMP_DIR}/log/build/held.log" ]
 }
+
+_make_no_flock_path() {
+  local _dst="${TMP_DIR}/no_flock_bin" _dir _bin _name
+  mkdir -p "${_dst}"
+  local -a _dirs=()
+  IFS=: read -r -a _dirs <<< "${PATH}"
+  for _dir in "${_dirs[@]}"; do
+    [[ -d "${_dir}" ]] || continue
+    for _bin in "${_dir}"/*; do
+      [[ -x "${_bin}" && ! -d "${_bin}" ]] || continue
+      _name="$(basename -- "${_bin}")"
+      [[ "${_name}" == "flock" ]] && continue
+      [[ -e "${_dst}/${_name}" ]] || ln -s "${_bin}" "${_dst}/${_name}"
+    done
+  done
+  printf '%s' "${_dst}"
+}
+
+@test "transcript: 沒有擁有者記錄的 .log.raw 超過 wrapper_transcript_days 才刪除且不轉成 .log (#2666)" {
+  printf '[logging]\nwrapper_transcript_days = 3\n' > "${TMP_DIR}/setup.toml"
+  mkdir -p "${TMP_DIR}/log/build"
+  printf 'recent\n' > "${TMP_DIR}/log/build/recent.log.raw"
+  touch -d '2 days ago' "${TMP_DIR}/log/build/recent.log.raw"
+  printf 'expired\n' > "${TMP_DIR}/log/build/expired.log.raw"
+  touch -d '5 days ago' "${TMP_DIR}/log/build/expired.log.raw"
+  _run_transcript_harness build
+  assert_success
+  assert [ -f "${TMP_DIR}/log/build/recent.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/recent.log" ]
+  assert [ ! -e "${TMP_DIR}/log/build/expired.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/expired.log" ]
+}
+
+@test "transcript: 沒有 flock 時一律保留 .log.raw 且 wrapper 照常完成 (#2666)" {
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  printf 'old\n' > "${TMP_DIR}/log/build/old.log.raw"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/old.log.raw"
+  local _no_flock
+  _no_flock="$(_make_no_flock_path)"
+  _run_transcript_harness build "PATH='${_no_flock}' TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'"
+  assert_success
+  assert_equal "$(_count_build_files '*.log.raw')" 2
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+}
+
+@test "transcript: 無 flock 時中斷留下的 .log.raw 沒有擁有者記錄，之後有 flock 時依逾期規則刪除 (#2666)" {
+  local _no_flock _raw
+  _no_flock="$(_make_no_flock_path)"
+  run bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}' PATH='${_no_flock}'
+    export TRACEPARENT='00-55555555555555555555555555555555-aabbccddeeff0011-01'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'without flock\n'
+    _i=0
+    while ! grep -qF 'without flock' \"\${_TRANSCRIPT_RAW}\" 2>/dev/null && (( _i < 100 )); do
+      sleep 0.02
+      _i=\$(( _i + 1 ))
+    done
+    kill -KILL \$\$
+  "
+  assert_failure
+  _raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-55555555.log.raw')"
+  assert [ -f "${_raw}" ]
+  _run_transcript_harness build "TRACEPARENT='00-66666666666666666666666666666666-aabbccddeeff0011-01'"
+  assert_success
+  assert [ -f "${_raw}" ]
+  assert [ ! -e "${_raw%.raw}" ]
+  touch -d '30 days ago' "${_raw}"
+  _run_transcript_harness build "TRACEPARENT='00-77777777777777777777777777777777-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_raw}" ]
+  assert [ ! -e "${_raw%.raw}" ]
+}
