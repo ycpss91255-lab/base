@@ -2310,3 +2310,17 @@ _readme_undo_once() {
   [[ "${_text}" =~ subtree\ pull.{0,200}(${_later})|(${_later}).{0,200}subtree\ pull ]]
   [[ "${_text}" =~ \.env.{0,200}(${_back})|(${_back}).{0,200}\.env ]]
 }
+
+@test "the message steps restore from a subdirectory of a path with a space and a quote (base#2825)" {
+  local _pre _repo="${BATS_TEST_TMPDIR}/it's a repo"
+  mv "${DOWN_DIR}" "${_repo}"
+  cd "${_repo}"
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _undo_steps
+  cd .github/workflows
+  _run_steps
+  cd "${_repo}"
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
