@@ -2165,3 +2165,26 @@ _readme_undo_once() {
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
+
+@test "the undo steps add no commit while a file the upgrade left alone is edited (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre _head
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _head="$(git rev-parse HEAD)"
+  _undo_steps
+  echo mine >> README.md
+  _run_steps
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  assert_equal "$(git status --porcelain)" " M README.md"
+  git add README.md
+  _run_steps
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  assert_equal "$(git status --porcelain)" "M  README.md"
+  assert_equal "$(tail -n 1 README.md)" "mine"
+  git stash -q
+  _run_steps
+  _assert_undone "${_pre}"
+}
