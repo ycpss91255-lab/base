@@ -238,7 +238,8 @@ EOF
 CMD: コンテナ起動後に実行するコマンド。`docker run <image> [cmd]` セマンティクス:
   CMD 無し → Dockerfile の CMD を実行（例: devel=bash, runtime=auto-run service）
   CMD あり → Dockerfile CMD を上書き（例: ./run.sh -t runtime bash で runtime shell）
-  --      → CMD が - で始まる場合は必ず直前に -- を付けます。以降の引数はそのまま渡します。
+  --      → run.sh のフラグと CMD を区切ります。CMD が - で始まる場合は
+            必ず直前に -- を付けます。以降の引数はそのまま渡します。
             ./run.sh -t cli -- --version
 
 環境変数:
@@ -286,7 +287,8 @@ Options:
 CMD: Command to run after the container starts; mirrors `docker run <image> [cmd]`:
   no CMD  → run the Dockerfile CMD (e.g. devel=bash, runtime=auto-run service)
   with CMD → override the Dockerfile CMD (e.g. ./run.sh -t runtime bash to shell in)
-  --      → Required before a CMD starting with -. All arguments after -- pass through unchanged.
+  --      → Separates run.sh flags from CMD. Required when CMD starts with -.
+            All arguments after -- pass through unchanged.
             ./run.sh -t cli -- --version
 
 Environment:
@@ -519,7 +521,7 @@ main() {
   # override cmd, so -d + CMD is ambiguous — refuse rather than silently
   # drop the cmd.
   if [[ "${DETACH}" == true ]] && (( ${#CMD_ARGS[@]} > 0 )); then
-    _log_err run run_detach_cmd_rejected "display=-d/--detach does not accept a CMD (got: ${CMD_ARGS[*]}). Use 'just docker exec -t ${TARGET} ${CMD_ARGS[*]}' to run a command inside a detached container."
+    _log_err run run_detach_cmd_rejected "display=-d/--detach does not accept a CMD (got: ${CMD_ARGS[*]}). Use 'just docker exec -t ${TARGET} -- ${CMD_ARGS[*]}' to run a command inside a detached container."
     exit 2
   fi
 

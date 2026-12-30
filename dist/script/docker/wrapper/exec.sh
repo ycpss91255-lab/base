@@ -96,7 +96,7 @@ usage() {
   ./exec.sh -t runtime bash    # 進入 runtime 容器
   ./exec.sh bash -c 'ls'       # 自動偵測 → -T，無 escape 洩漏
   ./exec.sh -T whoami          # 強制 -T 涵蓋 heuristic 漏網 case
-  ./exec.sh -- --version  # 用 -- 把 dash-開頭 CMD 傳進容器
+  ./exec.sh -- --version       # 用 -- 把 dash-開頭 CMD 傳進容器
 EOF
       ;;
     zh-CN)
@@ -134,7 +134,7 @@ EOF
   ./exec.sh -t runtime bash    # 进入 runtime 容器
   ./exec.sh bash -c 'ls'       # 自动检测 → -T，无 escape 泄漏
   ./exec.sh -T whoami          # 强制 -T 覆盖 heuristic 漏网 case
-  ./exec.sh -- --version  # 用 -- 把 dash-开头 CMD 传入容器
+  ./exec.sh -- --version       # 用 -- 把 dash-开头 CMD 传入容器
 EOF
       ;;
     ja)
@@ -173,7 +173,7 @@ EOF
   ./exec.sh -t runtime bash    # runtime コンテナに接続
   ./exec.sh bash -c 'ls'       # 自動検出 → -T、escape 漏れなし
   ./exec.sh -T whoami          # 強制 -T で heuristic 漏れの case をカバー
-  ./exec.sh -- --version  # -- で dash 始まりの CMD を渡す
+  ./exec.sh -- --version       # -- で dash 始まりの CMD を渡す
 EOF
       ;;
     *)
@@ -214,7 +214,7 @@ Examples:
   ./exec.sh -t runtime bash    # Enter runtime container
   ./exec.sh bash -c 'ls'       # Auto-detect → -T, no escape leak
   ./exec.sh -T whoami          # Force -T to cover heuristic-misses case
-  ./exec.sh -- --version  # Use -- to pass a dash-leading CMD
+  ./exec.sh -- --version       # Use -- to pass a dash-leading CMD
 EOF
       ;;
   esac
