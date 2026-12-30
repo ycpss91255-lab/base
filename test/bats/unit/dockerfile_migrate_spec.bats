@@ -3487,6 +3487,39 @@ set -u
 fi' 'end'
 }
 
+@test "migration 8 (nounset-source): heredoc between an operator and its source (base#2151)" {
+  local _cmd='grep -q b <<END &&
+a
+END
+  source /opt/ros/a/setup.bash'
+  _m8_check_twice "${_cmd}" "set +u
+${_cmd}
+set -u" 'end'
+}
+
+@test "migration 8 (nounset-source): heredoc body after a guarded command (base#2151)" {
+  local _cmd='grep -q b <<END \
+  && source /opt/ros/a/setup.bash
+a
+END'
+  _m8_check_twice "${_cmd}" "set +u
+${_cmd}
+set -u" 'end'
+}
+
+@test "migration 8 (nounset-source): lines that only resemble a heredoc or an open quote (base#2151)" {
+  local _line
+  for _line in 'cat <<< "a" >/dev/null' ': $(( 1 << 2 ))' ': "<<END"' ': # <<END' \
+    ": # don't" ": don\\'t" ': "a \" b"'; do
+    _m8_check_twice "${_line}
+source /opt/ros/a/setup.bash" "${_line}
+set +u
+source /opt/ros/a/setup.bash
+set -u" 'sourced
+end'
+  done
+}
+
 @test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
   _m8_check_twice 'echo hi # note \
 set +u
