@@ -209,3 +209,19 @@ removed() {
     [ ! -s "$STATE/removed" ]
   done
 }
+
+@test "prune protects TEST_TOOLS_IMAGE even with zero keep" {
+  export TEST_TOOLS_IMAGE=test-tools:v1.0.0
+  images v1.0.0 v2.0.0
+  prune --keep 0
+  assert_success
+  removed v2.0.0
+}
+
+@test "prune excludes TEST_TOOLS_IMAGE from the recent release count" {
+  export TEST_TOOLS_IMAGE=test-tools:v3.0.0
+  images v3.0.0 v2.0.0 v1.0.0
+  prune --keep 1
+  assert_success
+  removed v1.0.0
+}

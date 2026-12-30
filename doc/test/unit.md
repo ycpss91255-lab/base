@@ -6964,7 +6964,7 @@ the capture (#965).
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
-### test/bats/unit/reclaim_version_tags_spec.bats (14)
+### test/bats/unit/reclaim_version_tags_spec.bats (16)
 
 | Test | Description |
 |------|-------------|
@@ -6982,6 +6982,8 @@ the capture (#965).
 | `prune widens the default release window to the number of distinct live checkout versions` | - |
 | `prune ignores versions of relative Compose directories and checkouts without a tooling Dockerfile` | - |
 | `prune removes neither kind when networks or images cannot be listed` | - |
+| `prune protects TEST_TOOLS_IMAGE even with zero keep` | - |
+| `prune excludes TEST_TOOLS_IMAGE from the recent release count` | - |
 
 ### test/bats/unit/reclaim_wiring_spec.bats (32)
 
