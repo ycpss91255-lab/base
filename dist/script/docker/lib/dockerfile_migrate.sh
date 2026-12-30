@@ -1058,15 +1058,6 @@ _migrate_hadolint_apply() {
   # minors behind this repo's own bats pin while being written into every
   # downstream Dockerfile this function migrates.
   #
-  # The alpine series here is the one base itself builds on -- see
-  # ARG ALPINE_VERSION in dockerfile/Dockerfile.test-tools, whose recorded
-  # end-of-life fails base's own suite 180 days out. Keeping the two equal
-  # is asserted by dockerfile_migrate_spec.bats, so this literal cannot
-  # quietly become the older of two dates: it wrote an end-of-life series
-  # into every consumer Dockerfile it healed, during an upgrade, which is
-  # the moment nobody reads the diff. The marker on it is the other half of
-  # the same argument -- the spec keeps it equal to base's pin, the marker
-  # is what makes a proposal to move both arrive at all.
   # tool-pin: migrate-bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$
   local _bats_tag='1.13.0'
   # tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$

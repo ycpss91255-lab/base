@@ -2,11 +2,6 @@
 #
 # check.sh - compare every declared pin against its upstream.
 #
-# The network half of the upstream-release watch. pins.sh says what this
-# checkout pins; this says what upstream ships, and the difference is the
-# work. It opens no PR and merges nothing: the workflow that calls it turns
-# each drifted pin into ONE PR whose CI run is the answer to "does the new
-# version break us", and a human reads that answer.
 #
 # ── Resolution, per source ──────────────────────────────────────────────────
 #
@@ -185,6 +180,36 @@ _WATCH_FLOATING=()
 # _watch_scan -- fill the five report buckets. Returns non-zero when the
 # pin TABLE could not be read at all, which is a different failure from an
 # upstream that did not answer and must stay distinguishable from it.
+_watch_group() {
+  local _group="${1}" _name _resolver _coord _pattern _skip _current _file _line _cksum
+  local _latest _target="" _from="" _location="" _skips="" _failed="" _state
+  while IFS=$'\t' read -r _state _name _resolver _coord _pattern _skip \
+      _current _file _line _cksum; do
+    _skips+="${_skip},"
+    if ! _latest="$(_watch_latest "${_resolver}" "${_coord}" "${_pattern}")"; then
+      _failed="unreachable ${_coord}"
+    elif _watch_is_newer "${_current}" "${_latest}"; then
+      if [[ -z "${_target}" ]]; then
+        _target="${_latest}"
+        _from="${_current}"
+        _location="${_file}"$'\t'"${_line}"
+      elif [[ "${_target}" != "${_latest}" ]]; then
+        _failed="conflicting versions ${_target} and ${_latest}"
+      fi
+    fi
+    [[ -n "${_from}" ]] || _from="${_current}"
+  done <<< "${2}"
+  if [[ -n "${_failed}" ]]; then
+    _WATCH_UNRESOLVED+=("${_group}"$'\t'"${_failed}"$'\t'"${_from}")
+  elif [[ -z "${_target}" ]]; then
+    _WATCH_CURRENT+=("${_group}"$'\t'"${_from}")
+  elif _watch_is_skipped "${_skips}" "${_target}"; then
+    _WATCH_REFUSED+=("${_group}"$'\t'"${_from}"$'\t'"${_target}"$'\t'"${_location/$'\t'/:}")
+  else
+    _WATCH_DRIFT+=("${_group}"$'\t'"${_from}"$'\t'"${_target}"$'\t'"${_location}")
+  fi
+}
+
 _watch_scan() {
   local _state _name _resolver _coord _pattern _skip _current _file _line _cksum
   local _latest _table
@@ -203,12 +228,23 @@ _watch_scan() {
   # Before any upstream is asked: a go.mod whose go directive names another
   # Go minor than the golang pin is refused, not reported (base#1440).
   _pin_go_directive_check "${PIN_REPO_ROOT}" || return 1
+  local _groups _group _members _kind _member _rest
+  _groups="$(_pin_groups "${_table}")" || return 1
+  while IFS=$'\t' read -r _group _kind _member _rest; do
+    [[ "${_kind}" == pin && "${_group}" == "${_member}" ]] || continue
+    _members="$(awk -F '\t' -v g="${_group}" '
+      FILENAME == "-" { records[$2] = $0; next }
+      $1 == g && $2 == "pin" { print records[$3] }
+    ' - <(printf '%s\n' "${_groups}") <<< "${_table}")" || return 1
+    _watch_group "${_group}" "${_members}"
+  done <<< "${_groups}"
 
   while IFS=$'\t' read -r _state _name _resolver _coord _pattern _skip \
       _current _file _line _cksum; do
     # A table with no records still yields one empty line through a
     # here-string.
     [[ -z "${_state}" ]] && continue
+    [[ "${_groups}" != *$'\tpin\t'"${_name}"$'\t'* ]] || continue
     case "${_state}" in
       "${_PIN_STATE_IGNORE}") continue ;;
       "${_PIN_STATE_UNPINNED}")
@@ -234,7 +270,7 @@ _watch_report() {
   local _row
   printf '=== upstream-release watch ===\n\n'
 
-  printf 'DRIFTED (%d) -- one PR each, CI decides, a human merges\n' \
+  printf 'DRIFTED (%d) -- one PR per group or independent pin\n' \
     "${#_WATCH_DRIFT[@]}"
   for _row in "${_WATCH_DRIFT[@]+"${_WATCH_DRIFT[@]}"}"; do
     printf '  %s\n' "${_row}" | awk -F'\t' \
@@ -242,7 +278,7 @@ _watch_report() {
   done
   printf '\n'
 
-  printf 'UNRESOLVED (%d) -- the source did not answer; this is a FAILURE,\n' \
+  printf 'UNRESOLVED (%d) -- upstream unavailable or inconsistent; this is a FAILURE,\n' \
     "${#_WATCH_UNRESOLVED[@]}"
   printf '  not a clean run. An unreachable upstream must never read as current.\n'
   for _row in "${_WATCH_UNRESOLVED[@]+"${_WATCH_UNRESOLVED[@]}"}"; do

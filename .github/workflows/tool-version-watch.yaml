@@ -148,15 +148,6 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
   bump:
-    # ONE PROPOSAL PER TOOL, not one for all of them.
-    #
-    # Each one is the answer to a question -- "does this version break us"
-    # -- and a shared branch conflates N questions into one red/green that
-    # cannot be acted on: the three safe bumps cannot land while the fourth
-    # is held, and the CI log no longer says which version did it. Separate
-    # branches also stop one conflict-prone file from making every bump
-    # depend on every other. The cost is N CI runs on a weekly cadence over
-    # a bounded set of pins, which is the cheaper half of the trade.
     needs: scan
     if: needs.scan.outputs.count != '0' && !inputs.dry-run
     runs-on: ubuntu-latest
@@ -249,7 +240,8 @@ jobs:
           fi
 
           git switch -c "${branch}"
-          ./script/watch/pins.sh --set "${PIN_NAME}" "${PIN_TO}"
+          changes="$(./script/watch/pins.sh --set "${PIN_NAME}" "${PIN_TO}")"
+          printf '%s\n' "${changes}"
           git add -A
           git commit -m "chore(deps): bump ${PIN_NAME} ${PIN_FROM} -> ${PIN_TO}"
           git push --set-upstream origin "${branch}"
@@ -287,6 +279,7 @@ jobs:
           decision. A \`skip=\` is a line in the file that declares the pin, next to
           the version it refuses.
           BODY
+          sed -n 's/^manual: /- Manual update required: /p' <<< "${changes}" >> /tmp/pr-body.md
 
           gh pr create \
             --base main \

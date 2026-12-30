@@ -1,0 +1,9 @@
+alpine pin alpine
+alpine pin migrate-alpine
+alpine eol dockerfile/Dockerfile.test-tools
+alpine image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile alpine
+alpine image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_dl3007_latest.dockerfile alpine
+bats pin bats
+bats pin migrate-bats
+bats image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile bats/bats
+bats image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_dl3007_latest.dockerfile bats/bats

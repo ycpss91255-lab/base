@@ -66,8 +66,8 @@ Usage: ./script/watch/pins.sh <mode>
                          (checksums: the marker's sha256=<ARG>@<source>
                          options, space separated, or -)
   --value <name>         Print the current version of one pinned entry.
-  --set <name> <version> Rewrite that pin's declaration line in place, and
-                         regenerate its sha256= checksum ARGs with it.
+  --set <name> <version> Rewrite the pin and its linked group, regenerating
+                         declared sha256= checksum ARGs.
   --files                Print the scanned files, repo-root-relative.
   --uncovered            Print every version declaration that no marker
                          claims (what the pin-coverage lint fails on).
@@ -747,13 +747,78 @@ _pins_set() {
   fi
 }
 
+_pins_apply_group() {
+  local _rows="${1}" _new="${2}" _group _kind _key _file _line _old _abs _text
+  while IFS=$'\t' read -r _group _kind _key _file _line _old; do
+    [[ "${_kind}" != eol ]] || printf 'manual: %s:%s update %s-eol date for %s\n' \
+      "${_file}" "${_line}" "${_group}" "${_new}"
+  done <<< "${_rows}"
+  while IFS=$'\t' read -r _group _kind _key _file _line _old; do
+    [[ "${_old}" != "${_new}" ]] || continue
+    if [[ "${_kind}" == pin ]]; then
+      _pins_set "${_key}" "${_new}" || return 1
+      continue
+    fi
+    _abs="${PIN_REPO_ROOT}/${_file}"
+    _text="$(awk -v n="${_line}" 'NR == n' "${_abs}")" || return 1
+    if [[ "${_kind}" == image ]]; then
+      _text="${_text/"${_key}:${_old}"/${_key}:${_new}}"
+    else
+      _text="${_text/"${_old}"/${_new}}"
+    fi
+    _pins_commit "${_abs}" "${_line}" "${_text}" || return 1
+  done <<< "${_rows}"
+}
+
+_pins_set_linked() {
+  local _table _groups _group _rows _files _file _abs _bak _output _failed=""
+  local -a _paths=() _copies=()
+  local _i
+  if [[ ! -e "${PIN_REPO_ROOT}/script/watch/pin-groups.txt" ]]; then
+    _pins_set "$@"
+    return
+  fi
+  _table="$(_pin_read "${PIN_REPO_ROOT}")" || return 1
+  _groups="$(_pin_groups "${_table}")" || return 1
+  _group="$(awk -v n="${1}" '$2 == "pin" && $3 == n {print $1}' <<< "${_groups}")" || return 1
+  if [[ -z "${_group}" ]]; then
+    _pins_set "$@"
+    return
+  fi
+  _rows="$(awk -v g="${_group}" '$1 == g' <<< "${_groups}")" || return 1
+  _files="$(awk -v v="${2}" '"x" $6 != "x" v && !seen[$4]++ {print $4}' <<< "${_rows}")" || return 1
+  [[ -n "${_files}" ]] || return 0
+  while IFS= read -r _file; do
+    _abs="${PIN_REPO_ROOT}/${_file}"
+    if ! _pins_writable "${_abs}" || ! _bak="$(mktemp "${_abs}.pins.XXXXXX")"; then
+      rm -f -- "${_copies[@]}"
+      return 1
+    fi
+    _copies+=("${_bak}")
+    _paths+=("${_abs}")
+    if ! cp -p -- "${_abs}" "${_bak}"; then
+      rm -f -- "${_copies[@]}"
+      return 1
+    fi
+  done <<< "${_files}"
+  _output="$(_pins_apply_group "${_rows}" "${2}")" || _failed=1
+  if [[ -n "${_failed}" ]]; then
+    for _i in "${!_paths[@]}"; do
+      mv -f -- "${_copies[_i]}" "${_paths[_i]}" || _pins_refuse_rollback "${_paths[_i]}" "${_copies[_i]}"
+    done
+    return 1
+  fi
+  rm -f -- "${_copies[@]}"
+  printf '%s\n' "${_output}"
+}
+
 main() {
   case "${1:-}" in
     --list)  _pin_read "${PIN_REPO_ROOT}" ;;
     --files) _pin_files "${PIN_REPO_ROOT}" ;;
     --uncovered) _pin_uncovered "${PIN_REPO_ROOT}" ;;
     --value) _pins_value "${2:?--value expects <name>}" ;;
-    --set)   _pins_set "${2:?--set expects <name> <version>}" \
+    --set)   _pins_set_linked "${2:?--set expects <name> <version>}" \
                "${3:?--set expects <name> <version>}" ;;
     -h|--help) _pins_usage ;;
     *) _pins_usage ;;

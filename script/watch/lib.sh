@@ -110,6 +110,53 @@ readonly _PIN_GO_MOD_MARKER_RE="^[[:space:]]*//[[:space:]]*${_PIN_MARKER}"
 # `unpinned` is reported as floating and never compared; `ignore` is "this
 # line's shape matched the detector but it is not a third-party version".
 readonly _PIN_STATE_PINNED='pinned'
+
+_pin_groups() {
+  local _path="${PIN_REPO_ROOT}/script/watch/pin-groups.txt"
+  [[ -e "${_path}" ]] || return 0
+  awk -v root="${PIN_REPO_ROOT}/" -v pinned="${_PIN_STATE_PINNED}" '
+    function invalid() {
+      print FILENAME ":" FNR ": invalid or missing group target: " $0 > "/dev/stderr"
+      exit 1
+    }
+    BEGIN { OFS = "\t" }
+    FILENAME == "-" {
+      split($0, p, "\t")
+      if (p[1] == pinned) {
+        file[p[2]] = p[8]; line[p[2]] = p[9]; version[p[2]] = p[7]
+      }
+      next
+    }
+    !NF || /^[[:space:]]*#/ { next }
+    !group[$1] && ($2 != "pin" || $3 != $1) { invalid() }
+    { group[$1] = 1 }
+    $2 == "pin" && NF == 3 {
+      if (!($3 in file) || member[$3]++) invalid()
+      print $1, $2, $3, file[$3], line[$3], version[$3]
+      next
+    }
+    {
+      if (!(($2 == "image" && NF == 4) || ($2 == "eol" && NF == 3))) invalid()
+      if ($3 ~ /^\/|(^|\/)\.\.(\/|$)/ || seen[$2,$3,$4]++) invalid()
+      path = root $3
+      n = found = 0
+      while ((rc = getline row < path) > 0) {
+        n++
+        split(row, f, " ")
+        if ($2 == "image" && f[1] == "FROM" && index(f[2], $4 ":") == 1)
+          value = substr(f[2], length($4) + 2)
+        else if ($2 == "eol" && f[1] == "#" && f[2] == $1 "-eol:" && f[4] != "")
+          value = f[3]
+        else continue
+        if (found || value == "") invalid()
+        found = n
+      }
+      close(path)
+      if (rc < 0 || !found) invalid()
+      print $1, $2, ($4 ? $4 : "-"), $3, found, value
+    }
+  ' - "${_path}" <<< "${1}"
+}
 readonly _PIN_STATE_UNPINNED='unpinned'
 readonly _PIN_STATE_IGNORE='ignore'
 
