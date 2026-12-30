@@ -196,7 +196,7 @@ _check_passthrough_flags() {
       --help|--dry-run) set -- "${arg}=true" "$@" ;;
       --help=*|--dry-run=*)
         if ! value="$(_compose_bool "${arg#*=}")"; then
-          COMPOSE_ONLY=true
+          _STOP_COMPOSE_ONLY=true
           return
         fi
         if [[ "${arg}" == --help=* ]]; then
@@ -222,7 +222,7 @@ _check_passthrough_flags() {
         ;;
     esac
   done
-  COMPOSE_ONLY="${help}"
+  _STOP_COMPOSE_ONLY="${help}"
   if [[ "${preview}" == true ]]; then DRY_RUN=true; fi
 }
 
@@ -279,13 +279,13 @@ main() {
   _wrapper_lang_prepass stop "$@"
 
   local DO_PRUNE=false
-  local COMPOSE_ONLY=false
+  local _STOP_COMPOSE_ONLY=false
   local VERBOSE=false
   DRY_RUN=false
 
   _parse_args "$@"
   export DRY_RUN
-  _run_stop "${COMPOSE_ONLY}" "${PASSTHROUGH[@]}"
+  _run_stop "${_STOP_COMPOSE_ONLY}" "${PASSTHROUGH[@]}"
 }
 
 _run_stop() {
