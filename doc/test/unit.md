@@ -107,6 +107,34 @@ a refusal as "do not release".
 | `abi-gate: refuses an unparseable upstream compat declaration` | A declaration the gate cannot parse is not a satisfied constraint. It is refused rather than dropped, which is what an ignored unreadable input amounts to. |
 | `abi-gate: a refusal prints nothing on stdout and names the dependency` | The fail-closed property the wiring rests on. A refusal that printed a partial decision would leave an output key for a later job to gate on. It writes to stderr only, so there is no `decision` key at all, and the dependency is named there for whoever reads the log. |
 
+### test/bats/unit/acceptance_runtime_spec.bats (23)
+
+| Test | Description |
+|------|-------------|
+| `acceptance custom runtime: applies non-default settings, verifies all six, cleans up and restores config (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when environment does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when .env.local does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when volumes mount content does not match (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when bridge port mapping does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when resources.shm_size does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when custom stage container is not running (#2706)` | - |
+| `acceptance custom runtime: catches flapping custom stage whose RestartCount rises after initial check (#2706)` | - |
+| `acceptance custom runtime: cleans up this run's containers, networks and volumes on failure without touching other runs (#2706)` | - |
+| `acceptance custom runtime: fails when a run-scoped volume remains after teardown (#2706)` | - |
+| `acceptance custom runtime: names environment and the expected value when the variable is absent from the container (#2706)` | - |
+| `acceptance custom runtime: names .env.local and the expected value when the variable is absent from the container (#2706)` | - |
+| `acceptance custom runtime: names volumes and the expected content when the mount is absent from the container (#2706)` | - |
+| `acceptance custom runtime: reports setting, expected and actual on one ERROR line for every mismatch (#2706)` | - |
+| `acceptance custom runtime: catches a custom stage that exits after the first check with RestartCount still 0 (#2706)` | - |
+| `acceptance custom runtime: removes the custom stage container, network and volume when the stage check fails (#2706)` | - |
+| `acceptance custom runtime: restores .env, .env.generated and compose.yaml and removes accept-probe after leaving (#2706)` | - |
+| `acceptance custom runtime: waits between repeated custom stage checks separately from prune sleep (#2706)` | - |
+| `acceptance custom runtime: fails and names container when listing containers fails during cleanup (#2706)` | - |
+| `acceptance custom runtime: fails and names network when listing networks fails during cleanup (#2706)` | - |
+| `acceptance custom runtime: fails and names volume when listing volumes fails during cleanup (#2706)` | - |
+| `acceptance custom runtime: runs setup apply only once and only after writing custom settings (#2706)` | - |
+| `acceptance custom runtime: deletes .env.generated and compose.yaml before the setup apply that uses custom settings (#2706)` | - |
+
 ### test/bats/unit/action_ref_agreement_lint_spec.bats (20)
 
 | Test | Description |
