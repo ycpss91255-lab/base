@@ -58,3 +58,8 @@ record_files() {
     assert_line "$tree/$file"
   done
 }
+
+@test "_run_shellcheck includes the shipped smoke test helper" {
+  record_files /source
+  assert_line /source/dist/test/bats/smoke/shared/test_helper.bash
+}

@@ -9390,7 +9390,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_run_shell_metrics: reports all three metrics in one run (#994)` | The combined report is what `just test metrics` runs, so it has to say all three states in one pass rather than stopping at the first -- a report that stopped would hide two thirds of the tree behind whichever metric ran first. |
 | `_run_shell_metrics: FAILS when ONE metric is past its ceiling (#994)` | The combined report has three verdicts to reconcile and one exit status to say them in. Failing when ANY metric is past its own ceiling is what keeps it from being the loosest of the three -- the shape a caller would reach for if it reported the union but judged by the minimum. |
 
-### test/bats/unit/shellcheck_population_spec.bats (5)
+### test/bats/unit/shellcheck_population_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
@@ -9399,6 +9399,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_run_shellcheck reports an extensionless bash violation in dist` | - |
 | `_run_shellcheck reports an extensionless bash violation in script` | - |
 | `_run_shellcheck selects exact shell interpreters with arguments` | - |
+| `_run_shellcheck includes the shipped smoke test helper` | - |
 
 ### test/bats/unit/single_issue_pr_spec.bats (15)
 
