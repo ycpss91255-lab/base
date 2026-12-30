@@ -388,26 +388,37 @@ _normalize_interactive_rc() {
 }
 
 _foreground_up() {
-  local rc=0 ids id
-  _compose_project up "${TARGET}" || rc=$?
-  if (( rc != 0 )) || [[ "${DRY_RUN}" == true ]]; then
-    return "$(_normalize_interactive_rc "${rc}")"
+  local _rc=0 _ids _id _state _remaining
+  local _format='{{index .Config.Labels "com.docker.compose.oneoff"}} {{.State.ExitCode}}'
+  _compose_project up "${TARGET}" || _rc=$?
+  if (( _rc != 0 )) || [[ "${DRY_RUN}" == true ]]; then
+    return "$(_normalize_interactive_rc "${_rc}")"
   fi
 
-  if ! ids=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}"); then
+  if ! _ids=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}"); then
     _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
     return 1
   fi
-  while IFS= read -r id; do
-    [[ -n "${id}" ]] || continue
-    if ! rc=$(docker inspect -f '{{.State.ExitCode}}' "${id}") || [[ ! "${rc}" =~ ^[0-9]+$ ]]; then
+  while IFS= read -r _id; do
+    [[ -n "${_id}" ]] || continue
+    if ! _state=$(docker inspect -f "${_format}" "${_id}"); then
+      if _remaining=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}") &&
+          [[ $'\n'"${_remaining}"$'\n' != *$'\n'"${_id}"$'\n'* ]]; then
+        continue
+      fi
       _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
       return 1
     fi
-    if [[ "${rc}" != 0 ]]; then
-      return "$(_normalize_interactive_rc "${rc}")"
+    [[ "${_state}" != "True "* ]] || continue
+    _rc=${_state#* }
+    if [[ "${_state}" != *" "* || ! "${_rc}" =~ ^[0-9]+$ ]]; then
+      _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
+      return 1
     fi
-  done <<< "${ids}"
+    if [[ "${_rc}" != 0 ]]; then
+      return "$(_normalize_interactive_rc "${_rc}")"
+    fi
+  done <<< "${_ids}"
   return 0
 }
 
