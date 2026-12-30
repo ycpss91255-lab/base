@@ -1,0 +1,33 @@
+#!/usr/bin/env bats
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  tree="$BATS_TEST_TMPDIR/tree"
+  mkdir -p "$tree/script/test" "$tree/dist/script/docker/wrapper"
+  ln -s /source/script/watch "$tree/script/watch"
+  ln -s /source/script/test/*.sh /source/script/test/drivers "$tree/script/test/"
+  ln -s /source/dist/script/docker/lib "$tree/dist/script/docker/lib"
+  for file in root.sh script/tool.sh dist/script/docker/wrapper/run.sh; do
+    printf '#!/bin/sh\ntrue\n' > "$tree/$file"
+  done
+}
+
+check_tree() {
+  run bash -eo pipefail -c 'source "$1/script/test/test.sh"; _run_shellcheck' _ "$1"
+}
+
+expect_violation() {
+  printf '#!/usr/bin/env bash\nx=$1\necho $x\n' > "$tree/$1"
+  check_tree "$tree"
+  assert_failure
+  assert_output --partial "$1"
+  assert_output --partial SC2086
+}
+
+@test "_run_shellcheck reports a .bash violation in dist" {
+  expect_violation "dist/bad helper.bash"
+}
+
+@test "_run_shellcheck reports a .bash violation in script" {
+  expect_violation "script/bad helper.bash"
+}
