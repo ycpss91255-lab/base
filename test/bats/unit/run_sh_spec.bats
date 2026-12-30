@@ -1182,6 +1182,10 @@ fi
 if [[ "$1" == compose && "$*" == *" ps -aq runtime" ]]; then
   echo "$*" >> "${EXIT_LOG}"
   [[ -z "${PS_FAIL:-}" ]] || exit 1
+  if [[ -n "${REMOVE_AFTER_PS:-}" ]]; then
+    [[ ! -f "${REMOVE_AFTER_PS}" ]] || exit 0
+    touch "${REMOVE_AFTER_PS}"
+  fi
   printf '%s\n' "${CONTAINER_IDS-cid-1}"
   exit 0
 fi
@@ -1322,6 +1326,13 @@ EOS
   run -0 bash "${SANDBOX}/run.sh" -t runtime
   cat "$COMPOSE_ENV_LOG"
   [ "$(cat "$COMPOSE_ENV_LOG")" = $'up original list item\nps original list item' ]
+}
+
+@test "run.sh succeeds when the container disappears before inspect" {
+  _exit_code_fixture
+  export INSPECT_FAIL=1 REMOVE_AFTER_PS="${TEMP_DIR}/listed"
+  run -0 bash "${SANDBOX}/run.sh" -t runtime
+  [ "$(grep -c ' ps -aq runtime' "${EXIT_LOG}")" -eq 2 ]
 }
 
 @test "run.sh reports a failed foreground ps" {
