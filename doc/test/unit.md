@@ -9915,7 +9915,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (187)
+### test/bats/unit/template_spec.bats (188)
 
 | Test | Description |
 |------|-------------|
@@ -10069,6 +10069,7 @@ the resolved subtree root means "this is the base template source itself".
 | `Runtime account setup adds or renames groups and users independently` | - |
 | `Runtime changes an existing home group using the numeric GID` | - |
 | `Runtime leaves the home group untouched for a matching GID` | - |
+| `Runtime compares the requested GID with the old primary GID rather than the UID` | - |
 | `Runtime switches the primary group even without a home directory` | - |
 | `Runtime stops before changing home or sudoers when usermod fails` | - |
 | `Runtime fails before writing sudoers when the home group change fails` | - |

@@ -3468,6 +3468,19 @@ _runtime_existing_uid() {
   refute_output --partial 'chown '
 }
 
+@test "Runtime compares the requested GID with the old primary GID rather than the UID" {
+  local dir="$BATS_TEST_TMPDIR"
+  mkdir -p "$dir/home/ci"
+  _runtime_account_setup
+  printf '%s\n' '#!/bin/sh' \
+    '[ "$*" = "passwd 1000" ] && echo "ubuntu:x:1000:2000::/home/ubuntu:/bin/bash"' > "$dir/getent"
+  sed 's|/home/|$BATS_TEST_TMPDIR/home/|g' "$dir/create" > "$dir/existing"
+  run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID=1000 USER_GID=1000 \
+    sh "$dir/existing"
+  assert_success
+  assert_line "chgrp +1000 $dir/home/ci"
+}
+
 @test "Runtime switches the primary group even without a home directory" {
   _runtime_existing_uid 3456 chgrp
   assert_success
