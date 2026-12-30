@@ -225,3 +225,14 @@ removed() {
   assert_success
   removed v1.0.0
 }
+
+@test "prune reports an invalid keep count even when checkout hash resolution fails" {
+  mkdir "$STATE/repo/dockerfile"
+  echo 'ADD tool /tool' > "$STATE/repo/dockerfile/Dockerfile.test-tools"
+  images v1.0.0 aaaaaaaaaaaa
+  prune --keep abc
+  assert_failure
+  [ ! -s "$STATE/removed" ]
+  assert_output --partial "cannot tell which tooling tag"
+  assert_output --partial "not a count: abc"
+}
