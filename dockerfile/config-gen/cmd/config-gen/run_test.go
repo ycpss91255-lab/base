@@ -257,6 +257,27 @@ func TestRunLoadRefusals(t *testing.T) {
 	}
 }
 
+func TestRunAnswersReachLaterPhases(t *testing.T) {
+	seen := map[string][]wire.Answer{}
+	installRunSteps(t, func(name string, s *runState) *runFailure {
+		seen[name] = slices.Clone(s.Answers)
+		return nil
+	})
+	rc, out, diag := runQuery("run", "--layers", writeLayer(t, ""), "--format", "nul", "--", "second", "x", "first")
+	want := "CG1\x00A\x000\x00present\x000\x00A\x001\x00absent\x000\x00END\x002\x00"
+	if rc != 0 || out != want || diag != "" {
+		t.Fatalf("rc %d stdout %q stderr %q", rc, out, diag)
+	}
+	if len(seen["check"]) != 0 {
+		t.Errorf("check saw answers %v before any query ran", seen["check"])
+	}
+	for _, name := range []string{"render", "commit"} {
+		if got, err := wire.Encode(seen[name]); err != nil || string(got) != want {
+			t.Errorf("%s saw answers %v, encode %v", name, seen[name], err)
+		}
+	}
+}
+
 func TestRunFailureFrames(t *testing.T) {
 	installRunSteps(t, func(name string, s *runState) *runFailure {
 		if name != "first" {
