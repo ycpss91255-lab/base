@@ -1942,3 +1942,33 @@ HOOK
   assert_output --regexp 'INCOMPLETE|incomplete|NOT fully restored'
   assert_output --regexp 'git (status|clean -n|ls-files)'
 }
+
+@test "upgrade: interrupted subtree checkout removes only newly created untracked files" {
+  _real_consumer
+  (
+    cd "$TEMP_DIR/upstream"
+    echo v9.0.2 > .version
+    echo first > new-first
+    echo last > new-last
+    git add .version new-first new-last
+    git commit -qm v9.0.2
+    git tag v9.0.2
+  )
+  echo precious > .base/user-file
+  echo '.base/new-last filter=probe' > .git/info/attributes
+  git config filter.probe.smudge "bash $TEMP_DIR/bin/smudge"
+  cat > "$TEMP_DIR/bin/smudge" <<'SMUDGE'
+if [[ -f .base/new-first && ! -e "$PROBE_DIR/delivered" ]]; then
+  . "$PROBE_DIR/bin/interrupt"
+fi
+exec cat
+SMUDGE
+  _run_real "" v9.0.2
+  test -f "$TEMP_DIR/delivered"
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(cat .base/user-file)" precious
+  test ! -e .base/new-first
+  test ! -e .base/new-last
+  git diff --exit-code HEAD -- .base
+}
