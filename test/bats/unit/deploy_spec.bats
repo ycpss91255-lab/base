@@ -1144,3 +1144,24 @@ _run_deploy_child_1662() {
   assert_output ""
   rm -rf "${_d}"
 }
+
+_seed_deploy_hooks() {
+  _write_deploy_repo "${BATS_TEST_TMPDIR}"
+  export HOOK_ARGV_DIR="${BATS_TEST_TMPDIR}/hook-argv"
+  seed_argv_hooks "${BATS_TEST_TMPDIR}" setup
+  cd "${BATS_TEST_TMPDIR}"
+}
+
+_run_setup_deploy() {
+  SETUP_DETECT_DRI_GROUPS="" run env -u FILE_PATH -u DRY_RUN \
+    bash /source/dist/script/docker/wrapper/setup.sh deploy "$@"
+}
+
+@test "setup.sh deploy: unconfirmed build forwards original arguments to both hooks" {
+  _seed_deploy_hooks
+  _run_setup_deploy --base-path "${BATS_TEST_TMPDIR}" </dev/null
+  assert_failure 1
+  assert_output --partial "refusing to build without confirmation"
+  assert_hook_argv pre deploy --base-path "${BATS_TEST_TMPDIR}"
+  assert_hook_argv post deploy --base-path "${BATS_TEST_TMPDIR}"
+}
