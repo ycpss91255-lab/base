@@ -43,7 +43,9 @@ _retired_targets() {
       script)
         [[ ! -f "$root/$name" ]] || continue
         old="./$name" ;;
-      make*) [[ ! -f "$root/Makefile" ]] || continue ;;
+      make)
+        [[ ! -f "$root/GNUmakefile" && ! -f "$root/makefile" && ! -f "$root/Makefile" ]] || continue ;;
+      'make -f Makefile.ci') [[ ! -f "$root/Makefile.ci" ]] || continue ;;
       just)
         if [[ -f "$recipes" ]] && grep -Eq \
           -e "^@?$name([[:blank:]]+[^:]*)?:([^=]|$)" \
@@ -56,44 +58,68 @@ _retired_targets() {
   done
 }
 
+_RETIRED_SCAN_AWK='
+  function script_name(word,    path) {
+    if (!index(word, "./")) return ""
+    sub(/^.*[("\047=][.]\//, "./", word)
+    sub(/^[*]+/, "", word)
+    sub(/([])"\047*.,:!?]|。|，|：|！|？)+$/, "", word)
+    if (word in retired) emit(word)
+    else if (word !~ /^[.]\/script\/(build|run|exec|stop|prune|setup|setup_tui)[.]sh$/) return ""
+    path = word
+    sub(/^.*\//, "", path)
+    sub(/[.]sh$/, "", path)
+    return path
+  }
+  function scan(part,    words, count, j, cmd, word, verb, start, stopped, value, script) {
+    count = split(part, words, " ")
+    cmd = words[1] " " words[2]
+    start = 3
+    if (cmd == "make -f") {
+      cmd = cmd " " words[3] " " words[4]
+      start = 5
+    }
+    if (cmd in retired) {
+      emit(cmd)
+      verb = words[start - 1]
+    } else if (words[1] == "just" && words[2] == "docker") {
+      verb = words[3]
+      start = 4
+    } else start = 1
+    for (j = start; j <= count; j++) {
+      word = words[j]
+      script = script_name(word)
+      if (word == "--" || word ~ /^#/) stopped = 1
+      if (stopped) continue
+      if (value) { value = 0; continue }
+      if (script != "" && !verb) { verb = script; continue }
+      if (!verb) continue
+      if (verb == "run" || verb == "exec") {
+        if (word !~ /^-/ || word == "-") { stopped = 1; continue }
+        value = word ~ /^(-t|--target|-C|--chdir|--lang)$/ || (verb == "run" && word == "--gui")
+      }
+      if (word == "--no-env") emit(word)
+      if (verb == "build" && word ~ /^--build-arg(=|$)/) emit("--build-arg")
+    }
+  }
+'
+
 _retired_matches() {
   local IFS='|'
-  LC_ALL=C awk -v keys="${!targets[*]}" '
+  LC_ALL=C tr '\000' '\037' | LC_ALL=C awk -v keys="${!targets[*]}" "$_RETIRED_SCAN_AWK"'
     BEGIN {
-      FS = "\0"
+      FS = "\037"
       n = split(keys, names, /[|]/)
       for (i = 1; i <= n; i++) if (names[i] !~ /^--/) retired[names[i]] = 1
     }
     function emit(key) {
       if (seen[key] == NR) return
       seen[key] = NR
-      printf "%s%c%s%c%s\n", $1, 0, $2, 0, key
-    }
-    function scan(part,    words, count, j, cmd, word, docker, wrapper, build) {
-      count = split(part, words, " ")
-      cmd = words[1] " " words[2]
-      if (cmd == "make -f") cmd = cmd " " words[3] " " words[4]
-      if (cmd in retired) emit(cmd)
-      docker = words[1] == "just" && words[2] == "docker"
-      wrapper = (cmd in retired) || docker
-      build = wrapper && (words[2] == "build" || (docker && words[3] == "build"))
-      for (j = 1; j <= count; j++) {
-        word = words[j]
-        if (wrapper && (word == "--" || word ~ /^#/)) break
-        if (wrapper && word == "--no-env") emit(word)
-        if (build && word ~ /^--build-arg(=|$)/) emit("--build-arg")
-        if (!index(word, "./")) continue
-        sub(/^[("\047*]+/, "", word)
-        sub(/([)"\047*.,:!?]|。|，|：|！|？)+$/, "", word)
-        if (word in retired) emit(word)
-        if ((word in retired) || word ~ /^[.]\/script\/[[:alnum:]_-]+[.]sh$/) {
-          wrapper = 1
-          build = word ~ /\/build[.]sh$/
-        }
-      }
+      printf "%s\037%s\037%s\n", $1, $2, key
     }
     {
-      line = $3
+      line = substr($0, length($1) + length($2) + 3)
+      sub(/\r$/, "", line)
       if ($1 ~ /^Dockerfile/ && !sub(/^[[:blank:]]*#/, "", line)) next
       blocks = split(line, block, /`/)
       for (b = 1; b <= blocks; b++) {
@@ -101,7 +127,7 @@ _retired_matches() {
         parts = split(block[b], part, /&&|[;|]/)
         for (p = 1; p <= parts; p++) scan(part[p])
       }
-    }'
+    }' | LC_ALL=C tr '\037' '\000'
 }
 
 _warn_retired_command_docs() {
