@@ -1489,3 +1489,30 @@ _assert_no_build_backups() {
   assert_line "check-drift --base-path ${SANDBOX} --lang en"
   refute_output --partial "apply"
 }
+
+_seed_tui_editor() {
+  cat > "${SANDBOX}/setup_tui.sh" <<'EOS'
+#!/usr/bin/env bash
+printf 'tui %s\n' "$*" >> "${MOCK_SETUP_LOG}"
+printf 'USER_NAME=edited\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n' > "${BASH_SOURCE[0]%/*}/.env.generated"
+EOS
+  chmod +x "${SANDBOX}/setup_tui.sh"
+}
+
+_run_build_on_terminal() {
+  local _cmd
+  printf -v _cmd '%q ' bash "${SANDBOX}/build.sh" "$@"
+  run script -qec "${_cmd}" /dev/null < /dev/null
+  output="${output//$'\r'/}"
+}
+
+@test "build.sh --setup on a terminal without --dry-run opens setup_tui.sh" {
+  _seed_full_build_sandbox
+  _seed_tui_editor
+  _run_build_on_terminal --setup
+  assert_success
+  run cat "${MOCK_SETUP_LOG}"
+  assert_output "tui --lang en"
+  run grep -Fx 'USER_NAME=edited' "${SANDBOX}/.env.generated"
+  assert_success
+}
