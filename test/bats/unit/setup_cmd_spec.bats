@@ -5189,3 +5189,48 @@ TOML
     assert_success
   done
 }
+
+@test "apply recovers from legacy unquoted .env.generated with single quote (#2960)" {
+  local _sq="${TEMP_DIR}/it's/legacy-sq"
+  local _sq_canon
+  mkdir -p "${_sq}"
+  _sq_canon="$(cd -- "${_sq}" && pwd -P)"
+  echo 'FROM ubuntu AS devel' > "${_sq}/Dockerfile"
+  cat > "${_sq}/setup.toml" <<'TOML'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+  printf 'USER_NAME=tester\nWS_PATH=%s\n' "${_sq_canon}" > "${_sq}/.env.generated"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en HOME=/w/other-home \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_sq}" --lang en
+  assert_success
+  run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_sq}/.env.generated"
+  assert_success
+  assert_output "${_sq_canon}."
+}
+
+@test "apply recovers from legacy unquoted dollar-HOME in WS_PATH (#2960)" {
+  local _dl="${TEMP_DIR}/a\$HOME/legacy-dollar"
+  mkdir -p "${_dl}"
+  local _dl_canon
+  _dl_canon="$(cd -- "${_dl}" && pwd -P)"
+  echo 'FROM ubuntu AS devel' > "${_dl}/Dockerfile"
+  cat > "${_dl}/setup.toml" <<'TOML'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+  local _old
+  for _old in "${_dl_canon}" '$HOME'; do
+    printf 'USER_NAME=tester\nWS_PATH=%s\n' "${_old}" > "${_dl}/.env.generated"
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_dl}" --lang en
+    assert_success
+    run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_dl}/.env.generated"
+    assert_success
+    assert_output "${_dl_canon}."
+  done
+}
