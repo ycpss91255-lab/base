@@ -308,6 +308,106 @@ teardown() {
   refute_output --partial "Build flags forward to the build stage"
 }
 
+@test "just docker start --help lists disallowed run-only flags and build-then-run alternative (#2746)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  assert_output --regexp '(^|[^[:alnum:]_-])-d([^[:alnum:]_-]|$)'
+  assert_output --partial "--detach"
+  assert_output --partial "--no-rm"
+  assert_output --partial "--build"
+  assert_output --regexp '([Rr]eject|[Rr]efus|[Ff]ail)'
+  assert_output --regexp '[Cc]ontainer'
+  assert_output --regexp '(no container|does not start|will not start|never starts?|without starting|before (a |any )?container starts?|container is not started|not start)'
+  refute_output --partial "full per-stage flag lists"
+
+  local _body="${output//just docker build --help/}"
+  _body="${_body//just docker run --help/}"
+  local _after_build="${_body#*just docker build}"
+  [[ "${_after_build}" != "${_body}" ]] \
+    || fail "expected start --help to mention 'just docker build' as an alternative (outside --help references)"
+  [[ "${_after_build}" == *"just docker run"* ]] \
+    || fail "expected start --help to mention 'just docker run' after 'just docker build' as an alternative"
+}
+
+@test "just docker start --help distinguishes devel from other targets (#2746)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  refute_output --partial "run it interactively"
+  assert_output --partial "devel"
+  assert_output --regexp '[Ii]nteractive'
+  assert_output --regexp '([Oo]ther targets?|non-devel)'
+  assert_output --regexp '[Ff]oreground'
+  assert_output --regexp '(default (command|CMD)|Dockerfile CMD)'
+  assert_output --regexp '((stops?|exits?|ends?) (when|once|after)|(when|once|after) .*(stops?|exits?|ends?|finishes?))'
+}
+
+@test "just docker start rejects run-only flags in real build.sh with exit 2 (#2746)" {
+  cp /source/dist/script/docker/lib/* "${TMP_REPO}/.base/dist/script/docker/lib/"
+  ln -sf /source/dist/script/docker/wrapper/build.sh "${TMP_REPO}/script/build.sh"
+  local _bin="${TMP_REPO}/stub-bin"
+  local _docker_log="${TMP_REPO}/docker.log"
+  mkdir -p "${_bin}"
+  : > "${_docker_log}"
+  cat > "${_bin}/docker" <<EOS
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "${_docker_log}"
+EOS
+  chmod +x "${_bin}/docker"
+  local _flag
+  for _flag in -d --detach --no-rm --build; do
+    LOG_FORMAT=text LANG=C PATH="${_bin}:${PATH}" run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start "${_flag}"
+    assert_failure 2
+    assert_output --partial "[build] ERROR:"
+    assert_output --partial "${_flag}"
+    refute_line --regexp '^run( |$)'
+    assert [ ! -s "${_docker_log}" ]
+  done
+}
+
+@test "just docker start --help lists as unusable only flags the real build.sh rejects (#2746)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  local _flat _before _after _segment
+  _flat="$(sed 's/^[[:space:]]*$/./' <<< "${output}" | tr -s '[:space:]' ' ')"
+  _before="${_flat%%--no-rm*}"
+  [[ "${_before}" != "${_flat}" ]] \
+    || fail "expected start --help to list --no-rm among the flags start cannot take"
+  _after="${_flat#*--no-rm}"
+  _segment="${_before##*[.:;]}--no-rm${_after%%[.:;]*}"
+  local -a _flags
+  mapfile -t _flags < <(grep -oE '(^|[^[:alnum:]_-])--?[[:alnum:]][[:alnum:]-]*' <<< "${_segment}" | grep -oE -- '-.*')
+  local _flag
+  for _flag in -d --detach --no-rm --build; do
+    [[ " ${_flags[*]} " == *" ${_flag} "* ]] \
+      || fail "expected ${_flag} in the same list as --no-rm, got: ${_segment}"
+  done
+
+  cp /source/dist/script/docker/lib/* "${TMP_REPO}/.base/dist/script/docker/lib/"
+  ln -sf /source/dist/script/docker/wrapper/build.sh "${TMP_REPO}/script/build.sh"
+  mkdir -p "${TMP_REPO}/stub-bin"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "${TMP_REPO}/stub-bin/docker"
+  chmod +x "${TMP_REPO}/stub-bin/docker"
+  for _flag in "${_flags[@]}"; do
+    LOG_FORMAT=text LANG=C PATH="${TMP_REPO}/stub-bin:${PATH}" run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start "${_flag}"
+    assert_failure 2
+    assert_output --partial "[build] ERROR:"
+    assert_output --partial "${_flag}"
+  done
+}
+
+@test "just docker start --help ties interactive to devel and foreground to other targets (#2746)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  local _flat
+  _flat="$(sed 's/^[[:space:]]*$/./' <<< "${output}" | tr -s '[:space:]' ' ')"
+  local _devel='[Dd]evel[^.;]*[Ii]nteractive'
+  local _other='([Oo]ther targets?|[Nn]on-devel)[^.;]*[Ff]oreground'
+  [[ "${_flat}" =~ ${_devel} ]] \
+    || fail "expected one sentence to say devel is interactive, got: ${_flat}"
+  [[ "${_flat}" =~ ${_other} ]] \
+    || fail "expected one sentence to say other targets run in the foreground, got: ${_flat}"
+}
+
 @test "just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)" {
   run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base upgrade v0.30.0
   assert_success

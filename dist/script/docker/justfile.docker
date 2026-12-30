@@ -109,9 +109,13 @@ start *args:
         cat <<'USAGE'
     Usage: just docker start [FLAGS...] [TARGET]
 
-      Build an image (build.sh) then run it interactively (run.sh) in one
-      step. TARGET defaults to devel. Every flag reaches the build stage;
-      the run stage gets only the ones both stages share.
+      Build an image (build.sh) and run it (run.sh) in one step.
+      The default target, devel, opens an interactive terminal.
+      Other targets run the image's default command in the foreground.
+      The container stops when the command finishes.
+
+      Every flag reaches the build stage. The run stage gets only
+      the flags both stages share.
 
         Both stages:  -t/--target, -C/--chdir, --lang, --dry-run,
                       -v/--verbose, -vv/--very-verbose, and TARGET
@@ -120,14 +124,19 @@ start *args:
                       -s/--setup, --reset-conf, -y/--yes, --gui,
                       --no-x11-cookie
 
+      The build stage rejects -d/--detach, --no-rm and --build, so
+      no container starts. To use these flags, first run `just docker build`,
+      then pass them to `just docker run`.
+
         just docker start                build, then run
         just docker start --no-cache     rebuild from scratch, then run
         just docker start -t TARGET      build a target, then run it
         just docker start -C DIR         build + run the repo at DIR
         just docker start --dry-run      preview build + run, start nothing
 
-      See `just docker build --help` / `just docker run --help` for the
-      full per-stage flag lists.
+      See `just docker build --help` and `just docker run --help` for
+      details on each command. Only the flags under Both stages and
+      Build only above are available with start.
     USAGE
         exit 0
         ;;
