@@ -4026,3 +4026,92 @@ _manifest_declares() {
   run code_grep -E 'not executable.*chmod' /source/dist/script/docker/lib/hook.sh
   assert_success
 }
+
+_enable_runtime_template() {
+  awk '
+    /^# FROM .* AS runtime-base$/ { print "FROM devel-base AS builder"; active = 1 }
+    /^# FROM runtime AS runtime-test$/ { active = 1 }
+    /^#+ runtime-test / || /^# # Style \(b\)/ { active = 0 }
+    active { sub(/^# ?/, "") }
+    { print }
+  ' /source/dist/dockerfile/Dockerfile
+}
+
+@test "Enabled runtime stages declare variables before using them" {
+  run _enable_runtime_template
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  assert_line 'USER "${USER}"'
+  run awk '
+    /^FROM .* AS runtime-base$/ { active = 1; next }
+    !active || /^[[:space:]]*#/ { next }
+    {
+      rest = $0
+      while (match(rest, /\$\{?[[:alpha:]_][[:alnum:]_]*/)) {
+        v = substr(rest, RSTART, RLENGTH)
+        sub(/^\$\{?/, "", v)
+        if (!(v in declared)) print "undeclared: " v
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    /^(ARG|ENV) / { split($2, a, "="); declared[a[1]] = 1 }
+    /^[[:space:]]*[[:alpha:]_][[:alnum:]_]*=/ { split($1, a, "="); declared[a[1]] = 1 }
+  ' <<< "$output"
+  assert_success
+  assert_output ""
+}
+
+@test "Enabled runtime stages pass hadolint" {
+  _enable_runtime_template > "$BATS_TEST_TMPDIR/Dockerfile"
+  run grep '^FROM ' "$BATS_TEST_TMPDIR/Dockerfile"
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  run hadolint --config /source/dist/.hadolint.yaml "$BATS_TEST_TMPDIR/Dockerfile"
+  assert_success
+  assert_output ""
+}
+
+_runtime_account_script() {
+  _enable_runtime_template | awk '
+    /^FROM .* AS runtime-base$/ { active = 1; next }
+    /^FROM / { active = 0 }
+    active && /^RUN / { sub(/^RUN /, ""); buf = ""; capture = 1 }
+    capture {
+      buf = buf $0 "\n"
+      if ($0 !~ /\\$/) {
+        if (buf ~ /useradd/) print buf
+        capture = 0
+      }
+    }
+  ' | sed 's|/etc/sudoers|"$BATS_TEST_TMPDIR/sudoers"|g'
+}
+
+@test "Runtime account setup adds or renames groups and users independently" {
+  local dir="$BATS_TEST_TMPDIR" cmd uid gid group_call user_call
+  _runtime_account_script > "$dir/create"
+  [ -s "$dir/create" ] || fail "missing runtime-base user creation RUN"
+  cat > "$dir/getent" <<'STUB'
+#!/bin/sh
+case "$*" in
+  'group 1000') echo 'original:x:1000:' ;;
+  'passwd 1000') echo 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' ;;
+  *) exit 2 ;;
+esac
+STUB
+  for cmd in groupadd groupmod useradd usermod; do
+    printf '%s\n' '#!/bin/sh' 'echo "${0##*/} $*"' > "$dir/$cmd"
+  done
+  chmod +x "$dir"/{getent,groupadd,groupmod,useradd,usermod}
+  for uid in 1000 2345; do
+    for gid in 1000 3456; do
+      group_call="groupadd -g $gid team"
+      user_call="useradd -m -l -s /bin/bash -u $uid -g $gid ci"
+      if [[ "$gid" == 1000 ]]; then group_call="groupmod -n team original"; fi
+      if [[ "$uid" == 1000 ]]; then user_call="usermod -l ci -d /home/ci -m ubuntu"; fi
+      run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID="$uid" USER_GID="$gid" \
+        sh "$dir/create"
+      assert_success
+      assert_output "$(printf '%s\n' "$group_call" "$user_call")"
+    done
+  done
+}

@@ -9915,7 +9915,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (179)
+### test/bats/unit/template_spec.bats (182)
 
 | Test | Description |
 |------|-------------|
@@ -10098,6 +10098,9 @@ the resolved subtree root means "this is the base template source itself".
 | `run.sh _app_cleanup runs post-hook before compose down (#440)` | - |
 | `lib/hook.sh skips both helpers under DRY_RUN (#440, #13)` | - |
 | `lib/hook.sh hard-fails on present-but-not-executable hook (#440, #11)` | - |
+| `Enabled runtime stages declare variables before using them` | - |
+| `Enabled runtime stages pass hadolint` | - |
+| `Runtime account setup adds or renames groups and users independently` | - |
 
 ### test/bats/unit/terminator_config_spec.bats (10)
 

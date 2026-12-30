@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **38 tests**.
+System specs under `test/bats/system/`: **40 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -156,7 +156,7 @@ concurrent `deploy.sh up` calls would race for that name.
 | `field-deploy e2e: an operator .env.local override reaches the RUNNING container` | - |
 | `field-deploy e2e: a container write to an undeclared-rw tunable really FAILS, a declared rw one lands on the host` | read-only default proven by a real write |
 
-### test/bats/system/runtime_test_smoke_spec.bats (5)
+### test/bats/system/runtime_test_smoke_spec.bats (7)
 
 | Test | Description |
 |------|-------------|
@@ -165,6 +165,8 @@ concurrent `deploy.sh up` calls would race for that name.
 | `runtime-test build succeeds with bash parameter expansion override (#249 dash-source regression)` | `${var:offset:length}` works (would fail under `sh -c`) |
 | `runtime-test build succeeds with bash [[ test operator override (#249)` | `[[` works (sister bash-only regression guard) |
 | `runtime-test build FAILS when smoke command exits non-zero (gate-fires assertion)` | Negative case: the gate actually gates |
+| `runtime-test inherits the configured identity with an existing Ubuntu UID` | - |
+| `runtime-test inherits the configured identity with a new UID and GID` | - |
 
 ### test/bats/system/smoke_harness_spec.bats (7)
 
