@@ -395,6 +395,56 @@ _normalize_interactive_rc() {
   esac
 }
 
+_find_launching_just() {
+  local _pid="$$" _line
+  local -a _fields
+  while (( _pid > 1 )); do
+    { IFS= read -r _line < "/proc/${_pid}/stat"; } 2>/dev/null || return 0
+    read -ra _fields <<< "${_line##*) }"
+    if [[ "${_line}" == "${_pid} (just) "* ]]; then
+      _just_pid="${_pid}"
+      _just_start="${_fields[19]}"
+      return 0
+    fi
+    _pid="${_fields[1]}"
+  done
+}
+
+_watch_launching_just() {
+  local _client _line
+  local -a _fields
+  IFS= read -r _client || return 0
+  while { IFS= read -r _line < "/proc/${_just_pid}/stat"; } 2>/dev/null; do
+    read -ra _fields <<< "${_line##*) }"
+    [[ "${_fields[0]}" != [ZX] && "${_fields[19]}" == "${_just_start}" ]] || break
+    IFS= read -r -t 1 _ && return 0
+    (( $? > 128 )) || return 0
+  done
+  kill -TERM "$$" "${_client}" 2>/dev/null || true
+}
+
+_watched_compose() {
+  local _fd _watcher _rc=0
+  exec {_fd}> >(_watch_launching_just)
+  _watcher=$!
+  (
+    printf '%s\n' "${BASHPID}" >&"${_fd}"
+    exec {_fd}>&-
+    exec docker compose "$@"
+  ) || _rc=$?
+  exec {_fd}>&-
+  wait "${_watcher}" 2>/dev/null || true
+  return "${_rc}"
+}
+
+_foreground_compose_project() {
+  if [[ -n "${_just_pid}" ]]; then
+    _compose_project_with _watched_compose "$@"
+  else
+    _compose_project "$@"
+  fi
+}
+
 main() {
   _transcript_begin  # capture orchestration; interactive paths detach
   # keep the wrapper's original argv around so the EXIT trap
@@ -509,6 +559,11 @@ main() {
   done
   export DRY_RUN
 
+  local _just_pid="" _just_start=""
+  if [[ "${DETACH}" != true && "${DRY_RUN}" != true ]]; then
+    _find_launching_just
+  fi
+
   # -d is background `compose up`, which starts the service with its
   # compose-level command (for devel: tty/stdin_open keep it alive; for
   # runtime: the Dockerfile CMD runs headless). `up` has no slot for an
@@ -607,17 +662,17 @@ ${_stop}"
     # Dockerfile CMD for devel); non-empty → override
     # (e.g. `./run.sh ls /tmp`). Exit cleanup handled by the
     # centrally-registered `_atexit _app_cleanup` above.
-    _compose_project up -d "${TARGET}"
+    _foreground_compose_project up -d "${TARGET}"
     # container is up (orchestration captured) -- detach the
     # transcript before handing the terminal to the interactive session.
     _transcript_detach
     if (( ${#CMD_ARGS[@]} > 0 )); then
       # Command mode: propagate the real exit code for scripting.
-      _compose_project exec "${TARGET}" "${CMD_ARGS[@]}"
+      _foreground_compose_project exec "${TARGET}" "${CMD_ARGS[@]}"
     else
       # Interactive attached shell: normalize a clean leave to 0.
       local _rc=0
-      _compose_project exec "${TARGET}" bash || _rc=$?
+      _foreground_compose_project exec "${TARGET}" bash || _rc=$?
       return "$(_normalize_interactive_rc "${_rc}")"
     fi
   else
@@ -645,13 +700,13 @@ ${_stop}"
     if (( ${#CMD_ARGS[@]} > 0 )); then
       # Command mode: propagate the real exit code for scripting.
       _transcript_detach  # detach before the foreground override run
-      _compose_project run --rm "${TARGET}" "${CMD_ARGS[@]}"
+      _foreground_compose_project run --rm "${TARGET}" "${CMD_ARGS[@]}"
     else
       # Foreground service: a clean Ctrl-C stop ($?=130) is not a failure;
       # normalize it (and 0) to 0.
       _transcript_detach  # detach before the foreground attach
       local _rc=0
-      _compose_project up "${TARGET}" || _rc=$?
+      _foreground_compose_project up "${TARGET}" || _rc=$?
       return "$(_normalize_interactive_rc "${_rc}")"
     fi
   fi
