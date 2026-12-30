@@ -2069,3 +2069,87 @@ STUB
   refute_output --partial "git ls-remote --tags"
   _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
 }
+
+_assert_unreachable_remote_locale_text() {
+  local _lang="$1" _msg="$2"
+  local _lower="${_msg,,}"
+  case "${_lang}" in
+    en)
+      [[ "${_lower}" =~ (could[[:space:]]+not|cannot|unable|failed|unreachable) ]] \
+        && [[ "${_lower}" =~ (remote|fetch|reach|read|connect|access) ]] \
+        || fail "en message does not report unreachable remote: ${_msg}"
+      [[ ! "${_msg}" =~ (遠端|远程|無法|无法|找不到|不存在|リモート) ]] \
+        || fail "en message contains non-English text: ${_msg}"
+      ;;
+    zh-TW)
+      [[ "${_msg}" =~ 遠端 && "${_msg}" =~ (無法|連不到|失敗|錯誤|讀取) ]] \
+        || fail "zh-TW message does not report unreachable remote: ${_msg}"
+      [[ ! "${_msg}" =~ (远程|无法|连不到) ]] \
+        || fail "zh-TW message contains Simplified Chinese characters: ${_msg}"
+      ;;
+    zh-CN)
+      [[ "${_msg}" =~ 远程 && "${_msg}" =~ (无法|连不到|失败|错误|读取) ]] \
+        || fail "zh-CN message does not report unreachable remote: ${_msg}"
+      [[ ! "${_msg}" =~ (遠端|無法|連不到) ]] \
+        || fail "zh-CN message contains Traditional Chinese characters: ${_msg}"
+      ;;
+    ja)
+      [[ "${_msg}" =~ リモート && "${_msg}" =~ (読み取|読み込|接続|取得|アクセス|到達|失敗|できません) ]] \
+        || fail "ja message does not report unreachable remote: ${_msg}"
+      ;;
+  esac
+}
+
+@test "upgrade.sh reports unreachable remote in all four locales without blaming local edits (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _lang _other _msg _remote="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  local -A _by_lang=()
+  _pre_head="$(git rev-parse HEAD)"
+
+  for _lang in en zh-TW zh-CN ja; do
+    run env -u SETUP_LANG LANG=C TEMPLATE_REMOTE="${_remote}" \
+      ./.base/dist/script/base/upgrade.sh --lang "${_lang}" v0.9.7
+    assert_failure
+    refute_output --partial "unregistered log body"
+    _msg="$(_upgrade_error_text "${output}")"
+    [ -n "${_msg}" ] || fail "missing ERROR output for ${_lang}: ${output}"
+    [[ "${_msg}" == *"${_remote}"* ]] || fail "missing remote path for ${_lang}: ${_msg}"
+    [[ "${_msg}" != *"git ls-remote --tags"* ]] || fail "unexpected list-tags hint for ${_lang}: ${_msg}"
+    [[ "${_msg}" != *"找不到版本"* && "${_msg}" != *"找不到標籤"* && "${_msg}" != *"找不到标签"* ]] \
+      || fail "misreported unreachable remote as missing version for ${_lang}: ${_msg}"
+    _assert_no_local_edit_blame "${_msg}"
+    _assert_unreachable_remote_locale_text "${_lang}" "${_msg}"
+    for _other in "${!_by_lang[@]}"; do
+      [[ "${_by_lang[${_other}]}" != "${_msg}" ]] \
+        || fail "${_lang} repeats ${_other}: ${_msg}"
+    done
+    _by_lang["${_lang}"]="${_msg}"
+    _assert_repo_unchanged "${_pre_head}"
+  done
+
+  run env SETUP_LANG=zh-CN LANG=C TEMPLATE_REMOTE="${_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  assert_equal "$(_upgrade_error_text "${output}")" "${_by_lang[zh-CN]}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env -u SETUP_LANG LANG=zh_TW.UTF-8 TEMPLATE_REMOTE="${_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  assert_equal "$(_upgrade_error_text "${output}")" "${_by_lang[zh-TW]}"
+  _assert_repo_unchanged "${_pre_head}"
+}
+
+@test "upgrade.sh logs upgrade_fetch_failed when remote is unreachable during upgrade (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _remote="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  _pre_head="$(git rev-parse HEAD)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_remote}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_fetch_failed
+  refute_output --partial "upgrade_tag_not_found"
+  refute_output --partial "local edits"
+  _assert_repo_unchanged "${_pre_head}"
+}
