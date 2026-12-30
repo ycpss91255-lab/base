@@ -31,3 +31,63 @@ nothing would report it.
 > field-deploy bundle land through the
 > [#497](https://github.com/ycpss91255-lab/base/issues/497) epic; this
 > section documents the routing model they implement.
+
+### Recovering local settings after an upgrade
+
+Upgrade leaves handwritten or edited `compose.yaml` files in place. The next
+apply, build or run saves a copy before replacing the file. Check the warning
+for the backup name (`compose.yaml.bak`, `compose.yaml.bak.1`, etc.) and
+transfer needed settings to `setup.toml`. For older files without a checksum,
+setup saves a copy if the new output lacks any nonblank, noncomment line.
+
+After upgrading, run `just docker setup apply`, `just docker build` or
+`just docker run` once in each clone before using `docker compose` directly.
+The upgrade leaves local files in place for rollback. Until the first
+apply, Compose may fail because `.env.local` does not yet exist.
+
+In v0.42.0, a value in `setup.toml` took precedence over the same variable
+in a hand-written `.env`. After migration, `.env.local` takes precedence
+over the defaults from `setup.toml`. If the two values differ, the container
+now receives the local value. Remove the variable from `.env.local` to use
+the shared default.
+
+If `.env.local` was absent, look there for your settings. If it
+already existed, check the backup named in the warning (`.env.bak`,
+`.env.bak.1`, and so on). Compose never loads the backup. Copy only the
+settings you want into `.env.local`. A warning stops when that file defines
+every listed name, regardless of value, or you remove the corresponding
+backup after reviewing it.
+
+An edit to the generated `.env` stops taking effect when setup replaces it.
+Setup checks the file against the checksum in its first line and backs up
+a changed file, even for a comment-only edit. For older generated files
+without a checksum, setup checks whether each nonblank, non-comment line
+still appears verbatim in the new defaults. If you only added comments
+to a generated file without a checksum, setup replaces the file without
+preserving those comments. A hand-written file containing only comments
+is preserved.
+
+Setup names the backup when it saves your changes. If the file contains
+only comments or all names are already in `.env.local`, the notice appears
+only once. An unreadable backup triggers a warning on each check. Check
+its permissions. Setup continues with the other backups.
+
+For old caches containing `SETUP_CONF_HASH`, setup preserves the file and
+reports additional variable names. It cannot distinguish edits to cache
+fields or assignments added directly to the extra build arguments block
+from the output of the old generator. Review the backup for those changes.
+
+New files include a checksum for each generated assignment in the header.
+Setup uses those checksums to recognize the original defaults even after
+`setup.toml` changes. It keeps reminding you about edited values and added
+variables until you define their names in `.env.local` or remove the backup.
+A line containing only a variable name without an assignment does not
+trigger reminders.
+
+For a generated file without checksums, setup cannot tell whether a changed
+value came from a local edit or a new default. It saves the file and reports
+the backup once for names that the current defaults already define. Review
+the differences before overriding a new default. Other names still trigger
+reminders unless they are in `.env.local` or their assignments exactly match
+the `[environment]` entries named `env_N` in a readable, regular
+`setup.toml.bak`. Setup skips symlinks when reading that backup.
