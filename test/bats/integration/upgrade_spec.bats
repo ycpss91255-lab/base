@@ -2344,11 +2344,13 @@ _shallow_upgrade() {
   if [[ "$1" == squash ]]; then
     printf 'chore: upgrade .base subtree to v0.9.7 (#61)\n' > "${BATS_TEST_TMPDIR}/msg"
     _squash_upgrade "${_base}" "${BATS_TEST_TMPDIR}/msg"
+  elif [[ "$1" == references ]]; then
+    assert_equal "$(git log -1 --format=%s)" "chore: update template references to v0.9.7"
   else
     git reset -q --hard HEAD^
     git rev-parse --verify HEAD^2
   fi
-  git clone -q --depth 1 "file://${DOWN_DIR}" "${BATS_TEST_TMPDIR}/shallow"
+  git clone -q --depth "${2:-1}" "file://${DOWN_DIR}" "${BATS_TEST_TMPDIR}/shallow"
   cd "${BATS_TEST_TMPDIR}/shallow"
   git config user.name t
   git config user.email t@t
@@ -2358,7 +2360,7 @@ _shallow_upgrade() {
 
 _shallow_message() {
   local _pre _head
-  _shallow_upgrade "$1"
+  _shallow_upgrade "$1" "${2:-1}"
   run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
   assert_failure
   assert_output --partial "Refusing implicit downgrade"
@@ -2617,4 +2619,12 @@ _assert_private_logs() {
   refute_output --partial "git revert"
   refute_output --partial "git subtree pull"
   [[ "${output,,}" =~ (title|subject) ]]
+}
+
+@test "shallow depth two squash still requires full history (base#2825)" {
+  _shallow_message squash 2
+}
+
+@test "shallow references tip requires history even without a visible upgrade (base#2825)" {
+  _shallow_message references 1
 }
