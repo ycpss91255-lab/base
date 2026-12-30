@@ -543,18 +543,6 @@ _reclaim_tool_digest_unreadable() {
 # -- and, unlike the project name, it IS consumed below: the retention rule
 # keeps every tag a checkout that still exists resolves to, which means
 # computing exactly what the producer computed.
-#
-# Exit status, printing nothing on either non-zero:
-#   0 -- the tag was printed.
-#   2 -- ABSENT: that checkout has no tooling Dockerfile, so it needs no
-#        tooling image and resolves no tag. A fact about the tree.
-#   1 -- REFUSED: it has one, and an input of it could not be resolved or
-#        read (the refusal above names it), so the tag it needs is
-#        UNKNOWN. Kept apart from absent on purpose: a caller that keeps
-#        tags by "a live checkout resolves it" may skip the first and must
-#        stop on the second, because a refusal read as absent drops the
-#        pin, and the image it protected is retired with the checkout
-#        still live.
 _reclaim_tool_tag_for_path() {
   local _root="${1:?_reclaim_tool_tag_for_path requires <repo_root>}"
   local _hash
@@ -1089,25 +1077,28 @@ _reclaim_pinned_tool_tags() {
   # invocation can prove is in use without asking anything, and on a first
   # run it has no network yet to be found by.
   _paths=("${_root}" "${_paths[@]+"${_paths[@]}"}")
-  local _p _tag _rc _result _diagnostics
+  local _p _tag _rc _diagnostics _flags=$-
   for _p in "${_paths[@]}"; do
     _rc=0
-    _result="$(
-      {
-        _tag="$(_reclaim_tool_tag_for_path "${_p}")" || _rc=$?
-        printf '\n%s.' "${_tag}"
+    _tag="$(
+      set +x
+      exec 3>&1
+      _diagnostics="$(
+        {
+          [[ "${_flags}" != *x* ]] || set -x
+          _reclaim_tool_tag_for_path "${_p}" || _rc=$?
+        } 2>&1 >&3
+        printf .
         exit "${_rc}"
-      } 2>&1
+      )" || _rc=$?
+      if (( _rc == 1 )) && [[ "${_p}" != "${_root}" && ! -e "${_p}" ]]; then
+        _log_info reclaim reclaim_tool_checkout_vanished \
+          "display=skipping checkout ${_p} because it disappeared during the scan." "checkout=${_p}" >&2
+        exit 2
+      fi
+      printf '%s' "${_diagnostics%.}" >&2
+      exit "${_rc}"
     )" || _rc=$?
-    if (( _rc == 1 )) && [[ "${_p}" != "${_root}" && ! -e "${_p}" ]]; then
-      _log_info reclaim reclaim_tool_checkout_vanished \
-        "display=skipping checkout ${_p} because it disappeared during the scan." "checkout=${_p}"
-      continue
-    fi
-    _diagnostics="${_result%$'\n'*}"
-    printf '%s' "${_diagnostics}" >&2
-    _tag="${_result##*$'\n'}"
-    _tag="${_tag%.}"
     if (( _rc == 2 )); then
       continue
     elif (( _rc != 0 )); then
