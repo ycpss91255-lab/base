@@ -728,6 +728,31 @@ _alpine_group_tree() {
     || fail "expected refused at dockerfile/Dockerfile:3: ${stderr}"
 }
 
+@test "watch: group REFUSED ignores a member whose skip names another version (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  _alpine_group_tree 3.23 3.23 'skip=3.22' 'skip=3.24'
+  _check_json --drift-tsv
+  assert_equal "${status}" 0
+  assert_output ''
+  [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
+  [[ "${stderr}" == *'refused at dist/script/migrate.sh:2'* ]] \
+    || fail "expected refused at dist/script/migrate.sh:2: ${stderr}"
+
+  _alpine_group_tree 3.23 3.23 'skip=3.24' 'skip=3.22'
+  _check_json --drift-tsv
+  assert_equal "${status}" 0
+  assert_output ''
+  [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
+  [[ "${stderr}" == *'refused at dockerfile/Dockerfile:3'* ]] \
+    || fail "expected refused at dockerfile/Dockerfile:3: ${stderr}"
+
+  _alpine_group_tree 3.23 3.23 'skip=3.22' ''
+  _check_json --drift-tsv
+  assert_equal "${status}" 10
+  assert_output $'alpine\t3.23\t3.24\tdockerfile/Dockerfile\t3'
+  [[ "${stderr}" == *'REFUSED (0)'* ]] || fail "expected REFUSED (0): ${stderr}"
+}
+
 @test "watch: pin-groups.txt naming a go.mod pin or the golang pin exits 1 and points out the bad line (#2546)" {
   mkdir -p "${SCRATCH}/tree/script/watch"
   _release BurntSushi/toml v1.6.0
