@@ -166,3 +166,55 @@ _upgrade_fails_after_resync() {
   _assert_no_compose_backup
   refute_output --partial "compose.yaml.bak"
 }
+
+@test "build on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)" {
+  _clone
+  _hand_compose
+  _wrapper_ok build
+  assert_output --partial "docker compose"
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "setup did not generate"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "run on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)" {
+  _clone
+  _hand_compose
+  _wrapper_ok run
+  assert_output --partial "docker compose"
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "setup did not generate"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "build on config drift backs up an edited generated compose.yaml and continues (base#2852)" {
+  _drifted
+  printf '# operator edit\n' >> compose.yaml
+  cp compose.yaml "${TMP_ROOT}/hand_compose"
+  _wrapper_ok build
+  assert_output --partial "setup.toml drifted"
+  assert_output --partial "docker compose"
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "was edited after setup generated it"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "run on config drift backs up an edited generated compose.yaml and continues (base#2852)" {
+  _drifted
+  printf '# operator edit\n' >> compose.yaml
+  cp compose.yaml "${TMP_ROOT}/hand_compose"
+  _wrapper_ok run
+  assert_output --partial "setup.toml drifted"
+  assert_output --partial "docker compose"
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "was edited after setup generated it"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
