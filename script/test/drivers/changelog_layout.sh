@@ -55,15 +55,6 @@
 #     measures the series file it reaches first, and the gate goes green
 #     over 108 duplicated sections -- which it did, twice.
 #
-# THE INDEX IS DERIVED, NOT CURATED. That is the answer to "what keeps the
-# roster honest", and it is why this lint is not itself a second list to
-# maintain: script/release/changelog_index.sh renders the block from the
-# series files, and this driver runs the SAME generator and diffs its output
-# against what is committed. There is no roster here to fall out of date --
-# only a rendering to disagree with. Same generator/checker split as
-# script/test/sync-doc-counts.sh and the doc-counts drift gate, and the same
-# fix: run the generator (`just release changelog-index`).
-#
 # WHAT IT DELIBERATELY DOES NOT DO. It does not read entry text, category
 # headings or entry length -- drivers/changelog_entry.sh owns those, scoped
 # to [Unreleased]. This one is about WHERE things are, which is the property

@@ -52,12 +52,6 @@
 #      state, its own word buffer and its own command position, so the
 #      `'...'` around the awk program is seen and the awk program is never
 #      read as shell.
-#   3. `$'...'` WITH A BACKSLASH-ESCAPED QUOTE -- the single-quote scanner
-#      had no `$'...'` case, so `$'it\'s'` was read as an ordinary
-#      single-quoted span that the escaped quote failed to close, and
-#      every function below it was silently lost from the count. The tree
-#      has live instances (`dist/script/docker/lib/log.sh`,
-#      `script/test/sync-doc-counts.sh`).
 #
 # This is a READER, not a shell. It does no expansion, runs nothing, and
 # knows nothing about aliases, `eval` or `source`. It reads far enough to
