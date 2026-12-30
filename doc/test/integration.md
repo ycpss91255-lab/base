@@ -211,7 +211,7 @@ timestamp, code.* and thread.id, which change on every run (base#2086).
 | `s82 prune: retired entries go below the marker only` | the managed half is the lines below the marker; the entry above it is the user's own and stays, both retired entries below go, the missing final newline is added, and the file keeps mode 640 (base#1356). |
 | `s82 prune: a file with no marker is unchanged` | with no marker nothing is claimed as managed, so nothing is pruned. |
 | `s82 prune: an absent target is a no-op and creates no file` | an absent target is a no-op: rc 0 and no file is created. |
-| `s82 prune: the empty production retired list leaves the file unchanged` | the production retired list is empty today, so a marker alone prunes nothing; this case keeps the production function. |
+| `s82 prune: entries outside the production retired list remain unchanged` | old1 is absent from the production retired list, so it stays on both sides of the marker. |
 | `s82 sync: a first sync terminates the last line and adds marker and entries` | first sync of a file whose last line has no newline: the newline is added, then the marker and all 18 canonical entries follow (base#2213). |
 | `s82 sync: an absent target is created with marker and entries` | an absent target is created holding the marker and all 18 entries (base#2213). |
 | `s82 sync: a lone trailing newline gets the marker with no extra blank line` | a file already ending in a lone blank line gets the marker right after it, with no extra blank line (base#2213). |

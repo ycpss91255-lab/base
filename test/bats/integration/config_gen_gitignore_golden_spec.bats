@@ -255,9 +255,9 @@ _assert_golden() {
   _assert_golden s82_prune_absent
 }
 
-# why: the production retired list is empty today, so a marker alone prunes
-# nothing; this case keeps the production function.
-@test "s82 prune: the empty production retired list leaves the file unchanged" {
+# why: old1 is absent from the production retired list, so it stays
+# on both sides of the marker.
+@test "s82 prune: entries outside the production retired list remain unchanged" {
   _run_case s82_prune_empty_list - no s82_prune_empty_list.gitignore
   _assert_golden s82_prune_empty_list
 }
