@@ -1785,3 +1785,37 @@ _assert_left_reasons_locale() {
   assert_output --partial "mockuser/mockimg:devel-kept-ffff66666666"
   refute_output --partial "cccc33333333"
 }
+
+@test "prune.sh --images keeps an image with a reason when its checkout state record is unreadable or missing (base#1551)" {
+  _kept_images_setup
+  local _foreign_id="0123456789abcdef0123456789abcdef" _rec_f _reason
+  _rec_f="$(_prune_seed_kept "${CO_A}" mockuser/mockimg:foreign "sha256:1111111111110000000000000000000000000000000000000000000000000001" "${_foreign_id}" "2020-01-01T00:00:00Z")"
+
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  refute_output --partial "()"
+  refute_output --partial "Is a directory"
+  refute_output --partial "Docker query failed"
+  _reason="$(_reason_for_tag "mockuser/mockimg:foreign-kept-111111111111")"
+  assert [ -n "${_reason}" ]
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "111111111111"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert [ -f "${_rec_f}" ]
+
+  _kept_images_setup
+  _rec_f="$(_prune_seed_kept "${CO_A}" mockuser/mockimg:foreign "sha256:1111111111110000000000000000000000000000000000000000000000000001" "${_foreign_id}" "2020-01-01T00:00:00Z")"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts/${_foreign_id}"
+
+  run bash "${CO_A}/prune.sh" --images
+  assert_success
+  refute_output --partial "()"
+  refute_output --partial "Is a directory"
+  refute_output --partial "Docker query failed"
+  _reason="$(_reason_for_tag "mockuser/mockimg:foreign-kept-111111111111")"
+  assert [ -n "${_reason}" ]
+  run cat "${DOCKER_RMI_LOG}"
+  refute_output --partial "111111111111"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  assert [ -f "${_rec_f}" ]
+}

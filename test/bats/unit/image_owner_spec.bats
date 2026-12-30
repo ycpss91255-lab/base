@@ -727,3 +727,34 @@ _assert_query_fail_reason() {
   assert_equal "$(cat "${DOCKER_LOG}")" "rmi r:devel-kept-aaaaaaaaaaaa"
   assert [ ! -e "${_rec_a}" ]
 }
+
+@test "unreadable checkout state record keeps the image during hold and lists it with a reason during prune (base#1551)" {
+  local _foreign_id="0123456789abcdef0123456789abcdef" _rec_b _line
+  _image r:devel "${ID_A}" "${_foreign_id}"
+  run _lib _hold_foreign_images r:devel
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
+
+  rm -f "${IMAGES}"/*
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  : > "${DOCKER_LOG}"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts/${_foreign_id}"
+  _image r:devel "${ID_A}" "${_foreign_id}"
+  run _lib _hold_foreign_images r:devel
+  assert_success
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:devel-kept-aaaaaaaaaaaa"
+
+  _rec_b="$(_seed_held "${FILE_PATH}" r:runtime "${ID_B}" "${_foreign_id}" "2020-01-01T00:00:00Z")"
+  : > "${DOCKER_LOG}"
+  run _lib _prune_held_images r 24h
+  assert_success
+  refute_output --partial "()"
+  refute_output --partial "Is a directory"
+  refute_output --partial "Docker query failed"
+  _line="$(grep -F "r:runtime-kept-bbbbbbbbbbbb" <<< "${output}" | head -n 1)"
+  assert [ -n "${_line}" ]
+  [[ "${_line}" =~ \((.+)\)$ ]]
+  run cat "${DOCKER_LOG}"
+  refute_output --partial "bbbbbbbbbbbb"
+  assert [ -f "${_rec_b}" ]
+}

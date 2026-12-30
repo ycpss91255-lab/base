@@ -1292,3 +1292,34 @@ EOS
   assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
   assert [ ! -e "${_rec}" ]
 }
+
+@test "build.sh keeps a foreign image and completes when its checkout state record is unreadable or missing (base#1551)" {
+  local _foreign_id="0123456789abcdef0123456789abcdef"
+  export DOCKER_INSPECT_PRE_ID="sha256:aaaa111111110000000000000000000000000000000000000000000000000000"
+  export DOCKER_INSPECT_POST_ID="sha256:bbbb222222220000000000000000000000000000000000000000000000000000"
+  export DOCKER_PRE_CHECKOUT_LABEL="${_foreign_id}"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+
+  rm -f "${DOCKER_STORE_SEEDED}" "${DOCKER_BUILD_RAN}"
+  rm -rf "${XDG_STATE_HOME}/base-docker/kept"
+  : > "${DOCKER_STORE_FILE}"
+  : > "${DOCKER_TAG_LOG}"
+  : > "${DOCKER_RMI_LOG}"
+  : > "${DOCKER_CALL_LOG}"
+  mkdir -p "${XDG_STATE_HOME}/base-docker/checkouts/${_foreign_id}"
+
+  run bash "${SANDBOX}/build.sh" devel
+  assert_success
+  run cat "${DOCKER_CALL_LOG}"
+  assert_output --regexp 'compose .* build '
+  run cat "${DOCKER_TAG_LOG}"
+  assert_output --partial "mockuser/mockimg:devel-kept-aaaa11111111"
+  run cat "${DOCKER_RMI_LOG}"
+  assert_output ""
+}
