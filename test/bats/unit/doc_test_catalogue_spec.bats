@@ -425,3 +425,32 @@ EOF
 @test "doc-catalogue: allow a bold HTTP status beside test in integration.md (base#2643)" {
   _accept_prose 'The test expects HTTP **403**.' integration.md
 }
+
+@test "doc-catalogue: reject catalogue shapes in every other level guide (base#2643)" {
+  _load_catalogue
+  local _doc _line
+  local -a _lines=()
+  mapfile -t _lines <<'EOF'
+**648**
+| lib_spec.bats | **54** |
+| lib_spec.bats | 54 tests |
+**648 tests**
+| Count |
+| Test | Description |
+<!-- generated: catalogue sections -->
+### test/bats/unit/lib_spec.bats (54)
+| `a test` | what it protects |
+grand total
+System (N) and smoke
+in the N figure
+EOF
+  for _doc in acceptance integration smoke system; do
+    for _line in "${_lines[@]}"; do
+      printf '%s\n' "${_line}" > "${REPO_ROOT}/doc/test/${_doc}.md"
+      run _run_doc_catalogue
+      assert_failure 1
+      assert_output --partial "doc/test/${_doc}.md:1:${_line}"
+    done
+    rm "${REPO_ROOT}/doc/test/${_doc}.md"
+  done
+}
