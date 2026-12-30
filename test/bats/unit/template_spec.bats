@@ -4026,3 +4026,169 @@ _manifest_declares() {
   run code_grep -E 'not executable.*chmod' /source/dist/script/docker/lib/hook.sh
   assert_success
 }
+
+_df_user_create_script() {
+  _df_sys_block "${1:?_df_user_create_script: missing file}" | awk '
+    /^RUN / && /getent/ { in_r = 1; sub(/^RUN /, "") }
+    in_r                { print }
+    in_r && /\/etc\/sudoers/ { exit }
+  '
+}
+
+_df_user_stub_gid() {
+  case "$1" in
+    +*) echo "${1#+}" ;;
+    5000) echo "7000" ;;
+    *) echo "name:$1" ;;
+  esac
+}
+
+_df_user_stub_define() {
+  getent() {
+    case "$*" in
+      "passwd 1000") echo "ubuntu:x:1000:1000::${_root}/ubuntu:/bin/bash" ;;
+      "group 1000") echo "ubuntu:x:1000:" ;;
+      *) return 2 ;;
+    esac
+  }
+  groupmod() { echo "groupmod $*"; return "${GROUPMOD_RC:-0}"; }
+  groupadd() { echo "groupadd $*"; return "${GROUPADD_RC:-0}"; }
+  usermod() { echo "usermod $*"; return "${USERMOD_RC:-0}"; }
+  useradd() { echo "useradd $*"; return "${USERADD_RC:-0}"; }
+  chown() {
+    local _orig="$*"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in --) shift; break ;; -*) shift ;; *) break ;; esac
+    done
+    [[ $# -lt 2 || "$1" != *:* ]] || echo "home-gid=$(_df_user_stub_gid "${1#*:}")"
+    echo "chown ${_orig}"
+    return "${CHOWN_RC:-0}"
+  }
+  chgrp() {
+    local _orig="$*"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in --) shift; break ;; -*) shift ;; *) break ;; esac
+    done
+    [[ $# -lt 2 ]] || echo "home-gid=$(_df_user_stub_gid "$1")"
+    echo "chgrp ${_orig}"
+    return "${CHGRP_RC:-0}"
+  }
+  export -f _df_user_stub_gid getent groupmod groupadd usermod useradd chown chgrp
+}
+
+_df_user_create_run_unchecked() {
+  local _script _root _sudoers _run_sh
+  _script="$(_df_user_create_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *sudoers* ]] \
+    || fail "user creation RUN not found in the sys stage"
+  _root="${home_root:-${BATS_TEST_TMPDIR}/home}"
+  _sudoers="${sudoers_file:-${BATS_TEST_TMPDIR}/sudoers}"
+  : > "${_sudoers}"
+  _script="${_script//\/home\//${_root}/}"
+  _script="${_script//\/etc\/sudoers/${_sudoers}}"
+  _run_sh="${BATS_TEST_TMPDIR}/user_create.sh"
+  printf '%s\n' "${_script}" > "${_run_sh}"
+  _df_user_stub_define
+  run env _root="${_root}" USERMOD_RC="${usermod_rc:-0}" \
+    CHGRP_RC="${chgrp_rc:-0}" CHOWN_RC="${chown_rc:-0}" \
+    GROUPADD_RC="${groupadd_rc:-0}" GROUPMOD_RC="${groupmod_rc:-0}" \
+    USER_NAME=dev USER_UID="$1" USER_GROUP="$2" USER_GID="$3" \
+    bash "${_run_sh}"
+}
+
+_df_user_create_run() {
+  _df_user_create_run_unchecked "$@"
+  assert_success
+}
+
+@test "Dockerfile user creation: matching UID and GID leaves home group untouched" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 ubuntu 1000
+  assert_output --regexp 'usermod [^[:cntrl:]]*-l dev( |$)'
+  refute_output --partial 'useradd '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Dockerfile user creation: non-existing UID creates user with USER_UID and USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  _df_user_create_run 2000 team 5000
+  assert_output --partial 'groupadd -g 5000 team'
+  assert_output --regexp 'useradd [^[:cntrl:]]*-u 2000( |$)'
+  assert_output --regexp 'useradd [^[:cntrl:]]*-g 5000( |$)'
+  refute_output --partial 'usermod '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Dockerfile user creation: existing UID without a home directory does not fail the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" chgrp_rc=1 chown_rc=1
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp 'usermod [^[:cntrl:]]*-l dev( |$)'
+}
+
+@test "Dockerfile user creation: failing usermod fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers" usermod_rc=1
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run_unchecked 1000 team 5000
+  assert_failure
+  assert_output --partial 'usermod '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+  assert [ ! -s "${sudoers_file}" ]
+}
+
+@test "Dockerfile user creation: existing UID switches primary group to USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp 'usermod [^[:cntrl:]]*(-g |--gid[= ])(5000|team)( |$)'
+}
+
+@test "Dockerfile user creation: existing UID updates home directory group to USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp "(chown|chgrp) ([^[:cntrl:]]* )?([^[:cntrl:] ]*:)?[+]?5000 ${home_root}/dev/?( |$)"
+}
+
+@test "Dockerfile user creation: home group uses numeric GID even when a group has that numeric name" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_line "home-gid=5000"
+  assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
+}
+
+@test "Dockerfile user creation: failing home group update on an existing home fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers" chgrp_rc=1 chown_rc=1
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run_unchecked 1000 team 5000
+  assert_failure
+  assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
+  assert [ ! -s "${sudoers_file}" ]
+}
+
+@test "Dockerfile user creation: existing UID without a home directory still switches primary group" {
+  local home_root="${BATS_TEST_TMPDIR}/home" chgrp_rc=1 chown_rc=1
+  _df_user_create_run 1000 team 5000
+  assert_line --regexp '^usermod (.* )?(-g |--gid[= ])(5000|team)( .*)?$'
+}
+
+@test "Dockerfile user creation: failing primary group change alone fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  usermod() {
+    echo "usermod $*"
+    case " $* " in *" -g "* | *" --gid"*) return 1 ;; esac
+  }
+  export -f usermod
+  : > "${sudoers_file}"
+  run env _root="${home_root}" USER_NAME=dev USER_UID=1000 \
+    USER_GROUP=team USER_GID=5000 \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/user_create.sh"
+  assert_failure
+  assert [ ! -s "${sudoers_file}" ]
+}
