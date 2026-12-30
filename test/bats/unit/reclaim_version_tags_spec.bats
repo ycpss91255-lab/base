@@ -39,6 +39,8 @@ case "$*" in
   "image inspect "*)
     case "${!#}" in
       test-tools:v9.0.0) echo '"unknown"' ;;
+      test-tools:v5.0.0) echo '"2024-01-01T00:00:00Z"' ;;
+      test-tools:v0.1.0) echo '"2020-01-01T00:00:00Z"' ;;
       test-tools:v3.0.0) echo '"2023-01-01T00:00:00Z"' ;;
       test-tools:v2.0.0|test-tools:bbbbbbbbbbbb) echo '"2022-01-01T00:00:00Z"' ;;
       *) echo '"2021-01-01T00:00:00Z"' ;;
@@ -160,4 +162,16 @@ removed() {
   prune --keep 0
   removed v1.0.0
   assert_failure
+}
+
+@test "prune sizes the release window from BASE_TOOL_TAGS_KEEP or three without counting pinned releases" {
+  checkout "$STATE/repo" v5.0.0
+  images v5.0.0 v3.0.0 v2.0.0 v1.0.0 v0.1.0
+  BASE_TOOL_TAGS_KEEP=1 prune
+  assert_success
+  removed v2.0.0 v1.0.0 v0.1.0
+  : > "$STATE/removed"
+  prune
+  assert_success
+  removed v0.1.0
 }
