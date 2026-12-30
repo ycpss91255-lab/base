@@ -3267,6 +3267,99 @@ end'
   done
 }
 
+@test "migration 8 (nounset-source): multiline double quote before continuation (base#2151)" {
+  local _cmd
+  _cmd=$(cat <<'EOF'
+echo "a
+b" && \
+  source /opt/ros/a/setup.bash
+EOF
+)
+  _m8_check_twice "${_cmd}" "set +u
+${_cmd}
+set -u" 'a
+b
+sourced
+end'
+}
+
+@test "migration 8 (nounset-source): multiline double quote before comment (base#2151)" {
+  local _cmd
+  _cmd=$(cat <<'EOF'
+echo "a
+b" # note \
+set +u
+source /opt/ros/a/setup.bash
+source /opt/ros/overlay/setup.bash
+set -u
+EOF
+)
+  _m8_check_twice "${_cmd}" "${_cmd}" 'a
+b
+sourced
+sourced
+end'
+}
+
+@test "migration 8 (nounset-source): multiline single quote before continuation (base#2151)" {
+  local _cmd
+  _cmd=$(cat <<'EOF'
+echo 'a
+b' && \
+  source /opt/ros/a/setup.bash
+EOF
+)
+  _m8_check_twice "${_cmd}" "set +u
+${_cmd}
+set -u" 'a
+b
+sourced
+end'
+}
+
+@test "migration 8 (nounset-source): multiline single quote before comment (base#2151)" {
+  local _cmd
+  _cmd=$(cat <<'EOF'
+echo 'a
+b' # note \
+set +u
+source /opt/ros/a/setup.bash
+source /opt/ros/overlay/setup.bash
+set -u
+EOF
+)
+  _m8_check_twice "${_cmd}" "${_cmd}" 'a
+b
+sourced
+sourced
+end'
+}
+
+@test "migration 8 (nounset-source): heredoc quotes leave later guards independent (base#2151)" {
+  local _start _quote _doc
+  for _start in '<<END' "<<'END'" '<<-END'; do
+    for _quote in "'" '"'; do
+      _doc="cat ${_start} >/dev/null
+${_quote}
+END"
+      _m8_check_twice "${_doc}
+set +u
+source /opt/ros/a/setup.bash
+set -u" "${_doc}
+set +u
+source /opt/ros/a/setup.bash
+set -u" 'sourced
+end'
+      _m8_check_twice "${_doc}
+source /opt/ros/a/setup.bash" "${_doc}
+set +u
+source /opt/ros/a/setup.bash
+set -u" 'sourced
+end'
+    done
+  done
+}
+
 @test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
   _m8_check_twice 'echo hi # note \
 set +u
