@@ -910,7 +910,7 @@ case "${_subcmd}" in
 esac
 EOS
   chmod +x "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh"
-  run bash "${SANDBOX}/build.sh" --lang zh-TW --dry-run
+  run bash "${SANDBOX}/build.sh" --lang zh-TW
   assert_success
   assert_output --partial "重新產生"
 }
