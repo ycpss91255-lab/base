@@ -150,3 +150,53 @@ EOF
   run grep -rnEi 'test catalog(ue)?\b|doc/test/\*\.md' /source/doc/agents
   assert_failure 1
 }
+
+_load_catalogue() {
+  export LOG_FORMAT=text
+  source /source/dist/script/docker/lib/_lib.sh
+  _die() { local _ev="$1"; shift; _log_err ci "${_ev}" "display=$*"; return 1; }
+  source /source/script/test/drivers/doc_catalogue.sh
+  REPO_ROOT="${BATS_TEST_TMPDIR}"
+  mkdir -p "${REPO_ROOT}/doc/test"
+}
+
+@test "doc-catalogue: report the file, line and offending text for a count (base#2643)" {
+  _load_catalogue
+  printf '%s\n' '# Integration' 'Integration: 42 tests.' > "${REPO_ROOT}/doc/test/integration.md"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial 'doc/test/integration.md:2:Integration: 42 tests.'
+}
+
+@test "doc-catalogue: fail when no Markdown documents were read (base#2643)" {
+  _load_catalogue
+  touch "${REPO_ROOT}/doc/test/ignored.txt"
+  run _run_doc_catalogue
+  assert_failure 1
+}
+
+_accept_prose() {
+  _load_catalogue
+  printf '%s\n' "$1" > "${REPO_ROOT}/doc/test/unit.md"
+  run _run_doc_catalogue
+  assert_success
+}
+
+@test "doc-catalogue: accept instructions without a catalogue (base#2643)" {
+  _accept_prose 'Run just test unit.'
+}
+
+@test "doc-catalogue: allow an HTTP status in a heading (base#2643)" {
+  _accept_prose '## HTTP errors (403)'
+}
+
+@test "doc-catalogue: allow a table of environment variables (base#2643)" {
+  _accept_prose '| `DOCKER_HOST` | Docker socket |'
+}
+
+@test "doc-catalogue: lint the repository documents (base#2643)" {
+  _load_catalogue
+  REPO_ROOT=/source
+  run _run_doc_catalogue
+  assert_success
+}
