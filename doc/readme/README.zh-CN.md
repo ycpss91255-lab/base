@@ -56,13 +56,14 @@ just                # 列出所有 namespace
 repo 上会报错 `ambiguous argument 'HEAD'` 与 `working tree has
 modifications`；空 commit 建立 `HEAD` 后，subtree 才能 merge 进来。
 
-<!-- sync: prerequisites d2be58cfe3eb fe0bd802950e -->
+<!-- sync: prerequisites 79f8323f2c92 1c7363ea5299 -->
 ## 必要条件
 
 容器操作透过 [`just`](https://github.com/casey/just)（command runner）搭配
 Docker 运行。使用 `just <verb>` 入口前，请先在 host 安装两者：
 
 host 端工具仅支持 Linux，不支持 macOS 与 Windows host。
+跨平台主机支持是后续目标。
 
 - **Docker** + Docker Compose v2（`docker compose`）。
 - **just** -- 本 repo 只钉住一个版本。test-tools image、CI 与

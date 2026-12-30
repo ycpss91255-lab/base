@@ -57,7 +57,7 @@ just                # 全 namespace を表示
 modifications` で失敗します。空コミットで `HEAD` を作ると subtree が
 merge できるようになります。
 
-<!-- sync: prerequisites d2be58cfe3eb eeb76083b8b3 -->
+<!-- sync: prerequisites 79f8323f2c92 f221e72f62d6 -->
 ## 前提条件
 
 コンテナ操作は Docker 上で [`just`](https://github.com/casey/just)（command
@@ -65,7 +65,7 @@ runner）を介して実行します。`just <verb>` エントリポイントを
 両方をインストールしてください:
 
 host 側のツールは Linux のみをサポートします。macOS と Windows の host は
-サポート対象外です。
+サポート対象外です。host のクロスプラットフォーム対応は今後の目標です。
 
 - **Docker** + Docker Compose v2（`docker compose`）。
 - **just** -- 本 repo はバージョンを 1 つに固定しています。test-tools
