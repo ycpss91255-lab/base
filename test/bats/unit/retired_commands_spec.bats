@@ -125,3 +125,17 @@ _expect() {
   done
   assert_equal "${#lines[@]}" 8
 }
+
+@test "consumer scripts Makefile and local recipes suppress only owned commands" {
+  mkdir -p script/local
+  touch build.sh
+  chmod +x build.sh
+  echo 'run:' > Makefile
+  echo 'stop:' > script/local/justfile.local
+  printf '%s\n' './build.sh' 'make run' 'just stop' './run.sh' 'just build' > README
+  git add -A
+  _scan
+  _expect README 4 ./run.sh 'just docker run'
+  _expect README 5 'just build' 'just docker build'
+  assert_equal "${#lines[@]}" 3
+}
