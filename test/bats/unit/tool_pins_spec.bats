@@ -2680,3 +2680,44 @@ STUB
     _assert_tree_delta
   done
 }
+
+@test "pins: --set rejects a group naming a go.mod pin or the golang pin and names the bad line (#2546)" {
+  mkdir -p "${SCRATCH}/script/watch"
+  _golang_pin
+  _gomod 'module example.com/m' '' 'go 1.27' '' \
+    '// tool-pin: xmod github-release golang/mod' \
+    'require golang.org/x/mod v0.21.0'
+  _dockerfile \
+    '# tool-pin: alpha github-release owner/alpha' \
+    'ARG ALPHA_VERSION=v0.21.0' \
+    '# tool-pin: helper dockerhub library/golang pattern=^1\.[0-9]+\.[0-9]+-trixie$' \
+    'ARG HELPER_IMAGE=golang:1.27.2-trixie'
+  _docker_stub 'exit 0'
+  printf '%s\n' 'alpha pin alpha' 'alpha pin xmod' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _tree_snap
+  _pins_json --set alpha v0.22.0
+  assert_failure
+  _assert_tree_delta
+  _assert_bytes "${BATS_TEST_TMPDIR}/docker/images.log"
+  [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
+    || fail "expected line 2 in stderr: ${stderr}"
+  printf '%s\n' 'helper pin helper' 'helper pin golang' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _tree_snap
+  _pins_json --set helper golang:1.27.3-trixie
+  assert_failure
+  _assert_tree_delta
+  _assert_bytes "${BATS_TEST_TMPDIR}/docker/images.log"
+  [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
+    || fail "expected line 2 in stderr: ${stderr}"
+  printf '%s\n' 'golang pin golang' 'golang pin helper' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _tree_snap
+  _pins_json --set golang golang:1.27.3-trixie
+  assert_failure
+  _assert_tree_delta
+  _assert_bytes "${BATS_TEST_TMPDIR}/docker/images.log"
+  [[ "${stderr}" =~ (pin-groups\.txt:1([^0-9]|$)|line[[:space:]=]+1([^0-9]|$)) ]] \
+    || fail "expected line 1 in stderr: ${stderr}"
+}

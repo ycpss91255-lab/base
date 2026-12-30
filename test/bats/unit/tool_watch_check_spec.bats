@@ -727,3 +727,31 @@ _alpine_group_tree() {
   [[ "${stderr}" == *'refused at dockerfile/Dockerfile:3'* ]] \
     || fail "expected refused at dockerfile/Dockerfile:3: ${stderr}"
 }
+
+@test "watch: pin-groups.txt naming a go.mod pin or the golang pin exits 1 and points out the bad line (#2546)" {
+  mkdir -p "${SCRATCH}/tree/script/watch"
+  _release BurntSushi/toml v1.6.0
+  _release owner/alpha v1.6.0
+  _golang_tree 'module example.com/m' '' 'go 1.27' '' \
+    '// tool-pin: toml github-release BurntSushi/toml' \
+    'require github.com/BurntSushi/toml v1.5.0'
+  _dockerfile \
+    '# tool-pin: alpha github-release owner/alpha' \
+    'ARG ALPHA_VERSION=v1.5.0'
+
+  printf '%s\n' 'alpha pin alpha' 'alpha pin toml' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _check_json --drift-tsv
+  assert_equal "${status}" 1
+  assert_output ''
+  [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
+    || fail "expected line 2 in stderr: ${stderr}"
+
+  printf '%s\n' 'golang pin golang' 'golang pin alpha' \
+    > "${SCRATCH}/tree/script/watch/pin-groups.txt"
+  _check_json --drift-tsv
+  assert_equal "${status}" 1
+  assert_output ''
+  [[ "${stderr}" =~ (pin-groups\.txt:1([^0-9]|$)|line[[:space:]=]+1([^0-9]|$)) ]] \
+    || fail "expected line 1 in stderr: ${stderr}"
+}
