@@ -10,6 +10,7 @@ env_drift_detected
 drift_grep_p_unsupported
 env_migrated_to_local
 env_backup_pending
+compose_backup_saved
 env_backup_saved
 env_backup_unreadable
 setup_conf_migrated_to_root

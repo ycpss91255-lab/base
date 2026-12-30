@@ -441,9 +441,13 @@ when you ask for it by name either — these trigger it:
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** runs it once after the skeleton lands
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** re-runs it via init.sh
-  after the subtree merge. It refreshes `.env.generated` and `compose.yaml`
+  after the subtree merge. It refreshes `.env.generated` and any `compose.yaml` that needs no backup
   but leaves `.env`, `.env.local` and their backups untouched for rollback.
   The next `apply`, `build` or `run` handles `.env` even without drift.
+- Before replacing a handwritten or edited `compose.yaml`, setup warns and
+  saves it as `compose.yaml.bak` (numbered if needed). Move settings you need
+  to `setup.toml`. Upgrade leaves such files for the next apply, build or run.
+  Older files without a checksum may also get a backup if lines disappear.
 - **`just docker build --setup` / `just docker run --setup`** (or `-s`) re-runs it on demand
 - **First-time bootstrap**: `just docker build` / `just docker run` auto-run
   setup.sh the very first time (when `.env.generated` is missing, e.g. after
@@ -594,7 +598,7 @@ running it on a repo with a live field deployment. The numbered cycle:
    the named migrations selected by the version range crossed, sync
    `.gitignore` against the canonical entry set, `git rm --cached` any
    tracked-but-now-derived files (`.env.generated`, `compose.yaml`, …), and
-   call `setup.sh apply` to regenerate `.env.generated` + `compose.yaml`
+   call `setup.sh apply` to refresh `.env.generated` and `compose.yaml` unless the latter needs a backup
 4. `sed` rewrites every
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref in
    `.github/workflows/main.yaml` that directly follows a `uses:` on the same

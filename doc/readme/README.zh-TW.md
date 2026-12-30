@@ -423,7 +423,7 @@ just docker setup set --local project.name myrepo-wt2
 
 開發 stack 不 emit `container_name:`，唯一的例外是 field deploy bundle（`just docker setup deploy`），它確實會寫死一個 `container_name:` —— 見 [naming.md](../guide/naming.md)。
 
-<!-- sync: when-setupsh-runs b504d77fb51e 8c76cb0ef895 -->
+<!-- sync: when-setupsh-runs c3de8c39c180 842076b76785 -->
 ### setup.sh 什麼時候跑
 
 `setup.sh` 不會在每次 build / run 都重跑，但也不是只有你明確要求時才
@@ -431,9 +431,10 @@ just docker setup set --local project.name myrepo-wt2
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** 建完骨架自動跑一次
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** subtree pull 後透過 init.sh
-  重新產生 `.env.generated` 和 `compose.yaml`。為了能回復升級，這一步保留
+  更新 `.env.generated` 和不需備份的 `compose.yaml`。為了能回復升級，這一步保留
   `.env`、`.env.local` 和備份。下一次 `apply`、`build` 或 `run` 即使沒有
   drift 也會處理 `.env`。
+  手寫或改過的 `compose.yaml` 留到下次 apply、build 或 run 才處理。取代前會備份為 `compose.yaml.bak`（必要時加編號）並提示。請將需要的設定寫入 `setup.toml`。舊檔沒有檢查碼且有新檔缺少的內容時也會備份。
 - **`just docker build --setup` / `just docker run --setup`**（或 `-s`）— 手動觸發重跑
 - **首次 bootstrap**：`just docker build` / `just docker run` 首次執行
   （`.env.generated` 尚未存在，例如 CI 新 clone）會自動跑 setup.sh，不用帶
@@ -543,7 +544,7 @@ apply 會建立只有註解的 `.env.local`，供你填入設定。
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating ae81d427ed0c 05d4a7d94029 -->
+<!-- sync: updating 8103b6135a7e 3c56fcadfce5 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -581,7 +582,7 @@ just base upgrade v0.3.0
    migration、把 `.gitignore` 同步到 canonical entry set、
    `git rm --cached` 已經變成 derived artifact 的舊 tracked 檔
    （`.env.generated`、`compose.yaml`、…），最後呼叫 `setup.sh apply`
-   重生 `.env.generated` + `compose.yaml`
+   重生 `.env.generated` + `compose.yaml`（需備份時保留原 compose 檔）
 4. `sed` 改寫 `.github/workflows/main.yaml` 裡每一個在同一行緊接於 `uses:`
    後面（註解中的也算）的
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref，連同步驟 3

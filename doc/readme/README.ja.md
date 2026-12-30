@@ -444,7 +444,7 @@ README が正）：
 
 開発 stack は `container_name:` を emit せず、唯一の例外であるフィールド配備 bundle（`just docker setup deploy`）だけが `container_name:` を焼き込みます —— [naming.md](../guide/naming.md) 参照。
 
-<!-- sync: when-setupsh-runs b504d77fb51e c8f1c6d369db -->
+<!-- sync: when-setupsh-runs c3de8c39c180 8b08506edbca -->
 ### setup.sh の実行タイミング
 
 `setup.sh` は build / run の度に再実行されることはありませんが、名前を
@@ -452,9 +452,10 @@ README が正）：
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** がスケルトン生成後に 1 回自動実行
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** が subtree pull の後に
-  init.sh 経由で `.env.generated` と `compose.yaml` を再生成します。
+  init.sh 経由で `.env.generated` とバックアップ不要の `compose.yaml` を更新します。
   ロールバックに備え、`.env`、`.env.local` とバックアップはそのまま残します。
   次の `apply`、`build`、`run` のいずれかで、ドリフトがなくても `.env` を処理します。
+  手書きまたは編集済みの `compose.yaml` は次の apply、build、run まで保持します。置換前に `compose.yaml.bak`（必要なら連番付き）に保存して通知します。必要な設定は `setup.toml` に記入してください。チェックサムのない旧ファイルに新しいファイルにない行がある場合も保存します。
 - **`just docker build --setup` / `just docker run --setup`**（または `-s`）— 明示的に再実行
 - **初回 bootstrap**：`just docker build` / `just docker run` は
   `.env.generated` が無い初回実行（CI の新規 clone 等）で setup.sh を自動実行
@@ -570,7 +571,7 @@ Compose は `.env` の後に `.env.local` を読み込むため、同名の変�
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating ae81d427ed0c a6147cf0e998 -->
+<!-- sync: updating 8103b6135a7e 6d0d5e978eb3 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -612,7 +613,7 @@ repo で実行する前に
    バージョン範囲で選ばれる名前付きマイグレーションの実行、`.gitignore` を
    canonical entry set に同期、derived artifact になった旧 tracked ファイル
    （`.env.generated`、`compose.yaml`、…）を `git rm --cached`、最後に
-   `setup.sh apply` を呼んで `.env.generated` + `compose.yaml` を再生成
+   `setup.sh apply` を呼んで `.env.generated` + `compose.yaml` を再生成（バックアップが必要な compose ファイルは保持）
 4. `sed` で `.github/workflows/main.yaml` のうち、同じ行の `uses:` の直後に
    ある（コメント内も含む）すべての
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref を更新し、
