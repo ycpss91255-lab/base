@@ -758,3 +758,29 @@ _assert_query_fail_reason() {
   refute_output --partial "bbbbbbbbbbbb"
   assert [ -f "${_rec_b}" ]
 }
+
+@test "compose tag extraction ignores invalid tags from variable expansions while keeping valid stage tags (base#1551)" {
+  cat > "${FILE_PATH}/compose.yaml" <<'EOS'
+services:
+  tools:
+    image: ${X_IMAGE:?set by one - or two}
+  fallback:
+    image: ${Y_IMAGE:-default_img}
+  devel:
+    image: ${DOCKER_HUB_USER}/${IMAGE_NAME}:devel
+  runtime:
+    image: ${DOCKER_HUB_USER}/${IMAGE_NAME}:runtime
+  devel-base:
+    image: ${DOCKER_HUB_USER}/${IMAGE_NAME}:devel-base
+EOS
+  run _lib _compose_image_tags r r:devel
+  assert_success
+  assert_output $'r:devel\nr:runtime\nr:devel-base'
+
+  _image r:runtime "${ID_A}" "${THERE}"
+  : > "${DOCKER_LOG}"
+  run _lib _hold_foreign_images r:devel
+  assert_success
+  refute_output
+  assert_equal "$(cat "${DOCKER_LOG}")" "tag ${ID_A} r:runtime-kept-aaaaaaaaaaaa"
+}
