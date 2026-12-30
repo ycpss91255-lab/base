@@ -85,3 +85,53 @@ _site_body() {
   [ "${_seen}" -gt 0 ] || fail "${DOC} lists no call site; the guard checked nothing"
   [ -z "${_bad}" ] || fail "${_bad}"
 }
+
+_md_section_text() {
+  local _file="${1:?}" _heading="${2:?}"
+  [ -f "${_file}" ] || return 1
+  awk -v heading="${_heading}" '
+    BEGIN {
+      if (!match(heading, /^#+/)) exit 2
+      level = RLENGTH
+      in_sec = 0; found = 0; fence = 0; buf = ""
+    }
+    /^[[:space:]]*```/ {
+      fence = !fence
+      if (in_sec) buf = (buf == "" ? $0 : buf " " $0)
+      next
+    }
+    !fence {
+      line = $0
+      sub(/[[:space:]]+$/, "", line)
+      if (!in_sec && line == heading) {
+        in_sec = 1; found = 1; next
+      }
+      if (in_sec && line ~ /^#+[[:space:]]/) {
+        match(line, /^#+/)
+        if (RLENGTH <= level) exit
+      }
+    }
+    in_sec { buf = (buf == "" ? $0 : buf " " $0) }
+    END {
+      if (!found) exit 1
+      gsub(/[[:space:]]+/, " ", buf)
+      sub(/^ /, "", buf)
+      sub(/ $/, "", buf)
+      print tolower(buf)
+    }
+  ' "${_file}"
+}
+
+@test "README.md: Prerequisites states Linux-only host support and cross-platform host support as a later goal (base#1644)" {
+  run _md_section_text "/source/README.md" "## Prerequisites"
+  assert_success
+  assert_output --partial "host tooling supports linux only"
+  assert_output --partial "cross-platform host support is a later goal"
+}
+
+@test "doc/PRD.md: Deliberately out of scope states Linux-only host support and cross-platform host support as a later goal (base#1644)" {
+  run _md_section_text "/source/doc/PRD.md" "### Deliberately out of scope"
+  assert_success
+  assert_output --partial "host tooling supports linux only"
+  assert_output --partial "cross-platform host support is a later goal"
+}
