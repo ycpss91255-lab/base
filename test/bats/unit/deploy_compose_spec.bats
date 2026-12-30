@@ -116,6 +116,19 @@ _write_headless_conf() {
   rm -rf "${_d}"
 }
 
+@test "_generate_resolved_compose: forced GUI omits group_add for whitespace-only dri_groups (base#3008)" {
+  local _d="${BATS_TEST_TMPDIR}"
+  _write_conf "${_d}" "[deploy]" 'gpu_mode = "off"' 'dri_groups = "  "' \
+    "[gui]" 'mode = "force"'
+  local -A _binds=()
+  SETUP_DETECT_DRI_GROUPS="" _generate_resolved_compose \
+    "${_d}" runtime "img" "name" "${_d}/compose.yaml" _binds
+  run cat "${_d}/compose.yaml"
+  assert_success
+  assert_output --partial "/tmp/.X11-unix:/tmp/.X11-unix:ro"
+  refute_output --partial "group_add:"
+}
+
 # why: follow-stage GUI
 @test "_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)" {
   local _d; _d="$(mktemp -d)"

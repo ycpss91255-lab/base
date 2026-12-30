@@ -1884,7 +1884,7 @@ hint, default `$SHELL` detection, and uninstall.
 | `install zsh fails with a read error and keeps _just when cmp exits 2 (#2956)` | - |
 | `install replaces a symbolic link even to the same content, for every shell (#2956)` | - |
 
-### test/bats/unit/compose_emit/blocks_spec.bats (42)
+### test/bats/unit/compose_emit/blocks_spec.bats (43)
 
 Covers the per-service compose emitter (`_emit_stage_service`) and its
 shared leaf-emitter sub-seams, hoisted out of `generate_compose_yaml`
@@ -1921,6 +1921,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_tmpfs_block: empty omits; entries emit tmpfs list` | tmpfs |
 | `_emit_tmpfs_block: items parse back as the exact input string (base#1651)` | base#1651 -- tmpfs items are written by their own loop, so a value with YAML syntax in it or an implicit non-string type must also parse back as the exact input string, not only the caps lists. |
 | `_emit_group_add_block: gated on gui AND non-empty groups; emits quoted gids` | #496 group_add |
+| `_emit_group_add_block: omit whitespace-only groups and keep a leading-space GID (base#3008)` | - |
 | `_emit_group_add_block: words parse back as the exact input string (base#1651)` | - |
 | `_emit_user_build_args: empty omits; entries emit KEY: ${KEY} pairs` | build args |
 | `_logging_svc_kv: seeds from global then overlays per-service (key-level merge)` | logging merge |
@@ -3160,7 +3161,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_spec.bats (18)
+### test/bats/unit/deploy_compose_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -3169,6 +3170,7 @@ not inherit it.
 | `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
 | `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
 | `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
+| `_generate_resolved_compose: forced GUI omits group_add for whitespace-only dri_groups (base#3008)` | - |
 | `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
 | `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
 | `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
