@@ -295,6 +295,30 @@ teardown() {
   refute_output --partial " -- "
 }
 
+@test "exec.sh --detatch: rejects before calling docker" {
+  printf '%s\n' '#!/usr/bin/env bash' 'touch "${TEMP_DIR}/docker.called"' > "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/exec.sh" --detatch
+  assert_failure 2
+  assert_output --partial "--detatch"
+  [[ ! -e "${TEMP_DIR}/docker.called" ]]
+}
+
+@test "exec.sh --detatch: four distinct localized errors suggest a standalone separator" {
+  local lang message previous
+  local -a messages=()
+  for lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/exec.sh" --lang "${lang}" --detatch
+    assert_failure 2
+    message="$(printf '%s\n' "${output}" | grep -F -- '--detatch' | cut -d ' ' -f 2-)"
+    [[ "${message}" == *--detatch* ]]
+    [[ "${message}" =~ (^|[^[:alnum:]_-])--([^[:alnum:]_-]|$) ]]
+    for previous in "${messages[@]}"; do
+      [[ "${message}" != "${previous}" ]]
+    done
+    messages+=("${message}")
+  done
+}
+
 @test "exec.sh -- --version: preserves the container command" {
   echo "devel" > "${COMPOSE_PS_FILE}"
   run bash "${SANDBOX}/exec.sh" --dry-run -- --version
