@@ -259,3 +259,25 @@ _other_uid() {
   assert_output --partial 'base.deploy.owner='
   assert_output --partial 'docker rm'
 }
+
+# why: An ended PID proves nothing when the owner belongs to another user, boot or PID namespace.
+@test "ended PID from another user, boot or namespace is kept and reported" {
+  _fixture
+  AT=cp SIGNAL=KILL _deploy
+  assert_failure 137
+  local owner boot ns id
+  owner=$(cat "$STATE/recorded")
+  boot=$(cat /proc/sys/kernel/random/boot_id)
+  ns=$(stat -Lc %i /proc/self/ns/pid)
+  rm -f "$STATE"/owners/*
+  _other_uid "$owner" > "$STATE/owners/aaa333"
+  echo "${owner/$boot/$(cat /proc/sys/kernel/random/uuid)}" > "$STATE/owners/aaa444"
+  echo "${owner/$ns/$((ns+1))}" > "$STATE/owners/aaa555"
+  _deploy
+  assert_success
+  for id in aaa333 aaa444 aaa555; do
+    [ -f "$STATE/owners/$id" ]
+    assert_output --partial "$id"
+  done
+  assert_output --partial 'docker rm'
+}
