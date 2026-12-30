@@ -21,6 +21,7 @@ setup() {
   cat > "$STATE/docker" <<'EOS'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STATE/calls"
+if [[ -n "${FAIL_CALL:-}" && "$*" == *"$FAIL_CALL"* ]]; then exit 1; fi
 case "$*" in
   "images "*) cat "$STATE/images" ;;
   "network ls "*) if [[ -f "$STATE/network" ]]; then echo abc123; fi ;;
@@ -142,4 +143,12 @@ removed() {
   prune --keep 0
   assert_success
   removed aaaaaaaaaaaa
+}
+
+@test "prune refuses every release but still retires hashes when Compose checkouts cannot be listed" {
+  export FAIL_CALL=com.docker.compose.project.working_dir
+  images v1.0.0 aaaaaaaaaaaa
+  prune --keep 0
+  removed aaaaaaaaaaaa
+  assert_failure
 }

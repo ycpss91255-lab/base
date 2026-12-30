@@ -6964,7 +6964,7 @@ the capture (#965).
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
-### test/bats/unit/reclaim_version_tags_spec.bats (8)
+### test/bats/unit/reclaim_version_tags_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -6976,6 +6976,7 @@ the capture (#965).
 | `prune refuses the entire release batch when an ancestor query fails` | - |
 | `prune dry run lists exactly the releases removed by a real run` | - |
 | `prune skips local registry malformed and undated tags while retiring a hash` | - |
+| `prune refuses every release but still retires hashes when Compose checkouts cannot be listed` | - |
 
 ### test/bats/unit/reclaim_wiring_spec.bats (32)
 
