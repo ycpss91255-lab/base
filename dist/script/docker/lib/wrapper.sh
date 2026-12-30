@@ -31,6 +31,9 @@ if [[ -n "${_DOCKER_LIB_WRAPPER_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_WRAPPER_SOURCED=1
 
+# shellcheck source=dist/script/docker/lib/image_owner.sh
+source "$(dirname -- "${BASH_SOURCE[0]:-$0}")/image_owner.sh"
+
 # ── _msg dispatcher ───────────────────────────────────────────────────
 #
 # Every wrapper that emits i18n strings declares its own per-category
@@ -817,7 +820,8 @@ _wrapper_setup_sync() {
   elif grep -qxF '# setup-env-deferred' "${_file_path}/.env.generated"; then
     "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
   else
-    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
+    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}" \
+        || _compose_lacks_image_owner "${_file_path}/compose.yaml"; then
       _log_info "${_verb}" "${_verb}_drift_regen" "display=$(_msg drift regen)"
       "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
     else

@@ -340,7 +340,9 @@ _compose_build_target() {
     fi
     exit 1
   fi
+  _prepare_image_build "${2:?}"
   _compose_project build "${_compose_args[@]}" "${TARGET}"
+  _release_held_images "${2:?}"
 }
 
 _prepare_target_image() {

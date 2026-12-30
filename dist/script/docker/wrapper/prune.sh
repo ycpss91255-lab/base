@@ -47,6 +47,10 @@ _bootstrap "$@"
 # i18n message tables — split by category, same pattern as build/run/stop.
 _msg_info() {
   case "${_LANG}:${1:?}" in
+    zh-TW:kept_skip) echo "無法從 .env.generated 讀取映像設定，略過保留映像的清理。" ;;
+    zh-CN:kept_skip) echo "无法从 .env.generated 读取镜像设置，跳过保留镜像的清理。" ;;
+    ja:kept_skip) echo ".env.generated から設定を読み取れないため、保持イメージの削除をスキップします。" ;;
+    *:kept_skip) echo "Skipping kept images because image settings could not be read from .env.generated." ;;
     zh-TW:nothing_selected) echo "未指定任何 prune 目標。使用 --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans 或 --all。" ;;
     zh-CN:nothing_selected) echo "未指定任何 prune 目标。使用 --networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans 或 --all。" ;;
     ja:nothing_selected)    echo "prune 対象が指定されていません。--networks / --images / --volumes / --builder / --reclaim / --orphan-projects / --tool-tags / --worktree-orphans または --all を指定してください。" ;;
@@ -86,7 +90,11 @@ usage() {
   -h, --help        顯示此說明
   -C, --chdir DIR   對 DIR 下的 repo 執行（不改變呼叫者 cwd），與其他 wrapper 對齊
   --networks        清未使用的 networks（預設 --filter until=10m）— 解決 docker 「address pool 滿了」
-  --images          清 dangling images（預設 --filter until=24h）
+  --images          清除懸空映像（預設 --filter until=24h）。對於 <tag>-kept-<ID>，
+                    僅在本機紀錄相符且建立滿 24h 或 --until 指定的時間後才清理。
+                    清除這個目錄所建的映像，以及這個目錄保留且沒有來源記錄的映像。
+                    其他仍存在的目錄所建的映像只列出。
+                    若其他 prune 正在執行而略過 image prune，也會略過保留映像的清理。
   --volumes         清未使用的 volumes（**會刪資料**；預設需 -y 確認）
   --builder         清 buildx cache（預設 --filter until=24h）— 釋放大量磁碟
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
@@ -122,7 +130,7 @@ usage() {
   --owner NAME      覆寫 owner 比對值（預設讀 .env 的 DOCKER_HUB_USER；
                     .env 缺則 fallback 偵測 docker info / \$USER / id -un）
   --repo NAME       縮 scope，只考慮 `<owner>/<name>-*` image。可重複指定多次。
-  --until DURATION  覆寫 --networks / --images / --builder 的 --filter until=<dur>（例：1h, 7d）
+  --until DURATION  覆寫 --networks / --images / --builder 的 --filter until=<dur>（例：1.5h, 500ms）
                     不適用於 --volumes
   -y, --yes         跳過 --volumes 及 --worktree-orphans 的互動確認
   --dry-run         只印出將執行的 docker 指令，不實際執行
@@ -159,7 +167,11 @@ EOF
   -h, --help        显示此说明
   -C, --chdir DIR   对 DIR 下的 repo 执行（不改变调用者 cwd），与其他 wrapper 对齐
   --networks        清未使用的 networks（默认 --filter until=10m）— 解决 docker "address pool 满了"
-  --images          清 dangling images（默认 --filter until=24h）
+  --images          清除悬空镜像（默认 --filter until=24h）。对于 <tag>-kept-<ID>，
+                    仅在本地记录匹配且创建满 24h 或 --until 指定的时间后才清理。
+                    清除这个目录所建的镜像，以及这个目录保留且没有来源记录的镜像。
+                    其他仍存在的目录所建的镜像只列出。
+                    若其他 prune 正在运行而跳过 image prune，也会跳过保留镜像的清理。
   --volumes         清未使用的 volumes（**会删数据**；默认需 -y 确认）
   --builder         清 buildx cache（默认 --filter until=24h）— 释放大量磁盘
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
@@ -195,7 +207,7 @@ EOF
   --owner NAME      覆写 owner 比对值（默认读 .env 的 DOCKER_HUB_USER；
                     .env 缺则 fallback 检测 docker info / \$USER / id -un）
   --repo NAME       缩 scope，只考虑 `<owner>/<name>-*` image。可重复指定多次。
-  --until DURATION  覆写 --networks / --images / --builder 的 --filter until=<dur>（例：1h, 7d）
+  --until DURATION  覆写 --networks / --images / --builder 的 --filter until=<dur>（例：1.5h, 500ms）
                     不适用于 --volumes
   -y, --yes         跳过 --volumes 及 --worktree-orphans 的交互确认
   --dry-run         只打印将执行的 docker 命令，不实际执行
@@ -232,7 +244,13 @@ EOF
   -h, --help        このヘルプを表示
   -C, --chdir DIR   DIR 配下の repo に対して実行（呼び出し側の cwd は変えない）
   --networks        未使用 network を整理（デフォルト --filter until=10m）— 「address pool 枯渇」解消
-  --images          dangling image を整理（デフォルト --filter until=24h）
+  --images          dangling image を整理（デフォルト --filter until=24h）。
+                    <tag>-kept-<ID> はローカル記録と一致し、作成から 24h または
+                    --until で指定した時間が経過したものだけが対象です。
+                    このディレクトリでビルドしたイメージと、
+                    このディレクトリで保持した作成元の記録がないイメージを削除。
+                    現在も存在する別のディレクトリでビルドしたイメージは一覧表示のみ。
+                    他の prune が実行中で image prune をスキップすると、保持イメージも残します。
   --volumes         未使用 volume を整理（**データ削除**；デフォルト -y 確認必要）
   --builder         buildx cache を整理（デフォルト --filter until=24h）— ディスク大量解放
   --all             = --networks --images --builder（--volumes / --worktree-orphans /
@@ -277,7 +295,7 @@ EOF
   --owner NAME      owner 比較値を上書き（デフォルトは .env の DOCKER_HUB_USER；
                     .env 不在時は docker info / \$USER / id -un フォールバック）
   --repo NAME       scope を絞り、`<owner>/<name>-*` のみ候補化。複数指定可。
-  --until DURATION  --networks / --images / --builder の --filter until=<dur> を上書き（例: 1h, 7d）
+  --until DURATION  --networks / --images / --builder の --filter until=<dur> を上書き（例: 1.5h, 500ms）
                     --volumes には適用されません
   -y, --yes         --volumes 及び --worktree-orphans の確認プロンプトをスキップ
   --dry-run         実行される docker コマンドを表示するのみ（実行はしない）
@@ -319,6 +337,12 @@ Options:
                     docker complains "all predefined address pools have been
                     fully subnetted" — orphan networks from sibling projects.
   --images          Prune dangling images (default --filter until=24h).
+                    For <tag>-kept-<ID>, require a matching local record and
+                    a creation time before the --until cutoff (default 24h).
+                    Remove images built by this directory.
+                    Remove images kept by this directory without a recorded source.
+                    Only list images built by another directory that still exists.
+                    If another prune blocks image prune, skip kept images too.
   --volumes         Prune unused volumes (**WILL delete volume data**; prompts
                     unless -y).
   --builder         Prune buildx cache (default --filter until=24h). Significant
@@ -389,7 +413,7 @@ Options:
   --repo NAME       Narrow scope: only consider `<owner>/<name>-*` images.
                     Repeatable.
   --until DURATION  Override the per-target default --filter until=<dur>
-                    (e.g. 1h, 7d) for --networks / --images / --builder.
+                    (e.g. 1.5h, 500ms) for --networks / --images / --builder.
                     It does not apply to --volumes (docker volume prune has no until filter).
   -y, --yes         Skip the --volumes and --worktree-orphans prompts.
   --dry-run         Print the docker commands that would run, but do not execute.
@@ -413,6 +437,19 @@ EOF
       ;;
   esac
   exit 0
+}
+
+_prune_recorded_images() {
+  local _env="${FILE_PATH}/.env.generated" _name="" _user=""
+  if [[ -f "${_env}" && -r "${_env}" ]]; then
+    _env_file_value "${_env}" IMAGE_NAME _name
+    _env_file_value "${_env}" DOCKER_HUB_USER _user
+  fi
+  if [[ -z "${_name}" || -z "${_user}" ]]; then
+    _log_info prune prune_kept_images_skipped "display=$(_msg info kept_skip)"
+    return 0
+  fi
+  _prune_held_images "${_user}/${_name}" "$1"
 }
 
 # _run_prune <kind> <until>
@@ -439,7 +476,12 @@ _run_prune() {
   "${cmd[@]}" 2>"${_err_file}" || _rc=$?
   cat "${_err_file}" >&2
   if [[ "${_rc}" -ne 0 ]] && grep -q 'a prune operation is already running' "${_err_file}"; then
-    _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}" "kind=${kind}"
+    local _extra=""
+    [[ "${kind}" != image ]] || _extra=" and kept image cleanup"
+    _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}${_extra}" "kind=${kind}"
+    if [[ "${kind}" == image ]]; then
+      _image_prune_skipped=true
+    fi
     _rc=0
   fi
   rm -f "${_err_file}"
@@ -736,7 +778,7 @@ main() {
         shift 2
         ;;
       --until)
-        UNTIL_OVERRIDE="${2:?"--until requires a value (e.g. 1h, 7d)"}"
+        UNTIL_OVERRIDE="${2:?"--until requires a value (e.g. 1.5h, 500ms)"}"
         shift 2
         ;;
       -y|--yes)
@@ -794,8 +836,12 @@ main() {
   fi
 
   if [[ "${DO_IMAGES}" == true ]]; then
+    local _image_prune_skipped=false
     _log_info prune prune_images "display=Pruning dangling images (until=${_img_until})..." "until=${_img_until}"
     _run_prune image "${_img_until}"
+    if [[ "${_image_prune_skipped}" == false ]]; then
+      _prune_recorded_images "${_img_until}"
+    fi
   fi
 
   if [[ "${DO_BUILDER}" == true ]]; then

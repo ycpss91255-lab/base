@@ -91,11 +91,7 @@ usage() {
                  需確認，可用 -y 跳過。之後會自動重跑 setup。
   -y, --yes      略過 --reset-conf 的互動確認
   --no-cache     強制不使用 cache 重建
-  --no-prune     關閉成功 build 後自動清掉被取代的舊 image (#387)。預設行為:
-                 若新 build 更新了同名 tag 且舊 ID 沒被其他 tag 引用,會 docker
-                 rmi 它，避免 dangling <none>:<none> 累積。--no-prune 保留舊
-                 image 供 rollback / debug。Buildx cache 不受影響（要清用
-                 prune.sh --builder）。
+  --no-prune     建置後不自動刪除舊映像或保留 tag。其他目錄的映像仍會在建置前保留。
   --clean-tools  build 結束後移除本地 test-tools image（預設保留以加速下次 build）
   --dry-run      只印出將執行的 docker 指令，不實際執行
   -v, --verbose  詳細 docker 輸出（BUILDKIT_PROGRESS=plain）。build 卡住時用 —
@@ -145,11 +141,7 @@ EOF
                  需确认，可用 -y 跳过。之后会自动重跑 setup。
   -y, --yes      跳过 --reset-conf 的交互确认
   --no-cache     强制不使用 cache 重建
-  --no-prune     关闭成功 build 后自动清掉被取代的旧 image (#387)。默认行为:
-                 若新 build 更新了同名 tag 且旧 ID 没被其他 tag 引用,会 docker
-                 rmi 它，避免 dangling <none>:<none> 累积。--no-prune 保留旧
-                 image 供 rollback / debug。Buildx cache 不受影响（要清用
-                 prune.sh --builder）。
+  --no-prune     构建后不自动删除旧镜像或保留 tag。其他目录的镜像仍会在构建前保留。
   --clean-tools  build 结束后移除本地 test-tools image（默认保留以加速下次 build）
   --dry-run      只打印将执行的 docker 命令，不实际执行
   -v, --verbose  详细 docker 输出（BUILDKIT_PROGRESS=plain）。build 卡住时用 —
@@ -202,12 +194,8 @@ EOF
                  その後 setup を再実行。
   -y, --yes      --reset-conf の確認プロンプトをスキップ
   --no-cache     キャッシュを使わず強制リビルド
-  --no-prune     ビルド成功後の自動 prune-predecessor を無効化 (#387)。デフォル
-                 ト動作: 新しいビルドが同一タグの ID を更新し、旧 ID を他のタグ
-                 が参照していない場合に `docker rmi` で削除 — dangling
-                 `<none>:<none>` の累積を防ぎます。--no-prune は旧 image を残
-                 し、ロールバック / 比較デバッグに使えます。Buildx cache は触れ
-                 ません（`prune.sh --builder` を使用）。
+  --no-prune     ビルド後に旧イメージや保持タグを自動削除しません。
+                 他のディレクトリのイメージはビルド前に保持します。
   --clean-tools  build 終了後にローカル test-tools image を削除（デフォルトは保持）
   --dry-run      実行される docker コマンドを表示するのみ（実行はしない）
   -v, --verbose  docker の詳細出力（BUILDKIT_PROGRESS=plain）。build がハング
@@ -265,14 +253,8 @@ Options:
                  the fresh conf.
   -y, --yes      Skip the --reset-conf confirmation prompt
   --no-cache     Force rebuild without cache
-  --no-prune     Disable post-build auto-prune of the displaced predecessor
-                 image (#387). By default, if a successful build moves the
-                 tag's image ID and the old ID is no longer referenced by
-                 any other tag, build.sh runs `docker rmi <old-id>` so
-                 dangling <none>:<none> images do not accumulate. Pass
-                 --no-prune to keep the previous image for rollback /
-                 diff-debug. Buildx cache is never touched (use
-                 `prune.sh --builder` for that).
+  --no-prune     Skip automatic removal of old images and kept tags after build.
+                 Images from other checkouts are still kept before building.
   --clean-tools  Remove the local test-tools image after build (default: keep for faster next build)
   --dry-run      Print the docker commands that would run, but do not execute
   -v, --verbose  Verbose docker output (BUILDKIT_PROGRESS=plain). Use when a
@@ -640,28 +622,19 @@ main() {
     export TEST_TOOLS_IMAGE="${_test_tools_image}"
   fi
 
-  # snapshot the existing tag's image ID before the build, so a
-  # successful rebuild that displaces the tag (`old_id != new_id`) can
-  # surgically `docker rmi` the displaced layer set. The check is
-  # guarded by:
-  #   - first build (tag absent) → `old_id` is empty → skip
-  #   - cache-hit no-op (`old_id == new_id`) → skip
-  #   - `old_id` still tagged by another reference → `docker rmi` would
-  #     refuse without `-f`; we detect this and skip
-  #   - build failure → `set -e` aborts main before the prune block runs
-  #   - `--dry-run` / `--no-prune` → print or skip
-  # The buildx cache is intentionally untouched (use `prune.sh --builder`
-  # for that). Tag shape mirrors run.sh's `_full_tag`.
+  _run_pre_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
+
   local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-local}:${TARGET}"
   local _pre_build_id=""
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true ]]; then
-    _pre_build_id="$(docker image inspect --format '{{.Id}}' \
-      "${_full_tag}" 2>/dev/null || true)"
+    _pre_build_id="$(_image_id "${_full_tag}")" || _image_query_warning build "${_full_tag}"
   fi
+  local _own_predecessor=true
+  [[ -z "${_pre_build_id}" ]] || _built_here "${_pre_build_id}" || _own_predecessor=false
 
-  # pre-build hook fires after env prep, before docker build.
-  # Skipped under --dry-run.
-  _run_pre_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
+  if [[ "${DRY_RUN}" != true ]]; then
+    _prepare_image_build "${_full_tag}" "${_pre_build_id}"
+  fi
 
   # A verification target's checks are BUILD LAYERS, so a cache hit
   # reproduces their result without running them -- and used to print
@@ -696,9 +669,13 @@ main() {
     _compose_project build "${_compose_args[@]}" "${TARGET}"
   fi
 
+  if [[ "${DRY_RUN}" != true && "${NO_PRUNE}" != true ]]; then
+    _release_held_images "${_full_tag}"
+  fi
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true \
       && -n "${_pre_build_id}" ]]; then
-    _prune_predecessor "${_full_tag}" "${_pre_build_id}"
+    [[ "${_own_predecessor}" == false && "${#_HELD_REFS[@]}" -gt 0 ]] \
+      || _prune_predecessor "${_full_tag}" "${_pre_build_id}" "${_own_predecessor}"
   elif [[ "${NO_PRUNE}" != true && "${DRY_RUN}" == true ]]; then
     # Surface the planned action under --dry-run so the user can see
     # the prune step would have fired. Tag-only message (no real IDs
@@ -1087,20 +1064,14 @@ _verify_log_cleanup() {
   rm -f -- "${_VERIFY_LOG}"
 }
 
-# _prune_predecessor removes the displaced predecessor image after a
-# successful build, IFF (a) the tag's ID actually moved AND (b) no other
-# tag still references the old ID. Wrapped in `|| true` so a transient
-# daemon error never bubbles up after a successful build.
-#
-# Args:
-#   $1 _full_tag      the rebuilt tag (e.g. user/image:devel)
-#   $2 _pre_build_id  the image ID this tag pointed at before the build
 _prune_predecessor() {
   local _full_tag="${1:?_prune_predecessor requires _full_tag}"
   local _pre_build_id="${2:?_prune_predecessor requires _pre_build_id}"
   local _post_build_id
-  _post_build_id="$(docker image inspect --format '{{.Id}}' \
-    "${_full_tag}" 2>/dev/null || true)"
+  if ! _post_build_id="$(_image_id "${_full_tag}")"; then
+    _image_query_warning build "${_full_tag}"
+    return 0
+  fi
   # Build produced no image (compose `build` is a no-op when the
   # service has no Dockerfile, etc.) → nothing to compare against.
   [[ -z "${_post_build_id}" ]] && return 0
@@ -1113,16 +1084,18 @@ _prune_predecessor() {
   # patterns only, never an ID (base#1338). The rebuilt tag is dropped
   # in case it is still listed against the old ID.
   local _other_tags
-  _other_tags="$(docker image inspect \
-    --format '{{range .RepoTags}}{{println .}}{{end}}' \
-    "${_pre_build_id}" 2>/dev/null \
-    | grep -vxF -e '' -e "${_full_tag}" | paste -sd ' ' - || true)"
+  if ! _other_tags="$(_other_tags_of "${_full_tag}" "${_pre_build_id}")"; then
+    _image_query_warning build "${_pre_build_id}"
+    return 0
+  fi
+  _other_tags="${_other_tags//$'\n'/ }"
   if [[ -n "${_other_tags}" ]]; then
     _log_info build build_prune_skip_tagged "display=skip prune: predecessor still tagged (${_other_tags})" "tags=${_other_tags}"
     return 0
   fi
-  _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
+  [[ "${3:-true}" == true ]] || return 0
   docker rmi "${_pre_build_id}" >/dev/null 2>&1 || true
+  _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
 }
 
 main "$@"

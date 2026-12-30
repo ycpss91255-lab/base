@@ -1523,6 +1523,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: devel
+      labels:
+        base.image.checkout: "${BASE_CHECKOUT_ID:-}"
       network: host
       args:
         APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU:-archive.ubuntu.com}
@@ -1573,6 +1575,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: devel-test
+      labels:
+        base.image.checkout: "${BASE_CHECKOUT_ID:-}"
     image: ${DOCKER_HUB_USER:-local}/myrepo:test
     stdin_open: false
     tty: false
@@ -1584,6 +1588,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: headless
+      labels:
+        base.image.checkout: "${BASE_CHECKOUT_ID:-}"
       network: host
       args:
         APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU:-archive.ubuntu.com}
@@ -1624,4 +1630,89 @@ networks:
 GOLDEN
   run diff -u "${TEMP_DIR}/expected.yaml" "${COMPOSE_OUT}"
   assert_success
+}
+
+_run_setup_apply() {
+  local _repo="${1}" _state="${2}"
+  cat > "${TEMP_DIR}/run_apply.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/wrapper/setup.sh
+main apply --base-path "$1"
+EOS
+  XDG_STATE_HOME="${_state}" bash "${TEMP_DIR}/run_apply.sh" "${_repo}" 2>&1
+}
+
+_run_checkout_lib() {
+  local _dir="${1}" _state="${2}"
+  shift 2
+  cat > "${TEMP_DIR}/run_co_lib.sh" <<'EOS'
+#!/usr/bin/env bash
+set -euo pipefail
+source /source/dist/script/docker/lib/_lib.sh
+source /source/dist/script/docker/lib/wrapper.sh
+"$@"
+EOS
+  FILE_PATH="${_dir}" XDG_STATE_HOME="${_state}" bash "${TEMP_DIR}/run_co_lib.sh" "$@"
+}
+
+@test "setup.sh apply emits hashed base.image.checkout build label for every buildable service (base#1551)" {
+  create_mock_dir
+  mock_config_gen_docker
+  local _repo="${TEMP_DIR}/co_a" _state="${TEMP_DIR}/xdg_state"
+  mkdir -p "${_repo}" "${_state}"
+  cat > "${_repo}/Dockerfile" <<'DOCK'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS devel-test
+FROM devel AS runtime
+FROM devel AS headless
+DOCK
+  cat > "${_repo}/setup.toml" <<'CONF'
+[deploy]
+gpu_mode = "off"
+dri_groups = "off"
+
+[gui]
+mode = "off"
+
+["stage:headless"]
+"network.ipc" = "private"
+CONF
+  run _run_setup_apply "${_repo}" "${_state}"
+  cleanup_mock_dir
+  assert_success
+
+  local _builds _labels
+  _builds="$(grep -c '^    build:$' "${_repo}/compose.yaml")"
+  _labels="$(grep -cF '        base.image.checkout: "${BASE_CHECKOUT_ID:-}"' "${_repo}/compose.yaml" || true)"
+  assert_equal "${_builds}" 4
+  assert_equal "${_labels}" "${_builds}"
+  refute [ -n "$(grep -F 'base.image.checkout' "${_repo}/compose.yaml" | grep -F "${_repo}" || true)" ]
+}
+
+@test "checkout helpers distinguish paths, resolve symlinks and store canonical paths in XDG_STATE_HOME (base#1551)" {
+  local _a="${TEMP_DIR}/co_a" _b="${TEMP_DIR}/co_b" _link="${TEMP_DIR}/co_link" _state="${TEMP_DIR}/xdg_state"
+  mkdir -p "${_a}" "${_b}" "${_state}"
+  ln -s "${_a}" "${_link}"
+
+  local _id_a _id_b _id_link _real_a _real_b
+  _id_a="$(_run_checkout_lib "${_a}" "${_state}" _checkout_id)"
+  _id_b="$(_run_checkout_lib "${_b}" "${_state}" _checkout_id)"
+  _id_link="$(_run_checkout_lib "${_link}" "${_state}" _checkout_id)"
+
+  [[ "${_id_a}" =~ ^[0-9a-f]{32}$ ]]
+  [[ "${_id_b}" =~ ^[0-9a-f]{32}$ ]]
+  [[ "${_id_a}" != "${_id_b}" ]]
+  [[ "${_id_link}" == "${_id_a}" ]]
+
+  _run_checkout_lib "${_a}" "${_state}" _write_checkout_state "checkouts/${_id_a}"
+  _run_checkout_lib "${_b}" "${_state}" _write_checkout_state "checkouts/${_id_b}"
+
+  _real_a="$(cd -- "${_a}" && pwd -P)"
+  _real_b="$(cd -- "${_b}" && pwd -P)"
+  [ -d "${_state}/base-docker" ]
+  assert_equal "$(cat "${_state}/base-docker/checkouts/${_id_a}")" "${_real_a}"
+  assert_equal "$(cat "${_state}/base-docker/checkouts/${_id_b}")" "${_real_b}"
 }
