@@ -31,3 +31,30 @@ expect_violation() {
 @test "_run_shellcheck reports a .bash violation in script" {
   expect_violation "script/bad helper.bash"
 }
+
+@test "_run_shellcheck reports an extensionless bash violation in dist" {
+  expect_violation "dist/bad tool"
+}
+
+@test "_run_shellcheck reports an extensionless bash violation in script" {
+  expect_violation "script/bad tool"
+}
+
+record_files() {
+  MOCK_DIR="$BATS_TEST_TMPDIR"
+  mock_cmd shellcheck 'printf "%s\n" "$@"'
+  export PATH="$MOCK_DIR:$PATH"
+  check_tree "$1"
+  assert_success
+}
+
+@test "_run_shellcheck selects exact shell interpreters with arguments" {
+  printf '#!/bin/sh -e\n' > "$tree/dist/direct"
+  printf '#!/usr/bin/env -S bash -eu\n' > "$tree/script/split"
+  printf '#!/usr/bin/dash\n' > "$tree/script/plain"
+  printf '#!/usr/bin/env ksh\n' > "$tree/dist/env"
+  record_files "$tree"
+  for file in dist/direct script/split script/plain dist/env; do
+    assert_line "$tree/$file"
+  done
+}
