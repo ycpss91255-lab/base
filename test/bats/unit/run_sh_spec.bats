@@ -2324,7 +2324,7 @@ _assert_docker_daemon_line() {
 
   printf 'OLD_ENV=1\n' > "${SANDBOX}/.env.generated"
   printf 'old compose\n' > "${SANDBOX}/compose.yaml"
-  printf 'old conf\n' > "${SANDBOX}/setup.toml"
+  printf 'old_conf = true\n' > "${SANDBOX}/setup.toml"
   _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
   run bash "${SANDBOX}/run.sh" --setup
   assert_failure
@@ -2332,7 +2332,7 @@ _assert_docker_daemon_line() {
   assert [ ! -f "${MOCK_SETUP_LOG}" ]
   assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
   assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
-  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old conf"
+  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old_conf = true"
 }
 
 @test "run.sh reports unreachable docker daemon and fix on the first line, distinct from permission error (base#2700)" {
@@ -2367,7 +2367,7 @@ _assert_docker_daemon_line() {
 
   printf 'OLD_ENV=1\n' > "${SANDBOX}/.env.generated"
   printf 'old compose\n' > "${SANDBOX}/compose.yaml"
-  printf 'old conf\n' > "${SANDBOX}/setup.toml"
+  printf 'old_conf = true\n' > "${SANDBOX}/setup.toml"
   _seed_unreachable_docker "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
   run bash "${SANDBOX}/run.sh" --setup
   assert_failure
@@ -2375,7 +2375,7 @@ _assert_docker_daemon_line() {
   assert [ ! -f "${MOCK_SETUP_LOG}" ]
   assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
   assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
-  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old conf"
+  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old_conf = true"
 }
 
 @test "run.sh localises docker permission and daemon errors distinctly across all four locales and matches build.sh (base#2700)" {
