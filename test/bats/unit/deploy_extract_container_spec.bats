@@ -133,6 +133,10 @@ _live_owner() {
   cp "$STATE/recorded" "$STATE/owners/aaa111"
 }
 
+_other_uid() {
+  sed -E "s/(^|[^[:alnum:]])$UID([^[:alnum:]]|\$)/\1$((UID+1))\2/" <<< "$1"
+}
+
 # why: cp interruption removes only the current container.
 @test "cp interruption removes only the current container" {
   _fixture
@@ -210,7 +214,7 @@ _live_owner() {
   boot=$(cat /proc/sys/kernel/random/boot_id)
   ns=$(stat -Lc %i "/proc/$pid/ns/pid")
   echo "${owner/$start/$((start+1))}" > "$STATE/owners/aaa222"
-  echo "${owner/$UID/$((UID+1))}" > "$STATE/owners/aaa333"
+  _other_uid "$owner" > "$STATE/owners/aaa333"
   echo "${owner/$boot/$(cat /proc/sys/kernel/random/uuid)}" > "$STATE/owners/aaa444"
   echo "${owner/$ns/$((ns+1))}" > "$STATE/owners/aaa555"
   echo malformed > "$STATE/owners/aaa666"
