@@ -2318,7 +2318,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (43)
+### test/bats/unit/conf_toml_writer_spec.bats (44)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2340,6 +2340,7 @@ docker interaction from inside the test.
 | `test_save_keep: _write_setup_conf leaves strings, retired declarations and detached comments in place` | - |
 | `test_save_mixed_list: _write_setup_conf puts a block between detached and attached comments` | - |
 | `test_save_mixed_key: _write_setup_conf puts a template key between detached and attached comments` | - |
+| `test_save_adjacent_key: _write_setup_conf puts a key before comments that touch the previous line` | - |
 | `_upsert_conf_value: comments and untouched lines survive a TOML write` | The layout-preservation property: comments, blank lines and untouched lines are copied through, so a hand-edited setup.toml survives a `set` with its annotations intact. |
 | `_write_setup_conf: a TOML rewrite with scalar, array, removed and new-section overrides parses and reads back` | The template-rewrite writer behind `setup.sh remove` and TUI Save. One save exercises every shape at once: a scalar override lands in its table, an existing array entry is replaced in place, a new one is appended after the last of its kind, a removed entry drops its block (the array compacts, so what was entry 3 reads back as entry 2), and a section the template never had is opened with a quoted header. The removed mount is the one ABOVE slot 1 on purpose: slot 1 of `[volumes]` is the workspace bind by position, so a save that would promote another mount into it is refused rather than compacted (the containment cases at the end of this file). Compaction is what every other entry of every family still does, which is the claim here. |
 | `_write_setup_conf: removing the last entry of an array leaves an explicit empty array` | `setup remove build.arg_1` on a repo whose ONLY build argument that is -- the whole list, gone. Arrays are replaced atomically at every depth, so "the operator removed every entry" has to reach the merge as a replacement by nothing: an explicit `args = []`. Dropping the declaration instead makes the key ABSENT, which is the one state that is not a replacement -- the merge inherits the layer below and hands back every template entry the operator just removed, silently. A root-level array (`[[volumes]]`) needs its declaration in the file's root-key region, before the first table header, which is the only place a root-level key can go. |
@@ -8426,7 +8427,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (269)
+### test/bats/unit/setup_cmd_spec.bats (270)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8455,6 +8456,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `test_keep_trailing: main add keeps comments with no header right below them in place` | - |
 | `test_add_mixed_list: main add puts a block between detached and attached comments` | - |
 | `test_add_mixed_key: main add puts a template key between detached and attached comments` | - |
+| `test_add_adjacent_key: main add puts a key before comments that touch the previous key` | - |
 | `apply names the numbered legacy backup with a working restore command in each locale (#2732)` | - |
 | `apply reuses an identical legacy backup beyond a numbering gap (#2732)` | - |
 | `reset refuses an unusable backup destination without changing the source (#2732)` | - |

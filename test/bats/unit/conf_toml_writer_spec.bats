@@ -119,6 +119,19 @@ _assert_layout() {
   _assert_layout "$TEMP_DIR/want" "$file" '# \[logging\] --'
 }
 
+@test "test_save_adjacent_key: _write_setup_conf puts a key before comments that touch the previous line" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" '# about env' '[environment]' 'env_1 = "A=1"' '# about net' '# mode' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$file"
+  local -a keys=(build.network environment.env_2) vals=(host B=2)
+  _write_setup_conf "$file" "$file" keys vals ""
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\tnetwork\thost'
+  assert_line $'environment\tenv_2\tB=2'
+  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" 'network = "host"' '# about env' '[environment]' 'env_1 = "A=1"' 'env_2 = "B=2"' '# about net' '# mode' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$TEMP_DIR/want"
+  _assert_layout "$TEMP_DIR/want" "$file" '# about net'
+}
+
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   # shellcheck source=dist/script/docker/lib/conf.sh

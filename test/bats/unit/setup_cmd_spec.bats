@@ -187,6 +187,18 @@ _assert_layout() {
   _assert_layout "$TEMP_DIR/want" "$file" '# \[logging\] --'
 }
 
+@test "test_add_adjacent_key: main add puts a key before comments that touch the previous key" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[environment]' 'env_1 = "A=1"' '# about net' '# mode' '[network]' 'mode = "host"' > "$file"
+  run main add environment.env B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'environment\tenv_2\tB=2'
+  printf '%s\n' '[environment]' 'env_1 = "A=1"' 'env_2 = "B=2"' '# about net' '# mode' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  _assert_layout "$TEMP_DIR/want" "$file" '# about net'
+}
+
 @test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
   local lang dir cmd
   for lang in en zh-TW zh-CN ja; do
