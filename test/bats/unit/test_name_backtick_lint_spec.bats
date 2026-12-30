@@ -4,9 +4,8 @@
 # base#1200 measured what a live backtick in a name costs on this tree's two
 # offenders: one run of a single 124-test spec emitted 125 copies of each
 # of two shell errors, and printed both names with their backticked span
-# replaced by the substitution's empty stdout, so the TAP output and the
-# catalogue under doc/test/ disagreed about what the suite contains. The
-# noise and the divergence are the measured cost; arbitrary command
+# replaced by the substitution's empty stdout. The noise and the altered
+# names are the measured cost; arbitrary command
 # execution at collection time, with no test selected, is the mechanism.
 #
 # Unit tests for script/test/drivers/test_name_backtick.sh -- the "a
@@ -21,8 +20,7 @@
 # why single-quoting is not a fix for this defect even though it reads like
 # one.
 #
-# SECOND, a backslash-escaped backtick is a literal one: the catalogue
-# generator unescapes it back to a plain backtick when it renders a row, so
+# SECOND, a backslash-escaped backtick is a literal one, so
 # nothing is executed and this lint reports nothing. It is still not the fix
 # base#1200 took, because `--filter` is matched against the name as the SOURCE
 # writes it, so the backslashes stay in the one string the filter sees. The
