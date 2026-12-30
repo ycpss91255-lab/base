@@ -2059,8 +2059,9 @@ PY
 }
 
 @test "release-test-tools.yaml: every real config-gen file agrees with the digest" {
-  local tree="${BATS_TEST_TMPDIR}/tree" path target baseline current selected changed
+  local tree="${BATS_TEST_TMPDIR}/tree" path baseline current selected
   local ctx=dockerfile/config-gen
+  local -a published=()
   mkdir -p "${tree}/dist/script/docker" "${tree}/script/ci" "${tree}/${ctx}"
   cp -R /source/dist/script/docker/lib "${tree}/dist/script/docker/"
   cp /source/script/ci/config_gen_digest.sh "${tree}/script/ci/"
@@ -2073,18 +2074,28 @@ PY
   [[ -s "${tree}/files" ]]
   while IFS= read -r -d '' path; do
     path="${path#/source/}"
-    target="${tree}/${path}"
-    mkdir -p "${target%/*}"
-    cp "/source/${path}" "${target}"
-    current="$(bash "${tree}/script/ci/config_gen_digest.sh")"
-    [[ "${current}" =~ ^[0-9a-f]{12}$ ]]
-    rm "${target}"
-    changed=1
-    [[ "${current}" == "${baseline}" ]] || changed=0
     selected=0
     _filter_selects "${path}" || selected=$?
-    [[ "${selected}" == "${changed}" ]] || fail "filter and digest disagree for ${path}"
+    case "${selected}" in
+      0) published+=("${path}") ;;
+      1) ;;
+      *) fail "could not read the filter for ${path}" ;;
+    esac
   done < "${tree}/files"
+  cp -R "/source/${ctx}" "${tree}/dockerfile/"
+  rm -- "${published[@]/#/${tree}/}"
+  run bash "${tree}/script/ci/config_gen_digest.sh"
+  assert_success
+  assert_output "${baseline}"
+  rm -rf -- "${tree:?}/${ctx}"
+  for path in "${published[@]}"; do
+    mkdir -p "${tree}/${path%/*}"
+    cp "/source/${path}" "${tree}/${path}"
+    current="$(bash "${tree}/script/ci/config_gen_digest.sh")"
+    [[ "${current}" =~ ^[0-9a-f]{12}$ ]]
+    [[ "${current}" != "${baseline}" ]] || fail "published without a digest change: ${path}"
+    rm -- "${tree}/${path}"
+  done
 }
 
 @test "release-test-tools.yaml: publish production inputs and skip root and nested config-gen tests" {
