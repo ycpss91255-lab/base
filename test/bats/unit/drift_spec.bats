@@ -393,3 +393,22 @@ EOF
   refute [ -e "${_repo}/.setup.conf.bak.1" ]
   refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
 }
+
+@test "setup check-drift prints distinct localized pending INI notices in four locales (#3037)" {
+  local _repo="${TEMP_DIR}/pending-locales" _lang _src _dst _line
+  local -A _seen=()
+  _i3037_drift_repo "${_repo}" 1
+  for _lang in en zh-TW zh-CN ja; do
+    run env LOG_FORMAT=text bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}" --lang "${_lang}"
+    assert_failure
+    while read -r _src _dst; do
+      _line="$(grep -F "${_src}" <<< "${output}" | grep -F "${_dst}" | head -n 1 || true)"
+      [[ -n "${_line}" ]] || fail "${_lang} missing pending notice naming ${_src} and ${_dst}: ${output}"
+      _line="${_line#* }"
+      [[ -z "${_seen[${_line}]:-}" ]] || fail "${_lang} repeats ${_seen[${_line}]}: ${_line}"
+      _seen[${_line}]="${_lang}"
+    done <<< $'.setup.conf setup.toml\n.setup.conf.local setup.local.toml'
+    cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+    cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  done
+}
