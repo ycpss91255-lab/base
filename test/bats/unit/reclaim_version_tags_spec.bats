@@ -186,3 +186,13 @@ removed() {
   assert_success
   removed v1.0.0 v2.0.0
 }
+
+@test "prune removes neither kind when networks or images cannot be listed" {
+  images v1.0.0 aaaaaaaaaaaa
+  for call in 'network ls' 'images --format'; do
+    export FAIL_CALL="$call"
+    prune --keep 0
+    assert_failure
+    [ ! -s "$STATE/removed" ]
+  done
+}
