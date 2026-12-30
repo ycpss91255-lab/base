@@ -2943,3 +2943,28 @@ exec '${_real_mktemp}' \"\$@\""
     assert [ ! -e "${_repo}/.env.generated" ]
   done
 }
+
+@test "_reconcile_workspace_path error says the first mount changed, not only that the files are unchanged (#3139)" {
+  local _case _repo _changed_file _ws _claim
+  local _re_denied='(no|not|nothing|neither)( [a-z]+){0,2} (changed|modified|mutated)'
+  for _case in local repo; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    _changed_file="${_repo}/setup.toml"
+    [[ "${_case}" == repo ]] || _changed_file="${_repo}/setup.local.toml"
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${TEMP_DIR}/absent/other-work" > "${_changed_file}"
+    local -a _vk=() _vv=()
+    _load_setup_conf "${_repo}" "volumes" _vk _vv
+    printf '[[volumes]]\nsource = "/srv/other"\ntarget = "/home/${USER_NAME}/work"\n' \
+      > "${_changed_file}"
+    _ws=""
+    run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    assert_failure
+    _claim="$(printf '%s\n' "${output}" | grep 'ERROR' | grep -F -- "${_changed_file}" \
+      | tr '[:upper:]' '[:lower:]' | sed -E "s/unchanged//g; s/${_re_denied}//g" || true)"
+    [[ "${_claim}" =~ changed|modified|mutated ]] \
+      || fail "expected ERROR line saying the mount in ${_changed_file} changed, got: ${output}"
+  done
+}
