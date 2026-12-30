@@ -714,6 +714,20 @@ to zero build jobs.
 | `compute_matrix: empty platform list fails (no matrix -> no jobs guard)` | - |
 | `compute_matrix: all-empty segments fail (whitespace-only -> no jobs guard)` | - |
 
+### test/bats/unit/build_worker_concurrency_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `build and docker-build define concurrency group and cancel-in-progress with allowed contexts (#3009)` | - |
+| `cancel-in-progress is true only for pull_request and false for other events (#3009)` | - |
+| `pull_request uses PR number so two runs of the same PR share a group and different PRs differ (#3009)` | - |
+| `non-pull_request events isolate distinct runs by run_id (#3009)` | - |
+| `build and docker-build have distinct fixed worker and job prefixes and never collide (#3009)` | - |
+| `different platforms produce different groups for build and docker-build (#3009)` | - |
+| `different caller workflows produce different groups for build and docker-build (#3009)` | - |
+| `varying any of image_name, cache_variant, context_path, or dockerfile_path changes the group (#3009)` | - |
+| `fields in concurrency group are separated so shifting characters across any pair changes the group (#3009)` | - |
+
 ### test/bats/unit/build_worker_runtime_stages_spec.bats (16)
 
 `script/ci/build_worker/runtime_stages.sh`, the resolver that decides
