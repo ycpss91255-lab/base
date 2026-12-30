@@ -220,6 +220,10 @@ _accept_prose() {
   _accept_prose 'Use 2 test workers.'
 }
 
+@test "doc-catalogue: allow a bold HTTP status in prose (base#2643)" {
+  _accept_prose 'Use **403** for a forbidden request.'
+}
+
 @test "doc-catalogue: register in test.sh and reach a lint-static matrix group (base#2643)" {
   run yq '.jobs["lint-static"].strategy.matrix.group[]' /source/.github/workflows/self-test.yaml
   assert_success
