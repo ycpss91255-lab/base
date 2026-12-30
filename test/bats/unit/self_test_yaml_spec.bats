@@ -6260,3 +6260,22 @@ _extract_coverage_report_prepare() {
   assert_success
   assert_output --partial "60.0% (v9.8.7)"
 }
+
+@test "self-test.yaml: coverage-gate prepare step fails when timings misses a spec (base#2115)" {
+  local _repo="${BATS_TEST_TMPDIR}/cov-prepare-partial"
+  local _script="${BATS_TEST_TMPDIR}/cov-prepare-partial.sh"
+  local _runner="${BATS_TEST_TMPDIR}/run-prepare-partial.sh"
+  _extract_coverage_report_prepare "${_script}"
+  _setup_coverage_report_repo "${_repo}" partial
+  printf 'cd %q && bash %q\n' "${_repo}" "${_script}" > "${_runner}"
+  run bash "${_runner}"
+  assert_failure
+  refute_output --partial "No such file or directory"
+  refute_output --partial "command not found"
+  refute_output --partial "unbound variable"
+  [ -f "${_repo}/coverage/timings.tsv" ]
+  if [ -f "${_repo}/coverage/.head-sha" ]; then
+    run grep -qx 'scope=full' "${_repo}/coverage/.head-sha"
+    assert_failure
+  fi
+}
