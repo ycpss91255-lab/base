@@ -4159,3 +4159,12 @@ _df_user_create_run() {
   assert_line "home-gid=5000"
   assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
 }
+
+@test "Dockerfile user creation: failing home group update on an existing home fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers" chgrp_rc=1 chown_rc=1
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run_unchecked 1000 team 5000
+  assert_failure
+  assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
+  assert [ ! -s "${sudoers_file}" ]
+}
