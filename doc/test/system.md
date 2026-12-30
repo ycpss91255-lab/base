@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **37 tests**.
+System specs under `test/bats/system/`: **40 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -156,16 +156,12 @@ concurrent `deploy.sh up` calls would race for that name.
 | `field-deploy e2e: an operator .env.local override reaches the RUNNING container` | - |
 | `field-deploy e2e: a container write to an undeclared-rw tunable really FAILS, a declared rw one lands on the host` | read-only default proven by a real write |
 
-### test/bats/system/dockerfile_sys_user_spec.bats (6)
+### test/bats/system/nonroot_base_image_spec.bats (2)
 
 | Test | Description |
 |------|-------------|
-| `test_sys_user reuses app across UID changes and preserves matching and absent cases (#2987)` | - |
-| `test_sys_user takes the requested UID from another account when app holds a different UID (#2987)` | - |
-| `test_sys_user keeps files when app with a different UID already lives in /home/app (#2987)` | - |
-| `test_sys_user merges the old home into an existing /home/app (#2987)` | - |
-| `test_sys_user leaves an old home not owned by app in place (#2987)` | - |
-| `test_sys_user leaves a symlinked old home alone (#2987)` | - |
+| `sys stage builds and configures user when BASE_IMAGE ends with a non-root user (#2591)` | - |
+| `sys stage builds and configures user when BASE_IMAGE ends with root (#2591)` | - |
 
 ### test/bats/system/runtime_test_smoke_spec.bats (5)
 
@@ -234,5 +230,17 @@ it the second invocation reports success having executed no specs at all.
 | Test | Description |
 |------|-------------|
 | `lint-tools build fails when the shellcheck sha256 pin is wrong` | a wrong pinned sha256 must fail the lint-tools build (base#1648) |
+
+### test/bats/system/two_checkouts_e2e_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `two checkouts resolve one project, and B's stop and run leave A's running container alone (base#1550)` | - |
+| `B's stop keeps the container A left exited (base#1550)` | - |
+| `a project name of its own lets B run and stop beside A (base#1550)` | - |
+| `A's own stop removes its container and network (base#1550)` | - |
+| `a checkout moved while running can still stop its container (base#1550)` | - |
+| `a symlink to A can restart and stop its container (base#1550)` | - |
+| `a container A starts during B's pre-run hook is not replaced by B's run (base#1550)` | - |
 
 <!-- /generated -->
