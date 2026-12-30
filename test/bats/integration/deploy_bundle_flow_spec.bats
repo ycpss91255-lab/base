@@ -371,3 +371,31 @@ SH
   assert_output --partial "config/"
   assert_output --regexp '(\.bak|[Bb]ack(ed[[:space:]]+)?up)'
 }
+
+@test "deploy flow: re-running deploy backs up only the config/ file that changed (#2851)" {
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" "/etc/app/lidar.yaml" \
+    > "${REPO}/config/camera/deploy.manifest"
+  local _out="${TMP_ROOT}/out"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  printf 'camera: mine\n' > "${_out}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  assert_output --partial "${_out}/config/camera.yaml.bak"
+  refute_output --partial "lidar.yaml.bak"
+  assert_equal "$(cat "${_out}/config/camera.yaml.bak")" "camera: mine"
+  assert_equal "$(cat "${_out}/config/camera.yaml")" "baked-default"
+  assert_equal "$(cat "${_out}/config/lidar.yaml")" "baked-default"
+  run find "${_out}/config" -name 'lidar.yaml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 0
+}
+
+@test "deploy flow: re-running deploy recreates a missing .env.local template (#2851)" {
+  rm "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  run cat "${BUNDLE}/.env.local"
+  assert_success
+  assert_output --partial "ROS_DOMAIN_ID=42"
+}
