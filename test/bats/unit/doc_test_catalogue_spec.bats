@@ -51,6 +51,8 @@ Integration specs under `test/bats/integration/`: **648 tests**.
 **1 test**
 **648**
 | Count |
+| lib_spec.bats | 54 tests |
+| lib_spec.bats | **54** |
 in the 648 figure
 System (12) and smoke (3)
 EOF
