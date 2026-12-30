@@ -9,7 +9,9 @@ env_regenerated
 env_drift_detected
 drift_grep_p_unsupported
 env_migrated_to_local
-env_local_migration_conflict
+env_backup_pending
+env_backup_saved
+env_backup_unreadable
 setup_conf_migrated_to_root
 setup_conf_migration_conflict
 conf_parsed
