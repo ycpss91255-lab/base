@@ -492,3 +492,17 @@ _use_awk() {
     assert_equal "${#lines[@]}" 6
   done
 }
+
+@test "assignments arrays and multiword links preserve script references" {
+  printf '%s\n' 'OUT=$(./run.sh)' '[Quick build](./build.sh)' 'CMD ["./exec.sh", "bash"]' \
+    'CMD ["./stop.sh"]' 'X="./prune.sh"' 'OUT=$(foo/run.sh)' '[Old build](./build.sh.bak)' \
+    'CMD ["../exec.sh"]' 'X="./script/prune.sh"' > README
+  git add README
+  _scan
+  _expect README 1 ./run.sh 'just docker run'
+  _expect README 2 ./build.sh 'just docker build'
+  _expect README 3 ./exec.sh 'just docker exec'
+  _expect README 4 ./stop.sh 'just docker stop'
+  _expect README 5 ./prune.sh 'just docker prune'
+  assert_equal "${#lines[@]}" 6
+}
