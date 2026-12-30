@@ -10665,7 +10665,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (69)
+### test/bats/unit/transcript_spec.bats (70)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10788,6 +10788,7 @@ call begin + detach
 | `transcript: 未逾期的舊版 .log.raw 與同前綴八碼檔案都原樣保留 (#2666)` | - |
 | `transcript: flock 失敗時關閉鎖的 fd，_transcript_detach 前後 stderr 與結束碼不變 (#2666)` | - |
 | `transcript: 本次取得鎖後路徑已換成別的檔案或符號連結時停用記錄且不動該檔案 (#2666)` | - |
+| `transcript: 逾期的舊版 .log.raw 刪除時同前綴八碼檔案仍原樣保留 (#2666)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 

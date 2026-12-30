@@ -1753,3 +1753,20 @@ exit 7"
   _assert_swapped_current_raw_untouched 11111111 "cp -- '${TMP_DIR}/swap-11111111/outside' \"\${_raw}\""
   _assert_swapped_current_raw_untouched 22222222 "ln -s -- '${TMP_DIR}/swap-22222222/outside' \"\${_raw}\""
 }
+
+@test "transcript: 逾期的舊版 .log.raw 刪除時同前綴八碼檔案仍原樣保留 (#2666)" {
+  local _dir="${TMP_DIR}/log/build"
+  local _raw="${_dir}/20260518T101112Z-deadbeef.log.raw"
+  local _neighbor="${_raw%.raw}.tmp.Ab12Cd34"
+  mkdir -p "${_dir}"
+  _write_legacy_raw "${_raw}"
+  touch -d '30 days ago' "${_raw}"
+  printf 'unrelated data\n' > "${_neighbor}"
+  cp "${_neighbor}" "${TMP_DIR}/neighbor.orig"
+  _run_transcript_harness build
+  assert_success
+  assert [ -f "${_dir}/latest.log" ]
+  assert [ ! -e "${_raw}" ]
+  assert [ ! -e "${_raw%.raw}" ]
+  assert cmp "${TMP_DIR}/neighbor.orig" "${_neighbor}"
+}
