@@ -135,3 +135,11 @@ removed() {
   removed v1.0.0 v2.0.0
   assert_equal "$preview" "$(sort "$STATE/removed")"
 }
+
+@test "prune skips local registry malformed and undated tags while retiring a hash" {
+  images local v1.0.0-beta v1.0.0-rc v1.0.0-rc1x v9.0.0 aaaaaaaaaaaa
+  echo 'registry.example/team/test-tools:v1.0.0' >> "$STATE/images"
+  prune --keep 0
+  assert_success
+  removed aaaaaaaaaaaa
+}
