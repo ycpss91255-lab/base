@@ -1284,3 +1284,13 @@ _INLINE_TERMS="needs.classify.result == 'success' && needs.approval.result == 's
   _gated_job pull_request "    if: \"${_INLINE_TERMS} \\x26\\x26 true\""
   _assert_guard_refuses_heavy "top-level &&"
 }
+
+@test "self-hosted guard: FAILS a fork guard negated after a tab (base#2936)" {
+  _gated_job merge_group "$(_fork_guard_if)"$'\t'"== false"
+  _assert_guard_refuses_heavy "if: >-"
+}
+
+@test "self-hosted guard: FAILS a workflow yq cannot parse (base#2936)" {
+  _gated_job pull_request "    if: ${_INLINE_TERMS}" '    name: "unterminated'
+  _assert_guard_refuses_heavy "yq could not read"
+}

@@ -7901,7 +7901,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (78)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (80)
 
 | Test | Description |
 |------|-------------|
@@ -7983,6 +7983,8 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES safe inline terms (base#2936)` | - |
 | `self-hosted guard: FAILS inline terms with a trailing comment (base#2936)` | - |
 | `self-hosted guard: FAILS an escaped conjunction after inline terms (base#2936)` | - |
+| `self-hosted guard: FAILS a fork guard negated after a tab (base#2936)` | - |
+| `self-hosted guard: FAILS a workflow yq cannot parse (base#2936)` | - |
 
 ### test/bats/unit/self_test_yaml_spec.bats (216)
 
