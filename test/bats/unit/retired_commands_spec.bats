@@ -230,3 +230,18 @@ $output"
   _expect README 5 ./exec.sh 'just docker exec'
   assert_equal "${#lines[@]}" 3
 }
+
+@test "retired options are reported after retired make and just commands" {
+  printf '%s\n' 'make build --no-env' 'just run --no-env' 'just build --build-arg A=B' \
+    'just run --build-arg A=B' > README
+  git add README
+  _scan
+  _expect README 1 'make build' 'just docker build'
+  _expect README 2 'just run' 'just docker run'
+  _expect README 3 'just build' 'just docker build'
+  _expect README 4 'just run' 'just docker run'
+  assert_line --regexp 'README:1: --no-env -> .+'
+  assert_line --regexp 'README:2: --no-env -> .+'
+  assert_line --regexp 'README:3: --build-arg -> .*setup[.]toml.*\[\[build[.]args\]\]'
+  assert_equal "${#lines[@]}" 8
+}
