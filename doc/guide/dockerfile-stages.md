@@ -51,10 +51,11 @@ Notes:
   find after `docker run ... <repo>:devel`.
 - `Dockerfile.test-tools` builds the lint/test tool bundle (bats + shellcheck +
   hadolint + kcov + yq). A tool pin may carry `sha256=<ARG>@<source>` options
-  in its `tool-pin:` marker; the version bump (`script/watch/pins.sh --set`)
-  then rewrites those checksum ARGs in the same commit, from the upstream
-  checksum file (`file:`) or, when upstream publishes none, from the
-  downloaded asset (`asset:`), as for shellcheck and hadolint. In URLs and
+  in its `tool-pin:` marker. `script/watch/pins.sh --set` updates the version
+  and checksum ARGs in the same commit. With `file:<url>:<asset>`, it reads
+  the digest from the line naming `<asset>` in the upstream checksum file at
+  `<url>`. With `asset:<url>`, it downloads the asset and computes its SHA256
+  digest, as it does for shellcheck and hadolint. In URLs and
   asset names, `{version}` keeps the full version and `{version_no_v}` removes
   one leading `v` if present. In `Dockerfile.config-gen`, golangci-lint and
   gremlins use the full release tag but omit the prefix in filenames.
