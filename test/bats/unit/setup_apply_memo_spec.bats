@@ -164,3 +164,23 @@ abort_apply() {
 @test "apply cleans memo and warning flag on errexit and preserves status" {
   abort_apply errexit 42
 }
+
+@test "apply_memo_env ignores a foreign or empty cleanup path in the generated env" {
+  local other="$work/other" key=_SETUP_APPLY_MEMO_DIR
+  mkdir "$other" "$work/empty"
+  touch "$other/keep"
+  printf '\n%s=%s\n' "$key" "$other" >> "$work/repo/.env.generated"
+  run "${apply[@]}"
+  assert_success
+
+  printf '\n%s=\n' "$key" >> "$work/repo/.env.generated"
+  run env TMPDIR="$work/empty" bash /source/dist/script/docker/wrapper/setup.sh \
+    apply --base-path "$work/repo" -q
+  assert_success
+
+  run find "$work/tmp" "$work/empty" -mindepth 1
+  assert_success
+  [[ -f "$other/keep" ]] || echo 'foreign file missing'
+  assert_output ''
+  [[ -d "$other" && -f "$other/keep" ]]
+}
