@@ -545,7 +545,7 @@ apply 会创建只有注释的 `.env.local`，供你填入设置。
 <!-- sync: upgrading 56de8c94ebd2 cda6dbd6204d -->
 ## 升级
 
-<!-- sync: updating 8103b6135a7e d7bb76e5b97b -->
+<!-- sync: updating ff8db1bf6a1e d23101a06a7b -->
 ### 更新
 
 前置条件：`git config user.name` / `user.email` 必须有设，working tree
@@ -583,7 +583,8 @@ just base upgrade v0.3.0
    migration、把 `.gitignore` 同步到 canonical entry set、
    `git rm --cached` 已经变成 derived artifact 的旧 tracked 文件
    （`.env.generated`、`compose.yaml`、…），最后调用 `setup.sh apply`
-   重生 `.env.generated` + `compose.yaml`（需要备份时保留原 compose 文件）
+   重生 `.env.generated` + `compose.yaml`（需要备份时保留原 compose 文件）。
+   还会列出 README、说明文档和 Dockerfile 注释中的旧命令和替代写法，不修改这些文档。
 4. `sed` 改写 `.github/workflows/main.yaml` 里每一个在同一行紧接于 `uses:`
    后面（注释中的也算）的
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref，连同步骤 3
