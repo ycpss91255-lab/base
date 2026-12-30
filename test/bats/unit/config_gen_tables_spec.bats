@@ -16,7 +16,7 @@ _cg_reset_calls() {
 #   stdin (-i, `-`), the caller's uid:gid, the image _expected_tag names,
 #   and <name> as the binary's label (base#1937).
 assert_cg_tables_run() {
-  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" \
+  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" --network none \
     "$(_expected_tag)" tables --name "$1" -
 }
 
@@ -72,7 +72,7 @@ _mock_docker_tables_output_failed() {
   assert_equal "$(_cg_tables_seen)" "$(printf '[a\nb\nb.c\n]')"
   # The image is the tag project_reclaim.sh's digest names (_expected_tag,
   # pinned to base#1169 by the tag row), not one read back from the shim.
-  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" \
+  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" --network none \
     "$(_expected_tag)" tables --name layer.toml -
   assert_cg_calls image run
 }
@@ -92,7 +92,7 @@ _mock_docker_tables_output_failed() {
   CONFIG_GEN_IMAGE=config-gen:pinned-1470 _run_cg_tables "${_wd}" layer.toml
   assert_success
   assert_equal "$(_cg_tables_seen)" "$(printf '[a\nb\nb.c\n]')"
-  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" \
+  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" --network none \
     config-gen:pinned-1470 tables --name layer.toml -
   assert_cg_calls run
 }
@@ -129,6 +129,7 @@ _mock_docker_tables_output_failed() {
              -i) attached=1; shift ;;
              --rm) shift ;;
              --user) shift 2 ;;
+             --network) shift 2 ;;
              *) shift; break ;;
            esac
          done

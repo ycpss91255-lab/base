@@ -135,7 +135,7 @@ toml_bridge_parse() {
   fi
 
   _toml_bridge_resolve_image || return 1
-  docker run --rm -i "${_TOML_BRIDGE_RESOLVED}" "$@" < "${_file}"
+  docker run --rm -i --network none "${_TOML_BRIDGE_RESOLVED}" "$@" < "${_file}"
 }
 
 # toml_bridge_merge [--kv] <toml-file>...
@@ -206,7 +206,7 @@ toml_bridge_merge() {
 
   # Docker path: mount each file and run the containerised bridge.
   _toml_bridge_resolve_image || return 1
-  local -a _docker_args=("run" "--rm")
+  local -a _docker_args=("run" "--rm" "--network" "none")
   local -a _bridge_args=("--merge")
   [[ -n "${_kv_flag}" ]] && _bridge_args+=("--kv")
 

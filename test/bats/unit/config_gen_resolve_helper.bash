@@ -218,6 +218,7 @@ _mock_docker_tables_exec() {
            case "$1" in
              --rm|-i) shift ;;
              --user) shift 2 ;;
+             --network) shift 2 ;;
              *) shift; break ;;
            esac
          done
