@@ -326,3 +326,14 @@ $output"
   _expect README 4 ./exec.sh 'just docker exec'
   assert_equal "${#lines[@]}" 5
 }
+
+@test "variable references preserve build options and only shell prompts start commands" {
+  printf '%s\n' 'just docker build "$TARGET" --build-arg X=Y' '$ just build' 'Try `$ just run`' \
+    'cost $ just stop' '$just exec' > README
+  git add README
+  _scan
+  _expect README 1 --build-arg 'setup.toml [[build.args]]'
+  _expect README 2 'just build' 'just docker build'
+  _expect README 3 'just run' 'just docker run'
+  assert_equal "${#lines[@]}" 4
+}
