@@ -428,3 +428,17 @@ SH
   assert_equal "${_after}" "${_before}"
   refute [ -e "${_out}/config/camera.yaml.bak" ]
 }
+
+@test "deploy flow: the built-in fallback README documents config/ backup on bundle update (#2851)" {
+  mkdir -p "${TMP_ROOT}/dist/script/docker/wrapper"
+  cp /source/dist/setup.toml "${TMP_ROOT}/dist/setup.toml"
+  _SETUP_SCRIPT_DIR="${TMP_ROOT}/dist/script/docker/wrapper"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  run cat "${BUNDLE}/README"
+  assert_success
+  assert_output --partial "Self-contained deploy of the image fielddemo:runtime-v0.0.1"
+  assert_output --partial ".env.local"
+  assert_output --partial "config/"
+  assert_output --regexp '(\.bak|[Bb]ack(ed[[:space:]]+)?up)'
+}
