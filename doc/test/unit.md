@@ -3198,7 +3198,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (73)
+### test/bats/unit/deploy_spec.bats (75)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3292,6 +3292,8 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: forwards user-set TEST_TOOLS_IMAGE verbatim even when .base/.version exists and builds no tools image (#2696)` | - |
 | `_generate_deploy_bundle: forwards test-tools:<version> from .base/.version when TEST_TOOLS_IMAGE is unset and builds no tools image (#2696)` | - |
 | `_generate_deploy_bundle: forwards script/test/test.sh --test-tools-image when TEST_TOOLS_IMAGE is unset and .base/ is absent (#2696)` | - |
+| `_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when .base/ has no .version and does not fall back to test.sh (#2696)` | - |
+| `_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when self-managed test.sh succeeds with empty output (#2696)` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 

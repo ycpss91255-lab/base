@@ -1282,3 +1282,41 @@ SH
   assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when .base/ has no .version and does not fall back to test.sh (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/.base" "${_d}/script/test"
+  cat > "${_d}/script/test/test.sh" <<'SH'
+#!/usr/bin/env bash
+echo "should-not-be-used:v1"
+SH
+  chmod +x "${_d}/script/test/test.sh"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_output --partial "docker build --target runtime"
+  refute_output --partial "TEST_TOOLS_IMAGE"
+  refute_output --partial "should-not-be-used:v1"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when self-managed test.sh succeeds with empty output (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/script/test"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "${_d}/script/test/test.sh"
+  chmod +x "${_d}/script/test/test.sh"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_output --partial "docker build --target runtime"
+  refute_output --partial "TEST_TOOLS_IMAGE"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
