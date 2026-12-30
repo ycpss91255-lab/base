@@ -18,7 +18,22 @@ setup() {
   assert_clean
 }
 
+wait_for_apply() {
+  local i
+  for ((i=0; i<$1; i++)); do
+    kill -0 "$apply_pid" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 teardown() {
+  if [[ -n ${apply_pid:-} ]]; then
+    touch "$work/resume"
+    kill -TERM "$apply_pid" 2>/dev/null || true
+    wait_for_apply 50 || kill -KILL "$apply_pid" 2>/dev/null || true
+    wait "$apply_pid" || true
+  fi
   cleanup_mock_dir
 }
 
@@ -35,6 +50,13 @@ trace_merges() {
 #!/usr/bin/env bash
 if [[ $1 == --merge ]]; then
   printf '%s\n' "$*" >> "$MEMO_TRACE/merges"
+  if [[ ${PAUSE_MERGE:-} == 1 && $(wc -l < "$MEMO_TRACE/merges") == 2 ]]; then
+    touch "$MEMO_TRACE/ready"
+    for ((i=0; i<200; i++)); do
+      [[ -f "$MEMO_TRACE/resume" ]] && break
+      sleep 0.05
+    done
+  fi
 fi
 exec "$REAL_BRIDGE" "$@"
 SH
@@ -66,4 +88,32 @@ SH
   run "${apply[@]}"
   assert_failure
   assert_clean
+}
+
+interrupt_apply() {
+  local signal=$1 expected=$2 i rc=0 memo
+  trace_merges
+  PAUSE_MERGE=1 "${apply[@]}" > "$work/output" 2>&1 3>&- &
+  apply_pid=$!
+  for ((i=0; i<600; i++)); do
+    [[ -f "$work/ready" ]] && break
+    kill -0 "$apply_pid"
+    sleep 0.05
+  done
+  [[ -f "$work/ready" ]]
+  memo="$(find "$work/tmp" -mindepth 1 -maxdepth 1 -type d)"
+  [[ -d "$memo" ]]
+  [[ -n $(find "$memo" -type f -size +0c) ]]
+  touch "$memo.warned"
+  kill -s "$signal" "$apply_pid"
+  touch "$work/resume"
+  wait_for_apply 300
+  wait "$apply_pid" || rc=$?
+  apply_pid=''
+  [[ $rc -eq $expected ]]
+  assert_clean
+}
+
+@test "apply_int removes memo and warning flag and exits 130" {
+  interrupt_apply INT 130
 }
