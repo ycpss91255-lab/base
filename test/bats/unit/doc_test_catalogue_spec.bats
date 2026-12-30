@@ -491,3 +491,14 @@ EOF
   assert_output --regexp '[Aa]dd (a |an |one |another )?(extra |third |more )?column'
   assert_output --regexp '[Uu]se (a )?([[:alpha:]-]+ )?list\b'
 }
+
+@test "doc-catalogue: reject two-column test rows in TEST.md (base#2643)" {
+  _load_catalogue
+  local _row
+  for _row in '| `a test` | what it protects |' '| `a test` | accepts a\|b |'; do
+    printf '%s\n' "${_row}" > "${REPO_ROOT}/doc/test/TEST.md"
+    run _run_doc_catalogue
+    assert_failure 1
+    assert_output --partial "doc/test/TEST.md:1:${_row}"
+  done
+}
