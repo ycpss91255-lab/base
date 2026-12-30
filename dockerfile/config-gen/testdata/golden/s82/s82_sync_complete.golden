@@ -23,6 +23,8 @@ setup.toml.bak.[0-9]*
 .setup.conf.local.bak
 .setup.conf.local.bak.[0-9]*
 setup.local.toml
+setup.local.toml.bak
+setup.local.toml.bak.[0-9]*
 coverage/
 .Dockerfile.generated
 .docker.xauth
