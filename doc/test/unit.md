@@ -714,7 +714,7 @@ to zero build jobs.
 | `compute_matrix: empty platform list fails (no matrix -> no jobs guard)` | - |
 | `compute_matrix: all-empty segments fail (whitespace-only -> no jobs guard)` | - |
 
-### test/bats/unit/build_worker_concurrency_spec.bats (9)
+### test/bats/unit/build_worker_concurrency_spec.bats (10)
 
 | Test | Description |
 |------|-------------|
@@ -727,6 +727,7 @@ to zero build jobs.
 | `different caller workflows produce different groups for build and docker-build (#3009)` | - |
 | `varying any of image_name, cache_variant, context_path, or dockerfile_path changes the group (#3009)` | - |
 | `fields in concurrency group are separated so shifting characters across any pair changes the group (#3009)` | - |
+| `non-pull_request events whose payload carries a PR number still isolate runs and never cancel (#3009)` | - |
 
 ### test/bats/unit/build_worker_runtime_stages_spec.bats (16)
 

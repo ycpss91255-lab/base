@@ -756,3 +756,26 @@ _common_prefix() {
     done
   done
 }
+
+_eval_job_as_event_with_pr_payload() {
+  local _mode="$1" _job="$2" _event="$3" _field="group" _raw _ctx
+  [[ "${_mode}" == "cancel" ]] && _field="cancel-in-progress"
+  _raw="$(_yq_concurrency_json "${_job}" "${_field}")"
+  _ctx="$(CTX_EVENT="pull_request" _make_ctx "${_job}" \
+    | EVENT="${_event}" yq -p=json -o=json '.github.event_name = strenv(EVENT)')"
+  python3 -I "${EVAL_PY}" "${_mode}" "${_job}" "${_raw}" "${_ctx}"
+}
+
+@test "non-pull_request events whose payload carries a PR number still isolate runs and never cancel (#3009)" {
+  local _job _ev _g1 _g2
+  for _job in build docker-build; do
+    for _ev in pull_request_target pull_request_review; do
+      _g1="$(CTX_PR="27" CTX_RUN_ID="300001" _eval_job_as_event_with_pr_payload group "${_job}" "${_ev}")"
+      _g2="$(CTX_PR="27" CTX_RUN_ID="300002" _eval_job_as_event_with_pr_payload group "${_job}" "${_ev}")"
+      [[ "${_g1}" != "${_g2}" ]]
+      run _eval_job_as_event_with_pr_payload cancel "${_job}" "${_ev}"
+      assert_success
+      assert_output "false"
+    done
+  done
+}
