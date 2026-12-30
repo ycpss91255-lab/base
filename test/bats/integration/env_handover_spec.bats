@@ -216,6 +216,30 @@ _assert_no_half_set() {
   _assert_same hand .env.local
 }
 
+_assert_wrapper_names_override() {
+  _clone
+  run bash script/setup.sh set environment.env_2 SHARED_DIFF=setup-default-value
+  assert_success
+  run bash script/setup.sh set environment.env_3 SHARED_SAME=same-default-value
+  assert_success
+  printf 'SHARED_DIFF=hand-override-value\nSHARED_SAME=same-default-value\n' \
+    | tee "${TMP_ROOT}/hand" > .env
+  _wrapper_ok "$1"
+  assert_output --partial "Moved .env to .env.local"
+  refute_output --partial "hand-override-value"
+  refute_line --regexp 'WARN.*(setup-default-value|same-default-value|SHARED_SAME)'
+  assert_line --regexp 'WARN.*SHARED_DIFF'
+  _assert_same hand .env.local
+}
+
+@test "the setup build runs names the setup.toml keys a moved .env overrides (base#2843)" {
+  _assert_wrapper_names_override build
+}
+
+@test "the setup run runs names the setup.toml keys a moved .env overrides (base#2843)" {
+  _assert_wrapper_names_override run
+}
+
 @test "the setup build runs on drift moves a hand-written .env (base#2843)" {
   _drifted
   _hand_written
