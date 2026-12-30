@@ -153,3 +153,14 @@ _live_owner() {
     rm "$STATE/interrupted"
   done
 }
+
+# why: legacy name survives a successful deploy.
+@test "legacy name survives a successful deploy" {
+  _fixture
+  touch "$STATE/owners/sample-runtime-cfgextract"
+  _deploy
+  assert_success
+  [ -f "$STATE/owners/sample-runtime-cfgextract" ]
+  run grep -q -- '--name' "$STATE/calls"
+  assert_failure 1
+}
