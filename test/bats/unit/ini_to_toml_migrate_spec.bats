@@ -2117,3 +2117,88 @@ _i3037_subtree_add_repo() {
   cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
   grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
 }
+
+@test "upgrade init backs up leftover TOML via shared backup numbering before overwriting on rollback retry (#3037)" {
+  local _repo="${TEMP_DIR}/reconvert-bak" _pre_head
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _pre_head="$(git -C "${_repo}" rev-parse HEAD)"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
+
+  git -C "${_repo}" reset -q --hard "${_pre_head}"
+  rm -f "${_repo}/setup.toml"
+  printf '# PRIOR TOML BAK\n' > "${_repo}/setup.local.toml.bak"
+  chmod 600 "${_repo}/setup.local.toml.bak"
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  chmod 600 "${_repo}/.setup.conf.local"
+
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  grep -Fq 'shm_size = "888m"' "${_repo}/setup.local.toml"
+  assert_equal "$(cat "${_repo}/setup.local.toml.bak")" '# PRIOR TOML BAK'
+  assert [ -f "${_repo}/setup.local.toml.bak.1" ]
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml.bak.1"
+
+  _repo="${TEMP_DIR}/reconvert-dedup"
+  _i3037_init_repo "${_repo}"
+  _pre_head="$(git -C "${_repo}" rev-parse HEAD)"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/dedup.local.toml"
+
+  git -C "${_repo}" reset -q --hard "${_pre_head}"
+  rm -f "${_repo}/setup.toml"
+  cp "${TEMP_DIR}/dedup.local.toml" "${_repo}/setup.local.toml.bak"
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  chmod 600 "${_repo}/.setup.conf.local"
+
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  grep -Fq 'shm_size = "888m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/dedup.local.toml" "${_repo}/setup.local.toml.bak"
+  refute [ -e "${_repo}/setup.local.toml.bak.1" ]
+}
+
+@test "upgrade init refuses to overwrite leftover TOML and exits non-zero when TOML backup fails (#3037)" {
+  local _repo="${TEMP_DIR}/reconvert-bak-fail" _pre_head
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _pre_head="$(git -C "${_repo}" rev-parse HEAD)"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
+
+  git -C "${_repo}" reset -q --hard "${_pre_head}"
+  rm -f "${_repo}/setup.toml"
+  mkdir "${_repo}/setup.local.toml.bak"
+  printf '[resources]\nshm_size = 888m\n' > "${_repo}/.setup.conf.local"
+  chmod 600 "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/edited.local"
+
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_failure
+  cmp "${TEMP_DIR}/first.local.toml" "${_repo}/setup.local.toml"
+  grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/edited.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(ls -A "${_repo}/setup.local.toml.bak")" ""
+}
