@@ -251,3 +251,26 @@ release: contents: write'
   run grep -F 'refs/heads/main:refs/remotes/origin/main' <<< "${_body}"
   assert_success
 }
+
+@test "release-worker.yaml: declares optional context_path string input defaulting to dot (#2715)" {
+  run yq -r '.on.workflow_call.inputs.context_path.required' "${WF}"
+  assert_success
+  assert_output 'false'
+  run yq -r '.on.workflow_call.inputs.context_path.type' "${WF}"
+  assert_success
+  assert_output 'string'
+  run yq -r '.on.workflow_call.inputs.context_path.default | tag' "${WF}"
+  assert_success
+  assert_output '!!str'
+  run yq -r '.on.workflow_call.inputs.context_path.default' "${WF}"
+  assert_success
+  assert_output '.'
+}
+
+@test "release-worker.yaml: context_path reaches the archive step via RELEASE_CONTEXT_PATH env (#2715)" {
+  RW_STEP='Create release archive' run yq -r \
+    '.jobs.release.steps[] | select(.name == strenv(RW_STEP)) | .env.RELEASE_CONTEXT_PATH' \
+    "${WF}"
+  assert_success
+  assert_output '${{ inputs.context_path }}'
+}
