@@ -2472,3 +2472,35 @@ _private_remote() {
 @test "private remote credentials stay out of JSON logs (base#2825)" {
   _private_remote json
 }
+
+_failed_history_query() {
+  cd "$DOWN_DIR"
+  _upgrade_to_v097
+  _prepare_steps
+  local _bin="$BATS_TEST_TMPDIR/bin"
+  printf '%s\n' '#!/bin/bash' \
+    'if [[ "$1" == log ]]; then' \
+    '  n=1' \
+    '  if [[ -e "$COUNT" ]]; then n=$(($(cat "$COUNT") + 1)); fi' \
+    '  echo "$n" > "$COUNT"' \
+    '  if [[ "$n" == "$FAIL_AT" ]]; then exit 128; fi' \
+    'fi' 'exec "$REAL_GIT" "$@"' > "$_bin/git"
+  chmod +x "$_bin/git"
+  run env REAL_GIT="$(command -v git)" COUNT="$_bin/count" FAIL_AT="$1" PATH="$_bin:$PATH" \
+    TEMPLATE_REMOTE="file://$TMPL_BARE" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  [ "$(cat "$_bin/count")" -ge "$1" ]
+  assert_output --partial "Refusing implicit downgrade"
+  refute_output --partial "git revert"
+  refute_output --partial "git subtree pull"
+  local _hint="${output,,}"
+  [[ "$_hint" =~ (fail|error|unable|could\ not|cannot).*(query|git\ log|history|look\ up|read|search)|(query|git\ log|history|lookup|search).*(fail|error) ]]
+}
+
+@test "failed upgrade query stops undo with a diagnostic (base#2825)" {
+  _failed_history_query 1
+}
+
+@test "failed references query stops undo with a diagnostic (base#2825)" {
+  _failed_history_query 2
+}
