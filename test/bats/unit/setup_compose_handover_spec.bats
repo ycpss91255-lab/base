@@ -456,3 +456,68 @@ _assert_compose_json() {
   _assert_no_compose_backup
   _assert_no_staging_dir
 }
+
+_tree_state() {
+  local _path
+  while IFS= read -r _path; do
+    printf '%s %s ' "${_path#"${TEMP_DIR}"}" "$(stat -c '%F %a' "${_path}")"
+    if [[ -L "${_path}" ]]; then
+      readlink "${_path}"
+    elif [[ -f "${_path}" ]]; then
+      sha256sum < "${_path}"
+    else
+      printf '\n'
+    fi
+  done < <(find "${TEMP_DIR}" -name .git -prune -o -print | sort)
+}
+
+_fail_first_write_to() {
+  local _tool
+  rm -f "${BATS_TEST_TMPDIR}/write_failed"
+  for _tool in mv cp ln; do
+    _stub "${_tool}" "[[ \"\${*: -1}\" == \"${TEMP_DIR}/$1\" && ! -e \"${BATS_TEST_TMPDIR}/write_failed\" ]] && { : > \"${BATS_TEST_TMPDIR}/write_failed\"; exit 1; }"
+  done
+}
+
+_installed_with_hand_files() {
+  _conf
+  git -C "${TEMP_DIR}" init -q
+  printf 'node_modules\n' | tee "${TEMP_DIR}/.gitignore" > "${TEMP_DIR}/.dockerignore"
+  _apply_ok
+  _hand_compose
+}
+
+@test "apply restores every file when any step of saving compose.yaml fails (base#2852)" {
+  _installed_with_hand_files
+  _hand_env
+  local _want _step
+  _want="$(_tree_state)"
+  for _step in .gitignore .dockerignore compose.yaml.bak compose.yaml; do
+    _fail_first_write_to "${_step}"
+    _apply
+    assert_failure
+    assert [ -e "${BATS_TEST_TMPDIR}/write_failed" ]
+    run _tree_state
+    assert_output "${_want}"
+  done
+  _apply_ok
+  _assert_same hand_env .env.bak
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "apply keeps compose.yaml when a linked ignore list cannot be updated (base#2852)" {
+  _installed_with_hand_files
+  local _want _list
+  for _list in .gitignore .dockerignore; do
+    mv "${TEMP_DIR}/${_list}" "${TEMP_DIR}/shared.ignore"
+    ln -s shared.ignore "${TEMP_DIR}/${_list}"
+    _want="$(_tree_state)"
+    _apply
+    assert_failure
+    run _tree_state
+    assert_output "${_want}"
+    rm "${TEMP_DIR}/${_list}"
+    mv "${TEMP_DIR}/shared.ignore" "${TEMP_DIR}/${_list}"
+  done
+}
