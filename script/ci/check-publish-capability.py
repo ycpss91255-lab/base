@@ -23,9 +23,10 @@ OPTIONS = re.compile(
     r"imagetools|registry|release|image|manifest|npm|pnpm|yarn|cargo|twine|ctr|regctl)"
     r"(?:[ \t]+(?:"
     r"(?:-[CcRfHpl]|--(?:config|context|host|builder|file|env-file|repo|git-dir|work-tree|"
-    r"project-name|project-directory|profile|namespace|log-level|address|connection))"
+    r"project-name|project-directory|profile|namespace|log-level|address|connection|"
+    r"prefix|filter|dir|cwd|progress|ansi|parallel))"
     rf"(?:=|[ \t]+){ARGUMENT}"
-    r"|--?(?!(?:push|output|o|dry-run)\b)[\w-]+(?:=[^\s;|&]+)?))+(?=[ \t])"
+    r"|(?!--?(?:push|output|o|dry-run)\b)--?[\w-]+(?:=[^\s;|&]+)?))+(?=[ \t])"
 )
 BUILDX = re.compile(r"\bdocker\s+buildx\s+(build|imagetools\s+create)\b", re.IGNORECASE)
 OUTPUT = re.compile(rf"(?:^|\s)(?:--output|-o)(?:=|\s+)({ARGUMENT})")
