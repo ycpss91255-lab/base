@@ -110,3 +110,43 @@ check_links() {
   grep -F '"body":"init_symlink_kept"' <<< "$output" | grep -F 'script/hooks/pre/build.sh'
   grep -Fx init_symlink_kept .base/dist/script/docker/lib/log-events.txt
 }
+
+@test "test_mixed_files 既有 repo 有連結和自訂檔案時照常建立其他範本" {
+  local kept=(script/hooks/pre/build.sh script/local/justfile.local) path
+  echo 'FROM busybox AS devel' > Dockerfile
+  plant_links "${kept[@]}"
+  echo original > "$BATS_TEST_TMPDIR/original"
+  for path in "${kept[@]}"; do
+    install -m 600 "$BATS_TEST_TMPDIR/original" "$(readlink "$path")"
+  done
+  install -m 640 "$BATS_TEST_TMPDIR/original" script/hooks/pre/run.sh
+  run env LOG_FORMAT=json bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  for path in "${kept[@]}"; do
+    [[ -L "$path" ]]
+    cmp "$BATS_TEST_TMPDIR/original" "$(readlink "$path")"
+    [[ "$(stat -Lc %a "$path")" == 600 ]]
+  done
+  cmp "$BATS_TEST_TMPDIR/original" script/hooks/pre/run.sh
+  [[ "$(stat -c %a script/hooks/pre/run.sh)" == 640 ]]
+  git diff --cached --name-only --exit-code -- "${kept[@]}" script/hooks/pre/run.sh
+  for path in "${existing[@]}"; do
+    [[ " ${kept[*]} script/hooks/pre/run.sh " != *" $path "* ]] || continue
+    echo "Checking $path"
+    [[ -f "$path" && ! -L "$path" && -s "$path" ]]
+    [[ "$path" != script/hooks/* || "$(stat -c %a "$path")" == 755 ]]
+    git ls-files --error-unmatch "$path"
+    [[ "$(grep -F '"body":"init_symlink_kept"' <<< "$output")" != *"$path"* ]]
+  done
+  [[ "$(grep -F '"body":"init_symlink_kept"' <<< "$output")" != *script/hooks/pre/run.sh* ]]
+}
+
+@test "test_dockerfile_dangling 新 repo 遇到失效的 Dockerfile 連結仍中止且保留 README" {
+  plant_links Dockerfile
+  echo original > README.md
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -ne 0 ]
+  [[ "$(readlink Dockerfile)" == "$outside/Dockerfile.target" ]]
+  [[ ! -e "$outside/Dockerfile.target" ]]
+  [[ "$(cat README.md)" == original ]]
+}
