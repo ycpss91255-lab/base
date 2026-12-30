@@ -2836,3 +2836,69 @@ exec '${_real_mktemp}' \"\$@\""
     assert [ ! -e "${_repo_write}/.env.generated" ]
   done
 }
+
+@test "_reconcile_workspace_path reports which file changed mid-run and leaves both files untouched (#3139)" {
+  local _case _repo _local_file _changed_file _absent _ws _reconcile_out _err_line _lc_err
+  local _re_mount='volumes\.mount_1|mount_1|\[\[volumes\]\]'
+  local _re_changed='changed|modified|mutated'
+  local _re_nowrite='nothing was written|no files? (were |was )?(written|changed|modified)|not written|unchanged|untouched'
+  for _case in local_default local_override repo; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    _absent="${TEMP_DIR}/absent/${_case}-work"
+    mkdir -p "${_repo}"
+    if [[ "${_case}" == local_default ]]; then
+      _local_file="${_repo}/setup.local.toml"
+      _changed_file="${_local_file}"
+      printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+        "${_absent}" > "${_local_file}"
+    elif [[ "${_case}" == local_override ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml"
+      _changed_file="${_local_file}"
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+        "${_absent}" > "${_local_file}"
+    else
+      _local_file="${_repo}/setup.local.toml"
+      _changed_file="${_repo}/setup.toml"
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+        "${_absent}" > "${_repo}/setup.toml"
+      printf '[gui]\nmode = "off"\n' > "${_local_file}"
+    fi
+    local -a _vk=() _vv=()
+    if [[ "${_case}" == local_override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    else
+      _load_setup_conf "${_repo}" "volumes" _vk _vv
+    fi
+    printf '[[volumes]]\nsource = "/srv/changed"\ntarget = "/home/${USER_NAME}/work"\n' \
+      > "${_changed_file}"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    if [[ "${_case}" == local_override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" run _reconcile_workspace_path \
+        "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    else
+      run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    fi
+    assert_failure
+    _reconcile_out="${output}"
+    _err_line="$(printf '%s\n' "${_reconcile_out}" | grep 'ERROR' | grep -F -- "${_changed_file}" || true)"
+    [[ -n "${_err_line}" ]] \
+      || fail "expected ERROR line naming ${_changed_file} (${_case}), got: ${_reconcile_out}"
+    _lc_err="${_err_line,,}"
+    [[ "${_err_line}" =~ ${_re_mount} ]] \
+      || fail "expected ERROR line to name first mount (${_case}), got: ${_err_line}"
+    [[ "${_lc_err}" =~ ${_re_changed} ]] \
+      || fail "expected ERROR line to note mid-run change (${_case}), got: ${_err_line}"
+    [[ "${_lc_err}" =~ ${_re_nowrite} ]] \
+      || fail "expected ERROR line to state no file was written (${_case}), got: ${_err_line}"
+    [[ "${_reconcile_out}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_reconcile_out}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+  done
+}
