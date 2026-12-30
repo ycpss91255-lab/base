@@ -2227,3 +2227,54 @@ _i3037_subtree_add_repo() {
   refute [ -e "${_repo}/.setup.conf.bak.1" ]
   refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
 }
+
+@test "upgrade init replaces dangling TOML symlinks with converted files and preserves valid symlinks (#3037)" {
+  local _repo="${TEMP_DIR}/dangling-link" _repo2="${TEMP_DIR}/valid-link"
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  ln -s missing-target.toml "${_repo}/setup.toml"
+  ln -s missing-local.toml "${_repo}/setup.local.toml"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  refute_output --partial 'upgrade_source_ignored'
+  assert [ -f "${_repo}/setup.toml" ]
+  refute [ -L "${_repo}/setup.toml" ]
+  assert [ -f "${_repo}/setup.local.toml" ]
+  refute [ -L "${_repo}/setup.local.toml" ]
+  grep -Fq 'ipc = "private"' "${_repo}/setup.toml"
+  grep -Fq 'shm_size = "777m"' "${_repo}/setup.local.toml"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    bash script/setup.sh apply --base-path "${_repo}"
+  assert_success
+  refute [ -e "${_repo}/.setup.conf" ]
+  refute [ -e "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+
+  _i3037_init_repo "${_repo2}"
+  _i3037_upgrade_merge "${_repo2}"
+  _i3037_seed_untracked_ini "${_repo2}"
+  printf '[network]\nipc = "shareable"\n' > "${_repo2}/custom.toml"
+  printf '[resources]\nshm_size = "999m"\n' > "${_repo2}/custom.local.toml"
+  ln -s custom.toml "${_repo2}/setup.toml"
+  ln -s custom.local.toml "${_repo2}/setup.local.toml"
+  cd "${_repo2}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert [ -L "${_repo2}/setup.toml" ]
+  assert [ -L "${_repo2}/setup.local.toml" ]
+  grep -Fq 'ipc = "shareable"' "${_repo2}/custom.toml"
+  grep -Fq 'shm_size = "999m"' "${_repo2}/custom.local.toml"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo2}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo2}/.setup.conf.local"
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf' | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
+  grep -F 'upgrade_source_ignored' <<< "${output}" | grep -F '.setup.conf.local' | grep -Fq 'setup.local.toml'
+}
