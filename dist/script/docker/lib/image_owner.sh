@@ -328,6 +328,9 @@ _release_held_images() {
   if ! _now="$(_image_id "${_full_tag}")"; then
     _image_query_warning build "${_full_tag}"
     return 0
+  elif [[ -z "${_now}" ]]; then
+    _image_cleanup_warning build "${_full_tag}" missing
+    return 0
   fi
   while IFS= read -r _held; do
     _image_owner "${_held}" _kind _path
