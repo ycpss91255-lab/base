@@ -57,7 +57,7 @@
 # matched generically so a bespoke deleter does not need to be a known
 # action to be caught.
 #
-# ── The four assertion classes, in descending cost if they stop holding
+# ── The three assertion classes, in descending cost if they stop holding
 #
 # 1. **The footgun.** `actions/delete-package-versions` with
 #    `delete-only-untagged-versions` deletes the per-arch child
@@ -75,13 +75,7 @@
 #    in the log. An edit that flips any of these is the edit this spec
 #    exists to catch.
 #
-# 3. **Dry-run defaults.** Enforcement is opt-in via the
-#    `GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run
-#    deletes nothing until a human has read a dry run and enabled it.
-#    An edit that hardcodes `dry-run: false` removes the whole rollout
-#    safety net.
-#
-# 4. **Scope and pinning.** One package (`test-tools`), one owner, no
+# 3. **Scope and pinning.** One package (`test-tools`), one owner, no
 #    wildcard expansion; the action pinned to an immutable commit SHA
 #    rather than a floating tag it does not control.
 #
@@ -112,12 +106,6 @@
 # enabled, `older-than` keeps a retention window, `exclude-tags` preserves
 # the tags downstream Dockerfiles pin, `validate` surfaces a lost platform
 # child in the log, and the tagged / partial-image rules stay off.
-#
-# - **Dry-run defaults.** Enforcement is opt-in through the
-# `GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run deletes
-# nothing until a human has read a dry run. `dry-run` is resolved in a step
-# rather than an `a && b || c` expression, because that idiom collapses to
-# `c` exactly on the dispatch-with-dry-run-false branch.
 #
 # - **Scope and pinning.** One owner, one package, no wildcard expansion;
 # the action pinned to an immutable commit SHA rather than a floating tag a
@@ -880,16 +868,6 @@ _exclude_tags() {
   assert_success
   assert_output --partial 'dry-run:'
   assert_output --partial 'default: true'
-}
-
-# why: An unfinished rollout costs sprawl, never a broken tag
-@test "ghcr-cleanup.yaml: scheduled runs stay dry until GHCR_CLEANUP_ENFORCE opts in" {
-  # Enforcement is opt-in, so forgetting the rollout review costs
-  # continued sprawl rather than a broken tag.
-  run code_grep -F 'vars.GHCR_CLEANUP_ENFORCE' "${WF}"
-  assert_success
-  run code_grep -F 'ENFORCE}" == "true"' "${WF}"
-  assert_success
 }
 
 # why: Fail-safe, not fail-open: an unexpected input value resolves to

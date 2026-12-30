@@ -4236,7 +4236,7 @@ Time anchor: created_at 2026-11-28T10:00:00Z is epoch 1795860000 (taken from
 | `generated-workflow-actions: a generator that is not named *.sh is scanned (#987)` | A *.sh glob is a roster of file shapes, and the non-vacuity backstop cannot notice the gap because the one known generator keeps the count at 1 |
 | `generated-workflow-actions: ignores an UNTRACKED generator (#987)` | This driver shares the pin registry's walk, so an untracked generator is outside its population too -- one population, not two that can drift (#987) |
 
-### test/bats/unit/ghcr_cleanup_yaml_spec.bats (44)
+### test/bats/unit/ghcr_cleanup_yaml_spec.bats (43)
 
 Structural assertions for this repo's GHCR package-DELETION surface, DERIVED
 from `.github/workflows/` by the deletion operation a workflow performs
@@ -4265,12 +4265,6 @@ header names both on purpose, to say why they are absent.
 `older-than` keeps a retention window, `exclude-tags` preserves the tags
 downstream Dockerfiles pin, `validate` surfaces a lost platform child in the
 log, and the tagged / partial-image rules stay off.
-
-- **Dry-run defaults.** Enforcement is opt-in through the
-`GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run deletes
-nothing until a human has read a dry run. `dry-run` is resolved in a step
-rather than an `a && b || c` expression, because that idiom collapses to `c`
-exactly on the dispatch-with-dry-run-false branch.
 
 - **Scope and pinning.** One owner, one package, no wildcard expansion; the
 action pinned to an immutable commit SHA rather than a floating tag a third
@@ -4312,7 +4306,6 @@ party can move under a job holding `packages: write`.
 | `ghcr-cleanup.yaml: enables the post-run multi-arch validate scan` | A lost platform child shows in the log, not at someone's `docker pull` |
 | `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | The rollout safety net cannot be removed by flipping one literal |
 | `ghcr-cleanup.yaml: workflow_dispatch dry-run input defaults to true` | A manual run previews unless the operator asks otherwise |
-| `ghcr-cleanup.yaml: scheduled runs stay dry until GHCR_CLEANUP_ENFORCE opts in` | An unfinished rollout costs sprawl, never a broken tag |
 | `ghcr-cleanup.yaml: a dispatch deletes only on a literal false, not on anything-but-true` | Fail-safe, not fail-open: an unexpected input value resolves to dry-run |
 | `ghcr-cleanup.yaml: resolves dry-run in a step, not an && \|\| expression` | `a && b \|\| c` collapses to `c` on the one branch that deletes |
 | `ghcr-cleanup.yaml: targets exactly the test-tools package` | One owner, one package: the one base publishes and owns |
