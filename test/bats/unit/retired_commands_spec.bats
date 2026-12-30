@@ -66,3 +66,27 @@ _expect() {
   done < <(grep -Eo 'just (base|docker) [[:alnum:]_-]+' "$lib/retired_commands.sh" | cut -d' ' -f2-)
   assert [ "$count" -gt 0 ]
 }
+
+@test "scan limits tracked docs and Dockerfile comments by path and preserves filenames" {
+  mkdir -p doc/{adr,changelog,vendor,guides} .base other
+  local file
+  for file in doc/adr/a.md doc/changelog/a.md doc/vendor/README.md doc/guides/CHANGELOG.txt \
+    .base/README.md other/README.md other/Dockerfile notes.txt; do
+    echo './run.sh' > "$file"
+  done
+  echo './build.sh' > 'doc/guides/使用 手冊.txt'
+  echo './stop.sh' > README.fr
+  printf 'binary\0./run.sh\n' > doc/blob
+  for file in Dockerfile Dockerfile.dev; do
+    printf '%s\n' 'RUN ./run.sh' '  # just run' 'RUN true # ./stop.sh' > "$file"
+  done
+  git add -A
+  echo './run.sh' > README.untracked
+  _scan
+  _expect 'doc/guides/使用 手冊.txt' 1 ./build.sh 'just docker build'
+  _expect README.fr 1 ./stop.sh 'just docker stop'
+  for file in Dockerfile Dockerfile.dev; do
+    _expect "$file" 2 'just run' 'just docker run'
+  done
+  assert_equal "${#lines[@]}" 5
+}
