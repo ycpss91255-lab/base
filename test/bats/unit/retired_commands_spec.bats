@@ -12,13 +12,14 @@ setup() {
 
 _scan() {
   assert [ -f "$lib/retired_commands.sh" ]
-  run bash -euo pipefail -c '
-    source "$1/i18n.sh"
-    source "$1/log.sh"
-    source "$1/retired_commands.sh"
-    _LANG="$3"
-    _warn_retired_command_docs "$2" doc/vendor
-  ' bash "$lib" "${2:-$repo}" "${1:-en}"
+  cat > "${BATS_TEST_TMPDIR}/scan.sh" <<'EOF'
+source "$1/i18n.sh"
+source "$1/log.sh"
+source "$1/retired_commands.sh"
+_LANG="$3"
+_warn_retired_command_docs "$2" doc/vendor
+EOF
+  run bash -euo pipefail "${BATS_TEST_TMPDIR}/scan.sh" "$lib" "${2:-$repo}" "${1:-en}"
   assert_success
 }
 
