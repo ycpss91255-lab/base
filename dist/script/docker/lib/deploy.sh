@@ -313,7 +313,8 @@ _resolve_deploy_context() {
   _conf_get_into _RDC_CONF network pid          private _tmp; _rdc_out["pid_mode"]="${_tmp}"
   _conf_get_into _RDC_CONF network network_name ""      _tmp; _rdc_out["network_name"]="${_tmp}"
   # privileged opt-in -- default false when the key is absent.
-  _conf_get_into _RDC_CONF security privileged  false   _tmp; _rdc_out["privileged"]="${_tmp}"
+  _conf_get_into _RDC_CONF security privileged false _tmp
+  _resolve_deploy_privileged "${_tmp}" _rdc_out
 
   # [lifecycle] restart policy. DEPLOY-scoped (never devel, never a
   # `*-test` stage -- see _is_deployable_stage), so a single default
@@ -432,6 +433,17 @@ _resolve_deploy_context() {
   _collect_logging "${_rdc_base}" _logging_global_str _logging_per_svc_str
   _rdc_out["logging_global_str"]="${_logging_global_str}"
   _rdc_out["logging_per_svc_str"]="${_logging_per_svc_str}"
+}
+
+_resolve_deploy_privileged() {
+  local -n _rdp_ctx="${2:?}"
+  if _validate_privileged "${1-}"; then
+    _rdp_ctx["privileged"]="${1}"
+  else
+    _log_warn setup security_privileged_invalid \
+      "display=$(_setup_msg security privileged_invalid)" "fallback=false"
+    _rdp_ctx["privileged"]="false"
+  fi
 }
 
 _resolve_deploy_restart() {
