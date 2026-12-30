@@ -2051,3 +2051,18 @@ HOOK
   _real_consumer
   _check_smoke_parent_link "$TEMP_DIR/outside"
 }
+
+@test "upgrade: allow a tracked smoke compatibility link with tracked files" {
+  _real_consumer
+  echo 'FROM alpine' > Dockerfile
+  mkdir -p test/bats/smoke/shared
+  echo precious > test/bats/smoke/shared/wip.bats
+  ln -s bats/smoke/shared test/smoke
+  git add Dockerfile test
+  git commit -qm layout
+  _run_real "" v9.0.1
+  assert_success
+  assert_equal "$(cat .base/.version)" v9.0.1
+  assert_equal "$(readlink test/smoke)" bats/smoke/shared
+  assert_equal "$(cat test/bats/smoke/shared/wip.bats)" precious
+}
