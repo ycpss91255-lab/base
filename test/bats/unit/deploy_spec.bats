@@ -1144,3 +1144,79 @@ _run_deploy_child_1662() {
   assert_output ""
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when unset and neither .base/.version nor test.sh supplies one (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_output --partial "docker build --target runtime"
+  refute_output --partial "TEST_TOOLS_IMAGE"
+  refute_output --partial "Dockerfile.test-tools"
+  refute_output --partial "docker pull"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when .base/.version is blank and does not fall back to test.sh (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/.base/dockerfile" "${_d}/script/test"
+  printf '   \t\n' > "${_d}/.base/.version"
+  : > "${_d}/.base/dockerfile/Dockerfile.test-tools"
+  cat > "${_d}/script/test/test.sh" <<'SH'
+#!/usr/bin/env bash
+echo "should-not-be-used:v1"
+SH
+  chmod +x "${_d}/script/test/test.sh"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_output --partial "docker build --target runtime"
+  refute_output --partial "TEST_TOOLS_IMAGE"
+  refute_output --partial "should-not-be-used:v1"
+  refute_output --partial "Dockerfile.test-tools"
+  refute_output --partial "docker pull"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: omits TEST_TOOLS_IMAGE build-arg when self-managed test.sh fails or is not executable (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/script/test"
+  cat > "${_d}/script/test/test.sh" <<'SH'
+#!/usr/bin/env bash
+echo "broken-tools:err"
+exit 1
+SH
+  chmod +x "${_d}/script/test/test.sh"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_output --partial "docker build --target runtime"
+  refute_output --partial "TEST_TOOLS_IMAGE"
+  refute_output --partial "broken-tools:err"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  cat > "${_d}/script/test/test.sh" <<'SH'
+#!/usr/bin/env bash
+echo "nonexec-tools:v1"
+SH
+  chmod -x "${_d}/script/test/test.sh"
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_output --partial "docker build --target runtime"
+  refute_output --partial "TEST_TOOLS_IMAGE"
+  refute_output --partial "nonexec-tools:v1"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
