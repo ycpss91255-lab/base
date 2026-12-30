@@ -132,7 +132,7 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (38)
+### test/bats/unit/adr_doc_claims_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -174,6 +174,11 @@ a refusal as "do not release".
 | `lint layout: README check fails when test/lint is absent and a README names 'test/lint/<tool>/' (#2551)` | - |
 | `lint layout: README check ignores script/test/lint_* paths and lifts when test/lint exists (#2551)` | - |
 | `README: no README claims 'test/lint/' when test/lint directory does not exist (#2551)` | - |
+| `lint layout: FAILS an ADR naming 'test/lint/' with only an unrelated dated amendment (#2551)` | - |
+| `lint layout: PASSES an ADR carrying a dated base#2551 amendment in blockquote or heading (#2551)` | - |
+| `lint layout: ADR and index checks lift when test/lint directory exists (#2551)` | - |
+| `doc/adr: every record naming 'test/lint/' carries a dated base#2551 amendment when test/lint is absent (#2551)` | - |
+| `adr index: every record naming 'test/lint/' records that amendment in its audit row when test/lint is absent (#2551)` | - |
 
 ### test/bats/unit/adr_numbering_spec.bats (10)
 
