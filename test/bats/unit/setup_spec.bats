@@ -3019,3 +3019,55 @@ exec '${_real_mktemp}' \"\$@\""
     assert_success
   done
 }
+
+@test "_reconcile_workspace_path succeeds and keeps both files untouched when missing local source appears during re-read (#3139)" {
+  local _case _repo _repo_real _local_file _override _absent _marker _mode _script="${TEMP_DIR}/appear.sh"
+  cat > "${_script}" <<'EOF'
+source /source/dist/script/docker/wrapper/setup.sh
+if [[ "$6" == errexit ]]; then set -euo pipefail; else set +e; fi
+_SETUP_CONF_LOCAL="$3" _trigger_file="$2" _trigger_dir="$4" _trigger_marker="$5"
+local_vk=() local_vv=()
+_load_setup_conf "$1" "volumes" local_vk local_vv
+_real_merge="$(declare -f toml_bridge_merge)"
+eval "${_real_merge/toml_bridge_merge/_orig_toml_bridge_merge}"
+toml_bridge_merge() {
+  local _arg
+  for _arg in "$@"; do
+    if [[ "${_arg}" == "${_trigger_file}" ]]; then mkdir -p "${_trigger_dir}"; : > "${_trigger_marker}"; fi
+  done
+  _orig_toml_bridge_merge "$@"
+}
+_ws=""
+_reconcile_workspace_path "$1" "$1/setup.toml" local_vk local_vv _ws
+_rc=$?
+(( _rc == 0 )) || exit "${_rc}"
+[[ "${_ws}" == "$7" && "${#local_vk[@]}" -eq 2 && "${local_vv[1]}" == "/srv/data:/data" ]]
+EOF
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}" _absent="${TEMP_DIR}/absent/${_case}-work" _marker="${TEMP_DIR}/created_${_case}"
+    mkdir -p "${_repo}"
+    _repo_real="$(cd "${_repo}" && pwd -P)"
+    _local_file="${_repo}/setup.local.toml" _override=""
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    if [[ "${_case}" == override ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml" _override="${_local_file}"
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n[[volumes]]\nsource = "/srv/data"\ntarget = "/data"\n' \
+      "${_absent}" > "${_local_file}"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    for _mode in errexit noerrexit; do
+      rm -rf "${_absent}" "${_marker}"
+      run bash "${_script}" "${_repo}" "${_local_file}" "${_override}" "${_absent}" "${_marker}" "${_mode}" "${_repo_real}"
+      assert_success
+      assert [ -e "${_marker}" ]
+      assert [ -d "${_absent}" ]
+      [[ "${output}" != *"Replaced it in"* ]] || fail "unexpected rewrite claim in output: ${output}"
+      run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+      assert_success
+      run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+      assert_success
+    done
+  done
+}
