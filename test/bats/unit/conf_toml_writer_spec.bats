@@ -1376,3 +1376,40 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "setup set and _write_setup_conf leave next table alone when its header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[network]
+mode = "host"
+
+[gui] # see [x] first
+mode = "auto"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[network]
+mode = "bridge"
+
+[gui] # see [x] first
+mode = "auto"
+EOF
+
+  run _run_setup_cmd set network.mode bridge --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(network.mode)
+  local -a _vals=(bridge)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_want}" "${_tui}"
+  assert_success
+  assert_output ""
+}
