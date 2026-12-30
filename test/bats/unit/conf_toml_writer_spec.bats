@@ -132,6 +132,32 @@ _assert_layout() {
   _assert_layout "$TEMP_DIR/want" "$file" '# about net'
 }
 
+@test "test_save_rewrite: _write_setup_conf adds blocks before the comments while rewriting the last block" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '' '# about net' '# mode' '[network]' 'mode = "host"' > "$file"
+  local -a keys=(build.arg_1 build.arg_2 build.arg_3) vals=(A=9 B=2 C=3)
+  _write_setup_conf "$file" "$file" keys vals ""
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=9'
+  assert_line $'build\targ_2\tB=2'
+  assert_line $'build\targ_3\tC=3'
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "9"' '' '[[build.args]]' 'key = "B"' 'value = "2"' '' '[[build.args]]' 'key = "C"' 'value = "3"' '' '# about net' '# mode' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  _assert_layout "$TEMP_DIR/want" "$file" '# about net'
+}
+
+@test "test_save_replace: _write_setup_conf adds a block before the comments while removing the last block" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '' '[[build.args]]' 'key = "B"' 'value = "2"' '' '# about net' '# mode' '[network]' 'mode = "host"' > "$file"
+  local -a keys=(build.arg_3) vals=(C=3)
+  _write_setup_conf "$file" "$file" keys vals build.arg_2
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\targ_2\tC=3'
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '' '[[build.args]]' 'key = "C"' 'value = "3"' '' '# about net' '# mode' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  _assert_layout "$TEMP_DIR/want" "$file" '# about net'
+}
+
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   # shellcheck source=dist/script/docker/lib/conf.sh
