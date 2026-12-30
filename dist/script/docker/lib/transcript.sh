@@ -349,6 +349,72 @@ _transcript_exit_handler() {
   return "${_rc}"
 }
 
+_transcript_unlock() {
+  if [[ -n "${_TRANSCRIPT_LOCK:-}" ]]; then
+    { exec {_TRANSCRIPT_LOCK}>&-; } 2>/dev/null || true
+    unset _TRANSCRIPT_LOCK
+  fi
+}
+
+_transcript_open_raw() {
+  _TRANSCRIPT_RAW="${_TRANSCRIPT_FILE}.raw"
+  [[ ! -L "${_TRANSCRIPT_RAW}" && ! -L "${_TRANSCRIPT_FILE}" ]] || return 1
+  [[ ! -e "${_TRANSCRIPT_RAW}" || -f "${_TRANSCRIPT_RAW}" ]] || return 1
+  if [[ -f "${_TRANSCRIPT_FILE}" || -f "${_TRANSCRIPT_RAW}" ]]; then
+    _TRANSCRIPT_FILE="${_TRANSCRIPT_FILE%.log}-${BASHPID}-${RANDOM}.log"
+    _TRANSCRIPT_RAW="${_TRANSCRIPT_FILE}.raw"
+  fi
+  ( set -C; : > "${_TRANSCRIPT_RAW}" ) || return 1
+  command -v flock >/dev/null || return 0
+  exec {_TRANSCRIPT_LOCK}>>"${_TRANSCRIPT_RAW}" || return 1
+  if ! flock -n "${_TRANSCRIPT_LOCK}" ||
+     [[ -L "${_TRANSCRIPT_RAW}" || ! "${_TRANSCRIPT_RAW}" -ef /dev/fd/${_TRANSCRIPT_LOCK} ]]; then
+    _transcript_unlock
+    return 1
+  fi
+}
+
+_transcript_publish() {
+  local _raw="$1" _log="${1%.raw}" _tmp
+  [[ ! -L "${_raw}" && ! -L "${_log}" ]] || return 1
+  _tmp="$(mktemp "${_log}.tmp.XXXXXXXX")" || return 1
+  if [[ -e "${_log}" ]]; then
+    _log="${_log%.log}-${_tmp##*.}.log"
+  fi
+  if _transcript_strip_ansi "${_raw}" "${_tmp}" &&
+     touch -r "${_raw}" "${_tmp}" &&
+     mv -nT -- "${_tmp}" "${_log}" && [[ ! -e "${_tmp}" ]]; then
+    rm -f -- "${_raw}" || return 1
+    printf '%s' "${_log}"
+    return 0
+  fi
+  rm -f -- "${_tmp}"
+  return 1
+}
+
+_transcript_recover_one() {
+  local _raw="$1" _days="$2" _header
+  flock -n 9 || return 0
+  [[ ! -L "${_raw}" && "${_raw}" -ef /dev/fd/9 ]] || return 0
+  IFS= read -r _header <&9 || _header=""
+  local _prefix=" INFO : transcript_started verb=${_WRAPPER_VERB} trace_id="
+  if [[ "${_header}" =~ "${_prefix}"[0-9a-f]{32}" owner_pid="[0-9]+$ ]]; then
+    _transcript_publish "${_raw}" >/dev/null
+  else
+    find "${_raw}" -maxdepth 0 -type f -mtime "+${_days}" -delete
+  fi
+}
+
+_transcript_recover() {
+  local _raw
+  command -v flock >/dev/null || return 0
+  for _raw in "$1"/*.log.raw; do
+    [[ "${_raw}" != "${_TRANSCRIPT_RAW}" && -f "${_raw}" && ! -L "${_raw}" ]] || continue
+    { _transcript_recover_one "${_raw}" "$2"; } 2>/dev/null 9<"${_raw}" || true
+  done
+  return 0
+}
+
 # _transcript_finalize <closing_msg>
 #   Shared teardown for both the EXIT handler and _transcript_detach:
 #   restore the original fds (closing each tee's input -> EOF), wait both
@@ -356,7 +422,7 @@ _transcript_exit_handler() {
 #   to the file (file-only, ordered last), strip ANSI into the final
 #   transcript, repoint latest.log, prune, and mark inactive. Best-effort.
 _transcript_finalize() {
-  local _closing="${1:-}"
+  local _closing="${1:-}" _published
   exec 1>&"${_TRANSCRIPT_ORIG_OUT}" 2>&"${_TRANSCRIPT_ORIG_ERR}"
   { exec {_TRANSCRIPT_ORIG_OUT}>&-; } 2>/dev/null || true
   { exec {_TRANSCRIPT_ORIG_ERR}>&-; } 2>/dev/null || true
@@ -366,19 +432,17 @@ _transcript_finalize() {
   if [[ -n "${_TRANSCRIPT_TEE_ERR_PID:-}" ]]; then
     wait "${_TRANSCRIPT_TEE_ERR_PID}" 2>/dev/null || true
   fi
+  _transcript_recover "$(dirname -- "${_TRANSCRIPT_FILE}")" "${_TRANSCRIPT_DAYS:-14}"
   if [[ -n "${_closing}" ]]; then
     _transcript_meta_line "INFO" "${_closing}" >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
   fi
   if [[ -f "${_TRANSCRIPT_RAW:-}" ]]; then
-    if _transcript_strip_ansi "${_TRANSCRIPT_RAW}" "${_TRANSCRIPT_FILE}" 2>/dev/null; then
-      rm -f -- "${_TRANSCRIPT_RAW}" 2>/dev/null
-    else
-      mv -f -- "${_TRANSCRIPT_RAW}" "${_TRANSCRIPT_FILE}" 2>/dev/null || true
-    fi
-    if declare -F _logrotate_repoint >/dev/null 2>&1; then
-      _logrotate_repoint "${_TRANSCRIPT_FILE}" "latest.log"
+    if _published="$(_transcript_publish "${_TRANSCRIPT_RAW}" 2>/dev/null)" &&
+       declare -F _logrotate_repoint >/dev/null 2>&1; then
+      _logrotate_repoint "${_published}" "latest.log"
     fi
   fi
+  _transcript_unlock
   _transcript_prune "$(dirname -- "${_TRANSCRIPT_FILE}")" \
     "${_TRANSCRIPT_KEEP:-20}" "${_TRANSCRIPT_DAYS:-14}"
   _TRANSCRIPT_ACTIVE=""
@@ -445,9 +509,7 @@ _transcript_begin() {
   _transcript_resolve_traceid _tid
   _ts="$(date -u '+%Y%m%dT%H%M%SZ' 2>/dev/null || printf 'unknown')"
   _TRANSCRIPT_FILE="$(_transcript_filename "${_root}" "${_verb}" "${_ts}" "${_tid:0:8}")"
-  _TRANSCRIPT_RAW="${_TRANSCRIPT_FILE}.raw"
-
-  if ! : > "${_TRANSCRIPT_RAW}" 2>/dev/null; then
+  if ! _transcript_open_raw 2>/dev/null; then
     _log_warn "${_verb}" transcript_file_unwritable || true
     return 0
   fi
@@ -464,7 +526,7 @@ _transcript_begin() {
 
   # Header meta lines: written directly to the capture (file only).
   {
-    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
+    _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}${_TRANSCRIPT_LOCK:+ owner_pid=$BASHPID}"
     _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
   } >> "${_TRANSCRIPT_RAW}" 2>/dev/null || true
 

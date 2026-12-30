@@ -65,6 +65,14 @@ phase and then detach before the interactive session (`run -d` is
 non-interactive and is captured in full). `log/` is git- and
 docker-ignored automatically.
 
+If a wrapper is killed before it finishes, its output stays in a
+`.log.raw` file. With `flock`, the next transcript for the same verb
+skips locked files and symbolic links. It converts unlocked files with
+an owner record to plain `.log` files, preserving their modification
+times so both retention limits apply. A recovered log may lack the
+completion line. Files without an owner record are removed only after
+`wrapper_transcript_days`. Without `flock`, leftover files stay in place.
+
 ```toml
 [logging]
 wrapper_transcript = true   # kill switch (default true)
