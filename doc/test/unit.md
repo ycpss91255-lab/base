@@ -4016,7 +4016,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `_run_errexit_bang: an unterminated allow region fails (#956)` | - |
 | `_run_errexit_bang: an unmatched allow-end fails (#956)` | - |
 
-### test/bats/unit/exec_sh_spec.bats (72)
+### test/bats/unit/exec_sh_spec.bats (73)
 
 Unit tests for `exec.sh` argument parsing, the container-running precheck,
 and i18n. Sandbox tree mirrors build_sh_spec.bats; `docker ps` reads from a
@@ -4075,6 +4075,7 @@ exit $?`; a failing pre-exec hook aborts before `compose exec` runs).
 | `exec.sh -- separator: standalone -- is consumed, CMD flows through (#289)` | - |
 | `exec.sh --detatch: rejects before calling docker` | - |
 | `exec.sh --detatch: four distinct localized errors suggest a standalone separator` | - |
+| `exec.sh -Z: rejects an unknown single-dash flag before calling docker` | - |
 | `exec.sh -- --version: preserves the container command` | - |
 | `exec.sh -- separator: lets a dash-leading CMD pass through (#289)` | - |
 | `exec.sh -- separator: works after -t TARGET (run.sh parity, #289)` | - |

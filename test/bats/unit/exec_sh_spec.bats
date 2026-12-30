@@ -319,6 +319,14 @@ teardown() {
   done
 }
 
+@test "exec.sh -Z: rejects an unknown single-dash flag before calling docker" {
+  printf '%s\n' '#!/usr/bin/env bash' 'touch "${TEMP_DIR}/docker.called"' > "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/exec.sh" -t devel -Z
+  assert_failure 2
+  assert_output --partial "-Z"
+  [[ ! -e "${TEMP_DIR}/docker.called" ]]
+}
+
 @test "exec.sh -- --version: preserves the container command" {
   echo "devel" > "${COMPOSE_PS_FILE}"
   run bash "${SANDBOX}/exec.sh" --dry-run -- --version
