@@ -279,3 +279,23 @@ $output"
   _expect README 2 --no-env 'Remove this option'
   assert_equal "${#lines[@]}" 2
 }
+
+@test "quiet recipes modules and aliases provide local commands unless commented out" {
+  mkdir -p script/local build
+  echo 'default:' > build/justfile.build
+  printf '%s\n' 'just build' 'just stop' > README
+  git add README
+  local declaration
+  for declaration in "#   mod? build 'build/justfile.build'" '@build:' "mod build 'build/justfile.build'" \
+    "mod? build 'build/justfile.build'" 'alias build := compile'; do
+    printf '%s\n' 'compile:' "$declaration" > script/local/justfile.local
+    _scan
+    _expect README 2 'just stop' 'just docker stop'
+    if [[ "$declaration" == '#'* ]]; then
+      _expect README 1 'just build' 'just docker build'
+      assert_equal "${#lines[@]}" 3
+    else
+      assert_equal "${#lines[@]}" 2
+    fi
+  done
+}
