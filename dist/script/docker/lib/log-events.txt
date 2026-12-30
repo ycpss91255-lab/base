@@ -217,6 +217,7 @@ upgrade_started
 dockerfile_migrations_reported
 upgrade_completed
 upgrade_subtree_pull_failed
+upgrade_tag_not_found
 upgrade_version_bumped
 upgrade_version_mismatch
 upgrade_rollback_started

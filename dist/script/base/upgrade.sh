@@ -417,6 +417,33 @@ _was_untracked_before_upgrade() {
   return 1
 }
 
+_check_failed_pull_remote() {
+  local _target="$1" _rc=0 _msg _cmd
+  git ls-remote --exit-code "${TEMPLATE_REMOTE}" "refs/tags/${_target}" "refs/heads/${_target}" >/dev/null 2>&1 || _rc=$?
+  case "${_rc}" in
+    0) return 0 ;;
+    2)
+      printf -v _cmd 'git ls-remote --tags %q' "${TEMPLATE_REMOTE}"
+      case "${_LANG:-en}" in
+        zh-TW) _msg="遠端找不到版本 ${_target}。列出可用版本：" ;;
+        zh-CN) _msg="远程仓库中找不到版本 ${_target}。列出可用版本：" ;;
+        ja) _msg="リモートにバージョン ${_target} が見つかりません。利用可能なバージョンを表示するコマンド：" ;;
+        *) _msg="Version ${_target} not found on the remote. List available versions:" ;;
+      esac
+      _error upgrade_tag_not_found "${_msg} ${_cmd}"
+      ;;
+    *)
+      case "${_LANG:-en}" in
+        zh-TW) _msg="無法讀取遠端儲存庫" ;;
+        zh-CN) _msg="无法读取远程仓库" ;;
+        ja) _msg="リモートリポジトリを読み取れません" ;;
+        *) _msg="Could not read remote repository" ;;
+      esac
+      _error upgrade_fetch_failed "${_msg}: ${TEMPLATE_REMOTE}"
+      ;;
+  esac
+}
+
 # _abort_failed_subtree_pull <rc> <target_ver>
 #   Clean up after a `git subtree pull` that did not complete, then abort.
 #
@@ -428,8 +455,7 @@ _was_untracked_before_upgrade() {
 #
 #   Aborting is safe for the same reason the exit rollback is: git-subtree
 #   refuses to run against a dirty tree, so every change the merge left is
-#   one this run made. A failure with no merge in progress (a bad tag, an
-#   unreachable remote) has nothing to clean and falls straight through.
+#   one this run made.
 #
 #   A rescue that itself fails is reported, never swallowed: the user is
 #   holding a mid-merge tree either way, and must hear which one it is.
@@ -448,6 +474,8 @@ _abort_failed_subtree_pull() {
       exit 1
     fi
     _log_warn upgrade upgrade_merge_aborted "display=subtree pull left a conflicted merge in progress; aborted it so the repo is not left mid-merge." "status=${_rc}"
+  else
+    _check_failed_pull_remote "${_target}"
   fi
 
   _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. A conflict here means ${TEMPLATE_REL}/ carries local edits that clash with ${_target} — the subtree is upstream-managed, so move those edits out of it and retry."
@@ -1260,12 +1288,6 @@ EOF
 main() {
   _transcript_begin  # capture this run's output (no-op if disabled)
 
-  # upgrade.sh is a human-facing `base` namespace recipe, so it
-  # accepts --lang and honors SETUP_LANG/$LANG via i18n.sh (sourced by
-  # _lib.sh). Its own messages are English-only pending the localized pass
-  # --lang is validated here so the flag is accepted, not an error,
-  # uniformly with the docker wrappers. Strip --lang <code> from argv
-  # before the positional dispatch below.
   local _LANG
   _resolve_lang _LANG
   local -a _args=()
