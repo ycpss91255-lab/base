@@ -10665,7 +10665,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (39)
+### test/bats/unit/transcript_spec.bats (41)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10758,6 +10758,8 @@ call begin + detach
 | `wiring: run/exec/setup_tui call both _transcript_begin and _transcript_detach (#608)` | - |
 | `transcript: 失去擁有者的 .log.raw 下次執行轉成去色 .log 並保留修改時間 (#2666)` | - |
 | `transcript: 復原後的 .log 納入 wrapper_transcript_keep 與 wrapper_transcript_days 保留規則 (#2666)` | - |
+| `transcript: 執行中背景程序持鎖的 .log.raw 不受下次執行影響 (#2666)` | - |
+| `transcript: 沒有擁有者記錄但逾期仍被背景程序持鎖的 .log.raw 鎖釋放後才刪除 (#2666)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 

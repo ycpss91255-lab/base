@@ -724,3 +724,81 @@ _transcript_lnav_pattern() {
   run cat "${TMP_DIR}/log/build/latest.log"
   assert_output --partial "plain stdout line"
 }
+
+@test "transcript: 執行中背景程序持鎖的 .log.raw 不受下次執行影響 (#2666)" {
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  local _killed_raw _live_raw _bg_pid _i
+  _killed_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  assert [ -f "${_killed_raw}" ]
+  bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    export TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'first half\n'
+    : > '${TMP_DIR}/ready'
+    _w=0
+    while [[ ! -e '${TMP_DIR}/go' && -d '${TMP_DIR}' && _w -lt 400 ]]; do
+      sleep 0.05
+      _w=\$(( _w + 1 ))
+    done
+    printf 'second half\n'
+    exit 0
+  " > /dev/null 2>&1 3>&- &
+  _bg_pid=$!
+  for (( _i = 0; _i < 400; _i++ )); do
+    [[ -e "${TMP_DIR}/ready" ]] && break
+    sleep 0.05
+  done
+  assert [ -e "${TMP_DIR}/ready" ]
+  _live_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  assert [ -f "${_live_raw}" ]
+  run bash -c 'exec 9<"$1"; flock -n 9' _ "${_live_raw}"
+  assert_failure
+  touch -d '30 days ago' "${_live_raw}"
+  _run_transcript_harness build "TRACEPARENT='00-33333333333333333333333333333333-aabbccddeeff0011-01'"
+  assert_success
+  assert [ -f "${_live_raw}" ]
+  assert [ ! -e "${_live_raw%.raw}" ]
+  assert [ ! -e "${_killed_raw}" ]
+  assert [ -f "${_killed_raw%.raw}" ]
+  : > "${TMP_DIR}/go"
+  wait "${_bg_pid}"
+  assert_equal "$(_count_build_files '*.log.raw')" 0
+  assert [ -f "${_live_raw%.raw}" ]
+  run cat "${_live_raw%.raw}"
+  assert_output --partial "first half"
+  assert_output --partial "second half"
+  assert_output --partial "transcript_complete exit_code=0"
+}
+
+@test "transcript: 沒有擁有者記錄但逾期仍被背景程序持鎖的 .log.raw 鎖釋放後才刪除 (#2666)" {
+  mkdir -p "${TMP_DIR}/log/build"
+  printf 'no owner record\n' > "${TMP_DIR}/log/build/held.log.raw"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/held.log.raw"
+  bash -c "
+    exec 9<'${TMP_DIR}/log/build/held.log.raw'
+    flock -n 9 || exit 1
+    : > '${TMP_DIR}/lock_ready'
+    _w=0
+    while [[ ! -e '${TMP_DIR}/lock_go' && -d '${TMP_DIR}' && _w -lt 400 ]]; do
+      sleep 0.05
+      _w=\$(( _w + 1 ))
+    done
+  " > /dev/null 2>&1 3>&- &
+  local _bg_pid=$! _i
+  for (( _i = 0; _i < 400; _i++ )); do
+    [[ -e "${TMP_DIR}/lock_ready" ]] && break
+    sleep 0.05
+  done
+  assert [ -e "${TMP_DIR}/lock_ready" ]
+  _run_transcript_harness build "TRACEPARENT='00-11111111111111111111111111111111-aabbccddeeff0011-01'"
+  assert_success
+  assert [ -f "${TMP_DIR}/log/build/held.log.raw" ]
+  : > "${TMP_DIR}/lock_go"
+  wait "${_bg_pid}"
+  _run_transcript_harness build "TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${TMP_DIR}/log/build/held.log.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/held.log" ]
+}
