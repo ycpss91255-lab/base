@@ -2300,6 +2300,7 @@ EOF
   # released `upgrade.sh` that this staging feeds never takes that branch.
   if [[ "${_resynced}" == "true" ]]; then
     _stage_resync_output
+    _warn_stale_setup_conf_refs "${REPO_ROOT}" "${TEMPLATE_REL}"
   fi
 
   # host preflight for the `just` runner. Runs on BOTH the new-repo
