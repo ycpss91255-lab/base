@@ -202,6 +202,38 @@ teardown() {
 # init.sh existing-repo path: sync + untrack the 15-repo drift case
 # ════════════════════════════════════════════════════════════════════
 
+_backup_names=(.env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml)
+
+_seed_old_backup_rules() {
+  _seed_existing_repo
+  local file
+  for file in .gitignore .dockerignore; do
+    {
+      printf '%s\n' '# managed by template (do not remove)'
+      printf '%s.bak.[0-9]*\n' "${_backup_names[@]}"
+    } >> "$file"
+  done
+  git add .gitignore .dockerignore
+}
+
+@test "init.sh keeps committed numbered backup examples intact (#3218)" {
+  _seed_old_backup_rules
+  local name file
+  for name in "${_backup_names[@]}"; do
+    file="$name.bak.1.example"
+    printf '%s\n' "$name" > "$file"
+    git add -f -- "$file"
+  done
+  git commit -qm examples
+  bash .base/dist/script/base/init.sh
+  for name in "${_backup_names[@]}"; do
+    file="$name.bak.1.example"
+    run git ls-files --error-unmatch -- "$file"
+    assert_success
+    git diff --exit-code HEAD -- "$file"
+  done
+}
+
 _seed_existing_repo() {
   # Mirror the v0.12.1-era 15-repo state: Dockerfile present (so init.sh
   # takes the existing-repo path), partial canonical .gitignore (`.env`
