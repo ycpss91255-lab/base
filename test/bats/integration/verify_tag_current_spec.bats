@@ -144,3 +144,149 @@ _step_index() {
     assert_failure
   done
 }
+
+_tag_name() {
+  case "$1" in
+    light) git -C "${REMOTE}" tag -f "$2" "$3" ;;
+    annotated) git -C "${REMOTE}" tag -f -a -m release "$2" "$3" ;;
+  esac
+}
+
+_verify_release() {
+  run --separate-stderr env GITHUB_REF="$1" GITHUB_SHA="${3:-${CHECKED}}" RELEASE_TAG="$2" bash "${SCRIPT}"
+}
+
+_assert_direct_refused() {
+  assert_failure 1
+  assert_output ''
+  [[ "${stderr}" == *"::error::"*"$1"* ]] || fail "the refusal does not say '$1': ${stderr}"
+  [[ "${stderr}" != *"not a re-run"* ]] || fail "the refusal says not a re-run: ${stderr}"
+  [[ "${stderr}" != *"the run that the current tag started"* ]] \
+    || fail "the refusal points to a tag-started run: ${stderr}"
+  [[ "${stderr,,}" == *"version"* ]] || fail "the refusal does not suggest another version: ${stderr}"
+  [[ "${stderr,,}" == *"commit"* ]] || fail "the refusal does not mention the tag commit: ${stderr}"
+  [[ "${stderr,,}" =~ publish|release ]] || fail "the refusal does not say how to release: ${stderr}"
+}
+
+_assert_unreadable() {
+  assert_failure 1
+  assert_output ''
+  [[ "${stderr}" == *"::error::"*"could not be read"*"re-run this run"* ]] \
+    || fail "the refusal does not say to re-run: ${stderr}"
+  [[ "${stderr}" != *"not a re-run"* ]] || fail "the refusal says the tag moved: ${stderr}"
+}
+
+@test "verify_tag_current.sh: a direct call with RELEASE_TAG admits a tag that does not exist yet" {
+  _verify_release refs/heads/main v1.2.3
+  assert_success
+  assert_output ''
+  git -C "${REMOTE}" branch refs/tags/v1.2.3 "${OTHER}"
+  _verify_release refs/heads/main v1.2.3
+  assert_success
+  assert_output ''
+}
+
+@test "verify_tag_current.sh: a direct call with RELEASE_TAG admits a tag that points at the checked commit" {
+  local _kind
+  for _kind in light annotated; do
+    _tag "${_kind}" "${CHECKED}"
+    _verify_release refs/heads/main v1.2.3
+    assert_success
+    assert_output ''
+  done
+}
+
+@test "verify_tag_current.sh: a direct call with RELEASE_TAG refuses a tag pointing at another commit, naming both commits" {
+  local _kind
+  for _kind in light annotated; do
+    _tag "${_kind}" "${OTHER}"
+    _verify_release refs/heads/main v1.2.3
+    _assert_direct_refused "refs/tags/v1.2.3"
+    _assert_direct_refused "${OTHER}"
+    _assert_direct_refused "${CHECKED}"
+  done
+}
+
+@test "verify_tag_current.sh: a direct call with RELEASE_TAG refuses when origin cannot be read" {
+  git remote set-url origin "file://${BATS_TEST_TMPDIR}/missing"
+  _verify_release refs/heads/main v1.2.3
+  _assert_unreadable
+}
+
+@test "verify_tag_current.sh: a tag run with matching RELEASE_TAG admits a tag pointing at the checked commit" {
+  local _kind
+  for _kind in light annotated; do
+    _tag "${_kind}" "${CHECKED}"
+    _verify_release refs/tags/v1.2.3 v1.2.3
+    assert_success
+    assert_output ''
+  done
+}
+
+@test "verify_tag_current.sh: a tag run with matching RELEASE_TAG refuses a moved tag, naming both commits" {
+  local _kind
+  for _kind in light annotated; do
+    _tag "${_kind}" "${OTHER}"
+    _verify_release refs/tags/v1.2.3 v1.2.3
+    _assert_refused "refs/tags/v1.2.3"
+    _assert_refused "${OTHER}"
+    _assert_refused "${CHECKED}"
+  done
+}
+
+@test "verify_tag_current.sh: a tag run with matching RELEASE_TAG refuses a deleted tag" {
+  _verify_release refs/tags/v1.2.3 v1.2.3
+  _assert_refused 'refs/tags/v1.2.3 no longer exists'
+  git -C "${REMOTE}" branch refs/tags/v1.2.3 "${CHECKED}"
+  _verify_release refs/tags/v1.2.3 v1.2.3
+  _assert_refused 'refs/tags/v1.2.3 no longer exists'
+}
+
+@test "verify_tag_current.sh: a tag run with matching RELEASE_TAG refuses when origin cannot be read" {
+  _tag light "${CHECKED}"
+  git remote set-url origin "file://${BATS_TEST_TMPDIR}/missing"
+  _verify_release refs/tags/v1.2.3 v1.2.3
+  _assert_unreadable
+}
+
+@test "verify_tag_current.sh: RELEASE_TAG differing from GITHUB_REF checks RELEASE_TAG and allows it to be absent or match" {
+  local _kind
+  _tag_name light v1.0.0 "${OTHER}"
+  _verify_release refs/tags/v1.0.0 v1.2.3
+  assert_success
+  assert_output ''
+  for _kind in light annotated; do
+    _tag_name "${_kind}" v1.2.3 "${CHECKED}"
+    _verify_release refs/tags/v1.0.0 v1.2.3
+    assert_success
+    assert_output ''
+  done
+}
+
+@test "verify_tag_current.sh: RELEASE_TAG differing from GITHUB_REF refuses when RELEASE_TAG points at another commit or cannot be read" {
+  local _kind
+  _tag_name light v1.0.0 "${CHECKED}"
+  for _kind in light annotated; do
+    _tag_name "${_kind}" v1.2.3 "${OTHER}"
+    _verify_release refs/tags/v1.0.0 v1.2.3
+    _assert_direct_refused "refs/tags/v1.2.3"
+    _assert_direct_refused "${OTHER}"
+    _assert_direct_refused "${CHECKED}"
+  done
+  git remote set-url origin "file://${BATS_TEST_TMPDIR}/missing"
+  _verify_release refs/tags/v1.0.0 v1.2.3
+  _assert_unreadable
+}
+
+@test "verify_tag_current.sh: an empty RELEASE_TAG keeps the unset tag-ref behaviour and messages" {
+  _verify_release refs/heads/main ""
+  _assert_refused 'refs/heads/main is not a tag'
+  _tag light "${CHECKED}"
+  _verify_release refs/tags/v1.2.3 ""
+  assert_success
+  assert_output ''
+  _tag light "${OTHER}"
+  _verify_release refs/tags/v1.2.3 ""
+  _assert_refused "${OTHER}"
+  _assert_refused "${CHECKED}"
+}
