@@ -107,6 +107,34 @@ a refusal as "do not release".
 | `abi-gate: refuses an unparseable upstream compat declaration` | A declaration the gate cannot parse is not a satisfied constraint. It is refused rather than dropped, which is what an ignored unreadable input amounts to. |
 | `abi-gate: a refusal prints nothing on stdout and names the dependency` | The fail-closed property the wiring rests on. A refusal that printed a partial decision would leave an output key for a later job to gate on. It writes to stderr only, so there is no `decision` key at all, and the dependency is named there for whoever reads the log. |
 
+### test/bats/unit/acceptance_runtime_spec.bats (23)
+
+| Test | Description |
+|------|-------------|
+| `acceptance custom runtime: applies non-default settings, verifies all six, cleans up and restores config (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when environment does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when .env.local does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when volumes mount content does not match (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when bridge port mapping does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when resources.shm_size does not take effect (#2706)` | - |
+| `acceptance custom runtime: fails with setting and values when custom stage container is not running (#2706)` | - |
+| `acceptance custom runtime: catches flapping custom stage whose RestartCount rises after initial check (#2706)` | - |
+| `acceptance custom runtime: cleans up this run's containers, networks and volumes on failure without touching other runs (#2706)` | - |
+| `acceptance custom runtime: fails when a run-scoped volume remains after teardown (#2706)` | - |
+| `acceptance custom runtime: names environment and the expected value when the variable is absent from the container (#2706)` | - |
+| `acceptance custom runtime: names .env.local and the expected value when the variable is absent from the container (#2706)` | - |
+| `acceptance custom runtime: names volumes and the expected content when the mount is absent from the container (#2706)` | - |
+| `acceptance custom runtime: reports setting, expected and actual on one ERROR line for every mismatch (#2706)` | - |
+| `acceptance custom runtime: catches a custom stage that exits after the first check with RestartCount still 0 (#2706)` | - |
+| `acceptance custom runtime: removes the custom stage container, network and volume when the stage check fails (#2706)` | - |
+| `acceptance custom runtime: restores .env, .env.generated and compose.yaml and removes accept-probe after leaving (#2706)` | - |
+| `acceptance custom runtime: waits between repeated custom stage checks separately from prune sleep (#2706)` | - |
+| `acceptance custom runtime: fails and names container when listing containers fails during cleanup (#2706)` | - |
+| `acceptance custom runtime: fails and names network when listing networks fails during cleanup (#2706)` | - |
+| `acceptance custom runtime: fails and names volume when listing volumes fails during cleanup (#2706)` | - |
+| `acceptance custom runtime: runs setup apply only once and only after writing custom settings (#2706)` | - |
+| `acceptance custom runtime: deletes .env.generated and compose.yaml before the setup apply that uses custom settings (#2706)` | - |
+
 ### test/bats/unit/action_ref_agreement_lint_spec.bats (20)
 
 | Test | Description |
@@ -777,7 +805,7 @@ name, which is exactly the set the compose emitter drops.
 | `stage_names: a missing Dockerfile fails naming the path it looked for` | An unreadable Dockerfile is not "no stages", it is "we do not know". Answering an empty roster there is how a worker skips a build and calls it a pass, and the path has to be in the message or the operator cannot tell which file it failed to find. |
 | `stage_names: an empty DOCKERFILE path fails loudly` | The unset-input case, which a workflow reaches by forgetting one `env:` line. It has to fail at the reader naming the variable, because the alternative -- an empty roster from an empty path -- is a build the worker quietly declines to run. |
 
-### test/bats/unit/build_worker_yaml_spec.bats (90)
+### test/bats/unit/build_worker_yaml_spec.bats (94)
 
 Structural assertions for `.github/workflows/build-worker.yaml` (#195 + #243
 + #272 + #273 + #378 b1). Reusable workflows are not exec'd by these tests;
@@ -930,6 +958,10 @@ matching fails instead of reporting a clean scan
 | `build-worker.yaml: an extra stage with no -test companion gets one cache-export warn call, labelled with the stage (base#1602)` | The extra-stages loop drives buildx itself, so its warn calls are not steps the outcome gate can reach: each build that RUNS is followed by one cache_export_warn.sh call labelled with its stage, and a -test companion the Dockerfile does not declare is neither built nor warned about (base#1602). The warn script runs for real against the stubbed docker; its `::warning` lines are what a job log would show. |
 | `build-worker.yaml: an extra stage and its -test companion each get one cache-export warn call, labelled with their own stage (base#1602)` | The -test companion is a build of its own with its own cache export, so when the Dockerfile declares it and it RUNS, it is followed by its own warn call labelled with its own stage, not folded into the stage's (base#1602). Two builds ran, so the log carries two warn lines. |
 | `build-worker.yaml + self-test.yaml: every cache-to build step is followed by a warn step gated on its own outcome (base#1602)` | ignore-error=true turns a failed cache export green, so each build that requests one must be followed by a step that reads that build's own record and warns (base#1602). The warn step is gated on the build's outcome: GitHub's steps context gives a skipped step outcome `skipped` and a failed one `failure`, so `steps.<id>.outcome == 'success'` runs the warn only after a build that ran and passed, never after a build skipped by its own `if:` and never on top of a red build. The 6-line roster is the enumeration of every step with `with.cache-to` in both files (the four build-worker steps and the two test-tools builders, base#1588), so a new producer without a warn step, or a gate naming another step, fails here. |
+| `build-worker.yaml: the 4 warn steps pass only buildx.build.ref JSON in BUILD_METADATA with empty-string fallback (base#2608)` | - |
+| `build-worker.yaml: no env value carries a whole outputs.metadata (base#2608)` | - |
+| `build-worker.yaml: an extra stage build whose metadata exceeds one environment string still gets its cache-export warn call (base#2608)` | - |
+| `build-worker.yaml: the extra-stages warn calls receive only buildx.build.ref in BUILD_METADATA (base#2608)` | - |
 | `build-worker.yaml: the buildx cache has exactly one backend, chosen by no input (#980)` | The deletion asserted as a property rather than as the absence of one string. `cache_backend: registry` could never work -- its cache export needed `packages: write` on a job that declares a read-only block, and a called job gets exactly the block it declares (#957) -- so every line reachable only through it was unreachable from the day it shipped. What must not come back is any SECOND cache backend selected by an input, because `permissions:` accepts no expression and the next one is unreachable for the same reason. |
 | `build-worker.yaml: cache_variant default preserves zero-diff for single-call callers (#272)` | - |
 | `build-worker.yaml: declares path-filter job (#273)` | - |
@@ -3535,7 +3567,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (195)
+### test/bats/unit/dockerfile_migrate_spec.bats (199)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3639,6 +3671,10 @@ force-rewrite).
 | `migration (runtime-dir-copy): an already-collapsed dir COPY is left alone (#971)` | The collapsed COPY names the same directory as the per-file ones; only a helper file name may fire. |
 | `migration (runtime-dir-copy): dispatcher run twice collapses exactly once (#971)` | - |
 | `migration (runtime-dir-copy): detect false when no helper COPY is present (#971)` | Firing on a file that names no helper would put this migration in every repo's report line. |
+| `migration (runtime-dir-copy): collapses CRLF unquoted helper COPYs across every awk (base#2145)` | - |
+| `migration (runtime-dir-copy): preserves quotes for CRLF quoted destinations across every awk (base#2145)` | - |
+| `migration (runtime-dir-copy): skips CRLF backslash-continued COPY and warns across every awk (base#2145)` | - |
+| `migration (runtime-dir-copy): preserves per-line endings in mixed CRLF and LF files across every awk (base#2145)` | - |
 | `apply_migrations heals the runtime COPYs every real consumer actually carries (#971)` | - |
 | `migration 5 (hadolint): DL3007 pins bats/alpine :latest tags (#567)` | - |
 | `migration 5 (hadolint): DL3046 adds useradd -l (#567)` | - |
@@ -3770,7 +3806,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (6)
+### test/bats/unit/drift_spec.bats (30)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3783,6 +3819,30 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `_check_setup_drift stays silent with a grep that supports -P (base#1644)` | - |
 | `_check_setup_drift returns non-zero when conf hash changes` | - |
 | `_check_setup_drift returns non-zero when GPU detection changes` | - |
+| `setup check-drift reports pending retirement when upgraded INI matches converted TOML (#3037)` | - |
+| `setup apply retires deferred INI layers preserving prior backups, permissions, and deduplication (#3037)` | - |
+| `setup apply prints distinct localized backup restore commands when retiring deferred INI (#3037)` | - |
+| `setup apply and check-drift keep INI modified after upgrade and warn in four locales (#3037)` | - |
+| `setup apply decides each INI layer on its own when only one was modified after upgrade (#3037)` | - |
+| `during INI and TOML coexistence build, run, and setup apply agree and preserve setup.toml edits (#3037)` | - |
+| `setup apply keeps deferred INI files and exits non-zero when backup destination is unusable (#3037)` | - |
+| `setup apply --output keeps deferred INI files and backups untouched until plain apply (#3037)` | - |
+| `setup check-drift names pending INI source and target and still reports other drift (#3037)` | - |
+| `setup check-drift prints distinct localized pending INI notices in four locales (#3037)` | - |
+| `setup check-drift aborts non-zero on internal hash or uid errors instead of suppressing errexit (#3037)` | - |
+| `setup apply and check-drift fail with reason and keep INI files when git index is unreadable (#3037)` | - |
+| `setup apply --local-conf retires shared INI while leaving default local INI untouched and silent until plain apply (#3037)` | - |
+| `setup check-drift and apply print the git error itself when the git index is corrupt (#3037)` | - |
+| `setup skips tracking and warnings without conversion records inside and outside Git (#3037)` | - |
+| `setup apply in a child leaves matching INI and the parent conversion pending (#3037)` | - |
+| `setup reports conversion path failure without consuming either INI (#3037)` | - |
+| `setup checks tracking only for the INI layer that has a conversion record (#3037)` | - |
+| `setup outside Git keeps both INI layers without printing any Git error (#3037)` | - |
+| `setup in a child ignores the parent conversion for every INI, TOML, and tracking state (#3037)` | - |
+| `setup keeps recorded INI content when the converted TOML was deleted (#3037)` | - |
+| `upgrade init in a child records its own conversion and both directories retire their INI (#3037)` | - |
+| `setup reads a gitfile without a trailing newline and retires only recorded INI (#3037)` | - |
+| `setup preserves unrecorded INI with an empty gitfile (#3037)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 
@@ -4761,7 +4821,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (78)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (102)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4854,6 +4914,30 @@ the source INI where it was, writes no target, and says so
 | `_migrate_ini_to_toml converts with no record to write to (base#1148)` | The record is a hand-off to init.sh and the lib is also sourced on its own -- by this spec, and by anything converting outside a resync. A bare call to a function that is not there would print a "command not found" into the middle of a migration's own output. |
 | `_ini_to_toml_commit declines a candidate the --kv load refuses (base#1397)` | The commit gate exists so a conversion the loader cannot read is never committed in place of the INI. It parsed in the bridge's default JSON mode, while the loader reads through `--kv`, which is stricter: `[x] volume = [{a = 1}]` is valid TOML, but `--kv` refuses an array of tables that no numbered family carries (base#1307). The gate committed such a file, and the next load failed on it. Driven at the gate itself, because the converter does not currently emit this shape -- the gate is what must hold whatever the converter emits. |
 | `_ini_to_toml_commit's verdict is the --kv loader's verdict (base#1397)` | The invariant behind the case above: for any candidate, the gate's verdict is the loader's verdict. A gate that accepts what `toml_bridge_merge --kv` refuses commits an unloadable file; one that refuses what the loader accepts blocks a good migration. One candidate of each kind, each compared verdict for verdict. |
+| `upgrade init keeps untracked .setup.conf and .setup.conf.local with prior backups and emits upgrade_state (#3037)` | - |
+| `upgrade init prints distinct localized deferred-move notices in four locales (#3037)` | - |
+| `upgrade init also defers when invoked by a legacy upgrade.sh without _WRAPPER_VERB (#3037)` | - |
+| `init does not defer INI backup unless both upgrade caller and subtree upgrade merge match (#3037)` | - |
+| `upgrade init still retires a git-tracked .setup.conf while keeping untracked .setup.conf.local (#3037)` | - |
+| `upgrade init does not overwrite edited setup.toml or setup.local.toml and warns naming both INI layers (#3037)` | - |
+| `second upgrade after a user commit without build still retires untouched INI on later apply (#3037)` | - |
+| `second upgrade after a committed setup.toml edit keeps that edit and still retires the untouched local INI on build (#3037)` | - |
+| `upgrade init keeps active TOML and warns when INI is edited after a previous upgrade succeeded (#3037)` | - |
+| `upgrade init does not overwrite TOML when reading a legacy conversion record without merge commit (#3037)` | - |
+| `upgrade init backs up leftover TOML via shared backup numbering before overwriting on rollback retry (#3037)` | - |
+| `upgrade init refuses to overwrite leftover TOML and exits non-zero when TOML backup fails (#3037)` | - |
+| `upgrade init fails with reason and touches no files when git ls-files exits non-1 (#3037)` | - |
+| `upgrade init replaces dangling TOML symlinks with converted files and preserves valid symlinks (#3037)` | - |
+| `upgrade init succeeds when existing TOML does not need reading an unreadable INI (#3037)` | - |
+| `upgrade init keeps active local TOML when INI is edited after a rolled-back upgrade was retried successfully (#3037)` | - |
+| `upgrade init succeeds with an unreadable INI when the converted TOML is unchanged since a successful upgrade (#3037)` | - |
+| `upgrade init keeps active TOML when only a later upgrade was rolled back and INI is edited before retry (#3037)` | - |
+| `upgrade init skips ancestry checks for unchanged INI after a pruned merge (#3037)` | - |
+| `upgrade init treats a pruned merge as rollback only for unedited TOML (#3037)` | - |
+| `upgrade retry keeps real local TOML backups private and out of Git and Docker (#3037)` | - |
+| `upgrade init skips tracking for existing TOML without conversion records (#3037)` | - |
+| `upgrade init keeps active TOML when INI is edited after a pruned merge was retried successfully (#3037)` | - |
+| `upgrade init leaves recorded files alone when Git lookups fail (#3037)` | - |
 
 ### test/bats/unit/init_existing_repo_signals_spec.bats (6)
 
@@ -6991,19 +7075,15 @@ naming the path and what its absence costs.
 | `release-archive: refuses a manifest path that escapes the repo root (#914)` | Same escape guard on the declared paths |
 | `release-archive: --list prints the declared payload with its required/optional split` | The payload contract is readable without running an archive |
 
-### test/bats/unit/release_notes_spec.bats (28)
+### test/bats/unit/release_notes_spec.bats (72)
 
 | Test | Description |
 |------|-------------|
 | `release_notes.sh: an RC tag's notes are that RC's own entries` | The base case the twelve below deviate from, and the one that pins that the `## [tag]` heading itself is NOT part of the body: the release page already prints the tag as its title, so emitting it again is a duplicated heading on every page. |
 | `release_notes.sh: a tag with no section DIES rather than emitting an empty body` | The regression the whole script exists for. The awk it replaces exited 0 on no match and wrote an empty file, which action-gh-release publishes without complaint, so a renamed heading shipped a release whose whole body was GitHub's PR-title list. Only a refusal makes that visible at tag push. |
-| `release_notes.sh: a section whose body carries no entry DIES` | Finding the section is not the same question as finding release notes. The measured v0.42.0 shape is a promoted final whose entire section is a paragraph pointing at its RCs, so a check that only asks whether the tag was found passes on a body worth nothing to a reader. |
-| `release_notes.sh: a promoted final release's notes are the union of its RCs` | This project cuts RCs and promotes one unchanged, so a final tag's own section says little and the entries sit under headings a reader of vX.Y.0 has no interest in. One heading per category across the whole union is what makes the page complete without republishing RC structure as if it were history. The final's own paragraph rides above that union rather than being dropped: see the prose-only case below for why a pointer and a summary are the same shape to this script. |
-| `release_notes.sh: categories are emitted in the locked roster order` | The union merges by category, which is a few lines only because the headings come from a known set. This is where the locked roster pays for itself: the page opens with BREAKING rather than in whatever order the RCs happened to land in. |
-| `release_notes.sh: a final release with its own entries keeps its lead paragraph` | The union must add, not replace. A final release that says something of its own is the one part written for the release page itself, and losing it to the merge would silently delete the only prose a human aimed at that page. |
-| `release_notes.sh: a promoted final release's prose-only lead is published` | The same lead, in the shape a promoted release actually has: prose with no `### ` of its own, because the entries are under the RCs. The keep rule asked for a `- ` bullet in the lead or a category heading in the section, so a paragraph of upgrade instructions aimed at the release page was deleted from it -- and the entry-count postcondition cannot see a loss that is not a bullet. A pointer at the RCs is the same shape, so this publishes both: prose a human can read and correct, rather than prose the script decided for them was not worth publishing. |
-| `release_notes.sh: a final section's entries above its first category heading survive the union` | Measured on the real v0.29.0: a promoted final whose section carries no `### ` of its own, and whose pointer prose ends in three bullets naming the downstream propagation queued for it. Those bullets are entries, and the pointer-paragraph rule dropped the whole lead including them -- silently, and with `generate_release_notes: false` there is no second source for what it dropped. |
-| `release_notes.sh: an RC's entries above its first category heading survive the union` | The other half of the same drop, and the unconditional one: an RC's entries above its first `### ` were discarded for every release, whatever the final section looked like. Measured on the real v0.29.0-rc1, whose two headline bullets are the only place the release says what it is. |
+| `release_notes.sh: a section whose body carries no entry DIES` | - |
+| `release_notes.sh: categories are emitted in the locked roster order` | - |
+| `release_notes.sh: an RC's entries above its first category heading survive assembly` | - |
 | `release_notes.sh: an assembled body that lost an entry is refused, not published` | The completeness guard was `grep -q '^- '` over the whole body, which passes as long as ONE bulleted category survived -- so the merge losing an entry it could not file was indistinguishable from a release with one category. The postcondition is per-entry: what the sections hold is what the page carries, or the release fails here rather than shipping short. |
 | `release_notes.sh: the completeness count does not share the merge's fence reader` | The postcondition exists to catch the shape the merge was not written for, so it must not ask the merge's own reader what the sources hold. It used to: both counts ran the same fence state, so any section that state mis-read was subtracted from BOTH sides and the release shipped short at exit 0 -- the one class of shape the count claims to turn into a refusal. It now counts a `- ` at column 0 wherever it stands, which can only over-count, and an over-count only ever fires early. |
 | `release_notes.sh: a section with no lead paragraph does not open with a blank line` | The guard tests the lead ARRAY's length, and a `## [tag]` heading is always followed by a blank line, so the array is never empty -- only ever blank. Every assembled body therefore opened with a stray blank line, on every release page, and nothing but an assertion on the first line can see it. |
@@ -7013,16 +7093,64 @@ naming the path and what its absence costs.
 | `release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)` | - |
 | `release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)` | - |
 | `release_notes.sh: the completeness count ignores where sections of other series files start (#1034)` | - |
-| `release_notes.sh: an empty final section directly above its RC does not count the RC twice (#1034)` | - |
 | `release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)` | - |
 | `release_notes.sh: the completeness count stops at the next section after a link definition (#1034)` | - |
 | `release_notes.sh: the completeness count includes an entry directly under the version heading (#1034)` | - |
-| `release_notes.sh: the completeness count adds up every RC of a promoted final release (#1034)` | - |
 | `release_notes.sh: a tag present in two series files is refused` | The split's own failure mode: a section copied rather than moved leaves two answers to what shipped in this tag. Picking either silently puts one of them on a page nobody can correct afterwards, so the ambiguity is refused instead of ordered away. |
-| `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | Measured on the real tree: v0.42's RC union is 326,932 characters against GitHub's 125,000 cap, so the API answers the tag push with a 422 after every gate has gone green. Refusing here fails the release with our message and both numbers, and refuses rather than truncates because a page silently missing entries is the failure this script exists to stop. |
+| `release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers` | - |
 | `release_notes.sh: the version being released has exactly one section in the live tree` | The regression stated as a property of the REAL tree rather than of a fixture, so it still holds for a version whose notes are too large to assemble. This is the assertion that would have caught a doc-only heading rename before the release job ran on it. |
-| `release_notes.sh: a real released tag assembles from the live tree` | Every other case drives a scratch fixture, so without this the spec could pass in full against a changelog shaped nothing like the one that ships. v0.41.0 rather than `.version`, because v0.42's released text predates the entry cap and is refused for size -- a fact about history, not about this script. |
-| `release_notes.sh: the v0.42 RC union is the size the comments quote (#926)` | The figure this file and release_notes.sh quote in four places -- the size of v0.42's RC union -- is the one part of the refusal a reader cannot check by reading, and every copy of it said 326,638 for a script that printed 326,637. The extra character is the newline printf adds after the body, which the cap is deliberately not measured over. Pinning it here makes the quoted figure a thing that fails rather than a thing that drifts: the case above asserts only on '125000', so nothing measured the other number in the same message. It has moved once since, to 326,932, when publishing the final section's lead paragraph added that paragraph to the union -- caught in all four places by this case. |
+| `release_notes.sh: a real released tag assembles from the live tree` | - |
+| `release_notes.sh: a final release outputs its summary, full upgrade steps, and series link without merging RCs or categories (#2132)` | - |
+| `release_notes.sh: oversized RC sections do not refuse a concise final release (#2132)` | - |
+| `release_notes.sh: a final release whose own body exceeds the byte limit is refused without truncation (#2132)` | - |
+| `release_notes.sh: the release-body limit is enforced in bytes at the exact 125000 boundary (#2132)` | - |
+| `release_notes.sh: an RC tag keeps its exact entries without adding a final series link (#2132)` | - |
+| `release_notes.sh: the version in .version assembles release notes from the live tree (#2132)` | - |
+| `release_notes.sh: a final release without a summary is refused, naming file and section (#2132)` | - |
+| `release_notes.sh: a final release without an upgrade steps heading is refused, naming file and section (#2132)` | - |
+| `release_notes.sh: an upgrade steps heading after the first category heading does not count as lead (#2132)` | - |
+| `release_notes.sh: an upgrade steps heading with only blank lines or HTML comments is refused (#2132)` | - |
+| `release_notes.sh: an upgrade steps heading followed immediately by another bold heading is refused (#2132)` | - |
+| `release_notes.sh: upgrade steps targeting an RC in commands, workflows, or images are refused (#2132)` | - |
+| `release_notes.sh: multiple RC targets across the lead after upgrade steps heading are all reported (#2132)` | - |
+| `release_notes.sh: mentioning a final version on the same line does not excuse an RC target without an intermediate marker (#2132)` | - |
+| `release_notes.sh: a numbered step declaring an intermediate RC allows that RC across continuations and code fences (#2132)` | - |
+| `release_notes.sh: an intermediate RC exception does not permit other RCs or other numbered steps (#2132)` | - |
+| `release_notes.sh: mentioning an RC as the source version is allowed (#2132)` | - |
+| `release_notes.sh: a final release publishes its lead text unchanged, line for line (#2132)` | - |
+| `release_notes.sh: a patch release links its own tag and the series file that holds it (#2132)` | - |
+| `release_notes.sh: a link definition inside the upgrade steps never cuts the steps below it silently (#2132)` | - |
+| `release_notes.sh: an RC whose own steps target an RC is published exactly as written (#2132)` | - |
+| `release_notes.sh: a final release counts its series link toward the exact 125000-byte limit (#2132)` | - |
+| `release_notes.sh: an RC target after a final one and a worker placeholder reference are refused with the line (#2132)` | - |
+| `release_notes.sh: an intermediate RC does not excuse another RC sharing its leading digits (#2132)` | - |
+| `release_notes.sh: an intermediate RC excuses neither earlier steps, a two-digit next step, nor a later paragraph (#2132)` | - |
+| `release_notes.sh: numbered lines nested or fenced inside an intermediate step stay part of it (#2132)` | - |
+| `release_notes.sh: inline code containing an HTML comment opener does not mask later RC targets (#2132)` | - |
+| `release_notes.sh: inline code containing an HTML comment opener in summary or steps still stops at categories and next sections (#2132)` | - |
+| `release_notes.sh: an unclosed HTML comment reaching the next section or end of file is refused (#2132)` | - |
+| `release_notes.sh: an RC target inside a closed HTML comment written as inline code is refused with the line (#2132)` | - |
+| `release_notes.sh: an unclosed HTML comment before the first category is refused, naming file and section (#2132)` | - |
+| `release_notes.sh: upgrade commands with --lang, single quotes, or backslash continuation targeting an RC are refused (#2132)` | - |
+| `release_notes.sh: intermediate RC exception applies to --lang, single quotes, and backslash continuation (#2132)` | - |
+| `release_notes.sh: bold-prefixed prose after upgrade steps heading does not end steps, while whole-line bold headings still do (#2132)` | - |
+| `release_notes.sh: an unindented continuation without a preceding blank line stays in the intermediate step, while one after a blank line ends it (#2132)` | - |
+| `release_notes.sh: final release refusal messages explain the specific fix with file and section for each failure cause (#2132)` | - |
+| `release_notes.sh: final oversize, RC oversize, and empty RC refusals each give accurate guidance (#2132)` | - |
+| `release_notes.sh: an unclosed code fence in a final release lead reaching the next section or end of file is refused (#2132)` | - |
+| `release_notes.sh: every continued upgrade command targeting an RC is reported, and a source RC mentioned after a final command is not (#2132)` | - |
+| `release_notes.sh: a blank line earlier in an intermediate step does not detach an unindented continuation that directly follows text or a fence (#2132)` | - |
+| `release_notes.sh: RC target and unclosed comment refusals state the corrective action apart from the path and the quoted line (#2132)` | - |
+| `release_notes.sh: a code fence left open in a final release lead is named in the refusal and is not closed by a fence in the RC section below (#2132)` | - |
+| `release_notes.sh: a non-version level-two heading outside code fences ends the final section (#2132)` | - |
+| `release_notes.sh: a closed code fence containing a non-version '## ' line preserves the lead verbatim while an unclosed fence still stops at '## [' (#2132)` | - |
+| `release_notes.sh: an RC assembly or final trim failure after partial output exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC source entry count failure with no output exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC emitted entry count failure exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: a backtick-wrapped intermediate RC allows only that RC within the same step (#2132)` | - |
+| `release_notes.sh: an RC section read failure that keeps every entry exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC lead trim failure inside assembly exits non-zero with empty stdout (#2132)` | - |
+| `release_notes.sh: an RC category trim failure that keeps every entry exits non-zero with empty stdout (#2132)` | - |
 
 ### test/bats/unit/release_ref_spec.bats (14)
 
@@ -8419,7 +8547,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (257)
+### test/bats/unit/setup_cmd_spec.bats (259)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8485,6 +8613,8 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `set --local writes setup.local.toml and leaves setup.toml alone (#893)` | - |
 | `set without --local still writes setup.toml (#893)` | - |
 | `set --local reports the gitignored file it created (#893)` | - |
+| `set --local creation notice describes key override and whole-list replacement (#2597)` | - |
+| `set --local creation notice never claims a whole section is replaced (#2597)` | - |
 | `set warns, names the section and points at --local when .local shadows it (#893)` | - |
 | `set does not warn about a section the local layer does not define (#893)` | - |
 | `set --local does not warn about the file it is writing (#893)` | - |
@@ -8693,6 +8823,43 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `show tells a dotless spec from a split it could not make (base#1185)` | base#1185 -- the splitter gained a second way to answer non-zero, and `show` was reading both as "this spec names a whole section" |
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
+
+### test/bats/unit/setup_compose_handover_spec.bats (32)
+
+| Test | Description |
+|------|-------------|
+| `apply updates an untouched generated compose.yaml with no backup or notice (base#2852)` | - |
+| `apply after a setup.toml change updates an untouched compose.yaml with no backup (base#2852)` | - |
+| `apply updates a legacy compose.yaml without checksum when it has no extra lines (base#2852)` | - |
+| `apply replaces an empty compose.yaml without a backup or notice (base#2852)` | - |
+| `apply refuses a symlinked or directory compose.yaml and leaves everything unchanged (base#2852)` | - |
+| `apply without backing up compose.yaml does not add compose backup entries to ignore lists (base#2852)` | - |
+| `apply backs up a hand-written compose.yaml and warns with setup.toml (base#2852)` | - |
+| `apply treats the marker below the first line as hand-written compose.yaml (base#2852)` | - |
+| `apply writes a body checksum on compose.yaml and backs up an edited copy (base#2852)` | - |
+| `apply backs up a generated compose.yaml when a comment line is added (base#2852)` | - |
+| `apply backs up a legacy compose.yaml without checksum when it has extra lines (base#2852)` | - |
+| `apply keeps an existing compose.yaml.bak and takes the next number (base#2852)` | - |
+| `apply does not take a link to compose.yaml for its backup (base#2852)` | - |
+| `apply reuses an existing compose.yaml backup with identical content (base#2852)` | - |
+| `apply again after backing up compose.yaml adds no second backup (base#2852)` | - |
+| `apply keeps the backup mode no wider than compose.yaml (base#2852)` | - |
+| `apply --output backs up a hand-written compose.yaml in the output directory (base#2852)` | - |
+| `apply --quiet still warns where compose.yaml was backed up (base#2852)` | - |
+| `apply warns about compose.yaml backup in all four languages for every reason (base#2852)` | - |
+| `apply emits compose_backup_saved json log with backup and reason fields (base#2852)` | - |
+| `apply preserves both hand-written .env and hand-written compose.yaml in one commit (base#2852)` | - |
+| `apply preserves both .env.bak and compose.yaml.bak with merged ignore entries (base#2852)` | - |
+| `apply ignores compose.yaml backups in git and docker when a backup is saved (base#2852)` | - |
+| `apply rolls back everything with no staging dir left when compose backup path is a directory (base#2852)` | - |
+| `apply rolls back everything with no staging dir left when compose backup write fails (base#2852)` | - |
+| `apply restores every file when any step of saving compose.yaml fails (base#2852)` | - |
+| `apply keeps compose.yaml when a linked ignore list cannot be updated (base#2852)` | - |
+| `apply backs up a single-line .env without trailing newline starting with the generated marker when .env.local exists (base#2852)` | - |
+| `apply updates a compose.yaml holding only the generated marker without trailing newline and saves no backup (base#2852)` | - |
+| `apply updates a single-line compose.yaml without trailing newline when the checksum matches the empty body (base#2852)` | - |
+| `apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)` | - |
+| `apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
@@ -8992,7 +9159,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `setup set ignores header-like line inside multiline string when updating next array entry (#2982)` | - |
 | `setup set ignores header-like line inside multiline string when counting array entries (#2982)` | - |
 
-### test/bats/unit/setup_spec.bats (138)
+### test/bats/unit/setup_spec.bats (157)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -9147,6 +9314,25 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply still accepts a per-stage key, [logging.<svc>] and a free-form reader key (base#1328)` | - |
 | `apply still accepts the free-form [build] named keys and lifts them into build args (base#1328)` | - |
 | `remove on an unparsable setup.toml reports the parse failure, not a missing key (base#1398)` | `remove` on a layer that is there but cannot be parsed must say the file is broken, not that the key is missing. _load_setup_conf_full used to answer zero over zero keys on a failed parse, so the key search ran over nothing and the operator was told `gui.mode` does not exist in a file that names it (base#1398). The file must also be left exactly as it was. |
+| `apply keeps setup.toml and setup.local.toml untouched when stale workspace mount comes from setup.local.toml (#3139)` | - |
+| `apply keeps setup.toml untouched when setup.local.toml has stale /work mount (#3139)` | - |
+| `apply still rewrites stale workspace mount in setup.toml when setup.local.toml does not define volumes (#3139)` | - |
+| `_reconcile_workspace_path keeps cleared slot 1 in setup.toml when setup.local.toml has stale workspace mount (#3139)` | - |
+| `_reconcile_workspace_path keeps setup.toml without volumes untouched when setup.local.toml has stale workspace mount (#3139)` | - |
+| `apply and _reconcile_workspace_path keep both files untouched when both setup.toml and setup.local.toml have stale workspace paths (#3139)` | - |
+| `apply --local-conf keeps setup.toml and override file untouched when stale workspace mount comes from --local-conf (#3139)` | - |
+| `apply --local-conf with --output succeeds without mutating setup.toml when --local-conf has stale workspace mount (#3139)` | - |
+| `apply --local-conf keeps both files untouched when both setup.toml and --local-conf have stale workspace paths (#3139)` | - |
+| `apply re-detects WS_PATH over an inherited value when setup.local.toml has a stale workspace mount (#3139)` | - |
+| `_reconcile_workspace_path fails without rewriting files when reading local conf fails on second read (#3139)` | - |
+| `apply stops without rewriting files or generating output when the personal conf becomes unreadable mid-run (#3139)` | - |
+| `direct setup.sh apply stops without generating output when bootstrapping setup.toml fails (#3139)` | - |
+| `_reconcile_workspace_path reports which file changed mid-run and leaves both files untouched (#3139)` | - |
+| `direct setup.sh apply keeps setup.toml intact when rewriting its stale workspace mount fails partway (#3139)` | - |
+| `_reconcile_workspace_path error says the first mount changed, not only that the files are unchanged (#3139)` | - |
+| `_reconcile_workspace_path reloads volumes after keeping stale local mount when second mount changes (#3139)` | - |
+| `_reconcile_workspace_path succeeds and keeps both files untouched when missing local source appears during re-read (#3139)` | - |
+| `_reconcile_workspace_path fails when volumes cannot be reloaded after keeping a stale local mount (#3139)` | - |
 
 ### test/bats/unit/setup_workspace_slot_spec.bats (25)
 
@@ -9915,7 +10101,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (179)
+### test/bats/unit/template_spec.bats (189)
 
 | Test | Description |
 |------|-------------|
@@ -10088,7 +10274,7 @@ the resolved subtree root means "this is the base template source itself".
 | `release-test-tools.yaml declares packages:write permission` | ghcr auth scope |
 | `release-test-tools.yaml builds multi-arch (amd64 + arm64)` | arch coverage |
 | `release-test-tools.yaml uses template-repo-local Dockerfile path` | no subtree path confusion |
-| `release archive payload declares no derived per-host artifact` | no compose.yaml / setup.toml in the manifest |
+| `release archive payload declares no derived per-host artifact` | no compose.yaml / .setup.conf in the manifest |
 | `release archive payload still declares Dockerfile + script/ + .base/` | positive payload guard (no over-prune) |
 | `release archive payload guard is not satisfied by another entry's description` | The `.base/` guard reads the paths column, not a neighbour's prose |
 | `setup.sh default _base_path uses /..` | Path resolution |
@@ -10098,6 +10284,16 @@ the resolved subtree root means "this is the base template source itself".
 | `run.sh _app_cleanup runs post-hook before compose down (#440)` | - |
 | `lib/hook.sh skips both helpers under DRY_RUN (#440, #13)` | - |
 | `lib/hook.sh hard-fails on present-but-not-executable hook (#440, #11)` | - |
+| `Dockerfile user creation: matching UID and GID leaves home group untouched` | - |
+| `Dockerfile user creation: non-existing UID creates user with USER_UID and USER_GID` | - |
+| `Dockerfile user creation: existing UID without a home directory does not fail the build` | - |
+| `Dockerfile user creation: failing usermod fails the build` | - |
+| `Dockerfile user creation: existing UID switches primary group to USER_GID` | - |
+| `Dockerfile user creation: existing UID updates home directory group to USER_GID` | - |
+| `Dockerfile user creation: home group uses numeric GID even when a group has that numeric name` | - |
+| `Dockerfile user creation: failing home group update on an existing home fails the build` | - |
+| `Dockerfile user creation: existing UID without a home directory still switches primary group` | - |
+| `Dockerfile user creation: failing primary group change alone fails the build` | - |
 
 ### test/bats/unit/terminator_config_spec.bats (10)
 
