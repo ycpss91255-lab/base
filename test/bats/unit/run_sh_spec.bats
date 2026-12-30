@@ -247,14 +247,16 @@ _hold_run() {
 }
 
 @test "run.sh cleans up while compose is blocked after just disappears (#3003)" {
+  local left deadline
+  deadline=$((SECONDS + 15))
   _hold_run just run sleep 60
-  local left
   left="$(_leftover)"
   [[ "$left" == *run.sh* && "$left" == *" exec "* ]]
   kill -KILL "$runner"
   wait "$runner" || true
-  for ((i=0; i<100; i++)); do
+  while (( SECONDS < deadline )); do
     left="$(_leftover)"
+    (( SECONDS < deadline )) || break
     [[ -f "$RUN_READY.down" && -z "$left" ]] && return 0
     sleep 0.1
   done
