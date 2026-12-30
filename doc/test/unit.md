@@ -8786,6 +8786,43 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
+### test/bats/unit/setup_compose_handover_spec.bats (32)
+
+| Test | Description |
+|------|-------------|
+| `apply updates an untouched generated compose.yaml with no backup or notice (base#2852)` | - |
+| `apply after a setup.toml change updates an untouched compose.yaml with no backup (base#2852)` | - |
+| `apply updates a legacy compose.yaml without checksum when it has no extra lines (base#2852)` | - |
+| `apply replaces an empty compose.yaml without a backup or notice (base#2852)` | - |
+| `apply refuses a symlinked or directory compose.yaml and leaves everything unchanged (base#2852)` | - |
+| `apply without backing up compose.yaml does not add compose backup entries to ignore lists (base#2852)` | - |
+| `apply backs up a hand-written compose.yaml and warns with setup.toml (base#2852)` | - |
+| `apply treats the marker below the first line as hand-written compose.yaml (base#2852)` | - |
+| `apply writes a body checksum on compose.yaml and backs up an edited copy (base#2852)` | - |
+| `apply backs up a generated compose.yaml when a comment line is added (base#2852)` | - |
+| `apply backs up a legacy compose.yaml without checksum when it has extra lines (base#2852)` | - |
+| `apply keeps an existing compose.yaml.bak and takes the next number (base#2852)` | - |
+| `apply does not take a link to compose.yaml for its backup (base#2852)` | - |
+| `apply reuses an existing compose.yaml backup with identical content (base#2852)` | - |
+| `apply again after backing up compose.yaml adds no second backup (base#2852)` | - |
+| `apply keeps the backup mode no wider than compose.yaml (base#2852)` | - |
+| `apply --output backs up a hand-written compose.yaml in the output directory (base#2852)` | - |
+| `apply --quiet still warns where compose.yaml was backed up (base#2852)` | - |
+| `apply warns about compose.yaml backup in all four languages for every reason (base#2852)` | - |
+| `apply emits compose_backup_saved json log with backup and reason fields (base#2852)` | - |
+| `apply preserves both hand-written .env and hand-written compose.yaml in one commit (base#2852)` | - |
+| `apply preserves both .env.bak and compose.yaml.bak with merged ignore entries (base#2852)` | - |
+| `apply ignores compose.yaml backups in git and docker when a backup is saved (base#2852)` | - |
+| `apply rolls back everything with no staging dir left when compose backup path is a directory (base#2852)` | - |
+| `apply rolls back everything with no staging dir left when compose backup write fails (base#2852)` | - |
+| `apply restores every file when any step of saving compose.yaml fails (base#2852)` | - |
+| `apply keeps compose.yaml when a linked ignore list cannot be updated (base#2852)` | - |
+| `apply backs up a single-line .env without trailing newline starting with the generated marker when .env.local exists (base#2852)` | - |
+| `apply updates a compose.yaml holding only the generated marker without trailing newline and saves no backup (base#2852)` | - |
+| `apply updates a single-line compose.yaml without trailing newline when the checksum matches the empty body (base#2852)` | - |
+| `apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)` | - |
+| `apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)` | - |
+
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
