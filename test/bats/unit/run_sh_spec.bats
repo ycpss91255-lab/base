@@ -2248,6 +2248,29 @@ _assert_docker_permission_line() {
   esac
 }
 
+_assert_docker_daemon_line() {
+  local _lang="$1" _line="$2"
+  assert_regex "${_line}" 'DOCKER_HOST'
+  case "${_lang}" in
+    en)
+      assert_regex "${_line}" '(not running|[Cc]annot connect|[Cc]ould not connect|unreachable|failed to connect|cannot reach|unable to connect)'
+      assert_regex "${_line}" '[Ss]tart( the)? [Dd]ocker'
+      ;;
+    zh-TW)
+      assert_regex "${_line}" '(沒有啟動|未啟動|連不到|無法連線|無法連接)'
+      assert_regex "${_line}" '啟動[[:space:]]*[Dd]ocker'
+      ;;
+    zh-CN)
+      assert_regex "${_line}" '(没有启动|未启动|连不到|无法连接)'
+      assert_regex "${_line}" '启动[[:space:]]*[Dd]ocker'
+      ;;
+    ja)
+      assert_regex "${_line}" '(起動してい|接続でき|到達でき)'
+      assert_regex "${_line}" '([Dd]ocker.*起動|起動.*[Dd]ocker)'
+      ;;
+  esac
+}
+
 @test "run.sh reports missing docker permission and fix on the first line before touching config (base#2700)" {
   local _err
   for _err in \
@@ -2277,6 +2300,49 @@ _assert_docker_permission_line() {
   run bash "${SANDBOX}/run.sh" --setup
   assert_failure
   _assert_docker_permission_line en "${lines[0]}"
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+  assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
+  assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
+  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old conf"
+}
+
+@test "run.sh reports unreachable docker daemon and fix on the first line, distinct from permission error (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh"
+  assert_failure
+  local _perm_line
+  _perm_line="$(_strip_log_ts "${lines[0]}")"
+
+  local _err
+  for _err in \
+    "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory" \
+    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env" "${SANDBOX}/.env.generated" \
+      "${SANDBOX}/compose.yaml" "${SANDBOX}/setup.toml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh"
+    assert_failure
+    _assert_docker_daemon_line en "${lines[0]}"
+    refute_line --index 0 --regexp 'docker.*group|usermod'
+    assert [ "$(_strip_log_ts "${lines[0]}")" != "${_perm_line}" ]
+    refute_output --partial "TOML_BRIDGE_IMAGE"
+    refute_output --partial "toml_bridge"
+    assert [ ! -f "${MOCK_SETUP_LOG}" ]
+    assert [ ! -e "${SANDBOX}/.env" ]
+    assert [ ! -e "${SANDBOX}/.env.generated" ]
+    assert [ ! -e "${SANDBOX}/compose.yaml" ]
+    assert [ ! -e "${SANDBOX}/setup.toml" ]
+    assert [ ! -e "${SUDO_LOG}" ]
+    assert_equal "$(wc -l < "${DOCKER_ACCESS_LOG}")" "1"
+  done
+
+  printf 'OLD_ENV=1\n' > "${SANDBOX}/.env.generated"
+  printf 'old compose\n' > "${SANDBOX}/compose.yaml"
+  printf 'old conf\n' > "${SANDBOX}/setup.toml"
+  _seed_unreachable_docker "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
+  run bash "${SANDBOX}/run.sh" --setup
+  assert_failure
+  _assert_docker_daemon_line en "${lines[0]}"
   assert [ ! -f "${MOCK_SETUP_LOG}" ]
   assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
   assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
