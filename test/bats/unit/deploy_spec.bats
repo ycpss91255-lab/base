@@ -616,6 +616,38 @@ _assert_mktemp_aborted() {
   rm -rf "${_d}" "${_calls}"
 }
 
+_assert_config_mktemp_abort() {
+  local _exit_code="${1}" _repo="${BATS_TEST_TMPDIR}/repo"
+  _write_deploy_repo "${_repo}"
+  mkdir -p "${_repo}/config/app" "${_repo}/tmp"
+  mktemp() {
+    if (( $# )); then
+      command mktemp "$@"
+    else
+      return "${_exit_code}"
+    fi
+  }
+  _dry_run_cmd() {
+    if [[ "$1 $2" == "docker build" ]]; then
+      printf '%s\n' "$*" | tee "${_repo}/build"
+    elif [[ "$1" == mkdir ]]; then
+      "$@"
+    fi
+  }
+  TMPDIR="${_repo}/tmp" SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_repo}" runtime "${_repo}/deploy/out"
+  assert_failure
+  assert_output --partial "cannot create a temporary file"
+  [[ ! -e "${_repo}/build" ]]
+  [[ ! -e "${_repo}/deploy/out" ]]
+  run ls -A "${_repo}/tmp"
+  assert_success
+  assert_output ""
+}
+
+@test "_generate_deploy_bundle: aborts before build when config mktemp fails (base#1963)" {
+  _assert_config_mktemp_abort 1
+}
+
 # why: a signal must not leak the bundle work dir
 @test "_generate_deploy_bundle: SIGTERM mid-build removes the work dir (base#1662)" {
   local _d; _d="$(mktemp -d)"
