@@ -599,6 +599,14 @@ _reclaim_docker_container_projects() {
   docker ps -a --format "{{.Label \"${_RECLAIM_PROJECT_LABEL}\"}}" 2>/dev/null
 }
 
+_reclaim_docker_working_dirs() {
+  docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null
+}
+
+_reclaim_docker_image_users() {
+  docker ps -aq --filter "ancestor=${1:?}" 2>/dev/null
+}
+
 _reclaim_docker_images() {
   docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null
 }
@@ -1154,7 +1162,7 @@ _reclaim_pinned_versions() {
     return 1
   fi
   _paths+=("$1")
-  if ! _dirs="$(docker ps -a --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null)"; then
+  if ! _dirs="$(_reclaim_docker_working_dirs)"; then
     _log_err reclaim reclaim_containers_unreadable "display=cannot list Compose working directories."
     return 1
   fi
@@ -1195,7 +1203,7 @@ _reclaim_version_tags() {
   fi
   for _ref in "${_tags[@]}"; do
     _reclaim_in_list "${_ref}" "${TEST_TOOLS_IMAGE:-}" "${_pinned[@]}" && continue
-    if ! _users="$(docker ps -aq --filter "ancestor=${_ref}" 2>/dev/null)"; then
+    if ! _users="$(_reclaim_docker_image_users "${_ref}")"; then
       _log_err reclaim reclaim_containers_unreadable "display=cannot check containers using ${_ref}."
       return 1
     fi
