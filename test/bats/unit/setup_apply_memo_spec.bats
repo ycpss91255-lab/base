@@ -121,3 +121,46 @@ interrupt_apply() {
 @test "apply_term removes memo and warning flag and exits 143" {
   interrupt_apply TERM 143
 }
+
+@test "two applies in one shell clean up after each return and preserve existing files" {
+  touch "$work/tmp/keep"
+  run env TMPDIR="$work/tmp" bash -ec '
+    source /source/dist/script/docker/wrapper/setup.sh
+    for i in 1 2; do
+      _setup_apply --base-path "$1" -q
+      entries=$(find "$TMPDIR" -mindepth 1)
+      [[ "$entries" == "$TMPDIR/keep" && -f "$TMPDIR/keep" ]]
+    done
+    echo both-returned
+  ' bash "$work/repo"
+  assert_success
+  assert_line both-returned
+  [[ -f "$work/tmp/keep" ]]
+}
+
+abort_apply() {
+  run env TMPDIR="$work/tmp" bash -ec '
+    source /source/dist/script/docker/wrapper/setup.sh
+    mode=$2
+    _announce_template_default_fallback() {
+      memo=$(find "$TMPDIR" -mindepth 1 -maxdepth 1 -type d)
+      [[ -d "$memo" ]] || exit 90
+      touch "$memo.warned"
+      if [[ $mode == exit ]]; then
+        exit 41
+      fi
+      return 42
+    }
+    _setup_apply --base-path "$1" -q
+  ' bash "$work/repo" "$1"
+  assert_failure "$2"
+  assert_clean
+}
+
+@test "apply cleans memo and warning flag on explicit exit and preserves status" {
+  abort_apply exit 41
+}
+
+@test "apply cleans memo and warning flag on errexit and preserves status" {
+  abort_apply errexit 42
+}
