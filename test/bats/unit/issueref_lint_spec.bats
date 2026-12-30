@@ -104,13 +104,7 @@ teardown() {
 # _run_issueref: must-keep (no false positives)
 # ════════════════════════════════════════════════════════════════════
 
-# why: The `# why:` block is CATALOGUE PROSE authored at the site it
-# describes and rendered into doc/test/*.md -- the same artifact class as
-# the `@test` name below it, which this lint has always skipped. That
-# prose used to live in a document this lint does not scan, and 147 of the
-# sentences the migration moved name the issue they came from: if moving
-# where a sentence is STORED changed whether it may say `#NNN`, the
-# migration could only have landed by rewording them.
+# why: Issue references in test descriptions are exempt just like those in test names.
 @test "_run_issueref: does NOT flag a ref inside a '# why:' block in a .bats spec" {
   local ref='#921'
   {

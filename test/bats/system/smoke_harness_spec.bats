@@ -87,12 +87,6 @@ _make_context() {
 #
 # Write a bats spec into <context>'s devel-test spec directory, so the
 # harness picks it up through its normal COPY.
-#
-# Assembled line by line rather than from a heredoc on purpose: a heredoc
-# would put `@test` at the start of a line in THIS file, and the doc/test
-# count generator derives every catalogue figure from `grep -c '^@test'`.
-# A fixture would then be counted as a test of this spec and appear in the
-# catalogue under a name nothing here runs.
 _add_fixture_spec() {
   local _ctx="${1}" _name="${2}"; shift 2
   local _dest="${_ctx}/dist/test/bats/smoke/devel-test/${_name}.bats"

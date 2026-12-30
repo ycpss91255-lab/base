@@ -145,6 +145,8 @@ EOF
 @test "doc/test: no document sends the reader to a removed catalogue command, lint or script (base#2643)" {
   local -a _docs=(/source/doc/test/*.md)
   [ "${#_docs[@]}" -ge 6 ] || fail "read ${#_docs[@]} documents under doc/test"
-  run grep -nE 'sync-docs|resolve-docs|doc-counts|check_test_md_drift|drivers/doc_counts' "${_docs[@]}"
+  run grep -rnEi 'sync-docs|resolve-docs|doc-counts|check_test_md_drift|drivers/doc_counts' "${_docs[@]}" /source/doc/agents
+  assert_failure 1
+  run grep -rnEi 'test catalog(ue)?\b|doc/test/\*\.md' /source/doc/agents
   assert_failure 1
 }
