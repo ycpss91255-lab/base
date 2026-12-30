@@ -1094,3 +1094,73 @@ _write_legacy_raw() {
   assert [ ! -e "${_expired%.raw}" ]
   assert [ ! -e "${_expired}" ]
 }
+
+_write_strict_wrapper() {
+  local _file="$1" _verb="$2" _body="$3"
+  cat > "${_file}" <<WRAPPER
+#!/usr/bin/env bash
+set -euo pipefail
+export _WRAPPER_VERB='${_verb}' FILE_PATH='${TMP_DIR}'
+source '${LOG_SH}'
+source '${TRANSCRIPT_SH}'
+_transcript_begin
+${_body}
+WRAPPER
+}
+
+_kill_strict_run() {
+  local _verb="$1" _id="$2"
+  _write_strict_wrapper "${TMP_DIR}/killed.sh" "${_verb}" "
+printf 'orphan output\n'
+for (( _i = 0; _i < 100; _i++ )); do
+  if grep -qF 'orphan output' \"\${_TRANSCRIPT_RAW}\"; then break; fi
+  sleep 0.02
+done
+kill -KILL \$\$"
+  run env TRACEPARENT="00-${_id}${_id}${_id}${_id}-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/killed.sh"
+  assert_failure 137
+}
+
+@test "transcript: set -euo pipefail 的 wrapper 收尾時轉換孤兒、略過持鎖與未逾期檔案，結束碼不變 (#2666)" {
+  local _dir="${TMP_DIR}/log/build" _orphan _bg_pid _i
+  _kill_strict_run build 11111111
+  _orphan="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  assert [ -f "${_orphan}" ]
+  _write_legacy_raw "${_dir}/0-held.log.raw"
+  _write_legacy_raw "${_dir}/0-recent.log.raw"
+  touch -d '30 days ago' "${_dir}/0-held.log.raw"
+  bash -c '
+    exec 9<"$1"
+    flock -n 9 || exit 1
+    : > "$2/held_ready"
+    for (( _w = 0; _w < 400; _w++ )); do
+      [[ ! -e "$2/held_go" && -d "$2" ]] || break
+      sleep 0.05
+    done
+  ' _ "${_dir}/0-held.log.raw" "${TMP_DIR}" > /dev/null 2>&1 3>&- &
+  _bg_pid=$!
+  for (( _i = 0; _i < 400; _i++ )); do
+    [[ -e "${TMP_DIR}/held_ready" ]] && break
+    sleep 0.05
+  done
+  assert [ -e "${TMP_DIR}/held_ready" ]
+  _write_strict_wrapper "${TMP_DIR}/next.sh" build "
+printf 'next run\n'
+exit 7"
+  run env TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/next.sh"
+  : > "${TMP_DIR}/held_go"
+  wait "${_bg_pid}"
+  assert_failure 7
+  assert_output "next run"
+  assert [ -f "${_dir}/0-held.log.raw" ]
+  assert [ -f "${_dir}/0-recent.log.raw" ]
+  run cat "${_dir}/latest.log"
+  assert_output --partial "next run"
+  assert_output --partial "transcript_complete exit_code=7"
+  assert [ ! -e "${_orphan}" ]
+  run cat "${_orphan%.raw}"
+  assert_success
+  assert_output --partial "orphan output"
+}
