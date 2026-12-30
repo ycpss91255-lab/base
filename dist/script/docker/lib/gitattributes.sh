@@ -48,7 +48,7 @@ _gitattributes_marker_end() {
 #   `* text=auto eol=lf` is the rule: a file git detects as text is stored
 #   with LF and checked out with LF, whatever core.autocrlf says.
 #   `*.bat` / `*.cmd` are the two types that must reach a Windows shell
-#   with CRLF; they are still stored with LF. The `binary` lines name
+#   with CRLF. The `binary` lines name
 #   types `text=auto` already detects from their content -- they are
 #   listed so the answer does not rest on a heuristic over the first few
 #   kilobytes of a file.
@@ -68,8 +68,8 @@ _canonical_gitattributes_block() {
 # upgrade: put a repo's own rules BELOW the end marker, where they win
 # (the last matching line decides).
 * text=auto eol=lf
-*.bat text eol=crlf
-*.cmd text eol=crlf
+*.bat text=auto eol=crlf
+*.cmd text=auto eol=crlf
 *.7z binary
 *.bin binary
 *.bmp binary

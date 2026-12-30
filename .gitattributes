@@ -4,8 +4,8 @@
 # upgrade: put a repo's own rules BELOW the end marker, where they win
 # (the last matching line decides).
 * text=auto eol=lf
-*.bat text eol=crlf
-*.cmd text eol=crlf
+*.bat text=auto eol=crlf
+*.cmd text=auto eol=crlf
 *.7z binary
 *.bin binary
 *.bmp binary
