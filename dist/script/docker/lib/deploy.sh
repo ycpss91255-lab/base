@@ -237,9 +237,7 @@ _resolve_deploy_version() {
 # _resolve_gpu / _resolve_gui with their own host detection), and it does
 # NOT touch the WS_PATH / mount_1 migration or the device/volume
 # validation warnings (those stay apply-side -- dev-specific side
-# effects). The one intrinsic side effect kept here is the legacy
-# `[deploy] runtime` deprecation warning, since it is tied to
-# resolving gpu_runtime from the conf.
+# effects).
 #
 # Populated keys: build_network gpu_mode gpu_count gpu_caps
 #   gpu_runtime_mode gui_mode net_mode ipc_mode pid_mode network_name
