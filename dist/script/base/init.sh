@@ -339,6 +339,16 @@ EOF
   _log "  Created empty config/ placeholder (.base/dist/config/ is the default layer; <repo>/config/ overlays per-file)"
 }
 
+_keep_template_symlink() {
+  local path="$1" target
+  [[ -L "${REPO_ROOT}/${path}" ]] || return 1
+  target="$(readlink "${REPO_ROOT}/${path}")"
+  _log_warn init init_symlink_kept \
+    "display=  Keeping symlink ${path} -> ${target}. Remove the link and rerun init to use the base template." \
+    "path=${path}" "target=${target}"
+  return 0
+}
+
 # _seed_local
 #
 # Seed the REPO-OWNED script/local/ starter pair (ADR-00000010): the
@@ -351,7 +361,9 @@ EOF
 # versa -- neither guard short-circuits the other.
 _seed_local() {
   mkdir -p script/local
-  if [[ -f script/local/justfile.local ]]; then
+  if _keep_template_symlink script/local/justfile.local; then
+    :
+  elif [[ -f script/local/justfile.local ]]; then
     _log "  Keeping existing script/local/justfile.local"
   else
     cat > script/local/justfile.local <<'EOF'
@@ -378,7 +390,9 @@ EOF
     _log "  Created script/local/justfile.local (repo-local command-group registry)"
   fi
 
-  if [[ -f script/local/local.sh ]]; then
+  if _keep_template_symlink script/local/local.sh; then
+    return 0
+  elif [[ -f script/local/local.sh ]]; then
     _log "  Keeping existing script/local/local.sh"
   else
     cat > script/local/local.sh <<'EOF'
@@ -536,9 +550,11 @@ _create_new_repo() {
 
   # script/entrypoint.sh
   mkdir -p script
-  cp "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh" script/entrypoint.sh
-  chmod +x script/entrypoint.sh
-  _log "  Created script/entrypoint.sh"
+  if ! _keep_template_symlink script/entrypoint.sh; then
+    cp "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh" script/entrypoint.sh
+    chmod +x script/entrypoint.sh
+    _log "  Created script/entrypoint.sh"
+  fi
 
   # test/bats/smoke/<stage>/ -- per-Dockerfile-stage smoke tree, tool-first
   # (bats layer), mirroring .base/dist/test/bats/smoke/. shared/ runs on
@@ -552,7 +568,9 @@ _create_new_repo() {
   # the runtime split is enabled. Mirrors the dist smoke tree 1:1 (S3).
   mkdir -p test/bats/smoke/shared test/bats/smoke/devel-test \
     test/bats/smoke/runtime-test
-  cat > "test/bats/smoke/shared/${name}_env.bats" <<BATS
+  local _smoke_spec="test/bats/smoke/shared/${name}_env.bats"
+  if ! _keep_template_symlink "${_smoke_spec}"; then
+    cat > "${_smoke_spec}" <<BATS
 #!/usr/bin/env bats
 #
 # Repo-specific runtime smoke tests. Exercise the \`devel\` image built
@@ -577,11 +595,12 @@ setup() {
   assert_cmd_installed bash
 }
 BATS
+    _log "  Created ${_smoke_spec}"
+  fi
   # Same call the upgrade migration makes, so a repo created here and a
   # repo migrated onto this layout cannot end up with different
   # placeholders (ADR-00000028).
   _smoke_seed_stage_dirs "${REPO_ROOT}"
-  _log "  Created test/bats/smoke/shared/${name}_env.bats"
 
   # .github/workflows/main.yaml
   #
@@ -598,7 +617,8 @@ BATS
   # the boundary are pinned in
   # test/bats/integration/init_new_repo_spec.bats.
   mkdir -p .github/workflows
-  cat > .github/workflows/main.yaml <<YAML
+  if ! _keep_template_symlink .github/workflows/main.yaml; then
+    cat > .github/workflows/main.yaml <<YAML
 name: Main CI/CD
 
 on:
@@ -636,7 +656,8 @@ jobs:
     with:
       archive_name_prefix: ${name}
 YAML
-  _log "  Created .github/workflows/main.yaml"
+    _log "  Created .github/workflows/main.yaml"
+  fi
 
   # .github/workflows/base-version-monitor.yaml (per-repo upgrade reminder)
   _sync_base_monitor_workflow
@@ -665,7 +686,8 @@ YAML
 
   # doc/
   mkdir -p doc/test doc/changelog
-  cat > README.md <<MD
+  if ! _keep_template_symlink README.md; then
+    cat > README.md <<MD
 # ${name}
 
 **[English](README.md)** | **[繁體中文](doc/README.zh-TW.md)** | **[简体中文](doc/README.zh-CN.md)** | **[日本語](doc/README.ja.md)**
@@ -680,26 +702,24 @@ just docker build && just docker run
 
 See [TEST.md](doc/test/TEST.md) for details.
 MD
+    _log "  Created README.md"
+  fi
 
   for lang_file in "README.zh-TW.md" "README.zh-CN.md" "README.ja.md"; do
+    _keep_template_symlink "doc/${lang_file}" && continue
     cat > "doc/${lang_file}" <<MD
 # ${name}
 
 **[English](../README.md)** | **[繁體中文](README.zh-TW.md)** | **[简体中文](README.zh-CN.md)** | **[日本語](README.ja.md)**
 MD
+    _log "  Created doc/${lang_file}"
   done
-  _log "  Created README.md + doc/ translations"
 
-  # TEST.md figures are DERIVED, never hardcoded: count `^@test` across the
-  # smoke specs just generated (same source of truth as sync-doc-counts.sh)
-  # so the total matches reality, and use a `### <path> (N)` level-3 heading
-  # the auto-counter can actually match (the pre-S4 scaffold shipped a stale
-  # "**1 test**" under a `##` heading the counter's regex skipped).
-  local _smoke_spec="test/bats/smoke/shared/${name}_env.bats"
-  local _smoke_total _shared_n
-  _smoke_total="$(_smoke_test_count)"
-  _shared_n="$(grep -cE '^@test' "${_smoke_spec}" 2>/dev/null || true)"
-  cat > doc/test/TEST.md <<MD
+  if ! _keep_template_symlink doc/test/TEST.md; then
+    local _smoke_total _shared_n
+    _smoke_total="$(_smoke_test_count)"
+    _shared_n="$(grep -cE '^@test' "${_smoke_spec}" 2>/dev/null || true)"
+    cat > doc/test/TEST.md <<MD
 # TEST.md
 
 Smoke tests: **${_smoke_total:-0} tests** total.
@@ -720,9 +740,11 @@ truth) -- regenerate it when you add or remove specs.
 | \`entrypoint.sh is installed and executable\` | Entrypoint present + executable |
 | \`bash is available on PATH\` | bash resolvable on PATH |
 MD
-  _log "  Created doc/test/TEST.md"
+    _log "  Created doc/test/TEST.md"
+  fi
 
-  cat > doc/changelog/CHANGELOG.md <<MD
+  if ! _keep_template_symlink doc/changelog/CHANGELOG.md; then
+    cat > doc/changelog/CHANGELOG.md <<MD
 # Changelog
 
 ## [Unreleased]
@@ -730,11 +752,11 @@ MD
 ### Added
 - Initial release
 MD
-  _log "  Created doc/changelog/CHANGELOG.md"
+    _log "  Created doc/changelog/CHANGELOG.md"
+  fi
 
   # hook scaffolding under script/hooks/{pre,post}/.
   _create_hook_stubs
-  _log "  Created script/hooks/{pre,post}/ stubs"
 }
 
 # ── Existing-repo resync rollback ───────────────────────────────────────────
@@ -1761,6 +1783,7 @@ _create_hook_stubs() {
     fi
     for _wrapper in build run exec stop prune setup setup_tui; do
       _file="${REPO_ROOT}/script/hooks/${_kind}/${_wrapper}.sh"
+      _keep_template_symlink "script/hooks/${_kind}/${_wrapper}.sh" && continue
       [[ -e "${_file}" ]] && continue
       _init_record_write "script/hooks/${_kind}/${_wrapper}.sh"
       cat > "${_file}" <<HOOK
@@ -1808,6 +1831,7 @@ readonly _INIT_MONITOR_CHECKOUT_REF='actions/checkout@v7'
 
 _sync_base_monitor_workflow() {
   local _wf="${REPO_ROOT}/.github/workflows/base-version-monitor.yaml"
+  _keep_template_symlink .github/workflows/base-version-monitor.yaml && return 0
   [[ -e "${_wf}" ]] && return 0
   mkdir -p "${REPO_ROOT}/.github/workflows"
   cat > "${_wf}" <<YAML
