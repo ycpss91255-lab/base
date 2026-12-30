@@ -839,3 +839,17 @@ B='foo'"
   assert_equal "$(grep -E '^(COPY|ZONE)=' "${_out}")" "COPY='mirror.example'
 ZONE='\${HOST_TZ}'"
 }
+
+@test "write_env writes TZ and APT values holding both a reference and a space verbatim" {
+  local _env="${TEMP_DIR}/.env.generated" _loaded
+  export REGION=Paris
+  unset TZ APT_MIRROR_UBUNTU APT_MIRROR_DEBIAN
+  write_env "${_env}" alice alice 1000 1000 x86_64 alice false myrepo /w/plain \
+    'mirror/$REGION/a b' 'mirror/${REGION}/c d' 'Europe/${REGION} x' \
+    bridge host private false all gpu false confhash dockerhash
+  assert_equal "$(grep -E '^(TZ|APT_MIRROR_UBUNTU|APT_MIRROR_DEBIAN)=' "${_env}")" 'APT_MIRROR_UBUNTU=mirror/$REGION/a b
+APT_MIRROR_DEBIAN=mirror/${REGION}/c d
+TZ=Europe/${REGION} x'
+  _loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s" "$TZ|$APT_MIRROR_UBUNTU|$APT_MIRROR_DEBIAN"' bash "${_env}")"
+  assert_equal "${_loaded}" 'Europe/Paris x|mirror/Paris/a b|mirror/Paris/c d'
+}
