@@ -1173,6 +1173,12 @@ if [[ "$1" == inspect && ( "$*" == *".State.ExitCode"* || "$*" == *com.docker.co
   done
   exit 0
 fi
+if [[ "$1" == compose && -n "${COMPOSE_ENV_LOG:-}" ]]; then
+  case " $* " in
+    *" up runtime "*) echo "up $rc $ids $id" >> "$COMPOSE_ENV_LOG" ;;
+    *" ps -aq runtime "*) echo "ps $rc $ids $id" >> "$COMPOSE_ENV_LOG" ;;
+  esac
+fi
 if [[ "$1" == compose && "$*" == *" ps -aq runtime" ]]; then
   echo "$*" >> "${EXIT_LOG}"
   [[ -z "${PS_FAIL:-}" ]] || exit 1
@@ -1308,6 +1314,14 @@ EOS
   _exit_code_fixture
   export CONTAINER_IDS=$'cid-oneoff\ncid-1' CONTAINER_RC=3
   run -3 bash "${SANDBOX}/run.sh" -t runtime
+}
+
+@test "run.sh preserves exported rc ids and id for up and ps" {
+  _exit_code_fixture
+  export COMPOSE_ENV_LOG="${TEMP_DIR}/compose-env" rc=original ids=list id=item
+  run -0 bash "${SANDBOX}/run.sh" -t runtime
+  cat "$COMPOSE_ENV_LOG"
+  [ "$(cat "$COMPOSE_ENV_LOG")" = $'up original list item\nps original list item' ]
 }
 
 @test "run.sh reports a failed foreground ps" {
