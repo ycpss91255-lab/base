@@ -2400,3 +2400,140 @@ STUB
   assert_output --partial "${_ssh_remote}"
   _assert_repo_unchanged "${_pre_head}"
 }
+
+@test "upgrade.sh skips remote check and keeps subtree pull failed when tracked files or index have edits (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _pre_status _pre_readme _staged_status _index_only_status _msg
+  local _real_git _stub_dir _ls_remote_log
+  local _missing_repo="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  _pre_head="$(git rev-parse HEAD)"
+  _real_git="$(command -v git)"
+  _stub_dir="${BATS_TEST_TMPDIR}/dirty_ls_remote_spy"
+  _ls_remote_log="${BATS_TEST_TMPDIR}/dirty_ls_remote_calls.txt"
+  mkdir -p "${_stub_dir}"
+  cat > "${_stub_dir}/git" <<STUB
+#!/usr/bin/env bash
+if [[ "\$1" == "ls-remote" ]]; then
+  printf '%s\n' "\$*" >> "${_ls_remote_log}"
+fi
+exec "${_real_git}" "\$@"
+STUB
+  chmod +x "${_stub_dir}/git"
+
+  printf 'dirty-worktree-2882\n' >> README.md
+  _pre_status="$(git status --porcelain)"
+  _pre_readme="$(cat README.md)"
+
+  run env PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="${_missing_repo}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"git subtree pull failed"* ]] \
+    || fail "expected subtree pull failed message: ${_msg}"
+  [[ "${_msg}" != *"${_missing_repo}"* ]] \
+    || fail "unexpected unreachable remote path: ${_msg}"
+  [[ "${_msg}" != *"Could not read remote"* && "${_msg}" != *"無法讀取遠端"* && "${_msg}" != *"无法读取远程"* && "${_msg}" != *"リモートリポジトリを読み取れません"* ]] \
+    || fail "unexpected unreachable remote wording: ${_msg}"
+  [[ "${_msg}" != *"not found"* && "${_msg}" != *"找不到"* && "${_msg}" != *"見つかりません"* ]] \
+    || fail "unexpected missing version wording: ${_msg}"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+  assert_equal "$(cat README.md)" "${_pre_readme}"
+
+  run env LOG_FORMAT=json PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="${_missing_repo}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_fetch_failed"
+  refute_output --partial "upgrade_tag_not_found"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+  assert_equal "$(cat README.md)" "${_pre_readme}"
+
+  run env PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _msg="$(_upgrade_error_text "${output}")"
+  [[ "${_msg}" == *"git subtree pull failed"* ]] \
+    || fail "expected subtree pull failed message: ${_msg}"
+  [[ "${_msg}" != *"git ls-remote --tags"* ]] \
+    || fail "unexpected list-tags command: ${_msg}"
+  [[ "${_msg}" != *"not found"* && "${_msg}" != *"找不到"* && "${_msg}" != *"見つかりません"* ]] \
+    || fail "unexpected missing version wording: ${_msg}"
+  [[ "${_msg}" != *"Could not read remote"* && "${_msg}" != *"無法讀取遠端"* && "${_msg}" != *"无法读取远程"* && "${_msg}" != *"リモートリポジトリを読み取れません"* ]] \
+    || fail "unexpected unreachable remote wording: ${_msg}"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+  assert_equal "$(cat README.md)" "${_pre_readme}"
+
+  run env LOG_FORMAT=json PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_tag_not_found"
+  refute_output --partial "upgrade_fetch_failed"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+  assert_equal "$(cat README.md)" "${_pre_readme}"
+
+  git add README.md
+  _staged_status="$(git status --porcelain)"
+
+  run env LOG_FORMAT=json PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="${_missing_repo}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_fetch_failed"
+  refute_output --partial "upgrade_tag_not_found"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_staged_status}"
+  assert_equal "$(cat README.md)" "${_pre_readme}"
+  assert_equal "$(git show :README.md)" "${_pre_readme}"
+
+  run env LOG_FORMAT=json PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_tag_not_found"
+  refute_output --partial "upgrade_fetch_failed"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_staged_status}"
+  assert_equal "$(cat README.md)" "${_pre_readme}"
+  assert_equal "$(git show :README.md)" "${_pre_readme}"
+
+  git show HEAD:README.md > README.md
+  _index_only_status="$(git status --porcelain)"
+
+  run env LOG_FORMAT=json PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_tag_not_found"
+  refute_output --partial "upgrade_fetch_failed"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}" "${_index_only_status}"
+  assert_equal "$(git show :README.md)" "${_pre_readme}"
+}
+
+@test "upgrade.sh still classifies missing version and unreachable remote when only untracked files exist (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _pre_status
+  local _missing_repo="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  printf 'untracked-note-2882\n' > untracked.txt
+  _pre_head="$(git rev-parse HEAD)"
+  _pre_status="$(git status --porcelain)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+  assert_equal "$(cat untracked.txt)" "untracked-note-2882"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="${_missing_repo}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_fetch_failed
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+  assert_equal "$(cat untracked.txt)" "untracked-note-2882"
+}
