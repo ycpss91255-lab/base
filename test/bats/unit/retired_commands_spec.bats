@@ -107,3 +107,21 @@ _expect() {
   _expect README 3 'make prune' 'just docker prune'
   assert_equal "${#lines[@]}" 7
 }
+
+@test "retired options belong only to the preceding wrapper in the same command" {
+  printf '%s\n' './build.sh --no-env --build-arg A=B' './script/build.sh --build-arg X=Y' \
+    'just docker build --no-env --build-arg Z=W' './script/run.sh --no-env' \
+    'just docker run --build-arg A=B' 'just docker build && docker build --build-arg A=B' \
+    './script/build.sh; echo --no-env' 'echo --no-env | just docker build' > README
+  git add README
+  _scan
+  _expect README 1 ./build.sh 'just docker build'
+  local n
+  for n in 1 2 3; do
+    assert_line --regexp "README:$n: --build-arg -> .*setup[.]toml.*\[\[build[.]args\]\]"
+  done
+  for n in 1 3 4; do
+    assert_line --regexp "README:$n: --no-env -> .+"
+  done
+  assert_equal "${#lines[@]}" 8
+}
