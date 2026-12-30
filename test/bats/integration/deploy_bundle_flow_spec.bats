@@ -361,3 +361,13 @@ SH
   assert_equal "$(cat "${_out}/compose.yaml")" "OLD-COMPOSE"
   refute [ -e "${_out}/config/lidar.yaml.bak" ]
 }
+
+@test "deploy flow: generated README documents config/ backup on bundle update (#2851)" {
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  run cat "${BUNDLE}/README"
+  assert_success
+  assert_output --partial ".env.local"
+  assert_output --partial "config/"
+  assert_output --regexp '(\.bak|[Bb]ack(ed[[:space:]]+)?up)'
+}
