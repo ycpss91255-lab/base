@@ -118,3 +118,28 @@ usage_error() {
   [[ "${fields[*]:0:7}" == "D error conf_unknown_key bad.toml 2 1 deploy.bogus" ]]
   [[ "${fields[*]:8:4}" == "D error config_gen_check_input_failed valid.toml/child" ]]
 }
+
+@test "config-gen run: closed stdout pipe gives rc 4 and one output failure frame" {
+  local rc=0
+  exec 9> >(true)
+  wait "$!"
+  "$CONFIG_GEN_BIN" run --layers valid.toml --format nul >&9 2> stderr || rc=$?
+  exec 9>&-
+  printf 'rc=%s stderr bytes=%s\n' "$rc" "$(wc -c < stderr)"
+  [[ "$rc" == 4 ]]
+  read_frames
+  [[ ${#fields[@]} == 8 ]]
+  [[ "${fields[*]:0:3}" == "D error config_gen_output_failed" ]]
+  [[ "${fields[7]}" == *"broken pipe"* ]]
+}
+
+@test "config-gen run: closed stderr pipe gives rc 4 on a usage error" {
+  local rc=0
+  exec 9> >(true)
+  wait "$!"
+  "$CONFIG_GEN_BIN" run --format json > stdout 2>&9 || rc=$?
+  exec 9>&-
+  printf 'rc=%s\n' "$rc"
+  [[ "$rc" == 4 ]]
+  [[ ! -s stdout ]]
+}
