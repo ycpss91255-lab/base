@@ -333,6 +333,21 @@ STUB
   [[ ! "$summary" =~ $orphan ]]
 }
 
+@test "reclaim reports both steps refused when neither one acted" {
+  _run_reclaim_failure containers --reclaim
+  run bash "${PRUNESH}" --reclaim --keep x
+  assert_failure 1
+  summary="${lines[-1]}"
+  [ ! -e "${BATS_TEST_TMPDIR}/removed" ]
+  assert_output --partial 'cannot list containers; removing nothing'
+  assert_output --partial 'not a count: x; retiring no tooling tags'
+  [[ "$summary" =~ $orphan[[:space:]:=-]+$failed ]]
+  [[ "$summary" =~ $tags[[:space:]:=-]+$failed ]]
+  [[ ! "$summary" =~ $orphan[[:space:]:=-]+$done_re ]]
+  [[ ! "$summary" =~ $tags[[:space:]:=-]+$done_re ]]
+  [[ "$summary" =~ (above|earlier|previous) ]]
+}
+
 @test "prune.sh exposes the scoped reclaim as its own mode" {
   run code_grep -F -- '--reclaim' "${PRUNESH}"
   assert_success
