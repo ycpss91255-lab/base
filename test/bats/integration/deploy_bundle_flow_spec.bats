@@ -285,3 +285,50 @@ SH
   assert_equal "$(stat -c '%a' "${BUNDLE}/.env.local")" "600"
   refute [ -e "${BUNDLE}/.env.local.bak" ]
 }
+
+@test "deploy flow: re-running deploy backs up modified config/ file and prints backup path (#2851)" {
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  [ -f "${BUNDLE}/config/camera.yaml.bak" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak")" "site: mine"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  assert_output --partial "${BUNDLE}/config/camera.yaml.bak"
+}
+
+@test "deploy flow: repeated deploy keeps earlier config/ backup and creates a new numbered backup (#2851)" {
+  printf 'site: first\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  printf 'site: second\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  [ -f "${BUNDLE}/config/camera.yaml.bak" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak")" "site: first"
+  [ -f "${BUNDLE}/config/camera.yaml.bak.1" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak.1")" "site: second"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  assert_output --partial "${BUNDLE}/config/camera.yaml.bak.1"
+}
+
+@test "deploy flow: re-running deploy does not back up an unchanged config/ file (#2851)" {
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  refute_output --partial "camera.yaml.bak"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  run find "${BUNDLE}/config" -name 'camera.yaml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 0
+}
+
+@test "deploy flow: --dry-run does not modify user files or create config/ backups (#2851)" {
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --dry-run
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "site: mine"
+  run find "${BUNDLE}/config" -name 'camera.yaml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 0
+}
