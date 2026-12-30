@@ -236,6 +236,7 @@ _i3037_check_locale_warn() {
 }
 
 @test "setup apply and check-drift keep INI modified after upgrade and warn in four locales (#3037)" {
+  export LOG_FORMAT=text
   local _repo="${TEMP_DIR}/modified" _lang
   local -A _seen=()
   _i3037_drift_repo "${_repo}" 0
@@ -246,6 +247,7 @@ _i3037_check_locale_warn() {
   for _lang in en zh-TW zh-CN ja; do
     run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --lang "${_lang}"
     assert_success
+    refute_output --partial './.base/dist/script/base/init.sh'
     _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf' 'setup.toml' 'apply-conf' _seen
     _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf.local' 'setup.local.toml' 'apply-local' _seen
     cmp "${TEMP_DIR}/mod.conf" "${_repo}/.setup.conf"
@@ -257,6 +259,7 @@ _i3037_check_locale_warn() {
     assert_failure
     run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}" --lang "${_lang}"
     assert_success
+    refute_output --partial './.base/dist/script/base/init.sh'
     _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf' 'setup.toml' 'drift-conf' _seen
     _i3037_check_locale_warn "${_repo}" "${_lang}" '.setup.conf.local' 'setup.local.toml' 'drift-local' _seen
   done
@@ -807,4 +810,17 @@ EOF
   : > "$_dir/.git"
   cp "$_repo/Dockerfile" "$_dir/"
   _i3037_unrecorded_pair "$_dir" private host
+}
+
+@test "setup does not suggest team conversion for a local INI alone (#2923)" {
+  local _dir="$TEMP_DIR/local-only" _verb
+  mkdir "$_dir"
+  cp /source/dist/dockerfile/Dockerfile "$_dir/"
+  printf '[resources]\nshm_size = 777m\n' > "$_dir/.setup.conf.local"
+  for _verb in check-drift apply check-drift; do
+    run env LOG_FORMAT=text bash /source/dist/script/docker/wrapper/setup.sh "$_verb" --base-path "$_dir"
+    assert_success
+    refute_output --partial '.setup.conf'
+    refute_output --partial './.base/dist/script/base/init.sh'
+  done
 }
