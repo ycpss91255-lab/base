@@ -709,6 +709,7 @@ _assert_mktemp_aborted() {
 #!/usr/bin/env bash
 case "$1" in
   save) shift; while [[ $# -gt 0 ]]; do [[ "$1" == "-o" ]] && : > "$2"; shift; done; exit 0 ;;
+  create) echo abc123 ;;
   cp) exit 1 ;;   # image bakes no file at the declared path
   *) exit 0 ;;
 esac
