@@ -424,3 +424,47 @@ EOF
     cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
   done
 }
+
+@test "setup check-drift aborts non-zero on internal hash or uid errors instead of suppressing errexit (#3037)" {
+  local _repo="${TEMP_DIR}/err-drift" _mock="${TEMP_DIR}/err-mock"
+  mkdir -p "${_repo}/.base" "${_mock}"
+  cp -a /source/. "${_repo}/.base/"
+  rm -rf "${_repo}/.base/.git"
+  cp "${_repo}/.base/dist/dockerfile/Dockerfile" "${_repo}/Dockerfile"
+  git -C "${_repo}" init -q -b main
+  git -C "${_repo}" config user.email t@t
+  git -C "${_repo}" config user.name t
+  git -C "${_repo}" add -A
+  git -C "${_repo}" commit -q -m "chore: init"
+  ( cd "${_repo}" && bash .base/dist/script/base/init.sh ) >/dev/null 2>&1
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_success
+  run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_success
+  cp "${_repo}/.env.generated" "${TEMP_DIR}/full.env"
+
+  printf '#!/bin/sh\nexit 42\n' > "${_mock}/sha256sum"
+  chmod +x "${_mock}/sha256sum"
+  grep -vE '^SETUP_(CONF|DOCKERFILE)_HASH=' "${TEMP_DIR}/full.env" > "${_repo}/.env.generated"
+  run env PATH="${_mock}:${PATH}" bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  refute_output --partial "drift detected"
+
+  cp "${TEMP_DIR}/full.env" "${_repo}/.env.generated"
+  run env PATH="${_mock}:${PATH}" bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  refute_output --partial "drift detected"
+  rm -f "${_mock}/sha256sum"
+
+  printf '#!/bin/sh\nexit 42\n' > "${_mock}/id"
+  chmod +x "${_mock}/id"
+  grep -v '^USER_UID=' "${TEMP_DIR}/full.env" > "${_repo}/.env.generated"
+  run env PATH="${_mock}:${PATH}" bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  refute_output --partial "drift detected"
+
+  cp "${TEMP_DIR}/full.env" "${_repo}/.env.generated"
+  run env PATH="${_mock}:${PATH}" bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
+  assert_failure
+  refute_output --partial "drift detected"
+}
