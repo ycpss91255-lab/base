@@ -48,11 +48,6 @@
 # dependency that nobody has to be reminded of is how it got there.
 #
 # `sha256=<ARG>@<source>` (repeatable) names a checksum ARG in the same file
-# that must change with the version. `<source>` is `asset:<url>` (digest of
-# the downloaded asset) or `file:<url>:<asset>` (digest read from an upstream
-# checksum file). In URLs and asset names, `{version}` is the new version
-# and `{version_no_v}` drops one leading v if present. `pins.sh --set`
-# regenerates every named ARG with the version (base#1676).
 #
 # `skip=<v>[,<v>...]` records a version this repo has deliberately refused.
 # It exists because of the opposite defect: dependabot never re-raises a

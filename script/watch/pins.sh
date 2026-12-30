@@ -27,8 +27,6 @@
 # refuses sha256= options. `<source>` is `asset:<url>` (the digest is
 # computed from the downloaded asset) or `file:<url>:<asset>` (the digest
 # is read from the line naming <asset> in an upstream checksum file);
-# URLs and asset names use `{version}` for the new version and
-# `{version_no_v}` to drop one leading v. Success shows the expanded sources.
 #
 # Usage:
 #   ./script/watch/pins.sh --list             # TSV table of every marker
@@ -490,14 +488,6 @@ _pins_checksum_source() {
   printf '%s' "${_src//\{version_no_v\}/${1#v}}"
 }
 
-# _pins_checksum_digests <version> <spec...>
-#
-# Each spec is <ARG>@asset:<url> or <ARG>@file:<url>:<asset>. URLs and asset
-# names expand {version} in full and {version_no_v} without one leading v.
-# Prints one digest per spec, in order, once
-# every spec has resolved. Fails, printing nothing to stdout, when any
-# digest cannot be resolved to 64 hex characters, so the caller can refuse
-# before any write (base#1676).
 _pins_checksum_digests() {
   local _spec _src _name _body _url _digest _out=""
   for _spec in ${2}; do
