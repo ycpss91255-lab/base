@@ -770,6 +770,30 @@ _assert_stage_runtime() {
   _assert_stage_runtime nvidia
 }
 
+@test "_edit_stage_deploy: clearing gpu_runtime removes both spellings and restores inheritance" {
+  _TUI_CURRENT[stage:extra.deploy.runtime]=off
+  _TUI_CURRENT[stage:extra.deploy.gpu_runtime]=nvidia
+  local initial="${BATS_TEST_TMPDIR}/initial"
+  _tui_inputbox() {
+    printf '%s\n' "$3" > "${initial}"
+    _tui_pop
+  }
+  queue "0|gpu_runtime" "0|" "0|__back"
+  _edit_stage_deploy extra
+  [[ ! -s "${_BOXFILE}" ]]
+  is_removed stage:extra.deploy.gpu_runtime
+  is_removed stage:extra.deploy.runtime
+  _assert_stage_runtime auto
+  [[ "$(< "${initial}")" == nvidia ]]
+  [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | head -n2 | tail -n1)" == nvidia ]]
+  _TUI_CURRENT[stage:extra.deploy.runtime]=off
+  _TUI_REMOVED=()
+  queue "0|gpu_runtime" "0|" "0|__back"
+  _edit_stage_deploy extra
+  is_removed stage:extra.deploy.runtime
+  _assert_stage_runtime auto
+}
+
 # why: privileged is bundled into the stage's network screen for the user's
 # convenience, but it lives in [security] in setup.conf. Writing it under
 # `network.` would produce a key nothing reads.
