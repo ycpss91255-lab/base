@@ -321,7 +321,6 @@ CONF
   #                   emitters that no longer exist, and rewriting a shipped
   #                   entry to satisfy a present-tense invariant would
   #                   falsify it.
-  #   doc/test/       generated count tables, no prose.
   #   .prev-release/  vendored copies of shipped tags; the same argument as
   #                   the changelog, one directory up.
   #   .git/ coverage/ not documents.
@@ -336,7 +335,6 @@ CONF
   done < <(find /source -name '*.md' \
                 -not -path '/source/.git/*' \
                 -not -path '/source/doc/changelog/*' \
-                -not -path '/source/doc/test/*' \
                 -not -path '/source/.prev-release/*' \
                 -not -path '/source/coverage/*' \
                 -print0 \

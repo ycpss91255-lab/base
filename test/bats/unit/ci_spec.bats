@@ -58,7 +58,7 @@ teardown() {
   assert [ -f "${_log}" ]
   run cat "${_log}"
   assert_output --partial "script/test/test.sh"
-  assert_output --partial "sync-doc-counts.sh"
+  assert_output --partial "sync-readme-hashes.sh"
   assert_output --partial "init.sh"
   assert_output --partial "upgrade.sh"
   assert_output --partial "config/shell/terminator/setup.sh"
@@ -87,11 +87,6 @@ teardown() {
 }
 
 @test "_run_shellcheck: picks up every .sh file in script/test/ (#876)" {
-  # The driver used to name script/test/*.sh one by one, so
-  # check_test_md_drift.sh, lint_bare_stderr.sh and the 333-line
-  # sync-readme-hashes.sh generator went unlinted -- and the same batch
-  # that added resolve-doc-counts.sh to the list forgot them. A find
-  # sweep makes a new gate script linted the moment it exists.
   local _log="${BATS_TEST_TMPDIR}/shellcheck.log"
   mock_cmd "shellcheck" '
     printf "%s\n" "$*" >> "'"${_log}"'"
@@ -4001,10 +3996,6 @@ _UNTABLED_LINT_ENTRY_POINTS=(
 # base#1277's Out of scope for that reason, so the exemption is the
 # honest record and this is where it stops being prose.
 #
-# NOT _LINT_TOOLS_OWN_CI_JOB, which is a different question: which lints
-# carry a dedicated CI job. It holds shellcheck and doc-counts too, and
-# both of those DO have arms, so reusing it here would excuse two tools
-# that need no excuse and would stop refusing the next armless entry.
 _TABLED_LINTS_WITHOUT_HOST_ARM=(
   hadolint
 )
