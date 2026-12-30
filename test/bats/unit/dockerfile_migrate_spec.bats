@@ -1822,6 +1822,90 @@ EOF
   grep -Fq "COPY --chmod=0755 .base/dist/script/docker/runtime/ /opt/base/" "${DF}"
 }
 
+@test "migration (runtime-dir-copy): preserves single-quoted destinations across every awk (#2757)" {
+  local _engine _engines _path="${PATH}" _failed=""
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  cat > "${DF}.want" <<'EOF'
+FROM busybox AS devel
+COPY --chmod=0755 .base/dist/script/docker/runtime/ '/opt/base/'
+COPY app.sh '/opt/app/app.sh'
+
+FROM busybox AS runtime
+COPY --chmod=0755 .base/dist/script/docker/runtime/ '/usr/local/lib/base/'
+# COPY --chmod=0755 .base/dist/script/docker/runtime/ '/usr/local/lib/base/'
+EOF
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    cat > "${DF}" <<'EOF'
+FROM busybox AS devel
+COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh '/opt/base/logging.sh'
+COPY --chmod=0755 .base/dist/script/docker/runtime/logrotate.sh '/opt/base/logrotate.sh'
+COPY --chmod=0755 .base/dist/script/docker/runtime/watchdog.sh '/opt/base/watchdog.sh'
+COPY app.sh '/opt/app/app.sh'
+
+FROM busybox AS runtime
+COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh .base/dist/script/docker/runtime/watchdog.sh '/usr/local/lib/base/'
+# COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh '/usr/local/lib/base/logging.sh'
+EOF
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}' && _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial 'Dockerfile patched'
+    refute_output --partial 'collapse it by hand'
+    if ! cmp -s "${DF}.want" "${DF}"; then
+      _failed+="${_engine}:
+$(diff -u "${DF}.want" "${DF}" || true)
+"
+    fi
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}'"
+    assert_failure 1
+  done <<< "${_engines}"
+  PATH="${_path}"
+  [[ -z "${_failed}" ]] || fail "${_failed}"
+}
+
+@test "migration (runtime-dir-copy): preserves double-quoted destinations across every awk (#2757)" {
+  local _engine _engines _path="${PATH}" _failed=""
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  cat > "${DF}.want" <<'EOF'
+FROM busybox AS devel
+COPY --chmod=0755 .base/dist/script/docker/runtime/ "/opt/base/"
+COPY app.sh "/opt/app/app.sh"
+
+FROM busybox AS runtime
+COPY --chmod=0755 .base/dist/script/docker/runtime/ "/usr/local/lib/base/"
+# COPY --chmod=0755 .base/dist/script/docker/runtime/ "/usr/local/lib/base/"
+EOF
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    cat > "${DF}" <<'EOF'
+FROM busybox AS devel
+COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh "/opt/base/logging.sh"
+COPY --chmod=0755 .base/dist/script/docker/runtime/logrotate.sh "/opt/base/logrotate.sh"
+COPY --chmod=0755 .base/dist/script/docker/runtime/watchdog.sh "/opt/base/watchdog.sh"
+COPY app.sh "/opt/app/app.sh"
+
+FROM busybox AS runtime
+COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh .base/dist/script/docker/runtime/watchdog.sh "/usr/local/lib/base/"
+# COPY --chmod=0755 .base/dist/script/docker/runtime/logging.sh "/usr/local/lib/base/logging.sh"
+EOF
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}' && _migrate_runtime_dir_copy_apply '${DF}' 2>&1"
+    assert_success
+    assert_output --partial 'Dockerfile patched'
+    refute_output --partial 'collapse it by hand'
+    if ! cmp -s "${DF}.want" "${DF}"; then
+      _failed+="${_engine}:
+$(diff -u "${DF}.want" "${DF}" || true)
+"
+    fi
+    run bash -c "$(_src); _migrate_runtime_dir_copy_detect '${DF}'"
+    assert_failure 1
+  done <<< "${_engines}"
+  PATH="${_path}"
+  [[ -z "${_failed}" ]] || fail "${_failed}"
+}
+
 @test "migration (runtime-dir-copy): rewrites the commented runtime-stage example too (#971)" {
   # init.sh seeds the commented runtime-stage scaffold into every repo. Left
   # per-file it teaches the shape this change exists to remove, to a reader
