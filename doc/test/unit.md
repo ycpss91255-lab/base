@@ -2692,7 +2692,7 @@ The planted copy is traced once per file and shared by every case.
 | `config_gen_redpath.sh: an unsharded run calls the runner on the unmodified copy twice, both as rerun, and never as control (base#1547)` | The unmodified copy's verdict is one value per commit, but a control run on every redpath invocation repeats it once per way the run is split; rerun's first call already holds that copy to rc 0 and exactly the six ok lines, a stronger check than the control's (base#1547). So rerun is the only check on the unmodified copy: an unsharded run calls the runner on an unplanted copy exactly twice, both told rerun, and no call is told control. |
 | `config_gen_redpath.sh: the tsv's shards partition the unsharded run, rerun in one shard, two unmodified-copy calls in all (base#1547)` | The config-gen job's redpath is split into shards so each job ends inside its bound (base#1547). A split may not drop a case, run one twice, or repeat the unmodified copy's check once per shard: that check is one value per commit, and rerun has one row in script/test/config_gen_redpath_shards.tsv like every other case. So the N shards the tsv's header names, run one after another, ran exactly the cases the unsharded run ran, each once, rerun in exactly one shard, two calls on the unmodified copy in all, and no shard ran nothing. Each shard's success line says where the control ran: rerun call 1 in the shard that ran it, the shard holding rerun's row in every other. |
 
-### test/bats/unit/config_gen_run_spec.bats (8)
+### test/bats/unit/config_gen_run_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -2704,6 +2704,7 @@ The planted copy is traced once per file and shared by every case.
 | `config-gen run: an unreadable layer after a refused one still gives rc 4` | - |
 | `config-gen run: closed stdout pipe gives rc 4 and one output failure frame` | - |
 | `config-gen run: closed stderr pipe gives rc 4 on a usage error` | - |
+| `config-gen run: every usage error display ends with the command usage` | - |
 
 ### test/bats/unit/config_gen_s32_golden_spec.bats (22)
 

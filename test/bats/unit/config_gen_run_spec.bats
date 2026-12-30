@@ -143,3 +143,21 @@ usage_error() {
   [[ "$rc" == 4 ]]
   [[ ! -s stdout ]]
 }
+
+usage_text() {
+  request 2 "$@"
+  [[ ! -s stdout ]]
+  read_frames
+  [[ ${#fields[@]} == 8 && ${fields[2]} == config_gen_run_usage ]]
+  printf 'display: %s\n' "${fields[7]}"
+  [[ "${fields[7]}" == *"; usage: config-gen run --layers <path>... --format nul [-- <query>...]" ]]
+}
+
+@test "config-gen run: every usage error display ends with the command usage" {
+  usage_text
+  usage_text --format
+  usage_text --format json
+  usage_text --format nul --layers
+  usage_text --format nul extra
+  usage_text --format nul -- mystery
+}
