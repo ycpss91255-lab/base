@@ -66,15 +66,13 @@ ARG GO_IMAGE=golang:1.27.2-trixie@sha256:47667934874913a449b96faa7ef4777fa285d9e
 
 FROM ${GO_IMAGE} AS tools
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+# arch-literal-lint: allow-begin -- map release assets and checksums to TARGETARCH
 # tool-pin: golangci-lint github-release golangci/golangci-lint sha256=GOLANGCI_LINT_SHA256_AMD64@file:https://github.com/golangci/golangci-lint/releases/download/{version}/golangci-lint-{version_no_v}-checksums.txt:golangci-lint-{version_no_v}-linux-amd64.tar.gz sha256=GOLANGCI_LINT_SHA256_ARM64@file:https://github.com/golangci/golangci-lint/releases/download/{version}/golangci-lint-{version_no_v}-checksums.txt:golangci-lint-{version_no_v}-linux-arm64.tar.gz
 ARG GOLANGCI_LINT_VERSION=v2.15.0
 # pins.sh --set refreshes both architectures from the release checksum file.
 ARG GOLANGCI_LINT_SHA256_AMD64=9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
 ARG GOLANGCI_LINT_SHA256_ARM64=b4d8f17068b35ee6060cc2f69a16fb48740d706fbba81661c318649c114a6998
-# arch-literal-lint: allow-begin -- the TARGETARCH-to-checksum mapping is
-# the one place the architecture names meet: golangci-lint publishes one
-# checksum per linux-<arch> asset, and the asset name itself is built from
-# ${TARGETARCH}. TARGETARCH is auto-populated by BuildKit; it carries no
+# TARGETARCH is auto-populated by BuildKit; it carries no
 # default, which would shadow that (moby/buildkit#3403).
 ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
