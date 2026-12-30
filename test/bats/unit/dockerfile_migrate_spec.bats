@@ -3284,6 +3284,16 @@ sourced
 end'
 }
 
+@test "migration 8 (nounset-source): quoted operator before a hash (base#2151)" {
+  _m8_check_twice 'if false; then echo "a | # b"
+  source /opt/ros/a/setup.bash
+fi' 'if false; then echo "a | # b"
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'end'
+}
+
 @test "migration 8 (nounset-source): compact guarded case (base#2151)" {
   _m8_check_twice 'case x in
   x)set +u; source /opt/ros/a/setup.bash; set -u ;;
