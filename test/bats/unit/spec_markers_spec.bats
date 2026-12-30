@@ -95,11 +95,7 @@ _scan() {
   assert_output --partial 'FIND:4~nested-marker~'
 }
 
-# why: THE load-bearing case for the counts. The per-spec heading count is
-# `grep -c '^@test'`, so a line the counter counts and the reader skips
-# would put the heading and the rows out of step with every gate green.
-# The reader opens on the counter's own anchor and REFUSES what it cannot
-# read; it must not quietly pass over it.
+# why: The reader must flag every unreadable @test line so its description check cannot silently skip a test.
 @test "_spec_markers_scan: a '@test' line the canonical form cannot read is a finding, not a skip" {
   _scan '#!/usr/bin/env bats' '' '@test "a name that' 'spans two lines" {' '}'
   assert_success
