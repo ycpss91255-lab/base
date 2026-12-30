@@ -2755,3 +2755,43 @@ EOF
     assert_line "volumes	mount_1	${_expect_mount}"
   done
 }
+
+@test "apply stops without rewriting files or generating output when the personal conf becomes unreadable mid-run (#3139)" {
+  local _case _repo _personal _apply_output _real_stat
+  local -a _args=()
+  _real_stat="$(command -v stat)"
+  # toml-fixture-lint: allow broken TOML makes the personal conf unreadable mid-run
+  printf '[[volumes]]\nsource = "unterminated\n' > "${TEMP_DIR}/broken.toml"
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    _args=(--base-path "${_repo}")
+    _personal="${_repo}/setup.local.toml"
+    if [[ "${_case}" == override ]]; then
+      _personal="${TEMP_DIR}/override.toml"
+      _args+=(--local-conf "${_personal}")
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${TEMP_DIR}/absent/${_case}-work" > "${_personal}"
+    mock_cmd stat "if [[ \"\$*\" == *'/dev/dri/'* ]]; then
+  cat '${TEMP_DIR}/broken.toml' > '${_personal}'
+  : > '${TEMP_DIR}/broken_${_case}'
+fi
+exec '${_real_stat}' \"\$@\""
+
+    SETUP_DETECT_DRI_GROUPS="" _run_setup_apply_args "${_args[@]}"
+    _apply_output="${output}"
+    assert_failure
+    assert [ -e "${TEMP_DIR}/broken_${_case}" ]
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_personal}" "${TEMP_DIR}/broken.toml"
+    assert_success
+    [[ "${_apply_output}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_apply_output}"
+    assert [ ! -e "${_repo}/compose.yaml" ]
+    assert [ ! -e "${_repo}/.env.generated" ]
+  done
+}
