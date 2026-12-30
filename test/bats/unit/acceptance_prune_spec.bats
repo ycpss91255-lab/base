@@ -32,9 +32,9 @@ sleep() {
 just() {
   [[ "$*" == 'docker prune --networks --until 1s' ]] || exit 92
   echo prune >> "$calls"
-  local attempt
-  attempt="$(grep -cx prune "$calls")"
-  (( attempt <= 60 )) || exit 93
+  local mock_attempt
+  mock_attempt="$(grep -cx prune "$calls")"
+  (( mock_attempt <= 60 )) || exit 93
   case "$scenario" in
     error)
       echo 'Cannot connect to the Docker daemon' >&2
@@ -46,7 +46,7 @@ just() {
       ;;
     retained) return 0 ;;
     retry | busy | vanished | busy_vanished | last | retry_error | retry_retained)
-      if [[ "$scenario" == busy* || "$attempt" == 1 || ( "$scenario" == last && "$attempt" -lt 60 ) ]]; then
+      if [[ "$scenario" == busy* || "$mock_attempt" == 1 || ( "$scenario" == last && "$mock_attempt" -lt 60 ) ]]; then
         if [[ "$scenario" == *vanished ]]; then
           rm -f "$mock_probe_file"
           echo 'Error response from daemon: a prune operation is already running'
