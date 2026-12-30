@@ -7559,7 +7559,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
-### test/bats/unit/retired_commands_spec.bats (8)
+### test/bats/unit/retired_commands_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -7571,6 +7571,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `scan stays silent outside git and for empty or current docs under pipefail` | - |
 | `init warnings translate the heading and option removal in all four languages` | - |
 | `scan emits registered init warnings in structured output` | - |
+| `init warnings use the script of the selected language` | - |
 
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 

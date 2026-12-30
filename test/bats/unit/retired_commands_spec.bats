@@ -197,3 +197,24 @@ $output"
     assert_regex "$line" '"service.name":"init"'
   done
 }
+
+@test "init warnings use the script of the selected language" {
+  local LC_ALL=C lang text
+  local cjk=$'[\xe4-\xe9]' kana=$'\xe3[\x81-\x83]'
+  echo './build.sh --no-env' > README
+  git add README
+  for lang in en zh-TW zh-CN ja; do
+    _scan "$lang"
+    assert_equal "${#lines[@]}" 3
+    for text in "${lines[0]}" "$(grep -aF -e '--no-env -> ' <<< "$output")"; do
+      case "$lang" in
+        en) refute_regex "$text" "$cjk|$kana" ;;
+        ja) assert_regex "$text" "$kana" ;;
+        *)
+          assert_regex "$text" "$cjk"
+          refute_regex "$text" "$kana"
+          ;;
+      esac
+    done
+  done
+}
