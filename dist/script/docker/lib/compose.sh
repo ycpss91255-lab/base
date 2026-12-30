@@ -302,6 +302,12 @@ _compose() {
 # `.env.local` -- reaches it through each service's `env_file:` list, not
 # through this CLI flag.
 _compose_project() {
+  _compose_project_with _compose "$@"
+}
+
+_compose_project_with() {
+  local _runner="$1"
+  shift
   # A self-managed checkout's compose.yaml may name variables only that
   # checkout can resolve. compose interpolates the whole file for every
   # verb, so this belongs here -- at the one point where a wrapper hands
@@ -315,7 +321,7 @@ _compose_project() {
   if [[ -f "${FILE_PATH}/.env.generated" ]]; then
     _env_file_arg=(--env-file "${FILE_PATH}/.env.generated")
   fi
-  _compose -p "${PROJECT_NAME}" \
+  "${_runner}" -p "${PROJECT_NAME}" \
     -f "${FILE_PATH}/compose.yaml" \
     "${_env_file_arg[@]}" \
     "$@"
