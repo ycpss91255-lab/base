@@ -1669,7 +1669,7 @@ _i3037_seed_old_consumer() {
   _seed_consumer "${_tag}"
   git -C "${CONSUMER}" rm -q --cached --ignore-unmatch setup.toml .setup.conf
   rm -f "${CONSUMER}/setup.toml" "${CONSUMER}/.setup.conf"
-  grep -vE '\.bak\.\[0-9\]\*$' "${CONSUMER}/.gitignore" > "${BATS_TEST_TMPDIR}/gi"
+  grep -vE '\.bak\.\[0-9\]' "${CONSUMER}/.gitignore" > "${BATS_TEST_TMPDIR}/gi"
   mv "${BATS_TEST_TMPDIR}/gi" "${CONSUMER}/.gitignore"
   mkdir -p "${CONSUMER}/.github/workflows"
   printf 'jobs:\n  b:\n    uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@%s\n' "${_tag}" > "${CONSUMER}/.github/workflows/main.yaml"

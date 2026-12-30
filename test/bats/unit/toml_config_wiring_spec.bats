@@ -173,12 +173,6 @@ teardown() {
   assert_line "env.local.toml"
   assert_line ".env.local.toml"
 
-  # `refute_line` is not usable here: the retired list is EMPTY today, so
-  # `run` leaves `${lines}` unset and refute_line dies on the unset array
-  # instead of passing -- an assertion that cannot answer for the state it
-  # is written about. The whole stdout is the pruning population, so refute
-  # against that; it reads correctly when the list is empty and still fires
-  # the day the entry is added to it.
   run _retired_gitignore_entries
   assert_success
   refute_output --partial ".env.local.toml"
