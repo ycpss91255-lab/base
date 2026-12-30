@@ -2101,6 +2101,22 @@ _readme_undo_block() {
     inside && !/^#/ && NF { body = body $0 "\n" }' "$1"
 }
 
+_fill_undo_steps() {
+  local _edits=()
+  if [[ -n "$2" ]]; then
+    _edits+=(-e "s|<references-commit>|$2|")
+  else
+    _edits+=(-e '/<references-commit>/d')
+  fi
+  if [[ "${4:-}" == squash ]]; then
+    _edits+=(-e 's/ -m 1 <subtree-commit>/ <subtree-commit>/')
+  fi
+  if [[ "${4:-}" != configured ]]; then
+    _edits+=(-e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|")
+  fi
+  tail -n +2 <<< "$1" | sed "${_edits[@]}" -e "s|<subtree-commit>|$3|" > "${BATS_TEST_TMPDIR}/steps"
+}
+
 @test "the four READMEs give the same undo commands, and they work (base#2825)" {
   local _f _block _pre _c _m
   _block="$(_readme_undo_block /source/README.md)"
@@ -2121,9 +2137,7 @@ _readme_undo_block() {
   _m="$(sed -n 's/ chore: upgrade \.base subtree to v0\.9\.7$//p' <<< "${output}")"
   [ -n "${_c}" ]
   [ -n "${_m}" ]
-  printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
-    | sed -e "s|<references-commit>|${_c}|" -e "s|<subtree-commit>|${_m}|" \
-      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  _fill_undo_steps "${_block}" "${_c%% *}" "${_m%% *}"
   refute grep -q '<' "${BATS_TEST_TMPDIR}/steps"
   _run_steps
   _assert_undone "${_pre}"
@@ -2138,9 +2152,7 @@ _readme_undo_once() {
   assert_success
   _c="$(grep -m 1 ' chore: update template references to ' <<< "${output}")"
   _m="$(grep -m 1 ' chore: upgrade \.base subtree to ' <<< "${output}")"
-  printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
-    | sed -e "s|<references-commit>|${_c%% *}|" -e "s|<subtree-commit>|${_m%% *}|" \
-      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  _fill_undo_steps "${_block}" "${_c%% *}" "${_m%% *}"
   cd "${_dir}"
   _run_steps
   cd "${DOWN_DIR}"
@@ -2232,9 +2244,7 @@ _readme_undo_once() {
   assert_success
   _c="$(git rev-parse --short HEAD)"
   assert_output "${_c} chore: upgrade .base subtree to v0.9.7 (#61)"
-  printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
-    | sed -e '/<references-commit>/d' -e 's/ -m 1 <subtree-commit>/ <subtree-commit>/' -e "s|<subtree-commit>|${_c}|" \
-      -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  _fill_undo_steps "${_block}" "" "${_c}" squash
   _run_steps
   _assert_undone "${_pre}"
   _assert_upgrades_again
@@ -2326,20 +2336,20 @@ _readme_undo_once() {
 }
 
 _shallow_upgrade() {
-  cd "$DOWN_DIR"
+  cd "${DOWN_DIR}"
   local _base
   _base="$(git rev-parse HEAD)"
   _pre="$(git rev-parse 'HEAD^{tree}')"
   _upgrade_to_v097
   if [[ "$1" == squash ]]; then
-    printf 'chore: upgrade .base subtree to v0.9.7 (#61)\n' > "$BATS_TEST_TMPDIR/msg"
-    _squash_upgrade "$_base" "$BATS_TEST_TMPDIR/msg"
+    printf 'chore: upgrade .base subtree to v0.9.7 (#61)\n' > "${BATS_TEST_TMPDIR}/msg"
+    _squash_upgrade "${_base}" "${BATS_TEST_TMPDIR}/msg"
   else
     git reset -q --hard HEAD^
     git rev-parse --verify HEAD^2
   fi
-  git clone -q --depth 1 "file://$DOWN_DIR" "$BATS_TEST_TMPDIR/shallow"
-  cd "$BATS_TEST_TMPDIR/shallow"
+  git clone -q --depth 1 "file://${DOWN_DIR}" "${BATS_TEST_TMPDIR}/shallow"
+  cd "${BATS_TEST_TMPDIR}/shallow"
   git config user.name t
   git config user.email t@t
   _head="$(git rev-parse HEAD)"
@@ -2349,36 +2359,36 @@ _shallow_upgrade() {
 _shallow_message() {
   local _pre _head
   _shallow_upgrade "$1"
-  run env TEMPLATE_REMOTE="file://$TMPL_BARE" ./.base/dist/script/base/upgrade.sh v0.9.5
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
   assert_failure
   assert_output --partial "Refusing implicit downgrade"
   refute_output --partial "git revert"
   assert_output --partial "git fetch --unshallow"
-  assert_equal "$(git rev-parse HEAD)" "$_head"
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
   assert_equal "$(git status --porcelain)" ""
   git fetch --unshallow
   _undo_steps
   _run_steps
-  _assert_undone "$_pre"
+  _assert_undone "${_pre}"
   _assert_upgrades_again
 }
 
 @test "undo explains continuing after conflicts and aborting in the refusal (base#2825)" {
-  cd "$DOWN_DIR"
+  cd "${DOWN_DIR}"
   _upgrade_to_v097
   _undo_steps
   assert_output --partial "git revert --continue"
   assert_output --partial "git revert --abort"
   local _hint="${output,,}"
-  [[ "$_hint" == *conflict* ]]
-  [[ "$_hint" =~ --continue.*(remaining|following|rest|after|next|subsequent) ]]
+  [[ "${_hint}" == *conflict* ]]
+  [[ "${_hint}" =~ --continue.*(remaining|following|rest|after|next|subsequent) ]]
 }
 
 @test "undo explains continuing after conflicts and aborting in all READMEs (base#2825)" {
   local _file
   for _file in /source/README.md /source/doc/readme/README.{zh-TW,zh-CN,ja}.md; do
-    grep -F 'git revert --continue' "$_file"
-    grep -F 'git revert --abort' "$_file"
+    grep -F 'git revert --continue' "${_file}"
+    grep -F 'git revert --abort' "${_file}"
   done
 }
 
@@ -2386,25 +2396,24 @@ _shallow_readme() {
   local _pre _head _block _id
   _shallow_upgrade "$1"
   _block="$(_readme_undo_block /source/README.md)"
-  run bash -c "$(head -n 1 <<< "$_block")"
+  run bash -c "$(head -n 1 <<< "${_block}")"
   assert_success
   _id="$(git rev-parse --short HEAD)"
-  assert_output --partial "$_id chore: upgrade .base subtree to v0.9.7"
-  tail -n +2 <<< "$_block" | sed -e '/<references-commit>/d' -e "s|<subtree-commit>|$_id|" \
-    -e "s|https://github.com/ycpss91255-lab/base.git|file://$TMPL_BARE|" > "$BATS_TEST_TMPDIR/steps"
+  assert_output --partial "${_id} chore: upgrade .base subtree to v0.9.7"
+  _fill_undo_steps "${_block}" "" "${_id}"
   if [[ "$1" == squash ]]; then
-    sed "s/ -m 1 $_id/ $_id/" "$BATS_TEST_TMPDIR/steps" > "$BATS_TEST_TMPDIR/squash"
-    mv "$BATS_TEST_TMPDIR/squash" "$BATS_TEST_TMPDIR/steps"
+    sed "s/ -m 1 ${_id}/ ${_id}/" "${BATS_TEST_TMPDIR}/steps" > "${BATS_TEST_TMPDIR}/squash"
+    mv "${BATS_TEST_TMPDIR}/squash" "${BATS_TEST_TMPDIR}/steps"
   fi
   _run_steps
   assert_failure
-  assert_equal "$(git rev-parse HEAD)" "$_head"
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
   assert_equal "$(git status --porcelain)" ""
-  [ ! -e "$BATS_TEST_TMPDIR/just.log" ]
+  [ ! -e "${BATS_TEST_TMPDIR}/just.log" ]
   grep -F 'git fetch --unshallow' /source/README.md
   git fetch --unshallow
   _run_steps
-  _assert_undone "$_pre"
+  _assert_undone "${_pre}"
   _assert_upgrades_again
 }
 
@@ -2425,7 +2434,7 @@ _shallow_readme() {
 }
 
 _undo_past_body() {
-  cd "$DOWN_DIR"
+  cd "${DOWN_DIR}"
   local _want
   echo keep > NOTES.md
   git add NOTES.md
@@ -2444,7 +2453,7 @@ _undo_past_body() {
   fi
   _undo_steps
   _run_steps
-  _assert_undone "$_want"
+  _assert_undone "${_want}"
   _assert_upgrades_again
 }
 
@@ -2457,7 +2466,7 @@ _undo_past_body() {
 }
 
 _private_remote() {
-  cd "$DOWN_DIR"
+  cd "${DOWN_DIR}"
   local _pre _head
   _pre="$(git rev-parse 'HEAD^{tree}')"
   _upgrade_to_v097
@@ -2468,20 +2477,20 @@ _private_remote() {
   refute_output --partial fakeUser2825
   refute_output --partial fakeToken2825
   if [[ "$1" == json ]]; then
-    _assert_fatal_body "$output" upgrade_downgrade_refused
+    _assert_fatal_body "${output}" upgrade_downgrade_refused
     return
   fi
   assert_output --partial TEMPLATE_REMOTE
   _prepare_steps
-  sed -n 's/^    //p' <<< "$output" > "$BATS_TEST_TMPDIR/steps"
+  sed -n 's/^    //p' <<< "${output}" > "${BATS_TEST_TMPDIR}/steps"
   unset TEMPLATE_REMOTE
   _run_steps
   assert_failure
-  assert_equal "$(git rev-parse HEAD)" "$_head"
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
   assert_equal "$(git status --porcelain)" ""
-  export TEMPLATE_REMOTE="file://$TMPL_BARE"
+  export TEMPLATE_REMOTE="file://${TMPL_BARE}"
   _run_steps
-  _assert_undone "$_pre"
+  _assert_undone "${_pre}"
 }
 
 @test "private remote credentials stay out of text and undo requires the variable (base#2825)" {
@@ -2493,27 +2502,27 @@ _private_remote() {
 }
 
 _failed_history_query() {
-  cd "$DOWN_DIR"
+  cd "${DOWN_DIR}"
   _upgrade_to_v097
   _prepare_steps
-  local _bin="$BATS_TEST_TMPDIR/bin"
+  local _bin="${BATS_TEST_TMPDIR}/bin"
   printf '%s\n' '#!/bin/bash' \
     'if [[ "$1" == log ]]; then' \
     '  n=1' \
-    '  if [[ -e "$COUNT" ]]; then n=$(($(cat "$COUNT") + 1)); fi' \
-    '  echo "$n" > "$COUNT"' \
-    '  if [[ "$n" == "$FAIL_AT" ]]; then exit 128; fi' \
-    'fi' 'exec "$REAL_GIT" "$@"' > "$_bin/git"
-  chmod +x "$_bin/git"
-  run env REAL_GIT="$(command -v git)" COUNT="$_bin/count" FAIL_AT="$1" PATH="$_bin:$PATH" \
-    TEMPLATE_REMOTE="file://$TMPL_BARE" ./.base/dist/script/base/upgrade.sh v0.9.5
+    '  if [[ -e "${COUNT}" ]]; then n=$(($(cat "${COUNT}") + 1)); fi' \
+    '  echo "${n}" > "${COUNT}"' \
+    '  if [[ "${n}" == "${FAIL_AT}" ]]; then exit 128; fi' \
+    'fi' 'exec "${REAL_GIT}" "$@"' > "${_bin}/git"
+  chmod +x "${_bin}/git"
+  run env REAL_GIT="$(command -v git)" COUNT="${_bin}/count" FAIL_AT="$1" PATH="${_bin}:${PATH}" \
+    TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.5
   assert_failure
-  [ "$(cat "$_bin/count")" -ge "$1" ]
+  [ "$(cat "${_bin}/count")" -ge "$1" ]
   assert_output --partial "Refusing implicit downgrade"
   refute_output --partial "git revert"
   refute_output --partial "git subtree pull"
   local _hint="${output,,}"
-  [[ "$_hint" =~ (fail|error|unable|could\ not|cannot).*(query|git\ log|history|look\ up|read|search)|(query|git\ log|history|lookup|search).*(fail|error) ]]
+  [[ "${_hint}" =~ (fail|error|unable|could\ not|cannot).*(query|git\ log|history|look\ up|read|search)|(query|git\ log|history|lookup|search).*(fail|error) ]]
 }
 
 @test "failed upgrade query stops undo with a diagnostic (base#2825)" {
@@ -2565,22 +2574,21 @@ _failed_history_query() {
 }
 
 @test "README undo uses the configured template remote (base#2825)" {
-  cd "$DOWN_DIR"
+  cd "${DOWN_DIR}"
   local _pre
   _pre="$(git rev-parse 'HEAD^{tree}')"
   _upgrade_to_v097
   _prepare_steps
-  export TEMPLATE_REMOTE="file://$TMPL_BARE"
+  export TEMPLATE_REMOTE="file://${TMPL_BARE}"
   git config protocol.https.allow never
   local _block _refs _merge
   _block="$(_readme_undo_block /source/README.md)"
-  run bash -c "$(head -n 1 <<< "$_block")"
+  run bash -c "$(head -n 1 <<< "${_block}")"
   assert_success
-  _refs="$(grep -m 1 ' chore: update template references to ' <<< "$output")"
-  _merge="$(grep -m 1 ' chore: upgrade .base subtree to ' <<< "$output")"
-  tail -n +2 <<< "$_block" | sed -e "s|<references-commit>|${_refs%% *}|" \
-    -e "s|<subtree-commit>|${_merge%% *}|" > "$BATS_TEST_TMPDIR/steps"
+  _refs="$(grep -m 1 ' chore: update template references to ' <<< "${output}")"
+  _merge="$(grep -m 1 ' chore: upgrade .base subtree to ' <<< "${output}")"
+  _fill_undo_steps "${_block}" "${_refs%% *}" "${_merge%% *}" configured
   _run_steps
-  _assert_undone "$_pre"
+  _assert_undone "${_pre}"
   _assert_upgrades_again
 }
