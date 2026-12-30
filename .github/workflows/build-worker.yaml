@@ -146,6 +146,9 @@ on:
           `BASE_IMAGE`). Pass the per-call matrix expression — e.g.
           `matrix.target.name` from the caller's strategy.matrix — or any
           per-call unique string to give each shard its own cache scope.
+          This value also distinguishes concurrency groups. If calls
+          differ only in `build_args`, set a distinct `cache_variant`
+          for each call to prevent one build from replacing another.
 
           Single-call repos (agent/*, single-distro app/* repos) can
           leave this empty — the default scope `${image_name}-${hardware}-cache`
@@ -509,6 +512,14 @@ jobs:
   # Full test + devel + runtime pipeline runs per platform.
   # ────────────────────────────────────────────────────────────────
   build:
+    concurrency:
+      group: >-
+        build-worker|build|${{ github.workflow }}|
+        ${{ github.event_name == 'pull_request' && 'pr' || 'run' }}|
+        ${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}|
+        ${{ inputs.image_name }}|${{ inputs.cache_variant }}|
+        ${{ inputs.context_path }}|${{ inputs.dockerfile_path }}|${{ matrix.platform }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     needs: [path-filter, compute-matrix, preflight, approval-classify, approval]
     # Same-repository guard, AND-ed with the existing code_changed gate.
     # `runs-on` here is a runtime-computed matrix label, so no static check
@@ -1230,6 +1241,14 @@ jobs:
   # actual build runs; this one just gates on them.
   # ────────────────────────────────────────────────────────────────
   docker-build:
+    concurrency:
+      group: >-
+        build-worker|docker-build|${{ github.workflow }}|
+        ${{ github.event_name == 'pull_request' && 'pr' || 'run' }}|
+        ${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}|
+        ${{ inputs.image_name }}|${{ inputs.cache_variant }}|
+        ${{ inputs.context_path }}|${{ inputs.dockerfile_path }}|${{ inputs.platforms }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     needs: [path-filter, build]
     if: always()
     runs-on: ubuntu-latest
