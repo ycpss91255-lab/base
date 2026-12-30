@@ -4168,3 +4168,9 @@ _df_user_create_run() {
   assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
   assert [ ! -s "${sudoers_file}" ]
 }
+
+@test "Dockerfile user creation: existing UID without a home directory still switches primary group" {
+  local home_root="${BATS_TEST_TMPDIR}/home" chgrp_rc=1 chown_rc=1
+  _df_user_create_run 1000 team 5000
+  assert_line --regexp '^usermod (.* )?(-g |--gid[= ])(5000|team)( .*)?$'
+}
