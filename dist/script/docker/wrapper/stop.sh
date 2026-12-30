@@ -312,8 +312,6 @@ _run_stop() {
 
   _reclaim_after_stop || true
 
-  # post-stop hook fires at end of main, after compose down +
-  # opt-in prune are complete.
   _run_post_hook stop "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}"
 }
 
