@@ -1586,3 +1586,13 @@ _check_empty_version() {
     [[ ! -e calls ]]
   done
 }
+
+@test "upgrade.sh --help states --force requires --gen-conf in either order (#2735)" {
+  _setup_gen_conf_consumer
+  run ./.base/dist/script/base/upgrade.sh --help
+  assert_success
+  assert_output --partial "--force"
+  assert_output --partial "--gen-conf"
+  refute_output --regexp '[Oo]nly after --gen-conf'
+  assert_output --regexp '[Ee]ither order|[Aa]ny order|order[- ]independent|[Rr]egardless of order|順序不限'
+}
