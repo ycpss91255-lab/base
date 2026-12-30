@@ -12171,7 +12171,7 @@ is named on the day it lands rather than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
-### test/bats/unit/workflow_concurrency_lint_spec.bats (19)
+### test/bats/unit/workflow_concurrency_lint_spec.bats (20)
 
 | Test | Description |
 |------|-------------|
@@ -12194,6 +12194,7 @@ is named on the day it lands rather than by the caller who follows it.
 | `workflow-concurrency: exactly one lint-static group runs the tool` | - |
 | `workflow-concurrency: failure event is registered` | - |
 | `workflow-concurrency: dispatcher calls the driver by name` | - |
+| `workflow-concurrency: each standalone flag runs only this driver` | - |
 
 ### test/bats/unit/workflow_failure_surface_spec.bats (21)
 

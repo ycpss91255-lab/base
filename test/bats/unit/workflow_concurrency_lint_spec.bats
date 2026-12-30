@@ -189,3 +189,20 @@ _shared_pair() {
   run grep -Eq '^[[:space:]]*workflow-concurrency\)[[:space:]]*_run_workflow_concurrency' "$runner"
   assert_success
 }
+
+@test "workflow-concurrency: each standalone flag runs only this driver" {
+  local args
+  for args in "--lint --workflow-concurrency" "--workflow-concurrency-only"; do
+    run bash -c '
+      source /source/script/test/test.sh
+      for f in $(declare -f _run_lint_tool | grep -oE "\b_run_[a-z_]+" | sort -u | grep -vx _run_lint_tool); do
+        eval "${f}() { echo CALLED:${f}; }"
+      done
+      _run_via_compose() { main --ci; }
+      unset GITHUB_ACTIONS
+      main '"$args"'
+    '
+    assert_success
+    assert_output "CALLED:_run_workflow_concurrency"
+  done
+}
