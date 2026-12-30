@@ -310,3 +310,38 @@ _upgrade_fails_after_resync() {
   _assert_same hand_compose compose.yaml
   assert [ ! -e compose.yaml.bak.1 ]
 }
+
+_legacy_compose() {
+  sed -i '1s/ sha256=.*//' compose.yaml
+  printf '%s\n' "$@" >> compose.yaml
+  cp compose.yaml "${TMP_ROOT}/legacy_compose"
+}
+
+@test "upgrade writes setup.toml changes into an untouched compose.yaml and build stays silent (base#2852)" {
+  _released_consumer ":"
+  run grep -Fx '    init: true' compose.yaml
+  assert_success
+  run bash script/setup.sh set lifecycle.init false
+  assert_success
+  git add -A
+  git commit -q -m settings
+  _run_upgrade
+  assert_success
+  _assert_compose_generated
+  run grep -Fx '    init: true' compose.yaml
+  assert_failure
+  _wrapper_ok build
+  refute_output --partial "compose.yaml.bak"
+  _assert_no_compose_backup
+}
+
+@test "upgrade updates a compose.yaml without checksum that has no extra lines (base#2852)" {
+  _released_consumer ":"
+  _legacy_compose '# legacy comment only'
+  _run_upgrade
+  assert_success
+  _assert_compose_generated
+  run grep -F '# legacy comment only' compose.yaml
+  assert_failure
+  _assert_no_compose_backup
+}
