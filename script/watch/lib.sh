@@ -110,6 +110,8 @@ readonly _PIN_GO_MOD_MARKER_RE="^[[:space:]]*//[[:space:]]*${_PIN_MARKER}"
 # `unpinned` is reported as floating and never compared; `ignore` is "this
 # line's shape matched the detector but it is not a third-party version".
 readonly _PIN_STATE_PINNED='pinned'
+readonly _PIN_STATE_UNPINNED='unpinned'
+readonly _PIN_STATE_IGNORE='ignore'
 
 _pin_groups() {
   local _path="${PIN_REPO_ROOT}/script/watch/pin-groups.txt"
@@ -157,8 +159,6 @@ _pin_groups() {
     }
   ' - "${_path}" <<< "${1}"
 }
-readonly _PIN_STATE_UNPINNED='unpinned'
-readonly _PIN_STATE_IGNORE='ignore'
 
 # Every resolver `check.sh` implements. Named here rather than there
 # because the LINT has to reject an unknown resolver at the declaration

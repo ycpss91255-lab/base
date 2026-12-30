@@ -34,11 +34,6 @@
 # Exit codes:
 #   0   every pinned entry is current (or its upstream is on a skip list)
 #   10  at least one pin has drifted
-#   1   at least one source could not be resolved, OR the pin table itself
-#       could not be read (a renamed tree, a marker that does not parse),
-#       OR it was read and named no pin to compare at all. All three mean
-#       "this run proves nothing", and all three must be impossible to
-#       mistake for the clean-week 0.
 #   2   a usage error
 #
 # Usage:
@@ -177,9 +172,6 @@ _WATCH_CURRENT=()
 _WATCH_REFUSED=()
 _WATCH_FLOATING=()
 
-# _watch_scan -- fill the five report buckets. Returns non-zero when the
-# pin TABLE could not be read at all, which is a different failure from an
-# upstream that did not answer and must stay distinguishable from it.
 _watch_group() {
   local _group="${1}" _name _resolver _coord _pattern _skip _current _file _line _cksum
   local _latest _target="" _from="" _location="" _refused="" _failed="" _state
@@ -218,10 +210,12 @@ _watch_group() {
   fi
 }
 
+# _watch_scan -- fill the five report buckets. Returns non-zero when the
+# pin TABLE could not be read at all, which is a different failure from an
+# upstream that did not answer and must stay distinguishable from it.
 _watch_scan() {
   local _state _name _resolver _coord _pattern _skip _current _file _line _cksum
   local _latest _table
-
   # Command substitution, NOT `done < <(_pin_read ...)`. A process
   # substitution discards the producer's status, so an unreadable tree --
   # a renamed directory, a marker with a typo'd option that stops the
@@ -249,8 +243,6 @@ _watch_scan() {
 
   while IFS=$'\t' read -r _state _name _resolver _coord _pattern _skip \
       _current _file _line _cksum; do
-    # A table with no records still yields one empty line through a
-    # here-string.
     [[ -z "${_state}" ]] && continue
     [[ "${_groups}" != *$'\tpin\t'"${_name}"$'\t'* ]] || continue
     case "${_state}" in
