@@ -69,3 +69,15 @@ removed() {
   assert_success
   removed v0.42.0 v0.43.0-rc9
 }
+
+@test "prune keeps live network and Compose checkouts but retires a vanished checkout version" {
+  checkout "$STATE/network repo" v1.0.0
+  checkout "$STATE/container repo" v2.0.0
+  mkdir "$STATE/no-tools"
+  printf '%s\n' "$STATE/network repo" > "$STATE/network"
+  printf '%s\n' "$STATE/container repo" "$STATE/gone" "$STATE/no-tools" > "$STATE/dirs"
+  images v1.0.0 v2.0.0 v3.0.0
+  prune --keep 0
+  assert_success
+  removed v3.0.0
+}
