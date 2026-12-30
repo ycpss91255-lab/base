@@ -3218,6 +3218,95 @@ _m8_decline_twice() {
   done <<< "${_engines}"
 }
 
+_m8_literal_paths_twice() {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _round _entry="${TEMP_DIR}/script/entrypoint.sh"
+  printf 'set -euo pipefail\n%s\n[[ $- == *u* ]] || exit 1\necho end\n' "$2" > "${TEMP_DIR}/expected"
+  printf '%s\n' ': "${M8_UNSET}"' 'echo sourced' > "${TEMP_DIR}/third_party.bash"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    printf 'set -euo pipefail\n%s\n[[ $- == *u* ]] || exit 1\necho end\n' "$1" > "${_entry}"
+    bash -n "${_entry}"
+    for _round in first second; do
+      run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+      assert_success
+      if [[ "$1" == "$2" ]]; then
+        assert_output --partial 'entrypoint unchanged'
+        assert_output --partial '(base#2151)'
+        refute_output --partial 'entrypoint patched'
+      else
+        refute_output --partial 'entrypoint unchanged'
+      fi
+      diff "${TEMP_DIR}/expected" "${_entry}" || fail "${_engine}: ${_round}"
+      bash -n "${_entry}"
+      sed 's|/opt/ros/a/setup.bash|./third_party.bash|g' "${_entry}" > "${TEMP_DIR}/run.sh"
+      run bash -c 'cd "$1" && env -u M8_UNSET bash run.sh' _ "${TEMP_DIR}"
+      if [[ "$1" == "$2" ]]; then
+        assert_failure
+        assert_output --partial 'M8_UNSET: unbound variable'
+      else
+        assert_success
+        assert_output $'sourced\nend'
+      fi
+    done
+  done <<< "${_engines}"
+}
+
+@test "migration 8 (nounset-source): guard command substitution (base#2151)" {
+  local cmd='out="$(source /opt/ros/a/setup.bash; echo ok)"'
+  _m8_check_twice "$cmd
+echo \"\$out\"" "set +u
+$cmd
+set -u
+echo \"\$out\"" $'sourced\nok\nend'
+}
+
+@test "migration 8 (nounset-source): guard eval (base#2151)" {
+  local cmd='eval "source /opt/ros/a/setup.bash"'
+  _m8_literal_paths_twice "$cmd" "set +u
+$cmd
+set -u"
+}
+
+@test "migration 8 (nounset-source): guard loader call (base#2151)" {
+  local fn='load_env() { source "$1"; }'
+  _m8_check_twice "$fn
+load_env /opt/ros/a/setup.bash" "$fn
+set +u
+load_env /opt/ros/a/setup.bash
+set -u" $'sourced\nend'
+}
+
+@test "migration 8 (nounset-source): guard assignment and indirect source (base#2151)" {
+  local cmd='f=/opt/ros/a/setup.bash; source "$f"'
+  _m8_literal_paths_twice "$cmd" "set +u
+$cmd
+set -u" $'sourced\nend'
+}
+
+@test "migration 8 (nounset-source): exclude path checks alone (base#2151)" {
+  local cond
+  for cond in '[ -f /opt/ros/a/setup.bash ]' 'test -f /opt/ros/a/setup.bash'; do
+    _m8_check_twice "if $cond; then
+  source /opt/ros/a/setup.bash
+fi" "if $cond; then
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi" $'sourced\nend'
+  done
+}
+
+@test "migration 8 (nounset-source): guard path check with inline source (base#2151)" {
+  local cmd='[[ -f /opt/ros/a/setup.bash ]] && source /opt/ros/a/setup.bash'
+  _m8_literal_paths_twice "$cmd" "set +u
+$cmd
+set -u" $'sourced\nend'
+}
+
 @test "migration 8 (nounset-source): decline across then list (base#2151)" {
   _m8_decline_twice 'if false; then : &&
   source /opt/ros/a/setup.bash
