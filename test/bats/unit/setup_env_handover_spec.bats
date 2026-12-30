@@ -1267,3 +1267,15 @@ EOF
   assert_equal "${#lines[@]}" 1
   assert_output --regexp 'setup[.]local[.]toml:3([^0-9]|$)'
 }
+
+@test "apply locates a local dotted key overriding the same environment key (base#2168)" {
+  _conf
+  printf '%s\n' '' '' 'environment.env_1 = "LOCAL_WAIT=${HOST_WAIT:-600}"' \
+    > "${TEMP_DIR}/setup.local.toml"
+  _apply_ok
+  grep -Fx "LOCAL_WAIT='\${HOST_WAIT:-600}'" "${TEMP_DIR}/.env"
+  run grep 'WARN.*LOCAL_WAIT' <<< "${output}"
+  assert_equal "${#lines[@]}" 1
+  refute_output --regexp 'setup[.]toml:[0-9]'
+  assert_output --regexp 'setup[.]local[.]toml:3([^0-9]|$)'
+}
