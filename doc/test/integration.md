@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **881 tests**.
+Integration specs under `test/bats/integration/`: **884 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1632,14 +1632,6 @@ why the same defect shipped twice.
 | `archive manifest: archives consumer root justfile symlink and setup.toml (#3017)` | Consumers run `just setup` from an unpacked archive; root `justfile` symlinks through `script/justfile` into `.base/`, and `setup.toml` holds the repo's committed configuration (#3017) |
 | `archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)` | Standard consumer files are optional so older or custom layouts still cut a release, while naming both absent paths in the tag log (#3017) |
 | `archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)` | Prevents the manifest's unarchived-files note from contradicting the payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017) |
-
-### test/bats/integration/setup_set_comments_spec.bats (3)
-
-| Test | Description |
-|------|-------------|
-| `setup set with inline comments and hash values matches between config-gen and toml_bridge (#2982)` | - |
-| `setup set --local with inline comments matches across merged layers in config-gen and toml_bridge (#2982)` | - |
-| `TUI _write_setup_conf with inline comments matches between config-gen and toml_bridge (#2982)` | - |
 
 ### test/bats/integration/setup_set_comments_spec.bats (3)
 
