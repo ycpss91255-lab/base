@@ -1295,6 +1295,14 @@ EOS
   assert_output --partial "[run] ERROR:"
 }
 
+@test "run.sh reports a nonnumeric foreground exit code" {
+  _exit_code_fixture
+  export CONTAINER_RC=invalid
+  run bash "${SANDBOX}/run.sh" -t runtime
+  assert_failure
+  assert_output --partial "[run] ERROR:"
+}
+
 @test "run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)" {
   # non-devel + CMD now dispatches via `compose run --rm`, so the
   # real exit code rides out on the `run` stub (DOCKER_RUN_RC), not exec.
