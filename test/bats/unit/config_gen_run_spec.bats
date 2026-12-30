@@ -60,7 +60,7 @@ usage_error() {
   read_frames
   [[ ${#fields[@]} == 8 ]]
   [[ "${fields[*]:0:3}" == "D error config_gen_run_usage" ]]
-  [[ "${fields[7]}" == *"$token"* ]]
+  [[ "${fields[7]%%usage:*}" == *"$token"* ]]
 }
 
 @test "config-gen run: rc 2 identifies usage errors before loading invalid layers" {
@@ -101,7 +101,7 @@ usage_error() {
   [[ ! -s stdout ]]
   read_frames
   [[ ${#fields[@]} == 8 && ${fields[2]} == config_gen_run_usage ]]
-  [[ "${fields[7]}" == *--format* ]]
+  [[ "${fields[7]%%usage:*}" == *--format* ]]
   request 2 --format nul -- mystery
   [[ ! -s stdout ]]
   read_frames

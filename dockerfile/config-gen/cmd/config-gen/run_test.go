@@ -208,7 +208,7 @@ func TestRunUsage(t *testing.T) {
 			rc, out, diag := runQuery(append([]string{"run"}, c.args...)...)
 			fields := strings.Split(diag, "\x00")
 			if rc != 2 || out != "" || len(fields) != 9 || fields[2] != "config_gen_run_usage" ||
-				!strings.Contains(fields[7], c.token) {
+				!strings.Contains(strings.SplitN(fields[7], "usage:", 2)[0], c.token) {
 				t.Fatalf("rc %d stdout %q stderr %q, want usage naming %q", rc, out, diag, c.token)
 			}
 		})
