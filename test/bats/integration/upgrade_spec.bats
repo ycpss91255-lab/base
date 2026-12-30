@@ -2436,3 +2436,39 @@ _undo_past_body() {
 @test "undo ignores an upgrade subject quoted in the body (base#2825)" {
   _undo_past_body "upgrade .base subtree"
 }
+
+_private_remote() {
+  cd "$DOWN_DIR"
+  local _pre _head
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _head="$(git rev-parse HEAD)"
+  run env LOG_FORMAT="$1" TEMPLATE_REMOTE="https://fakeUser2825:fakeToken2825@example.invalid/base.git" \
+    ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  refute_output --partial fakeUser2825
+  refute_output --partial fakeToken2825
+  if [[ "$1" == json ]]; then
+    _assert_fatal_body "$output" upgrade_downgrade_refused
+    return
+  fi
+  assert_output --partial TEMPLATE_REMOTE
+  _prepare_steps
+  sed -n 's/^    //p' <<< "$output" > "$BATS_TEST_TMPDIR/steps"
+  unset TEMPLATE_REMOTE
+  _run_steps
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$_head"
+  assert_equal "$(git status --porcelain)" ""
+  export TEMPLATE_REMOTE="file://$TMPL_BARE"
+  _run_steps
+  _assert_undone "$_pre"
+}
+
+@test "private remote credentials stay out of text and undo requires the variable (base#2825)" {
+  _private_remote text
+}
+
+@test "private remote credentials stay out of JSON logs (base#2825)" {
+  _private_remote json
+}
