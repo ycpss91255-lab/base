@@ -212,7 +212,7 @@ exit 1'
   PATH="${NATIVE_PATH}" CONFIG_GEN_FORCE_DOCKER=1 _run_cg_tables "${_wd}" layer.toml
   assert_success
   assert_equal "$(_cg_tables_seen)" "$(printf '[a\nb\nb.c\n]')"
-  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" \
+  assert_cg_run_argv run --rm -i --user "$(id -u):$(id -g)" --network none \
     "$(_expected_tag)" tables --name layer.toml -
   run grep -c '^tables' "${CG_NATIVE_RUNS}"
   assert_output 0
