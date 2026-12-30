@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **882 tests**.
+Integration specs under `test/bats/integration/`: **883 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1630,11 +1630,12 @@ why the same defect shipped twice.
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
 
-### test/bats/integration/retired_command_docs_spec.bats (1)
+### test/bats/integration/retired_command_docs_spec.bats (2)
 
 | Test | Description |
 |------|-------------|
 | `fresh init skips tracked retired commands` | - |
+| `existing init reports each retired command on every run without editing docs` | - |
 
 ### test/bats/integration/setup_set_comments_spec.bats (3)
 

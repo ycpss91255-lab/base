@@ -28,3 +28,22 @@ teardown() {
   refute_output --partial 'README.md:'
   refute_output --partial 'just build ->'
 }
+
+@test "existing init reports each retired command on every run without editing docs" {
+  printf '%s\n' 'FROM busybox AS devel' '# just run -t devel' > Dockerfile
+  git add Dockerfile
+  git commit -qm existing
+  local attempt
+  for attempt in 1 2; do
+    run bash .base/dist/script/base/init.sh
+    assert_success
+    git diff --exit-code HEAD -- README.md Dockerfile
+    assert_output --partial 'README.md:3: ./build.sh -> just docker build'
+    assert_output --partial 'README.md:3: ./run.sh -> just docker run'
+    assert_output --partial 'README.md:4: ./build.sh -> just docker build'
+    assert_output --partial 'README.md:4: --no-env -> '
+    assert_output --partial 'README.md:5: make build -> just docker build'
+    assert_output --partial 'README.md:6: just build -> just docker build'
+    assert_output --partial 'Dockerfile:2: just run -> just docker run'
+  done
+}
