@@ -1401,3 +1401,126 @@ printf '\033[1;31mmid-publish orphan\033[0m\n'"
   assert_equal "$(stat -c '%a' "${_private_raw%.raw}")" "600"
   assert_equal "$(stat -c '%a' "${_group_raw%.raw}")" "640"
 }
+
+_make_fail_cmd_bin() {
+  local _bin="$1" _cmd="$2" _pattern="$3" _body="$4" _real
+  _real="$(command -v "${_cmd}")"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/${_cmd}" <<STUB
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  [[ "\${_a}" == *'${_pattern}'* ]] || continue
+  : > '${_bin}/fired'
+  ${_body}
+  exit 1
+done
+exec '${_real}' "\$@"
+STUB
+  chmod +x "${_bin}/${_cmd}"
+}
+
+@test "transcript: 目前這次執行 sed 轉換失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)" {
+  local _dir="${TMP_DIR}/log/build" _prev_log _cur_log _rc=0
+  _run_transcript_harness build "TRACEPARENT='00-11111111111111111111111111111111-aabbccddeeff0011-01'"
+  assert_success
+  _prev_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log')"
+  assert [ -f "${_prev_log}" ]
+  assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
+  _make_fail_cmd_bin "${TMP_DIR}/sedbin" sed "-22222222.log.raw" "printf 'partial'"
+  _write_strict_wrapper "${TMP_DIR}/cur_sed.sh" build "
+printf 'current run stdout\n'
+printf 'current run stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}/sedbin:${PATH}" \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/cur_sed.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${TMP_DIR}/sedbin/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "current run stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "current run stderr"
+  _cur_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_cur_log}" ]
+  run cat "${_cur_log}"
+  assert_output --partial "current run stdout"
+  assert_output --partial "current run stderr"
+  assert_output --partial "transcript_complete exit_code=7"
+  assert [ -L "${_dir}/latest.log" ]
+  assert [ "${_dir}/latest.log" -ef "${_cur_log}" ]
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
+}
+
+@test "transcript: 目前這次執行 chmod 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)" {
+  local _dir="${TMP_DIR}/log/build" _prev_log _cur_log _rc=0
+  umask 022
+  _run_transcript_harness build "TRACEPARENT='00-11111111111111111111111111111111-aabbccddeeff0011-01'"
+  assert_success
+  _prev_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log')"
+  assert [ -f "${_prev_log}" ]
+  assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
+  _make_fail_cmd_bin "${TMP_DIR}/chmodbin" chmod "-22222222.log" ":"
+  _write_strict_wrapper "${TMP_DIR}/cur_chmod.sh" build "
+printf 'chmod fail stdout\n'
+printf 'chmod fail stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}/chmodbin:${PATH}" \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/cur_chmod.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${TMP_DIR}/chmodbin/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "chmod fail stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "chmod fail stderr"
+  _cur_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_cur_log}" ]
+  assert_equal "$(stat -c '%a' "${_cur_log}")" "644"
+  run cat "${_cur_log}"
+  assert_output --partial "chmod fail stdout"
+  assert_output --partial "chmod fail stderr"
+  assert_output --partial "transcript_complete exit_code=7"
+  assert [ -L "${_dir}/latest.log" ]
+  assert [ "${_dir}/latest.log" -ef "${_cur_log}" ]
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
+}
+
+@test "transcript: 目前這次執行轉換失敗但同名 .log 已存在時不覆蓋原檔並保留 .log.raw (#2666)" {
+  local _dir="${TMP_DIR}/log/build" _prev_log _cur_raw _rc=0
+  _run_transcript_harness build "TRACEPARENT='00-11111111111111111111111111111111-aabbccddeeff0011-01'"
+  assert_success
+  _prev_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log')"
+  assert [ -f "${_prev_log}" ]
+  assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
+  _make_fail_cmd_bin "${TMP_DIR}/sedbin" sed "-22222222.log.raw" "printf 'partial'"
+  _write_strict_wrapper "${TMP_DIR}/cur_collide.sh" build "
+_raw=\"\$(find '${_dir}' -maxdepth 1 -type f -name '*-22222222.log.raw')\"
+printf 'existing other run log\n' > \"\${_raw%.raw}\"
+cp -- \"\${_raw%.raw}\" '${TMP_DIR}/existing.orig'
+printf 'current run stdout\n'
+printf 'current run stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}/sedbin:${PATH}" \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/cur_collide.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${TMP_DIR}/sedbin/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "current run stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "current run stderr"
+  _cur_raw="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  assert [ -f "${_cur_raw}" ]
+  run cat "${_cur_raw}"
+  assert_output --partial "current run stdout"
+  assert_output --partial "current run stderr"
+  assert_output --partial "transcript_complete exit_code=7"
+  run cmp "${_cur_raw%.raw}" "${TMP_DIR}/existing.orig"
+  assert_success
+  assert [ -L "${_dir}/latest.log" ]
+  assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' ! -name '*.log.raw' | wc -l)" 0
+}
