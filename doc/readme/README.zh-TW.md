@@ -474,7 +474,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 資料，重生永遠安全。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands 59c1ae1e764b af1b62298664 -->
+<!-- sync: setupsh-subcommands 2af2f23ecf76 2d589be58f40 -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -484,7 +484,7 @@ host 比對，任一項自上次 setup 後改變就印 `[WARNING]`（不阻擋�
 | 子指令 | 用途 |
 |---|---|
 | `apply` | 從 setup.toml + 系統偵測重新產生 `.env` + `.env.generated` + `compose.yaml`（不會動 `.env.local`） |
-| `check-drift` | 同步回 0、漂移回 1（漂移描述印到 stderr） |
+| `check-drift` | 同步時回傳 0，設定漂移或有待搬移的舊設定檔時回傳 1（原因寫到 stderr） |
 | `set <section>.<key> <value>` | 寫單一鍵值。`--local` 改寫 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加時，若寫的 section 已被 `setup.local.toml` 定義會指名警告 |
 | `show <section>[.<key>]` | 讀單鍵或整 section |
 | `list [<section>]` | key = value 形式的 dump |

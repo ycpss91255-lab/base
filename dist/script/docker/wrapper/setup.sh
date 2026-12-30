@@ -245,8 +245,6 @@ fi
 # ════════════════════════════════════════════════════════════════════
 # usage
 #
-# Prints CLI help. Phase A: English-only text; case scaffolding is in
-# place so per-language translations can be added without restructuring.
 # ════════════════════════════════════════════════════════════════════
 usage() {
   case "${_LANG}" in
@@ -265,10 +263,17 @@ Subcommands:
   apply         Regenerate .env / .env.generated / compose.yaml.
                 A bare ./setup.sh (no subcommand) prints this help;
                 name `apply` explicitly to regenerate.
-  check-drift   Compare current system / setup.toml against
-                .env.generated's SETUP_* metadata. Exit 0 when in sync,
-                exit 1 (with drift descriptions on stderr) when a regen
-                is needed.
+EOF
+      case "${_LANG}" in
+        zh-TW) echo '  check-drift   設定同步時回傳 0。需要重新產生設定或有待搬移的舊設定檔時回傳 1，原因寫到 stderr。' ;;
+        zh-CN) echo '  check-drift   设置同步时返回 0。需要重新生成配置或有待移动的旧配置文件时返回 1，原因写到 stderr。' ;;
+        ja) echo '  check-drift   同期済みなら 0、再生成が必要な場合や移動待ちの旧設定ファイルがある場合は 1 を返し、理由を stderr に出力します。' ;;
+        *) echo "  check-drift   Compare current system / setup.toml against
+                .env.generated's SETUP_* metadata. Exit 0 when in sync.
+                Exit 1 if regeneration is needed or old configuration
+                files await backup. Reasons are printed on stderr." ;;
+      esac >&2
+      cat >&2 <<'EOF'
                 Used by build.sh / run.sh to decide auto-regen.
   set <section>.<key> <value> [--local]
                 Write a single value into <base-path>/setup.toml
