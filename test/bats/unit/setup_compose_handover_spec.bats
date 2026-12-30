@@ -152,3 +152,34 @@ _assert_no_compose_backup() {
   _assert_same hand_compose compose.yaml.bak
   _assert_compose_generated
 }
+
+@test "apply writes a body checksum on compose.yaml and backs up an edited copy (base#2852)" {
+  _generated_compose
+  local _want
+  _want="$(tail -n +2 "${TEMP_DIR}/compose.yaml" | sha256sum)"
+  _want="${_want%% *}"
+  run head -n1 "${TEMP_DIR}/compose.yaml"
+  assert_output --regexp " sha256=${_want}\$"
+  printf '  extra:\n    image: busybox\n' >> "${TEMP_DIR}/compose.yaml"
+  cp "${TEMP_DIR}/compose.yaml" "${BATS_TEST_TMPDIR}/edited_compose"
+  _apply_ok
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "was edited after setup generated it"
+  _assert_same edited_compose compose.yaml.bak
+  _assert_compose_generated
+  run grep -F 'image: busybox' "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
+
+@test "apply backs up a generated compose.yaml when a comment line is added (base#2852)" {
+  _generated_compose
+  printf '# operator custom note\n' >> "${TEMP_DIR}/compose.yaml"
+  cp "${TEMP_DIR}/compose.yaml" "${BATS_TEST_TMPDIR}/edited_compose"
+  _apply_ok
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "was edited after setup generated it"
+  _assert_same edited_compose compose.yaml.bak
+  _assert_compose_generated
+}
