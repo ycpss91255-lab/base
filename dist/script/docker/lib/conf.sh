@@ -2152,32 +2152,6 @@ _upsert_conf_value() {
 # clean and reported success with the limit still configured. Asking the
 # reader what the file now SAYS is the only check that covers a shape
 # nobody has thought of yet.
-#
-# A NUMBERED-FAMILY KEY IS ASKED A DIFFERENT QUESTION, not excused.
-# Removing an entry of an `[[array of tables]]` COMPACTS the ones after
-# it, so `<prefix>_N` is EXPECTED to still exist, holding what used to be
-# `<prefix>_N+1` -- an absence check would fail on a correct removal. (The one
-# save where compaction would hand slot 1 of `[volumes]` to another mount
-# is declined before the rewrite exists, so it never reaches this gate;
-# see `_wsc_refuse_ws_slot_move`.) What is unambiguous either way is that
-# the family got SHORTER. So for those
-# keys the check is on the array's LENGTH, which says nothing about which
-# value lands where.
-#
-# That matters because the first spelling of this excused them
-# unconditionally, and an inline ARRAY is a spelling the line-oriented
-# writer cannot reach any more than an inline table: `args = [{ key =
-# "FOO", value = "bar" }]` exposes `build.arg_1` to the reader, the
-# rewrite left it untouched, and the removal reported success with
-# `FOO=bar` still active.
-#
-# BOUNDED to a family the save does not also WRITE to. With overrides in
-# the same family the resulting length is a function of which indices
-# were written and whether any sat past the end, and an arithmetic this
-# function cannot verify is worse than no check: it would refuse correct
-# TUI saves. `setup.sh remove` passes removals and no overrides, which is
-# the whole of the path this covers; a mixed save still has the parse
-# gate and the scalar absence check.
 _conf_toml_removal_applied() {
   local _tmp="${1:?}" _removed="${2-}" _src="${3-}"
   local -n _ctra_why="${4:?"${FUNCNAME[0]}: missing why outvar"}"
