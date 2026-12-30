@@ -6538,6 +6538,30 @@ here with no daemon.
 | `probe: end to end, an image reporting a STALE version is refused (#947)` | The whole point of the probe, asserted end to end: present but out of date is a refusal, not a pass |
 | `probe: the Dockerfile defaults to this checkout's, not the caller's cwd (#947)` | A cwd change must not silently turn the comparison into an unreadable-pin refusal |
 
+### test/bats/unit/project_reclaim_digest_spec.bats (19)
+
+| Test | Description |
+|------|-------------|
+| `tool image digest: 600 context files start at most 10 cat processes (base#2783)` | - |
+| `tool image digest: equals the reference byte stream for odd names, bytes and symlinks (base#2783)` | - |
+| `tool image digest: a path COPYed twice enters the stream twice (base#2783)` | - |
+| `tool image digest: equals the reference at every batch edge (base#2783)` | - |
+| `tool image digest: equals the reference when no temporary directory can be made (base#2783)` | - |
+| `tool image digest: equals the reference when the temporary directory is full (base#2783)` | - |
+| `tool image digest: a file that disappears before it is read is refused by name (base#2783)` | - |
+| `tool image digest: a name holding a newline is refused, not hashed as two names (base#2783)` | - |
+| `tool image digest: a file missing during the batch read and back right after is still refused by name (base#2783)` | - |
+| `tool image digest: a file missing only while the last partial batch is read is refused by name and leaves no files behind (base#2783)` | - |
+| `tool image digest: a fixed input keeps its fixed digest (base#2783)` | - |
+| `tool image digest: a file that exists but cannot be read is refused by name (base#2783)` | - |
+| `tool image digest: a full temporary directory leaves no files and no messages behind (base#2783)` | - |
+| `tool image digest: a file list redirection failure exits non-zero and leaves no temp dir (base#2783)` | - |
+| `tool image digest: SIGINT mid-digest exits 130, removes temp dir and preserves caller traps (base#2783)` | - |
+| `tool image digest: SIGTERM mid-digest exits 143, removes temp dir and preserves caller traps (base#2783)` | - |
+| `tool image digest: persistently unreadable files keep the filename and cat error reason (base#2783)` | - |
+| `tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)` | - |
+| `tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)` | - |
+
 ### test/bats/unit/project_reclaim_spec.bats (44)
 
 | Test | Description |
@@ -8291,7 +8315,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
-| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context (a `cat` per file); the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
+| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context; the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
 | `lint probe: a shard step does not compute the shard partition (base#2493)` | base#2493, the two base#1412 lint tests run every `test.sh` step of self-test.yaml, and 64 of the 90 step runs they make are the bats-unit and coverage shard steps. Each of those started by computing the shard's partition of the spec files (_prev_release_spec_in_shard), to decide whether the compose dispatch needs the previous-release fixture, which is no lint question and costs about two of the three seconds a step took (measured by running one shard step with and without the answer stubbed). The check is a mark the root's partition function leaves at every call (base#2430: how many times it ran, never how long): a probed shard step must leave none. The control sources the same test.sh and calls the function once, so a mark that is never written cannot pass the check. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
