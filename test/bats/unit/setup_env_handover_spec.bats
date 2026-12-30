@@ -203,6 +203,19 @@ EOF
   assert_equal "$(_resolve HAND_ONLY)" "hand-only-secret"
 }
 
+@test "the json log of a moved .env names differing setup.toml keys without values (base#2843)" {
+  _conf_override_pair
+  printf 'SHARED_DIFF=hand-secret-override\nSHARED_SAME=same-secret-value\n' > "${TEMP_DIR}/.env"
+  export LOG_FORMAT=json
+  _apply_ok
+  assert_output --partial "env_migrated_to_local"
+  refute_output --partial "setup-secret-default"
+  refute_output --partial "hand-secret-override"
+  refute_output --partial "same-secret-value"
+  refute_output --partial "SHARED_SAME"
+  assert_output --partial "SHARED_DIFF"
+}
+
 @test "apply over an existing .env.generated still moves a hand-written .env (base#2843)" {
   _generated_env
   rm -f "${TEMP_DIR}/.env.local"
