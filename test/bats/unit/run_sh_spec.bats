@@ -2462,3 +2462,9 @@ _event_fixture() {
     run -0 env CONTAINER_RC="$code" bash "$SANDBOX/run.sh" -t runtime
   done
 }
+
+@test "run.sh continues after an externally stopped container" {
+  _event_fixture
+  export EVENT_MODE=stop CONTAINER_IDS=$'cid-1\ncid-2'
+  run -7 bash "$SANDBOX/run.sh" -t runtime
+}
