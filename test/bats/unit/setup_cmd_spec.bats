@@ -158,6 +158,35 @@ bats_require_minimum_version 1.5.0
   diff -u "$TEMP_DIR/want" "$file"
 }
 
+_assert_layout() {
+  diff -Bu "$1" "$2"
+  diff -u <(sed -n "/^$3/,\$p" "$1") <(sed -n "/^$3/,\$p" "$2")
+}
+
+@test "test_add_mixed_list: main add puts a block between detached and attached comments" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '# about net' '[network]' 'mode = "host"' > "$file"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'build\targ_2\tB=2'
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '[[build.args]]' 'key = "B"' 'value = "2"' '' '# about net' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  _assert_layout "$TEMP_DIR/want" "$file" '# about net'
+}
+
+@test "test_add_mixed_key: main add puts a template key between detached and attached comments" {
+  local file="$TEMP_DIR/setup.toml"
+  cp /source/dist/setup.toml "$file"
+  awk '{print} /^# source = "\.\/path"$/ {print "env_1 = \"B=2\""}' "$file" > "$TEMP_DIR/want"
+  run main add environment.env B=2 --base-path "$TEMP_DIR"
+  assert_success
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'environment\tenv_1\tB=2'
+  _assert_layout "$TEMP_DIR/want" "$file" '# \[logging\] --'
+}
+
 @test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
   local lang dir cmd
   for lang in en zh-TW zh-CN ja; do
