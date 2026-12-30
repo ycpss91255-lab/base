@@ -595,10 +595,12 @@ _upgrade_arm_rollback() {
   fi
   _UPGRADE_STASH="$("${_shield[@]}" git stash create)" \
     || _error upgrade_untracked_snapshot_failed "Could not save the changes made during the pull; the pull is committed. To undo it, save your changes and run: git reset --hard ${_pre_head}"
-  if _list_untracked_paths _new || _list_untracked_paths _new; then
-    _UPGRADE_UNTRACKED_SNAPSHOT+=("${_new[@]}")
-  else
-    _UPGRADE_NO_SWEEP=1
+  if [[ -f "${VERSION_FILE}" ]]; then
+    if _list_untracked_paths _new || _list_untracked_paths _new; then
+      _UPGRADE_UNTRACKED_SNAPSHOT+=("${_new[@]}")
+    else
+      _UPGRADE_NO_SWEEP=1
+    fi
   fi
   _UPGRADE_PRE_HEAD="${_pre_head}"
   _UPGRADE_PULL_HEAD=""
