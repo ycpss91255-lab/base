@@ -65,16 +65,24 @@ case "$1" in
     done ;;
   ps|container)
     [[ ! -e unavailable ]] || exit 1
-    filter='' format=''
+    all='' filter='' format=''
+    narrow() {
+      case "$1" in
+        status=*) all=1 ;;
+        label=*) filter=$1 ;;
+      esac
+    }
     while (( $# )); do
       case "$1" in
-        --filter|-f) shift; filter=$1 ;;
-        --filter=*) filter=${1#*=} ;;
+        --filter|-f) shift; narrow "$1" ;;
+        --filter=*) narrow "${1#*=}" ;;
         --format) shift; format=$1 ;;
         --format=*) format=${1#*=} ;;
+        --all|-[!-]*a*|-a*) all=1 ;;
       esac
       shift
     done
+    [[ -n $all ]] || exit 0
     for file in owners/*; do
       [[ -f $file && ! -L $file ]] || continue
       owner=$(cat "$file")
