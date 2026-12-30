@@ -220,3 +220,18 @@ _live_owner() {
   done
   assert_output --partial 'docker rm'
 }
+
+# why: incomplete create output stops extraction and cleans up.
+@test "incomplete create output stops extraction and cleans up" {
+  _fixture
+  local mode
+  for mode in empty partial; do
+    REPLY_MODE="$mode" _deploy
+    assert_failure
+    [[ $output =~ ID|[Ii]dentifier ]]
+    refute_output --partial 'bakes no file'
+    [ ! -e "$STATE/owners/$(cat "$STATE/last")" ]
+    run grep -q '^cp ' "$STATE/calls"
+    assert_failure 1
+  done
+}
