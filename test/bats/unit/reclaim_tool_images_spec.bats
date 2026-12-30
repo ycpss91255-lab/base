@@ -124,6 +124,19 @@ removed_only() {
   removed_only config-gen:333333333333 toml-bridge:444444444444
 }
 
+@test "prune still pins derived tags when explicit images are set" {
+  local config bridge
+  config=$(derive "$ROOT" config_gen)
+  bridge=$(derive "$ROOT" toml_bridge)
+  export CONFIG_GEN_IMAGE=config-gen:111111111111
+  export TOML_BRIDGE_IMAGE=toml-bridge:222222222222
+  printf '%s\n' "$config 1" "$bridge 2" \
+    'config-gen:333333333333 3' 'toml-bridge:444444444444 4' > "$DATA/images"
+  prune --keep 0
+  assert_success
+  removed_only config-gen:333333333333 toml-bridge:444444444444
+}
+
 @test "prune dry-run lists both tools without invoking rmi" {
   printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' > "$DATA/images"
   prune --dry-run --keep 0
