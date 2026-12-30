@@ -131,6 +131,20 @@ EOS
   cat > "${BIN_DIR}/docker" <<'EOS'
 #!/usr/bin/env bash
 if [[ "$1" == "compose" ]]; then
+  if [[ -n "${RUN_READY:-}" ]]; then
+    case " $* " in
+      *" exec "*|*" up -d "*)
+        if [[ " $* " == *" exec "* || "${HOLD_UP:-}" == 1 ]]; then
+          touch "$RUN_READY"
+          for ((i=0; i<300; i++)); do
+            [[ -f "$RUN_READY.release" ]] && exit 0
+            sleep 0.1
+          done
+          exit 42
+        fi ;;
+      *" down --remove-orphans "*) touch "$RUN_READY.down" ;;
+    esac
+  fi
   _is_ps=0
   _project=""
   _prev=""
@@ -196,7 +210,103 @@ EOS
 }
 
 teardown() {
+  if [[ -n "${RUN_READY:-}" ]]; then
+    touch "$RUN_READY.release"
+    wait "${runner}" 2>/dev/null || true
+    for ((i=0; i<50; i++)); do
+      [[ -z "$(_leftover)" ]] && break
+      sleep 0.1
+    done
+  fi
   rm -rf "${TEMP_DIR}"
+}
+
+_leftover() {
+  local proc args
+  for proc in /proc/[0-9]*; do
+    [[ "$(readlink "$proc/cwd")" == "$SANDBOX" ]] || continue
+    args="$(tr '\0' ' ' 2>/dev/null < "$proc/cmdline")" || continue
+    case "$args" in
+      *run.sh*|*docker\ compose*" exec "*) printf '%s %s\n' "$proc" "$args" ;;
+    esac
+  done
+}
+
+_hold_run() {
+  export RUN_READY="${TEMP_DIR}/ready"
+  cd "$SANDBOX"
+  printf 'set positional-arguments := true\n\nrun *args:\n    ./run.sh "$@"\n' > justfile
+  "$@" > "$TEMP_DIR/run.log" 2>&1 3>&- &
+  runner=$!
+  for ((i=0; i<100; i++)); do
+    [[ -f "$RUN_READY" ]] && return 0
+    sleep 0.1
+  done
+  cat "$TEMP_DIR/run.log"
+  return 1
+}
+
+@test "run.sh cleans up while compose is blocked after just disappears (#3003)" {
+  _hold_run just run sleep 60
+  local left
+  left="$(_leftover)"
+  [[ "$left" == *run.sh* && "$left" == *" exec "* ]]
+  kill -KILL "$runner"
+  wait "$runner" || true
+  for ((i=0; i<100; i++)); do
+    left="$(_leftover)"
+    [[ -f "$RUN_READY.down" && -z "$left" ]] && return 0
+    sleep 0.1
+  done
+  printf 'leftover=%s\n' "$left"
+  cat "$TEMP_DIR/run.log"
+  return 1
+}
+
+@test "run.sh -d finishes up without teardown when just disappears (#3003)" {
+  export HOLD_UP=1
+  mkdir -p "$SANDBOX/script/hooks/post"
+  printf '%s\n' '#!/usr/bin/env bash' 'touch "$RUN_READY.post"' > "$SANDBOX/script/hooks/post/run.sh"
+  chmod +x "$SANDBOX/script/hooks/post/run.sh"
+  _hold_run just run -d
+  kill -KILL "$runner"
+  wait "$runner" || true
+  sleep 3
+  [[ ! -f "$RUN_READY.post" ]]
+  touch "$RUN_READY.release"
+  for ((i=0; i<50; i++)); do
+    [[ -f "$RUN_READY.post" ]] && break
+    sleep 0.1
+  done
+  [[ -f "$RUN_READY.post" ]]
+  [[ ! -f "$RUN_READY.down" ]]
+}
+
+@test "run.sh invoked directly waits for compose before teardown (#3003)" {
+  _hold_run ./run.sh sleep 60
+  sleep 3
+  [[ ! -f "$RUN_READY.down" ]]
+  touch "$RUN_READY.release"
+  wait "$runner"
+  [[ -f "$RUN_READY.down" ]]
+}
+
+@test "run.sh invoked without just survives its launching shell (#3003)" {
+  _hold_run bash -c './run.sh sleep 60 & wait'
+  kill -KILL "$runner"
+  wait "$runner" || true
+  sleep 3
+  [[ ! -f "$RUN_READY.down" ]]
+  local left
+  left="$(_leftover)"
+  [[ "$left" == *run.sh* && "$left" == *" exec "* ]]
+  touch "$RUN_READY.release"
+  for ((i=0; i<50; i++)); do
+    [[ -f "$RUN_READY.down" ]] && return 0
+    sleep 0.1
+  done
+  cat "$TEMP_DIR/run.log"
+  return 1
 }
 
 @test "run.sh --help exits 0 and shows usage" {
