@@ -2524,6 +2524,26 @@ _failed_history_query() {
   _failed_history_query 2
 }
 
+@test "a token-only remote stays out of text, JSON and the saved log (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _format
+  _upgrade_to_v097
+  run env TEMPLATE_REMOTE="git@example.invalid:acme/base.git" ./.base/dist/script/base/upgrade.sh v0.9.5
+  assert_failure
+  assert_output --partial "git subtree pull --prefix=.base git@example.invalid:acme/base.git "
+  for _format in text json; do
+    run env -u FILE_PATH LOG_FORMAT="${_format}" WRAPPER_TRANSCRIPT=true \
+      TEMPLATE_REMOTE="https://fakeToken2825@example.invalid/base.git" \
+      ./.base/dist/script/base/upgrade.sh v0.9.5
+    assert_failure
+    assert_output --partial "Refusing implicit downgrade"
+    refute_output --partial fakeToken2825
+    grep -rqF "Refusing implicit downgrade" log/upgrade
+    run grep -rF fakeToken2825 log
+    assert_failure 1
+  done
+}
+
 @test "README undo uses the configured template remote (base#2825)" {
   cd "$DOWN_DIR"
   local _pre
