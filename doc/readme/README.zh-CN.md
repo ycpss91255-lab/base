@@ -479,7 +479,7 @@ just docker setup set --local project.name myrepo-wt2
 修改。带 `--setup` 可以立即强制重新生成，在 TTY 下会先打开
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands d9bac80224aa cf89d266f92d -->
+<!-- sync: setupsh-subcommands 6739fe94c8eb 33ebffe27d46 -->
 ### setup.sh 子命令
 
 `setup.sh` 是 git 风格的后端，提供明确的子命令，入口是
@@ -489,7 +489,7 @@ just docker setup set --local project.name myrepo-wt2
 | 子命令 | 用途 |
 |---|---|
 | `apply` | 从 setup.toml 和系统检测结果重新生成 `.env`、`.env.generated` 和 `compose.yaml`，保留已有的 `.env.local` |
-| `check-drift` | 同步回 0、漂移回 1（漂移描述印到 stderr） |
+| `check-drift` | 同步时返回 0，配置漂移或有待移动的旧配置文件时返回 1（原因写到 stderr） |
 | `set <section>.<key> <value>` | 写单一键值。`--local` 改写 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加时，若写的 section 已被 `setup.local.toml` 定义会指名警告 |
 | `show <section>[.<key>]` | 读单键或整 section |
 | `list [<section>]` | key = value 形式的 dump |
