@@ -228,7 +228,7 @@ _env_warn_backups() {
 }
 
 _env_ignore_entries() {
-  _canonical_gitignore_entries | grep -E '^\.env\.(local$|bak)'
+  _canonical_gitignore_entries | grep -E '^\.env\.(local$|bak)|\.bak\.\['
 }
 
 _env_stage_ignores() {

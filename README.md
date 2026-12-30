@@ -538,7 +538,8 @@ when `build`, `run` or a TUI save triggers `apply`.
 - If `.env.local` already exists, setup keeps it and saves the hand-written
   file as `.env.bak`. It also backs up edits to a generated `.env`. It reuses
   an identical backup or takes the first free name (`.env.bak.1`, `.env.bak.2`,
-  …). Git and Docker ignore these backups. Compose does not load them.
+  …). Git and Docker ignore `.env.bak` and backups numbered 1 through 999.
+  Compose does not load any of these backups.
 
 Setup names the backup when it saves your changes, even if all the names
 are already in `.env.local`. Copy the settings you need there. While names

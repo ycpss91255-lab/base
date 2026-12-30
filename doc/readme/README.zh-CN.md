@@ -526,8 +526,8 @@ apply 会创建只有注释的 `.env.local`，供你填入设置。
   `.env.local`。设置继续生效，无需手动合并。
 - 若已有 `.env.local`，setup 会保留它，把手写文件另存为 `.env.bak`。
   修改过工具生成的 `.env` 也会备份。已有相同内容的备份就沿用，否则依次选用
-  第一个空号（`.env.bak.1`、`.env.bak.2` 等）。Git 和 Docker 会忽略这些
-  备份，Compose 不会加载它们。
+  第一个空号（`.env.bak.1`、`.env.bak.2` 等）。Git 和 Docker 会忽略
+  `.env.bak` 和编号 1 到 999 的备份。Compose 不会加载任何备份。
 
 即使所有变量都已在 `.env.local` 中，setup 另存修改时也会告知备份文件名。
 请把需要的设置复制到 `.env.local`。只要还缺变量，即使没有 drift，

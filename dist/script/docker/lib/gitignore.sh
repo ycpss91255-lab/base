@@ -38,20 +38,6 @@ unset _gitignore_lib_dir
 #   in the Docker build context. Downstreams
 #   pick it up via `just base upgrade` -> ./.base/dist/script/base/
 #   upgrade.sh -> init.sh resync chain.
-#
-#   `.env.local.toml` stands BESIDE `env.local.toml` rather than being
-#   replaced by it (base#1167 dropped the leading dot from the TOML config
-#   sources). It is not a dead line: v0.43.0-rc1 and -rc2 shipped a
-#   template whose own header documented `<repo>/.env.local.toml` as the
-#   gitignored per-instance override, so a consumer who followed the
-#   shipped instructions authored that file by hand and it carries exactly
-#   what the dotless one would. Retiring the entry would prune the line out
-#   of their .gitignore on the next resync -- the same "ignore the original
-#   but not its sibling" hole the paragraph above refuses, arriving through
-#   a rename instead of through a backup. The sibling rename
-#   (`.setup.conf.local` -> `setup.local.toml`, base#1148) kept both
-#   spellings for the same reason, and `_retired_gitignore_entries` is
-#   still empty.
 _canonical_gitignore_entries() {
   cat <<'EOF'
 .env
@@ -59,23 +45,37 @@ _canonical_gitignore_entries() {
 .env.local.toml
 .env.generated
 .env.bak
-.env.bak.[0-9]*
+.env.bak.[0-9]
+.env.bak.[0-9][0-9]
+.env.bak.[0-9][0-9][0-9]
 .env.generated.bak
-.env.generated.bak.[0-9]*
+.env.generated.bak.[0-9]
+.env.generated.bak.[0-9][0-9]
+.env.generated.bak.[0-9][0-9][0-9]
 .env.local.bak
-.env.local.bak.[0-9]*
+.env.local.bak.[0-9]
+.env.local.bak.[0-9][0-9]
+.env.local.bak.[0-9][0-9][0-9]
 env.local.toml
 compose.yaml
 .setup.conf.bak
-.setup.conf.bak.[0-9]*
+.setup.conf.bak.[0-9]
+.setup.conf.bak.[0-9][0-9]
+.setup.conf.bak.[0-9][0-9][0-9]
 setup.toml.bak
-setup.toml.bak.[0-9]*
+setup.toml.bak.[0-9]
+setup.toml.bak.[0-9][0-9]
+setup.toml.bak.[0-9][0-9][0-9]
 .setup.conf.local
 .setup.conf.local.bak
-.setup.conf.local.bak.[0-9]*
+.setup.conf.local.bak.[0-9]
+.setup.conf.local.bak.[0-9][0-9]
+.setup.conf.local.bak.[0-9][0-9][0-9]
 setup.local.toml
 setup.local.toml.bak
-setup.local.toml.bak.[0-9]*
+setup.local.toml.bak.[0-9]
+setup.local.toml.bak.[0-9][0-9]
+setup.local.toml.bak.[0-9][0-9][0-9]
 coverage/
 .Dockerfile.generated
 .docker.xauth
@@ -83,7 +83,6 @@ log/
 /deploy/
 EOF
 }
-# stale-path-lint: allow-end
 
 # _canonical_dockerignore_entries
 #   Print the canonical .dockerignore derived-artifact set, one entry per
@@ -99,18 +98,12 @@ _canonical_dockerignore_entries() {
   _canonical_gitignore_entries
 }
 
-# stale-path-lint: allow-begin -- _retired_gitignore_entries records which entry was retired and un-retired, which cannot be said without naming it
 # _retired_gitignore_entries
 #   Print the entries the template used to emit and no longer does, one per
 #   line. Kept as a list rather than deleted outright so the sync can RETRACT
 #   what it once wrote instead of leaving a dead line sitting under a
 #   `# managed by template (do not remove)` marker -- a marker that reads as
 #   a promise the entry still means something.
-#
-#   Currently EMPTY, and that is a state to be careful with rather than a
-#   dead function. Its one member was `.setup.conf.local`: retired while
-#   nothing read the file it named, then UN-retired when the per-worktree
-#   override layer restored the mechanism. It is canonical again above.
 #
 #   The two lists are exclusive by construction, and gitignore_spec asserts
 #   it: an entry in both is retracted and re-appended on every single sync,
@@ -121,9 +114,14 @@ _canonical_dockerignore_entries() {
 #   Shared by .gitignore and .dockerignore for the same reason the canonical
 #   set is: what one retracts, the other retracts.
 _retired_gitignore_entries() {
-  # An empty here-doc rather than a bare `return`, so the emitter's contract
-  # (one entry per line on stdout) holds for the empty case too.
   cat <<'EOF'
+.env.bak.[0-9]*
+.env.generated.bak.[0-9]*
+.env.local.bak.[0-9]*
+.setup.conf.bak.[0-9]*
+setup.toml.bak.[0-9]*
+.setup.conf.local.bak.[0-9]*
+setup.local.toml.bak.[0-9]*
 EOF
 }
 # stale-path-lint: allow-end
