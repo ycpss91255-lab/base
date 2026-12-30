@@ -271,3 +271,74 @@ _manifest_declares() {
     return 1
   fi
 }
+
+@test "archive manifest: a subdir consumer (docker/) archives its full payload keeping repo-relative paths (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/dist/script/docker/wrapper/build.sh' \
+    'docker/.hadolint.yaml' 'docker/README.md' 'docker/doc/' \
+    'docker/test/bats/smoke/shared/'
+  mkdir -p "${REPO}/docker/script"
+  ln -s '../.base/dist/script/docker/wrapper/build.sh' "${REPO}/docker/script/build.sh"
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -d "${REPO}/${DEST}/docker/.base" ]
+  [ -e "${REPO}/${DEST}/docker/script/build.sh" ]
+  [ -f "${REPO}/${DEST}/docker/.hadolint.yaml" ]
+  [ -f "${REPO}/${DEST}/docker/README.md" ]
+  [ -d "${REPO}/${DEST}/docker/doc" ]
+  [ -f "${REPO}/${DEST}/docker/test/bats/smoke/shared/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  [ ! -e "${REPO}/${DEST}/.base" ]
+  refute_output --partial 'docker//'
+}
+
+@test "archive manifest: a subdir consumer with trailing slash produces identical repo-relative archive (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/dist/script/' 'docker/README.md'
+  RELEASE_CONTEXT_PATH='docker/' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -d "${REPO}/${DEST}/docker/.base" ]
+  [ -f "${REPO}/${DEST}/docker/README.md" ]
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker//'
+}
+
+@test "archive manifest: a subdir consumer keeps extra_files repo-root-relative without overwriting subdir files (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/dist/script/' 'docker/README.md' \
+    'README.md' 'config/'
+  printf 'docker-readme-body\n' > "${REPO}/docker/README.md"
+  printf 'root-readme-body\n' > "${REPO}/README.md"
+  RELEASE_CONTEXT_PATH='docker' RELEASE_EXTRA_FILES='README.md config/' run _archive
+  assert_success
+  [ -f "${REPO}/${DEST}/docker/Dockerfile" ]
+  [ -d "${REPO}/${DEST}/docker/.base" ]
+  [ -f "${REPO}/${DEST}/config/payload.txt" ]
+  [ ! -e "${REPO}/${DEST}/docker/config" ]
+  run cat "${REPO}/${DEST}/docker/README.md"
+  assert_success
+  assert_output 'docker-readme-body'
+  run cat "${REPO}/${DEST}/README.md"
+  assert_success
+  assert_output 'root-readme-body'
+}
+
+@test "archive manifest: a subdir consumer missing docker/Dockerfile fails naming full path (#2715)" {
+  _seed 'docker/.base/dist/script/' 'docker/script/' 'docker/README.md'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_failure
+  assert_output --partial 'docker/Dockerfile'
+  refute_output --partial 'docker//'
+  refute_output --partial 'cannot stat'
+  [ ! -e "${REPO}/${DEST}" ]
+}
+
+@test "archive manifest: a subdir consumer missing docker/.base/ fails naming full path (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/script/' 'docker/README.md'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_failure
+  assert_output --partial 'docker/.base/'
+  refute_output --partial 'docker//'
+  refute_output --partial 'cannot stat'
+  [ ! -e "${REPO}/${DEST}" ]
+}
