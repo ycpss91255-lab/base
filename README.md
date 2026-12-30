@@ -771,7 +771,8 @@ checkout the worker takes at its own ref, which is also the tag
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `archive_name_prefix` | string | yes | - | Archive name prefix |
-| `extra_files` | string | no | `""` | Space-separated extra files |
+| `context_path` | string | no | `.` | Manifest paths are relative to this directory. Archive paths stay repository-relative. |
+| `extra_files` | string | no | `""` | Space-separated repository-relative extra files |
 | `version` | string | no | `""` | Release version to cut (`vX.Y.Z`). Leave unset on the tag path -- the version is then read off the pushed tag. Pass it to call this worker directly from a non-tag run: an event created with the default `GITHUB_TOKEN` starts no workflow run, so a repo auto-releasing a merged change cannot get there by pushing a tag. A value that is not `vX.Y.Z[-suffix]` is refused, never released under |
 
 `publish-worker.yaml` (opt-in, for foundational image repos that other
