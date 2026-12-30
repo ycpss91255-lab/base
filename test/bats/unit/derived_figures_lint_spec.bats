@@ -714,6 +714,14 @@ _assert_overview_rejects() {
   assert_output --partial "doc/readme/README.zh-TW.md"
 }
 
+@test "_run_derived_figures: still checks an additional README translation (base#2967)" {
+  _write_localized fr 'Stores `SETUP_CONF_HASH`.'
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.fr.md"
+  assert_output --partial "SETUP_GUI_DETECTED"
+}
+
 @test "_run_derived_figures: FAILS when a required doc file is missing (no vacuous pass) (#874)" {
   rm -f "${SCRATCH}/CONTEXT.md"
   run _run_derived_figures
