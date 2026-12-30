@@ -1011,3 +1011,23 @@ _run_sync_script() {
     assert_success
   done
 }
+
+@test "_wrapper_setup_sync under DRY_RUN=true previews forced apply with forwarded args and preserves files" {
+  local _r="${TEMP_DIR}/dry_fwd" _before _after _want
+  _seed_full_config_repo "${_r}"
+  cat > "${_r}/setup_tui.sh" <<EOS
+#!/usr/bin/env bash
+printf 'tui %s\n' "\$*" >> "${SETUP_LOG}"
+EOS
+  chmod +x "${_r}/setup_tui.sh"
+  _before="$(_config_state_snapshot "${_r}")"
+  DRY_RUN=true RUN_SETUP=true _run_sync_script "${_r}" build --gui off --no-x11-cookie
+  assert_success
+  _after="$(_config_state_snapshot "${_r}")"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_config_backups "${_r}"
+  assert [ ! -s "${SETUP_LOG}" ]
+  _want="[dry-run] ${_r}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${_r} --lang en --gui off --no-x11-cookie"
+  grep -Fx "${_want}" <<< "${output}" >/dev/null \
+    || fail "missing preview line: ${_want}; got: ${output}"
+}
