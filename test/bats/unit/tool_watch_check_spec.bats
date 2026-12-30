@@ -626,3 +626,20 @@ _alpine_group_tree() {
   [[ "${stderr}" =~ (pin-groups\.txt:2([^0-9]|$)|line[[:space:]=]+2([^0-9]|$)) ]] \
     || fail "expected line 2 in stderr: ${stderr}"
 }
+
+@test "watch: skip on any member refuses the whole group (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  _alpine_group_tree 3.23 3.23 '' 'skip=3.24'
+  _check_json --drift-tsv
+  assert_equal "${status}" 0
+  assert_output ''
+  [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
+  [[ "${stderr}" == *'DRIFTED (0)'* ]] || fail "expected DRIFTED (0): ${stderr}"
+
+  _alpine_group_tree 3.23 3.23 'skip=3.24' ''
+  _check_json --drift-tsv
+  assert_equal "${status}" 0
+  assert_output ''
+  [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
+  [[ "${stderr}" == *'DRIFTED (0)'* ]] || fail "expected DRIFTED (0): ${stderr}"
+}
