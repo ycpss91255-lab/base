@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (76)
+### test/bats/unit/deploy_spec.bats (77)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3332,6 +3332,7 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: a live owner keeps its directory` | A concurrent deploy can begin while another build is still running |
 | `_generate_deploy_bundle: a reused PID does not protect an orphan` | A live PID with a different start time cannot own the saved image |
 | `_generate_deploy_bundle: leaves another user's directory alone` | A dead process does not grant ownership of another user's files |
+| `_generate_deploy_bundle: a deploy killed during docker build is reclaimed before the next build` | A build can be killed long before the image is saved, and its leftovers must not wait for a later deploy to finish |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 

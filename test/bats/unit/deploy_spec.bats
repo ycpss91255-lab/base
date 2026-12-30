@@ -1300,3 +1300,26 @@ _killed_deploy() {
   assert_success
   [[ -d "$work" ]]
 }
+
+_deploy_killed_at_build() {
+  touch() {
+    [[ "$1" != */built ]] || kill -KILL "$BASHPID"
+    command touch "$@"
+  }
+  export -f touch
+  run _deploy_attempt normal
+  unset -f touch
+  assert_failure 137
+}
+
+# why: A build can be killed long before the image is saved, and its leftovers must not wait for a later deploy to finish
+@test "_generate_deploy_bundle: a deploy killed during docker build is reclaimed before the next build" {
+  _deploy_fixture
+  _deploy_killed_at_build
+  local first
+  first="$(find "$TMPDIR" -mindepth 1 -maxdepth 1 -type d)"
+  [[ -d "$first" ]]
+  _deploy_killed_at_build
+  [[ ! -e "$first" ]]
+  assert_output --partial "$first"
+}
