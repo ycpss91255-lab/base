@@ -506,7 +506,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (87)
+### test/bats/unit/build_sh_spec.bats (88)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -635,6 +635,7 @@ build` never runs).
 | `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
 | `build.sh --setup without --dry-run still rewrites existing config files` | - |
 | `build.sh --reset-conf -y --dry-run still applies when a config file is missing` | - |
+| `build.sh --reset-conf -y --dry-run preserves all config files and previews both steps` | - |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 

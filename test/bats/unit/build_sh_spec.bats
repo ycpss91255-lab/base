@@ -1424,3 +1424,31 @@ _build_config_snapshot() {
   assert_output --partial "apply --base-path ${SANDBOX} --lang en"
   assert [ -f "${SANDBOX}/compose.yaml" ]
 }
+
+_assert_no_build_backups() {
+  local _f
+  for _f in "${SANDBOX}"/*.bak* "${SANDBOX}"/.*.bak*; do
+    [[ ! -e "${_f}" ]] || fail "unexpected backup created: ${_f}"
+  done
+}
+
+@test "build.sh --reset-conf -y --dry-run preserves all config files and previews both steps" {
+  _install_real_init
+  _seed_full_build_sandbox
+  local _before _after _init_cmd _setup_cmd _init_line _setup_line
+  _before="$(_build_config_snapshot)"
+  run bash "${SANDBOX}/build.sh" --reset-conf -y --dry-run
+  assert_success
+  _after="$(_build_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_build_backups
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
+  _init_cmd="[dry-run] bash ${SANDBOX}/.base/dist/script/base/init.sh --gen-conf --force"
+  _setup_cmd="[dry-run] ${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${SANDBOX} --lang en"
+  assert_line "${_init_cmd}"
+  assert_line "${_setup_cmd}"
+  _init_line="$(grep -nF "${_init_cmd}" <<< "${output}" | head -n 1 | cut -d: -f1)"
+  _setup_line="$(grep -nF "${_setup_cmd}" <<< "${output}" | head -n 1 | cut -d: -f1)"
+  [[ -n "${_init_line}" && -n "${_setup_line}" && "${_init_line}" -lt "${_setup_line}" ]] \
+    || fail "expected init preview (${_init_line}) before setup apply preview (${_setup_line})"
+}
