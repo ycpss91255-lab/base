@@ -62,3 +62,30 @@ func TestVersionEmptyDigestPrintsUnstamped(t *testing.T) {
 		t.Fatalf("stdout = %q, want %q", stdout.String(), want)
 	}
 }
+
+func TestVersionValid(t *testing.T) {
+	for _, tc := range []struct {
+		values []string
+		code   int
+	}{
+		{[]string{"v1.2.3"}, 0},
+		{[]string{""}, 1},
+		{[]string{" v1.2.3"}, 1},
+		{nil, 2},
+		{[]string{"v1.2.3", "v2.3.4"}, 2},
+	} {
+		var stdout, stderr bytes.Buffer
+		args := append([]string{"version", "valid"}, tc.values...)
+		if got := run(args, &stdout, &stderr); got != tc.code || stdout.Len() != 0 {
+			t.Errorf("run(%q) = %d, stdout %q, want %d and empty stdout", args, got, stdout.String(), tc.code)
+		}
+		if tc.code == 2 {
+			frame := refusal(t, stderr.Bytes(), "config_gen_usage_invalid", "")
+			if frame[7] != "usage: version valid <version>" {
+				t.Errorf("run(%q) usage = %q", args, frame[7])
+			}
+		} else if stderr.Len() != 0 {
+			t.Errorf("run(%q) stderr = %q, want empty", args, stderr.String())
+		}
+	}
+}

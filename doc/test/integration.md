@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **864 tests**.
+Integration specs under `test/bats/integration/`: **867 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1146,6 +1146,14 @@ corpus.
 | `s72: the shell result matches the golden` | _vm_is_semver and _vm_key read the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s73_valid_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `s73: version valid silently matches all 19 S72 exit codes` | - |
+| `s73: version valid reports missing input` | - |
+| `s73: version valid reports extra input` | - |
 
 ### test/bats/integration/config_gen_s93_cmdout_golden_spec.bats (17)
 
