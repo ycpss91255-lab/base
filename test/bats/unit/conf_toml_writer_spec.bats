@@ -1439,3 +1439,82 @@ EOF
   assert_line $'lifecycle\twatchdog_check\tpgrep ok'
   assert_line $'network\tmode\tbridge'
 }
+
+_tw_assert_dir_unchanged() {
+  local _conf="${1}" _before="${2}" _entries="${3}"
+  run cmp "${_before}" "${_conf}"
+  assert_success
+  assert_equal "$(_tw_snapshot_dir "$(dirname "${_conf}")")" "${_entries}"
+}
+
+@test "_upsert_conf_value: an interrupted read of a list item write reports conf_read_incomplete (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_multi_section_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_conf}" 4 json \
+    "source /source/dist/script/docker/lib/conf.sh
+_upsert_conf_value '${_conf}' build arg_1 'A=2'"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_read_incomplete "file=${_conf}"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+}
+
+@test "_write_setup_conf: an interrupted read names the source file when it differs from the destination (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _src="${TEMP_DIR}/src.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_multi_section_toml "${_src}"
+  printf '[network]\nmode = "none"\n' > "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_src}" 4 json \
+    "source /source/dist/script/docker/lib/conf.sh
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_src}' _k _v"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_read_incomplete "file=${_src}"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+}
+
+@test "_write_setup_conf: refuses a non-TOML save when reading is interrupted (#3136)" {
+  local _dir="${TEMP_DIR}/case" _ini="${TEMP_DIR}/case/.setup.conf" _entries
+  mkdir -p "${_dir}"
+  printf '[network]\nmode = bridge\n\n[environment]\nenv_1 = X=1\n' > "${_ini}"
+  cp "${_ini}" "${TEMP_DIR}/before.conf"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_truncated_read_script "${TEMP_DIR}/run.sh" "${_ini}" 4 json \
+    "source /source/dist/script/docker/lib/conf.sh
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_ini}' '${_ini}' _k _v"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_read_incomplete "file=${_ini}"
+  _tw_assert_dir_unchanged "${_ini}" "${TEMP_DIR}/before.conf" "${_entries}"
+}
+
+@test "setup.sh remove: an interrupted read removes nothing and leaves no temp files (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_multi_section_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  cat > "${TEMP_DIR}/run.sh" <<EOF
+export LOG_FORMAT=json
+source /source/dist/script/docker/wrapper/setup.sh
+_TR_N=0
+read() {
+  if [[ "\$(readlink "/proc/\${BASHPID}/fd/0")" == '${_conf}'* ]]; then
+    _TR_N=\$(( _TR_N + 1 ))
+    if (( _TR_N >= 4 )); then
+      printf -v "\${!#}" ''
+      return 1
+    fi
+  fi
+  builtin read "\$@"
+}
+main remove environment.env_1 --base-path '${_dir}' -q
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 2 conf_read_incomplete
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+}
