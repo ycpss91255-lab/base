@@ -8633,6 +8633,17 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
+### test/bats/unit/setup_compose_handover_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `apply updates an untouched generated compose.yaml with no backup or notice (base#2852)` | - |
+| `apply after a setup.toml change updates an untouched compose.yaml with no backup (base#2852)` | - |
+| `apply updates a legacy compose.yaml without checksum when it has no extra lines (base#2852)` | - |
+| `apply replaces an empty compose.yaml without a backup or notice (base#2852)` | - |
+| `apply refuses a symlinked or directory compose.yaml and leaves everything unchanged (base#2852)` | - |
+| `apply without backing up compose.yaml does not add compose backup entries to ignore lists (base#2852)` | - |
+
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
