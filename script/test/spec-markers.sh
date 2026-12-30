@@ -18,18 +18,6 @@
 # lines ABOVE the `# why:` line (a section divider, say) are not part of
 # it.
 #
-# Multi-line is allowed at the source and rendered as ONE row cell: the
-# specs wrap at this tree's ~76-column norm, and a one-line-only rule buys
-# either terse prose or 200-column lines.
-#
-# A bare `#` line inside a TEST's block is a finding (see `detached`). In
-# the FILE-LEVEL block it is a PARAGRAPH BREAK, and the difference is not
-# an inconsistency: the rule exists because a blank comment line is how a
-# description detaches from the `@test` beneath it, and a file-level block
-# has no `@test` beneath it to detach from. Twenty-one of this tree's
-# section blurbs are two or more paragraphs, and flattening them would
-# destroy structure the generator can reproduce exactly.
-#
 # One grammar, two sites. A `# why:` block in the file's OPENING comment
 # run -- before `bats_require_minimum_version` / `setup()` -- is the
 # SECTION BLURB for that spec. A `# why:` block attached to an `@test` is
@@ -41,14 +29,6 @@
 # WHAT IS A FINDING, and why each one is not merely tolerated
 # ----------------------------------------------------------
 #
-#   noncanonical     A `^@test` line the canonical `@test "..." {` form
-#                    does not accept -- a name spanning lines, most
-#                    plausibly. The per-spec count is `grep -c '^@test'`,
-#                    so a line this reader skipped but the counter counted
-#                    would put the heading count and the row count out of
-#                    step with every gate green. The reader therefore
-#                    OPENS on exactly the counter's anchor and refuses
-#                    what it cannot read, instead of passing over it.
 #   detached         A bare `#` line inside a block. A blank comment line
 #                    is how a description silently detaches from its test,
 #                    which is the failure this whole mechanism exists to
@@ -70,10 +50,6 @@ if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
   set -euo pipefail
 fi
 
-# The canonical `@test` line, and the OPENING anchor the per-spec counts
-# use (`grep -cE '^@test'`). Two patterns rather than one so a line that
-# opens like a test but is not readable can be reported instead of
-# skipped -- see `noncanonical` above.
 _SPEC_MARKER_TEST_RE='^@test[[:space:]]+"(.*)"[[:space:]]*\{[[:space:]]*$'
 _SPEC_MARKER_WHY_RE='^#[[:space:]]*why:[[:space:]]*(.*)$'
 _SPEC_MARKER_BLANK_COMMENT_RE='^#[[:space:]]*$'
@@ -91,9 +67,6 @@ _spec_marker_trim_into() {
 # _spec_marker_unescape_into <outvar> <raw> -- bash double-quote unescaping
 # of <raw> into <outvar>: `\X` collapses to `X` for the four characters
 # bash treats specially inside "...", every other backslash is literal.
-# This is what bats does to the `@test "..."` name before printing it, so
-# applying it here keeps a row's identity equal to the name in the TAP
-# output -- a row can be pasted straight into `--filter`.
 _spec_marker_unescape_into() {
   local -n _spec_marker_unescape_out="$1"
   local _raw="$2" _res='' _i _ch _next
@@ -169,8 +142,6 @@ _spec_marker_join_into() {
 
 # _spec_markers_scan <file> <tests-outvar> <findings-outvar> <blurb-outvar>
 #
-# Read <file> once and answer everything the generator and the lint need:
-#
 #   <tests-outvar>     one record per canonical `@test`, in file order,
 #                      as `<line> TAB <marked> TAB <name> TAB <description>`.
 #                      <marked> is 1 when a `# why:` block was attached and
@@ -216,7 +187,7 @@ _spec_markers_scan() {
   for (( _i = 1; _i <= _n; _i++ )); do
     [[ "${_sm_lines[_i-1]}" == '@test'* ]] || continue
     if [[ ! "${_sm_lines[_i-1]}" =~ ${_SPEC_MARKER_TEST_RE} ]]; then
-      _sm_findings+=( "${_i}"$'\t'noncanonical$'\t'"a '@test' line the canonical '@test \"...\" {' form does not accept -- the per-spec count matches it, so a line only the count can read puts the heading and the rows out of step" )
+      _sm_findings+=( "${_i}"$'\t'noncanonical$'\t'"a '@test' line the canonical '@test \"...\" {' form does not accept -- the description check would skip this test" )
       continue
     fi
     _spec_marker_unescape_into _name "${BASH_REMATCH[1]}"

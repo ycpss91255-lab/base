@@ -60,7 +60,7 @@ default:
 # / `just test lint --issueref` / `just test lint --adr-numbering`
 # / `just test lint --adr-structure`
 # / `just test lint --stale-setup-conf` / `just test lint --readme-sync`
-# / `just test lint --home-literal`
+# / `just test lint --doc-catalogue` / `just test lint --home-literal`
 # / `just test lint --arch-literal`
 # / `just test lint --errexit-bang`
 # / `just test lint --derived-figures` / `just test lint --changelog-entry`
@@ -672,12 +672,6 @@ changelog-fix:
 # the `base` namespace supersedes them -- use `just base init`,
 # `just base upgrade [vX.Y.Z]`, `just base update` (the apt-style check).
 
-# lifecycle: RECLAIMED BY THE RUNNER. script/test/test.sh installs an EXIT
-# trap that sweeps orphaned compose projects on every dispatch it arms,
-# pass or fail, and asks whether the previous run has let go of this
-# project before it starts. The recipe does not repeat either, because the
-# runner is also what CI invokes directly -- a copy here would cover the
-# `just` path only.
 # just test sync-readme -> re-stamp each doc/readme/README.*.md section with
 # the hash of the README.md section it was translated against AND of the
 # translated section itself. Run this AFTER updating a translation; never

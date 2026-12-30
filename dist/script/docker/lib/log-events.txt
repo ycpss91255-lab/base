@@ -357,7 +357,7 @@ ci_adr_numbering
 ci_adr_structure
 ci_stale_setup_conf_path
 ci_readme_sync
-ci_doc_counts
+ci_doc_catalogue
 ci_catalog_description
 ci_spec_repo_root
 ci_test_name_backtick

@@ -59,17 +59,11 @@ _CATALOG_DESC_DRIVER_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" \
   && pwd -P)"
 readonly _CATALOG_DESC_DRIVER_DIR
 
-# The marker reader, shared rather than copied. Sourcing is side-effect
-# free: spec-markers.sh guards its `set -euo pipefail` on being run
-# directly and defines no readonly globals, so a second source (the
-# generator reaches it too) is a no-op.
 # shellcheck source=script/test/spec-markers.sh
 source "${_CATALOG_DESC_DRIVER_DIR}/../spec-markers.sh"
 
 # ── Catalog description lint ─────────────────────────────────────────────────
 
-# The spec trees, repo-root-relative. This driver's OWN scan: see the
-# header on why it is not the generator's doc-to-glob map.
 readonly _CATALOG_DESC_SCAN_GLOBS=(
   'test/bats/**/*_spec.bats'
   'dist/test/bats/smoke/**/*.bats'

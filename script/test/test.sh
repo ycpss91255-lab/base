@@ -16,24 +16,6 @@
 #   ./test.sh --shellcheck-only # Run ShellCheck only, no compose, no bats deps
 #                             # (times one driver on the host; no CI job
 #                             # calls it -- base#1412)
-#   ./test.sh --<tool>-only     # Run ONE lint of the phase on the host, no
-#                             # compose: --shellcheck-only / --issueref-only
-#                             # / --adr-numbering-only /
-#                             # --adr-structure-only /
-#                             # --stale-setup-conf-only / --readme-sync-only
-#                             # --arch-literal-only / --moving-tag-only /
-#                             # --bash-source-guard-only /
-#                             # --derived-figures-only / --i18n-orphan-only /
-#                             # --early-close-reader-only /
-#                             # --errexit-bang-only /
-#                             # --self-hosted-guard-only /
-#                             # --tool-provenance-only /
-#                             # --changelog-entry-only /
-#                             # --pin-coverage-only /
-#                             # --action-ref-agreement-only /
-#                             # --generated-workflow-actions-only.
-#                             # These are what the self-test.yaml lint jobs
-#                             # call -- no CI job runs the lint phase itself
 #   ./test.sh --hadolint-only   # Run Hadolint only inside the ci container
 #                             # (single source of truth for the self-test.yaml
 #                             # hadolint job;  ADR-00000011)
@@ -116,6 +98,8 @@ source "${SCRIPT_DIR}/drivers/adr_structure.sh"
 source "${SCRIPT_DIR}/drivers/stale_setup_conf.sh"
 # shellcheck source=script/test/drivers/readme_sync.sh
 source "${SCRIPT_DIR}/drivers/readme_sync.sh"
+# shellcheck source=script/test/drivers/doc_catalogue.sh
+source "${SCRIPT_DIR}/drivers/doc_catalogue.sh"
 # shellcheck source=script/test/drivers/home_literal.sh
 source "${SCRIPT_DIR}/drivers/home_literal.sh"
 # shellcheck source=script/test/drivers/arch_literal.sh
@@ -190,6 +174,7 @@ readonly _LINT_TOOLS=(
   adr-structure
   stale-setup-conf
   readme-sync
+  doc-catalogue
   home-literal
   arch-literal
   moving-tag
@@ -479,6 +464,7 @@ _run_lint_tool() {
     adr-structure)    _run_adr_structure ;;
     stale-setup-conf) _run_stale_setup_conf ;;
     readme-sync)      _run_readme_sync ;;
+    doc-catalogue)    _run_doc_catalogue ;;
     home-literal)     _run_home_literal ;;
     arch-literal)     _run_arch_literal ;;
     moving-tag)       _run_moving_tag ;;
@@ -708,6 +694,8 @@ Options:
                           itself; re-stamp with 'just test sync-readme',
                           which refuses to move an English hash while the
                           translation stands still)
+  --doc-catalogue         With --lint: reject generated test lists and
+                          test counts in doc/test/*.md
   --home-literal          With --lint: run only the hardcoded home path
                           lint (no concrete username in a home path under
                           dist/ or dockerfile/ -- the container user is a
@@ -897,6 +885,7 @@ Options:
                             --adr-structure-only     pure bash
                             --stale-setup-conf-only  pure bash
                             --readme-sync-only       pure bash
+                            --doc-catalogue-only     bash + awk
                             --home-literal-only      pure bash
                             --arch-literal-only      pure bash
                             --moving-tag-only        pure bash
@@ -1091,6 +1080,7 @@ Examples:
   just test lint --shellcheck     # ShellCheck only
   just test lint --hadolint       # Hadolint only
   just test lint --readme-sync    # Localized README sync lint only
+  just test lint --doc-catalogue  # Check test guides for lists and counts
   just test lint --home-literal   # hardcoded home path lint only
   just test lint --arch-literal   # bare architecture literal lint only
   just test lint --moving-tag     # moving test-tools tag lint only
@@ -1107,6 +1097,7 @@ Examples:
   just test lint --workflow-run-name # workflow run-name lint only
   ./test.sh --shellcheck-only     # Direct shellcheck, no compose
   ./test.sh --readme-sync-only    # Direct localized README sync lint, no compose
+  ./test.sh --doc-catalogue-only  # Check test guides without compose
   ./test.sh --home-literal-only   # Direct hardcoded home path lint, no compose
   ./test.sh --arch-literal-only   # Direct bare architecture literal lint, no compose
   ./test.sh --moving-tag-only     # Direct moving test-tools tag lint, no compose
@@ -2911,6 +2902,7 @@ main() {
       --adr-structure) lint_tool="${lint_tool:+${lint_tool} }adr-structure"; shift ;;
       --stale-setup-conf) lint_tool="${lint_tool:+${lint_tool} }stale-setup-conf"; shift ;;
       --readme-sync) lint_tool="${lint_tool:+${lint_tool} }readme-sync"; shift ;;
+      --doc-catalogue) lint_tool="${lint_tool:+${lint_tool} }doc-catalogue"; shift ;;
       --home-literal) lint_tool="${lint_tool:+${lint_tool} }home-literal"; shift ;;
       --arch-literal) lint_tool="${lint_tool:+${lint_tool} }arch-literal"; shift ;;
       --moving-tag) lint_tool="${lint_tool:+${lint_tool} }moving-tag"; shift ;;
@@ -2941,6 +2933,7 @@ main() {
       --adr-structure-only) host_lint="adr-structure"; shift ;;
       --stale-setup-conf-only) host_lint="stale-setup-conf"; shift ;;
       --readme-sync-only) host_lint="readme-sync"; shift ;;
+      --doc-catalogue-only) host_lint="doc-catalogue"; shift ;;
       --home-literal-only) host_lint="home-literal"; shift ;;
       --arch-literal-only) host_lint="arch-literal"; shift ;;
       --moving-tag-only) host_lint="moving-tag"; shift ;;

@@ -202,6 +202,7 @@ tool therefore needs its own join to `.github/workflows/self-test.yaml`:
 | `adr-structure` | every ADR carries each required part exactly once at column 0 -- `> Serves:`, Context, Decision, Consequences, Alternatives, Status | `lint-static` (one group) | `full_run` |
 | `stale-setup-conf` | no legacy `config/docker/setup.conf` under `dist/` | `lint-static` (one group) | `full_run` |
 | `readme-sync` | localized READMEs still match `README.md` | `lint-static` (one group) | `full_run` |
+| `doc-catalogue` | test guides in `doc/test/` contain no generated test lists or counts | `lint-static` (one group) | `full_run` |
 | `home-literal` | no concrete username in a home path under `dist/` or `dockerfile/` (ADR-00000024) | `lint-static` (one group) | `full_run` |
 | `arch-literal` | no bare architecture literal in a shipped Dockerfile under `dist/` or `dockerfile/`; architecture comes from `ARG TARGETARCH`, and a mapping onto an upstream asset spelling opts out with a stated reason | `lint-static` (one group) | `full_run` |
 | `moving-tag` | no workflow, Dockerfile, compose file or script in base resolves the test-tools image by `:latest`, `:main`, no tag or a tag decided at run time, outside the per-line allow-list in `script/test/drivers/moving_tag.sh` (base#1647) | `lint-static` (one group) | `full_run` |
@@ -235,8 +236,8 @@ red check names a group, and the group's own output names every lint that
 failed in it, because the phase enumerates rather than stopping at the first
 (#1059). `test.sh --lint-group-members N/T` answers which group holds a lint.
 
-It has no diff gate because two of the lints it runs (`adr-numbering`,
-`readme-sync`) are breakable by a change `classify` scores as doc-only -- a
+It has no diff gate because a change that `classify` scores as doc-only
+can break `adr-numbering`, `readme-sync` or `doc-catalogue`. A
 `code_changed` gate would skip them on exactly the PR they exist to catch. Its
 only condition is `classify`'s `full_run`, which is `false` on a push to `main`
 alone (see "What a push to `main` runs" below).
