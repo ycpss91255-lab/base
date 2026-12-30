@@ -895,6 +895,27 @@ _exclude_tags() {
   refute_output --partial 'inputs.dry-run ||'
 }
 
+_resolve_mode() {
+  local script
+  script="$(awk '
+    /^      - name: Resolve dry-run mode$/ { mode=1; next }
+    /^      - / { mode=0 }
+    mode && /^        run: \|$/ { body=1; next }
+    body && /[^ ]/ && !/^          / { exit }
+    body { sub(/^          /, ""); print }
+  ' "${WF}")"
+  [[ -n "${script}" ]]
+  : > "${SCRATCH}/mode"
+  run env EVENT="$1" ENFORCE="$2" INPUT_DRY_RUN="$3" GITHUB_OUTPUT="${SCRATCH}/mode" bash -eo pipefail -c "${script}"
+  assert_success
+  assert_equal "$(<"${SCRATCH}/mode")" "dry-run=$4"
+}
+
+@test "ghcr-cleanup.yaml: scheduled cleanup deletes by default" {
+  _resolve_mode schedule '' '' false
+  _resolve_mode schedule true '' false
+}
+
 # ── Scope ────────────────────────────────────────────────────────────
 
 # why: One owner, one package: the one base publishes and owns
