@@ -207,6 +207,66 @@ _assert_conf_unchanged() {
   _assert_conf_unchanged
 }
 
+@test "conf_read_incomplete: an interrupted read stops _upsert_conf_value, naming the file" {
+  cat > "${CONF}" << 'EOF'
+[network]
+mode = "bridge"
+
+[environment]
+env_1 = "X=1"
+EOF
+  _snapshot_conf
+  cat > "${TEMP_DIR}/run.sh" << EOF
+export LOG_FORMAT=json
+source '${LIB}/conf.sh'
+_TR_N=0
+read() {
+  if [[ /proc/\${BASHPID}/fd/0 -ef '${CONF}' ]]; then
+    _TR_N=\$(( _TR_N + 1 ))
+    if (( _TR_N >= 4 )); then
+      if [[ "\${!#}" =~ ^[A-Za-z_][A-Za-z0-9_]*\$ ]]; then
+        printf -v "\${!#}" ''
+      else
+        REPLY=''
+      fi
+      return 1
+    fi
+  fi
+  builtin read "\$@"
+}
+_upsert_conf_value '${CONF}' network mode host
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_read_incomplete "file=${CONF}"
+  _assert_conf_unchanged
+}
+
+@test "conf_write_settings_lost: an unasked missing setting stops _write_setup_conf, naming the file and target" {
+  cat > "${CONF}" << 'EOF'
+[network]
+mode = "bridge"
+
+[environment]
+env_1 = "X=1"
+EOF
+  _snapshot_conf
+  cat > "${TEMP_DIR}/run.sh" << EOF
+export LOG_FORMAT=json
+source '${LIB}/conf.sh'
+_orig="\$(declare -f _wsc_emit)"
+eval "\${_orig/_wsc_emit/_real_wsc_emit}"
+_wsc_emit() {
+  [[ "\${1}" == "[environment]" || "\${1}" == env_1* ]] && return 0
+  _real_wsc_emit "\$@"
+}
+declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${CONF}' '${CONF}' _k _v
+EOF
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_write_settings_lost "file=${CONF}" "target=environment.env_1"
+  _assert_conf_unchanged
+}
+
 # ════════════════════════════════════════════════════════════════════
 # toml_bridge.sh
 # ════════════════════════════════════════════════════════════════════

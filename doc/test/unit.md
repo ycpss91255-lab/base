@@ -2247,7 +2247,7 @@ order, plain `[logging]` global handling, and empty-when-absent behaviour.
 | `_collect_logging: a header with a trailing comment still names its service` | The service SET was matched off the physical header text (`^\[logging\.<svc>\]$`), which is one of several ways TOML spells the same table. A trailing comment after the bracket is part of a VALID header -- the bridge reads `[logging.runtime] # rotation settings` as `logging.runtime` -- and the matcher saw nothing, so `_collect_logging` returned an empty per-service string and that service's driver, rotation and host-log mount settings were dropped out of the generated compose with nothing said. The set comes from the merged, parsed sections now, which is also the union across the chain this code was written to build. |
 | `_collect_logging: an inline table still names its service` | The other spelling, and the one no header matcher could ever see. `runtime = { max_size = "100m" }` inside `[logging]` is the same table as `[logging.runtime]` and the bridge emits it as the same section, so a reader that derives the set from the parse gets it for free while one that greps for a header cannot. |
 
-### test/bats/unit/conf_refusal_event_spec.bats (18)
+### test/bats/unit/conf_refusal_event_spec.bats (20)
 
 A refusal is identified by its event id, and only the JSON log sink prints
 one: the text sink prints the `display=` string instead, so the specs that
@@ -2271,6 +2271,8 @@ filesystem, the case says how it forces it.
 | `conf_write_mv_failed: _write_setup_conf refuses when the final mv fails` | A failed final mv (a read-only mount) must be reported, the temp removed and the destination left alone. FORCED by shadowing `mv` with a shell function that fails: root can replace a file in any directory the test can create. |
 | `conf_upsert_file_missing: _upsert_conf_value refuses a file that is not there, naming it` | The per-key writer edits a file in place and has nothing to edit when the file is not there; it refuses, naming the path. |
 | `conf_write_declined: a set the reader would refuse is declined, naming the file and the key` | A rewrite the configuration reader refuses is not promoted. A family spelled as a table scalar gets an array block beside it from the writer, and the reader refuses a family carried both ways. |
+| `conf_read_incomplete: an interrupted read stops _upsert_conf_value, naming the file` | - |
+| `conf_write_settings_lost: an unasked missing setting stops _write_setup_conf, naming the file and target` | - |
 | `toml_bridge_unprovisionable: a subtree with no bridge Dockerfile refuses the read, naming the path` | With no shipped Dockerfile there is nothing to build the parser from, and guessing a tag would answer with another checkout's parser. |
 | `toml_bridge_build_failed: a failed parser build refuses the read, naming the Dockerfile` | A failed build stops the read with the builder's complaint rather than an empty stream, and the read's stdout -- the stream a caller collects as configuration rows -- carries nothing, not even the progress event announcing the build. FORCED with a `docker` stub on PATH that reports the image absent and fails the build. |
 | `no_such_file: toml_bridge_parse refuses a file that is not there, naming it` | A parse of a file that is not there answers before any parser runs. |
