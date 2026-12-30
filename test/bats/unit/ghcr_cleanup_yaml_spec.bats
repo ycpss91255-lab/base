@@ -886,6 +886,14 @@ _exclude_tags() {
   done
 }
 
+@test "ghcr-cleanup.yaml: a dispatch ignores the schedule pause switch" {
+  local switch
+  for switch in false invalid; do
+    _resolve_mode workflow_dispatch "${switch}" false false
+    _resolve_mode workflow_dispatch "${switch}" true true
+  done
+}
+
 # why: `a && b || c` collapses to `c` on the one branch that deletes
 @test "ghcr-cleanup.yaml: resolves dry-run in a step, not an && || expression" {
   # `a && b || c` collapses to `c` when b is false -- which here is the
