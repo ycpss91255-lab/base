@@ -3535,7 +3535,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (200)
+### test/bats/unit/dockerfile_migrate_spec.bats (207)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3700,6 +3700,13 @@ force-rewrite).
 | `migration 8 (nounset-source): every spelling of a bracket is read as one (base#2149)` | base#2149 -- a bracket is whatever turns nounset off, not the one spelling on the line above. Each body is guarded as written. |
 | `migration 8 (nounset-source): a source after the bracket ends is still bracketed (base#2149)` | the direction that must not be lost. A bracket ends at its `set -u`, and a source after it is bare whatever was guarded above. |
 | `migration 8 (nounset-source): a command written over several lines is bracketed as a whole (base#2151)` | - |
+| `migration 8 (nounset-source): echo before an existing guard (base#2151)` | - |
+| `migration 8 (nounset-source): skipped then (base#2151)` | - |
+| `migration 8 (nounset-source): skipped else (base#2151)` | - |
+| `migration 8 (nounset-source): pipe in skipped else (base#2151)` | - |
+| `migration 8 (nounset-source): comment before nounset restoration (base#2151)` | - |
+| `migration 8 (nounset-source): quoted hash (base#2151)` | - |
+| `migration 8 (nounset-source): embedded hash (base#2151)` | - |
 | `migration 8 (nounset-source): a guarded one-line case branch is left alone (base#2151)` | - |
 | `migration 8 (nounset-source): a rewrite that would not parse is declined with a warning (base#2151)` | - |
 | `migration 8 (nounset-source): a pipeline or list broken after its operator is bracketed as a whole (base#2151)` | - |

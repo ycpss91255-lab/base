@@ -3165,6 +3165,110 @@ EOF
   done <<< "${_engines}"
 }
 
+_m8_check_twice() {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _round _entry="${TEMP_DIR}/script/entrypoint.sh"
+  printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\n[[ $- == *u* ]] || exit 1\necho end\n' "$2" > "${TEMP_DIR}/expected"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    printf '#!/usr/bin/env bash\nset -euo pipefail\n%s\n[[ $- == *u* ]] || exit 1\necho end\n' "$1" > "${_entry}"
+    for _round in first second; do
+      run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+      assert_success
+      refute_output --partial 'entrypoint unchanged'
+      diff "${TEMP_DIR}/expected" "${_entry}" || fail "${_engine}: ${_round}"
+      bash -n "${_entry}"
+      _m8_run
+      assert_success
+      assert_output "$3"
+    done
+  done <<< "${_engines}"
+}
+
+@test "migration 8 (nounset-source): echo before an existing guard (base#2151)" {
+  _m8_check_twice 'echo hi # note \
+set +u
+source /opt/ros/a/setup.bash
+source /opt/ros/overlay/setup.bash
+set -u' 'echo hi # note \
+set +u
+source /opt/ros/a/setup.bash
+source /opt/ros/overlay/setup.bash
+set -u' 'hi
+sourced
+sourced
+end'
+}
+
+@test "migration 8 (nounset-source): skipped then (base#2151)" {
+  _m8_check_twice 'if false; then # note \
+  source /opt/ros/a/setup.bash
+fi' 'if false; then # note \
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'end'
+}
+
+@test "migration 8 (nounset-source): skipped else (base#2151)" {
+  _m8_check_twice 'if true; then :
+else # note \
+  source /opt/ros/a/setup.bash
+fi' 'if true; then :
+else # note \
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'end'
+}
+
+@test "migration 8 (nounset-source): pipe in skipped else (base#2151)" {
+  _m8_check_twice 'if true; then :
+else # a |
+  source /opt/ros/a/setup.bash
+fi' 'if true; then :
+else # a |
+set +u
+  source /opt/ros/a/setup.bash
+set -u
+fi' 'end'
+}
+
+@test "migration 8 (nounset-source): comment before nounset restoration (base#2151)" {
+  _m8_check_twice 'set +u
+source /opt/ros/a/setup.bash # note \
+set -u
+source /opt/ros/a/setup.bash' 'set +u
+source /opt/ros/a/setup.bash # note \
+set -u
+set +u
+source /opt/ros/a/setup.bash
+set -u' 'sourced
+sourced
+end'
+}
+
+@test "migration 8 (nounset-source): quoted hash (base#2151)" {
+  _m8_check_twice 'source /opt/ros/a/setup.bash "a # b" \
+  --' 'set +u
+source /opt/ros/a/setup.bash "a # b" \
+  --
+set -u' 'sourced
+end'
+}
+
+@test "migration 8 (nounset-source): embedded hash (base#2151)" {
+  _m8_check_twice 'source /opt/ros/a/setup.bash a#b \
+  --' 'set +u
+source /opt/ros/a/setup.bash a#b \
+  --
+set -u' 'sourced
+end'
+}
+
 @test "migration 8 (nounset-source): a guarded one-line case branch is left alone (base#2151)" {
   mkdir -p "${TEMP_DIR}/script"
   : > "${DF}"
