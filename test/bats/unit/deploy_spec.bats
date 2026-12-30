@@ -1258,3 +1258,27 @@ SH
   assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: forwards script/test/test.sh --test-tools-image when TEST_TOOLS_IMAGE is unset and .base/ is absent (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/script/test"
+  cat > "${_d}/script/test/test.sh" <<'SH'
+#!/usr/bin/env bash
+if [[ "${1:-}" != "--test-tools-image" ]]; then
+  exit 2
+fi
+printf 'self-tools:2026.12\n'
+SH
+  chmod +x "${_d}/script/test/test.sh"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker build .*--target runtime([[:space:]]|$)'
+  assert_line --regexp '^\[dry-run\] docker build .*--build-arg[ =]TEST_TOOLS_IMAGE=self-tools:2026\.12([[:space:]]|$)'
+  refute_output --partial "docker pull"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
