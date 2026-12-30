@@ -708,3 +708,22 @@ _alpine_group_tree() {
     [[ "${stderr}" == *'alpine'* ]] || fail "case ${_case}: expected alpine in stderr: ${stderr}"
   done
 }
+
+@test "watch: group REFUSED points at the member that declared skip (#2546)" {
+  _hub_tags library/alpine 3.23 3.24
+  _alpine_group_tree 3.23 3.23 '' 'skip=3.24'
+  _check_json --drift-tsv
+  assert_equal "${status}" 0
+  assert_output ''
+  [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
+  [[ "${stderr}" == *'refused at dist/script/migrate.sh:2'* ]] \
+    || fail "expected refused at dist/script/migrate.sh:2: ${stderr}"
+
+  _alpine_group_tree 3.24 3.23 'skip=3.24' ''
+  _check_json --drift-tsv
+  assert_equal "${status}" 0
+  assert_output ''
+  [[ "${stderr}" == *'REFUSED (1)'* ]] || fail "expected REFUSED (1): ${stderr}"
+  [[ "${stderr}" == *'refused at dockerfile/Dockerfile:3'* ]] \
+    || fail "expected refused at dockerfile/Dockerfile:3: ${stderr}"
+}

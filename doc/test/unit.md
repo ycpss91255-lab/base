@@ -10599,7 +10599,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-version-watch: bump PR body lists manual items from pins.sh and omits them when none (#2546)` | - |
 | `tool-version-watch: scan step emits one matrix entry for a drifted pin group (#2546)` | - |
 
-### test/bats/unit/tool_watch_check_spec.bats (31)
+### test/bats/unit/tool_watch_check_spec.bats (32)
 
 | Test | Description |
 |------|-------------|
@@ -10634,6 +10634,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `watch: mismatched upstream versions across a group mark the group UNRESOLVED and exit 1 (#2546)` | - |
 | `watch: a group with a member ahead of upstream latest is UNRESOLVED and exits 1 (#2546)` | - |
 | `watch: mismatched upstream latest across current and lagging group members is UNRESOLVED and exits 1 (#2546)` | - |
+| `watch: group REFUSED points at the member that declared skip (#2546)` | - |
 
 ### test/bats/unit/tracked_crlf_lint_spec.bats (23)
 
