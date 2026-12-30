@@ -643,3 +643,84 @@ STUB
     assert_success
   done
 }
+
+_kill_transcript_run() {
+  local _tp="${1:-}"
+  run bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    if [[ -n '${_tp}' ]]; then export TRACEPARENT='${_tp}'; fi
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _transcript_begin
+    printf 'output before the kill\n'
+    printf '\033[1;31mcolored orphan\033[0m\n'
+    _i=0
+    while ! grep -qF 'colored orphan' \"\${_TRANSCRIPT_RAW}\" 2>/dev/null && (( _i < 100 )); do
+      sleep 0.02
+      _i=\$(( _i + 1 ))
+    done
+    kill -KILL \$\$
+  "
+  assert_failure
+}
+
+_count_build_files() {
+  find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name "$1" | wc -l
+}
+
+_transcript_lnav_pattern() {
+  grep '"pattern"' /source/dist/script/docker/lib/transcript.lnav-format.json \
+    | sed -e 's/^[[:space:]]*"pattern": "//' -e 's/"$//' -e 's/\\\\/\\/g'
+}
+
+@test "transcript: 失去擁有者的 .log.raw 下次執行轉成去色 .log 並保留修改時間 (#2666)" {
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  assert_equal "$(_count_build_files '*.log.raw')" 1
+  local _raw _log _orig_mtime _pat
+  _raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*.log.raw')"
+  _log="${_raw%.raw}"
+  touch -d '2 hours ago' "${_raw}"
+  _orig_mtime="$(stat -c %Y "${_raw}")"
+  _run_transcript_harness build "TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'"
+  assert_success
+  assert_equal "$(_count_build_files '*.log.raw')" 0
+  assert_equal "$(_count_build_files '*.log')" 2
+  assert [ -f "${_log}" ]
+  assert_equal "$(stat -c %Y "${_log}")" "${_orig_mtime}"
+  run grep -F $'\033[' "${_log}"
+  assert_failure
+  run cat "${_log}"
+  assert_output --partial "output before the kill"
+  assert_output --partial "colored orphan"
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+  refute_output --partial "colored orphan"
+  _pat="$(_transcript_lnav_pattern)"
+  assert [ -n "${_pat}" ]
+  run grep -Pq "${_pat}" <<< "$(head -n 1 "${_log}")"
+  assert_success
+  run grep -Pq "${_pat}" <<< "$(head -n 1 "${TMP_DIR}/log/build/latest.log")"
+  assert_success
+}
+
+@test "transcript: 復原後的 .log 納入 wrapper_transcript_keep 與 wrapper_transcript_days 保留規則 (#2666)" {
+  printf '[logging]\nwrapper_transcript_keep = 1\n' > "${TMP_DIR}/setup.toml"
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  touch -d '1 hour ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_harness build "TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'"
+  assert_success
+  assert_equal "$(_count_build_files '*.log.raw')" 0
+  assert_equal "$(_count_build_files '*.log')" 1
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+
+  rm -rf "${TMP_DIR}/log"
+  printf '[logging]\nwrapper_transcript_keep = 20\nwrapper_transcript_days = 14\n' > "${TMP_DIR}/setup.toml"
+  _kill_transcript_run "00-33333333333333333333333333333333-aabbccddeeff0011-01"
+  touch -d '30 days ago' "${TMP_DIR}/log/build/"*.log.raw
+  _run_transcript_harness build "TRACEPARENT='00-44444444444444444444444444444444-aabbccddeeff0011-01'"
+  assert_success
+  assert_equal "$(_count_build_files '*.log.raw')" 0
+  assert_equal "$(_count_build_files '*.log')" 1
+  run cat "${TMP_DIR}/log/build/latest.log"
+  assert_output --partial "plain stdout line"
+}
