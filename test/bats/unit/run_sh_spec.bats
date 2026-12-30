@@ -2468,3 +2468,12 @@ _event_fixture() {
   export EVENT_MODE=stop CONTAINER_IDS=$'cid-1\ncid-2'
   run -7 bash "$SANDBOX/run.sh" -t runtime
 }
+
+@test "run.sh preserves exported underscore variables for up and ps" {
+  _exit_code_fixture
+  export PRIVATE_LOG="$TEMP_DIR/private-env"
+  export _format=user _ids=list _id=item _state=value _remaining=rest
+  run -0 bash "$SANDBOX/run.sh" -t runtime
+  cat "$PRIVATE_LOG"
+  [ "$(cat "$PRIVATE_LOG")" = $'up user list item value rest\nps user list item value rest' ]
+}
