@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
-
-	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/diag"
 )
 
 func TestIniUnreadable(t *testing.T) {
@@ -21,17 +19,12 @@ func TestIniUnreadable(t *testing.T) {
 		t.Helper()
 		f, err := os.Open(path)
 		if err == nil {
-			f.Close()
+			_ = f.Close()
 		}
 		if !errors.Is(err, syscall.EACCES) {
 			t.Fatalf("open %s: got %v, want EACCES", path, err)
 		}
-		return string(diag.Encode(diag.Frame{
-			Sev:   "error",
-			Event: "config_gen_input_unreadable",
-			File:  path,
-			Text:  err.Error(),
-		}))
+		return "D\x00error\x00config_gen_input_unreadable\x00" + path + "\x00\x00\x00\x00" + err.Error() + "\x00"
 	}
 	one := frame(first)
 	both := one + frame(second)
@@ -43,6 +36,7 @@ func TestIniUnreadable(t *testing.T) {
 		{[]string{"ini", "dump-section", first, "a"}, one},
 		{[]string{"ini", "merge", first}, one},
 		{[]string{"ini", "merge", first, readable, second}, both},
+		{[]string{"ini", "merge", filepath.Join(readable, "child"), filepath.Dir(readable), first, readable}, one},
 	} {
 		rc, out, stderr := cli(t, tc.args...)
 		if rc != 4 || len(out) != 0 || string(stderr) != tc.want {
@@ -64,6 +58,10 @@ func TestIniIgnoredPaths(t *testing.T) {
 			if rc != 0 || len(out) != 0 || len(stderr) != 0 {
 				t.Errorf("%v: got (%d, %q, %q), want silent success", args, rc, out, stderr)
 			}
+		}
+		rc, out, stderr := cli(t, "ini", "merge", path, file)
+		if rc != 0 || string(out) != "section\ta\nentry\ta\tx\t1\n" || len(stderr) != 0 {
+			t.Errorf("merge %s before %s: got (%d, %q, %q), want the readable layer", path, file, rc, out, stderr)
 		}
 	}
 }
