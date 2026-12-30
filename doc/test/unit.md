@@ -3823,7 +3823,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (37)
+### test/bats/unit/env_emit_spec.bats (29)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -3859,14 +3859,6 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env emits env.toml [environment] entries under a service env header (#1135)` | ADR-37 splits service runtime env into env.toml. The emitter must produce a headed section so the operator can see which file each block came from, and each key must land single-quoted (the same format _emit_env_file_line uses for setup.toml entries). |
 | `write_container_env omits the service env section when the parameter is empty (#1135)` | An empty service_env_str means the repo carries no env.toml entries. The section header must not appear -- a headed empty block misleads the operator into thinking the file was read but had nothing. |
 | `write_container_env emits both infra and service env sections (#1135)` | The two env sources (setup.toml infra + env.toml service) and the watchdog block must coexist in one .env file. A merge bug would drop one source or intermingle their headers. |
-| `_migrate_env_to_local renames a hand-written .env to .env.local (#868)` | - |
-| `_migrate_env_to_local: the migration notice names the command that regenerates .env (base#1355)` | The migration notice explains WHY the hand-written .env had to move: the toolchain regenerates it. The command it names for that has to be the one that does, or the explanation points at a help screen (base#1355) |
-| `_migrate_env_to_local: the conflict notice names the command that regenerates .env (base#1355)` | Same promise in the conflict notice, the branch where both files exist |
-| `_migrate_env_to_local is inert on a second run (#868)` | - |
-| `_migrate_env_to_local leaves a generated .env alone (#868)` | - |
-| `_migrate_env_to_local leaves a comment-only scaffold alone (#868)` | - |
-| `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
-| `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -8820,6 +8812,93 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
+### test/bats/unit/setup_env_handover_spec.bats (82)
+
+| Test | Description |
+|------|-------------|
+| `apply moves a hand-written .env to .env.local and compose loads its values (base#2843)` | - |
+| `apply migration notice names the command that regenerates .env (base#1355)` | - |
+| `apply migration notice names differing setup.toml keys in every language without values (base#2843)` | - |
+| `the json log of a moved .env names differing setup.toml keys without values (base#2843)` | - |
+| `apply migration notice compares quoted, export and colon values as compose loads them (base#2843)` | - |
+| `apply over an existing .env.generated still moves a hand-written .env (base#2843)` | - |
+| `apply treats the marker below the first line as hand-written (base#2843)` | - |
+| `apply keeps the lines of a comment-only hand-written .env (base#2843)` | - |
+| `apply replaces an empty .env without a backup (base#2843)` | - |
+| `apply does not report an empty .env as moved (base#2843)` | - |
+| `apply with no .env scaffolds .env.local without user keys or a move notice (base#2843)` | - |
+| `a refused apply leaves a hand-written .env where it was (base#2843)` | - |
+| `apply with .env.local sets .env aside as .env.bak and changes neither content (base#2843)` | - |
+| `apply keeps an existing .env.bak and takes the next number (base#2843)` | - |
+| `apply stores no second copy of a .env that a backup already holds (base#2843)` | - |
+| `every later apply repeats the warning about the set-aside .env (base#2843)` | - |
+| `the warning stops once .env.local has every variable of the backup (base#2843)` | - |
+| `the warning stops once the backup is deleted (base#2843)` | - |
+| `a moved .env keeps its mode (base#2843)` | - |
+| `the backup of a set-aside .env is no more open than the file was (base#2843)` | - |
+| `apply hides every .env backup from git and docker in a repo with old ignore lists (base#2843)` | - |
+| `apply hides the .env backup in a repo with no ignore files (base#2843)` | - |
+| `apply moves a symlinked .env as a link and leaves its target alone (base#2843)` | - |
+| `apply sets a symlinked .env aside and leaves its target alone (base#2843)` | - |
+| `apply keeps a dangling .env link and writes nothing through it (base#2843)` | - |
+| `apply keeps the values when .env.local is a link to .env (base#2843)` | - |
+| `apply does not take a link to .env for its backup (base#2843)` | - |
+| `apply leaves the other name of a hard linked .env alone (base#2843)` | - |
+| `apply skips a dangling link at a backup name and takes the next number (base#2843)` | - |
+| `apply refuses to write a backup over a directory and leaves .env alone (base#2843)` | - |
+| `apply leaves the git index alone when .env is tracked (base#2843)` | - |
+| `a refused apply with both files leaves them as they were (base#2843)` | - |
+| `apply moves a .env that only has export or colon lines (base#2843)` | - |
+| `apply moves a read-only .env with its mode (base#2843)` | - |
+| `later applies leave the moved file alone (base#2843)` | - |
+| `apply does not name a variable .env.local already sets to another value (base#2843)` | - |
+| `apply stops and keeps .env when the repo lock cannot be taken (base#2843)` | - |
+| `apply stops and keeps .env when .env.local is a dangling link (base#2843)` | - |
+| `apply does not turn a dangling .env link into .env.local (base#2843)` | - |
+| `a refused apply leaves a dangling .env link in place (base#2843)` | - |
+| `apply refuses to replace a linked compose.yaml and keeps .env (base#2843)` | - |
+| `apply keeps .env when a linked .gitignore cannot be updated (base#2843)` | - |
+| `apply keeps .env when a linked .dockerignore cannot be updated (base#2843)` | - |
+| `apply hides an earlier .env.bak when it saves no new backup (base#2843)` | - |
+| `apply hides an earlier numbered backup when it saves no new backup (base#2843)` | - |
+| `the warning does not read a link named like a backup (base#2843)` | - |
+| `a file that only looks like a numbered backup is neither reused nor named (base#2843)` | - |
+| `the warning names export and colon variables of the backup (base#2843)` | - |
+| `apply says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `apply says where it saved a comment-only .env when .env.local exists (base#2843)` | - |
+| `the backup reset takes of a generated .env raises no warning (base#2843)` | - |
+| `the backup of an old cache layout .env raises no warning (base#2843)` | - |
+| `the first apply over an old cache layout .env raises no handover warning (base#2843)` | - |
+| `apply keeps and names a variable the user added to the generated .env (base#2843)` | - |
+| `the warning about an added variable stops once .env.local has it (base#2843)` | - |
+| `changing a setup.toml default does not re-warn about a resolved generated backup (base#2843)` | - |
+| `changing a setup.toml default keeps reminding only about the added variable (base#2843)` | - |
+| `apply backs up a generated .env whose value was edited and says so (base#2843)` | - |
+| `a user-edited default in a checksummed .env keeps reminding after setup.toml changes (base#2843)` | - |
+| `a user-edited default in a checksummed .env still reminds when setup.toml also changed (base#2843)` | - |
+| `a hand-written .env key matching a setup.toml default keeps reminding after default changes (base#2843)` | - |
+| `apply backs up a generated .env with an added comment line and says so (base#2843)` | - |
+| `apply regenerates an untouched .env with no backup and no notice (base#2843)` | - |
+| `apply after a setup.toml change updates an untouched .env with no backup (base#2843)` | - |
+| `apply takes an untouched .env without a checksum with no backup (base#2843)` | - |
+| `apply over an untouched no-checksum .env after a default change does not suggest copying or keep reminding (base#2843)` | - |
+| `apply saves a no-checksum .env whose value and default both changed and says so once (base#2843)` | - |
+| `a no-checksum .env keeps reminding about an added variable but not a changed default (base#2843)` | - |
+| `apply finds a line added to a .env that has no checksum (base#2843)` | - |
+| `apply finds a value edited in a .env that has no checksum (base#2843)` | - |
+| `the backup of an edited generated .env is no more open than the file was (base#2843)` | - |
+| `apply backs up a .env with cache metadata even when .env.generated exists (base#2843)` | - |
+| `apply raises no warning about the backup rc9 gen-conf --force left (base#2843)` | - |
+| `apply still names what the user added or edited before rc9 gen-conf --force (base#2843)` | - |
+| `apply still names a hand-written backup that repeats a setup.toml.bak entry (base#2843)` | - |
+| `apply still names a quoted hand-written backup that has no header (base#2843)` | - |
+| `the warning prints no part of a multi-line quoted value (base#2843)` | - |
+| `the warning names a multi-line variable without its value (base#2843)` | - |
+| `apply keeps and names a variable the user added to an old cache .env (base#2843)` | - |
+| `an untouched old cache .env with every optional section raises no warning (base#2843)` | - |
+| `the warning says in every language that deleting the backup stops it (base#2843)` | - |
+| `the json log records name the variables and the backup but no value (base#2843)` | - |
+
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
 | Test | Description |
@@ -9210,9 +9289,8 @@ defined as "runs on every stage". So every spec lands in `shared/` --
 deciding which ones belong to one stage is a per-repo judgement this
 migration deliberately does not make.
 
-Apply policy follows _migrate_env_to_local: a shape it recognises is healed
-idempotently; anything ambiguous is warned about and left alone, never
-force-rewritten.
+Apply policy: a shape it recognises is healed idempotently; anything
+ambiguous is warned about and left alone, never force-rewritten.
 
 | Test | Description |
 |------|-------------|
