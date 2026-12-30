@@ -112,3 +112,11 @@ removed() {
     assert_output --partial "$STATE/broken"
   done
 }
+
+@test "prune refuses the entire release batch when an ancestor query fails" {
+  export FAIL_REF=test-tools:v1.0.0
+  images v2.0.0 v1.0.0 aaaaaaaaaaaa
+  prune --keep 0
+  removed aaaaaaaaaaaa
+  assert_failure
+}
