@@ -83,3 +83,31 @@ record_files() {
     done
   done
 }
+
+check_read_access() {
+  local cmd='set -eo pipefail; source "$tree/script/test/test.sh"; _run_shellcheck'
+  if (( EUID == 0 )); then
+    run su -s /bin/bash nobody -c "$cmd"
+  else
+    run bash -c "$cmd"
+  fi
+}
+
+teardown() {
+  if [[ -n "${read_probe_dir:-}" ]]; then
+    rm -rf "$read_probe_dir"
+  fi
+}
+
+@test "_run_shellcheck fails when an extensionless file cannot be read" {
+  read_probe_dir="$(mktemp -d /tmp/shellcheck.XXXXXXXX)"
+  chmod 755 "$read_probe_dir"
+  cp -R "$tree" "$read_probe_dir/"
+  export tree="$read_probe_dir/tree"
+  printf '#!/bin/bash\n' > "$tree/script/unreadable"
+  check_read_access
+  assert_success
+  chmod 000 "$tree/script/unreadable"
+  check_read_access
+  assert_failure
+}
