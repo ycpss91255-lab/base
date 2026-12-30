@@ -406,3 +406,18 @@ EOF
 @test "doc-catalogue: allow a worker count wrapped after test (base#2643)" {
   _accept_prose $'Run 2 test\nworkers.'
 }
+
+@test "doc-catalogue: reject a bold count without keywords in unit.md (base#2643)" {
+  _load_catalogue
+  _reject_catalogue <<'EOF'
+Unit: **648**
+EOF
+}
+
+@test "doc-catalogue: reject a bold count without keywords in TEST.md (base#2643)" {
+  _load_catalogue
+  printf '%s\n' 'Unit: **648**' > "${REPO_ROOT}/doc/test/TEST.md"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial 'doc/test/TEST.md:1:Unit: **648**'
+}
