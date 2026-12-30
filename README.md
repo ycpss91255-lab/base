@@ -572,7 +572,7 @@ just base upgrade
 just base upgrade v0.3.0
 # Pinning to a version OLDER than the current local pin (e.g. rolling
 # from v0.12.0-rc1 back to v0.11.0) is refused as an implicit downgrade
-# per SemVer §11. Edit .base/.version manually if intentional.
+# per SemVer §11; see "Going back to an older version" below.
 
 # Fallback if just is unavailable
 ./.base/dist/script/base/upgrade.sh v0.3.0
@@ -636,6 +636,39 @@ present after the pull is one the upgrade itself made.
 > ./.base/dist/script/base/init.sh
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
+
+#### Going back to an older version
+
+`just base upgrade` does not install an older version, and editing
+`.base/.version` by hand does not work. Undo the upgrade instead. This adds
+new commits and rewrites no history, so it also works after a push. From
+the repo root, with everything committed or stashed:
+
+```bash
+git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+git diff --quiet HEAD &&
+git revert --no-edit <references-commit> &&
+git revert --no-edit -m 1 <subtree-commit> &&
+git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
+just docker setup apply
+```
+
+1. The first command lists, newest first, the commits of the upgrade to the
+   version in `.base/.version`. Take the newest of each kind.
+2. If the upgrade was squash-merged there is only one commit, such as
+   `chore: upgrade .base subtree to v0.43.0 (#61)`. Skip the first
+   `git revert`, and drop `-m 1` from the second.
+3. `git subtree pull` changes no file here. It records which version
+   `.base/` is at; without it the next upgrade can stop on a conflict.
+
+Repeat from the first command to go back another upgrade. If no matching
+upgrade appears, stop. The downgrade message fills in the commits when
+it finds an upgrade to undo.
+
+Versions up to and including `v0.42.0` ignore `.env.local`. If the first
+apply, build or run after upgrading moved `.env` to `.env.local`, copy
+the values you need back into `.env` after reverting to those versions.
+If there is no `.env.local`, skip this step.
 
 #### Pointing `.base` at a different upstream
 

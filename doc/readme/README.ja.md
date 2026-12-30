@@ -570,7 +570,7 @@ Compose は `.env` の後に `.env.local` を読み込むため、同名の変�
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating ae81d427ed0c a6147cf0e998 -->
+<!-- sync: updating 21bdaf49b827 e0261c31e1fc -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -588,8 +588,7 @@ just base upgrade
 just base upgrade v0.3.0
 # 指定したバージョンが現在の local pin より古い場合（例：v0.12.0-rc1 から
 # v0.11.0 への巻き戻し）は SemVer §11 に従って暗黙の downgrade として
-# 拒否されます。意図的な rollback の場合は .base/.version を手動編集
-# してください。
+# 拒否されます。戻し方は下の「古いバージョンに戻す」を参照してください。
 
 # just が使えない場合のフォールバック
 ./.base/dist/script/base/upgrade.sh v0.3.0
@@ -653,6 +652,42 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > ./.base/dist/script/base/init.sh
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
+
+<!-- sync: going-back-to-an-older-version f8b4447393ad 404d55599fa3 -->
+#### 古いバージョンに戻す
+
+`just base upgrade` は古いバージョンをインストールしません。
+`.base/.version` を手で書き換える方法も使えません。代わりにアップグレードを
+取り消してください。新しい commit を追加するだけで履歴は書き換えないので、
+push した後でも使えます。変更をすべて commit または stash してから、repo の
+ルートで実行します：
+
+```bash
+git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+git diff --quiet HEAD &&
+git revert --no-edit <references-commit> &&
+git revert --no-edit -m 1 <subtree-commit> &&
+git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(cat .base/.version)" --squash -m "chore: record the restored .base version" &&
+just docker setup apply
+```
+
+1. 最初のコマンドは、`.base/.version` のバージョンへのアップグレードが作った
+   commit を新しい順に一覧表示します。2 種類それぞれの最新のものを使います。
+2. アップグレードを squash マージした場合、commit は
+   `chore: upgrade .base subtree to v0.43.0 (#61)` のような 1 つだけです。
+   最初の `git revert` は飛ばし、2 つ目からは `-m 1` を外します。
+3. ここでの `git subtree pull` はファイルを変更しません。`.base/` の現在の
+   バージョンを記録するだけです。省くと、次のアップグレードが衝突で止まる
+   ことがあります。
+
+さらに戻すには最初のコマンドから繰り返します。該当するアップグレードが
+なければ中止してください。ダウングレードを拒否するメッセージには、
+取り消せるアップグレードがあれば commit が記入されています。
+
+`v0.42.0` 以前のバージョンは `.env.local` を読みません。アップグレード後の
+初回の apply、build、run で `.env` が `.env.local` に移動された場合は、
+これらのバージョンに戻した後、必要な値を `.env` に書き戻してください。
+`.env.local` がなければこの作業は不要です。
 
 <!-- sync: pointing-base-at-a-different-upstream 301e742abfa0 c2691d8ade0c -->
 #### `.base` を別の upstream に向ける
