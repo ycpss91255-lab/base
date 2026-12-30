@@ -1518,3 +1518,147 @@ EOF
   assert_refusal 2 conf_read_incomplete
   _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
 }
+
+_tw_seed_three_args_toml() {
+  cat > "${1}" <<'EOF'
+[network]
+mode = "bridge"
+
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+
+[[build.args]]
+key = "C"
+value = "3"
+EOF
+}
+
+_tw_write_altered_rewrite_script() {
+  local _script="${1}" _writer="${2}" _sed="${3}" _call="${4}"
+  cat > "${_script}" <<EOF
+export LOG_FORMAT=json
+source /source/dist/script/docker/lib/conf.sh
+_orig="\$(declare -f ${_writer})"
+eval "\${_orig/${_writer}/_real_writer}"
+${_writer}() {
+  _real_writer "\$@"
+  sed -i '${_sed}' "\${2}"
+}
+${_call}
+EOF
+}
+
+_tw_write_altered_emit_script() {
+  local _script="${1}" _cases="${2}" _call="${3}"
+  cat > "${_script}" <<EOF
+export LOG_FORMAT=json
+source /source/dist/script/docker/lib/conf.sh
+_orig="\$(declare -f _wsc_emit)"
+eval "\${_orig/_wsc_emit/_real_wsc_emit}"
+_wsc_emit() {
+  case "\${1}" in
+    ${_cases}
+    *) _real_wsc_emit "\$@" ;;
+  esac
+}
+${_call}
+EOF
+}
+
+@test "_upsert_conf_value: refuses write when rewrite loses or alters an unasked list item (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_three_args_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+
+  _tw_write_altered_rewrite_script "${TEMP_DIR}/run_scalar.sh" _conf_upsert_scalar \
+    '/^value = "2"$/,${/^value = "2"$/!d;}' "_upsert_conf_value '${_conf}' network mode host"
+  run --separate-stderr bash "${TEMP_DIR}/run_scalar.sh"
+  assert_refusal 1 conf_write_settings_lost "file=${_conf}" "target=build.arg_3"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+
+  _tw_write_altered_rewrite_script "${TEMP_DIR}/run_list.sh" _conf_toml_upsert_aot \
+    's/^value = "2"$/value = "9"/' "_upsert_conf_value '${_conf}' build arg_1 A=5"
+  run --separate-stderr bash "${TEMP_DIR}/run_list.sh"
+  assert_refusal 1 conf_write_settings_lost "file=${_conf}" "target=build.arg_2"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+}
+
+@test "_write_setup_conf: refuses save when rewrite alters an unasked list item (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_three_args_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  _tw_write_altered_emit_script "${TEMP_DIR}/run.sh" \
+    "'value = \"2\"') _real_wsc_emit 'value = \"9\"' ;;" \
+    "declare -a _k=(network.mode) _v=(host)
+_write_setup_conf '${_conf}' '${_conf}' _k _v"
+  run --separate-stderr bash "${TEMP_DIR}/run.sh"
+  assert_refusal 1 conf_write_settings_lost "file=${_conf}" "target=build.arg_2"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+}
+
+@test "_write_setup_conf: refuses a list removal when a remaining item is altered or reordered (#3136)" {
+  local _dir="${TEMP_DIR}/case" _conf="${TEMP_DIR}/case/setup.toml" _entries
+  mkdir -p "${_dir}"
+  _tw_seed_three_args_toml "${_conf}"
+  cp "${_conf}" "${TEMP_DIR}/before.toml"
+  _entries="$(_tw_snapshot_dir "${_dir}")"
+  local _call="declare -a _k=() _v=()
+_write_setup_conf '${_conf}' '${_conf}' _k _v build.arg_1"
+
+  _tw_write_altered_emit_script "${TEMP_DIR}/run_alter.sh" \
+    "'value = \"3\"') _real_wsc_emit 'value = \"9\"' ;;" "${_call}"
+  run --separate-stderr bash "${TEMP_DIR}/run_alter.sh"
+  assert_refusal 1 conf_write_settings_lost "file=${_conf}"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+
+  _tw_write_altered_emit_script "${TEMP_DIR}/run_reorder.sh" \
+    "'key = \"B\"') _real_wsc_emit 'key = \"C\"' ;;
+    'value = \"2\"') _real_wsc_emit 'value = \"3\"' ;;
+    'key = \"C\"') _real_wsc_emit 'key = \"B\"' ;;
+    'value = \"3\"') _real_wsc_emit 'value = \"2\"' ;;" "${_call}"
+  run --separate-stderr bash "${TEMP_DIR}/run_reorder.sh"
+  assert_refusal 1 conf_write_settings_lost "file=${_conf}"
+  _tw_assert_dir_unchanged "${_conf}" "${TEMP_DIR}/before.toml" "${_entries}"
+}
+
+@test "writers: accept removing one of two identical list items and INI files without trailing newline (#3136)" {
+  cat > "${CONF}" <<'EOF'
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+  local -a _none_k=() _none_v=()
+  run _write_setup_conf "${CONF}" "${CONF}" _none_k _none_v build.arg_1
+  assert_success
+  run toml_bridge_parse "${CONF}" --kv
+  assert_success
+  assert_output $'build\targ_1\tA=1\nbuild\targ_2\tB=2'
+
+  local _ini="${TEMP_DIR}/.setup.conf"
+  printf '[network]\nmode = bridge\n\n[environment]\nenv_1 = X=1' > "${_ini}"
+  run _upsert_conf_value "${_ini}" network mode host
+  assert_success
+  printf '%s' "$(cat "${_ini}")" > "${_ini}.bare"
+  local -a _k=(network.mode) _v=(none)
+  run _write_setup_conf "${_ini}" "${_ini}.bare" _k _v
+  assert_success
+  run cat "${_ini}"
+  assert_output $'[network]\nmode = none\n\n[environment]\nenv_1 = X=1'
+}
