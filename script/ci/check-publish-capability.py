@@ -131,7 +131,7 @@ def command_reason(text):
 def node_reason(node):
     action = node.get("uses", "").partition("@")[0].lower()
     if action in ACTIONS or WORKER.search(action):
-        return f"uses: {action}"
+        return ": ".join(("uses", action))
     for field, text in [("run", node.get("run", "")), *node.get("env", {}).items()]:
         reason = command_reason(text)
         if reason:
