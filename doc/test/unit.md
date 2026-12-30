@@ -3770,7 +3770,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (31)
+### test/bats/unit/drift_spec.bats (34)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3797,7 +3797,7 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `setup apply and check-drift fail with reason and keep INI files when git index is unreadable (#3037)` | - |
 | `setup apply --local-conf retires shared INI while leaving default local INI untouched and silent until plain apply (#3037)` | - |
 | `setup check-drift and apply print the git error itself when the git index is corrupt (#3037)` | - |
-| `setup skips tracking and warnings without conversion records inside and outside Git (#3037)` | - |
+| `setup skips tracking but warns without conversion records inside and outside Git (#3037)` | - |
 | `setup apply in a child leaves matching INI and the parent conversion pending (#3037)` | - |
 | `setup reports conversion path failure without consuming either INI (#3037)` | - |
 | `setup checks tracking only for the INI layer that has a conversion record (#3037)` | - |
@@ -3808,6 +3808,9 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `setup reads a gitfile without a trailing newline and retires only recorded INI (#3037)` | - |
 | `setup preserves unrecorded INI with an empty gitfile (#3037)` | - |
 | `setup does not suggest team conversion for a local INI alone (#2923)` | - |
+| `setup warns on every check and apply as defaults give way to setup.toml (#2923)` | - |
+| `setup localizes the unconverted team warning in four languages (#2923)` | - |
+| `setup stops warning after the suggested rename and init restore team settings (#2923)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 

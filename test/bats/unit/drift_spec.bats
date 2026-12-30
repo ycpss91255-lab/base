@@ -557,7 +557,7 @@ _i3037_unrecorded_pair() {
   for _verb in check-drift apply check-drift; do
     run bash "$_repo/script/setup.sh" "$_verb" --base-path "$_dir"
     assert_success
-    refute_output --partial '.setup.conf'
+    _i2923_team_warning
     refute [ -e "$TEMP_DIR/tracking" ]
     cmp "$TEMP_DIR/input" "$_dir/.setup.conf"
     refute [ -e "$_dir/.setup.conf.bak" ]
@@ -569,7 +569,7 @@ _i3037_unrecorded_pair() {
   done
 }
 
-@test "setup skips tracking and warnings without conversion records inside and outside Git (#3037)" {
+@test "setup skips tracking but warns without conversion records inside and outside Git (#3037)" {
   local _repo="$TEMP_DIR/source" _dir _ipc _toml _fail
   _i3037_drift_repo "$_repo" 0
   git init -q "$TEMP_DIR/tree"
@@ -609,7 +609,7 @@ EOF
     cmp "$TEMP_DIR/orig.local" "$_dir/.setup.conf.local"
     refute [ -e "$_dir/.setup.conf.bak" ]
     refute [ -e "$_dir/.setup.conf.local.bak" ]
-    refute_output --partial '.setup.conf'
+    _i2923_team_warning
   done
   run bash "$_repo/script/setup.sh" check-drift --base-path "$_repo"
   assert_failure 1
@@ -667,13 +667,13 @@ EOF
   cp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf"
   run bash "$_repo/script/setup.sh" apply --base-path "$_repo" --local-conf "$_alt"
   assert_success
-  refute_output --partial '.setup.conf'
+  _i2923_team_warning
   _i3037_mock_tracking
   FAIL_TRACKING=yes
   run bash "$_repo/script/setup.sh" check-drift --base-path "$_repo" --lang en
   assert_failure 1
   assert_output --partial '.setup.conf.local'
-  refute_output --regexp '\.setup\.conf([^.]|$)'
+  _i2923_warning_line
   run bash "$_repo/script/setup.sh" apply --base-path "$_repo" --lang en
   assert_success
   refute [ -e "$TRACE_FILE" ]
@@ -695,7 +695,7 @@ EOF
     run bash /source/dist/script/docker/wrapper/setup.sh "$_verb" --base-path "$_dir"
     assert_success
     refute_output --partial 'fatal:'
-    refute_output --partial '.setup.conf'
+    _i2923_team_warning
     cmp "$TEMP_DIR/before/.setup.conf" "$_dir/.setup.conf"
     cmp "$TEMP_DIR/before/.setup.conf.local" "$_dir/.setup.conf.local"
     refute [ -e "$_dir/.setup.conf.bak" ]
@@ -739,7 +739,7 @@ EOF
       FAIL_TRACKING="$_fail"
       run bash "$_repo/script/setup.sh" check-drift --base-path "$_repo"
       assert_success
-      refute_output --partial '.setup.conf'
+      _i2923_team_warning
       refute [ -e "$TRACE_FILE" ]
       cmp "$TEMP_DIR/input" "$_repo/.setup.conf"
       cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local"
@@ -823,4 +823,85 @@ EOF
     refute_output --partial '.setup.conf'
     refute_output --partial './.base/dist/script/base/init.sh'
   done
+}
+
+_i2923_warning_line() {
+  assert_line --regexp 'WARN.*\.setup\.conf([^.]|$).*\./\.base/dist/script/base/init\.sh'
+}
+
+_i2923_team_warning() {
+  _i2923_warning_line
+  refute_output --partial '.setup.conf.local'
+}
+
+_i2923_repo() {
+  mkdir -p "$1/.base"
+  cp -a /source/. "$1/.base/"
+  rm -rf "$1/.base/.git"
+  cp "$1/.base/dist/dockerfile/Dockerfile" "$1/"
+  git init -q "$1"
+  cd "$1" || return 1
+  printf '[network]\nipc = private\n[resources]\nshm_size = 72923m\n' > .setup.conf
+  cp .setup.conf "$TEMP_DIR/input"
+  export LOG_FORMAT=text
+}
+
+_i2923_english_warning() {
+  _i2923_team_warning
+  local _warning
+  _warning="$(grep -F './.base/dist/script/base/init.sh' <<< "$output")"
+  [[ $_warning =~ (not.*converted|unconverted) ]]
+  [[ $_warning =~ (inactive|not.*(active|used|effect|applied)|isn.t|ignored) ]]
+  local _active="${_warning%%[Ii]f *}"
+  [[ $_active =~ $1 ]]
+  [[ $_warning =~ rename.*\./\.base/dist/script/base/init\.sh.*move.*\.setup\.conf ]]
+  [[ $_warning =~ (if|when).*setup\.toml.*exist ]]
+  refute_output --partial '72923m'
+  cmp "$TEMP_DIR/input" .setup.conf
+  refute [ -e .setup.conf.bak ]
+}
+
+@test "setup warns on every check and apply as defaults give way to setup.toml (#2923)" {
+  local _verb _source='template defaults'
+  _i2923_repo "$TEMP_DIR/team"
+  for _verb in check-drift apply check-drift apply; do
+    run bash .base/dist/script/docker/wrapper/setup.sh "$_verb" --base-path "$PWD" --lang en
+    assert_success
+    _i2923_english_warning "$_source"
+    if [[ $_verb == apply ]]; then
+      grep -Fx 'IPC_MODE=host' .env.generated
+      _source='(using|active|effect|source).*setup\.toml'
+    fi
+  done
+}
+
+@test "setup localizes the unconverted team warning in four languages (#2923)" {
+  local _lang _warning
+  local -A _seen=()
+  _i2923_repo "$TEMP_DIR/locales"
+  for _lang in en zh-TW zh-CN ja; do
+    run bash .base/dist/script/docker/wrapper/setup.sh check-drift --base-path "$PWD" --lang "$_lang"
+    assert_success
+    _i2923_team_warning
+    refute_output --partial '72923m'
+    _warning="$(grep -F './.base/dist/script/base/init.sh' <<< "$output")"
+    _warning="$(_i3037_norm_log_line "$_warning" "$PWD")"
+    _seen["$_warning"]=1
+  done
+  assert_equal "${#_seen[@]}" 4
+}
+
+@test "setup stops warning after the suggested rename and init restore team settings (#2923)" {
+  _i2923_repo "$TEMP_DIR/recover"
+  run bash .base/dist/script/docker/wrapper/setup.sh apply --base-path "$PWD" --lang en
+  assert_success
+  local _before="$output"
+  mv setup.toml setup.toml.saved
+  ./.base/dist/script/base/init.sh
+  run bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  refute_output --partial './.base/dist/script/base/init.sh'
+  grep -Fx 'IPC_MODE=private' .env.generated
+  grep -qE 'shm_size:.*72923m' compose.yaml
+  [[ $_before == *'./.base/dist/script/base/init.sh'* ]]
 }
