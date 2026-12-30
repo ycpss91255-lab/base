@@ -1304,3 +1304,50 @@ _adr_conclusion_tallies() {
   [[ -z "${_bad}" ]] \
     || fail "${ADR_INDEX_REL} uses verdicts its own vocabulary table does not define:${_bad}"
 }
+
+_readme_lint_layout_check() {
+  local _repo="${1:-${REPO}}" _f _count=0 _bad=''
+  [[ -d "${_repo}/test/lint" ]] && return 0
+  for _f in "${_repo}/README.md" "${_repo}"/doc/readme/README.*.md; do
+    [[ -f "${_f}" ]] || continue
+    _count=$(( _count + 1 ))
+    if grep -Eq '(^|[^/A-Za-z0-9_-])test/lint(/|[^A-Za-z0-9_]|$)' "${_f}"; then
+      _bad+=" ${_f#"${_repo}"/}"
+    fi
+  done
+  if [[ "${_count}" -lt 1 ]]; then
+    printf 'no README files found under %s\n' "${_repo}"
+    return 1
+  fi
+  if [[ -n "${_bad}" ]]; then
+    printf 'README files naming missing test/lint/:%s\n' "${_bad}"
+    return 1
+  fi
+}
+
+@test "lint layout: README check fails when test/lint is absent and a README names 'test/lint/<tool>/' (#2551)" {
+  mkdir -p "${SCRATCH}/repo/doc/readme"
+  printf 'Specs at test/bats/unit/ and linters at `test/lint/<tool>/`.\n' > "${SCRATCH}/repo/README.md"
+  printf 'See script/test/drivers/ and dist/.hadolint.yaml.\n' > "${SCRATCH}/repo/doc/readme/README.ja.md"
+  run _readme_lint_layout_check "${SCRATCH}/repo"
+  assert_failure
+  assert_output --partial 'README.md'
+  refute_output --partial 'README.ja.md'
+}
+
+@test "lint layout: README check ignores script/test/lint_* paths and lifts when test/lint exists (#2551)" {
+  mkdir -p "${SCRATCH}/clean/doc/readme" "${SCRATCH}/withdir/test/lint"
+  printf 'Checker: `script/test/lint_bare_stderr.sh` and `script/test/drivers/`.\n' > "${SCRATCH}/clean/README.md"
+  printf 'Linters at `test/lint/<tool>/`.\n' > "${SCRATCH}/withdir/README.md"
+  run _readme_lint_layout_check "${SCRATCH}/clean"
+  assert_success
+  run _readme_lint_layout_check "${SCRATCH}/withdir"
+  assert_success
+}
+
+@test "README: no README claims 'test/lint/' when test/lint directory does not exist (#2551)" {
+  assert_spec_subject "${REPO}/README.md" "the root README"
+  assert_spec_subject_dir "${REPO}/doc/readme" "the translated READMEs"
+  run _readme_lint_layout_check "${REPO}"
+  assert_success
+}
