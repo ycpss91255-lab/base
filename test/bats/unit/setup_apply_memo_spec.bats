@@ -117,3 +117,7 @@ interrupt_apply() {
 @test "apply_int removes memo and warning flag and exits 130" {
   interrupt_apply INT 130
 }
+
+@test "apply_term removes memo and warning flag and exits 143" {
+  interrupt_apply TERM 143
+}
