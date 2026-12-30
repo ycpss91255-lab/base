@@ -3269,6 +3269,24 @@ set -u' 'sourced
 end'
 }
 
+@test "migration 8 (nounset-source): compact guarded case (base#2151)" {
+  _m8_check_twice 'case x in
+  x)set +u; source /opt/ros/a/setup.bash; set -u ;;
+esac' 'case x in
+  x)set +u; source /opt/ros/a/setup.bash; set -u ;;
+esac' 'sourced
+end'
+}
+
+@test "migration 8 (nounset-source): guarded case with a space in the pattern (base#2151)" {
+  _m8_check_twice 'case "a b" in
+  "a b") set +u; source /opt/ros/a/setup.bash; set -u ;;
+esac' 'case "a b" in
+  "a b") set +u; source /opt/ros/a/setup.bash; set -u ;;
+esac' 'sourced
+end'
+}
+
 @test "migration 8 (nounset-source): a guarded one-line case branch is left alone (base#2151)" {
   mkdir -p "${TEMP_DIR}/script"
   : > "${DF}"
