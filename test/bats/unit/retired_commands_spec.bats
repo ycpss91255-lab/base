@@ -315,3 +315,14 @@ $output"
     git config --unset "${setting%=*}"
   done
 }
+
+@test "script names allow punctuation and bold markup but exclude backup files" {
+  printf '%s\n' 'Run ./build.sh.' '執行 ./stop.sh。' '**./run.sh**' './exec.sh: enter' './build.sh.bak' > README
+  git add README
+  _scan
+  _expect README 1 ./build.sh 'just docker build'
+  _expect README 2 ./stop.sh 'just docker stop'
+  _expect README 3 ./run.sh 'just docker run'
+  _expect README 4 ./exec.sh 'just docker exec'
+  assert_equal "${#lines[@]}" 5
+}

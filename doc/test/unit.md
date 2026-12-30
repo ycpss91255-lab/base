@@ -7559,7 +7559,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
-### test/bats/unit/retired_commands_spec.bats (16)
+### test/bats/unit/retired_commands_spec.bats (17)
 
 | Test | Description |
 |------|-------------|
@@ -7579,6 +7579,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `exec only reports wrapper options before the argument separator` | - |
 | `quiet recipes modules and aliases provide local commands unless commented out` | - |
 | `git column and color preferences leave warnings unchanged` | - |
+| `script names allow punctuation and bold markup but exclude backup files` | - |
 
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 
