@@ -49,4 +49,4 @@ figure is measured, [TEST.md](../test/TEST.md) for the test index
 
 - Use a Conventional Commits title, such as `fix(setup): preserve user mounts`.
 - Keep each commit focused on one change. See [Commit and PR sizing](../agents/commit-and-pr-sizing.md).
-- Follow TDD. Write a failing test first, make it pass, then refactor.
+- Follow [TDD](../agents/commit-and-pr-sizing.md#red-then-green). Write a failing test first, make it pass, then refactor.
