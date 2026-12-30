@@ -173,6 +173,12 @@ YAML
   _clean
 }
 
+@test "workflow-concurrency: continued or escaped group values cannot hide a shared group" {
+  echo 'concurrency: sha red' > "$WF_DIR/c.yaml"
+  _shared_variant 'concurrency:' '  group: sha' '    red'
+  _shared_variant 'concurrency: "sha\x72ed"'
+}
+
 @test "workflow-concurrency: missing group fails explicitly" {
   _invalid $'concurrency:\n  cancel-in-progress: true' 'group'
 }
