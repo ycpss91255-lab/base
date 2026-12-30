@@ -34,6 +34,18 @@ nothing would report it.
 
 ### Recovering local settings after an upgrade
 
+Since v0.42, shared `[environment]` entries go into `.env` in single
+quotes. Compose no longer expands host variables in those values.
+Setup resolves simple references to cached variables and earlier entries.
+Upgrade and `just docker setup apply` now warn once per entry if any
+`${...}` references remain. The warning names the source file, line,
+variable and unresolved references. The generated value stays literal.
+
+For example, replace `env_1 = "TIMEOUT=${VAR:-600}"` in `setup.toml`
+with `env_1 = "TIMEOUT=600"` for a fixed shared default. To use the
+host's `VAR` instead, remove that entry from `setup.toml` and put
+`TIMEOUT=${VAR:-600}` in `.env.local` without single quotes.
+
 After upgrading, run `just docker setup apply`, `just docker build` or
 `just docker run` once in each clone before using `docker compose` directly.
 The upgrade leaves local files in place for rollback. Until the first

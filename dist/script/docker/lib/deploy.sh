@@ -1418,22 +1418,6 @@ _generate_deploy_bundle() {
 # ════════════════════════════════════════════════════════════════════
 
 # _expand_env_cross_refs <input-newline-list> <output-array-name>
-#
-# Reads `KEY=VALUE` entries (one per line, blank lines skipped) and
-# substitutes `${KEY}` references in each value with the value of an
-# earlier-seen sibling KEY. Order-sensitive: forward references (a value
-# referencing a sibling not yet parsed) survive as the literal `${VAR}`,
-# as do unknown references with no matching sibling -- compose.yaml's
-# own substitution layer (.env / shell env) gets a chance at file-load
-# time, surfacing genuinely undefined names visibly rather than silently
-# substituting empty.
-#
-# Resolvespreviously, sibling cross-references in
-# `[environment] env_N` were emitted literally and compose's `${VAR}`
-# substitution does NOT consult sibling environment entries -- so e.g.
-#   env_1 = BUILD_TARGET=production
-#   env_2 = LD_LIBRARY_PATH=/foo/${BUILD_TARGET}/lib
-# would ship `LD_LIBRARY_PATH=/foo//lib` to the container.
 _expand_env_cross_refs() {
   local _input="$1"
   local -n _expand_out_arr="$2"

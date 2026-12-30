@@ -521,3 +521,76 @@ _comment_prose() {
   run grep -xF "ROS_DOMAIN_ID='7'" "${_out}"
   assert_success
 }
+
+@test "write_container_env skips resolved references, bare dollars, watchdog and env.toml (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'ROOT=/opt\nBIN=${ROOT}/bin\nBARE=$HOST_VAR' \
+    'WATCHDOG_CHECK_CMD=echo ${PID}' "" 'SERVICE=${OTHER}'
+  assert_success
+  assert_output ""
+  grep -Fx "BIN='/opt/bin'" "${TEMP_DIR}/.env"
+}
+
+@test "write_container_env warns once for a literal default without changing it (base#2168)" {
+  export LOG_FORMAT=json
+  run write_container_env "${TEMP_DIR}/.env" 'TIMEOUT=${VAR:-600}' ""
+  assert_success
+  grep -Fx "TIMEOUT='\${VAR:-600}'" "${TEMP_DIR}/.env"
+  assert_output --partial "env_reference_unresolved"
+  assert_output --partial "TIMEOUT"
+  assert_output --partial '${VAR:-600}'
+  assert_equal "${#lines[@]}" 1
+}
+
+@test "write_container_env names all unknown references once per entry without exposing values (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'A_PATH=private/${UNKNOWN_A}/${UNKNOWN_B}\nB_PATH=${UNKNOWN_C}' ""
+  assert_success
+  assert_equal "${#lines[@]}" 2
+  assert_line --partial "A_PATH"
+  assert_line --partial "B_PATH"
+  assert_output --partial '${UNKNOWN_A}'
+  assert_output --partial '${UNKNOWN_B}'
+  assert_output --partial '${UNKNOWN_C}'
+  refute_output --partial "private"
+}
+
+@test "write_container_env warns once for a forward reference (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" $'FIRST=${LATER}\nLATER=ok' ""
+  assert_success
+  assert_output --partial "FIRST"
+  assert_output --partial '${LATER}'
+  assert_equal "${#lines[@]}" 1
+}
+
+@test "write_container_env explains fixed defaults and unquoted overrides in every language (base#2168)" {
+  local _lang _words
+  for _lang in en zh-TW zh-CN ja; do
+    case "${_lang}" in
+      en) _words='[Qq]uot' ;;
+      zh-TW) _words='單引號' ;;
+      zh-CN) _words='单引号' ;;
+      ja) _words='シングルクォート|一重引用符|シングルクオート' ;;
+    esac
+    _LANG="${_lang}" run write_container_env "${TEMP_DIR}/.env" 'WAIT=private-${LIMIT:-600}' ""
+    assert_success
+    assert_output --partial "WAIT"
+    assert_output --partial '${LIMIT:-600}'
+    assert_output --partial "setup.toml"
+    assert_output --partial ".env.local"
+    assert_output --regexp "${_words}"
+    refute_output --partial "private"
+  done
+}
+
+@test "write_container_env names only the references left after a partial expansion (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'ROOT=/opt/private\nMIXED=${ROOT}/${UNKNOWN}' ""
+  assert_success
+  grep -Fx "MIXED='/opt/private/\${UNKNOWN}'" "${TEMP_DIR}/.env"
+  assert_equal "${#lines[@]}" 1
+  assert_output --partial "MIXED"
+  assert_output --partial '${UNKNOWN}'
+  refute_output --partial '${ROOT}'
+  refute_output --partial "private"
+}

@@ -204,6 +204,54 @@ EOF
 }
 
 # ════════════════════════════════════════════════════════════════════
+_env_entry_location() {
+  local -n _keys_ref="$1"
+  local _key="${_keys_ref[$2]-}" _file _line _n _section _breaks
+  shift 2
+  local -a _lines=() _layers=("$@")
+  local _layer
+  local _header="^[[:space:]]*\\[[[:space:]]*['\"]?environment['\"]?[[:space:]]*\\]"
+  local _assignment="^[[:space:]]*['\"]?${_key}['\"]?[[:space:]]*="
+  for (( _layer = $# - 1; _layer >= 0; _layer-- )); do
+    _file="${_layers[_layer]}"
+    [[ -f "${_file}" ]] || continue
+    _wsc_slurp_tpl "${_file}" 1 _lines
+    _section=0
+    _n=1
+    for _line in "${_lines[@]}"; do
+      if [[ "${_line}" =~ ^[[:space:]]*\[ ]]; then
+        _section=0
+        [[ "${_line}" =~ ${_header} ]] && _section=1
+      elif (( _section )) && [[ "${_line}" =~ ${_assignment} ]]; then
+        printf '%s:%d ' "${_file##*/}" "${_n}"
+        return 0
+      fi
+      _breaks="${_line//[!$'\n']/}"
+      _n=$(( _n + 1 + ${#_breaks} ))
+    done
+  done
+}
+
+_warn_unresolved_env() {
+  local _value="${1#*=}" _name="${1%%=*}" _refs="" _msg _where=""
+  local _pattern='\$\{[^}]*\}'
+  while [[ "${_value}" =~ ${_pattern} ]]; do
+    _refs+="${_refs:+ }${BASH_REMATCH[0]}"
+    _value="${_value#*"${BASH_REMATCH[0]}"}"
+  done
+  [[ -n "${_refs}" ]] || return 0
+  if [[ -n "${3-}" ]]; then
+    _where="$(_env_entry_location "$3" "$2" "${@:4}")"
+  fi
+  case "${_LANG:-en}" in
+    zh-TW) _msg="參照未展開，將保留原文。共用預設值請在 setup.toml 寫固定值。若要依主機環境變動，請將該設定從 setup.toml 移到 .env.local，值不要加單引號。" ;;
+    zh-CN) _msg="引用未展开，将保留原文。共享默认值请在 setup.toml 写固定值。若要随主机环境变化，请将该设置从 setup.toml 移到 .env.local，值不要加单引号。" ;;
+    ja) _msg="参照は展開されず、そのまま渡されます。共通の既定値は setup.toml に固定値で指定してください。ホスト環境に合わせるには設定を setup.toml から .env.local に移し、値をシングルクォートで囲まないでください。" ;;
+    *) _msg="Unresolved references remain literal. Set a fixed shared default in setup.toml. For host-dependent values, move the entry from setup.toml to .env.local without single quotes around the value." ;;
+  esac
+  _log_warn setup env_reference_unresolved "display=${_where}${_name}: ${_refs} — ${_msg}" >&2
+}
+
 # write_container_env <out> <env_str> <watchdog_env_str> [<cache_file>] [<service_env_str>]
 #
 # What lands here is everything the container is meant to receive as a
@@ -321,7 +369,7 @@ EOF
       printf '\n# ── [environment] env_N (from setup.toml) ──\n'
       local _i
       for (( _i = _cache_count; _i < ${#_wce_lines[@]}; _i++ )); do
-        [[ -z "${_wce_lines[_i]}" ]] && continue
+        _warn_unresolved_env "${_wce_lines[_i]}" "$(( _i - _cache_count ))" "${@:6}"
         _emit_env_file_line "${_wce_lines[_i]}"
       done
     fi

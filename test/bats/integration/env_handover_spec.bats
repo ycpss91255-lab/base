@@ -890,3 +890,18 @@ _failing_tail() {
   _assert_same hand .env.bak
   _assert_same local .env.local
 }
+
+@test "upgrade warns at the migrated setup.toml line for a literal default (base#2168)" {
+  _old_release_repo
+  git rm -q setup.toml
+  printf '%s\n' '[environment]' 'env_1 = TIMEOUT=${VAR:-600}' > .setup.conf
+  git add -f .setup.conf
+  git commit -qm legacy
+  _upgrade_init
+  assert [ ! -e .setup.conf ]
+  local _line
+  _line="$(grep -nF 'TIMEOUT=${VAR:-600}' setup.toml | cut -d: -f1)"
+  assert [ -n "${_line}" ]
+  assert_line --regexp "WARN.*setup[.]toml:${_line}([^0-9]|$)"
+  _assert_warns TIMEOUT '${VAR:-600}'
+}

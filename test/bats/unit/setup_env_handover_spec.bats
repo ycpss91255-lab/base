@@ -1199,3 +1199,71 @@ _assert_says_how_to_stop() {
   _assert_warns MY_TOKEN CERT AFTER_TOKEN ".env.bak"
   _refute_multiline_values
 }
+
+@test "apply leaves stage-only references to compose without warning (base#2168)" {
+  _conf
+  cat >> "${TEMP_DIR}/setup.toml" <<'EOF'
+
+["stage:probe"]
+"environment.env_2" = "STAGE_ONLY=${STAGE_HOST:-600}"
+EOF
+  cat > "${TEMP_DIR}/Dockerfile" <<'EOF'
+FROM scratch AS sys
+FROM sys AS devel-base
+FROM devel-base AS devel
+FROM devel AS devel-test
+FROM devel AS probe
+EOF
+  export LOG_FORMAT=json
+  _apply_ok
+  grep -F '${STAGE_HOST:-600}' "${TEMP_DIR}/compose.yaml"
+  refute_output --partial "env_reference_unresolved"
+  refute_output --partial "STAGE_ONLY"
+}
+
+@test "apply locates a literal default in the original setup.toml (base#2168)" {
+  sed 's/^# env_1 = "DISPLAY="$/env_1 = "TIMEOUT=${VAR:-600}"/' \
+    /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"
+  local _line
+  _line="$(grep -n '^env_1 =' "${TEMP_DIR}/setup.toml" | cut -d: -f1)"
+  _apply_ok
+  grep -Fx "TIMEOUT='\${VAR:-600}'" "${TEMP_DIR}/.env"
+  assert_line --regexp "WARN.*setup[.]toml:${_line}([^0-9]|$)"
+  _assert_warns "TIMEOUT" '${VAR:-600}'
+}
+
+@test "apply points to the winning local file and line for default and explicit overrides (base#2168)" {
+  _conf
+  local _file
+  local -a _args=()
+  for _file in setup.local.toml custom.toml; do
+    printf '%s\n' '[environment]' '' 'env_1 = "LOCAL_WAIT=${HOST_WAIT:-600}"' > "${TEMP_DIR}/${_file}"
+    if [[ "${_file}" == custom.toml ]]; then
+      _args=(--local-conf "${TEMP_DIR}/${_file}")
+    fi
+    run main apply --base-path "${TEMP_DIR}" "${_args[@]}"
+    assert_success
+    grep -Fx "LOCAL_WAIT='\${HOST_WAIT:-600}'" "${TEMP_DIR}/.env"
+    assert_line --regexp "WARN.*${_file}:3([^0-9]|$)"
+    _assert_warns "LOCAL_WAIT" '${HOST_WAIT:-600}'
+  done
+}
+
+@test "apply warns once per entry and names the layer that supplies each one (base#2168)" {
+  sed 's/^# env_1 = "DISPLAY="$/# env_1 = "SHARED_WAIT=${HOST_SHARED:-600}"\nenv_1 = "SHARED_WAIT=${HOST_SHARED:-600}"/' \
+    /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"
+  printf '%s\n' '[environment]' '' 'env_2 = "LOCAL_WAIT=${HOST_LOCAL:-900}"' \
+    > "${TEMP_DIR}/setup.local.toml"
+  local _line _applied
+  _line="$(grep -n '^env_1 =' "${TEMP_DIR}/setup.toml" | cut -d: -f1)"
+  _apply_ok
+  _applied="${output}"
+  grep -Fx "SHARED_WAIT='\${HOST_SHARED:-600}'" "${TEMP_DIR}/.env"
+  grep -Fx "LOCAL_WAIT='\${HOST_LOCAL:-900}'" "${TEMP_DIR}/.env"
+  run grep 'WARN.*SHARED_WAIT' <<< "${_applied}"
+  assert_equal "${#lines[@]}" 1
+  assert_output --regexp "setup[.]toml:${_line}([^0-9]|$)"
+  run grep 'WARN.*LOCAL_WAIT' <<< "${_applied}"
+  assert_equal "${#lines[@]}" 1
+  assert_output --regexp 'setup[.]local[.]toml:3([^0-9]|$)'
+}
