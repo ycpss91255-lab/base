@@ -593,3 +593,26 @@ EOF
     done
   done
 }
+
+@test "setup apply in a child leaves matching INI and the parent conversion pending (#3037)" {
+  local _repo="$TEMP_DIR/root" _dir="$TEMP_DIR/root/child" _verb
+  _i3037_drift_repo "$_repo" 0
+  mkdir "$_dir"
+  cp "$_repo/Dockerfile" "$_repo"/setup*.toml "$_repo"/.setup.conf* "$_dir/"
+  for _verb in apply check-drift; do
+    run bash "$_repo/script/setup.sh" "$_verb" --base-path "$_dir"
+    assert_success
+    cmp "$TEMP_DIR/orig.conf" "$_dir/.setup.conf"
+    cmp "$TEMP_DIR/orig.local" "$_dir/.setup.conf.local"
+    refute [ -e "$_dir/.setup.conf.bak" ]
+    refute [ -e "$_dir/.setup.conf.local.bak" ]
+    refute_output --partial '.setup.conf'
+  done
+  run bash "$_repo/script/setup.sh" check-drift --base-path "$_repo"
+  assert_failure 1
+  assert_output --partial '.setup.conf.local'
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo"
+  assert_success
+  cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
+}
