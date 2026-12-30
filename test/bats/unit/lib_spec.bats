@@ -12,6 +12,649 @@ setup() {
   LIB="/source/dist/script/docker/lib/_lib.sh"
 }
 
+@test "_load_env exports generated group names without executing their words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  printf '%s\n' 'USER_GROUP=domain users' 'USER_GID=5678' 'WS_PATH="$HOME/my workspace"' > "${file}"
+  run bash -e -c '
+    source "$1"
+    users() { echo executed; }
+    unset USER_GROUP
+    _load_env "$2"
+    printenv USER_GROUP USER_GID WS_PATH
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf 'domain users\n5678\n%s/my workspace' "${HOME}")"
+}
+
+@test "_load_env reads back every value the env writer quoted (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/roundtrip.sh"
+  cat > "${script}" <<'SCRIPT'
+source /source/dist/script/docker/wrapper/setup.sh
+names=(ARG_SPACE_HASH ARG_TRAILING_SPACE ARG_CONTROL_DIGIT ARG_SINGLE_QUOTE
+  ARG_DOUBLE_QUOTE ARG_DOLLAR ARG_EQUALS ARG_HASH ARG_BACKSLASH ARG_EMPTY
+  ARG_NON_ASCII)
+values=('a #b' 'x ' $'\0010' "it's" 'say "hi"' 'a $HOME b' 'k=v' '#a#b'
+  'a\b\\c' '' '中文 群組')
+args=""
+for i in "${!names[@]}"; do
+  args+="${names[i]}=${values[i]}"$'\n'
+done
+write_env "$1" user group 1000 1000 x86_64 hub false img /ws \
+  ubuntu debian UTC host host private false all gpu \
+  false conf dockerfile "" "${args}"
+_load_env "$1"
+for i in "${!names[@]}"; do
+  name="${names[i]}"
+  [[ "${!name-<unset>}" == "${values[i]}" ]] \
+    || printf 'MISMATCH %s want=%q got=%q\n' "${name}" "${values[i]}" "${!name-<unset>}"
+done
+SCRIPT
+  run bash "${script}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
+@test "_load_env strips unquoted backslashes like shell source while preserving escaped backslashes (#2958)" {
+  local file1="${BATS_TEST_TMPDIR}/unquoted-1.env"
+  local file2="${BATS_TEST_TMPDIR}/unquoted-2.env"
+  {
+    printf '%s\n' \
+      'USER_NAME=corp\alice' \
+      'DOCKER_HUB_USER=corp\alice' \
+      'PROJECT_NAME=corp\alice-uprobe' \
+      'USER_GROUP=corp\team'
+    printf '%s=%q\n' ESCAPED_BACKSLASH 'corp\alice'
+  } > "${file1}"
+  printf '%s\n' 'USER_GROUP=dom\users' > "${file2}"
+  run bash -e -c '
+    source "$1"
+    _load_env "$2"
+    g1="${USER_GROUP}"
+    _load_env "$3"
+    printf "%s\n" "${USER_NAME}" "${DOCKER_HUB_USER}" "${PROJECT_NAME}" "${g1}" "${USER_GROUP}" "${ESCAPED_BACKSLASH}"
+  ' bash "${LIB}" "${file1}" "${file2}"
+  assert_success
+  assert_output "$(printf '%s\n' 'corpalice' 'corpalice' 'corpalice-uprobe' 'corpteam' 'domusers' 'corp\alice')"
+}
+
+@test "_load_env reads non-UTF-8 bytes verbatim under a UTF-8 locale and loads remaining lines (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/non-utf8.env"
+  printf 'BEFORE=first\nWS_PATH=/tmp/dir-\xff\xfe/work\nSINGLE='\''pre-\x80-post'\''\nDOUBLE="pre-\xff-post"\nAFTER=last\n' > "${file}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n" "${BEFORE}" "${AFTER}"
+    printf "%s" "${WS_PATH}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${SINGLE}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${DOUBLE}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' \
+    'first' \
+    'last' \
+    '2f746d702f6469722dfffe2f776f726b' \
+    '7072652d802d706f7374' \
+    '7072652dff2d706f7374')"
+}
+
+@test "_load_env accepts non-UTF-8 bytes in comments and after a backslash under a UTF-8 locale (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/non-utf8-comment.env"
+  printf '# note \xa4\xa4\nPLAIN=one # note \xff\nQUOTED="two" # note \xfe\nESCAPED=a\\\xffb\nAFTER=last\n' > "${file}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n" "${PLAIN}" "${QUOTED}" "${AFTER}"
+    printf "%s" "${ESCAPED}" | od -An -tx1 | tr -d " \n"
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' 'one' 'two' 'last' '61ff62')"
+}
+
+@test "_load_env exports LC_ALL from the file and keeps loading non-UTF-8 lines after it (#2958)" {
+  local file1="${BATS_TEST_TMPDIR}/lc-all-utf8.env"
+  local file2="${BATS_TEST_TMPDIR}/lc-all-override.env"
+  printf 'LC_ALL=C.UTF-8\nWS_PATH=/tmp/dir-\xff\xfe/work\nLEAD=x\xc3\nENDFF=y\xff\n# note \xff\nAFTER=last\n' > "${file1}"
+  printf 'LC_ALL=ja_JP.UTF-8\n' > "${file2}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n" "$(printenv LC_ALL)" "${AFTER}"
+    printf "%s" "${WS_PATH}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${LEAD}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    printf "%s" "${ENDFF}" | od -An -tx1 | tr -d " \n"
+    printf "\n"
+    _load_env "$3"
+    printenv LC_ALL
+  ' bash "${LIB}" "${file1}" "${file2}"
+  assert_success
+  assert_output "$(printf '%s\n' \
+    'C.UTF-8' \
+    'last' \
+    '2f746d702f6469722dfffe2f776f726b' \
+    '78c3' \
+    '79ff' \
+    'ja_JP.UTF-8')"
+  run env -u LC_ALL bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv LC_ALL
+  ' bash "${LIB}" "${file2}"
+  assert_success
+  assert_output "ja_JP.UTF-8"
+}
+
+@test "_load_env expands LC_ALL from the file, the caller, or unset rather than C (#2958)" {
+  local ref_only="${BATS_TEST_TMPDIR}/lc-ref-only.env"
+  local set_and_ref="${BATS_TEST_TMPDIR}/lc-set-and-ref.env"
+  printf '%s\n' 'BRACE=${LC_ALL}' 'BARE=$LC_ALL' 'WRAPPED="pre-${LC_ALL}-post"' > "${ref_only}"
+  printf '%s\n' 'BEFORE=${LC_ALL}' 'LC_ALL=ja_JP.UTF-8' 'AFTER=${LC_ALL}' > "${set_and_ref}"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n%s\n%s\n" "${BRACE}" "${BARE}" "${WRAPPED}" "$(printenv LC_ALL)"
+  ' bash "${LIB}" "${ref_only}"
+  assert_success
+  assert_output "$(printf '%s\n' 'C.UTF-8' 'C.UTF-8' 'pre-C.UTF-8-post' 'C.UTF-8')"
+  run env -u LC_ALL bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "<%s>\n<%s>\n%s\n%s\n" "${BRACE}" "${BARE}" "${WRAPPED}" "${LC_ALL-<unset>}"
+  ' bash "${LIB}" "${ref_only}"
+  assert_success
+  assert_output "$(printf '%s\n' '<>' '<>' 'pre--post' '<unset>')"
+  run env LC_ALL=C.UTF-8 bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "%s\n%s\n%s\n" "${BEFORE}" "${AFTER}" "$(printenv LC_ALL)"
+  ' bash "${LIB}" "${set_and_ref}"
+  assert_success
+  assert_output "$(printf '%s\n' 'C.UTF-8' 'ja_JP.UTF-8' 'ja_JP.UTF-8')"
+  run env -u LC_ALL bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printf "<%s>\n%s\n%s\n" "${BEFORE}" "${AFTER}" "$(printenv LC_ALL)"
+  ' bash "${LIB}" "${set_and_ref}"
+  assert_success
+  assert_output "$(printf '%s\n' '<>' 'ja_JP.UTF-8' 'ja_JP.UTF-8')"
+}
+
+@test "_load_env expands default and alternate words for unset, empty and nonempty variables (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  cat > "${file}" <<'ENV'
+TZ=${HOST_TZ:-Europe/Paris}
+MISSING=${X:-d}/${X-d}/${X:+a}/${X+a}
+Y=inner
+NESTED="${X:-${Y:-fallback} word}"
+BLANK=pre${X:-}post
+BEFORE=${LC_ALL:-fallback}/${LC_ALL-fallback}
+LC_ALL=
+EMPTY_LOCALE=${LC_ALL:-fallback}/${LC_ALL-fallback}
+LC_ALL=C.UTF-8
+AFTER=${LC_ALL:-fallback}
+X=
+EMPTY=${X:-d}/${X-d}/${X:+a}/${X+a}
+X=value
+FULL=${X:-d}/${X-d}/${X:+a}/${X+a}
+ENV
+  run env -u LC_ALL -u X -u HOST_TZ bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv TZ MISSING NESTED BLANK BEFORE EMPTY_LOCALE AFTER EMPTY FULL
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' Europe/Paris 'd/d//' 'inner word' prepost \
+    fallback/fallback fallback/ C.UTF-8 'd///a' 'value/value/a/a')"
+}
+
+@test "_load_env rejects unsupported expansions with line and syntax guidance while protecting literals (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr op
+  cat > "${file}" <<'ENV'
+LITERAL='${X:=word}'
+ESCAPED=\${X:?msg}
+ENV
+  run bash -e -c 'source "$1"; _load_env "$2"; printenv LITERAL ESCAPED' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' '${X:=word}' '${X:?msg}')"
+  for expr in '${X:-$(touch marker)}' '${X:-`touch marker`}'; do
+    printf 'VALUE=%s\n' "${expr}" > "${file}"
+    run bash -e -c 'source "$1"; cd "$3"; unset X; _load_env "$2"' bash "${LIB}" "${file}" "${BATS_TEST_TMPDIR}"
+    [ ! -e "${BATS_TEST_TMPDIR}/marker" ]
+  done
+  for expr in '${X:=d}' '${X:?msg}' '${X?msg}' '${#X}' '${X%v}'; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run bash -e -c 'source "$1"; unset X; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    assert_output --partial "BAD=${expr}"
+    for op in ':-' '-' ':+' '+'; do
+      [[ "${output}" =~ \$\{[a-zA-Z_][a-zA-Z_0-9]*"${op}"[^}]*\} ]]
+    done
+  done
+}
+
+@test "_load_env expands LC_ALL inside default words and as an alternate condition (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  printf '%s\n' 'NESTED=pre${X:-${LC_ALL}}post' 'ALT=${LC_ALL:+a}/${LC_ALL+a}' > "${file}"
+  local script='source "$1"; _load_env "$2"; printenv NESTED ALT'
+  run env -u X -u LC_ALL bash -e -c "${script}" bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' prepost /)"
+  run env -u X LC_ALL= bash -e -c "${script}" bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' prepost /a)"
+  run env -u X LC_ALL=C.UTF-8 bash -e -c "${script}" bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' preC.UTF-8post a/a)"
+}
+
+@test "_load_env expands unquoted spaces and nested variables in default and alternate words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  cat > "${file}" <<'ENV'
+SPACED=${X:-a b}
+SKIPPED=pre${X:+${Y:-z}}post
+X=v
+Y=in
+PAIR="${X:+$X/$Y}"
+ALT=${X:+${Y} word}
+NONE=pre${X:+}post
+KEPT=${X:-${Y} word}
+ENV
+  run env -u X -u Y bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv SPACED SKIPPED PAIR ALT NONE KEPT
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' 'a b' prepost v/in 'in word' prepost v)"
+}
+
+@test "_load_env removes quotes and escapes inside default and alternate words (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated"
+  cat > "${file}" <<'ENV'
+DOUBLE=${X:-"a b"}
+SINGLE=${X:-'a b'}
+BRACE=${X:-a\}b}
+X=v
+ALT=${X:+"a b"}
+ENV
+  run env -u X bash -e -c '
+    source "$1"
+    _load_env "$2"
+    printenv DOUBLE SINGLE BRACE ALT
+  ' bash "${LIB}" "${file}"
+  assert_success
+  assert_output "$(printf '%s\n' 'a b' 'a b' 'a}b' 'a b')"
+}
+
+@test "_load_env rejects every other expansion form whatever the variable state and never runs commands (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr
+  for expr in '${X:+$(touch marker)}' '${X+`touch marker`}' '${U-$(touch marker)}' \
+    '${U:-${U-$(touch marker)}}' '"${U:-$(touch marker)}"' '$(touch marker)' '`touch marker`'; do
+    printf 'VALUE=%s\n' "${expr}" > "${file}"
+    run env -u U X=v bash -e -c 'source "$1"; cd "$3"; _load_env "$2"' bash "${LIB}" "${file}" "${BATS_TEST_TMPDIR}"
+    [ ! -e "${BATS_TEST_TMPDIR}/marker" ]
+  done
+  for expr in '${X:=d}' '"${X:=d}"' '${X:?msg}' '${X=d}' '${X:0:1}' '${X/a/b}' \
+    '${X^^}' '${!X}' '${X#v}' '${U:-${U:=d}}' '${U:-d'; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run env -u U X=v bash -e -c 'source "$1"; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    assert_output --partial "${expr//\"/}"
+  done
+}
+
+@test "_load_env matches bash across quote forms, expansions, positions, escapes and tilde (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/matrix.sh"
+  cat > "${script}" <<'SCRIPT'
+source "$1"
+file="$2"
+unset ENV_U
+{
+cat <<'CASES'
+plain
+$ENV_V
+${ENV_V}
+$ENV_V/p
+p/$ENV_V/q
+p/$ENV_V
+${ENV_V}/p
+p/${ENV_V}/q
+p/${ENV_V}
+${ENV_U:-d}
+${ENV_U-d}
+${ENV_E:-d}
+${ENV_E-d}
+${ENV_V:+a}
+${ENV_V+a}
+${ENV_E:+a}
+${ENV_E+a}
+${ENV_U:-a}/b
+p/${ENV_U:-mid}/q
+p/${ENV_U:-end}
+${ENV_U:-${ENV_Y}}
+'plain'
+'$ENV_V'
+'${ENV_V}'
+'${ENV_U:-d}'
+'~'
+'~/ws'
+'a\b'
+'a\"b'
+'a\$ENV_V'
+'say "hi"'
+''
+"plain"
+"$ENV_V"
+"${ENV_V}"
+"${ENV_U:-d}"
+"${ENV_V:+a}"
+"${ENV_U:-${ENV_Y}}"
+"~"
+"~/ws"
+"a\"b"
+"a\\b"
+"a\$ENV_V"
+"a\`b"
+"a\nb"
+"a\ b"
+"it's"
+""
+"$HOME"/p
+"$ENV_V"/p
+'a b'/p
+"~"/ws
+~/"a b"
+a"b c"d
+pre"mid"post
+pre'mid'post
+pre"$ENV_V"post
+pre"${ENV_U:-"a b"}"post
+pre'${ENV_U:-a}'post
+pre"$ENV_V ${ENV_U:-x}"post
+pre"${LC_ALL:-fb}"post
+"${LC_ALL}"/p
+p/"$ENV_V"
+p/'a b'
+${ENV_U:-a}/"q r"
+${ENV_U:-$ENV_V}/"$ENV_V"
+a"b#c"d # tail
+a" #b"
+a"b"   # comment
+"a #b" # comment
+'a #b' # comment
+"a""b"
+'a''b'
+"a"'b'
+'a'"b"
+"$ENV_V"'$ENV_V'
+'$ENV_V'"$ENV_V"
+'$LC_ALL'"$LC_ALL"
+""a
+a""
+''a
+a''
+~""
+a$ENV_V"b"
+${ENV_V}"b"
+"a"$ENV_V
+'a'$ENV_V
+"a"${ENV_U:-d}
+'a'${ENV_U:-d}
+"${ENV_U:-"a b"}"
+"${ENV_U-"a b"}"
+"${ENV_V:+"a b"}"
+"${ENV_V+"a b"}"
+"${ENV_U:-"a\"b"}"
+"${ENV_U:-"a}b"}"
+"${ENV_U:-${ENV_U:-"a b"}}"
+"${ENV_U:-'a b'}"
+${ENV_U:-"a b"}
+${ENV_U:-'a b'}
+${ENV_U:-"a""b"}
+${ENV_U:-'a''b'}
+${ENV_U:-"a"'b'}
+${ENV_U:-pre"a b"post}
+${ENV_U:-pre'a b'post}
+${ENV_U:-"a}b"}
+${ENV_U:-'a}b'}
+${ENV_U:-'say "hi"'}
+"${ENV_U:-a\}b}"
+"${ENV_U:-a\"b}"
+"${ENV_U:-a\\b}"
+"${ENV_U:-a\$ENV_V}"
+"${ENV_U:-a\nb}"
+"${ENV_U:-a\ b}"
+${ENV_U:-a\}b}
+${ENV_U:-a\ b}
+${ENV_U:-a\\b}
+${ENV_U:-a\"b}
+${ENV_U:-a\'b}
+${ENV_U:-a\$ENV_V}
+a\ b
+a\\b
+a\"b
+a\'b
+a\$ENV_V
+\~/ws
+corp\team
+a#b
+~
+~/
+~/ws
+~/$ENV_V
+a~b
+a/~/b
+${ENV_U:-~}
+${ENV_U:-~/ws}
+${ENV_U-~}
+${ENV_U-~/ws}
+${ENV_E:-~}
+${ENV_E:-~/ws}
+${ENV_E+~}
+${ENV_E+~/ws}
+${ENV_V:+~}
+${ENV_V:+~/ws}
+${ENV_V+~}
+${ENV_V+~/ws}
+${ENV_U:-~/$ENV_V}
+${ENV_U:-~/"a b"}
+"${ENV_U:-~}"
+"${ENV_U:-~/ws}"
+"${ENV_U-~}"
+"${ENV_U-~/ws}"
+"${ENV_V:+~}"
+"${ENV_V:+~/ws}"
+"${ENV_V+~}"
+"${ENV_V+~/ws}"
+${ENV_U:-"~/ws"}
+${ENV_U:-'~/ws'}
+${ENV_U:-\~/ws}
+${ENV_U:-a/~/ws}
+CASES
+printf '%s\n' '"a""b"   '
+} | while IFS= read -r expr; do
+  [[ -z "${expr}" ]] && continue
+  printf 'ENV_R=%s\n' "${expr}" > "${file}"
+  if ! want="$(set -a; unset ENV_R; source "${file}" && printf '%s.' "${ENV_R-<unset>}")"; then
+    printf 'BASH_ERR %s\n' "${expr}"
+    continue
+  fi
+  want="${want%.}"
+  unset ENV_R
+  if ! _load_env "${file}"; then
+    printf 'LOAD_ERR %s want=%q\n' "${expr}" "${want}"
+    continue
+  fi
+  got="${ENV_R-<unset>}"
+  [[ "${got}" == "${want}" ]] \
+    || printf 'MISMATCH %s want=%q got=%q\n' "${expr}" "${want}" "${got}"
+done
+SCRIPT
+  run env -u ENV_U ENV_E="" ENV_V="val" ENV_Y="in ner" HOME="/var/tmp/env-home" LC_ALL="C.UTF-8" \
+    bash "${script}" "${LIB}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
+@test "_load_env rejects unmatched quotes with env_line_invalid (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr escaped
+  for expr in 'a"b' '"abc' 'abc"' '"a""b' '"a\"' "a'b" "'abc" "abc'" "'a''b" \
+    '"a'\''b' "'a\"b" 'a"b'\''c' '${ENV_U:-"unclosed}' '${ENV_U:-'\''unclosed}' \
+    '"${ENV_U:-"unclosed}"' '${ENV_V:-"unclosed}' '${ENV_V:-'\''unclosed}' \
+    '${ENV_V:+"unclosed}' "\$'unclosed"; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run env -u ENV_U LOG_FORMAT=json ENV_V=val bash -e -c 'source "$1"; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    escaped="${expr//\\/\\\\}"
+    escaped="${escaped//\"/\\\"}"
+    assert_output --partial "BAD=${escaped}"
+  done
+}
+
+@test "_load_env matches bash for tilde after a colon or inside a word, joined ANSI-C quotes and literal braces (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/joined.sh"
+  cat > "${script}" <<'SCRIPT'
+source "$1"
+file="$2"
+{
+cat <<'CASES'
+a:~/b
+~/a:~/b
+~:~
+a:~
+a:"~/b"
+"a":~/b
+a:\~/b
+$ENV_V:~/b
+${ENV_V}:~/b
+a=~/b
+~"/ws"
+~$ENV_V
+~\/ws
+${ENV_U:-a:~/b}
+${ENV_U:-~:~/b}
+${ENV_U:-~/a:~/b}
+"${ENV_U:-a:~/b}"
+a${ENV_U:-~/b}
+a:${ENV_U:-~/b}
+"a"${ENV_U:-~/b}
+${ENV_U:-${ENV_U:-~/b}}
+${ENV_U:-a${ENV_U:-~/b}}
+${ENV_U:-~"/ws"}
+${ENV_U:-~}/ws
+a$'b'c
+$'a'"b"
+$'a'b
+"a"$'b'
+$'a b' # tail
+$'a\tb'c
+$'it\'s'x
+$'a''b'
+$'a'$'b'
+$'a\\'
+"$'a'"
+${ENV_U:-$'a b'}
+$"a b"
+a$"b c"
+"$"a
+"a"$
+a"$"b
+a}b
+"a}b"
+a\}b
+"a\}b"
+"${ENV_V}}"
+"${ENV_V}\}"
+"${ENV_U:-a}\}"
+"${ENV_U:-{a\}}"
+"${ENV_U:-"a\}b"}"
+${ENV_U:-"a\}b"}
+"${ENV_U:-"$ENV_V"}"
+"${ENV_U:-~/"a b"}"
+"${ENV_U:-"~/ws"}"
+"${ENV_U:-'}'}"
+"${ENV_U:-'"a b"'}"
+"a\\"b
+a"\\"b
+"a"#b
+a"b"#c
+"a" # it's
+a #c "d
+''''
+""""
+CASES
+printf '%s\n' 'a\ '
+} | while IFS= read -r expr; do
+  printf 'ENV_R=%s\n' "${expr}" > "${file}"
+  if ! want="$(set -a; source "${file}" && printf '%s.' "${ENV_R-<unset>}")"; then
+    printf 'BASH_ERR %s\n' "${expr}"
+  elif ! got="$(_load_env "${file}" && printf '%s.' "${ENV_R-<unset>}")"; then
+    printf 'LOAD_ERR %s want=%q\n' "${expr}" "${want}"
+  elif [[ "${got}" != "${want}" ]]; then
+    printf 'MISMATCH %s want=%q got=%q\n' "${expr}" "${want}" "${got}"
+  fi
+done
+SCRIPT
+  run env -u ENV_U -u ENV_R ENV_V="val" HOME="/var/tmp/env-home" LC_ALL="C.UTF-8" \
+    bash "${script}" "${LIB}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
+@test "_load_env never silently loads a value bash reads differently for user tilde, arithmetic, positional and continued lines (#2958)" {
+  local script="${BATS_TEST_TMPDIR}/loud.sh"
+  cat > "${script}" <<'SCRIPT'
+source "$1"
+file="$2"
+shell_source() {
+  source "$1"
+}
+while IFS= read -r expr; do
+  printf 'ENV_R=%s\nENV_S=next\n' "${expr}" > "${file}"
+  want="$(set -a; shell_source "${file}" && printf '%s|%s.' "${ENV_R-<unset>}" "${ENV_S-<unset>}")"
+  if ! got="$(_load_env "${file}" 2>&1 && printf '%s|%s.' "${ENV_R-<unset>}" "${ENV_S-<unset>}")"; then
+    [[ "${got}" == *env_line_invalid* ]] || printf 'NO_REASON %s got=%q\n' "${expr}" "${got}"
+  elif [[ "${got}" != "${want}" ]]; then
+    printf 'SILENT %s want=%q got=%q\n' "${expr}" "${want}" "${got}"
+  fi
+done <<'CASES'
+~root/x
+~+/x
+${ENV_U:-~root/x}
+$((1+1))
+"$((1+1))"
+$1
+"$1"
+$#
+a\
+CASES
+SCRIPT
+  run env -u ENV_U -u ENV_R -u ENV_S LOG_FORMAT=json LC_ALL="C.UTF-8" \
+    bash "${script}" "${LIB}" "${BATS_TEST_TMPDIR}/.env.generated"
+  assert_success
+  assert_output ""
+}
+
+@test "_load_env rejects an unmatched single quote inside a double-quoted default or alternate word (#2958)" {
+  local file="${BATS_TEST_TMPDIR}/.env.generated" expr
+  for expr in "\"\${ENV_U:-it's}\"" "pre\"\${ENV_U-it's}\"post" "\"\${ENV_V:+it's}\"" "\"\${ENV_V:-it's}\""; do
+    printf 'FIRST=ok\nBAD=%s\n' "${expr}" > "${file}"
+    run env -u ENV_U ENV_V=val bash -c 'set -a; source "$1"' bash "${file}"
+    assert_failure
+    run env -u ENV_U LOG_FORMAT=json ENV_V=val bash -e -c 'source "$1"; _load_env "$2"' bash "${LIB}" "${file}"
+    assert_failure
+    assert_output --partial 'env_line_invalid'
+    assert_output --partial "BAD=${expr//\"/\\\"}"
+  done
+}
+
 # ── _detect_lang / _LANG ────────────────────────────────────────────────────
 
 # Part B: i18n.sh no longer sets _LANG as a module-load side-effect;
@@ -116,13 +759,6 @@ EOF
 
 # why: %q-quoted hostile value loads literally (no command-sub / word-split)
 @test "_load_env round-trips shell-hostile values verbatim (no exec, no split) (#689)" {
-  # _load_env does `set -o allexport; source "${env_file}"`, executing the
-  # .env as shell. write_env is responsible for producing safe quoting (it
-  # emits hostile build-arg values via `printf '%s=%q'`). This pins the
-  # loader half of that contract: a value carrying a command-substitution
-  # string, a backtick string, spaces, and a single quote -- written with
-  # the SAME %q quoting write_env uses -- must round-trip to the literal
-  # bytes (no command substitution executed, no word-splitting).
   local _tmp
   _tmp="$(mktemp)"
   local _spaces='a b c'
@@ -153,13 +789,6 @@ EOF
   # back unbound), masking the real "No such file" diagnostic; the abort
   # behaviour is covered by the plain bats-unit run. Skip only under coverage.
   [ "${COVERAGE:-0}" = 1 ] && skip "kcov perturbs the inner set -u shell (#613)"
-  # The path is provided but the file is gone -- the race the wrapper's
-  # no_env guard is meant to prevent, and which run.sh would hit at
-  # `_load_env "${FILE_PATH}/.env.generated"`. _load_env sources $1 with
-  # no `[[ -f ]]` guard, so under the wrappers' `set -euo pipefail` the
-  # failed `source` aborts the script. Pin that failure mode: non-zero
-  # exit, a "No such file" diagnostic, and that the line past _load_env
-  # never runs.
   run bash -c "set -euo pipefail; source ${LIB}; _load_env /no/such/.env.generated; echo REACHED"
   assert_failure
   refute_output --partial "REACHED"
