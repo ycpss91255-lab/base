@@ -1736,6 +1736,13 @@ _setup_replace_outputs() {
   return 1
 }
 
+_setup_finish_ini() {
+  [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
+  # shellcheck source=dist/script/docker/lib/ini_to_toml_migrate.sh
+  source "${_SETUP_LIB_DIR}/ini_to_toml_migrate.sh"
+  _ini_upgrade_finish "$@"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _setup_apply
 #
@@ -2171,6 +2178,8 @@ _setup_apply() {
   fi
 
   _reconcile_workspace_path "${_base_path}" "${_repo_conf}" _vol_k _vol_v ws_path
+  local _reconcile_rc=$?
+  (( _reconcile_rc == 0 )) || return "${_reconcile_rc}"
 
   # The photograph is compared HERE, where the mutation happens, rather
   # than beside the writes -- `--print-resolved` returns further down and
@@ -2531,6 +2540,9 @@ _setup_apply() {
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
+  if (( ! _output_set )); then
+    _setup_finish_ini "${_base_path}" apply || return 1
+  fi
 
   _report_config_components "${_base_path}" ${_cfg_components[@]+"${_cfg_components[@]}"}
 
