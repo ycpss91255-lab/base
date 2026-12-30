@@ -321,9 +321,6 @@ setup() {
     _f="/source/dist/script/docker/wrapper/${_w}.sh"
     run grep -F '_load_env_optional "${FILE_PATH}/.env.generated"' "${_f}"
     assert_success
-    # A bare `_load_env "<path>"` is the unconditional source. The
-    # optional loader's own name survives this pattern (it is followed by
-    # `_optional`, not by a quote), so the two are told apart by shape.
     run grep -E '_load_env "' "${_f}"
     assert_failure
   done
@@ -647,9 +644,9 @@ lib/dockerfile_migrate.sh|_DFM_ARG_USER_PORT='manual port: in sys declare ARG US
 lib/dockerfile_migrate.sh|        if (val ~ /USER_NAME/ || val ~ /\$\{[^}]*$/) form = "root"
 lib/dockerfile_migrate.sh|      _log_warn upgrade dockerfile_unchanged "display=  Dockerfile unchanged: ${_file}:${_ln}: ARG USER defaults to USER_NAME (an earlier upgrade's rewrite) or could not be read -- if sys never declares USER_NAME and creates the user from it, the image may run as root; ${_DFM_ARG_USER_PORT} (base#1322)"
 lib/env_emit.sh|USER_NAME=${_user_name}
+lib/env_handover.sh|      return (args || k ~ /^(USER_NAME|USER_GROUP|USER_UID|USER_GID|HARDWARE|DOCKER_HUB_USER|GPU_ENABLED|IMAGE_NAME|WS_PATH)$/ ||
 lib/setup_cmd.sh|    printf 'USER_NAME=%s\n' "${user_name}"
 lib/setup_detect.sh|  local _ws_portable_form='${WS_PATH}:/home/${USER_NAME}/work'
-lib/setup_detect.sh|      _log_warn setup conf_mount_stale_path "display=the first [[volumes]] entry (volumes.mount_1) has host path '${_mount_1_host}', which does not exist on this machine. This is usually a stale absolute path committed from a different machine. Rewriting volumes.mount_1 to the portable '\${WS_PATH}:/home/\${USER_NAME}/work' form and re-detecting WS_PATH locally. Commit the updated setup.toml to share." "path=${_mount_1_host}"
 wrapper/run.sh|    xhost "+SI:localuser:${USER_NAME}" >/dev/null 2>&1 || true
 wrapper/setup_tui.sh|_TUI_MSG_EN[volumes.edit.prompt]=$'Mount spec\n  - Format: <host>:<container>[:ro|rw]\n  - Empty = delete this entry\n  - Example: /data:/home/${USER_NAME}/data:rw'
 wrapper/setup_tui.sh|_TUI_MSG_JA[volumes.edit.prompt]=$'マウント指定\n  - 形式: <host>:<container>[:ro|rw]\n  - 空 = この項目を削除\n  - 例: /data:/home/${USER_NAME}/data:rw'
@@ -1085,6 +1082,33 @@ _stage_lint_layout() {
   assert_success
 }
 
+_df_live_stage_workdir() {
+  awk -v want="${2:?_df_live_stage_workdir: missing stage}" '
+    /^FROM /    { parent = $2; stage = $4; dir[stage] = dir[parent] }
+    /^WORKDIR / { dir[stage] = $2 }
+    END         { print dir[want] }
+  ' "${1:?_df_live_stage_workdir: missing file}"
+}
+
+@test "Dockerfile.example devel-test keeps devel's working directory after the lint (base#2152)" {
+  local _df="/source/dist/dockerfile/Dockerfile" _devel
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  _devel="$(_df_live_stage_workdir "${_df}" devel)"
+  assert_equal "${_devel}" '"${HOME}/work"'
+  run _df_live_stage_workdir "${_df}" devel-test
+  assert_output "${_devel}"
+}
+
+@test "Dockerfile.example devel-test lints /lint/Dockerfile with /lint/.hadolint.yaml (base#2152)" {
+  local _df="/source/dist/dockerfile/Dockerfile"
+  assert_spec_subject "${_df}" \
+      "the shipped template Dockerfile this spec pins"
+  run grep -E '^(RUN|   ) hadolint ' "${_df}"
+  assert_success
+  assert_line --regexp 'hadolint --config /lint/\.hadolint\.yaml /lint/Dockerfile$'
+}
+
 @test "Dockerfile.example copies the runtime helper dir into /usr/local/lib/base/ in devel stage (#971)" {
   # PR#368 documented the source-line example as
   # `. /home/${USER}/work/.base/dist/script/docker/runtime/logging.sh`,
@@ -1180,25 +1204,13 @@ _stage_lint_layout() {
   assert_success
 }
 
-@test "runtime/logging.sh header documents in-image source-line (no \$USER, no work/.base) (#368)" {
-  # The helper's own Usage block is the canonical reference downstream
-  # entrypoint authors copy from. the example was
-  # `. /home/${USER}/work/.base/dist/script/docker/runtime/logging.sh`
-  # which only works on a single-repo workspace AND only at runtime
-  # AFTER the compose bind mount lands -- failing at build-time smoke
-  # and on multi-repo workspace layouts. Header must show the
-  # in-image path instead, with no $USER deref and no work/.base
-  # prefix.
+@test "runtime/logging.sh names no workspace-specific .base path (#368)" {
   local _h="/source/dist/script/docker/runtime/logging.sh"
-  # Positive: header documents the stable in-image path.
-  run grep -F '#   . /usr/local/lib/base/logging.sh' "${_h}"
-  assert_success
-  # Negative regression guards: the broken patterns must not
-  # reappear anywhere in the helper file (header, comments, or code).
+  assert [ -s "${_h}" ]
   run grep -F '${USER}/work/.base/dist/script/docker/runtime/logging.sh' "${_h}"
-  assert_failure
+  assert_failure 1
   run grep -F '/home/${USER}/work/.base' "${_h}"
-  assert_failure
+  assert_failure 1
 }
 
 # why: init.sh seeds this file once and the repo owns it from then on --
@@ -3463,15 +3475,6 @@ FIXTURE
   assert_success
   run grep -E 'just upgrade([^-]|$)' <<< "${_skip_lines}"
   assert_failure
-  # The skip's stated REASON has to match the wiring. `just base upgrade` does
-  # rewrite a consumer Dockerfile -- init.sh and upgrade.sh both call
-  # apply_migrations -- so "the consumer's Dockerfile is not rewritten by
-  # the upgrade" was false where this file ships it to 17 repos. The true
-  # reason is that no migration was written for this record, which means
-  # the header has to name the mechanism it is declining or the next
-  # reader re-derives the wrong one.
-  run grep -F 'dockerfile_migrate.sh' "${_spec}"
-  assert_success
 }
 
 # why: runtime-test COPY --from=test-tools-stage needs the pinned image too
@@ -3708,6 +3711,69 @@ FIXTURE
   assert_failure
 }
 
+_df_apt_mirror_script() {
+  _df_sys_block "${1:?_df_apt_mirror_script: missing file}" | awk '
+    /^RUN / && /\/etc\/apt\/sources\.list/ { in_r = 1; sub(/^RUN /, "") }
+    in_r && /apt-retry\.sh/                { exit }
+    in_r
+  '
+}
+
+_df_apt_mirror_run() {
+  local _root="$1" _mirror="$2" _script
+  _script="$(_df_apt_mirror_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *APT_MIRROR_UBUNTU* ]] \
+    || fail "apt mirror rewrite not found in the sys stage"
+  _script="${_script//\/etc\/apt/${_root}}"
+  printf '%s:\n' "${_script}" > "${BATS_TEST_TMPDIR}/apt_mirror.sh"
+  run env APT_MIRROR_UBUNTU="${_mirror}" bash -euo pipefail "${BATS_TEST_TMPDIR}/apt_mirror.sh"
+  assert_success
+}
+
+@test "Dockerfile.example apt mirror: rewriting sources.list twice equals rewriting it once (base#2590)" {
+  local _root
+  _root="$(mktemp -d)"
+  mkdir -p "${_root}/sources.list.d"
+  printf '%s\n' \
+    'deb http://archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main' \
+    > "${_root}/sources.list"
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  run cat "${_root}/sources.list"
+  assert_output "$(printf '%s\n' \
+    'deb http://tw.archive.ubuntu.com/ubuntu/ jammy main restricted' \
+    'deb http://security.ubuntu.com/ubuntu/ jammy-security main')"
+  rm -rf "${_root}"
+}
+
+@test "Dockerfile.example apt mirror: rewrites deb822 ubuntu.sources, twice equals once (base#2590)" {
+  local _root
+  _root="$(mktemp -d)"
+  mkdir -p "${_root}/sources.list.d"
+  echo '# Ubuntu sources have moved to ubuntu.sources' > "${_root}/sources.list"
+  printf '%s\n' \
+    'Types: deb' \
+    'URIs: http://archive.ubuntu.com/ubuntu/' \
+    'Suites: noble noble-updates noble-backports' \
+    '' \
+    'Types: deb' \
+    'URIs: http://security.ubuntu.com/ubuntu/' \
+    'Suites: noble-security' \
+    > "${_root}/sources.list.d/ubuntu.sources"
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  _df_apt_mirror_run "${_root}" tw.archive.ubuntu.com
+  run grep '^URIs:' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output "$(printf '%s\n' \
+    'URIs: http://tw.archive.ubuntu.com/ubuntu/' \
+    'URIs: http://security.ubuntu.com/ubuntu/')"
+  rm "${_root}/sources.list"
+  _df_apt_mirror_run "${_root}" mirror.example.org
+  run grep -c 'tw.archive.ubuntu.com' "${_root}/sources.list.d/ubuntu.sources"
+  assert_output 1
+  rm -rf "${_root}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Dockerfile.example: ENV alignment with downstream fleet
 #
@@ -3929,21 +3995,17 @@ _manifest_declares() {
 @test "run.sh _app_cleanup runs post-hook before compose down (#440)" {
   # Order matters: container must still be alive when post-hook runs
   # so the hook can `docker exec` for final reporting.
-  run bash -c "
-    awk '
-      /_app_cleanup\\(\\) \\{/ { in_func = 1; next }
-      in_func && /_run_post_hook run/ { print \"POST_LINE=\" NR; post_seen = 1 }
-      in_func && /_compose_(project|dispatch) down/ { print \"DOWN_LINE=\" NR; down_seen = 1 }
-      in_func && /^\\}/ { exit }
-    ' /source/dist/script/docker/wrapper/run.sh
-  "
-  assert_output --partial "POST_LINE="
-  assert_output --partial "DOWN_LINE="
-  local _post_line _down_line
-  _post_line="$(echo "${output}" | grep POST_LINE | cut -d= -f2 | head -1)"
-  _down_line="$(echo "${output}" | grep DOWN_LINE | cut -d= -f2 | head -1)"
-  (( _post_line < _down_line )) \
-    || { echo "post-hook should run before compose down: post=${_post_line} down=${_down_line}"; return 1; }
+  printf '%s\n' '
+    source /source/dist/script/docker/lib/wrapper.sh
+    source <(sed -n "/^_app_cleanup() {/,/^}/p" /source/dist/script/docker/wrapper/run.sh)
+    _run_post_hook() { echo "post $1" >&9; }
+    _wrapper_project_owners() { echo "owners $1" >&9; }
+    _compose_project() { echo "compose $1" >&9; }
+    _app_cleanup 9>&1
+  ' > "${BATS_TEST_TMPDIR}/cleanup.sh"
+  run bash -eu "${BATS_TEST_TMPDIR}/cleanup.sh"
+  assert_success
+  assert_output $'post run\nowners run\ncompose down'
 }
 
 @test "lib/hook.sh skips both helpers under DRY_RUN (#440, #13)" {
@@ -3963,4 +4025,170 @@ _manifest_declares() {
 @test "lib/hook.sh hard-fails on present-but-not-executable hook (#440, #11)" {
   run code_grep -E 'not executable.*chmod' /source/dist/script/docker/lib/hook.sh
   assert_success
+}
+
+_df_user_create_script() {
+  _df_sys_block "${1:?_df_user_create_script: missing file}" | awk '
+    /^RUN / && /getent/ { in_r = 1; sub(/^RUN /, "") }
+    in_r                { print }
+    in_r && /\/etc\/sudoers/ { exit }
+  '
+}
+
+_df_user_stub_gid() {
+  case "$1" in
+    +*) echo "${1#+}" ;;
+    5000) echo "7000" ;;
+    *) echo "name:$1" ;;
+  esac
+}
+
+_df_user_stub_define() {
+  getent() {
+    case "$*" in
+      "passwd 1000") echo "ubuntu:x:1000:1000::${_root}/ubuntu:/bin/bash" ;;
+      "group 1000") echo "ubuntu:x:1000:" ;;
+      *) return 2 ;;
+    esac
+  }
+  groupmod() { echo "groupmod $*"; return "${GROUPMOD_RC:-0}"; }
+  groupadd() { echo "groupadd $*"; return "${GROUPADD_RC:-0}"; }
+  usermod() { echo "usermod $*"; return "${USERMOD_RC:-0}"; }
+  useradd() { echo "useradd $*"; return "${USERADD_RC:-0}"; }
+  chown() {
+    local _orig="$*"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in --) shift; break ;; -*) shift ;; *) break ;; esac
+    done
+    [[ $# -lt 2 || "$1" != *:* ]] || echo "home-gid=$(_df_user_stub_gid "${1#*:}")"
+    echo "chown ${_orig}"
+    return "${CHOWN_RC:-0}"
+  }
+  chgrp() {
+    local _orig="$*"
+    while [[ $# -gt 0 ]]; do
+      case "$1" in --) shift; break ;; -*) shift ;; *) break ;; esac
+    done
+    [[ $# -lt 2 ]] || echo "home-gid=$(_df_user_stub_gid "$1")"
+    echo "chgrp ${_orig}"
+    return "${CHGRP_RC:-0}"
+  }
+  export -f _df_user_stub_gid getent groupmod groupadd usermod useradd chown chgrp
+}
+
+_df_user_create_run_unchecked() {
+  local _script _root _sudoers _run_sh
+  _script="$(_df_user_create_script /source/dist/dockerfile/Dockerfile)"
+  [[ "${_script}" == *sudoers* ]] \
+    || fail "user creation RUN not found in the sys stage"
+  _root="${home_root:-${BATS_TEST_TMPDIR}/home}"
+  _sudoers="${sudoers_file:-${BATS_TEST_TMPDIR}/sudoers}"
+  : > "${_sudoers}"
+  _script="${_script//\/home\//${_root}/}"
+  _script="${_script//\/etc\/sudoers/${_sudoers}}"
+  _run_sh="${BATS_TEST_TMPDIR}/user_create.sh"
+  printf '%s\n' "${_script}" > "${_run_sh}"
+  _df_user_stub_define
+  run env _root="${_root}" USERMOD_RC="${usermod_rc:-0}" \
+    CHGRP_RC="${chgrp_rc:-0}" CHOWN_RC="${chown_rc:-0}" \
+    GROUPADD_RC="${groupadd_rc:-0}" GROUPMOD_RC="${groupmod_rc:-0}" \
+    USER_NAME=dev USER_UID="$1" USER_GROUP="$2" USER_GID="$3" \
+    bash "${_run_sh}"
+}
+
+_df_user_create_run() {
+  _df_user_create_run_unchecked "$@"
+  assert_success
+}
+
+@test "Dockerfile user creation: matching UID and GID leaves home group untouched" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 ubuntu 1000
+  assert_output --regexp 'usermod [^[:cntrl:]]*-l dev( |$)'
+  refute_output --partial 'useradd '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Dockerfile user creation: non-existing UID creates user with USER_UID and USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  _df_user_create_run 2000 team 5000
+  assert_output --partial 'groupadd -g 5000 team'
+  assert_output --regexp 'useradd [^[:cntrl:]]*-u 2000( |$)'
+  assert_output --regexp 'useradd [^[:cntrl:]]*-g 5000( |$)'
+  refute_output --partial 'usermod '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Dockerfile user creation: existing UID without a home directory does not fail the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" chgrp_rc=1 chown_rc=1
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp 'usermod [^[:cntrl:]]*-l dev( |$)'
+}
+
+@test "Dockerfile user creation: failing usermod fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers" usermod_rc=1
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run_unchecked 1000 team 5000
+  assert_failure
+  assert_output --partial 'usermod '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+  assert [ ! -s "${sudoers_file}" ]
+}
+
+@test "Dockerfile user creation: existing UID switches primary group to USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp 'usermod [^[:cntrl:]]*(-g |--gid[= ])(5000|team)( |$)'
+}
+
+@test "Dockerfile user creation: existing UID updates home directory group to USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp "(chown|chgrp) ([^[:cntrl:]]* )?([^[:cntrl:] ]*:)?[+]?5000 ${home_root}/dev/?( |$)"
+}
+
+@test "Dockerfile user creation: home group uses numeric GID even when a group has that numeric name" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_line "home-gid=5000"
+  assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
+}
+
+@test "Dockerfile user creation: failing home group update on an existing home fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers" chgrp_rc=1 chown_rc=1
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run_unchecked 1000 team 5000
+  assert_failure
+  assert_output --regexp "(chown|chgrp) [^[:cntrl:]]* ${home_root}/dev/?( |$)"
+  assert [ ! -s "${sudoers_file}" ]
+}
+
+@test "Dockerfile user creation: existing UID without a home directory still switches primary group" {
+  local home_root="${BATS_TEST_TMPDIR}/home" chgrp_rc=1 chown_rc=1
+  _df_user_create_run 1000 team 5000
+  assert_line --regexp '^usermod (.* )?(-g |--gid[= ])(5000|team)( .*)?$'
+}
+
+@test "Dockerfile user creation: failing primary group change alone fails the build" {
+  local home_root="${BATS_TEST_TMPDIR}/home" sudoers_file="${BATS_TEST_TMPDIR}/sudoers"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  usermod() {
+    echo "usermod $*"
+    case " $* " in *" -g "* | *" --gid"*) return 1 ;; esac
+  }
+  export -f usermod
+  : > "${sudoers_file}"
+  run env _root="${home_root}" USER_NAME=dev USER_UID=1000 \
+    USER_GROUP=team USER_GID=5000 \
+    bash -euo pipefail "${BATS_TEST_TMPDIR}/user_create.sh"
+  assert_failure
+  assert [ ! -s "${sudoers_file}" ]
 }

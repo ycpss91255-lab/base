@@ -41,7 +41,7 @@
 # instead of listing it.
 #
 # So `.version` is the source, read out of the base checkout the worker
-# already takes at its OWN ref (`github.job_workflow_sha`) for the
+# already takes at its OWN ref (`job.workflow_sha`) for the
 # cache-scope, runtime-stage and stage-name resolvers. The tag the image
 # is published under and the tag a worker consumes become the same string
 # from the same file, with no step keeping them in step.

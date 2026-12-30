@@ -34,9 +34,6 @@ _DOCKER_LIB_BOOTSTRAP_SOURCED=1
 # own BASH_SOURCE frame (used for FILE_PATH detection + the error tag) is
 # located by skipping this file's own frames, so the resolution does not
 # break if _bootstrap is ever reached through an extra call layer.
-#
-# Exit codes: `-C/--chdir` argument errors exit 2 (usage error); a
-# missing _lib.sh exits 1 (runtime/install error). (sub-task C.)
 _bootstrap() {
   # Find the caller wrapper's source: the first BASH_SOURCE frame above
   # this one that is not bootstrap.sh itself (robust against an extra
@@ -109,11 +106,24 @@ _bootstrap() {
         _i=$(( _next + 1 ))
         ;;
       *)
-        # Stop at the CMD boundary so its -C stays in the container argv
-        # (base#2534). Match the run/exec parsers' option lists and arity.
         case "${_tag}:${!_i}" in
-          run:-t|run:--target|run:--lang|run:--gui|exec:-t|exec:--target|exec:--lang)
-            _i=$(( _i + 2 ))
+          build:-t|build:--target|run:-t|run:--target|exec:-t|exec:--target|\
+          build:--lang|run:--lang|exec:--lang|stop:--lang|prune:--lang|\
+          build:--gui|run:--gui|prune:--grace|prune:--keep|prune:--owner|\
+          prune:--repo|prune:--until|prune:--workspace)
+            _next=$(( _i + 1 ))
+            if [[ -z "${!_next:-}" || "${!_next:-}" == -* ]]; then
+              # shellcheck source=dist/script/docker/lib/log.sh
+              source "$(dirname -- "${_self}")/log.sh"
+              _arg="${!_i}"
+              case "${_arg}" in
+                -t|--target) _arg="-t/--target" ;;
+              esac
+              _log_err "${_tag}" wrapper_arg_missing_value \
+                "display=${_arg} requires a value" "option=${!_i}"
+              exit 2
+            fi
+            _i=$(( _next + 1 ))
             ;;
           run:-h|run:--help|run:-d|run:--detach|run:-s|run:--setup|run:--gui=*|\
           run:--no-x11-cookie|run:--build|run:--no-rm|run:--dry-run|\

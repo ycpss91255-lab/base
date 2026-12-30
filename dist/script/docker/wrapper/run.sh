@@ -95,6 +95,14 @@ _msg_build() {
     zh-CN:delegating)    echo "委派给 just docker build 构建..." ;;
     ja:delegating)       echo "just docker build にビルドを委譲中..." ;;
     *:delegating)        echo "Delegating to just docker build..." ;;
+    zh-TW:missing)       echo "build 指令不存在或不可執行（預期位於 script/build.sh 或 build.sh）；請執行 'just base init' 重建連結。" ;;
+    zh-CN:missing)       echo "build 脚本不存在或不可执行（预期位于 script/build.sh 或 build.sh）；请执行 'just base init' 重建链接。" ;;
+    ja:missing)          echo "build スクリプトが存在しないか実行不可です（script/build.sh または build.sh が必要です）。'just base init' を実行してリンクを再作成してください。" ;;
+    *:missing)           echo "Build script does not exist or is not executable (expected script/build.sh or build.sh); run 'just base init' to recreate the link." ;;
+    zh-TW:unresolved)    echo "建置已完成但沒有產生該映像，請檢查 compose.yaml 的映像名稱與目標" ;;
+    zh-CN:unresolved)    echo "构建已完成但没有生成该镜像，请检查 compose.yaml 的镜像名称与目标" ;;
+    ja:unresolved)       echo "ビルドが完了しましたが対象イメージが生成されませんでした。compose.yaml のイメージ名とターゲットを確認してください" ;;
+    *:unresolved)        echo "Build completed but did not produce the target image; check the image name and target in compose.yaml" ;;
   esac
 }
 
@@ -292,52 +300,80 @@ EOF
   exit 0
 }
 
-# _app_cleanup tears down the project on shell exit so the container
-# and its compose-project default network do not outlive the foreground
-# `./run.sh` session. Installed via `trap ... EXIT` in foreground mode by
-# default; covers normal exit, Ctrl-C, and signal termination.
-#
-# Mirrors stop.sh's _down_one teardown: `COMPOSE_PROFILES='*'` activates
-# every profile-gated service and `--remove-orphans` catches the
-# default network plus containers from prior compose.yaml shapes. The
-# leak this prevents: worktree workflows where `git worktree remove`
-# wipes the cwd before `./stop.sh` ever runs, leaving the
-# `<projname>_default` network on the daemon forever.
-#
 # `down -t 0` skips the default 10s SIGTERM grace: the user already
 # exited the interactive shell, so there is nothing to drain gracefully —
 # without -t 0 the script appears to hang for ~10s after `exit`.
 #
-# stdout/stderr are silenced in real mode so the trap stays invisible
-# after a clean foreground exit (compose down's "[+] Removing ..." chatter
-# is noise once the user has already left the shell). Under DRY_RUN the
-# redirect is dropped so the planned `[dry-run] docker compose ... down
-# --remove-orphans` line is actually visible — same convention as the
-# rest of `_compose` callers.
-# _app_cleanup
-#
-# run.sh's EXIT trap handler. Runs post-run hook first (container is
-# still alive at this point so the hook can `docker exec` into it),
-# then tears the project down via `compose down`. Hook failure
-# overrides the wrapper exit code but still lets cleanup run --
-# matches the strict-with-cleanup policy decided for
-#
-# Renamed from _compose_cleanup in to reflect that the cleanup
-# scope now covers both the post-hook and compose lifecycle, not
-# just compose. Future expansion (metric flush, log close, etc.)
-# also lands here.
 _app_cleanup() {
   local _post_rc=0
   _run_post_hook run "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || _post_rc=$?
-  if [[ "${DRY_RUN:-false}" == true ]]; then
-    COMPOSE_PROFILES='*' _compose_project down --remove-orphans -t 0 || true
-  else
-    COMPOSE_PROFILES='*' _compose_project down --remove-orphans -t 0 \
-      >/dev/null 2>&1 || true
-  fi
+  _wrapper_down_project run -t 0 || true
   if (( _post_rc != 0 )); then
     exit "${_post_rc}"
   fi
+}
+
+_require_own_project() {
+  [[ "${DRY_RUN}" == true ]] || _wrapper_require_own_project run || exit 1
+}
+
+_resolve_build_sh() {
+  local _cand
+  for _cand in "${FILE_PATH}/script/build.sh" "${FILE_PATH}/build.sh"; do
+    if [[ -x "${_cand}" ]]; then
+      printf '%s\n' "${_cand}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+_compose_build_target() {
+  local -a _compose_args=()
+  if [[ -n "${TEST_TOOLS_IMAGE:-}" ]]; then
+    _compose_args+=(--build-arg "TEST_TOOLS_IMAGE=${TEST_TOOLS_IMAGE}")
+  elif [[ -f "${FILE_PATH}/.base/dockerfile/Dockerfile.test-tools" ]]; then
+    if [[ -z "${1:-}" ]]; then
+      _log_err run run_build_script_missing "display=$(_msg build missing)"
+    else
+      _log_err run run_build_image_unresolved "display=$(_msg build unresolved): ${2:?}" "tag=${2:?}"
+    fi
+    exit 1
+  fi
+  _compose_project build "${_compose_args[@]}" "${TARGET}"
+}
+
+_prepare_target_image() {
+  [[ "${DRY_RUN}" != true ]] || return 0
+  local _build_sh=""
+  _build_sh="$(_resolve_build_sh)" || _build_sh=""
+  local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME}:${TARGET}"
+  if [[ "${PRE_BUILD}" == true ]]; then
+    if [[ -z "${_build_sh}" ]]; then
+      _log_err run run_build_script_missing "display=$(_msg build missing)"
+      exit 1
+    fi
+    _log_info run run_build_invoking "display=$(_msg build invoking)"
+    "${_build_sh}" test
+    _require_own_project
+  fi
+  _target_image_present "${_full_tag}" && return 0
+  _compose_project pull --ignore-pull-failures "${TARGET}" || true
+  _require_own_project
+  _target_image_present "${_full_tag}" && return 0
+  if [[ -n "${_build_sh}" ]]; then
+    _log_info run run_build_image_missing "display=$(_msg build image_missing): ${_full_tag}" "tag=${_full_tag}"
+    _log_info run run_build_delegating "display=$(_msg build delegating)"
+    "${_build_sh}" "${TARGET}"
+    _require_own_project
+    _target_image_present "${_full_tag}" && return 0
+  fi
+  _compose_build_target "${_build_sh}" "${_full_tag}"
+  _require_own_project
+}
+
+_target_image_present() {
+  docker image inspect "${1:?}" --format '{{.Id}}' >/dev/null 2>&1
 }
 
 # _normalize_interactive_rc <rc>
@@ -500,6 +536,8 @@ main() {
   # four locales), not only here.
   [[ "${QUIET:-0}" != "1" ]] && _print_config_summary run
 
+  _require_own_project
+
   # ──pre-run hook (after env prep, before build delegate) ──
   # Fires once env validation + drift resolution + config summary are
   # done but BEFORE the image-check / build delegate, so a hook that
@@ -507,43 +545,13 @@ main() {
   # registration for cross-arch images on jetson_sdk_manager) can do
   # its work before docker build runs. Skipped under --dry-run.
   _run_pre_hook run "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
+  _require_own_project
 
-  # ──auto-build gate ──
-  # When the target image is missing locally, delegate to build.sh
-  # instead of letting compose auto-build (which silently skips the
-  # test stage). This makes the first `just run` equivalent to
-  # `just build && just run` without requiring two commands.
-  #
-  # Behavior:
-  #   - --build → invoke ./build.sh test BEFORE compose up (full
-  #     local-CI parity). Always runs, even if image is cached.
-  #   - default + image absent → auto-delegate to ./build.sh TARGET
-  #     so the image is built via the proper build pipeline.
-  #   - default + image present → silent (no build needed).
-  #
-  # Image inspect is per-target so ./run.sh -t headless checks
-  # ${IMAGE_NAME}:headless (per auto-emit naming), not :devel.
-  if [[ "${PRE_BUILD}" == true && "${DRY_RUN}" != true ]]; then
-    local _build_sh="${FILE_PATH}/build.sh"
-    if [[ -x "${_build_sh}" ]]; then
-      _log_info run run_build_invoking "display=$(_msg build invoking)"
-      "${_build_sh}" test
-    fi
-  elif [[ "${DRY_RUN}" != true ]]; then
-    local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME}:${TARGET}"
-    if ! docker image inspect "${_full_tag}" --format '{{.Id}}' \
-         >/dev/null 2>&1; then
-      local _build_sh="${FILE_PATH}/build.sh"
-      if [[ -x "${_build_sh}" ]]; then
-        _log_info run run_build_image_missing "display=$(_msg build image_missing): ${_full_tag}" "tag=${_full_tag}"
-        _log_info run run_build_delegating "display=$(_msg build delegating)"
-        "${_build_sh}" "${TARGET}"
-      fi
-    fi
-  fi
+  _prepare_target_image
 
-  # Allow X11 forwarding (X11 or XWayland)
-  if [[ "${XDG_SESSION_TYPE:-x11}" == "wayland" ]]; then
+  if ! _x11_service_uses_display "${FILE_PATH}/compose.yaml" "${TARGET}"; then
+    :
+  elif [[ "${XDG_SESSION_TYPE:-x11}" == "wayland" ]]; then
     xhost "+SI:localuser:${USER_NAME}" >/dev/null 2>&1 || true
   else
     xhost +local: >/dev/null 2>&1 || true
@@ -576,15 +584,7 @@ ${_stop}"
     fi
   fi
 
-  # foreground exit auto-down. Default ON for every foreground
-  # target (devel + one-shot stages); opt out via --no-rm. The trap
-  # tears the project down on shell exit, Ctrl-C, or signal — covers
-  # the worktree-removed-before-stop leak case where the cwd that
-  # `./stop.sh` would resolve from no longer exists. -d skips the trap
-  # because background lifecycle is the user's responsibility. The
-  # trap fires under --dry-run too so the "[dry-run] docker compose
-  # ... down --remove-orphans" line is visible in the planned-action
-  # output (no real teardown happens — _compose honors DRY_RUN).
+  _require_own_project
   if [[ "${DETACH}" != true && "${NO_RM}" != true ]]; then
     # register via the transcript-owned atexit registry instead of
     # `trap ... EXIT`, which would clobber the transcript finalize.
@@ -593,6 +593,7 @@ ${_stop}"
 
   if [[ "${DETACH}" == true ]]; then
     _compose_project down 2>/dev/null || true
+    _require_own_project
     _compose_project up -d "${TARGET}"
     # detached installs no foreground EXIT trap, so the post-run hook
     # would never fire. Run it directly here -- the container is up,

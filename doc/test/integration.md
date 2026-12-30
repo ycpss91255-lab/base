@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **709 tests**.
+Integration specs under `test/bats/integration/`: **864 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -52,6 +52,13 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `build manifest --list: self-describes the contract, and demands no permission (#980)` | - |
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
+
+### test/bats/integration/completions_keep_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
+| `real just: a user's own files survive install and uninstall (#2956)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
@@ -228,7 +235,7 @@ timestamp, code.* and thread.id, which change on every run (base#2086).
 | `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
 | `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
 
-### test/bats/integration/config_gen_mutation_targets_spec.bats (40)
+### test/bats/integration/config_gen_mutation_targets_spec.bats (42)
 
 The build context has no Git history, and on main after a merge origin/main
 equals HEAD, so "which Go files changed" can only be decided on the host,
@@ -260,6 +267,8 @@ snapshot is unchanged; the two usage rows that name no existing <out-dir>
 | `main-push: on main after a squash commit the base is HEAD^1 (base#1464)` | GitHub merges this repo by squash, so the main-push run that matters most sees a single-parent commit; HEAD^1 there must still list every file the squash carried. |
 | `override: a verified ancestor CONFIG_GEN_MUTATION_BASE is the base (base#1464)` | The override is the escape hatch for a checkout shape neither rule fits; once verified it must win over the context rule, or it is inert. |
 | `base: a missing origin/main is refused as base_unreachable, rc 1 (base#1464)` | Without origin/main the pr rule has nothing to diff against; falling back to HEAD would give an empty diff and a false "none". |
+| `base: the missing origin/main refusal names a fetch and an override that both work in a single-branch clone (base#2116)` | - |
+| `base: a refusal the origin/main fetch cannot repair does not name it (base#2116)` | - |
 | `base: a --depth 1 clone is refused by name, in either context (base#1464)` | In a --depth 1 clone merge-base exits 0 and prints HEAD, which would be a false "none"; the shallow clone is refused by name before any rule. |
 | `base: main-push on a root commit (no HEAD^1) is refused, rc 1 (base#1464)` | A root commit has no HEAD^1; diffing against nothing would read as "none" instead of naming the missing parent. |
 | `override: a CONFIG_GEN_MUTATION_BASE that is not a commit is refused, rc 1 (base#1464)` | A mistyped override must not silently fall back to the context rule; the caller asked for a specific base and gets a refusal naming it. |
@@ -349,6 +358,21 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | arg_user only reports, never rewrites: dockerfile golden == fixture, .files empty. |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | each case has exactly one fixture and exactly three goldens. |
 
+### test/bats/integration/config_gen_s43_arg_user_edge_golden_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user edge golden: bom_arg` | - |
+| `s43 arg_user edge golden: bom_escape` | - |
+| `s43 arg_user edge golden: cr_formfeed` | - |
+| `s43 arg_user edge golden: unicode_ws` | - |
+| `s43 arg_user edge golden: onbuild` | - |
+| `s43 arg_user edge golden: unclosed_quote` | - |
+| `s43 arg_user edge golden: unclosed_expansion` | - |
+| `s43 arg_user edge golden: bom_arg events golden equals the issue's literal events` | - |
+| `s43 arg_user edge golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user edge golden: every case has one fixture and exactly its three goldens` | - |
+
 ### test/bats/integration/config_gen_s43_arg_user_heredoc_golden_spec.bats (7)
 
 | Test | Description |
@@ -358,6 +382,17 @@ byte. Shared generator: s43_arg_user_helper.bash.
 | `s43 arg_user golden: heredoc_literal` | - |
 | `s43 arg_user golden: heredoc_escape_term` | - |
 | `s43 arg_user golden: heredoc events golden equals the issue's literal events` | - |
+| `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
+| `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
+
+### test/bats/integration/config_gen_s43_arg_user_long_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s43 arg_user golden: long_split3` | - |
+| `s43 arg_user golden: long_linepair` | - |
+| `s43 arg_user golden: long_split45` | - |
+| `s43 arg_user golden: long_split3 events golden equals the issue's literal events` | - |
 | `s43 arg_user golden: dockerfile goldens equal their fixtures and files goldens are 0 bytes` | - |
 | `s43 arg_user golden: every case has one fixture and exactly its three goldens` | - |
 
@@ -504,6 +539,35 @@ keeps fixtures and goldens one-to-one.
 | `s43 from golden: rejected cases hash to the empty sha256 with a 0-byte stages` | every rejected case hashes to the empty-string sha256 and lists no stage. |
 | `s43 from golden: accepted cases list runtime` | accepted cases list exactly the stage runtime. |
 | `s43 from golden: every fixture has exactly one .stages and one .hash and no extra` | a fixture missing a .stages or .hash golden, or a golden with no fixture, must fail the spec so the corpus cannot drift from its goldens. |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3007_golden_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3007 golden: latest is pinned` | - |
+| `s43 hadolint dl3007 golden: pinned keeps its tag` | - |
+| `s43 hadolint dl3007 golden: latest events golden equals the issue's literal events` | - |
+| `s43 hadolint dl3007 golden: latest dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: pinned dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3007 golden: both cases have files Dockerfile and the same events` | - |
+| `s43 hadolint dl3007 golden: latest alpine tag equals ARG ALPINE_VERSION` | - |
+| `s43 hadolint dl3007 golden: every fixture has exactly its three goldens and no extra` | - |
+
+### test/bats/integration/config_gen_s43_hadolint_dl3066_golden_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `s43 hadolint dl3066 golden: insert adds a pragma line above USER root` | - |
+| `s43 hadolint dl3066 golden: merge extends the existing pragma` | - |
+| `s43 hadolint dl3066 golden: nonroot is unchanged` | - |
+| `s43 hadolint dl3066 golden: current is unchanged` | - |
+| `s43 hadolint dl3066 golden: insert dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: merge dockerfile golden equals the issue's literal` | - |
+| `s43 hadolint dl3066 golden: rewritten cases have the literal two events and files golden` | - |
+| `s43 hadolint dl3066 golden: no-op cases are byte-identical with a 0-byte files golden and the literal event` | - |
+| `s43 hadolint dl3066 golden: nonroot fixture is the three non-root USER lines` | - |
+| `s43 hadolint dl3066 golden: current fixture carries the insert and merge results` | - |
+| `s43 hadolint dl3066 golden: every fixture has exactly its three goldens and no extra` | - |
 
 ### test/bats/integration/config_gen_s43_hadolint_golden_spec.bats (16)
 
@@ -656,7 +720,7 @@ when detect returns 0, as apply_migrations does.
 | `s43 orch golden: dockerfile goldens equal their fixtures` | the notice rewrites nothing, so every .dockerfile golden is its fixture. |
 | `s43 orch golden: every fixture has exactly its four goldens and no extra` | each orch fixture has exactly its four goldens and no golden lacks a fixture. |
 
-### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (17)
+### test/bats/integration/config_gen_s43_pip_helper_golden_spec.bats (22)
 
 Before any Go migration exists, the shell `apply_migrations`
 (dist/script/docker/lib/dockerfile_migrate.sh) is the oracle. Every
@@ -685,6 +749,11 @@ base#2055 partition).
 | `s43 pip golden: pip line opening a continued RUN is kept` | a pip line opening a backslash-continued RUN is kept, a line delete would break the RUN (base#2331). |
 | `s43 pip golden: continued-RUN events goldens equal the issue's literal events` | the issue gives the kept-line events as literals for both continuation shapes; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures` | nothing is rewritten, so .files is 0 bytes and the dockerfile golden is the fixture bytes. |
+| `s43 pip golden: ARG-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: setup.toml-redirected CONFIG_SRC keeps the pip line` | - |
+| `s43 pip golden: missing config directory keeps the pip line` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig events goldens equal the issue's literal events` | - |
+| `s43 pip golden: CONFIG_SRC-redirect and noconfig files goldens are 0 bytes and dockerfiles equal their fixtures` | - |
 | `s43 pip golden: absent events golden equals the issue's literal events` | the issue gives the dropped-block events as literals; pin them so a wrong golden cannot pass by being regenerated the same way. |
 | `s43 pip golden: absent dockerfile golden equals the issue's literal` | the issue gives the Dockerfile after the drop as a literal. |
 | `s43 pip golden: absent files golden is the single path Dockerfile` | a rewrite is recorded as the Dockerfile path, one line. |
@@ -987,6 +1056,32 @@ s43_wcopy_, not s43_migrate_ (that is the base#2055 partition).
 | `s43 wcopy golden: dist dockerfile golden equals its fixture` | nothing is rewritten, so the dockerfile golden must be the fixture bytes. |
 | `s43 wcopy golden: every fixture has exactly its three goldens and no extra` | each wcopy fixture has exactly the three goldens and no golden lacks a fixture. |
 
+### test/bats/integration/config_gen_s72_cbv_golden_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `s72 cbv: the strip, gt and gt_rc corpora each have a golden and no cbv file lacks its pair` | - |
+| `s72 cbv: the strip corpus holds the issue's six inputs` | - |
+| `s72 cbv: the strip golden holds the issue's results` | - |
+| `s72 cbv: the gt corpus holds the issue's nine pairs` | - |
+| `s72 cbv: the gt golden holds the issue's exit codes` | - |
+| `s72 cbv: _strip_v output matches the golden` | - |
+| `s72 cbv: semver_gt exit codes match the golden` | - |
+| `s72 cbv: the gt_rc golden puts a release over its rc and orders rc numbers by value` | - |
+| `s72 cbv: semver_gt exit codes match the gt_rc golden` | - |
+
+### test/bats/integration/config_gen_s72_dotversion_golden_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `s72: the dotversion corpus and golden exist` | - |
+| `s72: the corpus holds the issue's four inputs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: an empty .version stays empty when the remote has a release tag` | - |
+| `s72: every dotversion golden has a corpus file` | - |
+| `s72: every dotversion corpus file has a golden` | - |
+
 ### test/bats/integration/config_gen_s72_interval_golden_spec.bats (6)
 
 Before any Go code selects migrations, the shell's selection and order are
@@ -1008,6 +1103,28 @@ and on a golden with no corpus.
 | `s72: the shell result matches the golden` | interval_migrations must select and order the corpus the way the golden says; the shell result must match it byte for byte. |
 | `s72: every golden has a corpus file` | a golden whose corpus file was deleted would stand for nothing. |
 | `s72: every corpus file has a golden` | a corpus file with no golden would pin nothing; and with no files at all the loops above pass vacuously. |
+
+### test/bats/integration/config_gen_s72_lsremote_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s72 lsremote: the mixed and empty corpora each have a golden and no lsremote file lacks its pair` | - |
+| `s72 lsremote: the mixed corpus holds the issue's four refs` | - |
+| `s72 lsremote: the empty corpus is zero bytes` | - |
+| `s72 lsremote: the goldens hold the issue's results` | - |
+| `s72 lsremote: both functions match the mixed golden` | - |
+| `s72 lsremote: both functions match the empty golden` | - |
+
+### test/bats/integration/config_gen_s72_up_cmp_golden_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `s72: the up_cmp corpus and golden exist` | - |
+| `s72: the corpus holds the issue's twelve pairs` | - |
+| `s72: the golden holds the issue's results` | - |
+| `s72: the shell result matches the golden` | - |
+| `s72: every golden has a corpus file` | - |
+| `s72: every corpus file has a golden` | - |
 
 ### test/bats/integration/config_gen_s72_vm_golden_spec.bats (6)
 
@@ -1126,6 +1243,62 @@ second case drives that, and asserts nothing is staged.
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
 
+### test/bats/integration/env_handover_spec.bats (51)
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup build runs names the setup.toml keys a moved .env overrides (base#2843)` | - |
+| `the setup run runs names the setup.toml keys a moved .env overrides (base#2843)` | - |
+| `the setup build runs on drift moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on drift moves a hand-written .env (base#2843)` | - |
+| `build goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `run goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `every build repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `every run repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `build and run stop warning once .env.local has the variable (base#2843)` | - |
+| `build names a variable that only a numbered backup still has (base#2843)` | - |
+| `build raises no warning about the backup reset takes (base#2843)` | - |
+| `build raises no warning about the backup an old gen-conf --force left (base#2843)` | - |
+| `build says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `the TUI shows the warning when it saves (base#2843)` | - |
+| `the TUI shows what happened to a hand-written .env on its first run (base#2843)` | - |
+| `the TUI shows the warning when it resets (base#2843)` | - |
+| `an apply killed during the commit loses nothing and the next one finishes (base#2843)` | - |
+| `two applies at once keep one copy of the hand-written .env (base#2843)` | - |
+| `apply waits for the repo lock before it touches .env (base#2843)` | - |
+| `apply keeps a .env.local written while it waits for the repo lock (base#2843)` | - |
+| `apply keeps a hand-written .env on a host without flock (base#2843)` | - |
+| `apply stops and keeps .env when .env.local cannot be written (base#2843)` | - |
+| `apply stops and keeps .env when the backup cannot be written (base#2843)` | - |
+| `apply warns about an unreadable .env.bak and finishes (base#2843)` | - |
+| `apply saves a hand-written .env beside an unreadable .env.bak (base#2843)` | - |
+| `build goes on past an unreadable .env.bak (base#2843)` | - |
+| `run goes on past an unreadable .env.bak (base#2843)` | - |
+| `init on a first install keeps a hand-written .env and says so (base#2843)` | - |
+| `init on a first install with both files sets .env aside like apply (base#2843)` | - |
+| `init on an installed repo moves a hand-written .env like apply (base#2843)` | - |
+| `init untracks a git-tracked hand-written .env and moves it to .env.local (base#2843)` | - |
+| `init on an installed repo with both files sets .env aside like apply (base#2843)` | - |
+| `init backs up an edited generated .env like apply (base#2843)` | - |
+| `init says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `init whose apply is refused leaves a hand-written .env where it was like apply (base#2843)` | - |
+| `init run by hand after an upgrade merge moves a hand-written .env (base#2843)` | - |
+| `upgrade init moves a hand-written .env when HEAD merged no subtree (base#2843)` | - |
+| `upgrade init moves a hand-written .env after the first subtree add (base#2843)` | - |
+| `a rolled back upgrade leaves a hand-written .env alone and the next build moves it (base#2843)` | - |
+| `a rolled back upgrade leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `a rolled back upgrade leaves an edited generated .env for apply to back up (base#2843)` | - |
+| `a failed upgrade driven by v0.41.0 leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `build on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `run on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `the TUI backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves a hand-written .env alone (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `upgrade.sh leaves a hand-written .env for the first run to move (base#2843)` | - |
+| `upgrade.sh leaves both files for the first apply to set .env aside (base#2843)` | - |
+
 ### test/bats/integration/fresh_clone_portability_spec.bats (2)
 
 End-to-end verification for the fresh-clone-on-a-different-machine scenario:
@@ -1141,7 +1314,7 @@ invocation — `build.sh --dry-run`).
 | `fresh clone with stale absolute mount_1: setup.conf is regenerated, no path leak (#174)` | - |
 | `fresh clone with portable ${WS_PATH} mount_1: no warning, .env gets local path` | Happy path round-trip |
 
-### test/bats/integration/gitattributes_init_spec.bats (11)
+### test/bats/integration/gitattributes_init_spec.bats (14)
 
 End-to-end coverage that wires `lib/gitattributes.sh` through `init.sh`'s
 new-repo and existing-repo paths (base#2246). A consumer had no line-ending
@@ -1166,8 +1339,11 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a .gitattributes already opening with the canonical block is left byte-identical (base#2246)` | A repo that hand-wrote the block ahead of the upgrade must see no diff when the upgrade's resync arrives |
 | `init.sh existing-repo: a second run produces no .gitattributes change (base#2246)` | Re-running the resync must not stack a second block |
 | `init.sh existing-repo: the resync does not renormalize files already committed (base#2246)` | The resync changes the RULE, not the repository's content -- a file already committed with CRLF is the repo's to renormalize, in its own commit |
+| `init.sh existing-repo: a stale block in a CRLF .gitattributes is rewritten, not stacked (base#2253)` | - |
+| `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
+| `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (13)
+### test/bats/integration/gitignore_sync_spec.bats (20)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1177,6 +1353,13 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 
 | Test | Description |
 |------|-------------|
+| `build reset prompt lists only destinations that end up holding the originals (#2732)` | - |
+| `init prints working numbered restore commands for all three files in each locale (#2732)` | - |
+| `init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)` | - |
+| `build reset prompt names the actual numbered backup (#2732)` | - |
+| `init refuses an unusable backup destination without changing the source (#2732)` | - |
+| `init --gen-conf --force preserves the first backup across repeated resets (#2732)` | - |
+| `upgrade delegated force reset preserves the first backup (#2732)` | - |
 | `init.sh new-repo: .gitignore contains all canonical entries (#507: runtime.env retired)` | - |
 | `init.sh new-repo: .gitignore has the 'managed by template' marker` | Marker comment present |
 | `init.sh new-repo: .dockerignore contains all canonical derived entries (#604)` | - |
@@ -1289,12 +1472,14 @@ the unit `tui_spec`.
 | `existing repo: init never rewrites a main.yaml it did not create (#957)` | Delivery boundary: an existing repo's hand-maintained CI survives init byte-for-byte |
 | `existing repo: init syncs the monitor workflow but seeds no main.yaml (#957)` | The same boundary stated positively: the monitor converges, main.yaml is new-repo-only (#927 / #928) |
 
-### test/bats/integration/init_protected_paths_spec.bats (2)
+### test/bats/integration/init_protected_paths_spec.bats (4)
 
 | Test | Description |
 |------|-------------|
 | `every path the resync touches lies under a protected root (refs #1050)` | The rollback surface is derived from what the resync does, not from a list restated in the spec |
 | `a rollback after a successful INI-to-TOML conversion restores the INI (refs base#1137)` | The other side of the containment pair (base#1137). That pair stopped a FAILED conversion from retiring the INI; this is a conversion that SUCCEEDS and is then rolled back. The migration writes `setup.toml` and renames `.setup.conf` to `.setup.conf.bak`, and the rollback surface named neither the source nor the name it is renamed to -- so the snapshot recorded `setup.toml` as absent and removed it, while the rename was left standing. The repo came out of a failed run carrying no configuration any shipped reader looks at, which is the outcome the containment exists to prevent, reached from the successful direction. |
+| `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
+| `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
 ### test/bats/integration/init_rollback_spec.bats (8)
 
@@ -1366,7 +1551,7 @@ costs this repo nothing.
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
 
-### test/bats/integration/prev_release_upgrade_spec.bats (19)
+### test/bats/integration/prev_release_upgrade_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -1389,6 +1574,15 @@ costs this repo nothing.
 | `an interval the history can no longer supply can be named by hand and re-run (base#1097)` | Every warning this runner emits leaves a consumer owed work, and until the interval can be named by hand none of them could be acted on: the released driver commits at Step 4, so the merge the interval was read from is gone before the user has seen the message. The arm drives the recovery through `just base init`, which is what the message tells them to run, on a tree where the automatic path has already correctly declined |
 | `a released upgrade.sh retires the stale devel-scoped restart default (base#1110)` | The population base#1110's migration exists for is a repo arriving from before the rescope, and the defect was that no such repo could reach it. This is that repo, driven by its own released driver over a real pull, reading the answer out of the file the readers use -- the one arm that was impossible to write while the gate read the tree the pull replaces |
 | `a released upgrade.sh leaves a post-rescope restart = no alone (base#1110)` | The fail-safe is the other half, and it is the half the old gate was built to protect: past the rescope a `no` cannot be told from a choice somebody made, so a repo whose interval STARTS at the rescope must keep the value it arrived with. An arm that only proved the rewrite would pass just as well over a migration that rewrote everybody's |
+| `a released upgrade.sh failing after init keeps .setup.conf, .setup.conf.local and prior backups, and retry + build uses old settings (#3037)` | - |
+| `a released upgrade.sh failing after init keeps .setup.conf and .setup.conf.local without prior backups (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files and prior backups, never commits them, and the retry builds with them (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files in place when no backup exists (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init adopts .setup.conf.local edits made before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and modified .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)` | - |
 
 ### test/bats/integration/release_archive_contract_spec.bats (11)
 
@@ -1413,6 +1607,14 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+
+### test/bats/integration/setup_set_comments_spec.bats (3)
+
+| Test | Description |
+|------|-------------|
+| `setup set with inline comments and hash values matches between config-gen and toml_bridge (#2982)` | - |
+| `setup set --local with inline comments matches across merged layers in config-gen and toml_bridge (#2982)` | - |
+| `TUI _write_setup_conf with inline comments matches between config-gen and toml_bridge (#2982)` | - |
 
 ### test/bats/integration/smoke_layout_convergence_spec.bats (5)
 
@@ -1547,6 +1749,19 @@ run.
 | `upgrade.sh names a vendored edit on a path upstream did not touch (#1092)` | A squashed subtree pull reports a hand edit only where upstream touched the same path, so an edit to a path base shipped identically across the interval rides through the upgrade with no conflict and no message; the one real instance in the org sat in a vendored tree across seven releases and an upgrade before a byte-exact census found it, and silence is what invariant 2 exists to forbid |
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
+
+### test/bats/integration/verify_tag_current_spec.bats (8)
+
+| Test | Description |
+|------|-------------|
+| `verify_tag_current.sh: a tag that still points at the checked commit is admitted (base#2856)` | - |
+| `verify_tag_current.sh: a tag that now points at another commit is refused, naming both commits (base#2856)` | - |
+| `verify_tag_current.sh: a deleted tag is refused, even when a branch ends in the same name (base#2856)` | - |
+| `verify_tag_current.sh: tags that cannot be read are refused, not taken as unchanged (base#2856)` | - |
+| `verify_tag_current.sh: the tags are asked for three times before it gives up (base#2856)` | - |
+| `verify_tag_current.sh: a reply cut off by a failure is dropped before the retry (base#2856)` | - |
+| `verify_tag_current.sh: a ref that is not a tag is refused (base#2856)` | - |
+| `self-test.yaml: the last step before the Release asks whether the tag moved, and its refusal stops the job (base#2856)` | - |
 
 ### test/bats/integration/verify_tag_on_main_spec.bats (6)
 

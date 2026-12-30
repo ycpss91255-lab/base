@@ -93,6 +93,10 @@ _setup_msg_errors() {
     zh-CN:section_not_found) echo "找不到 section" ;;
     ja:section_not_found)    echo "section が見つかりません" ;;
     *:section_not_found)     echo "Section not found" ;;
+    zh-TW:group_name_invalid)   echo "不是有效的群組名稱：須為 1 到 32 個字元，不含空白或 ' \" \` ; & | < > ( , : )，\$ 只能出現在結尾，不可全為數字，開頭不可為 - + ~" ;;
+    zh-CN:group_name_invalid)   echo "不是有效的群组名称：须为 1 到 32 个字符，不含空白或 ' \" \` ; & | < > ( , : )，\$ 只能出现在结尾，不可全为数字，开头不可为 - + ~" ;;
+    ja:group_name_invalid)      echo "有効なグループ名ではありません。1〜32 文字で、空白と ' \" \` ; & | < > ( , : ) を含まず、\$ は末尾にのみ使用でき、数字だけではなく、- + ~ で始まらない必要があります" ;;
+    *:group_name_invalid)       echo "not a valid group name: it must be 1-32 characters with no space or ' \" \` ; & | < > ( , : ), may contain \$ only at the end, must not be all digits, and must not start with - + ~" ;;
   esac
 }
 
@@ -106,6 +110,14 @@ _setup_msg_warnings() {
     zh-CN:empty_repo_conf) echo "repo 的 setup.toml 没有任何 section 覆写 — 全部 section 将使用模板默认值" ;;
     ja:empty_repo_conf)    echo "repo の setup.toml にセクション上書きがありません — 全ての section でテンプレートのデフォルト値を使用します" ;;
     *:empty_repo_conf)     echo "per-repo setup.toml has no section overrides — using template defaults for all sections" ;;
+    zh-TW:env_lines_skipped) echo "已略過舊設定檔中無法解析的行" ;;
+    zh-CN:env_lines_skipped) echo "已跳过旧配置文件中无法解析的行" ;;
+    ja:env_lines_skipped)    echo "以前の設定ファイルで解析できない行をスキップしました" ;;
+    *:env_lines_skipped)     echo "Skipped unparseable lines in the previous configuration file" ;;
+    zh-TW:group_name_replaced) echo "主要群組的名稱不能在容器內使用，改用其他名稱；GID 不變，檔案權限不受影響" ;;
+    zh-CN:group_name_replaced) echo "主要群组的名称不能在容器内使用，改用其他名称；GID 不变，文件权限不受影响" ;;
+    ja:group_name_replaced)    echo "プライマリグループ名はコンテナ内で使えないため別の名前を使います。GID は変わらず、ファイルの権限に影響はありません" ;;
+    *:group_name_replaced)     echo "the primary group's name cannot be used inside the container, so another one is used; the GID is unchanged and file permissions are not affected" ;;
   esac
 }
 
@@ -138,18 +150,18 @@ _setup_msg_usage() {
 
 _setup_msg_reset() {
   case "${_LANG}:${1:?}" in
-    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak）。繼續嗎？" ;;
-    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak）。继续吗？" ;;
-    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ）。続行しますか？" ;;
-    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak)" ;;
+    zh-TW:confirm)   echo "將以模板預設值覆寫 setup.toml（舊檔備份為 setup.toml.bak / .env.bak / .env.generated.bak，檔名已被使用時加編號，例如 .bak.1）。繼續嗎？" ;;
+    zh-CN:confirm)   echo "将以模板默认值覆写 setup.toml（旧文件备份为 setup.toml.bak / .env.bak / .env.generated.bak，文件名已被使用时加编号，例如 .bak.1）。继续吗？" ;;
+    ja:confirm)      echo "テンプレートのデフォルト値で setup.toml を上書きします（旧ファイルは setup.toml.bak / .env.bak / .env.generated.bak にバックアップ。名前が使用済みなら .bak.1 のように番号を付けます）。続行しますか？" ;;
+    *:confirm)       echo "Overwrite setup.toml with template default? (backups: setup.toml.bak, .env.bak, .env.generated.bak; a name already in use gets a number, such as .bak.1)" ;;
     zh-TW:aborted)   echo "已取消，未變更任何檔案" ;;
     zh-CN:aborted)   echo "已取消，未更改任何文件" ;;
     ja:aborted)      echo "中断されました。ファイルは変更されていません" ;;
     *:aborted)       echo "Aborted; no files changed" ;;
-    zh-TW:done)      echo "setup.toml 已重設為模板預設值（先前內容備份於 .bak）" ;;
-    zh-CN:done)      echo "setup.toml 已重置为模板默认值（之前内容备份至 .bak）" ;;
-    ja:done)         echo "setup.toml をテンプレートのデフォルトにリセットしました（旧内容は .bak に保存）" ;;
-    *:done)          echo "setup.toml reset to template default (prior contents saved to .bak)" ;;
+    zh-TW:done)      echo "setup.toml 已重設為模板預設值（先前內容的備份路徑見上方訊息）" ;;
+    zh-CN:done)      echo "setup.toml 已重置为模板默认值（之前内容的备份路径见上方消息）" ;;
+    ja:done)         echo "setup.toml をテンプレートのデフォルトにリセットしました（旧内容のバックアップ先は上のメッセージを参照）" ;;
+    *:done)          echo "setup.toml reset to template default (backup paths listed above)" ;;
     zh-TW:needs_yes) echo "非互動模式：請加 --yes 才會執行 reset（避免誤刪）" ;;
     zh-CN:needs_yes) echo "非交互模式：请加 --yes 才会执行 reset（避免误删）" ;;
     ja:needs_yes)    echo "非対話モード: --yes を指定しないと reset は実行されません（誤削除防止）" ;;
@@ -185,6 +197,10 @@ _setup_msg_lifecycle() {
     zh-CN:restart_invalid) echo "setup.toml:[lifecycle] restart 的值无效（需为 no、always、unless-stopped、on-failure 或 on-failure:N），已跳过 restart 字段" ;;
     ja:restart_invalid)    echo "setup.toml:[lifecycle] restart の値が無効です（no、always、unless-stopped、on-failure、on-failure:N のいずれかにしてください）。restart フィールドは省略されます" ;;
     *:restart_invalid)     echo "setup.toml:[lifecycle] restart is invalid (not one of no/always/unless-stopped/on-failure/on-failure:N), so the restart field is omitted" ;;
+    zh-TW:deploy_restart_invalid) echo "setup.toml:[lifecycle] restart 的值無效（需為 no、always、unless-stopped、on-failure 或 on-failure:N），改用 unless-stopped" ;;
+    zh-CN:deploy_restart_invalid) echo "setup.toml:[lifecycle] restart 的值无效（需为 no、always、unless-stopped、on-failure 或 on-failure:N），改用 unless-stopped" ;;
+    ja:deploy_restart_invalid)    echo "setup.toml:[lifecycle] restart の値が無効です（no、always、unless-stopped、on-failure、on-failure:N のいずれかにしてください）。unless-stopped を使用します" ;;
+    *:deploy_restart_invalid)     echo "setup.toml:[lifecycle] restart is invalid (not one of no/always/unless-stopped/on-failure/on-failure:N), using unless-stopped instead" ;;
     zh-TW:init_invalid)    echo "setup.toml:[lifecycle] init 的值無效（需為 true 或 false），已略過 init 欄位" ;;
     zh-CN:init_invalid)    echo "setup.toml:[lifecycle] init 的值无效（需为 true 或 false），已跳过 init 字段" ;;
     ja:init_invalid)       echo "setup.toml:[lifecycle] init の値が無効です（true または false にしてください）。init フィールドは省略されます" ;;
@@ -240,9 +256,6 @@ fi
 
 # ════════════════════════════════════════════════════════════════════
 # usage
-#
-# Prints CLI help. Phase A: English-only text; case scaffolding is in
-# place so per-language translations can be added without restructuring.
 # ════════════════════════════════════════════════════════════════════
 usage() {
   case "${_LANG}" in
@@ -252,8 +265,11 @@ Usage: ./setup.sh [<subcommand>] [-h|--help] [--base-path <path>] [--lang <en|zh
 
 Regenerate .env / .env.generated / compose.yaml from setup.toml + system
 detection. The standard name is ours, a suffix marks a local variant:
-`.env` is regenerated here, and `.env.local` is yours -- scaffolded once,
-never rewritten, and loaded after `.env` so its keys win.
+`.env` is regenerated here. Compose loads `.env.local` last, so its keys win.
+If you have a nonempty hand-written `.env`, apply moves it to `.env.local`
+or backs it up if `.env.local` already exists. Apply also backs up edits
+to a generated `.env`. Copy settings you need from `.env.bak` or the
+numbered backup into `.env.local`.
 Normally invoked indirectly via `./build.sh --setup` or `./setup_tui.sh`
 Save; run directly for non-interactive / scripted / CI use.
 
@@ -261,11 +277,21 @@ Subcommands:
   apply         Regenerate .env / .env.generated / compose.yaml.
                 A bare ./setup.sh (no subcommand) prints this help;
                 name `apply` explicitly to regenerate.
-  check-drift   Compare current system / setup.toml against
-                .env.generated's SETUP_* metadata. Exit 0 when in sync,
-                exit 1 (with drift descriptions on stderr) when a regen
-                is needed.
-                Used by build.sh / run.sh to decide auto-regen.
+EOF
+      case "${_LANG}" in
+        zh-TW) echo '  check-drift   設定同步時回傳 0。需要重新產生設定或有待搬移的舊設定檔時回傳 1，原因寫到 stderr。
+                build.sh 和 run.sh 依此判斷是否自動重新產生設定。' ;;
+        zh-CN) echo '  check-drift   设置同步时返回 0。需要重新生成配置或有待移动的旧配置文件时返回 1，原因写到 stderr。
+                build.sh 和 run.sh 据此判断是否自动重新生成配置。' ;;
+        ja) echo '  check-drift   同期済みなら 0、再生成が必要な場合や移動待ちの旧設定ファイルがある場合は 1 を返し、理由を stderr に出力します。
+                build.sh と run.sh はこの結果から自動再生成の要否を判断します。' ;;
+        *) echo "  check-drift   Compare current system / setup.toml against
+                .env.generated's SETUP_* metadata. Exit 0 when in sync.
+                Exit 1 if regeneration is needed or old configuration
+                files await backup. Reasons are printed on stderr.
+                Used by build.sh / run.sh to decide auto-regen." ;;
+      esac >&2
+      cat >&2 <<'EOF'
   set <section>.<key> <value> [--local]
                 Write a single value into <base-path>/setup.toml
                 (creates the section / key if missing). Validates
@@ -307,6 +333,8 @@ Subcommands:
                 Overwrite setup.toml with the template default. Existing
                 setup.toml, .env, and .env.generated are saved to
                 setup.toml.bak, .env.bak, and .env.generated.bak.
+                An existing backup with other content is kept; the new
+                one becomes .bak.1, .bak.2, and so on.
                 Without --yes, prompts for confirmation; non-tty
                 without --yes refuses to proceed.
   deploy [--stage S] [--output D] [--dry-run] [-y|--yes]
@@ -407,7 +435,13 @@ Apply-only options (ADR-00000036):
                         apply that would have to (a first-time bootstrap,
                         or a stale absolute source in the first
                         `[[volumes]]` entry) is refused instead, and the
-                        plain `apply` settles it.
+                        plain `apply` settles it. A missing absolute
+                        source triggers this rewrite only for a workspace
+                        mount targeting /home/<user>/work or /work
+                        supplied by setup.toml itself. If setup.local.toml
+                        or the file selected by --local-conf supplies the
+                        stale mount, --output proceeds with a warning and
+                        leaves both configuration files unchanged.
 
 Outputs (apply only — both derived artifacts, gitignored):
   <output>/.env.generated   Resolved variables + SETUP_* drift metadata

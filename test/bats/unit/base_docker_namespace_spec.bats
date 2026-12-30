@@ -303,10 +303,14 @@ EOS
   _expected="$("${_tmp}/script/test/test.sh" --test-tools-image)"
   assert [ -n "${_expected}" ]
   run bash "${_tmp}/script/stop.sh"
-  run cat "${DOCKER_CALLS_FILE}"
+  run grep -E ' argv=compose( |$)' "${DOCKER_CALLS_FILE}"
   rm -rf "${_tmp}"
-  assert_output --partial "TEST_TOOLS_IMAGE=${_expected}"
   refute_output --partial "TEST_TOOLS_IMAGE=<unset>"
+  run awk -v tag="TEST_TOOLS_IMAGE=${_expected}" '
+    $1 == tag && / down( |$)/ { found = 1 }
+    END { exit !found }
+  ' <<< "${output}"
+  assert_success
 }
 
 # why: exec asks the same file the same way (its running-service precheck is a

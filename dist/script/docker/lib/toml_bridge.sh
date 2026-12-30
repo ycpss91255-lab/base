@@ -104,10 +104,7 @@ _toml_bridge_tool_image_display() {
 # toml_bridge profile. _toml_bridge_resolve_image sets
 # _TOML_BRIDGE_RESOLVED and prints nothing; TOML_BRIDGE_IMAGE, when
 # non-empty, wins verbatim and is NOT provisioned.
-_toml_bridge_subtree_root() { tool_image_subtree_root toml_bridge; }
-_toml_bridge_dockerfile() { tool_image_dockerfile toml_bridge; }
 _toml_bridge_derive_image() { tool_image_derive toml_bridge; }
-_toml_bridge_ensure_image() { tool_image_ensure toml_bridge "${1:?"${FUNCNAME[0]}: missing image"}"; }
 _toml_bridge_resolve_image() { tool_image_resolve toml_bridge; }
 
 # _toml_bridge_use_native -- true when the bridge binary is installed

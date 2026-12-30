@@ -318,6 +318,7 @@ _driver_prelude() {
     # ${REPO_ROOT}/coverage, which here is the mounted checkout.
     _invalidate_coverage_head() { :; }
     _stamp_coverage_head() { :; }
+    _prepare_prev_release() { :; }
     export PATH="'"${MOCK_DIR}"':${PATH}"
     main --coverage-local
   '
@@ -347,6 +348,7 @@ _driver_prelude() {
     source /source/script/test/test.sh
     _invalidate_coverage_head() { :; }
     _stamp_coverage_head() { :; }
+    _prepare_prev_release() { :; }
     export PATH="'"${MOCK_DIR}"':${PATH}"
     main --coverage-local --jobs 3
   '

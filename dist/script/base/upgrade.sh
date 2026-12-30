@@ -766,24 +766,6 @@ _upgrade() {
   # instead, selected on the version interval the upgrade crosses, and run
   # from the init.sh resync at Step 3 below.
 
-  # NOTE: the `.env` -> `.env.local` rename is NOT called from here. It has
-  # to fire on the upgrade that CROSSES the naming change, and that upgrade
-  # is driven by the consumer's own vendored copy of this file, which
-  # predates the rename -- so a call added here would first run one release
-  # too late. It lives in init.sh instead, which Step 3 below re-runs from
-  # the freshly pulled subtree, and it gates on the file's CONTENT rather
-  # than on a version marker so it is inert everywhere else.
-
-  # NOTE: the relocation of a legacy per-repo `setup.toml` from under
-  # `config/` to the repo root is not called
-  # from here either, for the same reason. It used to be, and that is
-  # base#1086: a repo still carrying the old path is exactly a repo on
-  # v0.41.0 or earlier, whose vendored driver has never heard of the
-  # migration -- so the call fired one release too late, against a tree
-  # whose configuration the missed hop had already replaced with the
-  # template defaults. It lives in lib/setup_conf_migrate.sh, called from
-  # the Step 3 resync below.
-
   # Snapshot HEAD so the post-pull integrity check can roll back if
   # git-subtree corrupts the tree. Captured AFTER the pre-pull migration
   # commits, so a rollback preserves what they rewrote.
@@ -1219,8 +1201,8 @@ _warn_setup_conf_drift() {
 
 _usage() {
   cat >&2 <<EOF
-Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf]
-       (or, preferred: just base upgrade [VERSION])
+Usage: ./${TEMPLATE_REL}/dist/script/base/upgrade.sh [VERSION|--check|--gen-conf [--force]]
+       (or, preferred: just base upgrade [VERSION|--check|--gen-conf [--force]])
 
 Upgrade ${TEMPLATE_REL} subtree to the latest (or specified) version.
 
@@ -1230,6 +1212,8 @@ Arguments:
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
+  --force       Only after --gen-conf. Back up the existing setup.toml
+                before overwriting it.
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
@@ -1285,17 +1269,21 @@ main() {
   done
   set -- "${_args[@]+"${_args[@]}"}"
 
+  if (( $# > 0 )) && [[ -z "$1" ]]; then
+    _error upgrade_empty_version "Version cannot be empty"
+  fi
+
   case "${1:-}" in
     -h|--help|--check|--gen-conf|v*|"")
-      if (( $# > 1 )); then
-        _error upgrade_unknown_arg "Unknown argument: $2"
+      if [[ "${1:-}" == --gen-conf && "${2:-}" == --force ]]; then
+        (( $# <= 2 )) || _error upgrade_unknown_arg "Unknown argument: $3"
+      else
+        (( $# <= 1 )) || _error upgrade_unknown_arg "Unknown argument: $2"
       fi
       ;;
   esac
 
-  case "${1:-}" in
-    -h|--help) _usage ;;
-  esac
+  [[ "${1:-}" == -h || "${1:-}" == --help ]] && _usage
 
   # Refuse to run inside the base template source itself (ADR-00000011
   # sec.8). A vendored `.base/` subtree never carries `.git`; the base
@@ -1310,10 +1298,8 @@ main() {
 
   case "${1:-}" in
     --check) _check ;;
-    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" --gen-conf ;;
-    v*)
-      _upgrade "$1"
-      ;;
+    --gen-conf) "./${TEMPLATE_REL}/dist/script/base/init.sh" "$@" ;;
+    v*) _upgrade "$1" ;;
     "")
       local latest
       latest="$(_get_latest_version)"

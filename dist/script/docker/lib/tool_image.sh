@@ -79,12 +79,18 @@ tool_image_define() {
   _TOOL_IMAGE_ARGS[${_ns}]="${_args% }"
 }
 
-# _tool_image_display <ns> <kind> [image] [path] [rc] [out]
+# _tool_image_display <ns> <kind> [image] [path]
 #   The tool's display text for <kind>, as `display=<text>`.
 _tool_image_display() {
   local _ns="$1" _kind="$2"
   printf 'display=%s' "$("_${_ns}_tool_image_display" "${_kind}" "${3-}" \
-    "${4-}" "${5-}" "${6-}" "${_TOOL_IMAGE_LIB[${_ns}]}")"
+    "${4-}" "" "" "${_TOOL_IMAGE_LIB[${_ns}]}")"
+}
+
+_tool_image_build_failed_display() {
+  local _ns="$1" _image="$2" _path="$3" _rc="$4" _out="$5"
+  printf 'display=%s' "$("_${_ns}_tool_image_display" build_failed \
+    "${_image}" "${_path}" "${_rc}" "${_out}" "${_TOOL_IMAGE_LIB[${_ns}]}")"
 }
 
 # tool_image_subtree_root <ns>
@@ -212,8 +218,8 @@ tool_image_ensure() {
 
   _out="${_out//$'\n'/ }"
   _log_err "${_ns}" "${_ns}_build_failed" \
-    "$(_tool_image_display "${_ns}" build_failed "${_image}" "${_dockerfile}" \
-      "${_rc}" "${_out}")" \
+    "$(_tool_image_build_failed_display "${_ns}" "${_image}" \
+      "${_dockerfile}" "${_rc}" "${_out}")" \
     "image=${_image}" \
     "path=${_dockerfile}" \
     "status=${_rc}"

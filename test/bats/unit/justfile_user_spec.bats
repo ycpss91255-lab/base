@@ -235,6 +235,79 @@ teardown() {
   refute_output --partial "takes no extra args here"
 }
 
+@test "just docker start hands -t/--target to build and run (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start -t runtime
+  assert_success
+  assert_output "build -t runtime"$'\n'"run -t runtime"
+
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --target runtime
+  assert_success
+  assert_output "build --target runtime"$'\n'"run --target runtime"
+}
+
+@test "just docker start hands -C/--chdir to build and run (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start -C ../other
+  assert_success
+  assert_output "build -C ../other"$'\n'"run -C ../other"
+
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --chdir ../other
+  assert_success
+  assert_output "build --chdir ../other"$'\n'"run --chdir ../other"
+}
+
+@test "just docker start hands --lang to build and run (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --lang zh-TW
+  assert_success
+  assert_output "build --lang zh-TW"$'\n'"run --lang zh-TW"
+}
+
+@test "just docker start hands -v and -vv to build and run (base#2538)" {
+  local _flag
+  for _flag in -v --verbose -vv --very-verbose; do
+    run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start "${_flag}"
+    assert_success
+    assert_output "build ${_flag}"$'\n'"run ${_flag}"
+  done
+}
+
+@test "just docker start runs the positional TARGET it built, last one wins (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start runtime
+  assert_success
+  assert_output "build runtime"$'\n'"run -t runtime"
+
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start -t devel runtime
+  assert_success
+  assert_output "build -t devel runtime"$'\n'"run -t devel -t runtime"
+}
+
+@test "just docker start keeps build-only flags and their values from run (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --setup --reset-conf -y --no-cache --no-prune --clean-tools --gui off --gui=off --no-x11-cookie
+  assert_success
+  assert_output "build --setup --reset-conf -y --no-cache --no-prune --clean-tools --gui off --gui=off --no-x11-cookie"$'\n'"run"
+}
+
+@test "just docker start splits mixed shared and build-only flags in order (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start -C ../other --no-cache --lang ja --gui off -t runtime --dry-run
+  assert_success
+  assert_output "build -C ../other --no-cache --lang ja --gui off -t runtime --dry-run"$'\n'"run -C ../other --lang ja -t runtime --dry-run"
+}
+
+@test "just docker start does not run when the build stage fails (base#2538)" {
+  printf '#!/usr/bin/env bash\nexit 2\n' > "${TMP_REPO}/script/build.sh"
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start -t runtime
+  assert_failure 2
+  refute_line --partial "run -t"
+  refute_line "run"
+}
+
+@test "just docker start --help lists which flags reach both stages and which only build (base#2538)" {
+  run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" docker start --help
+  assert_success
+  assert_line --regexp '^ *Both stages: +-t/--target, -C/--chdir, --lang, --dry-run,$'
+  assert_line --regexp '^ *Build only: +--no-cache, --no-prune, --clean-tools,$'
+  refute_output --partial "Build flags forward to the build stage"
+}
+
 @test "just base upgrade forwards to ./.base/dist/script/base/upgrade.sh (#652, #654, ADR-00000011)" {
   run just --justfile "${TMP_REPO}/justfile" --working-directory "${TMP_REPO}" base upgrade v0.30.0
   assert_success

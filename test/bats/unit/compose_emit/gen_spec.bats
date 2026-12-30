@@ -1384,6 +1384,66 @@ DOCK
   assert_output "0"
 }
 
+_write_test_stage_first_dockerfile() {
+  cat > "${TEMP_DIR}/Dockerfile" <<'DOCK'
+FROM scratch AS sys
+FROM sys AS devel
+FROM devel AS devel-test
+FROM devel AS runtime
+DOCK
+}
+
+_write_devel_test_override() {
+  cat > "${TEMP_DIR}/setup.toml" <<'CONF'
+["stage:devel-test"]
+"gui.mode" = "off"
+CONF
+}
+
+@test "generate_compose_yaml does not warn about restart for a non-deployable stage when the policy is valid (base#2148)" {
+  export LOG_FORMAT=text SETUP_LANG=en
+  _write_test_stage_first_dockerfile
+  run --separate-stderr _gen_restart "unless-stopped"
+  assert_success
+  assert_equal "${stderr}" ""
+  run grep -cE '^    restart: unless-stopped$' "${COMPOSE_OUT}"
+  assert_output "1"
+}
+
+@test "generate_compose_yaml does not warn about restart for a non-deployable stage with overrides when the policy is valid (base#2148)" {
+  export LOG_FORMAT=text SETUP_LANG=en
+  _write_test_stage_first_dockerfile
+  _write_devel_test_override
+  run --separate-stderr _gen_restart "unless-stopped"
+  assert_success
+  assert_equal "${stderr}" ""
+  run grep -cE '^    restart: unless-stopped$' "${COMPOSE_OUT}"
+  assert_output "1"
+}
+
+@test "generate_compose_yaml names the invalid restart value when a non-deployable stage comes first (base#2148)" {
+  export LOG_FORMAT=text SETUP_LANG=en
+  _write_test_stage_first_dockerfile
+  run --separate-stderr _gen_restart "alwyas"
+  assert_success
+  assert_equal "$(grep -c 'restart is invalid' <<< "${stderr}")" "1"
+  [[ "${stderr}" == *"(restart=alwyas)"* ]]
+  run grep -cE '^    restart:' "${COMPOSE_OUT}"
+  assert_output "0"
+}
+
+@test "generate_compose_yaml names the invalid restart value when a non-deployable stage with overrides comes first (base#2148)" {
+  export LOG_FORMAT=text SETUP_LANG=en
+  _write_test_stage_first_dockerfile
+  _write_devel_test_override
+  run --separate-stderr _gen_restart "alwyas"
+  assert_success
+  assert_equal "$(grep -c 'restart is invalid' <<< "${stderr}")" "1"
+  [[ "${stderr}" == *"(restart=alwyas)"* ]]
+  run grep -cE '^    restart:' "${COMPOSE_OUT}"
+  assert_output "0"
+}
+
 # ── P3: per-stage device propagation redirect ───────────────
 
 @test "generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)" {

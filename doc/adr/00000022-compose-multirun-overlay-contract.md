@@ -261,6 +261,43 @@ channel fields (`name` / `container_name` / `network_mode` / `ipc` /
 (`container_name` is since gone from the dev-stack emitter entirely --
 see the 2026-08-26 amendment above; the field-deploy bundle keeps one.)
 
+**Amendment (#1233, 2026-12-11): the workspace mount is identified by its
+position.** The first entry of the resolved `[[volumes]]` list, addressed as
+`volumes.mount_1`, is the workspace mount. This is the same 1-based
+convention the table above publishes. Nothing else marks it: there is no
+dedicated key, and the target path is not consulted for workspace identity
+(the container path is only consulted by `apply` to decide whether a missing
+absolute host path may be rewritten as a stale workspace mount, #2929). A
+first entry with a custom target is the workspace, and a later entry with
+the default target (`/home/${USER_NAME}/work`) is not.
+
+- **A removal never hands the position to another mount.** Removing an entry
+  of a TOML array moves the later ones up, so base's writer refuses a save
+  that removes `volumes.mount_1` while another mount would take its place.
+  The file stays unchanged and the message says what to do (#1148).
+- **To mount no workspace, clear the entry**:
+  `setup.sh set volumes.mount_1 ""`. It keeps the position and moves no other
+  mount. Removing the only mount is also accepted, since nothing takes its
+  place.
+- **Whoever writes a `[[volumes]]` list decides its first entry.** The
+  refusal covers a removal through base's writer, not a hand edit and not a
+  `setup.local.toml` that declares its own list: that list replaces the
+  committed one (ADR-00000037), so its first entry is the workspace mount.
+- **`add` and TUI add start from slot 2 (#2929).** `setup.sh add
+  volumes.mount` and the TUI's volume list add never fill `volumes.mount_1`
+  when it is cleared or absent; they start from `volumes.mount_2` so slot 1
+  stays cleared. To set the workspace mount, use
+  `setup.sh set volumes.mount_1 <source>:<target>`.
+
+Two alternatives were rejected. A dedicated key, such as `[workspace]`, would
+need every downstream configuration migrated. Matching the target path would
+miss custom targets, and would need rules for duplicate matches and for
+`${USER_NAME}`. Either one needs a new ADR and a migration.
+
+`test/bats/unit/workspace_slot_spec.bats` and the `setup.sh remove` cases in
+`test/bats/unit/setup_spec.bats` check this through `setup.sh apply` and the
+reader.
+
 ### 4. Contract `multi_run` depends on (held, verified)
 
 - `compose.yaml` resolves via `docker compose --env-file .env.generated

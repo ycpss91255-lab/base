@@ -37,7 +37,7 @@ jobs:
   # seconds with a plain-language fix, before any archive work. The
   # declared requirement list is script/ci/preflight/release.manifest,
   # validated by script/ci/preflight.sh — both fetched from base at the
-  # SAME ref as this workflow (github.job_workflow_sha) so the validator
+  # SAME ref as this workflow (job.workflow_sha) so the validator
   # never drifts from the worker. The logic is tested under `just test`.
   # ────────────────────────────────────────────────────────────────
   preflight:
@@ -47,12 +47,33 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .preflight-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .preflight-base rev-parse HEAD)"
+          if ! expected="$(git -C .preflight-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
+            exit 1
+          fi
       - name: Validate caller contract (preflight)
         env:
           PREFLIGHT_INPUT_ARCHIVE_NAME_PREFIX: ${{ inputs.archive_name_prefix }}
@@ -76,16 +97,37 @@ jobs:
 
       # The archive payload is DECLARED (script/ci/release/archive.manifest)
       # and assembled by script/ci/release-archive.sh, both fetched from base
-      # at the SAME ref as this workflow (github.job_workflow_sha) so the
+      # at the SAME ref as this workflow (job.workflow_sha) so the
       # assembler never drifts from the worker — exactly as the preflight job
       # above fetches its validator. The logic is tested under `just test`;
       # this step is the wiring only.
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .release-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .release-base rev-parse HEAD)"
+          if ! expected="$(git -C .release-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
+            exit 1
+          fi
 
       # base#1143: the org's tag rulesets (base#1124) admit any commit that
       # passed CI, including one that went green in a PR that was never merged

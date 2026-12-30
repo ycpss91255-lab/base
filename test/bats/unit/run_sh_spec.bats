@@ -1324,3 +1324,847 @@ HOOK
   assert_output --partial "down --remove-orphans"
 }
 
+
+_seed_x11_compose() {
+  printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\n' \
+    > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  XHOST_LOG="${TEMP_DIR}/xhost.log"
+  export XHOST_LOG
+  : > "${XHOST_LOG}"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "${XHOST_LOG}"\n' \
+    > "${BIN_DIR}/xhost"
+  cat > "${SANDBOX}/compose.yaml"
+}
+
+_run_x11_target() {
+  DOCKER_IMAGE_PRESENT=true XDG_SESSION_TYPE=x11 \
+    run bash "${SANDBOX}/run.sh" "$@"
+  assert_success
+}
+
+@test "run.sh leaves the host X access list alone when the target has no X11 mount (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+    volumes:
+      - /srv/data:/data
+  headless:
+    extends:
+      service: devel
+    image: mock
+YAML
+  _run_x11_target -d
+  _run_x11_target -t headless -d
+  run cat "${XHOST_LOG}"
+  assert_output ""
+}
+
+@test "run.sh grants X access per stage: only the stage that mounts X11 (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+  gui:
+    image: mock
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+  headless:
+    extends:
+      service: devel
+    image: mock
+YAML
+  _run_x11_target -t headless -d
+  run cat "${XHOST_LOG}"
+  assert_output ""
+  _run_x11_target -t gui -d
+  run cat "${XHOST_LOG}"
+  assert_output --partial "+local:"
+}
+
+@test "run.sh grants X access to a stage that inherits the X11 mount from devel (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+  viewer:
+    extends:
+      service: devel
+    image: mock
+YAML
+  _run_x11_target -t viewer -d
+  run cat "${XHOST_LOG}"
+  assert_output --partial "+local:"
+}
+
+@test "run.sh keeps granting X access when compose.yaml does not describe the target (base#2665)" {
+  _seed_x11_compose <<'YAML'
+services:
+  devel:
+    image: mock
+YAML
+  _run_x11_target -t elsewhere -d
+  run cat "${XHOST_LOG}"
+  assert_output --partial "+local:"
+}
+
+@test "_x11_service_uses_display reads the mount of the service and of what it extends, nothing else (base#2665)" {
+  local _file="${TEMP_DIR}/x11-compose.yaml" _case
+  cat > "${_file}" <<'YAML'
+x-common:
+  devel:
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+services:
+  devel:
+    image: mock
+    # - /tmp/.X11-unix:/tmp/.X11-unix:ro
+    labels:
+      service: gui
+  "gui":
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+  viewer:
+    extends:
+      service: "middle"
+  middle:
+    extends:
+      service: 'gui'
+  loop-a:
+    extends:
+      service: loop-b
+  loop-b:
+    extends:
+      service: loop-a
+  headless:
+    image: mock
+  "quoted":
+    image: mock
+  quoted-child:
+    extends:
+      service: 'quoted'
+volumes:
+  headless:
+    driver_opts:
+      device: /tmp/.X11-unix
+YAML
+  for _case in "gui 0" "viewer 0" "middle 0" "undescribed 0" \
+      "devel 1" "headless 1" "loop-a 1" "quoted 1" "quoted-child 1"; do
+    run timeout 10 bash -c '
+      source /source/dist/script/docker/lib/x11_access.sh
+      _x11_service_uses_display "$1" "$2"
+    ' _ "${_file}" "${_case% *}"
+    assert_equal "${_case% *} ${status}" "${_case}"
+  done
+  run bash -c '
+    source /source/dist/script/docker/lib/x11_access.sh
+    _x11_service_uses_display "$1" devel
+  ' _ "${TEMP_DIR}/absent.yaml"
+  assert_success
+  assert_output ""
+}
+
+_owner_fixture() {
+  printf '%s\n' USER_NAME=tester IMAGE_NAME=mockimg DOCKER_HUB_USER=mockuser \
+    > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  : > "${SANDBOX}/compose.yaml"
+  mkdir -p "${TEMP_DIR}/other"
+  export OWNER_ROWS="${TEMP_DIR}/owner_rows" DOCKER_LOG="${TEMP_DIR}/docker_calls"
+  : > "${OWNER_ROWS}"
+  : > "${DOCKER_LOG}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  ps) cat "${OWNER_ROWS}" ;;
+  image) [[ -z "${IMAGE_ABSENT:-}" ]] ;;
+  compose)
+    [[ -z "${OTHER_ROW_ON:-}" || " $* " != *" ${OTHER_ROW_ON} "* ]] || printf '%b\n' "${OTHER_ROW}" >> "${OWNER_ROWS}"
+    case " $* " in
+      *" exec "*) [[ -z "${OTHER_ROW_ON_EXEC:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_EXEC}" >> "${OWNER_ROWS}" ;;
+    esac
+    ;;
+esac
+EOS
+  touch "${TEMP_DIR}/other/justfile"
+  export OTHER_ROW="cid-other\t${TEMP_DIR}/other"
+}
+
+@test "run.sh refuses a project another checkout holds and changes nothing (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _args
+  for _args in "" "-d" "--build -d" "-t runtime" "-t test -- true"; do
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    assert_output --partial "just docker setup set --local project.name mockuser-mockimg-2"
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh -d still restarts this checkout's own containers (base#1550)" {
+  _owner_fixture
+  ln -s "${SANDBOX}" "${TEMP_DIR}/link"
+  printf '%s\t%s\n' cid-own "${SANDBOX}" cid-moved "${TEMP_DIR}/moved-away" \
+    cid-link "${TEMP_DIR}/link" cid-unlabelled "" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "label=com.docker.compose.project=mockuser-mockimg "
+  assert_output --partial " down"
+  assert_output --partial " up -d devel"
+}
+
+@test "run.sh starts nothing when it cannot ask who owns the containers (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  ps) .*/  ps) echo "daemon says no" >\&2; exit 1 ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "daemon says no"
+  run grep -E ' (up|down|run|exec) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh --dry-run still previews while another checkout holds the project (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  run bash "${SANDBOX}/run.sh" --dry-run -d
+  assert_success
+  assert_output --partial " up -d devel"
+  run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh foreground exit spares a checkout that joined the project meanwhile (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  export OTHER_ROW_ON_EXEC="cid-other\t${TEMP_DIR}/other"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_success
+  assert_output --partial "${TEMP_DIR}/other"
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "rm cid-own"
+  refute_output --partial " down"
+  refute_output --regexp '(stop|rm) .*cid-other'
+}
+
+@test "run.sh looks again after the pre-run hook (base#1550)" {
+  _owner_fixture
+  mkdir -p "${SANDBOX}/script/hooks/pre"
+  printf '#!/usr/bin/env bash\nprintf "%%b\\n" "${OTHER_ROW}" >> "${OWNER_ROWS}"\n' > "${SANDBOX}/script/hooks/pre/run.sh"
+  chmod +x "${SANDBOX}/script/hooks/pre/run.sh"
+  local _args
+  for _args in "-d" "-- true"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh builds a missing image first, then looks again before it starts anything (base#1550)" {
+  _owner_fixture
+  export IMAGE_ABSENT=1 OTHER_ROW_ON=build
+  local _args
+  for _args in "-d" "-- true" "-t runtime" "--build -d"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh -d looks again after taking its own containers down (base#1550)" {
+  _owner_fixture
+  OTHER_ROW_ON=down run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+  run grep -E ' up ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh tries to pull a missing image and builds only when it is still missing (base#1550)" {
+  _owner_fixture
+  sed -i 's/^  compose)$/  compose)\n    [[ -z "${PULLED:-}" || " $* " != *" pull "* ]] || touch "${OWNER_ROWS}.pulled"/; s/^  image) .*/  image) [[ -e "${OWNER_ROWS}.pulled" ]] ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (pull|build|up) ' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' pull --ignore-pull-failures devel$'
+  assert_line --index 1 --regexp ' build devel$'
+  assert_line --index 2 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  PULLED=1 run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (pull|build|up) ' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' pull --ignore-pull-failures devel$'
+  assert_line --index 1 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -E ' (pull|build) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh starts normally after it built a missing image, and stops when that build fails (base#1550)" {
+  _owner_fixture
+  IMAGE_ABSENT=1 run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -nE ' (build|up)' "${DOCKER_LOG}"
+  assert_line --index 0 --regexp ' build devel$'
+  assert_line --index 1 --regexp ' up -d devel$'
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_success
+  run grep -E ' build' "${DOCKER_LOG}"
+  assert_failure
+  sed -i 's/^  compose)$/  compose)\n    [[ " $* " != *" build "* ]] || exit 3/' "${BIN_DIR}/docker"
+  : > "${DOCKER_LOG}"
+  IMAGE_ABSENT=1 run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  run grep -E ' (up|down) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+_build_sh_fixture() {
+  export BUILD_LOG="${TEMP_DIR}/build_calls"
+  : > "${BUILD_LOG}"
+  cat > "${SANDBOX}/build.sh" <<'EOS'
+#!/usr/bin/env bash
+printf 'build.sh %s\n' "$*" >> "${BUILD_LOG}"
+[[ -z "${OTHER_ROW_ON_BUILD_SH:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_BUILD_SH}" >> "${OWNER_ROWS}"
+EOS
+  chmod +x "${SANDBOX}/build.sh"
+}
+
+@test "run.sh refuses before it pulls or builds a missing image (base#1550)" {
+  _owner_fixture
+  _build_sh_fixture
+  export IMAGE_ABSENT=1
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _args
+  for _args in "-d" "--build -d" "-- true" "-t runtime"; do
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output ""
+    run grep -E ' (up|down|run|exec|build|pull)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh starts nothing once another checkout joins while build.sh runs (base#1550)" {
+  _owner_fixture
+  _build_sh_fixture
+  export IMAGE_ABSENT=1 OTHER_ROW_ON_BUILD_SH="${OTHER_ROW}"
+  local _args
+  for _args in "-d" "--build -d" "-- true" "-t runtime"; do
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    # shellcheck disable=SC2086
+    run bash "${SANDBOX}/run.sh" ${_args}
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output --partial "build.sh "
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "run.sh starts nothing once another checkout joins while compose pulls or builds the image (base#1550)" {
+  _owner_fixture
+  export IMAGE_ABSENT=1
+  local _step _args
+  for _step in pull build; do
+    for _args in "-d" "-- true" "-t runtime"; do
+      : > "${OWNER_ROWS}"
+      : > "${DOCKER_LOG}"
+      # shellcheck disable=SC2086
+      OTHER_ROW_ON="${_step}" run bash "${SANDBOX}/run.sh" ${_args}
+      assert_failure
+      assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+      run grep -E "^compose .* ${_step} " "${DOCKER_LOG}"
+      assert_success
+      run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+      assert_failure
+    done
+  done
+}
+
+@test "run.sh foreground exit removes nothing when it can no longer ask who owns the containers (base#1550)" {
+  _owner_fixture
+  printf 'cid-own\t%s\n' "${SANDBOX}" > "${OWNER_ROWS}"
+  sed -i 's/^  ps) .*/  ps) if grep -q " exec " "${DOCKER_LOG}"; then echo "daemon says no" >\&2; exit 1; fi; cat "${OWNER_ROWS}" ;;/' "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/run.sh" -- true
+  assert_output --partial "daemon says no"
+  run grep -E ' exec devel true$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E ' down( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+  assert_failure
+}
+
+@test "run.sh names the other checkout and both commands in every language (base#1550)" {
+  _owner_fixture
+  printf 'cid-other\t%s\n' "${TEMP_DIR}/other" > "${OWNER_ROWS}"
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/run.sh" --lang "${_lang}" -d
+    assert_failure
+    assert_output --partial ": ${TEMP_DIR}/other"
+    assert_line --regexp 'just docker setup set --local project.name mockuser-mockimg-2$'
+    assert_line --regexp "cd ${TEMP_DIR}/other && just docker stop\$"
+    case "${_lang}" in
+      en) assert_output --partial "belong to another checkout" ;;
+      zh-TW) assert_output --partial "屬於另一個 checkout" ;;
+      zh-CN) assert_output --partial "属于另一个 checkout" ;;
+      ja) assert_output --partial "別の checkout" ;;
+    esac
+  done
+}
+
+_downstream_fixture() {
+  DOWNSTREAM="${TEMP_DIR}/downstream"
+  mkdir -p "${DOWNSTREAM}/.base/dist/script/docker/lib" \
+           "${DOWNSTREAM}/.base/dist/script/docker/wrapper" \
+           "${DOWNSTREAM}/.base/dockerfile" \
+           "${DOWNSTREAM}/script" \
+           "${DOWNSTREAM}/config/docker"
+  cp /source/dist/script/docker/lib/* "${DOWNSTREAM}/.base/dist/script/docker/lib/"
+  cp "${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh" \
+     "${DOWNSTREAM}/.base/dist/script/docker/wrapper/setup.sh"
+  chmod +x "${DOWNSTREAM}/.base/dist/script/docker/wrapper/setup.sh"
+  ln -s /source/dist/script/docker/wrapper/run.sh "${DOWNSTREAM}/script/run.sh"
+  printf '%s\n' USER_NAME=tester IMAGE_NAME=mockimg DOCKER_HUB_USER=mockuser \
+    > "${DOWNSTREAM}/.env.generated"
+  : > "${DOWNSTREAM}/setup.toml"
+  : > "${DOWNSTREAM}/compose.yaml"
+  printf 'v0.43.0\n' > "${DOWNSTREAM}/.base/.version"
+  printf 'FROM alpine:3.20\n' > "${DOWNSTREAM}/.base/dockerfile/Dockerfile.test-tools"
+  export DOWNSTREAM
+  export IMAGE_STATE_DIR="${TEMP_DIR}/images"
+  export BUILD_LOG="${TEMP_DIR}/downstream_build.log"
+  export DOCKER_LOG="${TEMP_DIR}/downstream_docker.log"
+  export OWNER_ROWS="${TEMP_DIR}/downstream_owners"
+  mkdir -p "${IMAGE_STATE_DIR}" "${TEMP_DIR}/other"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  : > "${OWNER_ROWS}"
+  touch "${TEMP_DIR}/other/justfile"
+  export OTHER_ROW="cid-other\t${TEMP_DIR}/other"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_LOG}"
+case "$1" in
+  ps) cat "${OWNER_ROWS}" ;;
+  image)
+    [[ "$2" == "inspect" ]] || exit 0
+    _tag=""
+    for _a in "${@:3}"; do
+      case "${_a}" in
+        -*|*'{{'*) continue ;;
+        *:*) _tag="${_a##*:}"; break ;;
+      esac
+    done
+    [[ -n "${_tag}" && -e "${IMAGE_STATE_DIR}/${_tag}" ]]
+    ;;
+  compose)
+    if [[ " $* " == *" pull "* ]]; then
+      if [[ -n "${PULL_SUCCEEDS_FOR:-}" && " $* " == *" ${PULL_SUCCEEDS_FOR}"* ]]; then
+        : > "${IMAGE_STATE_DIR}/${PULL_SUCCEEDS_FOR}"
+      fi
+      exit 0
+    fi
+    if [[ " $* " == *" build "* ]]; then
+      if [[ " $* " != *" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0 "* \
+         && " $* " != *" --build-arg=TEST_TOOLS_IMAGE=test-tools:v0.43.0 "* ]]; then
+        printf 'failed to solve: base name (${TEST_TOOLS_IMAGE}) should not be blank\n' >&2
+        exit 1
+      fi
+      : > "${IMAGE_STATE_DIR}/${!#}"
+      exit 0
+    fi
+    exit 0
+    ;;
+esac
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+_downstream_build_stub() {
+  cat > "${DOWNSTREAM}/script/build.sh" <<'EOS'
+#!/usr/bin/env bash
+printf 'script/build.sh %s\n' "$*" >> "${BUILD_LOG}"
+[[ -z "${OTHER_ROW_ON_BUILD_SH:-}" ]] || printf '%b\n' "${OTHER_ROW_ON_BUILD_SH}" >> "${OWNER_ROWS}"
+_tgt="${!#}"
+[[ -z "${_tgt}" || "${_tgt}" == -* ]] || : > "${IMAGE_STATE_DIR}/${_tgt}"
+EOS
+  chmod +x "${DOWNSTREAM}/script/build.sh"
+}
+
+@test "run.sh delegates missing image builds to script/build.sh in downstream layout across -d, foreground, and -t (base#2165)" {
+  _downstream_fixture
+  _downstream_build_stub
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run grep -E '^script/build\.sh (.* )?devel$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* pull --ignore-pull-failures devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/devel"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -- true
+  assert_success
+  run grep -E '^script/build\.sh (.* )?devel$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* exec devel true$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/runtime"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -t runtime
+  assert_success
+  run grep -E '^script/build\.sh (.* )?runtime$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* pull --ignore-pull-failures runtime$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up runtime$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/devel"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  PULL_SUCCEEDS_FOR=devel run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output ""
+  run grep -E '^compose .* pull --ignore-pull-failures devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output ""
+  run grep -E '^compose .* (pull|build) ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
+
+@test "run.sh in downstream layout passes TEST_TOOLS_IMAGE through script/build.sh on first run (base#2165)" {
+  _downstream_fixture
+  ln -s /source/dist/script/docker/wrapper/build.sh "${DOWNSTREAM}/script/build.sh"
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -d
+  assert_success
+  run grep -E '^build (.* )?-t test-tools:v0\.43\.0 ' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
+
+@test "run.sh --build invokes script/build.sh in downstream layout with or without cached image (base#2165)" {
+  _downstream_fixture
+  _downstream_build_stub
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  : > "${IMAGE_STATE_DIR}/devel"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
+  assert_success
+  run grep -E '^script/build\.sh (.* )?test$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+
+  rm -f "${IMAGE_STATE_DIR}/devel" "${IMAGE_STATE_DIR}/test"
+  : > "${BUILD_LOG}"
+  : > "${DOCKER_LOG}"
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --build -d
+  assert_success
+  run grep -E '^script/build\.sh (.* )?test$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^script/build\.sh (.* )?devel$' "${BUILD_LOG}"
+  assert_success
+  run grep -E '^compose .* build ' "${DOCKER_LOG}"
+  assert_failure
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
+
+_assert_build_script_missing_msg() {
+  local _lang="$1"
+  local _msg="$2"
+  run printf '%s\n' "${_msg}"
+  assert_output --partial "script/build.sh"
+  assert_output --partial "just base init"
+  case "${_lang}" in
+    en)
+      assert_output --regexp '([Nn]ot found|[Mm]issing|[Dd]oes not exist)'
+      assert_output --regexp '[Nn]ot executable'
+      assert_output --regexp '([Ss]ymlink|[Ll]ink|[Rr]ecreate|[Rr]ebuild|[Rr]estore|[Rr]e-?wire)'
+      ;;
+    zh-TW)
+      assert_output --partial "不存在"
+      assert_output --partial "不可執行"
+      assert_output --regexp '(連結|重建)'
+      ;;
+    zh-CN)
+      assert_output --partial "不存在"
+      assert_output --partial "不可执行"
+      assert_output --regexp '(链接|重建)'
+      ;;
+    ja)
+      assert_output --regexp '(存在しない|存在しません|見つかりません|見つからない)'
+      assert_output --regexp '(実行不可|実行でき|実行可能では|実行権限)'
+      assert_output --regexp '(リンク|再作成|再構築|再生成)'
+      ;;
+  esac
+}
+
+@test "run.sh --build fails with an error when no build script exists (base#2165)" {
+  _downstream_fixture
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+  assert [ ! -e "${DOWNSTREAM}/script/build.sh" ]
+
+  local _lang _state _run_stderr
+  for _state in cached missing nonexec; do
+    case "${_state}" in
+      cached)
+        rm -f "${DOWNSTREAM}/script/build.sh"
+        : > "${IMAGE_STATE_DIR}/devel"
+        ;;
+      missing)
+        rm -f "${DOWNSTREAM}/script/build.sh" "${IMAGE_STATE_DIR}/devel"
+        ;;
+      nonexec)
+        rm -f "${IMAGE_STATE_DIR}/devel"
+        printf '#!/usr/bin/env bash\nexit 0\n' > "${DOWNSTREAM}/script/build.sh"
+        chmod 644 "${DOWNSTREAM}/script/build.sh"
+        assert [ -e "${DOWNSTREAM}/script/build.sh" ]
+        assert [ ! -x "${DOWNSTREAM}/script/build.sh" ]
+        ;;
+    esac
+    for _lang in en zh-TW zh-CN ja; do
+      : > "${DOCKER_LOG}"
+      run --separate-stderr env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --lang "${_lang}" --build -d
+      assert_failure
+      _run_stderr="${stderr}"
+      _assert_build_script_missing_msg "${_lang}" "${_run_stderr}"
+      run grep -E ' (up|down|run|exec|build)( |$)' "${DOCKER_LOG}"
+      assert_failure
+    done
+  done
+}
+
+@test "run.sh without a build script never runs compose build with a blank TEST_TOOLS_IMAGE (base#2165)" {
+  _downstream_fixture
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+  assert [ ! -e "${DOWNSTREAM}/script/build.sh" ]
+
+  local _state _lang _run_status _run_stderr
+  for _state in missing nonexec; do
+    if [[ "${_state}" == "nonexec" ]]; then
+      printf '#!/usr/bin/env bash\nexit 0\n' > "${DOWNSTREAM}/script/build.sh"
+      chmod 644 "${DOWNSTREAM}/script/build.sh"
+      assert [ -e "${DOWNSTREAM}/script/build.sh" ]
+      assert [ ! -x "${DOWNSTREAM}/script/build.sh" ]
+    fi
+    for _lang in en zh-TW zh-CN ja; do
+      : > "${DOCKER_LOG}"
+      run --separate-stderr env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --lang "${_lang}" -d
+      _run_status="${status}"
+      _run_stderr="${stderr}"
+      if grep -E '^compose .* build ' "${DOCKER_LOG}" >/dev/null; then
+        assert_equal "${_run_status}" 0
+        run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+        assert_success
+      else
+        assert [ "${_run_status}" -ne 0 ]
+        _assert_build_script_missing_msg "${_lang}" "${_run_stderr}"
+        run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+        assert_failure
+      fi
+    done
+  done
+}
+
+@test "run.sh refuses to start when another checkout joins during script/build.sh in downstream layout (base#2165)" {
+  _downstream_fixture
+  _downstream_build_stub
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+  export OTHER_ROW_ON_BUILD_SH="${OTHER_ROW}"
+
+  local _case
+  local -a _cmd
+  for _case in "-d" "-- true" "-t runtime" "--build -d"; do
+    rm -f "${IMAGE_STATE_DIR}/devel" "${IMAGE_STATE_DIR}/runtime" "${IMAGE_STATE_DIR}/test"
+    : > "${OWNER_ROWS}"
+    : > "${DOCKER_LOG}"
+    : > "${BUILD_LOG}"
+    read -r -a _cmd <<< "${_case}"
+    run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" "${_cmd[@]}"
+    assert_failure
+    assert_output --partial "belong to another checkout: ${TEMP_DIR}/other"
+    run cat "${BUILD_LOG}"
+    assert_output --partial "script/build.sh "
+    run grep -E ' (up|down|run|exec)( |$)|^(stop|rm) ' "${DOCKER_LOG}"
+    assert_failure
+  done
+}
+
+@test "just docker run -d as the first command builds with TEST_TOOLS_IMAGE and starts in downstream layout (base#2165)" {
+  command -v just > /dev/null 2>&1 \
+    || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
+  _downstream_fixture
+  mkdir -p "${DOWNSTREAM}/script/docker"
+  cp /source/dist/script/justfile "${DOWNSTREAM}/justfile"
+  cp /source/dist/script/docker/justfile.docker "${DOWNSTREAM}/script/docker/justfile.docker"
+  ln -s /source/dist/script/docker/wrapper/build.sh "${DOWNSTREAM}/script/build.sh"
+  assert [ ! -e "${DOWNSTREAM}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE just --justfile "${DOWNSTREAM}/justfile" \
+    --working-directory "${DOWNSTREAM}" docker run -d
+  assert_success
+  run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+  assert_success
+  run grep -E '^compose .* up -d devel$' "${DOCKER_LOG}"
+  assert_success
+}
+
+@test "run.sh -C builds the missing image of the repo it points at in downstream layout (base#2165)" {
+  _downstream_fixture
+  ln -s /source/dist/script/docker/wrapper/build.sh "${DOWNSTREAM}/script/build.sh"
+  local _target="${TEMP_DIR}/target"
+  cp -a "${DOWNSTREAM}" "${_target}"
+  assert [ ! -e "${_target}/build.sh" ]
+
+  run env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" -C "${_target}" -d
+  assert_success
+  run grep -E "^build .* ${_target}/\.base$" "${DOCKER_LOG}"
+  assert_success
+  run grep -E "^compose .*-f ${_target}/compose\.yaml .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$" "${DOCKER_LOG}"
+  assert_success
+  run grep -E "^compose .*-f ${_target}/compose\.yaml .* up -d devel$" "${DOCKER_LOG}"
+  assert_success
+  run grep -F -- "${DOWNSTREAM}/" "${DOCKER_LOG}"
+  assert_failure
+}
+
+_assert_build_image_unresolved_msg() {
+  local _lang="$1"
+  local _msg="$2"
+  local _tag="$3"
+  local _err_line
+  _err_line="$(printf '%s\n' "${_msg}" | grep '\[run\] ERROR:' || true)"
+  run printf '%s\n' "${_err_line}"
+  assert_output --partial "${_tag}"
+  assert_output --partial "compose.yaml"
+  refute_output --partial "just docker build"
+  refute_output --partial "should not be blank"
+  case "${_lang}" in
+    en)
+      assert_output --regexp '([Ff]inished|[Cc]ompleted|[Ss]ucceeded)'
+      assert_output --regexp '(not produced|did not produce|without producing|not created|still missing|not found)'
+      assert_output --regexp '([Cc]heck|[Vv]erify)'
+      assert_output --regexp 'image[[:space:]]+name'
+      assert_output --regexp '[Tt]arget'
+      ;;
+    zh-TW)
+      assert_output --regexp '(建置已完成|建置完成|建置成功)'
+      assert_output --regexp '(沒有產生|未產生|仍不存在)'
+      assert_output --partial "檢查"
+      assert_output --regexp '(映像名稱|映像名)'
+      assert_output --partial "目標"
+      ;;
+    zh-CN)
+      assert_output --regexp '(构建已完成|构建完成|构建成功)'
+      assert_output --regexp '(没有生成|未生成|没有产生|未产生|仍不存在)'
+      assert_output --partial "检查"
+      assert_output --regexp '(镜像名称|镜像名)'
+      assert_output --partial "目标"
+      ;;
+    ja)
+      assert_output --regexp '(ビルド.*(完了|成功)|ビルド後)'
+      assert_output --regexp '(生成され|作成され|見つかりません|存在しません|ありません)'
+      assert_output --regexp '(確認|チェック)'
+      assert_output --partial "イメージ名"
+      assert_output --regexp '(ターゲット|対象)'
+      ;;
+  esac
+}
+
+@test "run.sh never runs compose build with a blank TEST_TOOLS_IMAGE when script/build.sh leaves no image (base#2165)" {
+  _downstream_fixture
+  printf '#!/usr/bin/env bash\nprintf "script/build.sh %%s\\n" "$*" >> "${BUILD_LOG}"\n' \
+    > "${DOWNSTREAM}/script/build.sh"
+  chmod +x "${DOWNSTREAM}/script/build.sh"
+
+  local _lang _run_status _run_stderr
+  for _lang in en zh-TW zh-CN ja; do
+    : > "${BUILD_LOG}"
+    : > "${DOCKER_LOG}"
+    run --separate-stderr env -u TEST_TOOLS_IMAGE bash "${DOWNSTREAM}/script/run.sh" --lang "${_lang}" -d
+    _run_status="${status}"
+    _run_stderr="${stderr}"
+    refute_output --partial "should not be blank"
+    run cat "${BUILD_LOG}"
+    assert_output "script/build.sh devel"
+    if grep -E '^compose .* build ' "${DOCKER_LOG}" > /dev/null; then
+      assert_equal "${_run_status}" 0
+      run grep -E '^compose .* build .*--build-arg[= ]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0 devel$' "${DOCKER_LOG}"
+      assert_success
+    else
+      assert [ "${_run_status}" -ne 0 ]
+      _assert_build_image_unresolved_msg "${_lang}" "${_run_stderr}" "mockuser/mockimg:devel"
+      run grep -E ' (up|down|run|exec)( |$)' "${DOCKER_LOG}"
+      assert_failure
+    fi
+  done
+}

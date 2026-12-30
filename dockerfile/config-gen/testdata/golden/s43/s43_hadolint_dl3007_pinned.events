@@ -1,0 +1,2 @@
+dockerfile_patched	  Dockerfile patched: hadolint DL3007/DL3046/DL3003/DL3042/DL4006/DL3006/DL3066 (#567 m5, #946)
+dockerfile_migrations_reported	  Dockerfile migrations: 1 of 16 matched (hadolint), 1 file(s) rewritten	matched=1	available=16	names=hadolint	rewritten=1

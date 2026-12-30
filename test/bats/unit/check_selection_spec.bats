@@ -418,6 +418,235 @@ _diff_select() {
   assert_output "$(_expect all)"
 }
 
+_workflow_seed() {
+  _scratch_repo
+  mkdir -p .github/workflows
+  local _f
+  for _f in .github/workflows/ci.yaml .github/workflows/other.yml; do
+    printf '%s\n' 'name: CI' 'run-name: run' 'on: pull_request' 'concurrency:' \
+      '  group: g' 'jobs:' '  test:' '    name: test' '    runs-on: ubuntu-latest' \
+      '    steps:' '      - name: Say' '        run: echo hi' > "${_f}"
+  done
+  _commit workflows
+}
+
+_workflow_edit_select() {
+  git checkout -q -f -B "edit" main
+  sed -i "${1}" .github/workflows/ci.yaml
+  ! git diff --quiet || fail "BUG: no edit from: ${1}"
+  _commit "edit"
+  _diff_select
+}
+
+@test "check_selection: a workflow diff changing only the top-level name: selects no gated job (base#2216)" {
+  _workflow_seed
+  git checkout -q -b rename
+  sed -i '1s|.*|name: "PR_Push/CI_測試"|' .github/workflows/ci.yaml
+  sed -i "1s|.*|name: 'Build (arm64)'|" .github/workflows/other.yml
+  _commit rename
+  run _diff_select
+  assert_success
+  assert_output "$(_expect)"
+
+  printf 'more\n' >> doc/seed.md
+  _commit doc
+  run _diff_select
+  assert_success
+  assert_output "$(_expect)"
+
+  run _workflow_edit_select '1s/.*/name: Docker Build \& Smoke Test/'
+  assert_success
+  assert_output "$(_expect)"
+
+  run bash "${AT_BASE_SH}" --base main --event pull_request --diff
+  assert_success
+  assert_output "$(_expect)"
+}
+
+@test "check_selection: a renamed workflow whose content cannot be read selects every gated job with its reason (base#2216)" {
+  _workflow_seed
+  local _oid
+  _oid="$(git rev-parse main:.github/workflows/ci.yaml)"
+  git checkout -q -b rename
+  sed -i '1s/.*/name: New/' .github/workflows/ci.yaml .github/workflows/other.yml
+  _commit rename
+  rm -f ".git/objects/${_oid:0:2}/${_oid:2}"
+  run _diff_select
+  _assert_all_selected workflow_unreadable
+}
+
+@test "check_selection: a workflow diff with any change beside its top-level name: selects every gated job (base#2216)" {
+  _workflow_seed
+  local _edit
+  for _edit in \
+      '1s/.*/name: New/; s/echo hi/echo bye/' \
+      's/^    name: test$/    name: renamed/' \
+      's/^      - name: Say$/      - name: Shout/' \
+      's/^run-name: run$/run-name: other/' \
+      '1a\  name: x' \
+      '1a\name: again' \
+      '1i\# note' \
+      '1s/.*/name: New/; $a\# note' \
+      '1d' \
+      '1s/^/  /' \
+      '1s/$/\r/'; do
+    run _workflow_edit_select "${_edit}"
+    assert_success
+    assert_output "$(_expect all)"
+  done
+
+  git checkout -q -f -B code main
+  sed -i '1s/.*/name: New/' .github/workflows/ci.yaml
+  printf 'x\n' > script/ci/tool.sh
+  _commit code
+  run _diff_select
+  assert_success
+  assert_output "$(_expect all)"
+}
+
+@test "check_selection: a top-level name: that is not one plain or quoted line selects every gated job (base#2216)" {
+  _workflow_seed
+  local _value
+  for _value in 'name: \&wf CI' 'name: *wf' 'name: !!str CI' 'name: |' 'name: >-' \
+      'name: {a: b}' 'name: [a]' 'name: "CI' "name: 'CI" 'name: "a" b' \
+      'name: "a\\nb"' 'name: CI # note' 'name: a: b' 'name:CI' 'name:' \
+      'name: ""' 'name: null' 'name: ${{ github.ref }}' 'name: "${{ github.ref }}"' \
+      $'name: "CI\xe2\x80\xa8permissions: write-all"' $'name: "CI\xe2\x80\xa9"' \
+      $'name: "CI\xc2\x85"'; do
+    run _workflow_edit_select "1s/.*/${_value}/"
+    assert_success
+    assert_output "$(_expect all)"
+  done
+
+  git checkout -q -f -B nul main
+  { printf 'name: C\0I\n'; git show main:.github/workflows/ci.yaml | tail -n +2; } \
+    > .github/workflows/ci.yaml
+  _commit nul
+  run _diff_select
+  assert_success
+  assert_output "$(_expect all)"
+
+  git checkout -q -f main
+  sed -i '1s/.*/name: \&wf CI/; s/^    name: test$/    name: *wf/' .github/workflows/ci.yaml
+  _commit anchor
+  run _workflow_edit_select '1s/.*/name: New/'
+  assert_success
+  assert_output "$(_expect all)"
+
+  git checkout -q -f main
+  sed -i '1s/.*/name: CI\n\n  continued/' .github/workflows/ci.yaml
+  _commit continued
+  run _workflow_edit_select '1s/.*/name: "CI"/'
+  assert_success
+  assert_output "$(_expect all)"
+}
+
+@test "check_selection: a renamed workflow whose name another file reads selects every gated job (base#2216)" {
+  _workflow_seed
+  local _line
+  for _line in \
+      'on: {workflow_run: {workflows: [CI]}}' \
+      "if: github.workflow == 'CI'" \
+      "if: GitHub . Workflow == 'CI'" \
+      "if: github['workflow'] == 'CI'" \
+      'run: echo "${GITHUB_WORKFLOW}"' \
+      'env: {G: "${{ toJSON(github) }}"}'; do
+    git checkout -q -f -B reader main
+    printf '%s\n' "${_line}" > .github/workflows/reader.yaml
+    _commit reader
+    git checkout -q -B rename reader
+    sed -i '1s/.*/name: New/' .github/workflows/ci.yaml
+    _commit rename
+    run bash "${SELECTION_SH}" --event pull_request --base reader
+    assert_success
+    assert_output "$(_expect all)"
+    run bash -c 'cd doc && bash "$1" --event pull_request --base reader' _ "${SELECTION_SH}"
+    assert_success
+    assert_output "$(_expect all)"
+  done
+
+  git checkout -q -f -B reader main
+  printf '%s\n' 'echo "${GITHUB_WORKFLOW}"' > script/ci/reader.sh
+  _commit reader
+  git checkout -q -B rename reader
+  sed -i '1s/.*/name: New/' .github/workflows/ci.yaml
+  _commit rename
+  run bash "${SELECTION_SH}" --event pull_request --base reader
+  assert_success
+  assert_output "$(_expect all)"
+  run bash -c 'cd doc && bash "$1" --event pull_request --base reader' _ "${SELECTION_SH}"
+  assert_success
+  assert_output "$(_expect all)"
+}
+
+@test "check_selection: a renamed workflow keeps its answer only while one concurrency group reads the name (base#2216)" {
+  _workflow_seed
+  sed -i 's/^  group: g$/  group: ${{ github.workflow }}-${{ github.ref }}/' .github/workflows/ci.yaml
+  _commit group
+  run _workflow_edit_select '1s/.*/name: New/'
+  assert_success
+  assert_output "$(_expect)"
+
+  git checkout -q -f main
+  sed -i 's/^  group: g$/  group: ${{ github.workflow }}-${{ github.ref }}/' .github/workflows/other.yml
+  _commit groups
+  run _workflow_edit_select '1s/.*/name: New/'
+  assert_success
+  assert_output "$(_expect all)"
+}
+
+@test "check_selection: a workflow added, deleted, moved or made executable selects every gated job (base#2216)" {
+  _workflow_seed
+  git checkout -q -b added
+  printf 'name: New\non: push\n' > .github/workflows/new.yaml
+  _commit added
+  run _diff_select
+  assert_success
+  assert_output "$(_expect all)"
+
+  git checkout -q -B deleted main
+  git rm -q .github/workflows/other.yml
+  _commit deleted
+  run _diff_select
+  assert_output "$(_expect all)"
+
+  git checkout -q -B moved main
+  git mv .github/workflows/other.yml .github/workflows/moved.yml
+  _commit moved
+  run _diff_select
+  assert_output "$(_expect all)"
+
+  git checkout -q -B exec main
+  sed -i '1s/.*/name: New/' .github/workflows/ci.yaml
+  git add .github/workflows/ci.yaml
+  git update-index --chmod=+x .github/workflows/ci.yaml
+  git -c user.name=t -c user.email=t@t commit -q -m exec
+  run _diff_select
+  assert_output "$(_expect all)"
+}
+
+@test "check_selection: a top-level name: outside .github/workflows, or a workflow path without its diff, selects every gated job (base#2216)" {
+  _workflow_seed
+  local _f
+  for _f in compose.yaml dist/.github/workflows/w.yaml .github/workflows/sub/w.yaml \
+      .github/workflows/w.txt .github/w.yaml; do
+    git checkout -q -f main
+    mkdir -p "$(dirname "${_f}")"
+    printf 'name: a\non: push\n' > "${_f}"
+    _commit seed
+    git checkout -q -B rename main
+    printf 'name: b\non: push\n' > "${_f}"
+    _commit rename
+    run _diff_select
+    assert_success
+    assert_output "$(_expect all)"
+  done
+
+  run _select pull_request .github/workflows/ci.yaml
+  assert_success
+  assert_output "$(_expect all)"
+}
+
 # why: cycle 28. The base map is run from a scratch directory, so it must
 # read nothing but the deny list beside it: a working tree with NO
 # selection files still gets the base map's answer.

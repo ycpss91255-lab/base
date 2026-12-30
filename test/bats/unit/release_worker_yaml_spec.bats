@@ -41,7 +41,7 @@
 #
 # - Archive step delegates to the assembler + its declared manifest
 #
-# - Assembler is version-matched to the worker (`job_workflow_sha`, checkout
+# - Assembler is version-matched to the worker (`job.workflow_sha`, checkout
 # path)
 #
 # - Caller input reaches the step via `env:`, never run-block interpolation
@@ -89,13 +89,13 @@ setup() {
 
 # ── the assembler is version-matched to the worker ───────────────────────────
 
-@test "release-worker.yaml: release job checks out base at github.job_workflow_sha (#914)" {
+@test "release-worker.yaml: release job checks out base at job.workflow_sha (#914)" {
   # Same rule the preflight job follows: the script the worker runs must
   # come from the SAME ref as the worker, or a consumer pinned to an old
   # tag would run today's assembler against yesterday's contract.
-  run code_grep -c 'ref: ${{ github.job_workflow_sha }}' "${WF}"
+  run yq -r '.jobs.release.steps[] | select(.uses // "" | test("^actions/checkout@")) | select(.with.repository == "ycpss91255-lab/base") | .with.ref' "${WF}"
   assert_success
-  assert_output "2"
+  assert_output '${{ job.workflow_sha }}'
 }
 
 @test "release-worker.yaml: the base checkout the archive step runs is the one it reads (#914)" {

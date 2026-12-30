@@ -807,17 +807,15 @@ EOF
 # why: apply writes into the base path, so a dropped value has to stop the
 # run and say which flag lost it.
 @test "apply subcommand returns error when --base-path value is missing" {
-  run -127 bash -c "source /source/dist/script/docker/wrapper/setup.sh; main apply --base-path"
-  # 127 is also what a missing main returns, so the message decides
-  # (base#2174).
-  assert_output --partial "--base-path requires a value"
+  run -2 bash /source/dist/script/docker/wrapper/setup.sh apply --base-path
+  assert_line "[setup] ERROR: --base-path requires a value"
 }
 
 # why: --lang is parsed by its own arm, so the --base-path case does not
 # cover it.
 @test "apply subcommand returns error when --lang value is missing" {
-  run -127 bash -c "source /source/dist/script/docker/wrapper/setup.sh; main apply --lang"
-  assert_output --partial "--lang requires a value"
+  run -2 bash /source/dist/script/docker/wrapper/setup.sh apply --lang
+  assert_line "[setup] ERROR: --lang requires a value"
 }
 
 @test "apply --lang zh-TW sets Chinese messages for full run" {
@@ -1535,13 +1533,8 @@ EOF
   assert_line "volumes	mount_2	${_data}:/data"
 }
 
-# why: base#1148, the other face of the same promotion. When the bind
-# compacted into slot 1 names a source that does NOT exist on this
-# machine, the reconciliation does not stay quiet: it reads it as a stale
-# absolute path, WARNs `conf_mount_stale_path`, and rewrites slot 1 to
-# the portable workspace mount -- so the operator's own bind is gone from
-# the file on the next apply, replaced by a workspace mount they did not
-# ask for. With the removal refused there is nothing in slot 1 but the
+# why: base#1148, the other face of the same promotion.
+# With the removal refused there is nothing in slot 1 but the
 # workspace bind, so the reconciliation says nothing and writes nothing.
 @test "setup.sh remove: a refused slot-1 removal leaves no bind for the stale-path rewrite to overwrite" {
   local _repo="${TEMP_DIR}/wsrepo"
@@ -1558,8 +1551,7 @@ EOF
   local _ws=""
   run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
   assert_success
-  refute_output --partial 'conf_mount_stale_path'
-  refute_output --partial 'does not exist on this machine'
+  refute_output --partial 'was not found on this machine'
 
   run toml_bridge_parse "${_repo}/setup.toml" --kv
   assert_success
@@ -2258,4 +2250,858 @@ EOF
     || fail "a parse failure was reported as a missing key: ${stderr}"
   run cmp "${TEMP_DIR}/before.toml" "${TEMP_DIR}/setup.toml"
   assert_success
+}
+
+_run_setup_apply_in() {
+  local _repo="$1"
+  run bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply --base-path "$1" 2>&1
+  ' _ "${_repo}"
+}
+
+_assert_local_stale_warn() {
+  local _out="$1" _mount="$2" _warn_line=""
+  _warn_line="$(printf '%s\n' "${_out}" | grep 'WARN' | grep -F 'setup.local.toml' | grep -F -- "${_mount}" || true)"
+  [[ -n "${_warn_line}" ]] || fail "expected WARN line naming setup.local.toml and '${_mount}', got: ${_out}"
+  [[ "${_out}" != *"Replaced it in"* ]] || fail "unexpected rewrite claim in output: ${_out}"
+  [[ "${_out}" != *"Commit the updated setup.toml"* ]] || fail "unexpected commit hint in output: ${_out}"
+}
+
+@test "apply keeps setup.toml and setup.local.toml untouched when stale workspace mount comes from setup.local.toml (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/srv/mine"
+target = "/workspace"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  _run_setup_apply_in "${_repo}"
+  assert_success
+  _assert_local_stale_warn "${output}" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+  assert [ ! -e "${_repo}/setup.toml.bak" ]
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	/srv/mine:/workspace'
+
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "apply keeps setup.toml untouched when setup.local.toml has stale /work mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/srv/mine"
+target = "/workspace"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  _run_setup_apply_in "${_repo}"
+  assert_success
+  _assert_local_stale_warn "${output}" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "apply still rewrites stale workspace mount in setup.toml when setup.local.toml does not define volumes (#3139)" {
+  local _repo_plain="${TEMP_DIR}/repo_plain"
+  local _repo_local="${TEMP_DIR}/repo_local"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo_plain}" "${_repo_local}"
+  local _plain_real _local_real
+  _plain_real="$(cd "${_repo_plain}" && pwd -P)"
+  _local_real="$(cd "${_repo_local}" && pwd -P)"
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_plain}/setup.toml"
+  _run_setup_apply_in "${_repo_plain}"
+  assert_success
+  assert_output --partial "Replaced it in ${_repo_plain}/setup.toml"
+  assert_output --partial "'${_mount}'"
+  run toml_bridge_parse "${_repo_plain}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	${WS_PATH}:/home/${USER_NAME}/work'
+  run grep '^WS_PATH=' "${_repo_plain}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_plain_real}"
+  run grep -F -- '- ${WS_PATH}:/home/${USER_NAME}/work' "${_repo_plain}/compose.yaml"
+  assert_success
+  run grep -F -- "${_absent}" "${_repo_plain}/compose.yaml"
+  assert_failure
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_local}/setup.toml"
+  cat > "${_repo_local}/setup.local.toml" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  cp "${_repo_local}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  _run_setup_apply_in "${_repo_local}"
+  assert_success
+  assert_output --partial "Replaced it in ${_repo_local}/setup.toml"
+  assert_output --partial "'${_mount}'"
+  run cmp "${_repo_local}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+  run toml_bridge_parse "${_repo_local}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	${WS_PATH}:/home/${USER_NAME}/work'
+  run grep '^WS_PATH=' "${_repo_local}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_local_real}"
+  run grep -F -- '- ${WS_PATH}:/home/${USER_NAME}/work' "${_repo_local}/compose.yaml"
+  assert_success
+  run grep -F -- "${_absent}" "${_repo_local}/compose.yaml"
+  assert_failure
+}
+
+@test "_reconcile_workspace_path keeps cleared slot 1 in setup.toml when setup.local.toml has stale workspace mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = ""
+target = ""
+
+[[volumes]]
+source = "/data"
+target = "/data"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  local -a _vk=() _vv=()
+  _load_setup_conf "${_repo}" "volumes" _vk _vv
+  local _ws="" _warn="${TEMP_DIR}/reconcile_cleared.warn" _got=""
+  _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws >"${_warn}" 2>&1
+  assert_equal "${_ws}" "${_repo_real}"
+  _assert_local_stale_warn "$(cat "${_warn}")" "${_mount}"
+  _get_conf_value _vk _vv "mount_1" "" _got
+  assert_equal "${_got}" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	'
+  assert_line 'volumes	mount_2	/data:/data'
+
+  _run_setup_apply_in "${_repo}"
+  assert_success
+  _assert_local_stale_warn "${output}" "${_mount}"
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "_reconcile_workspace_path keeps setup.toml without volumes untouched when setup.local.toml has stale workspace mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[network]
+mode = "host"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  local -a _vk=() _vv=()
+  _load_setup_conf "${_repo}" "volumes" _vk _vv
+  local _ws="" _warn="${TEMP_DIR}/reconcile_novol.warn"
+  _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws >"${_warn}" 2>&1
+  assert_equal "${_ws}" "${_repo_real}"
+  _assert_local_stale_warn "$(cat "${_warn}")" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  refute_output --partial 'volumes	'
+}
+
+@test "apply and _reconcile_workspace_path keep both files untouched when both setup.toml and setup.local.toml have stale workspace paths (#3139)" {
+  local _case _repo _repo_real _shared_absent _local_absent _local_mount
+  for _case in diff same; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    _repo_real="$(cd "${_repo}" && pwd -P)"
+    _shared_absent="${TEMP_DIR}/absent/shared-${_case}"
+    if [[ "${_case}" == same ]]; then
+      _local_absent="${_shared_absent}"
+    else
+      _local_absent="${TEMP_DIR}/absent/local-${_case}"
+    fi
+    _local_mount="${_local_absent}:/home/\${USER_NAME}/work"
+
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${_shared_absent}" > "${_repo}/setup.toml"
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${_local_absent}" > "${_repo}/setup.local.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup_local_${_case}.before"
+
+    local -a _vk=() _vv=()
+    _load_setup_conf "${_repo}" "volumes" _vk _vv
+    local _ws="" _warn="${TEMP_DIR}/reconcile_${_case}.warn"
+    _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws >"${_warn}" 2>&1
+    assert_equal "${_ws}" "${_repo_real}"
+    _assert_local_stale_warn "$(cat "${_warn}")" "${_local_mount}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup_local_${_case}.before"
+    assert_success
+
+    _run_setup_apply_in "${_repo}"
+    assert_success
+    _assert_local_stale_warn "${output}" "${_local_mount}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup_local_${_case}.before"
+    assert_success
+    run grep '^WS_PATH=' "${_repo}/.env.generated"
+    assert_success
+    assert_output "WS_PATH=${_repo_real}"
+    run grep -F -- "- ${_local_mount}" "${_repo}/compose.yaml"
+    assert_success
+  done
+}
+
+_run_setup_apply_args() {
+  run bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    main apply "$@" 2>&1
+  ' _ "$@"
+}
+
+_assert_override_stale_warn() {
+  local _out="$1" _file_label="$2" _mount="$3" _warn_line=""
+  _warn_line="$(printf '%s\n' "${_out}" | grep 'WARN' | grep -F -- "${_file_label}" | grep -F -- "${_mount}" || true)"
+  [[ -n "${_warn_line}" ]] || fail "expected WARN line naming ${_file_label} and '${_mount}', got: ${_out}"
+  [[ "${_warn_line}" != *"setup.local.toml"* ]] || fail "expected WARN line to name ${_file_label} rather than setup.local.toml: ${_warn_line}"
+  [[ "${_out}" != *"Replaced it in"* ]] || fail "unexpected rewrite claim in output: ${_out}"
+  [[ "${_out}" != *"Commit the updated setup.toml"* ]] || fail "unexpected commit hint in output: ${_out}"
+}
+
+@test "apply --local-conf keeps setup.toml and override file untouched when stale workspace mount comes from --local-conf (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _override="${TEMP_DIR}/override.toml"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = "/srv/mine"
+target = "/workspace"
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_override}"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_override}" "${TEMP_DIR}/override.toml.before"
+
+  _run_setup_apply_args --base-path "${_repo}" --local-conf "${_override}"
+  assert_success
+  _assert_override_stale_warn "${output}" "override.toml" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_override}" "${TEMP_DIR}/override.toml.before"
+  assert_success
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	/srv/mine:/workspace'
+
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_repo}/compose.yaml"
+  assert_success
+}
+
+@test "apply --local-conf with --output succeeds without mutating setup.toml when --local-conf has stale workspace mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _out_dir="${TEMP_DIR}/out"
+  local _override="${TEMP_DIR}/override.toml"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}" "${_out_dir}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = ""
+target = ""
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_override}"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_override}" "${TEMP_DIR}/override.toml.before"
+
+  _run_setup_apply_args --base-path "${_repo}" --local-conf "${_override}" --output "${_out_dir}"
+  assert_success
+  _assert_override_stale_warn "${output}" "override.toml" "${_mount}"
+
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_override}" "${TEMP_DIR}/override.toml.before"
+  assert_success
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	'
+
+  run grep '^WS_PATH=' "${_out_dir}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  run grep -F -- "- ${_mount}" "${_out_dir}/compose.yaml"
+  assert_success
+}
+
+@test "apply --local-conf keeps both files untouched when both setup.toml and --local-conf have stale workspace paths (#3139)" {
+  local _repo_both="${TEMP_DIR}/repo_both"
+  local _repo_ctrl="${TEMP_DIR}/repo_ctrl"
+  local _override_both="${TEMP_DIR}/override_both.toml"
+  local _override_ctrl="${TEMP_DIR}/override_ctrl.toml"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo_both}" "${_repo_ctrl}"
+  local _both_real _ctrl_real
+  _both_real="$(cd "${_repo_both}" && pwd -P)"
+  _ctrl_real="$(cd "${_repo_ctrl}" && pwd -P)"
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_both}/setup.toml"
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_override_both}"
+  cp "${_repo_both}/setup.toml" "${TEMP_DIR}/setup_both.before"
+  cp "${_override_both}" "${TEMP_DIR}/override_both.before"
+
+  _run_setup_apply_args --base-path "${_repo_both}" --local-conf "${_override_both}"
+  assert_success
+  _assert_override_stale_warn "${output}" "override_both.toml" "${_mount}"
+  run cmp "${_repo_both}/setup.toml" "${TEMP_DIR}/setup_both.before"
+  assert_success
+  run cmp "${_override_both}" "${TEMP_DIR}/override_both.before"
+  assert_success
+  run grep '^WS_PATH=' "${_repo_both}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_both_real}"
+  run grep -F -- "- ${_mount}" "${_repo_both}/compose.yaml"
+  assert_success
+
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo_ctrl}/setup.toml"
+  cat > "${_override_ctrl}" <<'EOF'
+[gui]
+mode = "off"
+EOF
+  cp "${_override_ctrl}" "${TEMP_DIR}/override_ctrl.before"
+
+  _run_setup_apply_args --base-path "${_repo_ctrl}" --local-conf "${_override_ctrl}"
+  assert_success
+  assert_output --partial "Replaced it in ${_repo_ctrl}/setup.toml"
+  assert_output --partial "'${_mount}'"
+  run cmp "${_override_ctrl}" "${TEMP_DIR}/override_ctrl.before"
+  assert_success
+  run toml_bridge_parse "${_repo_ctrl}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	${WS_PATH}:/home/${USER_NAME}/work'
+  run grep '^WS_PATH=' "${_repo_ctrl}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_ctrl_real}"
+}
+
+@test "apply re-detects WS_PATH over an inherited value when setup.local.toml has a stale workspace mount (#3139)" {
+  local _repo="${TEMP_DIR}/repo"
+  local _inherited="${TEMP_DIR}/inherited"
+  local _absent="${TEMP_DIR}/absent/other-work"
+  local _mount="${_absent}:/home/\${USER_NAME}/work"
+  mkdir -p "${_repo}" "${_inherited}"
+  local _repo_real
+  _repo_real="$(cd "${_repo}" && pwd -P)"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[volumes]]
+source = ""
+target = ""
+EOF
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${_absent}" > "${_repo}/setup.local.toml"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  cp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+
+  WS_PATH="${_inherited}" _run_setup_apply_args --base-path "${_repo}"
+  assert_success
+  local _apply_output="${output}"
+  run grep '^WS_PATH=' "${_repo}/.env.generated"
+  assert_success
+  assert_output "WS_PATH=${_repo_real}"
+
+  _assert_local_stale_warn "${_apply_output}" "${_mount}"
+  run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup.toml.before"
+  assert_success
+  run cmp "${_repo}/setup.local.toml" "${TEMP_DIR}/setup.local.toml.before"
+  assert_success
+}
+
+@test "_reconcile_workspace_path fails without rewriting files when reading local conf fails on second read (#3139)" {
+  local _case _repo _local_file _absent _ws _reconcile_out _expect_mount
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    _absent="${TEMP_DIR}/absent/${_case}-work"
+    mkdir -p "${_repo}"
+    if [[ "${_case}" == default ]]; then
+      _local_file="${_repo}/setup.local.toml"
+      _expect_mount='/srv/mine:/workspace'
+      printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    else
+      _local_file="${TEMP_DIR}/override.toml"
+      _expect_mount=''
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${_absent}" > "${_local_file}"
+    local -a _vk=() _vv=()
+    if [[ "${_case}" == override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    else
+      _load_setup_conf "${_repo}" "volumes" _vk _vv
+    fi
+    # toml-fixture-lint: allow broken TOML forces the second personal-conf read to fail
+    printf '[[volumes]]\nsource = "unterminated\n' > "${_local_file}"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    if [[ "${_case}" == override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" run _reconcile_workspace_path \
+        "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    else
+      run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    fi
+    assert_failure
+    _reconcile_out="${output}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+    [[ "${_reconcile_out}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_reconcile_out}"
+    run toml_bridge_parse "${_repo}/setup.toml" --kv
+    assert_success
+    assert_line "volumes	mount_1	${_expect_mount}"
+  done
+}
+
+@test "apply stops without rewriting files or generating output when the personal conf becomes unreadable mid-run (#3139)" {
+  local _case _repo _personal _apply_output _real_stat
+  local -a _args=()
+  _real_stat="$(command -v stat)"
+  # toml-fixture-lint: allow broken TOML makes the personal conf unreadable mid-run
+  printf '[[volumes]]\nsource = "unterminated\n' > "${TEMP_DIR}/broken.toml"
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    _args=(--base-path "${_repo}")
+    _personal="${_repo}/setup.local.toml"
+    if [[ "${_case}" == override ]]; then
+      _personal="${TEMP_DIR}/override.toml"
+      _args+=(--local-conf "${_personal}")
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${TEMP_DIR}/absent/${_case}-work" > "${_personal}"
+    mock_cmd stat "if [[ \"\$*\" == *'/dev/dri/'* ]]; then
+  cat '${TEMP_DIR}/broken.toml' > '${_personal}'
+  : > '${TEMP_DIR}/broken_${_case}'
+fi
+exec '${_real_stat}' \"\$@\""
+
+    SETUP_DETECT_DRI_GROUPS="" _run_setup_apply_args "${_args[@]}"
+    _apply_output="${output}"
+    assert_failure
+    assert [ -e "${TEMP_DIR}/broken_${_case}" ]
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_personal}" "${TEMP_DIR}/broken.toml"
+    assert_success
+    [[ "${_apply_output}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_apply_output}"
+    assert [ ! -e "${_repo}/compose.yaml" ]
+    assert [ ! -e "${_repo}/.env.generated" ]
+  done
+}
+
+@test "direct setup.sh apply stops without generating output when bootstrapping setup.toml fails (#3139)" {
+  local _mode _repo_link _repo_write _real_mktemp
+  _real_mktemp="$(command -v mktemp)"
+  for _mode in direct sourced; do
+    _repo_link="${TEMP_DIR}/repo_link_${_mode}"
+    mkdir -p "${_repo_link}"
+    ln -s "${TEMP_DIR}/missing/setup.toml" "${_repo_link}/setup.toml"
+    if [[ "${_mode}" == direct ]]; then
+      run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_repo_link}"
+    else
+      _run_setup_apply_args --base-path "${_repo_link}"
+    fi
+    assert_failure
+    assert [ ! -e "${_repo_link}/compose.yaml" ]
+    assert [ ! -e "${_repo_link}/.env.generated" ]
+  done
+
+  mock_cmd mktemp "case \"\${1-}\" in
+  *setup.toml.*)
+    : > '${TEMP_DIR}/mktemp_hit'
+    exit 1
+    ;;
+esac
+exec '${_real_mktemp}' \"\$@\""
+
+  for _mode in direct sourced; do
+    _repo_write="${TEMP_DIR}/repo_write_${_mode}"
+    mkdir -p "${_repo_write}"
+    rm -f "${TEMP_DIR}/mktemp_hit"
+    if [[ "${_mode}" == direct ]]; then
+      run bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_repo_write}"
+    else
+      _run_setup_apply_args --base-path "${_repo_write}"
+    fi
+    assert_failure
+    assert [ -e "${TEMP_DIR}/mktemp_hit" ]
+    assert [ ! -e "${_repo_write}/compose.yaml" ]
+    assert [ ! -e "${_repo_write}/.env.generated" ]
+  done
+}
+
+@test "_reconcile_workspace_path reports which file changed mid-run and leaves both files untouched (#3139)" {
+  local _case _repo _local_file _changed_file _absent _ws _reconcile_out _err_line _lc_err
+  local _re_mount='volumes\.mount_1|mount_1|\[\[volumes\]\]'
+  local _re_changed='changed|modified|mutated'
+  local _re_nowrite='nothing was written|no files? (were |was )?(written|changed|modified)|not written|unchanged|untouched'
+  for _case in local_default local_override repo; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    _absent="${TEMP_DIR}/absent/${_case}-work"
+    mkdir -p "${_repo}"
+    if [[ "${_case}" == local_default ]]; then
+      _local_file="${_repo}/setup.local.toml"
+      _changed_file="${_local_file}"
+      printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+        "${_absent}" > "${_local_file}"
+    elif [[ "${_case}" == local_override ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml"
+      _changed_file="${_local_file}"
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+        "${_absent}" > "${_local_file}"
+    else
+      _local_file="${_repo}/setup.local.toml"
+      _changed_file="${_repo}/setup.toml"
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+        "${_absent}" > "${_repo}/setup.toml"
+      printf '[gui]\nmode = "off"\n' > "${_local_file}"
+    fi
+    local -a _vk=() _vv=()
+    if [[ "${_case}" == local_override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    else
+      _load_setup_conf "${_repo}" "volumes" _vk _vv
+    fi
+    printf '[[volumes]]\nsource = "/srv/changed"\ntarget = "/home/${USER_NAME}/work"\n' \
+      > "${_changed_file}"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    if [[ "${_case}" == local_override ]]; then
+      _SETUP_CONF_LOCAL="${_local_file}" run _reconcile_workspace_path \
+        "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    else
+      run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    fi
+    assert_failure
+    _reconcile_out="${output}"
+    _err_line="$(printf '%s\n' "${_reconcile_out}" | grep 'ERROR' | grep -F -- "${_changed_file}" || true)"
+    [[ -n "${_err_line}" ]] \
+      || fail "expected ERROR line naming ${_changed_file} (${_case}), got: ${_reconcile_out}"
+    _lc_err="${_err_line,,}"
+    [[ "${_err_line}" =~ ${_re_mount} ]] \
+      || fail "expected ERROR line to name first mount (${_case}), got: ${_err_line}"
+    [[ "${_lc_err}" =~ ${_re_changed} ]] \
+      || fail "expected ERROR line to note mid-run change (${_case}), got: ${_err_line}"
+    [[ "${_lc_err}" =~ ${_re_nowrite} ]] \
+      || fail "expected ERROR line to state no file was written (${_case}), got: ${_err_line}"
+    [[ "${_reconcile_out}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_reconcile_out}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+  done
+}
+
+@test "direct setup.sh apply keeps setup.toml intact when rewriting its stale workspace mount fails partway (#3139)" {
+  local _case _repo _source _pad _i _apply_status _apply_output
+  printf -v _pad '%1000s' ''
+  _pad="${_pad// /x}"
+  for _case in portable stale; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    _source='${WS_PATH}'
+    [[ "${_case}" == portable ]] || _source="${TEMP_DIR}/absent/other-work"
+    {
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n' "${_source}"
+      for (( _i = 0; _i < 80; _i++ )); do
+        printf '# %s\n' "${_pad}"
+      done
+      printf '\n[network]\nmode = "bridge"\n'
+    } > "${_repo}/setup.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+
+    run bash -c '
+      trap "" XFSZ
+      ulimit -f 64
+      exec bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "$1" 2>&1
+    ' _ "${_repo}"
+    _apply_status="${status}"
+    _apply_output="${output}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    if [[ "${_case}" == portable ]]; then
+      assert_equal "${_apply_status}" 0
+      assert [ -e "${_repo}/compose.yaml" ]
+      continue
+    fi
+    [[ "${_apply_status}" != 0 ]] \
+      || fail "apply reported success after a failed rewrite: ${_apply_output}"
+    [[ "${_apply_output}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_apply_output}"
+    assert [ ! -e "${_repo}/compose.yaml" ]
+    assert [ ! -e "${_repo}/.env.generated" ]
+  done
+}
+
+@test "_reconcile_workspace_path error says the first mount changed, not only that the files are unchanged (#3139)" {
+  local _case _repo _changed_file _ws _claim
+  local _re_denied='(no|not|nothing|neither)( [a-z]+){0,2} (changed|modified|mutated)'
+  for _case in local repo; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    _changed_file="${_repo}/setup.toml"
+    [[ "${_case}" == repo ]] || _changed_file="${_repo}/setup.local.toml"
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${TEMP_DIR}/absent/other-work" > "${_changed_file}"
+    local -a _vk=() _vv=()
+    _load_setup_conf "${_repo}" "volumes" _vk _vv
+    printf '[[volumes]]\nsource = "/srv/other"\ntarget = "/home/${USER_NAME}/work"\n' \
+      > "${_changed_file}"
+    _ws=""
+    run _reconcile_workspace_path "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    assert_failure
+    _claim="$(printf '%s\n' "${output}" | grep 'ERROR' | grep -F -- "${_changed_file}" \
+      | tr '[:upper:]' '[:lower:]' | sed -E "s/unchanged//g; s/${_re_denied}//g" || true)"
+    [[ "${_claim}" =~ changed|modified|mutated ]] \
+      || fail "expected ERROR line saying the mount in ${_changed_file} changed, got: ${output}"
+  done
+}
+
+@test "_reconcile_workspace_path reloads volumes after keeping stale local mount when second mount changes (#3139)" {
+  local _case _repo _repo_real _local_file _override _absent _mount _ws _warn _i
+  for _case in modify remove; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    _absent="${TEMP_DIR}/absent/${_case}-work"
+    _mount="${_absent}:/home/\${USER_NAME}/work"
+    mkdir -p "${_repo}"
+    _repo_real="$(cd "${_repo}" && pwd -P)"
+    _local_file="${_repo}/setup.local.toml"
+    _override=""
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    if [[ "${_case}" == remove ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml"
+      _override="${_local_file}"
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n[[volumes]]\nsource = "/srv/old"\ntarget = "/data"\n' \
+      "${_absent}" > "${_local_file}"
+    local -a _vk=() _vv=() _disk_vk=() _disk_vv=()
+    _SETUP_CONF_LOCAL="${_override}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    if [[ "${_case}" == modify ]]; then
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n[[volumes]]\nsource = "/srv/new"\ntarget = "/data"\n' "${_absent}" > "${_local_file}"
+    else
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' "${_absent}" > "${_local_file}"
+    fi
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    _warn="${TEMP_DIR}/reconcile_${_case}.warn"
+    _SETUP_CONF_LOCAL="${_override}" _reconcile_workspace_path \
+      "${_repo}" "${_repo}/setup.toml" _vk _vv _ws >"${_warn}" 2>&1
+    _SETUP_CONF_LOCAL="${_override}" _load_setup_conf "${_repo}" "volumes" _disk_vk _disk_vv
+    assert_equal "${_ws}" "${_repo_real}"
+    assert_equal "${#_vk[@]}" "${#_disk_vk[@]}"
+    assert_equal "${#_vv[@]}" "${#_disk_vv[@]}"
+    for (( _i = 0; _i < ${#_disk_vk[@]}; _i++ )); do
+      assert_equal "${_vk[_i]}" "${_disk_vk[_i]}"
+      assert_equal "${_vv[_i]}" "${_disk_vv[_i]}"
+    done
+    if [[ "${_case}" == modify ]]; then
+      _assert_local_stale_warn "$(cat "${_warn}")" "${_mount}"
+    else
+      _assert_override_stale_warn "$(cat "${_warn}")" "override_${_case}.toml" "${_mount}"
+    fi
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+  done
+}
+
+@test "_reconcile_workspace_path succeeds and keeps both files untouched when missing local source appears during re-read (#3139)" {
+  local _case _repo _repo_real _local_file _override _absent _marker _mode _script="${TEMP_DIR}/appear.sh"
+  cat > "${_script}" <<'EOF'
+source /source/dist/script/docker/wrapper/setup.sh
+if [[ "$6" == errexit ]]; then set -euo pipefail; else set +e; fi
+_SETUP_CONF_LOCAL="$3" _trigger_file="$2" _trigger_dir="$4" _trigger_marker="$5"
+local_vk=() local_vv=()
+_load_setup_conf "$1" "volumes" local_vk local_vv
+_real_merge="$(declare -f toml_bridge_merge)"
+eval "${_real_merge/toml_bridge_merge/_orig_toml_bridge_merge}"
+toml_bridge_merge() {
+  local _arg
+  for _arg in "$@"; do
+    if [[ "${_arg}" == "${_trigger_file}" ]]; then mkdir -p "${_trigger_dir}"; : > "${_trigger_marker}"; fi
+  done
+  _orig_toml_bridge_merge "$@"
+}
+_ws=""
+_reconcile_workspace_path "$1" "$1/setup.toml" local_vk local_vv _ws
+_rc=$?
+(( _rc == 0 )) || exit "${_rc}"
+[[ "${_ws}" == "$7" && "${#local_vk[@]}" -eq 2 && "${local_vv[1]}" == "/srv/data:/data" ]]
+EOF
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}" _absent="${TEMP_DIR}/absent/${_case}-work" _marker="${TEMP_DIR}/created_${_case}"
+    mkdir -p "${_repo}"
+    _repo_real="$(cd "${_repo}" && pwd -P)"
+    _local_file="${_repo}/setup.local.toml" _override=""
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    if [[ "${_case}" == override ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml" _override="${_local_file}"
+      printf '[[volumes]]\nsource = ""\ntarget = ""\n' > "${_repo}/setup.toml"
+    fi
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n[[volumes]]\nsource = "/srv/data"\ntarget = "/data"\n' \
+      "${_absent}" > "${_local_file}"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    for _mode in errexit noerrexit; do
+      rm -rf "${_absent}" "${_marker}"
+      run bash "${_script}" "${_repo}" "${_local_file}" "${_override}" "${_absent}" "${_marker}" "${_mode}" "${_repo_real}"
+      assert_success
+      assert [ -e "${_marker}" ]
+      assert [ -d "${_absent}" ]
+      [[ "${output}" != *"Replaced it in"* ]] || fail "unexpected rewrite claim in output: ${output}"
+      run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+      assert_success
+      run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+      assert_success
+    done
+  done
+}
+
+@test "_reconcile_workspace_path fails when volumes cannot be reloaded after keeping a stale local mount (#3139)" {
+  local _case _repo _local_file _override _ws _reconcile_out
+  for _case in default override; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    _local_file="${_repo}/setup.local.toml" _override=""
+    if [[ "${_case}" == override ]]; then
+      _local_file="${TEMP_DIR}/override_${_case}.toml" _override="${_local_file}"
+    fi
+    printf '[[volumes]]\nsource = "/srv/mine"\ntarget = "/workspace"\n' > "${_repo}/setup.toml"
+    printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+      "${TEMP_DIR}/absent/${_case}-work" > "${_local_file}"
+    local -a _vk=() _vv=()
+    _SETUP_CONF_LOCAL="${_override}" _load_setup_conf "${_repo}" "volumes" _vk _vv
+    # toml-fixture-lint: allow broken TOML in setup.toml makes only the volumes reload fail
+    printf '[[volumes]]\nsource = "unterminated\n' > "${_repo}/setup.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    cp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    _ws=""
+    _SETUP_CONF_LOCAL="${_override}" run _reconcile_workspace_path \
+      "${_repo}" "${_repo}/setup.toml" _vk _vv _ws
+    assert_failure
+    _reconcile_out="${output}"
+    printf '%s\n' "${_reconcile_out}" | grep 'ERROR' | grep -qF -- "${_repo}/setup.toml" \
+      || fail "expected ERROR line naming ${_repo}/setup.toml, got: ${_reconcile_out}"
+    [[ "${_reconcile_out}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_reconcile_out}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    run cmp "${_local_file}" "${TEMP_DIR}/local_${_case}.before"
+    assert_success
+  done
 }

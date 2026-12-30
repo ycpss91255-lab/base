@@ -375,6 +375,79 @@ _bom() {
   _assert_refused_unchanged
 }
 
+_crlf() {
+  sed 's/$/\r/'
+}
+
+@test "_sync_gitattributes: a stale block in a CRLF file is rewritten in place, the lines around it are kept (base#2253)" {
+  _repo
+  {
+    printf '# header the repo wrote\n'
+    _gitattributes_marker_begin
+    printf '* text=auto\n'
+    _gitattributes_marker_end
+    printf '*.sh -text\n'
+  } | _crlf > "${ATTRS}"
+  run _sync_gitattributes "${ATTRS}"
+  assert_success
+  {
+    printf '# header the repo wrote\r\n'
+    _canonical_gitattributes_block
+    printf '*.sh -text\r\n'
+  } > "${SCRATCH}/want"
+  run cmp -- "${SCRATCH}/want" "${ATTRS}"
+  assert_success
+  [ "$(_attr text run.sh)" = "unset" ]
+  [ "$(_attr eol Dockerfile)" = "lf" ]
+}
+
+@test "_sync_gitattributes: a CRLF file gets one block and a second run changes nothing (base#2253)" {
+  { _canonical_gitattributes_block; printf '\n*.usd binary\n'; } | _crlf > "${ATTRS}"
+  _sync_gitattributes "${ATTRS}"
+  { _canonical_gitattributes_block; printf '\r\n*.usd binary\r\n'; } > "${SCRATCH}/want"
+  run cmp -- "${SCRATCH}/want" "${ATTRS}"
+  assert_success
+  run _sync_gitattributes "${ATTRS}"
+  assert_success
+  run cmp -- "${SCRATCH}/want" "${ATTRS}"
+  assert_success
+}
+
+@test "_sync_gitattributes: a CRLF block behind a BOM is rewritten and the BOM is kept once (base#2253)" {
+  { _bom; { _gitattributes_marker_begin; printf '* text=auto\n'; _gitattributes_marker_end; } | _crlf; } > "${ATTRS}"
+  run _sync_gitattributes "${ATTRS}"
+  assert_success
+  { _bom; _canonical_gitattributes_block; } > "${SCRATCH}/want"
+  run cmp -- "${SCRATCH}/want" "${ATTRS}"
+  assert_success
+}
+
+@test "_sync_gitattributes: a pair with CRLF on only one marker is still read as one block (base#2253)" {
+  _canonical_gitattributes_block > "${SCRATCH}/want"
+  { _gitattributes_marker_begin | _crlf; printf '* text=auto\n'; _gitattributes_marker_end; } > "${ATTRS}"
+  run _sync_gitattributes "${ATTRS}"
+  assert_success
+  run cmp -- "${SCRATCH}/want" "${ATTRS}"
+  assert_success
+  { _gitattributes_marker_begin; printf '* text=auto\n'; _gitattributes_marker_end | _crlf; } > "${ATTRS}"
+  run _sync_gitattributes "${ATTRS}"
+  assert_success
+  run cmp -- "${SCRATCH}/want" "${ATTRS}"
+  assert_success
+}
+
+@test "_sync_gitattributes: a lone CRLF marker is refused, file unchanged (base#2253)" {
+  { _gitattributes_marker_begin; printf '*.usd binary\n'; } | _crlf > "${ATTRS}"
+  _assert_refused_unchanged
+  { printf '*.usd binary\n'; _gitattributes_marker_end; } | _crlf > "${ATTRS}"
+  _assert_refused_unchanged
+}
+
+@test "_sync_gitattributes: an LF block stacked above a CRLF one is refused, file unchanged (base#2253)" {
+  { _canonical_gitattributes_block; printf '\n'; _canonical_gitattributes_block | _crlf; } > "${ATTRS}"
+  _assert_refused_unchanged
+}
+
 # ── A malformed block ──────────────────────────────────────────────────────
 
 # _assert_refused_unchanged -- the shape every malformed case shares: the

@@ -91,7 +91,7 @@ Resolves every symlink in a path.
 | `dist/script/docker/wrapper/setup_tui.sh` | top level | uses the unresolved path |
 | `dist/script/docker/wrapper/stop.sh` | top level | uses the unresolved path |
 | `dist/script/template/new.sh` | top level | uses the unresolved path |
-| `dist/script/template/new.sh` | `main` | no fallback |
+| `dist/script/template/new.sh` | `_scaffold_group` | no fallback |
 | `dist/script/docker/lib/deploy.sh` | `_generate_deploy_launcher` | no fallback; this is the text of the field-deploy launcher, so it runs on the field host |
 
 ## Out of scope

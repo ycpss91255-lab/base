@@ -19,15 +19,13 @@
 
 set -euo pipefail
 
-# i18n.sh provides _resolve_lang / _sanitize_lang. completions.sh is
-# a human-facing `base` namespace recipe, so it accepts --lang and honors
-# SETUP_LANG/$LANG like the docker wrappers, even though its diagnostics are
-# English-only pending the localized pass. Located relative to this
-# script's real path so it resolves through the consumer symlink into
-# .base/dist/script/base/completions.sh.
 _completions_self="$(readlink -f -- "${BASH_SOURCE[0]:-$0}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]:-$0}")"
 # shellcheck source=dist/script/docker/lib/i18n.sh
 source "$(dirname -- "${_completions_self}")/../docker/lib/i18n.sh"
+# shellcheck source=dist/script/docker/lib/log.sh
+source "$(dirname -- "${_completions_self}")/../docker/lib/log.sh"
+# shellcheck source=dist/script/docker/lib/config_backup.sh
+source "$(dirname -- "${_completions_self}")/../docker/lib/config_backup.sh"
 unset _completions_self
 
 # ── messaging ───────────────────────────────────────────────────────────────
@@ -49,8 +47,14 @@ Usage: completions.sh <install|uninstall> [--shell bash|zsh|fish|all]
 Opt-in shell tab-completion for `just`. Writes the dynamic completion loader
 into the shell's standard auto-load directory; never edits a shell rc.
 
-  install     write the completion loader for the selected shell(s)
-  uninstall   remove the completion loader for the selected shell(s)
+  install     back up different content or a symbolic link's contents to
+              .bak, .bak.1, ... before replacing it. Refuse broken links
+              and directories. Leave identical regular files unchanged.
+              For zsh, back up _just as just.bak, just.bak.1, ...
+              A failed generator leaves the file intact and returns its status.
+  uninstall   remove only a regular file matching the current loader.
+              A modified file or symbolic link is kept.
+              A read error keeps the file and returns a nonzero status.
 
   --shell     bash | zsh | fish | all  (default: detect from $SHELL)
   --lang      en | zh-TW | zh-CN | ja  (default: auto-detect from
@@ -71,12 +75,8 @@ _fish_target() {
     "${XDG_CONFIG_HOME:-${HOME}/.config}"
 }
 
-_zsh_dir() {
-  printf '%s/zsh/site-functions' "${XDG_DATA_HOME:-${HOME}/.local/share}"
-}
-
 _zsh_target() {
-  printf '%s/_just' "$(_zsh_dir)"
+  printf '%s/zsh/site-functions/_just' "${XDG_DATA_HOME:-${HOME}/.local/share}"
 }
 
 # ── shell detection ─────────────────────────────────────────────────────────
@@ -97,33 +97,63 @@ _detect_shell() {
 
 # ── install ─────────────────────────────────────────────────────────────────
 
-_install_bash() {
-  local target
-  target="$(_bash_target)"
-  mkdir -p "$(dirname "${target}")"
-  # The bash loader is written verbatim -- the $(...) must reach the file so it
-  # evaluates the dynamic completer at shell startup, not here.
-  # shellcheck disable=SC2016
-  printf 'eval "$(JUST_COMPLETE=bash just)"\n' > "${target}"
-  _msg "installed bash completions -> ${target}"
+_loader() {
+  if [[ "$1" == bash ]]; then
+    # shellcheck disable=SC2016
+    printf 'eval "$(JUST_COMPLETE=bash just)"\n'
+  else
+    JUST_COMPLETE="$1" just
+  fi
 }
 
-_install_fish() {
-  local target
-  target="$(_fish_target)"
-  mkdir -p "$(dirname "${target}")"
-  JUST_COMPLETE=fish just > "${target}"
-  _msg "installed fish completions -> ${target}"
+_replace_loader() {
+  (
+    local shell="$1" target="$2" dir="$3" tmp status backup_base="$2"
+    mkdir -p -- "${dir}"
+    tmp="$(mktemp -d -- "${dir}/.completions.XXXXXXXX")"
+    trap 'rm -f -- "${tmp}/loader"; rmdir -- "${tmp}"' EXIT
+    _loader "${shell}" > "${tmp}/loader" || {
+      status=$?
+      _err "could not generate completions for ${target}"
+      return "${status}"
+    }
+    if [[ -f "${target}" ]]; then
+      if [[ "${shell}" == zsh ]]; then
+        backup_base="${dir}/just"
+      fi
+      _config_backup completions "${target}" 0 "${backup_base}" >&2 || return 1
+    fi
+    mv -fT -- "${tmp}/loader" "${target}"
+  )
 }
 
-_install_zsh() {
-  local dir target
-  dir="$(_zsh_dir)"
-  target="$(_zsh_target)"
-  mkdir -p "${dir}"
-  JUST_COMPLETE=zsh just > "${target}"
-  _msg "installed zsh completions -> ${target}"
-  _zsh_fpath_hint "${dir}"
+_install_one() {
+  local shell="$1" target="$2" dir
+  local -a statuses
+  dir="$(dirname -- "${target}")"
+  if [[ ( -e "${target}" || -L "${target}" ) && ! -f "${target}" ]]; then
+    _err "cannot install over ${target}"
+    return 1
+  fi
+  if [[ -f "${target}" && ! -L "${target}" ]]; then
+    if ! _loader "${shell}" | _compare_loader "${target}"; then
+      statuses=("${PIPESTATUS[@]}")
+      if (( statuses[0] != 0 )); then
+        _err "could not generate completions for ${target}"
+        return "${statuses[0]}"
+      elif (( statuses[1] > 1 )); then
+        _err "kept ${target} (could not read file)"
+        return "${statuses[1]}"
+      fi
+      _replace_loader "${shell}" "${target}" "${dir}"
+    fi
+  else
+    _replace_loader "${shell}" "${target}" "${dir}"
+  fi
+  _msg "installed ${shell} completions -> ${target}"
+  if [[ "${shell}" == zsh ]]; then
+    _zsh_fpath_hint "${dir}"
+  fi
 }
 
 # Print a one-line hint (stdout) telling the user how to put the zsh
@@ -155,35 +185,57 @@ _zsh_fpath_hint() {
 
 # ── uninstall ───────────────────────────────────────────────────────────────
 
-_uninstall_one() {
-  local target="$1"
-  if [[ -e "${target}" || -L "${target}" ]]; then
-    rm -f "${target}"
-    _msg "removed ${target}"
-  else
-    _msg "nothing to remove at ${target}"
-  fi
+_compare_loader() {
+  local status=0
+  cmp -s -- - "$1" || status=$?
+  cat > /dev/null || return 2
+  return "${status}"
 }
 
-# ── dispatch ────────────────────────────────────────────────────────────────
+_uninstall_one() {
+  (
+    local shell="$1" target="$2" reason remove
+    local -a statuses
+    if [[ -L "${target}" ]]; then
+      reason="symbolic link"
+    elif [[ ! -e "${target}" ]]; then
+      _msg "nothing to remove at ${target}"
+      return 0
+    elif [[ ! -f "${target}" ]]; then
+      _msg "kept ${target} (not a regular file)"
+      return 0
+    else
+      if _loader "${shell}" | _compare_loader "${target}"; then
+        rm -f -- "${target}"
+        _msg "removed ${target}"
+        return 0
+      else
+        statuses=("${PIPESTATUS[@]}")
+      fi
+      if (( statuses[1] > 1 )); then
+        _err "kept ${target} (could not read file)"
+        return "${statuses[1]}"
+      elif (( statuses[0] != 0 )); then
+        reason="could not generate the current loader"
+      else
+        reason="content differs, possibly generated by an older just"
+      fi
+    fi
+    printf -v remove 'rm -- %q' "${target}"
+    _msg "kept ${target} (${reason}). To remove it: ${remove}"
+  )
+}
 
 _do() {
-  local action="$1" shell="$2"
+  local action="$1" shell="$2" target
+  case "${shell}" in
+    bash) target="$(_bash_target)" ;;
+    zsh) target="$(_zsh_target)" ;;
+    fish) target="$(_fish_target)" ;;
+  esac
   case "${action}" in
-    install)
-      case "${shell}" in
-        bash) _install_bash ;;
-        zsh) _install_zsh ;;
-        fish) _install_fish ;;
-      esac
-      ;;
-    uninstall)
-      case "${shell}" in
-        bash) _uninstall_one "$(_bash_target)" ;;
-        zsh) _uninstall_one "$(_zsh_target)" ;;
-        fish) _uninstall_one "$(_fish_target)" ;;
-      esac
-      ;;
+    install) _install_one "${shell}" "${target}" ;;
+    uninstall) _uninstall_one "${shell}" "${target}" ;;
   esac
 }
 
@@ -199,15 +251,13 @@ main() {
         shift
         ;;
       --shell)
-        # Require the value the way --lang below does. `shift 2` with a
-        # single positional left FAILS and shifts nothing, so the
-        # swallowed failure left $1 as --shell and spun this loop
-        # forever; a missing value is a usage error, not a hang.
-        shell="${2:?"--shell requires a value (bash|zsh|fish|all)"}"
+        _require_option_value completions "$@"
+        shell="$2"
         shift 2
         ;;
       --lang)
-        _LANG="${2:?"--lang requires a value (en|zh-TW|zh-CN|ja)"}"
+        _require_option_value completions "$@"
+        _LANG="$2"
         _sanitize_lang _LANG "completions"
         shift 2
         ;;

@@ -29,16 +29,6 @@
 # the org ever set the input, which is the shape of a knob that exists so
 # the default can be wrong quietly.
 #
-# Keeping both and reconciling them at release time -- a literal in the
-# worker that a bump step rewrites -- is the same two-sources defect one
-# indirection further away, and the reconciliation is the step nobody
-# notices was skipped. So there is ONE source: `.version`, in the base
-# checkout the worker already takes at its OWN ref
-# (`github.job_workflow_sha`) for the cache-scope, runtime-stage and
-# stage-name resolvers. The tag the image is published under and the tag
-# the worker consumes are then the same string read from the same file,
-# and no step has to keep them in step.
-#
 # ── Why it refuses rather than guesses ───────────────────────────────────
 #
 # The fallback that suggests itself for an unreadable `.version` is

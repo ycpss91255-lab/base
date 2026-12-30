@@ -145,12 +145,33 @@ jobs:
     outputs:
       approval_required: ${{ steps.runner.outputs.approval_required }}
     steps:
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .preflight-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .preflight-base rev-parse HEAD)"
+          if ! expected="$(git -C .preflight-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
+            exit 1
+          fi
       - id: runner
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -292,16 +313,37 @@ jobs:
         uses: actions/checkout@v7
 
       # base-owned worker logic is fetched at the worker's OWN ref
-      # (github.job_workflow_sha) into a dedicated path so it can never
+      # (job.workflow_sha) into a dedicated path so it can never
       # drift from the worker and never collides with the caller checkout
       # above. Same version-match pattern build-worker.yaml's resolvers
       # use (#802).
-      - name: Checkout base worker source (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout base worker source (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .worker-base
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .worker-base rev-parse HEAD)"
+          if ! expected="$(git -C .worker-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
+            exit 1
+          fi
 
       # #1122 -- WHICH tooling image this build consumes, read from the
       # version-matched checkout above rather than from an input.
@@ -493,15 +535,36 @@ jobs:
       # ref, sparse, for the Resolve tags step below.
       # base#1656 -- the job holds packages: write but only reads one script,
       # so the job token is not persisted into .worker-base's git config.
-      - name: Checkout the release-ref classifier (version-matched via job_workflow_sha)
+      - name: Require a valid worker commit
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [[ ! "$WORKER_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Worker commit SHA is empty or malformed"
+            exit 1
+          fi
+      - name: Checkout the release-ref classifier (version-matched via job.workflow_sha)
         uses: actions/checkout@v7
         with:
           repository: ycpss91255-lab/base
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ job.workflow_sha }}
           path: .worker-base
           sparse-checkout: script/ci/release-ref.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Verify the base checkout
+        env:
+          WORKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          actual="$(git -C .worker-base rev-parse HEAD)"
+          if ! expected="$(git -C .worker-base rev-parse --verify "${WORKER_SHA}^{commit}")"; then
+            echo "::error::Worker commit SHA $WORKER_SHA cannot be resolved to a commit"
+            exit 1
+          fi
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Base HEAD $actual differs from worker commit $expected ($WORKER_SHA)"
+            exit 1
+          fi
 
       - name: Resolve tags
         id: tags

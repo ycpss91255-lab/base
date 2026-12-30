@@ -223,6 +223,7 @@ _sync_gitattributes() {
       _bom=1
       _line="${_line#$'\357\273\277'}"
     fi
+    _line="${_line%$'\r'}"
     if [[ "${_line}" == "${_begin}" ]]; then
       _begin_n=$(( _begin_n + 1 ))
       _begin_ln="${_lineno}"

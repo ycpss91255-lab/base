@@ -43,7 +43,8 @@ _project_events() {
 }
 
 # _regen_case <case> -- run apply_migrations on s43_pip_<case>.Dockerfile
-# (with its optional .requirements sidecar) and leave
+# (with its optional .requirements, .myconfig_requirements and .setup.toml
+# sidecars; no config/ directory for the case `noconfig`) and leave
 # out.{dockerfile,files,events} in ${BATS_TEST_TMPDIR}/<case>/.
 _regen_case() {
   local _name="s43_pip_${1}" _d="${BATS_TEST_TMPDIR}/${1}"
@@ -51,8 +52,16 @@ _regen_case() {
     echo "fixture missing: ${_name}.Dockerfile" >&2
     return 1
   }
-  mkdir -p "${_d}/config"
+  mkdir -p "${_d}"
+  [[ "$1" == noconfig ]] || mkdir -p "${_d}/config"
   cp -- "${CORPUS}/${_name}.Dockerfile" "${_d}/Dockerfile"
+  if [[ -f "${CORPUS}/${_name}.setup.toml" ]]; then
+    cp -- "${CORPUS}/${_name}.setup.toml" "${_d}/setup.toml"
+  fi
+  if [[ -f "${CORPUS}/${_name}.myconfig_requirements" ]]; then
+    mkdir -p "${_d}/myconfig/pip"
+    cp -- "${CORPUS}/${_name}.myconfig_requirements" "${_d}/myconfig/pip/requirements.txt"
+  fi
   if [[ -f "${CORPUS}/${_name}.requirements" ]]; then
     mkdir -p "${_d}/config/pip"
     cp -- "${CORPUS}/${_name}.requirements" "${_d}/config/pip/requirements.txt"
@@ -141,6 +150,41 @@ _check_case() {
 @test "s43 pip golden: continued-RUN files goldens are 0 bytes and dockerfiles equal their fixtures" {
   local _c
   for _c in closes opens; do
+    [[ -f "${GOLDEN}/s43_pip_${_c}.files" ]]
+    [[ ! -s "${GOLDEN}/s43_pip_${_c}.files" ]]
+    cmp -- "${CORPUS}/s43_pip_${_c}.Dockerfile" "${GOLDEN}/s43_pip_${_c}.dockerfile"
+  done
+}
+
+@test "s43 pip golden: ARG-redirected CONFIG_SRC keeps the pip line" {
+  run _check_case argredir
+  assert_success
+}
+
+@test "s43 pip golden: setup.toml-redirected CONFIG_SRC keeps the pip line" {
+  run _check_case tomlredir
+  assert_success
+}
+
+@test "s43 pip golden: missing config directory keeps the pip line" {
+  run _check_case noconfig
+  assert_success
+}
+
+@test "s43 pip golden: CONFIG_SRC-redirect and noconfig events goldens equal the issue's literal events" {
+  local _c
+  for _c in argredir tomlredir noconfig; do
+    run cat "${GOLDEN}/s43_pip_${_c}.events"
+    assert_success
+    assert_output "$(printf '%s\n%s' \
+      $'dockerfile_unchanged\t  Dockerfile unchanged: retired CONFIG_DIR pip helper line kept — CONFIG_DIR is not provably overlaid from <repo>/config here (CONFIG_SRC is redirected, a conf layer could not be read, or that directory is absent), so what the line installs cannot be read from here; drop it by hand if it installs nothing (#567 m2)' \
+      $'dockerfile_migrations_reported\t  Dockerfile migrations: 1 of 16 matched (pip_helper), 0 file(s) rewritten\tmatched=1\tavailable=16\tnames=pip_helper\trewritten=0')"
+  done
+}
+
+@test "s43 pip golden: CONFIG_SRC-redirect and noconfig files goldens are 0 bytes and dockerfiles equal their fixtures" {
+  local _c
+  for _c in argredir tomlredir noconfig; do
     [[ -f "${GOLDEN}/s43_pip_${_c}.files" ]]
     [[ ! -s "${GOLDEN}/s43_pip_${_c}.files" ]]
     cmp -- "${CORPUS}/s43_pip_${_c}.Dockerfile" "${GOLDEN}/s43_pip_${_c}.dockerfile"
@@ -247,7 +291,16 @@ _check_case() {
       _bad=1
     fi
   done
-  for _stem in absent placeholder real noline closes opens; do
+  for _f in "${CORPUS}"/s43_pip_*.myconfig_requirements "${CORPUS}"/s43_pip_*.setup.toml; do
+    [[ -e "${_f}" ]] || continue
+    _stem="$(basename -- "${_f}")"
+    _stem="${_stem%%.*}"
+    if [[ ! -f "${CORPUS}/${_stem}.Dockerfile" ]]; then
+      echo "sidecar with no fixture: ${_f}" >&2
+      _bad=1
+    fi
+  done
+  for _stem in absent placeholder real noline closes opens argredir tomlredir noconfig; do
     [[ -f "${CORPUS}/s43_pip_${_stem}.Dockerfile" ]] || {
       echo "fixture missing: s43_pip_${_stem}" >&2
       _bad=1
