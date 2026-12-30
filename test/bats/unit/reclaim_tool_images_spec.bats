@@ -74,3 +74,19 @@ removed_only() {
   assert_success
   removed_only config-gen:111111111111 toml-bridge:222222222222
 }
+
+@test "prune pins live checkout tags and retires vanished checkout tags" {
+  local live="$DATA/live" gone="$DATA/gone" config bridge old_config old_bridge
+  fixture "$live"
+  fixture "$gone"
+  config=$(derive "$live" config_gen)
+  bridge=$(derive "$live" toml_bridge)
+  old_config=$(derive "$gone" config_gen)
+  old_bridge=$(derive "$gone" toml_bridge)
+  mv "$gone" "$DATA/archived"
+  printf '%s\n' live gone > "$DATA/networks"
+  printf '%s\n' "$config 1" "$bridge 2" "$old_config 3" "$old_bridge 4" > "$DATA/images"
+  prune --keep 0
+  assert_success
+  removed_only "$old_config" "$old_bridge"
+}
