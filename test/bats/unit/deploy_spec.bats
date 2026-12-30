@@ -1292,6 +1292,14 @@ _killed_deploy() {
   assert_output --partial "$work"
 }
 
+@test "_generate_deploy_bundle: keeps and reports another host with a cloned machine id" {
+  _killed_deploy_record
+  grep -qF "$(cat /etc/machine-id)" "$record"
+  _replace_in_record "$record" "$boot" 00000000-0000-4000-8000-000000000000
+  _replace_in_record "$record" "$(uname -n)" "other-node"
+  _next_deploy_keeps_and_reports "$work"
+}
+
 # why: A dead process does not grant ownership of another user's files
 @test "_generate_deploy_bundle: leaves another user's directory alone" {
   _killed_deploy
