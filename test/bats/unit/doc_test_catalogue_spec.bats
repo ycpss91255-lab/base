@@ -247,6 +247,30 @@ _accept_prose() {
   assert_output --partial 'doc/test/system.md:2:System specs under `test/bats/system/`: **40 tests**.'
 }
 
+@test "doc-catalogue: reject table headers and aggregate figures in TEST.md (base#2643)" {
+  _load_catalogue
+  local _line
+  local -a _lines=()
+  mapfile -t _lines <<'EOF'
+<!-- /generated -->
+| Test | Description |
+| Count |
+**648**
+**1 test**
+in the 648 figure
+in the N figure
+System (12) and smoke (3)
+System (N) and smoke
+grand total
+EOF
+  for _line in "${_lines[@]}"; do
+    printf '%s\n' "${_line}" > "${REPO_ROOT}/doc/test/TEST.md"
+    run _run_doc_catalogue
+    assert_failure 1
+    assert_output --partial "doc/test/TEST.md:1:${_line}"
+  done
+}
+
 @test "doc-catalogue: recognise lines copied from the removed catalogue (base#2643)" {
   _load_catalogue
   _reject_catalogue <<'EOF'
