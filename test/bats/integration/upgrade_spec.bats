@@ -2207,3 +2207,31 @@ STUB
   grep -q '^subtree pull' "${_calls}"
   refute grep -Eq 'ls-remote.*--exit-code' "${_calls}"
 }
+
+@test "upgrade.sh does not call the version missing in any locale when the remote is unreachable (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _lang _msg _lower _remote="${BATS_TEST_TMPDIR}/unreadable/repo.git"
+  local _ver='(version|tag|release|v0\.9\.7)'
+  local _absent='(not found|was not found|does not exist|is missing)'
+  local _no_such='(no such|cannot find|could not find)'
+  _pre_head="$(git rev-parse HEAD)"
+
+  for _lang in en zh-TW zh-CN ja; do
+    run env -u SETUP_LANG LANG=C TEMPLATE_REMOTE="${_remote}" \
+      ./.base/dist/script/base/upgrade.sh --lang "${_lang}" v0.9.7
+    assert_failure
+    _msg="$(_upgrade_error_text "${output}")"
+    [[ "${_msg}" == *"${_remote}"* ]] || fail "missing remote path for ${_lang}: ${_msg}"
+    _msg="${_msg//"${_remote}"/REMOTE}"
+    _lower="${_msg,,}"
+    [[ ! "${_lower}" =~ ${_ver}\ ${_absent} && ! "${_lower}" =~ ${_no_such}\ ${_ver} ]] \
+      || fail "unreachable remote reported as a missing version for ${_lang}: ${_msg}"
+    [[ ! "${_msg}" =~ (找不到|沒有|没有)(這個|这个|此|指定的)?\ ?(版本|標籤|标签|v0\.9\.7) ]] \
+      || fail "unreachable remote reported as a missing version for ${_lang}: ${_msg}"
+    [[ ! "${_msg}" =~ (バージョン|タグ|v0\.9\.7)\ ?(v0\.9\.7\ ?)?(が|は)(見つかりません|存在しません|ありません) ]] \
+      || fail "unreachable remote reported as a missing version for ${_lang}: ${_msg}"
+    [[ ! "${_lower}" =~ (conflict|衝突|冲突|競合) ]] \
+      || fail "unreachable remote reported as a conflict for ${_lang}: ${_msg}"
+    _assert_repo_unchanged "${_pre_head}"
+  done
+}
