@@ -4144,3 +4144,10 @@ _df_user_create_run() {
   _df_user_create_run 1000 team 5000
   assert_output --regexp 'usermod [^[:cntrl:]]*(-g |--gid[= ])(5000|team)( |$)'
 }
+
+@test "Dockerfile user creation: existing UID updates home directory group to USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp "(chown|chgrp) ([^[:cntrl:]]* )?([^[:cntrl:] ]*:)?[+]?5000 ${home_root}/dev/?( |$)"
+}

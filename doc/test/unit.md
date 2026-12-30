@@ -9754,7 +9754,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (184)
+### test/bats/unit/template_spec.bats (185)
 
 | Test | Description |
 |------|-------------|
@@ -9942,6 +9942,7 @@ the resolved subtree root means "this is the base template source itself".
 | `Dockerfile user creation: existing UID without a home directory does not fail the build` | - |
 | `Dockerfile user creation: failing usermod fails the build` | - |
 | `Dockerfile user creation: existing UID switches primary group to USER_GID` | - |
+| `Dockerfile user creation: existing UID updates home directory group to USER_GID` | - |
 
 ### test/bats/unit/terminator_config_spec.bats (10)
 
