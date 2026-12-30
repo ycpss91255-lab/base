@@ -8633,7 +8633,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
-### test/bats/unit/setup_compose_handover_spec.bats (17)
+### test/bats/unit/setup_compose_handover_spec.bats (20)
 
 | Test | Description |
 |------|-------------|
@@ -8654,6 +8654,9 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply again after backing up compose.yaml adds no second backup (base#2852)` | - |
 | `apply keeps the backup mode no wider than compose.yaml (base#2852)` | - |
 | `apply --output backs up a hand-written compose.yaml in the output directory (base#2852)` | - |
+| `apply --quiet still warns where compose.yaml was backed up (base#2852)` | - |
+| `apply warns about compose.yaml backup in all four languages for every reason (base#2852)` | - |
+| `apply emits compose_backup_saved json log with backup and reason fields (base#2852)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
