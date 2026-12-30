@@ -54,7 +54,11 @@ Notes:
   in its `tool-pin:` marker; the version bump (`script/watch/pins.sh --set`)
   then rewrites those checksum ARGs in the same commit, from the upstream
   checksum file (`file:`) or, when upstream publishes none, from the
-  downloaded asset (`asset:`), as for shellcheck and hadolint. The downstream `devel-test` stage consumes it through
+  downloaded asset (`asset:`), as for shellcheck and hadolint. In URLs and
+  asset names, `{version}` keeps the full version and `{version_no_v}` removes
+  one leading `v` if present. In `Dockerfile.config-gen`, golangci-lint and
+  gremlins use the full release tag but omit the prefix in filenames.
+  The downstream `devel-test` stage consumes the test tools through
   the `ARG TEST_TOOLS_IMAGE` build arg, which has **no default**: `build.sh`
   passes the version-scoped `test-tools:<base-version>` it builds into the host
   Docker daemon, and CI passes `ghcr.io/ycpss91255-lab/test-tools:<version>`

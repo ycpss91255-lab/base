@@ -27,8 +27,8 @@
 # refuses sha256= options. `<source>` is `asset:<url>` (the digest is
 # computed from the downloaded asset) or `file:<url>:<asset>` (the digest
 # is read from the line naming <asset> in an upstream checksum file);
-# `{version}` expands to the new version. The success output records each
-# source.
+# URLs and asset names use `{version}` for the new version and
+# `{version_no_v}` to drop one leading v. Success shows the expanded sources.
 #
 # Usage:
 #   ./script/watch/pins.sh --list             # TSV table of every marker
@@ -485,17 +485,23 @@ _pins_arg_lines() {
   grep -nE "^[[:space:]]*ARG[[:space:]]+${2}=" "${1}" || true
 }
 
+_pins_checksum_source() {
+  local _src="${2//\{version\}/${1}}"
+  printf '%s' "${_src//\{version_no_v\}/${1#v}}"
+}
+
 # _pins_checksum_digests <version> <spec...>
 #
-# Each spec is <ARG>@asset:<url> or <ARG>@file:<url>:<asset>; {version} in
-# the url is the new version. Prints one digest per spec, in order, once
+# Each spec is <ARG>@asset:<url> or <ARG>@file:<url>:<asset>. URLs and asset
+# names expand {version} in full and {version_no_v} without one leading v.
+# Prints one digest per spec, in order, once
 # every spec has resolved. Fails, printing nothing to stdout, when any
 # digest cannot be resolved to 64 hex characters, so the caller can refuse
 # before any write (base#1676).
 _pins_checksum_digests() {
-  local _ver="${1}" _spec _src _name _body _url _digest _out=""
+  local _spec _src _name _body _url _digest _out=""
   for _spec in ${2}; do
-    _src="${_spec#*@}"
+    _src="$(_pins_checksum_source "${1}" "${_spec#*@}")"
     _name=""
     if [[ "${_src}" == file:* ]]; then
       # file:<url>:<asset>: the digest is the line naming <asset> in the
@@ -506,8 +512,7 @@ _pins_checksum_digests() {
     else
       _src="${_src#asset:}"
     fi
-    _url="${_src//\{version\}/${_ver}}"
-    _name="${_name//\{version\}/${_ver}}"
+    _url="${_src}"
     # file:// is read directly (the unit tests' fixtures; the test image
     # has no curl); anything else is fetched.
     if [[ -n "${_name}" ]]; then
@@ -741,8 +746,8 @@ _pins_set() {
   if [[ -n "${_has_ck}" ]]; then
     local _spec
     for _spec in ${_cksum}; do
-      printf 'pins: %s regenerated from %s\n' "${_spec%%@*}" "${_spec#*@}" \
-        | sed "s/{version}/${_new}/g"
+      printf 'pins: %s regenerated from %s\n' "${_spec%%@*}" \
+        "$(_pins_checksum_source "${_new}" "${_spec#*@}")"
     done
   fi
 }
