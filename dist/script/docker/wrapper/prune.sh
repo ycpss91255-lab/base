@@ -129,7 +129,7 @@ usage() {
   --owner NAME      覆寫 owner 比對值（預設讀 .env 的 DOCKER_HUB_USER；
                     .env 缺則 fallback 偵測 docker info / \$USER / id -un）
   --repo NAME       縮 scope，只考慮 `<owner>/<name>-*` image。可重複指定多次。
-  --until DURATION  覆寫 --networks / --images / --builder 的 --filter until=<dur>（例：1h, 7d）
+  --until DURATION  覆寫 --networks / --images / --builder 的 --filter until=<dur>（例：1.5h, 500ms）
                     不適用於 --volumes
   -y, --yes         跳過 --volumes 及 --worktree-orphans 的互動確認
   --dry-run         只印出將執行的 docker 指令，不實際執行
@@ -205,7 +205,7 @@ EOF
   --owner NAME      覆写 owner 比对值（默认读 .env 的 DOCKER_HUB_USER；
                     .env 缺则 fallback 检测 docker info / \$USER / id -un）
   --repo NAME       缩 scope，只考虑 `<owner>/<name>-*` image。可重复指定多次。
-  --until DURATION  覆写 --networks / --images / --builder 的 --filter until=<dur>（例：1h, 7d）
+  --until DURATION  覆写 --networks / --images / --builder 的 --filter until=<dur>（例：1.5h, 500ms）
                     不适用于 --volumes
   -y, --yes         跳过 --volumes 及 --worktree-orphans 的交互确认
   --dry-run         只打印将执行的 docker 命令，不实际执行
@@ -292,7 +292,7 @@ EOF
   --owner NAME      owner 比較値を上書き（デフォルトは .env の DOCKER_HUB_USER；
                     .env 不在時は docker info / \$USER / id -un フォールバック）
   --repo NAME       scope を絞り、`<owner>/<name>-*` のみ候補化。複数指定可。
-  --until DURATION  --networks / --images / --builder の --filter until=<dur> を上書き（例: 1h, 7d）
+  --until DURATION  --networks / --images / --builder の --filter until=<dur> を上書き（例: 1.5h, 500ms）
                     --volumes には適用されません
   -y, --yes         --volumes 及び --worktree-orphans の確認プロンプトをスキップ
   --dry-run         実行される docker コマンドを表示するのみ（実行はしない）
@@ -409,7 +409,7 @@ Options:
   --repo NAME       Narrow scope: only consider `<owner>/<name>-*` images.
                     Repeatable.
   --until DURATION  Override the per-target default --filter until=<dur>
-                    (e.g. 1h, 7d) for --networks / --images / --builder.
+                    (e.g. 1.5h, 500ms) for --networks / --images / --builder.
                     It does not apply to --volumes (docker volume prune has no until filter).
   -y, --yes         Skip the --volumes and --worktree-orphans prompts.
   --dry-run         Print the docker commands that would run, but do not execute.
@@ -433,6 +433,19 @@ EOF
       ;;
   esac
   exit 0
+}
+
+_prune_recorded_images() {
+  local _env="${FILE_PATH}/.env.generated" _name="" _user=""
+  if [[ -f "${_env}" && -r "${_env}" ]]; then
+    _env_file_value "${_env}" IMAGE_NAME _name
+    _env_file_value "${_env}" DOCKER_HUB_USER _user
+  fi
+  if [[ -z "${_name}" || -z "${_user}" ]]; then
+    _log_info prune prune_kept_images_skipped "display=$(_msg info kept_skip)"
+    return 0
+  fi
+  _prune_held_images "${_user}/${_name}" "$1"
 }
 
 # _run_prune <kind> <until>
@@ -467,19 +480,6 @@ _run_prune() {
 }
 
 # ── worktree-orphans prune ───────────────────────────────────────────
-
-_prune_recorded_images() {
-  local _env="${FILE_PATH}/.env.generated" _name="" _user=""
-  if [[ -f "${_env}" && -r "${_env}" ]]; then
-    _env_file_value "${_env}" IMAGE_NAME _name
-    _env_file_value "${_env}" DOCKER_HUB_USER _user
-  fi
-  if [[ -z "${_name}" || -z "${_user}" ]]; then
-    _log_info prune prune_kept_images_skipped "display=$(_msg info kept_skip)"
-    return 0
-  fi
-  _prune_held_images "${_user}/${_name}" "$1"
-}
 
 # _ensure_env_loaded sources .env once per invocation if it exists. Used by
 # both _resolve_workspace and _resolve_owner so they share the same loaded
@@ -769,7 +769,7 @@ main() {
         shift 2
         ;;
       --until)
-        UNTIL_OVERRIDE="${2:?"--until requires a value (e.g. 1h, 7d)"}"
+        UNTIL_OVERRIDE="${2:?"--until requires a value (e.g. 1.5h, 500ms)"}"
         shift 2
         ;;
       -y|--yes)

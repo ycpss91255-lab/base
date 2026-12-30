@@ -342,32 +342,40 @@ _remove_held_image() {
 }
 
 _held_cutoff() {
-  local _value="$1" _part _seconds _total=0
-  if [[ "${_value}" =~ ^[0-9]{1,11}([.][0-9]+)?$ ]]; then
-    printf '%s\n' "${_value%%.*}"
+  local _value="$1" _now _duration
+  if [[ "${_value}" =~ ^[0-9]{1,10}([.][0-9]{1,9})?$ ]]; then
+    date -d "@${_value}" +%s%N 2>/dev/null
     return
   fi
   if [[ "${_value}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.+-]+Z?)?$ ]]; then
-    _reclaim_epoch "${_value}"
+    date -d "${_value}" +%s%N 2>/dev/null
     return
   fi
-  while [[ -n "${_value}" ]]; do
-    [[ "${_value}" =~ ^([0-9]{1,10})([smhd]) ]] || return 1
-    _part="${BASH_REMATCH[0]}"
-    _seconds="$(_reclaim_duration_seconds "$((10#${BASH_REMATCH[1]}))${BASH_REMATCH[2]}")" || return 1
-    _total=$(( _total + _seconds ))
-    _value="${_value#"${_part}"}"
-  done
-  local _now
-  _now="$(date +%s)" || return 1
-  printf '%s\n' "$(( _now - _total ))"
+  [[ "${_value}" =~ ^[0-9.smuhdn]+$ ]] || return 1
+  _duration="$(LC_ALL=C awk -v value="${_value}" '
+    BEGIN {
+      scale["d"]=86400; scale["h"]=3600; scale["m"]=60; scale["s"]=1
+      scale["ms"]=0.001; scale["us"]=0.000001; scale["ns"]=0.000000001
+      while (match(value, /^([0-9]+([.][0-9]*)?|[.][0-9]+)(ms|us|ns|[smhd])/)) {
+        part = substr(value, 1, RLENGTH)
+        value = substr(value, RLENGTH + 1)
+        unit = part
+        sub(/^[0-9.]+/, "", unit)
+        total += (part + 0) * scale[unit]
+      }
+      if (value != "" || total > 9223372036) exit 1
+      printf "%.0f", total * 1000000000
+    }')" || return 1
+  _now="$(date +%s%N)" || return 1
+  [[ "${_now}" =~ ^[0-9]{19}$ ]] || return 1
+  printf '%s\n' "$(( _now - _duration ))"
 }
 
 _held_old_enough() {
   local _created _epoch
   _created="$(docker image inspect --format '{{.Created}}' "$1" 2>/dev/null)" || return 2
   [[ "${_created}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] || return 2
-  _epoch="$(date -d "${_created}" +%s 2>/dev/null)" || return 2
+  _epoch="$(date -d "${_created}" +%s%N 2>/dev/null)" || return 2
   [[ "${_epoch}" =~ ^[0-9]{1,19}$ ]] || return 2
   LC_ALL=C awk -v created="${_epoch}" -v cutoff="$2" 'BEGIN { exit !(created < cutoff) }'
 }
