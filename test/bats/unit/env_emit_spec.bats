@@ -828,3 +828,14 @@ EOF
   assert_equal "$(grep -E '^(K|B)=' "${_out}")" "K='ok'
 B='foo'"
 }
+
+@test "write_container_env ignores exported shell values when resolving unquoted cache entries" {
+  local _cache="${TEMP_DIR}/.env.generated" _out="${TEMP_DIR}/.env" _entries
+  export APT_MIRROR_UBUNTU=shell.example HOST_TZ=UTC
+  unset APT_MIRROR_DEBIAN TZ
+  printf '%s\n' 'APT_MIRROR_UBUNTU=mirror.example' 'APT_MIRROR_DEBIAN=${APT_MIRROR_UBUNTU}' 'TZ=${HOST_TZ}' > "${_cache}"
+  _entries="$(printf '%s\n' 'COPY=${APT_MIRROR_DEBIAN}' 'ZONE=${TZ}')"
+  write_container_env "${_out}" "${_entries}" "" "${_cache}"
+  assert_equal "$(grep -E '^(COPY|ZONE)=' "${_out}")" "COPY='mirror.example'
+ZONE='\${HOST_TZ}'"
+}
