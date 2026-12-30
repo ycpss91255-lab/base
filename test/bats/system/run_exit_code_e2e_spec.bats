@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 export BATS_TEST_TIMEOUT=600
+bats_require_minimum_version 1.5.0
 
 setup() {
   if [[ ! -S /var/run/docker.sock ]] || ! docker compose version >/dev/null 2>&1; then

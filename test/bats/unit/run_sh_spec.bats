@@ -1151,7 +1151,53 @@ _exit_code_fixture() {
   export DOCKER_IMAGE_PRESENT=true
   cat > "${BIN_DIR}/docker" <<'EOS'
 #!/usr/bin/env bash
-if [[ "$1" == inspect && ( "$*" == *".State.ExitCode"* || "$*" == *com.docker.compose.oneoff* ) ]]; then
+if [[ "$1" == events ]]; then
+  echo "$*" >> "$EXIT_LOG"
+  since= until= container= event=
+  while (( $# )); do
+    case "$1" in
+      --since|--until|--filter|-f) key=$1; shift; value=$1 ;;
+      *=*) key=${1%%=*}; value=${1#*=} ;;
+      *) shift; continue ;;
+    esac
+    case "$key" in
+      --since) since=$value ;;
+      --until) until=$value ;;
+      -f|--filter)
+        case "$value" in
+          container=*) container=${value#*=} ;;
+          event=*) event=${value#*=} ;;
+        esac ;;
+    esac
+    shift
+  done
+  [[ "$EVENT_MODE" != error ]] || exit 1
+  [[ "$container" == cid-1 && -n "$until" ]] || exit 0
+  case "$EVENT_MODE" in
+    stop)
+      [[ "$event" == stop && -n "$since" ]] || exit 0
+      [[ "$since" =~ ^[0-9.]+$ ]] && since="@$since"
+      [[ "$until" =~ ^[0-9.]+$ ]] && until="@$until"
+      [[ "$(date -d "$since" +%s%N)" == "$(date -d "$START_TIME" +%s%N)" ]] || exit 0
+      (( $(date -d "$until" +%s%N) >= STOP_NS )) || exit 0 ;;
+    stale) [[ "$since" != "$START_TIME" ]] || exit 0 ;;
+    kill) [[ "$event" != stop ]] || exit 0; echo kill; exit 0 ;;
+    *) exit 0 ;;
+  esac
+  echo stop
+  exit 0
+fi
+if [[ "$1" == compose && -n "$PRIVATE_LOG" ]]; then
+  case " $* " in
+    *" up runtime "*) verb=up ;;
+    *" ps -aq runtime "*) verb=ps ;;
+    *) verb= ;;
+  esac
+  if [[ -n "$verb" ]]; then
+    echo "$verb $_format $_ids $_id $_state $_remaining" >> "$PRIVATE_LOG"
+  fi
+fi
+if [[ "$1" == inspect && ( "$*" == *".State."* || "$*" == *com.docker.compose.oneoff* ) ]]; then
   echo "$*" >> "${EXIT_LOG}"
   [[ -z "${INSPECT_FAIL:-}" ]] || exit 1
   for arg in "$@"; do
@@ -1164,12 +1210,14 @@ if [[ "$1" == inspect && ( "$*" == *".State.ExitCode"* || "$*" == *com.docker.co
       cid-silent) code= ;;
       *) continue ;;
     esac
-    case "$*" in
-      *com.docker.compose.oneoff*.State.ExitCode*) echo "$oneoff $code" ;;
-      *.State.ExitCode*com.docker.compose.oneoff*) echo "$code $oneoff" ;;
-      *com.docker.compose.oneoff*) echo "$oneoff" ;;
-      *) echo "$code" ;;
-    esac
+    for fmt in "$@"; do
+      [[ "$fmt" == *'{{'* ]] || continue
+      fmt=${fmt#--format=}
+      printf '%s\n' "$fmt" | sed -e "s/{{[^}]*com.docker.compose.oneoff[^}]*}}/$oneoff/g" \
+        -e "s/{{[^}]*State.ExitCode[^}]*}}/$code/g" \
+        -e "s/{{[^}]*State.StartedAt[^}]*}}/$START_TIME/g" \
+        -e "s/{{[^}]*State.FinishedAt[^}]*}}/$FINISH_TIME/g"
+    done
   done
   exit 0
 fi
@@ -2379,4 +2427,30 @@ _assert_build_image_unresolved_msg() {
       assert_failure
     fi
   done
+}
+
+_event_fixture() {
+  _exit_code_fixture
+  export START_TIME=2026-01-01T00:00:00.100000000Z
+  export STOP_NS FINISH_TIME
+  STOP_NS="$(date +%s%N)"
+  FINISH_TIME="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+  export CONTAINER_RC=143
+}
+
+@test "run.sh preserves failure for missing events, query errors, kill and earlier stops" {
+  _event_fixture
+  for mode in empty error kill stale; do
+    run -143 env EVENT_MODE="$mode" bash "$SANDBOX/run.sh" -t runtime
+  done
+}
+
+@test "run.sh skips events after success and bounds any failure query" {
+  _event_fixture
+  run -0 env CONTAINER_RC=0 bash "$SANDBOX/run.sh" -t runtime
+  run -1 grep -q '^events ' "$EXIT_LOG"
+  run -143 bash "$SANDBOX/run.sh" -t runtime
+  if grep -q '^events ' "$EXIT_LOG"; then
+    grep -Eq '^events .*--until[= ][^ ]+' "$EXIT_LOG"
+  fi
 }
