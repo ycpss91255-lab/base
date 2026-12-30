@@ -224,6 +224,16 @@ _accept_prose() {
   _accept_prose 'Use **403** for a forbidden request.'
 }
 
+@test "doc-catalogue: report the awk exit code without blaming the documents (base#2643)" {
+  _load_catalogue
+  printf '%s\n' '# Unit' > "${REPO_ROOT}/doc/test/unit.md"
+  awk() { return 143; }
+  run _run_doc_catalogue
+  assert_failure
+  assert_output --regexp '(^|[^0-9])143([^0-9]|$)'
+  refute_output --regexp '[Pp]ermission|[Mm]issing|[Cc]annot read|[Rr]estore the level guides'
+}
+
 @test "doc-catalogue: register in test.sh and reach a lint-static matrix group (base#2643)" {
   run yq '.jobs["lint-static"].strategy.matrix.group[]' /source/.github/workflows/self-test.yaml
   assert_success
