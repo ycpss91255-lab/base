@@ -321,9 +321,6 @@ setup() {
     _f="/source/dist/script/docker/wrapper/${_w}.sh"
     run grep -F '_load_env_optional "${FILE_PATH}/.env.generated"' "${_f}"
     assert_success
-    # A bare `_load_env "<path>"` is the unconditional source. The
-    # optional loader's own name survives this pattern (it is followed by
-    # `_optional`, not by a quote), so the two are told apart by shape.
     run grep -E '_load_env "' "${_f}"
     assert_failure
   done
@@ -647,6 +644,7 @@ lib/dockerfile_migrate.sh|_DFM_ARG_USER_PORT='manual port: in sys declare ARG US
 lib/dockerfile_migrate.sh|        if (val ~ /USER_NAME/ || val ~ /\$\{[^}]*$/) form = "root"
 lib/dockerfile_migrate.sh|      _log_warn upgrade dockerfile_unchanged "display=  Dockerfile unchanged: ${_file}:${_ln}: ARG USER defaults to USER_NAME (an earlier upgrade's rewrite) or could not be read -- if sys never declares USER_NAME and creates the user from it, the image may run as root; ${_DFM_ARG_USER_PORT} (base#1322)"
 lib/env_emit.sh|USER_NAME=${_user_name}
+lib/env_handover.sh|      return (args || k ~ /^(USER_NAME|USER_GROUP|USER_UID|USER_GID|HARDWARE|DOCKER_HUB_USER|GPU_ENABLED|IMAGE_NAME|WS_PATH)$/ ||
 lib/setup_cmd.sh|    printf 'USER_NAME=%s\n' "${user_name}"
 lib/setup_detect.sh|  local _ws_portable_form='${WS_PATH}:/home/${USER_NAME}/work'
 wrapper/run.sh|    xhost "+SI:localuser:${USER_NAME}" >/dev/null 2>&1 || true
