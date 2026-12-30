@@ -208,6 +208,14 @@ _accept_prose() {
   _accept_prose '| `DOCKER_HOST` | Docker socket |'
 }
 
+@test "doc-catalogue: allow a command option in a table (base#2643)" {
+  _accept_prose '| `--filter` | Select tests by name |'
+}
+
+@test "doc-catalogue: allow a file name in a table (base#2643)" {
+  _accept_prose '| `compose.yaml` | Compose file |'
+}
+
 @test "doc-catalogue: register in test.sh and reach a lint-static matrix group (base#2643)" {
   run yq '.jobs["lint-static"].strategy.matrix.group[]' /source/.github/workflows/self-test.yaml
   assert_success
