@@ -1851,6 +1851,28 @@ _final_with_steps() {
     || fail "the open fence is not named: ${stderr}"
 }
 
+@test "release_notes.sh: a non-version level-two heading outside code fences ends the final section (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 just base upgrade v0.43.0。' \
+    '' \
+    '## 維護紀錄' \
+    '' \
+    '僅供維護者查閱。'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '本正式版摘要。'
+  assert_output --partial '1. 執行 just base upgrade v0.43.0。'
+  refute_output --partial '維護紀錄'
+  refute_output --partial '僅供維護者查閱。'
+}
+
 @test "release_notes.sh: a closed code fence containing a non-version '## ' line preserves the lead verbatim while an unclosed fence still stops at '## [' (#2132)" {
   local _lead
   _lead="$(printf '%s\n' \
