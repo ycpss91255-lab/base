@@ -85,9 +85,9 @@ bats_require_minimum_version 1.5.0
   printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '[[build.args]]' 'key = "B"' 'value = "2"' '' '[network]' 'mode = "host"' > "$want"
   diff -u "$want" "$file"
   keys=(build.network) vals=(host)
-  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$file"
+  printf '%s\n' '[build]' 'target_arch = ""' '# setup remove restores this once the list is empty: args = []' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$file"
   _write_setup_conf "$file" "$file" keys vals ""
-  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" 'network = "host"' '' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$want"
+  printf '%s\n' '[build]' 'target_arch = ""' '# setup remove restores this once the list is empty: args = []' 'network = "host"' '' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$want"
   diff -u "$want" "$file"
 }
 
@@ -121,14 +121,14 @@ _assert_layout() {
 
 @test "test_save_adjacent_key: _write_setup_conf puts a key before comments that touch the previous line" {
   local file="$TEMP_DIR/setup.toml"
-  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" '# about env' '[environment]' 'env_1 = "A=1"' '# about net' '# mode' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$file"
+  printf '%s\n' '[build]' 'target_arch = ""' '# setup remove restores this once the list is empty: args = []' '# about env' '[environment]' 'env_1 = "A=1"' '# about net' '# mode' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$file"
   local -a keys=(build.network environment.env_2) vals=(host B=2)
   _write_setup_conf "$file" "$file" keys vals ""
   run toml_bridge_parse "$file" --kv
   assert_success
   assert_line $'build\tnetwork\thost'
   assert_line $'environment\tenv_2\tB=2'
-  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" 'network = "host"' '# about env' '[environment]' 'env_1 = "A=1"' 'env_2 = "B=2"' '# about net' '# mode' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$TEMP_DIR/want"
+  printf '%s\n' '[build]' 'target_arch = ""' '# setup remove restores this once the list is empty: args = []' 'network = "host"' '# about env' '[environment]' 'env_1 = "A=1"' 'env_2 = "B=2"' '# about net' '# mode' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$TEMP_DIR/want"
   _assert_layout "$TEMP_DIR/want" "$file" '# about net'
 }
 
