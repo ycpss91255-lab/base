@@ -1167,12 +1167,6 @@ _report_preset_selectors() {
 # right after the `FROM ... AS <stage>` line (handles src == out via a
 # temp file).
 #
-# Returns 1 WITHOUT writing <out> when the repo ships no component
-# directory -- the same "nothing to bake" non-result its sibling
-# _generate_runtime_dockerfile uses, so the caller keeps building from the
-# plain Dockerfile. The population is derived here rather than tested by
-# the caller, which is what keeps this half and the dev half from drifting.
-#
 # Which line counts as `FROM ... AS <stage>` is _dockerfile_stage_from_line's
 # call (lib/stage.sh), shared with the [environment] ENV bake so the two
 # splices can never land in different stages of the same Dockerfile.
