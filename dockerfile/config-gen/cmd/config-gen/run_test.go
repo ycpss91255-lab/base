@@ -51,6 +51,20 @@ func TestRunOrder(t *testing.T) {
 	}
 }
 
+func TestRunShortQuery(t *testing.T) {
+	installRunSteps(t, func(name string, s *runState) *runFailure {
+		t.Fatalf("ran %s before validating all queries", name)
+		return nil
+	})
+	path := writeLayer(t, "[deploy]\nbogus = 1\n")
+	rc, out, diag := runQuery("run", "--layers", path, "--format", "nul", "--", "first", "second")
+	fields := bytes.Split([]byte(diag), []byte{0})
+	if rc != 2 || out != "" || len(fields) != 9 || string(fields[2]) != "config_gen_run_usage" ||
+		!bytes.Contains(fields[7], []byte("second")) {
+		t.Fatalf("rc %d stdout %q stderr %q", rc, out, diag)
+	}
+}
+
 func assertRunLayers(t *testing.T, s *runState, paths []string) {
 	var got []string
 	for _, layer := range s.Layers {

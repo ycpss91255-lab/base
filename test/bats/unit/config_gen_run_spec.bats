@@ -48,3 +48,30 @@ read_frames() {
   read_frames
   [[ ${#fields[@]} == 8 && ${fields[2]} == merge_no_files ]]
 }
+
+usage_error() {
+  local token=$1
+  shift
+  request 2 --layers bad.toml "$@"
+  [[ ! -s stdout ]]
+  read_frames
+  [[ ${#fields[@]} == 8 ]]
+  [[ "${fields[*]:0:3}" == "D error config_gen_run_usage" ]]
+  [[ "${fields[7]}" == *"$token"* ]]
+}
+
+@test "config-gen run: rc 2 identifies usage errors before loading invalid layers" {
+  printf '[deploy]\nbogus = 1\n' > bad.toml
+  usage_error mystery --format nul -- mystery
+  usage_error json --format json
+  usage_error --format
+  usage_error --format --format
+  usage_error --format --format nul --format nul
+  usage_error --layers --layers --format nul
+  usage_error --layers --format nul --layers
+  usage_error extra --format nul extra
+  local flag
+  for flag in --render --out-dir --facts --unknown; do
+    usage_error "$flag" --format nul "$flag" value
+  done
+}
