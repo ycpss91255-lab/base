@@ -506,7 +506,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (94)
+### test/bats/unit/build_sh_spec.bats (95)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -641,6 +641,7 @@ build` never runs).
 | `build.sh --reset-conf stops before modifying files when docker permission is denied (base#2700)` | - |
 | `build.sh reports unreachable docker daemon and fix on the first line, distinct from permission error (base#2700)` | - |
 | `build.sh --reset-conf stops before modifying files when docker daemon is unreachable (base#2700)` | - |
+| `build.sh --reset-conf reports docker access errors before the overwrite prompt (base#2700)` | - |
 | `build.sh localises docker permission and daemon errors distinctly across all four locales (base#2700)` | - |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)

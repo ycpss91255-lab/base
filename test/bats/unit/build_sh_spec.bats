@@ -1570,6 +1570,27 @@ _assert_docker_daemon_line() {
   assert_output ""
 }
 
+@test "build.sh --reset-conf reports docker access errors before the overwrite prompt (base#2700)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+  local _kind _before
+  _before="$(cd "${SANDBOX}" && find . -type f -not -path './log/*' -exec sha256sum {} + | LC_ALL=C sort)"
+  for _kind in permission daemon; do
+    if [[ "${_kind}" == "permission" ]]; then
+      _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+    else
+      _seed_unreachable_docker "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
+    fi
+    run bash "${SANDBOX}/build.sh" --reset-conf </dev/null
+    assert_failure
+    "_assert_docker_${_kind}_line" en "${lines[0]}"
+    refute_output --partial "will overwrite"
+    refute_output --partial "proceed?"
+    assert [ ! -f "${MOCK_SETUP_LOG}" ]
+    assert_equal "$(cd "${SANDBOX}" && find . -type f -not -path './log/*' -exec sha256sum {} + | LC_ALL=C sort)" "${_before}"
+  done
+}
+
 @test "build.sh localises docker permission and daemon errors distinctly across all four locales (base#2700)" {
   local _kind _lang
   local -a _seen=()
