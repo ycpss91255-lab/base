@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **881 tests**.
+Integration specs under `test/bats/integration/`: **885 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -256,6 +256,15 @@ timestamp, code.* and thread.id, which change on every run (base#2086).
 | `s82 logging: a legacy block is migrated and a stale dir is reported` | a legacy unbounded block is migrated to begin/end markers; the stale /stale/ below it is left outside the block and named in an orphans WARN, while the non-/dir/ line `user` is not named (base#2086). |
 | `s82 logging: a legacy block with a deploy dir below reports it` | a second orphan shape: a /deploy/ line below the legacy block is reported the same way (base#2086). |
 | `s82 logging: a legacy block with nothing below emits no orphans` | nothing below the legacy block means the migration INFO only, no orphans WARN (base#2086). |
+
+### test/bats/integration/config_gen_ini_unreadable_spec.bats (4)
+
+| Test | Description |
+|------|-------------|
+| `ini tokens reports unreadable input` | - |
+| `ini dump-section reports unreadable input` | - |
+| `ini merge reports unreadable input` | - |
+| `ini merge reports both unreadable layers in order without partial output` | - |
 
 ### test/bats/integration/config_gen_mutation_targets_spec.bats (42)
 
