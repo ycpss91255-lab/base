@@ -3823,7 +3823,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (34)
+### test/bats/unit/env_emit_spec.bats (35)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -3864,6 +3864,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_env round-trips WS_PATH with quotes, dollar, hash, backslash, tilde and trailing space via _load_env (#2960)` | - |
 | `write_env round-trips custom values with special characters across user and build settings (#2960)` | - |
 | `write_container_env expands double-quoted .env.generated values without extra quotes or escapes (#2960)` | - |
+| `write_env keeps empty values and ordinary punctuation unquoted (#2960)` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -8364,7 +8365,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (260)
+### test/bats/unit/setup_cmd_spec.bats (261)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8641,6 +8642,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply writes reloadable WS_PATH and expanded container env for special-character workspace paths (#2960)` | - |
 | `apply recovers from legacy unquoted .env.generated with single quote (#2960)` | - |
 | `apply recovers from legacy unquoted dollar-HOME in WS_PATH (#2960)` | - |
+| `apply keeps spaced, backtick, command-sub and Chinese workspace paths without running them (#2960)` | - |
 
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 

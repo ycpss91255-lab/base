@@ -754,3 +754,28 @@ EOF
     assert_success
   done
 }
+
+@test "write_env keeps empty values and ordinary punctuation unquoted (#2960)" {
+  local _env="${TEMP_DIR}/.env.generated"
+  local _line
+  write_env "${_env}" \
+    "alice" "alice" "1000" "1000" \
+    "x86_64" "alicehub" "false" \
+    "team/my_repo-1.0" "/w/a-b_c.d/repo_ws" \
+    "mirror.example:8080/ubuntu" "http://mirror.example/debian" "Etc/GMT-8" \
+    "host" "host" "private" "false" \
+    "all" "gpu" \
+    "false" "confhash" "dockerhash"
+  for _line in \
+    'IMAGE_NAME=team/my_repo-1.0' \
+    'PROJECT_NAME=' \
+    'WS_PATH=/w/a-b_c.d/repo_ws' \
+    'APT_MIRROR_UBUNTU=mirror.example:8080/ubuntu' \
+    'APT_MIRROR_DEBIAN=http://mirror.example/debian' \
+    'TZ=Etc/GMT-8' \
+    'NETWORK_NAME=' \
+    'GPU_CAPABILITIES="gpu"'; do
+    run grep -Fx -- "${_line}" "${_env}"
+    assert_success
+  done
+}
