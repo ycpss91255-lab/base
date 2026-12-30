@@ -41,6 +41,19 @@ just() {
       return 1
       ;;
     retained) return 0 ;;
+    retry | busy | vanished)
+      if [[ "$scenario" == busy || "$attempt" == 1 ]]; then
+        if [[ "$scenario" == vanished ]]; then
+          rm -f "$probe"
+          echo 'Error response from daemon: a prune operation is already running'
+          echo '{"body":"prune_skipped_concurrent","attributes":{"display":"another prune is running on this daemon, skipped network"}}' >&2
+        else
+          echo 'Error response from daemon: a prune operation is already running' >&2
+          echo 'prune_skipped_concurrent: another prune is running on this daemon, skipped network' >&2
+        fi
+        return 0
+      fi
+      ;;
   esac
   rm -f "$probe"
   echo 'Deleted Networks:'
@@ -75,4 +88,13 @@ _run_prune() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'Deleted Networks:'* ]]
   [ "$trace" = $'create\nsleep 2\nprune\nlist' ]
+}
+
+@test "acceptance prune waits and retries after a concurrent prune" {
+  _run_prune retry
+  [ "$status" -eq 0 ]
+  [ "$trace" = $'create\nsleep 2\nprune\nsleep 5\nprune\nlist' ]
+  [[ "$output" == *'a prune operation is already running'* ]]
+  [[ "$output" == *'another prune is running on this daemon, skipped network'* ]]
+  [[ "$output" == *'Deleted Networks:'* ]]
 }
