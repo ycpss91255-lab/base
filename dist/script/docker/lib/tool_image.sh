@@ -132,7 +132,6 @@ _tool_image_context() {
   _tool_image_under_root "$1" "${_TOOL_IMAGE_CONTEXT[$1]}"
 }
 
-# tool_image_derive <ns>
 #   `<repo>:<12 hex>` over the Dockerfile and every file it COPYs from the
 #   profile's build context. Twelve digits for the reason the tooling tag
 #   takes twelve: readable in `docker images`, and the collision surface

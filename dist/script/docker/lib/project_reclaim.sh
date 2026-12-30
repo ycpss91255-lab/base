@@ -866,17 +866,6 @@ _reclaim_orphan_projects() {
 # The one image class this file DOES collect, and the reason the paragraph
 # above refuses the other one.
 #
-# base's compose.yaml builds `<project>-smoke` for `just test smoke`. The
-# project name is a hash of the checkout's absolute path, so the tag names
-# exactly one checkout; the build stamps that checkout's path onto the
-# image as `base.checkout.path`, the same provenance the network carries;
-# and nothing consumes the image after the build, whose whole result is
-# pass or fail. So the proof, the artifact and the argument are the ones
-# the network rule already rests on, and the measurement that opened this
-# was 275MB of such images that no verb could reclaim -- not the orphan
-# sweep, which removes networks, and not _reclaim_tool_tags, which matches
-# `test-tools:<12hex>` by name.
-#
 # WHAT KEEPS IT OFF THE TOOLING IMAGE is not a name check but the label.
 # test-tools is content-hash tagged ON PURPOSE so one image serves every
 # checkout whose tooling inputs hash alike, and it carries no
@@ -1053,8 +1042,6 @@ _reclaim_live_checkouts() {
   return 0
 }
 
-# _reclaim_pinned_tool_tags <repo_root> <outvar-array>
-#
 # The tags no rebuild should ever be paid for: the one <repo_root> resolves
 # to, plus the one every live checkout resolves to. A live checkout needing
 # an image is a proof of use, where "it looks unused" is not.
@@ -1148,16 +1135,11 @@ _reclaim_keep_window() {
 }
 
 _reclaim_profile_pins() {
-  local _ns="$1" _tree _path _tag
+  local _ns="$1" _path _tag
   local -n _pins="$2"
   shift 2
   _pins=()
-  if ! _tree="$(tool_image_subtree_root "${_ns}")"; then
-    _log_err reclaim reclaim_tool_pin_unresolved \
-      "display=cannot locate the subtree for ${_ns} at ${_TOOL_IMAGE_LIB[${_ns}]}; retiring no tooling tags."
-    return 1
-  fi
-  for _path in "${_tree}" "$@"; do
+  for _path in "$@"; do
     [[ -e "${_path%/}/${_TOOL_IMAGE_DOCKERFILE[${_ns}]}" ]] || continue
     if ! _tag="$(tool_image_derive "${_ns}" "${_path}")"; then
       _log_err reclaim reclaim_tool_pin_unresolved \
@@ -1169,9 +1151,20 @@ _reclaim_profile_pins() {
   done
 }
 
+_reclaim_pin_explicit_images() {
+  local _repo="$1" _explicit
+  local -n _pins="$2"
+  for _explicit in "${CONFIG_GEN_IMAGE:-}" "${TOML_BRIDGE_IMAGE:-}"; do
+    [[ "${_explicit}" == "${_repo}:"* ]] || continue
+    _reclaim_is_tool_tag "${_explicit}" || continue
+    _reclaim_in_list "${_explicit}" "${_pins[@]}" || _pins+=("${_explicit}")
+  done
+}
+
 _reclaim_plan_tool_tags() {
   local _repo="$1" _images="$3"
   local -n _pinned="$4" _all_victims="$5"
+  _reclaim_pin_explicit_images "${_repo}" "$4"
   local _keep="${2-}"
   if [[ -z "${_keep}" ]]; then
     _keep="$(_reclaim_keep_window "${#_pinned[@]}")"
@@ -1212,12 +1205,9 @@ _reclaim_plan_tool_tags() {
     _selected+=("${_ref}")
   done
 
-  # `present`, not the size of the pinned SET: the live checkouts resolve
-  # more tags than the host has ever built, and reporting the set size
-  # against a smaller image count reads as an arithmetic error.
   _all_victims+=("${_selected[@]}")
   _log_info reclaim reclaim_tool_tags_scan "repo=${_repo}" \
-    "display=${_repo} tooling tags: ${#_ordered[@]} derived tag(s) present; keeping ${_pinned_present} a live checkout resolves plus the ${_keep} most recent; retiring ${#_selected[@]}." \
+    "display=${_repo} tooling tags: ${#_ordered[@]} derived tag(s) present; keeping ${_pinned_present} pinned plus the ${_keep} most recent; retiring ${#_selected[@]}." \
     "derived=${#_ordered[@]}" "pinned_present=${_pinned_present}" \
     "pinned_resolvable=${#_pinned[@]}" "keep=${_keep}" "retiring=${#_selected[@]}"
 }
@@ -1233,9 +1223,15 @@ _reclaim_tool_tags() {
   fi
   _reclaim_plan_tool_tags "${_RECLAIM_TOOL_REPO}" "${2-}" "${_images}" _tags _victims || return 1
   if declare -F tool_image_derive >/dev/null; then
+    local _tree=""
     for _ns in config_gen toml_bridge; do
       [[ -n "${_TOOL_IMAGE_REPO[${_ns}]-}" ]] || continue
-      _reclaim_profile_pins "${_ns}" _tags "${_live[@]}" || return 1
+      if [[ -z "${_tree}" ]] && ! _tree="$(tool_image_subtree_root "${_ns}")"; then
+        _log_info reclaim reclaim_tool_profiles_skipped \
+          "display=Skipping config-gen and toml-bridge tags because no base subtree was found."
+        break
+      fi
+      _reclaim_profile_pins "${_ns}" _tags "${_tree}" "${_live[@]}" || return 1
       _reclaim_plan_tool_tags "${_TOOL_IMAGE_REPO[${_ns}]}" "${2-}" "${_images}" _tags _victims || return 1
     done
   fi
