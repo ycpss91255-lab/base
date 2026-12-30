@@ -1,0 +1,69 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/../unit/test_helper"
+  docker compose version >/dev/null 2>&1 \
+    || skip "this test-tools image has no docker compose plugin"
+  # shellcheck disable=SC1091
+  source /source/dist/script/docker/wrapper/setup.sh
+}
+
+_compose_unescape_dollar() {
+  printf '%s' "${1//\$\$/\$}"
+}
+
+_assert_env_and_compose_match() {
+  local _env="$1"
+  local _compose="$2"
+  local _key="$3"
+  local _want="$4"
+  local _check_mount="${5:-0}"
+  local _loaded _cfg _got_env _got_mount
+  _loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${!2}"' bash "${_env}" "${_key}")"
+  assert_equal "${_loaded%.}" "${_want}"
+  _cfg="$(docker compose --env-file "${_env}" -f "${_compose}" config --format json)"
+  _got_env="$(printf '%s' "${_cfg}" | jq -r --arg k "${_key}" '.services.devel.environment[$k]')"
+  _got_env="$(_compose_unescape_dollar "${_got_env}")"
+  assert_equal "${_got_env}" "${_want}"
+  if [[ "${_check_mount}" == "1" ]]; then
+    _got_mount="$(printf '%s' "${_cfg}" | jq -r '.services.devel.volumes[0].source')"
+    _got_mount="$(_compose_unescape_dollar "${_got_mount}")"
+    assert_equal "${_got_mount}" "${_want}"
+  fi
+}
+
+@test "docker compose --env-file and _load_env match on ordinary, spaced, backtick, command-sub and Chinese values (#2960)" {
+  local _env="${BATS_TEST_TMPDIR}/.env.generated"
+  local _compose="${BATS_TEST_TMPDIR}/compose.yaml"
+  local _marker="${BATS_TEST_TMPDIR}/ran-marker"
+  cat > "${_compose}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    volumes:
+      - ${WS_PATH}:/work
+    environment:
+      WS_PATH: ${WS_PATH}
+YAML
+  local _val
+  for _val in \
+    '/w/plain' \
+    '/w/my work' \
+    '/w/中文' \
+    "/w/a\`touch ${_marker}\`b" \
+    "/w/a\$(touch ${_marker})b"; do
+    rm -f "${_marker}"
+    write_env "${_env}" \
+      "alice" "alice" "1000" "1000" \
+      "x86_64" "alicehub" "false" \
+      "myrepo" "${_val}" \
+      "tw.archive.ubuntu.com" "mirror.twds.com.tw" "Asia/Taipei" \
+      "host" "host" "private" "false" \
+      "all" "gpu" \
+      "false" "confhash" "dockerhash"
+    _assert_env_and_compose_match "${_env}" "${_compose}" WS_PATH "${_val}" 1
+    assert [ ! -e "${_marker}" ]
+  done
+}
