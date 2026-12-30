@@ -3209,6 +3209,41 @@ EOF
   assert_success
 }
 
+@test "migration 8 (nounset-source): a pipeline or list broken after its operator is bracketed as a whole (base#2151)" {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _before _after _expected _n
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    _n=0
+    while IFS='@' read -r _before _after; do
+      printf '#!/usr/bin/env bash\nset -euo pipefail\n%b\necho end\n' "${_before}" \
+        > "${TEMP_DIR}/script/entrypoint.sh"
+      _expected="$(printf '#!/usr/bin/env bash\nset -euo pipefail\n%b\necho end\n' "${_after}")"
+      run bash -c "$(_src); apply_migrations '${DF}'"
+      assert_success
+      run cat "${TEMP_DIR}/script/entrypoint.sh"
+      assert_output "${_expected}" || fail "${_engine}: from: ${_before}"
+      _m8_run
+      assert_success
+      assert_output $'sourced\nend'
+      run bash -c "$(_src); apply_migrations '${DF}'"
+      assert_success
+      run cat "${TEMP_DIR}/script/entrypoint.sh"
+      assert_output "${_expected}" || fail "${_engine}: second run: ${_before}"
+      (( ++_n ))
+    done <<'EOF'
+: |\n  source /opt/ros/a/setup.bash@set +u\n: |\n  source /opt/ros/a/setup.bash\nset -u
+source /opt/ros/a/setup.bash |\n  cat@set +u\nsource /opt/ros/a/setup.bash |\n  cat\nset -u
+source /opt/ros/a/setup.bash |&\n  cat@set +u\nsource /opt/ros/a/setup.bash |&\n  cat\nset -u
+source /opt/ros/a/setup.bash &&\n  :@set +u\nsource /opt/ros/a/setup.bash &&\n  :\nset -u
+EOF
+    [ "${_n}" -eq 4 ]
+  done <<< "${_engines}"
+}
+
 # why: where a function body stands in the file says nothing about when it
 # runs. One written above the `set -u` is called below it.
 @test "migration 8 (nounset-source): a function written before nounset is turned on is still bracketed (base#2149)" {
