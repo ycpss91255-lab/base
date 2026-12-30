@@ -1467,3 +1467,12 @@ _deploy_during_mkdir() {
   [[ -s "$BATS_TEST_TMPDIR/child" ]]
   assert_output --partial caller
 }
+
+@test "_generate_deploy_bundle: subdirectory failure removes the workspace" {
+  _deploy_fixture
+  run _deploy_during_mkdir fail
+  assert_success
+  local child
+  child="$(cat "$BATS_TEST_TMPDIR/child")"
+  [[ ${child%/*} == "$TMPDIR"/base-deploy.* && ! -e ${child%/*} ]]
+}

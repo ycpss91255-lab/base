@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (86)
+### test/bats/unit/deploy_spec.bats (87)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3342,6 +3342,7 @@ are refused before any build or bundle step.
 | `_deploy_owner_gone: a caller IFS containing zero preserves the live owner's start time` | - |
 | `_generate_deploy_bundle: TERM during subdirectory creation removes the workspace and exits 143` | - |
 | `_generate_deploy_bundle: subdirectory failure restores the caller EXIT trap` | - |
+| `_generate_deploy_bundle: subdirectory failure removes the workspace` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
