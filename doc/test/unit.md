@@ -10427,7 +10427,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool pins reader: a table row is matched whole, not as a prefix of a longer series` | A row for 3.2 must not answer for 3.22, nor one for 13.22 |
 | `tool pins reader: an ALPINE_VERSION declared twice FAILS rather than picking one` | With two pins there is no single series for the image to agree with |
 
-### test/bats/unit/tool_pins_spec.bats (96)
+### test/bats/unit/tool_pins_spec.bats (99)
 
 | Test | Description |
 |------|-------------|
@@ -10527,6 +10527,9 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `pins: the CI just install reads the pin instead of repeating it` | Otherwise the workflow carries a fourth copy, and a bump moving only the Dockerfile leaves CI testing a different just than the image ships |
 | `pins: the CI just install is never invoked without the pin` | An unversioned just install takes whatever released most recently, so the e2e job turns red on a day nobody touched the repo |
 | `pins: the usage names the checksums column and the docs cover sha256=` | the --list usage text and the pins.sh header were left describing nine columns and a version-only bump after the tenth (checksums) column and the sha256= option landed (base#1676); the usage must name the checksums column and every doc that owns the grammar must mention the option |
+| `pins: --set on a grouped pin updates all pins, eol series, and golden images and prints manual notice (#2546)` | - |
+| `pins: --set via a non-representative member updates the whole group and emits no manual line without eol (#2546)` | - |
+| `pins: repo pin-groups.txt links alpine and bats groups across Dockerfile, migrate, and s43 goldens (#2546)` | - |
 
 ### test/bats/unit/tool_provenance_lint_spec.bats (22)
 

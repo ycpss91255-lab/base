@@ -2257,3 +2257,150 @@ STUB
     assert_success
   done
 }
+
+_linked_group_fixture() {
+  local _alp="${1:-3.23}" _malp="${2:-3.23}" _eol="${3:-3.23}" _img="${4:-3.23}"
+  mkdir -p "${SCRATCH}/script/watch" "${SCRATCH}/dist/script" \
+    "${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  printf '%s\n' \
+    '# linked groups' \
+    '' \
+    'alpine pin alpine' \
+    'alpine pin migrate-alpine' \
+    'alpine eol dockerfile/Dockerfile.test-tools' \
+    'alpine image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile alpine' \
+    'alpine image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_dl3007_latest.dockerfile alpine' \
+    'bats pin bats' \
+    'bats pin migrate-bats' \
+    'bats image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_pin_latest.dockerfile bats/bats' \
+    'bats image dockerfile/config-gen/testdata/golden/s43/s43_hadolint_dl3007_latest.dockerfile bats/bats' \
+    > "${SCRATCH}/script/watch/pin-groups.txt"
+  _dockerfile \
+    '# tool-pin: bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    'ARG BATS_VERSION=1.13.0' \
+    "# alpine-eol: ${_eol} 2027-11-01" \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "ARG ALPINE_VERSION=${_alp}"
+  printf '%s\n' \
+    '# tool-pin: migrate-bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    "local _bats_tag='1.13.0'" \
+    '# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='${_malp}'" \
+    > "${SCRATCH}/dist/script/migrate.sh"
+  local _g
+  for _g in s43_hadolint_pin_latest.dockerfile s43_hadolint_dl3007_latest.dockerfile; do
+    printf '%s\n' \
+      'FROM bats/bats:1.13.0 AS bats-helper' \
+      "FROM alpine:${_img} AS lint-tools" \
+      'SHELL ["/bin/ash", "-o", "pipefail", "-c"]' \
+      > "${SCRATCH}/dockerfile/config-gen/testdata/golden/s43/${_g}"
+  done
+}
+
+@test "pins: --set on a grouped pin updates all pins, eol series, and golden images and prints manual notice (#2546)" {
+  _linked_group_fixture 3.23 3.23 3.23 3.23
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta \
+    "~${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    "~${SCRATCH}/dist/script/migrate.sh" \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "~${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  _assert_bytes "${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    '# tool-pin: bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    'ARG BATS_VERSION=1.13.0' \
+    '# alpine-eol: 3.24 2027-11-01' \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.24'
+  _assert_bytes "${SCRATCH}/dist/script/migrate.sh" \
+    '# tool-pin: migrate-bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    "local _bats_tag='1.13.0'" \
+    '# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='3.24'"
+  local _g _manual _reason
+  for _g in s43_hadolint_pin_latest.dockerfile s43_hadolint_dl3007_latest.dockerfile; do
+    _assert_bytes "${_gdir}/${_g}" \
+      'FROM bats/bats:1.13.0 AS bats-helper' \
+      'FROM alpine:3.24 AS lint-tools' \
+      'SHELL ["/bin/ash", "-o", "pipefail", "-c"]'
+  done
+  _manual="$(printf '%s\n' "${output}" | grep -E '^manual: ')"
+  [[ "${_manual}" == *'dockerfile/Dockerfile.test-tools:3'* ]] \
+    || fail "expected file:line in manual notice: ${_manual}"
+  _reason="${_manual#manual: }"
+  _reason="${_reason//dockerfile\/Dockerfile.test-tools:3/}"
+  [[ "${_reason}" =~ [[:alnum:]]{3,} ]] \
+    || fail "expected reason in manual notice: ${_manual}"
+}
+
+@test "pins: --set via a non-representative member updates the whole group and emits no manual line without eol (#2546)" {
+  _linked_group_fixture 3.23 3.23 3.23 3.23
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  _tree_snap
+  _pins_json --set migrate-bats 1.14.0
+  assert_success
+  _assert_tree_delta \
+    "~${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    "~${SCRATCH}/dist/script/migrate.sh" \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "~${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  _assert_bytes "${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    '# tool-pin: bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    'ARG BATS_VERSION=1.14.0' \
+    '# alpine-eol: 3.23 2027-11-01' \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.23'
+  _assert_bytes "${SCRATCH}/dist/script/migrate.sh" \
+    '# tool-pin: migrate-bats dockerhub bats/bats pattern=^[0-9]+\.[0-9]+\.[0-9]+$' \
+    "local _bats_tag='1.14.0'" \
+    '# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='3.23'"
+  local _g
+  for _g in s43_hadolint_pin_latest.dockerfile s43_hadolint_dl3007_latest.dockerfile; do
+    _assert_bytes "${_gdir}/${_g}" \
+      'FROM bats/bats:1.14.0 AS bats-helper' \
+      'FROM alpine:3.23 AS lint-tools' \
+      'SHELL ["/bin/ash", "-o", "pipefail", "-c"]'
+  done
+  refute_output --regexp '^manual: '
+}
+
+@test "pins: repo pin-groups.txt links alpine and bats groups across Dockerfile, migrate, and s43 goldens (#2546)" {
+  assert [ -f /source/script/watch/pin-groups.txt ]
+  local _gdir="dockerfile/config-gen/testdata/golden/s43" _eol_ln
+  mkdir -p "${SCRATCH}/script/watch" "${SCRATCH}/dist/script/docker/lib" \
+    "${SCRATCH}/${_gdir}"
+  cp /source/script/watch/pin-groups.txt "${SCRATCH}/script/watch/pin-groups.txt"
+  cp /source/dockerfile/Dockerfile.test-tools "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  cp /source/dist/script/docker/lib/dockerfile_migrate.sh \
+    "${SCRATCH}/dist/script/docker/lib/dockerfile_migrate.sh"
+  cp "/source/${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "${SCRATCH}/${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  cp "/source/${_gdir}/s43_hadolint_dl3007_latest.dockerfile" \
+    "${SCRATCH}/${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  _eol_ln="$(grep -n '^# alpine-eol:' "${SCRATCH}/dockerfile/Dockerfile.test-tools" | cut -d: -f1)"
+  _pins_json --set alpine 3.99
+  assert_success
+  grep -Fxq 'ARG ALPINE_VERSION=3.99' "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  grep -Eq '^# alpine-eol: 3\.99 [0-9]{4}-[0-9]{2}-[0-9]{2}$' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  grep -Fq "local _alpine_tag='3.99'" \
+    "${SCRATCH}/dist/script/docker/lib/dockerfile_migrate.sh"
+  grep -Fq 'FROM alpine:3.99 AS lint-tools' \
+    "${SCRATCH}/${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  grep -Fq 'FROM alpine:3.99 AS lint-tools' \
+    "${SCRATCH}/${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  assert_output --regexp "^manual: .*dockerfile/Dockerfile\\.test-tools:${_eol_ln}([^0-9]|\$)"
+  _pins_json --set bats 9.99.0
+  assert_success
+  grep -Fxq 'ARG BATS_VERSION=9.99.0' "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  grep -Fq "local _bats_tag='9.99.0'" \
+    "${SCRATCH}/dist/script/docker/lib/dockerfile_migrate.sh"
+  grep -Fq 'FROM bats/bats:9.99.0 AS bats-helper' \
+    "${SCRATCH}/${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  grep -Fq 'FROM bats/bats:9.99.0 AS bats-helper' \
+    "${SCRATCH}/${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  refute_output --regexp '^manual: '
+}
