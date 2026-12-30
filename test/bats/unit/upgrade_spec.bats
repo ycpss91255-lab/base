@@ -2066,3 +2066,43 @@ HOOK
   assert_equal "$(readlink test/smoke)" bats/smoke/shared
   assert_equal "$(cat test/bats/smoke/shared/wip.bats)" precious
 }
+
+_check_smoke_link_refused() {
+  local link="$1" target="$2" kept="$3" file="$4"
+  cp -a "$kept" "$TEMP_DIR/expected"
+  before="$(git rev-parse HEAD)"
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  SIGNAL=TERM _run_real "" v9.0.1
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(readlink "$link")" "$target"
+  if [[ -e "$TEMP_DIR/delivered" ]]; then
+    echo "TERM delivered at final commit"
+    echo "$output" | grep -o 'repo restored to pre-upgrade state' | head -n 1
+    find "$kept"
+  fi
+  cmp "$TEMP_DIR/expected/$file" "$kept/$file"
+  diff -r "$TEMP_DIR/expected" "$kept"
+  git diff --exit-code HEAD
+  git diff --cached --exit-code
+  assert_output --regexp "(^|[^[:alnum:]_/])$link([^[:alnum:]_/]|\$)"
+  assert_output --regexp 'symlink|symbolic link'
+  refute_output --partial "repo restored to pre-upgrade state"
+  test ! -e "$TEMP_DIR/delivered"
+}
+
+@test "upgrade: refuse a tracked test link when its smoke directory holds only ignored files" {
+  _real_consumer
+  echo 'FROM alpine' > Dockerfile
+  mkdir -p tests/smoke
+  echo '*.local' >> .git/info/exclude
+  echo 'token=kept' > tests/smoke/settings.local
+  ln -s tests test
+  git add Dockerfile test
+  git commit -qm layout
+  _check_smoke_link_refused test tests tests smoke/settings.local
+}
