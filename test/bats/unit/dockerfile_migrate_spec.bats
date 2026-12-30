@@ -3386,6 +3386,44 @@ set -u" $'sourced\nend'
   done
 }
 
+@test "migration 8 (nounset-source): quotes nested in backticks never hide a source silently (base#2151)" {
+  mkdir -p "${TEMP_DIR}/script"
+  : > "${DF}"
+  local _engine _engines _path="${PATH}" _round _want _entry="${TEMP_DIR}/script/entrypoint.sh"
+  local _quoted="echo \"\`echo \"can't\"\`\""
+  printf 'set -euo pipefail\n%s\nsource /opt/ros/a/setup.bash\necho end\n' "${_quoted}" > "${TEMP_DIR}/kept"
+  printf 'set -euo pipefail\n%s\nset +u\nsource /opt/ros/a/setup.bash\nset -u\necho end\n' "${_quoted}" > "${TEMP_DIR}/guarded"
+  bash -n "${TEMP_DIR}/kept"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    cp "${TEMP_DIR}/kept" "${_entry}"
+    _want=guarded
+    for _round in first second; do
+      run bash -c "$(_src); apply_migrations '${DF}' 2>&1"
+      assert_success
+      if [[ "${_round}" == first && "${output}" == *'entrypoint unchanged'* ]]; then _want=kept; fi
+      if [[ "${_want}" == kept ]]; then
+        assert_output --partial 'entrypoint unchanged'
+        assert_output --partial '(base#2151)'
+        refute_output --partial 'entrypoint patched'
+      else
+        refute_output --partial 'entrypoint unchanged'
+      fi
+      diff "${TEMP_DIR}/${_want}" "${_entry}" || fail "${_engine}: ${_round}: neither guarded nor warned about"
+      _m8_run
+      if [[ "${_want}" == kept ]]; then
+        assert_failure
+        assert_output --partial 'M8_UNSET: unbound variable'
+      else
+        assert_success
+        assert_output $'can\'t\nsourced\nend'
+      fi
+    done
+  done <<< "${_engines}"
+}
+
 @test "migration 8 (nounset-source): decline across then list (base#2151)" {
   _m8_decline_twice 'if false; then : &&
   source /opt/ros/a/setup.bash
