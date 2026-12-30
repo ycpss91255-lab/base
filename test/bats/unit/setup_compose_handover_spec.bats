@@ -515,6 +515,7 @@ _installed_with_hand_files() {
     _want="$(_tree_state)"
     _apply
     assert_failure
+    assert_output --partial "Cannot protect environment files with .gitignore and .dockerignore: compose.yaml.bak"
     run _tree_state
     assert_output "${_want}"
     rm "${TEMP_DIR}/${_list}"
@@ -547,6 +548,33 @@ _installed_with_hand_files() {
   _assert_compose_generated
   run grep -Fx 'services:' "${TEMP_DIR}/compose.yaml"
   assert_success
+}
+
+@test "apply updates a single-line compose.yaml without trailing newline when the checksum matches the empty body (base#2852)" {
+  _generated_compose
+  local _marker _empty
+  _marker="$(head -n1 "${TEMP_DIR}/compose.yaml")"
+  _empty="$(sha256sum < /dev/null)"
+  printf '%s sha256=%s' "${_marker%% sha256=*}" "${_empty%% *}" > "${TEMP_DIR}/compose.yaml"
+  _apply_ok
+  refute_output --partial "compose.yaml.bak"
+  _assert_no_compose_backup
+  _assert_compose_generated
+  run grep -Fx 'services:' "${TEMP_DIR}/compose.yaml"
+  assert_success
+}
+
+@test "apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)" {
+  _generated_compose
+  local _marker
+  _marker="$(head -n1 "${TEMP_DIR}/compose.yaml")"
+  printf '%s' "${_marker}" | tee "${BATS_TEST_TMPDIR}/edited_compose" > "${TEMP_DIR}/compose.yaml"
+  _apply_ok
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "was edited after setup generated it"
+  assert_output --partial "setup.toml"
+  _assert_same edited_compose compose.yaml.bak
+  _assert_compose_generated
 }
 
 @test "apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)" {
