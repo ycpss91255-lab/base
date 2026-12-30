@@ -4137,3 +4137,10 @@ _df_user_create_run() {
   refute_output --partial 'chown '
   assert [ ! -s "${sudoers_file}" ]
 }
+
+@test "Dockerfile user creation: existing UID switches primary group to USER_GID" {
+  local home_root="${BATS_TEST_TMPDIR}/home"
+  mkdir -p "${home_root}/dev"
+  _df_user_create_run 1000 team 5000
+  assert_output --regexp 'usermod [^[:cntrl:]]*(-g |--gid[= ])(5000|team)( |$)'
+}
