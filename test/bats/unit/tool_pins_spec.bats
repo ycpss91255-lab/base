@@ -2738,3 +2738,39 @@ STUB
     || fail "expected already message on stderr: ${stderr}"
   _assert_tree_delta
 }
+
+_stub_fail_on_call() {
+  local _cmd="${1}" _fail_at="${2}" _real _cnt="${BATS_TEST_TMPDIR}/${1}.cnt"
+  _real="$(command -v "${_cmd}")"
+  printf '0\n' > "${_cnt}"
+  STUB_BIN="${BATS_TEST_TMPDIR}/bin"
+  rm -rf "${STUB_BIN}"
+  mkdir -p "${STUB_BIN}"
+  cat > "${STUB_BIN}/${_cmd}" <<STUB
+#!/bin/sh
+_n=\$(cat "${_cnt}")
+_n=\$((_n + 1))
+printf '%s\n' "\${_n}" > "${_cnt}"
+if [ "\${_n}" -eq "${_fail_at}" ]; then exit 1; fi
+exec "${_real}" "\$@"
+STUB
+  chmod +x "${STUB_BIN}/${_cmd}"
+}
+
+@test "pins: --set refuses with temp_create and leaves no temp copy when group backup creation fails (#2546)" {
+  _linked_group_fixture 3.23 3.23 3.23 3.23
+  _stub_fail_on_call mktemp 2
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_refusal 1 pin_set_refused reason=temp_create
+  [[ "$(cat "${BATS_TEST_TMPDIR}/mktemp.cnt")" -ge 2 ]] \
+    || fail "mktemp did not reach the failing backup call"
+  _assert_tree_delta
+  _stub_fail_on_call cp 2
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_refusal 1 pin_set_refused reason=temp_create
+  [[ "$(cat "${BATS_TEST_TMPDIR}/cp.cnt")" -ge 2 ]] \
+    || fail "cp did not reach the failing backup call"
+  _assert_tree_delta
+}
