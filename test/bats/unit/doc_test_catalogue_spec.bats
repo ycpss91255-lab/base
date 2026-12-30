@@ -502,3 +502,11 @@ EOF
     assert_output --partial "doc/test/TEST.md:1:${_row}"
   done
 }
+
+@test "doc-catalogue: allow a three-column command table in every other level guide (base#2643)" {
+  local _doc
+  for _doc in unit acceptance smoke system; do
+    _accept_prose '| `just test unit` | Run unit tests | Local |' "${_doc}.md"
+    rm "${REPO_ROOT}/doc/test/${_doc}.md"
+  done
+}
