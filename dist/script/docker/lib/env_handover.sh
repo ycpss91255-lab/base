@@ -33,7 +33,7 @@ _env_default_entries() {
 
 _env_unchanged() {
   local _first _sum
-  IFS= read -r _first < "$1" || [[ -n "${_first}" ]] || return 1
+  IFS= read -r _first < "$1" || return 1
   if [[ "${_first}" == *' sha256='* ]]; then
     _sum="$(_env_body_checksum "$1")" || return 1
     _first="${_first##* sha256=}"
