@@ -421,3 +421,7 @@ EOF
   assert_failure 1
   assert_output --partial 'doc/test/TEST.md:1:Unit: **648**'
 }
+
+@test "doc-catalogue: allow a bold HTTP status beside test in integration.md (base#2643)" {
+  _accept_prose 'The test expects HTTP **403**.' integration.md
+}
