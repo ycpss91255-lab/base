@@ -16,12 +16,13 @@ ACTIONS = {
 }
 WORKER = re.compile(r"(?:^|/)\.github/workflows/(?:publish|release)-worker\.ya?ml$")
 NEGATIVE = {"false", "0", "no", "off"}
-ARGUMENT = r"""(?:[^\s'";|&]|'[^']*'|"[^"]*")+"""
+EXPRESSION = r"\$\{\{(?:[^'\n}]|'[^'\n]*'|}(?!}))*}}"
+ARGUMENT = rf"""(?:{EXPRESSION}|(?!{EXPRESSION})[^\s'";|&]|'[^']*'|"[^"]*")+"""
 OPTIONS = re.compile(
     r"\b(docker|podman|nerdctl|buildah|skopeo|oras|crane|helm|git|gh|compose|buildx|"
     r"imagetools|registry|release|image|manifest|npm|pnpm|yarn|cargo|twine|ctr|regctl)"
     r"(?:[ \t]+(?:"
-    r"(?:-[CcRfHpl]|--(?:config|context|host|builder|file|repo|git-dir|work-tree|"
+    r"(?:-[CcRfHpl]|--(?:config|context|host|builder|file|env-file|repo|git-dir|work-tree|"
     r"project-name|project-directory|profile|namespace|log-level|address|connection))"
     rf"(?:=|[ \t]+){ARGUMENT}"
     r"|--?(?!(?:push|output|o|dry-run)\b)[\w-]+(?:=[^\s;|&]+)?))+(?=[ \t])"
@@ -30,7 +31,7 @@ BUILDX = re.compile(r"\bdocker\s+buildx\s+(build|imagetools\s+create)\b", re.IGN
 OUTPUT = re.compile(rf"(?:^|\s)(?:--output|-o)(?:=|\s+)({ARGUMENT})")
 COMMAND = re.compile(
     r"\b(?:"
-    r"(?:(?:docker|podman|nerdctl|buildah|skopeo|oras|crane)|helm\s+registry)\s+login"
+    r"(?:docker|podman|nerdctl|buildah|skopeo|oras|crane(?:\s+auth)?|helm\s+registry)\s+login"
     r"|(?:docker|podman|nerdctl|buildah)\s+(?:(?:image|compose|manifest)\s+)?push"
     r"|docker\s+(?:buildx\s+)?(?:build|bake)\b(?=[^\n]*[ \t]--push\b(?!=(?:false|0)\b))"
     r"|ctr\s+(?:images?|i)\s+push|helm\s+push"
@@ -105,7 +106,8 @@ def publishes_output(outputs):
 def split_commands(text):
     joined = re.sub(r"\\\r?\n", "", str(text))
     start = 0
-    for token in re.finditer(r"""'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\\['"\\]|([\n;|&])""", joined):
+    tokens = rf"""{EXPRESSION}|'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\\['"\\]|([\n;|&])"""
+    for token in re.finditer(tokens, joined):
         if token[1]:
             yield joined[start:token.start()]
             start = token.end()
