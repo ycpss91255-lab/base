@@ -63,3 +63,23 @@ record_files() {
   record_files /source
   assert_line /source/dist/test/bats/smoke/shared/test_helper.bash
 }
+
+@test "_run_shellcheck selects .bash but excludes links and non-shell files" {
+  for dir in "$tree/dist" "$tree/script"; do
+    printf 'true\n' > "$dir/helper.bash"
+    ln -s helper.bash "$dir/link.bash"
+    ln -s helper.bash "$dir/link.sh"
+    printf 'text\n#!/bin/sh\n' > "$dir/notes"
+    printf '#!/bin/bash\n' > "$dir/settings.conf"
+    for name in python zsh fish bashful; do
+      printf '#!/usr/bin/env %s\n' "$name" > "$dir/$name"
+    done
+  done
+  record_files "$tree"
+  for dir in "$tree/dist" "$tree/script"; do
+    assert_line "$dir/helper.bash"
+    for file in link.bash link.sh notes settings.conf python zsh fish bashful; do
+      refute_line "$dir/$file"
+    done
+  done
+}
