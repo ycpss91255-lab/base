@@ -1863,3 +1863,41 @@ HOOK
   assert_equal "$(git rev-parse HEAD)" "$before"
   diff -r "$TEMP_DIR/smoke" test/smoke
 }
+
+@test "upgrade: rollback preserves an untracked directory link inside smoke and its target" {
+  _real_consumer
+  mkdir -p test/smoke "$TEMP_DIR/outside"
+  echo precious > "$TEMP_DIR/outside/file"
+  ln -s "$TEMP_DIR/outside" test/smoke/link
+  _interrupt_final_commit
+  assert_equal "$(readlink test/smoke/link)" "$TEMP_DIR/outside"
+  assert_equal "$(ls -A "$TEMP_DIR/outside")" file
+  test ! -L "$TEMP_DIR/outside/file"
+  assert_equal "$(cat "$TEMP_DIR/outside/file")" precious
+}
+
+@test "upgrade: a symlinked smoke root keeps external files on interruption or safe refusal" {
+  _real_consumer
+  echo 'FROM alpine' > Dockerfile
+  git add Dockerfile
+  git commit -qm dockerfile
+  before="$(git rev-parse HEAD)"
+  mkdir -p test "$TEMP_DIR/outside"
+  echo precious > "$TEMP_DIR/outside/wip.bats"
+  ln -s "$TEMP_DIR/outside" test/smoke
+  cat > .git/hooks/pre-commit <<'HOOK'
+#!/usr/bin/env bash
+. "$PROBE_DIR/bin/interrupt"
+HOOK
+  chmod +x .git/hooks/pre-commit
+  _run_real "" v9.0.1
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "$before"
+  assert_equal "$(readlink test/smoke)" "$TEMP_DIR/outside"
+  assert_equal "$(ls -A "$TEMP_DIR/outside")" wip.bats
+  assert_equal "$(cat "$TEMP_DIR/outside/wip.bats")" precious
+  if [[ ! -e "$TEMP_DIR/delivered" ]]; then
+    assert_output --regexp 'smoke|back up|backup|symlink'
+    git diff --exit-code HEAD
+  fi
+}
