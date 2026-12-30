@@ -1898,3 +1898,174 @@ _path_unchanged_between_tags() {
   [ -n "${_split}" ]
   assert_equal "$(git rev-parse "${_split}^{tree}")" "$(git rev-parse 'HEAD:.base')"
 }
+
+_assert_repo_unchanged() {
+  local _pre_head="$1"
+  local _want_status="${2:-}"
+  assert [ ! -e "$(git rev-parse --git-dir)/MERGE_HEAD" ]
+  assert_equal "$(git rev-parse HEAD)" "${_pre_head}"
+  assert_equal "$(git status --porcelain)" "${_want_status}"
+  assert_equal "$(cat .base/.version)" "v0.9.5"
+}
+
+_upgrade_error_text() {
+  printf '%s\n' "$1" | sed -n '/\[upgrade\] ERROR: /,$p' | sed '1s/^.*\[upgrade\] ERROR: //'
+}
+
+_assert_no_local_edit_blame() {
+  local _msg="$1"
+  [[ "${_msg}" != *"local edits"* ]] || fail "unexpected local edits wording: ${_msg}"
+  [[ "${_msg}" != *"A conflict here means"* ]] || fail "unexpected conflict wording: ${_msg}"
+  [[ "${_msg}" != *"upstream-managed"* ]] || fail "unexpected subtree wording: ${_msg}"
+  [[ "${_msg}" != *"move those edits out"* ]] || fail "unexpected local edits guidance: ${_msg}"
+  [[ "${_msg}" != *"本地修改"* ]] || fail "unexpected zh local edits wording: ${_msg}"
+  [[ "${_msg}" != *"ローカル"* ]] || fail "unexpected ja local edits wording: ${_msg}"
+}
+
+_assert_missing_tag_locale_text() {
+  local _lang="$1" _msg="$2"
+  local _lower="${_msg,,}"
+  case "${_lang}" in
+    en)
+      [[ "${_lower}" =~ (not[[:space:]]+found|does[[:space:]]+not[[:space:]]+exist|no[[:space:]]+such|cannot[[:space:]]+find|could[[:space:]]+not[[:space:]]+find|missing) ]] \
+        || fail "en message does not report missing version: ${_msg}"
+      [[ ! "${_msg}" =~ (找不到|不存在|沒有|没有|遠端|远程|見つかりません|存在しません|リモート) ]] \
+        || fail "en message contains non-English text: ${_msg}"
+      ;;
+    zh-TW)
+      [[ "${_msg}" =~ (找不到|不存在|沒有) ]] \
+        || fail "zh-TW message does not report missing version: ${_msg}"
+      [[ ! "${_msg}" =~ (远程|没有|标签|这个|无法) ]] \
+        || fail "zh-TW message contains Simplified Chinese characters: ${_msg}"
+      ;;
+    zh-CN)
+      [[ "${_msg}" =~ (找不到|不存在|没有) ]] \
+        || fail "zh-CN message does not report missing version: ${_msg}"
+      [[ ! "${_msg}" =~ (遠端|沒有|標籤|這個|無法) ]] \
+        || fail "zh-CN message contains Traditional Chinese characters: ${_msg}"
+      ;;
+    ja)
+      [[ "${_msg}" =~ (見つかりません|存在しません|ありません|見つからない) ]] \
+        || fail "ja message does not report missing version: ${_msg}"
+      ;;
+  esac
+}
+
+_assert_runnable_list_tags_cmd() {
+  local _msg="$1" _remote="$2" _cmd _tags
+  _cmd="$(printf '%s\n' "${_msg}" | grep -Eo "git ls-remote --tags (-- )?(['\"]?[^[:space:]'\"]+['\"]?)" | head -n 1)"
+  [ -n "${_cmd}" ] || fail "missing 'git ls-remote --tags <remote>' command in: ${_msg}"
+  [[ "${_cmd}" == *"${_remote}"* ]] || fail "list-tags command does not reference ${_remote}: ${_cmd}"
+  _tags="$(bash -c "${_cmd}")" || fail "list-tags command failed to run: ${_cmd}"
+  [[ "${_tags}" == *"refs/tags/v0.9.5"* && "${_tags}" == *"refs/tags/v0.9.7"* ]] \
+    || fail "list-tags command did not list fixture tags: ${_tags}"
+}
+
+@test "upgrade.sh reports missing remote version with list-tags command in all four locales (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _lang _other _msg
+  local -A _by_lang=()
+  _pre_head="$(git rev-parse HEAD)"
+
+  for _lang in en zh-TW zh-CN ja; do
+    run env -u SETUP_LANG LANG=C TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh --lang "${_lang}" v0.99.0
+    assert_failure
+    refute_output --partial "unregistered log body"
+    _msg="$(_upgrade_error_text "${output}")"
+    [ -n "${_msg}" ] || fail "missing ERROR output for ${_lang}: ${output}"
+    [[ "${_msg}" == *"v0.99.0"* ]] || fail "missing version v0.99.0 for ${_lang}: ${_msg}"
+    _assert_no_local_edit_blame "${_msg}"
+    _assert_missing_tag_locale_text "${_lang}" "${_msg}"
+    _assert_runnable_list_tags_cmd "${_msg}" "file://${TMPL_BARE}"
+    for _other in "${!_by_lang[@]}"; do
+      [[ "${_by_lang[${_other}]}" != "${_msg}" ]] \
+        || fail "${_lang} repeats ${_other}: ${_msg}"
+    done
+    _by_lang["${_lang}"]="${_msg}"
+    _assert_repo_unchanged "${_pre_head}"
+  done
+
+  run env SETUP_LANG=zh-TW LANG=C TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  assert_equal "$(_upgrade_error_text "${output}")" "${_by_lang[zh-TW]}"
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env -u SETUP_LANG LANG=ja_JP.UTF-8 TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  assert_equal "$(_upgrade_error_text "${output}")" "${_by_lang[ja]}"
+  _assert_repo_unchanged "${_pre_head}"
+}
+
+@test "upgrade.sh logs upgrade_tag_not_found when remote version is missing (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head
+  _pre_head="$(git rev-parse HEAD)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.99.0
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_tag_not_found
+  refute_output --partial "unregistered log body"
+  refute_output --partial "local edits"
+  grep -Fxq upgrade_tag_not_found .base/dist/script/docker/lib/log-events.txt
+  _assert_repo_unchanged "${_pre_head}"
+}
+
+@test "upgrade.sh keeps conflict message without querying remote on conflicting pull (#2882)" {
+  cd "${DOWN_DIR}"
+  _seed_conflicting_v098
+  local _pre_head _real_git _stub_dir _ls_remote_log
+  _pre_head="$(git rev-parse HEAD)"
+  _real_git="$(command -v git)"
+  _stub_dir="${BATS_TEST_TMPDIR}/ls_remote_spy"
+  _ls_remote_log="${BATS_TEST_TMPDIR}/ls_remote_calls.txt"
+  mkdir -p "${_stub_dir}"
+  cat > "${_stub_dir}/git" <<STUB
+#!/usr/bin/env bash
+if [[ "\$1" == "ls-remote" ]]; then
+  printf '%s\n' "\$*" >> "${_ls_remote_log}"
+fi
+exec "${_real_git}" "\$@"
+STUB
+  chmod +x "${_stub_dir}/git"
+
+  run env PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure
+  assert_output --partial "conflicted merge"
+  assert_output --partial "local edits that clash with v0.9.8"
+  refute_output --partial "git ls-remote --tags"
+  refute_output --partial "upgrade_tag_not_found"
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}"
+
+  run env LOG_FORMAT=json PATH="${_stub_dir}:${PATH}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  assert [ ! -s "${_ls_remote_log}" ]
+  _assert_repo_unchanged "${_pre_head}"
+}
+
+@test "upgrade.sh keeps subtree pull failed message when remote branch ref exists (#2882)" {
+  git -C "${TMPL_WORK}" checkout -q -b v0.9.9 v0.9.7
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" refs/heads/v0.9.9
+  git -C "${TMPL_WORK}" checkout -q main
+
+  cd "${DOWN_DIR}"
+  printf 'dirty\n' >> README.md
+  local _pre_head _pre_status
+  _pre_head="$(git rev-parse HEAD)"
+  _pre_status="$(git status --porcelain)"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.9
+  assert_failure
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  refute_output --partial "upgrade_tag_not_found"
+  refute_output --partial "git ls-remote --tags"
+  _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
+}
