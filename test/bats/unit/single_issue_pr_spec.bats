@@ -346,3 +346,31 @@ setup() {
     assert_success
   done
 }
+
+@test "single_issue_pr.sh: multi-digit GH- refs count in full and before punctuation (#2949)" {
+  export PR_CLOSING_REFS=""
+  local clause
+  for clause in \
+    'Closes GH-42' 'Fixes GH-42.' '(closes gh-42)' 'Resolves GH-42; done' \
+    'Closes GH-42, then more' 'Closes GH-5,gh-42' 'Closes #5, GH-42.'; do
+    export PR_COMMITS=$'Closes #5\n\n'"${clause}"
+    run --separate-stderr bash "${CHECK}"
+    assert_failure 1
+    [[ "${stderr}" == *"2 issues:"* ]]
+    [[ "${stderr}" =~ \#5([[:space:]]|$) ]]
+    [[ "${stderr}" =~ \#42([[:space:]]|$) ]]
+    [[ "${stderr}" != *"GH-"* && "${stderr}" != *"gh-"* ]]
+  done
+}
+
+@test "single_issue_pr.sh: a multi-digit GH- number joined to text does not count its leading digits (#2949)" {
+  export PR_CLOSING_REFS=""
+  local line
+  for line in \
+    $'Closes #5\n\nCloses GH-42abc' $'Closes #5\n\nCloses gh-42_1' \
+    'Closes #5, GH-42abc' 'Closes #5, gh-42_1'; do
+    export PR_COMMITS="${line}"
+    run --separate-stderr bash "${CHECK}"
+    assert_success
+  done
+}

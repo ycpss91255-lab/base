@@ -9080,7 +9080,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `_run_shell_metrics: reports all three metrics in one run (#994)` | The combined report is what `just test metrics` runs, so it has to say all three states in one pass rather than stopping at the first -- a report that stopped would hide two thirds of the tree behind whichever metric ran first. |
 | `_run_shell_metrics: FAILS when ONE metric is past its ceiling (#994)` | The combined report has three verdicts to reconcile and one exit status to say them in. Failing when ANY metric is past its own ceiling is what keeps it from being the loosest of the three -- the shape a caller would reach for if it reported the union but judged by the minimum. |
 
-### test/bats/unit/single_issue_pr_spec.bats (20)
+### test/bats/unit/single_issue_pr_spec.bats (22)
 
 Nothing read what a PR will close, so "Closes #1 Closes #2" passed every
 check. These specs pin the verdict at the script's public interface,
@@ -9108,6 +9108,8 @@ base#1629.
 | `single_issue_pr.sh: comma-separated lists count GH- refs alone and mixed with #N or qualified refs (#2949)` | - |
 | `single_issue_pr.sh: GH-7 deduplicates with #7, owner/repo#7, and gh-7 (#2949)` | - |
 | `single_issue_pr.sh: non-matching GH- text and quoted GH- directives do not count (#2949)` | - |
+| `single_issue_pr.sh: multi-digit GH- refs count in full and before punctuation (#2949)` | - |
+| `single_issue_pr.sh: a multi-digit GH- number joined to text does not count its leading digits (#2949)` | - |
 
 ### test/bats/unit/smoke_harness_spec.bats (15)
 
