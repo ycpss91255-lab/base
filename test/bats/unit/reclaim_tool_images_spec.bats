@@ -101,3 +101,15 @@ removed_only() {
   removed_only config-gen:444444444444 config-gen:777777777777 \
     test-tools:555555555555 toml-bridge:333333333333
 }
+
+@test "prune refuses all removals and names a live checkout with missing config-gen input" {
+  fixture "$DATA/live"
+  printf 'COPY missing /input\n' >> "$DATA/live/dockerfile/Dockerfile.config-gen"
+  printf 'live\n' > "$DATA/networks"
+  printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' \
+    'test-tools:333333333333 3' > "$DATA/images"
+  prune --keep 0
+  assert_failure
+  assert_output --partial "$DATA/live"
+  [ ! -s "$DATA/removed" ]
+}
