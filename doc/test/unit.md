@@ -506,7 +506,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (88)
+### test/bats/unit/build_sh_spec.bats (89)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -636,6 +636,7 @@ build` never runs).
 | `build.sh --setup without --dry-run still rewrites existing config files` | - |
 | `build.sh --reset-conf -y --dry-run still applies when a config file is missing` | - |
 | `build.sh --reset-conf -y --dry-run preserves all config files and previews both steps` | - |
+| `build.sh --setup and override flags with --dry-run preserve config files and preview apply` | - |
 
 ### test/bats/unit/build_sh_verify_spec.bats (18)
 

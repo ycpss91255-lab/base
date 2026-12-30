@@ -1452,3 +1452,25 @@ _assert_no_build_backups() {
   [[ -n "${_init_line}" && -n "${_setup_line}" && "${_init_line}" -lt "${_setup_line}" ]] \
     || fail "expected init preview (${_init_line}) before setup apply preview (${_setup_line})"
 }
+
+@test "build.sh --setup and override flags with --dry-run preserve config files and preview apply" {
+  _seed_full_build_sandbox
+  local _before _after
+  _before="$(_build_config_snapshot)"
+
+  run bash "${SANDBOX}/build.sh" --setup --dry-run
+  assert_success
+  assert_line "[dry-run] ${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${SANDBOX} --lang en"
+  _after="$(_build_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_build_backups
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
+
+  run bash "${SANDBOX}/build.sh" --gui off --no-x11-cookie --dry-run
+  assert_success
+  assert_line "[dry-run] ${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${SANDBOX} --lang en --gui off --no-x11-cookie"
+  _after="$(_build_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_build_backups
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
+}
