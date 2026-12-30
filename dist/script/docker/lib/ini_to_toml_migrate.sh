@@ -822,7 +822,7 @@ _ini_upgrade_finish() {
     _ini="${_root}/${_src}"
     [[ -n "${_tracking[${_src}]:-}" ]] || continue
     _record="${_records[${_src}]}"
-    if [[ ! -f "${_record}" || -L "${_ini}" ]] ||
+    if [[ ! -f "${_record}" || -L "${_ini}" || "${_ini}" -ef "${_root}/${_dst}" ]] ||
         ! read -r _sum _rest < "${_record}" ||
         [[ -z "${_sum}" || "${_sum}" != "$(_ini_digest "${_ini}")" ]] ||
         [[ "${_tracking[${_src}]}" == tracked ]]; then
