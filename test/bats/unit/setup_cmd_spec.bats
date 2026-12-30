@@ -5151,3 +5151,41 @@ esac'
   ((_last_inspect < _first_run)) \
     || fail "an image inspect (line ${_last_inspect}) follows the first docker run (line ${_first_run})"
 }
+
+@test "apply writes reloadable WS_PATH and expanded container env for special-character workspace paths (#2960)" {
+  local _rel _dir _canon _esc _got
+  local -a _dirs=(
+    "it's/myrepo"
+    'say "hi"/myrepo'
+    'a$HOME/myrepo'
+    'a #b/myrepo'
+    'a\b/myrepo'
+    'trail/myrepo '
+  )
+  for _rel in "${_dirs[@]}"; do
+    _dir="${TEMP_DIR}/${_rel}"
+    mkdir -p "${_dir}"
+    _canon="$(cd -- "${_dir}" && pwd -P)"
+    echo 'FROM ubuntu AS devel' > "${_dir}/Dockerfile"
+    cat > "${_dir}/setup.toml" <<'TOML'
+[environment]
+env_1 = "APP_LOG=${WS_PATH}/log"
+
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en HOME=/w/other-home \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_dir}" --lang en
+    assert_success
+    run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_dir}/.env.generated"
+    assert_success
+    assert_output "${_canon}."
+    _got="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _env_file_value "$1" WS_PATH v; printf "%s." "${v}"' bash "${_dir}/.env.generated")"
+    assert_equal "${_got%.}" "${_canon}"
+    _esc="${_canon//\'/\\\'}"
+    run grep -Fx "APP_LOG='${_esc}/log'" "${_dir}/.env"
+    assert_success
+  done
+}
