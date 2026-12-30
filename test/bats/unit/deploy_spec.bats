@@ -1239,3 +1239,22 @@ SH
   assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
   rm -rf "${_d}"
 }
+
+@test "_generate_deploy_bundle: forwards test-tools:<version> from .base/.version when TEST_TOOLS_IMAGE is unset and builds no tools image (#2696)" {
+  local _d; _d="$(mktemp -d)"
+  _write_deploy_repo "${_d}"
+  mkdir -p "${_d}/.base/dockerfile"
+  printf '  v0.43.0-rc9  \n' > "${_d}/.base/.version"
+  : > "${_d}/.base/dockerfile/Dockerfile.test-tools"
+  unset TEST_TOOLS_IMAGE
+  export DRY_RUN=true
+  SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_d}" "runtime" "${_d}/deploy/out"
+  unset DRY_RUN
+  assert_success
+  assert_line --regexp '^\[dry-run\] docker build .*--target runtime([[:space:]]|$)'
+  assert_line --regexp '^\[dry-run\] docker build .*--build-arg[ =]TEST_TOOLS_IMAGE=test-tools:v0\.43\.0-rc9([[:space:]]|$)'
+  refute_output --partial "Dockerfile.test-tools"
+  refute_output --partial "docker pull"
+  assert_equal "$(grep -c '^\[dry-run\] docker build ' <<< "${output}")" "1"
+  rm -rf "${_d}"
+}
