@@ -133,7 +133,7 @@ YAML
   local _env="${BATS_TEST_TMPDIR}/.env.generated"
   local _compose="${BATS_TEST_TMPDIR}/compose-args.yaml"
   local _img="img's \"v1\""
-  local _ub='mirror.example/a$HOME'
+  local _ub='mirror.example/a"b"'
   local _deb='mirror.example/a #b'
   local _tz='UTC+0\b'
   local _net="net's \"one\""

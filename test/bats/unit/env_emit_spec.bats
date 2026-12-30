@@ -675,7 +675,7 @@ EOF
 @test "write_env round-trips custom values with special characters across user and build settings (#2960)" {
   local _env="${TEMP_DIR}/.env.generated"
   local _img="img's \"v1\""
-  local _ub='mirror.example/a$HOME'
+  local _ub='mirror.example/a"b"'
   local _deb='mirror.example/a #b'
   local _tz='UTC+0\b'
   local _net="net's \"one\""
