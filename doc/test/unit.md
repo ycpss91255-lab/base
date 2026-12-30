@@ -3770,7 +3770,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (34)
+### test/bats/unit/drift_spec.bats (36)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3811,6 +3811,8 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `setup warns on every check and apply as defaults give way to setup.toml (#2923)` | - |
 | `setup localizes the unconverted team warning in four languages (#2923)` | - |
 | `setup stops warning after the suggested rename and init restore team settings (#2923)` | - |
+| `build dry-run warns again without regenerating unchanged settings (#2923)` | - |
+| `run dry-run warns without regenerating unchanged settings (#2923)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 

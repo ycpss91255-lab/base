@@ -905,3 +905,25 @@ _i2923_english_warning() {
   grep -qE 'shm_size:.*72923m' compose.yaml
   [[ $_before == *'./.base/dist/script/base/init.sh'* ]]
 }
+
+_i2923_dry_run() {
+  local _repo="$TEMP_DIR/ready" _files=(.env .env.generated compose.yaml) _before
+  _i2923_repo "$_repo"
+  mv .setup.conf "$TEMP_DIR/pending"
+  ./.base/dist/script/base/init.sh
+  mv "$TEMP_DIR/pending" .setup.conf
+  bash script/build.sh --dry-run
+  _before="$(stat -c '%i %y' "${_files[@]}")"
+  run bash "script/$1.sh" --dry-run
+  assert_success
+  assert_equal "$(stat -c '%i %y' "${_files[@]}")" "$_before"
+  _i2923_english_warning '(using|active|effect|source).*setup\.toml'
+}
+
+@test "build dry-run warns again without regenerating unchanged settings (#2923)" {
+  _i2923_dry_run build
+}
+
+@test "run dry-run warns without regenerating unchanged settings (#2923)" {
+  _i2923_dry_run run
+}
