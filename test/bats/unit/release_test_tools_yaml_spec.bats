@@ -1767,28 +1767,36 @@ _trigger_paths() {
   printf '%s\n' "${_out}"
 }
 
-# _filter_selects <path>
-#   Does any `paths:` entry match <path>, by GitHub's filter-pattern rules?
-#   `**` matches any characters including `/`; a plain entry has to name the
-#   path outright. A pattern this does not model is reported as a BUG rather
-#   than read as "no match": a filter form nobody here understands must not
-#   be certified by a matcher that quietly answers for it.
 _filter_selects() {
-  local _path="${1:?BUG: _filter_selects expects a path}" _e
-  while IFS= read -r _e; do
-    [[ -n "${_e}" ]] || continue
-    case "${_e}" in
-      BUG:*) printf '%s\n' "${_e}"; return 2 ;;
-      '**') return 0 ;;
-      */\*\*) case "${_path}/" in "${_e%\*\*}"*) return 0 ;; esac ;;
-      *[*?!+\[]*)
-        printf 'BUG: %s uses a filter pattern this matcher does not model\n' \
-            "${_e}"
-        return 2 ;;
-      *) [[ "${_path}" == "${_e}" ]] && return 0 ;;
+  local path="${1:?BUG: _filter_selects expects a path}" entry pattern result=1 match paths
+  paths="${FILTER_PATHS:-$(_trigger_paths)}"
+  while IFS= read -r entry; do
+    [[ -n "${entry}" ]] || continue
+    pattern="${entry#!}"
+    match=0
+    [[ "${entry}" == "!"* ]] && match=1
+    case "${pattern}" in
+      '**') ;;
+      'dockerfile/config-gen/**/testdata/**')
+        [[ "${path}" == dockerfile/config-gen/*/testdata/* ]] || continue ;;
+      'dockerfile/config-gen/**/*_test.go')
+        [[ "${path}" == dockerfile/config-gen/*/*_test.go ]] || continue ;;
+      'dockerfile/config-gen/*_test.go')
+        [[ "${path%/*}" == dockerfile/config-gen && "${path}" == *_test.go ]] || continue ;;
+      *)
+        if [[ "${pattern}" == BUG:* || "${pattern%/\*\*}" == *[*?!+\[]* ]]; then
+          printf 'BUG: %s uses a filter pattern this matcher does not model\n' "${entry}"
+          return 2
+        fi
+        if [[ "${pattern}" == */\*\* ]]; then
+          [[ "${path}/" == "${pattern%\*\*}"* ]] || continue
+        else
+          [[ "${path}" == "${pattern}" ]] || continue
+        fi ;;
     esac
-  done < <(_trigger_paths)
-  return 1
+    result="${match}"
+  done <<< "${paths}"
+  return "${result}"
 }
 
 # why: The reported defect, on the half that compounds the other. The tag a
@@ -1985,4 +1993,89 @@ _merge_needs() {
   assert_output --partial 'linux/amd64'
   assert_output --partial 'linux/arm64'
   assert_output --partial 'binary architecture confirmed'
+}
+
+_check_embeds() {
+  python3 - "$1" <<'PY'
+import glob
+import json
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def excluded(path):
+    return "testdata" in path.relative_to(root).parts[:-1] or path.name.endswith("_test.go")
+
+sources = [p for p in root.rglob("*.go") if p.is_file() and not excluded(p)]
+if not sources:
+    sys.exit("no production Go files")
+for src in sources:
+    for line in src.read_text().splitlines():
+        directive = re.match(r'^\s*//go:embed\s+(.+)', line)
+        if not directive:
+            continue
+        for token in re.findall(r'"(?:\\.|[^"\\])*"|`[^`]*`|\S+', directive[1]):
+            pattern = json.loads(token) if token.startswith('"') else token.strip('`')
+            for name in glob.glob(pattern.removeprefix("all:"), root_dir=src.parent, include_hidden=True):
+                target = src.parent / name
+                for path in target.rglob("*") if target.is_dir() else [target]:
+                    if path.is_file() and excluded(path):
+                        sys.exit(f"{src.name} embeds {path.relative_to(root)}")
+PY
+}
+
+@test "config-gen: production Go embeds cannot depend on excluded files" {
+  run _check_embeds /source/dockerfile/config-gen
+  assert_success
+  local pattern dir="${BATS_TEST_TMPDIR}/pkg"
+  mkdir -p "${dir}/assets/testdata"
+  touch "${dir}/assets/testdata/input" "${dir}/sample_test.go"
+  for pattern in assets/testdata/input assets 'assets/*' '"assets/testdata/*"' '*_test.go'; do
+    printf 'package pkg\nimport _ "embed"\n//go:embed %s\nvar data string\n' "${pattern}" > "${dir}/main.go"
+    run _check_embeds "${dir}"
+    assert_failure 1
+    assert_output --partial 'main.go embeds '
+  done
+}
+
+@test "release-test-tools.yaml: last match wins and unsupported patterns report BUG" {
+  FILTER_PATHS=$'**\n!dockerfile/config-gen/**\ndockerfile/config-gen/main.go'
+  _filter_selects dockerfile/config-gen/main.go
+  run _filter_selects dockerfile/config-gen/other.go
+  assert_failure 1
+  FILTER_PATHS+=$'\n!unknown/*/**'
+  run _filter_selects dockerfile/config-gen/main.go
+  assert_failure 2
+  assert_output --partial 'BUG:'
+}
+
+@test "release-test-tools.yaml: every real config-gen file agrees with the digest" {
+  local tree="${BATS_TEST_TMPDIR}/tree" path target baseline current selected changed
+  local ctx=dockerfile/config-gen
+  mkdir -p "${tree}/dist/script/docker" "${tree}/script/ci" "${tree}/${ctx}"
+  cp -R /source/dist/script/docker/lib "${tree}/dist/script/docker/"
+  cp /source/script/ci/config_gen_digest.sh "${tree}/script/ci/"
+  cp /source/dockerfile/Dockerfile.config-gen "${tree}/dockerfile/"
+  cp /source/.version "${tree}/"
+  FILTER_PATHS="$(_trigger_paths)"
+  baseline="$(bash "${tree}/script/ci/config_gen_digest.sh")"
+  [[ "${baseline}" =~ ^[0-9a-f]{12}$ ]]
+  find "/source/${ctx}" -type f -print0 > "${tree}/files"
+  [[ -s "${tree}/files" ]]
+  while IFS= read -r -d '' path; do
+    path="${path#/source/}"
+    target="${tree}/${path}"
+    mkdir -p "${target%/*}"
+    cp "/source/${path}" "${target}"
+    current="$(bash "${tree}/script/ci/config_gen_digest.sh")"
+    [[ "${current}" =~ ^[0-9a-f]{12}$ ]]
+    rm "${target}"
+    changed=1
+    [[ "${current}" == "${baseline}" ]] || changed=0
+    selected=0
+    _filter_selects "${path}" || selected=$?
+    [[ "${selected}" == "${changed}" ]] || fail "filter and digest disagree for ${path}"
+  done < "${tree}/files"
 }
