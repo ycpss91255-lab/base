@@ -2404,3 +2404,27 @@ _linked_group_fixture() {
     "${SCRATCH}/${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
   refute_output --regexp '^manual: '
 }
+
+@test "pins: --set catches up lagging members when the named pin is already current, and no-ops only when all match (#2546)" {
+  _linked_group_fixture 3.24 3.23 3.23 3.23
+  local _gdir="${SCRATCH}/dockerfile/config-gen/testdata/golden/s43"
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta \
+    "~${SCRATCH}/dockerfile/Dockerfile.test-tools" \
+    "~${SCRATCH}/dist/script/migrate.sh" \
+    "~${_gdir}/s43_hadolint_pin_latest.dockerfile" \
+    "~${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  grep -Fxq '# alpine-eol: 3.24 2027-11-01' "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  grep -Fq "local _alpine_tag='3.24'" "${SCRATCH}/dist/script/migrate.sh"
+  grep -Fq 'FROM alpine:3.24 AS lint-tools' "${_gdir}/s43_hadolint_pin_latest.dockerfile"
+  grep -Fq 'FROM alpine:3.24 AS lint-tools' "${_gdir}/s43_hadolint_dl3007_latest.dockerfile"
+  assert_output --regexp '^manual: .*dockerfile/Dockerfile\.test-tools:3([^0-9]|$)'
+
+  _tree_snap
+  _pins_json --set alpine 3.24
+  assert_success
+  _assert_tree_delta
+  refute_output --regexp '^manual: '
+}
