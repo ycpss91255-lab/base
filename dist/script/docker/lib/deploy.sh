@@ -1211,6 +1211,75 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_deploy_proc_start() {
+  local _stat
+  _stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
+  local -a _fields
+  read -ra _fields <<< "${_stat##*) }"
+  [[ ${_fields[19]:-} =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${_fields[19]}"
+}
+
+_deploy_owner_record() {
+  local _start _boot _ns _machine
+  [[ /proc/self -ef "/proc/$BASHPID" ]] || return 1
+  _start="$(_deploy_proc_start "$1")" || return 1
+  read -r _boot < /proc/sys/kernel/random/boot_id || return 1
+  _ns="$(readlink /proc/self/ns/pid)" || return 1
+  _machine="$(cat /etc/machine-id 2>/dev/null)" || _machine=-
+  [[ $_machine =~ ^[a-f0-9]{32}$ && $_machine != 00000000000000000000000000000000 ]] || _machine=-
+  printf '1:%s:%s:%s:%s:%s:%s\n' "$EUID" "$1" "$_start" "$_boot" "${_ns//[!0-9]/}" "$_machine"
+}
+
+_deploy_owner_gone() {
+  local _uuid='[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+  local _pattern="^1:$EUID:[1-9][0-9]{0,6}:[0-9]+:$_uuid:[1-9][0-9]*:([a-f0-9]{32}|-)$"
+  [[ $1 =~ $_pattern && $2 =~ $_pattern ]] || return 2
+  local _pid _start _boot _ns _machine _current_boot _current_ns _current_machine _now
+  IFS=: read -r _ _ _pid _start _boot _ns _machine <<< "$1"
+  IFS=: read -r _ _ _ _ _current_boot _current_ns _current_machine <<< "$2"
+  [[ $_machine == "$_current_machine" && $_ns == "$_current_ns" ]] || return 2
+  if [[ $_boot != "$_current_boot" ]]; then
+    [[ $_machine != - ]] || return 2
+    return 0
+  fi
+  if [[ ! -e /proc/$_pid ]]; then
+    kill -0 "$_pid" 2>/dev/null && return 2
+    return 0
+  fi
+  _now="$(_deploy_proc_start "$_pid")" || return 2
+  [[ $_now != "$_start" ]]
+}
+
+_deploy_work_orphan() {
+  local _file="$1/owner" _record _size
+  [[ ! -L $_file && -f $_file && -O $_file ]] || return 2
+  _size="$(stat -c %s -- "$_file")" || return 2
+  (( _size <= 256 )) || return 2
+  IFS= read -r _record < "$_file" || return 2
+  (( _size == ${#_record} + 1 )) || return 2
+  _deploy_owner_gone "$_record" "$2"
+}
+
+_reclaim_work_dirs() {
+  local LC_ALL=C _dir _status _entry
+  for _dir in "${TMPDIR:-/tmp}"/base-deploy.*; do
+    [[ ${_dir##*/} =~ ^base-deploy\.[A-Za-z0-9]{10}$ ]] || continue
+    [[ ! -L $_dir && -d $_dir && -O $_dir ]] || continue
+    if _entry="$(find -- "$_dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)"; then
+      [[ -n $_entry ]] || continue
+    fi
+    _status=0
+    _deploy_work_orphan "$_dir" "$1" || _status=$?
+    (( _status != 1 )) || continue
+    if (( _status == 0 )) && [[ ! -L $_dir && -O $_dir ]] && rm -rf -- "$_dir"; then
+      _log_info setup deploy_work_reclaimed "display=[setup] deploy: removed orphaned work dir $_dir" "path=$_dir"
+    else
+      _log_warn setup deploy_work_kept "display=[setup] deploy: kept work dir $_dir" "path=$_dir"
+    fi
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1255,19 +1324,23 @@ _generate_deploy_bundle() {
   local -A _binds=() _bind_modes=()
   _collect_deploy_binds "${_base}" "${_stage}" _binds _bind_modes || return 1
 
-  local _work
-  # base#1652: a failed or empty mktemp must abort before any path is built
-  # from ${_work}, otherwise the next mkdir targets /config.
-  _work="$(mktemp -d)" || _work=""
-  if [[ -z "${_work}" ]]; then
+  local _work _root _owner _pid="$BASHPID"
+  _owner="$(_deploy_owner_record "$_pid")" || _owner=""
+  if [[ ${DRY_RUN:-false} != true ]]; then
+    _reclaim_work_dirs "$_owner"
+  fi
+  _root="$(mktemp -d -- "${TMPDIR:-/tmp}/base-deploy.XXXXXXXXXX")" || _root=""
+  if [[ -z "${_root}" ]]; then
     _log_err setup deploy_mktemp_failed \
       "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed)"
     return 1
   fi
-  # base#1662: remove ${_work} when the shell ends mid-build (signal death,
-  # errexit abort), not only when this function reaches its last line. The
-  # caller's EXIT handler is chained AFTER the removal and sees the original
-  # status; the caller's trap is restored on a normal return below.
+  _work="$_root/bundle"
+  if ! printf '%s\n' "$_owner" > "$_root/owner" ||
+     ! mkdir -m 700 -- "$_work" || ! mkdir -- "$_work/config"; then
+    if _deploy_work_dir_safe "$_root"; then rm -rf -- "$_root"; fi
+    return 1
+  fi
   local _prev_trap="" _caller_trap=""
   # A subshell has no EXIT trap of its own (`trap -p` still reports the
   # parent's), so only the top-level shell's trap is chained and restored.
@@ -1280,8 +1353,7 @@ _generate_deploy_bundle() {
     _caller_trap="${_pt[0]}"
   fi
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
-  trap "__s=\$?; rm -rf -- $(printf '%q' "${_work}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
-  mkdir -p "${_work}/config"
+  trap "__s=\$?; rm -rf -- $(printf '%q' "${_root}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
 
@@ -1374,11 +1446,11 @@ _generate_deploy_bundle() {
 
   # base#1661: only remove a real child of the temp root; anything else is
   # logged and left in place (the bundle result stays as computed).
-  if _deploy_work_dir_safe "${_work}"; then
-    rm -rf "${_work}"
+  if _deploy_work_dir_safe "${_root}"; then
+    rm -rf -- "${_root}"
   else
     _log_err setup deploy_work_rm_refused \
-      "display=[setup] deploy: refusing to remove unexpected work dir '${_work}'"
+      "display=[setup] deploy: refusing to remove unexpected work dir '${_root}'"
   fi
   if [[ -n "${_prev_trap}" ]]; then
     eval "${_prev_trap}"
