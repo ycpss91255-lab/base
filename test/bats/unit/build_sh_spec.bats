@@ -1544,3 +1544,27 @@ _assert_docker_daemon_line() {
   run _bak_set "${SANDBOX}"
   assert_output ""
 }
+
+@test "build.sh localises docker permission and daemon errors distinctly across all four locales (base#2700)" {
+  local _kind _lang
+  local -a _seen=()
+  for _kind in permission daemon; do
+    _seen=()
+    if [[ "${_kind}" == "permission" ]]; then
+      _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+    else
+      _seed_unreachable_docker "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running"
+    fi
+    for _lang in en zh-TW zh-CN ja; do
+      run bash "${SANDBOX}/build.sh" --lang "${_lang}"
+      assert_failure
+      if [[ "${_kind}" == "permission" ]]; then
+        _assert_docker_permission_line "${_lang}" "${lines[0]}"
+      else
+        _assert_docker_daemon_line "${_lang}" "${lines[0]}"
+      fi
+      _seen+=("$(_strip_log_ts "${lines[0]}")")
+    done
+    assert_equal "$(printf '%s\n' "${_seen[@]}" | sort -u | wc -l)" "4"
+  done
+}

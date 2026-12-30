@@ -2221,6 +2221,10 @@ _strip_log_ts() {
   sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //' <<< "$1"
 }
 
+_strip_log_header() {
+  sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z \[(build|run)\] [A-Z]+ *: //' <<< "$1"
+}
+
 _assert_docker_permission_line() {
   local _lang="$1" _line="$2"
   case "${_lang}" in
@@ -2347,4 +2351,34 @@ _assert_docker_daemon_line() {
   assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
   assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
   assert_equal "$(cat "${SANDBOX}/setup.toml")" "old conf"
+}
+
+@test "run.sh localises docker permission and daemon errors distinctly across all four locales and matches build.sh (base#2700)" {
+  ln -sf /source/dist/script/docker/wrapper/build.sh "${SANDBOX}/build.sh"
+  local _kind _lang _run_body _build_body
+  local -a _seen=()
+  for _kind in permission daemon; do
+    _seen=()
+    if [[ "${_kind}" == "permission" ]]; then
+      _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+    else
+      _seed_unreachable_docker "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running"
+    fi
+    for _lang in en zh-TW zh-CN ja; do
+      run bash "${SANDBOX}/run.sh" --lang "${_lang}"
+      assert_failure
+      if [[ "${_kind}" == "permission" ]]; then
+        _assert_docker_permission_line "${_lang}" "${lines[0]}"
+      else
+        _assert_docker_daemon_line "${_lang}" "${lines[0]}"
+      fi
+      _seen+=("$(_strip_log_ts "${lines[0]}")")
+      _run_body="$(_strip_log_header "${lines[0]}")"
+      run bash "${SANDBOX}/build.sh" --lang "${_lang}"
+      assert_failure
+      _build_body="$(_strip_log_header "${lines[0]}")"
+      assert_equal "${_run_body}" "${_build_body}"
+    done
+    assert_equal "$(printf '%s\n' "${_seen[@]}" | sort -u | wc -l)" "4"
+  done
 }
