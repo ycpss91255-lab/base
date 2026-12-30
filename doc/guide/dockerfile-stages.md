@@ -33,7 +33,9 @@ Notes:
   nothing.
 - `runtime-base` declares `USER_NAME`, `USER_GROUP`, `USER_UID` and `USER_GID`
   with the same defaults as `sys`. It creates the group and user, renaming
-  existing entries by GID and UID. Both `runtime` and `runtime-test` run as
+  existing entries by GID and UID. If an existing UID has a different primary
+  GID, `runtime-base` sets the user's primary group and the group of any
+  existing home directory to `USER_GID`. Both `runtime` and `runtime-test` run as
   `USER_NAME` in `/home/<USER_NAME>/work`.
 - What the shipped default does **not** record: built as shipped, the manifest
   says `base_image_pin=none` and leaves `base_image_digest` empty — nothing
