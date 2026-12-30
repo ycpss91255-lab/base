@@ -122,3 +122,13 @@ removed_only() {
   assert_output --partial toml-bridge:222222222222
   [ ! -s "$DATA/removed" ]
 }
+
+@test "prune ignores local registry malformed and unknown-age tags" {
+  printf '%s\n' 'config-gen:local 1' 'toml-bridge:local 2' 'registry/config-gen:111111111111 3' \
+    'registry/toml-bridge:222222222222 4' 'config-gen:123456789ab 5' \
+    'toml-bridge:123456789abcd 6' 'config-gen:AAAAAAAAAAAA 7' \
+    'config-gen:333333333333' 'toml-bridge:444444444444' 'test-tools:555555555555 1' > "$DATA/images"
+  prune --keep 0
+  assert_success
+  removed_only test-tools:555555555555
+}
