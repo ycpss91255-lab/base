@@ -10277,7 +10277,7 @@ directions, so the derivation cannot drift away from the tree it is about.
 | `setup.toml: template exists` | ADR-37 mandates a TOML template alongside the INI template |
 | `setup.toml: has [project] table` | [project] owns the compose project name |
 | `setup.toml: has image section via [[image.rules]]` | [image] detection rules are list-shaped -> [[image.rules]] |
-| `setup.toml: has [build] table` | [build] owns build args + arch + network |
+| `setup.toml: has [build] table` | - |
 | `setup.toml: has build args via [[build.args]]` | build args are list-shaped -> [[build.args]] |
 | `setup.toml: has [deploy] table` | [deploy] owns GPU reservation |
 | `setup.toml: has [lifecycle] table` | [lifecycle] owns restart policy, init, watchdog |
