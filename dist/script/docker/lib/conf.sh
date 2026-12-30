@@ -2680,7 +2680,7 @@ _conf_finish_upsert_block() {
   if (( __in_block && !__matched && __seen == __total )); then
     _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
     printf '[[%s]]\n%s\n' "${_path}" "${__fields}" >> "${_dst}"
-    if [[ -z "${__leading[__pos]-}" ]]; then
+    if [[ -z "${__leading[__pos]-}" || -z "${__previous_line}" ]]; then
       printf '\n' >> "${_dst}"
     fi
     __matched=1
@@ -2703,7 +2703,7 @@ _conf_toml_upsert_aot() {
   local __fields
   _conf_toml_aot_fields "${_path}" "${_value}" __fields
 
-  local __line __hline __p __total=0 __seen=0 __in_block=0 __replacing=0 __matched=0
+  local __line="" __previous_line __hline __p __total=0 __seen=0 __in_block=0 __replacing=0 __matched=0
   local __cur_table="" __in_aot=0 __eap=""
   local -a __aot_buf=() __aot_lines=()
   _wsc_slurp_tpl "${_src}" 1 __aot_lines
@@ -2712,6 +2712,7 @@ _conf_toml_upsert_aot() {
   local __pos
   _conf_header_comments __aot_lines __leading
   for __pos in "${!__aot_lines[@]}"; do
+    __previous_line="${__line}"
     __line="${__aot_lines[__pos]}"
     _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[\[(.+)\]\][[:space:]]*$ ]]; then
