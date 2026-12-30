@@ -349,16 +349,22 @@ _reclaim_tool_context_sources() {
   [[ -z "${_acc}" ]] || _reclaim_tool_copy_srcs "${_dockerfile}:${_start}" "${_acc}"
 }
 
-# _reclaim_tool_context_files <context_root> <relpath>
+_reclaim_tool_excluded() {
+  [[ "$1" == config_gen ]] || return 1
+  [[ "/$2" == */testdata/* || ( "/$2" == */testdata && -d "$3" ) ||
+    ( "$2" == *_test.go && ! -d "$3" ) ]]
+}
+
+# _reclaim_tool_context_files <context_root> <relpath> [profile]
 #
 # The regular files <relpath> names, relative to <context_root>, one per
-# line. A directory expands to everything under it, in C collation so two
+# line. Exclude config_gen testdata/ and *_test.go. Use C collation so two
 # hosts under different locales still order it the same way. An absent or
 # unreadable path is a refusal: a file that cannot be read cannot be
 # hashed, and a digest that skips it would claim an image it does not
 # describe.
 #
-# The same refusal is made of every directory the expansion meets, not
+# The same refusal is made of every included directory encountered, not
 # only the one named. globstar lists a subdirectory it cannot enter as an
 # entry and then walks past it in silence: nothing under it is ever
 # enumerated, so nothing under it ever reaches a `cat` for the digest
@@ -374,6 +380,7 @@ _reclaim_tool_context_files() {
   local _root="${1:?_reclaim_tool_context_files requires <context_root>}"
   local _rel="${2:?_reclaim_tool_context_files requires <relpath>}"
   local _abs="${_root%/}/${_rel}"
+  _reclaim_tool_excluded "${3-}" "${_rel}" "${_abs}" && return 0
   if [[ -f "${_abs}" && -r "${_abs}" ]]; then
     printf '%s\n' "${_rel}"
     return 0
@@ -388,6 +395,7 @@ _reclaim_tool_context_files() {
   _saved="$(shopt -p nullglob dotglob globstar)"
   shopt -s nullglob dotglob globstar
   for _f in "${_abs%/}"/**; do
+    _reclaim_tool_excluded "${3-}" "${_f#"${_root%/}"/}" "${_f}" && continue
     if [[ -d "${_f}" && ( ! -r "${_f}" || ! -x "${_f}" ) ]]; then
       _log_err reclaim reclaim_tool_input_unreadable \
         "display=${_f%/} is a directory under a COPYed build-context path but cannot be entered; refusing a digest that would leave everything under it out." \
@@ -401,10 +409,10 @@ _reclaim_tool_context_files() {
   eval "${_saved}"
 }
 
-# _reclaim_tool_dockerfile_hash <dockerfile> [context_root]
+# _reclaim_tool_dockerfile_hash <dockerfile> [context_root] [profile]
 #
 # Prints the content digest of the tooling Dockerfile TOGETHER WITH every
-# file it COPYs from the build context, or nothing at all when the
+# included COPY input after profile exclusions, or nothing when the
 # Dockerfile is absent; returns non-zero, having said which line or path,
 # when an input cannot be resolved or read.
 #
@@ -445,7 +453,7 @@ _reclaim_tool_dockerfile_hash() {
   [[ -z "${_srcs}" ]] || mapfile -t _list <<< "${_srcs}"
   local _s
   for _s in "${_list[@]}"; do
-    _out="$(_reclaim_tool_context_files "${_context}" "${_s}")" || return 1
+    _out="$(_reclaim_tool_context_files "${_context}" "${_s}" "${3-}")" || return 1
     [[ -z "${_out}" ]] || _files+="${_out}"$'\n'
   done
   # pipefail, in a subshell so the setting cannot leak into a caller that

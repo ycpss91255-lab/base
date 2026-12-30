@@ -5,7 +5,7 @@
 # The config generator ships as a Go module under dockerfile/config-gen
 # with dockerfile/Dockerfile.config-gen, inside the subtree a consumer
 # vendors. config_gen_resolve names its image `config-gen:<12 hex>`, a
-# digest of the Dockerfile and the module (base#1169's identity rule),
+# digest of the Dockerfile and module excluding testdata/ and *_test.go,
 # builds the `final` stage once when it is absent, and memoises the answer
 # in _CONFIG_GEN_RESOLVED for the rest of the shell. The steps are
 # lib/tool_image.sh's, shared with the TOML bridge.
