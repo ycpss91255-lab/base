@@ -8786,7 +8786,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
-### test/bats/unit/setup_conf_migrate_spec.bats (15)
+### test/bats/unit/setup_conf_migrate_spec.bats (16)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
 moved out of the hand-editable `config/` surface to the repo-root
@@ -8825,6 +8825,7 @@ overwritten.
 | `_migrate_legacy_setup_conf relocates outside a git work tree without staging (#1086)` | The relocation has to work for a repo that is not a git repo at all -- `just base init` on a hand-bootstrapped tree -- and it must not reach into a surrounding repository's index to do it |
 | `_migrate_legacy_setup_conf leaves a surrounding repository's index alone (#1086)` | The test above says "without staging" but stands in a directory no repository contains, so it never asks the question. `git -C <root>` answers for the nearest ENCLOSING work tree, and a hand-bootstrapped repo living inside somebody else's checkout has one -- which is the whole reason _setup_conf_git_can_stage exists (ADR-00000006). A `git mv` reached without that fence writes the relocation into a third party's index, and the person who ran `just base init` on their own tree finds it in someone else's `git status`. |
 | `_migrate_legacy_setup_conf relocates a symlinked override by content (#1086)` | A symlink is a POINTER, and a relative one is spelled against the directory it sits in. `git mv`/`mv` move the pointer, so an override reached through `config/docker/setup.conf -> setup.conf.real` arrives at the repo root still naming `setup.conf.real` -- which is not there. The repo ends up with a DANGLING `.setup.conf`, running on the template defaults, under a log line announcing that its configuration was relocated. So the CONTENT moves, and the file the link named is left exactly where its owner put it. |
+| `stale setup.conf emits one init warning per tracked downstream reference only` | - |
 
 ### test/bats/unit/setup_conf_spec.bats (56)
 

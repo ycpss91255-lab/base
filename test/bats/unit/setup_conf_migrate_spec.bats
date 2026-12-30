@@ -348,3 +348,47 @@ CONF
   assert [ ! -e "${TEMP_DIR}/config/docker/setup.conf" ]
   assert [ -f "${TEMP_DIR}/config/docker/setup.conf.real" ]
 }
+
+_scan_refs() {
+  run bash -c "$(_src); _LANG=$1; _warn_stale_setup_conf_refs \"\$TEMP_DIR\" vendor/base"
+  assert_success
+}
+
+@test "stale setup.conf emits one init warning per tracked downstream reference only" {
+  local old=config/docker/setup.conf file location
+  local -a files=(Dockerfile build/Dockerfile.dev "script/讀 取.sh" check.bats read.py
+    .github/workflows/build.yml .github/workflows/test.yaml)
+  mkdir -p "$TEMP_DIR"/{build,script,.github/workflows,vendor/base,config/docker}
+  printf 'cat %s\n' "$old" > "$TEMP_DIR/local.sh"
+  _scan_refs en
+  assert_output ""
+  git -C "$TEMP_DIR" init -q
+  for file in README.md other.yml vendor/base/tool.sh; do
+    printf 'cat %s\n' "$old" > "$TEMP_DIR/$file"
+  done
+  printf '  # cat %s\ncat %s.bak\ncat %sx\n' "$old" "$old" "$old" > "$TEMP_DIR/skip.sh"
+  git -C "$TEMP_DIR" add README.md other.yml vendor skip.sh
+  _scan_refs en
+  assert_output ""
+
+  for file in "${files[@]}"; do
+    printf '# ignored\nCOPY %s /tmp/setup.conf\n' "$old" > "$TEMP_DIR/$file"
+  done
+  printf 'cat "%s"\n' "$old" >> "$TEMP_DIR/read.py"
+  git -C "$TEMP_DIR" add -- "${files[@]}"
+  touch "$TEMP_DIR/$old" "$TEMP_DIR/setup.toml"
+  _scan_refs en
+  assert_output ""
+  rm "$TEMP_DIR/$old"
+  export LOG_FORMAT=json
+  _scan_refs en
+  assert_equal "${#lines[@]}" 8
+  for location in "${files[@]/%/:2}" read.py:3; do
+    local record
+    record="$(printf '%s\n' "${lines[@]}" | grep -F "\"path\":\"${location%:*}\"" |
+      grep -F "\"line\":\"${location##*:}\"")"
+    [[ "$record" == *'"severity_text":"WARN"'* ]]
+    [[ "$record" == *'"service.name":"init"'* ]]
+    [[ "$record" == *'"body":"setup_conf_stale_reference"'* ]]
+  done
+}
