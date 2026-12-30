@@ -165,18 +165,6 @@ _i3037_drift_repo() {
   cmp "${TEMP_DIR}/orig.local" "${_dir}/.setup.conf.local"
 }
 
-_i3037_norm_log_line() {
-  local _s="$1" _repo="${2:-}"
-  [[ -z "${_repo}" ]] || _s="${_s//${_repo}/REPO}"
-  [[ -z "${TEMP_DIR:-}" ]] || _s="${_s//${TEMP_DIR}/TMP}"
-  printf '%s\n' "${_s}" | sed -E \
-    -e 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z[[:space:]]+//' \
-    -e 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z/TS/g' \
-    -e 's/"thread\.id":"[0-9]+"/"thread.id":"PID"/g' \
-    -e 's/(^|[^[:alnum:]_])pid=[0-9]+/\1pid=PID/g' \
-    -e 's|/tmp/tmp\.[A-Za-z0-9._-]+|TMP|g'
-}
-
 _i3037_check_locale_warn() {
   local _repo="$1" _lang="$2" _src="$3" _dst="$4" _key="$5" _line _norm
   local -n _seen_ref="$6"
@@ -477,7 +465,7 @@ EOF
 
   run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
   assert_failure
-  assert_output --regexp 'fatal:|index'
+  assert_output --regexp 'fatal: .*index file '
   cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
   cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
   assert_equal "$(stat -c %a "${_repo}/.setup.conf")" "600"
@@ -487,7 +475,7 @@ EOF
 
   run bash "${_repo}/script/setup.sh" check-drift --base-path "${_repo}"
   assert_failure
-  assert_output --regexp 'fatal:|index'
+  assert_output --regexp 'fatal: .*index file '
   cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
   cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
   refute [ -e "${_repo}/.setup.conf.bak.1" ]

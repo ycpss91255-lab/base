@@ -1767,18 +1767,6 @@ _i3037_assert_non_defer_retires() {
   assert_equal "$(cat "${_dir}/.setup.conf.local.bak")" '# OLD local'
 }
 
-_i3037_norm_log_line() {
-  local _s="$1" _repo="${2:-}"
-  [[ -z "${_repo}" ]] || _s="${_s//${_repo}/REPO}"
-  [[ -z "${TEMP_DIR:-}" ]] || _s="${_s//${TEMP_DIR}/TMP}"
-  printf '%s\n' "${_s}" | sed -E \
-    -e 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z[[:space:]]+//' \
-    -e 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z/TS/g' \
-    -e 's/"thread\.id":"[0-9]+"/"thread.id":"PID"/g' \
-    -e 's/(^|[^[:alnum:]_])pid=[0-9]+/\1pid=PID/g' \
-    -e 's|/tmp/tmp\.[A-Za-z0-9._-]+|TMP|g'
-}
-
 @test "upgrade init keeps untracked .setup.conf and .setup.conf.local with prior backups and emits upgrade_state (#3037)" {
   local _repo="${TEMP_DIR}/repo" _f
   _i3037_mock_docker
@@ -2280,11 +2268,9 @@ _i3037_subtree_add_repo() {
 }
 
 @test "upgrade init succeeds when existing TOML does not need reading an unreadable INI (#3037)" {
-  local _repo="${TEMP_DIR}/unreadable-norec" _repo2="${TEMP_DIR}/unreadable-edited" _real_sha
+  local _repo="${TEMP_DIR}/unreadable-norec" _repo2="${TEMP_DIR}/unreadable-edited"
   _i3037_mock_docker
-  _real_sha="$(command -v sha256sum)"
-  printf '#!/bin/bash\n_in="$(readlink /proc/self/fd/0 2>/dev/null || true)"\ncase "${_in}" in\n  */.setup.conf|*/.setup.conf.local) echo "sha256sum: ${_in}: Permission denied" >&2; exit 1 ;;\nesac\nfor _a in "$@"; do\n  case "${_a}" in\n    */.setup.conf|*/.setup.conf.local|.setup.conf|.setup.conf.local) echo "sha256sum: ${_a}: Permission denied" >&2; exit 1 ;;\n  esac\ndone\nexec %q "$@"\n' "${_real_sha}" > "${TEMP_DIR}/mock/sha256sum"
-  chmod +x "${TEMP_DIR}/mock/sha256sum"
+  _i3037_mock_unreadable_ini_sha256sum "${TEMP_DIR}/mock"
 
   _i3037_init_repo "${_repo}"
   _i3037_upgrade_merge "${_repo}"
@@ -2318,8 +2304,7 @@ _i3037_subtree_add_repo() {
   git -C "${_repo2}" add setup.toml
   git -C "${_repo2}" commit -q -m "chore: edit setup.toml"
   _i3037_upgrade_merge "${_repo2}"
-  printf '#!/bin/bash\n_in="$(readlink /proc/self/fd/0 2>/dev/null || true)"\ncase "${_in}" in\n  */.setup.conf|*/.setup.conf.local) echo "sha256sum: ${_in}: Permission denied" >&2; exit 1 ;;\nesac\nfor _a in "$@"; do\n  case "${_a}" in\n    */.setup.conf|*/.setup.conf.local|.setup.conf|.setup.conf.local) echo "sha256sum: ${_a}: Permission denied" >&2; exit 1 ;;\n  esac\ndone\nexec %q "$@"\n' "${_real_sha}" > "${TEMP_DIR}/mock/sha256sum"
-  chmod +x "${TEMP_DIR}/mock/sha256sum"
+  _i3037_mock_unreadable_ini_sha256sum "${TEMP_DIR}/mock"
   run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
     LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
   rm -f "${TEMP_DIR}/mock/sha256sum"
@@ -2370,9 +2355,8 @@ _i3037_subtree_add_repo() {
 }
 
 @test "upgrade init succeeds with an unreadable INI when the converted TOML is unchanged since a successful upgrade (#3037)" {
-  local _repo="${TEMP_DIR}/unreadable-converted" _real_sha
+  local _repo="${TEMP_DIR}/unreadable-converted"
   _i3037_mock_docker
-  _real_sha="$(command -v sha256sum)"
   _i3037_init_repo "${_repo}"
   _i3037_upgrade_merge "${_repo}"
   _i3037_seed_untracked_ini "${_repo}"
@@ -2386,8 +2370,7 @@ _i3037_subtree_add_repo() {
   cp "${_repo}/setup.local.toml" "${TEMP_DIR}/first.local.toml"
 
   _i3037_upgrade_merge "${_repo}"
-  printf '#!/bin/bash\n_in="$(readlink /proc/self/fd/0 2>/dev/null || true)"\nfor _a in "${_in}" "$@"; do\n  case "${_a##*/}" in\n    .setup.conf|.setup.conf.local) echo "sha256sum: ${_a}: Permission denied" >&2; exit 1 ;;\n  esac\ndone\nexec %q "$@"\n' "${_real_sha}" > "${TEMP_DIR}/mock/sha256sum"
-  chmod +x "${TEMP_DIR}/mock/sha256sum"
+  _i3037_mock_unreadable_ini_sha256sum "${TEMP_DIR}/mock"
   run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
     _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
   rm -f "${TEMP_DIR}/mock/sha256sum"
