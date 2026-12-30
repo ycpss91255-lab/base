@@ -477,9 +477,9 @@ _transcript_begin() {
   # and a caller's stream redirection (e.g. `just build 2>err`) is not
   # collapsed; both streams still land in the one transcript file.
   exec {_TRANSCRIPT_ORIG_OUT}>&1 {_TRANSCRIPT_ORIG_ERR}>&2
-  exec 1> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_OUT}")
+  exec 1> >(trap '' TERM HUP; exec tee -i -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_OUT}")
   _TRANSCRIPT_TEE_OUT_PID=$!
-  exec 2> >(tee -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_ERR}")
+  exec 2> >(trap '' TERM HUP; exec tee -i -a -- "${_TRANSCRIPT_RAW}" >&"${_TRANSCRIPT_ORIG_ERR}")
   _TRANSCRIPT_TEE_ERR_PID=$!
   _TRANSCRIPT_ACTIVE=1
 }

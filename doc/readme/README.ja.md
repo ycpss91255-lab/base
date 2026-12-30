@@ -543,7 +543,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating ae81d427ed0c a6147cf0e998 -->
+<!-- sync: updating da03884858db f03ab74acc64 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -604,10 +604,35 @@ resync、sed、マイグレーションの手順は忘れがちです。
 は「バージョンだけ上がって resync は一度も走っていない」リポジトリが残り
 ました — 壊れた wrapper 一式と、きれいな `git status` です。今は実行開始
 時の commit まで reset し、自分が作ったファイルも取り除くので、失敗した
-アップグレードが残すのは「何も変わっていない状態とエラー」だけです。手元
-の未 commit の作業が危険にさらされることはありません。`git subtree` は
-そもそも dirty tree では起動を拒否するため、pull 後に存在する変更はすべ
-てそのアップグレード自身が作ったものです。
+アップグレードが残すのは「何も変わっていない状態とエラー」だけです。`git subtree` は
+そもそも変更のある作業ツリーでは起動を拒否するため、実行前の未 commit の作業は対象
+になりません。実行中に加えた変更については次を参照してください。
+
+**中断されたアップグレードも巻き戻されます**。中断された
+`git subtree pull` も含みます。pull の開始からアップグレード完了までに
+`INT`（Ctrl-C）、`TERM`、`HUP` を受けると `130`、`143`、`129` で終了し、
+すべてを復元できなかった場合は `1` で終了します。
+
+- pull が commit する前は、同梱の `.base/` だけを復元し、未完了の merge
+  を破棄します。他の場所の変更は残りますが、`.base/` 内の変更は上書きされ
+  ます。
+- commit した後は、開始時の commit まで reset し、pull 中に加えた追跡中の
+  ファイルの変更は `git stash` で再適用します。次のファイルは git が追跡して
+  いない場合、pull の前にコピーし、その時点の内容で戻します: `.env`, `.env.local`, `.env.generated`, `compose.yaml`, `setup.toml`,
+  `setup.local.toml`, `.setup.conf`, `.setup.conf.local` (各設定ファイルの `.bak` と連番付きバックアップを含む),
+  `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
+  `Dockerfile`, `script/entrypoint.sh`。
+  `.github/workflows/main.yaml` と `test/smoke/` 以下のファイルも、無視対象を含めて退避します。
+  いずれかをコピーできない場合は、何も変更せずにアップグレードを中止します。
+  後続の手順の実行中に加えた変更（これらのファイルへの変更を含む）は失われ、
+  その間に現れた未追跡のファイルは削除されます。
+- pull 中に利用者のコミットを検出すると、リセットを省略します。手動で戻すための
+  コマンドが出力されます。
+
+復元中は後続のシグナルを無視します。これは `setsid` に依存し、無い場合は
+2 回目のシグナルで復元が失敗することがあります。復元に失敗すると、手動で
+完了するためのコマンドが表示されます。`SIGKILL` と電源断は捕捉できません。
+`git status` を確認し、アップグレード前の commit へ自分で reset してください。
 
 > **`v0.41.0` 以前から、ファイルが移動した後のツリーへ上げる場合。**
 > アップグレードを駆動するのは自分の `.base/` に vendor されたスクリプト

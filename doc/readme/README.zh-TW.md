@@ -515,7 +515,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating ae81d427ed0c 05d4a7d94029 -->
+<!-- sync: updating da03884858db 175cc3f1f9f8 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -571,9 +571,30 @@ just base upgrade v0.3.0
 2-5 才跑，所以以前在那裡中斷會留下一個「版本號已經跳、resync 從沒跑過」
 的 repo — 一堆斷掉的 wrapper 配上乾淨的 `git status`。現在整個 run 會
 reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的升級留下的是
-「沒有任何變化，加上一個錯誤」。你手上未 commit 的東西不會有風險：
-`git subtree` 本來就拒絕在 dirty tree 上啟動，所以 pull 之後出現的每個
-變更都是這次升級自己造成的。
+「沒有任何變化，加上一個錯誤」。`git subtree`
+本來就拒絕在有未提交變更的工作樹上啟動，所以執行前沒 commit 的東西不會牽涉在內；
+執行期間你做的修改見下段。
+
+**中斷的升級一樣會被還原**，中斷的 `git subtree pull` 也包含在內。從 pull
+開始到升級結束之間收到 `INT`（Ctrl-C）、`TERM` 或 `HUP`，會以 `130`、`143`
+或 `129` 結束；無法完全還原時是 `1`。
+
+- pull 還沒 commit 時，只還原內嵌的 `.base/` 並丟掉未完成的合併。其他
+  地方的修改保留；`.base/` 內的修改會被覆蓋。
+- pull 已經 commit 後，repo 會 reset 回開始時的 commit，pull 期間對已追蹤
+  檔案的修改用 `git stash` 重新套用。下列檔案若未被 git 追蹤，會在 pull 之前
+  複製，再照當時內容放回：`.env`, `.env.local`, `.env.generated`, `compose.yaml`, `setup.toml`,
+  `setup.local.toml`, `.setup.conf`, `.setup.conf.local` (含上述設定檔的 `.bak` 與編號備份),
+  `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
+  `Dockerfile`, `script/entrypoint.sh`。
+  另會備份 `.github/workflows/main.yaml` 和 `test/smoke/` 下的檔案，包含被忽略的檔案。
+  其中任何一個無法複製時，升級在改動任何東西之前就停止。後續步驟執行期間的
+  修改（包含對這些檔案的修改）會遺失，期間出現的未追蹤檔案會被刪除。
+- 偵測到你在 pull 期間另做的提交時，程式會略過重設；輸出會給出手動回去的指令。
+
+還原期間忽略後續訊號。這依賴 `setsid`；沒有它時第二個訊號可能讓還原失敗。
+還原失敗會印出手動完成的指令。`SIGKILL` 與斷電無法攔截：請查看
+`git status`，自行 reset 回升級前的 commit。
 
 > **從 `v0.41.0`（或更早）升級到已經搬過檔案的 tree。** 驅動升級的腳本
 > 是你自己 `.base/` 裡 vendored 的那一份，所以實際跑的是舊 release 的版

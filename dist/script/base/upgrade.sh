@@ -169,12 +169,16 @@ _log() { local _ev="$1"; shift; _log_info upgrade "${_ev}" "display=$*"; }
 #   restored the repo passes upgrade_rollback (base#1369).
 _error() { local _ev="$1"; shift; _log_err upgrade "${_ev}" "display=$*"; exit 1; }
 
-# Rollback state. Both are set just before the subtree pull and cleared
-# once the upgrade is past everything that can fail; a non-empty
-# _UPGRADE_PRE_HEAD is what tells the exit rollback there is a pull to undo.
-# Deliberately NOT readonly -- clearing them is how the rollback is disarmed.
 _UPGRADE_PRE_HEAD=""
 _UPGRADE_UNTRACKED_SNAPSHOT=()
+_UPGRADE_PULL_HEAD=""
+_UPGRADE_SIGNAL=""
+_UPGRADE_DEFER=""
+_UPGRADE_STASH=""
+_UPGRADE_NO_SWEEP=""
+_UPGRADE_BACKUP_DIR=""
+_UPGRADE_BACKUP_KEEP=""
+_UPGRADE_BACKED_UP=()
 
 # Vendored-drift findings, collected the moment the pull has landed and
 # reported after the upgrade has finished. Each entry is "<status>\t<path>".
@@ -322,17 +326,51 @@ _rollback_subtree_pull() {
 #   skip the transcript finalize.
 _restore_pre_upgrade_state() {
   local _pre_head="${1:?"${FUNCNAME[0]}: missing pre_head"}"
+  trap '' INT TERM HUP PIPE
   _UPGRADE_PRE_HEAD=""
 
   _log_info upgrade upgrade_rollback_started "display=Rolling back to ${_pre_head:0:12} ..." "commit=${_pre_head:0:12}"
-  if ! git reset --hard "${_pre_head}" >/dev/null 2>&1; then
-    _log_err upgrade upgrade_rollback_failed "display=rollback FAILED -- could not reset to ${_pre_head:0:12}; manual recovery required (working tree is NOT restored)." "commit=${_pre_head:0:12}"
+  local -a _shield=()
+  if setsid -w true >/dev/null 2>&1; then
+    _shield=(setsid -w)
+  fi
+  if { (( ${#_UPGRADE_UNTRACKED_SNAPSHOT[@]} )) \
+    && ! printf '%s\0' "${_UPGRADE_UNTRACKED_SNAPSHOT[@]}" | "${_shield[@]}" git update-index --force-remove -z --stdin; } \
+    || ! "${_shield[@]}" git reset --hard "${_pre_head}" >/dev/null 2>&1; then
+    _UPGRADE_BACKUP_KEEP=1
+    _log_err upgrade upgrade_rollback_failed "display=rollback FAILED -- could not reset to ${_pre_head:0:12}; manual recovery required (working tree is NOT restored). Run: git reset --hard ${_pre_head} (this discards uncommitted changes to tracked files), then 'git clean -nd' to list untracked files and delete the ones you did not create.${_UPGRADE_STASH:+ Then: git stash apply --index ${_UPGRADE_STASH}}${_UPGRADE_BACKUP_DIR:+ Copies of your files from before the upgrade are in ${_UPGRADE_BACKUP_DIR}}" "commit=${_pre_head:0:12}"
     return 1
   fi
-  if ! _remove_untracked_since_snapshot; then
+  local _failed=0
+  if [[ -n "${_UPGRADE_BACKUP_DIR:-}" ]] && ! _upgrade_restore_files; then
+    _failed=1
+  elif [[ -z "${_UPGRADE_NO_SWEEP:-}" ]] && ! _remove_untracked_since_snapshot; then
     _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- reset to ${_pre_head:0:12}, but some files the upgrade created could not be removed; run 'git status' and delete the untracked files it lists that you did not create (working tree is NOT fully restored)." "commit=${_pre_head:0:12}"
-    return 1
+    _failed=1
   fi
+  if [[ -n "${_UPGRADE_STASH:-}" ]] \
+    && ! "${_shield[@]}" git stash apply --index "${_UPGRADE_STASH}" >/dev/null 2>&1; then
+    _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- the changes made during the pull could not be re-applied. Run: git stash apply --index ${_UPGRADE_STASH}"
+    _failed=1
+  fi
+  return "${_failed}"
+}
+
+_upgrade_restore_files() {
+  local _failed=0 _tmp
+  if [[ -n "${_UPGRADE_BACKUP_DIR:-}" ]]; then
+    local _path
+    for _path in "${_UPGRADE_BACKED_UP[@]}"; do
+      mkdir -p -- "$(dirname -- "${_path}")" \
+        && _tmp="$(mktemp -d -- "${_path}.XXXXXXXX")" \
+        && cp -a -- "${_UPGRADE_BACKUP_DIR}/${_path}" "${_tmp}/file" \
+        && mv -f -- "${_tmp}/file" "${_path}" && rmdir -- "${_tmp}" && continue
+      _UPGRADE_BACKUP_KEEP=1
+      _log_err upgrade upgrade_rollback_failed "display=rollback INCOMPLETE -- could not put ${_path} back. Copy it from ${_UPGRADE_BACKUP_DIR}/${_path}"
+      _failed=1
+    done
+  fi
+  return "${_failed}"
 }
 
 # _remove_untracked_since_snapshot
@@ -461,41 +499,109 @@ _upgrade_dfm_ran_file_cleanup() {
   return 0
 }
 
-# _upgrade_exit_rollback
-#   An _atexit callback (transcript.sh owns the single EXIT trap, so this
-#   never installs or clears one -- base#1371). Armed the moment the
-#   subtree pull has COMMITTED, disarmed once the upgrade has finished
-#   everything that can fail. In between, the repo is mid-flight: the new
-#   subtree is already in the history, but the resync that makes it usable
-#   has not run.
-#
-#   Leaving that state behind is what turned a missing file into a repo
-#   that claimed a version it never reached -- .version bumped, commit
-#   landed, `git status` clean, and every wrapper the user types dangling.
-#   `set -euo pipefail` guarantees a failed step aborts; this guarantees it
-#   aborts to the state the user started in.
-#
-#   Rolling back is safe precisely BECAUSE it is armed after the pull:
-#   git-subtree refuses to run against a dirty tree, so nothing the user
-#   had in flight can exist at this point -- every change present is one
-#   this run made.
-#
-#   Disarmed by state, not by trap: the callback stays registered and does
-#   nothing once _UPGRADE_PRE_HEAD is empty. The exit status comes from
-#   _ATEXIT_STATUS, and a failed rescue asks for its code through
-#   _atexit_set_exit_code -- never `exit`, which would skip the transcript
-#   finalize that runs after the callbacks.
 _upgrade_exit_rollback() {
   local _status="${_ATEXIT_STATUS:-0}"
-  if (( _status == 0 )) || [[ -z "${_UPGRADE_PRE_HEAD}" ]]; then
+  (( _status != 0 )) || return 0
+  if [[ -z "${_UPGRADE_PRE_HEAD}" ]]; then
+    [[ -n "${_UPGRADE_SIGNAL}" && -n "${_UPGRADE_PULL_HEAD}" ]] || return 0
+    _upgrade_undo_unfinished_pull "${_UPGRADE_PULL_HEAD}" || _atexit_set_exit_code 1
     return 0
   fi
+  trap '' INT TERM HUP PIPE
   _log_err upgrade upgrade_rollback_started "display=upgrade failed after the subtree pull had committed (exit ${_status}); undoing it so the repo is not left claiming a version it never reached." "status=${_status}"
   if _restore_pre_upgrade_state "${_UPGRADE_PRE_HEAD}"; then
     _log_err upgrade upgrade_rollback "display=upgrade aborted; repo restored to pre-upgrade state"
   else
     _atexit_set_exit_code 1
   fi
+}
+
+_upgrade_undo_unfinished_pull() {
+  local _pre_head="$1" _git_dir
+  local -a _shield=()
+  trap '' INT TERM HUP PIPE
+  if [[ "$(git rev-parse HEAD)" != "${_pre_head}" ]]; then
+    _log_err upgrade upgrade_rollback_failed "display=interrupted, and HEAD moved during the pull; nothing was reset. Check 'git log'; to go back, run: git reset --hard ${_pre_head} (this discards later commits and uncommitted changes)."
+    return 1
+  fi
+  if setsid -w true >/dev/null 2>&1; then
+    _shield=(setsid -w)
+  fi
+  _log_err upgrade upgrade_rollback_started "display=interrupted during the subtree pull; restoring ${TEMPLATE_REL}/ only."
+  _git_dir="$(git rev-parse --git-dir)"
+  if { [[ ! -e "${_git_dir}/MERGE_HEAD" ]] || "${_shield[@]}" git merge --quit; } \
+    && "${_shield[@]}" git restore --source=HEAD --staged --worktree -- "${TEMPLATE_REL}"; then
+    _log_err upgrade upgrade_rollback "display=upgrade aborted; ${TEMPLATE_REL}/ restored, nothing was committed"
+    return 0
+  fi
+  _log_err upgrade upgrade_rollback_failed "display=rollback FAILED -- ${TEMPLATE_REL}/ is NOT restored. Run: git merge --quit; git restore --source=HEAD --staged --worktree -- ${TEMPLATE_REL}"
+  return 1
+}
+
+_upgrade_on_signal() {
+  _UPGRADE_SIGNAL="$1"
+  [[ -z "${_UPGRADE_DEFER}" ]] || return 0
+  trap '' INT TERM HUP PIPE
+  exit "$1"
+}
+
+_upgrade_back_up_files() {
+  local _path _listing
+  local -a _paths=()
+  _listing="$(mktemp)" || return 1
+  if ! git ls-files -z --others -- .env .env.local .env.generated compose.yaml \
+    setup.toml setup.local.toml '.setup.*' 'config/docker/setup.*' \
+    '.env.bak*' '.env.local.bak*' '.env.generated.bak*' 'setup.toml.bak*' 'setup.local.toml.bak*' \
+    .gitignore .dockerignore .gitattributes Dockerfile script/entrypoint.sh \
+    .github/workflows/main.yaml test/smoke > "${_listing}"; then
+    rm -f -- "${_listing}"
+    return 1
+  fi
+  mapfile -d '' -t _paths < "${_listing}"
+  rm -f -- "${_listing}"
+  for _path in "${_paths[@]}"; do
+    [[ -f "${_path}" || -L "${_path}" ]] || continue
+    if [[ -z "${_UPGRADE_BACKUP_DIR}" ]]; then
+      _UPGRADE_BACKUP_DIR="$(mktemp -d)" || return 1
+    fi
+    mkdir -p -- "$(dirname -- "${_UPGRADE_BACKUP_DIR}/${_path}")" \
+      && cp -a -- "${_path}" "${_UPGRADE_BACKUP_DIR}/${_path}" || return 1
+    _UPGRADE_BACKED_UP+=("${_path}")
+  done
+}
+
+_upgrade_backup_cleanup() {
+  [[ -n "${_UPGRADE_BACKUP_DIR}" && -z "${_UPGRADE_BACKUP_KEEP}" ]] || return 0
+  rm -rf -- "${_UPGRADE_BACKUP_DIR}"
+}
+
+_upgrade_pull_committed() {
+  [[ "$(git rev-parse --verify --quiet 'HEAD^1')" == "$1" ]] \
+    && git diff --quiet "$1" HEAD -- . ":(exclude)${TEMPLATE_REL}"
+}
+
+_upgrade_arm_rollback() {
+  local _pre_head="$1"
+  local -a _shield=() _new=()
+  if [[ "$(git rev-parse --verify --quiet 'HEAD^1')" != "${_pre_head}" ]] \
+    && [[ "$(git rev-parse HEAD)" != "${_pre_head}" ]] \
+    && git merge-base --is-ancestor "${_pre_head}" 'HEAD^1' 2>/dev/null; then
+    _log_warn upgrade upgrade_rollback_failed "display=commits were made during the pull, so a failure from here on is not rolled back. To undo by hand: git reset --hard ${_pre_head} (this discards those commits)."
+    _UPGRADE_PULL_HEAD=""
+    return 0
+  fi
+  if setsid -w true >/dev/null 2>&1; then
+    _shield=(setsid -w)
+  fi
+  _UPGRADE_STASH="$("${_shield[@]}" git stash create)" \
+    || _error upgrade_untracked_snapshot_failed "Could not save the changes made during the pull; the pull is committed. To undo it, save your changes and run: git reset --hard ${_pre_head}"
+  if _list_untracked_paths _new || _list_untracked_paths _new; then
+    _UPGRADE_UNTRACKED_SNAPSHOT+=("${_new[@]}")
+  else
+    _UPGRADE_NO_SWEEP=1
+  fi
+  _UPGRADE_PRE_HEAD="${_pre_head}"
+  _UPGRADE_PULL_HEAD=""
 }
 
 # ── Get versions ─────────────────────────────────────────────────────────────
@@ -826,25 +932,34 @@ _upgrade() {
 
   # Step 1: subtree pull
   _log upgrade_step "Step 1/5: git subtree pull"
-  # Guarded rather than left to `set -e`: the pull is the ONE step that can
-  # fail while the exit rollback below is still unarmed, and its
-  # characteristic failure (a conflict against a hand-edited .base/) leaves
-  # a merge in progress. Aborting under `set -e` there would hand the user
-  # a tree mid-merge that nothing in this run put back -- discovered one run
-  # later by _require_clean_merge_state, on a state they never chose.
+  _atexit _upgrade_backup_cleanup
+  _atexit _upgrade_dfm_ran_file_cleanup
+  _atexit _upgrade_exit_rollback
+  trap '_upgrade_on_signal 130' INT
+  trap '_upgrade_on_signal 143' TERM
+  trap '_upgrade_on_signal 129' HUP
+  trap ':' PIPE
+  _upgrade_back_up_files \
+    || _error upgrade_untracked_snapshot_failed "Could not back up a file the upgrade rewrites; nothing was changed"
+  if git diff --quiet HEAD -- && git diff --cached --quiet HEAD --; then
+    _UPGRADE_PULL_HEAD="${_pre_head}"
+  fi
+  _UPGRADE_DEFER=1
   local _pull_rc=0
   git subtree pull --prefix="${TEMPLATE_REL}" \
     "${TEMPLATE_REMOTE}" "${target_ver}" --squash \
     -m "chore: upgrade ${TEMPLATE_REL} subtree to ${target_ver}" || _pull_rc=$?
+  if (( _pull_rc == 0 )) \
+    || { [[ -n "${_UPGRADE_SIGNAL}" ]] && _upgrade_pull_committed "${_pre_head}"; }; then
+    _upgrade_arm_rollback "${_pre_head}"
+  fi
+  _UPGRADE_DEFER=""
+  if [[ -n "${_UPGRADE_SIGNAL}" ]]; then
+    _upgrade_on_signal "${_UPGRADE_SIGNAL}"
+  fi
   if (( _pull_rc != 0 )); then
     _abort_failed_subtree_pull "${_pull_rc}" "${target_ver}"
   fi
-
-  # The pull has landed a COMMIT. Everything from here is recoverable only
-  # by undoing it, so arm the rollback now -- see _upgrade_exit_rollback for
-  # why doing so is safe exactly at this point and not before.
-  _UPGRADE_PRE_HEAD="${_pre_head}"
-  _atexit _upgrade_exit_rollback
 
   # Step 2: post-pull integrity check (rolls back on corruption)
   _log upgrade_step "Step 2/5: verify ${TEMPLATE_REL}/ subtree integrity"
@@ -866,7 +981,6 @@ _upgrade() {
   # Step 5 does not run the same dispatcher a second time and print every
   # notice twice (base#1372).
   _UPGRADE_DFM_RAN_FILE="$(mktemp)"
-  _atexit _upgrade_dfm_ran_file_cleanup
   _BASE_DFM_RAN_FILE="${_UPGRADE_DFM_RAN_FILE}" \
     "./${TEMPLATE_REL}/dist/script/base/init.sh"
 

@@ -586,9 +586,36 @@ commits before steps 2-5 run, so an abort there used to leave the repo
 claiming the new version with the resync never applied — a clean
 `git status` over dangling wrappers. Now the run resets to the commit it
 started from and removes what it created, so a failed upgrade leaves the
-repo *unchanged, with an error*. Nothing you had in flight is at risk:
-`git subtree` refuses to start against a dirty tree, so every change
-present after the pull is one the upgrade itself made.
+repo *unchanged, with an error*. `git subtree` refuses
+to start against a dirty tree, so no uncommitted work from before the run is
+at stake; what you change while it runs is covered below.
+
+**An interrupted upgrade is undone too**, an interrupted `git subtree pull`
+included. `INT` (Ctrl-C), `TERM` or `HUP` between the start of the pull and
+the end of the upgrade exits `130`, `143` or `129` -- or `1` when not
+everything could be restored.
+
+- While the pull has not committed, only the vendored `.base/` is restored and
+  an unfinished merge dropped. Your changes elsewhere stay; changes inside
+  `.base/` are overwritten.
+- Once it has committed, the repo is reset to the commit it started from, and
+  the changes to tracked files made during the pull are re-applied with
+  `git stash`. These files, where git does not track them, are copied before
+  the pull and put back as they were then: `.env`, `.env.local`, `.env.generated`, `compose.yaml`, `setup.toml`,
+  `setup.local.toml`, `.setup.conf`, `.setup.conf.local` (including their `.bak` and numbered backups),
+  `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
+  `Dockerfile`, `script/entrypoint.sh`.
+  The same applies to `.github/workflows/main.yaml` and files under `test/smoke/`, including ignored files.
+  If one of them cannot be copied, the upgrade stops before changing anything.
+  Changes made while the later steps run, to these files too, are lost, and
+  untracked files that appear then are removed.
+- If the script detects your own commit during the pull, it skips the reset; the output gives
+  the command to go back by hand.
+
+Further signals are ignored while restoring. That relies on `setsid`; without
+it a second signal can make the restore fail. A failed restore prints the
+commands to finish it by hand. `SIGKILL` and power loss cannot be caught:
+check `git status`, and reset to the pre-upgrade commit yourself.
 
 > **Upgrading from `v0.41.0` or earlier, into a tree that already moved
 > on.** The script that drives an upgrade is the one vendored in *your*
