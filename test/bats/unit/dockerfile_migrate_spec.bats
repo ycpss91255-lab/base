@@ -3338,6 +3338,15 @@ echo \"\${x:-\"it's\"}\"" "it's"
   _m8_after_quote "echo \$'it\\'s'" "it's"
 }
 
+@test "migration 8 (nounset-source): decline unfinished heredoc scan at EOF (base#2151)" {
+  local cmd=": <<'E\"ND'
+body
+E\"ND
+source /opt/ros/a/setup.bash"
+  bash -n -c "$cmd"
+  _m8_decline_twice "$cmd" unguarded
+}
+
 @test "migration 8 (nounset-source): decline across then list (base#2151)" {
   _m8_decline_twice 'if false; then : &&
   source /opt/ros/a/setup.bash
