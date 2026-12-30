@@ -142,6 +142,37 @@ _shared_variant() {
   _shared_variant 'jobs: {build: {runs-on: ubuntu-latest, concurrency: shared}}'
 }
 
+@test "workflow-concurrency: job concurrency key spelling cannot hide a shared group" {
+  _shared_variant 'jobs:' '  build:' "    'concurrency': shared"
+  _shared_variant 'jobs:' '  build:' '    concurrency : shared'
+}
+
+@test "workflow-concurrency: explicit key cannot hide a shared group" {
+  _shared_variant '? concurrency' ': shared'
+}
+
+@test "workflow-concurrency: multi-line and whole-file flow mappings cannot hide a shared group" {
+  _shared_variant 'jobs:' '  build: {' '    concurrency: shared }'
+  _shared_variant '{concurrency: shared}'
+}
+
+@test "workflow-concurrency: quoted keys and flow mappings inside steps do not define groups" {
+  echo 'concurrency: shared' > "$WF_DIR/a.yaml"
+  cat > "$WF_DIR/b.yaml" <<'YAML'
+jobs:
+  build:
+    steps:
+      - {uses: example/action@v1, with: {concurrency: shared}}
+      - uses: example/action@v1
+        with:
+          "concurrency": shared
+      - run: |
+          "concurrency": shared
+          concurrency : shared
+YAML
+  _clean
+}
+
 @test "workflow-concurrency: missing group fails explicitly" {
   _invalid $'concurrency:\n  cancel-in-progress: true' 'group'
 }
