@@ -179,6 +179,13 @@ YAML
   _shared_variant 'concurrency: "sha\x72ed"'
 }
 
+@test "workflow-concurrency: workflow name spelling cannot hide a shared group" {
+  echo 'concurrency: sha red' > "$WF_DIR/c.yaml"
+  _shared_variant '"name": Shared' 'concurrency: ${{ github.workflow }}'
+  _shared_variant 'name : Shared' 'concurrency: ${{ github.workflow }}'
+  _shared_variant 'name: Sha' '  red' 'concurrency: ${{ github.workflow }}'
+}
+
 @test "workflow-concurrency: missing group fails explicitly" {
   _invalid $'concurrency:\n  cancel-in-progress: true' 'group'
 }
