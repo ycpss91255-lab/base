@@ -295,6 +295,19 @@ teardown() {
   refute_output --partial " -- "
 }
 
+@test "exec.sh --detatch=value: omits the value from output and transcript" {
+  run env WRAPPER_TRANSCRIPT=true bash "$SANDBOX/exec.sh" --detatch=FAKE_VALUE=FAKE_SUFFIX
+  assert_failure 2
+  assert_output --partial "--detatch"
+  local -a transcripts=("$SANDBOX"/log/*/*)
+  [[ -f "${transcripts[0]}" ]]
+  grep -Fq -- '--detatch' "${transcripts[@]}"
+  refute_output --partial "FAKE_VALUE"
+  refute_output --partial "FAKE_SUFFIX"
+  run grep -rF -e FAKE_VALUE -e FAKE_SUFFIX "$SANDBOX/log"
+  assert_failure 1
+}
+
 @test "exec.sh --detatch: rejects before calling docker" {
   printf '%s\n' '#!/usr/bin/env bash' 'touch "${TEMP_DIR}/docker.called"' > "${BIN_DIR}/docker"
   run bash "${SANDBOX}/exec.sh" --detatch
