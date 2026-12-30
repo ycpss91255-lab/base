@@ -11570,7 +11570,7 @@ back is in upgrade_migration_reachability_spec.bats.
 | `upgrade.sh forwards --gen-conf --force as two arguments to init.sh (#2616)` | - |
 | `just base upgrade forwards --gen-conf --force to init.sh (#2616)` | - |
 | `upgrade.sh preserves setup.toml unless --gen-conf --force backs it up and replaces it (#2616)` | - |
-| `main: --force is valid only immediately after --gen-conf and rejects trailing arguments (#2616)` | - |
+| `main: --force requires --gen-conf and rejects trailing arguments (#2616)` | - |
 | `main: --help describes backup and overwrite of setup.toml with --force (#2616)` | - |
 | `upgrade.sh names the argument after --gen-conf --force and accepts --force in no other mode (#2616)` | - |
 | `upgrade.sh rejects an explicit empty version before contacting upstream but accepts omission (#2883)` | - |

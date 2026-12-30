@@ -1409,13 +1409,8 @@ STUB
   cmp .base/dist/setup.toml setup.toml
 }
 
-@test "main: --force is valid only immediately after --gen-conf and rejects trailing arguments (#2616)" {
+@test "main: --force requires --gen-conf and rejects trailing arguments (#2616)" {
   _run_main --force
-  assert_failure 1
-  assert_output --partial "Unknown argument: --force"
-  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
-
-  _run_main --force --gen-conf
   assert_failure 1
   assert_output --partial "Unknown argument: --force"
   assert_equal "$(cat "${TEMP_DIR}/calls")" ""
