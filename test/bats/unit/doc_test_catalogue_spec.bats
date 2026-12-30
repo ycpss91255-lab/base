@@ -362,3 +362,11 @@ EOF
   assert_success
   assert_output --partial "COMPOSE_TOOL=doc-catalogue"
 }
+
+@test "doc-catalogue: reject a bold test total in TEST.md prose (base#2643)" {
+  _load_catalogue
+  printf '%s\n' 'Total tests: **648**.' > "${REPO_ROOT}/doc/test/TEST.md"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial 'doc/test/TEST.md:1:Total tests: **648**.'
+}
