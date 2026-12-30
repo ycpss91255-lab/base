@@ -2551,6 +2551,19 @@ _failed_history_query() {
   done
 }
 
+@test "the refusal says to run the later steps after continuing a revert (base#2825)" {
+  cd "${DOWN_DIR}"
+  _upgrade_to_v097
+  _undo_steps
+  local _text _after
+  _text="$(printf '%s\n' "${output,,}" | grep -v '^    ' | tr -s '\n ' '  ')"
+  [[ "${_text}" == *"revert --continue"* ]]
+  _after="${_text#*revert --continue}"
+  _after="${_after:0:160}"
+  _after="${_after%%subtree pull*}"
+  [[ "${_after}" =~ following|remaining|onward|the\ rest[^a-z]|(steps|commands|lines|ones|everything)\ after|(next|later|subsequent)\ (steps|commands|lines) ]]
+}
+
 @test "README undo uses the configured template remote (base#2825)" {
   cd "$DOWN_DIR"
   local _pre
