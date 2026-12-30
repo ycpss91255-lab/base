@@ -172,12 +172,19 @@ _owner_description() {
 }
 
 _image_id() {
-  local _result
-  if _result="$(docker image inspect --format '{{.Id}}' "${1:?}" 2>&1)"; then
+  local _result _err _line
+  _err="$(mktemp)" || return 1
+  if _result="$(docker image inspect --format '{{.Id}}' "${1:?}" 2>"${_err}")"; then
+    rm -f -- "${_err}"
     [[ "${_result}" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
     printf '%s\n' "${_result}"
   else
-    [[ "${_result#$'\n'}" == "Error response from daemon: No such image: $1" ]]
+    _result="$(< "${_err}")"
+    rm -f -- "${_err}"
+    while IFS= read -r _line; do
+      [[ "${_line}" != *"No such image: $1" ]] || return 0
+    done <<< "${_result}"
+    return 1
   fi
 }
 
