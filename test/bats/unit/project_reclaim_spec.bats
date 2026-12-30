@@ -678,6 +678,116 @@ _tag() {
   assert_output --partial "test-tools:222222222222"
 }
 
+_copy_input() {
+  mkdir -p "$1/dockerfile"
+  printf 'FROM alpine\nCOPY payload /payload\n' > "$1/dockerfile/Dockerfile.test-tools"
+}
+
+_vanish_on_read() {
+  _copy_input "$1"
+  printf 'data\n' > "$1/payload"
+  export VANISH_ROOT="$1"
+  cat > "${BIN_DIR}/cat" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ "$arg" == "${VANISH_ROOT}/payload" ]]; then
+    rm -rf -- "${VANISH_ROOT:?}"
+    break
+  fi
+done
+exec /bin/cat "$@"
+EOF
+  chmod +x "${BIN_DIR}/cat"
+}
+
+@test "tag retention refuses an unreadable input in a surviving checkout" {
+  local _other="${TEMP_DIR}/other"
+  _copy_input "${_other}"
+  ln -s /proc/self/mem "${_other}/payload"
+  {
+    _net n1 "${_other}" 86400
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+  run bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  assert_failure 1
+  assert_output --partial "${_other}/payload"
+  assert_output --partial "retiring no tooling tags"
+  [[ -d "${_other}" && ! -s "${DOCKER_REMOVED}" ]]
+}
+
+@test "tag retention refuses when the invoking checkout disappears during a read" {
+  _vanish_on_read "${ROOT}"
+  printf 'image|i2|test-tools:222222222222||8888|\n' > "${DOCKER_STATE}"
+  run bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  [[ ! -e "${ROOT}" ]]
+  assert_failure 1
+  assert_output --partial "${ROOT}/payload"
+  assert_output --partial "retiring no tooling tags"
+  [[ ! -s "${DOCKER_REMOVED}" ]]
+}
+
+@test "tag retention refuses when only an input of a surviving checkout disappears during a read" {
+  local _other="${TEMP_DIR}/other"
+  _copy_input "${_other}"
+  printf 'data\n' > "${_other}/payload"
+  export VANISH_FILE="${_other}/payload"
+  cat > "${BIN_DIR}/cat" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ "$arg" == "${VANISH_FILE}" ]]; then
+    rm -f -- "${VANISH_FILE:?}"
+    break
+  fi
+done
+exec /bin/cat "$@"
+EOF
+  chmod +x "${BIN_DIR}/cat"
+  {
+    _net n1 "${_other}" 86400
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+  run bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  [[ -d "${_other}" && ! -e "${_other}/payload" ]]
+  assert_failure 1
+  assert_output --partial "${_other}/payload"
+  assert_output --partial "retiring no tooling tags"
+  [[ ! -s "${DOCKER_REMOVED}" ]]
+}
+
+_check_vanished_peer() {
+  local _gone="${TEMP_DIR}/gone" _live="${TEMP_DIR}/live" _pin
+  _vanish_on_read "${_gone}"
+  mkdir -p "${_live}/dockerfile"
+  printf 'FROM debian\n' > "${_live}/dockerfile/Dockerfile.test-tools"
+  _pin="$(_tag $'FROM debian\n')"
+  {
+    if [[ "$1" == before ]]; then _net n1 "${_live}" 86400; fi
+    _net n2 "${_gone}" 86400
+    if [[ "$1" == after ]]; then _net n3 "${_live}" 86400; fi
+    printf 'image|i0|%s||10|\n' "$(_tag $'FROM alpine\n')"
+    printf 'image|i1|%s||9999|\n' "${_pin}"
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+  run bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  [[ ! -e "${_gone}" ]]
+  assert_success
+  assert_output --partial "${_gone}"
+  assert_output --regexp '[Ss]kip'
+  refute_output --partial "No such file or directory"
+  refute_output --partial "could not be read"
+  refute_output --partial "retiring no tooling tags"
+  run cat "${DOCKER_REMOVED}"
+  assert_output "image test-tools:222222222222"
+}
+
+@test "tag retention skips a peer lost during a read and preserves an earlier pin" {
+  _check_vanished_peer before
+}
+
+@test "tag retention skips a peer lost during a read and preserves a later pin" {
+  _check_vanished_peer after
+}
+
 # ── the per-checkout BUILD image ──────────────────────────────────────────
 #
 # The survey behind this found one artifact class that no verb reclaimed:
