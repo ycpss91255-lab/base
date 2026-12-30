@@ -537,3 +537,19 @@ EOF
   refute_output --partial '.setup.conf.local'
   refute_output --partial 'setup.local.toml'
 }
+
+@test "setup check-drift and apply print the git error itself when the git index is corrupt (#3037)" {
+  local _repo="${TEMP_DIR}/git-error-shown" _cmd
+  _i3037_drift_repo "${_repo}" 1
+  git -C "${_repo}" add -f .setup.conf
+  printf 'not-a-git-index\n' > "${_repo}/.git/index"
+  for _cmd in check-drift apply; do
+    run bash "${_repo}/script/setup.sh" "${_cmd}" --base-path "${_repo}"
+    assert_failure
+    assert_output --regexp 'fatal: .*index file '
+    cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+    cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+    refute [ -e "${_repo}/.setup.conf.bak.1" ]
+    refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  done
+}
