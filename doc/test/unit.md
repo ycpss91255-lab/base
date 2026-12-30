@@ -474,7 +474,7 @@ setup-sync lifecycle.
 | `build.sh --help resolves its libs in the base-self topology (no .base/)` | - |
 | `build.sh --target test-tools (base self) dispatches compose build, skips setup.sh` | - |
 
-### test/bats/unit/build_sh_prune_spec.bats (8)
+### test/bats/unit/build_sh_prune_spec.bats (37)
 
 Unit tests for `build.sh`'s #387 post-build prune-predecessor logic.
 Separate spec so the docker stub can be tailored to image-inspect / images /
@@ -490,10 +490,10 @@ Covers: first-build path (`docker image inspect` exits 1 → no
 cache-hit guard returns early), successful displaced rebuild (`pre != post`,
 old id has no other tag → `docker rmi <old-id>` fires), tagged guard (old id
 still carries one alias, or several → "skip prune: predecessor still tagged"
-log + no rmi, base#1338), `--no-prune` opt-out (no inspect calls + no rmi
-even when ids would have moved), `--dry-run` (planned-action line `[dry-run]
-docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
-`--help` mentions the `--no-prune` flag.
+log + no rmi, base#1338), `--no-prune` opt-out (no rmi even when ids would
+have moved), `--dry-run` (planned-action line `[dry-run] docker rmi
+<old-id-of ... if displaced>` visible + zero real rmi), and `--help`
+mentions the `--no-prune` flag.
 
 | Test | Description |
 |------|-------------|
@@ -505,6 +505,35 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --no-prune skips prune even when id displaced` | - |
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
+| `build.sh keeps all stages of another checkout before build and prints one summary with docker rmi (base#1551)` | - |
+| `build.sh keeps unlabeled legacy images before build and does not rmi them (base#1551)` | - |
+| `build.sh keeps a foreign image whose checkout id is missing from XDG_STATE_HOME (base#1551)` | - |
+| `build.sh still keeps another checkout image with --no-prune and does not tag under --dry-run (base#1551)` | - |
+| `build.sh prunes a displaced image whose recorded checkout directory is gone while keeping a live checkout (base#1551)` | - |
+| `build.sh treats a symlink to this checkout as the same owner and prunes its own displaced predecessor (base#1551)` | - |
+| `build.sh removes kept tags belonging to this checkout for the built stage after a successful build (base#1551)` | - |
+| `build.sh keeps this checkout's kept tag when the rebuild fails (base#1551)` | - |
+| `build.sh hands compose a checkout id that does not reveal the path (base#1551)` | - |
+| `build.sh regenerates a compose.yaml that predates the checkout label and leaves a current one alone (base#1551)` | - |
+| `build.sh explains the kept image and prints the docker rmi command on its own line in all four languages (base#1551)` | - |
+| `build.sh does not prune a foreign predecessor it failed to keep (base#1551)` | - |
+| `build.sh records this directory for the images it builds and for the ones it keeps (base#1551)` | - |
+| `run.sh hands compose the same checkout id as build.sh when it builds the image itself (base#1551)` | - |
+| `run.sh keeps another checkout's runtime image before building devel itself (base#1551)` | - |
+| `run.sh removes its own kept devel tag after building devel itself (base#1551)` | - |
+| `build.sh --no-prune keeps another checkout image before build and leaves own kept tags untouched after build (base#1551)` | - |
+| `build.sh --help explains --no-prune keeps foreign images and skips removing kept tags in all four languages (base#1551)` | - |
+| `build.sh does not remove a kept-shaped tag whose suffix or kept record does not match (base#1551)` | - |
+| `build.sh succeeds without deleting the foreign image when writing the kept record fails (base#1551)` | - |
+| `build.sh falls back to full id when short kept tag is occupied, warns when both are occupied, and releases 64-hex kept tags (base#1551)` | - |
+| `build.sh warns without overwriting occupied kept tags when pre-build or kept-tag lookups fail (base#1551)` | - |
+| `build.sh skips pruning displaced predecessor and explains when post-build or RepoTags lookup fails (base#1551)` | - |
+| `build.sh leaves no kept tag or record when pre-build hook refuses and holds foreign images only after hook succeeds (base#1551)` | - |
+| `run.sh leaves no kept tag or record when pre-run hook refuses and holds foreign images only after hook succeeds when building itself (base#1551)` | - |
+| `build.sh and run.sh still keep a foreign image when only the first lookups of its tag fail (base#1551)` | - |
+| `build.sh keeps the foreign image that the pre-build hook left on the tag, not the one it replaced (base#1551)` | - |
+| `build.sh keeps own kept tags with a reason when a successful build produces no target tag and releases them when it does (base#1551)` | - |
+| `build.sh keeps a foreign image and completes when its checkout state record is unreadable or missing (base#1551)` | - |
 
 ### test/bats/unit/build_sh_spec.bats (85)
 
@@ -1937,7 +1966,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (93)
+### test/bats/unit/compose_emit/gen_spec.bats (95)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -2043,6 +2072,8 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml names the invalid restart value when a non-deployable stage with overrides comes first (base#2148)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
+| `setup.sh apply emits hashed base.image.checkout build label for every buildable service (base#1551)` | - |
+| `checkout helpers distinguish paths, resolve symlinks and store canonical paths in XDG_STATE_HOME (base#1551)` | - |
 
 ### test/bats/unit/compose_emit/hostname_spec.bats (5)
 
@@ -4785,6 +4816,35 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
+### test/bats/unit/image_owner_spec.bats (24)
+
+| Test | Description |
+|------|-------------|
+| `a checkout id is stable, differs per path, and follows a symlink (base#1551)` | - |
+| `a checkout id matches the first 32 SHA-256 digits of host and physical path (base#1551)` | - |
+| `a checkout id differs per host (base#1551)` | - |
+| `without a usable state directory nothing is written and nothing fails (base#1551)` | - |
+| `only this checkout's label, or one whose directory is gone, counts as built here (base#1551)` | - |
+| `an image docker could not keep is reported, not listed as kept (base#1551)` | - |
+| `an image that keeps another tag, or is absent, needs no kept tag (base#1551)` | - |
+| `a build releases kept tags of its own and of the current image only (base#1551)` | - |
+| `prune removes what this directory built or kept and lists the rest (base#1551)` | - |
+| `prune applies the creation-time cutoff to kept images and only lists fresh or unreadable ones (base#1551)` | - |
+| `holding writes a kept record with full tag, full id, and directory, and write failure does not fail or delete (base#1551)` | - |
+| `release refuses kept-shaped tags with mismatched suffix or missing, legacy, corrupt, unreadable, or mismatched records (base#1551)` | - |
+| `prune only lists kept-shaped tags with mismatched suffix or missing, legacy, corrupt, unreadable, or mismatched records (base#1551)` | - |
+| `holding falls back to full 64-hex id when short kept tag is occupied and warns without overwriting when both are occupied (base#1551)` | - |
+| `release and prune recognize both 12-hex and full 64-hex kept suffixes (base#1551)` | - |
+| `holding does not overwrite short or full kept tags when occupancy lookup fails and warns on stage lookup failure (base#1551)` | - |
+| `release and prune refuse to remove kept images when Docker lookups fail and clean up when lookups succeed (base#1551)` | - |
+| `prune supports decimal and millisecond --until durations and explains when --until cannot be parsed (base#1551)` | - |
+| `release keeps an image without a recorded source when only the rebuilt tag cannot be looked up (base#1551)` | - |
+| `release keeps own kept tags with a reason when the built tag does not exist and releases them when it exists (base#1551)` | - |
+| `unreadable checkout state record keeps the image during hold and lists it with a reason during prune (base#1551)` | - |
+| `compose tag extraction ignores invalid tags from variable expansions while keeping valid stage tags (base#1551)` | - |
+| `image lookup separates stdout and stderr so warnings and both absent prefixes work while real failures still fail (base#1551)` | - |
+| `pre-removal recheck distinguishes a changed or vanished tag from a Docker query failure in all four languages (base#1551)` | - |
+
 ### test/bats/unit/ini_to_toml_migrate_spec.bats (102)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
@@ -6678,7 +6738,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (61)
+### test/bats/unit/prune_sh_spec.bats (79)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -6799,6 +6859,24 @@ fallback is present.
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `prune.sh --images removes kept tags of this checkout and only lists kept tags of other checkouts (base#1551)` | - |
+| `prune.sh --images --dry-run previews kept tag removal without running docker rmi (base#1551)` | - |
+| `prune.sh -C <dir> --images scopes kept-tag removal to the target checkout (base#1551)` | - |
+| `prune.sh --help documents kept image cleanup in all four languages (base#1551)` | - |
+| `prune.sh --images and --all enforce default 24h and --until cutoffs on kept images and list fresh or unreadable ones (base#1551)` | - |
+| `prune.sh --images only lists kept tags whose suffix or kept record is missing, legacy, corrupt, unreadable, or mismatched (base#1551)` | - |
+| `prune.sh --images removes eligible full 64-hex kept tags as well as 12-hex ones (base#1551)` | - |
+| `prune.sh --images and --all read image settings without executing .env.generated when paths contain spaces (base#1551)` | - |
+| `prune.sh --images and --all explain and skip kept images when .env.generated is missing, unreadable, or lacks IMAGE_NAME (base#1551)` | - |
+| `prune.sh --images removes no kept image when its creation time is empty or --until is newer than it or unreadable (base#1551)` | - |
+| `prune.sh --images --dry-run plans removal only for kept images past the cutoff (base#1551)` | - |
+| `prune.sh --images takes image settings only from .env.generated, not from the caller environment (base#1551)` | - |
+| `prune.sh --images leaves kept images alone with a reason when Docker lookups fail and prunes normally when lookups succeed (base#1551)` | - |
+| `prune.sh --images lists actual left-alone reasons and heading without empty parens in all four languages (base#1551)` | - |
+| `prune.sh --images supports decimal and millisecond --until durations and explains unparseable --until (base#1551)` | - |
+| `prune.sh --images and --all skip kept image cleanup with a reason when image prune is skipped as concurrent and continue (base#1551)` | - |
+| `prune.sh --all still cleans kept images when only the network prune is skipped as concurrent (base#1551)` | - |
+| `prune.sh --images keeps an image with a reason when its checkout state record is unreadable or missing (base#1551)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
