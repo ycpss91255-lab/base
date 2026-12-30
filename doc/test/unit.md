@@ -4478,7 +4478,7 @@ Unit tests for `template/script/docker/lib/gitignore.sh` — the canonical
 | `_canonical_gitignore_entries: emits exactly the canonical lines, and not one substitution (#502, #507, #606, #832, #879, #893, #868, #1133, #1137)` | - |
 | `_canonical_gitignore_entries: advertises setup.local.toml again (#893)` | - |
 | `no entry is both canonical and retired (#893)` | - |
-| `_retired_gitignore_entries: retires nothing today (#893)` | - |
+| `_retired_gitignore_entries: retires only the seven broad backup patterns (#3218)` | - |
 | `_sync_gitignore: a full sync leaves setup.local.toml in the file, twice running (#893)` | - |
 | `_sync_gitignore: prunes a retired entry from the managed block (#879)` | - |
 | `_sync_gitignore: leaves a retired entry the user put ABOVE the marker alone (#879)` | - |

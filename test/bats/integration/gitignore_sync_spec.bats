@@ -271,6 +271,32 @@ _seed_old_backup_rules() {
   done
 }
 
+@test "init.sh retires only managed backup globs and leaves both ignore files stable (#3218)" {
+  _seed_old_backup_rules
+  local file name
+  printf '%s.bak.[0-9]*\n' "${_backup_names[@]}" > "$TMP_ROOT/user"
+  for file in .gitignore .dockerignore; do
+    cat "$TMP_ROOT/user" "$file" > "$TMP_ROOT/combined"
+    cp "$TMP_ROOT/combined" "$file"
+  done
+  bash .base/dist/script/base/init.sh
+  for file in .gitignore .dockerignore; do
+    head -n 7 "$file" > "$TMP_ROOT/prefix"
+    cmp "$TMP_ROOT/user" "$TMP_ROOT/prefix"
+    grep -q '^# managed by template' "$file"
+    for name in "${_backup_names[@]}"; do
+      run grep -cxF -- "$name.bak.[0-9]*" "$file"
+      assert_success
+      assert_output 1
+    done
+    cp "$file" "$TMP_ROOT/$file"
+  done
+  bash .base/dist/script/base/init.sh
+  for file in .gitignore .dockerignore; do
+    cmp "$TMP_ROOT/$file" "$file"
+  done
+}
+
 _seed_existing_repo() {
   # Mirror the v0.12.1-era 15-repo state: Dockerfile present (so init.sh
   # takes the existing-repo path), partial canonical .gitignore (`.env`

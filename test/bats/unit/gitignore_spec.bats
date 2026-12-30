@@ -89,9 +89,7 @@ teardown() {
   # per-worktree override layer, which a repo part-way through the format
   # migration still has on disk, and the whole reason the line is canonical
   # is that such a layer must never be committed -- dropping the line is how
-  # one machine's override silently becomes everyone's config. The
-  # retraction mechanism for a line that really is dead is
-  # _retired_gitignore_entries, and nothing is in it.
+  # one machine's override silently becomes everyone's config.
   #
   # The two newest lines are the BACKUPS the INI-to-TOML migration leaves
   # of the two machine-local layers. Every other backup this tree writes is
@@ -175,13 +173,14 @@ EXPECTED
   [[ -z "${_both}" ]] || { echo "entries in BOTH lists:${_both}"; false; }
 }
 
-@test "_retired_gitignore_entries: retires nothing today (#893)" {
-  # setup.local.toml was its only member and is canonical again. The
-  # retraction MECHANISM stays (the next retirement needs it); the LIST is
-  # empty, which is what the coherence guard above is asserting against.
+@test "_retired_gitignore_entries: retires only the seven broad backup patterns (#3218)" {
   run _retired_gitignore_entries
   assert_success
-  assert_output ""
+  assert_equal "${#lines[@]}" "7"
+  local name
+  for name in .env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml; do
+    assert_line "$name.bak.[0-9]*"
+  done
 }
 
 @test "_sync_gitignore: a full sync leaves setup.local.toml in the file, twice running (#893)" {
@@ -198,8 +197,6 @@ EXPECTED
   assert_line "setup.local.toml"
 }
 
-# The retraction mechanism is exercised against a STUBBED retired list: the
-# real one is empty, and a spec that drives an empty list proves nothing.
 _stub_retired() {
   _retired_gitignore_entries() { printf '%s\n' "legacy.retired"; }
 }
