@@ -583,6 +583,12 @@ HOOK
   assert_output --partial "just docker exec"
 }
 
+@test "run.sh -d -- --version: suggests exec with the command separator" {
+  run bash "${SANDBOX}/run.sh" -d -- --version
+  assert_failure 2
+  assert_output --partial "just docker exec -t devel -- --version"
+}
+
 @test "run.sh refuses to start when the service is already running (devel + no -d)" {
   {
     echo "USER_NAME=tester"
