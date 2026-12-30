@@ -3860,7 +3860,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (37)
+### test/bats/unit/env_emit_spec.bats (38)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -3904,6 +3904,7 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env names only the references left after a partial expansion (base#2168)` | - |
 | `write_container_env reports the original default without leaking an expanded token (base#2168)` | - |
 | `write_container_env reports the entire nested default (base#2168)` | - |
+| `write_container_env warns for an indirect unresolved default without leaking its expanded token (base#2168)` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
