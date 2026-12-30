@@ -387,38 +387,52 @@ _normalize_interactive_rc() {
   esac
 }
 
+_foreground_stopped() {
+  [[ -n "$2" ]] || return 1
+  local _until _events
+  _until=$(date +%s) || return 1
+  _events=$(docker events --since "$2" --until "$((_until + 1))" \
+    --filter "container=$1" --filter event=stop --format '{{.Action}}' 2>/dev/null) || return 1
+  [[ $'\n'"${_events}"$'\n' == *$'\nstop\n'* ]]
+}
+
+_foreground_container() {
+  local _rc
+  if ! _rc=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.oneoff"}}|{{.State.ExitCode}}|{{.State.StartedAt}}' "$1"); then
+    if _rc=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}") &&
+        [[ $'\n'"${_rc}"$'\n' != *$'\n'"$1"$'\n'* ]]; then
+      return 0
+    fi
+    _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
+    return 1
+  fi
+  local _oneoff _code _started
+  IFS='|' read -r _oneoff _code _started <<< "${_rc}"
+  [[ "${_oneoff}" != True ]] || return 0
+  if [[ ! "${_code}" =~ ^[0-9]+$ ]]; then
+    _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
+    return 1
+  fi
+  [[ "${_code}" != 0 ]] || return 0
+  _foreground_stopped "$1" "${_started}" && return 0
+  return "$(_normalize_interactive_rc "${_code}")"
+}
+
 _foreground_up() {
-  local _rc=0 _ids _id _state _remaining
-  local _format='{{index .Config.Labels "com.docker.compose.oneoff"}} {{.State.ExitCode}}'
+  local _rc=0
   _compose_project up "${TARGET}" || _rc=$?
   if (( _rc != 0 )) || [[ "${DRY_RUN}" == true ]]; then
     return "$(_normalize_interactive_rc "${_rc}")"
   fi
 
-  if ! _ids=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}"); then
+  if ! _rc=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}"); then
     _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
     return 1
   fi
-  while IFS= read -r _id; do
-    [[ -n "${_id}" ]] || continue
-    if ! _state=$(docker inspect -f "${_format}" "${_id}"); then
-      if _remaining=$(COMPOSE_PROFILES='*' _compose_project ps -aq "${TARGET}") &&
-          [[ $'\n'"${_remaining}"$'\n' != *$'\n'"${_id}"$'\n'* ]]; then
-        continue
-      fi
-      _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
-      return 1
-    fi
-    [[ "${_state}" != "True "* ]] || continue
-    _rc=${_state#* }
-    if [[ "${_state}" != *" "* || ! "${_rc}" =~ ^[0-9]+$ ]]; then
-      _log_err run run_exit_code_failed "display=$(_msg errors exit_code_failed)"
-      return 1
-    fi
-    if [[ "${_rc}" != 0 ]]; then
-      return "$(_normalize_interactive_rc "${_rc}")"
-    fi
-  done <<< "${_ids}"
+  while IFS= read -r _rc; do
+    [[ -n "${_rc}" ]] || continue
+    _foreground_container "${_rc}" || return $?
+  done <<< "${_rc}"
   return 0
 }
 
