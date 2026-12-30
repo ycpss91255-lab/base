@@ -1248,3 +1248,22 @@ EOF
     _assert_warns "LOCAL_WAIT" '${HOST_WAIT:-600}'
   done
 }
+
+@test "apply warns once per entry and names the layer that supplies each one (base#2168)" {
+  sed 's/^# env_1 = "DISPLAY="$/# env_1 = "SHARED_WAIT=${HOST_SHARED:-600}"\nenv_1 = "SHARED_WAIT=${HOST_SHARED:-600}"/' \
+    /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"
+  printf '%s\n' '[environment]' '' 'env_2 = "LOCAL_WAIT=${HOST_LOCAL:-900}"' \
+    > "${TEMP_DIR}/setup.local.toml"
+  local _line _applied
+  _line="$(grep -n '^env_1 =' "${TEMP_DIR}/setup.toml" | cut -d: -f1)"
+  _apply_ok
+  _applied="${output}"
+  grep -Fx "SHARED_WAIT='\${HOST_SHARED:-600}'" "${TEMP_DIR}/.env"
+  grep -Fx "LOCAL_WAIT='\${HOST_LOCAL:-900}'" "${TEMP_DIR}/.env"
+  run grep 'WARN.*SHARED_WAIT' <<< "${_applied}"
+  assert_equal "${#lines[@]}" 1
+  assert_output --regexp "setup[.]toml:${_line}([^0-9]|$)"
+  run grep 'WARN.*LOCAL_WAIT' <<< "${_applied}"
+  assert_equal "${#lines[@]}" 1
+  assert_output --regexp 'setup[.]local[.]toml:3([^0-9]|$)'
+}
