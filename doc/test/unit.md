@@ -3349,7 +3349,7 @@ are refused before any build or bundle step.
 | `doc/deprecations.md: every file in the [deploy] runtime removal list exists (base#2564)` | - |
 | `doc/deprecations.md: every name in the [deploy] runtime removal list is in the code of its file (base#2564)` | - |
 
-### test/bats/unit/derived_figures_lint_spec.bats (132)
+### test/bats/unit/derived_figures_lint_spec.bats (137)
 
 | Test | Description |
 |------|-------------|
@@ -3387,6 +3387,11 @@ are refused before any build or bundle step.
 | `_run_derived_figures: PASSES on key notations, values and prose in the overview (base#2578)` | - |
 | `_run_derived_figures: the shipped overviews pass, and fail once a listed key is renamed (base#2578)` | - |
 | `_run_derived_figures: accepts an additional valid README translation (base#2967)` | - |
+| `_run_derived_figures: reports missing README translations for ja (base#2967)` | - |
+| `_run_derived_figures: reports missing README translations for zh-CN (base#2967)` | - |
+| `_run_derived_figures: reports missing README translations for zh-TW (base#2967)` | - |
+| `_run_derived_figures: reports missing README translations for ja and zh-CN (base#2967)` | - |
+| `_run_derived_figures: reports missing README translations for ja and zh-CN and zh-TW (base#2967)` | - |
 | `_run_derived_figures: FAILS when a required doc file is missing (no vacuous pass) (#874)` | - |
 | `_run_derived_figures: FAILS when the dist/ scan root is missing (no vacuous pass) (#874)` | - |
 | `_derived_default_coverage: reads the flag off the _run_via_compose ci calls (base#1121)` | The figure itself. Read it wrong and every rule built on it is wrong in the same direction, silently -- so the derivation is pinned in both states of the code, not just the one the tree is in today |

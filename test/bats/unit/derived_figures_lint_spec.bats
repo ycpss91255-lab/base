@@ -666,6 +666,54 @@ _assert_overview_rejects() {
   assert_success
 }
 
+@test "_run_derived_figures: reports missing README translations for ja (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.ja.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md"
+  refute_output --partial "README.zh-CN.md"
+  refute_output --partial "README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for zh-CN (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.zh-CN.md"
+  run _run_derived_figures
+  assert_failure
+  refute_output --partial "README.ja.md"
+  assert_output --partial "doc/readme/README.zh-CN.md"
+  refute_output --partial "README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for zh-TW (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.zh-TW.md"
+  run _run_derived_figures
+  assert_failure
+  refute_output --partial "README.ja.md"
+  refute_output --partial "README.zh-CN.md"
+  assert_output --partial "doc/readme/README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for ja and zh-CN (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.ja.md"
+  rm "${SCRATCH}/doc/readme/README.zh-CN.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md"
+  assert_output --partial "doc/readme/README.zh-CN.md"
+  refute_output --partial "README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for ja and zh-CN and zh-TW (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.ja.md"
+  rm "${SCRATCH}/doc/readme/README.zh-CN.md"
+  rm "${SCRATCH}/doc/readme/README.zh-TW.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md"
+  assert_output --partial "doc/readme/README.zh-CN.md"
+  assert_output --partial "doc/readme/README.zh-TW.md"
+}
+
 @test "_run_derived_figures: FAILS when a required doc file is missing (no vacuous pass) (#874)" {
   rm -f "${SCRATCH}/CONTEXT.md"
   run _run_derived_figures
