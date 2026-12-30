@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/load"
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/wire"
@@ -121,6 +124,10 @@ func (p *runPlan) query(s *runState) *runFailure {
 }
 
 func runRequest(args []string, stdout, stderr io.Writer) error {
+	pipe := make(chan os.Signal, 1)
+	signal.Notify(pipe, syscall.SIGPIPE)
+	defer signal.Stop(pipe)
+
 	var plan runPlan
 	if err := plan.parse(args); err != nil {
 		return writeFrames(stderr, exitUsage, err, frame{event: "config_gen_run_usage", display: err.Error()})
