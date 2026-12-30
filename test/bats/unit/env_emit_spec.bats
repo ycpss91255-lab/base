@@ -541,3 +541,16 @@ _comment_prose() {
   assert_output --partial '${VAR:-600}'
   assert_equal "${#lines[@]}" 1
 }
+
+@test "write_container_env names all unknown references once per entry without exposing values (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'A_PATH=private/${UNKNOWN_A}/${UNKNOWN_B}\nB_PATH=${UNKNOWN_C}' ""
+  assert_success
+  assert_equal "${#lines[@]}" 2
+  assert_line --partial "A_PATH"
+  assert_line --partial "B_PATH"
+  assert_output --partial '${UNKNOWN_A}'
+  assert_output --partial '${UNKNOWN_B}'
+  assert_output --partial '${UNKNOWN_C}'
+  refute_output --partial "private"
+}
