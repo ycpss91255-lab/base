@@ -59,8 +59,7 @@
 # make the scan pass vacuously, which is how a lint quietly stops linting.
 readonly _DERIVED_FIGURES_DOC_FILES=('README.md' 'CONTEXT.md')
 
-# The localized READMEs, scanned through a glob (rather than a fixed list)
-# so a fourth language is covered the day it is added.
+readonly _DERIVED_FIGURES_README_LOCALES=('ja' 'zh-CN' 'zh-TW')
 readonly _DERIVED_FIGURES_DOC_DIR='doc/readme'
 readonly _DERIVED_FIGURES_DOC_GLOB='README.*.md'
 
@@ -1824,8 +1823,22 @@ _derived_check_gpu_capabilities() {
   return 0
 }
 
+_derived_check_readme_translations() {
+  local _locale _path
+  local -a _missing=()
+  for _locale in "${_DERIVED_FIGURES_README_LOCALES[@]}"; do
+    _path="${_DERIVED_FIGURES_DOC_DIR}/README.${_locale}.md"
+    [[ -f "${REPO_ROOT}/${_path}" ]] || _missing+=( "${_path}" )
+  done
+  if (( ${#_missing[@]} )); then
+    _die ci_derived_figures "Missing README translations: $(_derived_join_comma "${_missing[@]}")"
+    return 1
+  fi
+}
+
 _run_derived_figures() {
   echo "--- Running derived-figure lint ---"
+  _derived_check_readme_translations || return 1
 
   if ! declare -F _validate_stage_name >/dev/null \
     || [[ ! -v SCHEMA_SECTIONS ]] \
@@ -1872,12 +1885,6 @@ _run_derived_figures() {
     _files+=( "${_abs}" )
   done
 
-  # Figure 4's sections live in the READMEs only -- CONTEXT.md is the
-  # architecture note and carries neither. The English original plus every
-  # localized file, each required: a locale that drops a section is a
-  # reported violation, not a silent pass. Collected INSIDE the nullglob
-  # region with the other surfaces, so a tree with no translations yet
-  # yields no surface rather than the unexpanded glob.
   local -a _doc_surfaces=( "${REPO_ROOT}/${_DERIVED_FIGURES_README}" )
 
   local _nullglob_was_set=0
