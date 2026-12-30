@@ -49,6 +49,8 @@ rule = "@basename"
 [build]
 target_arch = ""
 network = "auto"
+dedicated_builder = false
+builder_max_used_space = "20GB"
 
 # Build arguments: array-of-tables. An overlay defining any
 # [[build.args]] replaces the entire list.
