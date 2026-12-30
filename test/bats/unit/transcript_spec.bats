@@ -1164,3 +1164,34 @@ exit 7"
   assert_success
   assert_output --partial "orphan output"
 }
+
+@test "transcript: _transcript_detach 處理孤兒 .log.raw 之後 stderr 仍到使用者、結束碼不變 (#2666)" {
+  local _dir="${TMP_DIR}/log/exec" _orphan _other _rc=0
+  _kill_strict_run exec 11111111
+  _kill_strict_run build 33333333
+  _orphan="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _other="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-33333333.log.raw')"
+  assert [ -f "${_orphan}" ]
+  assert [ -f "${_other}" ]
+  _write_legacy_raw "${_dir}/0-recent.log.raw"
+  _write_strict_wrapper "${TMP_DIR}/detach.sh" exec "
+_transcript_detach
+printf 'after stdout\n'
+printf 'after stderr\n' >&2
+bash -c 'printf \"child after err\n\" >&2'
+exit 7"
+  bash "${TMP_DIR}/detach.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  run cat "${TMP_DIR}/out"
+  assert_output "after stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "after stderr
+child after err"
+  assert [ -f "${_dir}/0-recent.log.raw" ]
+  assert [ -f "${_other}" ]
+  assert [ ! -e "${_orphan}" ]
+  run cat "${_orphan%.raw}"
+  assert_success
+  assert_output --partial "orphan output"
+}
