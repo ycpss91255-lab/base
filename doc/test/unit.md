@@ -7559,6 +7559,12 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
+### test/bats/unit/retired_commands_spec.bats (1)
+
+| Test | Description |
+|------|-------------|
+| `retired command mappings resolve to real docker and base recipes once per line` | - |
+
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 
 Least privilege across EVERY reusable workflow in `.github/workflows/`,
