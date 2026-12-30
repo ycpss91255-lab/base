@@ -183,3 +183,15 @@ removed_only() {
   assert_output --partial "$DATA/live"
   [ ! -s "$DATA/removed" ]
 }
+
+@test "prune refuses all removals and names a live checkout with missing test-tools input" {
+  fixture "$DATA/live"
+  printf 'FROM scratch\nCOPY missing /input\n' > "$DATA/live/dockerfile/Dockerfile.test-tools"
+  printf 'live\n' > "$DATA/networks"
+  printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' \
+    'test-tools:333333333333 3' > "$DATA/images"
+  prune --keep 0
+  assert_failure
+  assert_output --partial "$DATA/live"
+  [ ! -s "$DATA/removed" ]
+}

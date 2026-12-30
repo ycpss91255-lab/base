@@ -6964,7 +6964,7 @@ the capture (#965).
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
-### test/bats/unit/reclaim_tool_images_spec.bats (11)
+### test/bats/unit/reclaim_tool_images_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -6979,6 +6979,7 @@ the capture (#965).
 | `prune sizes the default keep window separately for each tool` | - |
 | `prune applies BASE_TOOL_TAGS_KEEP separately to each tool` | - |
 | `prune refuses all removals and names a live checkout with missing toml-bridge input` | - |
+| `prune refuses all removals and names a live checkout with missing test-tools input` | - |
 
 ### test/bats/unit/reclaim_wiring_spec.bats (32)
 
