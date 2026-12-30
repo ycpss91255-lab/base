@@ -263,3 +263,35 @@ YAML
   _assert_env_and_compose_match "${_env}" "${_compose}" NETWORK_MODE "${_netmode}"
   _assert_env_and_compose_match "${_env}" "${_compose}" GPU_CAPABILITIES "${_caps}"
 }
+
+@test "write_env preserves TZ and APT expressions for both _load_env and compose" {
+  local _env="${BATS_TEST_TMPDIR}/.env.generated" _compose="${BATS_TEST_TMPDIR}/compose.yaml"
+  export HOST_TZ=UTC REGION=Paris
+  unset TZ APT_MIRROR_UBUNTU APT_MIRROR_DEBIAN OTHER
+  cat > "${_compose}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    environment:
+      TZ: ${TZ}
+      APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU}
+      APT_MIRROR_DEBIAN: ${APT_MIRROR_DEBIAN}
+YAML
+  local _tz _want _loaded _cfg _actual _raw
+  for _tz in '$HOST_TZ' 'Europe/${REGION}' '${HOST_TZ:-${OTHER:-UTC}}'; do
+    _want='UTC'
+    if [[ "${_tz}" == Europe/* ]]; then _want='Europe/Paris'; fi
+    write_env "${_env}" alice alice 1000 1000 x86_64 alice false myrepo /tmp/ws \
+      'mirror/$REGION' '${OTHER:-${HOST_TZ:-GMT}}' "${_tz}" \
+      bridge host private false all gpu false confhash dockerhash
+    _loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s" "$TZ|$APT_MIRROR_UBUNTU|$APT_MIRROR_DEBIAN"' bash "${_env}")"
+    _cfg="$(docker compose --env-file "${_env}" -f "${_compose}" config --format json)"
+    _actual="$(jq -r '.services.devel.environment | [.TZ,.APT_MIRROR_UBUNTU,.APT_MIRROR_DEBIAN] | join("|")' <<< "${_cfg}")"
+    _raw="$(grep -E '^(TZ|APT_MIRROR_UBUNTU|APT_MIRROR_DEBIAN)=' "${_env}" | sort)"
+    assert_equal "${_loaded}" "${_want}|mirror/Paris|UTC"
+    assert_equal "${_actual}" "${_want}|mirror/Paris|UTC"
+    assert_equal "${_raw}" 'APT_MIRROR_DEBIAN=${OTHER:-${HOST_TZ:-GMT}}
+APT_MIRROR_UBUNTU=mirror/$REGION
+TZ='"${_tz}"
+  done
+}
