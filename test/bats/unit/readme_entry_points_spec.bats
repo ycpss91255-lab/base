@@ -215,6 +215,23 @@ _first_fenced_command() {
     || fail "doc/guide/contributing.md does not document 'just githooks check'"
 }
 
+@test "doc/guide/contributing.md keeps the lint filter, both hook names and every test catalogue link (base#2236)" {
+  assert_spec_subject "${CONTRIBUTING}" "base developer guide"
+  local _cmds _links _hook _level
+  _cmds="$(_fenced_just_commands "${CONTRIBUTING}")"
+  grep -qE $'\tjust test lint --shellcheck$' <<< "${_cmds}" \
+    || fail "doc/guide/contributing.md is missing command 'just test lint --shellcheck'"
+  for _hook in pre-push commit-msg; do
+    grep -qF -- "${_hook}" "${CONTRIBUTING}" \
+      || fail "doc/guide/contributing.md does not mention the ${_hook} hook"
+  done
+  _links="$(_markdown_link_targets < "${CONTRIBUTING}")"
+  for _level in unit integration system acceptance smoke; do
+    grep -qE "^\.\./test/${_level}\.md(#|$)" <<< "${_links}" \
+      || fail "doc/guide/contributing.md does not link to ../test/${_level}.md"
+  done
+}
+
 @test "doc/guide/contributing.md preserves Development and tests commands and resolving links (base#2236)" {
   assert_spec_subject "${CONTRIBUTING}" "base developer guide"
   local _cmds _cmd _links
