@@ -595,6 +595,8 @@ _ini_to_toml_convert() {
 # resync cannot touch those names and a rollback has nothing of theirs
 # to put back; the change that restores the caller adds the row.
 # stale-path-lint: allow-begin -- _ini_to_toml_conversions IS the retired-to-current table the stale-path lint derives its population from; its rows are the retired spellings by definition
+_INI_TEAM_SOURCE=.setup.conf
+
 _ini_to_toml_conversions() {
   cat <<'EOF'
 .setup.conf	setup.toml

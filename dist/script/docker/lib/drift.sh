@@ -130,6 +130,36 @@ _setup_check_drift() {
 }
 
 # ════════════════════════════════════════════════════════════════════
+_announce_unconverted_setup_conf() {
+  local _root="$1" _source=template_defaults _record _message
+  [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
+  # shellcheck source=dist/script/docker/lib/ini_to_toml_migrate.sh
+  source "${_SETUP_LIB_DIR}/ini_to_toml_migrate.sh"
+  local _ini="${_INI_TEAM_SOURCE}"
+  [[ -f "${_root}/${_ini}" ]] || return 0
+  if [[ -f "${_root}/setup.toml" ]]; then
+    _record="$(_ini_conversion_path "${_root}" "${_ini}" existing)" || return 0
+    [[ -z "${_record}" ]] || return 0
+    _source=setup.toml
+  fi
+  local _active="${_source}"
+  case "${_LANG:-en}" in
+    zh-TW)
+      [[ ${_source} == setup.toml ]] || _active=範本預設值
+      _message="${_ini} 尚未轉換，沒有生效。目前使用的是 ${_active}。若要轉換，請先將 setup.toml（若存在）改名保留，再執行 ./.base/dist/script/base/init.sh。若要繼續使用 setup.toml，請移走 ${_ini}。" ;;
+    zh-CN)
+      [[ ${_source} == setup.toml ]] || _active=模板默认值
+      _message="${_ini} 尚未转换，没有生效。当前使用的是 ${_active}。如需转换，请先将 setup.toml（如果存在）重命名保留，再执行 ./.base/dist/script/base/init.sh。如需继续使用 setup.toml，请移走 ${_ini}。" ;;
+    ja)
+      [[ ${_source} == setup.toml ]] || _active=テンプレートのデフォルト値
+      _message="${_ini} は未変換のため適用されていません。現在は ${_active} が有効です。変換するには、setup.toml があれば別名で保存してから ./.base/dist/script/base/init.sh を実行してください。setup.toml を使い続ける場合は ${_ini} を別の場所に移してください。" ;;
+    *)
+      [[ ${_source} == setup.toml ]] || _active='template defaults'
+      _message="${_ini} has not been converted and is not active. Currently using ${_active}. To convert, if setup.toml exists, rename it first, then run ./.base/dist/script/base/init.sh. To keep using setup.toml, move ${_ini} elsewhere." ;;
+  esac
+  _log_warn setup setup_conf_unconverted "display=${_message}" "path=${_ini}" "source=${_source}"
+}
+
 # _announce_template_default_fallback <base_path>
 #
 # Surface a one-shot WARN when the per-repo setup.toml provides no
@@ -146,6 +176,7 @@ _announce_template_default_fallback() {
   # Existence check tracks the per-repo override file (setup.toml), the
   # source of truth
   local _repo_conf="${_base}/setup.toml"
+  _announce_unconverted_setup_conf "${_base}"
   if [[ ! -f "${_repo_conf}" ]]; then
     _log_warn setup conf_no_repo_conf "display=$(_setup_msg warnings no_repo_conf)"
   elif ! grep -qE '^[[:space:]]*\[[^]]+\]' "${_repo_conf}"; then
