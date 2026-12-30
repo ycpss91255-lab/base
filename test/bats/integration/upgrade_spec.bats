@@ -2544,6 +2544,13 @@ _failed_history_query() {
   done
 }
 
+@test "all READMEs say how to complete a shallow history (base#2825)" {
+  local _file
+  for _file in /source/README.md /source/doc/readme/README.{zh-TW,zh-CN,ja}.md; do
+    grep -F 'git fetch --unshallow' "${_file}"
+  done
+}
+
 @test "README undo uses the configured template remote (base#2825)" {
   cd "$DOWN_DIR"
   local _pre
