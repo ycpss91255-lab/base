@@ -504,7 +504,7 @@ just docker setup set --local project.name myrepo-wt2
 只印 help：v0.11.0 拿掉隐式 `apply` 的纪录见
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored 353cf390b03b 6c88451c27a8 -->
+<!-- sync: derived-artifacts-gitignored f27d16e70c17 b7ae41f87949 -->
 ### 衍生文件（gitignored）
 
 - `.env.generated` — compose 插值用的变数（含解析后的 `PROJECT_NAME`）

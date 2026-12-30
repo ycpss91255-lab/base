@@ -529,7 +529,7 @@ drift が報告されたら `.env` / `.env.generated` / `compose.yaml` を自動
 `setup.sh` はヘルプを表示します：v0.11.0 で暗黙の `apply` を廃止した経緯は
 [doc/deprecations.md](../deprecations.md) にあります。
 
-<!-- sync: derived-artifacts-gitignored 353cf390b03b a6b1f7e7fe36 -->
+<!-- sync: derived-artifacts-gitignored f27d16e70c17 97a95adb92a0 -->
 ### 生成物（gitignored）
 
 - `.env.generated` — compose 補間用の変数（解決済みの `PROJECT_NAME` を

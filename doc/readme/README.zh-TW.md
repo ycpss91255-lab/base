@@ -504,7 +504,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 只印 help：v0.11.0 拿掉隱式 `apply` 的紀錄見
 [doc/deprecations.md](../deprecations.md)。
 
-<!-- sync: derived-artifacts-gitignored 353cf390b03b f8368e3c6e69 -->
+<!-- sync: derived-artifacts-gitignored f27d16e70c17 65f5b13579a9 -->
 ### 衍生檔（gitignored）
 
 - `.env.generated` — compose 插值用的變數（含解析後的 `PROJECT_NAME`）
