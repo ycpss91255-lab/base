@@ -18,7 +18,7 @@
 #   just docker build --no-cache test -> ./script/build.sh --no-cache test
 #   just docker run -d                -> ./script/run.sh -d
 #   just docker exec -t bats-src bash -> ./script/exec.sh -t bats-src bash
-#   EXEC_ARGS-style Kit args pass through: just docker exec -t cli --/app/k=v
+#   EXEC_ARGS-style Kit args pass through: just docker exec -t cli -- --/app/k=v
 #
 # As a `mod?` module (not an `import`), this file owns its own `default`
 # recipe -- `just docker` lists the docker verbs; it does not collide with

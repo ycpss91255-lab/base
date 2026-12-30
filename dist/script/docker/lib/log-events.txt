@@ -136,6 +136,7 @@ build_verify_all_ran
 build_unknown_flag
 
 # run.sh
+run_unknown_flag
 run_started
 run_bootstrap
 run_drift_regen
@@ -150,6 +151,7 @@ run_build_image_unresolved
 run_detach_cmd_rejected
 
 # exec.sh
+exec_unknown_flag
 exec_not_running
 
 # stop.sh

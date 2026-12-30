@@ -33,6 +33,10 @@ _bootstrap "$@"
 # translated —).
 _msg_errors() {
   case "${_LANG}:${1:?}" in
+    zh-TW:unknown_flag) echo "無法識別的選項（容器指令以 - 開頭時，請在前面加上 -- ）" ;;
+    zh-CN:unknown_flag) echo "无法识别的选项（容器命令以 - 开头时，请在前面加上 -- ）" ;;
+    ja:unknown_flag)    echo "認識できないオプション（コンテナのコマンドが - で始まる場合は先頭に -- を付けてください）" ;;
+    *:unknown_flag)     echo "unrecognised option (put -- before a container command starting with -)" ;;
     # Two %s expanded by printf -v at the callsite, in this order: the
     # compose SERVICE, then the compose PROJECT. Every locale keeps that
     # order (the parenthetical form in the CJK strings exists for exactly
@@ -80,8 +84,7 @@ usage() {
   -i, --tty         強制分配 TTY（覆蓋 auto-detect）。用於少數需要 TTY 但走
                     `bash -c '...'` 的 case（例：`-i bash -c 'tput cols'`）。
                     與 -T 為 last-wins。
-  --                明確分隔 exec.sh 選項與 CMD（與 run.sh 對齊），讓 CMD 可以
-                    用 dash 開頭（例：./exec.sh -- my-tool --version）
+  --                CMD 以 - 開頭時，必須在前面加上 --。
 
 參數:
   CMD              要執行的指令（預設: bash）
@@ -93,7 +96,7 @@ usage() {
   ./exec.sh -t runtime bash    # 進入 runtime 容器
   ./exec.sh bash -c 'ls'       # 自動偵測 → -T，無 escape 洩漏
   ./exec.sh -T whoami          # 強制 -T 涵蓋 heuristic 漏網 case
-  ./exec.sh -- my-tool --version  # 用 -- 把 dash-開頭 CMD 傳進容器
+  ./exec.sh -- --version  # 用 -- 把 dash-開頭 CMD 傳進容器
 EOF
       ;;
     zh-CN)
@@ -119,8 +122,7 @@ EOF
   -i, --tty         强制分配 TTY（覆盖 auto-detect）。用于少数需要 TTY 但走
                     `bash -c '...'` 的 case（例：`-i bash -c 'tput cols'`）。
                     与 -T 为 last-wins。
-  --                明确分隔 exec.sh 选项与 CMD（与 run.sh 对齐），让 CMD 可以
-                    以 dash 开头（例：./exec.sh -- my-tool --version）
+  --                CMD 以 - 开头时，必须在前面加上 --。
 
 参数:
   CMD              要执行的命令（默认: bash）
@@ -132,7 +134,7 @@ EOF
   ./exec.sh -t runtime bash    # 进入 runtime 容器
   ./exec.sh bash -c 'ls'       # 自动检测 → -T，无 escape 泄漏
   ./exec.sh -T whoami          # 强制 -T 覆盖 heuristic 漏网 case
-  ./exec.sh -- my-tool --version  # 用 -- 把 dash-开头 CMD 传入容器
+  ./exec.sh -- --version  # 用 -- 把 dash-开头 CMD 传入容器
 EOF
       ;;
     ja)
@@ -159,8 +161,7 @@ EOF
   -i, --tty         TTY 割り当てを強制（auto-detect を上書き）。`bash -c '...'`
                     だが TTY が必要な稀な case 用（例：`-i bash -c 'tput cols'`）。
                     -T とは last-wins。
-  --                exec.sh のオプションと CMD を明示的に区切る（run.sh と整合）。
-                    dash で始まる CMD を渡す場合に使う（例: ./exec.sh -- my-tool --version）
+  --                CMD が - で始まる場合は必ず直前に -- を付けます。
 
 引数:
   CMD              実行するコマンド（デフォルト: bash）
@@ -172,7 +173,7 @@ EOF
   ./exec.sh -t runtime bash    # runtime コンテナに接続
   ./exec.sh bash -c 'ls'       # 自動検出 → -T、escape 漏れなし
   ./exec.sh -T whoami          # 強制 -T で heuristic 漏れの case をカバー
-  ./exec.sh -- my-tool --version  # -- で dash 始まりの CMD を渡す
+  ./exec.sh -- --version  # -- で dash 始まりの CMD を渡す
 EOF
       ;;
     *)
@@ -201,8 +202,7 @@ Options:
   -i, --tty         Force TTY (override auto-detect). Use for the rare case
                     where a `bash -c '...'` invocation genuinely wants a TTY
                     (e.g. `-i bash -c 'tput cols'`). Last-wins with -T.
-  --                Explicit flag/CMD separator, mirroring run.sh. Lets the CMD
-                    start with a dash (e.g. ./exec.sh -- my-tool --version).
+  --                Required before a CMD starting with a dash (-).
 
 Arguments:
   CMD              Command to execute (default: bash)
@@ -214,7 +214,7 @@ Examples:
   ./exec.sh -t runtime bash    # Enter runtime container
   ./exec.sh bash -c 'ls'       # Auto-detect → -T, no escape leak
   ./exec.sh -T whoami          # Force -T to cover heuristic-misses case
-  ./exec.sh -- my-tool --version  # Use -- to pass a dash-leading CMD
+  ./exec.sh -- --version  # Use -- to pass a dash-leading CMD
 EOF
       ;;
   esac
@@ -292,6 +292,11 @@ main() {
         # being captured by exec.sh's own option parsing.
         shift
         break
+        ;;
+      -*)
+        _log_err exec exec_unknown_flag \
+          "display=$(_msg errors unknown_flag): $1" "flag=$1"
+        exit 2
         ;;
       *)
         break
