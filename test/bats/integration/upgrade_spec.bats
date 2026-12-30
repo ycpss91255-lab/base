@@ -2535,14 +2535,19 @@ _failed_history_query() {
 
 @test "a token-only remote stays out of text, JSON and the saved log (base#2825)" {
   cd "${DOWN_DIR}"
-  local _format
   _upgrade_to_v097
   run env TEMPLATE_REMOTE="git@example.invalid:acme/base.git" ./.base/dist/script/base/upgrade.sh v0.9.5
   assert_failure
   assert_output --partial "git subtree pull --prefix=.base git@example.invalid:acme/base.git "
+  _assert_private_logs "https://fakeToken2825@example.invalid/base.git"
+  _assert_private_logs "https://example.invalid/base.git?private_token=fakeToken2825"
+}
+
+_assert_private_logs() {
+  local _format
   for _format in text json; do
     run env -u FILE_PATH LOG_FORMAT="${_format}" WRAPPER_TRANSCRIPT=true \
-      TEMPLATE_REMOTE="https://fakeToken2825@example.invalid/base.git" \
+      TEMPLATE_REMOTE="$1" \
       ./.base/dist/script/base/upgrade.sh v0.9.5
     assert_failure
     assert_output --partial "Refusing implicit downgrade"
