@@ -94,6 +94,7 @@ usage() {
                     僅在本機紀錄相符且建立滿 24h 或 --until 指定的時間後才清理。
                     清除這個目錄所建的映像，以及這個目錄保留且沒有來源記錄的映像。
                     其他仍存在的目錄所建的映像只列出。
+                    若其他 prune 正在執行而略過 image prune，也會略過保留映像的清理。
   --volumes         清未使用的 volumes（**會刪資料**；預設需 -y 確認）
   --builder         清 buildx cache（預設 --filter until=24h）— 釋放大量磁碟
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
@@ -170,6 +171,7 @@ EOF
                     仅在本地记录匹配且创建满 24h 或 --until 指定的时间后才清理。
                     清除这个目录所建的镜像，以及这个目录保留且没有来源记录的镜像。
                     其他仍存在的目录所建的镜像只列出。
+                    若其他 prune 正在运行而跳过 image prune，也会跳过保留镜像的清理。
   --volumes         清未使用的 volumes（**会删数据**；默认需 -y 确认）
   --builder         清 buildx cache（默认 --filter until=24h）— 释放大量磁盘
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
@@ -248,6 +250,7 @@ EOF
                     このディレクトリでビルドしたイメージと、
                     このディレクトリで保持した作成元の記録がないイメージを削除。
                     現在も存在する別のディレクトリでビルドしたイメージは一覧表示のみ。
+                    他の prune が実行中で image prune をスキップすると、保持イメージも残します。
   --volumes         未使用 volume を整理（**データ削除**；デフォルト -y 確認必要）
   --builder         buildx cache を整理（デフォルト --filter until=24h）— ディスク大量解放
   --all             = --networks --images --builder（--volumes / --worktree-orphans /
@@ -339,6 +342,7 @@ Options:
                     Remove images built by this directory.
                     Remove images kept by this directory without a recorded source.
                     Only list images built by another directory that still exists.
+                    If another prune blocks image prune, skip kept images too.
   --volumes         Prune unused volumes (**WILL delete volume data**; prompts
                     unless -y).
   --builder         Prune buildx cache (default --filter until=24h). Significant
@@ -472,7 +476,12 @@ _run_prune() {
   "${cmd[@]}" 2>"${_err_file}" || _rc=$?
   cat "${_err_file}" >&2
   if [[ "${_rc}" -ne 0 ]] && grep -q 'a prune operation is already running' "${_err_file}"; then
-    _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}" "kind=${kind}"
+    local _extra=""
+    [[ "${kind}" != image ]] || _extra=" and kept image cleanup"
+    _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}${_extra}" "kind=${kind}"
+    if [[ "${kind}" == image ]]; then
+      _image_prune_skipped=true
+    fi
     _rc=0
   fi
   rm -f "${_err_file}"
@@ -827,9 +836,12 @@ main() {
   fi
 
   if [[ "${DO_IMAGES}" == true ]]; then
+    local _image_prune_skipped=false
     _log_info prune prune_images "display=Pruning dangling images (until=${_img_until})..." "until=${_img_until}"
     _run_prune image "${_img_until}"
-    _prune_recorded_images "${_img_until}"
+    if [[ "${_image_prune_skipped}" == false ]]; then
+      _prune_recorded_images "${_img_until}"
+    fi
   fi
 
   if [[ "${DO_BUILDER}" == true ]]; then
