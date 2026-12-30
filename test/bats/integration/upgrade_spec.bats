@@ -2088,7 +2088,11 @@ _squash_upgrade() {
   run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
   assert_failure
   assert_output --partial "Refusing implicit downgrade from v0.9.9 to v0.9.7"
-  assert_output --partial "no commit that upgraded .base to v0.9.9"
+  local _hint="${output,,}"
+  [[ "${_hint}" =~ (no\ |not\ find|couldn.t\ find).*commit ]]
+  [[ "${_hint}" =~ title|subject ]]
+  [[ "${_hint}" == *upgrade* ]]
+  refute_output --partial "git subtree pull"
   refute_output --partial "git revert"
 }
 
