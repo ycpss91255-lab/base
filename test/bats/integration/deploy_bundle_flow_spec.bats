@@ -332,3 +332,32 @@ SH
   assert_success
   assert_equal "${#lines[@]}" 0
 }
+
+@test "deploy flow: backup write failure exits non-zero and leaves existing bundle files untouched (#2851)" {
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" "/etc/app/lidar.yaml" \
+    > "${REPO}/config/camera/deploy.manifest"
+  local _out="${TMP_ROOT}/out"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  printf 'SITE_TOKEN=mine\n' > "${_out}/.env.local"
+  printf 'camera: mine\n' > "${_out}/config/camera.yaml"
+  printf 'lidar: mine\n' > "${_out}/config/lidar.yaml"
+  printf 'OLD-COMPOSE\n' > "${_out}/compose.yaml"
+  cat > "${SHIM}/cp" <<SH
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  case "\${_a}" in
+    */lidar.yaml.bak|*/lidar.yaml.bak.[0-9]*) exit 1 ;;
+  esac
+done
+PATH="\${PATH#${SHIM}:}" exec cp "\$@"
+SH
+  chmod +x "${SHIM}/cp"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_failure
+  assert_equal "$(cat "${_out}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${_out}/config/camera.yaml")" "camera: mine"
+  assert_equal "$(cat "${_out}/config/lidar.yaml")" "lidar: mine"
+  assert_equal "$(cat "${_out}/compose.yaml")" "OLD-COMPOSE"
+  refute [ -e "${_out}/config/lidar.yaml.bak" ]
+}
