@@ -723,3 +723,35 @@ EOF
   cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
   cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
 }
+
+@test "setup keeps recorded INI content when the converted TOML was deleted (#3037)" {
+  local _repo="$TEMP_DIR/no-toml" _fail _ipc
+  _i3037_drift_repo "$_repo" 0
+  _i3037_mock_tracking
+  rm -f "$_repo/setup.toml" "$_repo/setup.local.toml" "$_repo/.env.generated"
+  for _ipc in host private; do
+    printf '[network]\nipc = %s\n' "$_ipc" > "$_repo/.setup.conf"
+    cp "$_repo/.setup.conf" "$TEMP_DIR/input"
+    for _fail in no yes; do
+      FAIL_TRACKING="$_fail"
+      run bash "$_repo/script/setup.sh" check-drift --base-path "$_repo"
+      assert_success
+      refute_output --partial '.setup.conf'
+      refute [ -e "$TRACE_FILE" ]
+      cmp "$TEMP_DIR/input" "$_repo/.setup.conf"
+      cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local"
+    done
+  done
+  printf '[network]\nipc = host\n' > "$_repo/.setup.conf"
+  cp "$_repo/.setup.conf" "$TEMP_DIR/input"
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo"
+  assert_failure
+  cmp "$TEMP_DIR/input" "$_repo/.setup.conf"
+  FAIL_TRACKING=no
+  run bash "$_repo/script/setup.sh" apply --base-path "$_repo"
+  assert_success
+  assert [ -f "$_repo/setup.toml" ]
+  cmp "$TEMP_DIR/input" "$_repo/.setup.conf"
+  cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local"
+  refute [ -e "$_repo/.setup.conf.bak" ]
+}

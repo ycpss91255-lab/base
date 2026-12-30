@@ -2572,3 +2572,63 @@ EOF
   cmp "$TEMP_DIR/orig.conf" .setup.conf.bak.1
   cmp "$TEMP_DIR/edited" .setup.conf.local
 }
+
+_i3037_fail_git_on() {
+  export REAL_GIT="$(command -v git)" FAIL_ON="$1"
+  cat > "$TEMP_DIR/mock/git" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" $FAIL_ON "* ]]; then
+  echo "fatal: injected $FAIL_ON failure" >&2
+  exit 128
+fi
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$TEMP_DIR/mock/git"
+}
+
+_i3037_failing_upgrade_init() {
+  _i3037_upgrade_merge "$PWD"
+  _i3037_fail_git_on "$1"
+  run env PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  rm "$TEMP_DIR/mock/git"
+}
+
+@test "upgrade init leaves recorded files alone when Git lookups fail (#3037)" {
+  local _repo="$TEMP_DIR/lookup" _fail _local
+  _i3037_mock_docker
+  _i3037_init_repo "$_repo"
+  _i3037_seed_untracked_ini "$_repo"
+  cd "$_repo"
+  _i3037_failing_upgrade_init --git-path
+  assert_failure
+  assert_output --partial 'injected --git-path failure'
+  cmp "$TEMP_DIR/orig.conf" .setup.conf
+  cmp "$TEMP_DIR/orig.local" .setup.conf.local
+  refute [ -e setup.toml ]
+  refute [ -e setup.local.toml ]
+  refute [ -e .setup.conf.bak.1 ]
+  _i3037_run_upgrade_init
+  git add setup.toml
+  git commit -qm 'finish first upgrade'
+  cp setup.toml "$TEMP_DIR/active"
+  cp setup.local.toml "$TEMP_DIR/active.local"
+  for _local in 777m 888m; do
+    printf '[resources]\nshm_size = %s\n' "$_local" > .setup.conf.local
+    cp .setup.conf.local "$TEMP_DIR/input"
+    for _fail in --git-path --error-unmatch --is-ancestor; do
+      _i3037_failing_upgrade_init "$_fail"
+      if [[ $_fail == --git-path ]]; then
+        assert_failure
+        assert_output --partial 'injected --git-path failure'
+      fi
+      cmp "$TEMP_DIR/orig.conf" .setup.conf
+      cmp "$TEMP_DIR/input" .setup.conf.local
+      cmp "$TEMP_DIR/active" setup.toml
+      cmp "$TEMP_DIR/active.local" setup.local.toml
+      refute [ -e .setup.conf.bak.1 ]
+      refute [ -e .setup.conf.local.bak.1 ]
+      refute [ -e setup.local.toml.bak ]
+    done
+  done
+}
