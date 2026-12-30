@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"slices"
 	"testing"
 
@@ -49,6 +50,60 @@ func TestRunOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+type runBrokenWriter struct {
+	bytes.Buffer
+	calls int
+}
+
+func (w *runBrokenWriter) Write(p []byte) (int, error) {
+	w.calls++
+	n, _ := w.Buffer.Write(p[:min(4, len(p))])
+	return n, errors.New("test write failure")
+}
+
+func (w *runBrokenWriter) WriteString(s string) (int, error) {
+	return w.Write([]byte(s))
+}
+
+func TestRunWriteFailures(t *testing.T) {
+	path := writeLayer(t, "")
+	args := []string{"run", "--layers", path, "--format", "nul"}
+	var out runBrokenWriter
+	var diag bytes.Buffer
+	rc := run(args, &out, &diag)
+	full, err := wire.Encode(nil)
+	if err != nil || rc != 4 || out.calls != 1 || !bytes.Equal(out.Bytes(), full[:4]) ||
+		bytes.Contains(out.Bytes(), []byte("END")) {
+		t.Fatalf("rc %d writes %d prefix %q encode %v", rc, out.calls, out.Bytes(), err)
+	}
+	assertRunOutputFailure(t, diag.Bytes(), "test write failure")
+	var broken runBrokenWriter
+	var stdout bytes.Buffer
+	if rc := run([]string{"run"}, &stdout, &broken); rc != 4 || stdout.Len() != 0 || broken.calls == 0 {
+		t.Fatalf("rc %d stdout %q diagnostics attempted %d", rc, stdout.Bytes(), broken.calls)
+	}
+}
+
+func assertRunOutputFailure(t *testing.T, diag []byte, detail string) {
+	fields := bytes.Split(diag, []byte{0})
+	if len(fields) != 9 || string(fields[2]) != "config_gen_output_failed" ||
+		!bytes.Contains(fields[7], []byte(detail)) {
+		t.Fatalf("diagnostic %q, want output failure containing %q", diag, detail)
+	}
+}
+
+func TestRunEncodeFailure(t *testing.T) {
+	registerRunQuery("invalid", 0, func(s *runState, args []string) (wire.Answer, *runFailure) {
+		return wire.Answer{Present: true, Records: []wire.Record{{{Name: "bad", Value: "\x00"}}}}, nil
+	})
+	t.Cleanup(func() { delete(runQueries, "invalid") })
+	rc, out, diag := runQuery("run", "--layers", writeLayer(t, ""), "--format", "nul", "--", "invalid")
+	if rc != 4 || out != "" {
+		t.Fatalf("rc %d stdout %q", rc, out)
+	}
+	assertRunOutputFailure(t, []byte(diag), "")
 }
 
 func TestRunShortQuery(t *testing.T) {

@@ -75,3 +75,20 @@ usage_error() {
     usage_error "$flag" --format nul "$flag" value
   done
 }
+
+@test "config-gen run: rc 4 takes precedence for input and reports output failures" {
+  printf '[deploy]\nbogus = 1\n' > bad.toml
+  request 4 --layers valid.toml/child bad.toml --format nul
+  [[ ! -s stdout ]]
+  read_frames
+  [[ ${#fields[@]} == 16 ]]
+  [[ "${fields[*]:0:4}" == "D error config_gen_check_input_failed valid.toml/child" ]]
+  [[ "${fields[10]}" == conf_unknown_key ]]
+  local rc=0
+  "$CONFIG_GEN_BIN" run --layers valid.toml --format nul > /dev/full 2> stderr || rc=$?
+  [[ "$rc" == 4 ]]
+  read_frames
+  [[ ${#fields[@]} == 8 ]]
+  [[ "${fields[*]:0:3}" == "D error config_gen_output_failed" ]]
+  [[ "${fields[7]}" == *"no space left on device"* ]]
+}
