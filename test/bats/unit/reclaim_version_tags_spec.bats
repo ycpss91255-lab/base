@@ -97,3 +97,18 @@ removed() {
   assert_success
   removed aaaaaaaaaaaa v1.0.0
 }
+
+@test "prune reports missing and blank checkout versions while still retiring hashes" {
+  checkout "$STATE/broken" v1.0.0
+  echo "$STATE/broken" > "$STATE/dirs"
+  rm "$STATE/broken/.base/.version"
+  images v1.0.0 v2.0.0 aaaaaaaaaaaa
+  for mode in missing blank; do
+    if [[ "$mode" == blank ]]; then printf ' \t\n' > "$STATE/broken/.base/.version"; fi
+    : > "$STATE/removed"
+    prune --keep 0
+    removed aaaaaaaaaaaa
+    assert_failure
+    assert_output --partial "$STATE/broken"
+  done
+}
