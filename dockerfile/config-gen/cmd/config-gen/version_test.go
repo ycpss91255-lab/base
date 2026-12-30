@@ -63,6 +63,20 @@ func TestVersionEmptyDigestPrintsUnstamped(t *testing.T) {
 	}
 }
 
+func TestVersionOtherArgumentKeepsOutput(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if got := run([]string{"version", "other"}, &stdout, &stderr); got != 0 {
+		t.Fatalf("run(version other) = %d, want 0 (stderr %q)", got, stderr.String())
+	}
+	want := "toolchain " + strings.TrimPrefix(runtime.Version(), "go") + "\ndigest unstamped\n"
+	if stdout.String() != want {
+		t.Fatalf("stdout = %q, want %q", stdout.String(), want)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+}
+
 func TestVersionValid(t *testing.T) {
 	for _, tc := range []struct {
 		values []string
