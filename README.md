@@ -160,7 +160,7 @@ flowchart LR
 | `dist/script/docker/lib/bootstrap.sh` | Common wrapper initialization and arg parsing |
 | `dist/script/docker/lib/compose.sh` | `docker compose` invocation wrapper + project naming |
 | `dist/script/docker/lib/compose_emit.sh` | `compose.yaml` renderer |
-| `dist/script/docker/lib/image_owner.sh` | Keep other checkouts’ images under `<tag>-kept-<ID>` before a build. `--no-prune` skips post-build removal, including kept tags. |
+| `dist/script/docker/lib/image_owner.sh` | After the pre-build hook succeeds, protect other checkouts’ images under `<tag>-kept-<ID>`. Failed Docker queries prevent overwriting or removing unverified tags. `--no-prune` skips post-build removal. |
 | `dist/script/docker/lib/conf.sh` | setup.toml read/write (TOML; legacy INI for migration) |
 | `dist/script/docker/lib/toml_bridge.sh` | TOML parser bridge (native or containerised) |
 | `dist/script/docker/lib/config_gen.sh` | Shell side of the Go config generator ([ADR-00000039](doc/adr/00000039-config-generator-in-go.md)) |

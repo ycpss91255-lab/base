@@ -145,7 +145,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included e5d1ff7ffcc3 22b17f851792 -->
+<!-- sync: whats-included 0c0df73936fc 61a80985381f -->
 ### 包含內容
 
 | 檔案 | 說明 |
@@ -161,7 +161,7 @@ flowchart LR
 | `dist/script/docker/lib/bootstrap.sh` | wrapper 共用初始化與參數解析 |
 | `dist/script/docker/lib/compose.sh` | `docker compose` 呼叫包裝 + project 命名 |
 | `dist/script/docker/lib/compose_emit.sh` | `compose.yaml` 產生器 |
-| `dist/script/docker/lib/image_owner.sh` | 建置前以 `<tag>-kept-<ID>` 保留其他目錄的映像。`--no-prune` 會略過建置後的清理，包括保留 tag。 |
+| `dist/script/docker/lib/image_owner.sh` | 建置前 hook 通過後，以 `<tag>-kept-<ID>` 保留其他目錄的映像。Docker 查詢失敗時不覆蓋或刪除無法確認的 tag。`--no-prune` 略過建置後清理。 |
 | `dist/script/docker/lib/conf.sh` | setup.toml 讀寫（TOML；遷移時讀舊 INI） |
 | `dist/script/docker/lib/toml_bridge.sh` | TOML parser 橋接（原生或容器化） |
 | `dist/script/docker/lib/config_gen.sh` | Go 設定產生器的 shell 端（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |

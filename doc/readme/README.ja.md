@@ -151,7 +151,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included e5d1ff7ffcc3 2a9b511c5f30 -->
+<!-- sync: whats-included 0c0df73936fc 08500f9dd9b2 -->
 ### 含まれるもの
 
 | ファイル | 説明 |
@@ -167,7 +167,7 @@ flowchart LR
 | `dist/script/docker/lib/bootstrap.sh` | wrapper 共通の初期化と引数解析 |
 | `dist/script/docker/lib/compose.sh` | `docker compose` 呼び出しラッパー + project 命名 |
 | `dist/script/docker/lib/compose_emit.sh` | `compose.yaml` のレンダラ |
-| `dist/script/docker/lib/image_owner.sh` | ビルド前に別のディレクトリのイメージを `<tag>-kept-<ID>` として保持。`--no-prune` は保留タグを含むビルド後の自動削除を省略します。 |
+| `dist/script/docker/lib/image_owner.sh` | ビルド前の hook が成功した後、別のディレクトリのイメージを `<tag>-kept-<ID>` で保持。Docker への照会に失敗したタグは上書きも削除もしません。`--no-prune` はビルド後の自動削除を省略します。 |
 | `dist/script/docker/lib/conf.sh` | setup.toml の読み書き（TOML。移行用に旧 INI も読む） |
 | `dist/script/docker/lib/toml_bridge.sh` | TOML パーサのブリッジ（ネイティブまたはコンテナ） |
 | `dist/script/docker/lib/config_gen.sh` | Go 設定ジェネレータのシェル側（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |
