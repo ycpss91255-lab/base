@@ -2117,7 +2117,7 @@ _readme_undo_block() {
   _m="$(sed -n 's/ chore: upgrade \.base subtree to v0\.9\.7$//p' <<< "${output}")"
   [ -n "${_c}" ]
   [ -n "${_m}" ]
-  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+  printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
     | sed -e "s|<references-commit>|${_c}|" -e "s|<subtree-commit>|${_m}|" \
       -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
   refute grep -q '<' "${BATS_TEST_TMPDIR}/steps"
@@ -2134,7 +2134,7 @@ _readme_undo_once() {
   assert_success
   _c="$(grep -m 1 ' chore: update template references to ' <<< "${output}")"
   _m="$(grep -m 1 ' chore: upgrade \.base subtree to ' <<< "${output}")"
-  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+  printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
     | sed -e "s|<references-commit>|${_c%% *}|" -e "s|<subtree-commit>|${_m%% *}|" \
       -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
   _run_steps
@@ -2226,7 +2226,7 @@ _readme_undo_once() {
   assert_success
   _c="$(git rev-parse --short HEAD)"
   assert_output "${_c} chore: upgrade .base subtree to v0.9.7 (#61)"
-  printf 'set -e\n%s\n' "$(tail -n +2 <<< "${_block}")" \
+  printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
     | sed -e '/<references-commit>/d' -e 's/ -m 1 <subtree-commit>/ <subtree-commit>/' -e "s|<subtree-commit>|${_c}|" \
       -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
   _run_steps
