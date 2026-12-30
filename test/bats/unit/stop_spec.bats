@@ -369,3 +369,28 @@ EOF
   run grep -E '^docker ps ' "${BATS_TEST_TMPDIR}/docker.log"
   [ "$status" -eq 1 ]
 }
+
+@test "stop preserves exported COMPOSE_ONLY and leaves it unset when absent for hooks and compose down (base#2573)" {
+  local kind
+  for kind in pre post; do
+    cat >> "${SANDBOX}/script/hooks/${kind}/stop.sh" <<'EOF'
+printf '%s=%s\n' "$(basename "$(dirname "$0")")" "${COMPOSE_ONLY-unset}" >> "${HOOK_ARGV_DIR}/env.log"
+EOF
+  done
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOF'
+_compose_project() {
+  bash -c 'printf "%s=%s\n" "$1" "${COMPOSE_ONLY-unset}"' docker "$@" >> "${HOOK_ARGV_DIR}/env.log"
+}
+EOF
+
+  unset COMPOSE_ONLY
+  run bash "${SANDBOX}/stop.sh"
+  assert_success
+  assert_equal "$(cat "${HOOK_ARGV_DIR}/env.log")" $'pre=unset\ndown=unset\npost=unset'
+
+  : > "${HOOK_ARGV_DIR}/env.log"
+  export COMPOSE_ONLY=custom
+  run bash "${SANDBOX}/stop.sh"
+  assert_success
+  assert_equal "$(cat "${HOOK_ARGV_DIR}/env.log")" $'pre=custom\ndown=custom\npost=custom'
+}

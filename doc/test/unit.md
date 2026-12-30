@@ -9537,7 +9537,7 @@ runs).
 | `stop.sh calls only compose for forwarded help on a shared project (base#2573)` | - |
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 
-### test/bats/unit/stop_spec.bats (29)
+### test/bats/unit/stop_spec.bats (30)
 
 | Test | Description |
 |------|-------------|
@@ -9570,6 +9570,7 @@ runs).
 | `stop ignores COMPOSE_ONLY=true from .env.generated during --prune --dry-run (base#2573)` | - |
 | `stop ignores COMPOSE_ONLY=true from .env.generated during --prune (base#2573)` | - |
 | `stop ignores COMPOSE_ONLY=false from .env.generated for forwarded --help (base#2573)` | - |
+| `stop preserves exported COMPOSE_ONLY and leaves it unset when absent for hooks and compose down (base#2573)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
