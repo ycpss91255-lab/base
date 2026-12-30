@@ -381,3 +381,15 @@ $output"
     fi
   done
 }
+
+@test "links substitutions and comments preserve script references" {
+  printf '%s\n' '[build](./build.sh)' '$(./run.sh)' './build.sh # then ./stop.sh --no-env' \
+    '[backup](./build.sh.bak)' > README
+  git add README
+  _scan
+  _expect README 1 ./build.sh 'just docker build'
+  _expect README 2 ./run.sh 'just docker run'
+  _expect README 3 ./build.sh 'just docker build'
+  _expect README 3 ./stop.sh 'just docker stop'
+  assert_equal "${#lines[@]}" 5
+}
