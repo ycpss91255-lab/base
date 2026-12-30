@@ -574,3 +574,45 @@ _archive_list() {
     [ ! -e "${REPO}/${DEST}" ]
   done
 }
+
+@test "release-archive: RELEASE_CONTEXT_PATH ignores same-named paths at the repo root (#2715)" {
+  _seed 'Dockerfile' 'doc/' 'README.md' 'docker/Dockerfile' 'docker/doc/'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'optional|docs|doc/|the documentation tree|undocumented' \
+    'optional|readme|README.md|the top-level readme|undocumented'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  assert_line 'release-archive: archived docker/Dockerfile'
+  assert_line 'release-archive: archived docker/doc/'
+  refute_line 'release-archive: archived Dockerfile'
+  refute_line 'release-archive: archived doc/'
+  refute_line 'release-archive: archived README.md'
+  [ ! -e "${REPO}/${DEST}/Dockerfile" ]
+  [ ! -e "${REPO}/${DEST}/doc" ]
+  [ ! -e "${REPO}/${DEST}/README.md" ]
+  [ ! -e "${REPO}/${DEST}/docker/README.md" ]
+  run cat "${REPO}/${DEST}/docker/Dockerfile"
+  assert_success
+  assert_output 'content of docker/Dockerfile'
+  run cat "${REPO}/${DEST}/docker/doc/payload.txt"
+  assert_success
+  assert_output 'content of docker/doc/'
+}
+
+@test "release-archive: empty and dot RELEASE_CONTEXT_PATH report bare repo-root paths (#2715)" {
+  _manifest 'required|dockerfile|Dockerfile|the image definition|nothing to build'
+  local _root
+  for _root in '' '.'; do
+    rm -rf "${REPO:?}/${DEST}" "${REPO}/Dockerfile"
+    RELEASE_CONTEXT_PATH="${_root}" run _archive
+    assert_failure 1
+    assert_line '    missing: Dockerfile'
+    [ ! -e "${REPO}/${DEST}" ]
+    _seed 'Dockerfile'
+    RELEASE_CONTEXT_PATH="${_root}" run _archive
+    assert_success
+    assert_line 'release-archive: archived Dockerfile'
+    [ -f "${REPO}/${DEST}/Dockerfile" ]
+  done
+}
