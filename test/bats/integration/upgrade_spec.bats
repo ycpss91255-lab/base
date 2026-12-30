@@ -2660,3 +2660,18 @@ _assert_private_logs() {
   refute_output --partial "git subtree pull"
   [[ "${output,,}" =~ (directory|name|prefix|path) ]]
 }
+
+@test "all READMEs name the last .base version change as the commit to undo (base#2825)" {
+  cd "${DOWN_DIR}"
+  _upgrade_to_v097
+  local _file _query _want
+  _want="$(git rev-parse --short HEAD^)"
+  for _file in /source/README.md /source/doc/readme/README.{zh-TW,zh-CN,ja}.md; do
+    run grep -oF 'git log -1 --format=%h -- .base/.version' "${_file}"
+    assert_success
+    _query="${lines[0]}"
+    run bash -c "${_query}"
+    assert_success
+    assert_output "${_want}"
+  done
+}
