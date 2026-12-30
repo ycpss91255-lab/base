@@ -1068,3 +1068,29 @@ cleanup err"
   refute_output --partial "cleanup err"
   assert_equal "$(find "${TMP_DIR}/log/exec" -maxdepth 1 -type f -name '*.log.raw' | wc -l)" 0
 }
+
+_write_legacy_raw() {
+  printf '%s\n' \
+    '2026-06-18T10:11:12.123456Z [build] INFO : transcript_started verb=build trace_id=deadbeefdeadbeefdeadbeefdeadbeef' \
+    '2026-06-18T10:11:12.123789Z [build] DEBUG: transcript_trace_generated' \
+    'legacy output' > "$1"
+}
+
+@test "transcript: 舊版標頭的 .log.raw 不算有擁有者記錄，未逾期保留、逾期刪除且不轉成 .log (#2666)" {
+  local _dir="${TMP_DIR}/log/build"
+  local _recent="${_dir}/20260618T101112Z-deadbeef.log.raw"
+  local _expired="${_dir}/20260518T101112Z-deadbeef.log.raw"
+  mkdir -p "${_dir}"
+  _write_legacy_raw "${_recent}"
+  _write_legacy_raw "${_expired}"
+  cp "${_recent}" "${TMP_DIR}/legacy.orig"
+  touch -d '2 days ago' "${_recent}"
+  touch -d '30 days ago' "${_expired}"
+  _run_transcript_harness build
+  assert_success
+  run cmp "${_recent}" "${TMP_DIR}/legacy.orig"
+  assert_success
+  assert [ ! -e "${_recent%.raw}" ]
+  assert [ ! -e "${_expired%.raw}" ]
+  assert [ ! -e "${_expired}" ]
+}
