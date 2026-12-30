@@ -1330,14 +1330,6 @@ _wsc_flush_scalars() {
   _wsc_flush_empty_arrays "${_sect}"
 }
 
-# _wsc_flush_aot <path> <where>
-#
-# Append the not-yet-emitted array-of-tables overrides of <path> as new
-# `[[<path>]]` blocks, in index order so the array the bridge numbers
-# back matches the order the caller meant. <where> is `boundary` when
-# the next line out is a header (each block is followed by a blank
-# line, the way the template spaces its blocks) or `eof` (each block is
-# preceded by one).
 _wsc_flush_aot() {
   local _path="${1}" _where="${2:-eof}"
   local __ovk __fields _entry
@@ -2688,6 +2680,17 @@ _conf_finish_upsert_block() {
   __in_block=0
 }
 
+_conf_finish_upsert_eof() {
+  if (( __replacing )); then
+    _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf
+  fi
+  if (( !__matched )); then
+    printf '\n' >> "${_dst}"
+    _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
+    printf '[[%s]]\n%s\n' "${_path}" "${__fields}" >> "${_dst}"
+  fi
+}
+
 # _conf_toml_upsert_aot <src> <dst> <path> <index> <value>
 #
 # The array-of-tables half of _upsert_conf_value: rewrite <src> into
@@ -2753,12 +2756,7 @@ _conf_toml_upsert_aot() {
     printf '%s%s\n' "${__leading[__pos]-}" "${__line}" >> "${_dst}"
   done
 
-  if (( __replacing )); then _conf_toml_flush_aot_block "${_dst}" "${_path}" "${_value}" __aot_buf; fi
-  if (( !__matched )); then
-    printf '\n' >> "${_dst}"
-    _conf_toml_aot_pad "${_dst}" "${_path}" "${__total}" "${_index}"
-    printf '[[%s]]\n%s\n' "${_path}" "${__fields}" >> "${_dst}"
-  fi
+  _conf_finish_upsert_eof
 }
 
 # ════════════════════════════════════════════════════════════════════
