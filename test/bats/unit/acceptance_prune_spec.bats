@@ -112,3 +112,10 @@ _run_prune() {
   grep -qw 60 <<< "$message"
   [ "$(grep -c 'a prune operation is already running' <<< "$output")" -eq 60 ]
 }
+
+@test "acceptance prune retries even if the probe vanished during the skip" {
+  _run_prune vanished
+  [ "$status" -eq 0 ]
+  [ "$trace" = $'create\nsleep 2\nprune\nsleep 5\nprune\nlist' ]
+  [[ "$output" == *'a prune operation is already running'* ]]
+}
