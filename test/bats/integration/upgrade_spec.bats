@@ -2704,3 +2704,17 @@ _assert_private_logs() {
   [[ "${_reason}" =~ fail|error|unable|cannot|could\ not|couldn.t ]]
   [[ ! "${_reason}" =~ title|subject ]]
 }
+
+@test "a subtree name with another unsafe character also gets no undo commands (base#2825)" {
+  cd "${DOWN_DIR}"
+  git subtree add --prefix="base@files" "file://${TMPL_BARE}" v0.9.5 --squash
+  git subtree pull --prefix="base@files" "file://${TMPL_BARE}" v0.9.7 --squash -m \
+    "chore: upgrade base@files subtree to v0.9.7"
+  run env LOG_FORMAT=text TEMPLATE_REMOTE="file://${TMPL_BARE}" "./base@files/dist/script/base/upgrade.sh" v0.9.5
+  assert_failure
+  assert_output --partial "by hand does not work either."
+  refute_output --partial "git revert"
+  refute_output --partial "git subtree pull"
+  local _reason="${output##*by hand does not work either.}"
+  [[ "${_reason,,}" =~ directory|name|prefix|path ]]
+}
