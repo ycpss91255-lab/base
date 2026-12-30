@@ -15,7 +15,7 @@ setup() {
   [[ -f "${TEMPLATE}" ]]
 }
 
-# why: A heading that is gone drops its checklist items from every new PR
+# why: A missing heading leaves new PRs without that section
 @test "the PR template has every section heading" {
   [[ -f "${TEMPLATE}" ]]
   local heading line prev_line=0
