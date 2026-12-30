@@ -878,18 +878,20 @@ _make_no_flock_path() {
   assert [ ! -e "${_raw%.raw}" ]
 }
 
-_run_transcript_custom() {
-  local _pre="$1" _body="$2"
-  run bash -c "
-    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
-    source ${LOG_SH}; source ${TRANSCRIPT_SH}
-    ${_pre}
-    _transcript_begin
-    printf 'current run\n'
-    ${_body}
-    exit 0
-  "
-  assert_success
+_make_fail_sed_bin() {
+  local _bin="$1" _target="$2" _real_sed
+  _real_sed="$(command -v sed)"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/sed" <<STUB
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  [[ "\${_a}" == '${_target}' ]] || continue
+  printf 'partial'
+  exit 1
+done
+exec '${_real_sed}' "\$@"
+STUB
+  chmod +x "${_bin}/sed"
 }
 
 @test "transcript: 同名 .log 屬於另一次執行時復原不覆蓋原檔 (#2666)" {
@@ -917,7 +919,9 @@ _run_transcript_custom() {
   _bad_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
   _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log.raw')"
   touch -d '30 days ago' "${_bad_raw}"
-  _run_transcript_custom "eval \"\$(declare -f _transcript_strip_ansi | sed '1s/^_transcript_strip_ansi/_orig_strip_ansi/')\"; _transcript_strip_ansi() { if [[ \"\$1\" == '${_bad_raw}' ]]; then printf 'partial' > \"\$2\"; return 1; fi; _orig_strip_ansi \"\$@\"; }" ""
+  _make_fail_sed_bin "${TMP_DIR}/sedbin" "${_bad_raw}"
+  _run_transcript_harness build "PATH='${TMP_DIR}/sedbin:'\"\${PATH}\" TRACEPARENT='00-66666666666666666666666666666666-aabbccddeeff0011-01'"
+  assert_success
   assert [ ! -e "${_ok_raw}" ]
   assert [ -f "${_ok_raw%.raw}" ]
   assert [ -f "${_bad_raw}" ]
