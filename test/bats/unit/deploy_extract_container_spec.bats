@@ -57,6 +57,7 @@ case "$1" in
     interrupt cp
     echo default > "$3" ;;
   rm)
+    [[ ! -e stuck ]] || exit 1
     shift
     for id in "$@"; do
       [[ $id != -* ]] || continue
@@ -289,6 +290,23 @@ _other_uid() {
   _deploy
   assert_success
   [ "$(cat "$REPO/out/config/app.yaml")" = default ]
+  [[ $output =~ docker\ (ps|container\ ls) ]]
+  assert_output --partial 'base.deploy.owner='
+  assert_output --partial 'docker rm'
+}
+
+# why: A container that cannot be removed must be reported without changing the deploy status.
+@test "failed removal keeps deploy status and reports commands" {
+  _fixture
+  touch "$STATE/stuck"
+  _deploy
+  assert_success
+  [[ $output =~ docker\ (ps|container\ ls) ]]
+  assert_output --partial 'base.deploy.owner='
+  assert_output --partial 'docker rm'
+  AT=cp SIGNAL=TERM _deploy
+  assert_failure 143
+  [ -e "$STATE/interrupted" ]
   [[ $output =~ docker\ (ps|container\ ls) ]]
   assert_output --partial 'base.deploy.owner='
   assert_output --partial 'docker rm'

@@ -3183,7 +3183,7 @@ not inherit it.
 | `_generate_resolved_compose: invalid restart warning is localized in four locales and preserves dev message (#2972)` | - |
 | `_generate_resolved_compose: invalid restart warning names the applied unless-stopped apart from any accepted-value list (#2972)` | - |
 
-### test/bats/unit/deploy_extract_container_spec.bats (12)
+### test/bats/unit/deploy_extract_container_spec.bats (13)
 
 Deploy extraction must isolate each invocation and recover only abandoned
 containers.
@@ -3202,6 +3202,7 @@ containers.
 | `interrupted cleanup reports lookup and removal commands` | interrupted cleanup reports lookup and removal commands. |
 | `ended PID from another user, boot or namespace is kept and reported` | An ended PID proves nothing when the owner belongs to another user, boot or PID namespace. |
 | `unavailable container list keeps deploy successful and reports commands` | A daemon that cannot list containers must not fail an otherwise complete deploy. |
+| `failed removal keeps deploy status and reports commands` | A container that cannot be removed must be reported without changing the deploy status. |
 
 ### test/bats/unit/deploy_hint_spec.bats (5)
 
