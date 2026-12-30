@@ -732,3 +732,25 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "write_container_env expands double-quoted .env.generated values without extra quotes or escapes (#2960)" {
+  local _cache="${TEMP_DIR}/.env.generated"
+  local _out="${TEMP_DIR}/.env"
+  local -a _pairs=(
+    $'WS_PATH="/w/it\'s"\tROS_LOG_DIR=\'/w/it\\\'s/log\''
+    $'WS_PATH="/w/say \\"hi\\" \\\\ \\$HOME"\tROS_LOG_DIR=\'/w/say "hi" \\ $HOME/log\''
+    $'WS_PATH="/w/a #b"\tROS_LOG_DIR=\'/w/a #b/log\''
+    $'WS_PATH="/w/trail "\tROS_LOG_DIR=\'/w/trail /log\''
+    $'WS_PATH="~/ws"\tROS_LOG_DIR=\'~/ws/log\''
+    $'WS_PATH="/w/a`echo hi`b"\tROS_LOG_DIR=\'/w/a`echo hi`b/log\''
+  )
+  local _entry _line _want
+  for _entry in "${_pairs[@]}"; do
+    _line="${_entry%%$'\t'*}"
+    _want="${_entry#*$'\t'}"
+    printf '%s\n' "${_line}" > "${_cache}"
+    write_container_env "${_out}" 'ROS_LOG_DIR=${WS_PATH}/log' "" "${_cache}"
+    run grep -Fx "${_want}" "${_out}"
+    assert_success
+  done
+}
