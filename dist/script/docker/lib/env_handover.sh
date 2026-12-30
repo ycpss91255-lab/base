@@ -253,21 +253,21 @@ _env_stage_ignores() {
 }
 
 _env_stage_copy() {
-  local _env="$1" _dest="$3" _tmp="$2/save/${3##*/}"
-  _config_backup_is_copy "${_env}" "${_dest}" && return 0
+  local _source="$1" _dest="$3" _tmp="$2/save/${3##*/}"
+  _config_backup_is_copy "${_source}" "${_dest}" && return 0
   if [[ -e "${_dest}" || -L "${_dest}" ]]; then
     _log_err setup apply_output_unusable \
-      "display=Cannot back up ${_env##*/} because ${_dest##*/} is occupied. Move it aside and retry setup apply." \
+      "display=Cannot back up ${_source##*/} because ${_dest##*/} is occupied. Move it aside and retry setup apply." \
       "path=${_dest}"
     return 1
   fi
   mkdir -p -- "$2/save" || return 1
   local _mode=-Pp
-  if [[ -f "${_env}" && "${_dest}" != */.env.local ]]; then
+  if [[ -f "${_source}" && "${_dest}" != */.env.local ]]; then
     _mode=-Lp
   fi
-  if ! cp "${_mode}" -- "${_env}" "${_tmp}"; then
-    _log_err setup apply_commit_failed "display=Could not preserve ${_env##*/} as ${_dest##*/}" "path=${_env}"
+  if ! cp "${_mode}" -- "${_source}" "${_tmp}"; then
+    _log_err setup apply_commit_failed "display=Could not preserve ${_source##*/} as ${_dest##*/}" "path=${_source}"
     return 1
   fi
   _sac_src+=("${_tmp}")
@@ -280,11 +280,16 @@ _env_stage_handover() {
   _entries="$(_env_default_entries "$2/.env")" || return 1
   sed -i "1s/\$/ sha256=${_sum} entries=${_entries}/" "$2/.env" || return 1
   _env_select_destination "$1" "$2" || return 1
-  if [[ -n "${_saved_compose}" || -n "${_saved_env}" || -f "$1/.env.bak" ]] || compgen -G "$1/.env.bak.[0-9]*" >/dev/null; then
-    if ! _env_stage_ignores "$1" "$2"; then
-      _log_err setup apply_commit_failed "display=Cannot protect environment files with .gitignore and .dockerignore"
-      return 1
-    fi
+  local _affected="${_saved_env##*/}"
+  if [[ -f "$1/.env.bak" ]] || compgen -G "$1/.env.bak.[0-9]*" >/dev/null; then
+    _affected="${_affected:+${_affected}, }.env.bak*"
+  fi
+  if [[ -n "${_saved_compose}" ]]; then
+    _affected="${_affected:+${_affected}, }${_saved_compose##*/}"
+  fi
+  if [[ -n "${_affected}" ]] && ! _env_stage_ignores "$1" "$2"; then
+    _log_err setup apply_commit_failed "display=Cannot protect environment files with .gitignore and .dockerignore: ${_affected}"
+    return 1
   fi
   [[ -n "${_saved_env}" ]] || return 0
   _env_stage_copy "$1/.env" "$2" "${_saved_env}"
