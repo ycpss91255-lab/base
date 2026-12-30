@@ -108,6 +108,7 @@ usage() {
   --tool-tags       回收本機 test-tools 的 12 碼雜湊與版本標籤（含 RC）。
                     保留現存 checkout 所需的標籤與容器使用的版本。其他下游 repo
                     若沒有容器也沒有網路路徑標籤，其版本只靠最近 N 個名額保留。
+                    不會刪除含 registry 的標籤或 test-tools:local。
   --grace DURATION  --orphan-projects 的保護窗（預設 6h，或 BASE_RECLAIM_GRACE）。
                     路徑還在本身已經保住正在跑的 checkout；這個窗是留給「路徑因搬移
                     或重建而短暫不存在」的情況。調大只會刪更少。
@@ -182,6 +183,7 @@ EOF
   --tool-tags       回收本机 test-tools 的 12 位哈希与版本标签（含 RC）。
                     保留现存 checkout 所需的标签与容器使用的版本。其他下游 repo
                     若没有容器也没有网络路径标签，其版本只靠最近 N 个名额保留。
+                    不会删除含 registry 的标签或 test-tools:local。
   --grace DURATION  --orphan-projects 的保护窗（默认 6h，或 BASE_RECLAIM_GRACE）。
                     路径还在本身已经保住正在跑的 checkout；这个窗是留给「路径因搬移
                     或重建而短暂不存在」的情况。调大只会删更少。
@@ -262,6 +264,7 @@ EOF
                     のタグを整理します。現存する checkout が必要とするタグと
                     コンテナが使うバージョンは保持します。コンテナもネットワークの
                     パスラベルもない他の下流リポジトリは直近 N 件のみで保護されます。
+                    レジストリ名を含むタグと test-tools:local は削除しません。
   --grace DURATION  --orphan-projects の保護ウィンドウ（既定 6h、または
                     BASE_RECLAIM_GRACE）。パスが在ること自体が実行中の checkout を
                     既に守るので、このウィンドウは「移動や再作成でパスが一時的に

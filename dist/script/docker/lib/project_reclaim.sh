@@ -872,17 +872,6 @@ _reclaim_orphan_projects() {
 # The one image class this file DOES collect, and the reason the paragraph
 # above refuses the other one.
 #
-# base's compose.yaml builds `<project>-smoke` for `just test smoke`. The
-# project name is a hash of the checkout's absolute path, so the tag names
-# exactly one checkout; the build stamps that checkout's path onto the
-# image as `base.checkout.path`, the same provenance the network carries;
-# and nothing consumes the image after the build, whose whole result is
-# pass or fail. So the proof, the artifact and the argument are the ones
-# the network rule already rests on, and the measurement that opened this
-# was 275MB of such images that no verb could reclaim -- not the orphan
-# sweep, which removes networks, and not _reclaim_tool_tags, which matches
-# `test-tools:<12hex>` by name.
-#
 # WHAT KEEPS IT OFF THE TOOLING IMAGE is not a name check but the label.
 # test-tools is content-hash tagged ON PURPOSE so one image serves every
 # checkout whose tooling inputs hash alike, and it carries no
