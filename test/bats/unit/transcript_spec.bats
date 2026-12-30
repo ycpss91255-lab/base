@@ -1023,3 +1023,48 @@ STUB
   assert [ ! -e "${_ok_raw}" ]
   assert [ -f "${_ok_raw%.raw}" ]
 }
+
+@test "transcript: 持鎖期間與 _transcript_detach 釋放鎖後 stderr 照常輸出、鎖已關閉且結束碼不變 (#2666)" {
+  local _rc=0
+  bash -c "
+    export _WRAPPER_VERB=exec FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    _cleanup() { printf 'cleanup err\n' >&2; }
+    _atexit _cleanup
+    _transcript_begin
+    _raw=\"\$(find '${TMP_DIR}/log/exec' -maxdepth 1 -type f -name '*.log.raw')\"
+    if ( exec 9<\"\${_raw}\"; flock -n 9 ); then printf 'LOCK_NOT_HELD\n'; fi
+    printf 'during stdout\n'
+    printf 'during stderr\n' >&2
+    bash -c 'printf \"child during err\n\" >&2'
+    _transcript_detach
+    for _fd in /proc/\$\$/fd/*; do
+      _tgt=\"\$(readlink \"\${_fd}\" 2>/dev/null || true)\"
+      case \"\${_tgt}\" in *.log.raw|*.log.raw\ *) printf 'LEAKED_FD:%s\n' \"\${_tgt}\" ;; esac
+    done
+    printf 'after stdout\n'
+    printf 'after stderr\n' >&2
+    bash -c 'printf \"child after err\n\" >&2'
+    exit 7
+  " > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  run cat "${TMP_DIR}/out"
+  assert_output "during stdout
+after stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "during stderr
+child during err
+after stderr
+child after err
+cleanup err"
+  run cat "${TMP_DIR}/log/exec/latest.log"
+  assert_output --partial "during stdout"
+  assert_output --partial "during stderr"
+  assert_output --partial "child during err"
+  assert_output --partial "transcript_detached"
+  refute_output --partial "after stdout"
+  refute_output --partial "after stderr"
+  refute_output --partial "child after err"
+  refute_output --partial "cleanup err"
+  assert_equal "$(find "${TMP_DIR}/log/exec" -maxdepth 1 -type f -name '*.log.raw' | wc -l)" 0
+}
