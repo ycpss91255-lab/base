@@ -603,3 +603,9 @@ _comment_prose() {
   assert_output --partial 'URL'
   assert_output --partial '${VAR:-${TOKEN}}'
 }
+
+@test "write_container_env reports the entire nested default (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" 'WAIT=${A:-${B:-1}}' ""
+  assert_success
+  assert_output --partial '${A:-${B:-1}}'
+}
