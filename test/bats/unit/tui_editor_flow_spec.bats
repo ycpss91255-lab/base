@@ -812,6 +812,29 @@ _assert_stage_runtime() {
   done
 }
 
+@test "_edit_stage_deploy: a cleared gpu_runtime stays inherited after the save is reloaded" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[deploy]\ngpu_runtime = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '["stage:extra"]\n"deploy.runtime" = "off"\n' > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _assert_stage_runtime off
+  queue "0|gpu_runtime" "0|nvidia" "0|__back"
+  _edit_stage_deploy extra
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  _TUI_OVR_KEYS=() _TUI_OVR_VALUES=() _TUI_REMOVED=()
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  [[ "$(_override_get stage:extra.deploy.runtime)" == off ]]
+  _assert_stage_runtime nvidia
+  queue "0|gpu_runtime" "0|" "0|__back"
+  _edit_stage_deploy extra
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  _TUI_OVR_KEYS=() _TUI_OVR_VALUES=() _TUI_REMOVED=()
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _assert_stage_runtime auto
+}
+
 # why: privileged is bundled into the stage's network screen for the user's
 # convenience, but it lives in [security] in setup.conf. Writing it under
 # `network.` would produce a key nothing reads.
