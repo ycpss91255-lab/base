@@ -389,3 +389,105 @@ STUB
   assert_success
   assert_output '2'
 }
+
+_run_bump() {
+  BUMP="${BATS_TEST_TMPDIR}/bump"
+  rm -rf "${BUMP}"
+  mkdir -p "${BUMP}/bin" "${BUMP}/script/watch"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    'printf "%s" "${STUB_PINS_OUT}"' \
+    > "${BUMP}/script/watch/pins.sh"
+  chmod +x "${BUMP}/script/watch/pins.sh"
+  cat > "${BUMP}/bin/git" <<'STUB'
+#!/usr/bin/env bash
+if [[ "${1:-}" == ls-remote ]]; then exit 2; fi
+if [[ "${1:-}" == diff ]]; then exit 1; fi
+exit 0
+STUB
+  cat > "${BUMP}/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+if [[ "${1:-}" == pr && "${2:-}" == list ]]; then exit 0; fi
+if [[ "${1:-}" == pr && "${2:-}" == create ]]; then
+  while [[ "$#" -gt 0 ]]; do
+    case "${1}" in
+      --body-file) cp -- "${2}" "${BUMP_DIR}/pr-body.md"; exit 0 ;;
+      --body-file=*) cp -- "${1#--body-file=}" "${BUMP_DIR}/pr-body.md"; exit 0 ;;
+    esac
+    shift
+  done
+  exit 64
+fi
+exit 64
+STUB
+  chmod +x "${BUMP}/bin/git" "${BUMP}/bin/gh"
+  local _body
+  _body="$(_yaml_eval "${WF}" '.jobs.bump.steps[] | select(.run != null) | .run')"
+  [[ -n "${_body}" ]] || fail "no bump step with a run script in ${WF}"
+  printf '%s\n' "${_body//\/tmp\//${BUMP}/}" > "${BUMP}/step.sh"
+  cd "${BUMP}"
+  run env PATH="${BUMP}/bin:${PATH}" BUMP_DIR="${BUMP}" \
+    GH_TOKEN=stub-token PIN_NAME=alpha PIN_FROM=3.23 PIN_TO=3.24 \
+    PIN_FILE=dockerfile/Dockerfile.test-tools PIN_LINE=34 \
+    STUB_PINS_OUT="${1}" bash -e "${BUMP}/step.sh"
+}
+
+@test "tool-version-watch: bump PR body lists manual items from pins.sh and omits them when none (#2546)" {
+  _run_bump $'pins: alpha 3.23 -> 3.24 (dockerfile/Dockerfile.test-tools:34)\n'
+  assert_success
+  assert [ -f "${BUMP}/pr-body.md" ]
+  run grep -iE 'manual|人工' "${BUMP}/pr-body.md"
+  assert_failure
+
+  _run_bump $'pins: alpha 3.23 -> 3.24 (dockerfile/Dockerfile.test-tools:34)\nmanual: dockerfile/Dockerfile.test-tools:32 update alpine-eol date\nmanual: config/a.txt:7 review value\n'
+  assert_success
+  assert [ -f "${BUMP}/pr-body.md" ]
+  run grep -F 'dockerfile/Dockerfile.test-tools:32 update alpine-eol date' "${BUMP}/pr-body.md"
+  assert_success
+  run grep -F 'config/a.txt:7 review value' "${BUMP}/pr-body.md"
+  assert_success
+  run grep -F 'pins: alpha 3.23 -> 3.24' "${BUMP}/pr-body.md"
+  assert_failure
+}
+
+@test "tool-version-watch: scan step emits one matrix entry for a drifted pin group (#2546)" {
+  SCAN="${BATS_TEST_TMPDIR}/scan-group"
+  mkdir -p "${SCAN}/script/watch" "${SCAN}/bin" "${SCAN}/tree/dockerfile" \
+    "${SCAN}/tree/dist/script" "${SCAN}/tree/script/watch" \
+    "${SCAN}/hub/repositories/library/alpine"
+  : > "${SCAN}/output"
+  : > "${SCAN}/summary"
+  printf '%s\n' 3.23 3.24 > "${SCAN}/hub/repositories/library/alpine/tags"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    '_u="${!#}"; _p="${_u#file://}"; _f="${_p%%\?*}"' \
+    '[[ -f "${_f}" ]] || exit 22' \
+    'awk '\''{rows=rows sep "{\"name\":\"" $0 "\"}"; sep=","} END{printf "{\"results\":[%s]}\n", rows}'\'' "${_f}"' \
+    > "${SCAN}/bin/curl"
+  printf '%s\n' '#!/usr/bin/env bash' 'exec /source/script/watch/check.sh "$@"' \
+    > "${SCAN}/script/watch/check.sh"
+  chmod +x "${SCAN}/bin/curl" "${SCAN}/script/watch/check.sh"
+  printf '%s\n' 'alpine pin alpine' 'alpine pin migrate-alpine' \
+    > "${SCAN}/tree/script/watch/pin-groups.txt"
+  printf '%s\n' \
+    '# tool-pin: alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    'ARG ALPINE_VERSION=3.23' > "${SCAN}/tree/dockerfile/Dockerfile"
+  printf '%s\n' \
+    '# tool-pin: migrate-alpine dockerhub library/alpine pattern=^[0-9]+\.[0-9]+$' \
+    "local _alpine_tag='3.23'" > "${SCAN}/tree/dist/script/migrate.sh"
+  git -C "${SCAN}/tree" init -q
+  git -C "${SCAN}/tree" add -A
+  local _body
+  _body="$(yaml_step_run "${WF}" scan scan)" || fail "${_body}"
+  printf '%s\n' "${_body//\/tmp\//${SCAN}/}" > "${SCAN}/step.sh"
+  cd "${SCAN}"
+  run env PATH="${SCAN}/bin:${PATH}" PIN_REPO_ROOT="${SCAN}/tree" \
+    WATCH_DOCKERHUB_API="file://${SCAN}/hub" \
+    GITHUB_OUTPUT="${SCAN}/output" GITHUB_STEP_SUMMARY="${SCAN}/summary" \
+    bash -e "${SCAN}/step.sh"
+  assert_success
+  run sed -n 's/^count=//p' "${SCAN}/output"
+  assert_output '1'
+  run sed -n 's/^drift=//p' "${SCAN}/output"
+  assert_output '[{"name":"alpine","from":"3.23","to":"3.24","file":"dockerfile/Dockerfile","line":"2"}]'
+}

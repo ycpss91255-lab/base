@@ -10561,7 +10561,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool provenance: REFUSES a workflow file it could read no job out of` | The reader commits to the two-space job key this repo's workflows all use, because widening it starts reading a job's own nested keys as jobs. The floor is what makes that commitment safe: a whole-TREE floor only fires when NO file yielded a job, so one file written another way is skipped in silence beside nine that are not -- while the clean line still counts it among the workflows scanned, which reads as coverage it does not have. Every GitHub workflow declares `jobs:`, so a file that yielded none is a reader that stopped reading, not a workflow without work. |
 | `tool provenance: REFUSES an empty roster` | The roster is the population of tools. If the accessor stops answering, the scan has nothing to look for and passes having looked at nothing. |
 
-### test/bats/unit/tool_version_watch_yaml_spec.bats (28)
+### test/bats/unit/tool_version_watch_yaml_spec.bats (30)
 
 | Test | Description |
 |------|-------------|
@@ -10593,6 +10593,8 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-version-watch: the workflow names no individual tool` | A roster kept in the workflow is one more thing to fall behind the Dockerfile -- the exact defect class the watch is built against |
 | `tool-version-watch: the bump is performed by the same script a human runs` | The scheduled path and the human path must be one script, or the bump CI proves is not the bump a person can reproduce |
 | `tool-version-watch: it runs on a reserved GitHub-hosted runner` | Both jobs check out and execute repository code, so a self-hosted runner would run it on hardware this repo does not control |
+| `tool-version-watch: bump PR body lists manual items from pins.sh and omits them when none (#2546)` | - |
+| `tool-version-watch: scan step emits one matrix entry for a drifted pin group (#2546)` | - |
 
 ### test/bats/unit/tool_watch_check_spec.bats (29)
 
