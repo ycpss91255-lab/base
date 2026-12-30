@@ -2127,7 +2127,7 @@ _readme_undo_block() {
 }
 
 _readme_undo_once() {
-  local _block _c _m
+  local _block _c _m _dir="${1:-.}"
   _block="$(_readme_undo_block /source/README.md)"
   [ -n "${_block}" ]
   run bash -c "$(head -n 1 <<< "${_block}")"
@@ -2137,7 +2137,9 @@ _readme_undo_once() {
   printf '%s\n' "$(tail -n +2 <<< "${_block}")" \
     | sed -e "s|<references-commit>|${_c%% *}|" -e "s|<subtree-commit>|${_m%% *}|" \
       -e "s|https://github.com/ycpss91255-lab/base.git|file://${TMPL_BARE}|" > "${BATS_TEST_TMPDIR}/steps"
+  cd "${_dir}"
   _run_steps
+  cd "${DOWN_DIR}"
 }
 
 @test "the README steps can be repeated to go back two upgrades (base#2825)" {
@@ -2243,6 +2245,17 @@ _readme_undo_once() {
   cd .github/workflows
   _run_steps
   cd "${DOWN_DIR}"
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
+
+@test "the README steps restore from a subdirectory after querying at the root (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _prepare_steps
+  _readme_undo_once .github/workflows
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
