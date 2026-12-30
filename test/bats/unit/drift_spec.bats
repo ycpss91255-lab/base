@@ -541,3 +541,55 @@ EOF
     refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
   done
 }
+
+_i3037_unrecorded_pair() {
+  local _dir="$1" _ipc="$2" _toml="$3" _verb
+  rm -f "$_dir/.env.generated" "$_dir/setup.toml"
+  printf '[network]\nipc = %s\n' "$_ipc" > "$_dir/.setup.conf"
+  cp "$_dir/.setup.conf" "$TEMP_DIR/input"
+  if [[ $_toml != absent ]]; then
+    printf '[network]\nipc = "%s"\n' "$_toml" > "$_dir/setup.toml"
+    cp "$_dir/setup.toml" "$TEMP_DIR/active"
+  fi
+  for _verb in check-drift apply check-drift; do
+    run bash "$_repo/script/setup.sh" "$_verb" --base-path "$_dir"
+    assert_success
+    refute_output --partial '.setup.conf'
+    refute [ -e "$TEMP_DIR/tracking" ]
+    cmp "$TEMP_DIR/input" "$_dir/.setup.conf"
+    refute [ -e "$_dir/.setup.conf.bak" ]
+    if [[ $_toml != absent ]]; then
+      cmp "$TEMP_DIR/active" "$_dir/setup.toml"
+    elif [[ $_verb == apply ]]; then
+      assert [ -f "$_dir/setup.toml" ]
+    fi
+  done
+}
+
+@test "setup skips tracking and warnings without conversion records inside and outside Git (#3037)" {
+  local _repo="$TEMP_DIR/source" _dir _ipc _toml _fail
+  _i3037_drift_repo "$_repo" 0
+  git init -q "$TEMP_DIR/tree"
+  export REAL_GIT="$(command -v git)" TRACE_FILE="$TEMP_DIR/tracking"
+  cat > "$MOCK_DIR/git" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" --error-unmatch "* && " $* " == *" .setup.conf "* ]]; then
+  touch "$TRACE_FILE"
+  if [[ $FAIL_TRACKING == yes ]]; then exit 128; fi
+fi
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$MOCK_DIR/git"
+  for _dir in "$TEMP_DIR/out" "$TEMP_DIR/out/sub" "$TEMP_DIR/tree" "$TEMP_DIR/tree/sub"; do
+    mkdir -p "$_dir"
+    cp "$_repo/Dockerfile" "$_dir/"
+    for _fail in no yes; do
+      export FAIL_TRACKING="$_fail"
+      for _ipc in private host; do
+        for _toml in private host absent; do
+          _i3037_unrecorded_pair "$_dir" "$_ipc" "$_toml"
+        done
+      done
+    done
+  done
+}
