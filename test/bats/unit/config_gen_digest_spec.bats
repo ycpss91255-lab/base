@@ -125,3 +125,17 @@ _seed_digest_tree() {
   assert_success
   assert_output "${WANT_DIGEST}"
 }
+
+@test "config_gen_digest: production files and near matches still change the digest" {
+  _seed_digest_tree
+  local path previous="${WANT_DIGEST}"
+  mkdir -p "${SUB}/dockerfile/config-gen/mytestdata"
+  for path in main.go go.sum testdata.go foo_test.go.txt mytestdata/input; do
+    printf 'change\n' >> "${SUB}/dockerfile/config-gen/${path}"
+    run --separate-stderr bash "${DIGEST_SH}"
+    assert_success
+    assert_output --regexp '^[0-9a-f]{12}$'
+    refute_output "${previous}"
+    previous="${output}"
+  done
+}

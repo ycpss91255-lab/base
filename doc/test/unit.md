@@ -2436,7 +2436,7 @@ PATH answers `go list` and `go test` from canned files here.
 | `coverage.sh: an empty record, a blank-line record and no argument are refused with reason corpus_root_missing before go runs (base#1468)` | A record that exists but is empty, a record holding only a blank line, and no argument at all deliver no root either. Each must stop at the same guard as a missing file, before go runs; a check that only asks whether the file exists passes the first two, and under set -u an unset variable exits without the refusal line (base#1468). Without the guard this listing reads reason=test_failed pkg=m/a. |
 | `coverage.sh: every go test receives the corpus root record as -ldflags=-X (base#1468)` | Validating the record and then dropping it leaves every go test with an empty testcorpus root, which reads as test_failed in the real image. The validated root has to reach each package's go test as one -ldflags -X token (base#1468). The expected token is the record line verbatim. |
 
-### test/bats/unit/config_gen_digest_spec.bats (6)
+### test/bats/unit/config_gen_digest_spec.bats (7)
 
 the shell shim compares ${tag#*:} of `tool_image_derive config_gen` against
 the digest stamped into the test-tools image. The three build paths of that
@@ -2460,6 +2460,7 @@ Unit level (ADR-00000018).
 | `config_gen_digest: editing Dockerfile.test-tools or a file under script/ leaves the value` | acceptance 2. Dockerfile.test-tools and script/ are not digest inputs, so editing them must leave the value unchanged. |
 | `config_gen_digest: no Dockerfile.config-gen prints nothing, exits non-zero, forwards the refusal` | acceptance 3. No derivable digest: nothing on stdout, non-zero, and the library's refusal reaches stderr unchanged. |
 | `config_gen_digest: an extra testdata file in the live checkout does not move the digest` | base#2104. The spec must not read the live dockerfile/config-gen: a checkout whose dockerfile/ holds an extra testdata file gives the same pinned digest. |
+| `config_gen_digest: production files and near matches still change the digest` | - |
 
 ### test/bats/unit/config_gen_floors_base_spec.bats (3)
 
@@ -10641,7 +10642,7 @@ handing the extractor exactly them.
 | `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
 | `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
 
-### test/bats/unit/tool_image_spec.bats (10)
+### test/bats/unit/tool_image_spec.bats (11)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -10670,6 +10671,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |
 | `tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree` | the bridge's functions are wrappers over the helper, so the bridge and the helper name the same tag. |
+| `tool-image: toml_bridge includes copied testdata and Go tests in its tag` | - |
 
 ### test/bats/unit/tool_pin_agreement_spec.bats (10)
 
