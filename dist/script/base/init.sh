@@ -340,11 +340,16 @@ EOF
 }
 
 _keep_template_symlink() {
-  local path="$1" target
+  local path="$1" target advice
   [[ -L "${REPO_ROOT}/${path}" ]] || return 1
   target="$(readlink "${REPO_ROOT}/${path}")"
+  if [[ "${2:-}" == new-only ]]; then
+    advice="init creates this file only when it first sets up a new repo. Rerunning init after you remove the link will not recreate it. Create a regular file manually if needed."
+  else
+    advice="Remove the link and rerun init to use the base template."
+  fi
   _log_warn init init_symlink_kept \
-    "display=  Keeping symlink ${path} -> ${target}. Remove the link and rerun init to use the base template." \
+    "display=  Keeping symlink ${path} -> ${target}. ${advice}" \
     "path=${path}" "target=${target}"
   return 0
 }
@@ -550,7 +555,7 @@ _create_new_repo() {
 
   # script/entrypoint.sh
   mkdir -p script
-  if ! _keep_template_symlink script/entrypoint.sh; then
+  if ! _keep_template_symlink script/entrypoint.sh new-only; then
     cp "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh" script/entrypoint.sh
     chmod +x script/entrypoint.sh
     _log "  Created script/entrypoint.sh"
@@ -569,7 +574,7 @@ _create_new_repo() {
   mkdir -p test/bats/smoke/shared test/bats/smoke/devel-test \
     test/bats/smoke/runtime-test
   local _smoke_spec="test/bats/smoke/shared/${name}_env.bats"
-  if ! _keep_template_symlink "${_smoke_spec}"; then
+  if ! _keep_template_symlink "${_smoke_spec}" new-only; then
     cat > "${_smoke_spec}" <<BATS
 #!/usr/bin/env bats
 #
@@ -617,7 +622,7 @@ BATS
   # the boundary are pinned in
   # test/bats/integration/init_new_repo_spec.bats.
   mkdir -p .github/workflows
-  if ! _keep_template_symlink .github/workflows/main.yaml; then
+  if ! _keep_template_symlink .github/workflows/main.yaml new-only; then
     cat > .github/workflows/main.yaml <<YAML
 name: Main CI/CD
 
@@ -686,7 +691,7 @@ YAML
 
   # doc/
   mkdir -p doc/test doc/changelog
-  if ! _keep_template_symlink README.md; then
+  if ! _keep_template_symlink README.md new-only; then
     cat > README.md <<MD
 # ${name}
 
@@ -706,7 +711,7 @@ MD
   fi
 
   for lang_file in "README.zh-TW.md" "README.zh-CN.md" "README.ja.md"; do
-    _keep_template_symlink "doc/${lang_file}" && continue
+    _keep_template_symlink "doc/${lang_file}" new-only && continue
     cat > "doc/${lang_file}" <<MD
 # ${name}
 
@@ -715,7 +720,7 @@ MD
     _log "  Created doc/${lang_file}"
   done
 
-  if ! _keep_template_symlink doc/test/TEST.md; then
+  if ! _keep_template_symlink doc/test/TEST.md new-only; then
     local _smoke_total _shared_n
     _smoke_total="$(_smoke_test_count)"
     _shared_n="$(grep -cE '^@test' "${_smoke_spec}" 2>/dev/null || true)"
@@ -743,7 +748,7 @@ MD
     _log "  Created doc/test/TEST.md"
   fi
 
-  if ! _keep_template_symlink doc/changelog/CHANGELOG.md; then
+  if ! _keep_template_symlink doc/changelog/CHANGELOG.md new-only; then
     cat > doc/changelog/CHANGELOG.md <<MD
 # Changelog
 
