@@ -1220,3 +1220,14 @@ EOF
   refute_output --partial "env_reference_unresolved"
   refute_output --partial "STAGE_ONLY"
 }
+
+@test "apply locates a literal default in the original setup.toml (base#2168)" {
+  sed 's/^# env_1 = "DISPLAY="$/env_1 = "TIMEOUT=${VAR:-600}"/' \
+    /source/dist/setup.toml > "${TEMP_DIR}/setup.toml"
+  local _line
+  _line="$(grep -n '^env_1 =' "${TEMP_DIR}/setup.toml" | cut -d: -f1)"
+  _apply_ok
+  grep -Fx "TIMEOUT='\${VAR:-600}'" "${TEMP_DIR}/.env"
+  assert_line --regexp "WARN.*setup[.]toml:${_line}([^0-9]|$)"
+  _assert_warns "TIMEOUT" '${VAR:-600}'
+}

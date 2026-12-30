@@ -8922,7 +8922,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
-### test/bats/unit/setup_env_handover_spec.bats (83)
+### test/bats/unit/setup_env_handover_spec.bats (84)
 
 | Test | Description |
 |------|-------------|
@@ -9009,6 +9009,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 | `apply leaves stage-only references to compose without warning (base#2168)` | - |
+| `apply locates a literal default in the original setup.toml (base#2168)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
