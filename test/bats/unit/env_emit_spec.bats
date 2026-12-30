@@ -582,3 +582,15 @@ _comment_prose() {
     refute_output --partial "private"
   done
 }
+
+@test "write_container_env names only the references left after a partial expansion (base#2168)" {
+  run write_container_env "${TEMP_DIR}/.env" \
+    $'ROOT=/opt/private\nMIXED=${ROOT}/${UNKNOWN}' ""
+  assert_success
+  grep -Fx "MIXED='/opt/private/\${UNKNOWN}'" "${TEMP_DIR}/.env"
+  assert_equal "${#lines[@]}" 1
+  assert_output --partial "MIXED"
+  assert_output --partial '${UNKNOWN}'
+  refute_output --partial '${ROOT}'
+  refute_output --partial "private"
+}
