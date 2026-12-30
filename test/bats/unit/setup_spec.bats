@@ -2902,3 +2902,44 @@ exec '${_real_mktemp}' \"\$@\""
     assert_success
   done
 }
+
+@test "direct setup.sh apply keeps setup.toml intact when rewriting its stale workspace mount fails partway (#3139)" {
+  local _case _repo _source _pad _i _apply_status _apply_output
+  printf -v _pad '%1000s' ''
+  _pad="${_pad// /x}"
+  for _case in portable stale; do
+    _repo="${TEMP_DIR}/repo_${_case}"
+    mkdir -p "${_repo}"
+    _source='${WS_PATH}'
+    [[ "${_case}" == portable ]] || _source="${TEMP_DIR}/absent/other-work"
+    {
+      printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n\n' "${_source}"
+      for (( _i = 0; _i < 80; _i++ )); do
+        printf '# %s\n' "${_pad}"
+      done
+      printf '\n[network]\nmode = "bridge"\n'
+    } > "${_repo}/setup.toml"
+    cp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+
+    run bash -c '
+      trap "" XFSZ
+      ulimit -f 64
+      exec bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "$1" 2>&1
+    ' _ "${_repo}"
+    _apply_status="${status}"
+    _apply_output="${output}"
+    run cmp "${_repo}/setup.toml" "${TEMP_DIR}/setup_${_case}.before"
+    assert_success
+    if [[ "${_case}" == portable ]]; then
+      assert_equal "${_apply_status}" 0
+      assert [ -e "${_repo}/compose.yaml" ]
+      continue
+    fi
+    [[ "${_apply_status}" != 0 ]] \
+      || fail "apply reported success after a failed rewrite: ${_apply_output}"
+    [[ "${_apply_output}" != *"Replaced it in"* ]] \
+      || fail "unexpected rewrite claim in output: ${_apply_output}"
+    assert [ ! -e "${_repo}/compose.yaml" ]
+    assert [ ! -e "${_repo}/.env.generated" ]
+  done
+}

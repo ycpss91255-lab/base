@@ -8798,7 +8798,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
-### test/bats/unit/setup_spec.bats (152)
+### test/bats/unit/setup_spec.bats (153)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -8967,6 +8967,7 @@ duplicate-target guards, and S7 `runtime.env` retirement (#507).
 | `apply stops without rewriting files or generating output when the personal conf becomes unreadable mid-run (#3139)` | - |
 | `direct setup.sh apply stops without generating output when bootstrapping setup.toml fails (#3139)` | - |
 | `_reconcile_workspace_path reports which file changed mid-run and leaves both files untouched (#3139)` | - |
+| `direct setup.sh apply keeps setup.toml intact when rewriting its stale workspace mount fails partway (#3139)` | - |
 
 ### test/bats/unit/setup_workspace_slot_spec.bats (25)
 
