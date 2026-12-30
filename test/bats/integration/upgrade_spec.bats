@@ -2647,3 +2647,16 @@ _assert_private_logs() {
   [ -f "${_bin}/called" ]
   [[ "${output,,}" =~ (fail|error|unable|could\ not|cannot).*(query|history|shallow)|(query|history|shallow).*(fail|error) ]]
 }
+
+@test "spaced subtree name prevents unsafe undo commands (base#2825)" {
+  cd "${DOWN_DIR}"
+  git subtree add --prefix="base files" "file://${TMPL_BARE}" v0.9.5 --squash
+  git subtree pull --prefix="base files" "file://${TMPL_BARE}" v0.9.7 --squash -m \
+    "chore: upgrade base files subtree to v0.9.7"
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" "./base files/dist/script/base/upgrade.sh" v0.9.5
+  assert_failure
+  assert_output --partial "Refusing implicit downgrade"
+  refute_output --partial "git revert"
+  refute_output --partial "git subtree pull"
+  [[ "${output,,}" =~ (directory|name|prefix|path) ]]
+}
