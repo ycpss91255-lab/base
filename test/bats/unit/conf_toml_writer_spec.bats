@@ -987,3 +987,90 @@ EOF
     assert_output "${_expect}"
   done
 }
+
+_run_setup_cmd() {
+  local _script="${TEMP_DIR}/run_setup.sh"
+  cat > "${_script}" <<'EOF'
+set -euo pipefail
+source /source/dist/script/docker/wrapper/setup.sh
+main "$@"
+EOF
+  bash "${_script}" "$@"
+}
+
+@test "setup set and _write_setup_conf keep quoted header names with ] or # when comment has no ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[logging."a]b"] # plain note
+driver = "json-file"
+
+[logging.'c#d'] # plain note
+driver = "json-file"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[logging."a]b"] # plain note
+driver = "local"
+
+[logging.'c#d'] # plain note
+driver = "local"
+EOF
+
+  run _run_setup_cmd set 'logging.a]b.driver' local --base-path "${_repo}" -q
+  assert_success
+  run _run_setup_cmd set 'logging.c#d.driver' local --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=('logging.a]b.driver' 'logging.c#d.driver')
+  local -a _vals=(local local)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'logging.a]b\tdriver\tlocal'
+  assert_line $'logging.c#d\tdriver\tlocal'
+}
+
+@test "writers keep non-TOML INI behavior when header comment contains ]" {
+  local _up="${TEMP_DIR}/ini_upsert.conf"
+  local _wr="${TEMP_DIR}/ini_write.conf"
+  local _want="${TEMP_DIR}/want.conf"
+  cat > "${_up}" <<'EOF'
+[network] # note [x]
+mode = host
+EOF
+  cp "${_up}" "${_wr}"
+  cat > "${_want}" <<'EOF'
+[network] # note [x]
+mode = host
+
+[network]
+mode = bridge
+EOF
+
+  run _upsert_conf_value "${_up}" network mode bridge
+  assert_success
+
+  local -a _keys=(network.mode)
+  local -a _vals=(bridge)
+  run _write_setup_conf "${_wr}" "${_wr}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_up}"
+  assert_success
+  assert_output ""
+  run diff -u "${_want}" "${_wr}"
+  assert_success
+  assert_output ""
+}
