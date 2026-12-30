@@ -378,19 +378,6 @@ _upgrade_restore_files() {
   return "${_failed}"
 }
 
-# _remove_untracked_since_snapshot
-#   Delete every currently-untracked path that was not untracked before the
-#   upgrade started. Run AFTER the reset, so `--exclude-standard` reads the
-#   restored .gitignore rather than the one the aborted upgrade wrote.
-#
-#   Keeps sweeping past a removal that fails, so as much as possible is
-#   cleaned, and returns 1 if ANY removal failed: a later success must not
-#   hide an earlier failure, or the caller reports a restore that left
-#   files behind (base#1369).
-#
-#   A listing that cannot be taken fails the sweep: enumerating nothing,
-#   removing nothing and returning success would report a clean restore
-#   (base#1369).
 _remove_untracked_since_snapshot() {
   local _path
   local _failed=0
@@ -460,25 +447,6 @@ _was_untracked_before_upgrade() {
   return 1
 }
 
-# _abort_failed_subtree_pull <rc> <target_ver>
-#   Clean up after a `git subtree pull` that did not complete, then abort.
-#
-#   This is the pre-arm sibling of _restore_pre_upgrade_state, and it is
-#   deliberately narrower. The exit rollback undoes a pull that COMMITTED;
-#   there is no commit to undo here, so the only state to clear is an
-#   in-progress merge -- which `git merge --abort` restores exactly, HEAD,
-#   index and working tree together.
-#
-#   Aborting is safe for the same reason the exit rollback is: git-subtree
-#   refuses to run against a dirty tree, so every change the merge left is
-#   one this run made. A failure with no merge in progress (a bad tag, an
-#   unreachable remote) has nothing to clean and falls straight through.
-#
-#   A rescue that itself fails is reported, never swallowed: the user is
-#   holding a mid-merge tree either way, and must hear which one it is.
-#   Neither outcome logs upgrade_rollback: nothing was committed, so there
-#   is no upgrade to roll back, and the abort is reported only once it has
-#   succeeded (base#1369).
 _abort_failed_subtree_pull() {
   local _rc="${1:?"${FUNCNAME[0]}: missing rc"}"
   local _target="${2:?"${FUNCNAME[0]}: missing target_ver"}"
@@ -554,10 +522,32 @@ _upgrade_on_signal() {
   exit "$1"
 }
 
-_upgrade_back_up_files() {
-  if [[ -L test/smoke ]]; then
-    _error upgrade_untracked_snapshot_failed "Cannot safely back up the test/smoke symlink. Move it aside before upgrading."
+_upgrade_check_smoke_links() {
+  [[ -L test || -L test/smoke ]] || return 0
+  [[ -e test/smoke || -L test/smoke ]] || return 0
+  local _link _path _entry _target _others _parent=test
+  for _path in test test/smoke; do
+    [[ -L "${_path}" ]] || continue
+    _link="${_path}"
+    _entry="${_link}"
+    [[ "${_link}" == test ]] || _entry="${_parent}/smoke"
+    if ! git --literal-pathspecs ls-files --error-unmatch -- "${_entry}" >/dev/null 2>&1 \
+      || ! _target="$(realpath -e -- "${_link}")" \
+      || [[ "${_target}" != "${REPO_ROOT}/"* ]]; then
+      _error upgrade_untracked_snapshot_failed "Cannot safely back up symlink ${_link}. Move it aside or commit a link to a directory inside this repository before upgrading."
+    fi
+    _parent="${_target#"${REPO_ROOT}/"}"
+  done
+  if ! _target="$(realpath -e -- test/smoke)" \
+    || [[ "${_target}" != "${REPO_ROOT}/"* ]] \
+    || ! _others="$(git --literal-pathspecs ls-files --others -- "${_target#"${REPO_ROOT}/"}" 2>&1)" \
+    || [[ -n "${_others}" ]]; then
+    _error upgrade_untracked_snapshot_failed "Cannot verify all files under test/smoke through symlink ${_link}. Move untracked and ignored files aside and check permissions before upgrading."
   fi
+}
+
+_upgrade_back_up_files() {
+  _upgrade_check_smoke_links
   local _path _listing
   local -a _paths=()
   _listing="$(mktemp)" || return 1
