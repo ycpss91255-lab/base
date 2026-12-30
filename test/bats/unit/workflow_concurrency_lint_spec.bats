@@ -118,6 +118,12 @@ _invalid() {
   _invalid $'concurrency:\n  cancel-in-progress: true' 'group'
 }
 
+@test "workflow-concurrency: job groups that cannot be judged fail explicitly" {
+  _invalid $'jobs:\n  build:\n    concurrency: {group: ci}' 'unsupported|flow|mapping'
+  _invalid $'jobs:\n  build:\n    concurrency:\n      cancel-in-progress: true' 'group'
+  _invalid $'jobs:\n  build:\n    concurrency: ${{ github.ref }}' 'prefix|empty'
+}
+
 @test "workflow-concurrency: an empty directory fails explicitly" {
   run _check
   assert_failure
