@@ -119,3 +119,23 @@ _deploy() {
   assert_output --partial 'docker cp'
   [ ! -e "$STATE/calls" ]
 }
+
+_live_owner() {
+  _generate_deploy_bundle "$REPO" runtime "$REPO/seed"
+  cp "$STATE/recorded" "$STATE/owners/aaa111"
+}
+
+# why: cp interruption removes only the current container.
+@test "cp interruption removes only the current container" {
+  _fixture
+  _live_owner
+  local sig
+  for sig in TERM INT HUP; do
+    AT=cp SIGNAL="$sig" _deploy
+    assert_failure
+    [ -e "$STATE/interrupted" ]
+    [ -f "$STATE/owners/aaa111" ]
+    [ ! -e "$STATE/owners/$(cat "$STATE/last")" ]
+    rm "$STATE/interrupted"
+  done
+}
