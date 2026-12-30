@@ -3770,7 +3770,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (6)
+### test/bats/unit/drift_spec.bats (30)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3783,6 +3783,30 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `_check_setup_drift stays silent with a grep that supports -P (base#1644)` | - |
 | `_check_setup_drift returns non-zero when conf hash changes` | - |
 | `_check_setup_drift returns non-zero when GPU detection changes` | - |
+| `setup check-drift reports pending retirement when upgraded INI matches converted TOML (#3037)` | - |
+| `setup apply retires deferred INI layers preserving prior backups, permissions, and deduplication (#3037)` | - |
+| `setup apply prints distinct localized backup restore commands when retiring deferred INI (#3037)` | - |
+| `setup apply and check-drift keep INI modified after upgrade and warn in four locales (#3037)` | - |
+| `setup apply decides each INI layer on its own when only one was modified after upgrade (#3037)` | - |
+| `during INI and TOML coexistence build, run, and setup apply agree and preserve setup.toml edits (#3037)` | - |
+| `setup apply keeps deferred INI files and exits non-zero when backup destination is unusable (#3037)` | - |
+| `setup apply --output keeps deferred INI files and backups untouched until plain apply (#3037)` | - |
+| `setup check-drift names pending INI source and target and still reports other drift (#3037)` | - |
+| `setup check-drift prints distinct localized pending INI notices in four locales (#3037)` | - |
+| `setup check-drift aborts non-zero on internal hash or uid errors instead of suppressing errexit (#3037)` | - |
+| `setup apply and check-drift fail with reason and keep INI files when git index is unreadable (#3037)` | - |
+| `setup apply --local-conf retires shared INI while leaving default local INI untouched and silent until plain apply (#3037)` | - |
+| `setup check-drift and apply print the git error itself when the git index is corrupt (#3037)` | - |
+| `setup skips tracking and warnings without conversion records inside and outside Git (#3037)` | - |
+| `setup apply in a child leaves matching INI and the parent conversion pending (#3037)` | - |
+| `setup reports conversion path failure without consuming either INI (#3037)` | - |
+| `setup checks tracking only for the INI layer that has a conversion record (#3037)` | - |
+| `setup outside Git keeps both INI layers without printing any Git error (#3037)` | - |
+| `setup in a child ignores the parent conversion for every INI, TOML, and tracking state (#3037)` | - |
+| `setup keeps recorded INI content when the converted TOML was deleted (#3037)` | - |
+| `upgrade init in a child records its own conversion and both directories retire their INI (#3037)` | - |
+| `setup reads a gitfile without a trailing newline and retires only recorded INI (#3037)` | - |
+| `setup preserves unrecorded INI with an empty gitfile (#3037)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 
@@ -4761,7 +4785,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (78)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (102)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -4854,6 +4878,30 @@ the source INI where it was, writes no target, and says so
 | `_migrate_ini_to_toml converts with no record to write to (base#1148)` | The record is a hand-off to init.sh and the lib is also sourced on its own -- by this spec, and by anything converting outside a resync. A bare call to a function that is not there would print a "command not found" into the middle of a migration's own output. |
 | `_ini_to_toml_commit declines a candidate the --kv load refuses (base#1397)` | The commit gate exists so a conversion the loader cannot read is never committed in place of the INI. It parsed in the bridge's default JSON mode, while the loader reads through `--kv`, which is stricter: `[x] volume = [{a = 1}]` is valid TOML, but `--kv` refuses an array of tables that no numbered family carries (base#1307). The gate committed such a file, and the next load failed on it. Driven at the gate itself, because the converter does not currently emit this shape -- the gate is what must hold whatever the converter emits. |
 | `_ini_to_toml_commit's verdict is the --kv loader's verdict (base#1397)` | The invariant behind the case above: for any candidate, the gate's verdict is the loader's verdict. A gate that accepts what `toml_bridge_merge --kv` refuses commits an unloadable file; one that refuses what the loader accepts blocks a good migration. One candidate of each kind, each compared verdict for verdict. |
+| `upgrade init keeps untracked .setup.conf and .setup.conf.local with prior backups and emits upgrade_state (#3037)` | - |
+| `upgrade init prints distinct localized deferred-move notices in four locales (#3037)` | - |
+| `upgrade init also defers when invoked by a legacy upgrade.sh without _WRAPPER_VERB (#3037)` | - |
+| `init does not defer INI backup unless both upgrade caller and subtree upgrade merge match (#3037)` | - |
+| `upgrade init still retires a git-tracked .setup.conf while keeping untracked .setup.conf.local (#3037)` | - |
+| `upgrade init does not overwrite edited setup.toml or setup.local.toml and warns naming both INI layers (#3037)` | - |
+| `second upgrade after a user commit without build still retires untouched INI on later apply (#3037)` | - |
+| `second upgrade after a committed setup.toml edit keeps that edit and still retires the untouched local INI on build (#3037)` | - |
+| `upgrade init keeps active TOML and warns when INI is edited after a previous upgrade succeeded (#3037)` | - |
+| `upgrade init does not overwrite TOML when reading a legacy conversion record without merge commit (#3037)` | - |
+| `upgrade init backs up leftover TOML via shared backup numbering before overwriting on rollback retry (#3037)` | - |
+| `upgrade init refuses to overwrite leftover TOML and exits non-zero when TOML backup fails (#3037)` | - |
+| `upgrade init fails with reason and touches no files when git ls-files exits non-1 (#3037)` | - |
+| `upgrade init replaces dangling TOML symlinks with converted files and preserves valid symlinks (#3037)` | - |
+| `upgrade init succeeds when existing TOML does not need reading an unreadable INI (#3037)` | - |
+| `upgrade init keeps active local TOML when INI is edited after a rolled-back upgrade was retried successfully (#3037)` | - |
+| `upgrade init succeeds with an unreadable INI when the converted TOML is unchanged since a successful upgrade (#3037)` | - |
+| `upgrade init keeps active TOML when only a later upgrade was rolled back and INI is edited before retry (#3037)` | - |
+| `upgrade init skips ancestry checks for unchanged INI after a pruned merge (#3037)` | - |
+| `upgrade init treats a pruned merge as rollback only for unedited TOML (#3037)` | - |
+| `upgrade retry keeps real local TOML backups private and out of Git and Docker (#3037)` | - |
+| `upgrade init skips tracking for existing TOML without conversion records (#3037)` | - |
+| `upgrade init keeps active TOML when INI is edited after a pruned merge was retried successfully (#3037)` | - |
+| `upgrade init leaves recorded files alone when Git lookups fail (#3037)` | - |
 
 ### test/bats/unit/init_existing_repo_signals_spec.bats (6)
 

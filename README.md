@@ -500,7 +500,7 @@ you; invoke it directly for scripted / non-interactive use:
 | Subcommand | Use |
 |---|---|
 | `apply` | Regenerate `.env` + `.env.generated` + `compose.yaml` from setup.toml + system detection. Keep an existing `.env.local` |
-| `check-drift` | Exit 0 in-sync / 1 drifted (drift descriptions on stderr) |
+| `check-drift` | Exit 0 when in sync, 1 on drift or when old configuration files await backup (details on stderr) |
 | `set <section>.<key> <value>` | Write a single key. `--local` targets the gitignored `setup.local.toml` instead of the committed `setup.toml`; without it, writing a section `setup.local.toml` already defines warns by name |
 | `show <section>[.<key>]` | Read single key or whole section |
 | `list [<section>]` | key = value dump |
