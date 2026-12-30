@@ -2188,3 +2188,17 @@ _readme_undo_once() {
   _run_steps
   _assert_undone "${_pre}"
 }
+
+@test "the README steps add no commit while a file the upgrade left alone is edited (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _head
+  _upgrade_to_v097
+  _head="$(git rev-parse HEAD)"
+  _prepare_steps
+  echo mine >> README.md
+  _readme_undo_once
+  assert_failure
+  assert_equal "$(git rev-parse HEAD)" "${_head}"
+  assert_equal "$(git status --porcelain)" " M README.md"
+  assert_equal "$(tail -n 1 README.md)" "mine"
+}
