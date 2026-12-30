@@ -9,7 +9,9 @@ env_regenerated
 env_drift_detected
 drift_grep_p_unsupported
 env_migrated_to_local
-env_local_migration_conflict
+env_backup_pending
+env_backup_saved
+env_backup_unreadable
 setup_conf_migrated_to_root
 setup_conf_migration_conflict
 conf_parsed
@@ -85,10 +87,16 @@ conf_image_name_unknown
 conf_runtime_key_deprecated
 conf_no_repo_conf
 conf_empty_repo_conf
+group_name_replaced
+group_name_invalid
+env_line_invalid
+env_lines_skipped
 conf_template_missing
 conf_reset_aborted
 conf_reset_needs_yes
+conf_mount_source_missing
 conf_mount_stale_path
+conf_mount_ws_detected
 network_ports_inert
 network_name_inert
 resources_shm_size_inert
@@ -106,6 +114,7 @@ deploy_manifest_no_baked_default
 deploy_mktemp_failed
 deploy_work_rm_refused
 deploy_stage_absent
+deploy_lifecycle_restart_invalid
 
 # build.sh
 build_started
