@@ -1818,7 +1818,7 @@ still arrive as 1.
 | `yaml_step_run: a step that carries no run: yields NOTHING, not 'null' (#1013)` | The load-bearing case for every caller's `[ -s ... ]` guard. yq answers a missing key with the literal `null` at status 0, which is a one-line script the guard accepts and bash runs as a command -- so a spec asserting "this step fails" passes on `null: command not found` against a workflow whose step runs no shell at all. |
 | `yaml_step_run: a step name that matches nothing yields nothing (#1013)` | The other end of the same contract -- a step name that resolves to nothing (a rename, a typo) must be empty output, which is what turns a caller's guard into a loud failure instead of a silently empty run. |
 
-### test/bats/unit/completions_spec.bats (16)
+### test/bats/unit/completions_spec.bats (53)
 
 Unit tests for the opt-in shell tab-completion installer
 `dist/script/base/completions.sh` (#653, ADR-00000011), reached as `just
@@ -1846,6 +1846,43 @@ hint, default `$SHELL` detection, and uninstall.
 | `install is idempotent: a re-run overwrites cleanly` | overwrite-on-reinstall |
 | `--shell with no value is a usage error, not an infinite loop (#955)` | - |
 | `completions and just base completions reject missing values before install or uninstall` | - |
+| `install backs a user's own file up and prints where, for every shell (#2956)` | - |
+| `installing again adds no backup and keeps the first one (#2956)` | - |
+| `installing over its own file makes no backup (#2956)` | - |
+| `uninstall keeps a user's own file and prints where and why, for every shell (#2956)` | - |
+| `uninstall keeps an installed file the user added a line to (#2956)` | - |
+| `install replaces a symbolic link and leaves the linked file alone (#2956)` | - |
+| `uninstall keeps a symbolic link, even to the same content (#2956)` | - |
+| `install leaves the other name of a hard-linked file alone (#2956)` | - |
+| `install refuses a dangling link and a directory (#2956)` | - |
+| `a just that fails changes nothing on install or uninstall (#2956)` | - |
+| `install changes nothing when the backup cannot be written (#2956)` | - |
+| `install zsh prints nothing but the fpath hint on stdout, also with a backup (#2956)` | - |
+| `a new loader gets the permissions of the umask (#2956)` | - |
+| `--help says what happens to a user's own file (#2956)` | - |
+| `a file that differs only by a blank last line is kept by uninstall and backed up by install (#2956)` | - |
+| `install replaces a fish or zsh symbolic link and leaves the linked file alone (#2956)` | - |
+| `uninstall keeps a symbolic link for every shell, also a dangling one (#2956)` | - |
+| `install --shell all with a failing just keeps the finished bash and leaves fish and zsh alone (#2956)` | - |
+| `uninstall --shell all with a failing just removes the bash loader and keeps fish and zsh (#2956)` | - |
+| `backups left after uninstall avoid all three shell autoload patterns (#2956)` | - |
+| `uninstall distinguishes equal and different files from cmp read errors (#2956)` | - |
+| `install propagates just exit 42 and uninstall keeps fish completions (#2956)` | - |
+| `install propagates just exit 127 and uninstall keeps zsh completions (#2956)` | - |
+| `uninstall removes identical content with a nonexistent TMPDIR (#2956)` | - |
+| `uninstall removes identical content under bash noclobber (#2956)` | - |
+| `uninstall keeps a loader missing only the final newline (#2956)` | - |
+| `uninstall reports a first-byte mismatch even with a large producer (#2956)` | - |
+| `install zsh changes nothing when just.bak cannot be written (#2956)` | - |
+| `install fails without HOME and matching XDG and makes no root operations (#2956)` | - |
+| `uninstall fails without HOME and matching XDG and makes no root operations (#2956)` | - |
+| `install and uninstall work with only matching XDG when HOME is unset (#2956)` | - |
+| `reinstalling an identical regular file skips mktemp for every shell (#2956)` | - |
+| `install fails with a read error and keeps the file when cmp always exits 2 (#2956)` | - |
+| `install fails with a read error and keeps the file when cmp exits 2 only once (#2956)` | - |
+| `install backs up on cmp exit 1 and keeps generator exit 42 over cmp exit 2 (#2956)` | - |
+| `install zsh fails with a read error and keeps _just when cmp exits 2 (#2956)` | - |
+| `install replaces a symbolic link even to the same content, for every shell (#2956)` | - |
 
 ### test/bats/unit/compose_emit/blocks_spec.bats (42)
 
@@ -3823,7 +3860,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (37)
+### test/bats/unit/env_emit_spec.bats (29)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -3859,14 +3896,6 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env emits env.toml [environment] entries under a service env header (#1135)` | ADR-37 splits service runtime env into env.toml. The emitter must produce a headed section so the operator can see which file each block came from, and each key must land single-quoted (the same format _emit_env_file_line uses for setup.toml entries). |
 | `write_container_env omits the service env section when the parameter is empty (#1135)` | An empty service_env_str means the repo carries no env.toml entries. The section header must not appear -- a headed empty block misleads the operator into thinking the file was read but had nothing. |
 | `write_container_env emits both infra and service env sections (#1135)` | The two env sources (setup.toml infra + env.toml service) and the watchdog block must coexist in one .env file. A merge bug would drop one source or intermingle their headers. |
-| `_migrate_env_to_local renames a hand-written .env to .env.local (#868)` | - |
-| `_migrate_env_to_local: the migration notice names the command that regenerates .env (base#1355)` | The migration notice explains WHY the hand-written .env had to move: the toolchain regenerates it. The command it names for that has to be the one that does, or the explanation points at a help screen (base#1355) |
-| `_migrate_env_to_local: the conflict notice names the command that regenerates .env (base#1355)` | Same promise in the conflict notice, the branch where both files exist |
-| `_migrate_env_to_local is inert on a second run (#868)` | - |
-| `_migrate_env_to_local leaves a generated .env alone (#868)` | - |
-| `_migrate_env_to_local leaves a comment-only scaffold alone (#868)` | - |
-| `_migrate_env_to_local is a no-op when there is no .env (#868)` | - |
-| `_migrate_env_to_local stages the removal when .env was git-tracked (#868)` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -5276,10 +5305,28 @@ the hosted hang is established only by its timeout and the log gaps
 | `kcov shard: a concurrent shard's kcov writes no stderr, and no output line reaches 1 KiB` | kcov echoes every marker-less trace line to its stderr, and on CI that stderr is the step's output -- megabyte lines a hosted runner masks at quadratic cost (base#1414). The fragments are not only the payload: a split record leaves a lone tail, and a multi-line record leaves lines of any length. So the assertion reads each slice's RAW stderr, not the bounded tail the driver replays, and admits 0 B of it; the driver's own output must also hold no line of 1 KiB or more. |
 | `kcov shard: a concurrent shard covers exactly the lines a serial run covers` | kcov credits only the FIRST marker on an interleaved line, so a shared pipe loses lines that ran with every test green. The concurrent shard's covered set must equal a serial run's, line for line. |
 
-### test/bats/unit/lib_spec.bats (75)
+### test/bats/unit/lib_spec.bats (93)
 
 | Test | Description |
 |------|-------------|
+| `_load_env exports generated group names without executing their words (#2958)` | - |
+| `_load_env reads back every value the env writer quoted (#2958)` | - |
+| `_load_env strips unquoted backslashes like shell source while preserving escaped backslashes (#2958)` | - |
+| `_load_env reads non-UTF-8 bytes verbatim under a UTF-8 locale and loads remaining lines (#2958)` | - |
+| `_load_env accepts non-UTF-8 bytes in comments and after a backslash under a UTF-8 locale (#2958)` | - |
+| `_load_env exports LC_ALL from the file and keeps loading non-UTF-8 lines after it (#2958)` | - |
+| `_load_env expands LC_ALL from the file, the caller, or unset rather than C (#2958)` | - |
+| `_load_env expands default and alternate words for unset, empty and nonempty variables (#2958)` | - |
+| `_load_env rejects unsupported expansions with line and syntax guidance while protecting literals (#2958)` | - |
+| `_load_env expands LC_ALL inside default words and as an alternate condition (#2958)` | - |
+| `_load_env expands unquoted spaces and nested variables in default and alternate words (#2958)` | - |
+| `_load_env removes quotes and escapes inside default and alternate words (#2958)` | - |
+| `_load_env rejects every other expansion form whatever the variable state and never runs commands (#2958)` | - |
+| `_load_env matches bash across quote forms, expansions, positions, escapes and tilde (#2958)` | - |
+| `_load_env rejects unmatched quotes with env_line_invalid (#2958)` | - |
+| `_load_env matches bash for tilde after a colon or inside a word, joined ANSI-C quotes and literal braces (#2958)` | - |
+| `_load_env never silently loads a value bash reads differently for user tilde, arithmetic, positional and continued lines (#2958)` | - |
+| `_load_env rejects an unmatched single quote inside a double-quoted default or alternate word (#2958)` | - |
 | `_resolve_lang sets 'en' when LANG is unset (#568)` | Default language |
 | `_resolve_lang sets 'zh-TW' for zh_TW.UTF-8 (#568)` | Traditional Chinese |
 | `_resolve_lang sets 'zh-CN' for zh_CN.UTF-8 (#568)` | Simplified Chinese |
@@ -6490,6 +6537,30 @@ here with no daemon.
 | `probe: end to end, an image reporting the pinned versions is accepted (#947)` | Drives the script as a program over a PATH-shimmed docker, so the one function that touches the daemon is actually entered |
 | `probe: end to end, an image reporting a STALE version is refused (#947)` | The whole point of the probe, asserted end to end: present but out of date is a refusal, not a pass |
 | `probe: the Dockerfile defaults to this checkout's, not the caller's cwd (#947)` | A cwd change must not silently turn the comparison into an unreadable-pin refusal |
+
+### test/bats/unit/project_reclaim_digest_spec.bats (19)
+
+| Test | Description |
+|------|-------------|
+| `tool image digest: 600 context files start at most 10 cat processes (base#2783)` | - |
+| `tool image digest: equals the reference byte stream for odd names, bytes and symlinks (base#2783)` | - |
+| `tool image digest: a path COPYed twice enters the stream twice (base#2783)` | - |
+| `tool image digest: equals the reference at every batch edge (base#2783)` | - |
+| `tool image digest: equals the reference when no temporary directory can be made (base#2783)` | - |
+| `tool image digest: equals the reference when the temporary directory is full (base#2783)` | - |
+| `tool image digest: a file that disappears before it is read is refused by name (base#2783)` | - |
+| `tool image digest: a name holding a newline is refused, not hashed as two names (base#2783)` | - |
+| `tool image digest: a file missing during the batch read and back right after is still refused by name (base#2783)` | - |
+| `tool image digest: a file missing only while the last partial batch is read is refused by name and leaves no files behind (base#2783)` | - |
+| `tool image digest: a fixed input keeps its fixed digest (base#2783)` | - |
+| `tool image digest: a file that exists but cannot be read is refused by name (base#2783)` | - |
+| `tool image digest: a full temporary directory leaves no files and no messages behind (base#2783)` | - |
+| `tool image digest: a file list redirection failure exits non-zero and leaves no temp dir (base#2783)` | - |
+| `tool image digest: SIGINT mid-digest exits 130, removes temp dir and preserves caller traps (base#2783)` | - |
+| `tool image digest: SIGTERM mid-digest exits 143, removes temp dir and preserves caller traps (base#2783)` | - |
+| `tool image digest: persistently unreadable files keep the filename and cat error reason (base#2783)` | - |
+| `tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)` | - |
+| `tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)` | - |
 
 ### test/bats/unit/project_reclaim_spec.bats (44)
 
@@ -8244,7 +8315,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: hadolint job runs the driver, not the hadolint-action (#650)` | - |
 | `workflows: no step runs a lint on the host, whatever the spelling (base#1412)` | base#1412, the negative half. No step of any workflow may reach a lint on the host: that is the parity the local gate and CI share, and it is decided by what the step does when bash runs it, so no spelling of a host arm is invisible to it. |
 | `self-test.yaml: every lint job runs its lint inside the test-tools image (base#1412)` | base#1412, the positive half. Not linting on the host would also be satisfied by a lint job that stopped linting. Each lint job has to reach the image the one way every image job does and run its lint there: the probe has to see `compose run ... ci` with LINT_ONLY=1 under the workflow's own TEST_TOOLS_IMAGE, which is the image compose.yaml's `ci` service runs. |
-| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context (a `cat` per file); the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
+| `lint probe: a probe step that reaches compose never resolves the config generator image (base#2411)` | base#2411, a bats dispatch is the step that reaches the real _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns early); it resolves the config generator image, which hashes the whole build context; the probe records lint dispatches and never runs bats, so it must not run it. The check is that the resolve does not happen (a sentinel config_gen_resolve leaves when called), never how long the probe took (base#2430). The control run proves the sentinel does fire when the stub is absent. |
 | `lint probe: a shard step does not compute the shard partition (base#2493)` | base#2493, the two base#1412 lint tests run every `test.sh` step of self-test.yaml, and 64 of the 90 step runs they make are the bats-unit and coverage shard steps. Each of those started by computing the shard's partition of the spec files (_prev_release_spec_in_shard), to decide whether the compose dispatch needs the previous-release fixture, which is no lint question and costs about two of the three seconds a step took (measured by running one shard step with and without the answer stubbed). The check is a mark the root's partition function leaves at every call (base#2430: how many times it ran, never how long): a probed shard step must leave none. The control sources the same test.sh and calls the function once, so a mark that is never written cannot pass the check. |
 | `lint probe: a host lint is seen under every spelling, and --lint is not one (base#1412)` | the spellings that each got past the text parser this probe replaces (review rounds 1-3 of base#1412), plus the two host paths a parser of flags never modelled at all: `--ci` run on the host, and a host group. Every one of them must land in the host log, and the plain `--lint` form must not. |
 | `lint probe: a host lint on any one matrix leg is seen (base#1412)` | base#1412 review round 4. A matrix job runs its steps once per leg, and a step can take a host arm on one leg only. Every leg the runner would run has to be run here: the cartesian product of the matrix's lists, less `exclude`, with `include` merged into the legs it matches or added as legs of its own. |
@@ -8348,7 +8419,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (246)
+### test/bats/unit/setup_cmd_spec.bats (257)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -8374,6 +8445,17 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `reset prints a working numbered restore command in each locale (#2732)` | - |
 | `reset reuses identical backups beyond a numbering gap (#2732)` | - |
 | `reset preserves all three originals and numbers changed copies (#2732)` | - |
+| `apply rejects an explicitly supplied invalid group with format guidance (#2958)` | - |
+| `apply repairs a generated file containing an unquoted group (#2958)` | - |
+| `apply substitutes grp for a GID that has no group name (#2958)` | - |
+| `apply explains the generated group once in each language (#2958)` | - |
+| `apply repairs an unquoted group while the host group is still unusable (#2958)` | - |
+| `apply keeps a usable group without mentioning it (#2958)` | - |
+| `apply preserves hash, right bracket, trailing dollar, and other usable groups through env round-trip (#2958)` | - |
+| `apply accepts an explicitly supplied group holding a hash, right bracket, or trailing dollar (#2958)` | - |
+| `apply rejects unsupported expansions in TZ and APT_MIRROR build args before writing (#2958)` | - |
+| `apply skips unparseable lines in a prior generated file, names the file, and regenerates while other commands fail (#2958)` | - |
+| `apply keeps the values after unparseable lines in a prior generated file and names the file once (#2958)` | - |
 | `main no-arg prints help and exits 0 (#49 Phase B-4 BREAKING)` | - |
 | `main legacy flag-only invocation now errors (#49 Phase B-4 BREAKING)` | - |
 | `main apply subcommand regenerates .env + compose.yaml` | - |
@@ -8723,7 +8805,7 @@ heredocs must advertise `setup.toml`, and no shipped text may still say
 | `_load_setup_conf_full answers non-zero with nothing loaded when the TOML parse fails (base#1398)` | The projection every key-level reader goes through. Without the refusal a malformed setup.toml loads as zero keys with success, so a broken file is indistinguishable from an empty one (base#1398). |
 | `setup.local.toml: CONTEXT.md names what writes it instead of calling it untouched (base#2597)` | - |
 
-### test/bats/unit/setup_detect_spec.bats (53)
+### test/bats/unit/setup_detect_spec.bats (56)
 
 Mirrors `lib/setup_detect.sh`. Isolated host-detection units:
 `detect_user_info`, `detect_hardware`, `detect_docker_hub_user`,
@@ -8737,6 +8819,9 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `detect_user_info uses USER env when set` | - |
 | `detect_user_info falls back to id -un when USER unset` | - |
 | `detect_user_info sets group uid gid correctly` | - |
+| `detect_user_info preserves usable groups and substitutes grp with the host GID (#2958)` | - |
+| `detect_user_info substitutes grp for a group name longer than 32 characters (#2958)` | - |
+| `detect_user_info preserves hash, right bracket, trailing dollar, and other usable group names (#2958)` | - |
 | `detect_hardware returns uname -m output` | - |
 | `detect_docker_hub_user uses docker info username when logged in` | - |
 | `detect_docker_hub_user falls back to USER when docker returns empty` | - |
@@ -8788,6 +8873,93 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `_setup_ssh_x11_cookie returns 1 with warning when nmerge pipe exits non-zero (#688)` | - |
 | `_setup_ssh_x11_cookie returns 1 with warning when xauth is not installed (#321)` | - |
 
+### test/bats/unit/setup_env_handover_spec.bats (82)
+
+| Test | Description |
+|------|-------------|
+| `apply moves a hand-written .env to .env.local and compose loads its values (base#2843)` | - |
+| `apply migration notice names the command that regenerates .env (base#1355)` | - |
+| `apply migration notice names differing setup.toml keys in every language without values (base#2843)` | - |
+| `the json log of a moved .env names differing setup.toml keys without values (base#2843)` | - |
+| `apply migration notice compares quoted, export and colon values as compose loads them (base#2843)` | - |
+| `apply over an existing .env.generated still moves a hand-written .env (base#2843)` | - |
+| `apply treats the marker below the first line as hand-written (base#2843)` | - |
+| `apply keeps the lines of a comment-only hand-written .env (base#2843)` | - |
+| `apply replaces an empty .env without a backup (base#2843)` | - |
+| `apply does not report an empty .env as moved (base#2843)` | - |
+| `apply with no .env scaffolds .env.local without user keys or a move notice (base#2843)` | - |
+| `a refused apply leaves a hand-written .env where it was (base#2843)` | - |
+| `apply with .env.local sets .env aside as .env.bak and changes neither content (base#2843)` | - |
+| `apply keeps an existing .env.bak and takes the next number (base#2843)` | - |
+| `apply stores no second copy of a .env that a backup already holds (base#2843)` | - |
+| `every later apply repeats the warning about the set-aside .env (base#2843)` | - |
+| `the warning stops once .env.local has every variable of the backup (base#2843)` | - |
+| `the warning stops once the backup is deleted (base#2843)` | - |
+| `a moved .env keeps its mode (base#2843)` | - |
+| `the backup of a set-aside .env is no more open than the file was (base#2843)` | - |
+| `apply hides every .env backup from git and docker in a repo with old ignore lists (base#2843)` | - |
+| `apply hides the .env backup in a repo with no ignore files (base#2843)` | - |
+| `apply moves a symlinked .env as a link and leaves its target alone (base#2843)` | - |
+| `apply sets a symlinked .env aside and leaves its target alone (base#2843)` | - |
+| `apply keeps a dangling .env link and writes nothing through it (base#2843)` | - |
+| `apply keeps the values when .env.local is a link to .env (base#2843)` | - |
+| `apply does not take a link to .env for its backup (base#2843)` | - |
+| `apply leaves the other name of a hard linked .env alone (base#2843)` | - |
+| `apply skips a dangling link at a backup name and takes the next number (base#2843)` | - |
+| `apply refuses to write a backup over a directory and leaves .env alone (base#2843)` | - |
+| `apply leaves the git index alone when .env is tracked (base#2843)` | - |
+| `a refused apply with both files leaves them as they were (base#2843)` | - |
+| `apply moves a .env that only has export or colon lines (base#2843)` | - |
+| `apply moves a read-only .env with its mode (base#2843)` | - |
+| `later applies leave the moved file alone (base#2843)` | - |
+| `apply does not name a variable .env.local already sets to another value (base#2843)` | - |
+| `apply stops and keeps .env when the repo lock cannot be taken (base#2843)` | - |
+| `apply stops and keeps .env when .env.local is a dangling link (base#2843)` | - |
+| `apply does not turn a dangling .env link into .env.local (base#2843)` | - |
+| `a refused apply leaves a dangling .env link in place (base#2843)` | - |
+| `apply refuses to replace a linked compose.yaml and keeps .env (base#2843)` | - |
+| `apply keeps .env when a linked .gitignore cannot be updated (base#2843)` | - |
+| `apply keeps .env when a linked .dockerignore cannot be updated (base#2843)` | - |
+| `apply hides an earlier .env.bak when it saves no new backup (base#2843)` | - |
+| `apply hides an earlier numbered backup when it saves no new backup (base#2843)` | - |
+| `the warning does not read a link named like a backup (base#2843)` | - |
+| `a file that only looks like a numbered backup is neither reused nor named (base#2843)` | - |
+| `the warning names export and colon variables of the backup (base#2843)` | - |
+| `apply says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `apply says where it saved a comment-only .env when .env.local exists (base#2843)` | - |
+| `the backup reset takes of a generated .env raises no warning (base#2843)` | - |
+| `the backup of an old cache layout .env raises no warning (base#2843)` | - |
+| `the first apply over an old cache layout .env raises no handover warning (base#2843)` | - |
+| `apply keeps and names a variable the user added to the generated .env (base#2843)` | - |
+| `the warning about an added variable stops once .env.local has it (base#2843)` | - |
+| `changing a setup.toml default does not re-warn about a resolved generated backup (base#2843)` | - |
+| `changing a setup.toml default keeps reminding only about the added variable (base#2843)` | - |
+| `apply backs up a generated .env whose value was edited and says so (base#2843)` | - |
+| `a user-edited default in a checksummed .env keeps reminding after setup.toml changes (base#2843)` | - |
+| `a user-edited default in a checksummed .env still reminds when setup.toml also changed (base#2843)` | - |
+| `a hand-written .env key matching a setup.toml default keeps reminding after default changes (base#2843)` | - |
+| `apply backs up a generated .env with an added comment line and says so (base#2843)` | - |
+| `apply regenerates an untouched .env with no backup and no notice (base#2843)` | - |
+| `apply after a setup.toml change updates an untouched .env with no backup (base#2843)` | - |
+| `apply takes an untouched .env without a checksum with no backup (base#2843)` | - |
+| `apply over an untouched no-checksum .env after a default change does not suggest copying or keep reminding (base#2843)` | - |
+| `apply saves a no-checksum .env whose value and default both changed and says so once (base#2843)` | - |
+| `a no-checksum .env keeps reminding about an added variable but not a changed default (base#2843)` | - |
+| `apply finds a line added to a .env that has no checksum (base#2843)` | - |
+| `apply finds a value edited in a .env that has no checksum (base#2843)` | - |
+| `the backup of an edited generated .env is no more open than the file was (base#2843)` | - |
+| `apply backs up a .env with cache metadata even when .env.generated exists (base#2843)` | - |
+| `apply raises no warning about the backup rc9 gen-conf --force left (base#2843)` | - |
+| `apply still names what the user added or edited before rc9 gen-conf --force (base#2843)` | - |
+| `apply still names a hand-written backup that repeats a setup.toml.bak entry (base#2843)` | - |
+| `apply still names a quoted hand-written backup that has no header (base#2843)` | - |
+| `the warning prints no part of a multi-line quoted value (base#2843)` | - |
+| `the warning names a multi-line variable without its value (base#2843)` | - |
+| `apply keeps and names a variable the user added to an old cache .env (base#2843)` | - |
+| `an untouched old cache .env with every optional section raises no warning (base#2843)` | - |
+| `the warning says in every language that deleting the backup stops it (base#2843)` | - |
+| `the json log records name the variables and the backup but no value (base#2843)` | - |
+
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
 | Test | Description |
@@ -8798,7 +8970,29 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
-### test/bats/unit/setup_spec.bats (157)
+### test/bats/unit/setup_set_comments_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `setup set keeps trailing comment on scalar key and environment entry (#2982)` | - |
+| `setup set keeps trailing comments on single-line triple-quoted strings (#2982)` | - |
+| `setup set tells hashes after unpaired quotes in single-line triple-quoted strings from comments (#2982)` | - |
+| `setup set preserves hash inside double-quoted, single-quoted, escaped and tight-comment values (#2982)` | - |
+| `setup set keeps per-key comments, key order and standalone comments in array entries (#2982)` | - |
+| `setup set preserves inline comments across all array-of-tables families (#2982)` | - |
+| `setup set adds new array fields after last key or under header when block has no keys (#2982)` | - |
+| `setup set turns removed array field comment into standalone line in place (#2982)` | - |
+| `setup set --local keeps inline comments identically to setup.toml (#2982)` | - |
+| `setup set keeps comments whose own text holds hashes, quotes and shell characters (#2982)` | - |
+| `setup set tells hash values from comments in single-quoted, escaped, tight and removed array fields (#2982)` | - |
+| `setup set adds a missing port or context field after the commented field it has (#2982)` | - |
+| `setup set drops multiline continuation text with hash when rewriting array entry (#2982)` | - |
+| `setup set keeps only real trailing comment after multiline basic string in array entry (#2982)` | - |
+| `setup set keeps only real trailing comment after multiline literal string in array entry (#2982)` | - |
+| `setup set ignores header-like line inside multiline string when updating next array entry (#2982)` | - |
+| `setup set ignores header-like line inside multiline string when counting array entries (#2982)` | - |
+
+### test/bats/unit/setup_spec.bats (138)
 
 The `setup.sh` orchestrator spec. `main` subcommand dispatch (`set` / `show`
 / `remove` for `[logging]` #328 and `[lifecycle]` #478, `reset`, `--lang` /
@@ -9175,9 +9369,8 @@ defined as "runs on every stage". So every spec lands in `shared/` --
 deciding which ones belong to one stage is a per-repo judgement this
 migration deliberately does not make.
 
-Apply policy follows _migrate_env_to_local: a shape it recognises is healed
-idempotently; anything ambiguous is warned about and left alone, never
-force-rewritten.
+Apply policy: a shape it recognises is healed idempotently; anything
+ambiguous is warned about and left alone, never force-rewritten.
 
 | Test | Description |
 |------|-------------|
@@ -9560,7 +9753,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (44)
+### test/bats/unit/stop_sh_spec.bats (45)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -9628,6 +9821,7 @@ runs).
 | `stop.sh prints a command that works when the other checkout has no justfile (base#1550)` | - |
 | `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
+| `stop.sh handles unquoted group names and rejects unparseable env lines without executing commands (#2958)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
@@ -10824,7 +11018,7 @@ unification (#178: dialog also drops `--extra-button`)
 | `_tui_backend: an ambient TUI_OK_LABEL / TUI_CANCEL_LABEL does not reach the backend (#895)` | - |
 | `_tui_menu omits --extra-button / --extra-label on whiptail even when TUI_EXTRA_LABEL is set` | - |
 
-### test/bats/unit/tui_editor_flow_spec.bats (116)
+### test/bats/unit/tui_editor_flow_spec.bats (122)
 
 `tui_flow_spec.bats` proves the setup_tui.sh menus DISPATCH -- it spies on
 each section editor and asserts the right one was reached. What those
@@ -11032,6 +11226,12 @@ the shipped tree rather than kept as a roster
 | `_render_advanced_menu: no per-stage row when the Dockerfile has no extra stage` | the other half of that condition. A Dockerfile whose only stage is the baseline has nothing for the per-stage editor to edit, so the row must not be offered at all. |
 | `_edit_stage_list: an entry already in the config is offered and can be edited` | a stage list built only from pending overrides would not OFFER the entries already in setup.conf, and the user would have to retype a mount to change it. The row has to be rendered -- asserted here, because the queue would dispatch the click either way -- and editing it has to replace the value rather than append a second entry. |
 | `_list_dockerfile_stages_available: a stage named twice is offered once` | a Dockerfile that names one stage twice (a later `FROM ... AS extra` refining an earlier one) must offer that stage once; a duplicated row makes the per-stage menu look like there are two independent stages. |
+| `_commit_and_setup: scalar and hash-containing updates keep trailing comments (#2982)` | - |
+| `_commit_and_setup: array updates keep per-key comments, order, additions and removed-field comments (#2982)` | - |
+| `_commit_and_setup: output matches setup set on identical edits with inline comments (#2982)` | - |
+| `_commit_and_setup: editing one array entry keeps the comments of its untouched siblings (#2982)` | - |
+| `_commit_and_setup: hashes and quotes in comments and array fields stay on their side (#2982)` | - |
+| `_commit_and_setup: every array-of-tables family keeps its inline comments (#2982)` | - |
 
 ### test/bats/unit/tui_flow_spec.bats (107)
 
