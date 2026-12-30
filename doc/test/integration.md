@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **863 tests**.
+Integration specs under `test/bats/integration/`: **864 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1494,7 +1494,7 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 
-### test/bats/integration/init_symlink_kept_spec.bats (8)
+### test/bats/integration/init_symlink_kept_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -1506,6 +1506,7 @@ the unit `tui_spec`.
 | `test_warning_event 既有 repo 以已登錄事件警告目標存在的連結` | - |
 | `test_mixed_files 既有 repo 有連結和自訂檔案時照常建立其他範本` | - |
 | `test_dockerfile_dangling 新 repo 遇到失效的 Dockerfile 連結仍中止且保留 README` | - |
+| `test_event_every_path 新 repo 的每個範本連結都發出相同的警告事件` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (11)
 

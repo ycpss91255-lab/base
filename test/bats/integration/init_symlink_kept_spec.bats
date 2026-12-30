@@ -150,3 +150,20 @@ check_links() {
   [[ ! -e "$outside/Dockerfile.target" ]]
   [[ "$(cat README.md)" == original ]]
 }
+
+@test "test_event_every_path 新 repo 的每個範本連結都發出相同的警告事件" {
+  local paths=("${existing[@]}" "${scaffold[@]}" script/entrypoint.sh) path target events line
+  plant_links "${paths[@]}"
+  for path in "${paths[@]}"; do
+    echo original > "$(readlink "$path")"
+  done
+  run env LOG_FORMAT=json bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  events="$(grep -F '"body":"init_symlink_kept"' <<< "$output" | grep -F '"severity_text":"WARN"')"
+  for path in "${paths[@]}"; do
+    target="$(readlink "$path")"
+    echo "Checking $path -> $target"
+    line="$(grep -F "$target" <<< "$events")"
+    [[ "${line//"$target"/}" == *"$path"* ]]
+  done
+}
