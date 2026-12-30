@@ -794,3 +794,22 @@ jobs:
 YAML
   _expect_publishers check.yml:publisher
 }
+
+@test "publish_capability: distinguishes compose push from an env filename (#1082)" {
+  _write_release_workflow
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  benign: {runs-on: ubuntu-latest, steps: [{run: docker compose --env-file push.env up}]}
+YAML
+  run --separate-stderr python3 "$SCRIPT" "$WF_DIR" main.yaml
+  local up_status="$status"
+
+  cat > "$WF_DIR/check.yml" <<'YAML'
+on: push
+jobs:
+  publisher: {runs-on: ubuntu-latest, steps: [{run: docker compose --env-file .env push}]}
+YAML
+  _expect_publishers check.yml:publisher
+  assert_equal "$up_status" 0
+}

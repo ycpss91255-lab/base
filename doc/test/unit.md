@@ -6673,7 +6673,7 @@ fallback is present.
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 
-### test/bats/unit/publish_capability_spec.bats (24)
+### test/bats/unit/publish_capability_spec.bats (25)
 
 | Test | Description |
 |------|-------------|
@@ -6701,6 +6701,7 @@ fallback is present.
 | `publish_capability: ignores separators inside quotes when checking commands (#1082)` | - |
 | `publish_capability: checks publishing across GitHub expressions (#1082)` | - |
 | `publish_capability: distinguishes crane auth login from logout (#1082)` | - |
+| `publish_capability: distinguishes compose push from an env filename (#1082)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
