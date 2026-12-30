@@ -128,8 +128,10 @@ _setup_check_drift() {
   fi
 
   _announce_template_default_fallback "${_base_path}"
-  _setup_finish_ini "${_base_path}" check || return 1
-  _check_setup_drift "${_base_path}"
+  local _pending=0
+  _setup_finish_ini "${_base_path}" check || _pending=1
+  _check_setup_drift "${_base_path}" || return 1
+  return "${_pending}"
 }
 
 # ════════════════════════════════════════════════════════════════════

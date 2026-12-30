@@ -2502,7 +2502,9 @@ _setup_apply() {
   # On 2 the staging dir holds the only copy of the previous set.
   (( _commit_rc == 2 )) || rm -rf -- "${_stage_dir}"
   (( _commit_rc == 0 )) || return 1
-  _setup_finish_ini "${_base_path}" apply || return 1
+  if (( ! _output_set )); then
+    _setup_finish_ini "${_base_path}" apply || return 1
+  fi
   if [[ -n "${_legacy_backup}" && "${_quiet}" -eq 0 ]]; then
     _config_backup_notice setup "${_container_env_file}" "${_legacy_backup}"
   fi

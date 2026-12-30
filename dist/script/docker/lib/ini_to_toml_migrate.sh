@@ -671,7 +671,10 @@ _ini_digest() {
 }
 
 _ini_conversion_path() {
-  git -C "$1" rev-parse --path-format=absolute --git-path "base-converted$2"
+  local _path
+  _path="$(git -C "$1" rev-parse --git-path "base-converted$2")" || return 1
+  [[ "${_path}" == /* ]] || _path="${1%/}/${_path}"
+  printf '%s\n' "${_path}"
 }
 
 _ini_upgrade_notice() {
@@ -695,15 +698,14 @@ _ini_upgrade_notice() {
 }
 
 _ini_upgrade_convert() {
-  local _root="$1" _src="$2" _dst="$3" _record _before _after _base
-  local _ini="$1/$2" _toml="$1/$3" _old_ini="" _old_toml="" _old_base=""
+  local _root="$1" _src="$2" _dst="$3" _record _before _after
+  local _ini="$1/$2" _toml="$1/$3" _old_ini _old_toml
   _record="$(_ini_conversion_path "${_root}" "${_src}")" || return 1
-  _base="$(git -C "${_root}" rev-parse HEAD^1)" || return 1
   _before="$(_ini_digest "${_ini}")" || return 1
   if [[ -e "${_toml}" || -L "${_toml}" ]]; then
     if [[ ! -L "${_toml}" && -f "${_toml}" && -f "${_record}" ]] &&
-        read -r _old_ini _old_toml _old_base < "${_record}" &&
-        [[ "${_old_base}" == "${_base}" && "${_old_toml}" == "$(_ini_digest "${_toml}")" ]]; then
+        read -r _old_ini _old_toml _ < "${_record}" &&
+        [[ -n "${_old_toml}" && "${_old_toml}" == "$(_ini_digest "${_toml}")" ]]; then
       if [[ "${_old_ini}" == "${_before}" ]]; then
         _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
         return
@@ -716,7 +718,7 @@ _ini_upgrade_convert() {
   fi
   _ini_to_toml_convert "${_ini}" "${_toml}" || return 1
   _after="$(_ini_digest "${_toml}")" || return 1
-  printf '%s %s %s\n' "${_before}" "${_after}" "${_base}" > "${_record}" || return 1
+  printf '%s %s\n' "${_before}" "${_after}" > "${_record}" || return 1
   _ini_to_toml_record "${_dst}"
   _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
 }
@@ -734,6 +736,7 @@ _ini_upgrade_finish() {
         git -C "${_root}" ls-files --error-unmatch -- "${_src}" >/dev/null 2>&1; then
       _ini_upgrade_notice setup "${_src}" "${_dst}" upgrade_source_ignored >&2
     elif [[ "${_mode}" == check ]]; then
+      _ini_upgrade_notice setup "${_src}" "${_dst}" upgrade_source_kept >&2
       _rc=1
     else
       _bak="$(_config_backup_path "${_ini}")" || return 1
