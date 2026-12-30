@@ -3498,7 +3498,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (195)
+### test/bats/unit/dockerfile_migrate_spec.bats (196)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3681,6 +3681,7 @@ force-rewrite).
 | `migration (bringup-residue): silent when the repo has no bringup at all (#945)` | A bringup is optional under the orchestrator, so the absent file is a supported shape and not an error. It is also the case a naive implementation turns into a stray grep diagnostic on stderr during an otherwise clean upgrade |
 | `apply_migrations: an un-migrated repo keeps the entrypoint model it runs (#945)` | The claim a consumer actually cares about, asserted through the real dispatcher rather than the detect/apply pair: `just upgrade` as a whole leaves a repo running the model it was running. The pair-level tests cannot see a SIBLING migration rewriting the same files -- the sc1090 one does, which is why the entrypoint is compared over its code lines and the three surviving lines are named individually so an emptied file cannot pass |
 | `migration 5 (hadolint): DL3007 pins alpine to the series this repo pins (#567)` | The series written into a consumer's Dockerfile is the one this repo builds, tests and dates |
+| `migration 5 (hadolint): DL3007 pins bats to the version this repo pins (#2546)` | - |
 | `migration 5 (hadolint): DL3007 leaves an already-pinned alpine alone (#567)` | Healing `:latest` is a lint fix; retagging a deliberate pin is not |
 | `migration 5 (hadolint): DL3066 inline ignore before a literal USER root (#946)` | hadolint binds an ignore to the next LINE, so the pragma must sit directly above the instruction |
 | `migration 5 (hadolint): DL3066 extends an existing pragma rather than displacing it (#946)` | The real downstream shape already has `# hadolint ignore=DL3002` there; inserting between would re-arm it |

@@ -3521,6 +3521,21 @@ EOF
     "the DL3007 migration writes alpine:${_written} into a consumer's Dockerfile while this repo pins alpine:${_pinned}. A literal in a sed is a pin nobody re-reads: it would keep installing an end-of-life base into downstream repos long after this repo moved off it. Bump the sed in _migrate_hadolint_apply to match, and the dated expiry beside ARG ALPINE_VERSION covers both."
 }
 
+@test "migration 5 (hadolint): DL3007 pins bats to the version this repo pins (#2546)" {
+  local _pinned _written
+  _pinned="$(sed -n 's|^ARG BATS_VERSION=\(.*\)$|\1|p' \
+    /source/dockerfile/Dockerfile.test-tools)"
+  [[ -n "${_pinned}" && "${_pinned}" != *$'\n'* ]] || fail \
+    "could not read ARG BATS_VERSION from dockerfile/Dockerfile.test-tools"
+
+  printf 'FROM bats/bats:latest AS bats-helper\n' > "${DF}"
+  run bash -c "$(_src); _migrate_hadolint_apply '${DF}'"
+  assert_success
+  _written="$(sed -n 's|^FROM bats/bats:\([^[:space:]]*\).*|\1|p' "${DF}")"
+  [[ "${_written}" == "${_pinned}" ]] || fail \
+    "the DL3007 migration writes bats/bats:${_written} while this repo pins bats/bats:${_pinned}"
+}
+
 # why: Healing `:latest` is a lint fix; retagging a deliberate pin is not
 @test "migration 5 (hadolint): DL3007 leaves an already-pinned alpine alone (#567)" {
   printf 'FROM alpine:3.19 AS lint-tools\n' > "${DF}"
