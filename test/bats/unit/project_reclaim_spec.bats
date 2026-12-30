@@ -700,6 +700,51 @@ EOF
   chmod +x "${BIN_DIR}/cat"
 }
 
+_two_pinned_tags() {
+  local _other="${TEMP_DIR}/other"
+  mkdir -p "${_other}/dockerfile"
+  printf 'FROM debian\n' > "${_other}/dockerfile/Dockerfile.test-tools"
+  {
+    _net n1 "${_other}" 86400
+    printf 'image|i0|%s||10|\n' "$(_tag $'FROM alpine\n')"
+    printf 'image|i1|%s||9999|\n' "$(_tag $'FROM debian\n')"
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+}
+
+@test "tag retention forwards successful Dockerfile read diagnostics to stderr and keeps both pins" {
+  _two_pinned_tags
+  cat > "${BIN_DIR}/cat" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${2-}" == "${TEMP_DIR}/other/dockerfile/Dockerfile.test-tools" ]]; then
+  printf 'peer read notice\n' >&2
+fi
+exec /bin/cat "$@"
+EOF
+  chmod +x "${BIN_DIR}/cat"
+  run --separate-stderr bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  assert_success
+  [[ "${stderr}" == *"peer read notice"* ]]
+  refute_output --partial "peer read notice"
+  run cat "${DOCKER_REMOVED}"
+  assert_output "image test-tools:222222222222"
+}
+
+@test "tag retention reports the unreadable file on stderr before refusing retirement" {
+  local _other="${TEMP_DIR}/other"
+  _copy_input "${_other}"
+  ln -s /proc/self/mem "${_other}/payload"
+  {
+    _net n1 "${_other}" 86400
+    printf 'image|i2|test-tools:222222222222||8888|\n'
+  } > "${DOCKER_STATE}"
+  run --separate-stderr bash -c "source ${LIB}; _reclaim_tool_tags '${ROOT}' 0"
+  assert_failure 1
+  [[ "${stderr%%retiring no tooling tags*}" == *"${_other}/payload"* ]]
+  [[ "${stderr}" == *"retiring no tooling tags"* ]]
+  [[ ! -s "${DOCKER_REMOVED}" ]]
+}
+
 @test "tag retention refuses an unreadable input in a surviving checkout" {
   local _other="${TEMP_DIR}/other"
   _copy_input "${_other}"

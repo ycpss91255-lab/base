@@ -6562,7 +6562,7 @@ here with no daemon.
 | `tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)` | - |
 | `tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)` | - |
 
-### test/bats/unit/project_reclaim_spec.bats (49)
+### test/bats/unit/project_reclaim_spec.bats (51)
 
 | Test | Description |
 |------|-------------|
@@ -6600,6 +6600,8 @@ here with no daemon.
 | `the pinned tag set is the invoking tree plus every live checkout` | - |
 | `tag retention ABORTS when a live checkout's tooling inputs cannot be resolved` | a pin it cannot compute is unknown, not absent, and unknown must not become a reason to delete |
 | `a live checkout with no tooling Dockerfile pins nothing and does not stop the retention` | the answer the abort above must stay distinguishable from: no Dockerfile is no pin, not an unknown one |
+| `tag retention forwards successful Dockerfile read diagnostics to stderr and keeps both pins` | - |
+| `tag retention reports the unreadable file on stderr before refusing retirement` | - |
 | `tag retention refuses an unreadable input in a surviving checkout` | - |
 | `tag retention refuses when the invoking checkout disappears during a read` | - |
 | `tag retention refuses when only an input of a surviving checkout disappears during a read` | - |
