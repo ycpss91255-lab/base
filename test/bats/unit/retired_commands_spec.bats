@@ -299,3 +299,19 @@ $output"
     fi
   done
 }
+
+@test "git column and color preferences leave warnings unchanged" {
+  printf '%s\n' 'just build-x' 'just build' > README
+  git add README
+  _scan
+  _expect README 2 'just build' 'just docker build'
+  assert_equal "${#lines[@]}" 2
+  local baseline setting
+  baseline="$(cut -d ' ' -f 2- <<< "$output")"
+  for setting in grep.column=true color.ui=always; do
+    git config "${setting%=*}" "${setting#*=}"
+    _scan
+    assert_equal "$(cut -d ' ' -f 2- <<< "$output")" "$baseline"
+    git config --unset "${setting%=*}"
+  done
+}
