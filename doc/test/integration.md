@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **855 tests**.
+Integration specs under `test/bats/integration/`: **865 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1493,6 +1493,21 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+
+### test/bats/integration/init_symlink_kept_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `test_existing_dangling 既有 repo 保留失效連結並逐一警告` | - |
+| `test_resync_index 升級只暫存實際安裝的檔案` | - |
+| `test_new_dangling 新 repo 保留失效的範本連結並逐一警告` | - |
+| `test_entrypoint_dangling 新 repo 遇到失效的入口連結仍完成初始化` | - |
+| `test_live_links 新 repo 保留連結目標的內容和權限並逐一警告` | - |
+| `test_warning_event 既有 repo 以已登錄事件警告目標存在的連結` | - |
+| `test_mixed_files 既有 repo 有連結和自訂檔案時照常建立其他範本` | - |
+| `test_dockerfile_dangling 新 repo 遇到失效的 Dockerfile 連結仍中止且保留 README` | - |
+| `test_event_every_path 新 repo 的每個範本連結都發出相同的警告事件` | - |
+| `test_relative_target 警告使用相對於 repo 的路徑和連結原本的目標` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (11)
 
