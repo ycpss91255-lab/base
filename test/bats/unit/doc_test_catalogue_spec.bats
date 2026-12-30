@@ -383,6 +383,22 @@ The unit suite holds **648**.
 EOF
 }
 
+@test "doc-catalogue: reject a bold count beside any word for tests, in any case (base#2643)" {
+  _load_catalogue
+  _reject_catalogue <<'EOF'
+This level runs **1** test.
+This level runs **648** tests.
+This level runs **1** spec.
+This level runs **54** specs.
+Both suites hold **648**.
+The total is **648**.
+Totals: **648**.
+This level covers **1** case.
+This level covers **648** cases.
+UNIT SPECS: **54**.
+EOF
+}
+
 @test "doc-catalogue: allow a count of test-related options (base#2643)" {
   _accept_prose 'Use 2 test-related options.'
 }
