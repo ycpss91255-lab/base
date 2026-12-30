@@ -410,3 +410,42 @@ $output"
     rm "$file"
   done
 }
+
+_awk_engines() {
+  command -v mawk >/dev/null || fail "missing mawk"
+  echo mawk
+  if command -v gawk >/dev/null; then echo gawk; fi
+  if command -v busybox >/dev/null; then echo busybox; fi
+}
+
+_use_awk() {
+  local dir="$BATS_TEST_TMPDIR/$1" cmd
+  cmd="$(command -v "$1")"
+  [[ "$1" == busybox ]] && cmd+=" awk"
+  mkdir "$dir"
+  printf '#!/bin/sh\nexec %s "$@"\n' "$cmd" > "$dir/awk"
+  chmod +x "$dir/awk"
+  PATH="$dir:$PATH"
+}
+
+@test "awk engines agree on wrapper arguments CRLF and embedded scripts" {
+  local engines engine baseline original="$PATH"
+  engines="$(_awk_engines)" || fail "$engines"
+  printf '%s\n' 'just build' 'just build-x' 'just docker exec printf --no-env' \
+    './run.sh -t runtime --no-env' $'just run\r' '[build](./build.sh)' '$(./run.sh)' \
+    './build.sh # then ./stop.sh' > README
+  git add README
+  for engine in $engines; do
+    PATH="$original"
+    echo "engine=$engine"
+    _use_awk "$engine"
+    _scan
+    _expect README 1 'just build' 'just docker build'
+    refute_output --partial 'README:2:'
+    if [[ "$engine" == mawk ]]; then
+      baseline="$(cut -d ' ' -f 2- <<< "$output")"
+    else
+      assert_equal "$(cut -d ' ' -f 2- <<< "$output")" "$baseline"
+    fi
+  done
+}

@@ -7559,7 +7559,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
-### test/bats/unit/retired_commands_spec.bats (23)
+### test/bats/unit/retired_commands_spec.bats (24)
 
 | Test | Description |
 |------|-------------|
@@ -7586,6 +7586,7 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `CRLF and LF produce identical retired command warnings` | - |
 | `links substitutions and comments preserve script references` | - |
 | `default makefiles and explicit CI makefiles suppress commands independently` | - |
+| `awk engines agree on wrapper arguments CRLF and embedded scripts` | - |
 
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 
