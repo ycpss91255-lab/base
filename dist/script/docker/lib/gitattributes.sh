@@ -47,11 +47,6 @@ _gitattributes_marker_end() {
 #
 #   `* text=auto eol=lf` is the rule: a file git detects as text is stored
 #   with LF and checked out with LF, whatever core.autocrlf says.
-#   `*.bat` / `*.cmd` are the two types that must reach a Windows shell
-#   with CRLF. The `binary` lines name
-#   types `text=auto` already detects from their content -- they are
-#   listed so the answer does not rest on a heuristic over the first few
-#   kilobytes of a file.
 #
 #   base's own root .gitattributes opens with this block too, and
 #   gitattributes_sync_spec holds the two to byte equality, so the rule base
