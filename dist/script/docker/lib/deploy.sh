@@ -1215,32 +1215,34 @@ _deploy_proc_start() {
   local _stat
   _stat="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
   local -a _fields
-  read -ra _fields <<< "${_stat##*) }"
+  IFS=' ' read -ra _fields <<< "${_stat##*) }"
   [[ ${_fields[19]:-} =~ ^[0-9]+$ ]] || return 1
   printf '%s' "${_fields[19]}"
 }
 
 _deploy_owner_record() {
-  local _start _boot _ns _machine
+  local _start _boot _ns _machine _host
   [[ /proc/self -ef "/proc/$BASHPID" ]] || return 1
   _start="$(_deploy_proc_start "$1")" || return 1
-  read -r _boot < /proc/sys/kernel/random/boot_id || return 1
+  IFS= read -r _boot < /proc/sys/kernel/random/boot_id || return 1
   _ns="$(readlink /proc/self/ns/pid)" || return 1
+  _host="$(uname -n)" || return 1
   _machine="$(cat /etc/machine-id 2>/dev/null)" || _machine=-
   [[ $_machine =~ ^[a-f0-9]{32}$ && $_machine != 00000000000000000000000000000000 ]] || _machine=-
-  printf '1:%s:%s:%s:%s:%s:%s\n' "$EUID" "$1" "$_start" "$_boot" "${_ns//[!0-9]/}" "$_machine"
+  printf '2:%s:%s:%s:%s:%s:%s:%s\n' "$EUID" "$1" "$_start" "$_boot" "${_ns//[!0-9]/}" "$_machine" "$_host"
 }
 
 _deploy_owner_gone() {
   local _uuid='[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}'
-  local _pattern="^1:$EUID:[1-9][0-9]{0,6}:[0-9]+:$_uuid:[1-9][0-9]*:([a-f0-9]{32}|-)$"
+  local _pattern="^2:$EUID:[1-9][0-9]{0,6}:[0-9]+:$_uuid:[1-9][0-9]*:([a-f0-9]{32}|-):[a-zA-Z0-9._-]+$"
   [[ $1 =~ $_pattern && $2 =~ $_pattern ]] || return 2
   local _pid _start _boot _ns _machine _current_boot _current_ns _current_machine _now
-  IFS=: read -r _ _ _pid _start _boot _ns _machine <<< "$1"
-  IFS=: read -r _ _ _ _ _current_boot _current_ns _current_machine <<< "$2"
+  local _host _current_host
+  IFS=: read -r _ _ _pid _start _boot _ns _machine _host <<< "$1"
+  IFS=: read -r _ _ _ _ _current_boot _current_ns _current_machine _current_host <<< "$2"
   [[ $_machine == "$_current_machine" && $_ns == "$_current_ns" ]] || return 2
   if [[ $_boot != "$_current_boot" ]]; then
-    [[ $_machine != - ]] || return 2
+    [[ $_machine != - && $_host == "$_current_host" ]] || return 2
     return 0
   fi
   if [[ ! -e /proc/$_pid ]]; then
@@ -1272,10 +1274,13 @@ _reclaim_work_dirs() {
     _status=0
     _deploy_work_orphan "$_dir" "$1" || _status=$?
     (( _status != 1 )) || continue
-    if (( _status == 0 )) && [[ ! -L $_dir && -O $_dir ]] && rm -rf -- "$_dir"; then
+    if (( _status != 0 )) || [[ -L $_dir || ! -O $_dir ]]; then
+      _log_warn setup deploy_work_kept \
+        "display=[setup] deploy: kept $_dir because the creating deploy may still be running. Delete this directory manually only after confirming that deploy has ended." "path=$_dir"
+    elif rm -rf -- "$_dir"; then
       _log_info setup deploy_work_reclaimed "display=[setup] deploy: removed orphaned work dir $_dir" "path=$_dir"
     else
-      _log_warn setup deploy_work_kept "display=[setup] deploy: kept work dir $_dir" "path=$_dir"
+      _log_warn setup deploy_work_kept "display=[setup] deploy: failed to remove orphaned work dir $_dir" "path=$_dir"
     fi
   done
 }
@@ -1335,12 +1340,6 @@ _generate_deploy_bundle() {
       "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed)"
     return 1
   fi
-  _work="$_root/bundle"
-  if ! printf '%s\n' "$_owner" > "$_root/owner" ||
-     ! mkdir -m 700 -- "$_work" || ! mkdir -- "$_work/config"; then
-    if _deploy_work_dir_safe "$_root"; then rm -rf -- "$_root"; fi
-    return 1
-  fi
   local _prev_trap="" _caller_trap=""
   # A subshell has no EXIT trap of its own (`trap -p` still reports the
   # parent's), so only the top-level shell's trap is chained and restored.
@@ -1354,6 +1353,11 @@ _generate_deploy_bundle() {
   fi
   # shellcheck disable=SC2064,SC2154  # expanded now on purpose: locals are gone at exit
   trap "__s=\$?; rm -rf -- $(printf '%q' "${_root}"); (exit \"\$__s\") && :; ${_caller_trap}" EXIT
+  _work="$_root/bundle"
+  if ! _deploy_prepare_work_dir "$_root" "$_work" "$_owner"; then
+    _deploy_finish_work_dir "$_root" "$_prev_trap"
+    return 1
+  fi
   local _gen="${_work}/Dockerfile.deploy"
   local _build_dockerfile="${_base}/Dockerfile"
 
@@ -1444,8 +1448,26 @@ _generate_deploy_bundle() {
     _dry_run_cmd cp -a "${_work}/." "${_out_dir}/" || _rc=$?
   fi
 
-  # base#1661: only remove a real child of the temp root; anything else is
-  # logged and left in place (the bundle result stays as computed).
+  _deploy_finish_work_dir "$_root" "$_prev_trap"
+  return "${_rc}"
+}
+
+_deploy_prepare_work_dir() {
+  local _path="$1/owner" _reason="cannot write deploy owner record"
+  if printf '%s\n' "$3" > "$_path"; then
+    _reason="cannot create directory"
+    _path="$2"
+    if mkdir -m 700 -- "$_path"; then
+      _path="$2/config"
+      if mkdir -- "$_path"; then return 0; fi
+    fi
+  fi
+  _log_err setup deploy_mktemp_failed "display=[setup] deploy: $_reason: $_path" "path=$_path"
+  return 1
+}
+
+_deploy_finish_work_dir() {
+  local _root="$1" _prev_trap="$2"
   if _deploy_work_dir_safe "${_root}"; then
     rm -rf -- "${_root}"
   else
@@ -1457,7 +1479,6 @@ _generate_deploy_bundle() {
   else
     trap - EXIT
   fi
-  return "${_rc}"
 }
 
 # _parse_logging_svc_sections / _collect_logging moved to
