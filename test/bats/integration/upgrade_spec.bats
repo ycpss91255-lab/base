@@ -2537,3 +2537,41 @@ STUB
   _assert_repo_unchanged "${_pre_head}" "${_pre_status}"
   assert_equal "$(cat untracked.txt)" "untracked-note-2882"
 }
+
+@test "upgrade.sh strips exactly the credentials when the password or path contains an at sign (#2882)" {
+  cd "${DOWN_DIR}"
+  local _pre_head _case _remote _clean _bad_remote _bad_clean _msg _format
+  local _missing_repo="${BATS_TEST_TMPDIR}/nonexistent/repo.git"
+  local -a _cases=(
+    "https://fake-user:fake-head@fake-tail@example.invalid/org/base.git https://example.invalid/org/base.git"
+    "https://fake-user:fake-head@example.invalid/org@team/base.git https://example.invalid/org@team/base.git"
+    "https://example.invalid/plain@team/base.git https://example.invalid/plain@team/base.git"
+  )
+  _pre_head="$(git rev-parse HEAD)"
+
+  for _case in "${_cases[@]}"; do
+    read -r _remote _clean <<< "${_case}"
+    _bad_remote="${_remote%base.git}unreachable.git"
+    _bad_clean="${_clean%base.git}unreachable.git"
+    git config --add "url.file://${TMPL_BARE}.insteadOf" "${_remote}"
+    git config --add "url.file://${_missing_repo}.insteadOf" "${_bad_remote}"
+
+    for _format in text json; do
+      run env LOG_FORMAT="${_format}" TEMPLATE_REMOTE="${_remote}" \
+        ./.base/dist/script/base/upgrade.sh v0.99.0
+      assert_failure
+      refute_output --partial "fake-"
+      assert_output --partial "git ls-remote --tags"
+      assert_output --partial "${_clean}"
+      _assert_repo_unchanged "${_pre_head}"
+
+      run env LOG_FORMAT="${_format}" TEMPLATE_REMOTE="${_bad_remote}" \
+        ./.base/dist/script/base/upgrade.sh v0.9.7
+      assert_failure
+      refute_output --partial "fake-"
+      refute_output --partial "git ls-remote --tags"
+      assert_output --partial "${_bad_clean}"
+      _assert_repo_unchanged "${_pre_head}"
+    done
+  done
+}
