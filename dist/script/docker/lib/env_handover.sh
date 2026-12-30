@@ -111,6 +111,55 @@ _env_scan_keys() {
   ' "$2" "$3" - "$4"
 }
 
+_env_moved_overrides() {
+  awk '
+    function save() {
+      if (FILENAME == ARGV[1]) {
+        if (!(key in defaults)) names[++count] = key
+        defaults[key] = ":" value
+      } else if (key in defaults) overrides[key] = ":" value
+    }
+    FNR == 1 { quote = "" }
+    { sub(/^\357\273\277/, ""); sub(/\r$/, "") }
+    quote == "" {
+      if (FILENAME == ARGV[1] && /^# .*[(]from env.toml[)]/) { service = 1; next }
+      if (FILENAME == ARGV[1] && service) next
+      sub(/^[[:space:]]*(export[[:space:]]+)?/, "")
+      if (!match($0, /^[a-zA-Z_0-9.][a-zA-Z_0-9.-]*[[:space:]]*[=:]/)) next
+      key = substr($0, 1, RLENGTH-1)
+      sub(/[[:space:]]+$/, "", key)
+      $0 = substr($0, RLENGTH+1)
+      sub(/^[[:space:]]*/, "")
+      if (!/^["\047]/) {
+        sub(/[[:space:]]+#.*/, ""); sub(/[[:space:]]+$/, "")
+        value = $0; save(); next
+      }
+      quote = substr($0, 1, 1)
+      $0 = substr($0, 2)
+      value = ""
+    }
+    {
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == quote) { save(); quote = ""; next }
+        if (c == "\\" && i < length($0)) {
+          e = substr($0, i+1, 1)
+          if (e == quote || (quote == "\"" && e == "\\")) { c = e; i++ }
+          else if (quote == "\"" && e ~ /^[nrt]$/) { c = (e == "n" ? "\n" : (e == "r" ? "\r" : "\t")); i++ }
+        }
+        value = value c
+      }
+      value = value "\n"
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        key = names[i]
+        if (key in overrides && overrides[key] != defaults[key]) { printf "%s%s", sep, key; sep = ", " }
+      }
+    }
+  ' "$1" "$2"
+}
+
 _env_missing_keys() {
   local _backup="$1" _root="$2" _defaults=/dev/null _local=/dev/null
   local _header _reset="" _cache=0 _legacy=0

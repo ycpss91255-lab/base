@@ -1584,7 +1584,9 @@ _setup_commit_locked() {
 _setup_report_handover() {
   [[ "${_INIT_DEFER_ENV:-}" != 1 ]] || return 0
   if [[ "${_saved_env}" == */.env.local ]]; then
-    _env_moved_notice setup "${_saved_env}"
+    local _overrides
+    _overrides="$(_env_moved_overrides "${_root}/.env" "${_saved_env}")" || _overrides=""
+    _env_moved_notice setup "${_saved_env}" "${_overrides}"
   fi
   if (( _legacy_cache && ! _quiet )) && [[ -n "${_saved_env}" ]]; then
     _config_backup_notice setup "${_root}/.env" "${_saved_env}"
