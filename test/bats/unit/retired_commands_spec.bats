@@ -464,3 +464,14 @@ _use_awk() {
   _expect README 5 --no-env 'Remove this option'
   assert_equal "${#lines[@]}" 8
 }
+
+@test "run treats the gui mode as an option value" {
+  printf '%s\n' './run.sh --gui off --no-env' './script/run.sh --gui=off --no-env' \
+    'just docker run --gui off echo --no-env' > README
+  git add README
+  _scan
+  _expect README 1 ./run.sh 'just docker run'
+  _expect README 1 --no-env 'Remove this option'
+  _expect README 2 --no-env 'Remove this option'
+  assert_equal "${#lines[@]}" 4
+}
