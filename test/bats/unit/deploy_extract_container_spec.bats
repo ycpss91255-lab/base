@@ -1,0 +1,121 @@
+#!/usr/bin/env bats
+# why: Deploy extraction must isolate each invocation and recover only abandoned containers.
+
+bats_require_minimum_version 1.5.0
+load "${BATS_TEST_DIRNAME}/deploy_helper"
+
+_fixture() {
+  export STATE="$BATS_TEST_TMPDIR" SETUP_DETECT_DRI_GROUPS=""
+  export PATH="$STATE:$PATH" TMPDIR="$STATE/tmp" REPO="$STATE/sample"
+  mkdir -p "$REPO/config/camera" "$STATE/owners" "$TMPDIR"
+  _write_conf "$REPO" '[deploy]' 'gpu_mode = "off"' 'dri_groups = "off"' '[gui]' 'mode = "off"'
+  printf '%s\n' 'FROM scratch AS sys' 'FROM sys AS devel' 'FROM devel AS runtime' > "$REPO/Dockerfile"
+  printf '%s\n' '[runtime]' '/etc/app.yaml' > "$REPO/config/camera/deploy.manifest"
+  cat > "$STATE/deploy" <<'SH'
+source /source/dist/script/docker/wrapper/setup.sh
+_generate_deploy_bundle "$REPO" runtime "$REPO/out"
+SH
+  cat > "$STATE/docker" <<'SH'
+#!/usr/bin/env bash
+set -eu
+cd "$STATE"
+echo "$*" >> calls
+interrupt() {
+  if [[ ${AT:-} == "$1" ]]; then
+    touch interrupted
+    kill -s "$SIGNAL" 0
+  fi
+}
+case "$1" in
+  save) echo image > "$3"; dirname "$3" > work ;;
+  create)
+    shift
+    name='' label=''
+    while (( $# )); do
+      case "$1" in
+        --name) shift; name=$1 ;;
+        --label) shift; [[ $1 == base.deploy.owner=* ]] && label=${1#base.deploy.owner=} ;;
+        --label=*) label=${1#--label=base.deploy.owner=} ;;
+      esac
+      shift
+    done
+    [[ ! -e fail ]] || exit 42
+    [[ -z $name || ! -e owners/$name ]] || exit 125
+    id="abc$BASHPID"
+    echo "$id" > last
+    echo "$label" > "owners/$id"
+    [[ -z $name ]] || ln -s "$id" "owners/$name"
+    cp "owners/$id" recorded
+    interrupt create
+    case ${REPLY_MODE:-full} in
+      empty) exit 0 ;;
+      partial) printf %s "$id" ;;
+      *) echo "$id" ;;
+    esac ;;
+  cp)
+    [[ -f owners/${2%%:*} ]] || exit 1
+    interrupt cp
+    echo default > "$3" ;;
+  rm)
+    shift
+    for id in "$@"; do
+      [[ $id != -* ]] || continue
+      if [[ -L owners/$id ]]; then rm -f "owners/$(readlink "owners/$id")"; fi
+      rm -f "owners/$id"
+    done ;;
+  ps|container)
+    [[ ! -e unavailable ]] || exit 1
+    filter='' format=''
+    while (( $# )); do
+      case "$1" in
+        --filter|-f) shift; filter=$1 ;;
+        --filter=*) filter=${1#*=} ;;
+        --format) shift; format=$1 ;;
+        --format=*) format=${1#*=} ;;
+      esac
+      shift
+    done
+    for file in owners/*; do
+      [[ -f $file && ! -L $file ]] || continue
+      owner=$(cat "$file")
+      [[ -z $filter || ( -n $owner && ( $filter == label=base.deploy.owner || $filter == "label=base.deploy.owner=$owner" ) ) ]] || continue
+      id=${file##*/}
+      case "$format" in
+        *'|'*Label*) echo "$id|$owner" ;;
+        *Label*)
+          if [[ $format == *'\t'* || $format == *$'\t'* ]]; then printf '%s\t%s\n' "$id" "$owner"
+          else echo "$id $owner"; fi ;;
+        *) echo "$id" ;;
+      esac
+    done ;;
+  inspect) cat "owners/${!#}" ;;
+esac
+SH
+  chmod +x "$STATE/docker"
+}
+
+_deploy() {
+  run setsid -w bash "$STATE/deploy"
+}
+
+# why: Temporary extraction metadata must stay out of field bundles.
+@test "deploy extraction ships only bundle files" {
+  _fixture
+  _deploy
+  assert_success
+  local files
+  files=$(cd "$REPO/out" && find . -type f | sort)
+  [ "$files" = "$(printf '%s\n' ./.env ./.env.local ./Dockerfile.deploy ./README ./compose.yaml ./config/app.yaml ./deploy.sh ./image.tar.xz | sort)" ]
+  [ "$(cat "$REPO/out/config/app.yaml")" = default ]
+  [ ! -e "$STATE/owners/$(cat "$STATE/last")" ]
+}
+
+# why: Planning extraction must leave the daemon untouched.
+@test "dry run plans create and cp without docker calls" {
+  _fixture
+  DRY_RUN=true _deploy
+  assert_success
+  assert_output --partial 'docker create'
+  assert_output --partial 'docker cp'
+  [ ! -e "$STATE/calls" ]
+}
