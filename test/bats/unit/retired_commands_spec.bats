@@ -449,3 +449,18 @@ _use_awk() {
     fi
   done
 }
+
+@test "retired just and make run commands stop reading options at operands" {
+  printf '%s\n' 'just run echo --no-env' 'just exec printf --no-env' 'make exec printf --no-env' \
+    'just run -t runtime --no-env' 'just build test --no-env' > README
+  git add README
+  _scan
+  _expect README 1 'just run' 'just docker run'
+  _expect README 2 'just exec' 'just docker exec'
+  _expect README 3 'make exec' 'just docker exec'
+  _expect README 4 'just run' 'just docker run'
+  _expect README 5 'just build' 'just docker build'
+  _expect README 4 --no-env 'Remove this option'
+  _expect README 5 --no-env 'Remove this option'
+  assert_equal "${#lines[@]}" 8
+}
