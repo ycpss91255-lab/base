@@ -301,8 +301,12 @@ RUN if getent group "${USER_GID}" >/dev/null; then \
         groupadd -g "${USER_GID}" "${USER_GROUP}"; \
     fi && \
     if getent passwd "${USER_UID}" >/dev/null; then \
-        usermod -l "${USER_NAME}" -d "/home/${USER_NAME}" -m \
-            "$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
+        old_gid="$(getent passwd "${USER_UID}" | cut -d: -f4)" && \
+        usermod -g "${USER_GID}" -l "${USER_NAME}" -d "/home/${USER_NAME}" -m \
+            "$(getent passwd "${USER_UID}" | cut -d: -f1)" && \
+        if [ "${old_gid}" != "${USER_GID}" ] && [ -d "/home/${USER_NAME}" ]; then \
+            chgrp "+${USER_GID}" "/home/${USER_NAME}"; \
+        fi; \
     else \
         useradd -m -l -s /bin/bash -u "${USER_UID}" -g "${USER_GID}" "${USER_NAME}"; \
     fi && \
