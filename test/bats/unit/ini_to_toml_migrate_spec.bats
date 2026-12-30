@@ -2687,3 +2687,11 @@ _linked_pair() {
   refute [ -e .setup.conf.bak ]
   refute [ -e .setup.conf.local.bak ]
 }
+
+@test "apply names the active TOML files when keeping linked sources" {
+  _linked_pair -sfn
+  run bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  assert_output --partial 'Kept .setup.conf. Put any settings you need in setup.toml, which is in effect'
+  assert_output --partial 'Kept .setup.conf.local. Put any settings you need in setup.local.toml, which is in effect'
+}
