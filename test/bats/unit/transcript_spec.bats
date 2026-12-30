@@ -877,3 +877,149 @@ _make_no_flock_path() {
   assert [ ! -e "${_raw}" ]
   assert [ ! -e "${_raw%.raw}" ]
 }
+
+_run_transcript_custom() {
+  local _pre="$1" _body="$2"
+  run bash -c "
+    export _WRAPPER_VERB=build FILE_PATH='${TMP_DIR}'
+    source ${LOG_SH}; source ${TRANSCRIPT_SH}
+    ${_pre}
+    _transcript_begin
+    printf 'current run\n'
+    ${_body}
+    exit 0
+  "
+  assert_success
+}
+
+@test "transcript: 同名 .log 屬於另一次執行時復原不覆蓋原檔 (#2666)" {
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  local _raw _log _rec
+  _raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _log="${_raw%.raw}"
+  printf '2026-06-01T00:00:00.000000Z [build] INFO : transcript_started verb=build trace_id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nanother run content\n' > "${_log}"
+  cp "${_log}" "${TMP_DIR}/orig.log"
+  _run_transcript_harness build "TRACEPARENT='00-22222222222222222222222222222222-aabbccddeeff0011-01'"
+  assert_success
+  run cmp "${_log}" "${TMP_DIR}/orig.log"
+  assert_success
+  assert_equal "$(_count_build_files '*.log.raw')" 0
+  _rec="$(grep -rlF 'colored orphan' "${TMP_DIR}/log/build/"*.log | grep -vF '/latest.log' || true)"
+  assert [ -n "${_rec}" ]
+  assert [ "${_rec}" != "${_log}" ]
+  assert [ -f "${_rec}" ]
+}
+
+@test "transcript: 轉換或改名失敗時保留 .log.raw 且不留下殘缺 .log (#2666)" {
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  _kill_transcript_run "00-22222222222222222222222222222222-aabbccddeeff0011-01"
+  local _bad_raw _ok_raw _bad_log
+  _bad_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  touch -d '30 days ago' "${_bad_raw}"
+  _run_transcript_custom "eval \"\$(declare -f _transcript_strip_ansi | sed '1s/^_transcript_strip_ansi/_orig_strip_ansi/')\"; _transcript_strip_ansi() { if [[ \"\$1\" == '${_bad_raw}' ]]; then printf 'partial' > \"\$2\"; return 1; fi; _orig_strip_ansi \"\$@\"; }" ""
+  assert [ ! -e "${_ok_raw}" ]
+  assert [ -f "${_ok_raw%.raw}" ]
+  assert [ -f "${_bad_raw}" ]
+  assert [ ! -e "${_bad_raw%.raw}" ]
+  run cat "${_bad_raw}"
+  assert_output --partial "colored orphan"
+
+  rm -rf "${TMP_DIR}/log"
+  _kill_transcript_run "00-33333333333333333333333333333333-aabbccddeeff0011-01"
+  _kill_transcript_run "00-44444444444444444444444444444444-aabbccddeeff0011-01"
+  _bad_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-33333333.log.raw')"
+  _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-44444444.log.raw')"
+  _bad_log="${_bad_raw%.raw}"
+  local _mvbin="${TMP_DIR}/mvbin" _real_mv
+  _real_mv="$(command -v mv)"
+  mkdir -p "${_mvbin}"
+  cat > "${_mvbin}/mv" <<STUB
+#!/usr/bin/env bash
+case "\$*" in *'${_bad_log}'*) exit 1 ;; esac
+exec '${_real_mv}' "\$@"
+STUB
+  chmod +x "${_mvbin}/mv"
+  _run_transcript_harness build "PATH='${_mvbin}:'\"\${PATH}\" TRACEPARENT='00-55555555555555555555555555555555-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_ok_raw}" ]
+  assert [ -f "${_ok_raw%.raw}" ]
+  assert [ -f "${_bad_raw}" ]
+  assert [ ! -e "${_bad_log}" ]
+  run cat "${_bad_raw}"
+  assert_output --partial "colored orphan"
+}
+
+_make_race_flock_bin() {
+  local _bin="$1" _target="$2" _action="$3" _real_flock
+  _real_flock="$(command -v flock)"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/flock" <<STUB
+#!/usr/bin/env bash
+if [[ ! -e '${_bin}/fired' ]]; then
+  for _a in "\$@"; do
+    if [[ "\${_a}" =~ ^[0-9]+$ && "/proc/self/fd/\${_a}" -ef '${_target}' ]]; then
+      : > '${_bin}/fired'
+      ${_action}
+      break
+    fi
+  done
+fi
+exec '${_real_flock}' "\$@"
+STUB
+  chmod +x "${_bin}/flock"
+}
+
+@test "transcript: 取得鎖後路徑已換成不同檔案或清空時不動它 (#2666)" {
+  local _swap_raw _ok_raw
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  _kill_transcript_run "00-22222222222222222222222222222222-aabbccddeeff0011-01"
+  _swap_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-11111111.log.raw')"
+  _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  _make_race_flock_bin "${TMP_DIR}/race1" "${_swap_raw}" \
+    "cp -- '${_swap_raw}' '${_swap_raw}.new' && printf 'replacement\n' >> '${_swap_raw}.new' && mv -f -- '${_swap_raw}.new' '${_swap_raw}'"
+  _run_transcript_harness build "PATH='${TMP_DIR}/race1:'\"\${PATH}\" TRACEPARENT='00-33333333333333333333333333333333-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_ok_raw}" ]
+  assert [ -f "${_ok_raw%.raw}" ]
+  assert [ -f "${_swap_raw}" ]
+  assert [ ! -e "${_swap_raw%.raw}" ]
+  run cat "${_swap_raw}"
+  assert_output --partial "replacement"
+
+  rm -rf "${TMP_DIR}/log"
+  _kill_transcript_run "00-44444444444444444444444444444444-aabbccddeeff0011-01"
+  _kill_transcript_run "00-55555555555555555555555555555555-aabbccddeeff0011-01"
+  _swap_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-44444444.log.raw')"
+  _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-55555555.log.raw')"
+  _make_race_flock_bin "${TMP_DIR}/race2" "${_swap_raw}" ": > '${_swap_raw}'"
+  _run_transcript_harness build "PATH='${TMP_DIR}/race2:'\"\${PATH}\" TRACEPARENT='00-66666666666666666666666666666666-aabbccddeeff0011-01'"
+  assert_success
+  assert [ ! -e "${_ok_raw}" ]
+  assert [ -f "${_ok_raw%.raw}" ]
+  assert [ -f "${_swap_raw}" ]
+  assert [ ! -e "${_swap_raw%.raw}" ]
+}
+
+@test "transcript: 符號連結的 .log.raw 一律不處理 (#2666)" {
+  _kill_transcript_run "00-11111111111111111111111111111111-aabbccddeeff0011-01"
+  mv "${TMP_DIR}/log/build/"*-11111111.log.raw "${TMP_DIR}/outside_owned.raw"
+  printf 'no owner\n' > "${TMP_DIR}/outside_old.raw"
+  touch -d '30 days ago' "${TMP_DIR}/outside_old.raw"
+  _kill_transcript_run "00-22222222222222222222222222222222-aabbccddeeff0011-01"
+  local _ok_raw
+  _ok_raw="$(find "${TMP_DIR}/log/build" -maxdepth 1 -type f -name '*-22222222.log.raw')"
+  ln -s "${TMP_DIR}/outside_owned.raw" "${TMP_DIR}/log/build/a.log.raw"
+  ln -s "${TMP_DIR}/outside_old.raw" "${TMP_DIR}/log/build/b.log.raw"
+  touch -h -d '30 days ago' "${TMP_DIR}/log/build/b.log.raw"
+  _run_transcript_harness build "TRACEPARENT='00-33333333333333333333333333333333-aabbccddeeff0011-01'"
+  assert_success
+  assert [ -L "${TMP_DIR}/log/build/a.log.raw" ]
+  assert [ -L "${TMP_DIR}/log/build/b.log.raw" ]
+  assert [ -f "${TMP_DIR}/outside_owned.raw" ]
+  assert [ -f "${TMP_DIR}/outside_old.raw" ]
+  assert [ ! -e "${TMP_DIR}/log/build/a.log" ]
+  assert [ ! -e "${TMP_DIR}/log/build/b.log" ]
+  assert [ ! -e "${_ok_raw}" ]
+  assert [ -f "${_ok_raw%.raw}" ]
+}
