@@ -377,3 +377,7 @@ EOF
 The unit suite holds **648**.
 EOF
 }
+
+@test "doc-catalogue: allow a count of test-related options (base#2643)" {
+  _accept_prose 'Use 2 test-related options.'
+}
