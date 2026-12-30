@@ -1547,8 +1547,8 @@ _dfm_nounset_scan() {
     # The command without what it stands inside, which sets nested.
     function bared(cmd) {
       sub(/^[ \t]+/, "", cmd)
-      while (cmd ~ /^([({]|(then|else|do)[ \t]|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\))/ && cmd !~ /^(fi|done|esac|[}])\)/) {
-        sub(/^([({]|then|else|do|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+\))[ \t]*/, "", cmd)
+      while (cmd ~ /^([({]|(then|else|do)[ \t]|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+[ \t]*\))/ && cmd !~ /^(fi|done|esac|[}])[ \t]*\)/) {
+        sub(/^([({]|then|else|do|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\)|[^ \t()]+[ \t]*\))[ \t]*/, "", cmd)
         if (cmd != "") { nested = 1 }
       }
       return cmd
@@ -1579,8 +1579,59 @@ _dfm_nounset_scan() {
       if (!seen && was && $0 ~ ros) { bare = 1 }
       if ($0 ~ /^[ \t]*\([^(].*\)[ \t]*([;&|<>#0-9].*)?$/) { leave() }
     }
-    function unfinished(    i, c) {
+    function crosses_block(s,    words, n, i, w, start, stack, top) {
+      gsub(/[;&|()]/, " & ", s)
+      n = split(s, words, /[ \t]+/)
+      start = 1
+      for (i = 1; i <= n; i++) {
+        w = words[i]
+        if (w == "") { continue }
+        if (w ~ /^[;&|]$/) {
+          if (w == ";" && words[i+1] == ";" && stack[top] != "esac") { return 1 }
+          start = 1
+          continue
+        }
+        if (w == ")") {
+          if (stack[top] == ")") { top-- }
+          else if (stack[top] != "esac") { return 1 }
+          start = 1
+          continue
+        }
+        if (w == "(") { stack[++top] = ")"; start = 1; continue }
+        if (!start) { continue }
+        if (w == "if") { stack[++top] = "fi" }
+        else if (w ~ /^(for|select|until|while)$/) { stack[++top] = "done" }
+        else if (w == "case") { stack[++top] = "esac"; start = 0 }
+        else if (w == "{") { stack[++top] = "}" }
+        else if (w ~ /^(then|elif|else)$/) { if (stack[top] != "fi") { return 1 } }
+        else if (w == "do") { if (stack[top] != "done") { return 1 } }
+        else if (w ~ /^(fi|done|esac|})$/) {
+          if (stack[top] != w) { return 1 }
+          top--
+          start = 0
+        } else if (w != "!") { start = 0 }
+      }
+      return top != 0
+    }
+    function heredoc(s,    marker) {
+      if (!match(s, /^<<-?[ \t]*(\047[^\047]*\047|"[^"]*"|\\?[^ \t;&|()<>]+)/)) { return 0 }
+      marker = substr(s, 1, RLENGTH)
+      tabs[++docs] = (marker ~ /^<<-/)
+      sub(/^<<-?[ \t]*/, "", marker)
+      gsub(/[\047"\\]/, "", marker)
+      delimiter[docs] = marker
+      return RLENGTH
+    }
+    function unfinished(    i, c, len, body) {
       phys[++count] = $0
+      if (reading) {
+        body = $0
+        if (tabs[reading]) { sub(/^\t+/, "", body) }
+        if (body != delimiter[reading]) { return 1 }
+        if (++reading <= docs) { return 1 }
+        docs = reading = 0
+        return continued
+      }
       for (i = 1; i <= length($0); i++) {
         c = substr($0, i, 1)
         if (c == "\\" && quoting != "\047") {
@@ -1594,12 +1645,21 @@ _dfm_nounset_scan() {
           quoting = c
         } else if (c == "#" && (text == "" || text ~ /[ \t;&|()<>]$/)) {
           break
+        } else if (c == "<" && text !~ /<$/ && !arithmetic && (len = heredoc(substr($0, i)))) {
+          i += len - 1
+          c = "_"
+        } else if (c == "(" && (arithmetic || substr($0, i, 2) == "((")) {
+          arithmetic++
+        } else if (c == ")" && arithmetic) {
+          arithmetic--
         }
         text = text c
       }
-      if (text !~ /(&&|[|]&?)[ \t]*$/) { return 0 }
-      text = text " "
-      return 1
+      if (quoting != "") { text = text "_"; return 1 }
+      continued = (text ~ /(&&|[|]&?)[ \t]*$/)
+      if (continued) { text = text " " }
+      if (docs) { reading = 1 }
+      return docs || continued
     }
     function statement(    i) {
       bare = 0
@@ -1607,6 +1667,7 @@ _dfm_nounset_scan() {
       line()
       if (bare) { found = 1 }
       if (mode != "detect") {
+        if (bare && crosses_block(text)) { unsafe = 1 }
         if (bare) { print "set +u" }
         if (held != "") { print held; held = "" }
         for (i = 1; i <= count; i++) { print phys[i] }
@@ -1616,7 +1677,7 @@ _dfm_nounset_scan() {
       quoting = ""
       text = ""
     }
-    BEGIN { on = 1; ros = "/opt/ros/.*setup[.]bash" }
+    BEGIN { on = 1; ros = "(^|[ \t;|&()])(source|[.])[ \t]+.*/opt/ros/.*setup[.]bash" }
     !count && /^[ \t]*#/ {
       if (mode == "detect") { next }
       if (held != "") { print held; held = "" }
@@ -1628,6 +1689,7 @@ _dfm_nounset_scan() {
     END {
       if (count) { statement() }
       if (mode == "detect") { exit (found ? 0 : 1) }
+      if (unsafe) { exit 42 }
       if (held != "") { print held }
     }
   ' "${_entry}"
@@ -1636,10 +1698,14 @@ _dfm_nounset_scan() {
 _migrate_nounset_source_apply() {
   local _entry
   _entry="$(_dfm_entrypoint_path "$1")"
-  local _tmp
+  local _tmp _rc=0
   _tmp="$(mktemp)"
-  _dfm_nounset_scan apply "$1" > "${_tmp}"
-  if "${BASH}" -n "${_entry}" 2>/dev/null && ! "${BASH}" -n "${_tmp}" 2>/dev/null; then
+  _dfm_nounset_scan apply "$1" > "${_tmp}" || _rc=$?
+  if (( _rc != 0 && _rc != 42 )); then
+    rm -f -- "${_tmp}"
+    return "${_rc}"
+  fi
+  if (( _rc == 42 )) || { "${BASH}" -n "${_entry}" 2>/dev/null && ! "${BASH}" -n "${_tmp}" 2>/dev/null; }; then
     rm -f -- "${_tmp}"
     _log_warn upgrade entrypoint_advisory "display=  entrypoint unchanged: ${_entry}: a ROS setup.bash source runs under nounset where no line can be added around it, such as a one-line case branch -- write \`set +u; source ...; set -u\` there by hand (base#2151)"
     return 0
