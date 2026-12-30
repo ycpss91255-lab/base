@@ -3,14 +3,17 @@
 _run_doc_catalogue() {
   echo "--- Running doc-catalogue lint ---"
   local _hits
-  if ! _hits="$(
+  set -- "${REPO_ROOT}"/doc/test/*.md
+  if [[ ! -f "${1:-}" ]]; then
+    _die ci_doc_catalogue "No Markdown documents in doc/test/. Restore the level guides."
+    return 1
+  fi
+  _hits="$(
     cd -- "${REPO_ROOT}" || exit 1
     set -- doc/test/*.md
-    [[ -f "${1:-}" ]] || exit 1
     LC_ALL=C awk '
       function test_row(line) {
-        if (line !~ /^[|] *`[^`]+` *[|]/) return 0
-        if (line ~ /^[|] *`[A-Z_][A-Z_0-9]*` *[|]/) return 0
+        if (line !~ /^[|] *`[^`]+ [^`]+` *[|]/) return 0
         if (FILENAME != "doc/test/TEST.md") return 1
         gsub(/\\[|]/, "", line)
         return line ~ /^[|] *`[^`]+ [^`]+` *[|][^|]*[|] *$/
@@ -19,16 +22,17 @@ _run_doc_catalogue() {
       /^#+[[:space:]]+.*\.bats[[:space:]]+\([0-9]+( tests?)?\)/ ||
       /[|] *Test *[|] *Description *[|]/ ||
       /[|] *Count *[|]/ ||
-      /(^|[^[:alnum:]_])[0-9]+ tests?([^[:alnum:]_]|$)/ ||
-      /\*\*[0-9]+\*\*|grand total|in the [0-9N]+ figure|System \([0-9N]+\) and smoke/ ||
+      /(^|[^[:alnum:]_])[0-9]+ tests?([[:punct:]]|[[:space:]]*([|]|$))/ ||
+      /(^|[|])[[:space:]]*\*\*[0-9]+\*\*[[:space:]]*([|]|$)/ ||
+      /grand total|in the [0-9N]+ figure|System \([0-9N]+\) and smoke/ ||
       test_row($0) {
         print FILENAME ":" FNR ":" $0
       }
     ' "$@"
-  )"; then
-    _die ci_doc_catalogue "Cannot read Markdown documents in doc/test/. Restore the level guides and check their permissions."
+  )" || {
+    _die ci_doc_catalogue "awk scan of doc/test/ failed with exit code $?."
     return 1
-  fi
+  }
   if [[ -n "${_hits}" ]]; then
     _die ci_doc_catalogue "${_hits}
 Remove generated test lists and counts. Keep the hand-written guidance. See Listing the tests in doc/test/TEST.md."
