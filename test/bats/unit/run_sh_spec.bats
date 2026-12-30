@@ -2228,3 +2228,32 @@ _run_config_snapshot() {
   run grep -Fx 'USER_NAME=rewritten' "${SANDBOX}/.env.generated"
   assert_success
 }
+
+_assert_no_run_backups() {
+  local _f
+  for _f in "${SANDBOX}"/*.bak* "${SANDBOX}"/.*.bak*; do
+    [[ ! -e "${_f}" ]] || fail "unexpected backup created: ${_f}"
+  done
+}
+
+@test "run.sh --setup and override flags with --dry-run preserve config files and preview apply" {
+  _seed_full_run_sandbox
+  local _before _after
+  _before="$(_run_config_snapshot)"
+
+  run bash "${SANDBOX}/run.sh" --setup --dry-run
+  assert_success
+  assert_line "[dry-run] ${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${SANDBOX} --lang en"
+  _after="$(_run_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_run_backups
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
+
+  run bash "${SANDBOX}/run.sh" --gui off --no-x11-cookie --dry-run
+  assert_success
+  assert_line "[dry-run] ${SANDBOX}/.base/dist/script/docker/wrapper/setup.sh apply --base-path ${SANDBOX} --lang en --gui off --no-x11-cookie"
+  _after="$(_run_config_snapshot)"
+  assert_equal "${_after}" "${_before}"
+  _assert_no_run_backups
+  assert [ ! -s "${MOCK_SETUP_LOG}" ]
+}
