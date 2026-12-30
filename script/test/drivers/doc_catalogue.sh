@@ -18,12 +18,20 @@ _run_doc_catalogue() {
         gsub(/\\[|]/, "", line)
         return line ~ /^[|] *`[^`]+ [^`]+` *[|][^|]*[|] *$/
       }
+      function test_count(line) {
+        gsub(/ tests?-/, " testing", line)
+        return line ~ /(^|[^[:alnum:]_])[0-9]+ tests?([[:punct:]]|[[:space:]]*[|])/ ||
+               line ~ /(^|[^[:alnum:]_])[0-9]+ tests[[:space:]]*$/ ||
+               line ~ /^[[:space:]]*[0-9]+ test[[:space:]]*$/
+      }
       /<!-- \/?generated/ ||
       /^#+[[:space:]]+.*\.bats[[:space:]]+\([0-9]+( tests?)?\)/ ||
       /[|] *Test *[|] *Description *[|]/ ||
       /[|] *Count *[|]/ ||
-      /(^|[^[:alnum:]_])[0-9]+ tests?([[:punct:]]|[[:space:]]*([|]|$))/ ||
+      test_count($0) ||
       /(^|[|])[[:space:]]*\*\*[0-9]+\*\*[[:space:]]*([|]|$)/ ||
+      (/\*\*[0-9]+\*\*/ &&
+       tolower($0) ~ /(^|[^[:alnum:]_])(test|spec|suite|total|case)s?([^[:alnum:]_]|$)/) ||
       /grand total|in the [0-9N]+ figure|System \([0-9N]+\) and smoke/ ||
       test_row($0) {
         print FILENAME ":" FNR ":" $0
