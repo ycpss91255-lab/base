@@ -515,7 +515,7 @@ scaffold 一次，之後永不覆寫。可以放心編輯，跑 setup 也不會�
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating e9943e8a692e 26dfd8f6a179 -->
+<!-- sync: updating d42d60369638 f7aff5a015a3 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -589,7 +589,9 @@ reset 回它開始時的 commit，並把自己建立的檔案清掉，失敗的�
   `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
   `Dockerfile`, `script/entrypoint.sh`。
   另會備份 `.github/workflows/main.yaml` 和 `test/smoke/` 下的檔案，包含被忽略的檔案。
-  若 `test/smoke` 本身是符號連結，請先移開連結。為保護目標目錄內的檔案，升級會在拉取前停止。
+  若舊版測試目錄存在，且 `test` 或 `test/smoke` 是符號連結，每個連結都必須受版本控制並指向儲存庫內部。
+  實際測試目錄下的檔案也必須全受版本控制。請先移開未追蹤的檔案，包含被忽略的檔案。
+  檢查未通過時，升級會在拉取前停止。
   其中任何一個無法複製時，升級在改動任何東西之前就停止。後續步驟執行期間的
   修改（包含對這些檔案的修改）會遺失，期間出現的未追蹤檔案會被刪除。
   若拉取後無法列出未追蹤檔案，還原時會略過清理，以結束碼 1 退出。

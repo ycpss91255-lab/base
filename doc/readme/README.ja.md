@@ -543,7 +543,7 @@ override は `setup.toml` に書きます。
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating e9943e8a692e 4f2f3ebb6e6c -->
+<!-- sync: updating d42d60369638 639a53a7e896 -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -625,8 +625,10 @@ resync、sed、マイグレーションの手順は忘れがちです。
   `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
   `Dockerfile`, `script/entrypoint.sh`。
   `.github/workflows/main.yaml` と `test/smoke/` 以下のファイルも、無視対象を含めて退避します。
-  `test/smoke` 自体がシンボリックリンクの場合は、先にリンクを移動してください。
-  リンク先を保護するため、取得前にアップグレードを中止します。
+  旧テストディレクトリが存在し、`test` または `test/smoke` がシンボリックリンクの場合、
+  各リンクは追跡対象で、リポジトリ内を指している必要があります。
+  実際のテストディレクトリ内のファイルもすべて追跡対象である必要があります。
+  無視対象を含む未追跡ファイルは先に移動してください。確認に失敗すると取得前にアップグレードを中止します。
   いずれかをコピーできない場合は、何も変更せずにアップグレードを中止します。
   後続の手順の実行中に加えた変更（これらのファイルへの変更を含む）は失われ、
   その間に現れた未追跡のファイルは削除されます。

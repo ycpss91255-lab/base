@@ -607,8 +607,11 @@ everything could be restored.
   `config/docker/setup.conf`, `.gitignore`, `.dockerignore`, `.gitattributes`,
   `Dockerfile`, `script/entrypoint.sh`.
   The same applies to `.github/workflows/main.yaml` and files under `test/smoke/`, including ignored files.
-  If `test/smoke` itself is a symbolic link, move it aside first. The upgrade
-  stops before pulling to protect files in the target directory.
+  If `test` or `test/smoke` is a symbolic link and the smoke directory exists,
+  each link must be tracked and resolve inside the repository. All files in
+  the resolved smoke directory must be tracked. Move untracked files,
+  including ignored files, aside first. If verification fails, the upgrade
+  stops before pulling.
   If one of them cannot be copied, the upgrade stops before changing anything.
   Changes made while the later steps run, to these files too, are lost, and
   untracked files that appear then are removed.
