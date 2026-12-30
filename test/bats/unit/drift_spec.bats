@@ -493,3 +493,47 @@ EOF
   refute [ -e "${_repo}/.setup.conf.bak.1" ]
   refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
 }
+
+@test "setup apply --local-conf retires shared INI while leaving default local INI untouched and silent until plain apply (#3037)" {
+  local _repo="${TEMP_DIR}/local-conf-repo" _alt="${TEMP_DIR}/alt.toml" _f
+  printf '[resources]\nshm_size = "512m"\n' > "${_alt}"
+  _i3037_drift_repo "${_repo}" 1
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --local-conf "${_alt}"
+  assert_success
+  grep -Fx 'IPC_MODE=private' "${_repo}/.env.generated"
+  grep -qE 'shm_size:.*512m' "${_repo}/compose.yaml"
+  refute [ -e "${_repo}/.setup.conf" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+  assert_equal "$(cat "${_repo}/.setup.conf.bak")" '# OLD'
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.bak.1")" "600"
+  assert [ -f "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.local")" "600"
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  refute_output --partial '.setup.conf.local'
+  refute_output --partial 'setup.local.toml'
+
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}"
+  assert_success
+  grep -qE 'shm_size:.*777m' "${_repo}/compose.yaml"
+  refute [ -e "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  for _f in .setup.conf.bak .setup.conf.bak.1 .setup.conf.local.bak .setup.conf.local.bak.1; do
+    assert_equal "$(stat -c %a "${_repo}/${_f}")" "600"
+  done
+
+  _repo="${TEMP_DIR}/local-conf-mod"
+  _i3037_drift_repo "${_repo}" 1
+  printf '[resources]\nshm_size = 999m\n' > "${_repo}/.setup.conf.local"
+  cp "${_repo}/.setup.conf.local" "${TEMP_DIR}/mod.local"
+  run bash "${_repo}/script/setup.sh" apply --base-path "${_repo}" --local-conf "${_alt}"
+  assert_success
+  refute [ -e "${_repo}/.setup.conf" ]
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf.bak.1"
+  cmp "${TEMP_DIR}/mod.local" "${_repo}/.setup.conf.local"
+  refute [ -e "${_repo}/.setup.conf.local.bak.1" ]
+  refute_output --partial '.setup.conf.local'
+  refute_output --partial 'setup.local.toml'
+}
