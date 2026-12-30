@@ -2233,3 +2233,16 @@ _readme_undo_once() {
   _assert_undone "${_pre}"
   _assert_upgrades_again
 }
+
+@test "the message steps restore from a downstream subdirectory (base#2825)" {
+  cd "${DOWN_DIR}"
+  local _pre
+  _pre="$(git rev-parse 'HEAD^{tree}')"
+  _upgrade_to_v097
+  _undo_steps
+  cd .github/workflows
+  _run_steps
+  cd "${DOWN_DIR}"
+  _assert_undone "${_pre}"
+  _assert_upgrades_again
+}
