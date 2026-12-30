@@ -1211,6 +1211,22 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_deploy_test_tools_image() {
+  local _base="$1" _version _tools
+  if [[ -n "${TEST_TOOLS_IMAGE:-}" ]]; then
+    printf '%s\n' "${TEST_TOOLS_IMAGE}"
+  elif [[ -d "${_base}/.base" ]]; then
+    [[ -f "${_base}/.base/.version" ]] || return 0
+    _version="$(tr -d '[:space:]' < "${_base}/.base/.version")" || return 0
+    if [[ -n "${_version}" ]]; then
+      printf 'test-tools:%s\n' "${_version}"
+    fi
+  elif [[ -x "${_base}/script/test/test.sh" ]]; then
+    _tools="$("${_base}/script/test/test.sh" --test-tools-image)" || return 0
+    printf '%s\n' "${_tools}"
+  fi
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1323,10 +1339,16 @@ _generate_deploy_bundle() {
   _render_deploy_readme "${_work}/README" "${_name}" "${_stage}" "${_image}" \
     "${_gdb_local_sections[*]-}"
 
-  local _rc=0
+  local _rc=0 _tools_image
+  local -a _build_args=()
+  _tools_image="$(_deploy_test_tools_image "${_base}")"
+  if [[ "${_tools_image}" == *[![:space:]]* ]]; then
+    _build_args+=(--build-arg "TEST_TOOLS_IMAGE=${_tools_image}")
+  fi
   # Build the image tagged <repo>:<stage>-<version> so the field docker load
   # aligns with the compose image ref.
   _dry_run_cmd docker build --target "${_stage}" \
+    ${_build_args[@]+"${_build_args[@]}"} \
     -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
   # Save + xz-compress into the bundle (deploy.sh unxz | docker loads it).
   if (( _rc == 0 )); then
