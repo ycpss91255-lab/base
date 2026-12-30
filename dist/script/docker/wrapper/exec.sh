@@ -295,7 +295,7 @@ main() {
         ;;
       -*)
         _log_err exec exec_unknown_flag \
-          "display=$(_msg errors unknown_flag): $1" "flag=$1"
+          "display=$(_msg errors unknown_flag): ${1%%=*}" "flag=${1%%=*}"
         exit 2
         ;;
       *)
