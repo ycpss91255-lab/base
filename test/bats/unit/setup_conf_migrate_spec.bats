@@ -424,3 +424,16 @@ _scan_refs() {
     assert_output --partial "bump.sh:$line"
   done
 }
+
+@test "stale setup.conf scan skips a tracked file missing from the work tree" {
+  local file
+  git -C "$TEMP_DIR" init -q
+  for file in gone.sh keep.sh; do
+    printf 'cat config/docker/setup.conf\n' > "$TEMP_DIR/$file"
+  done
+  git -C "$TEMP_DIR" add gone.sh keep.sh
+  rm "$TEMP_DIR/gone.sh"
+  _scan_refs en
+  assert_equal "${#lines[@]}" 1
+  assert_output --partial "keep.sh:1"
+}

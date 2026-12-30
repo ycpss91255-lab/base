@@ -8786,7 +8786,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
 
-### test/bats/unit/setup_conf_migrate_spec.bats (18)
+### test/bats/unit/setup_conf_migrate_spec.bats (19)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
 moved out of the hand-editable `config/` surface to the repo-root
@@ -8828,6 +8828,7 @@ overwritten.
 | `stale setup.conf emits one init warning per tracked downstream reference only` | - |
 | `stale setup.conf warning identifies the location and TOML replacement in four languages` | - |
 | `stale setup.conf references behind a directory prefix or before punctuation are listed` | - |
+| `stale setup.conf scan skips a tracked file missing from the work tree` | - |
 
 ### test/bats/unit/setup_conf_spec.bats (56)
 
