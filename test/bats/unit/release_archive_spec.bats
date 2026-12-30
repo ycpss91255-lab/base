@@ -616,3 +616,28 @@ _archive_list() {
     [ -f "${REPO}/${DEST}/Dockerfile" ]
   done
 }
+
+@test "release-archive: RELEASE_CONTEXT_PATH applies to every candidate of an entry (#2715)" {
+  _seed 'docker/test/smoke/' 'test/smoke/'
+  _manifest 'required|smoke|test/bats/smoke/ test/smoke/|the smoke specs|no assertions'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  assert_line 'release-archive: archived docker/test/smoke/'
+  refute_line 'release-archive: archived test/smoke/'
+  [ ! -e "${REPO}/${DEST}/test" ]
+  run cat "${REPO}/${DEST}/docker/test/smoke/payload.txt"
+  assert_success
+  assert_output 'content of docker/test/smoke/'
+}
+
+@test "release-archive: a missing required entry names every candidate under RELEASE_CONTEXT_PATH (#2715)" {
+  _seed 'docker/Dockerfile'
+  _manifest \
+    'required|dockerfile|Dockerfile|the image definition|nothing to build' \
+    'required|smoke|test/bats/smoke/ test/smoke/|the smoke specs|no assertions'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_failure 1
+  assert_output --partial 'docker/test/bats/smoke/'
+  assert_output --partial 'docker/test/smoke/'
+  [ ! -e "${REPO}/${DEST}" ]
+}

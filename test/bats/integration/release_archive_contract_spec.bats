@@ -342,3 +342,14 @@ _manifest_declares() {
   refute_output --partial 'cannot stat'
   [ ! -e "${REPO}/${DEST}" ]
 }
+
+@test "archive manifest: a subdir consumer on the old smoke layout archives docker/test/smoke/ (#2715)" {
+  _seed 'docker/Dockerfile' 'docker/.base/dist/script/' \
+    'docker/test/smoke/' 'test/smoke/'
+  RELEASE_CONTEXT_PATH='docker' run _archive
+  assert_success
+  [ ! -e "${REPO}/${DEST}/test" ]
+  run cat "${REPO}/${DEST}/docker/test/smoke/payload.txt"
+  assert_success
+  assert_output 'content of docker/test/smoke/'
+}
