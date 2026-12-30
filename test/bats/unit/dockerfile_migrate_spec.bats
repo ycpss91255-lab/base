@@ -2105,6 +2105,47 @@ EOF
   [ "$(grep -c '# hadolint ignore=DL3006' "${DF}")" = "1" ]
 }
 
+@test "migration 5 (hadolint): DL3006 reads a pragma the way hadolint does (#2156)" {
+  local _before _after _n=0
+  while IFS='|' read -r _before _after; do
+    printf '%s\n' 'FROM busybox AS base' "${_before}" 'FROM ${BASE_IMAGE} AS sys' > "${DF}"
+    if [[ "${_before}" == "${_after}" ]]; then
+      run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+      assert_failure 1 || fail "false detect: ${_before}"
+    else
+      run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+      assert_success || fail "missed detect: ${_before}"
+    fi
+    run bash -c "$(_src); apply_migrations '${DF}'"
+    assert_success
+    run cat "${DF}"
+    assert_output "FROM busybox AS base
+$(printf '%b' "${_after}")
+FROM \${BASE_IMAGE} AS sys" || fail "from: ${_before}"
+    run bash -c "$(_src); _migrate_hadolint_detect '${DF}'"
+    assert_failure 1 || fail "not settled: ${_before}"
+    (( ++_n ))
+  done <<'EOF'
+# hadolint ignore=DL3029, DL3059|# hadolint ignore=DL3029,DL3006, DL3059
+# hadolint ignore=DL3029, DL3006|# hadolint ignore=DL3029, DL3006
+# hadolint ignore=DL3006 , DL3029|# hadolint ignore=DL3006 , DL3029
+# hadolint ignore = DL3006|# hadolint ignore = DL3006
+# hadolint ignore=DL3029|# hadolint ignore=DL3029,DL3006
+# hadolint ignore = DL3029|# hadolint ignore = DL3029,DL3006
+#  hadolint  ignore= DL3029|#  hadolint  ignore= DL3029,DL3006
+# hadolint ignore=DL3029 # not DL3006|# hadolint ignore=DL3029,DL3006 # not DL3006
+# hadolint ignore=DL3006 because|# hadolint ignore=DL3006 because\n# hadolint ignore=DL3006
+# hadolint ignore=DL3029 DL3006|# hadolint ignore=DL3029 DL3006\n# hadolint ignore=DL3006
+# hadolint ignore=DL3029,|# hadolint ignore=DL3029,\n# hadolint ignore=DL3006
+# hadolint ignore=DL30061|# hadolint ignore=DL30061,DL3006
+# see hadolint ignore=DL3006|# see hadolint ignore=DL3006\n# hadolint ignore=DL3006
+# hadolint global ignore=DL3029|# hadolint global ignore=DL3029\n# hadolint ignore=DL3006
+RUN echo "hadolint ignore=DL3006"|RUN echo "hadolint ignore=DL3006"\n# hadolint ignore=DL3006
+RUN echo "hadolint ignore=DL3029"|RUN echo "hadolint ignore=DL3029"\n# hadolint ignore=DL3006
+EOF
+  [ "${_n}" -eq 16 ]
+}
+
 # why: Several rules feed this one detect; any of them matching a file with
 # no finding would fire it on every repo.
 @test "migration 5 (hadolint): detect false on a clean Dockerfile (#567)" {
