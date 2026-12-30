@@ -201,6 +201,12 @@ _assert_schema_covers_registry() {
   _assert_schema lifecycle watchdog_notify "curl -X POST https://hook" ok
   _assert_schema build target_arch "arm64" ok
   _assert_schema build network "host" ok
+  _assert_schema build dedicated_builder "true" ok
+  _assert_schema build dedicated_builder "false" ok
+  _assert_schema build builder_max_used_space "512000000" ok
+  _assert_schema build builder_max_used_space "5GB" ok
+  _assert_schema build builder_max_used_space "20GiB" ok
+  _assert_schema build builder_max_used_space "50%" ok
   _assert_schema build arg_1 "FOO=bar" ok
   _assert_schema deploy gpu_mode "force" ok
   _assert_schema deploy gpu_capabilities "gpu compute" ok
@@ -266,6 +272,8 @@ declare -ga _SCHEMA_REJECT_ROWS=(
   $'lifecycle|watchdog_check|has\nnewline'
   'build|target_arch|sparc'
   'build|network|carrier-pigeon'
+  'build|dedicated_builder|yes'
+  'build|builder_max_used_space|0'
   'build|arg_1|1BAD=x'
   'deploy|gpu_mode|on'
   'deploy|gpu_capabilities|gpu bogus'
@@ -508,7 +516,7 @@ _sorted_keys() {
 
 # why: keys by prefix (#561)
 @test "_schema_section_keys returns scalar+list keys for build (#561)" {
-  [ "$(_sorted_keys build)" = "arg_ network target_arch " ]
+  [ "$(_sorted_keys build)" = "arg_ builder_max_used_space dedicated_builder network target_arch " ]
 }
 
 # why: keys by prefix (#561)
@@ -580,4 +588,27 @@ _sorted_keys() {
   _assert_schema image rule_1 "whatever" fail
   _assert_schema image rule_1 "prefix:" fail
   _assert_schema image rule_1 "@basename-ish" fail
+}
+
+@test "_schema_validate gates build.dedicated_builder as boolean (#2481)" {
+  local val
+  for val in true false ""; do
+    _assert_schema build dedicated_builder "${val}" ok
+  done
+  for val in yes no 1 0 TRUE False maybe $'true\nfalse'; do
+    _assert_schema build dedicated_builder "${val}" fail
+  done
+}
+
+@test "_schema_validate gates build.builder_max_used_space byte, unit, and percent formats (#2481)" {
+  local val
+  for val in 1 512000000 1024B 1024b 512K 512k 512KB 512KiB 512kib \
+    512M 512MB 512MiB 5G 5GB 20gb 20GiB 20gib 2T 2TB 2TiB 1P 1PB 1PiB \
+    1% 50% 100% ""; do
+    _assert_schema build builder_max_used_space "${val}" ok
+  done
+  for val in 0 0B 0GB 0GiB 0% -1 -5GB -10% 1.5 1.5GB 2.5% 101% 200% \
+    GB % abc unlimited "5 GB" 20EB 20Ki 20BiB 20BB $'20GB\nextra'; do
+    _assert_schema build builder_max_used_space "${val}" fail
+  done
 }
