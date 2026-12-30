@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **864 tests**.
+Integration specs under `test/bats/integration/`: **881 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -59,6 +59,28 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 |------|-------------|
 | `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
 | `real just: a user's own files survive install and uninstall (#2956)` | - |
+
+### test/bats/integration/compose_handover_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `upgrade regenerates an untouched generated compose.yaml without backup (base#2852)` | - |
+| `upgrade regenerates an empty compose.yaml without backup (base#2852)` | - |
+| `upgrade generates a missing compose.yaml without backup (base#2852)` | - |
+| `build on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
+| `run on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
+| `build on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `run on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `init on a first install backs up a hand-written compose.yaml and warns (base#2852)` | - |
+| `init on a first install keeps both hand-written .env and hand-written compose.yaml (base#2852)` | - |
+| `upgrade leaves a hand-written compose.yaml untouched until the first build backs it up (base#2852)` | - |
+| `upgrade leaves an edited compose.yaml untouched until the first apply backs it up (base#2852)` | - |
+| `upgrade leaves a hand-written compose.yaml untouched until the first run backs it up (base#2852)` | - |
+| `upgrade that fails after resync restores a hand-written compose.yaml unchanged (base#2852)` | - |
+| `upgrade writes setup.toml changes into an untouched compose.yaml and build stays silent (base#2852)` | - |
+| `upgrade updates a compose.yaml without checksum that has no extra lines (base#2852)` | - |
+| `upgrade leaves a compose.yaml without checksum but with extra lines until the first build backs it up (base#2852)` | - |
+| `apply backs up a compose.yaml written while it waits for the repo lock (base#2852)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
