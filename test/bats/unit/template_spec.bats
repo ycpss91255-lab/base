@@ -1834,6 +1834,30 @@ EOF
   diff -u "${_yaml}.v0.43.0-rc7" "${_yaml}"
 }
 
+@test "upgrade.sh main.yaml rewrite preserves @v0.41.0.1 intact" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  printf '%s\n' 'uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.41.0.1' > "${_yaml}"
+  cp "${_yaml}" "${_yaml}.before"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.before" "${_yaml}"
+}
+
+@test "upgrade.sh main.yaml rewrite preserves @v0.41.0+b1 intact" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  printf '%s\n' 'uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.41.0+b1' > "${_yaml}"
+  cp "${_yaml}" "${_yaml}.before"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.before" "${_yaml}"
+}
+
+@test "upgrade.sh main.yaml rewrite preserves @v0.41.0#x intact" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  printf '%s\n' 'uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.41.0#x' > "${_yaml}"
+  cp "${_yaml}" "${_yaml}.before"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.before" "${_yaml}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # build-worker.yaml: GHCR test-tools migration (D plan)
 # ════════════════════════════════════════════════════════════════════
