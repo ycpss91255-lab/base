@@ -113,6 +113,7 @@ build_prune_displaced
 build_prune_skip_tagged
 build_kept_images
 build_keep_image_failed
+image_cleanup_skipped
 image_query_failed
 prune_kept_images_left
 prune_kept_images_skipped

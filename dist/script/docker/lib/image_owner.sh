@@ -65,6 +65,14 @@ _image_reason() {
     zh-CN:unknown) echo "Docker 查询失败" ;;
     ja:unknown) echo "Docker への照会に失敗しました" ;;
     *:unknown) echo "Docker query failed" ;;
+    zh-TW:missing) echo "tag 不存在" ;;
+    zh-CN:missing) echo "tag 不存在" ;;
+    ja:missing) echo "tag が存在しません" ;;
+    *:missing) echo "tag not found" ;;
+    zh-TW:changed) echo "tag 指向的映像已改變" ;;
+    zh-CN:changed) echo "tag 指向的镜像已改变" ;;
+    ja:changed) echo "tag が指すイメージが変わりました" ;;
+    *:changed) echo "tag now points to a different image" ;;
     zh-TW:recent) echo "建立時間未達清理門檻" ;;
     zh-CN:recent) echo "创建时间未达到清理条件" ;;
     ja:recent) echo "作成から指定時間が経過していません" ;;
@@ -334,10 +342,21 @@ _release_held_images() {
   return 0
 }
 
+_image_cleanup_warning() {
+  _log_warn "$1" image_cleanup_skipped \
+    "display=$(_image_reason "$3"): $2 ($(_image_reason skip))" "ref=$2" "reason=$3"
+}
+
 _remove_held_image() {
   local _current
-  if ! _current="$(_image_id "$2")" || [[ "${_current}" != "$3" ]]; then
+  if ! _current="$(_image_id "$2")"; then
     _image_query_warning "$1" "$2"
+    return 0
+  elif [[ -z "${_current}" ]]; then
+    _image_cleanup_warning "$1" "$2" missing
+    return 0
+  elif [[ "${_current}" != "$3" ]]; then
+    _image_cleanup_warning "$1" "$2" changed
     return 0
   fi
   if [[ "$1" == prune ]]; then
