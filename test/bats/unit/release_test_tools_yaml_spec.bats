@@ -20,11 +20,8 @@
 # 2. **Main push** (P2) — multi-arch `:main` rolling tag. The
 #    template's own self-test.yaml pulls this in its Obtain step to
 #    skip a from-source rebuild on every PR. The paths filter holds back
-#    the merges that change nothing the image is built from, and the last
-#    section of this file holds the filter to the set
-#    `script/ci/testtools_paths.sh` derives from the Dockerfile's COPY
-#    lines -- a filter naming only the Dockerfile is why a merge touching
-#    only a COPYed file never reached GHCR at all.
+#    the merges that change nothing the image is built from. The filter
+#    covers COPY sources and excludes config-gen tests and testdata.
 #
 # 3. **workflow_dispatch** — no tag set of its own: it resolves by the
 #    ref it was dispatched FROM (main takes the `:main` arm, a `v*` tag
@@ -54,7 +51,7 @@
 # 2. **Main push** (P2) -- multi-arch `:main` rolling tag, pulled by
 # self-test.yaml's Obtain step to skip from-source rebuilds. Its paths filter
 # holds back the merges that change nothing the image is built from, and is
-# itself held to the set derived from the Dockerfile's own COPY lines.
+# checked against COPY sources and the config-gen digest.
 #
 # 3. **workflow_dispatch** -- no tag set of its own: it resolves by the ref
 # it was dispatched from (main takes the `:main` arm, a `v*` tag takes the
@@ -2078,4 +2075,17 @@ PY
     _filter_selects "${path}" || selected=$?
     [[ "${selected}" == "${changed}" ]] || fail "filter and digest disagree for ${path}"
   done < "${tree}/files"
+}
+
+@test "release-test-tools.yaml: publish production inputs and skip root and nested config-gen tests" {
+  local path
+  FILTER_PATHS="$(_trigger_paths)"
+  _filter_selects dockerfile/Dockerfile.test-tools
+  for path in cmd/main.go go.mod go.sum testdata.go foo_test.go.txt mytestdata/input; do
+    _filter_selects "dockerfile/config-gen/${path}" || fail "missing production input: ${path}"
+  done
+  for path in testdata/input internal/sub/testdata/input main_test.go internal/sub/a_test.go; do
+    run _filter_selects "dockerfile/config-gen/${path}"
+    assert_failure 1
+  done
 }

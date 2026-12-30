@@ -7171,7 +7171,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (67)
+### test/bats/unit/release_test_tools_yaml_spec.bats (68)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -7187,7 +7187,7 @@ alone.
 2. **Main push** (P2) -- multi-arch `:main` rolling tag, pulled by
 self-test.yaml's Obtain step to skip from-source rebuilds. Its paths filter
 holds back the merges that change nothing the image is built from, and is
-itself held to the set derived from the Dockerfile's own COPY lines.
+checked against COPY sources and the config-gen digest.
 
 3. **workflow_dispatch** -- no tag set of its own: it resolves by the ref it
 was dispatched from (main takes the `:main` arm, a `v*` tag takes the tag
@@ -7289,6 +7289,7 @@ each moved `:latest`.
 | `config-gen: production Go embeds cannot depend on excluded files` | - |
 | `release-test-tools.yaml: last match wins and unsupported patterns report BUG` | - |
 | `release-test-tools.yaml: every real config-gen file agrees with the digest` | - |
+| `release-test-tools.yaml: publish production inputs and skip root and nested config-gen tests` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
