@@ -796,6 +796,46 @@ _pins_curl() {
   (( _n > 0 )) || fail "no checksum ARG read from the shipped Dockerfile"
 }
 
+@test "pins: every checksum ARG of the shipped config-gen Dockerfile is named by a sha256= option (base#1745)" {
+  cp /source/dockerfile/Dockerfile.config-gen \
+    "${SCRATCH}/dockerfile/Dockerfile.config-gen"
+  _pins --list
+  assert_success
+  local _list="${output}" _arg _n=0
+  while read -r _arg; do
+    _n=$((_n + 1))
+    grep -qE "(^|[[:space:]])${_arg}@" <<< "$(cut -f10 <<< "${_list}")" \
+      || fail "${_arg} is named by no sha256= option"
+    [[ "$(grep -cE "^[[:space:]]*ARG[[:space:]]+${_arg}=" \
+      "${SCRATCH}/dockerfile/Dockerfile.config-gen")" == 1 ]] \
+      || fail "${_arg} is not declared exactly once"
+  done < <(sed -nE 's/^[[:space:]]*ARG[[:space:]]+([A-Za-z0-9_]*SHA256[A-Za-z0-9_]*)=.*/\1/p' \
+    "${SCRATCH}/dockerfile/Dockerfile.config-gen")
+  (( _n > 0 )) || fail "no checksum ARG read from the shipped Dockerfile"
+}
+
+@test "pins: the shipped golangci-lint and gremlins markers declare file checksum sources per arch (base#1745)" {
+  cp /source/dockerfile/Dockerfile.config-gen \
+    "${SCRATCH}/dockerfile/Dockerfile.config-gen"
+  _pins --list
+  assert_success
+  local _list="${output}" _ck _want
+  _ck="$(awk -F'\t' '$1 == "pinned" && $2 == "golangci-lint" { print $10 }' <<< "${_list}")"
+  for _want in \
+    'GOLANGCI_LINT_SHA256_AMD64@file:https://github.com/golangci/golangci-lint/releases/download/{version}/golangci-lint-{version_no_v}-checksums.txt:golangci-lint-{version_no_v}-linux-amd64.tar.gz' \
+    'GOLANGCI_LINT_SHA256_ARM64@file:https://github.com/golangci/golangci-lint/releases/download/{version}/golangci-lint-{version_no_v}-checksums.txt:golangci-lint-{version_no_v}-linux-arm64.tar.gz'; do
+    [[ " ${_ck} " == *" ${_want} "* ]] \
+      || fail "golangci-lint checksums missing ${_want}: got ${_ck}"
+  done
+  _ck="$(awk -F'\t' '$1 == "pinned" && $2 == "gremlins" { print $10 }' <<< "${_list}")"
+  for _want in \
+    'GREMLINS_SHA256_AMD64@file:https://github.com/go-gremlins/gremlins/releases/download/{version}/checksums.txt:gremlins_{version_no_v}_linux_amd64.tar.gz' \
+    'GREMLINS_SHA256_ARM64@file:https://github.com/go-gremlins/gremlins/releases/download/{version}/checksums.txt:gremlins_{version_no_v}_linux_arm64.tar.gz'; do
+    [[ " ${_ck} " == *" ${_want} "* ]] \
+      || fail "gremlins checksums missing ${_want}: got ${_ck}"
+  done
+}
+
 # why: An image tag is the other target shape a bump must rewrite, and it lives on
 # its own line inside a nested YAML block
 @test "pins: --set rewrites an image tag in place, on its own line" {
