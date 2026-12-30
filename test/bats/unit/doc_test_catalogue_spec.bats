@@ -262,3 +262,26 @@ _accept_prose() {
 | `no spec opens with a fail-open '\|\| skip' existence guard` | The repo-wide invariant, so the idiom cannot creep back in |
 EOF
 }
+
+@test "doc-catalogue: raise ci_doc_catalogue and say how to fix a catalogue (base#2643)" {
+  _load_catalogue
+  export LOG_FORMAT=json
+  printf '%s\n' 'Integration: 42 tests.' > "${REPO_ROOT}/doc/test/integration.md"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial '"body":"ci_doc_catalogue"'
+  assert_output --partial 'Listing the tests'
+  assert_output --partial 'doc/test/TEST.md'
+}
+
+@test "doc-catalogue: raise ci_doc_catalogue when doc/test is empty or missing (base#2643)" {
+  _load_catalogue
+  export LOG_FORMAT=json
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial '"body":"ci_doc_catalogue"'
+  rmdir "${REPO_ROOT}/doc/test"
+  run _run_doc_catalogue
+  assert_failure 1
+  assert_output --partial '"body":"ci_doc_catalogue"'
+}
