@@ -12162,7 +12162,7 @@ Covers (with the "called from each of the 5 wrappers" parameterisation):
 | `_wrapper_lang_prepass exec tool --lang zh-TW: --lang inside CMD is ignored (base#2568)` | exec's main parser ends options at the first non-option token (`*) break`), so a --lang after the CMD start is the CMD's. |
 | `_wrapper_lang_prepass run mytool --lang foo: _LANG unchanged, no warning (base#2568)` | The language pre-pass stops at the first positional command. |
 | `_wrapper_lang_prepass run -- mytool --lang zh-TW: --lang after -- is ignored (base#2568)` | - |
-| `_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)` | The language pre-pass stops at an unknown flag so the main parser can reject it. |
+| `_wrapper_lang_prepass run --version --lang zh-TW: stops at an unknown flag (base#2568)` | The language pre-pass stops at an unknown flag so the main parser can reject it. |
 | `_wrapper_lang_prepass build\|stop\|prune -- --lang zh-TW: stops at -- (base#2568)` | AC4 -- build / stop / prune have no CMD, but `--` still ends the wrapper's own options, matching the -C pre-scan rule (base#2534). |
 | `_wrapper_lang_prepass run/exec: value options before --lang do not end the scan (base#2568 regression)` | AC3 regression -- value-taking options must be skipped as a pair, so their value is not mistaken for the CMD start. -C/--chdir is handled by bootstrap.sh but still sits in argv here and takes a value too. |
 | `_wrapper_lang_prepass build TARGET --lang / stop extra --lang still apply (base#2568 regression)` | AC3 regression -- build keeps parsing options after its positional TARGET, and stop passes unknown tokens through while still parsing, so neither may stop at a non-dash token. |

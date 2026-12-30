@@ -196,7 +196,7 @@ _prepass_probe() {
 }
 
 # why: The language pre-pass stops at an unknown flag so the main parser can reject it.
-@test "_wrapper_lang_prepass run --version --lang zh-TW: unknown dash token starts the CMD (base#2568)" {
+@test "_wrapper_lang_prepass run --version --lang zh-TW: stops at an unknown flag (base#2568)" {
   run _prepass_probe run --version --lang zh-TW
   assert_success
   assert_output "LANG=en"
