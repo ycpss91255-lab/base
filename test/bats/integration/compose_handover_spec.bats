@@ -363,10 +363,12 @@ _legacy_compose() {
 
 @test "apply backs up a compose.yaml written while it waits for the repo lock (base#2852)" {
   _clone
+  local _real_flock
+  _real_flock="$(command -v flock)"
   mkfifo "${TMP_ROOT}/release"
   (
     exec {_fd}< "${REPO_DIR}"
-    flock -x "${_fd}"
+    "${_real_flock}" -x "${_fd}"
     : > "${TMP_ROOT}/held"
     read -r -t 60 _ <> "${TMP_ROOT}/release"
   ) 3>&- &
@@ -374,9 +376,23 @@ _legacy_compose() {
   until [[ -e "${TMP_ROOT}/held" ]]; do
     sleep 0.1
   done
+  printf '#!/usr/bin/env bash\n_rc=0\n%q "$@" || _rc=$?\n[[ "${_rc}" -eq 1 ]] && : > %q\nexit "${_rc}"\n' \
+    "${_real_flock}" "${TMP_ROOT}/waiting" > "${MOCK_DIR}/flock"
+  chmod +x "${MOCK_DIR}/flock"
   bash script/setup.sh apply > "${TMP_ROOT}/apply.log" 2>&1 3>&- &
   local _apply=$!
-  sleep 5
+  local _tries=0
+  until [[ -e "${TMP_ROOT}/waiting" ]]; do
+    if ! kill -0 "${_apply}" 2>/dev/null || (( ++_tries >= 200 )); then
+      break
+    fi
+    sleep 0.1
+  done
+  if [[ ! -e "${TMP_ROOT}/waiting" ]]; then
+    printf '\n' > "${TMP_ROOT}/release"
+    wait "${_holder}" || true
+  fi
+  assert [ -e "${TMP_ROOT}/waiting" ]
   assert [ ! -e compose.yaml ]
   _hand_compose
   printf '\n' > "${TMP_ROOT}/release"
