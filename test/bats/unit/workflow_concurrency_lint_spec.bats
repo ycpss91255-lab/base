@@ -1,0 +1,56 @@
+#!/usr/bin/env bats
+
+setup() {
+  export LOG_FORMAT=text
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  source /source/dist/script/docker/lib/_lib.sh
+  _die() { local event="$1"; shift; _log_err ci "$event" "display=$*"; return 1; }
+  local driver=/source/script/test/drivers/workflow_concurrency.sh
+  if [[ -f "$driver" ]]; then
+    source "$driver"
+  fi
+  REPO_ROOT="$BATS_TEST_TMPDIR"
+  WF_DIR="$REPO_ROOT/.github/workflows"
+  mkdir -p "$WF_DIR"
+}
+
+_check() {
+  set -u
+  _run_workflow_concurrency
+}
+
+_clean() {
+  run _check
+  assert_success
+  assert_output --partial "clean"
+}
+
+_collision() {
+  run _check
+  assert_failure
+  assert_output --partial "$1"
+  assert_output --partial "$2"
+}
+
+@test "workflow-concurrency: renaming CI collides with release-test-tools regardless of case" {
+  cp -R /source/.github/workflows/. "$WF_DIR/"
+  sed 's/^name: CI$/name: Release-Test-Tools/' /source/.github/workflows/self-test.yaml > "$WF_DIR/self-test.yaml"
+  _collision self-test.yaml release-test-tools.yaml
+}
+
+@test "workflow-concurrency: current workflows have distinct prefixes" {
+  cp -R /source/.github/workflows/. "$WF_DIR/"
+  _clean
+}
+
+@test "workflow-concurrency: overlapping prefixes and repeated groups within one file pass" {
+  cat > "$WF_DIR/a.yaml" <<'YAML'
+concurrency: ci-${{ github.ref }}
+jobs:
+  build:
+    concurrency:
+      group: ci-${{ github.ref }}
+YAML
+  echo 'concurrency: ci-release-${{ github.ref }}' > "$WF_DIR/b.yaml"
+  _clean
+}
