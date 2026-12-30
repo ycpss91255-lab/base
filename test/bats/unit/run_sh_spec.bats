@@ -2168,3 +2168,51 @@ _assert_build_image_unresolved_msg() {
     fi
   done
 }
+
+_seed_unreachable_docker() {
+  export DOCKER_ACCESS_LOG="${TEMP_DIR}/docker-access.log"
+  export DOCKER_ACCESS_ERR="${TEMP_DIR}/docker-error.txt"
+  export SUDO_LOG="${TEMP_DIR}/sudo.log"
+  rm -f "${DOCKER_ACCESS_LOG}" "${SUDO_LOG}"
+  printf '%s\n' "$1" > "${DOCKER_ACCESS_ERR}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${DOCKER_ACCESS_LOG}"
+cat "${DOCKER_ACCESS_ERR}" >&2
+exit 1
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  cat > "${BIN_DIR}/sudo" <<'EOS'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >> "${SUDO_LOG}"
+exit 99
+EOS
+  chmod +x "${BIN_DIR}/sudo"
+}
+
+@test "run.sh --help and --dry-run succeed without a reachable docker (base#2700)" {
+  local _err
+  for _err in \
+    "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" \
+    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"; do
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh" --help
+    assert_success
+    assert_output --partial "run.sh"
+    assert [ ! -e "${DOCKER_ACCESS_LOG}" ]
+    run bash "${SANDBOX}/run.sh" --dry-run
+    assert_success
+    assert_output --partial "[dry-run] docker compose"
+    refute_output --regexp 'docker group|start Docker|DOCKER_HOST'
+  done
+}
+
+@test "run.sh continues past an unrecognised docker error without a new access refusal (base#2700)" {
+  _seed_unreachable_docker "Error response from daemon: unexpected backend state"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  refute_output --regexp 'docker group|start Docker|DOCKER_HOST'
+  assert [ -f "${MOCK_SETUP_LOG}" ]
+  run grep -F 'docker ps ' "${DOCKER_ACCESS_LOG}"
+  assert_success
+}
