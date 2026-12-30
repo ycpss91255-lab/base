@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **42 tests**.
+System specs under `test/bats/system/`: **43 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -156,7 +156,7 @@ concurrent `deploy.sh up` calls would race for that name.
 | `field-deploy e2e: an operator .env.local override reaches the RUNNING container` | - |
 | `field-deploy e2e: a container write to an undeclared-rw tunable really FAILS, a declared rw one lands on the host` | read-only default proven by a real write |
 
-### test/bats/system/run_exit_code_e2e_spec.bats (4)
+### test/bats/system/run_exit_code_e2e_spec.bats (5)
 
 | Test | Description |
 |------|-------------|
@@ -164,6 +164,7 @@ concurrent `deploy.sh up` calls would race for that name.
 | `run.sh returns the foreground runtime exit code and removes the container` | - |
 | `just docker run forwards the foreground runtime exit code and removes the container` | - |
 | `foreground runtime restarts twice before returning its final exit code` | - |
+| `run.sh succeeds when stop.sh terminates the foreground runtime` | - |
 
 ### test/bats/system/runtime_test_smoke_spec.bats (5)
 

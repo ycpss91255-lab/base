@@ -82,3 +82,27 @@ teardown() {
   [ "$(docker inspect -f '{{.RestartCount}} {{.State.ExitCode}}' "$(_ids)")" = "2 3" ]
   [ "$status" -eq 3 ]
 }
+
+@test "run.sh succeeds when stop.sh terminates the foreground runtime" {
+  ln -s ../.base/dist/script/docker/wrapper/stop.sh script/stop.sh
+  echo 'CMD ["sh","-c","trap \"exit 143\" TERM; echo ready; while :; do sleep 1; done"]' >> Dockerfile
+  _prepare_stage unless-stopped
+  timeout -k 10 180 ./script/run.sh --no-rm -t runtime > run.log 2>&1 3>&- &
+  local pid=$! cid="" rc=0
+  for ((i=0; i<100; i++)); do
+    cid="$(_ids)"
+    if [[ -n "$cid" ]] && docker logs "$cid" 2>&1 | grep -qx ready; then
+      break
+    fi
+    sleep 1
+  done
+  [ "$i" -lt 100 ]
+  timeout -k 5 60 docker wait "$cid" > exit-code 3>&- &
+  local waiter=$!
+  timeout -k 10 45 ./script/stop.sh
+  wait "$pid" || rc=$?
+  echo "run.sh status=$rc"
+  wait "$waiter"
+  [ "$(cat exit-code)" = 143 ]
+  [ "$rc" -eq 0 ]
+}
