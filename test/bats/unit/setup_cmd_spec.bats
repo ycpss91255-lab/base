@@ -5255,3 +5255,19 @@ esac'
   run cmp "${TEMP_DIR}/setup.toml.before" "${TEMP_DIR}/setup.toml"
   assert_success
 }
+
+@test "apply writes the same compose.yaml after build.dedicated_builder and build.builder_max_used_space are set (#2481)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'FROM ubuntu AS devel\n' > "${TEMP_DIR}/Dockerfile"
+  _r1270_apply "${TEMP_DIR}"
+  assert_success
+  _r1270_snapshot "${TEMP_DIR}" "${BATS_TEST_TMPDIR}/before" compose.yaml
+  run main set build.dedicated_builder true --base-path "${TEMP_DIR}"
+  assert_success
+  run main set build.builder_max_used_space 5GB --base-path "${TEMP_DIR}"
+  assert_success
+  _r1270_apply "${TEMP_DIR}"
+  assert_success
+  run diff "${BATS_TEST_TMPDIR}/before/compose.yaml" "${TEMP_DIR}/compose.yaml"
+  assert_success
+}
