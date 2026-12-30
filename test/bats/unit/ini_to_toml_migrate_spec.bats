@@ -1998,3 +1998,37 @@ _i3037_subtree_add_repo() {
   assert_success
   refute_output --partial 'upgrade_source_ignored'
 }
+
+@test "second upgrade after a committed setup.toml edit keeps that edit and still retires the untouched local INI on build (#3037)" {
+  local _repo="${TEMP_DIR}/repeat-edited"
+  _i3037_mock_docker
+  _i3037_init_repo "${_repo}"
+  _i3037_upgrade_merge "${_repo}"
+  _i3037_seed_untracked_ini "${_repo}"
+  cd "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  sed -i 's/ipc = "private"/ipc = "shareable"/' "${_repo}/setup.toml"
+  git -C "${_repo}" add setup.toml
+  git -C "${_repo}" commit -q -m "chore: edit setup.toml before build"
+  cp "${_repo}/setup.toml" "${TEMP_DIR}/edited.toml"
+  _i3037_upgrade_merge "${_repo}"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  cmp "${TEMP_DIR}/edited.toml" "${_repo}/setup.toml"
+  cmp "${TEMP_DIR}/orig.conf" "${_repo}/.setup.conf"
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local"
+  grep -F '.setup.conf' <<< "${output}" | grep -vF '.setup.conf.local' | grep -Fq 'setup.toml'
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    bash script/build.sh --dry-run
+  assert_success
+  cmp "${TEMP_DIR}/edited.toml" "${_repo}/setup.toml"
+  grep -Fx 'IPC_MODE=shareable' "${_repo}/.env.generated"
+  grep -qE 'shm_size:.*777m' "${_repo}/compose.yaml"
+  refute [ -e "${_repo}/.setup.conf.local" ]
+  cmp "${TEMP_DIR}/orig.local" "${_repo}/.setup.conf.local.bak.1"
+  assert_equal "$(cat "${_repo}/.setup.conf.local.bak")" '# OLD local'
+  assert_equal "$(stat -c %a "${_repo}/.setup.conf.local.bak.1")" "600"
+}
