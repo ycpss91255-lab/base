@@ -1366,6 +1366,21 @@ EOS
   run -3 bash "${SANDBOX}/run.sh" -t runtime
 }
 
+@test "run.sh reports an error when the container recheck fails" {
+  _vanishing_container_fixture
+  export RECHECK_FAIL=1 CONTAINER_RC=0
+  run bash "${SANDBOX}/run.sh" -t runtime
+  assert_failure
+  assert_output --partial "Could not read the container exit code."
+}
+
+@test "run.sh returns container exit code 1 without reporting a read error" {
+  _exit_code_fixture
+  export CONTAINER_RC=1
+  run -1 bash "${SANDBOX}/run.sh" -t runtime
+  refute_output --partial "Could not read the container exit code."
+}
+
 @test "run.sh localizes foreground exit code errors" {
   _exit_code_fixture
   export PS_FAIL=1
