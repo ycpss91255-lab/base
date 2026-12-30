@@ -6279,3 +6279,44 @@ _extract_coverage_report_prepare() {
     assert_failure
   fi
 }
+
+@test "self-test.yaml: coverage-gate uploads coverage-report with hidden files after verdict and prepare (base#2115)" {
+  local _upload_count _verdict_idx _prepare_idx _upload_idx _prepare_if _upload_if
+  _upload_count="$(_yaml_eval "${WF}" '[.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report")] | length')"
+  [ "${_upload_count}" -eq 1 ] \
+    || fail "coverage-gate must declare one upload-artifact step for coverage-report, found ${_upload_count}"
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .uses'
+  assert_success
+  assert_output 'actions/upload-artifact@v7'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with.path'
+  assert_success
+  assert_output './coverage'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with["include-hidden-files"]'
+  assert_success
+  assert_output 'true'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with["if-no-files-found"]'
+  assert_success
+  assert_output 'error'
+  run _yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .with["retention-days"]'
+  assert_success
+  assert_output '7'
+  _prepare_if="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select((.run // "") | contains("_stamp_coverage_head")) | .if // ""')"
+  [[ "${_prepare_if}" != *always\(\)* && "${_prepare_if}" != *failure\(\)* ]] \
+    || fail "coverage-gate prepare step must not run on always() or failure(): ${_prepare_if}"
+  _upload_if="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps[] | select(((.uses // "") | test("^actions/upload-artifact@")) and .with.name == "coverage-report") | .if // ""')"
+  [[ "${_upload_if}" != *always\(\)* && "${_upload_if}" != *failure\(\)* ]] \
+    || fail "coverage-report upload step must not run on always() or failure(): ${_upload_if}"
+  _verdict_idx="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps | to_entries | .[] | select((.value.run // "") | contains("coverage_gate.sh --verdict")) | .key')"
+  _prepare_idx="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps | to_entries | .[] | select((.value.run // "") | contains("_stamp_coverage_head")) | .key')"
+  _upload_idx="$(_yaml_eval "${WF}" '.jobs["coverage-gate"].steps | to_entries | .[] | select(((.value.uses // "") | test("^actions/upload-artifact@")) and .value.with.name == "coverage-report") | .key')"
+  [[ "${_verdict_idx}" =~ ^[0-9]+$ ]] \
+    || fail "coverage-gate has no Coverage verdict step"
+  [[ "${_prepare_idx}" =~ ^[0-9]+$ ]] \
+    || fail "coverage-gate has no prepare step calling _stamp_coverage_head"
+  [[ "${_upload_idx}" =~ ^[0-9]+$ ]] \
+    || fail "coverage-gate has no upload-artifact step for coverage-report"
+  [ "${_verdict_idx}" -lt "${_prepare_idx}" ] \
+    || fail "coverage-gate prepare step (${_prepare_idx}) must come after verdict (${_verdict_idx})"
+  [ "${_prepare_idx}" -lt "${_upload_idx}" ] \
+    || fail "coverage-report upload step (${_upload_idx}) must come after prepare (${_prepare_idx})"
+}
