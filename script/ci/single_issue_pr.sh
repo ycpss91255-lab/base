@@ -12,6 +12,25 @@
 
 set -euo pipefail
 
+closing_refs() {
+  local keyword='\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?'
+  local issue='(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+|GH-[0-9]+\b)'
+  {
+    printf '%s\n' "${PR_COMMITS:-}"
+    if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
+      printf '%s\n' "${PR_BODY:-}"
+    fi
+  } |
+    awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
+    sed "s/\`[^\`]*\`//g" |
+    sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g' |
+    tr '\n' ' ' |
+    sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
+    { grep -oiE "${keyword}[[:space:]]+${issue}(,[[:space:]]*${issue})*" || true; } |
+    grep -oiE "${issue}" |
+    sed -E 's/^[Gg][Hh]-([0-9]+)$/#\1/'
+}
+
 main() {
   local -A seen=()
   local -a refs=()
@@ -21,22 +40,7 @@ main() {
     seen[${ref}]=1
   done < <({
     printf '%s\n' "${PR_CLOSING_REFS:-}"
-    # Text inside a fenced code block, inline code or an HTML comment is
-    # quoted or hidden, not a directive.
-    {
-      printf '%s\n' "${PR_COMMITS:-}"
-      # Offline fallback: with PR_CLOSING_REFS unset the PR body is parsed.
-      if [[ -z "${PR_CLOSING_REFS+x}" ]]; then
-        printf '%s\n' "${PR_BODY:-}"
-      fi
-    } |
-      awk '/^[[:space:]]*```/ { infence = !infence; next } !infence' |
-      sed "s/\`[^\`]*\`//g" |
-      sed -e ':a' -e 'N' -e '$!ba' -e 's/<!--[^>]*-->//g' |
-      tr '\n' ' ' |
-      sed -E 's@https?://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]+)@\1#\2@g' |
-      { grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(\*\*|__)?:?(\*\*|__)?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+(,[[:space:]]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+)*' || true; } |
-      grep -oE '([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+'
+    closing_refs
   } | sort -u)
 
   # Issue numbers are per repository: owner/repo#N values stay distinct.
