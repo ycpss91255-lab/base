@@ -2552,3 +2552,23 @@ EOF
     done
   done
 }
+
+@test "upgrade init keeps active TOML when INI is edited after a pruned merge was retried successfully (#3037)" {
+  _i3037_pruned_upgrade
+  _i3037_run_upgrade_init
+  git add setup.toml
+  git commit -qm 'finish retried upgrade'
+  printf '[resources]\nshm_size = 888m\n' > .setup.conf.local
+  cp .setup.conf.local "$TEMP_DIR/edited"
+  _i3037_run_upgrade_init
+  assert_output --partial '.setup.conf.local'
+  cmp "$TEMP_DIR/converted" setup.local.toml
+  cmp "$TEMP_DIR/edited" .setup.conf.local
+  refute [ -e setup.local.toml.bak ]
+  run env PATH="$TEMP_DIR/mock:$PATH" CONFIG_GEN_IMAGE=config-gen:test \
+    bash script/setup.sh apply --base-path "$PWD"
+  assert_success
+  refute [ -e .setup.conf ]
+  cmp "$TEMP_DIR/orig.conf" .setup.conf.bak.1
+  cmp "$TEMP_DIR/edited" .setup.conf.local
+}
