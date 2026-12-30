@@ -73,6 +73,10 @@ _image_reason() {
     zh-CN:changed) echo "tag 指向的镜像已改变" ;;
     ja:changed) echo "tag が指すイメージが変わりました" ;;
     *:changed) echo "tag now points to a different image" ;;
+    zh-TW:unreadable) echo "無法讀取來源紀錄" ;;
+    zh-CN:unreadable) echo "无法读取来源记录" ;;
+    ja:unreadable) echo "ビルド元の記録を読み取れません" ;;
+    *:unreadable) echo "could not read checkout record" ;;
     zh-TW:recent) echo "建立時間未達清理門檻" ;;
     zh-CN:recent) echo "创建时间未达到清理条件" ;;
     ja:recent) echo "作成から指定時間が経過していません" ;;
@@ -129,7 +133,8 @@ _write_checkout_state() {
 _read_checkout_state() {
   local _file
   _file="$(_checkout_state_file "${1:?_read_checkout_state requires a name}")" || return 0
-  [[ ! -r "${_file}" ]] || cat -- "${_file}"
+  [[ -e "${_file}" || -L "${_file}" ]] || return 0
+  [[ -f "${_file}" && -r "${_file}" ]] && cat -- "${_file}" 2>/dev/null
 }
 
 _image_owner() {
@@ -146,8 +151,10 @@ _image_owner() {
   elif [[ "${_io_id}" == "$(_checkout_id)" ]]; then
     _io_kind=own
   else
-    _io_path="$(_read_checkout_state "checkouts/${_io_id}")"
-    if [[ "${_io_path}" != /* ]]; then
+    if ! _io_path="$(_read_checkout_state "checkouts/${_io_id}")"; then
+      _io_kind=unreadable
+      _io_path=""
+    elif [[ "${_io_path}" != /* ]]; then
       _io_kind=elsewhere
     elif _wrapper_is_other_checkout "${_io_path}"; then
       _io_kind=elsewhere
@@ -334,6 +341,10 @@ _release_held_images() {
   fi
   while IFS= read -r _held; do
     _image_owner "${_held}" _kind _path
+    if [[ "${_kind}" == unreadable ]]; then
+      _image_cleanup_warning build "${_held}" unreadable
+      continue
+    fi
     if [[ "${_kind}" == unknown ]] || ! _actual="$(_image_id "${_held}")" || [[ -z "${_actual}" ]]; then
       _image_query_warning build "${_held}"
       continue
@@ -417,6 +428,8 @@ _held_reason() {
     _image_reason invalid
   elif [[ -z "${_actual}" || "${_kind}" == unknown ]]; then
     _image_reason unknown
+  elif [[ "${_kind}" == unreadable ]]; then
+    _image_reason unreadable
   elif ! _keeper="$(_held_keeper "${_held}" "${_actual}")"; then
     _image_reason record
   elif [[ "${_kind}" == elsewhere || ( "${_kind}" == unrecorded && "${_keeper}" != "$(_checkout_path)" ) ]]; then
