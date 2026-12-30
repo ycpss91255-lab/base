@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **865 tests**.
+Integration specs under `test/bats/integration/`: **866 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1343,7 +1343,7 @@ needs the real `init.sh`.
 | `init.sh existing-repo: a malformed block fails the resync and every file is put back (base#2253)` | - |
 | `init.sh existing-repo: a failure after the sync restores the repo's .gitattributes byte for byte (base#2253)` | - |
 
-### test/bats/integration/gitignore_sync_spec.bats (21)
+### test/bats/integration/gitignore_sync_spec.bats (22)
 
 End-to-end coverage that wires `lib/gitignore.sh` through `init.sh`'s
 new-repo + existing-repo paths and `upgrade.sh`'s commit step. Standalone
@@ -1355,7 +1355,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 |------|-------------|
 | `build reset prompt lists only destinations that end up holding the originals (#2732)` | - |
 | `init prints working numbered restore commands for all three files in each locale (#2732)` | - |
-| `init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)` | - |
+| `init.sh new-repo: both ignore files limit numbered backups to one through three digits (#2732)` | - |
 | `build reset prompt names the actual numbered backup (#2732)` | - |
 | `init refuses an unusable backup destination without changing the source (#2732)` | - |
 | `init --gen-conf --force preserves the first backup across repeated resets (#2732)` | - |
@@ -1366,6 +1366,7 @@ gitignore sync requires the **real** `init.sh` to run during Step 3 of
 | `init.sh new-repo: .dockerignore has the 'managed by template' marker (#604)` | - |
 | `init.sh new-repo: log/ lands in BOTH the .gitignore and .dockerignore canonical sets (#606)` | - |
 | `init.sh keeps committed numbered backup examples intact (#3218)` | - |
+| `init.sh untracks and ignores only plain and one to three digit backups (#3218)` | - |
 | `init.sh existing-repo: appends missing canonical entries to user .gitignore` | Drift fill-in |
 | `init.sh existing-repo: untracks compose.yaml that was committed` | 15-repo drift heal |
 | `init.sh existing-repo: setup.conf stays committed across init runs (#201)` | 2-file model: setup.conf is user override |

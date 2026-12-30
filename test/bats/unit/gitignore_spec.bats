@@ -21,12 +21,15 @@ bats_require_minimum_version 1.5.0
 @test "_canonical_gitignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)" {
   run _canonical_gitignore_entries
   assert_success
-  assert_line '.env.bak.[0-9]*'
-  assert_line '.env.generated.bak.[0-9]*'
-  assert_line '.env.local.bak.[0-9]*'
-  assert_line '.setup.conf.bak.[0-9]*'
-  assert_line 'setup.toml.bak.[0-9]*'
-  assert_line '.setup.conf.local.bak.[0-9]*'
+  local name digits
+  for name in .env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml; do
+    assert_line "$name.bak"
+    refute_line "$name.bak.[0-9]*"
+    for digits in '[0-9]' '[0-9][0-9]' '[0-9][0-9][0-9]'; do
+      assert_line "$name.bak.$digits"
+      refute_line "*.bak.$digits"
+    done
+  done
   refute_line '*.bak.[0-9]*'
 }
 
@@ -105,23 +108,37 @@ teardown() {
 .env.local.toml
 .env.generated
 .env.bak
-.env.bak.[0-9]*
+.env.bak.[0-9]
+.env.bak.[0-9][0-9]
+.env.bak.[0-9][0-9][0-9]
 .env.generated.bak
-.env.generated.bak.[0-9]*
+.env.generated.bak.[0-9]
+.env.generated.bak.[0-9][0-9]
+.env.generated.bak.[0-9][0-9][0-9]
 .env.local.bak
-.env.local.bak.[0-9]*
+.env.local.bak.[0-9]
+.env.local.bak.[0-9][0-9]
+.env.local.bak.[0-9][0-9][0-9]
 env.local.toml
 compose.yaml
 .setup.conf.bak
-.setup.conf.bak.[0-9]*
+.setup.conf.bak.[0-9]
+.setup.conf.bak.[0-9][0-9]
+.setup.conf.bak.[0-9][0-9][0-9]
 setup.toml.bak
-setup.toml.bak.[0-9]*
+setup.toml.bak.[0-9]
+setup.toml.bak.[0-9][0-9]
+setup.toml.bak.[0-9][0-9][0-9]
 .setup.conf.local
 .setup.conf.local.bak
-.setup.conf.local.bak.[0-9]*
+.setup.conf.local.bak.[0-9]
+.setup.conf.local.bak.[0-9][0-9]
+.setup.conf.local.bak.[0-9][0-9][0-9]
 setup.local.toml
 setup.local.toml.bak
-setup.local.toml.bak.[0-9]*
+setup.local.toml.bak.[0-9]
+setup.local.toml.bak.[0-9][0-9]
+setup.local.toml.bak.[0-9][0-9][0-9]
 coverage/
 .Dockerfile.generated
 .docker.xauth
@@ -396,23 +413,37 @@ EOF
 .env.local.toml
 .env.generated
 .env.bak
-.env.bak.[0-9]*
+.env.bak.[0-9]
+.env.bak.[0-9][0-9]
+.env.bak.[0-9][0-9][0-9]
 .env.generated.bak
-.env.generated.bak.[0-9]*
+.env.generated.bak.[0-9]
+.env.generated.bak.[0-9][0-9]
+.env.generated.bak.[0-9][0-9][0-9]
 .env.local.bak
-.env.local.bak.[0-9]*
+.env.local.bak.[0-9]
+.env.local.bak.[0-9][0-9]
+.env.local.bak.[0-9][0-9][0-9]
 env.local.toml
 compose.yaml
 .setup.conf.bak
-.setup.conf.bak.[0-9]*
+.setup.conf.bak.[0-9]
+.setup.conf.bak.[0-9][0-9]
+.setup.conf.bak.[0-9][0-9][0-9]
 setup.toml.bak
-setup.toml.bak.[0-9]*
+setup.toml.bak.[0-9]
+setup.toml.bak.[0-9][0-9]
+setup.toml.bak.[0-9][0-9][0-9]
 .setup.conf.local
 .setup.conf.local.bak
-.setup.conf.local.bak.[0-9]*
+.setup.conf.local.bak.[0-9]
+.setup.conf.local.bak.[0-9][0-9]
+.setup.conf.local.bak.[0-9][0-9][0-9]
 setup.local.toml
 setup.local.toml.bak
-setup.local.toml.bak.[0-9]*
+setup.local.toml.bak.[0-9]
+setup.local.toml.bak.[0-9][0-9]
+setup.local.toml.bak.[0-9][0-9][0-9]
 coverage/
 .Dockerfile.generated
 .docker.xauth

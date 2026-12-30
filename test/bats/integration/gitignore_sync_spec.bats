@@ -66,16 +66,22 @@ bats_require_minimum_version 1.5.0
   done
 }
 
-@test "init.sh new-repo: .gitignore and .dockerignore carry the six numbered-backup lines and not a blanket .bak.N glob (#2732)" {
+@test "init.sh new-repo: both ignore files limit numbered backups to one through three digits (#2732)" {
   bash .base/dist/script/base/init.sh
-  local _f _entry
-  for _f in .gitignore .dockerignore; do
-    for _entry in '.env.bak.[0-9]*' '.env.generated.bak.[0-9]*' '.env.local.bak.[0-9]*' '.setup.conf.bak.[0-9]*' 'setup.toml.bak.[0-9]*' '.setup.conf.local.bak.[0-9]*'; do
-      run grep -xF -- "${_entry}" "${REPO_DIR}/${_f}"
-      assert_success
+  local file name digits
+  for file in .gitignore .dockerignore; do
+    for name in "${_backup_names[@]}"; do
+      grep -qxF -- "$name.bak" "$file"
+      run grep -xF -- "$name.bak.[0-9]*" "$file"
+      assert_failure 1
+      for digits in '[0-9]' '[0-9][0-9]' '[0-9][0-9][0-9]'; do
+        grep -qxF -- "$name.bak.$digits" "$file"
+        run grep -xF -- "*.bak.$digits" "$file"
+        assert_failure 1
+      done
     done
-    run grep -xF -- '*.bak.[0-9]*' "${REPO_DIR}/${_f}"
-    assert_failure
+    run grep -xF -- '*.bak.[0-9]*' "$file"
+    assert_failure 1
   done
 }
 
@@ -231,6 +237,37 @@ _seed_old_backup_rules() {
     run git ls-files --error-unmatch -- "$file"
     assert_success
     git diff --exit-code HEAD -- "$file"
+  done
+}
+
+@test "init.sh untracks and ignores only plain and one to three digit backups (#3218)" {
+  _seed_old_backup_rules
+  local name suffix file
+  for name in "${_backup_names[@]}"; do
+    for suffix in '' .1 .12 .123; do
+      file="$name.bak$suffix"
+      printf '%s\n' "$file" > "$file"
+      git add -f -- "$file"
+    done
+  done
+  git commit -qm backups
+  bash .base/dist/script/base/init.sh
+  for name in "${_backup_names[@]}"; do
+    for suffix in '' .1 .12 .123; do
+      file="$name.bak$suffix"
+      run git ls-files -- "$file"
+      assert_success
+      assert_output ""
+      assert_equal "$(cat "$file")" "$file"
+      run git check-ignore -q -- "$file"
+      assert_success
+    done
+  done
+  for name in "${_backup_names[@]}"; do
+    for suffix in 1.example 12.example 12a 1000; do
+      run git check-ignore -q -- "$name.bak.$suffix"
+      assert_failure 1
+    done
   done
 }
 

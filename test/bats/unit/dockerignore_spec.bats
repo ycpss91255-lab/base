@@ -28,14 +28,15 @@ bats_require_minimum_version 1.5.0
 @test "_canonical_dockerignore_entries: ignores the numbered backups of each backed-up file and no other .bak.N (#2732)" {
   run _canonical_dockerignore_entries
   assert_success
-  assert_line '.env.bak.[0-9]*'
-  assert_line '.env.generated.bak.[0-9]*'
-  assert_line '.env.local.bak.[0-9]*'
-  assert_line '.setup.conf.bak.[0-9]*'
-  assert_line 'setup.toml.bak.[0-9]*'
-  assert_line 'setup.local.toml.bak'
-  assert_line 'setup.local.toml.bak.[0-9]*'
-  assert_line '.setup.conf.local.bak.[0-9]*'
+  local name digits
+  for name in .env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml; do
+    assert_line "$name.bak"
+    refute_line "$name.bak.[0-9]*"
+    for digits in '[0-9]' '[0-9][0-9]' '[0-9][0-9][0-9]'; do
+      assert_line "$name.bak.$digits"
+      refute_line "*.bak.$digits"
+    done
+  done
   refute_line '*.bak.[0-9]*'
 }
 
