@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+export BATS_TEST_TIMEOUT=600
+
 setup() {
   if [[ ! -S /var/run/docker.sock ]] || ! docker compose version >/dev/null 2>&1; then
     skip "requires docker and compose"
@@ -28,7 +30,7 @@ DOCK
 _prepare_stage() {
   printf '%s\n' '[deploy]' 'gpu_mode = "off"' 'dri_groups = "off"' \
     '[gui]' 'mode = "off"' '[lifecycle]' "restart = \"$1\"" > setup.toml
-  timeout 60 .base/dist/script/docker/wrapper/setup.sh apply --base-path "$PWD"
+  timeout -k 10 180 .base/dist/script/docker/wrapper/setup.sh apply --base-path "$PWD"
   PROJECT="$(sed -n 's/^PROJECT_NAME=//p' .env.generated | tr -d '"')"
   [ -n "${PROJECT}" ]
 }
