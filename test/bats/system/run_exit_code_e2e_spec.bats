@@ -49,6 +49,15 @@ teardown() {
   rm -rf "${TMP_ROOT}"
 }
 
+@test "foreground runtime succeeds despite a failed one-off container" {
+  echo 'CMD ["sh", "-c", "exit 0"]' >> Dockerfile
+  _prepare_stage no
+  run -7 timeout -k 10 180 docker compose -p "${PROJECT}" --env-file .env.generated \
+    --profile '*' run -T runtime sh -c 'exit 7' < /dev/null
+  [ "$(docker inspect -f '{{.State.ExitCode}}' "$(_ids)")" = 7 ]
+  run -0 timeout -k 10 120 ./script/run.sh -t runtime
+}
+
 @test "run.sh returns the foreground runtime exit code and removes the container" {
   _prepare_stage no
   run timeout -k 10 120 ./script/run.sh -t runtime
