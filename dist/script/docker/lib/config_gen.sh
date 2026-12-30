@@ -233,7 +233,7 @@ config_gen_tables() {
       > "${_cgt_tmp}/out" 2> "${_cgt_tmp}/err" || _cgt_rc=$?
   else
     # shellcheck disable=SC2094 # "$1" is only the --name label here
-    docker run --rm -i --user "$(id -u):$(id -g)" \
+    docker run --rm -i --user "$(id -u):$(id -g)" --network none \
       "${_CONFIG_GEN_RESOLVED}" tables --name "$1" - \
       < "$1" > "${_cgt_tmp}/out" 2> "${_cgt_tmp}/err" || _cgt_rc=$?
   fi
