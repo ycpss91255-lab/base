@@ -1439,20 +1439,23 @@ _expand_env_cross_refs() {
   local -n _expand_out_arr="$2"
   _expand_out_arr=()
   declare -A _seen=()
-  local _line _k _v _ref_k _ref_v _expanded
+  local _line _k _v _ref_k _expanded _match
+  local _ref_pattern='\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}'
   while IFS= read -r _line; do
     [[ -z "${_line}" ]] && continue
     _k="${_line%%=*}"
     _v="${_line#*=}"
     _expanded="${_v}"
-    # Substitute every ${ref_k} found in _v against earlier siblings.
-    # Multiple-pass not needed because _seen already holds fully-expanded
-    # values from prior iterations (transitive references resolve through
-    # the chain naturally).
-    for _ref_k in "${!_seen[@]}"; do
-      _ref_v="${_seen[${_ref_k}]}"
-      _expanded="${_expanded//\$\{${_ref_k}\}/${_ref_v}}"
-    done
+    if (( ${#_expand_out_arr[@]} >= ${3:-0} )); then
+      _expanded=""
+      while [[ "${_v}" =~ ${_ref_pattern} ]]; do
+        _match="${BASH_REMATCH[0]}"
+        _ref_k="${BASH_REMATCH[1]}"
+        _expanded+="${_v%%"${_match}"*}${_seen[${_ref_k}]-${_match}}"
+        _v="${_v#*"${_match}"}"
+      done
+      _expanded+="${_v}"
+    fi
     _seen["${_k}"]="${_expanded}"
     _expand_out_arr+=("${_k}=${_expanded}")
   done <<< "${_input}"

@@ -27,6 +27,25 @@ if [[ -n "${_DOCKER_LIB_ENV_EMIT_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_ENV_EMIT_SOURCED=1
 
+_quote_generated_value() {
+  local -n _qgv_value="$1"
+  local LC_ALL=C _safe=$'^[a-zA-Z0-9_./:@%+,=\200-\377-]*$'
+  local _group='^[][a-zA-Z0-9_#%+=-][][a-zA-Z0-9_#%+=~-]*\$?$'
+  local _expansion='^\$\{[a-zA-Z_][a-zA-Z0-9_]*(:?[+-][a-zA-Z0-9_./:@%+,=-]*)?\}$'
+  if [[ "${2-}" != quoted && "${_qgv_value}" =~ ${_safe} ]]; then
+    return 0
+  fi
+  case "$1" in
+    _user_group) [[ "${_qgv_value}" =~ ${_group} ]] && return 0 ;;
+    _tz|_apt_mirror_ubuntu|_apt_mirror_debian)
+      [[ "${_qgv_value}" =~ ${_expansion} ]] && return 0 ;;
+  esac
+  _qgv_value="${_qgv_value//\\/\\\\}"
+  _qgv_value="${_qgv_value//\"/\\\"}"
+  _qgv_value="${_qgv_value//\$/\\\$}"
+  _qgv_value="\"${_qgv_value}\""
+}
+
 # ════════════════════════════════════════════════════════════════════
 # write_env
 #
@@ -93,6 +112,14 @@ write_env() {
   # that; see _carry_project_name). Empty is the normal case.
   local _project_name_pending="${1:-}"
 
+  local _field
+  for _field in _user_name _user_group _uid _gid _hardware _docker_hub_user \
+    _gpu_detected _image_name _ws_path _apt_mirror_ubuntu _apt_mirror_debian \
+    _tz _network_mode _ipc_mode _pid_mode _privileged _gpu_count \
+    _network_name _target_arch _build_network _ssh_x11_xauth _project_name _project_name_pending; do
+    _quote_generated_value "${_field}"
+  done
+  _quote_generated_value _gpu_caps quoted
   local _comment=""
   _comment="$(_setup_msg env comment)"
   cat > "${_env_file}" << EOF
@@ -129,7 +156,7 @@ IPC_MODE=${_ipc_mode}
 PID_MODE=${_pid_mode}
 PRIVILEGED=${_privileged}
 GPU_COUNT=${_gpu_count}
-GPU_CAPABILITIES="${_gpu_caps}"
+GPU_CAPABILITIES=${_gpu_caps}
 
 # ── Setup metadata (drift detection — do not edit) ──
 SETUP_CONF_HASH=${_conf_hash}
@@ -177,7 +204,8 @@ EOF
         [[ -z "${_line}" ]] && continue
         _k="${_line%%=*}"
         _v="${_line#*=}"
-        printf '%s=%q\n' "${_k}" "${_v}"
+        _quote_generated_value _v
+        printf '%s=%s\n' "${_k}" "${_v}"
       done <<< "${_user_build_args}"
     } >> "${_env_file}"
   fi
@@ -188,7 +216,7 @@ EOF
   if [[ -n "${_target_arch:-}" ]]; then
     {
       printf '\n# ── TARGETARCH override (from [build] target_arch) ──\n'
-      printf 'TARGET_ARCH=%q\n' "${_target_arch}"
+      printf 'TARGET_ARCH=%s\n' "${_target_arch}"
     } >> "${_env_file}"
   fi
 
@@ -198,7 +226,7 @@ EOF
   if [[ -n "${_build_network:-}" ]]; then
     {
       printf '\n# ── BUILD_NETWORK override (from [build] network) ──\n'
-      printf 'BUILD_NETWORK=%q\n' "${_build_network}"
+      printf 'BUILD_NETWORK=%s\n' "${_build_network}"
     } >> "${_env_file}"
   fi
 }
@@ -289,11 +317,12 @@ write_container_env() {
   # results to drop again.
   local _seed="" _cache_count=0
   if [[ -n "${_cache_file}" && -f "${_cache_file}" ]]; then
-    local _cl
+    local _cl _cache_key _cache_value
     while IFS= read -r _cl || [[ -n "${_cl}" ]]; do
       # Assignments only: comments and blanks are not siblings.
       [[ "${_cl}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
-      _seed+="${_cl}"$'\n'
+      _env_parse_line "${_cl}" _cache_key _cache_value || continue
+      _seed+="${_cache_key}=${_cache_value}"$'\n'
       _cache_count=$(( _cache_count + 1 ))
     done < "${_cache_file}"
   fi
@@ -304,7 +333,7 @@ write_container_env() {
   # function's own scratch value instead of the caller's array.
   local -a _wce_lines=()
   if [[ -n "${_env_str}" ]]; then
-    _expand_env_cross_refs "${_seed}${_env_str}" _wce_lines
+    _expand_env_cross_refs "${_seed}${_env_str}" _wce_lines "${_cache_count}"
   fi
 
   {
