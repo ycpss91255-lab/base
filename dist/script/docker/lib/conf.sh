@@ -860,20 +860,38 @@ _conf_toml_scalar() {
 # standing. TOML rejects a table declared twice, so a user who had
 # commented their own config got a file nothing could read -- after a
 # write that reported success.
-#
-# The cut is made at the first `#` AFTER the LAST `]`, which is where a
-# comment can start. Inside the brackets a `#` belongs to a quoted key
-# (`["stage:a#b"]` is legal TOML), and cutting at the first `#` in the
-# line would truncate the header itself.
 _conf_toml_header_uncomment() {
-  local _line="${1-}" _after _before
+  local _line="${1-}" _quote='' _char _end=']' _i
   local -n _cthu_out="${2:?"${FUNCNAME[0]}: missing outvar"}"
   _cthu_out="${_line}"
-  [[ "${_line}" == *\]* ]] || return 0
-  _after="${_line##*\]}"
-  [[ "${_after}" == *\#* ]] || return 0
-  _before="${_line%"${_after}"}"
-  _cthu_out="${_before}${_after%%\#*}"
+  [[ "${_line}" =~ ^[[:blank:]]*\[\[? && "${_line}" == *'#'* ]] || return 0
+  _i=${#BASH_REMATCH[0]}
+  if [[ "${BASH_REMATCH[0]}" == *'[[' ]]; then
+    _end=']]'
+  fi
+  for (( ; _i < ${#_line}; _i++ )); do
+    _char="${_line:_i:1}"
+    if [[ -n "${_quote}" ]]; then
+      if [[ "${_char}" == "${_quote}" ]]; then
+        _quote=''
+      elif [[ "${_quote}" == '"' && "${_char}" == "\\" ]]; then
+        ((_i += 1))
+      fi
+      continue
+    fi
+    case "${_char}" in
+      '"' | "'") _quote="${_char}" ;;
+      '#' | '[') return 0 ;;
+      ']')
+        [[ "${_line:_i:${#_end}}" == "${_end}" ]] || return 0
+        ((_i += ${#_end}))
+        if [[ "${_line:_i}" =~ ^[[:blank:]]*# ]]; then
+          _cthu_out="${_line:0:_i}${BASH_REMATCH[0]%#}"
+        fi
+        return 0
+        ;;
+    esac
+  done
 }
 
 # _conf_toml_key <key> <outvar>
