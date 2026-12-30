@@ -653,17 +653,20 @@ resync、sed、マイグレーションの手順は忘れがちです。
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
 
-<!-- sync: going-back-to-an-older-version f8b4447393ad 404d55599fa3 -->
+<!-- sync: going-back-to-an-older-version f7cbcd12272e 553196d9a86f -->
 #### 古いバージョンに戻す
 
 `just base upgrade` は古いバージョンをインストールしません。
 `.base/.version` を手で書き換える方法も使えません。代わりにアップグレードを
 取り消してください。新しい commit を追加するだけで履歴は書き換えないので、
-push した後でも使えます。変更をすべて commit または stash してから、repo の
-ルートで実行します：
+push した後でも使えます。変更をすべて commit または stash してください。
+
+アップグレードで追跡対象から外れたファイル（`.env` など）は、先にバックアップ
+してください。取り消すとアップグレード前の内容で上書きされます。
 
 ```bash
 git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+cd "$(git rev-parse --show-toplevel)" &&
 git diff --quiet HEAD &&
 git revert --no-edit <references-commit> &&
 git revert --no-edit -m 1 <subtree-commit> &&
@@ -671,14 +674,15 @@ git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(ca
 just docker setup apply
 ```
 
-1. 最初のコマンドは、`.base/.version` のバージョンへのアップグレードが作った
-   commit を新しい順に一覧表示します。2 種類それぞれの最新のものを使います。
-2. アップグレードを squash マージした場合、commit は
-   `chore: upgrade .base subtree to v0.43.0 (#61)` のような 1 つだけです。
-   最初の `git revert` は飛ばし、2 つ目からは `-m 1` を外します。
-3. ここでの `git subtree pull` はファイルを変更しません。`.base/` の現在の
-   バージョンを記録するだけです。省くと、次のアップグレードが衝突で止まる
-   ことがあります。
+1. repo のルートで現在のバージョンの履歴を検索し、各種類の最新の commit を
+   選びます。squash マージ時にタイトルを変更した場合は検索に出ないため、
+   先にアップグレードの commit を自分で探してください。
+2. `update template references` の commit がなければ最初の `git revert` を
+   飛ばします。subtree の commit がマージ commit でない場合（squash マージ
+   など）に限り、`-m 1` を外します。
+3. `git diff --quiet` で何も表示されずに止まったら、未コミットの変更があります。
+4. `git subtree pull` は次回のアップグレード用に復元後のバージョンを記録します。
+   失敗したら repo のルートでその行と後続のコマンドだけを再実行してください。
 
 さらに戻すには最初のコマンドから繰り返します。該当するアップグレードが
 なければ中止してください。ダウングレードを拒否するメッセージには、

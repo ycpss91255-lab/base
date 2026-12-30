@@ -617,15 +617,18 @@ reset 回它开始时的 commit，并把自己建立的文件清掉，失败的�
 > git add -A && git commit -m "chore: resync .base wrappers"
 > ```
 
-<!-- sync: going-back-to-an-older-version f8b4447393ad 72455b003400 -->
+<!-- sync: going-back-to-an-older-version f7cbcd12272e f2a58666106f -->
 #### 回到较旧的版本
 
 `just base upgrade` 不会安装较旧的版本，手动修改 `.base/.version` 也行不通。
 请改为还原升级。这个做法只新增 commit、不改写历史，所以已经 push 也能用。
-先把所有修改 commit 或 stash，再从 repo 根目录运行：
+请先把所有修改 commit 或 stash。
+
+请先备份升级时停止跟踪的文件（例如 `.env`），还原会把这些文件覆盖成升级前的内容。
 
 ```bash
 git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+cd "$(git rev-parse --show-toplevel)" &&
 git diff --quiet HEAD &&
 git revert --no-edit <references-commit> &&
 git revert --no-edit -m 1 <subtree-commit> &&
@@ -633,13 +636,13 @@ git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(ca
 just docker setup apply
 ```
 
-1. 第一个命令列出升级到 `.base/.version` 那个版本时产生的 commit，由新到旧。
-   两种各取最新的一个。
-2. 如果升级是用 squash 合并，就只有一个 commit，例如
-   `chore: upgrade .base subtree to v0.43.0 (#61)`。跳过第一个
-   `git revert`，第二个不加 `-m 1`。
-3. `git subtree pull` 在这里不会改动任何文件，只记录 `.base/` 目前的版本；
-   少了它，下次升级可能会因为冲突而停止。
+1. 在 repo 根目录查询当前版本的升级记录，两种 commit 各取最新的一条。
+   若 squash 合并时改过标题，查询会找不到该条，请先自行找出升级 commit。
+2. 没有 `update template references` 的 commit 就跳过第一个 `git revert`。
+   只有 subtree 的 commit 不是 merge commit 时（例如 squash 合并）才去掉 `-m 1`。
+3. 若停在 `git diff --quiet` 且没有输出，表示还有未提交的修改。
+4. `git subtree pull` 会记录还原后的版本，供下次升级使用。若这一步失败，
+   在 repo 根目录重新运行这一行和后续命令即可。
 
 要再退一个版本，从第一个命令重新运行。找不到匹配的升级就停止。
 拒绝降版时，消息会在找到可还原的升级时填好 commit。

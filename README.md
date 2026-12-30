@@ -641,11 +641,15 @@ present after the pull is one the upgrade itself made.
 
 `just base upgrade` does not install an older version, and editing
 `.base/.version` by hand does not work. Undo the upgrade instead. This adds
-new commits and rewrites no history, so it also works after a push. From
-the repo root, with everything committed or stashed:
+new commits and rewrites no history, so it also works after a push.
+Commit or stash your changes first.
+
+Back up files the upgrade stopped tracking, such as `.env`. Reverting
+restores their pre-upgrade contents.
 
 ```bash
 git log --oneline -E --grep="^chore: (upgrade \.base subtree|update template references) to $(cat .base/.version)( |\$)"
+cd "$(git rev-parse --show-toplevel)" &&
 git diff --quiet HEAD &&
 git revert --no-edit <references-commit> &&
 git revert --no-edit -m 1 <subtree-commit> &&
@@ -653,16 +657,19 @@ git subtree pull --prefix=.base https://github.com/ycpss91255-lab/base.git "$(ca
 just docker setup apply
 ```
 
-1. The first command lists, newest first, the commits of the upgrade to the
-   version in `.base/.version`. Take the newest of each kind.
-2. If the upgrade was squash-merged there is only one commit, such as
-   `chore: upgrade .base subtree to v0.43.0 (#61)`. Skip the first
-   `git revert`, and drop `-m 1` from the second.
-3. `git subtree pull` changes no file here. It records which version
-   `.base/` is at; without it the next upgrade can stop on a conflict.
+1. Run the query at the repo root. Use the newest commit of each kind for
+   the current version. If a squash merge changed the title, find the
+   upgrade commit manually before proceeding.
+2. Skip the first `git revert` if there is no `update template references`
+   commit. Remove `-m 1` only if the subtree commit is not a merge commit
+   (for example, after a squash merge).
+3. If `git diff --quiet` stops without output, you have uncommitted changes.
+4. `git subtree pull` records the restored version for the next upgrade.
+   If it fails, rerun just that line and the remaining commands from the
+   repo root.
 
-Repeat from the first command to go back another upgrade. If no matching
-upgrade appears, stop. The downgrade message fills in the commits when
+Repeat from the first command to go back another upgrade. If you cannot
+identify the upgrade, stop. The downgrade message fills in the commits when
 it finds an upgrade to undo.
 
 Versions up to and including `v0.42.0` ignore `.env.local`. If the first

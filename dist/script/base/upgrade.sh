@@ -727,12 +727,16 @@ _undo_upgrade_steps() {
   local _upgrade_pattern="^chore: upgrade ${_prefix_re} subtree to ${_ver_re}( \\(#[0-9]+\\))?\$"
   _pull="$(git log -1 -E --format=%h --grep="${_upgrade_pattern}" -- "${TEMPLATE_REL}/.version")"
   if [[ -z "${_pull}" ]]; then
-    printf '  There is no commit that upgraded %s to %s, so there is no upgrade to undo.' "${TEMPLATE_REL}" "${_ver}"
+    printf '  Could not find a commit with the expected title for the %s upgrade to %s.' "${TEMPLATE_REL}" "${_ver}"
     return 0
   fi
   _refs="$(git log -1 -E --format=%h --grep="^chore: update template references to ${_ver_re}\$" "${_pull}..HEAD")"
   if git rev-parse --verify --quiet "${_pull}^2" >/dev/null; then _mainline="-m 1 "; fi
-  printf '  To undo the upgrade to %s, commit or stash your changes, then run:\n' "${_ver}"
+  printf '  To undo the upgrade to %s, commit or stash your changes first.\n' "${_ver}"
+  printf '  Back up files the upgrade stopped tracking (such as .env). Reverting restores their previous contents.\n'
+  printf '  If git diff --quiet stops without output, you have uncommitted changes.\n'
+  printf '  If git subtree pull fails, rerun that line and the remaining commands from the repo root.\n'
+  printf '    cd %q &&\n' "${REPO_ROOT}"
   printf '    git diff --quiet HEAD &&\n'
   [[ -z "${_refs}" ]] || printf '    git revert --no-edit %s &&\n' "${_refs}"
   printf '    git revert --no-edit %s%s &&\n' "${_mainline}" "${_pull}"
