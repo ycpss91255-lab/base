@@ -271,3 +271,11 @@ $output"
   _expect doc/site.css 1 'just build' 'just docker build'
   assert_equal "${#lines[@]}" 2
 }
+
+@test "exec only reports wrapper options before the argument separator" {
+  printf '%s\n' 'just docker exec -- printf "%s" --no-env' 'just docker exec --no-env -- printf "%s"' > README
+  git add README
+  _scan
+  _expect README 2 --no-env 'Remove this option'
+  assert_equal "${#lines[@]}" 2
+}
