@@ -9532,10 +9532,10 @@ runs).
 | `stop.sh treats a path that became a file as gone (base#1550)` | - |
 | `stop.sh prints a command that works when the other checkout has no justfile (base#1550)` | - |
 | `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
-| `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 | `stop.sh refuses -- -v when another checkout shares the project (base#2573)` | - |
 | `stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)` | - |
 | `stop.sh calls only compose for forwarded help on a shared project (base#2573)` | - |
+| `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 
 ### test/bats/unit/stop_spec.bats (29)
 
