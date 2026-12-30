@@ -146,3 +146,18 @@ removed_only() {
   assert_success
   removed_only config-gen:111111111111 toml-bridge:222222222222
 }
+
+@test "prune sizes the default keep window separately for each tool" {
+  local name
+  for name in one two three four; do
+    fixture "$DATA/$name"
+    rm "$DATA/$name/dockerfile/Dockerfile.toml-bridge"
+    printf '%s\n' "$name" >> "$DATA/networks"
+  done
+  printf 'config-gen:%012d %d\n' 1 1 2 2 3 3 4 4 5 5 6 6 > "$DATA/images"
+  printf 'toml-bridge:%012d %d\n' 1 1 2 2 3 3 4 4 >> "$DATA/images"
+  printf 'test-tools:%012d %d\n' 1 1 2 2 3 3 4 4 >> "$DATA/images"
+  prune
+  assert_success
+  removed_only config-gen:000000000001 toml-bridge:000000000001 test-tools:000000000001
+}
