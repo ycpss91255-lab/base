@@ -1174,3 +1174,12 @@ _run_setup_deploy() {
   assert [ ! -e "${HOOK_ARGV_DIR}/pre" ]
   assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
 }
+
+@test "setup.sh deploy: leading --dry-run prints the plan and skips a lone post hook" {
+  _seed_deploy_hooks
+  rm "${BATS_TEST_TMPDIR}/script/hooks/pre/setup.sh"
+  _run_setup_deploy --dry-run --base-path "${BATS_TEST_TMPDIR}"
+  assert_success
+  assert_output --partial "[setup] deploy plan:"
+  assert [ ! -e "${HOOK_ARGV_DIR}/post" ]
+}

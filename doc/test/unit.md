@@ -3235,7 +3235,7 @@ downgraded in silence.
 | `_collect_deploy_binds: duplicate basename across components fails loud (tunable-manifest)` | basename collision |
 | `_collect_deploy_binds: propagates a malformed manifest failure (tunable-manifest)` | fail propagation |
 
-### test/bats/unit/deploy_spec.bats (69)
+### test/bats/unit/deploy_spec.bats (70)
 
 With deploy_compose_spec.bats, covers the self-contained field-deploy
 generator (#832; ADR-3 amended by ADR-00000023). Deploy produces an output
@@ -3325,6 +3325,7 @@ are refused before any build or bundle step.
 | `_generate_deploy_bundle: success and failing-build returns leave no work dir (base#1662)` | normal return and a failing build both leave the work dir removed |
 | `setup.sh deploy: unconfirmed build forwards original arguments to both hooks` | - |
 | `setup.sh deploy: trailing --dry-run prints the plan and skips both hooks` | - |
+| `setup.sh deploy: leading --dry-run prints the plan and skips a lone post hook` | - |
 
 ### test/bats/unit/deploy_word_collision_spec.bats (12)
 
