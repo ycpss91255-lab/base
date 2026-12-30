@@ -1,16 +1,20 @@
 package main
 
-import (
-	"io"
-	"os"
-)
+import "io"
 
-func iniMergeFiles(files []string, stdout io.Writer) error {
+func iniMergeFiles(files []string, stdout, stderr io.Writer) error {
 	var layers []string
+	var readErr error
 	for _, f := range files {
-		if src, err := os.ReadFile(f); err == nil {
-			layers = append(layers, string(src))
+		src, err := readINI(f, stderr)
+		if err != nil {
+			readErr = err
+			continue
 		}
+		layers = append(layers, string(src))
+	}
+	if readErr != nil {
+		return readErr
 	}
 	_, err := io.WriteString(stdout, iniMerge(layers))
 	return err
