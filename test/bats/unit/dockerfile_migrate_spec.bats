@@ -2127,6 +2127,7 @@ FROM \${BASE_IMAGE} AS sys" || fail "from: ${_before}"
     (( ++_n ))
   done <<'EOF'
 # hadolint ignore=DL3029, DL3059|# hadolint ignore=DL3029,DL3006, DL3059
+# hadolint ignore=DL3002,DL3059|# hadolint ignore=DL3002,DL3059,DL3006
 # hadolint ignore=DL3029, DL3006|# hadolint ignore=DL3029, DL3006
 # hadolint ignore=DL3006 , DL3029|# hadolint ignore=DL3006 , DL3029
 # hadolint ignore = DL3006|# hadolint ignore = DL3006
@@ -2143,7 +2144,7 @@ FROM \${BASE_IMAGE} AS sys" || fail "from: ${_before}"
 RUN echo "hadolint ignore=DL3006"|RUN echo "hadolint ignore=DL3006"\n# hadolint ignore=DL3006
 RUN echo "hadolint ignore=DL3029"|RUN echo "hadolint ignore=DL3029"\n# hadolint ignore=DL3006
 EOF
-  [ "${_n}" -eq 16 ]
+  [ "${_n}" -eq 17 ]
 }
 
 # why: Several rules feed this one detect; any of them matching a file with
@@ -3710,6 +3711,7 @@ USER root" || fail "from: ${_before}"
     (( ++_n ))
   done <<'EOF'
 # hadolint ignore=DL3002, DL3059|# hadolint ignore=DL3002,DL3066, DL3059
+# hadolint ignore=DL3002,DL3059|# hadolint ignore=DL3002,DL3059,DL3066
 # hadolint ignore=DL3002, DL3066|# hadolint ignore=DL3002, DL3066
 # hadolint ignore=DL3066 , DL3002|# hadolint ignore=DL3066 , DL3002
 # hadolint ignore = DL3066|# hadolint ignore = DL3066
@@ -3725,7 +3727,7 @@ USER root" || fail "from: ${_before}"
 RUN echo "hadolint ignore=DL3066"|RUN echo "hadolint ignore=DL3066"\n# hadolint ignore=DL3066
 RUN echo "hadolint ignore=DL3002"|RUN echo "hadolint ignore=DL3002"\n# hadolint ignore=DL3066
 EOF
-  [ "${_n}" -eq 15 ]
+  [ "${_n}" -eq 16 ]
   printf '%s\n' \
     'FROM busybox AS devel-test' \
     '  # hadolint ignore=DL3002, DL3059' \
