@@ -779,3 +779,21 @@ _eval_job_as_event_with_pr_payload() {
     done
   done
 }
+
+@test "calls and platforms within one non-pull_request run get different groups (#3009)" {
+  local _job _ev _override _base _other _platform_var
+  for _job in build docker-build; do
+    _platform_var="CTX_PLATFORM"
+    [[ "${_job}" == "docker-build" ]] && _platform_var="CTX_PLATFORMS"
+    for _ev in push merge_group; do
+      _base="$(CTX_EVENT="${_ev}" CTX_RUN_ID="400001" _eval_job group "${_job}")"
+      for _override in "${_platform_var}=linux/arm64" "CTX_IMAGE=ros_b" \
+        "CTX_VARIANT=humble" "CTX_CONTEXT=docker" "CTX_DOCKERFILE=docker/Dockerfile.gpu"; do
+        _other="$(export "${_override?}"; CTX_EVENT="${_ev}" CTX_RUN_ID="400001" _eval_job group "${_job}")"
+        if [[ "${_base}" == "${_other}" ]]; then
+          fail "${_job} on ${_ev}: ${_override} left the group unchanged: ${_base}"
+        fi
+      done
+    done
+  done
+}
