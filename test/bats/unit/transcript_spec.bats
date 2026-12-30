@@ -1570,3 +1570,45 @@ exit 7"
 @test "transcript: 目前這次執行暫存檔 mv 失敗時直接改名成 .log 並更新 latest.log，結束碼與 stderr 不變 (#2666)" {
   _assert_current_step_fail_falls_back mv "-22222222.log.tmp."
 }
+
+@test "transcript: _transcript_detach 時本次轉換失敗也直接改名成 .log 並更新 latest.log，之後 stderr 與結束碼不變 (#2666)" {
+  local _dir="${TMP_DIR}/log/exec" _prev_log _cur_log _rc=0
+  _write_strict_wrapper "${TMP_DIR}/prev_exec.sh" exec "_transcript_detach"
+  run env TRACEPARENT="00-11111111111111111111111111111111-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/prev_exec.sh"
+  assert_success
+  _prev_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-11111111.log')"
+  assert [ -f "${_prev_log}" ]
+  assert [ "${_dir}/latest.log" -ef "${_prev_log}" ]
+  _make_fail_cmd_bin "${TMP_DIR}/sedbin" sed "-22222222.log.raw" "printf 'partial'"
+  _write_strict_wrapper "${TMP_DIR}/cur_exec.sh" exec "
+printf 'before stdout\n'
+printf 'before stderr\n' >&2
+_transcript_detach
+printf 'session stdout\n'
+printf 'session stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}/sedbin:${PATH}" \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/cur_exec.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${TMP_DIR}/sedbin/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "before stdout
+session stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "before stderr
+session stderr"
+  _cur_log="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_cur_log}" ]
+  run cat "${_cur_log}"
+  assert_output --partial "before stdout"
+  assert_output --partial "before stderr"
+  assert_output --partial "transcript_detached"
+  refute_output --partial "session stdout"
+  refute_output --partial "session stderr"
+  assert [ -L "${_dir}/latest.log" ]
+  assert [ "${_dir}/latest.log" -ef "${_cur_log}" ]
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
+}
