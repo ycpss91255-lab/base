@@ -140,6 +140,20 @@ _seed_digest_tree() {
   done
 }
 
+@test "config_gen_digest: an unreadable production file beside testdata and Go tests refuses the digest" {
+  _seed_digest_tree
+  local ctx="${SUB}/dockerfile/config-gen"
+  mkdir -p "${ctx}/testdata"
+  printf 'input\n' > "${ctx}/testdata/input"
+  printf 'package main\n' > "${ctx}/main_test.go"
+  ln -s /proc/self/mem "${ctx}/internal/unreadable.go"
+  [[ -f "${ctx}/internal/unreadable.go" ]]
+  run --separate-stderr bash "${DIGEST_SH}"
+  assert_failure
+  assert_output ""
+  [[ "${stderr}" == *"internal/unreadable.go"* ]]
+}
+
 @test "config_gen_digest: adding or editing root and nested testdata and Go tests preserves the digest" {
   _seed_digest_tree
   local path edit ctx="${SUB}/dockerfile/config-gen"
