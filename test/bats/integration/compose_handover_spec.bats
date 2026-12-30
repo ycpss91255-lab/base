@@ -240,3 +240,72 @@ _upgrade_fails_after_resync() {
   _assert_same hand_compose compose.yaml.bak
   _assert_compose_generated
 }
+
+@test "upgrade leaves a hand-written compose.yaml untouched until the first build backs it up (base#2852)" {
+  _released_consumer ":"
+  _hand_compose
+  _run_upgrade
+  assert_success
+  assert_equal "$(cat .base/.version)" "v99.0.1"
+  _assert_same hand_compose compose.yaml
+  _assert_no_compose_backup
+  refute_output --partial "compose.yaml.bak"
+  run grep -F 'compose.yaml.bak' .gitignore
+  assert_failure
+  run grep -F 'compose.yaml.bak' .dockerignore
+  assert_failure
+  run grep -qxF '# setup-env-deferred' .env.generated
+  assert_success
+  _wrapper_ok build
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "setup did not generate"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+  run git check-ignore compose.yaml.bak
+  assert_success
+}
+
+@test "upgrade leaves an edited compose.yaml untouched until the first apply backs it up (base#2852)" {
+  _released_consumer ":"
+  printf '# operator edit\n' >> compose.yaml
+  cp compose.yaml "${TMP_ROOT}/hand_compose"
+  _run_upgrade
+  assert_success
+  _assert_same hand_compose compose.yaml
+  _assert_no_compose_backup
+  refute_output --partial "compose.yaml.bak"
+  run bash script/setup.sh apply
+  assert_success
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "was edited after setup generated it"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "upgrade leaves a hand-written compose.yaml untouched until the first run backs it up (base#2852)" {
+  _released_consumer ":"
+  _hand_compose
+  _run_upgrade
+  assert_success
+  _assert_same hand_compose compose.yaml
+  _assert_no_compose_backup
+  refute_output --partial "compose.yaml.bak"
+  _wrapper_ok run
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "setup did not generate"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "upgrade that fails after resync restores a hand-written compose.yaml unchanged (base#2852)" {
+  _released_consumer "$(_failing_tail)"
+  _hand_compose
+  printf 'OLD\n' > compose.yaml.bak
+  chmod 600 compose.yaml compose.yaml.bak
+  _upgrade_fails_after_resync
+  _assert_same hand_compose compose.yaml
+  assert [ ! -e compose.yaml.bak.1 ]
+}
