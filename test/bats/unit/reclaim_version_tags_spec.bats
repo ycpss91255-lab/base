@@ -175,3 +175,14 @@ removed() {
   assert_success
   removed v0.1.0
 }
+
+@test "prune ignores versions of relative Compose directories and checkouts without a tooling Dockerfile" {
+  checkout "$STATE/repo/relative" v1.0.0
+  checkout "$STATE/no-tools" v2.0.0
+  rm "$STATE/no-tools/.base/dockerfile/Dockerfile.test-tools"
+  printf '%s\n' relative '' "$STATE/no-tools" > "$STATE/dirs"
+  images v1.0.0 v2.0.0
+  prune --keep 0
+  assert_success
+  removed v1.0.0 v2.0.0
+}
