@@ -72,8 +72,6 @@ default:
 # run produces no stamp, so the badge then refuses too. Neither is a
 # defect in the tree; both are the order.
 #
-# It reads the kcov reports under coverage/, so run `just test coverage` on
-# the commit being released first -- the FULL run, with no shard argument.
 # It REFUSES -- writing nothing, leaving the previous badge in place --
 # when there is no report, when the reports do not record the sha they were
 # produced from or that sha is not HEAD, when they do not record that the

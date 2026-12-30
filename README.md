@@ -807,7 +807,10 @@ The `commit-msg` hook rejects commit messages containing AI attribution markers.
 
 The coverage badge is the kcov line rate of the Bash sources under the Bats
 suite, measured once per release; Go packages are gated by per-package
-floors (`just test go`). See
+floors (`just test go`). When HEAD matches the CI commit, download the
+report (retained for 7 days) with `gh run download <run id> -n coverage-report -D coverage`
+and run `just release coverage-badge` after the version bump, even for an RC,
+which cannot reuse the previous version's badge. See
 [ADR-00000008](doc/adr/00000008-coverage-sharded-pr-gate.md) for how the
 figure is measured, [TEST.md](doc/test/TEST.md) for the test index
 (per-category catalogs: [unit](doc/test/unit.md) /

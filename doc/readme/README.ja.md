@@ -803,7 +803,7 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests 549910696633 40b03e3d0e1a -->
+<!-- sync: development-and-tests f5c780651acb e075c06fc30b -->
 ## 開発とテスト
 
 base の checkout 内で（`script/test/justfile.test`）：
@@ -831,7 +831,10 @@ push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒�
 
 カバレッジバッジは Bats 全体が Bash ソースに対して計測した kcov の行カバレッジ
 で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で
-ゲートされます（`just test go`）。計測方法は
+ゲートされます（`just test go`）。HEAD が CI のコミットと一致する場合に限り、
+`gh run download <run id> -n coverage-report -D coverage` で保存期間 7 日のレポートを取得し、
+バージョン更新後に `just release coverage-badge` を実行してください（RC でも前のバージョンの
+バッジは流用できません）。計測方法は
 [ADR-00000008](../adr/00000008-coverage-sharded-pr-gate.md)、テスト索引は
 [TEST.md](../test/TEST.md)（カテゴリ別一覧：[unit](../test/unit.md) /
 [integration](../test/integration.md) / [system](../test/system.md) /

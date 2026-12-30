@@ -752,7 +752,7 @@ tag 时把 Dockerfile 的某个 target stage 推到 registry；它的参数、�
 范例，以及 base release 的 source archive 与下游 release 有何不同，见
 [publish-worker.md](../guide/publish-worker.md)。
 
-<!-- sync: development-and-tests 549910696633 f66888379d82 -->
+<!-- sync: development-and-tests f5c780651acb f3381a14db5e -->
 ## 开发与测试
 
 在 base checkout 内（`script/test/justfile.test`）：
@@ -778,7 +778,9 @@ just githooks check     # 确认 hook 已启用（启用时 exit 0）
 `commit-msg` hook 会拒绝含有 AI 归属标记的 commit 消息。
 
 覆盖率徽章是 Bats 全套对 Bash 原始码量到的 kcov 行覆盖率，每次 release 量一次；
-Go 包由各自的 per-package floor 把关（`just test go`）。量测方式见
+Go 包由各自的 per-package floor 把关（`just test go`）。只有 HEAD 与该次 CI 的 commit 相同时，
+才能用 `gh run download <run id> -n coverage-report -D coverage` 下载保留 7 天的报告，
+更新版本后执行 `just release coverage-badge`，RC 也不能沿用上一版的徽章。量测方式见
 [ADR-00000008](../adr/00000008-coverage-sharded-pr-gate.md)，测试索引见
 [TEST.md](../test/TEST.md)（各类型清单：[unit](../test/unit.md) /
 [integration](../test/integration.md) / [system](../test/system.md) /

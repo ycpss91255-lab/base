@@ -1191,3 +1191,24 @@ go`, the `config-gen` CI job).
   format change, not a new measurement.
 - A spec pins the label to the bare word and the value to the rate plus
   the version, for both the measured and the unmeasured rendering.
+
+## Amendment (#2115): reuse the full CI report for release badges
+
+### Decision (amendment)
+
+After the verdict passes, `coverage-gate` publishes `coverage-report` for
+7 days. It contains one Cobertura report per shard, the merged timings
+and a hidden `.head-sha`. The existing stamper derives the scope from the
+timings. Preparation fails unless the stamp records `scope=full`.
+
+### Consequences (amendment)
+
+Use a main CI run only when its commit matches HEAD. Start with an empty
+`coverage/` so older reports cannot affect the result. Replace `<run id>`
+in `gh run download <run id> -n coverage-report -D coverage` with that run's
+ID. If the report has expired, run `just test coverage` on the clean tree.
+
+Update `.version`, promote the changelog and run `just release worker-refs`.
+Then run `just release coverage-badge` before committing the bump. Even an
+RC cannot reuse the previous badge because `coverage_badge_spec.bats`
+requires the version in the SVG to match `.version`.
