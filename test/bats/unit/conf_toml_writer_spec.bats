@@ -72,6 +72,25 @@ bats_require_minimum_version 1.5.0
   diff -u "$TEMP_DIR/want" "$file"
 }
 
+@test "test_save_keep: _write_setup_conf leaves strings, retired declarations and detached comments in place" {
+  local file="$TEMP_DIR/setup.toml" want="$TEMP_DIR/want"
+  local -a keys=(environment.env_2) vals=(B=2)
+  printf '%s\n' '[environment]' 'env_1 = """A=one\' '# still data"""' '[network]' 'mode = "host"' > "$file"
+  _write_setup_conf "$file" "$file" keys vals ""
+  printf '%s\n' '[environment]' 'env_1 = """A=one\' '# still data"""' 'env_2 = "B=2"' '' '[network]' 'mode = "host"' > "$want"
+  diff -u "$want" "$file"
+  keys=(build.arg_2)
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '[network]' 'mode = "host"' > "$file"
+  _write_setup_conf "$file" "$file" keys vals ""
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '[[build.args]]' 'key = "B"' 'value = "2"' '' '[network]' 'mode = "host"' > "$want"
+  diff -u "$want" "$file"
+  keys=(build.network) vals=(host)
+  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$file"
+  _write_setup_conf "$file" "$file" keys vals ""
+  printf '%s\n' '[build]' 'target_arch = ""' "${_CONF_ADD_DECL_NOTE}args = []" 'network = "host"' '' '[network]' 'mode = "host"' '' '[[build.args]]' 'key = "A"' 'value = "1"' > "$want"
+  diff -u "$want" "$file"
+}
+
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   # shellcheck source=dist/script/docker/lib/conf.sh

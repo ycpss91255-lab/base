@@ -105,6 +105,59 @@ bats_require_minimum_version 1.5.0
   cmp /source/dist/setup.toml "$file"
 }
 
+@test "test_restore_lists: add then remove restores comments around every list byte for byte" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[[volumes]]' 'source = "/a"' 'target = "/b"' '# about net' '[network]' 'mode = "host"' > "$file"
+  _assert_roundtrip volumes.mount /c:/d
+  printf '%s\n' '[[network.ports]]' 'host = "80"' 'container = "80"' '# mounts' '[[volumes]]' 'source = "/a"' 'target = "/b"' > "$file"
+  _assert_roundtrip network.port 8080:80
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '' '# about net' '[network]' 'mode = "host"' > "$file"
+  _assert_roundtrip build.arg B=2
+  printf '%s\n' '[environment]' 'env_1 = "A=1"' '# detached' '' '# about net' '[network]' 'mode = "host"' > "$file"
+  _assert_roundtrip environment.env B=2
+  printf '%s\n' '[environment]' '# about net' '[network]' 'mode = "host"' > "$file"
+  _assert_roundtrip environment.env B=2
+  cp /source/dist/setup.toml "$file"
+  _assert_roundtrip environment.env B=2
+}
+
+@test "test_keep_multiline: main add keeps a multiline string that touches the next header whole" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[environment]' 'env_1 = """A=one\' '# still data"""' '[network]' 'mode = "host"' > "$file"
+  run main add environment.env B=2 --base-path "$TEMP_DIR"
+  assert_success
+  printf '%s\n' '[environment]' 'env_1 = """A=one\' '# still data"""' 'env_2 = "B=2"' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+  run toml_bridge_parse "$file" --kv
+  assert_success
+  assert_line $'environment\tenv_1\tA=one# still data'
+  assert_line $'environment\tenv_2\tB=2'
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = """one\' '# still data"""' '[network]' 'mode = "host"' > "$file"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = """one\' '# still data"""' '[[build.args]]' 'key = "B"' 'value = "2"' '' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+}
+
+@test "test_keep_trailing: main add keeps comments with no header right below them in place" {
+  local file="$TEMP_DIR/setup.toml"
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# trailing' > "$file"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# trailing' '' '[[build.args]]' 'key = "B"' 'value = "2"' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+  printf '%s\n' '[environment]' 'env_1 = "A=1"' '# trailing' > "$file"
+  run main add environment.env B=2 --base-path "$TEMP_DIR"
+  assert_success
+  printf '%s\n' '[environment]' 'env_1 = "A=1"' '# trailing' 'env_2 = "B=2"' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '[network]' 'mode = "host"' > "$file"
+  run main add build.arg B=2 --base-path "$TEMP_DIR"
+  assert_success
+  printf '%s\n' '[[build.args]]' 'key = "A"' 'value = "1"' '# detached' '' '[[build.args]]' 'key = "B"' 'value = "2"' '' '[network]' 'mode = "host"' > "$TEMP_DIR/want"
+  diff -u "$TEMP_DIR/want" "$file"
+}
+
 @test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
   local lang dir cmd
   for lang in en zh-TW zh-CN ja; do
