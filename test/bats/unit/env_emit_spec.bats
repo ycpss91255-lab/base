@@ -820,3 +820,11 @@ EOF
   write_container_env "${_out}" 'COPY=ok' "" "${_cache}"
   assert_equal "$(grep -vE '^(#|$)' "${_out}")" "COPY='ok'"
 }
+
+@test "write_container_env resolves dotted and hyphenated environment keys" {
+  local _out="${TEMP_DIR}/.env" _entries
+  _entries="$(printf '%s\n' 'my.var=ok' 'K=${my.var}' 'a-b=foo' 'B=${a-b}')"
+  write_container_env "${_out}" "${_entries}" "" ""
+  assert_equal "$(grep -E '^(K|B)=' "${_out}")" "K='ok'
+B='foo'"
+}
