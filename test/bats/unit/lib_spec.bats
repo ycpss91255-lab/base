@@ -1518,6 +1518,8 @@ _summary_toml() {
 [build]     rule = @basename
 [build]   [build]
 [build]     network = auto
+[build]     dedicated_builder = false
+[build]     builder_max_used_space = 20GB
 [build]   [[build.args]]
 [build]     key = APT_MIRROR_UBUNTU
 [build]     value = tw.archive.ubuntu.com
