@@ -1153,11 +1153,11 @@ _reclaim_profile_pins() {
 
 _reclaim_pin_explicit_images() {
   local _repo="$1" _explicit
-  local -n _pins="$2"
+  local -n _explicit_pins="$2"
   for _explicit in "${CONFIG_GEN_IMAGE:-}" "${TOML_BRIDGE_IMAGE:-}"; do
     [[ "${_explicit}" == "${_repo}:"* ]] || continue
     _reclaim_is_tool_tag "${_explicit}" || continue
-    _reclaim_in_list "${_explicit}" "${_pins[@]}" || _pins+=("${_explicit}")
+    _reclaim_in_list "${_explicit}" "${_explicit_pins[@]}" || _explicit_pins+=("${_explicit}")
   done
 }
 
