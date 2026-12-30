@@ -1271,3 +1271,108 @@ EOF
     assert_equal "${_out}" "${_line}"
   done
 }
+
+@test "setup add appends next list entry without padding when first header comment contains ]" {
+  local _repo="${TEMP_DIR}/add_repo"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+
+[[build.args]]
+key = "C"
+value = "3"
+EOF
+
+  run _run_setup_cmd add build.arg C=3 --base-path "${_repo}"
+  assert_success
+  assert_line '[setup] add [[build.args]] key = "C", value = "3"'
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  assert_line $'build\targ_2\tB=1'
+  assert_line $'build\targ_3\tC=3'
+  refute_line --regexp $'^build\targ_4\t'
+}
+
+@test "setup remove deletes first or second list entry when first header comment contains ]" {
+  local _r1="${TEMP_DIR}/rm1" _r2="${TEMP_DIR}/rm2"
+  local _w1="${TEMP_DIR}/w1.toml" _w2="${TEMP_DIR}/w2.toml"
+  mkdir -p "${_r1}" "${_r2}"
+  cat > "${_r1}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_r1}/setup.toml" "${_r2}/setup.toml"
+  cat > "${_w1}" <<'EOF'
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cat > "${_w2}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+EOF
+
+  run _run_setup_cmd remove build.arg_1 --base-path "${_r1}"
+  assert_success
+  assert_line '[setup] remove [[build.args]] key = "A", value = "1"'
+  run diff -u "${_w1}" "${_r1}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run _run_setup_cmd remove build.arg B=1 --base-path "${_r2}"
+  assert_success
+  assert_line '[setup] remove [[build.args]] key = "B", value = "1"'
+  run diff -u "${_w2}" "${_r2}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup remove deletes table key when header comment contains ]" {
+  local _repo="${TEMP_DIR}/rm_tbl"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[network] # note [x]
+mode = "host"
+ipc = "host"
+EOF
+  cat > "${_want}" <<'EOF'
+[network] # note [x]
+ipc = "host"
+EOF
+
+  run _run_setup_cmd remove network.mode --base-path "${_repo}"
+  assert_success
+  assert_line '[setup] remove [network] mode = host'
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+}
