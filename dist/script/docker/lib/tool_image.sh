@@ -143,20 +143,21 @@ _tool_image_context() {
 #   built under that name.
 tool_image_derive() {
   local _ns="${1:?"${FUNCNAME[0]}: missing ns"}"
-  local _dockerfile _context _hash=""
-  if ! _dockerfile="$(tool_image_dockerfile "${_ns}")"; then
+  local _root="${2-}" _dockerfile _context _hash=""
+  if [[ -z "${_root}" ]] && ! _root="$(tool_image_subtree_root "${_ns}")"; then
     _log_err "${_ns}" "${_ns}_unprovisionable" \
       "$(_tool_image_display "${_ns}" no_root)" \
       "lib=${_TOOL_IMAGE_LIB[${_ns}]}"
     return 1
   fi
+  _dockerfile="${_root%/}/${_TOOL_IMAGE_DOCKERFILE[${_ns}]}"
   if [[ ! -f "${_dockerfile}" ]]; then
     _log_err "${_ns}" "${_ns}_unprovisionable" \
       "$(_tool_image_display "${_ns}" no_dockerfile "" "${_dockerfile}")" \
       "path=${_dockerfile}"
     return 1
   fi
-  _context="$(_tool_image_context "${_ns}")" || return 1
+  _context="${_root%/}/${_TOOL_IMAGE_CONTEXT[${_ns}]}"
   if [[ ! -d "${_context}" ]]; then
     _log_err "${_ns}" "${_ns}_unprovisionable" \
       "$(_tool_image_display "${_ns}" no_context "" "${_context}")" \

@@ -105,13 +105,13 @@ usage() {
                     的輸入（沒有這個 label——本機制之前建立的 network 全都如此、label
                     不是絕對路徑、讀不到建立時間）一律「不動」；docker 讀取失敗則直接
                     中止、不刪任何東西。
-  --tool-tags       將本機 `test-tools:<12hex>` image 收斂到「仍存在的 checkout 會解析
-                    到的 tag」加上最近 --keep 個。已發布 / 被指定的 tag 永遠不碰。
+  --tool-tags       分別回收 test-tools、config-gen、toml-bridge 的本機 12 碼十六進位
+                    標籤。各自保留仍存在的 checkout 使用的標籤及最近 --keep 個。
   --grace DURATION  --orphan-projects 的保護窗（預設 6h，或 BASE_RECLAIM_GRACE）。
                     路徑還在本身已經保住正在跑的 checkout；這個窗是留給「路徑因搬移
                     或重建而短暫不存在」的情況。調大只會刪更少。
-  --keep N          --tool-tags 額外保留的最近 tag 數（預設＝仍存在的 checkout 解析出
-                    的相異 tag 數，下限 3，或 BASE_TOOL_TAGS_KEEP）。
+  --keep N          test-tools、config-gen、toml-bridge 各自額外保留最近 N 個標籤。
+                    預設為各自使用中的相異標籤數（至少 3），可用 BASE_TOOL_TAGS_KEEP 設定。
   --worktree-orphans
                     清理由已移除 worktree 所遺留的 tagged image (#388)。對每個
                     `<owner>/<name>-<suffix>:<tag>` image 檢查
@@ -178,13 +178,13 @@ EOF
                     的输入（没有这个 label——本机制之前创建的 network 全都如此、label
                     不是绝对路径、读不到创建时间）一律「不动」；docker 读取失败则直接
                     中止、不删任何东西。
-  --tool-tags       将本机 `test-tools:<12hex>` image 收敛到「仍存在的 checkout 会解析
-                    到的 tag」加上最近 --keep 个。已发布 / 被指定的 tag 永远不碰。
+  --tool-tags       分别回收 test-tools、config-gen、toml-bridge 的本机 12 位十六进制
+                    标签。各自保留仍存在的 checkout 使用的标签及最近 --keep 个。
   --grace DURATION  --orphan-projects 的保护窗（默认 6h，或 BASE_RECLAIM_GRACE）。
                     路径还在本身已经保住正在跑的 checkout；这个窗是留给「路径因搬移
                     或重建而短暂不存在」的情况。调大只会删更少。
-  --keep N          --tool-tags 额外保留的最近 tag 数（默认＝仍存在的 checkout 解析出
-                    的相异 tag 数，下限 3，或 BASE_TOOL_TAGS_KEEP）。
+  --keep N          test-tools、config-gen、toml-bridge 各自额外保留最近 N 个标签。
+                    默认为各自使用中的不同标签数（至少 3），可用 BASE_TOOL_TAGS_KEEP 设置。
   --worktree-orphans
                     清理由已移除 worktree 遗留的 tagged image (#388)。对每个
                     `<owner>/<name>-<suffix>:<tag>` image 检查
@@ -256,16 +256,16 @@ EOF
                     network はすべてそう、label が絶対パスでない、作成時刻が読めない）
                     はすべて「触れない」。docker の読み取りが失敗した場合は何も削除
                     せず中止します。
-  --tool-tags       ローカルの `test-tools:<12hex>` image を、まだ存在する checkout が
-                    解決する tag ＋ 直近 --keep 個に収束させます。公開済み / 指定済みの
-                    tag は決して触れません。
+  --tool-tags       test-tools、config-gen、toml-bridge ごとにローカルの 12 桁の
+                    16 進タグを整理し、現存する checkout が使うタグと直近の
+                    --keep 個を残します。
   --grace DURATION  --orphan-projects の保護ウィンドウ（既定 6h、または
                     BASE_RECLAIM_GRACE）。パスが在ること自体が実行中の checkout を
                     既に守るので、このウィンドウは「移動や再作成でパスが一時的に
                     消えている」場合のためのものです。大きくすると削除は減るだけです。
-  --keep N          --tool-tags が追加で保持する直近 tag 数（既定＝まだ存在する
-                    checkout が解決する相異なる tag の数、下限 3、または
-                    BASE_TOOL_TAGS_KEEP）。
+  --keep N          test-tools、config-gen、toml-bridge それぞれで直近 N 個を追加で
+                    保持します。既定値は各ツールで使用中のタグの種類数（最低 3）で、
+                    BASE_TOOL_TAGS_KEEP でも指定できます。
   --worktree-orphans
                     削除済み worktree が残した tagged image を整理 (#388)。各
                     `<owner>/<name>-<suffix>:<tag>` image について
@@ -357,11 +357,9 @@ Options:
                     absolute path, an unreadable creation time -- is LEFT
                     ALONE, and a docker read that FAILS aborts without
                     removing anything.
-  --tool-tags       Retire local `test-tools:<12hex>` images down to the tags
-                    a checkout that still exists resolves, plus the --keep
-                    most recent. Published / pinned tags (`test-tools:local`,
-                    a registry-qualified tag, any other repository) are never
-                    touched.
+  --tool-tags       Prune local 12-digit hex tags for test-tools, config-gen
+                    and toml-bridge separately. For each, keep tags used by
+                    live checkouts plus the --keep most recent others.
   --grace DURATION  How recent an artifact must be for --orphan-projects to
                     leave it alone regardless (default 6h, or
                     BASE_RECLAIM_GRACE). A checkout that is there already
@@ -369,10 +367,10 @@ Options:
                     path that is momentarily absent because something is
                     moving or re-creating it. Raising it only ever removes
                     less.
-  --keep N          How many recent tooling tags --tool-tags keeps on top of
-                    the ones live checkouts resolve (default: the number of
-                    distinct tags those checkouts resolve, floor 3, or
-                    BASE_TOOL_TAGS_KEEP).
+  --keep N          Keep N additional recent tags each for test-tools,
+                    config-gen and toml-bridge. Defaults to each tool's
+                    distinct live tag count (minimum 3) unless set by
+                    BASE_TOOL_TAGS_KEEP.
   --worktree-orphans
                     Remove tagged images left behind by removed worktrees (#388).
                     For each image `<owner>/<name>-<suffix>:<tag>`, check if

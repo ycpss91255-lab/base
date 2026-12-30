@@ -565,14 +565,8 @@ _reclaim_tool_tag_for_path() {
   printf '%s:%s\n' "${_RECLAIM_TOOL_REPO}" "${_hash:0:12}"
 }
 
-# _reclaim_is_tool_tag <ref>
-#
-# Whether <ref> is a tag THIS derivation mints. `test-tools:local`, a
-# registry-qualified `ghcr.io/<org>/test-tools:v0.43.0`, and any other
-# repository are all refused: they are published or caller-pinned tags
-# that nothing here produced, so nothing here retires them.
 _reclaim_is_tool_tag() {
-  [[ "${1-}" =~ ^test-tools:[0-9a-f]{12}$ ]]
+  [[ "${1-}" =~ ^(test-tools|config-gen|toml-bridge):[0-9a-f]{12}$ ]]
 }
 
 # ── the docker surface, one place ────────────────────────────────────────
@@ -1096,6 +1090,10 @@ _reclaim_pinned_tool_tags() {
       "display=cannot list the networks that record which checkouts are live; retiring no tooling tags."
     return 1
   fi
+  if [[ -n "${3-}" ]]; then
+    local -n _live_out="$3"
+    _live_out=("${_paths[@]}")
+  fi
   # The invoking tree first and unconditionally. It is the one checkout an
   # invocation can prove is in use without asking anything, and on a first
   # run it has no network yet to be found by.
@@ -1149,56 +1147,31 @@ _reclaim_keep_window() {
   fi
 }
 
-# _reclaim_tool_tags <repo_root> [keep]
-#
-# Retires local `test-tools:<12hex>` images down to a bounded set: every
-# tag a live checkout resolves (this tree's included) and the <keep> most
-# recently created besides. Everything else is content the machine can
-# rebuild and no checkout on it asks for.
-#
-# The recency window on top of the pinned set is the hedge for the tag
-# whose checkout has moved on but which a branch switch would ask for again
-# in a minute.
-#
-# THIS ONE IS NEVER AUTOMATIC, and the reason is the difference between the
-# two halves of `--reclaim`. The project rule acts on a proof carried by
-# the artifact: this network says which checkout made it, and that checkout
-# is gone. No such proof exists for an image. The tooling tag is
-# content-hash shared ON PURPOSE, so an artifact can name the checkout that
-# BUILT a tag but never the checkouts that use it, and the pinned set below
-# is therefore a measurement of what this collector can currently see --
-# every checkout that has run the suite since the label existed -- rather
-# than evidence that nothing else wants the rest. Two things were measured
-# on the shared host rather than argued: wired into the end of `just test`,
-# the first automatic run retired one tooling image nobody had asked it to;
-# and with the recency window taken out of the way
-# (`--tool-tags --keep 0 --dry-run`) the retention names
-# `test-tools:d717a7bbd9bc` a victim -- the tag the live worktree
-# base-946 resolves, which is not pinned only because that checkout has not
-# run under this label yet. The window is what happens to cover that gap
-# today; it is a hedge, not a proof, and it covers less as tags accumulate.
-# The cost is a rebuild rather than data, which is exactly the point: a
-# removal resting on a measurement is a cost imposed on someone else, so it
-# stays behind an explicit `just docker prune --tool-tags` / `--reclaim`,
-# beside --volumes and --worktree-orphans, and out of anything that runs
-# unasked.
-#
-# ANYTHING ELSE IS LEFT ALONE, by name: an image in another repository, a
-# registry-qualified tag, `test-tools:local`, a tag whose suffix is not 12
-# hex digits, and an image whose creation time cannot be read. A docker
-# read that FAILED aborts before a single removal, for the same reason it
-# does in the project rule, and so does a live checkout whose tooling tag
-# CANNOT BE RESOLVED: "unknown" is not "unpinned", and the pin it would
-# have carried is exactly the one the sweep would otherwise retire.
-_reclaim_tool_tags() {
-  local _root="${1:?_reclaim_tool_tags requires <repo_root>}"
+_reclaim_profile_pins() {
+  local _ns="$1" _tree _path _tag
+  local -n _pins="$2"
+  shift 2
+  _pins=()
+  if ! _tree="$(tool_image_subtree_root "${_ns}")"; then
+    _log_err reclaim reclaim_tool_pin_unresolved \
+      "display=cannot locate the subtree for ${_ns} at ${_TOOL_IMAGE_LIB[${_ns}]}; retiring no tooling tags."
+    return 1
+  fi
+  for _path in "${_tree}" "$@"; do
+    [[ -e "${_path%/}/${_TOOL_IMAGE_DOCKERFILE[${_ns}]}" ]] || continue
+    if ! _tag="$(tool_image_derive "${_ns}" "${_path}")"; then
+      _log_err reclaim reclaim_tool_pin_unresolved \
+        "display=cannot resolve ${_ns} for checkout ${_path}; retiring no tooling tags." \
+        "checkout=${_path}"
+      return 1
+    fi
+    _reclaim_in_list "${_tag}" "${_pins[@]}" || _pins+=("${_tag}")
+  done
+}
 
-  # The collector has said why when it fails, naming the checkout whose
-  # tag it could not resolve or the listing it could not read; nothing is
-  # left to add but the abort.
-  local -a _pinned=()
-  _reclaim_pinned_tool_tags "${_root}" _pinned || return 1
-
+_reclaim_plan_tool_tags() {
+  local _repo="$1" _images="$3"
+  local -n _pinned="$4" _all_victims="$5"
   local _keep="${2-}"
   if [[ -z "${_keep}" ]]; then
     _keep="$(_reclaim_keep_window "${#_pinned[@]}")"
@@ -1209,16 +1182,6 @@ _reclaim_tool_tags() {
     return 1
   fi
 
-  local _images
-  if ! _images="$(_reclaim_docker_images)"; then
-    _log_err reclaim reclaim_artifacts_unreadable \
-      "display=cannot list images; retiring no tooling tags."
-    return 1
-  fi
-
-  # Candidates, newest first. An image whose creation time cannot be read
-  # is dropped from the ordering entirely rather than sorted as if it were
-  # ancient -- unknown age must not become a reason to delete.
   local -a _ordered=()
   local _ref _created
   while IFS=$'\t' read -r _created _ref; do
@@ -1227,7 +1190,7 @@ _reclaim_tool_tags() {
     fi
   done < <(
     while IFS= read -r _ref; do
-      [[ -n "${_ref}" ]] || continue
+      [[ "${_ref}" == "${_repo}:"* ]] || continue
       _reclaim_is_tool_tag "${_ref}" || continue
       _created="$(_reclaim_created_epoch image "${_ref}")"
       [[ -n "${_created}" ]] || continue
@@ -1235,7 +1198,7 @@ _reclaim_tool_tags() {
     done <<< "${_images}" | sort -rn
   )
 
-  local -a _victims=()
+  local -a _selected=()
   local _i=0 _pinned_present=0
   for _ref in "${_ordered[@]+"${_ordered[@]}"}"; do
     if _reclaim_in_list "${_ref}" "${_pinned[@]+"${_pinned[@]}"}"; then
@@ -1246,16 +1209,36 @@ _reclaim_tool_tags() {
       _i=$(( _i + 1 ))
       continue
     fi
-    _victims+=("${_ref}")
+    _selected+=("${_ref}")
   done
 
   # `present`, not the size of the pinned SET: the live checkouts resolve
   # more tags than the host has ever built, and reporting the set size
   # against a smaller image count reads as an arithmetic error.
-  _log_info reclaim reclaim_tool_tags_scan \
-    "display=tooling tags: ${#_ordered[@]} derived tag(s) present; keeping ${_pinned_present} a live checkout resolves plus the ${_keep} most recent; retiring ${#_victims[@]}." \
+  _all_victims+=("${_selected[@]}")
+  _log_info reclaim reclaim_tool_tags_scan "repo=${_repo}" \
+    "display=${_repo} tooling tags: ${#_ordered[@]} derived tag(s) present; keeping ${_pinned_present} a live checkout resolves plus the ${_keep} most recent; retiring ${#_selected[@]}." \
     "derived=${#_ordered[@]}" "pinned_present=${_pinned_present}" \
-    "pinned_resolvable=${#_pinned[@]}" "keep=${_keep}" "retiring=${#_victims[@]}"
+    "pinned_resolvable=${#_pinned[@]}" "keep=${_keep}" "retiring=${#_selected[@]}"
+}
+
+_reclaim_tool_tags() {
+  local _root="${1:?_reclaim_tool_tags requires <repo_root>}" _images _ns
+  local -a _tags=() _live=() _victims=()
+  _reclaim_pinned_tool_tags "${_root}" _tags _live || return 1
+  if ! _images="$(_reclaim_docker_images)"; then
+    _log_err reclaim reclaim_artifacts_unreadable \
+      "display=cannot list images; retiring no tooling tags."
+    return 1
+  fi
+  _reclaim_plan_tool_tags "${_RECLAIM_TOOL_REPO}" "${2-}" "${_images}" _tags _victims || return 1
+  if declare -F tool_image_derive >/dev/null; then
+    for _ns in config_gen toml_bridge; do
+      [[ -n "${_TOOL_IMAGE_REPO[${_ns}]-}" ]] || continue
+      _reclaim_profile_pins "${_ns}" _tags "${_live[@]}" || return 1
+      _reclaim_plan_tool_tags "${_TOOL_IMAGE_REPO[${_ns}]}" "${2-}" "${_images}" _tags _victims || return 1
+    done
+  fi
 
   if (( ${#_victims[@]} == 0 )); then
     return 0
