@@ -2490,3 +2490,16 @@ STUB
   [[ "${stderr}" =~ (pin-groups\.txt:4([^0-9]|$)|line[[:space:]=]+4([^0-9]|$)) ]] \
     || fail "expected line 4 in stderr: ${stderr}"
 }
+
+@test "pins: --set prints exactly one manual line for an eol group and none for a group without eol, wherever the line falls in stdout (#2546)" {
+  _linked_group_fixture
+  _pins_json --set alpine 3.24
+  assert_success
+  assert_line --regexp '^manual: .*dockerfile/Dockerfile\.test-tools:3([^0-9]|$)'
+  assert_equal "$(grep -c '^manual: ' <<< "${output}")" 1
+
+  _pins_json --set bats 1.14.0
+  assert_success
+  assert_line --partial 'bats 1.13.0 -> 1.14.0'
+  refute_line --regexp '^manual: '
+}
