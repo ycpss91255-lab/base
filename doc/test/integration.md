@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **860 tests**.
+Integration specs under `test/bats/integration/`: **862 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -53,7 +53,7 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
 
-### test/bats/integration/compose_handover_spec.bats (7)
+### test/bats/integration/compose_handover_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -64,6 +64,8 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `run on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
 | `build on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
 | `run on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `init on a first install backs up a hand-written compose.yaml and warns (base#2852)` | - |
+| `init on a first install keeps both hand-written .env and hand-written compose.yaml (base#2852)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 

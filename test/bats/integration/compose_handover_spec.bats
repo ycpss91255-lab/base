@@ -218,3 +218,25 @@ _upgrade_fails_after_resync() {
   _assert_same hand_compose compose.yaml.bak
   _assert_compose_generated
 }
+
+@test "init on a first install backs up a hand-written compose.yaml and warns (base#2852)" {
+  _hand_compose
+  _init
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial "setup did not generate"
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
+
+@test "init on a first install keeps both hand-written .env and hand-written compose.yaml (base#2852)" {
+  _hand_env
+  _hand_compose
+  _init
+  assert_line --regexp 'WARN.*compose\.yaml\.bak'
+  assert_output --partial "setup.toml"
+  assert_output --partial ".env.local"
+  _assert_same hand_env .env.local
+  _assert_same hand_compose compose.yaml.bak
+  _assert_compose_generated
+}
