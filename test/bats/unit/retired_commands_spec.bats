@@ -19,7 +19,8 @@ source "$1/retired_commands.sh"
 _LANG="$3"
 _warn_retired_command_docs "$2" doc/vendor
 EOF
-  run bash -euo pipefail "${BATS_TEST_TMPDIR}/scan.sh" "$lib" "${2:-$repo}" "${1:-en}"
+  local -a prefix=("${@:3}")
+  run "${prefix[@]}" bash -euo pipefail "${BATS_TEST_TMPDIR}/scan.sh" "$lib" "${2:-$repo}" "${1:-en}"
   assert_success
 }
 
@@ -256,5 +257,17 @@ $output"
   rm README.gone doc/gone.md
   _scan
   _expect README.md 1 ./run.sh 'just docker run'
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "scan finds the last command on a long CSS line within 20 seconds" {
+  mkdir doc
+  {
+    awk 'BEGIN { for (i=0; i<5500; i++) printf ".x{justify-content:center;color:red;}" }'
+    echo '; just build'
+  } > doc/site.css
+  git add doc/site.css
+  _scan en "$repo" timeout 20
+  _expect doc/site.css 1 'just build' 'just docker build'
   assert_equal "${#lines[@]}" 2
 }
