@@ -67,3 +67,64 @@ YAML
     assert [ ! -e "${_marker}" ]
   done
 }
+
+@test "docker compose --env-file and _load_env resolve identical WS_PATH and mount source for special characters (#2960)" {
+  local _env="${BATS_TEST_TMPDIR}/.env.generated"
+  local _compose_mount="${BATS_TEST_TMPDIR}/compose-mount.yaml"
+  local _compose_env="${BATS_TEST_TMPDIR}/compose-env.yaml"
+  local _marker="${BATS_TEST_TMPDIR}/ran-marker"
+  cat > "${_compose_mount}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    volumes:
+      - ${WS_PATH}:/work
+    environment:
+      WS_PATH: ${WS_PATH}
+YAML
+  cat > "${_compose_env}" <<'YAML'
+services:
+  devel:
+    image: alpine:latest
+    environment:
+      WS_PATH: ${WS_PATH}
+YAML
+  local _val
+  local -a _mount_cases=(
+    "/w/it's"
+    '/w/say "hi"'
+    '/w/a$HOME'
+    '/w/a${HOME}b'
+    '/w/a #b'
+    '/w/a\b'
+    '/w/a\\b'
+    '/w/a\'
+    '/w/a\nb'
+    '/w/trail '
+    "/w/it's \"a\" \$HOME \`touch ${_marker}\` \$(touch ${_marker}) \\ #b "
+  )
+  for _val in "${_mount_cases[@]}"; do
+    rm -f "${_marker}"
+    write_env "${_env}" \
+      "alice" "alice" "1000" "1000" \
+      "x86_64" "alicehub" "false" \
+      "myrepo" "${_val}" \
+      "tw.archive.ubuntu.com" "mirror.twds.com.tw" "Asia/Taipei" \
+      "host" "host" "private" "false" \
+      "all" "gpu" \
+      "false" "confhash" "dockerhash"
+    _assert_env_and_compose_match "${_env}" "${_compose_mount}" WS_PATH "${_val}" 1
+    assert [ ! -e "${_marker}" ]
+  done
+  for _val in '~/ws' 'a:~/ws'; do
+    write_env "${_env}" \
+      "alice" "alice" "1000" "1000" \
+      "x86_64" "alicehub" "false" \
+      "myrepo" "${_val}" \
+      "tw.archive.ubuntu.com" "mirror.twds.com.tw" "Asia/Taipei" \
+      "host" "host" "private" "false" \
+      "all" "gpu" \
+      "false" "confhash" "dockerhash"
+    _assert_env_and_compose_match "${_env}" "${_compose_env}" WS_PATH "${_val}" 0
+  done
+}

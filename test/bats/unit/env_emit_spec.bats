@@ -630,3 +630,44 @@ EOF
     assert [ ! -e "${_marker}" ]
   done
 }
+
+@test "write_env round-trips WS_PATH with quotes, dollar, hash, backslash, tilde and trailing space via _load_env (#2960)" {
+  local _env="${TEMP_DIR}/.env.generated"
+  local _marker="${TEMP_DIR}/ran-marker"
+  local _val _raw
+  local -a _cases=(
+    "/w/it's"
+    '/w/say "hi"'
+    '/w/a$HOME'
+    '/w/a${HOME}b'
+    '/w/a #b'
+    '/w/a\b'
+    '/w/a\\b'
+    '/w/a\'
+    '/w/a\nb'
+    '~/ws'
+    'a:~/ws'
+    '/w/trail '
+    "/w/it's \"a\" \$HOME \`touch ${_marker}\` \$(touch ${_marker}) \\ #b "
+  )
+  for _val in "${_cases[@]}"; do
+    rm -f "${_marker}"
+    write_env "${_env}" \
+      "alice" "alice" "1000" "1000" \
+      "x86_64" "alicehub" "false" \
+      "myrepo" "${_val}" \
+      "tw.archive.ubuntu.com" "mirror.twds.com.tw" "Asia/Taipei" \
+      "host" "host" "private" "false" \
+      "all" "gpu" \
+      "false" "confhash" "dockerhash"
+    run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_env}"
+    assert_success
+    assert_output "${_val}."
+    assert [ ! -e "${_marker}" ]
+    _raw="$(grep '^WS_PATH=' "${_env}")"
+    [[ "${_raw}" == 'WS_PATH="'*'"' ]] || fail "expected double-quoted WS_PATH for <${_val}>, got: ${_raw}"
+    if [[ "${_val}" == *'`'* ]]; then
+      [[ "${_raw}" != *'\`'* ]] || fail "backtick must not be escaped in .env.generated, got: ${_raw}"
+    fi
+  done
+}
