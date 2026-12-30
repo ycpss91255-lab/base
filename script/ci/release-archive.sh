@@ -39,8 +39,6 @@
 #   release-archive.sh <manifest> <archive-dir>   # assemble the payload
 #   release-archive.sh --list <manifest>          # print the payload contract
 #
-# Run from the checkout root. Only manifest candidates are relative to
-# RELEASE_CONTEXT_PATH (default "."). Extras come from the environment:
 #   RELEASE_EXTRA_FILES  space-separated repo-relative paths; each is
 #                        archived when present and skipped when not.
 #
@@ -227,7 +225,6 @@ _resolve_manifest() {
       "${manifest}" >&2
     return 2
   fi
-
 }
 
 _resolve_extras() {
@@ -247,7 +244,6 @@ _resolve_extras() {
       printf 'release-archive: extra_files entry absent, not archived: %s\n' "${extra}"
     fi
   done
-
 }
 
 _assemble() {
