@@ -164,3 +164,16 @@ _live_owner() {
   run grep -q -- '--name' "$STATE/calls"
   assert_failure 1
 }
+
+# why: create failure preserves status and existing containers.
+@test "create failure preserves status and existing containers" {
+  _fixture
+  touch "$STATE/fail" "$STATE/owners/sample-runtime-cfgextract"
+  _deploy
+  assert_failure 42
+  [ -f "$STATE/owners/sample-runtime-cfgextract" ]
+  refute_output --partial 'bakes no file'
+  [[ $output =~ create|container ]]
+  run grep -Eq '^(cp|rm) ' "$STATE/calls"
+  assert_failure 1
+}
