@@ -1,0 +1,63 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  export LOG_FORMAT=text
+  export DATA="$BATS_TEST_TMPDIR"
+  export PATH="$DATA:$PATH"
+  ROOT="$DATA/repo"
+  mkdir "$ROOT"
+  : > "$DATA/networks"
+  : > "$DATA/removed"
+  cat > "$DATA/docker" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "network ls") cat "$DATA/networks" ;;
+  "network inspect")
+    printf '"2025-01-01T00:00:00Z"\nproject\n%s\n--- end of network facts ---\n' "$DATA/${!#}" ;;
+  "images "*) cut -d' ' -f1 "$DATA/images" ;;
+  "image inspect")
+    day=$(awk -v ref="${!#}" '$1 == ref {print $2}' "$DATA/images")
+    [[ -n "$day" ]] || exit 1
+    printf '"2025-01-%02dT00:00:00Z"\n' "$day" ;;
+  "rmi "*) shift; printf '%s\n' "$@" >> "$DATA/removed" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$DATA/docker"
+  fixture "$ROOT"
+}
+
+fixture() {
+  mkdir -p "$1/dist/script" "$1/dockerfile/config-gen"
+  cp /source/.version "$1/"
+  cp -R /source/dist/script/docker "$1/dist/script/"
+  printf 'FROM scratch\nLABEL tree="%s"\n' "$1" > "$1/dockerfile/Dockerfile.config-gen"
+  cp "$1/dockerfile/Dockerfile.config-gen" "$1/dockerfile/Dockerfile.toml-bridge"
+}
+
+derive() (
+  source "$1/dist/script/docker/lib/config_gen.sh"
+  source "$1/dist/script/docker/lib/toml_bridge.sh"
+  tool_image_derive "$2"
+)
+
+prune() {
+  run bash "$ROOT/dist/script/docker/wrapper/prune.sh" -C "$ROOT" --tool-tags "$@"
+}
+
+removed_only() {
+  run sort "$DATA/removed"
+  assert_success
+  assert_output "$(printf '%s\n' "$@" | sort)"
+}
+
+@test "prune retires unused config-gen and toml-bridge tags" {
+  printf '%s\n' 'config-gen:111111111111 1' 'config-gen:222222222222 2' \
+    'toml-bridge:333333333333 3' > "$DATA/images"
+  prune --keep 0
+  assert_success
+  removed_only config-gen:111111111111 config-gen:222222222222 toml-bridge:333333333333
+}
