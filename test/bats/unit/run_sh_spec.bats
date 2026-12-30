@@ -1335,12 +1335,27 @@ EOS
   [ "$(grep -c ' ps -aq runtime' "${EXIT_LOG}")" -eq 2 ]
 }
 
+@test "run.sh localizes foreground exit code errors" {
+  _exit_code_fixture
+  export PS_FAIL=1
+  run bash "${SANDBOX}/run.sh" --lang zh-TW -t runtime
+  assert_failure
+  assert_output --partial "無法取得容器的退出碼。"
+  run bash "${SANDBOX}/run.sh" --lang zh-CN -t runtime
+  assert_failure
+  assert_output --partial "无法获取容器的退出码。"
+  run bash "${SANDBOX}/run.sh" --lang ja -t runtime
+  assert_failure
+  assert_output --partial "コンテナの終了コードを取得できませんでした。"
+}
+
 @test "run.sh reports a failed foreground ps" {
   _exit_code_fixture
   export PS_FAIL=1
   run bash "${SANDBOX}/run.sh" -t runtime
   assert_failure
   assert_output --partial "[run] ERROR:"
+  assert_output --partial "Could not read the container exit code."
 }
 
 @test "run.sh reports a failed foreground inspect" {
@@ -1349,6 +1364,7 @@ EOS
   run bash "${SANDBOX}/run.sh" -t runtime
   assert_failure
   assert_output --partial "[run] ERROR:"
+  assert_output --partial "Could not read the container exit code."
 }
 
 @test "run.sh reports a nonnumeric foreground exit code" {
@@ -1357,6 +1373,7 @@ EOS
   run bash "${SANDBOX}/run.sh" -t runtime
   assert_failure
   assert_output --partial "[run] ERROR:"
+  assert_output --partial "Could not read the container exit code."
 }
 
 @test "run.sh reports an empty foreground exit code" {
@@ -1365,6 +1382,7 @@ EOS
   run bash "${SANDBOX}/run.sh" -t runtime
   assert_failure
   assert_output --partial "[run] ERROR:"
+  assert_output --partial "Could not read the container exit code."
 }
 
 @test "run.sh: command mode (non-devel WITH CMD) exiting 130 propagates (#580)" {
