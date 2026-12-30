@@ -5340,8 +5340,6 @@ YAML
 # publish its two lines as job outputs, so later children can read them
 # without re-deriving trust (base#2268, part of base#1586).
 @test "self-test.yaml: classify publishes runner_trusted and runs_on_cpu from the runner step (base#2268)" {
-  # Expected literals are the issue's: the step id, the two output
-  # expressions, and the five env names with the payload field each maps to.
   run _yaml_eval "${WF}" '.jobs.classify.steps[] | select(.id == "runner") | .id'
   assert_success
   assert_output 'runner'
@@ -5359,6 +5357,7 @@ HEAD_REPO=${{ github.event.pull_request.head.repo.full_name }}
 AUTHOR_ASSOCIATION=${{ github.event.pull_request.author_association }}
 REPO=${{ github.repository }}
 MERGE_GROUP_SAME_REPO=${{ steps.trust.outputs.same_repo }}
+MERGE_GROUP_AUTHORS_TRUSTED=${{ steps.trust.outputs.authors_trusted }}
 CI_SELF_HOSTED=${{ vars.CI_SELF_HOSTED }}
 FLEET_STUCK=${{ steps.fleet.outputs.stuck }}
 EOT
