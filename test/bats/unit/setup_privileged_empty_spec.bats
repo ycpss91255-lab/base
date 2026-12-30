@@ -47,3 +47,30 @@ _assert_inherited() {
   assert_refusal 2 conf_invalid_value section=security key=privileged
   cmp "$TEMP_DIR/original" "$TEMP_DIR/setup.toml"
 }
+
+_check_empty_privileged() {
+  _apply_privileged 'privileged = ""' '' "$1"
+  local warning
+  warning="$(grep -F 'privileged' <<< "$output")" || warning=''
+  assert_equal "$warning" "${warning%%$'\n'*}"
+  assert_line --partial 'WARN'
+  [[ "$warning" == *WARN*'setup.toml'*'[security] privileged'*"$2"* ]]
+  run grep '^PRIVILEGED=' "$TEMP_DIR/.env.generated"
+  assert_output 'PRIVILEGED=false'
+}
+
+@test "apply warns once and uses false for empty privileged in English (#2669)" {
+  _check_empty_privileged en 'must be true or false; using false'
+}
+
+@test "apply warns once and uses false for empty privileged in Traditional Chinese (#2669)" {
+  _check_empty_privileged zh-TW '需為 true 或 false，已當成 false'
+}
+
+@test "apply warns once and uses false for empty privileged in Simplified Chinese (#2669)" {
+  _check_empty_privileged zh-CN '需为 true 或 false，已当作 false'
+}
+
+@test "apply warns once and uses false for empty privileged in Japanese (#2669)" {
+  _check_empty_privileged ja 'true または false を指定してください。false として扱います'
+}
