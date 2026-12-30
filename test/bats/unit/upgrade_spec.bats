@@ -863,8 +863,7 @@ EOS
 #
 # Calling `./.base/upgrade.sh v0.11.0` from a v0.12.0-rc1 working
 # tree should refuse and exit non-zero before touching the working
-# tree. The user can still recover deliberately (e.g., set the version
-# file by hand or rerun with a clear --force flag if we ever add one).
+# tree.
 
 # why: Implicit-downgrade guard
 @test "_upgrade refuses to downgrade from a newer local version" {
