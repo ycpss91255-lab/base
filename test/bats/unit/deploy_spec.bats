@@ -1324,6 +1324,16 @@ _deploy_killed_at_build() {
   assert_output --partial "$first"
 }
 
+setup_file() {
+  [[ ! -e /etc/machine-id ]] || return 0
+  echo 0123456789abcdef0123456789abcdef > /etc/machine-id || return 0
+  touch "$BATS_FILE_TMPDIR/machine-id-added"
+}
+
+teardown_file() {
+  [[ ! -e "$BATS_FILE_TMPDIR/machine-id-added" ]] || rm /etc/machine-id
+}
+
 _killed_deploy_record() {
   _killed_deploy
   boot="$(cat /proc/sys/kernel/random/boot_id)"
@@ -1381,10 +1391,7 @@ _next_deploy_keeps_and_reports() {
 
 # why: A power cut always changes the boot id, but on a shared directory the owner may still run on another machine
 @test "_generate_deploy_bundle: after a reboot only this machine's directory is reclaimed" {
-  if [[ ! -s /etc/machine-id ]]; then
-    echo 0123456789abcdef0123456789abcdef > "$BATS_TEST_TMPDIR/machine-id"
-    cp "$BATS_TEST_TMPDIR/machine-id" /etc/machine-id || skip "requires a machine id"
-  fi
+  [[ -s /etc/machine-id ]] || skip "requires a machine id"
   _killed_deploy_record
   _replace_in_record "$record" "$boot" 00000000-0000-4000-8000-000000000000
   local other="$TMPDIR/base-deploy.0123456789" id replaced=0
