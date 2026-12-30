@@ -182,29 +182,37 @@ _WATCH_FLOATING=()
 # upstream that did not answer and must stay distinguishable from it.
 _watch_group() {
   local _group="${1}" _name _resolver _coord _pattern _skip _current _file _line _cksum
-  local _latest _target="" _from="" _location="" _skips="" _failed="" _state
+  local _latest _target="" _from="" _location="" _refused="" _failed="" _state
   while IFS=$'\t' read -r _state _name _resolver _coord _pattern _skip \
       _current _file _line _cksum; do
-    _skips+="${_skip},"
+    [[ -n "${_from}" ]] || _from="${_current}"
     if ! _latest="$(_watch_latest "${_resolver}" "${_coord}" "${_pattern}")"; then
       _failed="unreachable ${_coord}"
-    elif _watch_is_newer "${_current}" "${_latest}"; then
-      if [[ -z "${_target}" ]]; then
-        _target="${_latest}"
-        _from="${_current}"
-        _location="${_file}"$'\t'"${_line}"
-      elif [[ "${_target}" != "${_latest}" ]]; then
-        _failed="conflicting versions ${_target} and ${_latest}"
-      fi
+      break
     fi
-    [[ -n "${_from}" ]] || _from="${_current}"
+    if [[ -n "${_target}" && "${_target}" != "${_latest}" ]]; then
+      _failed="conflicting versions ${_target} and ${_latest}"
+      break
+    fi
+    _target="${_latest}"
+    if _watch_is_newer "${_target}" "${_current}"; then
+      _failed="${_name} ${_current} ahead of ${_target}"
+      break
+    fi
+    if _watch_is_skipped "${_skip}" "${_target}"; then
+      _refused="${_file}:${_line}"
+    fi
+    if [[ -z "${_location}" ]] && _watch_is_newer "${_current}" "${_target}"; then
+      _from="${_current}"
+      _location="${_file}"$'\t'"${_line}"
+    fi
   done <<< "${2}"
   if [[ -n "${_failed}" ]]; then
     _WATCH_UNRESOLVED+=("${_group}"$'\t'"${_failed}"$'\t'"${_from}")
-  elif [[ -z "${_target}" ]]; then
+  elif [[ -z "${_location}" ]]; then
     _WATCH_CURRENT+=("${_group}"$'\t'"${_from}")
-  elif _watch_is_skipped "${_skips}" "${_target}"; then
-    _WATCH_REFUSED+=("${_group}"$'\t'"${_from}"$'\t'"${_target}"$'\t'"${_location/$'\t'/:}")
+  elif [[ -n "${_refused}" ]]; then
+    _WATCH_REFUSED+=("${_group}"$'\t'"${_from}"$'\t'"${_target}"$'\t'"${_refused}")
   else
     _WATCH_DRIFT+=("${_group}"$'\t'"${_from}"$'\t'"${_target}"$'\t'"${_location}")
   fi

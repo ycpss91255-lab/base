@@ -114,7 +114,7 @@ readonly _PIN_STATE_PINNED='pinned'
 _pin_groups() {
   local _path="${PIN_REPO_ROOT}/script/watch/pin-groups.txt"
   [[ -e "${_path}" ]] || return 0
-  awk -v root="${PIN_REPO_ROOT}/" -v pinned="${_PIN_STATE_PINNED}" '
+  awk -v root="${PIN_REPO_ROOT}/" -v pinned="${_PIN_STATE_PINNED}" -v go="${_PIN_GO_DIRECTIVE_PIN}" '
     function invalid() {
       print FILENAME ":" FNR ": invalid or missing group target: " $0 > "/dev/stderr"
       exit 1
@@ -131,13 +131,13 @@ _pin_groups() {
     !group[$1] && ($2 != "pin" || $3 != $1) { invalid() }
     { group[$1] = 1 }
     $2 == "pin" && NF == 3 {
-      if (!($3 in file) || member[$3]++) invalid()
+      if (!($3 in file) || member[$3]++ || $3 == go || file[$3] ~ /(^|\/)go\.mod$/) invalid()
       print $1, $2, $3, file[$3], line[$3], version[$3]
       next
     }
     {
       if (!(($2 == "image" && NF == 4) || ($2 == "eol" && NF == 3))) invalid()
-      if ($3 ~ /^\/|(^|\/)\.\.(\/|$)/ || seen[$2,$3,$4]++) invalid()
+      if ($3 ~ /^\/|(^|\/)\.\.(\/|$)/ || seen[$1,$2,$3,$4]++) invalid()
       path = root $3
       n = found = 0
       while ((rc = getline row < path) > 0) {

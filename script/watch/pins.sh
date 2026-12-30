@@ -750,7 +750,8 @@ _pins_set() {
 _pins_apply_group() {
   local _rows="${1}" _new="${2}" _group _kind _key _file _line _old _abs _text
   while IFS=$'\t' read -r _group _kind _key _file _line _old; do
-    [[ "${_kind}" != eol ]] || printf 'manual: %s:%s update %s-eol date for %s\n' \
+    [[ "${_kind}" == eol && "${_old}" != "${_new}" ]] || continue
+    printf 'manual: %s:%s update %s-eol date for %s\n' \
       "${_file}" "${_line}" "${_group}" "${_new}"
   done <<< "${_rows}"
   while IFS=$'\t' read -r _group _kind _key _file _line _old; do
@@ -780,26 +781,30 @@ _pins_set_linked() {
   fi
   _table="$(_pin_read "${PIN_REPO_ROOT}")" || return 1
   _groups="$(_pin_groups "${_table}")" || return 1
-  _group="$(awk -v n="${1}" '$2 == "pin" && $3 == n {print $1}' <<< "${_groups}")" || return 1
+  _group="$(awk -F '\t' -v n="${1}" '$2 == "pin" && $3 == n {print $1}' <<< "${_groups}")" || return 1
   if [[ -z "${_group}" ]]; then
     _pins_set "$@"
     return
   fi
-  _rows="$(awk -v g="${_group}" '$1 == g' <<< "${_groups}")" || return 1
-  _files="$(awk -v v="${2}" '"x" $6 != "x" v && !seen[$4]++ {print $4}' <<< "${_rows}")" || return 1
-  [[ -n "${_files}" ]] || return 0
+  _rows="$(awk -F '\t' -v g="${_group}" '$1 == g' <<< "${_groups}")" || return 1
+  _files="$(awk -F '\t' -v v="${2}" '"x" $6 != "x" v && !seen[$4]++ {print $4}' <<< "${_rows}")" || return 1
+  if [[ -z "${_files}" ]]; then
+    printf 'pins: %s is already %s\n' "${1}" "${2}" >&2
+    return 0
+  fi
   while IFS= read -r _file; do
     _abs="${PIN_REPO_ROOT}/${_file}"
-    if ! _pins_writable "${_abs}" || ! _bak="$(mktemp "${_abs}.pins.XXXXXX")"; then
+    if ! _pins_writable "${_abs}"; then
       rm -f -- "${_copies[@]}"
+      return 1
+    fi
+    if ! _bak="$(mktemp "${_abs}.pins.XXXXXX")" || ! cp -p -- "${_abs}" "${_bak}"; then
+      rm -f -- ${_bak:+"${_bak}"} "${_copies[@]}"
+      _pins_refuse "${_abs}" temp_create "no backup copy could be created beside it"
       return 1
     fi
     _copies+=("${_bak}")
     _paths+=("${_abs}")
-    if ! cp -p -- "${_abs}" "${_bak}"; then
-      rm -f -- "${_copies[@]}"
-      return 1
-    fi
   done <<< "${_files}"
   _output="$(_pins_apply_group "${_rows}" "${2}")" || _failed=1
   if [[ -n "${_failed}" ]]; then
