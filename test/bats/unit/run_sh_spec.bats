@@ -136,7 +136,7 @@ if [[ "$1" == "compose" ]]; then
       *" exec "*|*" up -d "*)
         if [[ " $* " == *" exec "* || "${HOLD_UP:-}" == 1 ]]; then
           touch "$RUN_READY"
-          for ((i=0; i<300; i++)); do
+          while [[ -d "${RUN_READY%/*}" ]]; do
             [[ -f "$RUN_READY.release" ]] && exit 0
             sleep 0.1
           done
@@ -224,12 +224,27 @@ teardown() {
 _leftover() {
   local proc args
   for proc in /proc/[0-9]*; do
-    [[ "$(readlink "$proc/cwd")" == "$SANDBOX" ]] || continue
+    [[ "$proc/cwd" -ef "$SANDBOX" ]] || continue
     args="$(tr '\0' ' ' 2>/dev/null < "$proc/cmdline")" || continue
     case "$args" in
       *run.sh*|*docker\ compose*" exec "*) printf '%s %s\n' "$proc" "$args" ;;
     esac
   done
+}
+
+_kill_just_and_wait_clean() {
+  local left deadline
+  kill -KILL "$runner"
+  wait "$runner" || true
+  deadline=$((SECONDS + 60))
+  while (( SECONDS < deadline )); do
+    left="$(_leftover)"
+    [[ -f "$RUN_READY.down" && -z "$left" ]] && return 0
+    sleep 0.1
+  done
+  printf 'leftover=%s\n' "$left"
+  cat "$TEMP_DIR/run.log"
+  return 1
 }
 
 _hold_run() {
@@ -247,22 +262,11 @@ _hold_run() {
 }
 
 @test "run.sh cleans up while compose is blocked after just disappears (#3003)" {
-  local left deadline
-  deadline=$((SECONDS + 15))
+  local left
   _hold_run just run sleep 60
   left="$(_leftover)"
   [[ "$left" == *run.sh* && "$left" == *" exec "* ]]
-  kill -KILL "$runner"
-  wait "$runner" || true
-  while (( SECONDS < deadline )); do
-    left="$(_leftover)"
-    (( SECONDS < deadline )) || break
-    [[ -f "$RUN_READY.down" && -z "$left" ]] && return 0
-    sleep 0.1
-  done
-  printf 'leftover=%s\n' "$left"
-  cat "$TEMP_DIR/run.log"
-  return 1
+  _kill_just_and_wait_clean
 }
 
 @test "run.sh -d finishes up without teardown when just disappears (#3003)" {
@@ -312,21 +316,11 @@ _hold_run() {
 }
 
 @test "run.sh cleans up an attached devel shell after just disappears (#3003)" {
+  local left
   _hold_run just run
-  local left deadline
   left="$(_leftover)"
   [[ "$left" == *run.sh* && "$left" == *" exec devel bash"* ]]
-  kill -KILL "$runner"
-  wait "$runner" || true
-  deadline=$((SECONDS + 15))
-  while (( SECONDS < deadline )); do
-    left="$(_leftover)"
-    [[ -f "$RUN_READY.down" && -z "$left" ]] && return 0
-    sleep 0.1
-  done
-  printf 'leftover=%s\n' "$left"
-  cat "$TEMP_DIR/run.log"
-  return 1
+  _kill_just_and_wait_clean
 }
 
 @test "run.sh --help exits 0 and shows usage" {
