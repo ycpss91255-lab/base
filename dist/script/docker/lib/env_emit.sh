@@ -174,8 +174,6 @@ EOF
   fi
 
   # ── Extra [build] args (user-added, beyond APT_MIRROR_* / TZ) ──
-  # Appended after the fixed block so downstream consumers read them
-  # via the same set -o allexport source.
   if [[ -n "${_user_build_args:-}" ]]; then
     {
       printf '\n# ── Extra build args (from [[build.args]]) ──\n'
@@ -184,8 +182,6 @@ EOF
         [[ -z "${_line}" ]] && continue
         _k="${_line%%=*}"
         _v="${_line#*=}"
-        # Quote the value so multi-word / shell-metachar values round-trip
-        # safely through `source .env` (regression: GPU_CAPABILITIES).
         printf '%s=%q\n' "${_k}" "${_v}"
       done <<< "${_user_build_args}"
     } >> "${_env_file}"
