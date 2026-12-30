@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **867 tests**.
+Integration specs under `test/bats/integration/`: **869 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1494,7 +1494,7 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 
-### test/bats/integration/init_symlink_kept_spec.bats (12)
+### test/bats/integration/init_symlink_kept_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -1510,6 +1510,8 @@ the unit `tui_spec`.
 | `test_relative_target 警告使用相對於 repo 的路徑和連結原本的目標` | - |
 | `test_rerun_advice 新 repo 的連結警告符合移除後重跑 init 的實際結果` | - |
 | `test_created_hooks 新 repo 沒有連結時顯示已建立 hook` | - |
+| `test_skipped_hooks 新 repo 的 hook 都是連結時不顯示已建立 hook` | - |
+| `test_existing_hooks_quiet 既有 repo 補上 hook 時不新增建立訊息` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (11)
 

@@ -225,3 +225,25 @@ check_links() {
   echo "$output"
   grep -F 'Created script/hooks/' <<< "$output"
 }
+
+@test "test_skipped_hooks 新 repo 的 hook 都是連結時不顯示已建立 hook" {
+  local hooks=(script/hooks/{pre,post}/{build,run,exec,stop,prune,setup,setup_tui}.sh)
+  plant_links "${hooks[@]}"
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  check_links missing "${hooks[@]}"
+  [[ "$output" == *'Created script/entrypoint.sh'* ]]
+  [[ "$output" != *'Created script/hooks'* ]]
+}
+
+@test "test_existing_hooks_quiet 既有 repo 補上 hook 時不新增建立訊息" {
+  local path
+  echo 'FROM busybox AS devel' > Dockerfile
+  run bash ./.base/dist/script/base/init.sh
+  [ "$status" -eq 0 ]
+  for path in script/hooks/{pre,post}/{build,run,exec,stop,prune,setup,setup_tui}.sh; do
+    [[ -f "$path" && -x "$path" && ! -L "$path" ]]
+  done
+  [[ "$output" == *'Created script/local/local.sh'* ]]
+  [[ "$output" != *'Created script/hooks'* ]]
+}
