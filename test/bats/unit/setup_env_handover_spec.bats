@@ -6,19 +6,28 @@ load "${BATS_TEST_DIRNAME}/setup_spec_helper"
 
 _HAND=$'# my tokens\nMY_TOKEN=secret-value\nROS_DOMAIN_ID=42\n'
 
-@test "setup apply keeps all numbered backups ignored in a legacy repo (#3218)" {
+_backup_names=(.env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml)
+
+_apply_with_old_backup_rules() {
   _conf
-  local names=(.env .env.generated .env.local .setup.conf setup.toml .setup.conf.local setup.local.toml)
-  local name suffix
   git -C "$TEMP_DIR" init -q
   {
     printf '%s\n' '# managed by template (do not remove)'
-    printf '%s.bak.[0-9]*\n' "${names[@]}"
-  } > "$TEMP_DIR/.gitignore"
+    printf '%s.bak.[0-9]*\n' "${_backup_names[@]}"
+  } | tee "$TEMP_DIR/.gitignore" > "$TEMP_DIR/.dockerignore"
+  _hand_written
   _apply_ok
-  for name in "${names[@]}"; do
+  _assert_ignored .env.local
+}
+
+@test "setup apply keeps all numbered backups ignored in a legacy repo (#3218)" {
+  _apply_with_old_backup_rules
+  local name suffix
+  for name in "${_backup_names[@]}"; do
     for suffix in 1 12 123; do
       run git -C "$TEMP_DIR" check-ignore -q -- "$name.bak.$suffix"
+      assert_success
+      run _docker_ignored "$name.bak.$suffix"
       assert_success
     done
   done
