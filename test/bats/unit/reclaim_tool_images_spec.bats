@@ -114,6 +114,16 @@ removed_only() {
   [ ! -s "$DATA/removed" ]
 }
 
+@test "prune pins explicit config-gen and toml-bridge images with zero keep" {
+  export CONFIG_GEN_IMAGE=config-gen:111111111111
+  export TOML_BRIDGE_IMAGE=toml-bridge:222222222222
+  printf '%s\n' "$CONFIG_GEN_IMAGE 1" "$TOML_BRIDGE_IMAGE 2" \
+    'config-gen:333333333333 3' 'toml-bridge:444444444444 4' > "$DATA/images"
+  prune --keep 0
+  assert_success
+  removed_only config-gen:333333333333 toml-bridge:444444444444
+}
+
 @test "prune dry-run lists both tools without invoking rmi" {
   printf '%s\n' 'config-gen:111111111111 1' 'toml-bridge:222222222222 2' > "$DATA/images"
   prune --dry-run --keep 0
