@@ -238,7 +238,7 @@ YAML
   local _compose="${BATS_TEST_TMPDIR}/compose-account.yaml"
   local _group='CORP\domain users'
   local _hub='hub$HOME'
-  local _netmode='container:it$HOME'
+  local _netmode='container:it"db"'
   local _caps='gpu "x" $HOME'
   cat > "${_compose}" <<'YAML'
 services:
