@@ -1664,3 +1664,92 @@ exit 7"
   assert cmp "${TMP_DIR}/legacy.orig" "${_raw}"
   assert cmp "${TMP_DIR}/neighbor.orig" "${_neighbor}"
 }
+
+@test "transcript: flock 失敗時關閉鎖的 fd，_transcript_detach 前後 stderr 與結束碼不變 (#2666)" {
+  local _dir="${TMP_DIR}/log/exec" _log _rc=0
+  mkdir -p "${TMP_DIR}/lockbin"
+  cat > "${TMP_DIR}/lockbin/flock" <<STUB
+#!/usr/bin/env bash
+: > '${TMP_DIR}/lockbin/fired'
+printf 'flock: No locks available\n' >&2
+exit 71
+STUB
+  chmod +x "${TMP_DIR}/lockbin/flock"
+  _write_strict_wrapper "${TMP_DIR}/nolock_exec.sh" exec "
+for _fd in /proc/\$\$/fd/*; do
+  case \"\$(readlink \"\${_fd}\" || true)\" in *.log.raw*) printf 'OPEN_LOCK_FD\n' ;; esac
+done
+printf 'before stdout\n'
+printf 'before stderr\n' >&2
+_transcript_detach
+printf 'session stdout\n'
+printf 'session stderr\n' >&2
+exit 7"
+  PATH="${TMP_DIR}/lockbin:${PATH}" \
+    TRACEPARENT="00-22222222222222222222222222222222-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/nolock_exec.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${TMP_DIR}/lockbin/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "before stdout
+session stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output "before stderr
+session stderr"
+  _log="$(find "${_dir}" -maxdepth 1 -type f -name '*-22222222.log')"
+  assert [ -f "${_log}" ]
+  assert [ "${_dir}/latest.log" -ef "${_log}" ]
+  run cat "${_log}"
+  assert_output --partial "before stdout"
+  assert_output --partial "before stderr"
+  assert_output --partial "transcript_detached"
+  refute_output --partial "owner_pid"
+  refute_output --partial "session stdout"
+  refute_output --partial "session stderr"
+  assert_equal "$(find "${_dir}" -maxdepth 1 -type f ! -name '*.log' | wc -l)" 0
+}
+
+_assert_swapped_current_raw_untouched() {
+  local _id="$1" _replace="$2" _dir="${TMP_DIR}/log/build" _raw _rc=0
+  local _bin="${TMP_DIR}/swap-${_id}" _real_flock
+  _real_flock="$(command -v flock)"
+  mkdir -p "${_bin}"
+  cat > "${_bin}/flock" <<STUB
+#!/usr/bin/env bash
+_raw="\$(readlink "/proc/self/fd/\${!#}")"
+if [[ "\${_raw}" == *'-${_id}.log.raw' && ! -e '${_bin}/fired' ]]; then
+  : > '${_bin}/fired'
+  mv -- "\${_raw}" '${_bin}/moved'
+  printf 'replacement\n' > '${_bin}/outside'
+  ${_replace}
+fi
+exec '${_real_flock}' "\$@"
+STUB
+  chmod +x "${_bin}/flock"
+  _write_strict_wrapper "${TMP_DIR}/swapped.sh" build "
+printf 'wrapper stdout\n'
+exit 7"
+  PATH="${_bin}:${PATH}" LOG_FORMAT=text \
+    TRACEPARENT="00-${_id}${_id}${_id}${_id}-aabbccddeeff0011-01" \
+    bash "${TMP_DIR}/swapped.sh" \
+    > "${TMP_DIR}/out" 2> "${TMP_DIR}/err" < /dev/null || _rc=$?
+  assert_equal "${_rc}" 7
+  assert [ -e "${_bin}/fired" ]
+  run cat "${TMP_DIR}/out"
+  assert_output "wrapper stdout"
+  run cat "${TMP_DIR}/err"
+  assert_output --partial "transcript_file_unwritable"
+  _raw="$(find "${_dir}" -maxdepth 1 -name "*-${_id}.log.raw")"
+  assert [ -e "${_raw}" ]
+  run cat "${_raw}"
+  assert_output "replacement"
+  run cat "${_bin}/outside"
+  assert_output "replacement"
+  assert_equal "$(find "${_dir}" -maxdepth 1 -name '*.log' | wc -l)" 0
+}
+
+@test "transcript: 本次取得鎖後路徑已換成別的檔案或符號連結時停用記錄且不動該檔案 (#2666)" {
+  _assert_swapped_current_raw_untouched 11111111 "cp -- '${TMP_DIR}/swap-11111111/outside' \"\${_raw}\""
+  _assert_swapped_current_raw_untouched 22222222 "ln -s -- '${TMP_DIR}/swap-22222222/outside' \"\${_raw}\""
+}
