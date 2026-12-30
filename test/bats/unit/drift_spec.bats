@@ -616,3 +616,27 @@ EOF
   cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf.bak"
   cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local.bak"
 }
+
+@test "setup reports conversion path failure without consuming either INI (#3037)" {
+  local _repo="$TEMP_DIR/path" _verb
+  _i3037_drift_repo "$_repo" 0
+  export REAL_GIT="$(command -v git)"
+  cat > "$MOCK_DIR/git" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" --git-path "* ]]; then
+  echo 'fatal: conversion path unavailable' >&2
+  exit 128
+fi
+exec "$REAL_GIT" "$@"
+EOF
+  chmod +x "$MOCK_DIR/git"
+  for _verb in check-drift apply; do
+    run bash "$_repo/script/setup.sh" "$_verb" --base-path "$_repo"
+    assert_failure
+    assert_output --partial 'conversion path unavailable'
+    cmp "$TEMP_DIR/orig.conf" "$_repo/.setup.conf"
+    cmp "$TEMP_DIR/orig.local" "$_repo/.setup.conf.local"
+    refute [ -e "$_repo/.setup.conf.bak" ]
+    refute [ -e "$_repo/.setup.conf.local.bak" ]
+  done
+}

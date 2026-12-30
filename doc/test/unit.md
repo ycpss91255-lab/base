@@ -3733,7 +3733,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/drift_spec.bats (22)
+### test/bats/unit/drift_spec.bats (23)
 
 Mirrors `lib/drift.sh`. `_check_setup_drift` no-op / silent / non-zero paths
 when the conf hash or GPU detection changes against a cached `.env`.
@@ -3762,6 +3762,7 @@ when the conf hash or GPU detection changes against a cached `.env`.
 | `setup check-drift and apply print the git error itself when the git index is corrupt (#3037)` | - |
 | `setup skips tracking and warnings without conversion records inside and outside Git (#3037)` | - |
 | `setup apply in a child leaves matching INI and the parent conversion pending (#3037)` | - |
+| `setup reports conversion path failure without consuming either INI (#3037)` | - |
 
 ### test/bats/unit/early_close_reader_lint_spec.bats (19)
 
