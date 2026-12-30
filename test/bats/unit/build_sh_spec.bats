@@ -1402,3 +1402,74 @@ EOS
   run grep -F 'docker build ' "${DOCKER_ACCESS_LOG}"
   assert_success
 }
+
+_strip_log_ts() {
+  sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //' <<< "$1"
+}
+
+_assert_docker_permission_line() {
+  local _lang="$1" _line="$2"
+  case "${_lang}" in
+    en)
+      assert_regex "${_line}" '([Pp]ermission|[Nn]ot allowed|[Cc]annot access)'
+      assert_regex "${_line}" '[Dd]ocker'
+      assert_regex "${_line}" '(docker.*group|group.*docker|usermod)'
+      assert_regex "${_line}" '(log out|log back in|re-?login|sign out|new login|log in again)'
+      ;;
+    zh-TW)
+      assert_regex "${_line}" '權限'
+      assert_regex "${_line}" 'docker.*群組|群組.*docker'
+      assert_regex "${_line}" '重新登入'
+      ;;
+    zh-CN)
+      assert_regex "${_line}" '权限'
+      assert_regex "${_line}" 'docker.*组|组.*docker'
+      assert_regex "${_line}" '重新登录'
+      ;;
+    ja)
+      assert_regex "${_line}" '(権限|パーミッション)'
+      assert_regex "${_line}" 'docker.*グループ|グループ.*docker'
+      assert_regex "${_line}" '(再ログイン|ログインし直)'
+      ;;
+  esac
+}
+
+@test "build.sh reports missing docker permission and fix on the first line before touching config (base#2700)" {
+  local _err
+  for _err in \
+    "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" \
+    "Got permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: dial unix /var/run/docker.sock: connect: permission denied"; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env" "${SANDBOX}/.env.generated" \
+      "${SANDBOX}/compose.yaml" "${SANDBOX}/setup.toml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/build.sh"
+    assert_failure
+    _assert_docker_permission_line en "${lines[0]}"
+    refute_output --partial "TOML_BRIDGE_IMAGE"
+    refute_output --partial "toml_bridge"
+    assert [ ! -f "${MOCK_SETUP_LOG}" ]
+    assert [ ! -e "${SANDBOX}/.env" ]
+    assert [ ! -e "${SANDBOX}/.env.generated" ]
+    assert [ ! -e "${SANDBOX}/compose.yaml" ]
+    assert [ ! -e "${SANDBOX}/setup.toml" ]
+    assert [ ! -e "${SUDO_LOG}" ]
+    assert_equal "$(wc -l < "${DOCKER_ACCESS_LOG}")" "1"
+  done
+}
+
+@test "build.sh --reset-conf stops before modifying files when docker permission is denied (base#2700)" {
+  _install_real_init
+  _seed_reset_fixture "${SANDBOX}"
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/build.sh" --reset-conf -y
+  assert_failure
+  _assert_docker_permission_line en "${lines[0]}"
+  refute_output --partial "TOML_BRIDGE_IMAGE"
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+  assert [ ! -e "${SUDO_LOG}" ]
+  assert_equal "$(cat "${SANDBOX}/setup.toml")" "# old conf"
+  assert_equal "$(cat "${SANDBOX}/.env")" "OLD_ENV=1"
+  assert_equal "$(cat "${SANDBOX}/.env.generated")" "IMAGE_NAME=oldimg"
+  run _bak_set "${SANDBOX}"
+  assert_output ""
+}
