@@ -43,20 +43,6 @@ setup() {
   INIT="./.base/dist/script/base/init.sh"
 }
 
-# _seed_consumer
-#   A repo carrying the shapes the resync has migrations for, so the run
-#   both CREATES and DELETES: a pre-relocation root wrapper and Makefile
-#   that `_create_symlinks` removes on sight, a hand-written `.env` from
-#   before the name meant "ours", the flat `test/smoke/` tree the
-#   per-stage migration moves, and a per-repo `setup.conf` at the path it
-#   sat before it moved to the repo root. A fixture seeded with none of
-#   these would exercise only the create half and pass over every
-#   deletion.
-#
-#   Each shape is here because a migration acts on it, and adding one is
-#   how this spec learns about a migration at all: the list of roots is
-#   never restated, so a migration whose input the fixture does not carry
-#   is a migration whose output nothing here asks about.
 _seed_consumer() {
   mkdir -p "${CONSUMER}/.base"
   git -C "${CONSUMER}" init -q -b main
@@ -145,6 +131,7 @@ _uncovered() {
   local _changed="${BATS_TEST_TMPDIR}/changed"
   local _roots="${BATS_TEST_TMPDIR}/roots"
 
+  cp "${CONSUMER}/.env" "${BATS_TEST_TMPDIR}/.env.original"
   _manifest "${CONSUMER}" "${_before}"
 
   # Sourced and called directly: the bracket this invariant belongs to is
@@ -156,14 +143,12 @@ _uncovered() {
   _manifest "${CONSUMER}" "${_after}"
   _changed_paths "${_before}" "${_after}" > "${_changed}"
 
-  # Guard against a vacuous pass. An empty diff, or a fixture whose
-  # migrations all declined, would satisfy the assertion below without
-  # having tested anything, so require the two mutations this fixture was
-  # built to trigger to have actually happened.
   assert [ -s "${_changed}" ]
   assert [ -f "${CONSUMER}/test/bats/smoke/shared/env.bats" ]
   assert [ ! -e "${CONSUMER}/test/smoke" ]
-  assert [ -f "${CONSUMER}/.env.local" ]
+  assert [ -f "${CONSUMER}/.env" ]
+  cmp "${BATS_TEST_TMPDIR}/.env.original" "${CONSUMER}/.env"
+  assert [ ! -e "${CONSUMER}/.env.local" ]
 
   run bash -c "source '${CONSUMER}/${INIT#./}' && _init_protected_paths"
   assert_success

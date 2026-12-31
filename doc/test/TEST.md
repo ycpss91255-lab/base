@@ -715,6 +715,10 @@ A branch with more than one common ancestor with `main` fails until `main` is
 merged into it. A stacked branch gets there when it synced `main` before the
 branch below it merged.
 
+The check fails if it finds no tests anywhere in the checked directories at
+the fork point. This can happen when `GIT_LITERAL_PATHSPECS=1` disables Git's
+glob pathspecs or when all tests move outside those directories.
+
 The check compares test names only. It does not see an assertion that was
 deleted, an added `skip`, a test wrapped in a heredoc or in `if false`, or a
 removed Go test. Review has to catch those.
