@@ -11,7 +11,7 @@
 # `shared/` -- deciding which ones belong to one stage is a per-repo
 # judgement this migration deliberately does not make.
 #
-# Apply policy follows _migrate_env_to_local: a shape it recognises is
+# Apply policy: a shape it recognises is
 # healed idempotently; anything ambiguous is warned about and left alone,
 # never force-rewritten.
 
