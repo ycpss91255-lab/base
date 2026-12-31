@@ -236,6 +236,7 @@ _TUI_MSG_EN[deploy.runtime.prompt]="Docker runtime override (Jetson / csv-mode t
 _TUI_MSG_EN[deploy.runtime.auto]="auto (emit runtime: nvidia on Jetson — /etc/nv_tegra_release)"
 _TUI_MSG_EN[deploy.runtime.nvidia]="nvidia (force emit on all hosts)"
 _TUI_MSG_EN[deploy.runtime.off]="off (no runtime override — Docker default runc)"
+_TUI_MSG_EN[per_stage.runtime.migrate]=$'This stage uses the legacy deploy.runtime key.\nSaving a value writes deploy.gpu_runtime and keeps the old line.\nYou can remove that line manually. Clearing removes both keys.'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_EN[deploy.runtime.migrate]=$'Your setup.toml still uses the legacy [deploy] runtime key.\n\nIt was renamed to gpu_runtime in #481 (the old name keeps working as a\npermanent alias). Saving here writes the new gpu_runtime key; you can\nthen remove the old runtime line from setup.toml. This page never edits\nthe legacy key for you.'
 _TUI_MSG_EN[deploy.mig.title]="Deploy — NVIDIA MIG detected"
@@ -483,6 +484,7 @@ _TUI_MSG_ZH_TW[deploy.runtime.prompt]="Docker runtime 覆寫（Jetson / csv 模�
 _TUI_MSG_ZH_TW[deploy.runtime.auto]="auto（Jetson 自動輸出 runtime: nvidia — /etc/nv_tegra_release）"
 _TUI_MSG_ZH_TW[deploy.runtime.nvidia]="nvidia（所有主機強制輸出）"
 _TUI_MSG_ZH_TW[deploy.runtime.off]="off（不覆寫 — Docker 預設 runc）"
+_TUI_MSG_ZH_TW[per_stage.runtime.migrate]=$'此 stage 使用舊鍵 deploy.runtime。\n儲存有值時會寫入 deploy.gpu_runtime，保留舊行供你自行移除。\n清空欄位會移除兩個鍵。'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_ZH_TW[deploy.runtime.migrate]=$'你的 setup.toml 仍使用舊的 [deploy] runtime key。\n\n#481 已將它更名為 gpu_runtime（舊名仍以永久 alias 形式可用）。在此\n儲存會寫入新的 gpu_runtime key；之後你可自行從 setup.toml 移除舊的\nruntime 那行。本頁不會替你改動舊 key。'
 _TUI_MSG_ZH_TW[deploy.mig.title]="Deploy — 偵測到 NVIDIA MIG"
@@ -728,6 +730,7 @@ _TUI_MSG_ZH_CN[deploy.runtime.prompt]="Docker runtime 覆盖（Jetson / csv 模�
 _TUI_MSG_ZH_CN[deploy.runtime.auto]="auto（Jetson 自动输出 runtime: nvidia — /etc/nv_tegra_release）"
 _TUI_MSG_ZH_CN[deploy.runtime.nvidia]="nvidia（所有主机强制输出）"
 _TUI_MSG_ZH_CN[deploy.runtime.off]="off（不覆盖 — Docker 默认 runc）"
+_TUI_MSG_ZH_CN[per_stage.runtime.migrate]=$'此 stage 使用旧键 deploy.runtime。\n保存非空值时会写入 deploy.gpu_runtime，保留旧行供你自行删除。\n清空字段会删除两个键。'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_ZH_CN[deploy.runtime.migrate]=$'你的 setup.toml 仍使用旧的 [deploy] runtime key。\n\n#481 已将它更名为 gpu_runtime（旧名仍以永久 alias 形式可用）。在此\n保存会写入新的 gpu_runtime key；之后你可自行从 setup.toml 移除旧的\nruntime 那行。本页不会替你改动旧 key。'
 _TUI_MSG_ZH_CN[deploy.mig.title]="Deploy — 检测到 NVIDIA MIG"
@@ -973,6 +976,7 @@ _TUI_MSG_JA[deploy.runtime.prompt]="Docker ランタイムオーバーライド�
 _TUI_MSG_JA[deploy.runtime.auto]="auto（Jetson で自動的に runtime: nvidia を出力 — /etc/nv_tegra_release）"
 _TUI_MSG_JA[deploy.runtime.nvidia]="nvidia（全ホストで強制出力）"
 _TUI_MSG_JA[deploy.runtime.off]="off（オーバーライドなし — Docker 既定の runc）"
+_TUI_MSG_JA[per_stage.runtime.migrate]=$'この stage は旧キー deploy.runtime を使用しています。\n値を保存すると deploy.gpu_runtime に書き込み、旧行は残ります。\n旧行は手動で削除できます。空欄で保存すると両方のキーを削除します。'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_JA[deploy.runtime.migrate]=$'setup.toml がまだ旧来の [deploy] runtime キーを使用しています。\n\n#481 で gpu_runtime に改名されました（旧名は恒久エイリアスとして\n動作し続けます）。ここで保存すると新しい gpu_runtime キーを書き込み\nます。その後、setup.toml から旧 runtime 行を手動で削除できます。\nこのページが旧キーを書き換えることはありません。'
 _TUI_MSG_JA[deploy.mig.title]="Deploy — NVIDIA MIG を検出"
@@ -2583,30 +2587,23 @@ _edit_per_stage_one() {
   done
 }
 
-# _edit_stage_scalar <stage> <dotted_key>
-#
 # Generic scalar editor — text input. Empty input clears the override
 # (the stage falls back to inheriting top-level); any other value is put
 # to `_schema_validate` under the stage's own section and re-prompted,
 # with the typed text preserved, until it passes or the user cancels.
-#
-# This editor made no validation call at all until base#1268, so every
-# per-stage scalar — gpu_mode, gpu_count, gpu_capabilities, runtime,
-# network mode / ipc / network_name, privileged — was stored verbatim and
-# read back by an emitter that had no idea it was unchecked. The TUI is
-# the only writer of these keys (`setup.sh set stage:dev.network.mode`
-# exits 2 on the section name), so there was no second place the check
-# could have been happening instead. The resolution half of the fix is in
-# `_schema_canonical_key`: adding this call without it would have changed
-# nothing, because `stage:<name>.<section>` resolved to no key and the
-# gate returned 0 on its free-form branch.
 _edit_stage_scalar() {
   local _stage="${1}" _dotted="${2}"
   local _nskey="stage:${_stage}.${_dotted}"
   local _section="stage:${_stage}.${_dotted%.*}"
   local _key="${_dotted##*.}"
-  local _cur _v
+  local _cur _v _legacy="${3:-}"
   _cur="$(_override_get "${_nskey}" "")"
+  if [[ -n "${_legacy}" && -z "${_cur}" ]]; then
+    _cur="$(_override_get "${_legacy}" "")"
+    if [[ -n "${_cur}" ]]; then
+      _tui_msgbox "${_dotted}" "stage:${_stage}"$'\n'"$(_tui_msg per_stage.runtime.migrate)"
+    fi
+  fi
   while :; do
     _v="$(_tui_inputbox "stage:${_stage} / ${_dotted}" \
       "$(_tui_msg per_stage.scalar.prompt)" "${_cur}")" || return 0
@@ -2616,6 +2613,9 @@ _edit_stage_scalar() {
     # must still be clearable per-stage.
     if [[ -z "${_v}" ]]; then
       _mark_removed "${_nskey}"
+      if [[ -n "${_legacy}" ]]; then
+        _mark_removed "${_legacy}"
+      fi
       return 0
     fi
     if _schema_validate "${_section}" "${_key}" "${_v}"; then
@@ -2655,19 +2655,15 @@ _edit_stage_gui() {
 }
 
 # _edit_stage_deploy <stage>
-#
-# Deploy section: gpu_mode + gpu_count + gpu_capabilities + runtime.
-# Each currently goes through _edit_stage_scalar (free-form input);
-# v1 ships with that for simplicity. Future polish (menu work)
-# can swap each into a typed editor (radio for gpu_mode, etc.).
 _edit_stage_deploy() {
   local _stage="${1}"
+  local _legacy="stage:${_stage}.deploy.runtime"
   while :; do
     local _gm _gc _gcaps _rt _ph
     _gm="$(_override_get "stage:${_stage}.deploy.gpu_mode" "")"
     _gc="$(_override_get "stage:${_stage}.deploy.gpu_count" "")"
     _gcaps="$(_override_get "stage:${_stage}.deploy.gpu_capabilities" "")"
-    _rt="$(_override_get "stage:${_stage}.deploy.runtime" "")"
+    _rt="$(_override_get "stage:${_stage}.deploy.gpu_runtime" "$(_override_get "${_legacy}" "")")"
     _ph="$(_tui_msg per_stage.inherits_all)"
     local _choice
     _choice="$(_tui_menu "stage:${_stage} / deploy" \
@@ -2675,11 +2671,12 @@ _edit_stage_deploy() {
       gpu_mode         "${_gm:-${_ph}}" \
       gpu_count        "${_gc:-${_ph}}" \
       gpu_capabilities "${_gcaps:-${_ph}}" \
-      runtime          "${_rt:-${_ph}}" \
+      gpu_runtime      "${_rt:-${_ph}}" \
       __back           "$(_tui_msg per_stage.back)")" || return 0
     case "${_choice}" in
       __back|"") return 0 ;;
-      *) _edit_stage_scalar "${_stage}" "deploy.${_choice}" ;;
+      gpu_runtime) _edit_stage_scalar "${_stage}" deploy.gpu_runtime "${_legacy}" ;;
+      gpu_mode|gpu_count|gpu_capabilities) _edit_stage_scalar "${_stage}" "deploy.${_choice}" ;;
     esac
   done
 }
@@ -3030,7 +3027,7 @@ _do_reset() {
   fi
   "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
     --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-    >/dev/null 2>&1 || true
+    >/dev/null || true
   _TUI_OVR_KEYS=()
   _TUI_OVR_VALUES=()
   _TUI_REMOVED=()
@@ -3411,7 +3408,7 @@ main() {
     # TUI's own `[tui] saved` line.
     "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
       --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-      >/dev/null 2>&1 || true
+      >/dev/null || true
   fi
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || exit 2
 

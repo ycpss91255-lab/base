@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **802 tests**.
+Integration specs under `test/bats/integration/`: **884 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -52,6 +52,35 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 | `build manifest --list: self-describes the contract, and demands no permission (#980)` | - |
 | `release manifest: a complete caller passes preflight` | - |
 | `release manifest: a caller that forgot archive_name_prefix fails early, naming the fix` | - |
+
+### test/bats/integration/completions_keep_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
+| `real just: a user's own files survive install and uninstall (#2956)` | - |
+
+### test/bats/integration/compose_handover_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `upgrade regenerates an untouched generated compose.yaml without backup (base#2852)` | - |
+| `upgrade regenerates an empty compose.yaml without backup (base#2852)` | - |
+| `upgrade generates a missing compose.yaml without backup (base#2852)` | - |
+| `build on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
+| `run on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
+| `build on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `run on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `init on a first install backs up a hand-written compose.yaml and warns (base#2852)` | - |
+| `init on a first install keeps both hand-written .env and hand-written compose.yaml (base#2852)` | - |
+| `upgrade leaves a hand-written compose.yaml untouched until the first build backs it up (base#2852)` | - |
+| `upgrade leaves an edited compose.yaml untouched until the first apply backs it up (base#2852)` | - |
+| `upgrade leaves a hand-written compose.yaml untouched until the first run backs it up (base#2852)` | - |
+| `upgrade that fails after resync restores a hand-written compose.yaml unchanged (base#2852)` | - |
+| `upgrade writes setup.toml changes into an untouched compose.yaml and build stays silent (base#2852)` | - |
+| `upgrade updates a compose.yaml without checksum that has no extra lines (base#2852)` | - |
+| `upgrade leaves a compose.yaml without checksum but with extra lines until the first build backs it up (base#2852)` | - |
+| `apply backs up a compose.yaml written while it waits for the repo lock (base#2852)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
@@ -1236,6 +1265,62 @@ second case drives that, and asserts nothing is staged.
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
 
+### test/bats/integration/env_handover_spec.bats (51)
+
+| Test | Description |
+|------|-------------|
+| `the setup build runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on first use moves a hand-written .env (base#2843)` | - |
+| `the setup build runs names the setup.toml keys a moved .env overrides (base#2843)` | - |
+| `the setup run runs names the setup.toml keys a moved .env overrides (base#2843)` | - |
+| `the setup build runs on drift moves a hand-written .env (base#2843)` | - |
+| `the setup run runs on drift moves a hand-written .env (base#2843)` | - |
+| `build goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `run goes on with both files and warns about the set-aside .env (base#2843)` | - |
+| `every build repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `every run repeats the warning while nothing else triggers setup (base#2843)` | - |
+| `build and run stop warning once .env.local has the variable (base#2843)` | - |
+| `build names a variable that only a numbered backup still has (base#2843)` | - |
+| `build raises no warning about the backup reset takes (base#2843)` | - |
+| `build raises no warning about the backup an old gen-conf --force left (base#2843)` | - |
+| `build says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `the TUI shows the warning when it saves (base#2843)` | - |
+| `the TUI shows what happened to a hand-written .env on its first run (base#2843)` | - |
+| `the TUI shows the warning when it resets (base#2843)` | - |
+| `an apply killed during the commit loses nothing and the next one finishes (base#2843)` | - |
+| `two applies at once keep one copy of the hand-written .env (base#2843)` | - |
+| `apply waits for the repo lock before it touches .env (base#2843)` | - |
+| `apply keeps a .env.local written while it waits for the repo lock (base#2843)` | - |
+| `apply keeps a hand-written .env on a host without flock (base#2843)` | - |
+| `apply stops and keeps .env when .env.local cannot be written (base#2843)` | - |
+| `apply stops and keeps .env when the backup cannot be written (base#2843)` | - |
+| `apply warns about an unreadable .env.bak and finishes (base#2843)` | - |
+| `apply saves a hand-written .env beside an unreadable .env.bak (base#2843)` | - |
+| `build goes on past an unreadable .env.bak (base#2843)` | - |
+| `run goes on past an unreadable .env.bak (base#2843)` | - |
+| `init on a first install keeps a hand-written .env and says so (base#2843)` | - |
+| `init on a first install with both files sets .env aside like apply (base#2843)` | - |
+| `init on an installed repo moves a hand-written .env like apply (base#2843)` | - |
+| `init untracks a git-tracked hand-written .env and moves it to .env.local (base#2843)` | - |
+| `init on an installed repo with both files sets .env aside like apply (base#2843)` | - |
+| `init backs up an edited generated .env like apply (base#2843)` | - |
+| `init says where it saved a .env whose names .env.local already has (base#2843)` | - |
+| `init whose apply is refused leaves a hand-written .env where it was like apply (base#2843)` | - |
+| `init run by hand after an upgrade merge moves a hand-written .env (base#2843)` | - |
+| `upgrade init moves a hand-written .env when HEAD merged no subtree (base#2843)` | - |
+| `upgrade init moves a hand-written .env after the first subtree add (base#2843)` | - |
+| `a rolled back upgrade leaves a hand-written .env alone and the next build moves it (base#2843)` | - |
+| `a rolled back upgrade leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `a rolled back upgrade leaves an edited generated .env for apply to back up (base#2843)` | - |
+| `a failed upgrade driven by v0.41.0 leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `build on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `run on drift backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `the TUI backs up an edited generated .env and names the added variable (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves a hand-written .env alone (base#2843)` | - |
+| `upgrade.sh that fails after the resync leaves .env, .env.local and every backup alone (base#2843)` | - |
+| `upgrade.sh leaves a hand-written .env for the first run to move (base#2843)` | - |
+| `upgrade.sh leaves both files for the first apply to set .env aside (base#2843)` | - |
+
 ### test/bats/integration/fresh_clone_portability_spec.bats (2)
 
 End-to-end verification for the fresh-clone-on-a-different-machine scenario:
@@ -1488,7 +1573,7 @@ costs this repo nothing.
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
 
-### test/bats/integration/prev_release_upgrade_spec.bats (19)
+### test/bats/integration/prev_release_upgrade_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -1511,8 +1596,17 @@ costs this repo nothing.
 | `an interval the history can no longer supply can be named by hand and re-run (base#1097)` | Every warning this runner emits leaves a consumer owed work, and until the interval can be named by hand none of them could be acted on: the released driver commits at Step 4, so the merge the interval was read from is gone before the user has seen the message. The arm drives the recovery through `just base init`, which is what the message tells them to run, on a tree where the automatic path has already correctly declined |
 | `a released upgrade.sh retires the stale devel-scoped restart default (base#1110)` | The population base#1110's migration exists for is a repo arriving from before the rescope, and the defect was that no such repo could reach it. This is that repo, driven by its own released driver over a real pull, reading the answer out of the file the readers use -- the one arm that was impossible to write while the gate read the tree the pull replaces |
 | `a released upgrade.sh leaves a post-rescope restart = no alone (base#1110)` | The fail-safe is the other half, and it is the half the old gate was built to protect: past the rescope a `no` cannot be told from a choice somebody made, so a repo whose interval STARTS at the rescope must keep the value it arrived with. An arm that only proved the rewrite would pass just as well over a migration that rewrote everybody's |
+| `a released upgrade.sh failing after init keeps .setup.conf, .setup.conf.local and prior backups, and retry + build uses old settings (#3037)` | - |
+| `a released upgrade.sh failing after init keeps .setup.conf and .setup.conf.local without prior backups (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files and prior backups, never commits them, and the retry builds with them (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init keeps both INI files in place when no backup exists (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh failing after init adopts .setup.conf.local edits made before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and modified .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retry keeps edited setup.local.toml and untouched .setup.conf.local with warning (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)` | - |
+| `the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)` | - |
 
-### test/bats/integration/release_archive_contract_spec.bats (11)
+### test/bats/integration/release_archive_contract_spec.bats (14)
 
 Drives `script/ci/release-archive.sh` against the REAL shipped payload
 manifest (`script/ci/release/archive.manifest`) over synthesised consumer
@@ -1535,6 +1629,9 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+| `archive manifest: archives consumer root justfile symlink and setup.toml (#3017)` | Consumers run `just setup` from an unpacked archive; root `justfile` symlinks through `script/justfile` into `.base/`, and `setup.toml` holds the repo's committed configuration (#3017) |
+| `archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)` | Standard consumer files are optional so older or custom layouts still cut a release, while naming both absent paths in the tag log (#3017) |
+| `archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)` | Prevents the manifest's unarchived-files note from contradicting the payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017) |
 
 ### test/bats/integration/setup_set_comments_spec.bats (3)
 
