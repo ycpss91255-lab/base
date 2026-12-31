@@ -339,7 +339,7 @@ _setup_write_target() {
     : > "${_swt_out}"
     if (( _is_local )); then
       _log_info setup conf_local_created \
-        "display=[setup] created ${_swt_out} -- the gitignored per-worktree override. Every section it defines REPLACES the committed setup.toml's, on this machine only; 'setup.sh deploy' refuses to build a field bundle while it exists." \
+        "display=[setup] created ${_swt_out} -- the gitignored per-worktree override. On this machine only, each key it defines overrides the same key in setup.toml. Lists are replaced in full. 'setup.sh deploy' refuses to build a field bundle while it exists." \
         "file=${_swt_out}"
     fi
   fi
@@ -1281,9 +1281,6 @@ _setup_add() {
 # above slot 1, still succeeds. To stop mounting a workspace the operator
 # CLEARS mount_1 -- the published opt-out, which moves no other slot --
 # and the refusal's message says so.
-#
-# base#1233 still carries how the workspace bind should be identified;
-# the refusal contains the edit without answering that.
 #
 # For an INI destination the old paragraph was right: remaining keys keep
 # their suffixes and a gap is tolerated.
