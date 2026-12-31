@@ -2972,7 +2972,7 @@ _lint_probe_root() {
     || { echo "BUG: test.sh has no execute-only guard '${_anchor}'; the recorder has nowhere to go"; return 1; }
   # The second line is for the speed of a step that reaches a compose run
   # (base#2411): _prepare_config_gen_bin hashes the config generator's
-  # whole build context (a `cat` per file) to name an image whose binary
+  # whole build context to name an image whose binary
   # only a bats run uses, and the probe records lint dispatches, never a
   # bats run. An empty _CONFIG_GEN_BIN is the value it leaves when it
   # provisions nothing. The third line is for the shard steps (base#2493):
@@ -3660,8 +3660,8 @@ _lint_probe_sentinel_root() {
 # why: base#2411, a bats dispatch is the step that reaches the real
 # _prepare_config_gen_bin (a lint dispatch sets LINT_ONLY and returns
 # early); it resolves the config
-# generator image, which hashes the whole build context (a `cat` per
-# file); the probe records lint dispatches and never runs bats, so it must
+# generator image, which hashes the whole build context; the probe records
+# lint dispatches and never runs bats, so it must
 # not run it. The check is that the resolve does not happen (a sentinel
 # config_gen_resolve leaves when called), never how long the probe took (base#2430).
 # The control run proves the sentinel does fire when the stub is absent.
