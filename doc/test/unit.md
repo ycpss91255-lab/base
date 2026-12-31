@@ -64,6 +64,22 @@ tests to their owning lib's spec: the `_parse_ini_section` /
 
 <!-- generated: catalogue sections -->
 
+### test/bats/unit/acceptance_prune_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `acceptance prune fails immediately when the probe remains` | - |
+| `acceptance prune reports a daemon failure without retrying` | - |
+| `acceptance prune succeeds on the first removal` | - |
+| `acceptance prune waits and retries after a concurrent prune` | - |
+| `acceptance prune reports contention after 60 skipped attempts` | - |
+| `acceptance prune retries even if the probe vanished during the skip` | - |
+| `acceptance prune does not retry a nonzero exit that mentions contention` | - |
+| `acceptance prune reports contention even when the probe vanished on the first skip` | - |
+| `acceptance prune succeeds on the last allowed attempt` | - |
+| `acceptance prune preserves a daemon error on retry` | - |
+| `acceptance prune stops when a retry leaves the probe intact` | - |
+
 ### test/bats/unit/abi_gate_spec.bats (18)
 
 Unit tests for `script/ci/abi-gate.sh`, the shared gate a downstream repo
@@ -106,22 +122,6 @@ a refusal as "do not release".
 | `abi-gate: releases a bump the upstream compat declaration sanctions` | The sanctioned pair passes -- the declaration is a constraint, not a second reason to refuse everything. |
 | `abi-gate: refuses an unparseable upstream compat declaration` | A declaration the gate cannot parse is not a satisfied constraint. It is refused rather than dropped, which is what an ignored unreadable input amounts to. |
 | `abi-gate: a refusal prints nothing on stdout and names the dependency` | The fail-closed property the wiring rests on. A refusal that printed a partial decision would leave an output key for a later job to gate on. It writes to stderr only, so there is no `decision` key at all, and the dependency is named there for whoever reads the log. |
-
-### test/bats/unit/acceptance_prune_spec.bats (11)
-
-| Test | Description |
-|------|-------------|
-| `acceptance prune fails immediately when the probe remains` | - |
-| `acceptance prune reports a daemon failure without retrying` | - |
-| `acceptance prune succeeds on the first removal` | - |
-| `acceptance prune waits and retries after a concurrent prune` | - |
-| `acceptance prune reports contention after 60 skipped attempts` | - |
-| `acceptance prune retries even if the probe vanished during the skip` | - |
-| `acceptance prune does not retry a nonzero exit that mentions contention` | - |
-| `acceptance prune reports contention even when the probe vanished on the first skip` | - |
-| `acceptance prune succeeds on the last allowed attempt` | - |
-| `acceptance prune preserves a daemon error on retry` | - |
-| `acceptance prune stops when a retry leaves the probe intact` | - |
 
 ### test/bats/unit/acceptance_runtime_spec.bats (23)
 
