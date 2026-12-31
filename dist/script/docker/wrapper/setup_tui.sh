@@ -96,6 +96,8 @@ source "${_TUI_LIB_DIR}/schema.sh"
 # side effects, so sharing it costs the TUI nothing at startup.
 # shellcheck disable=SC1091
 source "${_TUI_LIB_DIR}/stage.sh"
+# shellcheck disable=SC1091
+source "${_TUI_LIB_DIR}/config_backup.sh"
 
 # ── Messages (4 languages) ────────────────────────────────────────────────
 # Flat associative arrays per language. Key format: <ns>.<name>. Missing
@@ -154,7 +156,7 @@ _TUI_MSG_EN[per_stage.inherit]="(inherit top-level — clear override)"
 _TUI_MSG_EN[per_stage.inherit_flag]="Inherit top-level entries"
 _TUI_MSG_EN[err.per_stage_invalid]=$'Invalid value -- nothing was stored.\n\nA per-stage override is the SAME setting as the top-level one, so it has\nto pass the same check. Correct the value, or leave the field empty to\ndrop the override and inherit the top-level value.'
 _TUI_MSG_EN[reset.title]="Reset to defaults"
-_TUI_MSG_EN[reset.confirm]=$'Reset ALL settings to template defaults?\n\n  - <repo>/setup.toml is replaced by the template baseline\n    (existing files are archived as setup.toml.bak,\n     .env.bak and .env.generated.bak)\n  - setup.sh re-runs to regenerate from template\n  - Your current customizations will be LOST\n  - <repo>/setup.local.toml is yours and is NOT touched\n\nThis cannot be undone.'
+_TUI_MSG_EN[reset.confirm]=$'Reset ALL settings to template defaults?\n\n  - <repo>/setup.toml is replaced by the template baseline\n    (existing files are archived as setup.toml.bak,\n     .env.bak and .env.generated.bak; a name already in use\n     gets a number, such as .bak.1)\n  - setup.sh re-runs to regenerate from template\n  - Your current customizations will be LOST\n  - <repo>/setup.local.toml is yours and is NOT touched\n\nThis cannot be undone.'
 _TUI_MSG_EN[reset.done]="All settings reset to template defaults."
 _TUI_MSG_EN[security.title]="Security"
 _TUI_MSG_EN[security.menu]="Select: privileged / cap_add / cap_drop / security_opt"
@@ -234,6 +236,7 @@ _TUI_MSG_EN[deploy.runtime.prompt]="Docker runtime override (Jetson / csv-mode t
 _TUI_MSG_EN[deploy.runtime.auto]="auto (emit runtime: nvidia on Jetson — /etc/nv_tegra_release)"
 _TUI_MSG_EN[deploy.runtime.nvidia]="nvidia (force emit on all hosts)"
 _TUI_MSG_EN[deploy.runtime.off]="off (no runtime override — Docker default runc)"
+_TUI_MSG_EN[per_stage.runtime.migrate]=$'This stage uses the legacy deploy.runtime key.\nSaving a value writes deploy.gpu_runtime and keeps the old line.\nYou can remove that line manually. Clearing removes both keys.'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_EN[deploy.runtime.migrate]=$'Your setup.toml still uses the legacy [deploy] runtime key.\n\nIt was renamed to gpu_runtime in #481 (the old name keeps working as a\npermanent alias). Saving here writes the new gpu_runtime key; you can\nthen remove the old runtime line from setup.toml. This page never edits\nthe legacy key for you.'
 _TUI_MSG_EN[deploy.mig.title]="Deploy — NVIDIA MIG detected"
@@ -401,7 +404,7 @@ _TUI_MSG_ZH_TW[per_stage.inherit]="(繼承 top-level — 清除 override)"
 _TUI_MSG_ZH_TW[per_stage.inherit_flag]="繼承 top-level 項目"
 _TUI_MSG_ZH_TW[err.per_stage_invalid]=$'值不合法 —— 未寫入任何內容。\n\n分階段覆寫與 top-level 是「同一個」設定，因此必須通過同樣的\n檢查。請修正該值，或將欄位留空以取消覆寫、改用 top-level 的值。'
 _TUI_MSG_ZH_TW[reset.title]="重置為預設值"
-_TUI_MSG_ZH_TW[reset.confirm]=$'重置所有設定為 template 預設值？\n\n  - 以 template 基線取代 <repo>/setup.toml\n    （現有檔案會備份為 setup.toml.bak、\n      .env.bak 和 .env.generated.bak）\n  - 重跑 setup.sh 從 template 重建\n  - 你目前的客製化會遺失\n  - <repo>/setup.local.toml 屬於你，不會被動到\n\n無法復原。'
+_TUI_MSG_ZH_TW[reset.confirm]=$'重置所有設定為 template 預設值？\n\n  - 以 template 基線取代 <repo>/setup.toml\n    （現有檔案會備份為 setup.toml.bak、\n      .env.bak 和 .env.generated.bak；\n      檔名已被使用時加編號，例如 .bak.1）\n  - 重跑 setup.sh 從 template 重建\n  - 你目前的客製化會遺失\n  - <repo>/setup.local.toml 屬於你，不會被動到\n\n無法復原。'
 _TUI_MSG_ZH_TW[reset.done]="所有設定已重置為預設值。"
 _TUI_MSG_ZH_TW[security.title]="Security"
 _TUI_MSG_ZH_TW[security.menu]="選擇：privileged／cap_add／cap_drop／security_opt"
@@ -481,6 +484,7 @@ _TUI_MSG_ZH_TW[deploy.runtime.prompt]="Docker runtime 覆寫（Jetson / csv 模�
 _TUI_MSG_ZH_TW[deploy.runtime.auto]="auto（Jetson 自動輸出 runtime: nvidia — /etc/nv_tegra_release）"
 _TUI_MSG_ZH_TW[deploy.runtime.nvidia]="nvidia（所有主機強制輸出）"
 _TUI_MSG_ZH_TW[deploy.runtime.off]="off（不覆寫 — Docker 預設 runc）"
+_TUI_MSG_ZH_TW[per_stage.runtime.migrate]=$'此 stage 使用舊鍵 deploy.runtime。\n儲存有值時會寫入 deploy.gpu_runtime，保留舊行供你自行移除。\n清空欄位會移除兩個鍵。'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_ZH_TW[deploy.runtime.migrate]=$'你的 setup.toml 仍使用舊的 [deploy] runtime key。\n\n#481 已將它更名為 gpu_runtime（舊名仍以永久 alias 形式可用）。在此\n儲存會寫入新的 gpu_runtime key；之後你可自行從 setup.toml 移除舊的\nruntime 那行。本頁不會替你改動舊 key。'
 _TUI_MSG_ZH_TW[deploy.mig.title]="Deploy — 偵測到 NVIDIA MIG"
@@ -646,7 +650,7 @@ _TUI_MSG_ZH_CN[per_stage.inherit]="(继承 top-level — 清除 override)"
 _TUI_MSG_ZH_CN[per_stage.inherit_flag]="继承 top-level 项目"
 _TUI_MSG_ZH_CN[err.per_stage_invalid]=$'值不合法 —— 未写入任何内容。\n\n分阶段覆写与 top-level 是「同一个」设置，因此必须通过同样的\n检查。请修正该值，或将字段留空以取消覆写、改用 top-level 的值。'
 _TUI_MSG_ZH_CN[reset.title]="重置为默认值"
-_TUI_MSG_ZH_CN[reset.confirm]=$'重置所有设定为 template 默认值？\n\n  - 以 template 基线替换 <repo>/setup.toml\n    （现有文件会备份为 setup.toml.bak、\n      .env.bak 和 .env.generated.bak）\n  - 重跑 setup.sh 从 template 重建\n  - 你当前的定制会丢失\n  - <repo>/setup.local.toml 属于你，不会被改动\n\n无法撤销。'
+_TUI_MSG_ZH_CN[reset.confirm]=$'重置所有设定为 template 默认值？\n\n  - 以 template 基线替换 <repo>/setup.toml\n    （现有文件会备份为 setup.toml.bak、\n      .env.bak 和 .env.generated.bak；\n      文件名已被使用时加编号，例如 .bak.1）\n  - 重跑 setup.sh 从 template 重建\n  - 你当前的定制会丢失\n  - <repo>/setup.local.toml 属于你，不会被改动\n\n无法撤销。'
 _TUI_MSG_ZH_CN[reset.done]="所有设定已重置为默认值。"
 _TUI_MSG_ZH_CN[security.title]="Security"
 _TUI_MSG_ZH_CN[security.menu]="选择：privileged／cap_add／cap_drop／security_opt"
@@ -726,6 +730,7 @@ _TUI_MSG_ZH_CN[deploy.runtime.prompt]="Docker runtime 覆盖（Jetson / csv 模�
 _TUI_MSG_ZH_CN[deploy.runtime.auto]="auto（Jetson 自动输出 runtime: nvidia — /etc/nv_tegra_release）"
 _TUI_MSG_ZH_CN[deploy.runtime.nvidia]="nvidia（所有主机强制输出）"
 _TUI_MSG_ZH_CN[deploy.runtime.off]="off（不覆盖 — Docker 默认 runc）"
+_TUI_MSG_ZH_CN[per_stage.runtime.migrate]=$'此 stage 使用旧键 deploy.runtime。\n保存非空值时会写入 deploy.gpu_runtime，保留旧行供你自行删除。\n清空字段会删除两个键。'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_ZH_CN[deploy.runtime.migrate]=$'你的 setup.toml 仍使用旧的 [deploy] runtime key。\n\n#481 已将它更名为 gpu_runtime（旧名仍以永久 alias 形式可用）。在此\n保存会写入新的 gpu_runtime key；之后你可自行从 setup.toml 移除旧的\nruntime 那行。本页不会替你改动旧 key。'
 _TUI_MSG_ZH_CN[deploy.mig.title]="Deploy — 检测到 NVIDIA MIG"
@@ -891,7 +896,7 @@ _TUI_MSG_JA[per_stage.inherit]="(top-level を継承 — override をクリア)"
 _TUI_MSG_JA[per_stage.inherit_flag]="top-level 項目を継承"
 _TUI_MSG_JA[err.per_stage_invalid]=$'値が不正です —— 何も書き込まれていません。\n\nステージ別の上書きは top-level と「同じ」設定なので、同じ検査を\n通る必要があります。値を修正するか、空欄にして上書きを解除し\ntop-level の値を継承してください。'
 _TUI_MSG_JA[reset.title]="デフォルトにリセット"
-_TUI_MSG_JA[reset.confirm]=$'全ての設定を template のデフォルトにリセット？\n\n  - <repo>/setup.toml を template のベースラインで置き換え\n    （既存ファイルは setup.toml.bak、.env.bak、\n      .env.generated.bak として保存）\n  - setup.sh を再実行して template から再生成\n  - 現在のカスタマイズは失われます\n  - <repo>/setup.local.toml はあなたのもので、変更しません\n\n元に戻せません。'
+_TUI_MSG_JA[reset.confirm]=$'全ての設定を template のデフォルトにリセット？\n\n  - <repo>/setup.toml を template のベースラインで置き換え\n    （既存ファイルは setup.toml.bak、.env.bak、\n      .env.generated.bak として保存。\n      名前が使用済みなら .bak.1 のように番号を付けます）\n  - setup.sh を再実行して template から再生成\n  - 現在のカスタマイズは失われます\n  - <repo>/setup.local.toml はあなたのもので、変更しません\n\n元に戻せません。'
 _TUI_MSG_JA[reset.done]="全ての設定がデフォルトにリセットされました。"
 _TUI_MSG_JA[security.title]="Security"
 _TUI_MSG_JA[security.menu]="選択：privileged／cap_add／cap_drop／security_opt"
@@ -971,6 +976,7 @@ _TUI_MSG_JA[deploy.runtime.prompt]="Docker ランタイムオーバーライド�
 _TUI_MSG_JA[deploy.runtime.auto]="auto（Jetson で自動的に runtime: nvidia を出力 — /etc/nv_tegra_release）"
 _TUI_MSG_JA[deploy.runtime.nvidia]="nvidia（全ホストで強制出力）"
 _TUI_MSG_JA[deploy.runtime.off]="off（オーバーライドなし — Docker 既定の runc）"
+_TUI_MSG_JA[per_stage.runtime.migrate]=$'この stage は旧キー deploy.runtime を使用しています。\n値を保存すると deploy.gpu_runtime に書き込み、旧行は残ります。\n旧行は手動で削除できます。空欄で保存すると両方のキーを削除します。'
 # [deploy] runtime -> gpu_runtime migration suggestion (fast-follow of)
 _TUI_MSG_JA[deploy.runtime.migrate]=$'setup.toml がまだ旧来の [deploy] runtime キーを使用しています。\n\n#481 で gpu_runtime に改名されました（旧名は恒久エイリアスとして\n動作し続けます）。ここで保存すると新しい gpu_runtime キーを書き込み\nます。その後、setup.toml から旧 runtime 行を手動で削除できます。\nこのページが旧キーを書き換えることはありません。'
 _TUI_MSG_JA[deploy.mig.title]="Deploy — NVIDIA MIG を検出"
@@ -2238,11 +2244,8 @@ _edit_list_section() {
     case "${_choice}" in
       back|"") return 0 ;;
       add)
-        # Pick the lowest index >= 1 that is free — either the key does
-        # not exist, or its value is empty (user cleared it = opted out,
-        # safe to reuse). Prevents `mount_2` from appearing when the
-        # user cleared `mount_1`, which would leave a confusing hole.
         local _next=1 _v
+        _mount_first_add_slot "${_section}" "${_prefix}" _next
         while :; do
           _v="$(_override_get "${_section}.${_prefix}${_next}" "")"
           [[ -z "${_v}" ]] && break
@@ -2252,8 +2255,6 @@ _edit_list_section() {
           "$(_tui_msg "${_entry_key}")" "${_err_key}" || true
         ;;
       "${_prefix}"*)
-        # Direct edit: click item -> inputbox. Empty value marks the key
-        # for removal (no separate Edit/Remove sub-menu).
         _edit_list_entry "${_section}" "${_prefix}" "${_choice#"${_prefix}"}" \
           "$(_tui_msg "${_entry_key}")" "${_err_key}" || true
         ;;
@@ -2272,9 +2273,12 @@ _edit_list_entry() {
   _cur="$(_override_get "${_nskey}" "")"
   while :; do
     _v="$(_tui_inputbox "${_title}" "${_prompt}" "${_cur}")" || return 0
-    # Empty input = delete the entry (user opted out).
     if [[ -z "${_v}" ]]; then
-      _mark_removed "${_nskey}"
+      if [[ "${_nskey}" == volumes.mount_1 ]]; then
+        _override_set "${_nskey}" ""
+      else
+        _mark_removed "${_nskey}"
+      fi
       return 0
     fi
     # Non-empty: validate through the shared registry, keyed by
@@ -2583,30 +2587,23 @@ _edit_per_stage_one() {
   done
 }
 
-# _edit_stage_scalar <stage> <dotted_key>
-#
 # Generic scalar editor — text input. Empty input clears the override
 # (the stage falls back to inheriting top-level); any other value is put
 # to `_schema_validate` under the stage's own section and re-prompted,
 # with the typed text preserved, until it passes or the user cancels.
-#
-# This editor made no validation call at all until base#1268, so every
-# per-stage scalar — gpu_mode, gpu_count, gpu_capabilities, runtime,
-# network mode / ipc / network_name, privileged — was stored verbatim and
-# read back by an emitter that had no idea it was unchecked. The TUI is
-# the only writer of these keys (`setup.sh set stage:dev.network.mode`
-# exits 2 on the section name), so there was no second place the check
-# could have been happening instead. The resolution half of the fix is in
-# `_schema_canonical_key`: adding this call without it would have changed
-# nothing, because `stage:<name>.<section>` resolved to no key and the
-# gate returned 0 on its free-form branch.
 _edit_stage_scalar() {
   local _stage="${1}" _dotted="${2}"
   local _nskey="stage:${_stage}.${_dotted}"
   local _section="stage:${_stage}.${_dotted%.*}"
   local _key="${_dotted##*.}"
-  local _cur _v
+  local _cur _v _legacy="${3:-}"
   _cur="$(_override_get "${_nskey}" "")"
+  if [[ -n "${_legacy}" && -z "${_cur}" ]]; then
+    _cur="$(_override_get "${_legacy}" "")"
+    if [[ -n "${_cur}" ]]; then
+      _tui_msgbox "${_dotted}" "stage:${_stage}"$'\n'"$(_tui_msg per_stage.runtime.migrate)"
+    fi
+  fi
   while :; do
     _v="$(_tui_inputbox "stage:${_stage} / ${_dotted}" \
       "$(_tui_msg per_stage.scalar.prompt)" "${_cur}")" || return 0
@@ -2616,6 +2613,9 @@ _edit_stage_scalar() {
     # must still be clearable per-stage.
     if [[ -z "${_v}" ]]; then
       _mark_removed "${_nskey}"
+      if [[ -n "${_legacy}" ]]; then
+        _mark_removed "${_legacy}"
+      fi
       return 0
     fi
     if _schema_validate "${_section}" "${_key}" "${_v}"; then
@@ -2655,19 +2655,15 @@ _edit_stage_gui() {
 }
 
 # _edit_stage_deploy <stage>
-#
-# Deploy section: gpu_mode + gpu_count + gpu_capabilities + runtime.
-# Each currently goes through _edit_stage_scalar (free-form input);
-# v1 ships with that for simplicity. Future polish (menu work)
-# can swap each into a typed editor (radio for gpu_mode, etc.).
 _edit_stage_deploy() {
   local _stage="${1}"
+  local _legacy="stage:${_stage}.deploy.runtime"
   while :; do
     local _gm _gc _gcaps _rt _ph
     _gm="$(_override_get "stage:${_stage}.deploy.gpu_mode" "")"
     _gc="$(_override_get "stage:${_stage}.deploy.gpu_count" "")"
     _gcaps="$(_override_get "stage:${_stage}.deploy.gpu_capabilities" "")"
-    _rt="$(_override_get "stage:${_stage}.deploy.runtime" "")"
+    _rt="$(_override_get "stage:${_stage}.deploy.gpu_runtime" "$(_override_get "${_legacy}" "")")"
     _ph="$(_tui_msg per_stage.inherits_all)"
     local _choice
     _choice="$(_tui_menu "stage:${_stage} / deploy" \
@@ -2675,11 +2671,12 @@ _edit_stage_deploy() {
       gpu_mode         "${_gm:-${_ph}}" \
       gpu_count        "${_gc:-${_ph}}" \
       gpu_capabilities "${_gcaps:-${_ph}}" \
-      runtime          "${_rt:-${_ph}}" \
+      gpu_runtime      "${_rt:-${_ph}}" \
       __back           "$(_tui_msg per_stage.back)")" || return 0
     case "${_choice}" in
       __back|"") return 0 ;;
-      *) _edit_stage_scalar "${_stage}" "deploy.${_choice}" ;;
+      gpu_runtime) _edit_stage_scalar "${_stage}" deploy.gpu_runtime "${_legacy}" ;;
+      gpu_mode|gpu_count|gpu_capabilities) _edit_stage_scalar "${_stage}" "deploy.${_choice}" ;;
     esac
   done
 }
@@ -3009,12 +3006,6 @@ _render_advanced_menu() {
 # a reset, so the values the menus show afterwards can still carry it;
 # the launch notice is what keeps that from being a surprise.
 #
-# Delegated to `setup.sh reset --yes` rather than spelled as an `rm -f`
-# here. That subcommand IS "overwrite the repo's setup.toml with the
-# template baseline", it archives the prior files as `*.bak`
-# first, and it is what `build.sh --reset-conf` runs -- so the TUI's
-# Reset and the CLI's cannot come to mean two different things, and the
-# destructive step has one implementation to be careful in.
 # A FAILED RESET IS NOT A RESET. The status is checked and the session is
 # left intact: swallowed with `|| true` the editor went on to throw away
 # every pending edit, reload the configuration that had not changed, and
@@ -3023,6 +3014,8 @@ _render_advanced_menu() {
 # work gone as well. On failure the edits are still there to be saved.
 _do_reset() {
   _tui_yesno "$(_tui_msg reset.title)" "$(_tui_msg reset.confirm)" || return 0
+  local _backups
+  _backups="$(_reset_conf_backup_notices "${_TUI_BASE_PATH}")"
   # --quiet so the confirmation lines don't double-print after the TUI's
   # own `[tui] saved` line. stderr is kept: the reason a reset failed is
   # the only actionable thing about it, and the msgbox below says where
@@ -3034,15 +3027,34 @@ _do_reset() {
   fi
   "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
     --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-    >/dev/null 2>&1 || true
+    >/dev/null || true
   _TUI_OVR_KEYS=()
   _TUI_OVR_VALUES=()
   _TUI_REMOVED=()
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || return 1
-  _tui_msgbox "$(_tui_msg reset.title)" "$(_tui_msg reset.done)"
+  _tui_msgbox "$(_tui_msg reset.title)" "$(_tui_msg reset.done)${_backups:+$'\n\n'}${_backups}"
 }
 
 # ── Commit & trigger setup.sh ────────────────────────────────────────────
+
+_tui_pad_ws_slot() {
+  local -n _tpws_k="${1:?}" _tpws_v="${2:?}"
+  _tui_in_list volumes.mount_1 "${_TUI_REMOVED[@]+"${_TUI_REMOVED[@]}"}" && return 0
+  local _has_other=0 _has_one=0 _k _n
+  for _k in "${_tpws_k[@]+"${_tpws_k[@]}"}"; do
+    [[ "${_k}" == volumes.mount_* ]] || continue
+    _n="${_k#volumes.mount_}"
+    [[ "${_n}" =~ ^[0-9]+$ ]] || continue
+    if (( _n == 1 )); then
+      _has_one=1
+    else
+      _has_other=1
+    fi
+  done
+  (( _has_other && ! _has_one )) || return 0
+  _tpws_k=(volumes.mount_1 "${_tpws_k[@]}")
+  _tpws_v=("" "${_tpws_v[@]}")
+}
 
 # _commit_and_setup <repo_conf> <tpl_conf>
 #
@@ -3124,6 +3136,7 @@ _commit_and_setup() {
     done
     (( _found )) || { _final_keys+=("${_k}"); _final_values+=("${_TUI_OVR_VALUES[i]}"); }
   done
+  _tui_pad_ws_slot _final_keys _final_values
 
   # The destination's own lines are the template to copy when it exists,
   # so every comment, every untouched key and every untouched array block
@@ -3402,7 +3415,7 @@ main() {
     # TUI's own `[tui] saved` line.
     "${_TUI_SCRIPT_DIR}/setup.sh" apply --quiet \
       --base-path "${_TUI_BASE_PATH}" --lang "${_LANG}" \
-      >/dev/null 2>&1 || true
+      >/dev/null || true
   fi
   _load_current "${_TUI_BASE_PATH}" "${_TUI_TPL_DIR}" || exit 2
 

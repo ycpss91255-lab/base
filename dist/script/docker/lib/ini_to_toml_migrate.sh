@@ -10,12 +10,6 @@
 #   .setup.conf.local  -> setup.local.toml
 #   .env.local         -> env.local.toml
 #
-# Each conversion is gated on the source file existing AND the target
-# NOT existing, so the migration is idempotent: a repo that already has
-# the TOML file (whether from a fresh bootstrap or a previous upgrade)
-# is left alone. The original file is renamed to .bak for verification --
-# but only once the converted file has been parsed, see below.
-#
 # ── Verify before retiring the source ─────────────────────────────────
 #
 # The rename used to be unconditional, so an input the converter could
@@ -32,14 +26,6 @@
 # removes the temp file and says which input it could not convert and
 # what the parser objected to. The refusal is recoverable; the rename
 # was not.
-#
-# ── Why HERE and not in upgrade.sh ─────────────────────────────────
-#
-# Same reasoning as _migrate_env_to_local, _migrate_legacy_setup_conf,
-# and _migrate_smoke_tree: an upgrade is driven by the CONSUMER'S OWN
-# vendored upgrade.sh, a copy that shipped before TOML support existed.
-# init.sh is the one piece of CURRENT code the upgrade re-runs (Step 3
-# resync), so the migration runs from the existing-repo resync path.
 #
 # ── Numbered-key -> array-of-tables mapping ────────────────────────
 #
@@ -216,7 +202,7 @@ _ini_to_toml_commit() {
 
   local _why=""
   if _why="$(toml_bridge_parse "${_tmp}" --kv 2>&1 >/dev/null)"; then
-    mv -f -- "${_tmp}" "${_toml}"
+    mv -f -- "${_tmp}" "${_toml}" || return 1
     return 0
   fi
 
@@ -617,25 +603,36 @@ EOF
 }
 # stale-path-lint: allow-end
 
-# _ini_to_toml_migration_paths
-#
-# Every repo-root-relative path those conversions can create, rename away
-# or leave behind: each source, the `.bak` the rename puts it at, and the
-# target the conversion writes.
-#
-# This is the ROLLBACK's view of the table above, and it lives here
-# because the table does. A rollback that knows a migration's target but
-# not its source removes the new file -- its snapshot recorded that name
-# as absent -- and leaves the rename standing, so a run that failed ends
-# with neither file: not the converted one and not the configuration it
-# converted. That is strictly worse than either endpoint, and it is the
-# successful-conversion side of the containment base#1137 closed from the
-# failed side.
+_ini_to_toml_backup_slots() {
+  local _root="${1%/}" _src="$2" _f _suffix _n=1
+  local _ini="${_root}/${_src}"
+  for _f in "${_ini}".bak.[0-9]*; do
+    _suffix="${_f#"${_ini}.bak."}"
+    if [[ "${_suffix}" =~ ^[0-9]+$ ]] && [[ -e "${_f}" || -L "${_f}" ]]; then
+      printf '%s\n' "${_src}.bak.${_suffix}"
+    fi
+  done
+  if [[ -f "${_ini}" ]]; then
+    _f="$(_config_backup_path "${_ini}")"
+    [[ "${_f}" == "${_ini}.bak" ]] || printf '%s\n' "${_f#"${_root}/"}"
+    return 0
+  fi
+  if [[ -f "${_ini}.bak" || -L "${_ini}.bak" ]]; then
+    while [[ -f "${_ini}.bak.${_n}" || -L "${_ini}.bak.${_n}" ]]; do
+      _n=$(( _n + 1 ))
+    done
+    printf '%s\n' "${_src}.bak.${_n}"
+  fi
+}
+
 _ini_to_toml_migration_paths() {
-  local _src _dst
+  local _root="${1:-}" _src _dst
   while IFS=$'\t' read -r _src _dst; do
     [[ -n "${_src}" && -n "${_dst}" ]] || continue
     printf '%s\n%s.bak\n%s\n' "${_src}" "${_src}" "${_dst}"
+    if [[ -n "${_root}" ]]; then
+      _ini_to_toml_backup_slots "${_root}" "${_src}"
+    fi
   done < <(_ini_to_toml_conversions)
 }
 
@@ -659,62 +656,226 @@ _ini_to_toml_record() {
 
 # ── Migration entry points ────────────────────────────────────────────
 
-# _migrate_ini_to_toml <repo_root>
-#
-# stale-path-lint: allow-begin -- _migrate_ini_to_toml's contract is stated per row of that table, so it names each row's source
-# Convert every row of _ini_to_toml_conversions whose source is present
-# and whose target is not: .setup.conf -> setup.toml and
-# .setup.conf.local -> setup.local.toml today. Each row is gated
-# independently on [[ -f source && ! -f target ]].
-#
-# The rename of each source is gated a second time, on its conversion
-# having parsed: a row that _ini_to_toml_convert refused has already said
-# so and left both files alone, so there is nothing to retire and nothing
-# to announce. Each row answers for itself -- a repo whose .setup.conf
-# converts and whose .setup.conf.local does not keeps the conversion it
-# got.
-# stale-path-lint: allow-end
-#
-# ONE announcement body for every row, with the two file names in it,
-# rather than one body per row. The two bodies this replaced said the
-# same thing about two rows of one table, which made the registry a
-# third place a conversion had to be added.
-#
-# A refusal in any row is then reported to the CALLER as a non-zero
-# answer, and that is the half that makes the containment hold. Nothing
-# downstream of the resync knows a migration was declined: `main` goes on
-# to call setup, which seeds a setup.toml from the template defaults, and
-# the seeded file satisfies this function's own `! -f target` gate. The
-# surviving INI would stop taking effect and would never be converted
-# again. Declining quietly, the way _migrate_smoke_tree declines, is only
-# safe because nothing later writes the smoke tree.
+_ini_digest() {
+  local _sum
+  _sum="$(sha256sum < "$1")" || return 1
+  printf '%s' "${_sum%% *}"
+}
+
+_ini_conversion_path() {
+  local _dir _top _gitdir _path _key="base-converted$2" _hash
+  _dir="$(cd -- "$1" && pwd -P)" || return 1
+  _top="${_dir}"
+  while [[ ! -e "${_top}/.git" ]]; do
+    [[ "${_top}" != / ]] || return 0
+    _top="${_top%/*}"
+    _top="${_top:-/}"
+  done
+  _gitdir="${_top}/.git"
+  if [[ -f "${_gitdir}" ]]; then
+    { read -r _gitdir || :; } < "${_gitdir}" || return 1
+    [[ -n "${_gitdir}" ]] || return 0
+    _gitdir="${_gitdir#gitdir: }"
+    [[ "${_gitdir}" == /* ]] || _gitdir="${_top}/${_gitdir}"
+  fi
+  if [[ "${_dir}" != "${_top}" ]]; then
+    _hash="$(printf '%s' "${_dir#"${_top}"/}" | sha256sum)" || return 1
+    _key+=".${_hash%% *}"
+  fi
+  [[ "$3" == create || -f "${_gitdir}/${_key}" ]] || return 0
+  _path="$(git -C "${_dir}" rev-parse --git-path "${_key}")" || return 1
+  [[ "${_path}" == /* ]] || _path="${_dir}/${_path}"
+  printf '%s\n' "${_path}"
+}
+
+_ini_upgrade_notice() {
+  local _service="$1" _src="$2" _dst="$3" _event="$4" _message
+  if [[ "${_event}" == upgrade_source_kept ]]; then
+    case "${_LANG:-en}" in
+      zh-TW) _message="${_src} 已轉換成 ${_dst}，現在以 ${_dst} 為準。下次執行 just docker build、run 或 setup apply 時會將原檔移成備份" ;;
+      zh-CN) _message="${_src} 已转换为 ${_dst}，现在以 ${_dst} 为准。下次执行 just docker build、run 或 setup apply 时会将原文件移为备份" ;;
+      ja) _message="${_src} を ${_dst} に変換しました。現在は ${_dst} が有効です。次の just docker build、run または setup apply で元のファイルをバックアップに移します" ;;
+      *) _message="${_src} was converted to ${_dst}, which is now in effect. The next just docker build, run or setup apply moves the original to a backup" ;;
+    esac
+  else
+    case "${_LANG:-en}" in
+      zh-TW) _message="已保留 ${_src}。目前生效的是 ${_dst}，請將需要的設定寫入 ${_dst}" ;;
+      zh-CN) _message="已保留 ${_src}。当前生效的是 ${_dst}，请将需要的设置写入 ${_dst}" ;;
+      ja) _message="${_src} はそのまま残しました。現在有効な ${_dst} に必要な設定を書き込んでください" ;;
+      *) _message="Kept ${_src}. Put any settings you need in ${_dst}, which is in effect" ;;
+    esac
+  fi
+  _log_warn "${_service}" "${_event}" "display=${_message}" "path=${_src}" "target=${_dst}" "upgrade_state=upgrade"
+}
+
+_ini_tracking() {
+  local _root="$1" _mode="$2" _src _dst _err _status
+  local -n _states="$3" _record_paths="$4"
+  local _lookup _path _service=setup
+  [[ "${_mode}" != init ]] || _service=init
+  while IFS=$'\t' read -r _src _dst; do
+    [[ -f "${_root}/${_src}" ]] || continue
+    if [[ "${_mode}" != init ]]; then
+      [[ -f "${_root}/${_dst}" ]] || continue
+      if [[ "${_dst}" == setup.local.toml && -n "${_SETUP_CONF_LOCAL:-}" &&
+          ! "${_SETUP_CONF_LOCAL}" -ef "${_root}/${_dst}" ]]; then
+        continue
+      fi
+    fi
+    _lookup=existing
+    if [[ "${_mode}" == init && ! -e "${_root}/${_dst}" ]]; then
+      _lookup=create
+    fi
+    _path="$(_ini_conversion_path "${_root}" "${_src}" "${_lookup}")" || return 1
+    if [[ -z "${_path}" ]]; then
+      if [[ "${_mode}" == init ]]; then
+        [[ "${_lookup}" != create ]] || return 1
+        _states["${_src}"]=unrecorded
+      fi
+      continue
+    fi
+    _record_paths["${_src}"]="${_path}"
+    if _err="$(git -C "${_root}" ls-files --error-unmatch -- "${_src}" 2>&1 >/dev/null)"; then
+      _states["${_src}"]=tracked
+    else
+      _status=$?
+      if (( _status != 1 )); then
+        _log_err "${_service}" ini_to_toml_tracking_failed \
+          "display=${_err:-git ls-files failed (${_status})}"
+        return "${_status}"
+      fi
+      _states["${_src}"]=untracked
+    fi
+  done < <(_ini_to_toml_conversions)
+}
+
+_ini_upgrade_active() {
+  local _root="$1" _commit _type _rc
+  local -a _merges=()
+  read -r -a _merges <<< "$2"
+  (( ${#_merges[@]} )) || return 0
+  for _commit in "${_merges[@]}"; do
+    [[ "${_commit}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 0
+    _type="$(git -C "${_root}" cat-file --batch-check='%(objecttype)' <<< "${_commit}")" || return 2
+    [[ "${_type}" != "${_commit} missing" ]] || continue
+    [[ "${_type}" == commit ]] || return 2
+    if git -C "${_root}" merge-base --is-ancestor "${_commit}" HEAD^1; then
+      return 0
+    else
+      _rc=$?
+      (( _rc == 1 )) || return 2
+    fi
+  done
+  return 1
+}
+
+_ini_upgrade_convert() {
+  local _root="$1" _src="$2" _dst="$3" _record="$4" _before _after _merge
+  local _ini="$1/$2" _toml="$1/$3" _old_ini _old_toml _merges _active=0
+  _merge="$(git -C "${_root}" rev-parse HEAD)" || return 1
+  if [[ -e "${_toml}" ]]; then
+    if [[ -L "${_toml}" || ! -f "${_toml}" || ! -f "${_record}" ]] ||
+        ! read -r _old_ini _old_toml _merges < "${_record}"; then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
+    fi
+    _after="$(_ini_digest "${_toml}")" || return 1
+    if [[ "${_old_toml}" != "${_after}" ]]; then
+      rm -f -- "${_record}" || return 1
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
+    fi
+    if ! _before="$(_ini_digest "${_ini}")"; then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
+    fi
+    if [[ "${_before}" == "${_old_ini}" ]]; then
+      if [[ -n "${_merges}" && " ${_merges} " != *" ${_merge} "* ]]; then
+        printf '%s %s %s %s\n' "${_before}" "${_old_toml}" "${_merges}" "${_merge}" > "${_record}" || return 1
+      fi
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
+      return
+    fi
+    _ini_upgrade_active "${_root}" "${_merges}" || _active=$?
+    if (( _active == 0 )); then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      return
+    fi
+    (( _active == 1 )) || return 1
+    _config_backup init "${_toml}" || return 1
+  else
+    _before="$(_ini_digest "${_ini}")" || return 1
+  fi
+  _ini_to_toml_convert "${_ini}" "${_toml}" || return 1
+  _after="$(_ini_digest "${_toml}")" || return 1
+  printf '%s %s %s\n' "${_before}" "${_after}" "${_merge}" > "${_record}" || return 1
+  _ini_to_toml_record "${_dst}"
+  _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
+}
+
+_ini_upgrade_finish() {
+  local _root="${1%/}" _mode="$2" _src _dst _record _ini _sum _rest _bak _rc=0
+  [[ "${_BASE_INIT_APPLY:-}" != 1 ]] || return 0
+  local -A _tracking=() _records=()
+  _ini_tracking "${_root}" "${_mode}" _tracking _records || return 1
+  while IFS=$'\t' read -r _src _dst; do
+    _ini="${_root}/${_src}"
+    [[ -n "${_tracking[${_src}]:-}" ]] || continue
+    _record="${_records[${_src}]}"
+    if [[ ! -f "${_record}" || -L "${_ini}" ]] ||
+        ! read -r _sum _rest < "${_record}" ||
+        [[ -z "${_sum}" || "${_sum}" != "$(_ini_digest "${_ini}")" ]] ||
+        [[ "${_tracking[${_src}]}" == tracked ]]; then
+      _ini_upgrade_notice setup "${_src}" "${_dst}" upgrade_source_ignored >&2
+    elif [[ "${_mode}" == check ]]; then
+      _ini_upgrade_notice setup "${_src}" "${_dst}" upgrade_source_kept >&2
+      _rc=1
+    else
+      _bak="$(_config_backup_path "${_ini}")" || return 1
+      _config_backup setup "${_ini}" >&2 || return 1
+      _config_backup_is_copy "${_ini}" "${_bak}" || return 1
+      rm -f -- "${_ini}" "${_record}" || return 1
+    fi
+  done < <(_ini_to_toml_conversions)
+  return "${_rc}"
+}
+
 _migrate_ini_to_toml() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
   local _rc=0
+  local -A _tracking=() _records=()
+  if [[ "${2:-0}" == 1 ]]; then
+    _ini_tracking "${_root}" init _tracking _records || return 1
+  fi
 
-  local _src _dst _ini _toml
+  local _src _dst _ini _toml _bak
   while IFS=$'\t' read -r _src _dst; do
     [[ -n "${_src}" && -n "${_dst}" ]] || continue
     _ini="${_root%/}/${_src}"
     _toml="${_root%/}/${_dst}"
-    [[ -f "${_ini}" && ! -f "${_toml}" ]] || continue
+    [[ -f "${_ini}" ]] || continue
+    if [[ "${_tracking[${_src}]:-}" == unrecorded ]]; then
+      _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_ignored
+      continue
+    fi
+    if [[ "${_tracking[${_src}]:-}" == untracked ]]; then
+      _ini_upgrade_convert "${_root}" "${_src}" "${_dst}" "${_records[${_src}]}" || _rc=1
+      continue
+    fi
+    [[ ! -f "${_toml}" ]] || continue
     if _ini_to_toml_convert "${_ini}" "${_toml}"; then
-      mv -- "${_ini}" "${_ini}.bak"
-      # stale-path-lint: allow-begin -- the staging note names the tracked INI whose deletion is this run's output (base#1036)
-      # BOTH sides of the conversion, or the upgrade commit describes a
-      # tree it does not carry: the TOML file this run wrote, and the
-      # tracked INI the rename took away, whose DELETION is as much this
-      # run's output as the write is. Without them a fresh clone of a
-      # migrated consumer gets the template defaults -- `setup.toml`
-      # untracked, `.setup.conf` deleted but not staged -- which is
-      # base#1036 reached through a migration rather than through a
-      # rewrite. `_stage_resync_output` drops the `.bak` on its own: it is
-      # a canonical gitignore entry, so check-ignore reports it.
-      # stale-path-lint: allow-end
+      _bak="$(_config_backup_path "${_ini}")"
+      if ! _config_backup init "${_ini}" 1 \
+          || ! _config_backup_is_copy "${_ini}" "${_bak}" \
+          || ! rm -f -- "${_ini}"; then
+        rm -f -- "${_toml}"
+        _rc=1
+        continue
+      fi
       _ini_to_toml_record "${_dst}"
       _ini_to_toml_record "${_src}"
       _log_warn init ini_to_toml_migrated \
-        "display=MIGRATION: ${_src} -> ${_dst}. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to ${_src}.bak." \
+        "display=$(_ini_to_toml_migrated_message "${_src}" "${_dst}" "${_bak}" "${_ini}")" \
         "path=${_toml}"
     else
       _rc=1
@@ -722,6 +883,17 @@ _migrate_ini_to_toml() {
   done < <(_ini_to_toml_conversions)
 
   return "${_rc}"
+}
+
+_ini_to_toml_migrated_message() {
+  local _src="$1" _dst="$2" _bak="$3" _ini="$4" _restore
+  printf -v _restore 'cp -- %q %q' "${_bak}" "${_ini}"
+  case "${_LANG:-en}" in
+    zh-TW) printf 'MIGRATION: %s -> %s。設定檔格式已從 INI 改為 TOML（ADR-00000037）。設定已轉換，原檔備份在 %s；還原指令：%s' "${_src}" "${_dst}" "${_bak##*/}" "${_restore}" ;;
+    zh-CN) printf 'MIGRATION: %s -> %s。配置文件格式已从 INI 改为 TOML（ADR-00000037）。设置已转换，原文件备份在 %s；还原命令：%s' "${_src}" "${_dst}" "${_bak##*/}" "${_restore}" ;;
+    ja) printf 'MIGRATION: %s -> %s。設定ファイルの形式が INI から TOML に変わりました（ADR-00000037）。設定は変換済みで、元のファイルは %s にバックアップしました。復元コマンド: %s' "${_src}" "${_dst}" "${_bak##*/}" "${_restore}" ;;
+    *) printf 'MIGRATION: %s -> %s. The configuration format has been upgraded from INI to TOML (ADR-00000037). Your settings were converted and the original was backed up to %s; to restore it: %s' "${_src}" "${_dst}" "${_bak##*/}" "${_restore}" ;;
+  esac
 }
 
 # _migrate_env_local_to_toml <repo_root>
@@ -765,13 +937,19 @@ _migrate_env_local_to_toml() {
     _result+="${_k} = \"${_v}\""$'\n'
   done < "${_env}"
 
-  # Write to a temp file; the commit gate parses it and only then does it
-  # become env.local.toml and the source become a .bak.
   local _tmp="${_toml}.$$"
   printf '%s' "${_result}" > "${_tmp}"
   _ini_to_toml_commit "${_env}" "${_tmp}" "${_toml}" || return 1
-  mv -- "${_env}" "${_env}.bak"
+  local _bak _restore
+  _bak="$(_config_backup_path "${_env}")"
+  if ! _config_backup init "${_env}" 1 \
+      || ! _config_backup_is_copy "${_env}" "${_bak}" \
+      || ! rm -f -- "${_env}"; then
+    rm -f -- "${_toml}"
+    return 1
+  fi
+  printf -v _restore 'cp -- %q %q' "${_bak}" "${_env}"
   _log_warn init env_local_to_toml_migrated \
-    "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to .env.local.bak." \
+    "display=MIGRATION: .env.local -> env.local.toml. The per-instance env override was converted from flat KEY=VALUE to TOML (ADR-00000037) and the original was backed up to ${_bak##*/}; to restore it: ${_restore}" \
     "path=${_toml}"
 }
