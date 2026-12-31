@@ -2333,7 +2333,7 @@ order, plain `[logging]` global handling, and empty-when-absent behaviour.
 | `_collect_logging: a header with a trailing comment still names its service` | The service SET was matched off the physical header text (`^\[logging\.<svc>\]$`), which is one of several ways TOML spells the same table. A trailing comment after the bracket is part of a VALID header -- the bridge reads `[logging.runtime] # rotation settings` as `logging.runtime` -- and the matcher saw nothing, so `_collect_logging` returned an empty per-service string and that service's driver, rotation and host-log mount settings were dropped out of the generated compose with nothing said. The set comes from the merged, parsed sections now, which is also the union across the chain this code was written to build. |
 | `_collect_logging: an inline table still names its service` | The other spelling, and the one no header matcher could ever see. `runtime = { max_size = "100m" }` inside `[logging]` is the same table as `[logging.runtime]` and the bridge emits it as the same section, so a reader that derives the set from the parse gets it for free while one that greps for a header cannot. |
 
-### test/bats/unit/conf_refusal_event_spec.bats (18)
+### test/bats/unit/conf_refusal_event_spec.bats (19)
 
 A refusal is identified by its event id, and only the JSON log sink prints
 one: the text sink prints the `display=` string instead, so the specs that
@@ -2351,6 +2351,7 @@ filesystem, the case says how it forces it.
 | `conf_toml_merge_failed: a malformed layer stops _conf_load_layers, naming the file` | A layer that does not parse must stop the load by name rather than hand back an empty configuration that reads as the template defaults. |
 | `conf_write_index_rejected: a set on mount_0 is refused, naming the file and the key` | An index of a numbered family with no 1-based slot would land the value in another block -- `mount_0` became the workspace bind. The writer refuses before any temp file exists. |
 | `conf_write_ws_slot_refused: setup remove volumes.mount_1 is refused, naming the file and the slot` | Removing slot 1 of [volumes] compacts the array and promotes the next mount into the workspace bind, so the remove verb refuses it. |
+| `conf_write_ws_slot_refused: refusal message drops #1233 while keeping reason and alternatives (#2984)` | - |
 | `conf_write_tmp_failed: _write_setup_conf refuses when its temp file cannot be created` | A temp file that cannot be created must stop the rewrite before the destination is touched. FORCED by shadowing `mktemp` with a shell function that fails: as root (the test-tools image) no directory mode stops a create, so a read-only directory cannot provoke it. |
 | `conf_write_not_applied: a removal the rewrite did not make is refused, naming the file and the key` | A removal the line writer cannot reach (an inline table) leaves a file the parse gate accepts with the value still in it; the save is refused instead of reported as done. |
 | `conf_write_mode_failed: _write_setup_conf refuses when the mode cannot be carried over` | The rewrite must take the destination's mode before it lands, or a user's setup.toml is left at 0600. FORCED by shadowing `chmod` with a shell function that fails: root's chmod does not fail on a real file. |
@@ -2367,7 +2368,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (36)
+### test/bats/unit/conf_toml_writer_spec.bats (49)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2418,6 +2419,19 @@ docker interaction from inside the test.
 | `_upsert_conf_value: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | Both writers land the rewrite with `mv` from a `mktemp` sibling, and mktemp creates that sibling at 0600. setup.toml is the user's own committed file: a group-writable (0664) or world-readable (0644) one must come back at exactly that mode, not 0600. A restrictive umask (077) so a hardcoded mode or a umask-derived one cannot pass -- only the destination's own mode can (the base#1323 precedent). |
 | `_write_setup_conf: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | The template-rewrite writer behind TUI Save and `setup.sh remove` lands its rewrite the same way, so the same mode contract holds. |
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
+| `setup set and _write_setup_conf keep quoted header names with ] or # when comment has no ]` | - |
+| `writers keep non-TOML INI behavior when header comment contains ]` | - |
+| `setup set and _write_setup_conf update first list entry when header comment contains ]` | - |
+| `setup set and _write_setup_conf update second list entry when first header comment contains ]` | - |
+| `setup set and _write_setup_conf update table key when header comment contains ]` | - |
+| `setup set and _write_setup_conf recognize quoted header names with ] or # before comment containing ]` | - |
+| `_conf_toml_header_uncomment handles escaped quotes in headers and keeps non-header lines verbatim` | - |
+| `setup add appends next list entry without padding when first header comment contains ]` | - |
+| `setup remove deletes first or second list entry when first header comment contains ]` | - |
+| `setup remove deletes table key when header comment contains ]` | - |
+| `setup set and _write_setup_conf leave next table alone when its header comment contains ]` | - |
+| `setup set and _write_setup_conf leave next table alone when its header has escaped quotes and ] in comment` | - |
+| `_write_setup_conf appends next list entry like setup add when first header comment contains ]` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (3)
 
@@ -7021,7 +7035,7 @@ the capture (#965).
 | `_capture_readme_baseline: a capture the source changed under is DISCARDED, not used (#965)` | A torn read must never become the baseline a verdict rests on |
 | `_capture_readme_baseline: a source that never settles FAILS loudly, it does not hand back a torn set (#965)` | No snapshot means nothing to assert on; say so rather than pick a read |
 
-### test/bats/unit/reclaim_wiring_spec.bats (32)
+### test/bats/unit/reclaim_wiring_spec.bats (38)
 
 | Test | Description |
 |------|-------------|
@@ -7043,6 +7057,12 @@ the capture (#965).
 | `stop.sh reclaims after the project comes down` | - |
 | `stop.sh's reclaim cannot fail the stop` | - |
 | `the verbs that BEGIN a flow do not reclaim` | - |
+| `reclaim reports completed orphan projects and refused tool tags after network removal` | - |
+| `orphan projects alone reports refusal without removal or a tool tag verdict` | - |
+| `reclaim reports tool tags completed even after orphan projects refused` | - |
+| `orphan image listing failure does not deny network removal` | - |
+| `tool tags alone reports refusal without an orphan project verdict` | - |
+| `reclaim reports both steps refused when neither one acted` | - |
 | `prune.sh exposes the scoped reclaim as its own mode` | - |
 | `every language's --orphan-projects help stamps the path on both artifacts (#997)` | the help is four translations of one promise, and a half-updated one is worse than an untouched one: it tells a reader the mode collects an image and then tells them only the network carries the proof of ownership, which is the sentence someone reaches for when deciding whether the mode can be trusted with an image. |
 | `--all does not quietly acquire the scoped reclaim` | - |
