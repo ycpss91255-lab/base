@@ -2353,7 +2353,7 @@ filesystem, the case says how it forces it.
 | `apply_unknown_table: apply refuses an unknown table, naming the file and the table` | A table no reader knows would have its settings dropped while apply reported success (base#1328). |
 | `compose_relocated_root_unusable: apply --output refuses a repo root carrying a colon, naming it` | A relocated set names the repo root inside short-form binds, where a colon is the field separator; what cannot be expressed is not written. |
 
-### test/bats/unit/conf_toml_writer_spec.bats (36)
+### test/bats/unit/conf_toml_writer_spec.bats (49)
 
 Every `setup.sh set` / `add` / `remove` and the `mount_1` bootstrap in
 setup_detect.sh go through these two writers. Until they learned TOML, each
@@ -2404,6 +2404,19 @@ docker interaction from inside the test.
 | `_upsert_conf_value: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | Both writers land the rewrite with `mv` from a `mktemp` sibling, and mktemp creates that sibling at 0600. setup.toml is the user's own committed file: a group-writable (0664) or world-readable (0644) one must come back at exactly that mode, not 0600. A restrictive umask (077) so a hardcoded mode or a umask-derived one cannot pass -- only the destination's own mode can (the base#1323 precedent). |
 | `_write_setup_conf: the rewritten setup.toml keeps its exact mode under umask 077 (base#1356)` | The template-rewrite writer behind TUI Save and `setup.sh remove` lands its rewrite the same way, so the same mode contract holds. |
 | `_write_setup_conf: a setup.toml the write creates gets the umask mode, not 0600 (base#1356)` | A setup.toml the write itself creates has no mode to keep; it must get what any new file gets under the caller's umask, not mktemp's 0600 (base#1356). The two existing-destination specs above pre-create the file, so they cannot see this branch. The expected mode is read off a probe file created under the same umask, never hardcoded; 022 and 002 are the umasks where 0600 and the umask mode differ. |
+| `setup set and _write_setup_conf keep quoted header names with ] or # when comment has no ]` | - |
+| `writers keep non-TOML INI behavior when header comment contains ]` | - |
+| `setup set and _write_setup_conf update first list entry when header comment contains ]` | - |
+| `setup set and _write_setup_conf update second list entry when first header comment contains ]` | - |
+| `setup set and _write_setup_conf update table key when header comment contains ]` | - |
+| `setup set and _write_setup_conf recognize quoted header names with ] or # before comment containing ]` | - |
+| `_conf_toml_header_uncomment handles escaped quotes in headers and keeps non-header lines verbatim` | - |
+| `setup add appends next list entry without padding when first header comment contains ]` | - |
+| `setup remove deletes first or second list entry when first header comment contains ]` | - |
+| `setup remove deletes table key when header comment contains ]` | - |
+| `setup set and _write_setup_conf leave next table alone when its header comment contains ]` | - |
+| `setup set and _write_setup_conf leave next table alone when its header has escaped quotes and ] in comment` | - |
+| `_write_setup_conf appends next list entry like setup add when first header comment contains ]` | - |
 
 ### test/bats/unit/config_gen_array_homes_spec.bats (3)
 
