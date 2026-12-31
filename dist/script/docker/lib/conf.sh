@@ -1543,10 +1543,6 @@ _wsc_begin_table() {
 # destination is out of scope because it renumbers nothing -- the
 # remaining keys keep their own suffixes and the gap is tolerated.
 #
-# base#1233 asks how the workspace bind SHOULD be identified -- a named
-# key, or target matching -- and this function does not answer it. It
-# writes nothing, so nothing on disk commits to an answer either.
-#
 # Called from _write_setup_conf only; reads its walk state through bash's
 # dynamic scope, like the `_wsc_flush_*` helpers above.
 _wsc_refuse_ws_slot_move() {
@@ -1557,7 +1553,7 @@ _wsc_refuse_ws_slot_move() {
   (( ${__aot_total[volumes]:-0} >= 1 )) || return 1
   [[ -z "${__aot_empty[volumes]:-}" ]] || return 1
   _log_err conf conf_write_ws_slot_refused \
-    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. That bind would become the container's workspace when its source exists on this machine. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index. base#1233 carries how the workspace bind should be identified." \
+    "display=[conf] WRITE DECLINED for ${_dst}: ${_slot} was to be removed, and removing an entry of an array compacts the ones after it -- the next mount would take slot 1, which is the workspace bind by position and nothing else. That bind would become the container's workspace when its source exists on this machine. Nothing was written and ${_dst} is unchanged. To stop mounting a workspace, CLEAR the entry instead of removing it: 'setup.sh set volumes.mount_1 \"\"' leaves slot 1 in place and empty, setup.sh does not re-populate it, and no other mount moves. To drop the other mounts, remove them by their own index." \
     "file=${_dst}" "key=${_slot}"
   return 0
 }
@@ -2174,34 +2170,6 @@ _upsert_conf_value() {
 # clean and reported success with the limit still configured. Asking the
 # reader what the file now SAYS is the only check that covers a shape
 # nobody has thought of yet.
-#
-# A NUMBERED-FAMILY KEY IS ASKED A DIFFERENT QUESTION, not excused.
-# Removing an entry of an `[[array of tables]]` COMPACTS the ones after
-# it, so `<prefix>_N` is EXPECTED to still exist, holding what used to be
-# `<prefix>_N+1` -- an absence check would fail on a correct removal, and
-# whether compaction is right for slot 1 of `[volumes]` is base#1233's
-# open question, which this gate must not answer by refusing. (The one
-# save where compaction would hand slot 1 of `[volumes]` to another mount
-# is declined before the rewrite exists, so it never reaches this gate;
-# see `_wsc_refuse_ws_slot_move`.) What is unambiguous either way is that
-# the family got SHORTER. So for those
-# keys the check is on the array's LENGTH, which says nothing about which
-# value lands where.
-#
-# That matters because the first spelling of this excused them
-# unconditionally, and an inline ARRAY is a spelling the line-oriented
-# writer cannot reach any more than an inline table: `args = [{ key =
-# "FOO", value = "bar" }]` exposes `build.arg_1` to the reader, the
-# rewrite left it untouched, and the removal reported success with
-# `FOO=bar` still active.
-#
-# BOUNDED to a family the save does not also WRITE to. With overrides in
-# the same family the resulting length is a function of which indices
-# were written and whether any sat past the end, and an arithmetic this
-# function cannot verify is worse than no check: it would refuse correct
-# TUI saves. `setup.sh remove` passes removals and no overrides, which is
-# the whole of the path this covers; a mixed save still has the parse
-# gate and the scalar absence check.
 _conf_toml_removal_applied() {
   local _tmp="${1:?}" _removed="${2-}" _src="${3-}"
   local -n _ctra_why="${4:?"${FUNCNAME[0]}: missing why outvar"}"

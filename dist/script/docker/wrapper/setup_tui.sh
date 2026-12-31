@@ -3173,13 +3173,6 @@ _commit_and_setup() {
   # what THIS FILE still has -- and over the parse's rows rather than a
   # list reader that skips empty values, because an entry cleared to the
   # empty string is still a slot.
-  #
-  # Trimmed from the TOP down. Slot 1 of `[volumes]` is the workspace
-  # bind by position, and a save that would hand it to another mount is
-  # declined by `_wsc_refuse_ws_slot_move` (base#1233 carries how that
-  # bind should be identified); taking the highest slots first means the
-  # trim reaches slot 1 only when the whole list is going, which is the
-  # one case that refusal deliberately allows.
   local -a _removed_now=("${_TUI_REMOVED[@]+"${_TUI_REMOVED[@]}"}")
   if [[ -f "${_repo_conf}" && "${_repo_conf}" == *.toml ]] \
      && (( ${#_families[@]} > 0 )) \
