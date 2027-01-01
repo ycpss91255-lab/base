@@ -52,10 +52,9 @@ func Targets(manifest string) []string {
 	return out
 }
 
-// Package is the part of one `go list -json -test -deps` record the
-// mapping reads.
 type Package struct {
 	ImportPath string
+	Name       string
 	Deps       []string
 }
 
