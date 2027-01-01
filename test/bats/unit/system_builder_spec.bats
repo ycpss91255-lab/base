@@ -64,15 +64,22 @@ esac'
 _mock_queries() {
   mock_cmd docker-query '
 last="${!#}"
-case "$1" in
-  inspect|container)
+node_id() { sha256sum <<< "$1" | cut -d" " -f1; }
+case "$1 $2" in
+  ps*|"container ls"*)
+    [[ ! -e ps_fails ]] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+    for id in running/*; do [[ "$*" == *"id=${id##*/}"* ]] && echo "${id##*/}"; done
+    for c in container/*; do
+      [[ -f "$c" ]] || continue
+      [[ "$*" == *name=*"${c##*/}"* || "$*" == *"volume=$(cat "$c")"* ]] && node_id "${c##*/}"
+    done; exit 0 ;;
+  inspect*|"container inspect"*)
+    for c in container/*; do [[ "$last" != "$(node_id "${c##*/}")" ]] || last="${c##*/}"; done
     [[ "$last" == buildx_buildkit_* ]] || { cat self; exit; }
-    [[ -f "container/$last" && ! -e "fail-$last" ]] || exit 1
-    [[ "$*" != *".Id"* ]] || sha256sum <<< "$last" | cut -d" " -f1
+    [[ ! -e "fail-$last" ]] || { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
+    [[ -f "container/$last" ]] || { echo "Error: No such container: $last" >&2; exit 1; }
+    [[ "$*" != *".Id"* ]] || node_id "$last"
     [[ "$*" != *".Mounts"* ]] || cat "container/$last" ;;
-  ps)
-    [[ ! -e ps_fails ]] || exit 1
-    for id in running/*; do [[ "$*" == *"id=${id##*/}"* ]] && echo "${id##*/}"; done; exit 0 ;;
 esac'
 }
 
@@ -83,7 +90,7 @@ teardown() {
 }
 
 _run_suite() {
-  REPO_ROOT="${TREE}" exec perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' bash -c '
+  REPO_ROOT="${TREE}" exec perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' bash -euo pipefail -c '
     _die() { echo "DIE: $*"; exit 1; }
     source /source/dist/script/docker/lib/log.sh
     source /source/script/test/drivers/bats.sh
@@ -251,14 +258,15 @@ case "$*" in
       shift
     done
     touch present started
-    [[ ! -e conflict ]] || exit 125
+    [[ ! -e conflict ]] || { echo "Conflict. The container name \"/$(cat name)\" is already in use" >&2; exit 125; }
     [[ ! -e query_error ]] || exit 1
     trap "touch client_stopped; exit 143" TERM
     sleep 60 >/dev/null 2>&1 3>&- & wait ;;
   ps*|container\ ls*)
     [[ -e started ]] || exit 0
+    [[ -s label && "$*" == *"label=$(cat label)"* ]] || exit 0
     [[ ! -e query_error ]] || exit 1
-    [[ ! -e conflict && -s label && "$*" == *"label=$(cat label)"* ]] && cat self
+    [[ -e conflict ]] || cat self
     exit 0 ;;
   stop*|rm*)
     [[ "${!#}" != "$(cat name)" && "${!#}" != "$(cat self)" ]] || rm -f present ;;
@@ -310,18 +318,10 @@ _docker_after_create() {
 '"${1}"
 }
 
-_run_suite_strict() {
-  REPO_ROOT="${TREE}" exec bash -euo pipefail -c '
-    _die() { echo "DIE: $*"; exit 1; }
-    source /source/dist/script/docker/lib/log.sh
-    source /source/script/test/drivers/bats.sh
-    _run_system'
-}
-
 @test "a system run whose builder fails to start leaves nothing of it (base#2660)" {
   _docker_after_create 'touch "${DAEMON}/created"; exit 1'
   _suite 'touch "${DAEMON}/suite_ran"'
-  run _run_suite_strict
+  run _run_suite
   assert_failure
   assert [ -e "${DAEMON}/created" ]
   assert [ ! -e "${DAEMON}/suite_ran" ]
@@ -332,7 +332,7 @@ _run_suite_strict() {
 @test "a system run stopped by TERM while its builder starts leaves nothing of it (base#2660)" {
   _docker_after_create 'touch "${DAEMON}/created"; until [[ -e "${DAEMON}/release" ]]; do sleep 0.1; done'
   _suite 'touch "${DAEMON}/suite_ran"'
-  _run_suite_strict > "${DAEMON}/out" 2>&1 3>&- &
+  _run_suite > "${DAEMON}/out" 2>&1 3>&- &
   local _pid=$! _rc=0
   timeout 30 bash -c 'until [[ -e "${DAEMON}/created" ]]; do sleep 0.1; done'
   kill -TERM "${_pid}"
@@ -362,30 +362,36 @@ _failed_recipe() {
 
 @test "recipe warns and keeps the container when lookup fails (base#2660)" {
   _failed_recipe query_error
-  [[ "$stderr" =~ (query|lookup|list|查詢) ]]
-  [[ "$stderr" =~ (fail|error|失敗) ]]
+  run grep -iE "$LOOKUP_FAILED" <<< "$stderr"
+  assert_success
+}
+
+LOOKUP_FAILED='(query|lookup|list|查詢).*(fail|error|失敗)|(fail|error|失敗).*(query|lookup|list|查詢)'
+
+_assert_warned_kept() {
+  run grep -F '"body":"ci_system_builder_kept"' <<< "$output"
+  assert_success
+  assert_output --partial '"severity_text":"WARN"'
+  assert_output --partial "$1"
 }
 
 _assert_kept() {
   assert [ -f "$DAEMON/volume/${1}_state" ]
   assert [ -f "$DAEMON/container/$1" ]
-  assert_output --partial '"body":"ci_system_builder_kept"'
-  assert_output --partial '"severity_text":"WARN"'
-  assert_output --partial "$1"
+  _assert_warned_kept "$1"
 }
 
 @test "an existing state volume survives a name collision (base#2660)" {
   touch "$DAEMON/collide"
   _suite 'touch "$DAEMON/ran"'
-  run _run_suite_strict
+  run _run_suite
   local volume
   volume="$(cat "$DAEMON/created_volume")"
   assert [ -f "$DAEMON/volume/$volume" ]
   assert_equal "$(cat "$DAEMON/volume/$volume")" base.system.run=foreign
   assert_failure
   assert [ ! -e "$DAEMON/ran" ]
-  assert_output --partial ci_system_builder_kept
-  assert_output --partial "$volume"
+  _assert_warned_kept "$volume"
 }
 
 @test "cleanup leaves a same-name container mounted elsewhere (base#2660)" {
@@ -424,10 +430,13 @@ _changed_volume() {
 
 _unknown_owner() {
   export HOSTNAME="$1"
+  local held
+  _orphan base-system-other-1 "$(cat "$DAEMON/self")"
+  held="$(_daemon_holds)"
   _suite 'cp "$DAEMON/volume/$(cat "$DAEMON/created_volume")" "$DAEMON/labels"'
   run _run_suite
   assert_success
-  assert [ -f "$DAEMON/running/$(cat "$DAEMON/self")" ]
+  assert_equal "$(_daemon_holds)" "$held"
   assert_output --partial ci_system_owner_unknown
   run cat "$DAEMON/labels"
   refute_output --partial "base.system.owner=$(cat "$DAEMON/self")"
@@ -493,9 +502,9 @@ _stopped() {
   run _run_suite
   assert [ -f "$DAEMON/volume/${NODE}_state" ]
   assert [ -f "$DAEMON/container/$NODE" ]
-  assert_output --partial ci_system_builder_kept
-  assert_output --regexp '(list|query|查詢)'
-  assert_output --regexp '(fail|error|失敗)'
+  _assert_warned_kept ""
+  run grep -iE "$LOOKUP_FAILED" <<< "$output"
+  assert_success
 }
 
 @test "reclaim warns when the owner state is unknown (base#2660)" {
