@@ -145,3 +145,16 @@ teardown() { rm -rf "${TMP_DIR}"; }
   assert [ -f logs/a.log ]
   assert [ ! -e logs/b.log ]
 }
+
+@test "_logrotate_prune: parent after symlink uses the physical log directory (#3031)" {
+  cd "${TMP_DIR}"
+  mkdir -p a/logs real/sub real/logs
+  ln -s ../real/sub a/link
+  touch real/logs/a.log a/logs/b.log
+  touch -d yesterday real/logs/b.log a/logs/a.log
+  _logrotate_prune a/link/../logs svc.log 1 14
+  assert [ -f real/logs/a.log ]
+  assert [ ! -e real/logs/b.log ]
+  assert [ -f a/logs/a.log ]
+  assert [ -f a/logs/b.log ]
+}
