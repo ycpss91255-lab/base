@@ -231,16 +231,6 @@ _resolve_deploy_version() {
 # the runtime stage. Keeping one resolver means the field deploy can
 # never drift from what `apply` would produce for the same setup.toml.
 #
-# Pure resolution: it does NOT apply the `--gui` CLI / SETUP_GUI env
-# override (apply layers that on top of the returned gui_mode), it does
-# NOT resolve the detection-dependent enabled booleans (callers run
-# _resolve_gpu / _resolve_gui with their own host detection), and it does
-# NOT touch the WS_PATH / mount_1 migration or the device/volume
-# validation warnings (those stay apply-side -- dev-specific side
-# effects). The one intrinsic side effect kept here is the legacy
-# `[deploy] runtime` deprecation warning, since it is tied to
-# resolving gpu_runtime from the conf.
-#
 # Populated keys: build_network gpu_mode gpu_count gpu_caps
 #   gpu_runtime_mode gui_mode net_mode ipc_mode pid_mode network_name
 #   privileged restart_policy init watchdog_env_str dri_groups_str
@@ -313,7 +303,8 @@ _resolve_deploy_context() {
   _conf_get_into _RDC_CONF network pid          private _tmp; _rdc_out["pid_mode"]="${_tmp}"
   _conf_get_into _RDC_CONF network network_name ""      _tmp; _rdc_out["network_name"]="${_tmp}"
   # privileged opt-in -- default false when the key is absent.
-  _conf_get_into _RDC_CONF security privileged  false   _tmp; _rdc_out["privileged"]="${_tmp}"
+  _conf_get_into _RDC_CONF security privileged false _tmp
+  _resolve_deploy_privileged "${_tmp}" _rdc_out
 
   # [lifecycle] restart policy. DEPLOY-scoped (never devel, never a
   # `*-test` stage -- see _is_deployable_stage), so a single default
@@ -432,6 +423,17 @@ _resolve_deploy_context() {
   _collect_logging "${_rdc_base}" _logging_global_str _logging_per_svc_str
   _rdc_out["logging_global_str"]="${_logging_global_str}"
   _rdc_out["logging_per_svc_str"]="${_logging_per_svc_str}"
+}
+
+_resolve_deploy_privileged() {
+  local -n _rdp_ctx="${2:?}"
+  if _validate_privileged "${1-}"; then
+    _rdp_ctx["privileged"]="${1}"
+  else
+    _log_warn setup security_privileged_invalid \
+      "display=$(_setup_msg security privileged_invalid)" "fallback=false"
+    _rdp_ctx["privileged"]="false"
+  fi
 }
 
 _resolve_deploy_restart() {
