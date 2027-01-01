@@ -381,3 +381,7 @@ _check_smoke_move() {
   _check_smoke_move $'COPY\ftest/smoke/a.bats\f/a\n' $'COPY\ftest/bats/smoke/shared/a.bats\f/a\n'
   _check_smoke_move $'COPY\vtest/smoke/a.bats\v/a\n' $'COPY\vtest/bats/smoke/shared/a.bats\v/a\n'
 }
+
+@test "smoke tree joins split arguments before matching (#3129)" {
+  _check_smoke_move $'COPY test/smoke/a.bats\\\n.old /out/\n' $'COPY test/smoke/a.bats\\\n.old /out/\n' mixed
+}

@@ -4553,3 +4553,9 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY\f@old/a.bats\f/a\n' $'COPY\f@new/shared/a.bats\f/a\n'
   _check_smoke_copy $'COPY\v@old/a.bats\v/a\n' $'COPY\v@new/shared/a.bats\v/a\n'
 }
+
+@test "smoke COPY joins split arguments before matching (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats\\\n.old /out/\n' '' warn
+  _check_smoke_copy $'COPY payload @old/a.bats\\\n.old\n'
+  _check_smoke_copy $'COPY --fr\\\nom=other @old/a.bats /out/\n'
+}
