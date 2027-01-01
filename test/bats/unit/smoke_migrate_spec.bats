@@ -294,3 +294,41 @@ test/smoke/ros_env.bats"
   assert [ -f "${TEMP_DIR}/test/bats/smoke/shared/ros_env.bats" ]
   assert [ ! -e "${TEMP_DIR}/test/smoke/ros_env.bats" ]
 }
+
+_check_smoke_move() {
+  local _df="${TEMP_DIR}/Dockerfile" _eol _input _want _mode="${3:-move}"
+  for _eol in $'\n' $'\r\n' $'\r\r\n'; do
+    _seed_flat a b
+    cp -R "${TEMP_DIR}/test/smoke" "${TEMP_DIR}/original"
+    _input="${1//$'\n'/${_eol}}"
+    _want="${2//$'\n'/${_eol}}"
+    printf '%s' "${_input}" > "${_df}"
+    printf '%s' "${_want}" > "${_df}.want"
+    run bash -c "$(_src_both); _migrate_smoke_tree '${TEMP_DIR}'"
+    assert_success
+    if [[ "${_mode}" == keep ]]; then
+      diff -r "${TEMP_DIR}/original" "${TEMP_DIR}/test/smoke"
+      assert [ ! -e "${TEMP_DIR}/test/bats/smoke/shared" ]
+      assert_output --regexp '[Rr]emove|[Dd]elete|[Dd]rop'
+      assert_output --regexp '(blank|empty)[ -]+(continuation[ -]+)?lines?'
+      assert_output --regexp 're-?run|run .*again|retry'
+    else
+      refute_output --partial 'MIGRATION DECLINED'
+      diff -r "${TEMP_DIR}/original" "${TEMP_DIR}/test/bats/smoke/shared"
+      assert [ ! -e "${TEMP_DIR}/test/smoke/a.bats" ]
+      run bash -c "$(_src_both); _migrate_repo_smoke_copy_apply '${_df}'"
+      assert_success
+      if [[ "${_mode}" == mixed ]]; then
+        assert_output --regexp 'WARN|[Mm]anual|by hand|[Rr]emove|[Dd]elete'
+      elif [[ "${_input}" == "${_want}" ]]; then
+        assert_output ""
+      fi
+    fi
+    diff -u "${_df}.want" "${_df}"
+    rm -rf "${TEMP_DIR}/test" "${TEMP_DIR}/original"
+  done
+}
+
+@test "smoke tree moves without changing a COPY destination (#3129)" {
+  _check_smoke_move $'COPY payload test/smoke/\n' $'COPY payload test/smoke/\n'
+}

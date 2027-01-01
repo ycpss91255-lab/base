@@ -4359,3 +4359,78 @@ EOT
   assert_failure
   assert_output ""
 }
+
+_smoke_bytes() {
+  local _text="$1"
+  _text="${_text//@old/${_old}}"
+  _text="${_text//@new/${_new}}"
+  printf '%s' "${_text//$'\n'/${_eol}}"
+}
+
+_check_smoke_copy() {
+  local _input="$1" _expected="${2:-$1}" _mode="${3:-rewrite}"
+  local _engines _engine _mig _old _new _eol _pass _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    for _mig in repo_smoke_copy smoke_copy; do
+      _old=test/smoke _new=test/bats/smoke
+      if [[ "${_mig}" == smoke_copy ]]; then
+        _old=.base/test/smoke _new=.base/dist/test/bats/smoke
+      fi
+      mkdir -p "${TEMP_DIR}/${_new}"/{shared,build}
+      touch "${TEMP_DIR}/${_new}/shared/"{a,b}.bats
+      for _eol in $'\n' $'\r\n' $'\r\r\n'; do
+        _smoke_bytes "${_input}" > "${DF}"
+        _smoke_bytes "${_expected}" > "${DF}.want"
+        for _pass in 1 2; do
+          run bash -c "$(_src); _migrate_${_mig}_detect '${DF}'"
+          if [[ "${_pass}" == 1 && "${_input}" != "${_expected}" ]]; then
+            assert_success
+          elif [[ "${_mode}" != warn ]]; then
+            assert_failure 1
+          fi
+          run bash -c "export LOG_FORMAT=json; $(_src); _migrate_${_mig}_apply '${DF}'"
+          assert_success
+          diff -u "${DF}.want" "${DF}"
+          if [[ "${_mode}" == warn ]]; then
+            assert_output --partial '"severity_text":"WARN"'
+          elif [[ "${_pass}" == 2 || "${_input}" == "${_expected}" ]]; then
+            assert_output ""
+          else
+            refute_output --partial '"severity_text":"WARN"'
+          fi
+        done
+      done
+    done
+  done <<< "${_engines}"
+  PATH="${_path}"
+}
+
+@test "smoke COPY ignores directory and file destinations (#3129)" {
+  _check_smoke_copy $'COPY payload @old/\n'
+  _check_smoke_copy $'COPY payload @old/a.bats\n'
+  _check_smoke_copy $'COPY payload \\\n  @old/\n'
+  _check_smoke_copy $'COPY payload \\\n  @old/a.bats\n'
+}
+
+@test "smoke COPY reroots only the source directory (#3129)" {
+  _check_smoke_copy $'COPY @old/ @old/\n' $'COPY @new/shared/ @old/\n'
+}
+
+@test "smoke COPY preserves a matching file destination (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats @old/a.bats\n' $'COPY @new/shared/a.bats @old/a.bats\n'
+}
+
+@test "smoke COPY never invents a stage file for a shared source (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/a.bats @old/\n' $'FROM alpine AS build\nCOPY @new/shared/a.bats @old/\n'
+  _check_smoke_copy $'COPY @old/a.bats @old/\n' $'COPY @new/shared/a.bats @old/\n'
+}
+
+@test "smoke COPY controls retain ordinary options comments and missing files (#3129)" {
+  _check_smoke_copy $'COPY @old/ /out/\n' $'COPY @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY --chown=1 @old/ /out/\n' $'COPY --chown=1 @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY @old/a.bats \\\n# note \\\n  /a\n' $'COPY @new/shared/a.bats \\\n# note \\\n  /a\n'
+  _check_smoke_copy $'COPY @old/missing /a\n' '' warn
+}
