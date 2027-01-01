@@ -347,6 +347,57 @@ FIXTURE
   kill -0 "${OUTSIDE_PID}" || fail "the run killed a sleep that holds another pipe"
 }
 
+@test "per-test timeout: a coverage run nested in a kcov-run test leaves the outer test's timer alone" {
+  local _root="${BATS_TEST_TMPDIR}"
+  local -a _seen
+  mkdir -p "${_root}/test/bats/unit" "${_root}/coverage" "${_root}/bin" \
+           "${_root}/inner/test/bats/unit" "${_root}/inner/coverage"
+  cat > "${_root}/bin/kcov" <<'SHIM'
+#!/bin/bash
+if [ "$1" = "--merge" ]; then
+  mkdir -p "$2/kcov-merged" && : > "$2/kcov-merged/cobertura.xml"
+  exit 0
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in --*) shift ;; *) break ;; esac
+done
+mkdir -p "$1/bats" && : > "$1/bats/cobertura.xml"
+shift
+exec "$@"
+SHIM
+  chmod +x "${_root}/bin/kcov"
+  {
+    printf '@test "fixture inner test passes" {\n'
+    cat <<'FIXTURE'
+  printf '%s %s\n' "$(readlink "/proc/$$/fd/${BASH_XTRACEFD}")" "${BATS_TEST_TIMEOUT}" >> "$PROBE_LOG"
+}
+FIXTURE
+  } > "${_root}/inner/test/bats/unit/inner_spec.bats"
+  {
+    printf '@test "fixture nests a coverage run" {\n'
+    cat <<'FIXTURE'
+  export PATH="${PROBE_LOG%/*}/bin:${PATH}" REPO_ROOT="${PROBE_LOG%/*}/inner"
+  bash -c '
+    _die() { echo "DIE: $*"; exit 1; }
+    source /source/script/test/drivers/bats.sh
+    _run_coverage_path test/bats/unit/inner_spec.bats'
+  sleep 1
+  printf '%s %s\n' "$(readlink "/proc/$$/fd/${BASH_XTRACEFD}")" "${BATS_TEST_TIMEOUT}" >> "$PROBE_LOG"
+}
+FIXTURE
+  } > "${_root}/test/bats/unit/nest_spec.bats"
+  DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=23)
+  _driver "${_root}" "${_root}/nest.log" nest _run_coverage_path test/bats/unit/nest_spec.bats \
+    > "${_root}/driver.out" 2>&1 || fail "$(cat "${_root}/driver.out")"
+  mapfile -t _seen < "${_root}/nest.log"
+  (( ${#_seen[@]} == 2 )) || \
+    fail "the inner and outer tests recorded ${#_seen[@]} lines, expected 2"
+  [[ "${_seen[0]}" =~ ^pipe:\[[0-9]+\]\ 69$ ]] || \
+    fail "the inner test saw '${_seen[0]}', expected a trace pipe and a 69 second bound"
+  [[ "${_seen[1]}" == "${_seen[0]}" ]] || \
+    fail "the outer test saw '${_seen[1]}', the inner one '${_seen[0]}'; the two must share a pipe and a bound"
+}
+
 # ── the outer bounds ──────────────────────────────────────────────────────
 
 # _step_timeout <workflow> <job> <step-name-regex>
