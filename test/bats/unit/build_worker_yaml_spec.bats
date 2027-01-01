@@ -509,6 +509,9 @@ if [ -n "${FAIL_CACHED_BUILD:-}" ] && [[ " $* " == *' --cache-from '* ]]; then
   exit 1
 fi
 if [ "${1:-}" = buildx ] && [ "${2:-}" = history ] && [ "${3:-}" = logs ]; then
+  if [ -n "${BUILD_METADATA_LOG:-}" ]; then
+    printf '%s\n' "${BUILD_METADATA:-}" >> "${BUILD_METADATA_LOG}"
+  fi
   printf '#9 exporting to GitHub Actions Cache\n#9 ERROR: export failed for record %s\n' "${!#}" >&2
   exit 0
 fi
@@ -521,7 +524,15 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [ -n "${meta}" ]; then
-  printf '{"buildx.build.ref":"builder/node/rec-%s"}\n' "${target}" > "${meta}"
+  pad="$(head -c "${METADATA_PAD_BYTES:-0}" /dev/zero | tr '\0' x)"
+  if [ -n "${METADATA_EMPTY:-}" ]; then
+    : > "${meta}"
+  elif [ -n "${METADATA_NO_REF:-}" ]; then
+    printf '{"buildx.build.provenance":"%s"}\n' "${pad}" > "${meta}"
+  else
+    printf '{%s"buildx.build.provenance":"%s","buildx.build.ref":"builder/node/rec-%s"}\n' \
+      "${METADATA_EXTRA:-}" "${pad}" "${target}" > "${meta}"
+  fi
 fi
 STUB
   chmod +x "${_dir}/bin/docker"
@@ -802,6 +813,76 @@ FROM debian:bookworm AS foo-test' foo
     printf '%s' "${_bad}" >&2
     return 1
   }
+}
+
+@test "build-worker.yaml: the 4 warn steps pass only buildx.build.ref JSON in BUILD_METADATA with empty-string fallback (base#2608)" {
+  local _metas _expected _id
+  _metas="$(yq -N '.jobs.build.steps[]
+    | select((.run // "") | contains("cache_export_warn.sh"))
+    | select(.name != "Build extra stages")
+    | .env.BUILD_METADATA // "-"' "${WF}")"
+  _expected="$(for _id in build_devel_test build_devel build_runtime_test build_runtime; do
+    printf '%s%s%s\n' \
+      '${{ format('\''{{"buildx.build.ref":{0}}}'\'', toJSON(fromJSON(steps.' \
+      "${_id}" \
+      '.outputs.metadata || '\''{}'\'')['\''buildx.build.ref'\''])) }}'
+  done)"
+  assert_equal "${_metas}" "${_expected}"
+}
+
+@test "build-worker.yaml: no env value carries a whole outputs.metadata (base#2608)" {
+  local _envs _bad
+  _envs="$(yq -N '.. | select(tag == "!!map" and has("env")) | .env | to_entries | .[] | .key + "=" + .value' "${WF}")"
+  run grep -c 'outputs\.metadata' <<<"${_envs}"
+  assert_output "4"
+  _bad="$(grep -F 'outputs.metadata' <<<"${_envs}" \
+    | grep -vF "['buildx.build.ref']" || true)"
+  assert_equal "${_bad}" ""
+}
+
+@test "build-worker.yaml: an extra stage build whose metadata exceeds one environment string still gets its cache-export warn call (base#2608)" {
+  local _warns
+  METADATA_PAD_BYTES=200000 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  refute_output --partial 'Argument list too long'
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: export failed for record rec-foo-test' \
+          '::warning title=cache export::foo: export failed for record rec-foo')"
+
+  METADATA_PAD_BYTES=200000 METADATA_NO_REF=1 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  refute_output --partial 'Argument list too long'
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: the build metadata names no build record (buildx.build.ref)' \
+          '::warning title=cache export::foo: the build metadata names no build record (buildx.build.ref)')"
+
+  METADATA_EMPTY=1 run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  assert_success
+  _warns="$(grep -E '^::warning title=cache export::' <<<"${output}" || true)"
+  assert_equal "${_warns}" \
+      "$(printf '%s\n' \
+          '::warning title=cache export::foo-test: the build metadata names no build record (buildx.build.ref)' \
+          '::warning title=cache export::foo: the build metadata names no build record (buildx.build.ref)')"
+}
+
+@test "build-worker.yaml: the extra-stages warn calls receive only buildx.build.ref in BUILD_METADATA (base#2608)" {
+  local _log="${BATS_TEST_TMPDIR}/build-metadata.log"
+  BUILD_METADATA_LOG="${_log}" METADATA_EXTRA='"image.name":"sentinel",' \
+    run _extra_stages 'FROM debian:bookworm AS foo
+FROM debian:bookworm AS foo-test' foo
+  assert_success
+  run jq -c . "${_log}"
+  assert_success
+  assert_output "$(printf '%s\n' \
+      '{"buildx.build.ref":"builder/node/rec-foo-test"}' \
+      '{"buildx.build.ref":"builder/node/rec-foo"}')"
 }
 
 # why: The deletion asserted as a property rather than as the absence of
