@@ -568,3 +568,31 @@ _seed_template_remote() {
   done
   assert_equal "$failed" 0
 }
+
+@test "init.sh with Git pathspec environment settings stages both ends of its nested smoke spec move (base#2281)" {
+  local mode moved sibling failed=0
+  for mode in LITERAL NOGLOB GLOB ICASE; do
+    _git_init_repo "${CONSUMER}-$mode"
+    cd "${CONSUMER}-$mode"
+    _seed_subtree 'docker[1]'
+    _seed_consumer_files 'docker[1]'
+    mkdir -p docker1/test/smoke
+    echo original > docker1/test/smoke/repo_env.bats
+    git add -A
+    git commit -q -m "track nested base and sibling smoke spec"
+    rm docker1/test/smoke/repo_env.bats
+
+    cd 'docker[1]'
+    run env "GIT_${mode}_PATHSPECS=1" ./.base/dist/script/base/init.sh
+    cd ..
+    moved=$(git diff --cached --name-status --no-renames | grep -F repo_env.bats || true)
+    sibling=$(git status --porcelain --untracked-files=all -- docker1)
+    if [[ "$status" != 0 ||
+          "$moved" != $'A\tdocker[1]/test/bats/smoke/shared/repo_env.bats\nD\tdocker[1]/test/smoke/repo_env.bats' ||
+          "$sibling" != ' D docker1/test/smoke/repo_env.bats' ]]; then
+      printf '%s exit=%s moved=%s sibling=%s\n%s\n' "$mode" "$status" "$moved" "$sibling" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
