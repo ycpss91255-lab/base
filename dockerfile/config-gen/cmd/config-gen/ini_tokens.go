@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"os"
 	"strings"
+	"syscall"
 
 	"github.com/ycpss91255-lab/base/dockerfile/config-gen/internal/diag"
 )
@@ -23,19 +25,34 @@ func iniCmd(args []string, stdout, stderr io.Writer) error {
 	case len(args) == 3 && args[0] == "dump-section":
 		render = func(src string) string { return iniDumpSection(src, args[2]) }
 	case len(args) >= 1 && args[0] == "merge":
-		return iniMergeFiles(args[1:], stdout)
+		return iniMergeFiles(args[1:], stdout, stderr)
 	default:
 		return reported(fail(stderr, exitUsage, diag.Frame{
 			Event: "config_gen_usage_invalid",
 			Text:  "usage: ini tokens <file> | ini dump-section <file> <section> | ini merge <file>...",
 		}), nil)
 	}
-	src, err := os.ReadFile(args[1])
-	if err != nil {
-		return nil
+	src, err := readINI(args[1], stderr)
+	if src == nil {
+		return err
 	}
 	_, err = io.WriteString(stdout, render(string(src)))
 	return err
+}
+
+func readINI(path string, stderr io.Writer) ([]byte, error) {
+	src, err := os.ReadFile(path)
+	if err == nil {
+		return src, nil
+	}
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.EISDIR) {
+		return nil, nil
+	}
+	return nil, reported(fail(stderr, 4, diag.Frame{
+		Event: "config_gen_input_unreadable",
+		File:  path,
+		Text:  err.Error(),
+	}), err)
 }
 
 type iniEntry struct{ section, key, value string }
