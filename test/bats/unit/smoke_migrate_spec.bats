@@ -495,3 +495,8 @@ _check_smoke_move() {
   _tail=$'COPY test/smoke/b.bats \\\n\n  /b\n'
   _check_smoke_move "$_copy$_tail" "$_copy$_tail" keep
 }
+
+@test "smoke tree reads each quoted option value as one word (#3129)" {
+  _check_smoke_move $'COPY --exclude="a --from=other" test/smoke/ /out/\n' $'COPY --exclude="a --from=other" test/bats/smoke/shared/ /out/\n'
+  _check_smoke_move $'COPY --exclude=\'a b\' --from=other test/smoke/ /out/\n' $'COPY --exclude=\'a b\' --from=other test/smoke/ /out/\n'
+}

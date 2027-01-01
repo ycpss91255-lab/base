@@ -4679,3 +4679,8 @@ _check_smoke_copy() {
   _tail=$'COPY @old/b.bats \\\n\n  /b\n'
   _check_smoke_copy "$_copy$_tail" "$_new$_tail" gap
 }
+
+@test "smoke COPY reads each quoted option value as one word (#3129)" {
+  _check_smoke_copy $'COPY --exclude="a --from=other" @old/ /out/\n' $'COPY --exclude="a --from=other" @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY --exclude=\'a b\' --from=other @old/ /out/\n'
+}
