@@ -23,6 +23,7 @@ reboot; stop it with `./deploy.sh down`.
     config/        operator-tunable config copies (see below)
     deploy.sh      this launcher
     README         this file
+    .generated.sha256   setup-generated checksum record (do not edit)
 
 The naming rule across this whole toolchain: the standard name belongs to
 the tool and is regenerated, a suffix marks the local variant that is
@@ -55,6 +56,11 @@ the new content and the last generated checksum in .generated.sha256.
 A match with either skips the backup. In older folders without this record,
 the first update also backs up unedited files that differ from the new
 content. Keep environment overrides in .env.local.
+
+Setup backs up .generated.sha256 before replacing it if any line contains
+something other than a generated file checksum and name. Setup stops before
+backups or updates if this path is a symbolic link, directory or other
+non-regular file.
 
 When you regenerate this folder, setup backs up each `config/` file that
 differs from its new default before replacing it. It prints the backup

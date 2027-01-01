@@ -881,6 +881,7 @@ Contents:
   config/        operator-tunable config copies (edit, then ./deploy.sh up)
   deploy.sh      this launcher
   README         this file
+  .generated.sha256   setup-generated checksum record (do not edit)
 
 The naming rule: the standard name is the tool's and is regenerated, a
 suffix marks the local variant that is yours. To retune an env value
@@ -894,6 +895,11 @@ the new content and the last generated checksum in .generated.sha256.
 A match with either skips the backup. In older folders without this record,
 the first update also backs up unedited files that differ from the new
 content. Keep environment overrides in .env.local.
+
+Setup backs up .generated.sha256 before replacing it if any line contains
+something other than a generated file checksum and name. Setup stops before
+backups or updates if this path is a symbolic link, directory or other
+non-regular file.
 
 When you regenerate this folder, setup backs up each config/ file that
 differs from its new default before replacing it. It prints the backup
@@ -1222,11 +1228,49 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_deploy_record_error() {
+  _log_err setup deploy_record_failed \
+    "display=[setup] deploy: $1: $2" "path=$1" "reason=$2"
+  return "${3:-1}"
+}
+
+_deploy_record_entry() {
+  local _src="$1" _name="$2" _record="$3" _saved="$4" _sum
+  if [[ -f "${_src}/${_name}" ]]; then
+    _sum=$(sha256sum < "${_src}/${_name}") || {
+      _deploy_record_error "${_record}" "sha256sum failed for ${_name}" "$?"
+      return
+    }
+    if [[ ! "${_sum}" =~ ^[a-f0-9]{64}"  -"$ ]]; then
+      _deploy_record_error "${_record}" "invalid sha256sum output for ${_name}"
+      return
+    fi
+    _saved="${_sum%% *}  ${_name}"
+  fi
+  [[ -n "${_saved}" ]] || return 0
+  printf '%s\n' "${_saved}" >> "${_src}/.generated.sha256" ||
+    _deploy_record_error "${_record}" "cannot write checksum for ${_name}"
+}
+
 _prepare_deploy_generated() {
   local _src="$1" _dest="$2" _name _file _sum _saved
   local _record="${_dest}/.generated.sha256"
   local -a _backups=()
-  [[ ! -d "${_record}" ]] || return 1
+  if [[ -L "${_record}" || ( -e "${_record}" && ! -f "${_record}" ) ]]; then
+    _deploy_record_error "${_record}" "expected a regular file, not a link or special file"
+    return
+  fi
+  if [[ -f "${_record}" ]]; then
+    local _pattern='[0-9a-f]{64}  (compose\.yaml|deploy\.sh|\.env|README|Dockerfile\.deploy)'
+    local _status=0
+    LC_ALL=C grep -aExvq -- "${_pattern}" "${_record}" || _status=$?
+    if (( _status == 0 )); then
+      _backups+=("${_record}")
+    elif (( _status != 1 )); then
+      _deploy_record_error "${_record}" "cannot read checksum record"
+      return
+    fi
+  fi
   for _name in compose.yaml deploy.sh .env README Dockerfile.deploy; do
     _file="${_dest}/${_name}"
     _saved=''
@@ -1234,16 +1278,9 @@ _prepare_deploy_generated() {
       _saved=$(grep -F "  ${_name}" "${_record}") || _saved=''
       [[ "${_saved}" =~ ^[a-f0-9]{64}"  ${_name}"$ ]] || _saved=''
     fi
-    if [[ ! -f "${_src}/${_name}" ]]; then
-      if [[ -f "${_file}" && -n "${_saved}" ]]; then
-        printf '%s\n' "${_saved}" >> "${_src}/.generated.sha256" || return 1
-      fi
-      continue
-    fi
-    _sum=$(sha256sum < "${_src}/${_name}") || return 1
-    [[ "${_sum%% *}" =~ ^[a-f0-9]{64}$ ]] || return 1
-    printf '%s  %s\n' "${_sum%% *}" "${_name}" >> "${_src}/.generated.sha256" || return 1
-    [[ -f "${_file}" ]] || continue
+    [[ -f "${_src}/${_name}" || -f "${_file}" ]] || continue
+    _deploy_record_entry "${_src}" "${_name}" "${_record}" "${_saved}" || return
+    [[ -f "${_file}" && -f "${_src}/${_name}" ]] || continue
     cmp -s -- "${_file}" "${_src}/${_name}" && continue
     if _sum=$(sha256sum < "${_file}") && [[ "${_saved}" == "${_sum%% *}  ${_name}" ]]; then
       continue
@@ -1264,7 +1301,7 @@ _install_deploy_bundle() {
     if [[ -f "${_dest}/.env.local" ]]; then
       rm -f -- "${_src}/.env.local" || return 1
     fi
-    _prepare_deploy_generated "${_src}" "${_dest}" || return 1
+    _prepare_deploy_generated "${_src}" "${_dest}" || return
     for _name in "${!_tunables[@]}"; do
       _file="${_dest}/config/${_name}"
       [[ -f "${_file}" ]] || continue
