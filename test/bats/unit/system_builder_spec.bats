@@ -440,3 +440,49 @@ _unknown_owner() {
 @test "HOSTNAME resolving to another container cannot identify the owner (base#2660)" {
   _unknown_owner bbbbbbbbbbbb
 }
+
+_stopped() {
+  export NODE=buildx_buildkit_base-system-killed-10
+  _orphan base-system-killed-1 "$(printf 'b%.0s' {1..64})" "${1-base.system.uid=1001}"
+  _suite 'true'
+}
+
+@test "reclaim keeps another user's builder (base#2660)" {
+  _stopped base.system.uid=1002
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "reclaim keeps builders without a uid label (base#2660)" {
+  _stopped ""
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "reclaim keeps builders with an empty uid label (base#2660)" {
+  _stopped base.system.uid=
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "unset HOST_UID disables reclaim but allows own cleanup (base#2660)" {
+  _stopped
+  local held
+  held="$(_daemon_holds)"
+  unset HOST_UID
+  run _run_suite
+  assert_success
+  assert_equal "$(_daemon_holds)" "$held"
+  assert_output --partial ci_system_builder_kept
+}
+
+@test "invalid HOST_UID disables reclaim but allows own cleanup (base#2660)" {
+  _stopped
+  local held
+  held="$(_daemon_holds)"
+  export HOST_UID=invalid
+  run _run_suite
+  assert_success
+  assert_equal "$(_daemon_holds)" "$held"
+  assert_output --partial ci_system_builder_kept
+}
