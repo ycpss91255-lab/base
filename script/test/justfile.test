@@ -576,7 +576,7 @@ go-redpath shard='':
 #
 # BUILDKIT_PROGRESS=plain because the bats output IS the result here --
 # the collapsed default progress hides a passing run's output entirely.
-[doc('Run the shipped smoke tests during a downstream image build')]
+[doc('Run the shipped smoke tests in a local image build that mirrors the downstream test stage')]
 smoke *args:
     #!/usr/bin/env bash
     set -euo pipefail
