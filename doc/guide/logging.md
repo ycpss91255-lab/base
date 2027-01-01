@@ -102,17 +102,22 @@ interpret TOML double-quoted backslash escape sequences (`\"`, `\\`, `\n`,
 `\uXXXX`). Avoid escape sequences in `wrapper_transcript_dir`, or use a
 single-quoted literal string (`'...'`) or `WRAPPER_TRANSCRIPT_DIR`.
 
-Multiple repos or worktrees may share one `wrapper_transcript_dir`: each
-transcript filename includes the UTC timestamp (to the second) and 8-hex trace
-ID so distinct runs do not overwrite one another, while `latest.log` points to
+Multiple repos or worktrees may share one `wrapper_transcript_dir`. Transcript
+filenames normally include a UTC timestamp (to the second) and the first eight
+hex digits of the trace ID. In a shared directory, `latest.log` points to
 the most recent run for that verb in the shared directory. In both default and
 custom directories, the wrapper preserves an existing non-symlink `latest.log`
 and warns with its path while still writing the transcript. Note that if two
 runs of the same verb share one directory, start in the same UTC second, and
 carry the same trace ID (for example via an inherited `TRACEPARENT`), they
-produce the same filename and the later run overwrites the earlier one. Retention pruning operates only inside
-`<dir>/<verb>/` and deletes only files matching the transcript filename format
-(`<YYYYMMDDTHHMMSSZ>-<8hex>.log`), leaving other verbs and user files untouched.
+produce the same filename and the later run overwrites the earlier one.
+
+Retention pruning only considers files in `<dir>/<verb>/` that match
+`<YYYYMMDDTHHMMSSZ>-<8hex>.log` or one of three fallback names:
+`unknown-<8hex>.log` when the timestamp is unavailable,
+`<YYYYMMDDTHHMMSSZ>-.log` when the trace ID is empty, and `unknown-.log`
+when both are missing. Your own files matching any of these four patterns
+are also subject to deletion under the same retention rules.
 Because retention (`wrapper_transcript_keep` and `wrapper_transcript_days`,
 read from each invoking repo's `setup.toml`) applies to all matching transcript
 files in `<dir>/<verb>/`, retention is pooled across repos sharing that
