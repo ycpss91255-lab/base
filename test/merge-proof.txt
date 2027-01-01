@@ -1,3 +1,4 @@
 Merge-Proof: e067401c0d4d524f6e7ce130820bf4537e1b2a84 d0ba5191f2b786369499798a25e002881878791f doc/test/unit.md
 Merge-Proof: e067401c0d4d524f6e7ce130820bf4537e1b2a84 fc9433d8511623773a75bad26cab7a7a92731264 test/bats/unit/ci_check_commit_attribution_spec.bats
 Merge-Proof: f4cf720669c0b92cd635a4ffa23fe6deb1e40ec5 a27e9449fca99a1c4747496ef811e5e06e469827 doc/test/integration.md
+Merge-Proof: 1337a366f23e25800693dcad5c52cff74185c568 7790962d70dfcb870bdd5b0dd85f266b4448d8a7 doc/test/integration.md
