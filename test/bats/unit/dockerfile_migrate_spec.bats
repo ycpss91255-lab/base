@@ -4646,7 +4646,7 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY --exclude="a b" --from=other @old/ /out/\n'
 }
 
-@test "smoke COPY guards local aliases beside newly recognized sources (#3129)" {
+_check_local_aliases() {
   local _prefix _ref _line _copy=$'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n'
   local -a _refs=(
     'COPY "@path/a.bats" /b'
@@ -4655,7 +4655,7 @@ _check_smoke_copy() {
     'ONBUILD COPY @path/a.bats /b'
     'RUN --mount=type=bind,source=@path,target=/mnt true'
   )
-  for _prefix in ./test/smoke /test/smoke test/smoke .base/test/smoke xbase/test/smoke test/smoke_helpers; do
+  for _prefix in "$@"; do
     for _ref in "${_refs[@]}"; do
       _line="${_ref/@path/$_prefix}"
       case "$_prefix" in
@@ -4668,6 +4668,30 @@ _check_smoke_copy() {
       esac
     done
   done
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources (#3129)" {
+  _check_local_aliases ./test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under /test/smoke (#3129)" {
+  _check_local_aliases /test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under test/smoke (#3129)" {
+  _check_local_aliases test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under .base/test/smoke (#3129)" {
+  _check_local_aliases .base/test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under xbase/test/smoke (#3129)" {
+  _check_local_aliases xbase/test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under test/smoke_helpers (#3129)" {
+  _check_local_aliases test/smoke_helpers
 }
 
 @test "smoke COPY checks blank continuations after a valid source (#3129)" {
