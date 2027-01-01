@@ -14,33 +14,6 @@
 // k=v...`; after the last, `config_gen_gate_coverage_failed` goes to
 // stderr.
 //
-// mutation (base#1467) runs gremlins once on each package
-// buildgate.Map draws from the change manifest and `go list -json -test
-// -deps ./...` of the working directory (a refusal of Map is printed as its
-// cg_event line), with one worker and a timeout coefficient
-// of 10, its report written under <dir>. Two checks judge each package,
-// in order. The first is gremlins' exit status: a non-zero exit fails the
-// package, reason gremlins_failed, and its report is not read, whatever
-// efficacy it holds. The second, after an exit of 0, is the report: the
-// efficacy is its KILLED over KILLED, LIVED and TIMED OUT, each TIMED OUT
-// mutant of a package under 90.0 judged again alone first, never the
-// efficacy figure gremlins writes itself, and a package fails with reason
-// report when there is no report it can read, or below when that efficacy
-// is under 90.0. A package gremlins wrote no report for after printing
-// `No results to report.` and exiting 0 prints `<pkg> no-mutants` and
-// passes. Each other package prints `<pkg> ok efficacy=<e>`, or, failed,
-// `cg_event config_gen_mutation_package_failed pkg=<pkg> reason=<r>
-// [measured=<e> lived=<n> timed_out=<n>]` (buildgate.PackageFailed),
-// which the runner re-emits as a record naming the package.
-// After the last package any failure puts
-// `config_gen_gate_mutation_failed`. Before any package, each
-// package the manifest deletes that the head tree no longer holds prints
-// `removed <pkg>`, and a manifest that maps to no package prints
-// `mutation targets none`. mutation writes every line on stderr, the
-// writer gremlins' own output goes to, and nothing on stdout: on a second
-// pipe a verdict lost its order against gremlins' text and BuildKit put it
-// inside gremlins' unfinished progress line (base#1546).
-//
 // sensitivity (base#1467) checks that each golden file under the corpus
 // root <root> fails every package its tests were handed it by. Each
 // package whose test binary depends on internal/testcorpus runs its tests
