@@ -12,15 +12,6 @@
 # Writes the body to stdout. Exit 0 = assembled; 1 = refused, with the
 # reason on stderr.
 #
-# A final tag's notes are the union of its own section and its `-rcN`
-# sections, one list per category in changelog_categories.sh order.
-#
-# The tag's own lead (prose above its first `### `) is published as written;
-# an RC's only when it holds a `- ` entry.
-#
-# Refused: no section, a section in two files, no entry, fewer entries than
-# the sections hold, or a body over GitHub's cap (v0.42's is 326,932).
-
 # Where this script lives; the default changelog directory is relative to it.
 _RELEASE_NOTES_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" \
   &> /dev/null && pwd)"
@@ -106,9 +97,9 @@ _index_sections() {
 _section_body() {
   local _tag="${1}" _i
   local -a _lines=()
-  mapfile -t _lines < "${_RN_FILE["${_tag}"]}"
+  mapfile -t _lines < "${_RN_FILE["${_tag}"]}" || return 1
   for (( _i = _RN_START["${_tag}"]; _i < _RN_END["${_tag}"]; _i++ )); do
-    printf '%s\n' "${_lines[_i]}"
+    printf '%s\n' "${_lines[_i]}" || return 1
   done
 }
 
@@ -117,7 +108,7 @@ _section_entries() {
   local -a _lines=()
   _file="${_RN_FILE["${_tag}"]}"
   _start="${_RN_START["${_tag}"]}"
-  mapfile -t _lines < "${_file}"
+  mapfile -t _lines < "${_file}" || return 1
   _end="${#_lines[@]}"
   for _other in "${!_RN_START[@]}"; do
     [[ "${_RN_FILE["${_other}"]}" == "${_file}" ]] || continue
@@ -127,16 +118,6 @@ _section_entries() {
     fi
   done
   printf '%s\n' "${_lines[@]:_start:_end - _start}" | _count_entries
-}
-
-# _rc_tags <final-tag> -- the tag's `vX.Y.Z-rcN` tags, oldest first; sorted
-# numerically so rc10 follows rc9.
-_rc_tags() {
-  local _final="${1}" _tag
-  for _tag in "${!_RN_FILE[@]}"; do
-    [[ "${_tag}" =~ ^"${_final}"-rc([0-9]+)$ ]] || continue
-    printf '%s %s\n' "${BASH_REMATCH[1]}" "${_tag}"
-  done | sort -n | cut -d' ' -f2
 }
 
 # _trim_blank_edges -- drop leading and trailing blank lines from stdin.
@@ -170,78 +151,53 @@ _trim_trailing_blanks() {
   done
 }
 
-# _assemble <tag>... -- merge the given sections, first tag leading, into
-# one lead paragraph plus one list per category, on stdout.
 _assemble() {
-  local -a _tags=("$@")
+  _section_body "$1" | _assemble_body
+}
+
+_assemble_body() {
+  local _line _current='' _key _fence='' _lead_text
   local -A _bucket=()
-  local -a _order=()
-  local -a _lead=() _leads=()
-  local _tag _line _current='' _first=1 _key _fence=''
-  local _lead_entries=0 _lead_text=''
-  local -a _body=()
-
-  for _tag in "${_tags[@]}"; do
-    mapfile -t _body < <(_section_body "${_tag}")
-    _current=''
-    _fence=''
-    _lead=()
-    _lead_entries=0
-    for _line in "${_body[@]}"; do
-      if _is_fence_delimiter "${_line}"; then
-        if [[ -z "${_fence}" ]]; then
-          _fence="${_RN_FENCE_CHAR}"
-        elif [[ "${_RN_FENCE_CHAR}" == "${_fence}" ]]; then
-          _fence=''
-        fi
+  local -a _order=() _lead=()
+  while IFS= read -r _line; do
+    if _is_fence_delimiter "${_line}"; then
+      if [[ -z "${_fence}" ]]; then
+        _fence="${_RN_FENCE_CHAR}"
+      elif [[ "${_RN_FENCE_CHAR}" == "${_fence}" ]]; then
+        _fence=''
       fi
-      if [[ -z "${_fence}" ]] && [[ "${_line}" == '### '* ]]; then
-        _current="${_line#\#\#\# }"
-        _current="${_current%"${_current##*[![:space:]]}"}"
-        if [[ -z "${_bucket["${_current}"]+set}" ]]; then
-          _bucket["${_current}"]=''
-          _order+=("${_current}")
-        fi
-        continue
-      fi
-      if [[ -z "${_current}" ]]; then
-        _lead+=("${_line}")
-        # Fence state ignored, as in _count_entries.
-        if [[ "${_line}" == '- '* ]]; then
-          _lead_entries=$(( _lead_entries + 1 ))
-        fi
-        continue
-      fi
-      _bucket["${_current}"]+="${_line}"$'\n'
-    done
-
-    # The first section's lead is kept whatever it holds, a later one's only
-    # with an entry. Tests the text: _lead is never empty, only blank lines.
-    _lead_text=''
-    if [[ "${#_lead[@]}" -gt 0 ]] \
-      && { [[ "${_first}" -eq 1 ]] || [[ "${_lead_entries}" -gt 0 ]]; }; then
-      _lead_text="$(printf '%s\n' "${_lead[@]}" | _trim_blank_edges)"
     fi
-    [[ -n "${_lead_text}" ]] && _leads+=("${_lead_text}")
-    _first=0
+    if [[ -z "${_fence}" ]] && [[ "${_line}" == '### '* ]]; then
+      _current="${_line#\#\#\# }"
+      _current="${_current%"${_current##*[![:space:]]}"}"
+      if [[ -z "${_bucket["${_current}"]+set}" ]]; then
+        _bucket["${_current}"]=''
+        _order+=("${_current}")
+      fi
+      continue
+    fi
+    if [[ -z "${_current}" ]]; then
+      _lead+=("${_line}")
+    else
+      _bucket["${_current}"]+="${_line}"$'\n'
+    fi
   done
 
-  local _i
-  for (( _i = 0; _i < ${#_leads[@]}; _i++ )); do
-    printf '%s\n' "${_leads[_i]}"
-    printf '\n'
-  done
+  _lead_text="$(printf '%s\n' "${_lead[@]}" | _trim_blank_edges)" || return 1
+  if [[ -n "${_lead_text}" ]]; then
+    printf '%s\n\n' "${_lead_text}" || return 1
+  fi
 
   # Roster order first, then other headings in first-seen order.
   local -a _emitted=()
   for _key in "${CHANGELOG_CATEGORIES[@]}"; do
     [[ -n "${_bucket["${_key}"]+set}" ]] || continue
-    _emit_category "${_key}" "${_bucket["${_key}"]}"
+    _emit_category "${_key}" "${_bucket["${_key}"]}" || return 1
     _emitted+=("${_key}")
   done
   for _key in "${_order[@]}"; do
     _in_list "${_key}" "${_emitted[@]}" && continue
-    _emit_category "${_key}" "${_bucket["${_key}"]}"
+    _emit_category "${_key}" "${_bucket["${_key}"]}" || return 1
     _emitted+=("${_key}")
   done
 }
@@ -268,13 +224,73 @@ _count_entries() {
 
 # _emit_category <name> <body> -- one heading and its merged list.
 _emit_category() {
-  printf '### %s\n' "${1}"
-  printf '%s' "${2}" | _trim_trailing_blanks
+  printf '### %s\n' "${1}" || return 1
+  printf '%s' "${2}" | _trim_trailing_blanks || return 1
   printf '\n'
 }
 
+_final_notes() {
+  local _tag="$1" _file="${_RN_FILE[$1]}" _lead
+  _lead="$(awk -v tag="${_tag}" -v start="${_RN_START[$1]}" \
+    -v categories="${CHANGELOG_CATEGORIES[*]}" \
+    -f "${_RELEASE_NOTES_DIR}/final_notes.awk" "${_file}" | _trim_blank_edges)" || return 1
+  printf '%s\n\n[完整變更紀錄](https://github.com/ycpss91255-lab/base/blob/%s/doc/changelog/%s)\n' \
+    "${_lead}" "${_tag}" "${_file##*/}"
+}
+
+_candidate_notes() {
+  local _tag="$1"
+  local _notes
+  _notes="$(_assemble "${_tag}")" || return 1
+  if ! grep -q '^- ' <<< "${_notes}"; then
+    err "REFUSING: the assembled notes for ${_tag} carry no entry." \
+        "Add an entry under ## [${_tag}] in ${_RN_FILE[${_tag}]}."
+    return 1
+  fi
+
+  local _source_entries _emitted_entries
+  _source_entries="$(_section_entries "${_tag}")" || return 1
+  _emitted_entries="$(_count_entries <<< "${_notes}")" || return 1
+  if (( _emitted_entries < _source_entries )); then
+    err "REFUSING: the assembled notes for ${_tag} carry" \
+        "${_emitted_entries} of the ${_source_entries} entry bullets their" \
+        "sections hold. Sections read: ${_tag}. The merge files" \
+        "entries under the category heading above them, so an entry it" \
+        "could not place is an entry nobody is told is missing -- and the" \
+        "release job publishes this body alone" \
+        "(generate_release_notes: false), so there is no second source for" \
+        "it. If a link definition sits above an entry in one of these" \
+        "sections, move it to the end of the file: the merge stops reading" \
+        "a section there. Otherwise fix the assembler, not the changelog."
+    return 1
+  fi
+  printf '%s' "${_notes}"
+}
+
+_print_notes() {
+  local _tag="$1" _notes="$2" _size
+  _size="$(LC_ALL=C printf '%s' "${_notes}" | wc -c)"
+  if (( _size > _RELEASE_NOTES_MAX )); then
+    if [[ "${_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes, over ${_RELEASE_NOTES_MAX}." \
+          "Shorten the summary and upgrade steps before the first category in ${_RN_FILE[${_tag}]}."
+      return 1
+    fi
+    err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes," \
+        "over GitHub's ${_RELEASE_NOTES_MAX}-character release body limit." \
+        "Sections read: ${_tag}. action-gh-release would reject this" \
+        "with a 422 at tag push, after every gate has passed. Truncating" \
+        "silently is not the alternative: a release page missing entries" \
+        "nobody was told were dropped is the failure this script exists to" \
+        "stop. Shorten the entries -- the 700-character cap the changelog" \
+        "lint applies to [Unreleased] keeps a release written under it well" \
+        "clear of this."
+    return 1
+  fi
+  printf '%s\n' "${_notes}"
+}
+
 main() {
-  # Strict mode here, not at file scope: the file is sourceable.
   set -euo pipefail
 
   local _tag="${1:-}"
@@ -300,60 +316,13 @@ main() {
     return 1
   fi
 
-  local -a _sources=("${_tag}")
-  if [[ "${_tag}" != *-* ]]; then
-    local _rc
-    while IFS= read -r _rc; do
-      [[ -n "${_rc}" ]] && _sources+=("${_rc}")
-    done < <(_rc_tags "${_tag}")
-  fi
-
   local _notes
-  _notes="$(_assemble "${_sources[@]}")"
-  if ! grep -q '^- ' <<< "${_notes}"; then
-    err "REFUSING: the assembled notes for ${_tag} carry no entry." \
-        "Sections read: ${_sources[*]}. A promoted release whose section" \
-        "only points at its RCs needs those RC sections present to union."
-    return 1
+  if [[ "${_tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    _notes="$(_final_notes "${_tag}")" || return 1
+  else
+    _notes="$(_candidate_notes "${_tag}")" || return 1
   fi
-
-  # Every entry the sections hold must reach the body.
-  local _source_entries=0 _emitted_entries _rc_entries
-  local _source
-  for _source in "${_sources[@]}"; do
-    _rc_entries="$(_section_entries "${_source}")"
-    _source_entries=$(( _source_entries + _rc_entries ))
-  done
-  _emitted_entries="$(_count_entries <<< "${_notes}")"
-  if (( _emitted_entries < _source_entries )); then
-    err "REFUSING: the assembled notes for ${_tag} carry" \
-        "${_emitted_entries} of the ${_source_entries} entry bullets their" \
-        "sections hold. Sections read: ${_sources[*]}. The merge files" \
-        "entries under the category heading above them, so an entry it" \
-        "could not place is an entry nobody is told is missing -- and the" \
-        "release job publishes this body alone" \
-        "(generate_release_notes: false), so there is no second source for" \
-        "it. If a link definition sits above an entry in one of these" \
-        "sections, move it to the end of the file: the merge stops reading" \
-        "a section there. Otherwise fix the assembler, not the changelog."
-    return 1
-  fi
-  # Bytes, which is at least the character count GitHub caps.
-  local _size
-  _size="$(LC_ALL=C printf '%s' "${_notes}" | wc -c)"
-  if (( _size > _RELEASE_NOTES_MAX )); then
-    err "REFUSING: the assembled notes for ${_tag} are ${_size} bytes," \
-        "over GitHub's ${_RELEASE_NOTES_MAX}-character release body limit." \
-        "Sections read: ${_sources[*]}. action-gh-release would reject this" \
-        "with a 422 at tag push, after every gate has passed. Truncating" \
-        "silently is not the alternative: a release page missing entries" \
-        "nobody was told were dropped is the failure this script exists to" \
-        "stop. Shorten the entries -- the 700-character cap the changelog" \
-        "lint applies to [Unreleased] keeps a release written under it well" \
-        "clear of this."
-    return 1
-  fi
-  printf '%s\n' "${_notes}"
+  _print_notes "${_tag}" "${_notes}"
 }
 
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then

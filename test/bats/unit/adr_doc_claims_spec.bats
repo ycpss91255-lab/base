@@ -1304,3 +1304,208 @@ _adr_conclusion_tallies() {
   [[ -z "${_bad}" ]] \
     || fail "${ADR_INDEX_REL} uses verdicts its own vocabulary table does not define:${_bad}"
 }
+
+_readme_lint_layout_check() {
+  local _repo="${1:-${REPO}}" _f _count=0 _bad=''
+  [[ -d "${_repo}/test/lint" ]] && return 0
+  for _f in "${_repo}/README.md" "${_repo}"/doc/readme/README.*.md; do
+    [[ -f "${_f}" ]] || continue
+    _count=$(( _count + 1 ))
+    if grep -Eq '(^|[^/A-Za-z0-9_-])test/lint(/|[^A-Za-z0-9_]|$)' "${_f}"; then
+      _bad+=" ${_f#"${_repo}"/}"
+    fi
+  done
+  if [[ "${_count}" -lt 1 ]]; then
+    printf 'no README files found under %s\n' "${_repo}"
+    return 1
+  fi
+  if [[ -n "${_bad}" ]]; then
+    printf 'README files naming missing test/lint/:%s\n' "${_bad}"
+    return 1
+  fi
+}
+
+@test "lint layout: README check fails when test/lint is absent and a README names 'test/lint/<tool>/' (#2551)" {
+  mkdir -p "${SCRATCH}/repo/doc/readme"
+  printf 'Specs at test/bats/unit/ and linters at `test/lint/<tool>/`.\n' > "${SCRATCH}/repo/README.md"
+  printf 'See script/test/drivers/ and dist/.hadolint.yaml.\n' > "${SCRATCH}/repo/doc/readme/README.ja.md"
+  run _readme_lint_layout_check "${SCRATCH}/repo"
+  assert_failure
+  assert_output --partial 'README.md'
+  refute_output --partial 'README.ja.md'
+}
+
+@test "lint layout: README check ignores script/test/lint_* paths and lifts when test/lint exists (#2551)" {
+  mkdir -p "${SCRATCH}/clean/doc/readme" "${SCRATCH}/withdir/test/lint"
+  printf 'Checker: `script/test/lint_bare_stderr.sh` and `script/test/drivers/`.\n' > "${SCRATCH}/clean/README.md"
+  printf 'Linters at `test/lint/<tool>/`.\n' > "${SCRATCH}/withdir/README.md"
+  run _readme_lint_layout_check "${SCRATCH}/clean"
+  assert_success
+  run _readme_lint_layout_check "${SCRATCH}/withdir"
+  assert_success
+}
+
+@test "README: no README claims 'test/lint/' when test/lint directory does not exist (#2551)" {
+  assert_spec_subject "${REPO}/README.md" "the root README"
+  assert_spec_subject_dir "${REPO}/doc/readme" "the translated READMEs"
+  run _readme_lint_layout_check "${REPO}"
+  assert_success
+}
+
+readonly _ADR_LINT_AMEND_AWK='
+  function _has_amend(s,   lc) {
+    lc = tolower(s)
+    return (lc ~ /amend/ || s ~ /修訂/ || s ~ /修正案/)
+  }
+  function _has_header(s) {
+    return _has_amend(s) \
+      && (s ~ /base#2551/) \
+      && (s ~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/)
+  }
+  function _has_paths(s) {
+    return (s ~ /test\/lint/) \
+      && (s ~ /dist\/\.hadolint\.yaml/) \
+      && (s ~ /script\/test\/drivers\//)
+  }
+  function _check(buf) {
+    if (buf != "" && _has_header(buf) && _has_paths(buf)) ok = 1
+  }
+  function _flush() {
+    _check(p_buf); p_buf = ""
+    _check(q_buf); q_buf = ""
+  }
+  function _flush_sec() {
+    if (in_sec) _check(sec_buf)
+    in_sec = 0; sec_buf = ""
+  }
+  /^#+[[:space:]]/ {
+    _flush(); _flush_sec()
+    if (_has_amend($0)) { in_sec = 1; sec_buf = $0 }
+    next
+  }
+  in_sec { sec_buf = sec_buf "\n" $0 }
+  /^>[[:space:]]*$/ { _flush(); next }
+  /^>/ {
+    _check(p_buf); p_buf = ""
+    q_buf = (q_buf == "") ? $0 : (q_buf "\n" $0)
+    next
+  }
+  { _check(q_buf); q_buf = "" }
+  /^[[:space:]]*$/ { _check(p_buf); p_buf = ""; next }
+  /^- / && p_buf != "" { _check(p_buf); p_buf = "" }
+  { p_buf = (p_buf == "") ? $0 : (p_buf "\n" $0) }
+  END { _flush(); _flush_sec(); exit (ok ? 0 : 1) }
+'
+
+_adr_lint_layout_amendment_ok() {
+  awk "${_ADR_LINT_AMEND_AWK}" "${1}"
+}
+
+_adr_lint_layout_check() {
+  local _repo="${1:-${REPO}}" _f _checked=0 _bad=''
+  [[ -d "${_repo}/test/lint" ]] && return 0
+  for _f in "${_repo}/doc/adr"/[0-9]*.md; do
+    [[ -f "${_f}" ]] || continue
+    grep -qF 'test/lint/' "${_f}" || continue
+    _checked=$(( _checked + 1 ))
+    if ! _adr_lint_layout_amendment_ok "${_f}"; then
+      _bad+=" $(basename -- "${_f}")"
+    fi
+  done
+  if [[ "${_checked}" -lt 1 ]]; then
+    printf "no ADR under %s/doc/adr names 'test/lint/'\n" "${_repo}"
+    return 1
+  fi
+  if [[ -n "${_bad}" ]]; then
+    printf "ADRs naming 'test/lint/' without a dated base#2551 amendment pointing to dist/.hadolint.yaml and script/test/drivers/:%s\n" "${_bad}"
+    return 1
+  fi
+}
+
+_adr_index_lint_layout_check() {
+  local _repo="${1:-${REPO}}" _f _num _row _lc _checked=0 _bad=''
+  [[ -d "${_repo}/test/lint" ]] && return 0
+  for _f in "${_repo}/doc/adr"/[0-9]*.md; do
+    [[ -f "${_f}" ]] || continue
+    grep -qF 'test/lint/' "${_f}" || continue
+    _checked=$(( _checked + 1 ))
+    _num="$(basename -- "${_f}")"
+    _num="${_num%%-*}"
+    _row="$(grep -E "^\| ${_num} " "${_repo}/doc/adr/README.md" || true)"
+    _lc="${_row,,}"
+    if [[ "${_row}" != *'test/lint'* || "${_row}" != *'#2551'* ]] \
+       || [[ "${_lc}" != *amend* && "${_row}" != *修訂* && "${_row}" != *修正案* ]]; then
+      _bad+=" ${_num}"
+    fi
+  done
+  if [[ "${_checked}" -lt 1 ]]; then
+    printf "no ADR under %s/doc/adr names 'test/lint/'\n" "${_repo}"
+    return 1
+  fi
+  if [[ -n "${_bad}" ]]; then
+    printf "%s audit rows missing the #2551 'test/lint' amendment note:%s\n" "${ADR_INDEX_REL}" "${_bad}"
+    return 1
+  fi
+}
+
+@test "lint layout: FAILS an ADR naming 'test/lint/' with only an unrelated dated amendment (#2551)" {
+  local _adr
+  _adr="$(_write_adr unrelated_amend.md \
+    '# Layout' \
+    '' \
+    '> **Amendment (#781, 2026-06-30):** `test/lint/<tool>/` still stands.' \
+    '' \
+    '## Decision' \
+    '' \
+    'Each linter has `test/lint/<tool>/` owned by `script/test/drivers/<tool>.sh`,' \
+    'and `.hadolint.yaml` leaves `dist/.hadolint.yaml`.')"
+  run _adr_lint_layout_amendment_ok "${_adr}"
+  assert_failure
+}
+
+@test "lint layout: PASSES an ADR carrying a dated base#2551 amendment in blockquote or heading (#2551)" {
+  local _bq _hd
+  _bq="$(_write_adr dated_amend.md \
+    '# Layout' \
+    '' \
+    '> **Amendment (#781, 2026-06-30):** `test/lint/<tool>/` still stands.' \
+    '>' \
+    '> **Amendment (base#2551, 2026-12-30):** `test/lint/<tool>/` was never implemented.' \
+    '> Hadolint config stays at `dist/.hadolint.yaml` and linters run via `script/test/drivers/`.')"
+  run _adr_lint_layout_amendment_ok "${_bq}"
+  assert_success
+
+  _hd="$(_write_adr heading_amend.md \
+    '# Layout' \
+    '' \
+    '### 2026-12-30 修訂（base#2551）' \
+    '' \
+    '`test/lint/<tool>/` 從未實作，設定位於 `dist/.hadolint.yaml`，檢查由 `script/test/drivers/` 執行。')"
+  run _adr_lint_layout_amendment_ok "${_hd}"
+  assert_success
+}
+
+@test "lint layout: ADR and index checks lift when test/lint directory exists (#2551)" {
+  mkdir -p "${SCRATCH}/withlint/test/lint" "${SCRATCH}/withlint/doc/adr"
+  printf 'Linters at `test/lint/<tool>/`.\n' > "${SCRATCH}/withlint/doc/adr/00000012-layout.md"
+  printf '| 00000012 -- layout | keep | invariant 7 | old note |\n' > "${SCRATCH}/withlint/doc/adr/README.md"
+  run _adr_lint_layout_check "${SCRATCH}/withlint"
+  assert_success
+  run _adr_index_lint_layout_check "${SCRATCH}/withlint"
+  assert_success
+}
+
+@test "doc/adr: every record naming 'test/lint/' carries a dated base#2551 amendment when test/lint is absent (#2551)" {
+  if [[ ! -d "${REPO}/test/lint" ]]; then
+    assert_spec_subject "${REPO}/dist/.hadolint.yaml" "the actual Hadolint config"
+    assert_spec_subject_dir "${REPO}/script/test/drivers" "the actual lint drivers"
+  fi
+  run _adr_lint_layout_check "${REPO}"
+  assert_success
+}
+
+@test "adr index: every record naming 'test/lint/' records that amendment in its audit row when test/lint is absent (#2551)" {
+  assert_spec_subject "${ADR_DIR}/README.md" "the ADR index"
+  run _adr_index_lint_layout_check "${REPO}"
+  assert_success
+}
