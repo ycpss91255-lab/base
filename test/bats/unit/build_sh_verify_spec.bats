@@ -474,3 +474,106 @@ EOF
   assert_success
   refute_output --partial "verification:"
 }
+
+_seed_rt_dockerfile() {
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM ubuntu:24.04 AS runtime
+FROM runtime AS runtime-test
+RUN bash -c "whoami && bash /usr/local/lib/base/smoke.sh"
+EOF
+}
+
+_assert_rt_compose_overlay_argv() {
+  local _compose_line
+  assert_compose_verb_target build runtime-test
+  _compose_line="$(printf '%s\n' "${lines[@]}" | grep -F 'docker compose ' | grep -E '[[:space:]]build([[:space:]]|$)')"
+  assert_regex "${_compose_line}" "-f ${SANDBOX}/compose\\.yaml .*(-f|--file)[ =][^[:space:]]+ .*build "
+}
+
+@test "build.sh runtime-test: executed stage builds via overlay, pins plain progress, and reports executed steps (#2933)" {
+  _seed_rt_dockerfile
+  DOCKER_BUILD_OUTPUT="$(cat <<'EOF'
+#9 [runtime-test 2/2] RUN bash -c "whoami && bash /usr/local/lib/base/smoke.sh"
+#9 0.312 tester
+#9 DONE 1.2s
+EOF
+)"
+  export DOCKER_BUILD_OUTPUT
+  export BUILDKIT_PROGRESS=tty
+  run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  narrow_to_report
+  assert_output --partial "executed all 1 step(s) of its verification stage"
+  run cat "${DOCKER_PROGRESS_LOG}"
+  assert_output "plain"
+  run cat "${DOCKER_ARGV_LOG}"
+  _assert_rt_compose_overlay_argv
+}
+
+@test "build.sh runtime-test: fully CACHED stage builds via overlay and warns that nothing ran (#2933)" {
+  _seed_rt_dockerfile
+  DOCKER_BUILD_OUTPUT="$(cat <<'EOF'
+#9 [runtime-test 2/2] RUN bash -c "whoami && bash /usr/local/lib/base/smoke.sh"
+#9 CACHED
+EOF
+)"
+  export DOCKER_BUILD_OUTPUT
+  run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  narrow_to_report
+  assert_output --partial "WARN"
+  assert_output --partial "CACHED"
+  assert_output --partial "nothing ran in this invocation"
+  run cat "${DOCKER_ARGV_LOG}"
+  _assert_rt_compose_overlay_argv
+}
+
+@test "build.sh runtime-test: failed check exits non-zero without pass report and cleans up overlay (#2933)" {
+  _seed_rt_dockerfile
+  local _tmp="${TEMP_DIR}/failtmp"
+  mkdir -p "${_tmp}"
+  export RT_FAIL_OVERLAY="${TEMP_DIR}/fail.overlay"
+  rm -f "${RT_FAIL_OVERLAY}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'docker %s\n' "$*" >> "${DOCKER_ARGV_LOG}"
+if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]]; then
+  exit 1
+fi
+if [[ "${1:-}" == "compose" ]]; then
+  _files=()
+  _is_build=0
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -f|--file) _files+=("${2:-}"); shift 2 ;;
+      --file=*)  _files+=("${1#--file=}"); shift ;;
+      build)     _is_build=1; break ;;
+      *)         shift ;;
+    esac
+  done
+  if (( _is_build )); then
+    if (( ${#_files[@]} >= 2 )); then
+      printf '%s\n' "${_files[1]}" > "${RT_FAIL_OVERLAY}"
+    fi
+    printf '#9 [runtime-test 2/2] RUN bash -c "false"\n'
+    printf '#9 ERROR: process "/bin/sh -c false" did not complete successfully: exit code: 1\n'
+    exit 17
+  fi
+fi
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  TMPDIR="${_tmp}" run bash "${SANDBOX}/build.sh" runtime-test
+  assert_failure 17
+  refute_output --partial "verification:"
+  run cat "${DOCKER_ARGV_LOG}"
+  _assert_rt_compose_overlay_argv
+  assert [ -s "${RT_FAIL_OVERLAY}" ]
+  assert [ ! -e "$(cat "${RT_FAIL_OVERLAY}")" ]
+  assert_equal "$(ls -A "${_tmp}")" ""
+}
