@@ -6830,7 +6830,7 @@ here with no daemon.
 | `tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)` | - |
 | `tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)` | - |
 
-### test/bats/unit/project_reclaim_spec.bats (44)
+### test/bats/unit/project_reclaim_spec.bats (57)
 
 | Test | Description |
 |------|-------------|
@@ -6878,6 +6878,19 @@ here with no daemon.
 | `an image whose DEAD checkout path contains a newline IS retired` | the pair to the case above. Read wrongly in either direction the rule is broken, so both directions are pinned. |
 | `an unreadable image listing retires nothing` | read as "nothing is labelled", a failed listing turns a broken daemon connection into a reason to delete. |
 | `a dry run names the image it would retire and removes nothing` | the mode an operator uses to check the rule before trusting it with the removal, so it must name the victim rather than only counting it. |
+| `prune keeps a network behind a closed parent and reports one uncertain path` | - |
+| `prune keeps an image behind a closed parent and reports one uncertain path` | - |
+| `prune keeps both artifacts behind a closed ancestor` | - |
+| `prune keeps both artifacts for a dangling checkout link` | - |
+| `prune keeps both artifacts below a dangling link` | - |
+| `prune dry run reports inaccessible paths without previewing removals` | - |
+| `prune collects missing checkouts below a directory or a regular file` | - |
+| `prune still collects confirmed orphans alongside uncertain paths` | - |
+| `prune keeps both artifacts behind a listable directory it cannot enter` | - |
+| `prune keeps both artifacts behind a closed directory named with a final newline` | - |
+| `prune keeps both artifacts for a dangling checkout link with a trailing slash` | - |
+| `prune collects a missing checkout below an enterable directory it cannot list` | - |
+| `prune keeps the root directory and collects a missing checkout directly below it` | - |
 
 ### test/bats/unit/project_wait_spec.bats (14)
 
