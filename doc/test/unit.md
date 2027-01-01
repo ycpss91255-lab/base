@@ -1428,7 +1428,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (37)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
@@ -1463,6 +1463,8 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: two offending commits in one range are both listed (base#1989)` | The output has to list every offending commit, not the first one. A check that exited on its first hit would name only one of two offenders, so this pins both shas with their marker labels in one range (base#1989). |
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
+| `check_commit_attribution.sh: a range whose middle commit cannot be read fails and says the commits cannot be listed (base#3249)` | - |
+| `check_commit_attribution.sh: a range whose base and head are the same commit passes with a zero count (base#3249)` | - |
 | `check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)` | - |
 | `check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)` | - |
 | `check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)` | - |
@@ -4419,7 +4421,7 @@ Time anchor: created_at 2026-11-28T10:00:00Z is epoch 1795860000 (taken from
 | `generated-workflow-actions: a generator that is not named *.sh is scanned (#987)` | A *.sh glob is a roster of file shapes, and the non-vacuity backstop cannot notice the gap because the one known generator keeps the count at 1 |
 | `generated-workflow-actions: ignores an UNTRACKED generator (#987)` | This driver shares the pin registry's walk, so an untracked generator is outside its population too -- one population, not two that can drift (#987) |
 
-### test/bats/unit/ghcr_cleanup_yaml_spec.bats (44)
+### test/bats/unit/ghcr_cleanup_yaml_spec.bats (48)
 
 Structural assertions for this repo's GHCR package-DELETION surface, DERIVED
 from `.github/workflows/` by the deletion operation a workflow performs
@@ -4448,12 +4450,6 @@ header names both on purpose, to say why they are absent.
 `older-than` keeps a retention window, `exclude-tags` preserves the tags
 downstream Dockerfiles pin, `validate` surfaces a lost platform child in the
 log, and the tagged / partial-image rules stay off.
-
-- **Dry-run defaults.** Enforcement is opt-in through the
-`GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run deletes
-nothing until a human has read a dry run. `dry-run` is resolved in a step
-rather than an `a && b || c` expression, because that idiom collapses to `c`
-exactly on the dispatch-with-dry-run-false branch.
 
 - **Scope and pinning.** One owner, one package, no wildcard expansion; the
 action pinned to an immutable commit SHA rather than a floating tag a third
@@ -4493,11 +4489,15 @@ party can move under a job holding `packages: write`.
 | `ghcr-cleanup.yaml: keeps a retention window via older-than` | Without it, a run overlapping a release eats the by-digest pushes pre-merge |
 | `ghcr-cleanup.yaml: preserves the tags downstream consumers pin` | `latest`, `main` and the `v*` series are a strict preserve list |
 | `ghcr-cleanup.yaml: enables the post-run multi-arch validate scan` | A lost platform child shows in the log, not at someone's `docker pull` |
-| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | The rollout safety net cannot be removed by flipping one literal |
+| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | Hardcoding false bypasses the schedule pause and manual preview |
 | `ghcr-cleanup.yaml: workflow_dispatch dry-run input defaults to true` | A manual run previews unless the operator asks otherwise |
-| `ghcr-cleanup.yaml: scheduled runs stay dry until GHCR_CLEANUP_ENFORCE opts in` | An unfinished rollout costs sprawl, never a broken tag |
 | `ghcr-cleanup.yaml: a dispatch deletes only on a literal false, not on anything-but-true` | Fail-safe, not fail-open: an unexpected input value resolves to dry-run |
+| `ghcr-cleanup.yaml: a dispatch ignores the schedule pause switch` | - |
 | `ghcr-cleanup.yaml: resolves dry-run in a step, not an && \|\| expression` | `a && b \|\| c` collapses to `c` on the one branch that deletes |
+| `ghcr-cleanup.yaml: scheduled cleanup deletes by default` | - |
+| `ghcr-cleanup.yaml: events other than schedule and workflow_dispatch stay dry` | - |
+| `ghcr-cleanup.yaml: paused cleanup warns and stays dry` | - |
+| `ghcr-cleanup.yaml: unknown enforcement warns and stays dry` | - |
 | `ghcr-cleanup.yaml: targets exactly the test-tools package` | One owner, one package: the one base publishes and owns |
 | `ghcr-cleanup.yaml: does not enable wildcard package expansion` | `expand-packages` would widen this to every package in the org |
 | `ghcr-cleanup.yaml: runs on a cron schedule` | The job is scheduled, not merely dispatchable |
@@ -9318,6 +9318,20 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `setup rejects missing option values before changing files or calling docker (#2858)` | - |
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
+
+### test/bats/unit/setup_privileged_empty_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `apply defaults missing privileged to false without warning (#2669)` | - |
+| `apply keeps explicit false without warning (#2669)` | - |
+| `apply inherits true when the stage omits privileged (#2669)` | - |
+| `apply inherits true when the stage clears privileged (#2669)` | - |
+| `set rejects empty security.privileged without changing setup.toml (#2669)` | - |
+| `apply warns once and uses false for empty privileged in English (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Traditional Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Simplified Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Japanese (#2669)` | - |
 
 ### test/bats/unit/setup_set_comments_spec.bats (17)
 

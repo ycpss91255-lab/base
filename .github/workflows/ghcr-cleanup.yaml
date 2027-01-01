@@ -80,26 +80,6 @@ run-name: >-
 # the action logs the ID of every version it deletes, so a wrong delete
 # is recoverable rather than terminal.
 #
-# ── Rollout: dry-run is the default until a human opts in ────────────
-#
-# A destructive scheduled job that nobody has ever watched run is the
-# thing to be afraid of here, so enforcement is opt-in rather than
-# opt-out:
-#
-#   1. Merge. The weekly schedule immediately starts running in DRY-RUN
-#      and logs what it would delete, deleting nothing.
-#   2. Read a run's "would delete" list. Confirm it names only untagged
-#      orphans -- no `latest` / `main` / `vX.Y.Z`, and no digest those
-#      tags reference.
-#   3. Set the repository variable `GHCR_CLEANUP_ENFORCE` to `true`
-#      (Settings -> Secrets and variables -> Actions -> Variables). From
-#      the next scheduled run on, the cleanup deletes for real.
-#
-# Until step 3 the workflow cannot delete anything on a schedule, so
-# forgetting step 2 costs continued sprawl, never a broken tag. A manual
-# `workflow_dispatch` keeps its own `dry-run` input (defaulting to true)
-# so a one-off real clean is possible without flipping the variable.
-#
 # Scope is deliberately ONE package: `test-tools`, which base publishes
 # and owns. No wildcard, no `expand-packages`. Other packages in the org
 # are their own repos' business.
@@ -171,14 +151,12 @@ jobs:
             else
               dry_run="true"
             fi
-          elif [[ "${ENFORCE}" == "true" ]]; then
+          elif [[ "${EVENT}" == "schedule" && ( -z "${ENFORCE}" || "${ENFORCE}" == "true" ) ]]; then
             dry_run="false"
           else
             dry_run="true"
-            echo "::notice::Scheduled run is DRY-RUN: repository variable" \
-              "GHCR_CLEANUP_ENFORCE is not set to 'true'. Nothing will be" \
-              "deleted. Review the list below, then set the variable to" \
-              "enable real deletions."
+            echo "::warning::Scheduled cleanup is paused (DRY-RUN). Nothing will be deleted." \
+              "GHCR_CLEANUP_ENFORCE is 'false' or invalid. Unset it or set it to 'true' to resume."
           fi
           printf 'dry-run=%s\n' "${dry_run}" >> "${GITHUB_OUTPUT}"
           echo "dry-run=${dry_run} (event=${EVENT})"
