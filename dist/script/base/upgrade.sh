@@ -456,7 +456,7 @@ _abort_failed_subtree_pull() {
     _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. A conflict here means ${TEMPLATE_REL}/ carries local edits that clash with ${_target} — the subtree is upstream-managed, so move those edits out of it and retry."
   fi
 
-  _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. This is not a conflict: no merge was started. The git message above says why -- for example uncommitted changes, ${_target} missing from ${TEMPLATE_REMOTE}, or no network."
+  _error upgrade_subtree_pull_failed "git subtree pull failed (exit ${_rc}); nothing was committed and the repo is unchanged. This is not a conflict: no merge was started. The git message above says why -- for example uncommitted changes, ${_target} missing from the remote, or no network."
 }
 
 # _upgrade_dfm_ran_file_cleanup

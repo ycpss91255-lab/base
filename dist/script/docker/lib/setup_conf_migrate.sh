@@ -120,7 +120,7 @@ _setup_conf_git_can_stage() {
   [[ -n "${_abs}" ]] || return 1
   [[ "${_top}" == "${_abs}" ]] && return 0
   [[ -n "${TEMPLATE_REL:-}" ]] || return 1
-  git -C "${_abs}" ls-files --error-unmatch -- "${TEMPLATE_REL}/.version" \
+  git -C "${_abs}" --literal-pathspecs ls-files --error-unmatch -- "${TEMPLATE_REL}/.version" \
     > /dev/null 2>&1
 }
 
