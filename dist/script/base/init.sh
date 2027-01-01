@@ -14,11 +14,6 @@
 #
 # Steady-state users call `just base init`; the raw path above is only the
 # one-time bootstrap before `just` is wired up.
-#
-# Auto-detects:
-#   - Carries a published signal (`--list-existing-repo-signals`; today
-#     `Dockerfile`) → existing repo: create symlinks
-#   - Carries none of them → new repo: generate full project structure
 
 # Only set strict mode when running directly; when sourced, respect caller's settings
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
@@ -521,6 +516,21 @@ _smoke_test_count() {
   printf '%s\n' "${_sum}"
 }
 
+_init_seed_file() {
+  local path="$1"
+  if [[ -e "${path}" || -L "${path}" ]]; then
+    _log_warn init init_user_file_kept "display=  Keeping your own ${path}" "path=${path}"
+    return 0
+  fi
+  if [[ -n "${2:-}" ]]; then
+    cp "$2" "${path}"
+    chmod +x "${path}"
+  else
+    cat > "${path}"
+  fi
+  _log "  Created ${path}"
+}
+
 _create_new_repo() {
   local ref="${1:-main}"
   local name=""
@@ -536,9 +546,7 @@ _create_new_repo() {
 
   # script/entrypoint.sh
   mkdir -p script
-  cp "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh" script/entrypoint.sh
-  chmod +x script/entrypoint.sh
-  _log "  Created script/entrypoint.sh"
+  _init_seed_file script/entrypoint.sh "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh"
 
   # test/bats/smoke/<stage>/ -- per-Dockerfile-stage smoke tree, tool-first
   # (bats layer), mirroring .base/dist/test/bats/smoke/. shared/ runs on
@@ -552,7 +560,7 @@ _create_new_repo() {
   # the runtime split is enabled. Mirrors the dist smoke tree 1:1 (S3).
   mkdir -p test/bats/smoke/shared test/bats/smoke/devel-test \
     test/bats/smoke/runtime-test
-  cat > "test/bats/smoke/shared/${name}_env.bats" <<BATS
+  _init_seed_file "test/bats/smoke/shared/${name}_env.bats" <<BATS
 #!/usr/bin/env bats
 #
 # Repo-specific runtime smoke tests. Exercise the \`devel\` image built
@@ -581,24 +589,9 @@ BATS
   # repo migrated onto this layout cannot end up with different
   # placeholders (ADR-00000028).
   _smoke_seed_stage_dirs "${REPO_ROOT}"
-  _log "  Created test/bats/smoke/shared/${name}_env.bats"
 
-  # .github/workflows/main.yaml
-  #
-  # Emitted HERE and nowhere else, so the job-scoped grant below reaches
-  # newly created repos only, and that was checked rather than assumed.
-  # An existing repo's main.yaml is its own hand-maintained file (extra
-  # jobs, a pinned tag), so init deliberately never rewrites it -- and the
-  # never-overwrite shape used for base-version-monitor.yaml would be a
-  # no-op on a repo that already has the file, which every already-seeded
-  # downstream does. This function is also unreachable through
-  # bootstrap.sh today: the template ships a Dockerfile, so init takes the
-  # existing-repo branch instead. Re-granting an already-seeded downstream
-  # is delivery work tracked on its own, not this seed's; both halves of
-  # the boundary are pinned in
-  # test/bats/integration/init_new_repo_spec.bats.
   mkdir -p .github/workflows
-  cat > .github/workflows/main.yaml <<YAML
+  _init_seed_file .github/workflows/main.yaml <<YAML
 name: Main CI/CD
 
 on:
@@ -636,7 +629,6 @@ jobs:
     with:
       archive_name_prefix: ${name}
 YAML
-  _log "  Created .github/workflows/main.yaml"
 
   # .github/workflows/base-version-monitor.yaml (per-repo upgrade reminder)
   _sync_base_monitor_workflow
@@ -665,7 +657,7 @@ YAML
 
   # doc/
   mkdir -p doc/test doc/changelog
-  cat > README.md <<MD
+  _init_seed_file README.md <<MD
 # ${name}
 
 **[English](README.md)** | **[繁體中文](doc/README.zh-TW.md)** | **[简体中文](doc/README.zh-CN.md)** | **[日本語](doc/README.ja.md)**
@@ -682,13 +674,12 @@ See [TEST.md](doc/test/TEST.md) for details.
 MD
 
   for lang_file in "README.zh-TW.md" "README.zh-CN.md" "README.ja.md"; do
-    cat > "doc/${lang_file}" <<MD
+    _init_seed_file "doc/${lang_file}" <<MD
 # ${name}
 
 **[English](../README.md)** | **[繁體中文](README.zh-TW.md)** | **[简体中文](README.zh-CN.md)** | **[日本語](README.ja.md)**
 MD
   done
-  _log "  Created README.md + doc/ translations"
 
   # TEST.md figures are DERIVED, never hardcoded: count `^@test` across the
   # smoke specs just generated (same source of truth as sync-doc-counts.sh)
@@ -699,7 +690,7 @@ MD
   local _smoke_total _shared_n
   _smoke_total="$(_smoke_test_count)"
   _shared_n="$(grep -cE '^@test' "${_smoke_spec}" 2>/dev/null || true)"
-  cat > doc/test/TEST.md <<MD
+  _init_seed_file doc/test/TEST.md <<MD
 # TEST.md
 
 Smoke tests: **${_smoke_total:-0} tests** total.
@@ -720,9 +711,8 @@ truth) -- regenerate it when you add or remove specs.
 | \`entrypoint.sh is installed and executable\` | Entrypoint present + executable |
 | \`bash is available on PATH\` | bash resolvable on PATH |
 MD
-  _log "  Created doc/test/TEST.md"
 
-  cat > doc/changelog/CHANGELOG.md <<MD
+  _init_seed_file doc/changelog/CHANGELOG.md <<MD
 # Changelog
 
 ## [Unreleased]
@@ -730,7 +720,6 @@ MD
 ### Added
 - Initial release
 MD
-  _log "  Created doc/changelog/CHANGELOG.md"
 
   # hook scaffolding under script/hooks/{pre,post}/.
   _create_hook_stubs
@@ -2158,7 +2147,7 @@ Usage: ./<subtree-prefix>/init.sh [--lang <en|zh-TW|zh-CN|ja>]
 Initialize a repo with the template subtree. Auto-detects:
   - Carries a signal (--list-existing-repo-signals) → create symlinks,
     then run setup.sh
-  - Carries none of them → generate full project structure, then run
+  - Carries none of them → create missing project files, then run
     setup.sh
 
 The subtree prefix is taken from init.sh's own directory; the standard

@@ -1428,7 +1428,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (37)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
@@ -1463,6 +1463,8 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: two offending commits in one range are both listed (base#1989)` | The output has to list every offending commit, not the first one. A check that exited on its first hit would name only one of two offenders, so this pins both shas with their marker labels in one range (base#1989). |
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
+| `check_commit_attribution.sh: a range whose middle commit cannot be read fails and says the commits cannot be listed (base#3249)` | - |
+| `check_commit_attribution.sh: a range whose base and head are the same commit passes with a zero count (base#3249)` | - |
 | `check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)` | - |
 | `check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)` | - |
 | `check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)` | - |
@@ -2042,7 +2044,7 @@ hint, default `$SHELL` detection, and uninstall.
 | `install zsh fails with a read error and keeps _just when cmp exits 2 (#2956)` | - |
 | `install replaces a symbolic link even to the same content, for every shell (#2956)` | - |
 
-### test/bats/unit/compose_emit/blocks_spec.bats (42)
+### test/bats/unit/compose_emit/blocks_spec.bats (43)
 
 Covers the per-service compose emitter (`_emit_stage_service`) and its
 shared leaf-emitter sub-seams, hoisted out of `generate_compose_yaml`
@@ -2079,6 +2081,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_tmpfs_block: empty omits; entries emit tmpfs list` | tmpfs |
 | `_emit_tmpfs_block: items parse back as the exact input string (base#1651)` | base#1651 -- tmpfs items are written by their own loop, so a value with YAML syntax in it or an implicit non-string type must also parse back as the exact input string, not only the caps lists. |
 | `_emit_group_add_block: gated on gui AND non-empty groups; emits quoted gids` | #496 group_add |
+| `_emit_group_add_block: omit whitespace-only groups and keep a leading-space GID (base#3008)` | - |
 | `_emit_group_add_block: words parse back as the exact input string (base#1651)` | - |
 | `_emit_user_build_args: empty omits; entries emit KEY: ${KEY} pairs` | build args |
 | `_logging_svc_kv: seeds from global then overlays per-service (key-level merge)` | logging merge |
@@ -3332,7 +3335,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_spec.bats (18)
+### test/bats/unit/deploy_compose_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -3341,6 +3344,7 @@ not inherit it.
 | `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
 | `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
 | `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
+| `_generate_resolved_compose: forced GUI omits group_add for whitespace-only dri_groups (base#3008)` | - |
 | `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
 | `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
 | `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
@@ -3714,7 +3718,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (199)
+### test/bats/unit/dockerfile_migrate_spec.bats (207)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3796,6 +3800,14 @@ force-rewrite).
 | `migration (repo-smoke-copy): a test/smoke-prefixed sibling path is not the retired tree (#1044)` | A sibling merely prefixed by the retired name is not it |
 | `migration (repo-smoke-copy): detects a source only on a continuation line (#1044)` | A COPY is a statement, not a line: continuations count |
 | `migration (repo-smoke-copy): is registered, and after smoke-copy (#1044)` | Registered, and ordered after the migration whose path contains its own |
+| `migration (smoke-copy): CRLF single-line COPY matches LF, keeps CR, and is idempotent under every awk (#2756)` | - |
+| `migration (repo-smoke-copy): CRLF single-line COPY matches LF, keeps CR, and is idempotent under every awk (#2756)` | - |
+| `migration (smoke-copy): CRLF continued COPY matches LF, keeps CR, and is idempotent under every awk (#2756)` | - |
+| `migration (repo-smoke-copy): CRLF continued COPY matches LF, keeps CR, and is idempotent under every awk (#2756)` | - |
+| `migration (smoke-copy): mixed LF and CRLF preserves each line ending under every awk (#2756)` | - |
+| `migration (repo-smoke-copy): mixed LF and CRLF preserves each line ending under every awk (#2756)` | - |
+| `migration (smoke-copy): CRLF unresolvable specs stay unchanged, keep CR, and warn under every awk (#2756)` | - |
+| `migration (repo-smoke-copy): CRLF unresolvable specs stay unchanged, keep CR, and warn under every awk (#2756)` | - |
 | `migration (flat-to-dist): rewrites the flat lint-stage lib/wrapper COPYs (#915)` | - |
 | `migration (flat-to-dist): rewrites the flat config COPY (#915)` | - |
 | `migration (flat-to-dist): idempotent — detect false on an already-dist Dockerfile (#915)` | The rewrite inserts dist/ after .base/, so a pattern loose enough to match its own output would insert it again on the next upgrade. |
@@ -9318,6 +9330,20 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
+### test/bats/unit/setup_privileged_empty_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `apply defaults missing privileged to false without warning (#2669)` | - |
+| `apply keeps explicit false without warning (#2669)` | - |
+| `apply inherits true when the stage omits privileged (#2669)` | - |
+| `apply inherits true when the stage clears privileged (#2669)` | - |
+| `set rejects empty security.privileged without changing setup.toml (#2669)` | - |
+| `apply warns once and uses false for empty privileged in English (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Traditional Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Simplified Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Japanese (#2669)` | - |
+
 ### test/bats/unit/setup_set_comments_spec.bats (17)
 
 | Test | Description |
@@ -10291,7 +10317,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (189)
+### test/bats/unit/template_spec.bats (198)
 
 | Test | Description |
 |------|-------------|
@@ -10440,6 +10466,15 @@ the resolved subtree root means "this is the base template source itself".
 | `Dockerfile.example: every apt-retry.sh call sits on a FROM chain that copies the helper and 80-base-retries (base#1602)` | the retry helper and the `Acquire::Retries` config only help a layer whose image has them: a stage built from a fresh ${BASE_IMAGE} (the commented runtime-base) inherits nothing sys copied in, so its apt layer could not run the helper, base#1602. Every helper call, live and commented, must sit on a FROM chain that COPYs both files first; the design's config literal is `Acquire::Retries "3";`. The fixture is the negative control: a fresh `FROM ${BASE_IMAGE} AS r` calling the helper without the COPYs is flagged. |
 | `_df_apt_run_blocks sees a BuildKit heredoc apt layer (#951)` | pins the helper behind that relation against a scratch fixture: `RUN <<EOF` / `<<-'EOF'` carries no backslash continuations, so the block must be closed by its delimiter -- live and commented, order enforced inside it, and `<<<` opening nothing |
 | `Dockerfile.example commented runtime-base records its own manifest (#951)` | read from that stage's own window, since the same commented lines appear in devel's and builder's blocks: the optional fresh-`${BASE_IMAGE}` stage stays correct when uncommented |
+| `Enabled runtime stages declare variables before using them` | - |
+| `Enabled runtime stages pass hadolint` | - |
+| `Runtime account setup adds or renames groups and users independently` | - |
+| `Runtime changes an existing home group using the numeric GID` | - |
+| `Runtime leaves the home group untouched for a matching GID` | - |
+| `Runtime compares the requested GID with the old primary GID rather than the UID` | - |
+| `Runtime switches the primary group even without a home directory` | - |
+| `Runtime stops before changing home or sudoers when usermod fails` | - |
+| `Runtime fails before writing sudoers when the home group change fails` | - |
 | `.hadolint.yaml DL3008 ignore names its compensating control (#951)` | read from DL3008's own rationale block, and it must name the downstream repos the symlinked config reaches whose Dockerfile predates the manifest |
 | `the shipped smoke spec demands the manifest's VALUE and fails closed on half of one (#951)` | the shipped spec asserts a non-empty `base_image_ref` and a `sha256:<hex>`-shaped digest, and its precondition reads the Dockerfile that decides adoption rather than its own subject's absence |
 | `build-worker.yaml: runtime-test build forwards TEST_TOOLS_IMAGE (#647 prerequisite)` | runtime-test COPY --from=test-tools-stage needs the pinned image too |

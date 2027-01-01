@@ -49,6 +49,11 @@ at an inline ` #`, and a double-quoted one has `${...}` expanded.
 
 ## Adjusting config in the field (no rebuild)
 
+When you regenerate this folder, setup backs up each `config/` file that
+differs from its new default before replacing it. It prints the backup
+path (`.bak`, `.bak.1`, ...). Reapply any edits you still need from that copy.
+If a backup fails, setup stops without replacing any existing files.
+
 `config/` holds an editable copy of each file the component declared as
 operator-tunable (`config/<component>/deploy.manifest`). Edit a file under
 `config/`, then re-run `./deploy.sh up`: the mounted copy wins over the

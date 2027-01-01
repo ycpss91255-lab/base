@@ -231,16 +231,6 @@ _resolve_deploy_version() {
 # the runtime stage. Keeping one resolver means the field deploy can
 # never drift from what `apply` would produce for the same setup.toml.
 #
-# Pure resolution: it does NOT apply the `--gui` CLI / SETUP_GUI env
-# override (apply layers that on top of the returned gui_mode), it does
-# NOT resolve the detection-dependent enabled booleans (callers run
-# _resolve_gpu / _resolve_gui with their own host detection), and it does
-# NOT touch the WS_PATH / mount_1 migration or the device/volume
-# validation warnings (those stay apply-side -- dev-specific side
-# effects). The one intrinsic side effect kept here is the legacy
-# `[deploy] runtime` deprecation warning, since it is tied to
-# resolving gpu_runtime from the conf.
-#
 # Populated keys: build_network gpu_mode gpu_count gpu_caps
 #   gpu_runtime_mode gui_mode net_mode ipc_mode pid_mode network_name
 #   privileged restart_policy init watchdog_env_str dri_groups_str
@@ -313,7 +303,8 @@ _resolve_deploy_context() {
   _conf_get_into _RDC_CONF network pid          private _tmp; _rdc_out["pid_mode"]="${_tmp}"
   _conf_get_into _RDC_CONF network network_name ""      _tmp; _rdc_out["network_name"]="${_tmp}"
   # privileged opt-in -- default false when the key is absent.
-  _conf_get_into _RDC_CONF security privileged  false   _tmp; _rdc_out["privileged"]="${_tmp}"
+  _conf_get_into _RDC_CONF security privileged false _tmp
+  _resolve_deploy_privileged "${_tmp}" _rdc_out
 
   # [lifecycle] restart policy. DEPLOY-scoped (never devel, never a
   # `*-test` stage -- see _is_deployable_stage), so a single default
@@ -432,6 +423,17 @@ _resolve_deploy_context() {
   _collect_logging "${_rdc_base}" _logging_global_str _logging_per_svc_str
   _rdc_out["logging_global_str"]="${_logging_global_str}"
   _rdc_out["logging_per_svc_str"]="${_logging_per_svc_str}"
+}
+
+_resolve_deploy_privileged() {
+  local -n _rdp_ctx="${2:?}"
+  if _validate_privileged "${1-}"; then
+    _rdp_ctx["privileged"]="${1}"
+  else
+    _log_warn setup security_privileged_invalid \
+      "display=$(_setup_msg security privileged_invalid)" "fallback=false"
+    _rdp_ctx["privileged"]="false"
+  fi
 }
 
 _resolve_deploy_restart() {
@@ -886,6 +888,10 @@ suffix marks the local variant that is yours. To retune an env value
 into .env.local and edit it there -- compose loads .env first and
 .env.local second, so yours wins, and .env.local survives a bundle update.
 
+When you regenerate this folder, setup backs up each config/ file that
+differs from its new default before replacing it. It prints the backup
+path (.bak, .bak.1, ...). Reapply any edits you still need from that copy.
+
 Caution: compose.yaml is machine-generated and fully resolved. To adjust a
 tunable value in the field, edit the matching file under config/ (a mounted
 copy wins over the baked default) and re-run ./deploy.sh up -- do not edit
@@ -1209,6 +1215,26 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_install_deploy_bundle() {
+  local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
+  local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
+  local -n _tunables="${3:?"${FUNCNAME[0]}: missing binds assoc"}"
+  local _name _file
+  if [[ "${DRY_RUN:-false}" != true ]]; then
+    if [[ -f "${_dest}/.env.local" ]]; then
+      rm -f -- "${_src}/.env.local" || return 1
+    fi
+    for _name in "${!_tunables[@]}"; do
+      _file="${_dest}/config/${_name}"
+      [[ -f "${_file}" ]] || continue
+      cmp -s -- "${_file}" "${_src}/config/${_name}" && continue
+      _config_backup setup "${_file}" || return 1
+    done
+  fi
+  _dry_run_cmd mkdir -p "${_dest}" || return
+  _dry_run_cmd cp -a "${_src}/." "${_dest}/"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1368,10 +1394,7 @@ _generate_deploy_bundle() {
 
   # Install the assembled bundle into the output folder.
   if (( _rc == 0 )); then
-    _dry_run_cmd mkdir -p "${_out_dir}" || _rc=$?
-  fi
-  if (( _rc == 0 )); then
-    _dry_run_cmd cp -a "${_work}/." "${_out_dir}/" || _rc=$?
+    _install_deploy_bundle "${_work}" "${_out_dir}" _binds || _rc=$?
   fi
 
   # base#1661: only remove a real child of the temp root; anything else is
