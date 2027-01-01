@@ -436,7 +436,7 @@ _run_prune() {
   # (base#2329). Any other error keeps failing as before.
   local _err_file _rc=0
   _err_file="$(mktemp)"
-  "${cmd[@]}" 2>"${_err_file}" || _rc=$?
+  _with_wrapper_env "${cmd[@]}" 2>"${_err_file}" || _rc=$?
   cat "${_err_file}" >&2
   if [[ "${_rc}" -ne 0 ]] && grep -q 'a prune operation is already running' "${_err_file}"; then
     _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}" "kind=${kind}"
@@ -495,7 +495,7 @@ _resolve_owner() {
     return 0
   fi
   local _name
-  _name="$(docker info 2>/dev/null \
+  _name="$(_wrapper_docker info 2>/dev/null \
     | awk '/^[[:space:]]*Username:/{print $2}')" || true
   _RESOLVED_OWNER="${_name:-${USER:-$(id -un)}}"
 }
@@ -535,7 +535,7 @@ _run_worktree_orphans_prune() {
   while IFS= read -r _line; do
     [[ -z "${_line}" ]] && continue
     _all_images+=("${_line}")
-  done < <(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
+  done < <(_wrapper_docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
     | grep -v ':<none>$' || true)
 
   local -a _candidates=()

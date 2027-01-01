@@ -208,6 +208,14 @@ _log_fatal() { _log_dispatch FATAL 21 2 "$@"; }
 
 # ── Dry-run dispatch ───────────────────────────────────────────────
 #
+_wrapper_docker() {
+  if declare -F _with_wrapper_env >/dev/null; then
+    _with_wrapper_env docker "$@"
+  else
+    docker "$@"
+  fi
+}
+
 # _dry_run_cmd <cmd> [args...]
 #
 # Under DRY_RUN=true, print the planned command (`[dry-run]` + %q-quoted
@@ -222,6 +230,8 @@ _dry_run_cmd() {
     printf '[dry-run]'
     printf ' %q' "$@"
     printf '\n'
+  elif [[ "${1-}" == docker ]]; then
+    _wrapper_docker "${@:2}"
   else
     "$@"
   fi

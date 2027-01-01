@@ -589,18 +589,18 @@ _reclaim_is_tool_tag() {
 # provenance label. Ids only: they are hex, so this listing is the one
 # read that cannot be corrupted by the content of a label.
 _reclaim_docker_network_ids() {
-  docker network ls --filter "label=${_RECLAIM_CHECKOUT_LABEL}" \
+  _wrapper_docker network ls --filter "label=${_RECLAIM_CHECKOUT_LABEL}" \
     --format '{{.ID}}' 2>/dev/null
 }
 
 # _reclaim_docker_container_projects -- the compose project of every
 # container, running or stopped.
 _reclaim_docker_container_projects() {
-  docker ps -a --format "{{.Label \"${_RECLAIM_PROJECT_LABEL}\"}}" 2>/dev/null
+  _wrapper_docker ps -a --format "{{.Label \"${_RECLAIM_PROJECT_LABEL}\"}}" 2>/dev/null
 }
 
 _reclaim_docker_images() {
-  docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null
+  _wrapper_docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null
 }
 
 # _reclaim_network_facts <id>
@@ -633,7 +633,7 @@ _reclaim_docker_images() {
 # could go unnoticed, and why the specs pin the quoted shape.
 _reclaim_network_facts() {
   local _id="${1:?_reclaim_network_facts requires <id>}"
-  docker network inspect --format \
+  _wrapper_docker network inspect --format \
     "{{json .Created}}{{\"\\n\"}}{{index .Labels \"${_RECLAIM_PROJECT_LABEL}\"}}{{\"\\n\"}}{{index .Labels \"${_RECLAIM_CHECKOUT_LABEL}\"}}{{\"\\n${_RECLAIM_FACTS_END}\"}}" \
     "${_id}" 2>/dev/null
 }
@@ -684,7 +684,7 @@ _reclaim_epoch() {
 # trip as their labels.
 _reclaim_created_epoch() {
   local _kind="${1:?}" _id="${2:?}" _created=""
-  _created="$(docker "${_kind}" inspect --format '{{json .Created}}' "${_id}" 2>/dev/null)" \
+  _created="$(_wrapper_docker "${_kind}" inspect --format '{{json .Created}}' "${_id}" 2>/dev/null)" \
     || return 0
   _created="${_created%\"}"
   _created="${_created#\"}"
@@ -861,7 +861,7 @@ _reclaim_orphan_projects() {
     "count=${#_victims[@]}"
   local _v
   for _v in "${_victims[@]}"; do
-    docker network rm "${_v}" >/dev/null 2>&1 || _log_warn reclaim reclaim_network_rm_failed \
+    _wrapper_docker network rm "${_v}" >/dev/null 2>&1 || _log_warn reclaim reclaim_network_rm_failed \
       "display=could not remove network ${_v}; leaving it for the next sweep." "network=${_v}"
   done
   return "${_image_rc}"
@@ -906,14 +906,14 @@ readonly _RECLAIM_IMAGE_FACTS_END='--- end of image facts ---'
 # provenance label. The daemon does the narrowing, so an unlabelled image
 # is never even named here.
 _reclaim_docker_labelled_images() {
-  docker images --filter "label=${_RECLAIM_CHECKOUT_LABEL}" \
+  _wrapper_docker images --filter "label=${_RECLAIM_CHECKOUT_LABEL}" \
     --format '{{.Repository}}:{{.Tag}}' 2>/dev/null
 }
 
 # _reclaim_image_facts <ref> -- creation time, checkout path, terminator.
 _reclaim_image_facts() {
   local _ref="${1:?_reclaim_image_facts requires <ref>}"
-  docker image inspect --format \
+  _wrapper_docker image inspect --format \
     "{{json .Created}}{{\"\\n\"}}{{index .Config.Labels \"${_RECLAIM_CHECKOUT_LABEL}\"}}{{\"\\n${_RECLAIM_IMAGE_FACTS_END}\"}}" \
     "${_ref}" 2>/dev/null
 }
@@ -1020,7 +1020,7 @@ _reclaim_orphan_images() {
     "count=${#_victims[@]}"
   local _v
   for _v in "${_victims[@]}"; do
-    docker rmi "${_v}" >/dev/null 2>&1 || _log_warn reclaim reclaim_image_rm_failed \
+    _wrapper_docker rmi "${_v}" >/dev/null 2>&1 || _log_warn reclaim reclaim_image_rm_failed \
       "display=could not retire ${_v} (in use, or already gone); leaving it for the next sweep." "image=${_v}"
   done
   return 0
@@ -1273,7 +1273,7 @@ _reclaim_tool_tags() {
     "count=${#_victims[@]}"
   local _v
   for _v in "${_victims[@]}"; do
-    docker rmi "${_v}" >/dev/null 2>&1 || _log_warn reclaim reclaim_tool_tag_rm_failed \
+    _wrapper_docker rmi "${_v}" >/dev/null 2>&1 || _log_warn reclaim reclaim_tool_tag_rm_failed \
       "display=could not retire ${_v} (in use, or already gone); leaving it." "image=${_v}"
   done
   return 0

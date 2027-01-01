@@ -138,7 +138,7 @@ _down_project() {
     # -p that follows would not necessarily use it.
     local _project_name="${PROJECT_NAME}"
     local _matches
-    _matches="$(docker ps -a \
+    _matches="$(_wrapper_docker ps -a \
       --filter "label=com.docker.compose.project=${_project_name}" \
       --format '{{.Names}} ({{.State}})' 2>/dev/null || true)"
     if [[ -n "${_matches}" ]]; then
@@ -254,9 +254,9 @@ _maybe_prune() {
     return 0
   fi
   _log_info stop stop_prune_networks "display=Pruning orphan networks (until=10m)..."
-  "${_net_cmd[@]}" || true
+  _with_wrapper_env "${_net_cmd[@]}" || true
   _log_info stop stop_prune_images "display=Pruning dangling images (until=24h)..."
-  "${_img_cmd[@]}" || true
+  _with_wrapper_env "${_img_cmd[@]}" || true
 }
 
 # _reclaim_after_stop runs the scoped reclaim (lib/project_reclaim.sh)

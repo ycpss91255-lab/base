@@ -19,11 +19,13 @@ _with_wrapper_env() {
   done
   if (( ${#_child_args[@]} )); then
     if [[ "$1" == *=* ]]; then
-      set -- /bin/sh -c 'exec "$@"' sh "$@"
+      set -- bash -c 'exec "$@"' bash "$@"
+    elif [[ "$1" == docker ]] && declare -F docker >/dev/null; then
+      set -- bash -c '"$@"' bash "$@"
     fi
     env "${_child_args[@]}" "$@"
   else
-    command "$@"
+    "$@"
   fi
 }
 
@@ -195,12 +197,7 @@ _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
   _wrapper_child_env=()
   [[ -f "${_env_file}" ]] || return 0
-  _load_env "${_env_file}" "" "${2-}" || return 1
-  if (( ${#_wrapper_child_env[@]} )) && ! declare -F docker >/dev/null; then
-    docker() {
-      _with_wrapper_env docker "$@"
-    }
-  fi
+  _load_env "${_env_file}" "" "${2-}"
 }
 
 # _env_file_value <env_file> <key> <outvar>

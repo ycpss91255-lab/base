@@ -387,7 +387,7 @@ _prepare_target_image() {
 }
 
 _target_image_present() {
-  docker image inspect "${1:?}" --format '{{.Id}}' >/dev/null 2>&1
+  _wrapper_docker image inspect "${1:?}" --format '{{.Id}}' >/dev/null 2>&1
 }
 
 # _normalize_interactive_rc <rc>
