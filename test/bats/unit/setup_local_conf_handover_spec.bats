@@ -1605,3 +1605,21 @@ _interrupt_at() {
 @test "apply removes its private copies when interrupted while backing up the original (base#2853)" {
   _interrupt_at backup apply
 }
+
+_unusable_index() {
+  local _section="$1" _entry="$2"
+  local -a _launcher=(timeout -k 2s 8s)
+  shift 2
+  _team
+  _old "[${_section}]" "${_entry}"
+  _run_separately "$@"
+  assert_success
+  assert_output --partial "${_section}.${_entry%% *}"
+  refute_output --partial secret-value
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+}
+
+@test "apply skips an enormous mount index promptly (base#2853)" {
+  _unusable_index volumes 'mount_100000000 = /secret-value:/data' apply
+}
