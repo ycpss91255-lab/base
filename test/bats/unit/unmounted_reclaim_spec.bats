@@ -279,3 +279,23 @@ _assert_uncertain_in_both_modes() {
   _assert_removed "network:${SITE[0]}" "${SITE[2]}"
   _assert_line_has "${SITE[1]}" access
 }
+
+@test "only the targets that read generated settings use the configured daemon (base#1598)" {
+  local _daemon=unix:///caller.sock
+  export DOCKER_HOST="${_daemon}"
+  echo 'broken line' >> "${RUNNER}/.env.generated"
+  run bash "${RUNNER}/prune.sh" --all --volumes -y
+  assert_success
+  _checkout "${WS}/other" runner
+  echo DOCKER_HOST=unix:///configured.sock >> "${WS}/other/.env.generated"
+  : > "${DOCKER_DB}/calls"
+  run bash "${WS}/other/prune.sh" --all --volumes -y --worktree-orphans --workspace "${WS}" --orphan-projects
+  assert_success
+  run grep -v '^unix:///configured.sock ' "${DOCKER_DB}/calls"
+  assert_output "${_daemon} network prune -f --filter until=10m
+${_daemon} image prune -f --filter until=24h
+${_daemon} builder prune -f --filter until=24h
+${_daemon} volume prune -f"
+  grep -F 'unix:///configured.sock images ' "${DOCKER_DB}/calls"
+  grep -F 'unix:///configured.sock network ls ' "${DOCKER_DB}/calls"
+}
