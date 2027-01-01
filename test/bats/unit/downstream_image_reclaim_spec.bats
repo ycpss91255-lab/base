@@ -185,3 +185,34 @@ teardown() {
   assert_success
   _assert_removed
 }
+
+_gone_smoke() {
+  GONE="${WS}/basecopy"
+  REF=base-deadbeef1234-smoke:latest
+  mkdir -p "${GONE}"
+  printf 'PROJECT_NAME=base-deadbeef1234\n' > "${GONE}/.env.generated"
+  _build "${GONE}"
+  rm -rf "${GONE}"
+  _image "${REF}" "${GONE}" "$@"
+}
+
+_sweep() {
+  run bash -c 'source /source/dist/script/docker/lib/project_reclaim.sh; _reclaim_orphan_projects 6h'
+}
+
+@test "the scoped reclaim keeps a smoke image whose checkout has no record (base#1598)" {
+  _image base-deadbeef1234-smoke:latest "${WS}/unrecorded"
+  _sweep
+  assert_success
+  _assert_removed
+}
+
+@test "the scoped reclaim keeps a smoke image whose checkout sat on another mount point (base#1598)" {
+  FAKE_MOUNT="${WS}" _gone_smoke
+  _sweep
+  assert_success
+  _assert_removed
+  export FAKE_MOUNT="${WS}"
+  _sweep
+  _assert_removed "${REF}"
+}
