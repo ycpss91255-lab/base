@@ -1264,3 +1264,17 @@ EOF
   assert [ ! -e "${_r3}/elsewhere" ]
   assert [ -L "${_r3}/real_logs/build/latest.log" ]
 }
+
+@test "_transcript_begin: empty random output still records the verb and preserves its exit code (#3031)" {
+  unset TRACEPARENT
+  head() {
+    if [[ "${3:-}" == /dev/urandom ]]; then return 0; fi
+    command head "$@"
+  }
+  export -f head
+  _run_transcript_script "${TMP_DIR}" build 7
+  assert_failure 7
+  assert_output --partial "verb=build line"
+  [[ "$(readlink "${TMP_DIR}/log/build/latest.log")" == *Z-.log ]]
+  grep -Fq "verb=build line" "${TMP_DIR}/log/build/latest.log"
+}
