@@ -689,3 +689,60 @@ _assert_generated_backup_docs() {
   done
   refute grep -Fq '.generated.sha256' "$BUNDLE/deploy.sh"
 }
+
+@test "deploy flow: an unreadable checksum record still backs up every edited generated file (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local file
+  for file in compose.yaml deploy.sh .env README Dockerfile.deploy; do
+    printf 'edited %s\n' "$file" > "$BUNDLE/$file"
+  done
+  printf 'not a checksum record\n' > "$BUNDLE/.generated.sha256"
+  _rerun_bundle
+  assert_success
+  for file in compose.yaml deploy.sh .env README Dockerfile.deploy; do
+    assert_output --partial "$BUNDLE/$file.bak"
+    assert_equal "$(cat "$BUNDLE/$file.bak")" "edited $file"
+  done
+  cd "$BUNDLE" || return 1
+  sha256sum -c .generated.sha256
+}
+
+@test "deploy flow: checksum record lists only the generated files that exist (#2925)" {
+  mv "$REPO/config" "$TMP_ROOT/config"
+  BUNDLE="$TMP_ROOT/plain"
+  _rerun_bundle
+  assert_success
+  refute [ -e "$BUNDLE/Dockerfile.deploy" ]
+  cd "$BUNDLE" || return 1
+  sha256sum -c .generated.sha256
+  sha256sum compose.yaml deploy.sh .env README | sort > "$TMP_ROOT/expected"
+  sort .generated.sha256 > "$TMP_ROOT/actual"
+  cmp "$TMP_ROOT/expected" "$TMP_ROOT/actual"
+}
+
+@test "deploy flow: a Dockerfile edited before a skipped run is backed up on regeneration (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'edited dockerfile\n' > "$BUNDLE/Dockerfile.deploy"
+  mv "$REPO/config" "$TMP_ROOT/config"
+  _rerun_bundle
+  assert_success
+  assert_equal "$(cat "$BUNDLE/Dockerfile.deploy")" "edited dockerfile"
+  mv "$TMP_ROOT/config" "$REPO/config"
+  _rerun_bundle
+  assert_success
+  assert_output --partial "$BUNDLE/Dockerfile.deploy.bak"
+  assert_equal "$(cat "$BUNDLE/Dockerfile.deploy.bak")" "edited dockerfile"
+  grep -q '^COPY config/camera ' "$BUNDLE/Dockerfile.deploy"
+}
+
+@test "deploy flow: a checksum record that cannot be produced leaves the bundle untouched (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'edited compose\n' > "$BUNDLE/compose.yaml"
+  printf 'edited camera\n' > "$BUNDLE/config/camera.yaml"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 1' > "$SHIM/sha256sum"
+  chmod +x "$SHIM/sha256sum"
+  _rerun_bundle
+  assert_failure
+  diff -r "$TMP_ROOT/before" "$BUNDLE"
+}
