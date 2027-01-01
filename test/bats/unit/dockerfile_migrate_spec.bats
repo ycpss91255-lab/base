@@ -4548,3 +4548,8 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY [x-z]*.txt @old/a.bats /out/\n' $'COPY [x-z]*.txt @new/shared/a.bats /out/\n'
   _check_smoke_copy $'COPY [x-z]*.txt @old/\n'
 }
+
+@test "smoke COPY preserves form feed and vertical tab (#3129)" {
+  _check_smoke_copy $'COPY\f@old/a.bats\f/a\n' $'COPY\f@new/shared/a.bats\f/a\n'
+  _check_smoke_copy $'COPY\v@old/a.bats\v/a\n' $'COPY\v@new/shared/a.bats\v/a\n'
+}

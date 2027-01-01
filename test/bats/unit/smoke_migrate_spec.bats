@@ -376,3 +376,8 @@ _check_smoke_move() {
   _check_smoke_move $'COPY [x-z]*.txt test/smoke/\n' $'COPY [x-z]*.txt test/smoke/\n'
   _check_smoke_move $'COPY [ "test/smoke/a.bats", "/out/" ]\n' $'COPY [ "test/smoke/a.bats", "/out/" ]\n' decline
 }
+
+@test "smoke tree preserves form feed and vertical tab (#3129)" {
+  _check_smoke_move $'COPY\ftest/smoke/a.bats\f/a\n' $'COPY\ftest/bats/smoke/shared/a.bats\f/a\n'
+  _check_smoke_move $'COPY\vtest/smoke/a.bats\v/a\n' $'COPY\vtest/bats/smoke/shared/a.bats\v/a\n'
+}
