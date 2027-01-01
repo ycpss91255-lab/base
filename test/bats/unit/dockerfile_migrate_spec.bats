@@ -4907,6 +4907,39 @@ _check_local_aliases() {
   done
 }
 
+@test "smoke COPY ignores variables and globs outside local sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY payload "${DIR}/"\n'
+    $'COPY --chown="${USER}" payload /b\n'
+    $'RUN --mount=type=bind,source=payload,target=$DIR true\n'
+    $'RUN echo $DIR test/smo*/a.bats\n'
+    $'COPY ["payload", "$DIR/"]\n'
+    $'ADD ./*.txt /b/\n'
+    $'ADD ./conf/app/*.conf /b/\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY ignores escape comments after the directives (#3129)" {
+  local _head
+  for _head in $'# note\n# escape=`\n' $'FROM alpine\n# escape=`\n'; do
+    _check_smoke_copy "$_head"$'COPY \\\n# note\n  @old/a.bats /a\n' "$_head"$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  done
+}
+
+@test "smoke COPY still rewrites known sources beside unknown ones (#3129)" {
+  local _ref
+  for _ref in $'COPY $DIR/x /b\n' $'ADD test/smo*/a.bats /b\n' $'ADD ././test/smoke/ /b/\n'; do
+    _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref"
+  done
+  _check_smoke_copy $'# escape=`\nCOPY @old/a.bats /a\n' $'# escape=`\nCOPY @new/shared/a.bats /a\n'
+  _ref=$'COPY \\\n# note\n  @old/*.bats /g/\n'
+  _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref" warn
+}
+
 @test "smoke COPY allows unrelated patterns and remote variables (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
   local -a _refs=(
@@ -5005,6 +5038,19 @@ _check_local_aliases() {
 @test "smoke COPY keeps the heredoc with both stage copies (#3129)" {
   local _body=$' <<EOF /out/\nCOPY @old/a.bats /a\nEOF\n'
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/'"$_body" $'FROM alpine AS build\nCOPY @new/shared/'"$_body"'COPY @new/build/'"$_body"
+}
+
+@test "smoke COPY reads local sources on a heredoc instruction (#3129)" {
+  local _ref=$'RUN --mount=type=bind,source=test/smoke,target=/t <<EOF\ntrue\nEOF\n'
+  _check_smoke_copy $'COPY @old/a.bats <<EOF /out/\nbody\nEOF\n' $'COPY @new/shared/a.bats <<EOF /out/\nbody\nEOF\n'
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats /a\n'"$_ref" $'COPY \\\n# note\n  @new/shared/a.bats /a\n'"$_ref" protect
+}
+
+@test "smoke COPY ignores heredoc markers in comments and other instructions (#3129)" {
+  local _line
+  for _line in '# see <<EOF' 'ENV A <<EOF' "RUN echo '<<EOF'" 'RUN cat <<<"EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
+  done
 }
 
 @test "smoke COPY ignores literal shift operators (#3129)" {

@@ -700,6 +700,39 @@ _check_smoke_move() {
   done
 }
 
+@test "smoke tree ignores variables and globs outside local sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY payload "${DIR}/"\n'
+    $'COPY --chown="${USER}" payload /b\n'
+    $'RUN --mount=type=bind,source=payload,target=$DIR true\n'
+    $'RUN echo $DIR test/smo*/a.bats\n'
+    $'COPY ["payload", "$DIR/"]\n'
+    $'ADD ./*.txt /b/\n'
+    $'ADD ./conf/app/*.conf /b/\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke tree ignores escape comments after the directives (#3129)" {
+  local _head
+  for _head in $'# note\n# escape=`\n' $'FROM alpine\n# escape=`\n'; do
+    _check_smoke_move "$_head"$'COPY \\\n# note\n  test/smoke/a.bats /a\n' "$_head"$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  done
+}
+
+@test "smoke tree still moves for known sources beside unknown ones (#3129)" {
+  local _ref
+  for _ref in $'COPY $DIR/x /b\n' $'ADD test/smo*/a.bats /b\n' $'ADD ././test/smoke/ /b/\n'; do
+    _check_smoke_move $'COPY test/smoke/a.bats /a\n'"$_ref" $'COPY test/bats/smoke/shared/a.bats /a\n'"$_ref"
+  done
+  _check_smoke_move $'# escape=`\nCOPY test/smoke/a.bats /a\n' $'# escape=`\nCOPY test/bats/smoke/shared/a.bats /a\n'
+  _ref=$'COPY \\\n# note\n  test/smoke/*.bats /g/\n'
+  _check_smoke_move $'COPY test/smoke/a.bats /a\n'"$_ref" $'COPY test/bats/smoke/shared/a.bats /a\n'"$_ref" mixed
+}
+
 @test "smoke tree allows unrelated patterns and remote variables (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
   local -a _refs=(
@@ -809,6 +842,19 @@ _check_smoke_move() {
   local _block _copy=$'COPY \\\n# note\n  test/smoke/b.bats /b\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/b.bats /b\n'
   for _block in $'RUN <<EOF\nADD test/smoke/ /b/\nEOF\n' $'COPY <<EOF /x\nCOPY $DIR/x /b\nEOF\n' $'RUN <<EOF\nCOPY \\\n\n  test/smoke/a.bats /a\nEOF\n'; do
     _check_smoke_move "$_block$_copy" "$_block$_new"
+  done
+}
+
+@test "smoke tree reads local sources on a heredoc instruction (#3129)" {
+  local _input=$'COPY \\\n# note\n  test/smoke/a.bats /a\nRUN --mount=type=bind,source=test/smoke,target=/t <<EOF\ntrue\nEOF\n'
+  _check_smoke_move "$_input" "$_input" decline
+  _check_smoke_move $'COPY test/smoke/a.bats <<EOF /out/\nbody\nEOF\n' $'COPY test/bats/smoke/shared/a.bats <<EOF /out/\nbody\nEOF\n'
+}
+
+@test "smoke tree ignores heredoc markers in comments and other instructions (#3129)" {
+  local _line
+  for _line in '# see <<EOF' 'ENV A <<EOF' "RUN echo '<<EOF'" 'RUN cat <<<"EOF"'; do
+    _check_smoke_move "$_line"$'\nCOPY test/smoke/b.bats /b\n' "$_line"$'\nCOPY test/bats/smoke/shared/b.bats /b\n'
   done
 }
 
