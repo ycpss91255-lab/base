@@ -279,3 +279,27 @@ _assert_four_languages() {
 @test "the --output notice is written in four languages (base#2853)" {
   _assert_four_languages _old_shm resources.shm_size --output "${BATS_TEST_TMPDIR}/out"
 }
+
+@test "apply keeps mode 0600 when converting private environment settings (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=secret-value'
+  chmod 0600 "${TEMP_DIR}/${_OLD}"
+  umask 022
+  _ok apply
+  _assert_in secret-value "${_NEW}"
+  run stat -c %a "${TEMP_DIR}/${_NEW}"
+  assert_success
+  assert_output 600
+}
+
+@test "set --local keeps mode 0600 when converting private environment settings (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=secret-value'
+  chmod 0600 "${TEMP_DIR}/${_OLD}"
+  umask 022
+  _ok set --local resources.shm_size 888m
+  _assert_in secret-value "${_NEW}"
+  run stat -c %a "${TEMP_DIR}/${_NEW}"
+  assert_success
+  assert_output 600
+}
