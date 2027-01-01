@@ -1898,3 +1898,78 @@ _path_unchanged_between_tags() {
   [ -n "${_split}" ]
   assert_equal "$(git rev-parse "${_split}^{tree}")" "$(git rev-parse 'HEAD:.base')"
 }
+
+_seed_nested_repo() {
+  NEST_DIR="${BATS_TEST_TMPDIR}/nested"
+  mkdir -p "${NEST_DIR}/docker" "${NEST_DIR}/src" "${NEST_DIR}/.github/workflows"
+  git -C "${NEST_DIR}" init -q -b main
+  git -C "${NEST_DIR}" config user.email t@t
+  git -C "${NEST_DIR}" config user.name t
+  printf 'APP\n' > "${NEST_DIR}/src/app.py"
+  printf 'NESTED\n' > "${NEST_DIR}/README.md"
+  printf 'FROM alpine\n' > "${NEST_DIR}/docker/Dockerfile"
+  printf 'jobs:\n  call-build:\n    uses: %s/.github/workflows/build-worker.yaml@v0.9.5\n' \
+    "${BASE_UPSTREAM_SLUG}" > "${NEST_DIR}/.github/workflows/main.yaml"
+  git -C "${NEST_DIR}" add -A
+  git -C "${NEST_DIR}" commit -q -m "initial nested downstream"
+  git -C "${NEST_DIR}" subtree add -q --prefix=docker/.base \
+    "file://${TMPL_BARE}" v0.9.5 --squash
+}
+
+@test "upgrade.sh upgrades a base vendored at docker/.base from docker/ (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_output --partial "Done! Upgraded to v0.9.7"
+  refute_output --partial "could not be checked"
+
+  cd "${NEST_DIR}"
+  assert_equal "$(cat docker/.base/.version)" "v0.9.7"
+  assert_equal "$(git rev-parse HEAD:docker/.base)" \
+    "$(git -C "${TMPL_WORK}" rev-parse 'v0.9.7^{tree}')"
+  run grep -c '@v0.9.7' .github/workflows/main.yaml
+  assert_output 1
+  assert [ ! -e .base ]
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh upgrades docker/.base from the top of the repo and leaves the user's files alone (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  local _before
+  _before="$(git rev-parse HEAD)"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_equal "$(git show HEAD:docker/.base/.version)" "v0.9.7"
+  run git diff --name-only "${_before}" HEAD -- . ':!docker/.base'
+  assert_output ".github/workflows/main.yaml"
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh names a consumer edit inside docker/.base by its path from the top of the repo (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  printf '# consumer\n' >> docker/.base/dist/script/base/upstream.sh
+  git commit -qam "edit inside the vendored tree"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_output --partial "docker/.base/dist/script/base/upstream.sh (differs from upstream)"
+}
+
+@test "upgrade.sh keeps its transcript under docker/log, not at the top of the repo (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+
+  run env -u FILE_PATH WRAPPER_TRANSCRIPT=true \
+      TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert [ -d log/upgrade ]
+  assert [ ! -e "${NEST_DIR}/log" ]
+}
