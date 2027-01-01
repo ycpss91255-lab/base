@@ -372,6 +372,19 @@ EOF
   assert_line '      - "video"'
 }
 
+@test "_emit_group_add_block: omit whitespace-only groups and keep a leading-space GID (base#3008)" {
+  run _emit_group_add_block true " 44"
+  assert_success
+  assert_output $'    group_add:\n      - "44"'
+
+  local _groups
+  for _groups in "  " $'\t' $'\t \t'; do
+    run _emit_group_add_block true "${_groups}"
+    assert_success
+    assert_output ""
+  done
+}
+
 @test "_emit_group_add_block: words parse back as the exact input string (base#1651)" {
   local -a _want=('44' 'video' 'a"b' 'a\b' 'a\"b' 'x#y' 'a:b' '*' 'null')
   run _emit_group_add_block true "44"$'\n'"${_want[*]:1}"
