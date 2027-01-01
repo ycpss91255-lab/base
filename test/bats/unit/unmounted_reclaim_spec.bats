@@ -157,3 +157,17 @@ _assert_uncertain_in_both_modes() {
   assert_success
   _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
 }
+
+@test "prune tells disks apart by device number when the filesystem id reads zero (base#1598)" {
+  local _disk="${WS}/disk"
+  _mount "${_disk}" 0 71
+  _site "${_disk}/repo"
+  KEPT=("${SITE[@]}")
+  rm -rf "${_disk}/repo"
+  _mount "${_disk}" 0 72
+  _assert_uncertain_in_both_modes 'file ?system|fsid|fs id|device|disk'
+  _mount "${_disk}" 0 71
+  _prune
+  assert_success
+  _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
+}
