@@ -819,3 +819,34 @@ _fail_retirement() {
   run grep -F 777m "${TEMP_DIR}/compose.yaml"
   assert_failure
 }
+
+_cookie_count() {
+  local _expected="$1"
+  shift
+  _old_shm
+  export DISPLAY=localhost:10.0 SSH_CONNECTION=forwarded SETUP_GUI=force
+  xauth() {
+    if [[ " $* " == *" nlist "* ]]; then
+      echo read >> "${BATS_TEST_TMPDIR}/cookies"
+      echo 000001
+    else
+      cat
+    fi
+  }
+  : > "${BATS_TEST_TMPDIR}/cookies"
+  _ok apply "$@"
+  _assert_in 777m compose.yaml
+  assert_equal "$(wc -l < "${BATS_TEST_TMPDIR}/cookies")" "${_expected}"
+}
+
+@test "apply respects --gui off during conversion without extra X11 writes (base#2853)" {
+  _cookie_count 0 --gui off
+}
+
+@test "apply respects --gui force --no-x11-cookie during conversion without extra X11 writes (base#2853)" {
+  _cookie_count 0 --gui force --no-x11-cookie
+}
+
+@test "apply respects SETUP_GUI during conversion without extra X11 writes (base#2853)" {
+  _cookie_count 1
+}
