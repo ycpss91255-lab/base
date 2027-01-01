@@ -820,3 +820,134 @@ _tag() {
   run cat "${DOCKER_REMOVED}"
   refute_output --partial "base-deadbeef1234-smoke"
 }
+
+_pair() {
+  _net net-private "${1}" 86400 >> "${DOCKER_STATE}"
+  _img base-deadbeef1234-smoke:latest "${1}" 86400 >> "${DOCKER_STATE}"
+}
+
+_closed_checkout() {
+  local _dir="${TEMP_DIR}/${CLOSED_DIR:-closed}"
+  local _path="${_dir}/${1}"
+  local -a _cmd=(bash "${LIB%/lib/*}/wrapper/prune.sh" --orphan-projects)
+  mkdir -p "${_path//\\n/$'\n'}"
+  case "${2}" in
+    network) _net net-private "${_path}" 86400 >> "${DOCKER_STATE}" ;;
+    image) _img base-deadbeef1234-smoke:latest "${_path}" 86400 >> "${DOCKER_STATE}" ;;
+    both) _pair "${_path}" ;;
+  esac
+  if [[ "$(id -u)" -eq 0 ]]; then
+    chown -R nobody "${TEMP_DIR}"
+    _cmd=(su -s /bin/bash nobody -c 'exec "$@"' -- prune "${_cmd[@]}")
+  fi
+  _dir="${_dir//\\n/$'\n'}"
+  chmod "${CLOSED_MODE:-000}" "${_dir}"
+  run "${_cmd[@]}" "${@:3}"
+  chmod 700 "${_dir}"
+  assert_success
+}
+
+_assert_uncertain() {
+  [[ ! -s "${DOCKER_REMOVED}" ]]
+  assert_line --regexp "1 labelled ${1}.*0 whose checkout still exists"
+  assert_line --regexp "1 labelled ${1}.*0 that record no readable checkout path"
+  assert_line --regexp "1 labelled ${1}.*( 1 [^,;.]*(permission|inaccessible|cannot|could not|unable|uncertain|unverified|denied)|[Uu]nconfirmed: 1)"
+  [[ "${1}" != network ]] || assert_line --regexp "1 labelled network.*0 whose age could not be read"
+}
+
+_broken_checkout() {
+  ln -s "${TEMP_DIR}/missing" "${TEMP_DIR}/link"
+  _pair "${TEMP_DIR}/link${1}"
+  run bash "${LIB%/lib/*}/wrapper/prune.sh" --orphan-projects
+  assert_success
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps a network behind a closed parent and reports one uncertain path" {
+  _closed_checkout repo network
+  _assert_uncertain 'network'
+}
+
+@test "prune keeps an image behind a closed parent and reports one uncertain path" {
+  _closed_checkout repo image
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps both artifacts behind a closed ancestor" {
+  _closed_checkout 'deep\n/repo/' both
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps both artifacts for a dangling checkout link" {
+  _broken_checkout ''
+}
+
+@test "prune keeps both artifacts below a dangling link" {
+  _broken_checkout /repo/
+}
+
+@test "prune dry run reports inaccessible paths without previewing removals" {
+  _closed_checkout repo both --dry-run
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+  refute_output --regexp 'would (remove|retire)'
+}
+
+@test "prune collects missing checkouts below a directory or a regular file" {
+  touch "${TEMP_DIR}/file"
+  _pair "${TEMP_DIR}/missing/"
+  _net net-file "${TEMP_DIR}/file/repo" 86400 >> "${DOCKER_STATE}"
+  _img base-123456789abc-smoke:latest "${TEMP_DIR}/file/repo" 86400 >> "${DOCKER_STATE}"
+  run bash "${LIB%/lib/*}/wrapper/prune.sh" --orphan-projects
+  assert_success
+  run cat "${DOCKER_REMOVED}"
+  assert_line 'network net-private'
+  assert_line 'image base-deadbeef1234-smoke:latest'
+  assert_line 'network net-file'
+  assert_line 'image base-123456789abc-smoke:latest'
+}
+
+@test "prune still collects confirmed orphans alongside uncertain paths" {
+  _net net-gone "${TEMP_DIR}/gone" 86400 >> "${DOCKER_STATE}"
+  _img base-123456789abc-smoke:latest "${TEMP_DIR}/gone" 86400 >> "${DOCKER_STATE}"
+  _closed_checkout repo both
+  run cat "${DOCKER_REMOVED}"
+  assert_line 'network net-gone'
+  assert_line 'image base-123456789abc-smoke:latest'
+}
+
+@test "prune keeps both artifacts behind a listable directory it cannot enter" {
+  CLOSED_MODE=444 _closed_checkout repo both
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps both artifacts behind a closed directory named with a final newline" {
+  CLOSED_DIR='closed\n' _closed_checkout repo both
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps both artifacts for a dangling checkout link with a trailing slash" {
+  _broken_checkout /
+}
+
+@test "prune collects a missing checkout below an enterable directory it cannot list" {
+  _net net-gone "${TEMP_DIR}/closed/gone" 86400 >> "${DOCKER_STATE}"
+  _img base-123456789abc-smoke:latest "${TEMP_DIR}/closed/gone" 86400 >> "${DOCKER_STATE}"
+  CLOSED_MODE=111 _closed_checkout repo both
+  run cat "${DOCKER_REMOVED}"
+  assert_output $'image base-123456789abc-smoke:latest\nnetwork net-gone'
+}
+
+@test "prune keeps the root directory and collects a missing checkout directly below it" {
+  _pair /
+  _net net-gone /base-3304-absent 86400 >> "${DOCKER_STATE}"
+  _img base-123456789abc-smoke:latest /base-3304-absent 86400 >> "${DOCKER_STATE}"
+  run timeout 30 bash "${LIB%/lib/*}/wrapper/prune.sh" --orphan-projects
+  assert_success
+  run cat "${DOCKER_REMOVED}"
+  assert_output $'image base-123456789abc-smoke:latest\nnetwork net-gone'
+}

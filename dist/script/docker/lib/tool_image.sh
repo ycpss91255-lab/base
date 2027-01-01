@@ -165,7 +165,7 @@ tool_image_derive() {
   fi
   # A failed digest and an empty one are the same refusal: either way
   # there is no identity to name the image by (base#1466).
-  _hash="$(_reclaim_tool_dockerfile_hash "${_dockerfile}" "${_context}")" \
+  _hash="$(_reclaim_tool_dockerfile_hash "${_dockerfile}" "${_context}" "${_ns}")" \
     || _hash=""
   if [[ -z "${_hash}" ]]; then
     _log_err "${_ns}" "${_ns}_unprovisionable" \
