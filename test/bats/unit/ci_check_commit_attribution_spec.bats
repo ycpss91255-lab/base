@@ -531,6 +531,34 @@ _run_mg() {
   assert_output --partial "no AI attribution in 2 commit(s)"
 }
 
+@test "check_commit_attribution.sh: a range whose middle commit cannot be read fails and says the commits cannot be listed (base#3249)" {
+  _commit "feat: x"
+  local _middle _object
+  _middle="$(git -C "${REPO}" rev-parse HEAD)"
+  _commit "fix: y"
+  _object="${REPO}/.git/objects/${_middle:0:2}/${_middle:2}"
+  assert [ -f "${_object}" ]
+  rm -f "${_object}"
+  run git -C "${REPO}" cat-file -e "${_middle}"
+  assert_failure
+  run git -C "${REPO}" rev-parse --quiet --verify "${BASE}^{commit}"
+  assert_success
+  run git -C "${REPO}" rev-parse --quiet --verify "HEAD^{commit}"
+  assert_success
+
+  _run_pr
+  assert_not_equal "${status}" 0
+  assert_line --regexp '^::error::.*[Ll]ist'
+  refute_output --partial "no AI attribution"
+}
+
+@test "check_commit_attribution.sh: a range whose base and head are the same commit passes with a zero count (base#3249)" {
+  _run_pr
+  assert_equal "${status}" 0
+  refute_output --partial "::error::"
+  assert_output --partial "no AI attribution in 0 commit(s)"
+}
+
 @test "check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)" {
   local _msg _msg_file _sha
   _msg="$(printf 'feat: x\n\n%s with [%s]' "Generated" "$(_model)")"
