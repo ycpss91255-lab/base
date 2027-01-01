@@ -54,6 +54,13 @@ the new defaults only after all backups succeed. If a backup fails, setup
 exits with an error and leaves existing files untouched. Identical files
 need no backup.
 
+Setup backs up edited generated files before replacing them: compose.yaml,
+deploy.sh, .env, README and Dockerfile.deploy. It compares each file with
+the new content and the last generated checksum in .generated.sha256.
+A match with either skips the backup. In older folders without this record,
+the first update also backs up unedited files that differ from the new
+content. Keep environment overrides in .env.local.
+
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan
 without building; a non-interactive shell without `-y` refuses).

@@ -888,6 +888,13 @@ suffix marks the local variant that is yours. To retune an env value
 into .env.local and edit it there -- compose loads .env first and
 .env.local second, so yours wins, and .env.local survives a bundle update.
 
+Setup backs up edited generated files before replacing them: compose.yaml,
+deploy.sh, .env, README and Dockerfile.deploy. It compares each file with
+the new content and the last generated checksum in .generated.sha256.
+A match with either skips the backup. In older folders without this record,
+the first update also backs up unedited files that differ from the new
+content. Keep environment overrides in .env.local.
+
 When you regenerate this folder, setup backs up each config/ file that
 differs from its new default before replacing it. It prints the backup
 path (.bak, .bak.1, ...). Reapply any edits you still need from that copy.
@@ -1215,6 +1222,39 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_prepare_deploy_generated() {
+  local _src="$1" _dest="$2" _name _file _sum _saved
+  local _record="${_dest}/.generated.sha256"
+  local -a _backups=()
+  [[ ! -d "${_record}" ]] || return 1
+  for _name in compose.yaml deploy.sh .env README Dockerfile.deploy; do
+    _file="${_dest}/${_name}"
+    _saved=''
+    if [[ -f "${_record}" ]]; then
+      _saved=$(grep -F "  ${_name}" "${_record}") || _saved=''
+      [[ "${_saved}" =~ ^[a-f0-9]{64}"  ${_name}"$ ]] || _saved=''
+    fi
+    if [[ ! -f "${_src}/${_name}" ]]; then
+      if [[ -f "${_file}" && -n "${_saved}" ]]; then
+        printf '%s\n' "${_saved}" >> "${_src}/.generated.sha256" || return 1
+      fi
+      continue
+    fi
+    _sum=$(sha256sum < "${_src}/${_name}") || return 1
+    [[ "${_sum%% *}" =~ ^[a-f0-9]{64}$ ]] || return 1
+    printf '%s  %s\n' "${_sum%% *}" "${_name}" >> "${_src}/.generated.sha256" || return 1
+    [[ -f "${_file}" ]] || continue
+    cmp -s -- "${_file}" "${_src}/${_name}" && continue
+    if _sum=$(sha256sum < "${_file}") && [[ "${_saved}" == "${_sum%% *}  ${_name}" ]]; then
+      continue
+    fi
+    _backups+=("${_file}")
+  done
+  for _file in "${_backups[@]}"; do
+    _config_backup setup "${_file}" || return 1
+  done
+}
+
 _install_deploy_bundle() {
   local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
   local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
@@ -1224,6 +1264,7 @@ _install_deploy_bundle() {
     if [[ -f "${_dest}/.env.local" ]]; then
       rm -f -- "${_src}/.env.local" || return 1
     fi
+    _prepare_deploy_generated "${_src}" "${_dest}" || return 1
     for _name in "${!_tunables[@]}"; do
       _file="${_dest}/config/${_name}"
       [[ -f "${_file}" ]] || continue

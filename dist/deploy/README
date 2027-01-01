@@ -49,6 +49,13 @@ at an inline ` #`, and a double-quoted one has `${...}` expanded.
 
 ## Adjusting config in the field (no rebuild)
 
+Setup backs up edited generated files before replacing them: compose.yaml,
+deploy.sh, .env, README and Dockerfile.deploy. It compares each file with
+the new content and the last generated checksum in .generated.sha256.
+A match with either skips the backup. In older folders without this record,
+the first update also backs up unedited files that differ from the new
+content. Keep environment overrides in .env.local.
+
 When you regenerate this folder, setup backs up each `config/` file that
 differs from its new default before replacing it. It prints the backup
 path (`.bak`, `.bak.1`, ...). Reapply any edits you still need from that copy.
