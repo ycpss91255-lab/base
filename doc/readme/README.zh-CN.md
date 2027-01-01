@@ -381,6 +381,8 @@ Template default 在 `.base/dist/setup.toml`；per-repo 覆盖放
 | `<repo>/setup.toml` | 已 commit | repo 的 —— CI 与其他所有 checkout 用的就是它 |
 | `<repo>/setup.local.toml` | **gitignored** | 你的，只在这台机器、这个 worktree |
 
+拉取升级后，`setup apply`、`build` 和 `run` 会将 `.setup.conf.local` 转成 `setup.local.toml` 并立即应用，生成文件写入成功后才将原文件移为 `.bak`。`set`、`add`、`remove` 加上 `--local` 也会先转换。两者并存时以 TOML 为准，请手动补上缺少的设置。若转换失败，命令会列出未生效的设置名称并继续执行。使用 `--output` 前可先执行 `setup apply` 转换。指定 `--local-conf` 会跳过转换。
+
 三层共用同一套语法、同一条型别感知合并规则。第三层用 `--local` 写：
 
 ```bash

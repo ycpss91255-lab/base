@@ -332,6 +332,7 @@ _setup_write_target() {
 
   if (( _is_local )); then
     _swt_out="$(_setup_conf_local_path "${_base_path}")"
+    _setup_prepare_ini "${_base_path}" edit || return 1
   else
     _swt_out="${_base_path}/setup.toml"
   fi
@@ -513,7 +514,7 @@ _setup_set() {
   # Writes target the committed per-repo override (setup.toml) by
   # default; --local targets the gitignored setup.local.toml.
   local _conf=""
-  _setup_write_target "${_base_path}" "${_is_local}" _conf
+  _setup_write_target "${_base_path}" "${_is_local}" _conf || return 1
 
   # Propagate writer refusal (e.g. a newline-bearing value) instead
   # of printing a misleading success message over a no-op / partial write.
@@ -1131,7 +1132,7 @@ _setup_add() {
   # Writes target the committed per-repo override (setup.toml) by
   # default; --local targets the gitignored setup.local.toml.
   local _conf=""
-  _setup_write_target "${_base_path}" "${_is_local}" _conf
+  _setup_write_target "${_base_path}" "${_is_local}" _conf || return 1
 
   local -a _sects=() _keys=() _vals=()
   local -a _local_k=() _local_v=()
@@ -1379,7 +1380,10 @@ _setup_remove() {
   # nothing to remove -- neither the template baseline nor the other layer
   # is a removable input from here.
   local _conf="${_base_path}/setup.toml"
-  (( _is_local )) && _conf="$(_setup_conf_local_path "${_base_path}")"
+  if (( _is_local )); then
+    _setup_prepare_ini "${_base_path}" edit || return 1
+    _conf="$(_setup_conf_local_path "${_base_path}")"
+  fi
   if [[ ! -f "${_conf}" ]]; then
     _log_err setup conf_key_not_found "display=$(_setup_msg errors key_not_found): ${_spec}" "key=${_spec}"
     return 1
@@ -1616,6 +1620,7 @@ _setup_commit_locked() {
   fi
   while (( $# >= 2 )); do
     case "${2##*/}" in
+      setup.local.toml) [[ ! -e "$2" && ! -L "$2" ]] || return 1 ;;
       compose.yaml)
         if [[ "${_INIT_DEFER_ENV:-}" == 1 && -n "${_compose_reason}" ]]; then
           shift 2
@@ -1731,6 +1736,12 @@ _setup_replace_outputs() {
     "display=[setup] apply: could not move the new ${_sac_dst[_sac_failed]} into place; the previous files were restored and nothing was changed" \
     "path=${_sac_dst[_sac_failed]}"
   return 1
+}
+
+_setup_prepare_ini() {
+  [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
+  source "${_SETUP_LIB_DIR}/ini_to_toml_migrate.sh"
+  _ini_local_prepare "$@"
 }
 
 _setup_finish_ini() {
@@ -1912,6 +1923,9 @@ _setup_apply() {
   # shellcheck disable=SC2064  # the paths are fixed now, on purpose
   [[ -n "${_CONF_LAYERS_MEMO_DIR}" ]] && trap "rm -rf -- '${_CONF_LAYERS_MEMO_DIR}' '${_CONF_LAYERS_MEMO_WARN_FLAG}'; trap - RETURN" RETURN
 
+  local _pending_ini="" _pending_digest="" _ini_mode=apply
+  (( _output_set )) && _ini_mode=output
+  _setup_prepare_ini "${_base_path}" "${_ini_mode}" || return 1
   _announce_template_default_fallback "${_base_path}"
 
   # A table or key no reader knows is refused before anything is
@@ -2532,6 +2546,9 @@ _setup_apply() {
     _commit+=("${_stg_env_local_file}" "${_env_local_file}")
   fi
   _commit+=("${_stg_compose_file}" "${_compose_file}")
+  if [[ -n "${_pending_ini}" ]]; then
+    _commit+=("${_SETUP_CONF_LOCAL}" "${_base_path}/setup.local.toml")
+  fi
   local _commit_rc=0
   _setup_apply_commit "${_stage_dir}" "${_commit[@]}" || _commit_rc=$?
   # On 2 the staging dir holds the only copy of the previous set.
@@ -2539,6 +2556,7 @@ _setup_apply() {
   (( _commit_rc == 0 )) || return 1
   if (( ! _output_set )); then
     _setup_finish_ini "${_base_path}" apply || return 1
+    [[ -z "${_pending_ini}" ]] || _SETUP_CONF_LOCAL=""
   fi
 
   _report_config_components "${_base_path}" ${_cfg_components[@]+"${_cfg_components[@]}"}

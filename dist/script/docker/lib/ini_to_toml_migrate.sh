@@ -813,9 +813,100 @@ _ini_upgrade_convert() {
   _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
 }
 
+_ini_local_names() {
+  local -a _sections=() _entries=() _keys=() _values=() _new_entries=() _new_keys=()
+  local _i _j _names=""
+  _ini_tokenize "$1" _sections _entries _keys _values
+  if [[ -f "$2" ]]; then
+    _toml_tokenize "$2" _sections _new_entries _new_keys _values 2>/dev/null || return 1
+  fi
+  for _i in "${!_keys[@]}"; do
+    for _j in "${!_new_keys[@]}"; do
+      if [[ "${_entries[_i]}" == "${_new_entries[_j]}" && "${_keys[_i]}" == "${_new_keys[_j]}" ]]; then
+        continue 2
+      fi
+    done
+    _names+="${_names:+, }${_entries[_i]}.${_keys[_i]}"
+  done
+  printf '%s' "${_names}"
+}
+
+_ini_local_notice() {
+  local _src="${1##*/}" _dst="${2##*/}" _text _names
+  _names="$(_ini_local_names "$1" "$2")" || _names=""
+  case "$3:${_LANG:-en}" in
+    both:zh-TW) _text="${_dst} 生效。請將只在 ${_src} 的必要設定移入 ${_dst}" ;;
+    both:zh-CN) _text="${_dst} 生效。请将只在 ${_src} 的必要设置移入 ${_dst}" ;;
+    both:ja) _text="${_dst} が有効です。${_src} にしかない必要な設定を ${_dst} に移してください" ;;
+    both:*) _text="${_dst} is in effect. Copy any needed settings found only in ${_src} to ${_dst}" ;;
+    pending:zh-TW) _text="${_src} 尚未生效。請執行 just docker setup apply 轉成 ${_dst}" ;;
+    pending:zh-CN) _text="${_src} 尚未生效。请执行 just docker setup apply 转成 ${_dst}" ;;
+    pending:ja) _text="${_src} は未適用です。just docker setup apply で ${_dst} に変換してください" ;;
+    pending:*) _text="${_src} is not in effect. Run just docker setup apply to convert it to ${_dst}" ;;
+    failed:zh-TW) _text="無法轉換 ${_src}。請將未生效的設定手動寫入 ${_dst}" ;;
+    failed:zh-CN) _text="无法转换 ${_src}。请将未生效的设置手动写入 ${_dst}" ;;
+    failed:ja) _text="${_src} を変換できません。未適用の設定を手動で ${_dst} に記入してください" ;;
+    failed:*) _text="Could not convert ${_src}. Manually add the inactive settings to ${_dst}" ;;
+  esac
+  _log_warn setup ini_local_settings "display=${_text}${_names:+: ${_names}}" "reason=$3" >&2
+}
+
+_ini_local_retire() {
+  local _ini="$1" _bak
+  [[ ! -L "${_ini}" && "$(_ini_digest "${_ini}")" == "$2" ]] || return 1
+  _bak="$(_config_backup_path "${_ini}")" || return 1
+  _config_backup setup "${_ini}" 1 || return 1
+  _config_backup_is_copy "${_ini}" "${_bak}" || return 1
+  rm -f -- "${_ini}" || return 1
+  _log_warn setup ini_to_toml_migrated \
+    "display=$(_ini_to_toml_migrated_message "${_ini##*/}" setup.local.toml "${_bak}" "${_ini}")" >&2
+}
+
+_ini_local_prepare() {
+  local _root="$1" _mode="$2" _src _dst _ini _toml _record _sum _target
+  [[ "${_BASE_INIT_APPLY:-}" != 1 && -z "${_SETUP_CONF_LOCAL:-}" ]] || return 0
+  while IFS=$'\t' read -r _src _dst; do
+    [[ "${_dst}" == setup.local.toml ]] || continue
+    _ini="${_root}/${_src}"
+    _toml="${_root}/${_dst}"
+    [[ -f "${_ini}" ]] || return 0
+    if [[ -f "${_toml}" ]]; then
+      _record="$(_ini_conversion_path "${_root}" "${_src}" existing)" || return 1
+      [[ -z "${_record}" ]] || return 0
+      _ini_local_notice "${_ini}" "${_toml}" both
+      return 0
+    fi
+    if [[ "${_mode}" == check || "${_mode}" == output ]]; then
+      [[ "${_mode}" == check && "${_BASE_AUTO_DRIFT:-}" == 1 ]] || _ini_local_notice "${_ini}" "${_toml}" pending
+      [[ "${_mode}" == output ]]
+      return
+    fi
+    _target="${_toml}"
+    if [[ "${_mode}" == apply ]]; then
+      _target="${_CONF_LAYERS_MEMO_DIR:+${_CONF_LAYERS_MEMO_DIR}/${_dst}}"
+    fi
+    if [[ -n "${_target}" && ! -L "${_ini}" && ! -e "${_toml}" && ! -L "${_toml}" ]] &&
+        _sum="$(_ini_digest "${_ini}")" &&
+        _ini_to_toml_convert "${_ini}" "${_target}" >/dev/null 2>&1; then
+      if [[ "${_mode}" == apply ]]; then
+        _SETUP_CONF_LOCAL="${_target}"
+        _pending_ini="${_ini}"
+        _pending_digest="${_sum}"
+      else
+        _ini_local_retire "${_ini}" "${_sum}" || return 1
+      fi
+    else
+      _ini_local_notice "${_ini}" "${_toml}" failed
+    fi
+  done < <(_ini_to_toml_conversions)
+}
+
 _ini_upgrade_finish() {
   local _root="${1%/}" _mode="$2" _src _dst _record _ini _sum _rest _bak _rc=0
   [[ "${_BASE_INIT_APPLY:-}" != 1 ]] || return 0
+  if [[ "${_mode}" == apply && -n "${_pending_ini:-}" ]]; then
+    _ini_local_retire "${_pending_ini}" "${_pending_digest}" || return 1
+  fi
   local -A _tracking=() _records=()
   _ini_tracking "${_root}" "${_mode}" _tracking _records || return 1
   while IFS=$'\t' read -r _src _dst; do
