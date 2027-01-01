@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -306,8 +307,8 @@ while [ $# -gt 0 ]; do
   pkg="$1"
   shift
 done
+[ -n "$src" ] || { printf '%s\n' "$pkg" >>"$d/baseline"; exit "$(cat "$d/unmutated")"; }
 printf '%s\n' "$pkg" >>"$d/tested"
-[ -n "$src" ] || exit "$(cat "$d/unmutated")"
 op="$(sed -n 's/.*return n *\([<>=]*\) *0.*/\1/p' "$src")"
 v="$(sed -n "s/^$op //p" "$d/verdicts")"
 [ "$v" = hang ] && exec sleep 30
@@ -325,28 +326,28 @@ func TestMutationJudgesATimedOutMutantAlone(t *testing.T) {
 		verdict, tested                   string
 	}{
 		{"killed alone", aloneReport, "0", ">= 1\n<= 1\n", 0,
-			pkg + " ok efficacy=100.0\n", "./internal/a ./internal/a ./internal/a ./internal/a"},
+			pkg + " ok efficacy=100.0\n", "./internal/a ./internal/a"},
 		{"survives alone", aloneReport, "0", ">= 0\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=1 timed_out=1\n", "./internal/a ./internal/a"},
+			pkgFailed + pkg + " reason=below measured=33.3 lived=1 timed_out=1\n", "./internal/a"},
 		{"hangs alone", aloneReport, "0", ">= hang\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
-		{"go neither passes nor fails the test", aloneReport, "0", ">= 2\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
-		{"go fails without running the test", aloneReport, "0", ">= silent 1\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
-		{"fails a test and then hangs alone", aloneReport, "0", ">= late\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a ./internal/a"},
-		{"the unmutated package fails its own tests", aloneReport, "1", ">= 1\n<= 1\n", 1,
 			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"go neither passes nor fails the test", aloneReport, "0", ">= 2\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"go fails without running the test", aloneReport, "0", ">= silent 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"fails a test and then hangs alone", aloneReport, "0", ">= late\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+		{"the unmutated package fails its own tests", aloneReport, "1", ">= 1\n<= 1\n", 1,
+			pkgFailed + pkg + " reason=", ""},
 		{"the source holds no such mutant", strings.Replace(aloneReport, "CONDITIONALS_BOUNDARY", "INVERT_LOGICAL", 1),
 			"0", ">= 1\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", ""},
 		{"the source cannot be read", strings.Replace(aloneReport, "a.go", "gone.go", 1), "0", ">= 1\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", ""},
 		{"the mutated source cannot be written", aloneReport, "0", ">= 1\n<= 1\n", 1,
-			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", "./internal/a"},
+			pkgFailed + pkg + " reason=below measured=33.3 lived=0 timed_out=2\n", ""},
 		{"the mutant's own package is tested", nested, "0", ">= 1\n<= 1\n", 0,
-			pkg + " ok efficacy=100.0\n", "./internal/a/sub ./internal/a/sub ./internal/a/sub ./internal/a/sub"},
+			pkg + " ok efficacy=100.0\n", "./internal/a/sub ./internal/a/sub"},
 		{"nothing is judged alone at the floor", atFloor("TIMED OUT"), "0", "", 0,
 			pkg + " ok efficacy=90.0\n", ""},
 	}
@@ -384,6 +385,12 @@ func TestMutationJudgesATimedOutMutantAlone(t *testing.T) {
 			tested, _ := os.ReadFile(filepath.Join(bin, "tested"))
 			if got := strings.Join(strings.Fields(string(tested)), " "); got != c.tested {
 				t.Errorf("go tested %q, want %q", got, c.tested)
+			}
+			baseline, _ := os.ReadFile(filepath.Join(bin, "baseline"))
+			for _, p := range strings.Fields(c.tested) {
+				if !slices.Contains(strings.Fields(string(baseline)), p) {
+					t.Errorf("go tested %q unmutated, want %q among them", baseline, p)
+				}
 			}
 			src, err := os.ReadFile(filepath.Join(a, "a.go"))
 			if err != nil || string(src) != aloneSource {
