@@ -4645,3 +4645,27 @@ _check_smoke_copy() {
 @test "smoke COPY respects from after a quoted option (#3129)" {
   _check_smoke_copy $'COPY --exclude="a b" --from=other @old/ /out/\n'
 }
+
+@test "smoke COPY guards local aliases beside newly recognized sources (#3129)" {
+  local _prefix _ref _line _copy=$'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n'
+  local -a _refs=(
+    'COPY "@path/a.bats" /b'
+    'COPY ["@path/a.bats", "/b"]'
+    'ADD @path/a.bats /b'
+    'ONBUILD COPY @path/a.bats /b'
+    'RUN --mount=type=bind,source=@path,target=/mnt true'
+  )
+  for _prefix in ./test/smoke /test/smoke test/smoke .base/test/smoke xbase/test/smoke test/smoke_helpers; do
+    for _ref in "${_refs[@]}"; do
+      _line="${_ref/@path/$_prefix}"
+      case "$_prefix" in
+        ./test/smoke|/test/smoke|test/smoke)
+          _check_smoke_copy "$_copy$_line" "${_copy//@old/@new/shared}$_line" protect
+          ;;
+        *)
+          _check_smoke_copy "$_copy$_line" "${_copy//@old/@new/shared}$_line"
+          ;;
+      esac
+    done
+  done
+}

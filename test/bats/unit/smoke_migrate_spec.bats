@@ -461,3 +461,27 @@ _check_smoke_move() {
   local _input=$'COPY --exclude="a b" --from=other test/smoke/ /out/\n'
   _check_smoke_move "$_input" "$_input"
 }
+
+@test "smoke tree guards local aliases beside newly recognized sources (#3129)" {
+  local _prefix _ref _line _copy=$'COPY \\\n# note\n  test/smoke/a.bats test/smoke/b.bats /out/\n'
+  local -a _refs=(
+    'COPY "@path/a.bats" /b'
+    'COPY ["@path/a.bats", "/b"]'
+    'ADD @path/a.bats /b'
+    'ONBUILD COPY @path/a.bats /b'
+    'RUN --mount=type=bind,source=@path,target=/mnt true'
+  )
+  for _prefix in ./test/smoke /test/smoke test/smoke .base/test/smoke xbase/test/smoke test/smoke_helpers; do
+    for _ref in "${_refs[@]}"; do
+      _line="${_ref/@path/$_prefix}"
+      case "$_prefix" in
+        ./test/smoke|/test/smoke|test/smoke)
+          _check_smoke_move "$_copy$_line" "$_copy$_line" decline
+          ;;
+        *)
+          _check_smoke_move "$_copy$_line" "${_copy//test\/smoke/test/bats/smoke/shared}$_line"
+          ;;
+      esac
+    done
+  done
+}
