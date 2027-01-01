@@ -5,7 +5,6 @@ bats_require_minimum_version 1.5.0
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   GEN=/source/script/release/changelog_generate.sh
-  CATEGORIES=/source/script/release/changelog_categories.sh
   assert_spec_subject "${GEN}" "the changelog generator"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -32,6 +31,7 @@ _fake_gh() {
   || { echo "unexpected gh $*" >&2; exit 9; }
 [[ -n "${GH_ONLY_EXTRA:-}" ]] \
   || git log --all --format='%H %s' | sed -nE 's/^([0-9a-f]+) .* \(#([0-9]+)\)$/\2 \1 eA== eA==/p'
+[[ -z "${GH_PAGES:-}" ]] || jq -r "$5" "${GH_PAGES}" || exit 8
 cat "${MERGED}"
 exit "${GH_EXIT:-0}"
 GH
@@ -81,7 +81,6 @@ _check() {
 }
 
 @test "changelog_generate: a PR title type maps to one category (base#2206)" {
-  source "${CATEGORIES}"
   local _row _title _want
   for _row in 'feat: x|Added' 'feat(ci): x|Added' 'fix(a/b): x|Fixed' \
       'perf: x|Changed' 'refactor: x|Changed' 'revert: x|Changed' \
@@ -93,14 +92,15 @@ _check() {
       'build!: x|BREAKING' 'style!: x|BREAKING'; do
     _title="${_row%|*}"
     _want="${_row##*|}"
-    run changelog_category_for_title "${_title}"
-    [[ "${status}" -eq 0 && "${output}" == "${_want}" ]] \
+    _check "${_title}" "$(_section '文字。')"
+    [[ "${status}" -eq 0 && "${output}" == "changelog: this PR adds one entry under ${_want}:"$'\n- 文字。' ]] \
       || fail "'${_title}' gave ${status} '${output}', want ${_want}"
   done
   for _title in '修正 x' 'setup: x' 'test harness: x' 'test：x' 'fix x' 'wip!: x' 'fix:x' ''; do
-    run changelog_category_for_title "${_title}"
-    [[ "${status}" -ne 0 && -z "${output}" ]] \
-      || fail "'${_title}' mapped to '${output}'"
+    _check "${_title}" "$(_section '文字。')"
+    [[ "${status}" -eq 1 && "${output}" == *"the title '${_title}' maps to no category"* \
+      && "${output}" != *'adds one entry under'* ]] \
+      || fail "'${_title}' gave ${status} '${output}'"
   done
 }
 
@@ -382,15 +382,16 @@ ${_before}"
   _pr 2 'fix: two' "$(_section '一。')"
   _pr 3 'feat: three' "$(_section '二。')"
   _release v1.0.0-rc2
-  (
-    source "${GEN}"
-    changelog_category_for_title() { [[ "${1}" == feat* ]] && printf 'Lost' || printf 'Fixed'; }
-    main write v1.0.0-rc2 main
-  )
+  run "${GEN}" write v1.0.0-rc2 main
+  assert_success
+  run grep -cxF -- '- 二。 (#3)' doc/changelog/v1.0.md
+  assert_output 1
+  sed -i '/(#3)$/d' doc/changelog/v1.0.md
   _pr 5 'chore: release v1.0.0-rc2' 'release'
   run "${GEN}" verify v1.0.0-rc2 HEAD
   assert_failure
   assert_output --partial '#3 feat: three'
+  refute_output --partial '#2 fix: two'
 }
 
 @test "changelog_generate check: a good section passes and shows its entry (base#2206)" {
@@ -553,20 +554,22 @@ ${_before}"
 }
 
 @test "changelog_generate: wrapping stops at 79 characters and never opens a list, heading, quote or table (base#2206)" {
-  source "${GEN}"
   local LC_ALL=C _n _word _pad _line _plain
   for _word in '-' '+' '*' '#' '1.' '2)' '> x' '| x'; do
     for _n in 70 74 75 76 77 78; do
       printf -v _pad '%*s' "${_n}" ''
-      run _cg_wrap "${_pad// /a} ${_word} 尾"
+      _check 'fix: a' "$(_section "${_pad// /a} ${_word} 尾")"
+      assert_success
+      assert_output --partial "- ${_pad// /a}"
       ! grep -qE '^ +([-+*]|#+|[0-9]+[.)]|[>|].*)( |$)' <<< "${output}" \
         || fail "'${_word}' after ${_n} characters opens a line: ${output}"
     done
   done
   printf -v _pad '%40s' ''
-  run _cg_wrap "${_pad// /字字字 }"
-  (( ${#lines[@]} > 1 )) || fail "not wrapped: ${output}"
-  for _line in "${lines[@]}"; do
+  _check 'fix: a' "$(_section "${_pad// /字字字 }")"
+  assert_success
+  (( ${#lines[@]} > 2 )) || fail "not wrapped: ${output}"
+  for _line in "${lines[@]:1}"; do
     _plain="${_line//[$'\x80'-$'\xbf']/}"
     (( ${#_plain} <= 79 )) || fail "${#_plain} characters: ${_line}"
   done
@@ -752,15 +755,24 @@ ${_before}"
 }
 
 @test "changelog_generate: reads every page of closed PRs and keeps the merged ones (base#2206)" {
-  source "${GEN}"
-  assert_equal "${_CG_MERGED_PRS}" 'repos/{owner}/{repo}/pulls?state=closed&per_page=100'
-  printf '%s' '[{"number":7,"merged_at":"2026-01-01T00:00:00Z","head":{"sha":"aa"},"title":"fix: \"a\" b","body":"一\r\n二"},
-    {"number":8,"merged_at":null,"head":{"sha":"bb"},"title":"t","body":"b"},
-    {"number":9,"merged_at":"2026-01-01T00:00:00Z","head":{"sha":"cc"},"title":"t","body":null}]' > "${BATS_TEST_TMPDIR}/pulls"
-  run jq -r "${_CG_MERGED_ROWS}" "${BATS_TEST_TMPDIR}/pulls"
+  local _head
+  git checkout -q -b topic
+  git commit -q --allow-empty -m 'inner work'
+  _head="$(git rev-parse HEAD)"
+  git checkout -q main
+  git merge -q --no-ff -m 'feat: outer (#20)' topic
+  export GH_PAGES="${BATS_TEST_TMPDIR}/pulls"
+  printf '%s\n' '[{"number":7,"merged_at":"2026-01-01T00:00:00Z","head":{"sha":"HEAD_SHA"},"title":"fix: \"a\" b","body":"## Changelog\r\n\r\n一\r\n二"},
+    {"number":8,"merged_at":null,"head":{"sha":"HEAD_SHA"},"title":"fix: closed","body":"## Changelog\n\n沒有合併。"}]' \
+    '[{"number":9,"merged_at":"2026-01-01T00:00:00Z","head":{"sha":"HEAD_SHA"},"title":"docs: \"c\" d","body":null}]' \
+    | sed "s/HEAD_SHA/${_head}/" > "${GH_PAGES}"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
   assert_success
-  assert_output "7 aa $(printf 'fix: "a" b' | base64 -w0) $(printf '一\r\n二' | base64 -w0)
-9 cc dA== "
+  assert_output '### Fixed
+
+- 一 二 (#7)'
+  [[ "${stderr}" == *'no changelog entry: 2'*'#20 feat: outer'*'#9 docs: "c" d'* ]] || fail "${stderr}"
+  [[ "${stderr}" != *'#8 '* ]] || fail "${stderr}"
 }
 
 @test "changelog_generate: a commit that names no PR is identified by its hash (base#2206)" {
