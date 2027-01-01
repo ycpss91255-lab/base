@@ -5083,3 +5083,10 @@ _check_local_aliases() {
   _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref"
   _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
 }
+
+@test "smoke COPY guards remaining old trees only for new repo copies (#3129)" {
+  mkdir -p "$TEMP_DIR/test/smoke/sub"
+  printf 'old\n' > "$TEMP_DIR/test/smoke/a.bats"
+  _check_smoke_copy $'COPY @old/a.bats /a\n' $'COPY @new/shared/a.bats /a\n'
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats /a\n' $'COPY \\\n# note\n  @new/shared/a.bats /a\n' protect
+}

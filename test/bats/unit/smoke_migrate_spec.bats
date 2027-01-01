@@ -888,3 +888,38 @@ _check_smoke_move() {
   _check_smoke_move $'COPY test/smoke/a.bats /a\n'"$_ref" $'COPY test/bats/smoke/shared/a.bats /a\n'"$_ref"
   _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
 }
+
+@test "smoke tree keeps COPY after a shared name collision or remaining subdirectory (#3129)" {
+  local _df="$TEMP_DIR/Dockerfile" _old="$TEMP_DIR/test/smoke" _shared="$TEMP_DIR/test/bats/smoke/shared"
+  local _case _eol _copy=$'COPY \\\n# note\n  test/smoke/ /out/\n'
+  for _case in collision subdir; do
+    for _eol in $'\n' $'\r\n' $'\r\r\n'; do
+      _seed_flat a
+      mkdir -p "$_shared"
+      if [[ "$_case" == collision ]]; then
+        printf 'existing\n' > "$_shared/a.bats"
+      else
+        mkdir -p "$_old/sub" "$_shared/sub"
+        printf 'nested\n' > "$_old/sub/b.bats"
+        printf 'existing\n' > "$_shared/sub/b.bats"
+      fi
+      printf '%s' "${_copy//$'\n'/$_eol}" > "$_df"
+      cp "$_df" "$_df.want"
+      run bash -c "$(_src_both); _migrate_smoke_tree '$TEMP_DIR'"
+      assert_success
+      assert_output --partial 'MIGRATION DECLINED'
+      if [[ "$_case" == collision ]]; then
+        grep -Fx '@test "a" { :; }' "$_old/a.bats"
+        grep -Fx existing "$_shared/a.bats"
+      else
+        grep -Fx nested "$_old/sub/b.bats"
+        grep -Fx existing "$_shared/sub/b.bats"
+      fi
+      run bash -c "export LOG_FORMAT=json; $(_src_both); _migrate_repo_smoke_copy_apply '$_df'"
+      assert_success
+      diff -u "$_df.want" "$_df"
+      assert_output --partial '"severity_text":"WARN"'
+      rm -rf "$TEMP_DIR/test"
+    done
+  done
+}
