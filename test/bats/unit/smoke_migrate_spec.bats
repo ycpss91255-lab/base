@@ -340,3 +340,7 @@ _check_smoke_move() {
 @test "smoke tree moves before rewriting COPY after a comment (#3129)" {
   _check_smoke_move $'# note \\\nCOPY test/smoke/a.bats /a\n' $'# note \\\nCOPY test/bats/smoke/shared/a.bats /a\n'
 }
+
+@test "smoke tree moves for COPY with a comment before its source (#3129)" {
+  _check_smoke_move $'COPY \\\n# note\n  test/smoke/a.bats /a\n' $'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+}

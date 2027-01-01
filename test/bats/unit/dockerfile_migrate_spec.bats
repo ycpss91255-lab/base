@@ -4453,3 +4453,19 @@ _check_smoke_copy() {
 @test "smoke COPY uses the stage after a trailing comment backslash (#3129)" {
   _check_smoke_copy $'FROM alpine AS build\n# note \\\nFROM scratch AS final\nCOPY @old/ /out/\n' $'FROM alpine AS build\n# note \\\nFROM scratch AS final\nCOPY @new/shared/ /out/\n'
 }
+
+@test "smoke COPY continues past a comment before its source (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats /a\n' $'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY keeps both stage destinations after an inline comment line (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n# note\n  /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ \\\n# note\n  /out/\nCOPY @new/build/ \\\n# note\n  /out/\n'
+}
+
+@test "smoke COPY preserves comments between files (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats \\\n# @old/a.bats\n  @old/b.bats /out/\n' $'COPY @new/shared/a.bats \\\n# @old/a.bats\n  @new/shared/b.bats /out/\n'
+}
+
+@test "smoke COPY sees a source after a comment ending in backslash (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note \\\n  @old/a.bats /a\n' $'COPY \\\n# note \\\n  @new/shared/a.bats /a\n'
+}
