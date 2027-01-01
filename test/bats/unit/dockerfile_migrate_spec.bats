@@ -4808,6 +4808,20 @@ _check_local_aliases() {
   done
 }
 
+@test "smoke COPY guards unrewritable continued sources (#3129)" {
+  local _src _input
+  for _src in $'@old/*.bats' $'@old/a.ba\\\nts' $'@old/b.bats @old/a.ba\\\nts'; do
+    _input=$'COPY \\\n# note\n  '"$_src"$' /out/\n'
+    _check_smoke_copy "$_input" "$_input" warn
+  done
+  _input=$'COPY \\\n# note\n  @old/b.bats @old/*.bats /out/\n'
+  _check_smoke_copy "$_input" "${_input/@old/@new/shared}" gap
+}
+
+@test "smoke COPY rewrites continued explicit file lists (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats @new/shared/b.bats /out/\n'
+}
+
 @test "smoke COPY guards variable sources (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
   local -a _refs=(

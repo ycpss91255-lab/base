@@ -600,6 +600,18 @@ _check_smoke_move() {
   done
 }
 
+@test "smoke tree guards unrewritable continued sources (#3129)" {
+  local _src _input
+  for _src in $'test/smoke/*.bats' $'test/smoke/a.ba\\\nts' $'test/smoke/b.bats test/smoke/*.bats' $'test/smoke/b.bats test/smoke/a.ba\\\nts'; do
+    _input=$'COPY \\\n# note\n  '"$_src"$' /out/\n'
+    _check_smoke_move "$_input" "$_input" decline
+  done
+}
+
+@test "smoke tree rewrites continued explicit file lists (#3129)" {
+  _check_smoke_move $'COPY \\\n# note\n  test/smoke/a.bats test/smoke/b.bats /out/\n' $'COPY \\\n# note\n  test/bats/smoke/shared/a.bats test/bats/smoke/shared/b.bats /out/\n'
+}
+
 @test "smoke tree guards variable sources (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
   local -a _refs=(
