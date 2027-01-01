@@ -365,3 +365,59 @@ _failed_recipe() {
   [[ "$stderr" =~ (query|lookup|list|查詢) ]]
   [[ "$stderr" =~ (fail|error|失敗) ]]
 }
+
+_assert_kept() {
+  assert [ -f "$DAEMON/volume/${1}_state" ]
+  assert [ -f "$DAEMON/container/$1" ]
+  assert_output --partial '"body":"ci_system_builder_kept"'
+  assert_output --partial '"severity_text":"WARN"'
+  assert_output --partial "$1"
+}
+
+@test "an existing state volume survives a name collision (base#2660)" {
+  touch "$DAEMON/collide"
+  _suite 'touch "$DAEMON/ran"'
+  run _run_suite_strict
+  local volume
+  volume="$(cat "$DAEMON/created_volume")"
+  assert [ -f "$DAEMON/volume/$volume" ]
+  assert_equal "$(cat "$DAEMON/volume/$volume")" base.system.run=foreign
+  assert_failure
+  assert [ ! -e "$DAEMON/ran" ]
+  assert_output --partial ci_system_builder_kept
+  assert_output --partial "$volume"
+}
+
+@test "cleanup leaves a same-name container mounted elsewhere (base#2660)" {
+  touch "$DAEMON/unrelated"
+  _suite 'true'
+  run _run_suite
+  local volume
+  volume="$(cat "$DAEMON/created_volume")"
+  _assert_kept "${volume%_state}"
+}
+
+_changed_volume() {
+  export ACTION="$1"
+  _suite 'v="$(cat "$DAEMON/created_volume")"; case "$ACTION" in
+    missing) echo base.system.uid=1001 > "$DAEMON/volume/$v" ;;
+    empty) echo base.system.run= > "$DAEMON/volume/$v" ;;
+    failed) touch "$DAEMON/fail-$v" ;;
+  esac'
+  run _run_suite
+  local volume
+  volume="$(cat "$DAEMON/created_volume")"
+  _assert_kept "${volume%_state}"
+}
+
+@test "cleanup warns when the run label disappears (base#2660)" {
+  _changed_volume missing
+}
+
+@test "cleanup warns when the run label is empty (base#2660)" {
+  _changed_volume empty
+}
+
+@test "cleanup warns when volume inspection fails (base#2660)" {
+  _changed_volume failed
+}
