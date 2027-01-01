@@ -102,7 +102,7 @@ _scaffold() {
 # Every other build here runs with TEST_TOOLS_IMAGE pinned, so build.sh
 # skips its internal tooling build and none of them reach the path a
 # downstream developer takes. Unset it so build.sh builds the
-# version-scoped test-tools:<.base/.version> image itself, from the
+# run-scoped test-tools:<version>-ci-<CI_RUN_KEY> image itself, from the
 # consumer's checkout, then run that image's toml-bridge and assert its
 # exact output. The consumer root carries no dockerfile/toml_bridge.py --
 # only the vendored .base/ does -- which the first check pins so this
@@ -113,13 +113,18 @@ _build_unpinned_tooling() {
     echo "ERROR: the scaffolded consumer carries dockerfile/toml_bridge.py at its root; this guard would pass vacuously"
     return 1
   fi
-  env -u TEST_TOOLS_IMAGE just docker build test
   local ver got want
   ver="$(tr -d '[:space:]' < .base/.version)"
+  ver+="-ci-${CI_RUN_KEY}"
+  TOOLING_TAG="test-tools:${ver}"
+  cp .base/.version "${TMP_ROOT}/original-version"
+  printf '%s\n' "${ver}" > .base/.version
+  env -u TEST_TOOLS_IMAGE just docker build test
   got="$(printf 'a = 1\n[t]\nb = "x"\n' \
-           | docker run --rm -i --entrypoint toml-bridge "test-tools:${ver}")"
+           | docker run --rm -i --entrypoint toml-bridge "${TOOLING_TAG}")"
+  mv "${TMP_ROOT}/original-version" .base/.version
   want='{"a": 1, "t": {"b": "x"}}'
-  echo "toml-bridge in test-tools:${ver}: ${got}"
+  echo "toml-bridge in ${TOOLING_TAG}: ${got}"
   if [[ "${got}" != "${want}" ]]; then
     echo "ERROR: toml-bridge printed '${got}', expected '${want}'"
     return 1
@@ -451,10 +456,15 @@ _assert_template_new() {
   fi
 }
 
-# _cleanup_tmp -- drop the scaffold tree. Its docker artifacts are not
-# touched here: they carry the run key in their names, and
-# script/ci/reclaim.sh --run <key> is what proves and removes them.
+# _cleanup_tmp -- drop the scaffold tree and its unpinned tooling tag.
+# script/ci/reclaim.sh --run <key> collects remaining run artifacts.
 _cleanup_tmp() {
+  local reason
+  if [[ -n "${TOOLING_TAG}" ]] && ! reason="$(docker image rm "${TOOLING_TAG}" 2>&1)"; then
+    if [[ "${reason}" != *"No such image:"* ]]; then
+      printf 'WARNING: cannot remove %s: %s\n' "${TOOLING_TAG}" "${reason}" >&2
+    fi
+  fi
   if [[ -n "${TMP_ROOT:-}" && -d "${TMP_ROOT}" ]]; then
     rm -rf "${TMP_ROOT}" 2>/dev/null || true
   fi
@@ -560,6 +570,7 @@ main() {
   export TOML_BRIDGE_IMAGE
 
   TMP_ROOT=""
+  TOOLING_TAG=""
   trap _cleanup_tmp EXIT
 
   _build_toml_bridge
