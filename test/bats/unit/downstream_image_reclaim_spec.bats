@@ -409,3 +409,25 @@ _sweep() {
   refute_output --partial alice/isaac-plain
   refute_output --partial "${_product}"
 }
+
+@test "prune explains inaccessible parents in preview and manual runs (base#1598)" {
+  local _mode _opt
+  local -a _cmd
+  mkdir "${WS}/private"
+  _gone_image private/deep
+  if [[ "$(id -u)" == 0 ]]; then
+    chown -R nobody "${TEMP_DIR}"
+  fi
+  for _mode in 111 444; do
+    for _opt in --dry-run ''; do
+      _cmd=(bash "${RUNNER}/prune.sh" --orphan-projects ${_opt:+"${_opt}"})
+      if [[ "$(id -u)" == 0 ]]; then
+        _cmd=(su -s /bin/bash nobody -c "bash '${RUNNER}/prune.sh' --orphan-projects ${_opt}")
+      fi
+      chmod "${_mode}" "${WS}/private"
+      run "${_cmd[@]}"
+      chmod 700 "${WS}/private"
+      _assert_retained "${REF}" 'permission|access|read|enter|search|travers'
+    done
+  done
+}
