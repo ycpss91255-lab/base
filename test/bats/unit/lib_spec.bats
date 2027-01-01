@@ -2105,3 +2105,46 @@ EOF
   assert_line --index 2 "[t]     check = 30s"
   assert_equal "${#lines[@]}" 3
 }
+
+@test "_env_file_value decodes double-quoted and escaped values from .env.generated (#2960)" {
+  local _f="${BATS_TEST_TMPDIR}/.env.generated"
+  local _marker="${BATS_TEST_TMPDIR}/ran-marker"
+  printf '%s\n' \
+    'PLAIN=/w/plain' \
+    'SQUOTE="/w/it'\''s"' \
+    'DQUOTE="/w/say \"hi\""' \
+    'DOLLAR="/w/a\$HOME"' \
+    'HASH="/w/a #b"' \
+    'BSLASH="/w/a\\b\\"' \
+    'BSLASH_N="/w/a\\nb"' \
+    "BTICK=\"/w/a\`touch ${_marker}\`b\"" \
+    "CMDSUB=\"/w/a\\\$(touch ${_marker})b\"" \
+    'TILDE="~/ws"' \
+    'COLON_TILDE="a:~/ws"' \
+    'TRAIL="/w/trail "' > "${_f}"
+  run env HOME=/w/other-home bash -e -c '
+    source "$1"
+    file="$2"
+    shift 2
+    while (( $# >= 2 )); do
+      k="$1"; want="$2"; shift 2
+      _env_file_value "${file}" "${k}" got
+      [[ "${got}" == "${want}" ]] || printf "MISMATCH %s want=<%s> got=<%s>\n" "${k}" "${want}" "${got}"
+    done
+  ' bash "${LIB}" "${_f}" \
+    PLAIN '/w/plain' \
+    SQUOTE "/w/it's" \
+    DQUOTE '/w/say "hi"' \
+    DOLLAR '/w/a$HOME' \
+    HASH '/w/a #b' \
+    BSLASH '/w/a\b\' \
+    BSLASH_N '/w/a\nb' \
+    BTICK "/w/a\`touch ${_marker}\`b" \
+    CMDSUB "/w/a\$(touch ${_marker})b" \
+    TILDE '~/ws' \
+    COLON_TILDE 'a:~/ws' \
+    TRAIL '/w/trail '
+  assert_success
+  assert_output ""
+  assert [ ! -e "${_marker}" ]
+}
