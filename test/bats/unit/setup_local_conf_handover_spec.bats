@@ -1623,3 +1623,34 @@ _unusable_index() {
 @test "apply skips an enormous mount index promptly (base#2853)" {
   _unusable_index volumes 'mount_100000000 = /secret-value:/data' apply
 }
+
+@test "set --local removes its private copies when interrupted after creating setup.local.toml (base#2853)" {
+  _interrupt_at publish set --local network.ipc shareable
+}
+
+@test "set --local removes its private copies when interrupted while backing up the original (base#2853)" {
+  _interrupt_at backup set --local network.ipc shareable
+}
+
+@test "apply --output names an enormous legacy list index promptly (base#2853)" {
+  _unusable_index build 'arg_100000000 = HUGE=secret-value' apply --output "${BATS_TEST_TMPDIR}/out"
+}
+
+@test "apply skips padded and overflowing legacy list indices (base#2853)" {
+  local _root="${TEMP_DIR}" _index
+  for _index in 08 99999999999999999999; do
+    TEMP_DIR="${_root}/${_index}"
+    _unusable_index build "arg_${_index} = HUGE=secret-value" apply
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "remove --local converts the old settings and returns 1 for a missing key (base#2853)" {
+  _old_shm
+  run main remove --local network.ipc --base-path "${TEMP_DIR}"
+  assert_failure 1
+  _assert_in 'shm_size = "777m"' "${_NEW}"
+  _assert_retired_to "${_OLD}.bak"
+  _ok apply
+  _assert_in 777m compose.yaml
+}
