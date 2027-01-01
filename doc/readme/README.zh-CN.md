@@ -269,7 +269,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 `stop.sh` 没有 `-t`、`setup.sh` 子命令放在最前面）记录在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bbd324d78d0c c3343670545a -->
+<!-- sync: per-repo-runtime-configuration 1fd77ea396fd 881c5a6ddb90 -->
 ## 各 repo runtime 配置
 
 每个下游 repo 透过一个 `setup.toml` 驱动自己的 runtime 配置
@@ -309,7 +309,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 自行删除（去掉最后的 `xargs` 那段只会列出文件名）：
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->
@@ -423,7 +423,7 @@ just docker setup set --local project.name myrepo-wt2
 
 开发 stack 不 emit `container_name:`，唯一的例外是 field deploy bundle（`just docker setup deploy`），它确实会写死一个 `container_name:` —— 见 [naming.md](../guide/naming.md)。
 
-<!-- sync: when-setupsh-runs b504d77fb51e 9397a9c19395 -->
+<!-- sync: when-setupsh-runs 3d0b4aefc399 f94285095660 -->
 ### setup.sh 什么时候跑
 
 `setup.sh` 不会在每次 build / run 都重跑，但也不是只有你明确要求时才
@@ -431,7 +431,7 @@ just docker setup set --local project.name myrepo-wt2
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** 建完骨架自动跑一次
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** subtree pull 后透过 init.sh
-  重新生成 `.env.generated` 和 `compose.yaml`。为了能回滚升级，这一步保留
+  更新 `.env.generated` 和无需备份的 `compose.yaml`。为了能回滚升级，这一步保留
   `.env`、`.env.local` 和备份。下一次 `apply`、`build` 或 `run` 即使没有
   drift 也会处理 `.env`。
 - **`just docker build --setup` / `just docker run --setup`**（或 `-s`）— 手动触发重跑
@@ -440,6 +440,8 @@ just docker setup set --local project.name myrepo-wt2
   `--setup`
 - **Drift**：其他情况下，build 和 run 会运行 `setup.sh check-drift` — 见
   [Drift 检测](#drift-检测)
+
+升级时，手写或改过的 `compose.yaml` 留到下次 apply、build 或 run 才处理。替换前会备份为 `compose.yaml.bak`（必要时加编号）并提示。请将需要的设置写入 `setup.toml`。旧文件没有校验码且有新文件缺少的内容时也会备份。
 
 > **Fresh-clone lint 覆盖率（#216）**：`just docker run` 在本机没 image
 > cached 时会走 Compose auto-build — 但 auto-build **只 build
@@ -479,7 +481,7 @@ just docker setup set --local project.name myrepo-wt2
 修改。带 `--setup` 可以立即强制重新生成，在 TTY 下会先打开
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands d9bac80224aa cf89d266f92d -->
+<!-- sync: setupsh-subcommands 6739fe94c8eb 33ebffe27d46 -->
 ### setup.sh 子命令
 
 `setup.sh` 是 git 风格的后端，提供明确的子命令，入口是
@@ -489,7 +491,7 @@ just docker setup set --local project.name myrepo-wt2
 | 子命令 | 用途 |
 |---|---|
 | `apply` | 从 setup.toml 和系统检测结果重新生成 `.env`、`.env.generated` 和 `compose.yaml`，保留已有的 `.env.local` |
-| `check-drift` | 同步回 0、漂移回 1（漂移描述印到 stderr） |
+| `check-drift` | 同步时返回 0，配置漂移或有待移动的旧配置文件时返回 1（原因写到 stderr） |
 | `set <section>.<key> <value>` | 写单一键值。`--local` 改写 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加时，若写的 section 已被 `setup.local.toml` 定义会指名警告 |
 | `show <section>[.<key>]` | 读单键或整 section |
 | `list [<section>]` | key = value 形式的 dump |
@@ -543,7 +545,7 @@ apply 会创建只有注释的 `.env.local`，供你填入设置。
 <!-- sync: upgrading 56de8c94ebd2 cda6dbd6204d -->
 ## 升级
 
-<!-- sync: updating ae81d427ed0c 23a5db0d5210 -->
+<!-- sync: updating 8103b6135a7e d7bb76e5b97b -->
 ### 更新
 
 前置条件：`git config user.name` / `user.email` 必须有设，working tree
@@ -581,7 +583,7 @@ just base upgrade v0.3.0
    migration、把 `.gitignore` 同步到 canonical entry set、
    `git rm --cached` 已经变成 derived artifact 的旧 tracked 文件
    （`.env.generated`、`compose.yaml`、…），最后调用 `setup.sh apply`
-   重生 `.env.generated` + `compose.yaml`
+   重生 `.env.generated` + `compose.yaml`（需要备份时保留原 compose 文件）
 4. `sed` 改写 `.github/workflows/main.yaml` 里每一个在同一行紧接于 `uses:`
    后面（注释中的也算）的
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref，连同步骤 3
