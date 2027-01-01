@@ -663,3 +663,19 @@ EOS
   _prune
   _assert_retained alice/relative:devel 'relative|absolute|invalid|path|label'
 }
+
+@test "project prune keeps the image an earlier record claims after the image name is cleared (base#1598)" {
+  _gone_image earlier
+  local _repo="${REF%:*}"
+  printf 'DOCKER_HUB_USER=alice\nIMAGE_NAME=%s\n' "${_repo#*/}" > "${RUNNER}/.env.generated"
+  _build "${RUNNER}"
+  printf 'DOCKER_HUB_USER=alice\nIMAGE_NAME=""\n' > "${RUNNER}/.env.generated"
+  export IMAGE_NAME=caller
+  _prune --dry-run
+  _assert_removed
+  assert_success
+  refute_output --partial "${REF}"
+  _prune
+  _assert_removed
+  assert_success
+}
