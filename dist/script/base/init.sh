@@ -14,11 +14,6 @@
 #
 # Steady-state users call `just base init`; the raw path above is only the
 # one-time bootstrap before `just` is wired up.
-#
-# Auto-detects:
-#   - Carries a published signal (`--list-existing-repo-signals`; today
-#     `Dockerfile`) → existing repo: create symlinks
-#   - Carries none of them → new repo: create missing project files
 
 # Only set strict mode when running directly; when sourced, respect caller's settings
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
