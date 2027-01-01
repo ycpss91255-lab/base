@@ -788,9 +788,10 @@ _emit_group_add_block() {
   local _g="$1"
   local _dri_groups_str="${2-}"
   [[ "${_g}" == "true" && -n "${_dri_groups_str}" ]] || return 0
-  echo "    group_add:"
   local -a _gids=()
   read -ra _gids <<< "${_dri_groups_str//$'\n'/ }"
+  (( ${#_gids[@]} > 0 )) || return 0
+  echo "    group_add:"
   local _gid _gid_dq
   for _gid in "${_gids[@]}"; do
     _yaml_dq "${_gid}" _gid_dq
