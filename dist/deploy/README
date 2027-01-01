@@ -63,6 +63,9 @@ backups or updates if this path is a symbolic link, directory or other
 non-regular file. Do not point .env.local at .generated.sha256, even
 through another symbolic link. Setup rejects this before updating the folder.
 
+Before creating backups or updating files, setup stops if a file it will
+write is a dangling symbolic link or a link to a backup in this bundle.
+
 When you regenerate this folder, setup backs up each `config/` file that
 differs from its new default before replacing it. It prints the backup
 path (`.bak`, `.bak.1`, ...). Reapply any edits you still need from that copy.

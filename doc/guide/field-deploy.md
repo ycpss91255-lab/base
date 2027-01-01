@@ -68,6 +68,12 @@ backups or updates if this path is a symbolic link, directory or other
 non-regular file. Do not point .env.local at .generated.sha256, even
 through another symbolic link. Setup rejects this before updating the folder.
 
+Before creating backups or updating files, setup stops if a file it will
+write is a dangling symbolic link or a link to a backup in this bundle.
+If a generated file links outside the folder, its backup contains the
+external file's contents. Before handing over the folder, review the
+`.bak` and numbered backups and remove any that should stay private.
+
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan
 without building; a non-interactive shell without `-y` refuses).

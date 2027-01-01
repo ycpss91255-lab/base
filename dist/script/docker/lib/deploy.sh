@@ -902,6 +902,9 @@ backups or updates if this path is a symbolic link, directory or other
 non-regular file. Do not point .env.local at .generated.sha256, even
 through another symbolic link. Setup rejects this before updating the folder.
 
+Before creating backups or updating files, setup stops if a file it will
+write is a dangling symbolic link or a link to a backup in this bundle.
+
 When you regenerate this folder, setup backs up each config/ file that
 differs from its new default before replacing it. It prints the backup
 path (.bak, .bak.1, ...). Reapply any edits you still need from that copy.
@@ -1280,7 +1283,6 @@ _prepare_deploy_generated() {
   local _src="$1" _dest="$2" _name _file _sum _saved
   local _record="${_dest}/.generated.sha256"
   local -a _backups=()
-  _check_deploy_record_path "${_record}" "${_dest}/.env.local" || return
   if [[ -f "${_record}" ]]; then
     local _pattern='[0-9a-f]{64}  (compose\.yaml|deploy\.sh|\.env|README|Dockerfile\.deploy)'
     local _status=0
@@ -1319,6 +1321,38 @@ _prepare_deploy_generated() {
   done
 }
 
+_check_deploy_output_links() {
+  local _src="$1" _dest="$2" _name _file _target _dir _base
+  shift 2
+  local -a _outputs=(compose.yaml deploy.sh .env README Dockerfile.deploy .env.local image.tar.xz config)
+  for _name in "$@"; do
+    _outputs+=("config/${_name}")
+  done
+  for _name in "${_outputs[@]}"; do
+    _file="${_dest}/${_name}"
+    [[ -e "${_src}/${_name}" && -L "${_file}" ]] || continue
+    if ! _target=$(readlink -en -- "${_file}" && printf .); then
+      _deploy_record_error "${_file}" "dangling or unresolvable symbolic link"
+      return
+    fi
+    _target="${_target%.}"
+    _dir="${_target%/*}"
+    _base="${_target##*/}"
+    [[ "${_base}" =~ ^(.+)\.bak(\.[0-9]+)?$ ]] || continue
+    if [[ "${_dir}" -ef "${_dest}/config" ]]; then
+      _deploy_record_error "${_file}" "link points to a config backup: ${_target}"
+      return
+    fi
+    [[ "${_dir}" -ef "${_dest}" ]] || continue
+    case "${BASH_REMATCH[1]}" in
+      compose.yaml|deploy.sh|.env|README|Dockerfile.deploy|.generated.sha256)
+        _deploy_record_error "${_file}" "link points to a backup: ${_target}"
+        return
+        ;;
+    esac
+  done
+}
+
 _install_deploy_bundle() {
   local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
   local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
@@ -1328,6 +1362,8 @@ _install_deploy_bundle() {
     if [[ -f "${_dest}/.env.local" ]]; then
       rm -f -- "${_src}/.env.local" || return 1
     fi
+    _check_deploy_record_path "${_dest}/.generated.sha256" "${_dest}/.env.local" || return
+    _check_deploy_output_links "${_src}" "${_dest}" "${!_tunables[@]}" || return
     _prepare_deploy_generated "${_src}" "${_dest}" || return
     for _name in "${!_tunables[@]}"; do
       _file="${_dest}/config/${_name}"
