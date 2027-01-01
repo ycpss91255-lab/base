@@ -135,3 +135,13 @@ teardown() { rm -rf "${TMP_DIR}"; }
   run cat "${TMP_DIR}/README"
   assert_output "user"
 }
+
+@test "_logrotate_prune: CDPATH preserves the newest relative log (#3031)" {
+  cd "${TMP_DIR}"
+  mkdir logs
+  touch logs/a.log
+  touch -d yesterday logs/b.log
+  CDPATH=. _logrotate_prune logs svc.log 1 14
+  assert [ -f logs/a.log ]
+  assert [ ! -e logs/b.log ]
+}
