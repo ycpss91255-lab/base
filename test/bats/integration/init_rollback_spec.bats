@@ -657,3 +657,42 @@ EOF
   git ls-files -s -- compose.yaml > "$BEFORE.after"
   diff -u "$BEFORE" "$BEFORE.after"
 }
+
+@test "failed init leaves the index alone with an untracked legacy config or a tracked root one (base#2281)" {
+  local layout state dir failed=0 legacy=config/docker/setup.conf
+  for layout in docker .; do
+    for state in untracked-legacy tracked-root; do
+      dir="${CONSUMER}-${layout}-${state}"
+      _git_init_repo "$dir"
+      _seed_subtree "$dir/$layout"
+      _seed_consumer_files "$dir/$layout"
+      cd "$dir/$layout"
+      rm compose.yaml
+      mkdir -p config/docker
+      if [[ "$state" == tracked-root ]]; then
+        printf '# root\n[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > .setup.conf
+        printf '[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > "$legacy"
+      fi
+      git add -A
+      git commit -qm "existing downstream"
+      if [[ "$state" == untracked-legacy ]]; then
+        printf '[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > "$legacy"
+      fi
+      git ls-files -s > "$dir.index"
+      git status --porcelain -uall > "$dir.status"
+      run ./.base/dist/script/base/init.sh
+      assert_failure
+      assert_output --partial 'relocating per-repo setup.conf override'
+      assert_output --partial '[network] port_1'
+      assert [ -f "$legacy" ]
+      git ls-files -s > "$dir.after"
+      git status --porcelain -uall > "$dir.status.after"
+      if ! diff -u "$dir.index" "$dir.after" \
+        || ! diff -u "$dir.status" "$dir.status.after"; then
+        echo "$layout $state"
+        failed=1
+      fi
+    done
+  done
+  assert_equal "$failed" 0
+}
