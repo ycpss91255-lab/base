@@ -270,3 +270,23 @@ _sweep() {
   assert_success
   _assert_removed "${REF}"
 }
+
+@test "prune --orphan-projects --dry-run names exactly what the real run removes (base#1598)" {
+  _gone_image used '' 60
+  local _used="${REF}"
+  _container "${_used}" exited
+  _gone_image plain isaac-plain 60
+  local _listed="${REF}"
+  _gone_image proven '' 60
+  _prune --dry-run
+  assert_success
+  _assert_removed
+  _assert_line_has "${REF}" 31GB "${GONE}"
+  _assert_line_has "docker rmi ${_listed}"
+  refute_output --partial "${_used}"
+  _prune
+  assert_success
+  _assert_removed "${REF}"
+  _assert_line_has "docker rmi ${_listed}"
+  refute_output --partial "${_used}"
+}
