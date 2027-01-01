@@ -1,0 +1,122 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+load "${BATS_TEST_DIRNAME}/setup_spec_helper"
+
+_OLD=".setup.conf.local"
+_NEW="setup.local.toml"
+
+_team() {
+  mkdir -p "${1:-${TEMP_DIR}}"
+  printf '[network]\nipc = "private"\n' > "${1:-${TEMP_DIR}}/setup.toml"
+}
+
+_old() {
+  printf '%s\n' "$@" | tee "${BATS_TEST_TMPDIR}/old" > "${TEMP_DIR}/${_OLD}"
+}
+
+_old_shm() {
+  _team
+  _old '[resources]' 'shm_size = 777m'
+}
+
+_old_unconvertible() {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = MY_TOKEN=secret-value' \
+    '[logging]' 'max size = 10m'
+}
+
+_both() {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = MY_TOKEN=secret-value'
+  printf '[resources]\nshm_size = "555m"\n' \
+    | tee "${BATS_TEST_TMPDIR}/new" > "${TEMP_DIR}/${_NEW}"
+}
+
+_ok() {
+  run main "$@" --base-path "${TEMP_DIR}"
+  assert_success
+}
+
+_assert_kept() {
+  run cmp "${BATS_TEST_TMPDIR}/old" "${TEMP_DIR}/$1"
+  assert_success
+}
+
+_assert_untouched() {
+  _assert_kept "${_OLD}"
+  run bash -c 'compgen -G "$1.bak*"' _ "${TEMP_DIR}/${_OLD}"
+  assert_failure
+}
+
+_assert_retired_to() {
+  _assert_kept "$1"
+  assert [ ! -e "${TEMP_DIR}/${_OLD}" ]
+}
+
+_assert_in() {
+  run grep -F -- "$1" "${TEMP_DIR}/$2"
+  assert_success
+}
+
+_assert_one_notice() {
+  local _marker="$1" _part
+  shift
+  run grep -F -- "${_marker}" <<< "${output}"
+  assert_success
+  assert_equal "${#lines[@]}" 1
+  for _part in "$@"; do
+    assert_output --partial "${_part}"
+  done
+}
+
+_assert_no_values() {
+  refute_output --partial "secret-value"
+  refute_output --partial "777m"
+}
+
+@test "apply --local-conf neither changes nor mentions .setup.conf.local (base#2853)" {
+  _old_shm
+  printf '[resources]\nshm_size = "555m"\n' > "${BATS_TEST_TMPDIR}/mine.toml"
+  _ok apply --local-conf "${BATS_TEST_TMPDIR}/mine.toml"
+  refute_output --partial "${_OLD}"
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  _assert_in 555m compose.yaml
+}
+
+@test "apply without a .setup.conf.local mentions none and creates no local file (base#2853)" {
+  _team
+  _ok apply
+  refute_output --partial "${_OLD}"
+  refute_output --partial "${_NEW}"
+  run bash -c 'compgen -G "$1/.setup.conf*" || compgen -G "$1/setup.local*"' _ "${TEMP_DIR}"
+  assert_failure
+}
+
+@test "the apply an upgrade triggers neither moves nor backs up .setup.conf.local (base#2853)" {
+  _old_shm
+  export _BASE_INIT_APPLY=1
+  _ok apply
+  _assert_untouched
+}
+
+@test "apply leaves the team's .setup.conf alone next to a .setup.conf.local (base#2853)" {
+  _old_shm
+  rm "${TEMP_DIR}/setup.toml"
+  printf '[network]\nipc = private\n' \
+    | tee "${BATS_TEST_TMPDIR}/team" > "${TEMP_DIR}/.setup.conf"
+  _ok apply
+  run cmp "${BATS_TEST_TMPDIR}/team" "${TEMP_DIR}/.setup.conf"
+  assert_success
+  assert [ ! -e "${TEMP_DIR}/.setup.conf.bak" ]
+}
+
+@test "set --local still works when .setup.conf.local cannot be converted (base#2853)" {
+  _old_unconvertible
+  _ok set --local resources.shm_size 888m
+  _assert_untouched
+  _ok apply
+  _assert_in 888m compose.yaml
+}
