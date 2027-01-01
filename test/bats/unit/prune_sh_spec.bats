@@ -897,3 +897,15 @@ EOS
   [[ ! -s "${DOCKER_RMI_LOG}" ]]
   assert_success
 }
+
+@test "worktree prune rejects malformed settings before scanning (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree"
+  _orphans_setup_stub "${TEMP_DIR}/ws" tester
+  export DOCKER_IMAGES_OUTPUT="tester/repo-99:devel" LOG_FORMAT=json
+  printf 'broken line\n' >> "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_failure
+  assert_output --partial env_line_invalid
+  refute_output --partial prune_worktree_scan
+}
