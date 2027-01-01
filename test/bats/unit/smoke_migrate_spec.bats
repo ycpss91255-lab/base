@@ -510,3 +510,12 @@ _check_smoke_move() {
     _check_smoke_move "${_input}" "${_input}" decline
   done
 }
+
+@test "smoke tree ignores container paths and other stages beside new sources (#3129)" {
+  local _ref _input
+  for _ref in 'RUN bats /test/smoke' 'COPY payload /test/smoke/' 'ADD payload /test/smoke/' \
+    'RUN --mount=type=bind,source=payload,target=/test/smoke true' 'COPY --from=other ./test/smoke/ /b/'; do
+    _input=$'COPY \\\n# note\n  test/smoke/a.bats /test/smoke/\n'"${_ref}"
+    _check_smoke_move "${_input}" "${_input/test\/smoke/test/bats/smoke/shared}"
+  done
+}

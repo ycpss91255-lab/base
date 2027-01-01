@@ -4693,3 +4693,13 @@ _check_smoke_copy() {
     _check_smoke_copy "${_copy}${_ref}" "${_copy/@old/@new/shared}${_ref}" protect
   done
 }
+
+@test "smoke COPY ignores container paths and other stages beside new sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /test/smoke/\n'
+  for _ref in 'RUN bats /test/smoke' 'COPY payload /test/smoke/' 'ADD payload /test/smoke/' \
+    'RUN --mount=type=bind,source=payload,target=/test/smoke true' 'COPY --from=other ./test/smoke/ /b/'; do
+    _check_smoke_copy "${_copy}${_ref}" "${_copy/@old/@new/shared}${_ref}"
+  done
+  _check_smoke_copy $'COPY --exclude="a b" @old/a.bats /a\n' $'COPY --exclude="a b" @new/shared/a.bats /a\n'
+  _check_smoke_copy $'COPY it\'s.txt @old/a.bats /out/\n' $'COPY it\'s.txt @new/shared/a.bats /out/\n'
+}
