@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **893 tests**.
+Integration specs under `test/bats/integration/`: **894 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1516,7 +1516,7 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 
-### test/bats/integration/init_user_files_spec.bats (20)
+### test/bats/integration/init_user_files_spec.bats (21)
 
 | Test | Description |
 |------|-------------|
@@ -1540,6 +1540,7 @@ the unit `tui_spec`.
 | `without a root Dockerfile init names each kept project file once and does not call it created (base#1737)` | - |
 | `the README and its translations are reported kept or created separately (base#1737)` | - |
 | `a kept project file is logged as init_user_file_kept with its path (base#1737)` | - |
+| `--help says a repo without a root Dockerfile keeps the files it already has (base#1737)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 

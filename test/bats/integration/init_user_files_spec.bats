@@ -524,3 +524,11 @@ _assert_only_missing_created() {
   done < <(_seeded_paths)
   assert_equal "${_bad}" ""
 }
+
+@test "--help says a repo without a root Dockerfile keeps the files it already has (base#1737)" {
+  run bash /source/dist/script/base/init.sh --help
+  assert_success
+  run awk '/Carries none of them/ { on = 1 } on && /^$/ { exit } on' <<<"${output}"
+  assert_output --partial "Carries none of them"
+  assert_output --regexp '[Kk]eep|[Kk]ept|[Mm]issing|[Pp]reserv|already exist'
+}
