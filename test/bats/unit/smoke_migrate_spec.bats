@@ -682,6 +682,24 @@ _check_smoke_move() {
   _check_smoke_move $'# escape=`\nCOPY \\\n# note\n  test/smoke/a.bats /a\n' $'# escape=`\nCOPY \\\n# note\n  test/smoke/a.bats /a\n' decline
 }
 
+@test "smoke tree guards unknown sources within new and JSON copies (#3129)" {
+  local _ref _input _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  for _ref in $'$DIR/x' 'te*/x'; do
+    _input=$'COPY \\\n# note\n  '"$_ref"$' test/smoke/a.bats /out/\n'
+    _check_smoke_move "$_input" "$_input" decline
+  done
+  for _ref in $'ADD ["test/smo*/a.bats", "/b"]\n' $'ADD ././test/smo*/a.bats /b/\n'; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree guards each spelling of the backtick directive (#3129)" {
+  local _head _copy=$'# note \\\nCOPY test/smoke/a.bats /a\n'
+  for _head in $'# escape=`\n' $'#ESCAPE = `\n' $'# syntax=docker/dockerfile:1\n# escape=`\n'; do
+    _check_smoke_move "$_head$_copy" "$_head$_copy" decline
+  done
+}
+
 @test "smoke tree allows unrelated patterns and remote variables (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
   local -a _refs=(

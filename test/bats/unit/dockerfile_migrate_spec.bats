@@ -4890,6 +4890,23 @@ _check_local_aliases() {
   _check_smoke_copy $'# escape=`\nCOPY \\\n# note\n  @old/a.bats /a\n' $'# escape=`\nCOPY \\\n# note\n  @new/shared/a.bats /a\n' protect
 }
 
+@test "smoke COPY guards unknown sources within new and JSON copies (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  for _ref in $'$DIR/x' 'te*/x'; do
+    _check_smoke_copy $'COPY \\\n# note\n  '"$_ref"$' @old/a.bats /out/\n' $'COPY \\\n# note\n  '"$_ref"$' @new/shared/a.bats /out/\n' protect
+  done
+  for _ref in $'ADD ["test/smo*/a.bats", "/b"]\n' $'ADD ././test/smo*/a.bats /b/\n'; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY guards each spelling of the backtick directive (#3129)" {
+  local _head _copy=$'# note \\\nCOPY @old/a.bats /a\n' _new=$'# note \\\nCOPY @new/shared/a.bats /a\n'
+  for _head in $'# escape=`\n' $'#ESCAPE = `\n' $'# syntax=docker/dockerfile:1\n# escape=`\n'; do
+    _check_smoke_copy "$_head$_copy" "$_head$_new" protect
+  done
+}
+
 @test "smoke COPY allows unrelated patterns and remote variables (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
   local -a _refs=(
