@@ -360,3 +360,9 @@ _check_smoke_move() {
 @test "smoke tree moves when only from precedes a blank continuation (#3129)" {
   _check_smoke_move $'COPY --from=other test/smoke/ \\\n\n  /out/\n' $'COPY --from=other test/smoke/ \\\n\n  /out/\n'
 }
+
+@test "smoke tree handles a final backslash (#3129)" {
+  _check_smoke_move $'COPY test/smoke/a.bats /a\\\n' $'COPY test/bats/smoke/shared/a.bats /a\\\n'
+  _check_smoke_move $'COPY test/smoke/a.bats /a\\\n# end\n' $'COPY test/bats/smoke/shared/a.bats /a\\\n# end\n'
+  _check_smoke_move $'COPY test/smoke/a.bats /a\\\n\n' $'COPY test/smoke/a.bats /a\\\n\n' keep
+}

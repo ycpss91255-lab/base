@@ -4536,3 +4536,10 @@ _check_smoke_copy() {
   run bash -c "$(_src); _migrate_explicit_copy_detect '${DF}'"
   assert_success
 }
+
+@test "smoke COPY handles a final backslash (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats /a\\\n' $'COPY @new/shared/a.bats /a\\\n'
+  _check_smoke_copy $'COPY @old/a.bats /a\\\n# end\n' $'COPY @new/shared/a.bats /a\\\n# end\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\\n'
+  _check_smoke_copy $'COPY @old/a.bats /a\\\n\n' '' warn
+}
