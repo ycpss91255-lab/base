@@ -637,6 +637,20 @@ _check_smoke_move() {
   done
 }
 
+@test "smoke tree reads whole quoted mounts and options after spaces (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount="source=test/smoke,type=bind,target=/t" true\n'
+    $'RUN --mount=type=cache,target="/a b" --mount=type=bind,source=test/smoke,target=/t true\n'
+    $'ONBUILD RUN --mount=type=bind,target="/a b",source=test/smoke true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+  _ref=$'RUN --mount=type=bind,target="/a b",source=test/smoke,from=other true\n'
+  _check_smoke_move "$_copy$_ref" "$_new$_ref"
+}
+
 @test "smoke tree guards variable sources (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
   local -a _refs=(

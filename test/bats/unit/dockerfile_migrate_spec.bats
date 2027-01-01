@@ -4845,6 +4845,20 @@ _check_local_aliases() {
   done
 }
 
+@test "smoke COPY reads whole quoted mounts and options after spaces (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount="source=test/smoke,type=bind,target=/t" true\n'
+    $'RUN --mount=type=cache,target="/a b" --mount=type=bind,source=test/smoke,target=/t true\n'
+    $'ONBUILD RUN --mount=type=bind,target="/a b",source=test/smoke true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+  _ref=$'RUN --mount=type=bind,target="/a b",source=test/smoke,from=other true\n'
+  _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+}
+
 @test "smoke COPY guards variable sources (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
   local -a _refs=(
