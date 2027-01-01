@@ -896,3 +896,21 @@ ${_before}"
       || fail "${_row%|*} exited ${status}: ${output} ${stderr}"
   done
 }
+
+@test "changelog_generate verify: refuses a clone without the whole history or the previous tag (base#3279)" {
+  _pr 2 'fix: two' "$(_section '一。')"
+  _release v1.0.0-rc2 '### Fixed' '' '- 一。 (#2)'
+  _pr 3 'chore: release v1.0.0-rc2' 'release'
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_success
+  git clone -q --depth 2 "file://${REPO}" "${BATS_TEST_TMPDIR}/shallow"
+  cd "${BATS_TEST_TMPDIR}/shallow"
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial 'the clone is shallow'
+  git clone -q --no-tags "file://${REPO}" "${BATS_TEST_TMPDIR}/untagged"
+  cd "${BATS_TEST_TMPDIR}/untagged"
+  run "${GEN}" verify v1.0.0-rc2 HEAD
+  assert_failure
+  assert_output --partial 'no version tag is reachable'
+}
