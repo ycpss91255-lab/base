@@ -67,7 +67,7 @@ ARG GO_IMAGE=golang:1.27.2-trixie@sha256:47667934874913a449b96faa7ef4777fa285d9e
 FROM ${GO_IMAGE} AS tools
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 # tool-pin: golangci-lint github-release golangci/golangci-lint
-ARG GOLANGCI_LINT_VERSION=v2.15.0
+ARG GOLANGCI_LINT_VERSION=v2.16.0
 # The release's own checksums file, per architecture. A bump of the
 # version above must bump both.
 ARG GOLANGCI_LINT_SHA256_AMD64=9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
