@@ -5948,7 +5948,7 @@ OK, error names body + file
 | `_dry_run_cmd: DRY_RUN unset defaults to executing` | - |
 | `_dry_run_cmd: DRY_RUN=true %q-quotes args containing spaces` | - |
 
-### test/bats/unit/logrotate_spec.bats (11)
+### test/bats/unit/logrotate_spec.bats (12)
 
 Wrapper transcript retention: `_logrotate_repoint` (the stable `latest.log`
 symlink follows the newest real file without deleting the previous one) and
@@ -5969,6 +5969,7 @@ directory is a no-op).
 | `_logrotate_prune: CDPATH preserves the newest relative log (#3031)` | - |
 | `_logrotate_prune: parent after symlink uses the physical log directory (#3031)` | - |
 | `_logrotate_prune: shell-always preserves a literally quoted user file (#3031)` | - |
+| `_logrotate_prune: failglob with no logs lets the caller continue (#3031)` | - |
 
 ### test/bats/unit/merged_pr_comment_yaml_spec.bats (12)
 

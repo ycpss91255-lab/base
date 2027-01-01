@@ -167,3 +167,15 @@ teardown() { rm -rf "${TMP_DIR}"; }
   assert [ -f "${TMP_DIR}/'b.log'" ]
   assert [ ! -e "${TMP_DIR}/b.log" ]
 }
+
+@test "_logrotate_prune: failglob with no logs lets the caller continue (#3031)" {
+  run bash -ec '
+    source /source/dist/script/docker/runtime/logrotate.sh
+    shopt -s failglob
+    _logrotate_prune "$1" svc.log 1 14
+    echo "continued $?"
+    exit 7
+  ' bash "${TMP_DIR}"
+  assert_failure 7
+  assert_output "continued 0"
+}
