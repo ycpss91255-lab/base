@@ -6,24 +6,13 @@
 # ONE-DIRECTIONAL, and that is the whole design. Everything derived flows
 # spec -> document:
 #
-#   1. The count figures -- per-spec `### <path> (N)` headings and the
-#      per-type `**N tests**` total at a catalogue's head. Source:
-#      `grep -c '^@test'` per spec file.
+#   1. Per-spec `### <path> (N)` headings from `grep -c '^@test'`.
 #   2. The catalogue SECTIONS -- one per spec file, each with its blurb
 #      and one row per `@test`. Source: the `# why:` markers the spec
 #      files carry (script/test/spec-markers.sh).
 #
-# What is deliberately NOT here: any AGGREGATE over the suite.
-# ADR-00000028 sec. 1 removed the grand total, TEST.md's index-table
-# Count column and its blockquote figures, and unit.md's per-type header,
-# and this generator's TEST.md pass went with them -- so TEST.md is now a
-# document this script does not write to at all. A figure above is about
-# ONE spec file or ONE level and is regenerated where it is read; an
-# aggregate named nothing it measured, so it was wrong between every
-# commit and its resync and every branch had to edit it. The count for
-# the working tree comes from the run (`just test`), and a released
-# version's from its release. `doc_counts_spec.bats` fails if one is
-# typed back into TEST.md or unit.md.
+# ADR-00000028 sec. 1: remove category totals outside generated regions.
+# TEST.md is never written. Run `just test` for the working tree count.
 #
 # Nothing flows the other way. A description used to be hand-written in
 # the document and PRESERVED here across regeneration, which made a person
@@ -61,32 +50,10 @@ _SYNC_DOC_COUNTS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)
 # shellcheck source=script/test/spec-markers.sh
 source "${_SYNC_DOC_COUNTS_DIR}/spec-markers.sh"
 
-# _dir_test_count <root> <relglob> -- total `^@test` count across the spec
-# files matching <root>/<relglob>. This is the authoritative per-type total
-# (what `just test` actually runs), independent of how many specs happen to
-# have an individual `### <path> (N)` doc heading.
-_dir_test_count() {
-  local _root="$1" _glob="$2" _f _sum=0 _c
-  # globstar so a caller can pass `<dir>/**/*_spec.bats` to recurse into
-  # per-lib sub-folders (test/bats/unit/<lib>/<subunit>_spec.bats,
-  # ADR-00000015). Saved/restored so sourcing this lib does not leak the
-  # option to the caller.
-  local _globstar_was_set=0
-  shopt -q globstar && _globstar_was_set=1
-  shopt -s globstar
-  for _f in "${_root}"/${_glob}; do
-    [[ -f "${_f}" ]] || continue
-    _c="$(grep -cE '^@test' "${_f}" 2>/dev/null || true)"
-    _sum=$(( _sum + ${_c:-0} ))
-  done
-  (( _globstar_was_set )) || shopt -u globstar
-  printf '%s\n' "${_sum}"
-}
-
 # _doc_spec_glob <doc-basename> -- the root-relative spec glob the named
 # doc/test catalogue covers, or nothing for a doc that is not a per-level
 # catalogue (TEST.md is the index). Single source for "which specs belong in
-# which doc", used by the per-type totals and by the missing-section sweep.
+# which doc".
 _doc_spec_glob() {
   case "$1" in
     unit.md) printf '%s\n' 'test/bats/unit/**/*_spec.bats' ;;
@@ -251,9 +218,6 @@ _catalog_render_sections() {
 
   for _f in "${_cat_files[@]+"${_cat_files[@]}"}"; do
     _rel="${_f#"${_root}"/}"
-    # The SAME `grep -cE '^@test'` the per-type totals use, so a heading
-    # count and its row count cannot disagree -- a line this counts and
-    # the reader refuses is a finding there, not a silent gap here.
     _n="$(grep -cE '^@test' "${_f}" 2>/dev/null || true)"
     _spec_markers_scan "${_f}" _cat_tests _cat_findings _cat_blurb
     printf '\n### %s (%s)\n' "${_rel}" "${_n:-0}"
@@ -301,6 +265,9 @@ _sync_catalog_region() {
       continue
     fi
     (( _inside )) && continue
+    while [[ "${_line}" =~ ': **'[0-9]+' tests**' ]]; do
+      _line="${_line/"${BASH_REMATCH[0]}"/}"
+    done
     printf '%s\n' "${_line}"
   done < "${_doc}" > "${_tmp}"
   if (( ! _open || ! _close )); then
@@ -312,21 +279,6 @@ _sync_catalog_region() {
     return 1
   fi
   mv "${_tmp}" "${_doc}"
-}
-
-# _sync_type_total <doc> <count> -- rewrite the per-type `...: **N tests**.`
-# header to <count>, in the catalogues that have one.
-#
-# unit.md deliberately does NOT: it is the file every branch that adds a
-# unit test rewrites, and its header was one of the five aggregate lines
-# ADR-00000028 sec. 1 removed. The `sed` below simply finds no pattern
-# there. That is a silent no-op, which is exactly why it is not the only
-# thing keeping the line out: `doc_counts_spec.bats` fails if one is typed
-# back into unit.md or TEST.md.
-_sync_type_total() {
-  local _doc="$1" _count="$2"
-  [[ -f "${_doc}" ]] || return 0
-  sed -i -E "s/(: )\*\*[0-9]+ tests\*\*/\1**${_count} tests**/" "${_doc}"
 }
 
 # _sync_doc_counts [root] -- regenerate every derived figure and every
@@ -342,7 +294,6 @@ _sync_doc_counts() {
     # generator writes nothing to it at all (ADR-00000028 sec. 1).
     [[ -n "${_glob}" ]] || continue
     _sync_catalog_region "${_root}" "${_doc}" "${_glob}" || return 1
-    _sync_type_total "${_doc}" "$(_dir_test_count "${_root}" "${_glob}")"
   done
 }
 

@@ -13,10 +13,8 @@
 #
 # Why this exists
 # ---------------
-# Every merge of main into a queued branch conflicts on doc/test/unit.md,
-# because both sides regenerated the same derived content -- the per-spec
-# `### <path> (N)` headings, the per-type total at the head, and the
-# catalogue rows the specs' `# why:` markers render into. The resolution
+# Branches can conflict on per-spec headings and catalogue rows.
+# Regeneration also strips legacy category totals. The resolution
 # never needs judgement -- collapse to either side, then regenerate -- yet
 # it was retyped by hand six times in a single review batch and pasted
 # verbatim into every dispatched agent prompt, awk one-liner included.

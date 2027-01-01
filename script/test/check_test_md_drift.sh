@@ -13,7 +13,7 @@
 # from the spec files' own `# why:` markers. So "byte-identical to what is
 # committed" is the whole gate -- there is no preserved content for a
 # regeneration to be merged into. ISTQB taxonomy (ADR-00000018): unit / integration / system /
-# acceptance levels + the shipped smoke type; empty level dirs count 0.
+# acceptance levels + the shipped smoke type.
 #
 # Usage:
 #   ./script/test/check_test_md_drift.sh            # check REPO_ROOT/doc/test
@@ -84,7 +84,7 @@ _check_drift_resolve_root() {
 _check_drift_count_specs() {
   local _root="$1" _glob _f _n=0
   # globstar for the `**` segments; saved/restored so sourcing this lib does
-  # not leak the option to the caller (same idiom as _dir_test_count).
+  # not leak the option to the caller.
   local _globstar_was_set=0
   shopt -q globstar && _globstar_was_set=1
   shopt -s globstar

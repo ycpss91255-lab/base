@@ -228,6 +228,14 @@ transitional tool. The measurement the issue was filed on holds; the
 inference drawn from it -- that removing the five lines ends the
 conflicts -- does not.
 
+**Update (#3306).** We removed the category totals from `integration.md`,
+`system.md`, `acceptance.md` and `smoke.md`. The earlier decision assumed
+only `unit.md` had a header that every branch adding tests would edit.
+Integration branches now share the same problem. For #1777, PR #3247
+and main each added three tests and changed 881 to 884. Git merged the
+identical edits cleanly, leaving 884 for 887 tests. We still generate
+each spec's `(N)` and test rows and check both for drift.
+
 ### 2. Test statistics exist only in the release, and come from the run
 
 A tag push already runs the full suite. `classify` returns
