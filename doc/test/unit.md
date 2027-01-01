@@ -3954,7 +3954,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (16)
+### test/bats/unit/downstream_image_reclaim_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -3974,6 +3974,9 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `a moved checkout keeps its image once a wrapper ran at the new path (base#1598)` | - |
 | `the scoped reclaim keeps a smoke image whose checkout has no record (base#1598)` | - |
 | `the scoped reclaim keeps a smoke image whose checkout sat on another mount point (base#1598)` | - |
+| `stop removes no downstream image and prints one line with the count, size and command (base#1598)` | - |
+| `stop prints no hint when only an unproven image is left (base#1598)` | - |
+| `stop keeps its exit status when the image queries fail (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 

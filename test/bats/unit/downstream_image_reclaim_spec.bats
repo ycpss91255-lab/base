@@ -216,3 +216,33 @@ _sweep() {
   _sweep
   _assert_removed "${REF}"
 }
+
+@test "stop removes no downstream image and prints one line with the count, size and command (base#1598)" {
+  _gone_image first
+  _gone_image second '' 86400 2000000000 2GB
+  _gone_image plain isaac-plain
+  run bash "${RUNNER}/stop.sh"
+  assert_success
+  _assert_removed
+  assert_equal "$(grep -c -- '--orphan-projects' <<< "${output}")" 1
+  assert_line --regexp '(^|[^0-9])2([^0-9].*)?[^0-9]33(\.0+)? ?GB.*--orphan-projects'
+}
+
+@test "stop prints no hint when only an unproven image is left (base#1598)" {
+  _gone_image plain isaac-plain
+  run bash "${RUNNER}/stop.sh"
+  assert_success
+  _assert_removed
+  refute_output --partial '--orphan-projects'
+}
+
+@test "stop keeps its exit status when the image queries fail (base#1598)" {
+  local _what
+  _gone_image first
+  for _what in images image-inspect ps-image; do
+    DOCKER_FAIL="${_what}" run bash "${RUNNER}/stop.sh"
+    assert_success
+    _assert_removed
+    refute_output --partial '--orphan-projects'
+  done
+}
