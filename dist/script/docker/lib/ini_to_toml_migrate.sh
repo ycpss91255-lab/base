@@ -942,7 +942,12 @@ _ini_local_publish() (
 )
 
 _ini_local_trial() (
-  _setup_apply --base-path "$1" --local-conf "$2" --output "$3"
+  local _preview="$3" _gui="${_gui_override:-}"
+  mkdir -- "${_preview}" || return 1
+  if [[ -f "$1/setup.toml" ]]; then
+    cp -- "$1/setup.toml" "${_preview}/setup.toml" || return 1
+  fi
+  _setup_apply --base-path "${_preview}" --local-conf "$2" --gui="${_gui}" --no-x11-cookie
 )
 
 _ini_local_convert() (
@@ -956,8 +961,11 @@ _ini_local_convert() (
   _setup_conf_check_known "${_stage}" || return 1
   if ! _ini_local_trial "${1%/*}" "${_candidate}" "${_stage}/preview"; then
     : > "${_stage}/empty.toml" || return 4
-    _ini_local_trial "${1%/*}" "${_stage}/empty.toml" "${_stage}/baseline" || return 4
-    return 1
+    if _ini_local_trial "${1%/*}" "${_stage}/empty.toml" "${_stage}/baseline"; then
+      return 1
+    fi
+    [[ "$3" == edit ]] || return 4
+    _ini_local_trial "${_stage}" "${_candidate}" "${_stage}/isolated" || return 1
   fi
   _ini_local_publish "${_candidate}" "$2" || return 3
 )
@@ -987,7 +995,7 @@ _ini_local_prepare() {
     fi
     if [[ -n "${_target}" && ! -L "${_ini}" && ! -e "${_toml}" && ! -L "${_toml}" ]] &&
         _sum="$(_ini_digest "${_ini}")" &&
-        _ini_local_convert "${_ini}" "${_target}" >/dev/null 2>&1; then
+        _ini_local_convert "${_ini}" "${_target}" "${_mode}" >/dev/null 2>&1; then
       if [[ "${_mode}" == apply ]]; then
         _SETUP_CONF_LOCAL="${_target}"
         _pending_ini="${_ini}"

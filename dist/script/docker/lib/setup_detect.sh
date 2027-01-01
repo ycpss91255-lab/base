@@ -400,6 +400,7 @@ _reconcile_stale_workspace_mount() {
       _report_workspace_mount_change "${_local_file}"
       return 1
     fi
+    [[ -z "${_pending_ini:-}" ]] || _local_file="${_base}/setup.local.toml"
     _warn_mount_source_missing "volumes.mount_1 in ${_local_file}" "${_mount}" \
       "WS_PATH is auto-detected as '${_ws}'." || true
     _load_setup_conf "${_base}" volumes _stale_keys _stale_values
