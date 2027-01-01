@@ -216,3 +216,126 @@ setup() {
   [[ "${stderr}" == *"alpha#1"* ]]
   [[ "${stderr}" == *"beta#2"* ]]
 }
+
+_assert_parse_step_failure() {
+  local _cmd="$1"
+  local _stub_dir="${BATS_TEST_TMPDIR}/stub-${_cmd}"
+  mkdir -p "${_stub_dir}"
+  printf '#!/bin/sh\ncat >/dev/null 2>/dev/null || true\nexit 2\n' > "${_stub_dir}/${_cmd}"
+  chmod +x "${_stub_dir}/${_cmd}"
+
+  export PR_CLOSING_REFS=""
+  export PR_COMMITS=$'fix: first\n\nCloses #1\n\nfix: second\n\nFixes #2'
+
+  run --separate-stderr env PATH="${_stub_dir}:${PATH}" bash "${CHECK}"
+  assert_failure
+  [[ "${stderr}" == *"${_cmd}"* ]]
+}
+
+@test "single_issue_pr.sh: fails and names awk when awk fails while parsing commits (#2948)" {
+  _assert_parse_step_failure awk
+}
+
+@test "single_issue_pr.sh: fails and names sed when sed fails while parsing commits (#2948)" {
+  _assert_parse_step_failure sed
+}
+
+@test "single_issue_pr.sh: fails and names tr when tr fails while parsing commits (#2948)" {
+  _assert_parse_step_failure tr
+}
+
+@test "single_issue_pr.sh: fails and names grep when grep fails while parsing commits (#2948)" {
+  _assert_parse_step_failure grep
+}
+
+@test "single_issue_pr.sh: fails and names sort when sort fails while parsing commits (#2948)" {
+  _assert_parse_step_failure sort
+}
+
+@test "single_issue_pr.sh: commit messages with no issues pass with no stderr (#2948)" {
+  export PR_CLOSING_REFS=""
+  export PR_COMMITS=$'docs: clarify usage\n\nNo issue reference here.'
+
+  run --separate-stderr bash "${CHECK}"
+  assert_success
+  assert_output ""
+  [[ -z "${stderr}" ]]
+}
+
+@test "single_issue_pr.sh: fails when reading the exemption reason fails (#2948)" {
+  local _stub_dir="${BATS_TEST_TMPDIR}/stub-head"
+  mkdir -p "${_stub_dir}"
+  printf '#!/bin/sh\ncat >/dev/null 2>/dev/null || true\nexit 2\n' > "${_stub_dir}/head"
+  chmod +x "${_stub_dir}/head"
+
+  export PR_CLOSING_REFS=$'ycpss91255-lab/base#1\nycpss91255-lab/base#2'
+  export PR_BODY=$'Closes #1\nCloses #2\n\nSingle-issue-exempt: spans both issues'
+
+  run --separate-stderr env PATH="${_stub_dir}:${PATH}" bash "${CHECK}"
+  assert_failure
+  [[ "${stderr}" != *"exempt:"* ]]
+}
+
+_write_single_call_stub() {
+  cat > "$1" <<'STUB'
+#!/bin/sh
+key=""
+for arg in "$@"; do
+  [ -e "${arg}" ] || key="${key}${arg}|"
+done
+id="$(printf '%s' "${key}" | cksum)"
+id="${id%% *}"
+: > "${STUB_CALLS}/${id}"
+if [ "${id}" = "${STUB_FAIL_ID}" ]; then
+  cat >/dev/null
+  exit 2
+fi
+exec "${STUB_REAL}" "$@"
+STUB
+  chmod +x "$1"
+}
+
+_assert_only_step_named() {
+  local _expected="$1" _step
+  for _step in awk sed tr grep sort; do
+    if grep -qw -- "${_step}" <<< "${stderr}"; then
+      [[ "${_step}" == "${_expected}" ]] || return 1
+    else
+      [[ "${_step}" != "${_expected}" ]] || return 1
+    fi
+  done
+}
+
+_assert_each_call_failure() {
+  local _cmd="$1" _call _real
+  local _dir="${BATS_TEST_TMPDIR}/each-${_cmd}"
+  local -a _calls=()
+  _real="$(command -v "${_cmd}")"
+  mkdir -p "${_dir}/bin" "${_dir}/calls"
+  _write_single_call_stub "${_dir}/bin/${_cmd}"
+
+  export PR_CLOSING_REFS=""
+  export PR_COMMITS=$'fix: only\n\nCloses #1'
+
+  run --separate-stderr env PATH="${_dir}/bin:${PATH}" STUB_REAL="${_real}" \
+    STUB_CALLS="${_dir}/calls" STUB_FAIL_ID=none bash "${CHECK}"
+  assert_success
+  [[ -z "${stderr}" ]]
+
+  _calls=("${_dir}/calls"/*)
+  [[ -e "${_calls[0]}" ]]
+  for _call in "${_calls[@]}"; do
+    run --separate-stderr env PATH="${_dir}/bin:${PATH}" STUB_REAL="${_real}" \
+      STUB_CALLS="${_dir}/calls" STUB_FAIL_ID="${_call##*/}" bash "${CHECK}"
+    assert_failure
+    _assert_only_step_named "${_cmd}"
+  done
+}
+
+@test "single_issue_pr.sh: fails and names only sed when any single sed call fails (#2948)" {
+  _assert_each_call_failure sed
+}
+
+@test "single_issue_pr.sh: fails and names only grep when any single grep call fails (#2948)" {
+  _assert_each_call_failure grep
+}
