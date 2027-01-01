@@ -569,3 +569,24 @@ EOS
     assert_equal "$(grep -Fxc -- "${_file}" "${DOCKER_DB}/reads")" 1
   done < <(find "${XDG_STATE_HOME}" -type f)
 }
+
+@test "prune keeps a proven image when its records are readable but not writable (base#1598)" {
+  local _dir
+  local -a _cmd=(bash "${RUNNER}/prune.sh" --orphan-projects)
+  _gone_image proven
+  _dir="$(dirname "$(find "${XDG_STATE_HOME}" -type f)")"
+  if [[ "$(id -u)" == 0 ]]; then
+    chown -R nobody "${TEMP_DIR}"
+    _cmd=(su -s /bin/bash nobody -c "bash '${RUNNER}/prune.sh' --orphan-projects")
+  fi
+  chmod 555 "${_dir}"
+  run "${_cmd[@]}"
+  chmod 755 "${_dir}"
+  _assert_removed
+  assert_output --regexp 'WARN.*(record|state|checkout)'
+  assert_output --partial 'labelled network(s)'
+  assert_success
+  run "${_cmd[@]}"
+  assert_success
+  _assert_removed "${REF}"
+}
