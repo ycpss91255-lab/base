@@ -1331,6 +1331,18 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
+### test/bats/unit/changelog_workflow_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `self-test.yaml: single-issue-pr checks the changelog section on a pull request only (base#2206)` | - |
+| `self-test.yaml: the changelog step reads the live title, body and files (base#2206)` | - |
+| `self-test.yaml: a PR that still hand-writes its entry passes the changelog step (base#2206)` | - |
+| `self-test.yaml: a PR with no section or an empty one passes and the step says it adds no entry (base#3280)` | - |
+| `pull_request_template: holds an empty changelog section that adds no entry (base#2206)` | - |
+| `self-test.yaml: a badly written section fails the changelog step, which says how to write it (base#3280)` | - |
+| `self-test.yaml: the changelog step is given the token, the repo and the number of its own PR (base#3280)` | - |
+
 ### test/bats/unit/check_selection_spec.bats (38)
 
 classify gave every heavy job one answer, code_changed, so a PR that touched
