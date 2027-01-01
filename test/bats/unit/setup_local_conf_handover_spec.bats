@@ -1654,3 +1654,30 @@ _unusable_index() {
   _ok apply
   _assert_in 777m compose.yaml
 }
+
+@test "apply clears temporary personal settings when .env.generated is invalid (base#2853)" {
+  local -a _launcher=(env SHELLOPTS=errexit:nounset:pipefail) _paths=()
+  local _path
+  _team
+  _old '[environment]' 'env_1 = HANDOVER_MARKER=private2853'
+  echo INVALID > "${TEMP_DIR}/.env.generated"
+  mktemp() {
+    local _made
+    _made="$(command mktemp "$@")" || return 1
+    printf '%s\n' "${_made}" | tee -a "${BATS_TEST_TMPDIR}/made"
+  }
+  export -f mktemp
+  _run_separately apply
+  unset -f mktemp
+  assert_failure 1
+  assert_output --partial '.env.generated:1: expected KEY=VALUE'
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  mapfile -t _paths < "${BATS_TEST_TMPDIR}/made"
+  assert [ "${#_paths[@]}" -gt 0 ]
+  for _path in "${_paths[@]}"; do
+    [[ -e "${_path}" ]] || continue
+    run grep -rlF private2853 "${_path}"
+    assert_failure 1
+  done
+}
