@@ -212,11 +212,28 @@ _mock_docker_tables_exec() {
     'case "$1" in
        image) exit 0 ;;
        info)
-         [[ "$2" == --format && "$3" == *SecurityOptions* ]] || exit 1
+         [[ $# -eq 3 && "$2" == --format ]] || exit 1
          case "${CGT_MODE:-}" in
-           rootless) printf "name=seccomp\nname=rootless\nname=cgroupns\n" ;;
-           rootful) printf "name=seccomp\nname=cgroupns\n" ;;
+           rootless) opts=(name=seccomp,profile=builtin name=rootless name=cgroupns) ;;
+           rootful) opts=(name=seccomp,profile=/etc/docker/rootless.json name=cgroupns) ;;
            *) echo "info unavailable" >&2; exit 1 ;;
+         esac
+         nl="$(printf "\n.")"
+         nl="${nl%.}"
+         case "$3" in
+           "{{.SecurityOptions}}") printf "[%s]\n" "${opts[*]}" ;;
+           "{{json .SecurityOptions}}")
+             list="$(printf "\"%s\"," "${opts[@]}")"
+             printf "[%s]\n" "${list%,}" ;;
+           "{{range .SecurityOptions}}"*"{{end}}")
+             item="${3#"{{range .SecurityOptions}}"}"
+             item="${item%"{{end}}"}"
+             item="${item//"{{println .}}"/"{{.}}${nl}"}"
+             for opt in "${opts[@]}"; do
+               printf "%s" "${item//"{{.}}"/"${opt}"}"
+             done
+             echo ;;
+           *) echo "unsupported format: $3" >&2; exit 64 ;;
          esac ;;
        run)
          shift
