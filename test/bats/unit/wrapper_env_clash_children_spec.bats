@@ -126,3 +126,14 @@ fi' >> "${MOCK_DIR}/docker"
   assert_success
   assert_equal "$(< "${BATS_TEST_TMPDIR}/build.log")" 'devel TARGET=devel'
 }
+
+@test "build.sh passes the FILE_PATH setting to the pre hook in a project path containing = (#3140)" {
+  mv "${SANDBOX}" "${SANDBOX}=project"
+  SANDBOX+="=project"
+  seed_env 'FILE_PATH=/opt/app'
+  write_script "${SANDBOX}/script/hooks/pre/build.sh" \
+    'echo "pre FILE_PATH=${FILE_PATH-unset}" >> "${HOOK_LOG}"'
+  run_wrapper build
+  assert_success
+  assert_equal "$(< "${HOOK_LOG}")" 'pre FILE_PATH=/opt/app'$'\n''post build'
+}
