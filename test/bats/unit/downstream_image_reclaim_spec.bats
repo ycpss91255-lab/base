@@ -371,3 +371,12 @@ _sweep() {
   _assert_removed
   assert_line --regexp '(^|[^0-9])1([^0-9].*)?[^0-9]31(\.0+)? ?GB.*--orphan-projects'
 }
+
+@test "prune ignores DRY_RUN in generated settings during preview (base#1598)" {
+  _gone_image preview
+  echo DRY_RUN=false >> "${RUNNER}/.env.generated"
+  _prune --dry-run
+  assert_success
+  _assert_removed
+  _assert_line_has "${REF}" 31GB "${GONE}"
+}

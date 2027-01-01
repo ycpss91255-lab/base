@@ -3954,7 +3954,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (26)
+### test/bats/unit/downstream_image_reclaim_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
@@ -3984,6 +3984,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `prune --orphan-projects offers no command for an unproven image that may still be wanted (base#1598)` | - |
 | `a moved checkout keeps its image when stop is the first wrapper run at the new path (base#1598)` | - |
 | `stop counts only the images prune would remove (base#1598)` | - |
+| `prune ignores DRY_RUN in generated settings during preview (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
