@@ -827,7 +827,8 @@ _pair() {
 }
 
 _closed_checkout() {
-  local _path="${TEMP_DIR}/closed/${1}"
+  local _dir="${TEMP_DIR}/${CLOSED_DIR:-closed}"
+  local _path="${_dir}/${1}"
   local -a _cmd=(bash "${LIB%/lib/*}/wrapper/prune.sh" --orphan-projects)
   mkdir -p "${_path//\\n/$'\n'}"
   case "${2}" in
@@ -839,9 +840,10 @@ _closed_checkout() {
     chown -R nobody "${TEMP_DIR}"
     _cmd=(su -s /bin/bash nobody -c 'exec "$@"' -- prune "${_cmd[@]}")
   fi
-  chmod 000 "${TEMP_DIR}/closed"
+  _dir="${_dir//\\n/$'\n'}"
+  chmod "${CLOSED_MODE:-000}" "${_dir}"
   run "${_cmd[@]}" "${@:3}"
-  chmod 700 "${TEMP_DIR}/closed"
+  chmod 700 "${_dir}"
   assert_success
 }
 
@@ -914,4 +916,38 @@ _broken_checkout() {
   run cat "${DOCKER_REMOVED}"
   assert_line 'network net-gone'
   assert_line 'image base-123456789abc-smoke:latest'
+}
+
+@test "prune keeps both artifacts behind a listable directory it cannot enter" {
+  CLOSED_MODE=444 _closed_checkout repo both
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps both artifacts behind a closed directory named with a final newline" {
+  CLOSED_DIR='closed\n' _closed_checkout repo both
+  _assert_uncertain network
+  _assert_uncertain 'build image'
+}
+
+@test "prune keeps both artifacts for a dangling checkout link with a trailing slash" {
+  _broken_checkout /
+}
+
+@test "prune collects a missing checkout below an enterable directory it cannot list" {
+  _net net-gone "${TEMP_DIR}/closed/gone" 86400 >> "${DOCKER_STATE}"
+  _img base-123456789abc-smoke:latest "${TEMP_DIR}/closed/gone" 86400 >> "${DOCKER_STATE}"
+  CLOSED_MODE=111 _closed_checkout repo both
+  run cat "${DOCKER_REMOVED}"
+  assert_output $'image base-123456789abc-smoke:latest\nnetwork net-gone'
+}
+
+@test "prune keeps the root directory and collects a missing checkout directly below it" {
+  _pair /
+  _net net-gone /base-3304-absent 86400 >> "${DOCKER_STATE}"
+  _img base-123456789abc-smoke:latest /base-3304-absent 86400 >> "${DOCKER_STATE}"
+  run timeout 30 bash "${LIB%/lib/*}/wrapper/prune.sh" --orphan-projects
+  assert_success
+  run cat "${DOCKER_REMOVED}"
+  assert_output $'image base-123456789abc-smoke:latest\nnetwork net-gone'
 }
