@@ -310,3 +310,25 @@ _sweep() {
   run "${_cmd[@]}"
   _assert_removed "${REF}"
 }
+
+@test "prune --orphan-projects offers no command for an unproven image that may still be wanted (base#1598)" {
+  local _name
+  _checkout "${WS}/alive" isaac-alive
+  _build "${WS}/alive"
+  _image alice/isaac-alive:devel "${WS}/alive"
+  _gone_image used isaac-used
+  _container "${REF}" exited
+  _gone_image shared isaac-shared
+  _checkout "${WS}/sharer" isaac-shared
+  _build "${WS}/sharer"
+  FAKE_MOUNT=/mnt/offline _gone_image offline isaac-offline
+  _image alice/isaac-unrecorded:devel "${WS}/unrecorded"
+  _gone_image plain isaac-plain
+  _prune
+  assert_success
+  _assert_removed
+  _assert_line_has "docker rmi ${REF}"
+  for _name in alive used shared offline unrecorded; do
+    refute_output --partial "docker rmi alice/isaac-${_name}"
+  done
+}
