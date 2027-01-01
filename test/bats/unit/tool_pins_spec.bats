@@ -417,12 +417,15 @@ _curl_stub() {
 
 # _pins_curl <arg>... -- _pins with the _curl_stub curl first on PATH.
 _pins_curl() {
+  local _tmp="${BATS_TEST_TMPDIR}/downloads"
+  mkdir "${_tmp}"
   git -C "${SCRATCH}" add -A
-  PIN_REPO_ROOT="${SCRATCH}" PATH="${BATS_TEST_TMPDIR}/curlbin:${PATH}" run "${PINS}" "$@"
+  TMPDIR="${_tmp}" PIN_REPO_ROOT="${SCRATCH}" PATH="${BATS_TEST_TMPDIR}/curlbin:${PATH}" run "${PINS}" "$@"
+  rmdir "${_tmp}"
 }
 
-# why: Both shipped markers name https assets, so the digest a real bump
-# writes comes from `curl | sha256sum`, not from the file:// read the other
+# why: Both shipped markers name https assets, so a real bump hashes the
+# temporary file downloaded by curl, unlike the file:// fixtures the other
 # tests use (base#1676). Expected value is the FIPS 180 vector sha256("abc").
 @test "pins: --set hashes an https asset fetched by curl (base#1676)" {
   _curl_stub 0
@@ -477,6 +480,134 @@ _pins_curl() {
   assert_success
   run cat "${BATS_TEST_TMPDIR}/curl.log"
   assert_output 'https://example.invalid/a-v2.0.0.bin'
+}
+
+_curl_args_stub() {
+  local _bin="${BATS_TEST_TMPDIR}/curlbin"
+  mkdir -p "${_bin}" "${BATS_TEST_TMPDIR}/fx"
+  cat > "${_bin}/curl" <<STUB
+#!/bin/sh
+: > "${BATS_TEST_TMPDIR}/curl.args"
+for a; do
+  printf '%s\n' "\$a" >> "${BATS_TEST_TMPDIR}/curl.args"
+  u="\$a"
+done
+[ "${1}" = 0 ] || exit ${1}
+exec cat -- "${BATS_TEST_TMPDIR}/fx/\${u#https://example.invalid/}"
+STUB
+  chmod +x "${_bin}/curl"
+}
+
+_assert_curl_retry_flags() {
+  local _args_file="${BATS_TEST_TMPDIR}/curl.args"
+  local _retry_val="" _has_all_errors=0 _expect_retry=0 _arg
+  while IFS= read -r _arg; do
+    [[ "${_arg}" == "--" ]] && break
+    if (( _expect_retry )); then
+      _retry_val="${_arg}"
+      _expect_retry=0
+      continue
+    fi
+    case "${_arg}" in
+      --retry) _expect_retry=1 ;;
+      --retry=*) _retry_val="${_arg#--retry=}" ;;
+      --retry-all-errors) _has_all_errors=1 ;;
+    esac
+  done < "${_args_file}"
+  [[ "${_retry_val}" == "5" ]] \
+    || fail "expected curl --retry 5, got '${_retry_val}' in: $(tr '\n' ' ' < "${_args_file}")"
+  (( _has_all_errors == 1 )) \
+    || fail "expected curl --retry-all-errors in: $(tr '\n' ' ' < "${_args_file}")"
+}
+
+@test "pins: --set passes retry flags to curl when fetching an https asset (base#1733)" {
+  _curl_args_stub 0
+  printf 'abc' > "${BATS_TEST_TMPDIR}/fx/a-v2.0.0.bin"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:https://example.invalid/a-{version}.bin' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run grep -Fx 'ARG FOO_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  _assert_curl_retry_flags
+}
+
+@test "pins: --set passes retry flags to curl when fetching an https checksum file (base#1733)" {
+  _curl_args_stub 0
+  printf '%s  %s\n' \
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa foo-v2.0.0-other.tar.gz \
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb foo-v2.0.0-linux.tar.gz \
+    > "${BATS_TEST_TMPDIR}/fx/SHA256SUMS-v2.0.0"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@file:https://example.invalid/SHA256SUMS-{version}:foo-{version}-linux.tar.gz' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run grep -Fx 'ARG FOO_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' \
+    "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_success
+  _assert_curl_retry_flags
+}
+
+_curl_interrupted_stub() {
+  local _bin="${BATS_TEST_TMPDIR}/curlbin"
+  mkdir -p "${_bin}" "${BATS_TEST_TMPDIR}/fx"
+  cat > "${_bin}/curl" <<STUB
+#!/bin/sh
+d="${BATS_TEST_TMPDIR}"
+STUB
+  cat >> "${_bin}/curl" <<'STUB'
+o=""; r=""; p=""
+for a; do
+  case "$p" in -o|--output|-[!-]*o) o="$a" ;; esac
+  case "$a" in --retry) r=1 ;; esac
+  p="$a"; u="$a"
+done
+f="$d/fx/${u#https://example.invalid/}"
+[ -z "$o" ] || exec > "$o"
+if [ ! -e "$d/curl.interrupted" ]; then
+  : > "$d/curl.interrupted"
+  head -c 1 "$f"
+  [ -n "$r" ] || exit 18
+  [ -z "$o" ] || exec > "$o"
+fi
+exec cat -- "$f"
+STUB
+  chmod +x "${_bin}/curl"
+}
+
+@test "pins: --set writes the whole asset's digest when an https fetch is interrupted once (base#1733)" {
+  _curl_interrupted_stub
+  printf 'abc' > "${BATS_TEST_TMPDIR}/fx/a-v2.0.0.bin"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:https://example.invalid/a-{version}.bin' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run cat "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_line 'ARG FOO_VERSION=v2.0.0'
+  assert_line 'ARG FOO_SHA256=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+}
+
+@test "pins: --set takes the asset's digest when an https checksum file fetch is interrupted once (base#1733)" {
+  _curl_interrupted_stub
+  printf '%s  %s\n' \
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb foo-v2.0.0-linux.tar.gz \
+    > "${BATS_TEST_TMPDIR}/fx/SHA256SUMS-v2.0.0"
+  _dockerfile \
+    '# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@file:https://example.invalid/SHA256SUMS-{version}:foo-{version}-linux.tar.gz' \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _pins_curl --set foo v2.0.0
+  assert_success
+  run cat "${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  assert_line 'ARG FOO_VERSION=v2.0.0'
+  assert_line 'ARG FOO_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 }
 
 # why: A marker that names a checksum ARG the file does not declare must refuse the
@@ -1849,6 +1980,72 @@ printf "golang.org/x/mod v0.21.0 h1:new=\n"'
   [[ "${stderr}" == *'sha256= options are applied to a single-file pin only'* ]] \
     || fail "stderr: ${stderr}"
   _assert_bytes "${BATS_TEST_TMPDIR}/docker/images.log"
+  _assert_tree_delta
+}
+
+@test "pins: --set refuses sha256= on a go.mod pin and leaves no temp file (base#1733)" {
+  local _fx="${BATS_TEST_TMPDIR}/fx"
+  mkdir -p "${_fx}"
+  printf 'abc' > "${_fx}/a-v0.22.0.bin"
+  _golang_pin
+  _gomod 'module example.com/m' '' 'go 1.27' '' \
+    "// tool-pin: xmod github-release golang/mod sha256=XMOD_SHA256@asset:file://${_fx}/a-{version}.bin" \
+    'require golang.org/x/mod v0.21.0'
+  _docker_stub 'exit 99'
+  _tree_snap
+  _pins_json --set xmod v0.22.0
+  assert_failure
+  [[ "${stderr}" == *'sha256= options are applied to a single-file pin only'* ]] \
+    || fail "stderr: ${stderr}"
+  _assert_bytes "${BATS_TEST_TMPDIR}/docker/images.log"
+  _assert_tree_delta
+}
+
+@test "pins: --set with sha256= removes its backup temp file when backup copy fails (base#1733)" {
+  local _fx="${BATS_TEST_TMPDIR}/fx"
+  mkdir -p "${_fx}"
+  printf 'abc' > "${_fx}/a-v2.0.0.bin"
+  _dockerfile \
+    "# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:file://${_fx}/a-{version}.bin" \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _stub cp 1
+  _tree_snap
+  _pins_json --set foo v2.0.0
+  assert_failure
+  _assert_tree_delta
+}
+
+@test "pins: --set with sha256= removes its backup temp file on success and on rollback (base#1733)" {
+  local _fx="${BATS_TEST_TMPDIR}/fx"
+  local _df="${SCRATCH}/dockerfile/Dockerfile.test-tools"
+  mkdir -p "${_fx}"
+  printf 'abc' > "${_fx}/a-v2.0.0.bin"
+  printf 'def' > "${_fx}/a-v3.0.0.bin"
+  _dockerfile \
+    "# tool-pin: foo github-release owner/foo sha256=FOO_SHA256@asset:file://${_fx}/a-{version}.bin" \
+    'ARG FOO_VERSION=v1.0.0' \
+    'ARG FOO_SHA256=0000000000000000000000000000000000000000000000000000000000000000'
+  _tree_snap
+  _pins_json --set foo v2.0.0
+  assert_success
+  _assert_tree_delta "~${_df}"
+  _tree_snap
+  STUB_BIN="${BATS_TEST_TMPDIR}/bin"
+  mkdir -p "${STUB_BIN}"
+  local _real_mv
+  _real_mv="$(command -v mv)"
+  cat > "${STUB_BIN}/mv" <<STUB
+#!/bin/sh
+n=\$(cat "${BATS_TEST_TMPDIR}/mv.n" 2>/dev/null || echo 0)
+n=\$((n + 1))
+echo "\$n" > "${BATS_TEST_TMPDIR}/mv.n"
+[ "\$n" -eq 2 ] && exit 1
+exec "${_real_mv}" "\$@"
+STUB
+  chmod +x "${STUB_BIN}/mv"
+  _pins_json --set foo v3.0.0
+  assert_failure
   _assert_tree_delta
 }
 
