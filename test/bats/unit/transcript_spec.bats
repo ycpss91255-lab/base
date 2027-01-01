@@ -1301,3 +1301,24 @@ EOF
   cmp "$TMP_DIR/original" "$dir/latest.log"
   assert_line --regexp "WARN.*$dir/latest.log"
 }
+
+@test "_transcript_begin: default latest.log preserves both regular files and directories (#3031)" {
+  local file="$TMP_DIR/log/build/latest.log" dir="$TMP_DIR/log/stop/latest.log"
+  mkdir -p "$TMP_DIR/log/build" "$dir"
+  printf 'mine\n' > "$TMP_DIR/original"
+  cp "$TMP_DIR/original" "$file"
+  cp "$TMP_DIR/original" "$dir/keep"
+  LOG_FORMAT=text _run_transcript_script "$TMP_DIR" build 7
+  assert_failure 7
+  local warning="$output"
+  LOG_FORMAT=text _run_transcript_script "$TMP_DIR" stop 7
+  assert_failure 7
+  assert [ ! -L "$file" ]
+  cmp "$TMP_DIR/original" "$file"
+  assert [ -d "$dir" ]
+  assert [ ! -L "$dir" ]
+  cmp "$TMP_DIR/original" "$dir/keep"
+  assert_equal "$(ls -A "$dir")" keep
+  [[ "$warning" == *WARN*"$file"* ]]
+  assert_line --regexp "WARN.*$dir"
+}

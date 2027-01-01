@@ -11239,7 +11239,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (66)
+### test/bats/unit/transcript_spec.bats (67)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -11359,6 +11359,7 @@ call begin + detach
 | `_transcript_begin: empty random output still records the verb and preserves its exit code (#3031)` | - |
 | `_transcript_prune: expired fallback logs are removed while user files survive (#3031)` | - |
 | `_transcript_begin: custom latest.log file survives with a path warning and the verb result (#3031)` | - |
+| `_transcript_begin: default latest.log preserves both regular files and directories (#3031)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 
