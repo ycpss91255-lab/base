@@ -442,3 +442,24 @@ _unknown_tracking() {
 @test "set --local keeps the original and explains a failed Git lookup (base#2853)" {
   _unknown_tracking set --local network.ipc host
 }
+
+_invalid_arg() {
+  _team
+  _old '[build]' 'arg_1 = TZ=Asia/Taipei"'
+  _ok "$@"
+  refute_output --partial "Asia/Taipei"
+  _assert_one_notice "${_OLD}" "Could not convert" build.arg_1 "${_NEW}"
+  _assert_untouched
+}
+
+@test "apply skips a convertible but unusable build argument (base#2853)" {
+  _invalid_arg apply
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+}
+
+@test "set --local skips an unusable build argument so apply still works (base#2853)" {
+  _invalid_arg set --local resources.shm_size 888m
+  _ok apply
+  _assert_in 888m compose.yaml
+}
