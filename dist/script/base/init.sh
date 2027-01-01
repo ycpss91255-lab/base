@@ -1095,7 +1095,7 @@ _init_snapshot_index() {
       >> "${_INIT_ROLLBACK_DIR}/index" \
       || _error "cannot record the index entries of '${_pathspec}' (from canonical .gitignore entry '${_entry}') before the resync: git ls-files refused the pathspec, or the snapshot could not be written"
   done < <(_canonical_gitignore_entries)
-  for _pathspec in "$(_setup_conf_legacy_rel)" .setup.conf; do
+  for _pathspec in "$(_setup_conf_legacy_rel)" "$(_setup_conf_root_rel)"; do
     _init_config_index "${_pathspec}" > "${_INIT_ROLLBACK_DIR}/index-${_pathspec##*/}" \
       || _error "cannot record '${_pathspec}' before the resync: git ls-files failed or the snapshot could not be written"
   done
@@ -1107,7 +1107,7 @@ _init_config_index() {
 
 _init_restore_config_index() {
   local _path _saved _rc _current="${_INIT_ROLLBACK_DIR}/index-current"
-  for _path in "$(_setup_conf_legacy_rel)" .setup.conf; do
+  for _path in "$(_setup_conf_legacy_rel)" "$(_setup_conf_root_rel)"; do
     _saved="${_INIT_ROLLBACK_DIR}/index-${_path##*/}"
     [[ -f "${_saved}" ]] || continue
     _init_config_index "${_path}" > "${_current}" || return 1

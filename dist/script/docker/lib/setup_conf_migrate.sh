@@ -223,6 +223,10 @@ _setup_conf_merge_blockers() {
 }
 
 # stale-path-lint: allow-begin -- _relocate_legacy_setup_conf and _migrate_legacy_setup_conf: moving a downstream off the old path is what they do, so every git call, log body and path variable below names it. Lines 1-236 stay scanned
+_setup_conf_root_rel() {
+  printf '%s' ".setup.conf"
+}
+
 # _relocate_legacy_setup_conf <repo_root> <legacy_path> <new_path>
 #
 # Move the override to the root dotfile and stage the move.
@@ -296,13 +300,13 @@ _relocate_legacy_setup_conf() {
     fi
   elif (( _can_stage )) \
     && git -C "${_root}" ls-files --error-unmatch -- "${_rel}" > /dev/null 2>&1; then
-    git -C "${_root}" mv -- "${_rel}" ".setup.conf" > /dev/null 2>&1 && _moved=1
+    git -C "${_root}" mv -- "${_rel}" "${_new##*/}" > /dev/null 2>&1 && _moved=1
   fi
   if (( _moved == 0 )); then
     mv -f -- "${_legacy}" "${_new}"
   fi
   if (( _can_stage )); then
-    git -C "${_root}" add -- ".setup.conf" > /dev/null 2>&1 || true
+    git -C "${_root}" add -- "${_new##*/}" > /dev/null 2>&1 || true
     git -C "${_root}" rm --cached --quiet -- "${_rel}" > /dev/null 2>&1 || true
   fi
 
@@ -329,11 +333,10 @@ _relocate_legacy_setup_conf() {
 # every repo bootstrapped since the relocation.
 _migrate_legacy_setup_conf() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
-  local _tmpl_dist="${2-}"
-  local _legacy _rel
+  local _tmpl_dist="${2-}" _legacy _rel _new
   _rel="$(_setup_conf_legacy_rel)"
   _legacy="${_root%/}/${_rel}"
-  local _new="${_root%/}/.setup.conf"
+  _new="${_root%/}/$(_setup_conf_root_rel)"
 
   [[ -f "${_legacy}" ]] || return 0
 
