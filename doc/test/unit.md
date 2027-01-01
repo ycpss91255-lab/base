@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (107)
+### test/bats/unit/setup_local_conf_handover_spec.bats (110)
 
 | Test | Description |
 |------|-------------|
@@ -9418,6 +9418,9 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `neither --output nor an upgrade counts .setup.conf.local as handled (base#2853)` | - |
 | `apply keeps base local settings and backups out of git status (base#2853)` | - |
 | `set keeps base local settings and backups out of git status (base#2853)` | - |
+| `apply preserves handwritten files on HUP during replacement (base#2853)` | - |
+| `apply preserves handwritten files on INT during replacement (base#2853)` | - |
+| `apply preserves handwritten files on TERM during replacement (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 

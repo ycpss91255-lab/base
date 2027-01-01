@@ -1424,3 +1424,58 @@ _team_unreadable() {
   assert_success
   assert_output ''
 }
+
+_interrupt_replacement() {
+  export TEMP_DIR BATS_TEST_TMPDIR
+  export _signal="$1"
+  _old_shm
+  echo 'services: {}' | tee "${BATS_TEST_TMPDIR}/compose" > "${TEMP_DIR}/compose.yaml"
+  echo 'CUSTOM=original' | tee "${BATS_TEST_TMPDIR}/env" > "${TEMP_DIR}/.env"
+  echo 'PREVIOUS=1' | tee "${BATS_TEST_TMPDIR}/previous" > "${TEMP_DIR}/.env.generated"
+  mv() {
+    command mv "$@" || return 1
+    if [[ "${!#}" == "${TEMP_DIR}/compose.yaml" ]]; then
+      touch "${BATS_TEST_TMPDIR}/sent"
+      kill -s "${_signal}" "$$"
+      kill -s "${_signal}" "${BASHPID}"
+    fi
+  }
+  export -f mv
+  run env --default-signal=INT bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    toml_bridge_parse() {
+      local _file="$1"
+      shift
+      /usr/local/bin/toml-bridge "$@" < "${_file}"
+    }
+    main "$@"
+  ' _ apply --base-path "${TEMP_DIR}"
+  assert_failure
+  echo "${_signal} status=${status}"
+  assert [ -f "${BATS_TEST_TMPDIR}/sent" ]
+  unset -f mv
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  run find "${TEMP_DIR}" -name 'setup.local.toml*'
+  assert_output ''
+  local _file _copy
+  for _file in compose env previous; do
+    _copy="$(find "${TEMP_DIR}" -type f -exec cmp -s "${BATS_TEST_TMPDIR}/${_file}" {} \; -print)"
+    echo "${_file}=${_copy##*/}"
+    assert [ -n "${_copy}" ]
+  done
+  _ok apply
+  _assert_in 777m compose.yaml
+}
+
+@test "apply preserves handwritten files on HUP during replacement (base#2853)" {
+  _interrupt_replacement HUP
+}
+
+@test "apply preserves handwritten files on INT during replacement (base#2853)" {
+  _interrupt_replacement INT
+}
+
+@test "apply preserves handwritten files on TERM during replacement (base#2853)" {
+  _interrupt_replacement TERM
+}
