@@ -4359,3 +4359,734 @@ EOT
   assert_failure
   assert_output ""
 }
+
+_smoke_bytes() {
+  local _text="$1"
+  _text="${_text//@cut/${_old%ke}\\$'\n'ke}"
+  _text="${_text//@old/${_old}}"
+  _text="${_text//@new/${_new}}"
+  printf '%s' "${_text//$'\n'/${_eol}}"
+}
+
+_check_smoke_copy() {
+  local _input="$1" _expected="${2:-$1}" _mode="${3:-rewrite}"
+  local _engines _engine _mig _old _new _eol _pass _path="${PATH}"
+  _engines="$(_awk_engines)" || fail "${_engines}"
+  while IFS= read -r _engine; do
+    PATH="${_path}"
+    _use_awk "${_engine}"
+    for _mig in repo_smoke_copy smoke_copy; do
+      _old=test/smoke _new=test/bats/smoke
+      if [[ "${_mig}" == smoke_copy ]]; then
+        _old=.base/test/smoke _new=.base/dist/test/bats/smoke
+      fi
+      mkdir -p "${TEMP_DIR}/${_new}"/{shared,build}
+      touch "${TEMP_DIR}/${_new}/shared/"{a,b}.bats
+      if [[ "${3:-}" == gap ]]; then
+        _expected="$2" _mode=warn
+        if [[ "${_mig}" == repo_smoke_copy ]]; then
+          _expected="$1"
+        fi
+      fi
+      if [[ "${3:-}" == protect ]]; then
+        _expected="$2" _mode=rewrite
+        if [[ "${_mig}" == repo_smoke_copy ]]; then
+          _expected="$1" _mode=warn
+        fi
+      fi
+      for _eol in $'\n' $'\r\n' $'\r\r\n'; do
+        _smoke_bytes "${_input}" > "${DF}"
+        _smoke_bytes "${_expected}" > "${DF}.want"
+        for _pass in 1 2; do
+          run bash -c "$(_src); _migrate_${_mig}_detect '${DF}'"
+          if [[ "${_mode}" == warn || ( "${_pass}" == 1 && "${_input}" != "${_expected}" ) ]]; then
+            assert_success
+          else
+            assert_failure 1
+          fi
+          run bash -c "export LOG_FORMAT=json; $(_src); _migrate_${_mig}_apply '${DF}'"
+          assert_success
+          if [[ "${_mode}" == code ]]; then
+            grep -q '^# end' "${DF}"
+            sed '/^#/d' "${DF}" | diff -u "${DF}.want" -
+          else
+            diff -u "${DF}.want" "${DF}"
+          fi
+          if [[ "${_mode}" == warn ]]; then
+            assert_output --partial '"severity_text":"WARN"'
+          elif [[ "${_pass}" == 2 || "${_input}" == "${_expected}" ]]; then
+            assert_output ""
+          else
+            refute_output --partial '"severity_text":"WARN"'
+          fi
+        done
+      done
+    done
+  done <<< "${_engines}"
+  PATH="${_path}"
+}
+
+@test "smoke COPY ignores directory and file destinations (#3129)" {
+  _check_smoke_copy $'COPY payload @old/\n'
+  _check_smoke_copy $'COPY payload @old/a.bats\n'
+  _check_smoke_copy $'COPY payload \\\n  @old/\n'
+  _check_smoke_copy $'COPY payload \\\n  @old/a.bats\n'
+}
+
+@test "smoke COPY reroots only the source directory (#3129)" {
+  _check_smoke_copy $'COPY @old/ @old/\n' $'COPY @new/shared/ @old/\n'
+}
+
+@test "smoke COPY preserves a matching file destination (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats @old/a.bats\n' $'COPY @new/shared/a.bats @old/a.bats\n'
+}
+
+@test "smoke COPY never invents a stage file for a shared source (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/a.bats @old/\n' $'FROM alpine AS build\nCOPY @new/shared/a.bats @old/\n'
+  _check_smoke_copy $'COPY @old/a.bats @old/\n' $'COPY @new/shared/a.bats @old/\n'
+}
+
+@test "smoke COPY controls retain ordinary options comments and missing files (#3129)" {
+  _check_smoke_copy $'COPY @old/ /out/\n' $'COPY @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY --chown=1 @old/ /out/\n' $'COPY --chown=1 @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY @old/a.bats \\\n# note \\\n  /a\n' $'COPY @new/shared/a.bats \\\n# note \\\n  /a\n'
+  _check_smoke_copy $'COPY @old/missing /a\n' '' warn
+}
+
+@test "smoke COPY skips from with other options and continuations (#3129)" {
+  _check_smoke_copy $'COPY --from=other @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other @old/a.bats /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n  @old/a.bats /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other @old/ /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other @old/a.bats /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other \\\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other \\\n  @old/a.bats /out/\n'
+}
+
+@test "smoke COPY after a comment ending in backslash is rewritten (#3129)" {
+  _check_smoke_copy $'# note \\\nCOPY @old/a.bats /a\nCOPY @old/b.bats /b\n' $'# note \\\nCOPY @new/shared/a.bats /a\nCOPY @new/shared/b.bats /b\n'
+}
+
+@test "smoke COPY uses the stage after a trailing comment backslash (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\n# note \\\nFROM scratch AS final\nCOPY @old/ /out/\n' $'FROM alpine AS build\n# note \\\nFROM scratch AS final\nCOPY @new/shared/ /out/\n'
+}
+
+@test "smoke COPY continues past a comment before its source (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats /a\n' $'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY keeps both stage destinations after an inline comment line (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n# note\n  /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ \\\n# note\n  /out/\nCOPY @new/build/ \\\n# note\n  /out/\n'
+}
+
+@test "smoke COPY preserves comments between files (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats \\\n# @old/a.bats\n  @old/b.bats /out/\n' $'COPY @new/shared/a.bats \\\n# @old/a.bats\n  @new/shared/b.bats /out/\n'
+}
+
+@test "smoke COPY sees a source after a comment ending in backslash (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note \\\n  @old/a.bats /a\n' $'COPY \\\n# note \\\n  @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY warns and preserves blank lines before the source (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+}
+
+@test "smoke COPY warns and preserves blank lines after the source (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+}
+
+@test "smoke COPY preserves repeated CR and expands the build stage (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\n'
+}
+
+@test "smoke COPY changes only listed sources when the destination matches (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats @old/b.bats @old/\n' $'COPY @new/shared/a.bats @new/shared/b.bats @old/\n'
+  _check_smoke_copy $'COPY @old/a.bats \\\n  @old/b.bats \\\n  @old/\n' $'COPY @new/shared/a.bats \\\n  @new/shared/b.bats \\\n  @old/\n'
+  _check_smoke_copy $'COPY @old/ \\\n  @old/\n' $'COPY @new/shared/ \\\n  @old/\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ @old/\n' $'FROM alpine AS build\nCOPY @new/shared/ @old/\nCOPY @new/build/ @old/\n'
+  _check_smoke_copy $'COPY payload @old\n'
+}
+
+@test "smoke COPY ignores gaps when only from or the destination matches (#3129)" {
+  _check_smoke_copy $'COPY --from=other @old/ \\\n\n  /out/\n'
+  _check_smoke_copy $'COPY --from=other @old/ \\\n# note\n  /out/\n'
+  _check_smoke_copy $'COPY --chown=1 \\\n  --from=other \\\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n# note\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY payload \\\n\n  @old/\n'
+  _check_smoke_copy $'COPY payload \\\n# note\n  @old/\n'
+}
+
+@test "smoke COPY never reads paths or options from comments (#3129)" {
+  _check_smoke_copy $'COPY \\\n# @old/ stays\n  @old/ /out/\n' $'COPY \\\n# @old/ stays\n  @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY \\\n  # @old/ stays \\\n  @old/ /out/\n' $'COPY \\\n  # @old/ stays \\\n  @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY \\\n# --from=other\n  @old/a.bats /a\n' $'COPY \\\n# --from=other\n  @new/shared/a.bats /a\n'
+  _check_smoke_copy $' \t# note \\\nCOPY @old/a.bats /a\n' $' \t# note \\\nCOPY @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY detects and warns when its only old source has a blank continuation (#3129)" {
+  _check_smoke_copy $'COPY \\\n\n  @old/ /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/ \\\n\n  /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/a.bats \\\n\n  @old/b.bats /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/a.bats \\\n# note\n\n  /a\n' '' warn
+}
+
+@test "smoke COPY preserves each ending when CR counts differ (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\r\r\nCOPY @old/ \\\n  /out/\r\n' $'FROM alpine AS build\r\r\nCOPY @new/shared/ \\\n  /out/\r\nCOPY @new/build/ \\\n  /out/\r\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\r\r\n  /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ \\\r\r\n  /out/\nCOPY @new/build/ \\\r\r\n  /out/\n'
+}
+
+@test "explicit COPY detection still stops at comments and blank continuations (#3129)" {
+  local _gap
+  for _gap in '# note' ''; do
+    printf 'COPY .base/script/docker/_lib.sh \\\n%s\n  /lint/\n' "${_gap}" > "${DF}"
+    run bash -c "$(_src); _migrate_explicit_copy_detect '${DF}'"
+    assert_failure 1
+  done
+  printf '# note \\\nCOPY .base/script/docker/_lib.sh /lint/\n' > "${DF}"
+  run bash -c "$(_src); _migrate_explicit_copy_detect '${DF}'"
+  assert_success
+}
+
+@test "smoke COPY handles a final backslash (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats /a\\\n' $'COPY @new/shared/a.bats /a\\\n'
+  _check_smoke_copy $'COPY @old/a.bats /a\\\n# end\n' $'COPY @new/shared/a.bats /a\\\n# end\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\\n'
+  _check_smoke_copy $'COPY @old/a.bats /a\\\n\n' '' warn
+}
+
+@test "smoke COPY recognizes a leading bracket glob (#3129)" {
+  _check_smoke_copy $'COPY [x-z]*.txt @old/a.bats /out/\n' $'COPY [x-z]*.txt @new/shared/a.bats /out/\n'
+  _check_smoke_copy $'COPY [x-z]*.txt @old/\n'
+}
+
+@test "smoke COPY preserves form feed and vertical tab (#3129)" {
+  _check_smoke_copy $'COPY\f@old/a.bats\f/a\n' $'COPY\f@new/shared/a.bats\f/a\n'
+  _check_smoke_copy $'COPY\v@old/a.bats\v/a\n' $'COPY\v@new/shared/a.bats\v/a\n'
+}
+
+@test "smoke COPY joins split arguments before matching (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats\\\n.old /out/\n' '' warn
+  _check_smoke_copy $'COPY payload @old/a.bats\\\n.old\n'
+  _check_smoke_copy $'COPY --fr\\\nom=other @old/a.bats /out/\n'
+}
+
+@test "smoke COPY requires uppercase COPY to trigger migration (#3129)" {
+  _check_smoke_copy $'copy @old/a.bats /a\n'
+  _check_smoke_copy $'COPY @old/b.bats /b\ncopy @old/a.bats /a\n' $'COPY @new/shared/b.bats /b\ncopy @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY protects mixed repo references but migrates base sources (#3129)" {
+  local _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _other
+  for _other in 'COPY ["@old/a.bats", "/b"]' 'ADD @old/ /b/' 'ONBUILD COPY @old/ /b/' 'RUN --mount=type=bind,source=@old,target=/b true'; do
+    _check_smoke_copy "${_copy}${_other}" "${_copy/@old/@new/shared}${_other}" protect
+  done
+}
+
+@test "smoke COPY retains missing newline and rewrites directory plus file (#3129)" {
+  _check_smoke_copy 'COPY @old/a.bats /a' 'COPY @new/shared/a.bats /a'
+  _check_smoke_copy $'COPY @old/ @old/a.bats /out/\n' $'COPY @new/shared/ @new/shared/a.bats /out/\n'
+  _check_smoke_copy $'RUN echo \\\n\nCOPY @old/a.bats /a\n'
+}
+
+@test "smoke COPY completes both stage copies at a final backslash (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\\n# end\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\\n' code
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\'
+}
+
+@test "smoke COPY requires both JSON delimiters to treat a bracket as JSON (#3129)" {
+  _check_smoke_copy $'COPY ["x-z"]*.txt @old/a.bats /out/\n' $'COPY ["x-z"]*.txt @new/shared/a.bats /out/\n'
+  _check_smoke_copy $'COPY [x-z]*.txt @old/a.bats /out/[x]\n' $'COPY [x-z]*.txt @new/shared/a.bats /out/[x]\n'
+}
+
+@test "smoke COPY treats form feed and vertical tab as whitespace around stages and gaps (#3129)" {
+  _check_smoke_copy $'FROM alpine\fAS\vbuild\nCOPY\f@old/\v/out/\n' $'FROM alpine\fAS\vbuild\nCOPY\f@new/shared/\v/out/\nCOPY\f@new/build/\v/out/\n'
+  _check_smoke_copy $'COPY \\\n\f# note\n  @old/a.bats /a\n' $'COPY \\\n\f# note\n  @new/shared/a.bats /a\n'
+  _check_smoke_copy $'COPY @old/a.bats \\\n\v\n  /a\n' '' warn
+}
+
+@test "smoke COPY warns when its retired path itself is split (#3129)" {
+  _check_smoke_copy $'COPY @cut/a.bats /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/a.bats\\\n# note\n.old /out/\n' '' warn
+}
+
+@test "smoke COPY protects other references from both comment placements (#3129)" {
+  local _copy=$'# note \\\nCOPY @old/a.bats /a\n' _inner=$'COPY \\\n# note\n  @old/a.bats /a\n'
+  local _json='COPY ["@old/a.bats", "/b"]' _quoted='COPY "@old/a.bats" /b'
+  _check_smoke_copy "${_copy}${_json}" "${_copy/@old/@new/shared}${_json}" protect
+  _check_smoke_copy "${_inner}${_quoted}" "${_inner/@old/@new/shared}${_quoted}" protect
+}
+
+@test "smoke COPY keeps rewriting sources that already triggered migration (#3129)" {
+  local _copy _json=$'COPY ["@old/a.bats", "/b"]\n' _other
+  _check_smoke_copy $'COPY @old/a.bats\\\n  /a\n' $'COPY @new/shared/a.bats\\\n  /a\n'
+  _check_smoke_copy $'COPY @old/a.bats /out/\\\nx\n' $'COPY @new/shared/a.bats /out/\\\nx\n'
+  for _other in $'COPY payload @old/\n' $'COPY --from=other @old/ /b/\n'; do
+    _check_smoke_copy "${_other}"$'copy @old/a.bats /a\n' "${_other}"$'copy @new/shared/a.bats /a\n'
+  done
+  for _other in $'COPY payload @old/\n' $'COPY --from=other @old/ /b/\n' ''; do
+    _copy=$'COPY @old/a.bats \\\n# note\n  /a\n'
+    [[ -z "${_other}" ]] || _copy=$'COPY \\\n# note\n  @old/a.bats /a\n'
+    _check_smoke_copy "${_other}${_json}${_copy}" "${_other}${_json}${_copy/@old/@new/shared}"
+  done
+}
+
+@test "smoke COPY stops parsing flags at the option terminator (#3129)" {
+  _check_smoke_copy $'COPY -- --from=other @old/ /out/\n' $'COPY -- --from=other @new/shared/ /out/\n'
+}
+
+@test "smoke COPY respects from after a quoted option (#3129)" {
+  _check_smoke_copy $'COPY --exclude="a b" --from=other @old/ /out/\n'
+}
+
+_check_local_aliases() {
+  local _prefix _ref _line _copy=$'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n'
+  local -a _refs=(
+    'COPY "@path/a.bats" /b'
+    'COPY ["@path/a.bats", "/b"]'
+    'ADD @path/a.bats /b'
+    'ONBUILD COPY @path/a.bats /b'
+    'RUN --mount=type=bind,source=@path,target=/mnt true'
+  )
+  for _prefix in "$@"; do
+    for _ref in "${_refs[@]}"; do
+      _line="${_ref/@path/$_prefix}"
+      case "$_prefix" in
+        ./test/smoke|/test/smoke|test/smoke)
+          _check_smoke_copy "$_copy$_line" "${_copy//@old/@new/shared}$_line" protect
+          ;;
+        *)
+          _check_smoke_copy "$_copy$_line" "${_copy//@old/@new/shared}$_line"
+          ;;
+      esac
+    done
+  done
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources (#3129)" {
+  _check_local_aliases ./test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under /test/smoke (#3129)" {
+  _check_local_aliases /test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under test/smoke (#3129)" {
+  _check_local_aliases test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under .base/test/smoke (#3129)" {
+  _check_local_aliases .base/test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under xbase/test/smoke (#3129)" {
+  _check_local_aliases xbase/test/smoke
+}
+
+@test "smoke COPY guards local aliases beside newly recognized sources under test/smoke_helpers (#3129)" {
+  _check_local_aliases test/smoke_helpers
+}
+
+@test "smoke COPY checks blank continuations after a valid source (#3129)" {
+  local _copy=$'COPY @old/a.bats /a\n' _tail
+  local _new=$'COPY @new/shared/a.bats /a\n'
+  for _tail in $'COPY payload \\\n\n  @old/\n' $'COPY --from=other \\\n\n  @old/ /b/\n'; do
+    _check_smoke_copy "$_copy$_tail" "$_new$_tail"
+  done
+  _tail=$'COPY @old/b.bats \\\n\n  /b\n'
+  _check_smoke_copy "$_copy$_tail" "$_new$_tail" gap
+}
+
+@test "smoke COPY reads each quoted option value as one word (#3129)" {
+  _check_smoke_copy $'COPY --exclude="a --from=other" @old/ /out/\n' $'COPY --exclude="a --from=other" @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY --exclude=\'a b\' --from=other @old/ /out/\n'
+}
+
+@test "smoke COPY guards unquoted and alternate alias instructions (#3129)" {
+  local _ref _copy=$'# note \\\nCOPY @old/a.bats /a\n'
+  for _ref in 'COPY ./test/smoke/ /b/' 'COPY /test/smoke/a.bats /b' 'copy ./test/smoke/ /b/' \
+    'ADD ["./test/smoke/a.bats", "/b"]' 'ONBUILD ADD /test/smoke/ /b/' \
+    $'RUN --mount=type=bind,target=/mnt,src=./test/smoke \\\n  true'; do
+    _check_smoke_copy "${_copy}${_ref}" "${_copy/@old/@new/shared}${_ref}" protect
+  done
+}
+
+@test "smoke COPY ignores container paths and other stages beside new sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /test/smoke/\n'
+  for _ref in 'RUN bats /test/smoke' 'COPY payload /test/smoke/' 'ADD payload /test/smoke/' \
+    'RUN --mount=type=bind,source=payload,target=/test/smoke true' 'COPY --from=other ./test/smoke/ /b/'; do
+    _check_smoke_copy "${_copy}${_ref}" "${_copy/@old/@new/shared}${_ref}"
+  done
+  _check_smoke_copy $'COPY --exclude="a b" @old/a.bats /a\n' $'COPY --exclude="a b" @new/shared/a.bats /a\n'
+  _check_smoke_copy $'COPY it\'s.txt @old/a.bats /out/\n' $'COPY it\'s.txt @new/shared/a.bats /out/\n'
+}
+
+@test "smoke COPY normalizes ././test/smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "././test/smoke/a.bats" /b\n'
+    $'COPY ["././test/smoke/a.bats", "/b"]\n'
+    $'ADD ././test/smoke/ /b/\n'
+    $'ONBUILD COPY ././test/smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=././test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY normalizes //test/smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "//test/smoke/a.bats" /b\n'
+    $'COPY ["//test/smoke/a.bats", "/b"]\n'
+    $'ADD //test/smoke/ /b/\n'
+    $'ONBUILD COPY //test/smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=//test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY normalizes test/./smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "test/./smoke/a.bats" /b\n'
+    $'COPY ["test/./smoke/a.bats", "/b"]\n'
+    $'ADD test/./smoke/ /b/\n'
+    $'ONBUILD COPY test/./smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=test/./smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY normalizes ./test/../test/smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "./test/../test/smoke/a.bats" /b\n'
+    $'COPY ["./test/../test/smoke/a.bats", "/b"]\n'
+    $'ADD ./test/../test/smoke/ /b/\n'
+    $'ONBUILD COPY ./test/../test/smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=./test/../test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY unescapes local paths (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'ADD test//smoke/ /b/\n'
+    $'COPY test/smo\\ke/a.bats /b\n'
+    $'ADD \'test/./smoke\' /b/\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY keeps distinct normalized paths (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'ADD ././xbase/test/smoke /b/\n'
+    $'COPY test/./smoke_helpers /b/\n'
+    $'RUN --mount=source=.base//test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY resolves parent segments before comparing (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  _check_smoke_copy "$_copy"$'ADD ../test/smoke/ /b/\n' "$_new"$'ADD ../test/smoke/ /b/\n' protect
+  local -a _refs=(
+    $'ADD test/smoke/../fixtures /b/\n'
+    $'COPY ["test/smoke/../fixtures/x", "/b"]\n'
+    $'RUN --mount=type=bind,source=test/smoke/../fixtures,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY reads quoted and mixed case mount fields (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,"source=test/smoke",target=/t true\n'
+    $'RUN --mount=type=bind,target="/with space",source=test/smoke true\n'
+    $'RUN --mount=type=bind,Source=test/smoke,target=/t true\n'
+    $'RUN --mount=type=bind,SRC=test/smoke,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY excludes mounts from other stages (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,source=test/smoke,from=other,target=/t true\n'
+    $'RUN --mount=From=other,"source=test/smoke",target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY reads whole quoted mounts and options after spaces (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount="source=test/smoke,type=bind,target=/t" true\n'
+    $'RUN --mount=type=cache,target="/a b" --mount=type=bind,source=test/smoke,target=/t true\n'
+    $'ONBUILD RUN --mount=type=bind,target="/a b",source=test/smoke true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+  _ref=$'RUN --mount=type=bind,target="/a b",source=test/smoke,from=other true\n'
+  _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+}
+
+@test "smoke COPY guards variable sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY $DIR/a.bats /b\n'
+    $'ADD ${DIR} /b\n'
+    $'ONBUILD COPY test/$SUB /b\n'
+    $'RUN --mount=source=$DIR,target=/t true\n'
+    $'COPY ["$DIR/a.bats", "/b"]\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY guards early glob components (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY test/smo*/a.bats /b\n'
+    $'ADD */smoke /b/\n'
+    $'ONBUILD COPY te?t/smoke /b/\n'
+    $'RUN --mount=source=test/[st]moke,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY guards backtick escape (#3129)" {
+  _check_smoke_copy $'# escape=`\nCOPY \\\n# note\n  @old/a.bats /a\n' $'# escape=`\nCOPY \\\n# note\n  @new/shared/a.bats /a\n' protect
+}
+
+@test "smoke COPY guards unknown sources within new and JSON copies (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  for _ref in $'$DIR/x' 'te*/x'; do
+    _check_smoke_copy $'COPY \\\n# note\n  '"$_ref"$' @old/a.bats /out/\n' $'COPY \\\n# note\n  '"$_ref"$' @new/shared/a.bats /out/\n' protect
+  done
+  for _ref in $'ADD ["test/smo*/a.bats", "/b"]\n' $'ADD ././test/smo*/a.bats /b/\n'; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY guards each spelling of the backtick directive (#3129)" {
+  local _head _copy=$'# note \\\nCOPY @old/a.bats /a\n' _new=$'# note \\\nCOPY @new/shared/a.bats /a\n'
+  for _head in $'# escape=`\n' $'#ESCAPE = `\n' $'# syntax=docker/dockerfile:1\n# escape=`\n'; do
+    _check_smoke_copy "$_head$_copy" "$_head$_new" protect
+  done
+}
+
+@test "smoke COPY ignores variables and globs outside local sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY payload "${DIR}/"\n'
+    $'COPY --chown="${USER}" payload /b\n'
+    $'RUN --mount=type=bind,source=payload,target=$DIR true\n'
+    $'RUN echo $DIR test/smo*/a.bats\n'
+    $'COPY ["payload", "$DIR/"]\n'
+    $'ADD ./*.txt /b/\n'
+    $'ADD ./conf/app/*.conf /b/\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY ignores escape comments after the directives (#3129)" {
+  local _head
+  for _head in $'# note\n# escape=`\n' $'FROM alpine\n# escape=`\n'; do
+    _check_smoke_copy "$_head"$'COPY \\\n# note\n  @old/a.bats /a\n' "$_head"$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  done
+}
+
+@test "smoke COPY still rewrites known sources beside unknown ones (#3129)" {
+  local _ref
+  for _ref in $'COPY $DIR/x /b\n' $'ADD test/smo*/a.bats /b\n' $'ADD ././test/smoke/ /b/\n'; do
+    _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref"
+  done
+  _check_smoke_copy $'# escape=`\nCOPY @old/a.bats /a\n' $'# escape=`\nCOPY @new/shared/a.bats /a\n'
+  _ref=$'COPY \\\n# note\n  @old/*.bats /g/\n'
+  _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref" warn
+}
+
+@test "smoke COPY allows unrelated patterns and remote variables (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY *.txt /b/\n'
+    $'ADD conf/app/*.conf /b/\n'
+    $'COPY --from=other $DIR /b\n'
+    $'RUN --mount=from=other,source=$DIR,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY allows default escape (#3129)" {
+  _check_smoke_copy $'# escape=\\\nCOPY \\\n# note\n  @old/a.bats /a\n' $'# escape=\\\nCOPY \\\n# note\n  @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY guards unrewritable continued sources (#3129)" {
+  local _src _input
+  for _src in $'@old/*.bats' $'@old/a.ba\\\nts' $'@old/b.bats @old/a.ba\\\nts'; do
+    _input=$'COPY \\\n# note\n  '"$_src"$' /out/\n'
+    _check_smoke_copy "$_input" "$_input" warn
+  done
+  _input=$'COPY \\\n# note\n  @old/b.bats @old/*.bats /out/\n'
+  _check_smoke_copy "$_input" "${_input/@old/@new/shared}" gap
+}
+
+@test "smoke COPY guards missing and nested sources beside rewritable ones (#3129)" {
+  local _src _copy=$'# note \\\nCOPY @old/a.bats /a\n' _new=$'# note \\\nCOPY @new/shared/a.bats /a\n' _tail
+  for _src in @old/missing.bats @old/sub/; do
+    _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats '"$_src"$' /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats '"$_src"$' /out/\n' gap
+  done
+  _tail=$'COPY \\\n# note\n  @old/*.bats /g/\n'
+  _check_smoke_copy "$_copy$_tail" "$_new$_tail" gap
+}
+
+@test "smoke COPY rewrites continued explicit file lists (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats @new/shared/b.bats /out/\n'
+}
+
+@test "smoke COPY ignores heredoc only sources (#3129)" {
+  _check_smoke_copy $'RUN <<EOF\nCOPY @old/a.bats /a\nEOF\n'
+}
+
+@test "smoke COPY preserves RUN heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'RUN <<EOF' $'RUN <<-EOF' $'RUN <<\'EOF\''; do
+    _block="$_head"$'\nCOPY @old/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY preserves file heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'COPY <<"EOF" /a' $'ADD <<EOF /b' $'ONBUILD COPY <<EOF /a' $'ONBUILD RUN <<EOF'; do
+    _block="$_head"$'\nCOPY @old/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY preserves multiple heredocs (#3129)" {
+  _check_smoke_copy $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @old/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @new/shared/b.bats /b\n'
+}
+
+@test "smoke COPY finds where each heredoc ends (#3129)" {
+  local _block
+  local -a _blocks=(
+    $'RUN <<EOF\n\tEOF\nCOPY @old/a.bats /a\nEOF\n'
+    $'RUN <<-EOF\nEOF x\nCOPY @old/a.bats /a\n\t\tEOF\n'
+    $'RUN true \\\n  && cat <<EOF > /x\nCOPY @old/a.bats /a\nEOF\n'
+    $'RUN <<EOF\necho \\\nEOF\n'
+    $'RUN <<EOF\n# note \\\nCOPY @old/a.bats /a\nEOF\n'
+  )
+  for _block in "${_blocks[@]}"; do
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY takes no stage gap or source from a heredoc body (#3129)" {
+  local _block _copy=$'COPY \\\n# note\n  @old/b.bats /b\n' _new=$'COPY \\\n# note\n  @new/shared/b.bats /b\n'
+  _block=$'RUN <<EOF\nFROM alpine AS build\nEOF\n'
+  _check_smoke_copy "$_block"$'COPY @old/ /out/\n' "$_block"$'COPY @new/shared/ /out/\n'
+  for _block in $'RUN <<EOF\nADD test/smoke/ /b/\nEOF\n' $'COPY <<EOF /x\nCOPY $DIR/x /b\nEOF\n' $'RUN <<EOF\nCOPY \\\n\n  @old/a.bats /a\nEOF\n'; do
+    _check_smoke_copy "$_block$_copy" "$_block$_new"
+  done
+}
+
+@test "smoke COPY keeps the heredoc with both stage copies (#3129)" {
+  local _body=$' <<EOF /out/\nCOPY @old/a.bats /a\nEOF\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/'"$_body" $'FROM alpine AS build\nCOPY @new/shared/'"$_body"'COPY @new/build/'"$_body"
+}
+
+@test "smoke COPY reads local sources on a heredoc instruction (#3129)" {
+  local _ref=$'RUN --mount=type=bind,source=test/smoke,target=/t <<EOF\ntrue\nEOF\n'
+  _check_smoke_copy $'COPY @old/a.bats <<EOF /out/\nbody\nEOF\n' $'COPY @new/shared/a.bats <<EOF /out/\nbody\nEOF\n'
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats /a\n'"$_ref" $'COPY \\\n# note\n  @new/shared/a.bats /a\n'"$_ref" protect
+}
+
+@test "smoke COPY ignores heredoc markers in comments and other instructions (#3129)" {
+  local _line
+  for _line in '# see <<EOF' 'ENV A <<EOF' "RUN echo '<<EOF'" 'RUN cat <<<"EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY ignores literal shift operators (#3129)" {
+  local _line
+  for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY resumes after unmatched heredoc markers and real bodies (#3129)" {
+  local _block
+  for _block in $'RUN <<EOF\nCOPY @old/a.bats /a\nEOF\n' $'RUN cat <<MISSING\n' $'RUN echo $(( 1 <<2 ))\n'; do
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY resumes after quoted heredoc markers inside words (#3129)" {
+  local _line
+  for _line in 'RUN echo msg="prefix <<EOF suffix"' "RUN echo msg='prefix <<EOF suffix'" \
+    $'RUN echo msg="prefix \\\n  <<EOF suffix"' 'RUN echo msg="prefix <<EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\nEOF\n' "$_line"$'\nCOPY @new/shared/b.bats /b\nEOF\n'
+  done
+}
+
+@test "smoke COPY guards escaped JSON sources only for new repo copies (#3129)" {
+  local _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local _ref='COPY ["test/\u0073moke/a.bats","/a"]'$'\n'
+  local _dest='COPY ["payload","/t\u0065st"]'$'\n'
+  _check_smoke_copy "$_copy$_dest" "$_new$_dest"
+  _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref"
+  _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+}
+
+@test "smoke COPY guards remaining old trees only for new repo copies (#3129)" {
+  mkdir -p "$TEMP_DIR/test/smoke/sub"
+  printf 'old\n' > "$TEMP_DIR/test/smoke/a.bats"
+  _check_smoke_copy $'COPY @old/a.bats /a\n' $'COPY @new/shared/a.bats /a\n'
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats /a\n' $'COPY \\\n# note\n  @new/shared/a.bats /a\n' protect
+}

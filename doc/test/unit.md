@@ -3734,7 +3734,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (207)
+### test/bats/unit/dockerfile_migrate_spec.bats (290)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3956,6 +3956,89 @@ force-rewrite).
 | `apply_migrations: a 'Dockerfile patched' line logs INFO dockerfile_patched (base#1364)` | A patch line records a rewrite on disk; a log query for what an upgrade changed needs an event that says so, at INFO |
 | `migration (entrypoint-orchestrator): the WARN notice logs dockerfile_entrypoint_advisory (base#1364)` | A WARN-severity advisory carrying an INFO-style "started" body is the mismatch the issue reports. The body has to name the advisory: a WARN that changed nothing logged as, say, upgrade_completed would be the same mismatch with a different word |
 | `dockerfile_migrate.sh: no log call uses the upgrade_started body (base#1364)` | The three runtime arms above sample the lib; this pins the rest of its log calls, none of which announces the upgrade |
+| `smoke COPY ignores directory and file destinations (#3129)` | - |
+| `smoke COPY reroots only the source directory (#3129)` | - |
+| `smoke COPY preserves a matching file destination (#3129)` | - |
+| `smoke COPY never invents a stage file for a shared source (#3129)` | - |
+| `smoke COPY controls retain ordinary options comments and missing files (#3129)` | - |
+| `smoke COPY skips from with other options and continuations (#3129)` | - |
+| `smoke COPY after a comment ending in backslash is rewritten (#3129)` | - |
+| `smoke COPY uses the stage after a trailing comment backslash (#3129)` | - |
+| `smoke COPY continues past a comment before its source (#3129)` | - |
+| `smoke COPY keeps both stage destinations after an inline comment line (#3129)` | - |
+| `smoke COPY preserves comments between files (#3129)` | - |
+| `smoke COPY sees a source after a comment ending in backslash (#3129)` | - |
+| `smoke COPY warns and preserves blank lines before the source (#3129)` | - |
+| `smoke COPY warns and preserves blank lines after the source (#3129)` | - |
+| `smoke COPY preserves repeated CR and expands the build stage (#3129)` | - |
+| `smoke COPY changes only listed sources when the destination matches (#3129)` | - |
+| `smoke COPY ignores gaps when only from or the destination matches (#3129)` | - |
+| `smoke COPY never reads paths or options from comments (#3129)` | - |
+| `smoke COPY detects and warns when its only old source has a blank continuation (#3129)` | - |
+| `smoke COPY preserves each ending when CR counts differ (#3129)` | - |
+| `explicit COPY detection still stops at comments and blank continuations (#3129)` | - |
+| `smoke COPY handles a final backslash (#3129)` | - |
+| `smoke COPY recognizes a leading bracket glob (#3129)` | - |
+| `smoke COPY preserves form feed and vertical tab (#3129)` | - |
+| `smoke COPY joins split arguments before matching (#3129)` | - |
+| `smoke COPY requires uppercase COPY to trigger migration (#3129)` | - |
+| `smoke COPY protects mixed repo references but migrates base sources (#3129)` | - |
+| `smoke COPY retains missing newline and rewrites directory plus file (#3129)` | - |
+| `smoke COPY completes both stage copies at a final backslash (#3129)` | - |
+| `smoke COPY requires both JSON delimiters to treat a bracket as JSON (#3129)` | - |
+| `smoke COPY treats form feed and vertical tab as whitespace around stages and gaps (#3129)` | - |
+| `smoke COPY warns when its retired path itself is split (#3129)` | - |
+| `smoke COPY protects other references from both comment placements (#3129)` | - |
+| `smoke COPY keeps rewriting sources that already triggered migration (#3129)` | - |
+| `smoke COPY stops parsing flags at the option terminator (#3129)` | - |
+| `smoke COPY respects from after a quoted option (#3129)` | - |
+| `smoke COPY guards local aliases beside newly recognized sources (#3129)` | - |
+| `smoke COPY guards local aliases beside newly recognized sources under /test/smoke (#3129)` | - |
+| `smoke COPY guards local aliases beside newly recognized sources under test/smoke (#3129)` | - |
+| `smoke COPY guards local aliases beside newly recognized sources under .base/test/smoke (#3129)` | - |
+| `smoke COPY guards local aliases beside newly recognized sources under xbase/test/smoke (#3129)` | - |
+| `smoke COPY guards local aliases beside newly recognized sources under test/smoke_helpers (#3129)` | - |
+| `smoke COPY checks blank continuations after a valid source (#3129)` | - |
+| `smoke COPY reads each quoted option value as one word (#3129)` | - |
+| `smoke COPY guards unquoted and alternate alias instructions (#3129)` | - |
+| `smoke COPY ignores container paths and other stages beside new sources (#3129)` | - |
+| `smoke COPY normalizes ././test/smoke (#3129)` | - |
+| `smoke COPY normalizes //test/smoke (#3129)` | - |
+| `smoke COPY normalizes test/./smoke (#3129)` | - |
+| `smoke COPY normalizes ./test/../test/smoke (#3129)` | - |
+| `smoke COPY unescapes local paths (#3129)` | - |
+| `smoke COPY keeps distinct normalized paths (#3129)` | - |
+| `smoke COPY resolves parent segments before comparing (#3129)` | - |
+| `smoke COPY reads quoted and mixed case mount fields (#3129)` | - |
+| `smoke COPY excludes mounts from other stages (#3129)` | - |
+| `smoke COPY reads whole quoted mounts and options after spaces (#3129)` | - |
+| `smoke COPY guards variable sources (#3129)` | - |
+| `smoke COPY guards early glob components (#3129)` | - |
+| `smoke COPY guards backtick escape (#3129)` | - |
+| `smoke COPY guards unknown sources within new and JSON copies (#3129)` | - |
+| `smoke COPY guards each spelling of the backtick directive (#3129)` | - |
+| `smoke COPY ignores variables and globs outside local sources (#3129)` | - |
+| `smoke COPY ignores escape comments after the directives (#3129)` | - |
+| `smoke COPY still rewrites known sources beside unknown ones (#3129)` | - |
+| `smoke COPY allows unrelated patterns and remote variables (#3129)` | - |
+| `smoke COPY allows default escape (#3129)` | - |
+| `smoke COPY guards unrewritable continued sources (#3129)` | - |
+| `smoke COPY guards missing and nested sources beside rewritable ones (#3129)` | - |
+| `smoke COPY rewrites continued explicit file lists (#3129)` | - |
+| `smoke COPY ignores heredoc only sources (#3129)` | - |
+| `smoke COPY preserves RUN heredoc bodies (#3129)` | - |
+| `smoke COPY preserves file heredoc bodies (#3129)` | - |
+| `smoke COPY preserves multiple heredocs (#3129)` | - |
+| `smoke COPY finds where each heredoc ends (#3129)` | - |
+| `smoke COPY takes no stage gap or source from a heredoc body (#3129)` | - |
+| `smoke COPY keeps the heredoc with both stage copies (#3129)` | - |
+| `smoke COPY reads local sources on a heredoc instruction (#3129)` | - |
+| `smoke COPY ignores heredoc markers in comments and other instructions (#3129)` | - |
+| `smoke COPY ignores literal shift operators (#3129)` | - |
+| `smoke COPY resumes after unmatched heredoc markers and real bodies (#3129)` | - |
+| `smoke COPY resumes after quoted heredoc markers inside words (#3129)` | - |
+| `smoke COPY guards escaped JSON sources only for new repo copies (#3129)` | - |
+| `smoke COPY guards remaining old trees only for new repo copies (#3129)` | - |
 
 ### test/bats/unit/dockerignore_spec.bats (12)
 
@@ -9787,7 +9870,7 @@ smoke specs via `load "${BATS_TEST_DIRNAME}/test_helper"`).
 | `reproducibility_manifest_state: errors when an argument is missing` | The caller-error case, separated from the honest answers above: a missing argument must say so rather than resolve to a verdict |
 | `reproducibility_manifest_state: errors when the directory arg is missing` | The third argument is as load-bearing as the other two -- it is what separates "adopted and lost" from "never ported" -- so a call that omits it says so rather than defaulting to one of those answers |
 
-### test/bats/unit/smoke_migrate_spec.bats (17)
+### test/bats/unit/smoke_migrate_spec.bats (83)
 
 Mirrors `lib/smoke_migrate.sh`. v0.42.0 moved the repo-owned smoke tree from
 a flat `test/smoke/` to the per-stage `test/bats/smoke/` layout and shipped
@@ -9822,6 +9905,72 @@ ambiguous is warned about and left alone, never force-rewritten.
 | `_migrate_smoke_tree proceeds when there is no Dockerfile at all (#1044)` | No Dockerfile means no COPY that could be left dangling |
 | `_migrate_smoke_tree records both ends of the move (#1044, base#1160)` | The rename rides the caller commit instead of surfacing later -- recorded for the resync's stager, not staged here (base#1160) |
 | `_migrate_smoke_tree moves the tree with no recorder loaded (#1044, base#1160)` | An absent record degrades to a plain move, not an error |
+| `smoke tree moves without changing a COPY destination (#3129)` | - |
+| `smoke tree moves without rewriting from another stage (#3129)` | - |
+| `smoke tree moves before rewriting COPY after a comment (#3129)` | - |
+| `smoke tree moves for COPY with a comment before its source (#3129)` | - |
+| `smoke tree stays for a blank line before the source (#3129)` | - |
+| `smoke tree stays despite another valid COPY alongside a blank continuation (#3129)` | - |
+| `smoke tree stays for a blank line after the source (#3129)` | - |
+| `smoke tree moves when only from precedes a blank continuation (#3129)` | - |
+| `smoke tree handles a final backslash (#3129)` | - |
+| `smoke tree recognizes a leading bracket glob (#3129)` | - |
+| `smoke tree preserves form feed and vertical tab (#3129)` | - |
+| `smoke tree joins split arguments before matching (#3129)` | - |
+| `smoke tree requires uppercase COPY to trigger migration (#3129)` | - |
+| `smoke tree protects mixed local references (#3129)` | - |
+| `smoke tree declines a RUN continuation and preserves both conflicting files (#3129)` | - |
+| `smoke tree moves and warns when the retired path itself is split (#3129)` | - |
+| `smoke tree stays for a lowercase destination beside JSON (#3129)` | - |
+| `smoke tree protects other references from both comment placements (#3129)` | - |
+| `smoke tree keeps moving for sources that already triggered migration (#3129)` | - |
+| `smoke tree stops parsing flags at the option terminator (#3129)` | - |
+| `smoke tree respects from after a quoted option (#3129)` | - |
+| `smoke tree guards local aliases beside newly recognized sources (#3129)` | - |
+| `smoke tree checks blank continuations after a valid source (#3129)` | - |
+| `smoke tree reads each quoted option value as one word (#3129)` | - |
+| `smoke tree guards unquoted and alternate alias instructions (#3129)` | - |
+| `smoke tree ignores container paths and other stages beside new sources (#3129)` | - |
+| `smoke tree normalizes ././test/smoke (#3129)` | - |
+| `smoke tree normalizes //test/smoke (#3129)` | - |
+| `smoke tree normalizes test/./smoke (#3129)` | - |
+| `smoke tree normalizes ./test/../test/smoke (#3129)` | - |
+| `smoke tree unescapes local paths (#3129)` | - |
+| `smoke tree keeps distinct normalized paths (#3129)` | - |
+| `smoke tree resolves parent segments before comparing (#3129)` | - |
+| `smoke tree reads quoted and mixed case mount fields (#3129)` | - |
+| `smoke tree excludes mounts from other stages (#3129)` | - |
+| `smoke tree reads whole quoted mounts and options after spaces (#3129)` | - |
+| `smoke tree guards variable sources (#3129)` | - |
+| `smoke tree guards early glob components (#3129)` | - |
+| `smoke tree guards backtick escape (#3129)` | - |
+| `smoke tree guards unknown sources within new and JSON copies (#3129)` | - |
+| `smoke tree guards each spelling of the backtick directive (#3129)` | - |
+| `smoke tree ignores variables and globs outside local sources (#3129)` | - |
+| `smoke tree ignores escape comments after the directives (#3129)` | - |
+| `smoke tree still moves for known sources beside unknown ones (#3129)` | - |
+| `smoke tree allows unrelated patterns and remote variables (#3129)` | - |
+| `smoke tree allows default escape (#3129)` | - |
+| `smoke tree guards unrewritable continued sources (#3129)` | - |
+| `smoke tree guards missing and nested sources beside rewritable ones (#3129)` | - |
+| `smoke tree stays when the rewrite cannot place a new source (#3129)` | - |
+| `smoke tree rewrites continued explicit file lists (#3129)` | - |
+| `smoke tree ignores heredoc only sources (#3129)` | - |
+| `smoke tree preserves RUN heredoc bodies (#3129)` | - |
+| `smoke tree preserves file heredoc bodies (#3129)` | - |
+| `smoke tree preserves multiple heredocs (#3129)` | - |
+| `smoke tree finds where each heredoc ends (#3129)` | - |
+| `smoke tree takes no gap or source from a heredoc body (#3129)` | - |
+| `smoke tree reads local sources on a heredoc instruction (#3129)` | - |
+| `smoke tree ignores heredoc markers in comments and other instructions (#3129)` | - |
+| `smoke tree ignores literal shift operators (#3129)` | - |
+| `smoke tree resumes after unmatched heredoc markers and real bodies (#3129)` | - |
+| `smoke tree resumes after quoted heredoc markers inside words (#3129)` | - |
+| `smoke tree guards escaped JSON sources only for new repo copies (#3129)` | - |
+| `smoke tree keeps COPY after a shared name collision or remaining subdirectory (#3129)` | - |
+| `smoke tree guards symlinks at the root for new copies (#3129)` | - |
+| `smoke tree guards symlinks inside the tree for new copies (#3129)` | - |
+| `smoke tree moves symlinks for legacy copies (#3129)` | - |
 
 ### test/bats/unit/source_copy_distinct_spec.bats (4)
 
