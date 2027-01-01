@@ -817,7 +817,7 @@ _wrapper_setup_sync() {
   elif grep -qxF '# setup-env-deferred' "${_file_path}/.env.generated"; then
     "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
   else
-    if ! "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
+    if ! _BASE_AUTO_DRIFT=1 "${_setup}" check-drift --base-path "${_file_path}" --lang "${_lang}"; then
       _log_info "${_verb}" "${_verb}_drift_regen" "display=$(_msg drift regen)"
       "${_setup}" apply --base-path "${_file_path}" --lang "${_lang}"
     else

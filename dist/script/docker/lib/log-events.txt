@@ -275,6 +275,7 @@ init_rollback
 init_rollback_failed
 
 ini_to_toml_migrated
+ini_local_settings
 ini_to_toml_tracking_failed
 upgrade_source_kept
 upgrade_source_ignored

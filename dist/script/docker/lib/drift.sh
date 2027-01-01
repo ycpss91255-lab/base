@@ -126,7 +126,11 @@ _setup_check_drift() {
   local _pending=0
   _setup_finish_ini "${_base_path}" check || _pending=1
   _check_setup_drift "${_base_path}"
-  return "$(( $? || _pending ))"
+  _pending="$(( $? || _pending ))"
+  if [[ "${_BASE_AUTO_DRIFT:-}" != 1 || "${_pending}" == 0 ]]; then
+    _setup_prepare_ini "${_base_path}" check || _pending=1
+  fi
+  return "${_pending}"
 }
 
 # ════════════════════════════════════════════════════════════════════

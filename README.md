@@ -392,6 +392,8 @@ defines it. Sections no layer mentions fall through.
 | `<repo>/setup.toml` | committed | the repo's -- what CI and every other checkout use |
 | `<repo>/setup.local.toml` | **gitignored** | yours, on this machine, in this worktree |
 
+After pulling an upgrade, `setup apply`, `build` and `run` convert `.setup.conf.local` to `setup.local.toml` and use it immediately. The original becomes a `.bak` after generation succeeds. `set`, `add` and `remove` with `--local` also convert first. If both files exist, TOML wins. Copy any missing settings manually. If conversion fails, the command continues and lists inactive keys. Use plain `setup apply` to convert before using `--output`. `--local-conf` bypasses conversion.
+
 Same grammar, same type-aware merge rule, at every step. Write the third
 one with `--local`:
 

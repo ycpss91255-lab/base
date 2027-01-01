@@ -9355,6 +9355,134 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
+### test/bats/unit/setup_local_conf_handover_spec.bats (123)
+
+| Test | Description |
+|------|-------------|
+| `apply --local-conf neither changes nor mentions .setup.conf.local (base#2853)` | - |
+| `apply without a .setup.conf.local mentions none and creates no local file (base#2853)` | - |
+| `the apply an upgrade triggers neither moves nor backs up .setup.conf.local (base#2853)` | - |
+| `apply leaves the team's .setup.conf alone next to a .setup.conf.local (base#2853)` | - |
+| `set --local still works when .setup.conf.local cannot be converted (base#2853)` | - |
+| `apply converts .setup.conf.local, uses its settings and keeps the original as a backup (base#2853)` | - |
+| `apply --quiet still says where the settings and the original went (base#2853)` | - |
+| `apply does not overwrite an earlier .setup.conf.local.bak (base#2853)` | - |
+| `a failed write keeps .setup.conf.local in place and the next apply uses it (base#2853)` | - |
+| `apply goes on and names the settings of a .setup.conf.local it cannot convert (base#2853)` | - |
+| `apply with both local files changes neither and names the one in effect (base#2853)` | - |
+| `apply --output changes no local file and says how to put the settings into effect (base#2853)` | - |
+| `set --local keeps the settings of .setup.conf.local in effect (base#2853)` | - |
+| `add --local keeps the settings of .setup.conf.local in effect (base#2853)` | - |
+| `remove --local removes a key of .setup.conf.local and keeps the others in effect (base#2853)` | - |
+| `check-drift returns 1 until .setup.conf.local is converted (base#2853)` | - |
+| `check-drift with both local files only names the one in effect (base#2853)` | - |
+| `the conversion notice is written in four languages (base#2853)` | - |
+| `the notice for a file that cannot be converted is written in four languages (base#2853)` | - |
+| `the notice for both local files is written in four languages (base#2853)` | - |
+| `the --output notice is written in four languages (base#2853)` | - |
+| `apply keeps mode 0600 when converting private environment settings (base#2853)` | - |
+| `set --local keeps mode 0600 when converting private environment settings (base#2853)` | - |
+| `apply uses a tracked .setup.conf.local without deleting it (base#2853)` | - |
+| `set --local uses a tracked .setup.conf.local without deleting it (base#2853)` | - |
+| `apply continues after an empty key in .setup.conf.local (base#2853)` | - |
+| `set --local continues after an empty key in .setup.conf.local (base#2853)` | - |
+| `apply continues after an unknown option in .setup.conf.local (base#2853)` | - |
+| `set --local continues after an unknown option in .setup.conf.local (base#2853)` | - |
+| `apply continues after an unknown table in .setup.conf.local (base#2853)` | - |
+| `set --local continues after an unknown table in .setup.conf.local (base#2853)` | - |
+| `later runs name the file in effect once after keeping a tracked .setup.conf.local (base#2853)` | - |
+| `apply keeps the original and explains a failed Git lookup (base#2853)` | - |
+| `set --local keeps the original and explains a failed Git lookup (base#2853)` | - |
+| `apply skips a convertible but unusable build argument (base#2853)` | - |
+| `set --local skips an unusable build argument so apply still works (base#2853)` | - |
+| `apply restores outputs when another writer creates setup.local.toml after the check (base#2853)` | - |
+| `apply explains a setup.local.toml conflict discovered under the lock (base#2853)` | - |
+| `apply preserves edits during conversion and explains which file is active (base#2853)` | - |
+| `set --local converts privately without hard links and respects an existing file (base#2853)` | - |
+| `set --local preserves edits during conversion and explains which file is active (base#2853)` | - |
+| `apply preserves edits made while the original is backed up (base#2853)` | - |
+| `apply does not blame .setup.conf.local for an invalid setup.toml (base#2853)` | - |
+| `set --local keeps the old settings when setup.toml is invalid (base#2853)` | - |
+| `set --local without hard links keeps a setup.local.toml created after the check (base#2853)` | - |
+| `apply honors legacy settings without setup.toml (base#2853)` | - |
+| `set --local honors legacy settings without setup.toml (base#2853)` | - |
+| `add --local honors legacy settings without setup.toml (base#2853)` | - |
+| `apply handles a missing team workspace during local conversion (base#2853)` | - |
+| `set --local handles a missing team workspace during local conversion (base#2853)` | - |
+| `add --local handles a missing team workspace during local conversion (base#2853)` | - |
+| `remove --local handles a missing team workspace during local conversion (base#2853)` | - |
+| `apply completes despite failed legacy backup (base#2853)` | - |
+| `apply completes despite failed legacy removal (base#2853)` | - |
+| `set --local completes despite failed legacy backup (base#2853)` | - |
+| `set --local completes despite failed legacy removal (base#2853)` | - |
+| `add --local completes despite failed legacy backup (base#2853)` | - |
+| `add --local completes despite failed legacy removal (base#2853)` | - |
+| `remove --local completes despite failed legacy backup (base#2853)` | - |
+| `remove --local completes despite failed legacy removal (base#2853)` | - |
+| `set --local completes the edit despite invalid team settings (base#2853)` | - |
+| `add --local completes the edit despite invalid team settings (base#2853)` | - |
+| `remove --local completes the edit despite invalid team settings (base#2853)` | - |
+| `apply respects --gui off during conversion without extra X11 writes (base#2853)` | - |
+| `apply respects --gui force --no-x11-cookie during conversion without extra X11 writes (base#2853)` | - |
+| `apply respects SETUP_GUI during conversion without extra X11 writes (base#2853)` | - |
+| `apply stops cleanly on HUP during conversion (base#2853)` | - |
+| `apply stops cleanly on INT during conversion (base#2853)` | - |
+| `apply stops cleanly on TERM during conversion (base#2853)` | - |
+| `apply preserves mode 0644 and stages privately (base#2853)` | - |
+| `set preserves mode 0644 and stages privately (base#2853)` | - |
+| `apply retains recorded files and explains failed Git tracking lookup (base#2853)` | - |
+| `apply converts empty and comment-only files without losing the original (base#2853)` | - |
+| `apply keeps CRLF values, special characters, stage overrides and the last scalar (base#2853)` | - |
+| `apply preserves both entries of a sparse numbered list (base#2853)` | - |
+| `apply handles a line outside any section as in init (base#2853)` | - |
+| `apply rejects duplicate environment indices without dropping either entry (base#2853)` | - |
+| `apply leaves legacy links, directories and unreadable files alone (base#2853)` | - |
+| `apply leaves a directory or dangling link at the new path unchanged (base#2853)` | - |
+| `apply recognizes tracked settings under a linked worktree with spaces (base#2853)` | - |
+| `apply keeps legacy settings when git is unavailable inside a repo (base#2853)` | - |
+| `check-drift stays quiet after apply rejected an unusable build argument (base#2853)` | - |
+| `check-drift stays quiet after apply skipped a linked or unreadable .setup.conf.local (base#2853)` | - |
+| `check-drift ignores .setup.conf.local when a directory or dangling link holds the new path (base#2853)` | - |
+| `apply explains an unavailable Git next to a recorded .setup.conf.local (base#2853)` | - |
+| `set --local still edits when Git is unavailable next to a recorded .setup.conf.local (base#2853)` | - |
+| `set --local stops cleanly on HUP during conversion (base#2853)` | - |
+| `set --local stops cleanly on INT during conversion (base#2853)` | - |
+| `set --local stops cleanly on TERM during conversion (base#2853)` | - |
+| `apply removes its private copies on HUP before the files are replaced (base#2853)` | - |
+| `apply removes its private copies on INT before the files are replaced (base#2853)` | - |
+| `apply removes its private copies on TERM before the files are replaced (base#2853)` | - |
+| `apply preserves group modes 0640 and 0664 (base#2853)` | - |
+| `set --local preserves group modes 0640 and 0664 (base#2853)` | - |
+| `set --local preserves group modes 0640 and 0664 without hard links (base#2853)` | - |
+| `apply names setup.local.toml, not a temporary file, for a missing personal mount (base#2853)` | - |
+| `set --local completes the edit next to an unknown team table (base#2853)` | - |
+| `add --local completes the edit next to an unknown team table (base#2853)` | - |
+| `remove --local completes the edit next to an unknown team table (base#2853)` | - |
+| `set --local completes the edit next to a setup.toml with a syntax error (base#2853)` | - |
+| `remove --local completes the edit next to a setup.toml with a syntax error (base#2853)` | - |
+| `set --local keeps an unusable .setup.conf.local when setup.toml is invalid too (base#2853)` | - |
+| `remove --local honors legacy settings without setup.toml (base#2853)` | - |
+| `set --local leaves legacy links, directories and unreadable files alone (base#2853)` | - |
+| `neither --output nor an upgrade counts .setup.conf.local as handled (base#2853)` | - |
+| `apply keeps base local settings and backups out of git status (base#2853)` | - |
+| `set keeps base local settings and backups out of git status (base#2853)` | - |
+| `apply preserves handwritten files on HUP during replacement (base#2853)` | - |
+| `apply preserves handwritten files on INT during replacement (base#2853)` | - |
+| `apply preserves handwritten files on TERM during replacement (base#2853)` | - |
+| `apply skips an enormous legacy list index promptly (base#2853)` | - |
+| `set --local skips an enormous legacy list index promptly (base#2853)` | - |
+| `apply converts sparse legacy build arguments through index 1000 (base#2853)` | - |
+| `apply preserves previous files when interrupted at an earlier replacement (base#2853)` | - |
+| `apply removes its private copies when interrupted while generating files (base#2853)` | - |
+| `apply removes its private copies when interrupted after creating setup.local.toml (base#2853)` | - |
+| `apply removes its private copies when interrupted while backing up the original (base#2853)` | - |
+| `apply skips an enormous mount index promptly (base#2853)` | - |
+| `set --local removes its private copies when interrupted after creating setup.local.toml (base#2853)` | - |
+| `set --local removes its private copies when interrupted while backing up the original (base#2853)` | - |
+| `apply --output names an enormous legacy list index promptly (base#2853)` | - |
+| `apply skips padded and overflowing legacy list indices (base#2853)` | - |
+| `remove --local converts the old settings and returns 1 for a missing key (base#2853)` | - |
+
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
 | Test | Description |

@@ -398,7 +398,7 @@ ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.gen
 `[[array of tables]]` は、それを定義する最上位レイヤが配列ごと置き換え
 ます。どのレイヤも触れない section は下位に落ちます。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml bcc566009ed1 ca518d4800cc -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 5f35e469cff0 b2cf601dcb26 -->
 #### 3 レイヤ、3 枚目はあなたのもの（`setup.local.toml`）
 
 | レイヤ | バージョン管理 | 誰のものか |
@@ -406,6 +406,8 @@ ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.gen
 | `.base/dist/setup.toml` | subtree で出荷 | base の既定値 |
 | `<repo>/setup.toml` | commit 済み | repo のもの —— CI も他のどの checkout もこれを使う |
 | `<repo>/setup.local.toml` | **gitignored** | あなたのもの。このマシン、この worktree だけ |
+
+更新を取り込んだ後、`setup apply`、`build`、`run` は `.setup.conf.local` を `setup.local.toml` に変換してすぐに適用し、生成ファイルの書き込みに成功してから元のファイルを `.bak` に移します。`set`、`add`、`remove` に `--local` を付けた場合も先に変換します。両方ある場合は TOML が優先されるので、不足する設定を手動で追加してください。変換に失敗すると未適用の設定名を表示して処理を続けます。`--output` の前に `setup apply` で変換できます。`--local-conf` を指定すると変換をスキップします。
 
 文法もマージ規則も全レイヤ共通です。3 枚目は `--local` で書きます：
 

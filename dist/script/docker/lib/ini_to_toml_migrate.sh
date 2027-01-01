@@ -428,6 +428,9 @@ _ini_to_toml_convert() {
       _itc_path=""
       _itc_suf=""
       _conf_toml_aot_slot "${_s}" "${_keys[_ni]}" _itc_path _itc_suf || continue
+      if [[ "${3:-}" == local && ! "${_itc_suf}" =~ ^([1-9][0-9]{0,2}|1000)$ ]]; then
+        return 1
+      fi
       # The arithmetic is read BEFORE the value, because the index is what
       # says whether two occurrences are the same entry -- but nothing is
       # refused on it until a value is in hand.
@@ -726,7 +729,11 @@ _ini_tracking() {
     if [[ "${_mode}" == init && ! -e "${_root}/${_dst}" ]]; then
       _lookup=create
     fi
-    _path="$(_ini_conversion_path "${_root}" "${_src}" "${_lookup}")" || return 1
+    if ! _path="$(_ini_conversion_path "${_root}" "${_src}" "${_lookup}")"; then
+      [[ "${_mode}" != init && "${_dst}" == setup.local.toml ]] || return 1
+      _ini_local_kept "${_src}" git
+      continue
+    fi
     if [[ -z "${_path}" ]]; then
       if [[ "${_mode}" == init ]]; then
         [[ "${_lookup}" != create ]] || return 1
@@ -740,6 +747,10 @@ _ini_tracking() {
     else
       _status=$?
       if (( _status != 1 )); then
+        if [[ "${_mode}" != init && "${_dst}" == setup.local.toml ]]; then
+          _ini_local_kept "${_src}" git
+          continue
+        fi
         _log_err "${_service}" ini_to_toml_tracking_failed \
           "display=${_err:-git ls-files failed (${_status})}"
         return "${_status}"
@@ -813,9 +824,254 @@ _ini_upgrade_convert() {
   _ini_upgrade_notice init "${_src}" "${_dst}" upgrade_source_kept
 }
 
+_ini_local_names() {
+  local -a _sections=() _entries=() _keys=() _values=() _new_entries=() _new_keys=()
+  local _i _j _names=""
+  _ini_tokenize "$1" _sections _entries _keys _values
+  if [[ -f "$2" ]]; then
+    _toml_tokenize "$2" _sections _new_entries _new_keys _values 2>/dev/null || return 1
+  fi
+  for _i in "${!_keys[@]}"; do
+    [[ -n "${_keys[_i]}" ]] || continue
+    for _j in "${!_new_keys[@]}"; do
+      if [[ "${_entries[_i]}" == "${_new_entries[_j]}" && "${_keys[_i]}" == "${_new_keys[_j]}" ]]; then
+        continue 2
+      fi
+    done
+    _names+="${_names:+, }${_entries[_i]}.${_keys[_i]}"
+  done
+  printf '%s' "${_names}"
+}
+
+_ini_local_notice() {
+  local _src="${1##*/}" _dst="${2##*/}" _text _names
+  _names="$(_ini_local_names "$1" "$2")" || _names=""
+  if [[ "$3" == both && -z "${_names}" ]]; then
+    case "${_LANG:-en}" in
+      zh-TW) _text="目前生效的個人設定檔是 ${_dst}" ;;
+      zh-CN) _text="当前生效的个人配置文件是 ${_dst}" ;;
+      ja) _text="現在有効な個人設定ファイルは ${_dst} です" ;;
+      *) _text="${_dst} is the local configuration in effect" ;;
+    esac
+    _log_warn setup ini_local_settings "display=${_text}" "reason=$3" >&2
+    return
+  fi
+  case "$3:${_LANG:-en}" in
+    both:zh-TW) _text="${_dst} 生效。請將只在 ${_src} 的必要設定移入 ${_dst}" ;;
+    both:zh-CN) _text="${_dst} 生效。请将只在 ${_src} 的必要设置移入 ${_dst}" ;;
+    both:ja) _text="${_dst} が有効です。${_src} にしかない必要な設定を ${_dst} に移してください" ;;
+    both:*) _text="${_dst} is in effect. Copy any needed settings found only in ${_src} to ${_dst}" ;;
+    pending:zh-TW) _text="${_src} 尚未生效。請執行 just docker setup apply 轉成 ${_dst}" ;;
+    pending:zh-CN) _text="${_src} 尚未生效。请执行 just docker setup apply 转成 ${_dst}" ;;
+    pending:ja) _text="${_src} は未適用です。just docker setup apply で ${_dst} に変換してください" ;;
+    pending:*) _text="${_src} is not in effect. Run just docker setup apply to convert it to ${_dst}" ;;
+    failed:zh-TW) _text="無法轉換 ${_src}。請將未生效的設定手動寫入 ${_dst}" ;;
+    failed:zh-CN) _text="无法转换 ${_src}。请将未生效的设置手动写入 ${_dst}" ;;
+    failed:ja) _text="${_src} を変換できません。未適用の設定を手動で ${_dst} に記入してください" ;;
+    failed:*) _text="Could not convert ${_src}. Manually add the inactive settings to ${_dst}" ;;
+  esac
+  _log_warn setup ini_local_settings "display=${_text}${_names:+: ${_names}}" "reason=$3" >&2
+}
+
+_ini_local_kept() {
+  local _text _src="${1##*/}" _dst=setup.local.toml
+  case "$2:${_LANG:-en}" in
+    backup:zh-TW) _text="無法備份 ${_src}，已保留原檔。${_dst} 生效" ;;
+    backup:zh-CN) _text="无法备份 ${_src}，已保留原文件。${_dst} 生效" ;;
+    backup:ja) _text="${_src} をバックアップできないため保持しました。${_dst} が有効です" ;;
+    backup:*) _text="Could not back up ${_src}. Kept the original. ${_dst} is in effect" ;;
+    remove:zh-TW) _text="無法移除 ${_src}。${_dst} 生效" ;;
+    remove:zh-CN) _text="无法移除 ${_src}。${_dst} 生效" ;;
+    remove:ja) _text="${_src} を削除できません。${_dst} が有効です" ;;
+    remove:*) _text="Could not remove ${_src}. ${_dst} is in effect" ;;
+    git:zh-TW) _text="無法確認 Git 追蹤狀態，已保留 ${_src}。${_dst} 生效" ;;
+    git:zh-CN) _text="无法确认 Git 跟踪状态，已保留 ${_src}。${_dst} 生效" ;;
+    git:ja) _text="Git の追跡状態を確認できないため ${_src} を保持しました。${_dst} が有効です" ;;
+    git:*) _text="Could not verify Git tracking. Kept ${_src}. ${_dst} is in effect" ;;
+    changed:zh-TW) _text="${_src} 在轉換期間有變動，已保留原檔。${_dst} 生效" ;;
+    changed:zh-CN) _text="${_src} 在转换期间有变动，已保留原文件。${_dst} 生效" ;;
+    changed:ja) _text="変換中に ${_src} が変更されたため保持しました。${_dst} が有効です" ;;
+    changed:*) _text="${_src} changed during conversion and was kept. ${_dst} is in effect" ;;
+  esac
+  _log_warn setup ini_local_settings "display=${_text}" "reason=$2" >&2
+}
+
+_ini_local_unchanged() {
+  [[ ! -L "$1" && "$(_ini_digest "$1")" == "$2" ]]
+}
+
+_ini_local_retire() {
+  local _ini="$1" _bak _dir
+  if ! _ini_local_unchanged "$@"; then
+    _ini_local_kept "$1" changed
+    return
+  fi
+  _dir="$(cd -- "${_ini%/*}" && pwd -P)" || return 1
+  while [[ "${_dir}" != / && ! -e "${_dir}/.git" ]]; do
+    _dir="${_dir%/*}"
+    _dir="${_dir:-/}"
+  done
+  if [[ -e "${_dir}/.git" ]]; then
+    if git -C "${_ini%/*}" ls-files --error-unmatch -- "${_ini##*/}" >/dev/null 2>&1; then
+      _ini_local_notice "${_ini}" "${_ini%/*}/setup.local.toml" both
+      return 0
+    elif (( $? != 1 )); then
+      _ini_local_kept "$1" git
+      return
+    fi
+  fi
+  if ! _bak="$(_config_backup_path "${_ini}")" ||
+      ! _config_backup setup "${_ini}" 1 2>/dev/null || ! _config_backup_is_copy "${_ini}" "${_bak}"; then
+    if _ini_local_unchanged "$@"; then
+      _ini_local_kept "$1" backup
+      return
+    fi
+    _ini_local_kept "$1" changed
+    return
+  fi
+  if ! _ini_local_unchanged "$@"; then
+    _ini_local_kept "$1" changed
+    return
+  fi
+  if ! rm -f -- "${_ini}"; then
+    _ini_local_kept "$1" remove
+    return
+  fi
+  _log_warn setup ini_to_toml_migrated \
+    "display=$(_ini_to_toml_migrated_message "${_ini##*/}" setup.local.toml "${_bak}" "${_ini}")" >&2
+}
+
+_ini_local_conflict() {
+  local _text
+  case "${_LANG:-en}" in
+    zh-TW) _text="無法建立 setup.local.toml，若檔案已存在則不會覆寫" ;;
+    zh-CN) _text="无法创建 setup.local.toml，如果文件已存在则不会覆盖" ;;
+    ja) _text="setup.local.toml を作成できません。既存のファイルは上書きしません" ;;
+    *) _text="Could not create setup.local.toml. An existing file will not be overwritten" ;;
+  esac
+  _log_warn setup ini_local_settings "display=${_text}" "reason=conflict" >&2
+  return 1
+}
+
+_ini_local_publish() (
+  local _copy _private
+  ln -T -- "$1" "$2" 2>/dev/null && return 0
+  [[ ! -e "$2" && ! -L "$2" ]] || return 1
+  _private="$(mktemp -d "${2}.XXXXXXXX")" || return 1
+  trap 'rm -rf -- "${_private}"' EXIT
+  trap 'exit 130' HUP INT TERM
+  _copy="${_private}/copy"
+  cp --preserve=mode -- "$1" "${_copy}" || return 1
+  mv -nT -- "${_copy}" "$2" && [[ ! -e "${_copy}" ]]
+)
+
+_ini_local_trial() (
+  local _preview="$3" _gui="${_gui_override:-}"
+  mkdir -- "${_preview}" || return 1
+  if [[ -f "$1/setup.toml" ]]; then
+    cp -- "$1/setup.toml" "${_preview}/setup.toml" || return 1
+  fi
+  _setup_apply --base-path "${_preview}" --local-conf "$2" --gui="${_gui}" --no-x11-cookie
+)
+
+_ini_local_convert() (
+  local _stage _candidate
+  umask 077
+  _stage="$(mktemp -d "${2}.XXXXXXXX")" || return 1
+  trap 'rm -rf -- "${_stage}"' EXIT
+  trap 'exit 130' HUP INT TERM
+  _candidate="${_stage}/setup.local.toml"
+  _ini_to_toml_convert "$1" "${_candidate}" local || return 1
+  _setup_conf_check_known "${_stage}" || return 1
+  if ! _ini_local_trial "${1%/*}" "${_candidate}" "${_stage}/preview"; then
+    : > "${_stage}/empty.toml" || return 4
+    if _ini_local_trial "${1%/*}" "${_stage}/empty.toml" "${_stage}/baseline"; then
+      return 1
+    fi
+    [[ "$3" == edit ]] || return 4
+    _ini_local_trial "${_stage}" "${_candidate}" "${_stage}/isolated" || return 1
+  fi
+  chmod --reference="$1" -- "${_candidate}" || return 1
+  _ini_local_publish "${_candidate}" "$2" || return 3
+)
+
+_ini_local_fingerprint() {
+  local _hash
+  if [[ -L "$1" ]]; then
+    printf 'link'
+  elif _hash="$(_ini_digest "$1" 2>/dev/null)"; then
+    printf '%s' "${_hash}"
+  else
+    printf 'unreadable'
+  fi
+}
+
+_ini_local_check() {
+  local _env="${1%/*}/.env.generated"
+  if [[ -f "${_env}" ]] && grep -Fqx "# setup-local-skipped $(_ini_local_fingerprint "$1")" "${_env}"; then
+    _ini_local_notice "$1" "$2" failed
+    return 0
+  fi
+  [[ "${_BASE_AUTO_DRIFT:-}" == 1 ]] || _ini_local_notice "$1" "$2" pending
+  return 1
+}
+
+_ini_local_prepare() {
+  local _root="$1" _mode="$2" _src _dst _ini _toml _record _sum _target
+  [[ "${_BASE_INIT_APPLY:-}" != 1 && -z "${_SETUP_CONF_LOCAL:-}" ]] || return 0
+  while IFS=$'\t' read -r _src _dst; do
+    [[ "${_dst}" == setup.local.toml ]] || continue
+    _ini="${_root}/${_src}"
+    _toml="${_root}/${_dst}"
+    [[ -f "${_ini}" ]] || return 0
+    if ! _record="$(_ini_conversion_path "${_root}" "${_src}" existing)"; then
+      [[ "${_mode}" != edit ]] || _ini_local_kept "${_src}" git
+      return 0
+    fi
+    [[ -z "${_record}" ]] || return 0
+    if [[ -f "${_toml}" ]]; then
+      _ini_local_notice "${_ini}" "${_toml}" both
+      return 0
+    fi
+    [[ ! -e "${_toml}" && ! -L "${_toml}" ]] || return 0
+    case "${_mode}" in
+      check) _ini_local_check "${_ini}" "${_toml}"; return ;;
+      output) _ini_local_notice "${_ini}" "${_toml}" pending; return 0 ;;
+    esac
+    _target="${_toml}"
+    if [[ "${_mode}" == apply ]]; then
+      _target="${_CONF_LAYERS_MEMO_DIR:+${_CONF_LAYERS_MEMO_DIR}/${_dst}}"
+    fi
+    if [[ -n "${_target}" && ! -L "${_ini}" && ! -e "${_toml}" && ! -L "${_toml}" ]] &&
+        _sum="$(_ini_digest "${_ini}")" &&
+        _ini_local_convert "${_ini}" "${_target}" "${_mode}" >/dev/null 2>&1; then
+      if [[ "${_mode}" == apply ]]; then
+        _SETUP_CONF_LOCAL="${_target}"
+        _pending_ini="${_ini}"
+        _pending_digest="${_sum}"
+      else
+        _ini_local_retire "${_ini}" "${_sum}" || return 1
+      fi
+    else
+      case $? in
+        3) _ini_local_conflict; return 1 ;;
+        129|130|143) return 1 ;;
+        4) [[ "${_mode}" == apply ]]; return ;;
+      esac
+      _ini_local_notice "${_ini}" "${_toml}" failed
+      if [[ "${_mode}" == apply ]]; then
+        _ini_skipped="${_sum:-$(_ini_local_fingerprint "${_ini}")}"
+      fi
+    fi
+  done < <(_ini_to_toml_conversions)
+}
+
 _ini_upgrade_finish() {
   local _root="${1%/}" _mode="$2" _src _dst _record _ini _sum _rest _bak _rc=0
   [[ "${_BASE_INIT_APPLY:-}" != 1 ]] || return 0
+  if [[ "${_mode}" == apply && -n "${_pending_ini:-}" ]]; then
+    _ini_local_retire "${_pending_ini}" "${_pending_digest}" || return 1
+  fi
   local -A _tracking=() _records=()
   _ini_tracking "${_root}" "${_mode}" _tracking _records || return 1
   while IFS=$'\t' read -r _src _dst; do
