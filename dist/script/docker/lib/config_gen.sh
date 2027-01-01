@@ -179,16 +179,16 @@ _config_gen_diag_malformed() {
 }
 
 _config_gen_tables_user() {
-  local uid gid options
-  uid="$(id -u)"
-  gid="$(id -g)"
-  if ((uid > 65535 || gid > 65535)) \
-    && options="$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' 2>/dev/null)" \
-    && [[ $'\n'"${options}"$'\n' == *$'\nname=rootless\n'* ]]; then
+  local _cgt_uid _cgt_gid _cgt_options
+  _cgt_uid="$(id -u)"
+  _cgt_gid="$(id -g)"
+  if ((_cgt_uid > 65535 || _cgt_gid > 65535)) \
+    && _cgt_options="$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' 2>/dev/null)" \
+    && [[ $'\n'"${_cgt_options}"$'\n' == *$'\nname=rootless\n'* ]]; then
     printf '0:0'
     return
   fi
-  printf '%s:%s' "${uid}" "${gid}"
+  printf '%s:%s' "${_cgt_uid}" "${_cgt_gid}"
 }
 
 # config_gen_tables <file> <outvar>
