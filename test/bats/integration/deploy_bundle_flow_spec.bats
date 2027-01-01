@@ -1053,6 +1053,12 @@ _check_backup_link() {
       ln -s "$target" "$BUNDLE/intermediate"
       target="$BUNDLE/intermediate"
       ;;
+    numbered)
+      printf 'older edit\n' > "$target"
+      target="$target.1"
+      cp -p "$edited" "$target"
+      ;;
+    unrelated) target="$TMP_ROOT/missing" ;;
   esac
   ln -sf "$target" "$dest"
   cp -a "$BUNDLE" "$TMP_ROOT/before"
@@ -1112,4 +1118,71 @@ _check_backup_link() {
 
 @test "deploy flow: reject compose.yaml linked to existing README.bak (#2925)" {
   _check_backup_link compose.yaml README existing
+}
+
+@test "deploy flow: reject compose.yaml linked to existing README.bak.1 (#2925)" {
+  _check_backup_link compose.yaml README numbered
+}
+
+@test "deploy flow: reject compose.yaml linked to its own existing backup (#2925)" {
+  _check_backup_link compose.yaml compose.yaml existing
+}
+
+@test "deploy flow: reject compose.yaml linked to existing .generated.sha256.bak (#2925)" {
+  _check_backup_link compose.yaml .generated.sha256 existing
+}
+
+@test "deploy flow: reject image.tar.xz linked to existing config/camera.yaml.bak (#2925)" {
+  _check_backup_link image.tar.xz config/camera.yaml existing
+}
+
+@test "deploy flow: reject a link to README.bak when the output path has a link (#2925)" {
+  ln -s "$REPO/deploy" "$TMP_ROOT/alias"
+  BUNDLE="$TMP_ROOT/alias/${BUNDLE##*/}"
+  _check_backup_link compose.yaml README existing
+}
+
+@test "deploy flow: reject image.tar.xz linked to a missing unrelated file before backups (#2925)" {
+  _check_backup_link image.tar.xz README unrelated
+  [ ! -e "$TMP_ROOT/missing" ]
+}
+
+@test "deploy flow: keep .env.local linked to existing README.bak (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'LOCAL=keep\n' > "$BUNDLE/README.bak"
+  ln -sf README.bak "$BUNDLE/.env.local"
+  _rerun_bundle
+  assert_success
+  assert_equal "$(readlink "$BUNDLE/.env.local")" README.bak
+  assert_equal "$(cat "$BUNDLE/README.bak")" LOCAL=keep
+}
+
+@test "deploy flow: update image.tar.xz through a valid link outside the bundle (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'older image\n' > "$TMP_ROOT/outside"
+  ln -sf "$TMP_ROOT/outside" "$BUNDLE/image.tar.xz"
+  _rerun_bundle
+  assert_success
+  assert_equal "$(readlink "$BUNDLE/image.tar.xz")" "$TMP_ROOT/outside"
+  assert_equal "$(cat "$TMP_ROOT/outside")" fake-image-archive
+}
+
+@test "deploy flow: dry run accepts compose.yaml linked to missing README.bak (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'user edit\n' > "$BUNDLE/README"
+  ln -sf README.bak "$BUNDLE/compose.yaml"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle --dry-run
+  assert_success
+  diff -r --no-dereference "$TMP_ROOT/before" "$BUNDLE"
+}
+
+@test "deploy flow: ignore a dangling Dockerfile.deploy link when it is not generated (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  mv "$REPO/config" "$TMP_ROOT/config"
+  ln -sf missing "$BUNDLE/Dockerfile.deploy"
+  _rerun_bundle
+  assert_success
+  assert_equal "$(readlink "$BUNDLE/Dockerfile.deploy")" missing
+  [ ! -e "$BUNDLE/missing" ]
 }

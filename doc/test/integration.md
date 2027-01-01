@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **971 tests**.
+Integration specs under `test/bats/integration/`: **981 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1219,7 +1219,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (78)
+### test/bats/integration/deploy_bundle_flow_spec.bats (88)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1310,6 +1310,16 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: reject deploy.sh linked indirectly to missing README.bak (#2925)` | - |
 | `deploy flow: reject image.tar.xz linked to existing README.bak (#2925)` | - |
 | `deploy flow: reject compose.yaml linked to existing README.bak (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to existing README.bak.1 (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to its own existing backup (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to existing .generated.sha256.bak (#2925)` | - |
+| `deploy flow: reject image.tar.xz linked to existing config/camera.yaml.bak (#2925)` | - |
+| `deploy flow: reject a link to README.bak when the output path has a link (#2925)` | - |
+| `deploy flow: reject image.tar.xz linked to a missing unrelated file before backups (#2925)` | - |
+| `deploy flow: keep .env.local linked to existing README.bak (#2925)` | - |
+| `deploy flow: update image.tar.xz through a valid link outside the bundle (#2925)` | - |
+| `deploy flow: dry run accepts compose.yaml linked to missing README.bak (#2925)` | - |
+| `deploy flow: ignore a dangling Dockerfile.deploy link when it is not generated (#2925)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 
