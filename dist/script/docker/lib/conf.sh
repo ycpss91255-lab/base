@@ -1449,7 +1449,13 @@ _wsc_slurp_tpl() {
       __ml_close="${BASH_REMATCH[1]}"
       [[ "${__ml_close}" == '"""' ]] && __ml_close='(^|[^\\])(\\\\)*"""'
       while [[ ! "${__ml_part}" =~ ${__ml_close} ]]; do
-        IFS= read -r __ml_part || [[ -n "${__ml_part}" ]] || break
+        if ! IFS= read -r __ml_part && [[ -z "${__ml_part}" ]]; then
+          if [[ "${4-}" == split_unclosed ]]; then
+            mapfile -t -O "${#_wst_out[@]}" _wst_out <<< "${__line}"
+            return
+          fi
+          break
+        fi
         __line+=$'\n'"${__ml_part}"
       done
     fi
@@ -2257,26 +2263,6 @@ _conf_kv_family_count() {
 # way, so a refused write leaves the operator's configuration exactly as
 # it was.
 #
-# WHY A PARSE AND NOT MORE PATTERNS. The writers are LINE-ORIENTED: they
-# walk the file, match a header or a `key = value` line, and copy
-# everything else through. Every shape TOML allows that does not fit that
-# model is a way for a write to report success and leave a file nothing
-# can read, and this branch has now fixed four of them one at a time -- a
-# header with a trailing comment declared twice, an empty-array
-# declaration beside new blocks, a literal-quoted key appended as a
-# duplicate, and a value spanning physical lines whose first line alone
-# was replaced:
-#
-#   watchdog_check = """        ->  watchdog_check = "pgrep -f other"
-#   pgrep -f my_node                pgrep -f my_node
-#   """                             """
-#
-# -- `Expected '=' after a key in a key/value pair`. Patching the fifth
-# shape as it is reported leaves the sixth, and the writers cannot be
-# made into a TOML parser in bash. So the question is asked of the reader
-# that will have to read the file: the same gate, for the same reason,
-# that `_ini_to_toml_commit` puts in front of the converter's output.
-#
 # AND IT IS ASKED IN `--kv`, the mode that reader actually reads in.
 # `_toml_tokenize` loads every configuration through `toml_bridge_parse
 # ... --kv`, and the shell view that mode produces refuses two shapes the
@@ -2307,7 +2293,7 @@ _conf_commit_toml() {
   local _what="${_section:+${_section}}"
   [[ -n "${_key}" ]] && _what="${_what:+${_what}.}${_key}"
   _log_err conf conf_write_declined \
-    "display=[conf] WRITE DECLINED for ${_file}${_what:+ (${_what})}: the rewrite produced a file the configuration reader refuses, so nothing was written and ${_file} is unchanged. This happens when the file carries a shape the line-oriented writers cannot edit -- a value spanning several physical lines is the usual one -- or when the file already said one thing two ways, which no write can make it stop saying. Reader said: ${_why:-the TOML parser could not be run}. Edit ${_file} by hand instead." \
+    "display=[conf] WRITE DECLINED for ${_file}${_what:+ (${_what})}: the rewrite produced a file the configuration reader refuses, so nothing was written and ${_file} is unchanged. This happens when the file carries a shape the line-oriented writers cannot edit -- for example, a multiline array -- or when the file already said one thing two ways, which no write can make it stop saying. Reader said: ${_why:-the TOML parser could not be run}. Edit ${_file} by hand instead." \
     "file=${_file}" \
     "target=${_what}" \
     "reason=${_why}"
@@ -2537,7 +2523,9 @@ _conf_upsert_scalar() {
   local __line __hline __raw __rest __kv __kv_out __hdr
   local __matched=0 __in_sect=0 __sect_found=0
   _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
-  while IFS= read -r __line || [[ -n "${__line}" ]]; do
+  local -a __scalar_lines=()
+  _wsc_slurp_tpl "${_src}" "${_toml}" __scalar_lines split_unclosed
+  for __line in "${__scalar_lines[@]}"; do
     __hline="${__line}"
     (( _toml )) && _conf_toml_header_uncomment "${__line}" __hline
     if [[ "${__hline}" =~ ^[[:space:]]*\[(.+)\][[:space:]]*$ ]]; then
@@ -2565,7 +2553,7 @@ _conf_upsert_scalar() {
       fi
     fi
     printf '%s\n' "${__line}" >> "${_dst}"
-  done < "${_src}"
+  done
 
   # Still in target section at EOF and key not matched → append
   if (( __in_sect && !__matched )); then
