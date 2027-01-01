@@ -1,0 +1,130 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+setup() {
+  export LOG_FORMAT=text
+  load "${BATS_TEST_DIRNAME}/test_helper"
+  load "${BATS_TEST_DIRNAME}/downstream_image_helper"
+  _downstream_setup
+  export MOUNTS="${TEMP_DIR}/mounts"
+  printf '/|aaaa0001|11\n' > "${MOUNTS}"
+  unset TROUBLE TROUBLE_PATH BASE_RECLAIM_AUTO BASE_RECLAIM_GRACE BASE_TOOL_TAGS_KEEP DOCKER_HOST
+  KEPT=()
+  _install_path_tools
+}
+
+teardown() {
+  chmod -R u+rwX "${TEMP_DIR}"
+  rm -rf "${TEMP_DIR}"
+}
+
+_install_path_tools() {
+  local _tool
+  for _tool in realpath readlink ls; do
+    {
+      printf '#!/usr/bin/env bash\nREAL=%q\n' "$(command -v "${_tool}")"
+      cat <<'EOS'
+source "${BASH_SOURCE[0]%/*}/trouble"
+exec "${REAL}" "$@"
+EOS
+    } > "${BIN_DIR}/${_tool}"
+    chmod +x "${BIN_DIR}/${_tool}"
+  done
+  cat > "${BIN_DIR}/trouble" <<'EOS'
+_path="${!#}"
+if [[ -n "${TROUBLE:-}" && "${_path%/}/" == "${TROUBLE_PATH}/"* ]]; then
+  if [[ "${TROUBLE}" == hang ]]; then
+    trap '' TERM
+    exec sleep 60
+  fi
+  printf "%s: cannot access '%s': %s\n" "${0##*/}" "${_path}" "${TROUBLE}" >&2
+  exit 1
+fi
+EOS
+  cat > "${BIN_DIR}/stat" <<'EOS'
+#!/usr/bin/env bash
+set -u
+source "${BASH_SOURCE[0]%/*}/trouble"
+_mount=/ _fsid="" _dev=""
+while IFS='|' read -r _m _f _d; do
+  [[ "${_path%/}/" == "${_m%/}/"* ]] || continue
+  (( ${#_m} >= ${#_mount} )) || continue
+  _mount="${_m}" _fsid="${_f}" _dev="${_d}"
+done < "${MOUNTS}"
+_fs=0
+for _a in "$@"; do
+  [[ "${_a}" == --file-system || "${_a}" =~ ^-[a-zA-Z]*f ]] && _fs=1
+done
+_args=()
+for _a in "${@:1:$#-1}"; do
+  if (( _fs )); then
+    _a="${_a//'%i'/"${_fsid}"}"
+  else
+    _a="${_a//'%m'/"${_mount}"}"
+    _a="${_a//'%d'/"${_dev}"}"
+  fi
+  _args+=("${_a}")
+done
+exec "${REAL_STAT}" "${_args[@]}" "${_path}"
+EOS
+  chmod +x "${BIN_DIR}/stat"
+}
+
+_mount() {
+  printf '/|aaaa0001|11\n%s|%s|%s\n' "$1" "$2" "$3" > "${MOUNTS}"
+}
+
+_unmount() {
+  printf '/|aaaa0001|11\n' > "${MOUNTS}"
+}
+
+_site() {
+  local _slug _label="${1//$'\n'/\\n}"
+  _slug="isaac-$(_hash8 "$1")"
+  _checkout "$1" "${_slug}"
+  _build "$1"
+  SITE=("${_slug}_default" "alice/${_slug}:devel" "${_slug}-smoke:latest")
+  _network "${SITE[0]}" "${_label}"
+  _image "${SITE[1]}" "${_label}"
+  _image "${SITE[2]}" "${_label}"
+}
+
+_assert_uncertain() {
+  local _name _line
+  assert_success
+  _assert_removed
+  refute_output --regexp 'would (remove|retire)'
+  for _name in "${KEPT[@]}"; do
+    refute_output --partial "docker rmi ${_name}"
+    _line="$(grep -F -- "${_name}" <<< "${output}")" || fail "not listed: ${_name}"
+    _line="${_line//"${_name}"/}"
+    [[ "${_line,,}" =~ $1 ]] || fail "no reason for ${_name}: ${_line}"
+  done
+}
+
+_assert_uncertain_in_both_modes() {
+  _prune --dry-run
+  _assert_uncertain "$1"
+  _prune
+  _assert_uncertain "$1"
+}
+
+@test "prune keeps what an unmounted disk held when its mount point is gone too (base#1598)" {
+  local _disk="${WS}/my disk"
+  _mount "${_disk}" d15c0001 71
+  _site "${_disk}/repo"
+  KEPT+=("${SITE[@]}")
+  local -a _repo=("network:${SITE[0]}" "${SITE[@]:1}")
+  _site "${_disk}"
+  KEPT+=("${SITE[@]}")
+  mv "${_disk}" "${TEMP_DIR}/detached"
+  _unmount
+  _assert_uncertain_in_both_modes 'mount'
+  mv "${TEMP_DIR}/detached" "${_disk}"
+  rm -rf "${_disk:?}/repo"
+  _mount "${_disk}" d15c0001 71
+  _prune
+  assert_success
+  _assert_removed "${_repo[@]}"
+}
