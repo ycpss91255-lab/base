@@ -4808,6 +4808,54 @@ _check_local_aliases() {
   done
 }
 
+@test "smoke COPY guards variable sources (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY $DIR/a.bats /b\n'
+    $'ADD ${DIR} /b\n'
+    $'ONBUILD COPY test/$SUB /b\n'
+    $'RUN --mount=source=$DIR,target=/t true\n'
+    $'COPY ["$DIR/a.bats", "/b"]\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY guards early glob components (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY test/smo*/a.bats /b\n'
+    $'ADD */smoke /b/\n'
+    $'ONBUILD COPY te?t/smoke /b/\n'
+    $'RUN --mount=source=test/[st]moke,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY guards backtick escape (#3129)" {
+  _check_smoke_copy $'# escape=`\nCOPY \\\n# note\n  @old/a.bats /a\n' $'# escape=`\nCOPY \\\n# note\n  @new/shared/a.bats /a\n' protect
+}
+
+@test "smoke COPY allows unrelated patterns and remote variables (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'COPY *.txt /b/\n'
+    $'ADD conf/app/*.conf /b/\n'
+    $'COPY --from=other $DIR /b\n'
+    $'RUN --mount=from=other,source=$DIR,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
+@test "smoke COPY allows default escape (#3129)" {
+  _check_smoke_copy $'# escape=\\\nCOPY \\\n# note\n  @old/a.bats /a\n' $'# escape=\\\nCOPY \\\n# note\n  @new/shared/a.bats /a\n'
+}
+
 @test "smoke COPY reads quoted and mixed case mount fields (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
   local -a _refs=(
