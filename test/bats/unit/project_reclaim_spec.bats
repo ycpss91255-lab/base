@@ -59,6 +59,7 @@ setup() {
   DOCKER_REMOVED="${TEMP_DIR}/docker-removed"
   GIT_WORKTREES="${TEMP_DIR}/git-worktrees"
   export DOCKER_STATE DOCKER_CALLS DOCKER_REMOVED GIT_WORKTREES
+  export XDG_STATE_HOME="${TEMP_DIR}/state"
   : > "${DOCKER_STATE}"
   : > "${DOCKER_CALLS}"
   : > "${DOCKER_REMOVED}"
@@ -224,6 +225,16 @@ _reclaim() {
 # the image rule reads it, and the proof is the path.
 _img() {
   printf 'image|%s|%s||%s|%s\n' "${1//[^a-z0-9]/}" "${1}" "${3}" "${2}"
+}
+
+_build_then_delete_checkout() {
+  mkdir -p "${1}"
+  FILE_PATH="${1}" PROJECT_NAME=base-deadbeef1234 bash -c '
+    set -euo pipefail
+    source /source/dist/script/docker/lib/_lib.sh
+    _compose_project build smoke
+  '
+  rm -rf "${1}"
 }
 
 # ── the derivations base's self-test mints artifacts by ────────────────────
@@ -703,6 +714,7 @@ _tag() {
 # why: the case the whole image rule exists for: 275MB per dead checkout that ran
 # `just test smoke`, which no verb could reclaim before.
 @test "an image whose checkout is gone is retired" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   _reclaim
   assert_success
@@ -792,6 +804,7 @@ _tag() {
 @test "an image whose DEAD checkout path contains a newline IS retired" {
   # The pair to the case above: read wrongly in either direction the rule
   # is broken, so both directions are pinned.
+  _build_then_delete_checkout "${TEMP_DIR}/gone"$'\n'"line2"
   printf 'image|i9|base-deadbeef1234-smoke:latest||86400|%s\\nline2\n' \
     "${TEMP_DIR}/gone" > "${DOCKER_STATE}"
   _reclaim
@@ -813,6 +826,7 @@ _tag() {
 # why: the mode an operator uses to check the rule before trusting it with the
 # removal, so it must name the victim rather than only counting it.
 @test "a dry run names the image it would retire and removes nothing" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   DRY_RUN=true run bash -c "source ${LIB}; DRY_RUN=true _reclaim_orphan_projects 6h"
   assert_success
