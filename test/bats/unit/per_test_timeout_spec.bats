@@ -335,6 +335,7 @@ FIXTURE
 }
 FIXTURE
   } > "${_root}/test/bats/unit/trace_spec.bats"
+  ulimit -Sn 1024
   sleep 57 3>&- 256> >(cat > /dev/null 3>&-) &
   OUTSIDE_PID=$!
   DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=19)
