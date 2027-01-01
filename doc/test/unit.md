@@ -3954,7 +3954,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (10)
+### test/bats/unit/downstream_image_reclaim_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -3968,6 +3968,8 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `prune --orphan-projects keeps an image whose record is damaged (base#1598)` | - |
 | `prune --orphan-projects keeps every tag of an image a container uses, running or stopped (base#1598)` | - |
 | `prune --orphan-projects keeps the image when it cannot ask which containers use it (base#1598)` | - |
+| `prune --orphan-projects keeps an image another checkout's record also names (base#1598)` | - |
+| `prune --orphan-projects keeps an image named by a record it cannot rule out (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 

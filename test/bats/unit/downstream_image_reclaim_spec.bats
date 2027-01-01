@@ -128,3 +128,24 @@ teardown() {
   assert_success
   _assert_removed "${REF}"
 }
+
+@test "prune --orphan-projects keeps an image another checkout's record also names (base#1598)" {
+  _gone_image shared
+  _checkout "${WS}/sharer" "$(basename "${REF%:*}")"
+  _build "${WS}/sharer"
+  _prune
+  assert_success
+  _assert_removed
+  refute_output --partial "docker rmi ${REF}"
+}
+
+@test "prune --orphan-projects keeps an image named by a record it cannot rule out (base#1598)" {
+  _gone_image shared
+  _checkout "${WS}/offline" "$(basename "${REF%:*}")"
+  FAKE_MOUNT=/mnt/offline _build "${WS}/offline"
+  rm -rf "${WS}/offline"
+  _prune
+  assert_success
+  _assert_removed
+  refute_output --partial "docker rmi ${REF}"
+}
