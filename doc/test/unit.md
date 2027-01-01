@@ -12212,7 +12212,7 @@ never heard of it.
 | `verify-extract --verify-only: a 63-character sha256 exits 2` | base#1672 -- a truncated 63-character hash is malformed, not a mismatch: exit 2 before any comparison, in verify-only mode as well. |
 | `verify-extract --verify-only: a missing sha256 argument exits 2` | base#1672 review -- --verify-only with the wrong argument count must take the usage branch (exit 2), not be read as the 3-arg archive form. |
 
-### test/bats/unit/version_migrate_spec.bats (33)
+### test/bats/unit/version_migrate_spec.bats (34)
 
 The version interval an upgrade crossed is what selects a version-bound
 migration, and every way of failing to read that interval ends in the same
@@ -12259,6 +12259,7 @@ upgrade shows one interval, not the arithmetic.
 | `_vmigrate_lifecycle_restart_default_apply is a no-op with no setup.toml (base#1110)` | The resync runs on repos that are not upgrades at all, and a migration that assumed its file existed would abort the resync of a repo that simply has no configuration yet |
 | `_vmigrate_lifecycle_restart_default_apply fails loudly when the config cannot be parsed (base#1110)` | An unreadable config is not an absent value, and conflating the two is how this migration would report success over a file it never read: the containerised parser answers non-zero with an EMPTY handle, so the value reads back as "", the `== "no"` test fails, and a plain `return 0` would have the runner log `interval_migration_applied` over a `restart = no` still in the file -- withholding the retry guidance that is the only way back once the resync has moved past. Found by codex review on base#1110 and driven red by stubbing the parser's refusal |
 | `run_interval_migrations reports the restart migration's parse failure and skips what follows (base#1110)` | The failure has to reach the RUNNER, not just the apply function. The runner calls every apply in an `\|\|` list, which suspends errexit inside it, so a non-zero return is the only signal there is -- and what the consumer needs is the runner's own MIGRATION FAILED line with the BASE_MIGRATION_FROM recipe in it, plus the later entries skipped rather than run on a repo whose state is unknown |
+| `run_interval_migrations reads the crossed interval when the subtree is at docker/.base (base#2281)` | - |
 
 ### test/bats/unit/watchdog_spec.bats (18)
 
