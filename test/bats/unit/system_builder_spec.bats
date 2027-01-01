@@ -220,3 +220,14 @@ esac'
   assert_equal "${_rc}" 143
   timeout 10 bash -c 'until [[ -e "${DAEMON}/client_stopped" ]]; do sleep 0.1; done'
 }
+
+@test "a system run that cannot name its own container warns that a kill would leave its builder (base#2660)" {
+  rm "${DAEMON}/self"
+  _suite 'true'
+  run _run_suite
+  assert_success
+  assert_output --partial '"body":"ci_system_owner_unknown"'
+  assert_output --partial '"severity_text":"WARN"'
+  run _daemon_holds
+  assert_output ""
+}
