@@ -726,7 +726,11 @@ _ini_tracking() {
     if [[ "${_mode}" == init && ! -e "${_root}/${_dst}" ]]; then
       _lookup=create
     fi
-    _path="$(_ini_conversion_path "${_root}" "${_src}" "${_lookup}")" || return 1
+    if ! _path="$(_ini_conversion_path "${_root}" "${_src}" "${_lookup}")"; then
+      [[ "${_mode}" != init && "${_dst}" == setup.local.toml ]] || return 1
+      _ini_local_kept "${_src}" git
+      continue
+    fi
     if [[ -z "${_path}" ]]; then
       if [[ "${_mode}" == init ]]; then
         [[ "${_lookup}" != create ]] || return 1
@@ -740,6 +744,10 @@ _ini_tracking() {
     else
       _status=$?
       if (( _status != 1 )); then
+        if [[ "${_mode}" != init && "${_dst}" == setup.local.toml ]]; then
+          _ini_local_kept "${_src}" git
+          continue
+        fi
         _log_err "${_service}" ini_to_toml_tracking_failed \
           "display=${_err:-git ls-files failed (${_status})}"
         return "${_status}"
@@ -865,6 +873,14 @@ _ini_local_notice() {
 _ini_local_kept() {
   local _text _src="${1##*/}" _dst=setup.local.toml
   case "$2:${_LANG:-en}" in
+    backup:zh-TW) _text="無法備份 ${_src}，已保留原檔。${_dst} 生效" ;;
+    backup:zh-CN) _text="无法备份 ${_src}，已保留原文件。${_dst} 生效" ;;
+    backup:ja) _text="${_src} をバックアップできないため保持しました。${_dst} が有効です" ;;
+    backup:*) _text="Could not back up ${_src}. Kept the original. ${_dst} is in effect" ;;
+    remove:zh-TW) _text="無法移除 ${_src}。${_dst} 生效" ;;
+    remove:zh-CN) _text="无法移除 ${_src}。${_dst} 生效" ;;
+    remove:ja) _text="${_src} を削除できません。${_dst} が有効です" ;;
+    remove:*) _text="Could not remove ${_src}. ${_dst} is in effect" ;;
     git:zh-TW) _text="無法確認 Git 追蹤狀態，已保留 ${_src}。${_dst} 生效" ;;
     git:zh-CN) _text="无法确认 Git 跟踪状态，已保留 ${_src}。${_dst} 生效" ;;
     git:ja) _text="Git の追跡状態を確認できないため ${_src} を保持しました。${_dst} が有効です" ;;
@@ -901,11 +917,11 @@ _ini_local_retire() {
       return
     fi
   fi
-  _bak="$(_config_backup_path "${_ini}")" || return 1
-  if ! _config_backup setup "${_ini}" 1 2>/dev/null || ! _config_backup_is_copy "${_ini}" "${_bak}"; then
+  if ! _bak="$(_config_backup_path "${_ini}")" ||
+      ! _config_backup setup "${_ini}" 1 2>/dev/null || ! _config_backup_is_copy "${_ini}" "${_bak}"; then
     if _ini_local_unchanged "$@"; then
-      _config_backup_failed setup "${_ini}" "${_bak}"
-      return 1
+      _ini_local_kept "$1" backup
+      return
     fi
     _ini_local_kept "$1" changed
     return
@@ -914,7 +930,10 @@ _ini_local_retire() {
     _ini_local_kept "$1" changed
     return
   fi
-  rm -f -- "${_ini}" || return 1
+  if ! rm -f -- "${_ini}"; then
+    _ini_local_kept "$1" remove
+    return
+  fi
   _log_warn setup ini_to_toml_migrated \
     "display=$(_ini_to_toml_migrated_message "${_ini##*/}" setup.local.toml "${_bak}" "${_ini}")" >&2
 }
@@ -978,7 +997,10 @@ _ini_local_prepare() {
     _ini="${_root}/${_src}"
     _toml="${_root}/${_dst}"
     [[ -f "${_ini}" ]] || return 0
-    _record="$(_ini_conversion_path "${_root}" "${_src}" existing)" || return 1
+    if ! _record="$(_ini_conversion_path "${_root}" "${_src}" existing)"; then
+      [[ "${_mode}" != edit ]] || _ini_local_kept "${_src}" git
+      return 0
+    fi
     [[ -z "${_record}" ]] || return 0
     if [[ -f "${_toml}" ]]; then
       _ini_local_notice "${_ini}" "${_toml}" both
