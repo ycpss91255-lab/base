@@ -168,3 +168,12 @@ fi' >> "${MOCK_DIR}/docker"
   assert_equal "$(< "${BATS_TEST_TMPDIR}/caller.log")" build
   assert_equal "${status}" 42
 }
+
+@test "build.sh runs a pre hook using Bash arrays without a shebang (#3140)" {
+  seed_env 'TARGET=devel'
+  printf '%s\n' 'words=(pre array)' 'echo "${words[*]}" >> "${HOOK_LOG}"' \
+    > "${SANDBOX}/script/hooks/pre/build.sh"
+  run_wrapper build
+  assert_success
+  assert_equal "$(< "${HOOK_LOG}")" 'pre array'$'\n''post build'
+}

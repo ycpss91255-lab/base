@@ -12586,7 +12586,7 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
-### test/bats/unit/wrapper_env_clash_children_spec.bats (13)
+### test/bats/unit/wrapper_env_clash_children_spec.bats (14)
 
 | Test | Description |
 |------|-------------|
@@ -12603,6 +12603,7 @@ wrong reason.
 | `build.sh passes the FILE_PATH setting to the pre hook in a project path containing = (#3140)` | - |
 | `build.sh passes NO_CACHE=release to the caller-exported docker function for Compose (#3140)` | - |
 | `build.sh propagates a failed pipeline in the caller-exported docker function (#3140)` | - |
+| `build.sh runs a pre hook using Bash arrays without a shebang (#3140)` | - |
 
 ### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
 
