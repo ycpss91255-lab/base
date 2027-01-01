@@ -12568,6 +12568,18 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
+### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `build.sh --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `run.sh --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `run.sh -d --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `exec.sh --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `stop.sh --prune --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `prune.sh -y --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `prune.sh --dry-run changes nothing when .env.generated has DRY_RUN=false and ASSUME_YES=true (#3140)` | - |
+
 ### test/bats/unit/wrapper_lib_lookup_spec.bats (5)
 
 Locks how the wrappers locate `_lib.sh` (#282): `--help` paths source it
