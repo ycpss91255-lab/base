@@ -149,3 +149,23 @@ teardown() {
   _assert_removed
   refute_output --partial "docker rmi ${REF}"
 }
+
+@test "prune --orphan-projects only lists an image whose name does not prove its checkout (base#1598)" {
+  local _name _ref
+  local -a _refs=()
+  for _name in isaac isaac-plain isaac-deadbeef "isaac-$(_hash8 "${WS}/short7" | cut -c1-7)"; do
+    _gone_image "short7" "${_name}"
+    _refs+=("${REF}")
+  done
+  _image alice/isaac-nolabel:devel -
+  _image alice/isaac-nopath:devel ''
+  _prune
+  assert_success
+  _assert_removed
+  for _ref in "${_refs[@]}"; do
+    _assert_line_has "${_ref}" 31GB
+    _assert_line_has "docker rmi ${_ref}"
+  done
+  refute_output --partial isaac-nolabel
+  refute_output --partial isaac-nopath
+}
