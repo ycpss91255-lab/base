@@ -13,3 +13,13 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   run grep -xF 'NO_CACHE=release candidate' "${COMPOSE_ENV_LOG}"
   assert_success
 }
+
+@test "build.sh expands later assignments using the empty NO_CACHE setting (#3140)" {
+  seed_env 'NO_CACHE=' 'CLASH_DEFAULT=${NO_CACHE:-fallback}' 'CLASH_ALT=${NO_CACHE:+yes}'
+  run_wrapper build
+  assert_success
+  run grep -E '^CLASH_(DEFAULT|ALT)=' "${COMPOSE_ENV_LOG}"
+  assert_success
+  assert_line 'CLASH_DEFAULT=fallback'
+  assert_line 'CLASH_ALT='
+}
