@@ -940,7 +940,8 @@ _interrupt_conversion() {
   _ok apply
   [[ "${output}" =~ [Gg]it|[Tt]rack|ls-files ]]
   _assert_untouched
-  _assert_kept "${_NEW}"
+  run cmp "${BATS_TEST_TMPDIR}/new" "${TEMP_DIR}/${_NEW}"
+  assert_success
   assert [ -s "${_record}" ]
   _assert_in 555m compose.yaml
 }
