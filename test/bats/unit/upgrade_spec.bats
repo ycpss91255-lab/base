@@ -1435,6 +1435,34 @@ STUB
   assert_output --regexp '[Oo]verwrit|[Rr]eplac'
 }
 
+@test "upgrade.sh --force help lists exactly the backups created by --gen-conf --force" {
+  _setup_gen_conf_consumer
+  printf 'CUSTOM=value\n' > .env
+  printf 'GENERATED=value\n' > .env.generated
+
+  run ./.base/dist/script/base/upgrade.sh --gen-conf --force
+  assert_success
+  local backups listed
+  backups=$(find . -maxdepth 1 -type f -name '*.bak' | cut -c3- | LC_ALL=C sort)
+  assert_equal "$backups" $'.env.bak\n.env.generated.bak\nsetup.toml.bak'
+
+  run ./.base/dist/script/base/upgrade.sh --help
+  assert_success
+  listed=$(awk '
+    /^  --force[[:space:]]/ { active = 1 }
+    active && !/^  --force[[:space:]]|^    / { exit }
+    active {
+      n = split($0, words, /[^[:alnum:]_.-]+/)
+      for (i = 1; i <= n; i++)
+        if (words[i] ~ /\.bak\.?$/) {
+          sub(/\.$/, "", words[i])
+          print words[i]
+        }
+    }
+  ' <<< "$output" | LC_ALL=C sort -u)
+  assert_equal "$listed" "$backups"
+}
+
 @test "upgrade.sh names the argument after --gen-conf --force and accepts --force in no other mode (#2616)" {
   _setup_gen_conf_consumer
   _stub_gen_conf_init

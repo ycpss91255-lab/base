@@ -1212,8 +1212,9 @@ Arguments:
   --gen-conf    Copy ${TEMPLATE_REL}/dist/setup.toml to
                 <repo>/setup.toml for per-repo overrides
                 (delegates to init.sh --gen-conf)
-  --force       Only after --gen-conf. Back up the existing setup.toml
-                before overwriting it.
+  --force       Only after --gen-conf. Before overwriting setup.toml,
+                back up existing setup.toml, .env, and .env.generated
+                to setup.toml.bak, .env.bak, and .env.generated.bak.
   --lang LANG   Message language (en|zh-TW|zh-CN|ja; default: auto-detect
                 from SETUP_LANG / \$LANG)
   -h, --help    Show this help
