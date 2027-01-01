@@ -421,3 +421,22 @@ _changed_volume() {
 @test "cleanup warns when volume inspection fails (base#2660)" {
   _changed_volume failed
 }
+
+_unknown_owner() {
+  export HOSTNAME="$1"
+  _suite 'cp "$DAEMON/volume/$(cat "$DAEMON/created_volume")" "$DAEMON/labels"'
+  run _run_suite
+  assert_success
+  assert [ -f "$DAEMON/running/$(cat "$DAEMON/self")" ]
+  assert_output --partial ci_system_owner_unknown
+  run cat "$DAEMON/labels"
+  refute_output --partial "base.system.owner=$(cat "$DAEMON/self")"
+}
+
+@test "empty HOSTNAME cannot identify the owner (base#2660)" {
+  _unknown_owner ""
+}
+
+@test "HOSTNAME resolving to another container cannot identify the owner (base#2660)" {
+  _unknown_owner bbbbbbbbbbbb
+}
