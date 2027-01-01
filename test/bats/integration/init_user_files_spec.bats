@@ -385,3 +385,42 @@ _plant_seeded_files() {
   assert_success
   assert_equal "$(_seeded_paths | _describe_paths)" "${_want}"
 }
+
+_link_seeded_paths_to() {
+  local _p
+  while IFS= read -r _p; do
+    mkdir -p "${CONSUMER}/$(dirname -- "${_p}")" "$1/$(dirname -- "${_p}")"
+    ln -s "$1/${_p}" "${CONSUMER}/${_p}"
+  done < <(_seeded_paths)
+}
+
+@test "without a root Dockerfile init keeps symlinked project files and what they point to (base#1737)" {
+  local _owner="${BATS_TEST_TMPDIR}/owner" _links _targets
+  CONSUMER="${_owner}"
+  _seeded_paths | _plant_seeded_files
+  _targets="$(_seeded_paths | _describe_paths)"
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/linked"
+  _link_seeded_paths_to "${_owner}"
+  _links="$(_seeded_paths | _describe_paths)"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  assert_equal "$(_seeded_paths | _describe_paths)" "${_links}"
+  CONSUMER="${_owner}"
+  assert_equal "$(_seeded_paths | _describe_paths)" "${_targets}"
+}
+
+@test "without a root Dockerfile init keeps dangling project symlinks and creates no target (base#1737)" {
+  local _owner="${BATS_TEST_TMPDIR}/owner" _links _absent
+  for _absent in script/entrypoint.sh none; do
+    _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/${_absent##*/}"
+    _link_seeded_paths_to "${_owner}"
+    rm -f "${CONSUMER}/${_absent}"
+    _links="$(_seeded_paths | grep -vxF "${_absent}" | _describe_paths)"
+    cd "${CONSUMER}"
+    run bash "${INIT}"
+    assert_equal "$(find "${_owner}" ! -type d | LC_ALL=C sort)" ""
+    assert_equal "$(_seeded_paths | grep -vxF "${_absent}" | _describe_paths)" "${_links}"
+    assert_success
+  done
+}
