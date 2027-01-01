@@ -332,3 +332,31 @@ _assert_four_languages() {
   _ok apply
   _assert_in "OLD_ONE='secret-value'" .env
 }
+
+_assert_invalid_local() {
+  _assert_no_values
+  refute_output --partial "oops"
+  _assert_one_notice "${_OLD}" "Could not convert ${_OLD}" "${_NEW}" resources.shm_size environment.env_1 "$@"
+  _assert_untouched
+}
+
+@test "apply continues after an empty key in .setup.conf.local (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '=oops' \
+    '[environment]' 'env_1 = OLD_ONE=secret-value'
+  _ok apply
+  _assert_invalid_local
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+}
+
+@test "set --local continues after an empty key in .setup.conf.local (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '=oops' \
+    '[environment]' 'env_1 = OLD_ONE=secret-value'
+  _ok set --local resources.shm_size 888m
+  _assert_invalid_local
+  _ok apply
+  _assert_in 888m compose.yaml
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+}
