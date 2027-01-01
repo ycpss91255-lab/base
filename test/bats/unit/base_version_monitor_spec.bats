@@ -513,6 +513,22 @@ _first_call_line() {
   assert_output "base-upgrade"
 }
 
+@test "run: label create failure -> prints reason and succeeds when issue opens (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="other"
+  export MOCK_LABEL_CREATE_FAIL=1
+  export MOCK_LABEL_CREATE_ERR="HTTP 403: label creation denied"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  assert_output --partial "${MOCK_LABEL_CREATE_ERR}"
+  _first_call_line "label-list "
+  _first_call_line "label-create "
+  run grep -E '^create issue create .*--label base-upgrade( |$)' "${MOCK_CALLS}"
+  assert_success
+}
+
 @test "run: behind with existing label -> queries labels without recreating and opens issue (#3021)" {
   echo "v0.41.0" > "${VERSION_FILE}"
   export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
