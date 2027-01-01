@@ -171,3 +171,26 @@ _assert_uncertain_in_both_modes() {
   assert_success
   _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
 }
+
+@test "prune keeps what a disk holds while reading it returns an error (base#1598)" {
+  local _disk="${WS}/disk" _error _reason='cannot|could not|unable|unavailable|error|unconfirmed|unreadable|access'
+  _mount "${_disk}" d15c0001 71
+  _site "${_disk}/here"
+  local -a _here=("${SITE[@]}")
+  _site "${_disk}/gone"
+  rm -rf "${_disk}/gone"
+  export TROUBLE TROUBLE_PATH
+  for _error in 'Input/output error' 'Stale file handle'; do
+    TROUBLE="${_error}"
+    TROUBLE_PATH="${_disk}"
+    KEPT=("${SITE[@]}" "${_here[@]}")
+    _assert_uncertain_in_both_modes "${_reason}"
+    TROUBLE_PATH="${_disk}/gone"
+    KEPT=("${SITE[@]}")
+    _assert_uncertain_in_both_modes "${_reason}"
+  done
+  TROUBLE=""
+  _prune
+  assert_success
+  _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
+}
