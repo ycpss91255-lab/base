@@ -463,3 +463,39 @@ _invalid_arg() {
   _ok apply
   _assert_in 888m compose.yaml
 }
+
+_other_writer() {
+  printf '[resources]\nshm_size = "555m"\n' | tee "${BATS_TEST_TMPDIR}/other" > "${TEMP_DIR}/${_NEW}"
+}
+
+_assert_conflict() {
+  assert_failure
+  assert_output --partial "${_NEW}"
+  [[ "${output}" =~ [Ee]xist|[Aa]ppear|[Cc]reat|[Cc]onflict|[Oo]verwrite ]]
+  _assert_kept "${_OLD}"
+  run cmp "${BATS_TEST_TMPDIR}/other" "${TEMP_DIR}/${_NEW}"
+  assert_success
+}
+
+@test "apply restores outputs when another writer creates setup.local.toml after the check (base#2853)" {
+  local _file
+  _team
+  _ok apply
+  for _file in compose.yaml .env .env.generated; do
+    cp "${TEMP_DIR}/${_file}" "${BATS_TEST_TMPDIR}/${_file}"
+  done
+  _old '[resources]' 'shm_size = 777m'
+  mv() {
+    if [[ "${!#}" == "${TEMP_DIR}/.env.generated" && ! -e "${BATS_TEST_TMPDIR}/other" ]]; then
+      _other_writer
+    fi
+    command mv "$@"
+  }
+  run main apply --base-path "${TEMP_DIR}"
+  assert [ -f "${BATS_TEST_TMPDIR}/other" ]
+  _assert_conflict
+  for _file in compose.yaml .env .env.generated; do
+    run cmp "${BATS_TEST_TMPDIR}/${_file}" "${TEMP_DIR}/${_file}"
+    assert_success
+  done
+}

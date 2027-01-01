@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (36)
+### test/bats/unit/setup_local_conf_handover_spec.bats (37)
 
 | Test | Description |
 |------|-------------|
@@ -9347,6 +9347,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `set --local keeps the original and explains a failed Git lookup (base#2853)` | - |
 | `apply skips a convertible but unusable build argument (base#2853)` | - |
 | `set --local skips an unusable build argument so apply still works (base#2853)` | - |
+| `apply restores outputs when another writer creates setup.local.toml after the check (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
