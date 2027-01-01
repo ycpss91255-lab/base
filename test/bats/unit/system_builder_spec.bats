@@ -111,3 +111,25 @@ _assert_interrupted_run_cleans_up() {
 @test "a system run stopped by TERM stops its suite, then removes its builder (base#2660)" {
   _assert_interrupted_run_cleans_up TERM 143
 }
+
+@test "two system runs use different builders and the first to end leaves the other's alone (base#2660)" {
+  _suite 'touch "${DAEMON}/started"; until [[ -e "${DAEMON}/release" ]]; do sleep 0.1; done'
+  _run_suite > "${DAEMON}/out" 2>&1 3>&- &
+  local _first=$! _held
+  timeout 30 bash -c 'until [[ -e "${DAEMON}/started" ]]; do sleep 0.1; done'
+  _held="$(_daemon_holds)"
+  assert [ -n "${_held}" ]
+
+  TREE="${BATS_TEST_TMPDIR}/other"
+  mkdir -p "${TREE}/test/bats/system"
+  _suite 'ls "${DAEMON}/container" > "${DAEMON}/seen"'
+  run _run_suite
+  assert_success
+  assert_equal "$(wc -l < "${DAEMON}/seen")" 2
+  assert_equal "$(_daemon_holds)" "${_held}"
+
+  touch "${DAEMON}/release"
+  wait "${_first}"
+  run _daemon_holds
+  assert_output ""
+}
