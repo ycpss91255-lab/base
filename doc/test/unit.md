@@ -9355,7 +9355,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (124)
+### test/bats/unit/setup_local_conf_handover_spec.bats (125)
 
 | Test | Description |
 |------|-------------|
@@ -9483,6 +9483,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply skips padded and overflowing legacy list indices (base#2853)` | - |
 | `remove --local converts the old settings and returns 1 for a missing key (base#2853)` | - |
 | `apply clears temporary personal settings when .env.generated is invalid (base#2853)` | - |
+| `apply --output with --local-conf ignores conversion flags in .env.generated (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 

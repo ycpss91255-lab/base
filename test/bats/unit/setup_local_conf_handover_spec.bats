@@ -1681,3 +1681,16 @@ _unusable_index() {
     assert_failure 1
   done
 }
+
+@test "apply --output with --local-conf ignores conversion flags in .env.generated (base#2853)" {
+  local _out="${BATS_TEST_TMPDIR}/out" _mine="${BATS_TEST_TMPDIR}/mine.toml"
+  _old_shm
+  mkdir -p "${_out}"
+  echo '_pending_ini=1' > "${_out}/.env.generated"
+  printf '[resources]\nshm_size = "555m"\n' > "${_mine}"
+  _ok apply --output "${_out}" --local-conf "${_mine}"
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  _assert_untouched
+  run grep -F 555m "${_out}/compose.yaml"
+  assert_success
+}
