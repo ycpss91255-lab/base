@@ -9315,6 +9315,20 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
+### test/bats/unit/setup_privileged_empty_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `apply defaults missing privileged to false without warning (#2669)` | - |
+| `apply keeps explicit false without warning (#2669)` | - |
+| `apply inherits true when the stage omits privileged (#2669)` | - |
+| `apply inherits true when the stage clears privileged (#2669)` | - |
+| `set rejects empty security.privileged without changing setup.toml (#2669)` | - |
+| `apply warns once and uses false for empty privileged in English (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Traditional Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Simplified Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Japanese (#2669)` | - |
+
 ### test/bats/unit/setup_set_comments_spec.bats (17)
 
 | Test | Description |
