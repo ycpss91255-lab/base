@@ -54,7 +54,7 @@ _old_unconvertible() {
 }
 
 _wrapper_ok() {
-  run bash "script/$1.sh" --dry-run
+  run bash "script/$1.sh" --dry-run "${@:2}"
   assert_success
 }
 
@@ -223,6 +223,36 @@ _assert_settings_named_once() {
   grep -Fx 'IPC_MODE=shareable' .env.generated
   _old
   _wrapper_ok run
+  _assert_converted
+}
+
+@test "a build that finishes a deferred setup uses the settings of .setup.conf.local (base#2853)" {
+  _set_up
+  echo '# setup-env-deferred' >> .env.generated
+  _old
+  _wrapper_ok build
+  _assert_converted
+}
+
+@test "a run that finishes a deferred setup uses the settings of .setup.conf.local (base#2853)" {
+  _set_up
+  echo '# setup-env-deferred' >> .env.generated
+  _old
+  _wrapper_ok run
+  _assert_converted
+}
+
+@test "build --gui off uses the settings of .setup.conf.local (base#2853)" {
+  _set_up
+  _old
+  _wrapper_ok build --gui off
+  _assert_converted
+}
+
+@test "run --no-x11-cookie uses the settings of .setup.conf.local (base#2853)" {
+  _set_up
+  _old
+  _wrapper_ok run --no-x11-cookie
   _assert_converted
 }
 

@@ -1347,3 +1347,53 @@ _team_unreadable() {
   run grep -F 777m "${TEMP_DIR}/compose.yaml"
   assert_failure
 }
+
+@test "set --local leaves legacy links, directories and unreadable files alone (base#2853)" {
+  local _root="${TEMP_DIR}" _kind
+  for _kind in link dangling directory unreadable; do
+    TEMP_DIR="${_root}/${_kind}"
+    _old_shm
+    local _path="${TEMP_DIR}/${_OLD}"
+    case "${_kind}" in
+      link)
+        mv "${_path}" "${TEMP_DIR}/target"
+        ln -s target "${_path}" ;;
+      dangling)
+        rm "${_path}"
+        ln -s absent "${_path}" ;;
+      directory)
+        rm "${_path}"
+        mkdir "${_path}" ;;
+      unreadable)
+        chmod 000 "${_path}"
+        sha256sum() {
+          if [[ /proc/self/fd/0 -ef "${_path}" ]]; then return 1; fi
+          command sha256sum "$@"
+        } ;;
+    esac
+    _ok set --local resources.shm_size 888m
+    _ok apply
+    _assert_in 888m compose.yaml
+    case "${_kind}" in
+      link)
+        assert_equal "$(readlink "${_path}")" target
+        _assert_kept target ;;
+      dangling) assert_equal "$(readlink "${_path}")" absent ;;
+      directory) assert [ -d "${_path}" ] ;;
+      unreadable)
+        chmod 600 "${_path}"
+        _assert_untouched ;;
+    esac
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "neither --output nor an upgrade counts .setup.conf.local as handled (base#2853)" {
+  _old_unconvertible
+  _ok apply --output "${BATS_TEST_TMPDIR}/out"
+  _BASE_INIT_APPLY=1 _ok apply
+  run main check-drift --base-path "${TEMP_DIR}"
+  assert_failure 1
+  _assert_no_values
+  _assert_untouched
+}

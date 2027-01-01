@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (103)
+### test/bats/unit/setup_local_conf_handover_spec.bats (105)
 
 | Test | Description |
 |------|-------------|
@@ -9414,6 +9414,8 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `remove --local completes the edit next to a setup.toml with a syntax error (base#2853)` | - |
 | `set --local keeps an unusable .setup.conf.local when setup.toml is invalid too (base#2853)` | - |
 | `remove --local honors legacy settings without setup.toml (base#2853)` | - |
+| `set --local leaves legacy links, directories and unreadable files alone (base#2853)` | - |
+| `neither --output nor an upgrade counts .setup.conf.local as handled (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
