@@ -219,3 +219,26 @@ _assert_no_values() {
   _assert_in "OLD_ONE='one'" .env
   _assert_retired_to "${_OLD}.bak"
 }
+
+@test "check-drift returns 1 until .setup.conf.local is converted (base#2853)" {
+  _team
+  _ok apply
+  _ok check-drift
+  _old '[resources]' 'shm_size = 777m'
+  run main check-drift --base-path "${TEMP_DIR}"
+  assert_failure 1
+  assert_output --partial "${_OLD}"
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  _ok apply
+  _ok check-drift
+}
+
+@test "check-drift with both local files only names the one in effect (base#2853)" {
+  _both
+  _ok apply
+  _ok check-drift
+  _assert_no_values
+  _assert_one_notice "${_OLD}" "${_NEW}" "in effect" environment.env_1
+  _assert_untouched
+}
