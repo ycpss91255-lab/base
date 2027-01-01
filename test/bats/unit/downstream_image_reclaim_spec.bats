@@ -510,3 +510,23 @@ _sweep() {
     assert_success
   done
 }
+
+@test "automatic reclaim respects custom smoke grace and checkout evidence (base#1598)" {
+  local _path="${WS}/custom"
+  mkdir "${_path}"
+  echo PROJECT_NAME=myproj > "${_path}/.env.generated"
+  _build "${_path}"
+  rm -rf "${_path}"
+  _image myproj-smoke:latest "${_path}" 600
+  _image forgotten-smoke:latest "${WS}/forgotten"
+  _image alice/myproj-smoke:latest "${_path}"
+  _sweep
+  assert_success
+  _assert_removed
+  : > "${DOCKER_DB}/images"
+  _image myproj-smoke:latest "${_path}" 86400
+  _image alice/myproj-smoke:latest "${_path}"
+  _sweep
+  assert_success
+  _assert_removed myproj-smoke:latest
+}
