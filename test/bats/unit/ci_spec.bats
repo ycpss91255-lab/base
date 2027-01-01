@@ -3128,7 +3128,17 @@ _kcov_slice_mock() {
   local _sock="${BATS_TEST_TMPDIR}/present.sock"
   perl -e 'use IO::Socket::UNIX; my $p = $ARGV[0]; unlink $p; IO::Socket::UNIX->new(Type=>SOCK_STREAM, Local=>$p, Listen=>1) or die $!;' "${_sock}"
   local _log="${BATS_TEST_TMPDIR}/bats.log"
-  mock_cmd "docker" 'exit 0'
+  mock_cmd "docker" '
+    case "$1 $2" in
+      "volume create")
+        for arg in "$@"; do
+          if [[ "$arg" == base.system.run=* ]]; then
+            echo "${arg#*=}" > "${BATS_TEST_TMPDIR}/${!#}"
+          fi
+        done ;;
+      "volume inspect")
+        [[ "$*" == *base.system.run* ]] && cat "${BATS_TEST_TMPDIR}/${!#}" ;;
+    esac'
   mock_cmd "parallel" 'exit 0'
   mock_cmd "nproc" 'echo 8'
   mock_cmd "bats" '
@@ -3139,6 +3149,7 @@ _kcov_slice_mock() {
     REPO_ROOT="${BATS_TEST_TMPDIR}/repo"
     mkdir -p "${REPO_ROOT}/test/bats/system"
     _die() { echo "DIE: $*"; exit 1; }
+    source /source/dist/script/docker/lib/log.sh
     source /source/script/test/drivers/bats.sh
     _run_system
   '
