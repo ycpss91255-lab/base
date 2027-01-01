@@ -474,3 +474,30 @@ _seed_template_remote() {
   assert_success
   assert_output "operator edit"
 }
+
+@test "init.sh in docker[1] stages its own files and leaves docker1 alone (base#2281)" {
+  _git_init_repo "${CONSUMER}"
+  cd "${CONSUMER}"
+  _seed_subtree 'docker[1]'
+  _seed_consumer_files 'docker[1]'
+  mkdir docker1
+  echo original > docker1/.gitignore
+  git add -A
+  git commit -q -m "track nested base and sibling ignore file"
+  echo edited > docker1/.gitignore
+  echo mine > docker1/justfile
+
+  cd 'docker[1]'
+  run ./.base/dist/script/base/init.sh
+  assert_success
+  cd ..
+  assert_equal "$(cat docker1/.gitignore)" edited
+  assert_equal "$(cat docker1/justfile)" mine
+  run git diff --cached --name-only
+  assert_success
+  assert_line 'docker[1]/justfile'
+  assert_line 'docker[1]/.gitignore'
+  run git status --porcelain --untracked-files=all -- docker1
+  assert_success
+  assert_output $' M docker1/.gitignore\n?? docker1/justfile'
+}
