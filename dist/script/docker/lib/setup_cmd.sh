@@ -1901,7 +1901,7 @@ _setup_apply() {
   fi
 
   local _CONF_LAYERS_MEMO_DIR="" _CONF_LAYERS_MEMO_WARN_FLAG=""
-  if _CONF_LAYERS_MEMO_DIR="$(mktemp -d 2>/dev/null)"; then
+  if _CONF_LAYERS_MEMO_DIR="$(mktemp -d 2>/dev/null)" && [[ -n "${_CONF_LAYERS_MEMO_DIR}" ]]; then
     _CONF_LAYERS_MEMO_WARN_FLAG="${_CONF_LAYERS_MEMO_DIR}.warned"
     local _memo_cleanup
     printf -v _memo_cleanup '_setup_apply_cleanup_memo() {
@@ -1911,6 +1911,8 @@ _setup_apply() {
     eval "${_memo_cleanup}"
     _atexit _setup_apply_cleanup_memo
     trap '_setup_apply_cleanup_memo; trap - RETURN' RETURN
+  else
+    _CONF_LAYERS_MEMO_DIR=""
   fi
 
   _announce_template_default_fallback "${_base_path}"
