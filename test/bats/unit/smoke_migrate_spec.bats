@@ -599,3 +599,27 @@ _check_smoke_move() {
     _check_smoke_move "$_copy$_ref" "$_new$_ref"
   done
 }
+
+@test "smoke tree reads quoted and mixed case mount fields (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,"source=test/smoke",target=/t true\n'
+    $'RUN --mount=type=bind,target="/with space",source=test/smoke true\n'
+    $'RUN --mount=type=bind,Source=test/smoke,target=/t true\n'
+    $'RUN --mount=type=bind,SRC=test/smoke,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree excludes mounts from other stages (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,source=test/smoke,from=other,target=/t true\n'
+    $'RUN --mount=From=other,"source=test/smoke",target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_new$_ref"
+  done
+}

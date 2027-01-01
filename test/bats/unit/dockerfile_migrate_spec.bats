@@ -4807,3 +4807,27 @@ _check_local_aliases() {
     _check_smoke_copy "$_copy$_ref" "$_new$_ref"
   done
 }
+
+@test "smoke COPY reads quoted and mixed case mount fields (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,"source=test/smoke",target=/t true\n'
+    $'RUN --mount=type=bind,target="/with space",source=test/smoke true\n'
+    $'RUN --mount=type=bind,Source=test/smoke,target=/t true\n'
+    $'RUN --mount=type=bind,SRC=test/smoke,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+  done
+}
+
+@test "smoke COPY excludes mounts from other stages (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,source=test/smoke,from=other,target=/t true\n'
+    $'RUN --mount=From=other,"source=test/smoke",target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
