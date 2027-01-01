@@ -1540,7 +1540,7 @@ _stage_resync_output() {
   (( ${#_stage[@]} > 0 )) || return 0
 
   # `-A` so a staged path can be a removal as well as a write.
-  if ! git -C "${REPO_ROOT}" add -A -- "${_stage[@]}" > /dev/null 2>&1; then
+  if ! git -C "${REPO_ROOT}" --literal-pathspecs add -A -- "${_stage[@]}" > /dev/null 2>&1; then
     _log_warn init init_progress "display=  could not stage what the resync wrote -- run \`git add\` over it by hand before pushing"
     return 0
   fi
@@ -1680,7 +1680,7 @@ _init_drop_unmatchable_paths() {
   local _candidate
   for _candidate in ${_paths[@]+"${_paths[@]}"}; do
     if [[ -e "${_candidate}" || -L "${_candidate}" ]] \
-      || git -C "${REPO_ROOT}" ls-files --error-unmatch -- "${_candidate}" \
+      || git -C "${REPO_ROOT}" --literal-pathspecs ls-files --error-unmatch -- "${_candidate}" \
         > /dev/null 2>&1; then
       _kept+=("${_candidate}")
     else
