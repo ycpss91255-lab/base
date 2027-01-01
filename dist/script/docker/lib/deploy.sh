@@ -1167,12 +1167,6 @@ _report_preset_selectors() {
 # right after the `FROM ... AS <stage>` line (handles src == out via a
 # temp file).
 #
-# Returns 1 WITHOUT writing <out> when the repo ships no component
-# directory -- the same "nothing to bake" non-result its sibling
-# _generate_runtime_dockerfile uses, so the caller keeps building from the
-# plain Dockerfile. The population is derived here rather than tested by
-# the caller, which is what keeps this half and the dev half from drifting.
-#
 # Which line counts as `FROM ... AS <stage>` is _dockerfile_stage_from_line's
 # call (lib/stage.sh), shared with the [environment] ENV bake so the two
 # splices can never land in different stages of the same Dockerfile.
@@ -1186,7 +1180,11 @@ _bake_config_copy() {
   _collect_config_components "${_base}" _components
   (( ${#_components[@]} > 0 )) || return 1
   local _tmp _line _found _comp
-  _tmp="$(mktemp)"
+  if ! _tmp="$(mktemp)" || [[ -z "${_tmp}" ]]; then
+    _log_err setup deploy_mktemp_failed \
+      "display=[setup] deploy: cannot create a temporary file for the config/<component> COPY lines (mktemp failed or printed nothing)"
+    return 2
+  fi
   while IFS= read -r _line || [[ -n "${_line}" ]]; do
     printf '%s\n' "${_line}" >> "${_tmp}"
     if _dockerfile_stage_from_line "${_line}" _found \
@@ -1261,7 +1259,7 @@ _generate_deploy_bundle() {
   _work="$(mktemp -d)" || _work=""
   if [[ -z "${_work}" ]]; then
     _log_err setup deploy_mktemp_failed \
-      "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed)"
+      "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed or printed nothing)"
     return 1
   fi
   # base#1662: remove ${_work} when the shell ends mid-build (signal death,
@@ -1301,8 +1299,11 @@ _generate_deploy_bundle() {
   local -a _cfg_components=()
   _collect_config_components "${_base}" _cfg_components
   _report_config_components "${_base}" ${_cfg_components[@]+"${_cfg_components[@]}"}
+  local _rc=0
   if _bake_config_copy "${_build_dockerfile}" "${_stage}" "${_gen}" "${_base}"; then
     _build_dockerfile="${_gen}"
+  elif (( $? == 2 )); then
+    _rc=2
   fi
 
   # Deterministic, docker-free artifacts up front (inspectable under DRY_RUN).
@@ -1323,11 +1324,12 @@ _generate_deploy_bundle() {
   _render_deploy_readme "${_work}/README" "${_name}" "${_stage}" "${_image}" \
     "${_gdb_local_sections[*]-}"
 
-  local _rc=0
   # Build the image tagged <repo>:<stage>-<version> so the field docker load
   # aligns with the compose image ref.
-  _dry_run_cmd docker build --target "${_stage}" \
-    -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
+  if (( _rc == 0 )); then
+    _dry_run_cmd docker build --target "${_stage}" \
+      -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
+  fi
   # Save + xz-compress into the bundle (deploy.sh unxz | docker loads it).
   if (( _rc == 0 )); then
     _dry_run_cmd docker save -o "${_work}/image.tar" "${_image}" || _rc=$?

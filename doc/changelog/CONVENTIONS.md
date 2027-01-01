@@ -2,6 +2,43 @@
 
 Part of the [changelog index](CHANGELOG.md).
 
+## Where the entry goes: the PR body
+
+Write the entry in the PR body, under a level-2 heading that reads exactly
+`Changelog`. Do not edit the files in this directory
+(`doc/adr/00000043-changelog-generated-from-pull-requests.md`).
+
+```markdown
+## Changelog
+
+Category: Removed
+
+What changed, who is affected, and whether it breaks anything.
+```
+
+- **One plain paragraph**, up to 700 characters: no list, sub-heading, table
+  or code fence. GitHub re-wraps the body when it merges, and those would
+  change meaning. No PR number either; the generator appends it.
+- **No section, or an empty one, means no entry.** Leave it empty when a reader
+  need not know about the change.
+- **The category comes from the PR title's type**: `feat` is `Added`, `fix` is
+  `Fixed`, a `!` after the type is `BREAKING`, any other conventional type is
+  `Changed`. An optional first line `Category: <name>`, alone on its line,
+  overrides it, and a title without a type needs it.
+- **Get it right before merging.** The entry is read from the merge commit, so
+  an edit to a merged PR has no effect. The `single-issue-pr` job checks the
+  section; after editing only the body or the title, re-run that job.
+
+`just release changelog-generate <version>` collects the entries when a
+version is released.
+
+**During the switch**, a PR that already hand-wrote its entry in
+`[Unreleased]` stays valid and needs no change. One PR uses one of the two,
+never both: the check refuses a section plus an edit to these files. The rules
+below still hold for those hand-written entries.
+
+## What an entry says
+
 An entry answers two questions: **what changed**, and **does it affect me**.
 Not why, not what was rejected -- the PR body is this repo's canonical
 decision record, the entry already links to it by number, and prose pasted
@@ -99,22 +136,20 @@ by bracketing it with `<!-- changelog-entry-lint: allow-begin -- <why> -->` and
 
 ## The paragraph above the first category
 
-A section may open with prose before its first `### ` heading. For the tag
-being released that paragraph is **published as written**, at the top of the
-GitHub release page above the merged entries, so write what a reader of that
-page needs -- what the release is for, what to do before their next build --
-or write nothing.
+For a final tag (`vX.Y.Z`), write a summary followed by a line starting
+with `**下游升級步驟**` and the downstream upgrade steps below it. The heading
+may include extra text. Blank lines and HTML comments alone do not count.
+Keep both parts above the first category from `changelog_categories.sh`.
 
-Do not write it to point at the RC sections. A promoted final's notes are the
-union of its own section and every `-rcN` section under it
-(`script/release/release_notes.sh`), so "the entries stay under the RC
-headings that introduced them" is a sentence about this directory's layout,
-printed on a page that already carries those entries. The assembler cannot
-tell it from a release summary -- both are prose under a section with no
-categories of its own -- and it publishes rather than guesses, because the
-alternative deletes the summary too.
+`script/release/release_notes.sh` publishes that opening text, including
+code blocks and other subheadings, then links to the series file at the
+tag. All category entries and RC sections stay in the file. The complete
+page, including the link, must fit in 125,000 bytes.
 
-An `-rcN` section's own lead is dropped unless it carries a `- ` entry: it
-says which candidate this is, which the reader of the final tag is not being
-told. A bullet under no heading is an entry that happens to sit above the
-first category, and travels to the page with the sentence introducing it.
+Check upgrade commands, workflow references and ghcr.io images for stale
+RC targets. If an intermediate version is required, name it explicitly
+in a numbered step (for example, `1. 先升到中繼版本 v0.43.0-rc9`). Only
+that step may target that RC. Source versions may mention RCs freely.
+
+An RC page keeps its own opening text and category entries. It must have
+at least one entry, and every entry must reach the page.

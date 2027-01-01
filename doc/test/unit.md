@@ -9019,6 +9019,43 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply recovers from legacy unquoted dollar-HOME in WS_PATH (#2960)` | - |
 | `apply keeps spaced, backtick, command-sub and Chinese workspace paths without running them (#2960)` | - |
 
+### test/bats/unit/setup_compose_handover_spec.bats (32)
+
+| Test | Description |
+|------|-------------|
+| `apply updates an untouched generated compose.yaml with no backup or notice (base#2852)` | - |
+| `apply after a setup.toml change updates an untouched compose.yaml with no backup (base#2852)` | - |
+| `apply updates a legacy compose.yaml without checksum when it has no extra lines (base#2852)` | - |
+| `apply replaces an empty compose.yaml without a backup or notice (base#2852)` | - |
+| `apply refuses a symlinked or directory compose.yaml and leaves everything unchanged (base#2852)` | - |
+| `apply without backing up compose.yaml does not add compose backup entries to ignore lists (base#2852)` | - |
+| `apply backs up a hand-written compose.yaml and warns with setup.toml (base#2852)` | - |
+| `apply treats the marker below the first line as hand-written compose.yaml (base#2852)` | - |
+| `apply writes a body checksum on compose.yaml and backs up an edited copy (base#2852)` | - |
+| `apply backs up a generated compose.yaml when a comment line is added (base#2852)` | - |
+| `apply backs up a legacy compose.yaml without checksum when it has extra lines (base#2852)` | - |
+| `apply keeps an existing compose.yaml.bak and takes the next number (base#2852)` | - |
+| `apply does not take a link to compose.yaml for its backup (base#2852)` | - |
+| `apply reuses an existing compose.yaml backup with identical content (base#2852)` | - |
+| `apply again after backing up compose.yaml adds no second backup (base#2852)` | - |
+| `apply keeps the backup mode no wider than compose.yaml (base#2852)` | - |
+| `apply --output backs up a hand-written compose.yaml in the output directory (base#2852)` | - |
+| `apply --quiet still warns where compose.yaml was backed up (base#2852)` | - |
+| `apply warns about compose.yaml backup in all four languages for every reason (base#2852)` | - |
+| `apply emits compose_backup_saved json log with backup and reason fields (base#2852)` | - |
+| `apply preserves both hand-written .env and hand-written compose.yaml in one commit (base#2852)` | - |
+| `apply preserves both .env.bak and compose.yaml.bak with merged ignore entries (base#2852)` | - |
+| `apply ignores compose.yaml backups in git and docker when a backup is saved (base#2852)` | - |
+| `apply rolls back everything with no staging dir left when compose backup path is a directory (base#2852)` | - |
+| `apply rolls back everything with no staging dir left when compose backup write fails (base#2852)` | - |
+| `apply restores every file when any step of saving compose.yaml fails (base#2852)` | - |
+| `apply keeps compose.yaml when a linked ignore list cannot be updated (base#2852)` | - |
+| `apply backs up a single-line .env without trailing newline starting with the generated marker when .env.local exists (base#2852)` | - |
+| `apply updates a compose.yaml holding only the generated marker without trailing newline and saves no backup (base#2852)` | - |
+| `apply updates a single-line compose.yaml without trailing newline when the checksum matches the empty body (base#2852)` | - |
+| `apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)` | - |
+| `apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)` | - |
+
 ### test/bats/unit/setup_conf_migrate_spec.bats (15)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override

@@ -145,7 +145,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included a0d828952feb 2ce90fbe5be1 -->
+<!-- sync: whats-included d24188c856ed 566642640fc1 -->
 ### 包含內容
 
 | 檔案 | 說明 |
@@ -204,9 +204,10 @@ flowchart LR
 | `dockerfile/config-gen/go.mod` | Go 設定產生器的 module（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |
 | `.github/workflows/` | 可重用 worker + base 自身 CI |
 
-測試內容採 **tool-first** 配置 -- spec 走 `test/<tool>/<category>/`
-（例如 `test/bats/unit/`）、linter 走 `test/lint/<tool>/` --
-新增一個工具就是開一個新資料夾，而非新增一個指令面。分類詞彙對齊 ISTQB
+測試 spec 採 **tool-first** 配置，放在 `test/<tool>/<category>/`
+（例如 `test/bats/unit/`）。每項 lint 檢查的 driver 位於
+`script/test/drivers/<tool>.sh`，Hadolint 讀取 `dist/.hadolint.yaml`。
+分類詞彙對齊 ISTQB
 （Unit / Integration / System / Acceptance 四個層級 + Smoke 類型）；見
 [ADR-00000018](../adr/00000018-istqb-test-taxonomy.md) 與
 [ADR-00000012](../adr/00000012-tool-first-test-layout.md)（取代 category-first
@@ -269,7 +270,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 `stop.sh` 沒有 `-t`、`setup.sh` 子指令放最前面）記錄在
 [ADR-00000040](../adr/00000040-wrapper-cli-shape.md)。
 
-<!-- sync: per-repo-runtime-configuration bbd324d78d0c 11a1ac3e1d48 -->
+<!-- sync: per-repo-runtime-configuration 1fd77ea396fd e31384b7502a -->
 ## 各 repo runtime 配置
 
 每個下游 repo 透過一個 `setup.toml` 驅動自己的 runtime 配置
@@ -309,7 +310,7 @@ dispatch 已知（有文件記載）的限制，不是 bug：
 自行刪除（拿掉最後的 `xargs` 那段只會列出檔名）：
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 <!-- sync: one-conf-15-sections 4d55ad692532 29578670866d -->
@@ -423,7 +424,7 @@ just docker setup set --local project.name myrepo-wt2
 
 開發 stack 不 emit `container_name:`，唯一的例外是 field deploy bundle（`just docker setup deploy`），它確實會寫死一個 `container_name:` —— 見 [naming.md](../guide/naming.md)。
 
-<!-- sync: when-setupsh-runs b504d77fb51e 8c76cb0ef895 -->
+<!-- sync: when-setupsh-runs 3d0b4aefc399 5efe8a34a388 -->
 ### setup.sh 什麼時候跑
 
 `setup.sh` 不會在每次 build / run 都重跑，但也不是只有你明確要求時才
@@ -431,7 +432,7 @@ just docker setup set --local project.name myrepo-wt2
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** 建完骨架自動跑一次
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** subtree pull 後透過 init.sh
-  重新產生 `.env.generated` 和 `compose.yaml`。為了能回復升級，這一步保留
+  更新 `.env.generated` 和不需備份的 `compose.yaml`。為了能回復升級，這一步保留
   `.env`、`.env.local` 和備份。下一次 `apply`、`build` 或 `run` 即使沒有
   drift 也會處理 `.env`。
 - **`just docker build --setup` / `just docker run --setup`**（或 `-s`）— 手動觸發重跑
@@ -440,6 +441,8 @@ just docker setup set --local project.name myrepo-wt2
   `--setup`
 - **Drift**：其他情況下，build 與 run 會跑 `setup.sh check-drift` — 見
   [Drift 偵測](#drift-偵測)
+
+升級時，手寫或改過的 `compose.yaml` 留到下次 apply、build 或 run 才處理。取代前會備份為 `compose.yaml.bak`（必要時加編號）並提示。請將需要的設定寫入 `setup.toml`。舊檔沒有檢查碼且有新檔缺少的內容時也會備份。
 
 > **Fresh-clone lint 覆蓋率（#216）**：`just docker run` 在本機沒 image
 > cached 時會走 Compose auto-build — 但 auto-build **只 build
@@ -479,7 +482,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 修改。帶 `--setup` 可以立刻強制重生，在 TTY 下會先開
 `setup_tui.sh`。
 
-<!-- sync: setupsh-subcommands d9bac80224aa 1e2e29e35e22 -->
+<!-- sync: setupsh-subcommands 6739fe94c8eb 0b7c688b58d2 -->
 ### setup.sh 子指令
 
 `setup.sh` 是 git 風格的後端，提供明確的子指令，入口是
@@ -489,7 +492,7 @@ tree 和主機比對。每個有變動的項目都會顯示警告，不會阻擋
 | 子指令 | 用途 |
 |---|---|
 | `apply` | 從 setup.toml 和系統偵測結果重新產生 `.env`、`.env.generated` 和 `compose.yaml`，保留既有的 `.env.local` |
-| `check-drift` | 同步回 0、漂移回 1（漂移描述印到 stderr） |
+| `check-drift` | 同步時回傳 0，設定漂移或有待搬移的舊設定檔時回傳 1（原因寫到 stderr） |
 | `set <section>.<key> <value>` | 寫單一鍵值。`--local` 改寫 gitignored 的 `setup.local.toml` 而非已 commit 的 `setup.toml`；不加時，若寫的 section 已被 `setup.local.toml` 定義會指名警告 |
 | `show <section>[.<key>]` | 讀單鍵或整 section |
 | `list [<section>]` | key = value 形式的 dump |
@@ -543,7 +546,7 @@ apply 會建立只有註解的 `.env.local`，供你填入設定。
 <!-- sync: upgrading 56de8c94ebd2 e24746b65253 -->
 ## 升級
 
-<!-- sync: updating ae81d427ed0c 05d4a7d94029 -->
+<!-- sync: updating 8103b6135a7e 3c56fcadfce5 -->
 ### 更新
 
 前置條件：`git config user.name` / `user.email` 必須有設，working tree
@@ -581,7 +584,7 @@ just base upgrade v0.3.0
    migration、把 `.gitignore` 同步到 canonical entry set、
    `git rm --cached` 已經變成 derived artifact 的舊 tracked 檔
    （`.env.generated`、`compose.yaml`、…），最後呼叫 `setup.sh apply`
-   重生 `.env.generated` + `compose.yaml`
+   重生 `.env.generated` + `compose.yaml`（需備份時保留原 compose 檔）
 4. `sed` 改寫 `.github/workflows/main.yaml` 裡每一個在同一行緊接於 `uses:`
    後面（註解中的也算）的
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref，連同步驟 3
