@@ -231,3 +231,11 @@ esac'
   run _daemon_holds
   assert_output ""
 }
+
+@test "a system run names its builder to the suite in BASE_SYSTEM_BUILDER (base#2660)" {
+  _suite 'echo "${BASE_SYSTEM_BUILDER:-}" > "${DAEMON}/named"; ls "${DAEMON}/builder" > "${DAEMON}/held"'
+  run _run_suite
+  assert_success
+  assert [ -s "${DAEMON}/held" ]
+  assert_equal "$(cat "${DAEMON}/named")" "$(cat "${DAEMON}/held")"
+}
