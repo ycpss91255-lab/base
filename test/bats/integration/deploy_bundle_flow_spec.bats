@@ -915,3 +915,116 @@ _assert_record_content_backed_up() {
   _assert_record_content_backed_up '%s  README note\n' "$lower"
   _assert_record_content_backed_up '\n'
 }
+
+_reject_local_record_link() {
+  printf 'LOCAL=keep\n' > "$BUNDLE/.generated.sha256"
+  chmod 600 "$BUNDLE/.generated.sha256"
+  ln -sf "$1" "$BUNDLE/.env.local"
+  _reject_record_path '[Ll]ink|[Pp]oint|[Rr]esolv'
+  assert_equal "$(stat -Lc %a "$BUNDLE/.env.local")" 600
+}
+
+@test "deploy flow: reject .env.local pointing directly to the checksum record (#2925)" {
+  _reject_local_record_link .generated.sha256
+}
+
+@test "deploy flow: reject .env.local pointing through another link to the checksum record (#2925)" {
+  ln -s .generated.sha256 "$BUNDLE/intermediate"
+  _reject_local_record_link intermediate
+}
+
+_check_existing_file_error() {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'edited\n' > "$BUNDLE/compose.yaml"
+  printf 'edited\n' > "$BUNDLE/config/camera.yaml"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  chmod +x "$SHIM/$1"
+  _rerun_bundle
+  assert_equal "$status" "$2"
+  assert_output --partial "$3"
+  assert_output --regexp "$4"
+  _assert_existing_bundle_intact
+}
+
+_stub_existing_hash() {
+  export HASH_ACTION="$1"
+  cat > "$SHIM/sha256sum" <<'SH'
+#!/usr/bin/env bash
+if [[ /dev/stdin -ef "$BUNDLE/compose.yaml" ]]; then
+  if [[ "$HASH_ACTION" == invalid ]]; then
+    echo invalid
+    exit 0
+  fi
+  exit 42
+fi
+command -p sha256sum "$@"
+SH
+}
+
+@test "deploy flow: preserve sha256sum failure on an existing file (#2925)" {
+  _stub_existing_hash fail
+  _check_existing_file_error sha256sum 42 compose.yaml 'sha256sum|[Hh]ash|[Dd]igest|[Cc]hecksum'
+}
+
+@test "deploy flow: reject malformed sha256sum output for an existing file (#2925)" {
+  _stub_existing_hash invalid
+  _check_existing_file_error sha256sum 1 compose.yaml '[Ii]nvalid|[Mm]alformed|[Oo]utput|[Ff]ormat'
+}
+
+@test "deploy flow: preserve a checksum entry lookup failure (#2925)" {
+  cat > "$SHIM/grep" <<'SH'
+#!/usr/bin/env bash
+if [[ "$1" == -F && "$3" == "$BUNDLE/.generated.sha256" ]]; then
+  exit 23
+fi
+command -p grep "$@"
+SH
+  _check_existing_file_error grep 23 "$BUNDLE/.generated.sha256" '[Rr]ead|[Ll]ookup|grep'
+}
+
+_check_local_hard_link() {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local target="$BUNDLE/$1"
+  [ -f "$target" ]
+  printf 'LOCAL=keep\n' > "$BUNDLE/.env.local"
+  chmod 600 "$BUNDLE/.env.local"
+  cp "$BUNDLE/.env.local" "$TMP_ROOT/expected"
+  ln -f "$BUNDLE/.env.local" "$target"
+  _rerun_bundle
+  assert_success
+  cmp "$TMP_ROOT/expected" "$BUNDLE/.env.local"
+  assert_equal "$(stat -Lc %a "$BUNDLE/.env.local")" 600
+  refute cmp -s "$TMP_ROOT/expected" "$target"
+}
+
+@test "deploy flow: preserve .env.local hard linked to compose.yaml (#2925)" {
+  _check_local_hard_link compose.yaml
+}
+
+@test "deploy flow: preserve .env.local hard linked to deploy.sh (#2925)" {
+  _check_local_hard_link deploy.sh
+}
+
+@test "deploy flow: preserve .env.local hard linked to .env (#2925)" {
+  _check_local_hard_link .env
+}
+
+@test "deploy flow: preserve .env.local hard linked to README (#2925)" {
+  _check_local_hard_link README
+}
+
+@test "deploy flow: preserve .env.local hard linked to Dockerfile.deploy (#2925)" {
+  _check_local_hard_link Dockerfile.deploy
+}
+
+@test "deploy flow: preserve .env.local hard linked to .generated.sha256 (#2925)" {
+  _check_local_hard_link .generated.sha256
+}
+
+@test "deploy flow: preserve .env.local hard linked to image.tar.xz (#2925)" {
+  _check_local_hard_link image.tar.xz
+}
+
+@test "deploy flow: preserve .env.local hard linked to config/camera.yaml (#2925)" {
+  _check_local_hard_link config/camera.yaml
+}
