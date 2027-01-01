@@ -96,3 +96,34 @@ _assert_scaffolded_without_git() {
   [[ ! -e "${SEEN_DIR}/base" && ! -e "${SEEN_DIR}/just.calls" ]] \
     || fail "acceptance.sh continued after a failed copy: ${output}"
 }
+
+teardown() {
+  _stop_remover
+}
+
+_remove_locks_once_copied() {
+  touch "${CHECKOUT}/.git/index.lock" "${CHECKOUT}/.git"/index.lock.{1..5000}
+  (
+    cd "${CHECKOUT}/.git" || exit 1
+    until compgen -G "${BATS_TEST_TMPDIR}/tmp/*/*/.base/.git/index.lock*"; do
+      [[ ! -e "${BATS_TEST_TMPDIR}/remover.stop" ]] || exit 0
+    done
+    rm -f index.lock index.lock.{1..5000}
+  ) > /dev/null 2>&1 3>&- &
+  REMOVER_PID=$!
+}
+
+_stop_remover() {
+  [[ -n "${REMOVER_PID:-}" ]] || return 0
+  touch "${BATS_TEST_TMPDIR}/remover.stop"
+  wait "${REMOVER_PID}" || true
+  REMOVER_PID=""
+}
+
+@test "acceptance scaffold: continues when .git lock files vanish during the copy (#3285)" {
+  _make_git_dir
+  _remove_locks_once_copied
+  _run_acceptance
+  _stop_remover
+  _assert_scaffolded_without_git
+}
