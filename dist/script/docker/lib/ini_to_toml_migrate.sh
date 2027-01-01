@@ -862,16 +862,51 @@ _ini_local_notice() {
   _log_warn setup ini_local_settings "display=${_text}${_names:+: ${_names}}" "reason=$3" >&2
 }
 
+_ini_local_kept() {
+  local _text _src="${1##*/}" _dst=setup.local.toml
+  case "$2:${_LANG:-en}" in
+    git:zh-TW) _text="無法確認 Git 追蹤狀態，已保留 ${_src}。${_dst} 生效" ;;
+    git:zh-CN) _text="无法确认 Git 跟踪状态，已保留 ${_src}。${_dst} 生效" ;;
+    git:ja) _text="Git の追跡状態を確認できないため ${_src} を保持しました。${_dst} が有効です" ;;
+    git:*) _text="Could not verify Git tracking. Kept ${_src}. ${_dst} is in effect" ;;
+    changed:zh-TW) _text="${_src} 在轉換期間有變動，已保留原檔。${_dst} 生效" ;;
+    changed:zh-CN) _text="${_src} 在转换期间有变动，已保留原文件。${_dst} 生效" ;;
+    changed:ja) _text="変換中に ${_src} が変更されたため保持しました。${_dst} が有効です" ;;
+    changed:*) _text="${_src} changed during conversion and was kept. ${_dst} is in effect" ;;
+  esac
+  _log_warn setup ini_local_settings "display=${_text}" "reason=$2" >&2
+}
+
+_ini_local_unchanged() {
+  [[ ! -L "$1" && "$(_ini_digest "$1")" == "$2" ]]
+}
+
 _ini_local_retire() {
-  local _ini="$1" _bak
-  [[ ! -L "${_ini}" && "$(_ini_digest "${_ini}")" == "$2" ]] || return 1
-  if git -C "${_ini%/*}" ls-files --error-unmatch -- "${_ini##*/}" >/dev/null 2>&1; then
-    _ini_local_notice "${_ini}" "${_ini%/*}/setup.local.toml" both
-    return 0
+  local _ini="$1" _bak _dir
+  if ! _ini_local_unchanged "$@"; then
+    _ini_local_kept "$1" changed
+    return
+  fi
+  _dir="$(cd -- "${_ini%/*}" && pwd -P)" || return 1
+  while [[ "${_dir}" != / && ! -e "${_dir}/.git" ]]; do
+    _dir="${_dir%/*}"
+    _dir="${_dir:-/}"
+  done
+  if [[ -e "${_dir}/.git" ]]; then
+    if git -C "${_ini%/*}" ls-files --error-unmatch -- "${_ini##*/}" >/dev/null 2>&1; then
+      _ini_local_notice "${_ini}" "${_ini%/*}/setup.local.toml" both
+      return 0
+    elif (( $? != 1 )); then
+      _ini_local_kept "$1" git
+      return
+    fi
   fi
   _bak="$(_config_backup_path "${_ini}")" || return 1
   _config_backup setup "${_ini}" 1 || return 1
-  _config_backup_is_copy "${_ini}" "${_bak}" || return 1
+  if ! _config_backup_is_copy "${_ini}" "${_bak}" || ! _ini_local_unchanged "$@"; then
+    _ini_local_kept "$1" changed
+    return
+  fi
   rm -f -- "${_ini}" || return 1
   _log_warn setup ini_to_toml_migrated \
     "display=$(_ini_to_toml_migrated_message "${_ini##*/}" setup.local.toml "${_bak}" "${_ini}")" >&2
