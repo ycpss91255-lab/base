@@ -120,3 +120,27 @@ _assert_no_values() {
   _ok apply
   _assert_in 888m compose.yaml
 }
+
+@test "apply converts .setup.conf.local, uses its settings and keeps the original as a backup (base#2853)" {
+  _old_shm
+  _ok apply
+  _assert_in 777m compose.yaml
+  _assert_in 'shm_size = "777m"' "${_NEW}"
+  _assert_retired_to "${_OLD}.bak"
+}
+
+@test "apply --quiet still says where the settings and the original went (base#2853)" {
+  _old_shm
+  _ok apply --quiet
+  assert_output --partial "${_NEW}"
+  assert_output --partial "${_OLD}.bak"
+}
+
+@test "apply does not overwrite an earlier .setup.conf.local.bak (base#2853)" {
+  _old_shm
+  echo older > "${TEMP_DIR}/${_OLD}.bak"
+  _ok apply
+  _assert_retired_to "${_OLD}.bak.1"
+  run cat "${TEMP_DIR}/${_OLD}.bak"
+  assert_output older
+}
