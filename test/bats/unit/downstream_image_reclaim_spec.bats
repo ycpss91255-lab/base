@@ -679,3 +679,22 @@ EOS
   _assert_removed
   assert_success
 }
+
+@test "project prune protects the local image name when the owner is cleared despite caller value (base#1598)" {
+  local _path="${WS}/ownerless" _name _ref _opt
+  _name="isaac-ownerless-$(_hash8 "${_path}")"
+  _ref="local/${_name}:devel"
+  _checkout "${_path}" "${_name}"
+  printf 'DOCKER_HUB_USER=\nIMAGE_NAME=%s\n' "${_name}" > "${_path}/.env.generated"
+  _build "${_path}"
+  rm -rf "${_path}"
+  _image "${_ref}" "${_path}"
+  printf 'DOCKER_HUB_USER=""\nIMAGE_NAME=%s\n' "${_name}" > "${RUNNER}/.env.generated"
+  export DOCKER_HUB_USER=alice
+  for _opt in --dry-run ''; do
+    _prune ${_opt:+"${_opt}"}
+    _assert_removed
+    assert_success
+    refute_output --partial "${_ref}"
+  done
+}
