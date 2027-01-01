@@ -246,3 +246,27 @@ _sweep() {
     refute_output --partial '--orphan-projects'
   done
 }
+
+@test "prune --orphan-projects removes a proven image at once and prints its name, size and path (base#1598)" {
+  _gone_image first '' 60
+  local _first="${REF}" _first_path="${GONE}"
+  _gone_image second "isaac-second-$(_hash12_newline "${WS}/second")" 60 2000000000 2GB
+  _checkout "${WS}/alive" "isaac-alive-$(_hash8 "${WS}/alive")"
+  _build "${WS}/alive"
+  _image "alice/isaac-alive-$(_hash8 "${WS}/alive"):devel" "${WS}/alive"
+  _prune
+  assert_success
+  _assert_removed "${_first}" "${REF}"
+  _assert_line_has "${_first}" 31GB "${_first_path}"
+  _assert_line_has "${REF}" 2GB "${GONE}"
+}
+
+@test "prune --orphan-projects removes an image whose other record is a deleted checkout too (base#1598)" {
+  _gone_image twice '' 60
+  _checkout "${WS}/twin" "$(basename "${REF%:*}")"
+  _build "${WS}/twin"
+  rm -rf "${WS}/twin"
+  _prune
+  assert_success
+  _assert_removed "${REF}"
+}
