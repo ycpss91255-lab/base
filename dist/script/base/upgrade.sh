@@ -154,6 +154,9 @@ readonly TEMPLATE_REL
 CONSUMER_REL="${TEMPLATE_REL%"${SUBTREE_ROOT##*/}"}"
 readonly CONSUMER_REL
 
+if [[ -n "${FILE_PATH:-}" && "${FILE_PATH}" != /* ]]; then
+  FILE_PATH="${REPO_ROOT}/${FILE_PATH}"
+fi
 cd "${GIT_ROOT}"
 
 # _log <event> <message...>

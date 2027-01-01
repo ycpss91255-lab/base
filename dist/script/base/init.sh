@@ -1095,6 +1095,36 @@ _init_snapshot_index() {
       >> "${_INIT_ROLLBACK_DIR}/index" \
       || _error "cannot record the index entries of '${_pathspec}' (from canonical .gitignore entry '${_entry}') before the resync: git ls-files refused the pathspec, or the snapshot could not be written"
   done < <(_canonical_gitignore_entries)
+  for _pathspec in "$(_setup_conf_legacy_rel)" .setup.conf; do
+    _init_config_index "${_pathspec}" > "${_INIT_ROLLBACK_DIR}/index-${_pathspec##*/}" \
+      || _error "cannot record '${_pathspec}' before the resync: git ls-files failed or the snapshot could not be written"
+  done
+}
+
+_init_config_index() {
+  _git_literal_paths -C "${REPO_ROOT}" ls-files --full-name -s -z -- "$1"
+}
+
+_init_restore_config_index() {
+  local _path _saved _rc _current="${_INIT_ROLLBACK_DIR}/index-current"
+  for _path in "$(_setup_conf_legacy_rel)" .setup.conf; do
+    _saved="${_INIT_ROLLBACK_DIR}/index-${_path##*/}"
+    [[ -f "${_saved}" ]] || continue
+    _init_config_index "${_path}" > "${_current}" || return 1
+    _rc=0
+    cmp -s "${_saved}" "${_current}" || _rc=$?
+    (( _rc == 0 )) && continue
+    (( _rc == 1 )) || return 1
+    if [[ -s "${_saved}" ]]; then
+      git -C "${REPO_ROOT}" update-index -z --index-info < "${_saved}" || return 1
+    else
+      git -C "${REPO_ROOT}" update-index --force-remove -- "${_path}" || return 1
+    fi
+  done
+}
+
+_init_git_prefix() {
+  [[ -e "${REPO_ROOT}/.git" ]] || git -C "${REPO_ROOT}" rev-parse --show-prefix
 }
 
 # _init_restore_tree
@@ -1163,7 +1193,7 @@ _init_restore_index() {
 
   local _entry _path _prefix
   local -a _readd=()
-  _prefix="$(git -C "${REPO_ROOT}" rev-parse --show-prefix)" || return 1
+  _prefix="$(_init_git_prefix)" || return 1
   while IFS= read -r -d '' _entry; do
     [[ -n "${_entry}" ]] || continue
     _path="${_entry#*$'\t'}"
@@ -1227,6 +1257,7 @@ _init_rollback_trap() {
   _log_err init init_rollback "display=resync failed (exit ${_status}); restoring the consumer files it had already rewritten." "status=${_status}"
   local _rc=0
   _init_restore_tree || _rc=1
+  _init_restore_config_index || _rc=1
   _init_restore_index || _rc=1
   if (( _rc != 0 )); then
     _log_err init init_rollback_failed "display=rollback FAILED -- the working tree is NOT restored. The pre-resync copy is kept at ${_INIT_ROLLBACK_DIR}; restore it by hand with: cp -a ${_INIT_ROLLBACK_DIR}/tree/. ${REPO_ROOT}/" "snapshot=${_INIT_ROLLBACK_DIR}"
@@ -1271,7 +1302,7 @@ _init_defer_env() {
   if [[ "${_WRAPPER_VERB:-}" != upgrade ]]; then
     _init_legacy_upgrade_parent || return 1
   fi
-  _prefix="$(git -C "${REPO_ROOT}" rev-parse --show-prefix)" || return 1
+  _prefix="$(_init_git_prefix)" || return 1
   _prefix+="${TEMPLATE_REL}"
   [[ "$(git -C "${REPO_ROOT}" cat-file -t "HEAD^1:${_prefix}" 2>/dev/null)" == tree ]] || return 1
   _message="$(git -C "${REPO_ROOT}" log -1 --format=%B HEAD^2 2>/dev/null)" || return 1
