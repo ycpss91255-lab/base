@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **864 tests**.
+Integration specs under `test/bats/integration/`: **884 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -59,6 +59,28 @@ together, and a caller that grants nothing beyond `contents: read` passes.
 |------|-------------|
 | `real just: install twice makes no backup, uninstall removes all three (#2956)` | - |
 | `real just: a user's own files survive install and uninstall (#2956)` | - |
+
+### test/bats/integration/compose_handover_spec.bats (17)
+
+| Test | Description |
+|------|-------------|
+| `upgrade regenerates an untouched generated compose.yaml without backup (base#2852)` | - |
+| `upgrade regenerates an empty compose.yaml without backup (base#2852)` | - |
+| `upgrade generates a missing compose.yaml without backup (base#2852)` | - |
+| `build on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
+| `run on first use without .env.generated backs up hand-written compose.yaml and continues (base#2852)` | - |
+| `build on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `run on config drift backs up an edited generated compose.yaml and continues (base#2852)` | - |
+| `init on a first install backs up a hand-written compose.yaml and warns (base#2852)` | - |
+| `init on a first install keeps both hand-written .env and hand-written compose.yaml (base#2852)` | - |
+| `upgrade leaves a hand-written compose.yaml untouched until the first build backs it up (base#2852)` | - |
+| `upgrade leaves an edited compose.yaml untouched until the first apply backs it up (base#2852)` | - |
+| `upgrade leaves a hand-written compose.yaml untouched until the first run backs it up (base#2852)` | - |
+| `upgrade that fails after resync restores a hand-written compose.yaml unchanged (base#2852)` | - |
+| `upgrade writes setup.toml changes into an untouched compose.yaml and build stays silent (base#2852)` | - |
+| `upgrade updates a compose.yaml without checksum that has no extra lines (base#2852)` | - |
+| `upgrade leaves a compose.yaml without checksum but with extra lines until the first build backs it up (base#2852)` | - |
+| `apply backs up a compose.yaml written while it waits for the repo lock (base#2852)` | - |
 
 ### test/bats/integration/compose_host_identity_spec.bats (5)
 
@@ -1584,7 +1606,7 @@ costs this repo nothing.
 | `the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)` | - |
 | `the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)` | - |
 
-### test/bats/integration/release_archive_contract_spec.bats (11)
+### test/bats/integration/release_archive_contract_spec.bats (14)
 
 Drives `script/ci/release-archive.sh` against the REAL shipped payload
 manifest (`script/ci/release/archive.manifest`) over synthesised consumer
@@ -1607,6 +1629,9 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+| `archive manifest: archives consumer root justfile symlink and setup.toml (#3017)` | Consumers run `just setup` from an unpacked archive; root `justfile` symlinks through `script/justfile` into `.base/`, and `setup.toml` holds the repo's committed configuration (#3017) |
+| `archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)` | Standard consumer files are optional so older or custom layouts still cut a release, while naming both absent paths in the tag log (#3017) |
+| `archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)` | Prevents the manifest's unarchived-files note from contradicting the payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017) |
 
 ### test/bats/integration/setup_set_comments_spec.bats (3)
 
