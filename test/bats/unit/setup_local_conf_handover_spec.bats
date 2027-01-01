@@ -144,3 +144,15 @@ _assert_no_values() {
   run cat "${TEMP_DIR}/${_OLD}.bak"
   assert_output older
 }
+
+@test "a failed write keeps .setup.conf.local in place and the next apply uses it (base#2853)" {
+  _old_shm
+  mkdir "${TEMP_DIR}/compose.yaml"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_failure
+  _assert_untouched
+  rmdir "${TEMP_DIR}/compose.yaml"
+  _ok apply
+  _assert_in 777m compose.yaml
+  _assert_retired_to "${_OLD}.bak"
+}

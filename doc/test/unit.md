@@ -9303,7 +9303,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (8)
+### test/bats/unit/setup_local_conf_handover_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -9315,6 +9315,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply converts .setup.conf.local, uses its settings and keeps the original as a backup (base#2853)` | - |
 | `apply --quiet still says where the settings and the original went (base#2853)` | - |
 | `apply does not overwrite an earlier .setup.conf.local.bak (base#2853)` | - |
+| `a failed write keeps .setup.conf.local in place and the next apply uses it (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
