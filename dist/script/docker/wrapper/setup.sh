@@ -93,6 +93,10 @@ _setup_msg_errors() {
     zh-CN:section_not_found) echo "找不到 section" ;;
     ja:section_not_found)    echo "section が見つかりません" ;;
     *:section_not_found)     echo "Section not found" ;;
+    zh-TW:group_name_invalid)   echo "不是有效的群組名稱：須為 1 到 32 個字元，不含空白或 ' \" \` ; & | < > ( , : )，\$ 只能出現在結尾，不可全為數字，開頭不可為 - + ~" ;;
+    zh-CN:group_name_invalid)   echo "不是有效的群组名称：须为 1 到 32 个字符，不含空白或 ' \" \` ; & | < > ( , : )，\$ 只能出现在结尾，不可全为数字，开头不可为 - + ~" ;;
+    ja:group_name_invalid)      echo "有効なグループ名ではありません。1〜32 文字で、空白と ' \" \` ; & | < > ( , : ) を含まず、\$ は末尾にのみ使用でき、数字だけではなく、- + ~ で始まらない必要があります" ;;
+    *:group_name_invalid)       echo "not a valid group name: it must be 1-32 characters with no space or ' \" \` ; & | < > ( , : ), may contain \$ only at the end, must not be all digits, and must not start with - + ~" ;;
   esac
 }
 
@@ -106,6 +110,14 @@ _setup_msg_warnings() {
     zh-CN:empty_repo_conf) echo "repo 的 setup.toml 没有任何 section 覆写 — 全部 section 将使用模板默认值" ;;
     ja:empty_repo_conf)    echo "repo の setup.toml にセクション上書きがありません — 全ての section でテンプレートのデフォルト値を使用します" ;;
     *:empty_repo_conf)     echo "per-repo setup.toml has no section overrides — using template defaults for all sections" ;;
+    zh-TW:env_lines_skipped) echo "已略過舊設定檔中無法解析的行" ;;
+    zh-CN:env_lines_skipped) echo "已跳过旧配置文件中无法解析的行" ;;
+    ja:env_lines_skipped)    echo "以前の設定ファイルで解析できない行をスキップしました" ;;
+    *:env_lines_skipped)     echo "Skipped unparseable lines in the previous configuration file" ;;
+    zh-TW:group_name_replaced) echo "主要群組的名稱不能在容器內使用，改用其他名稱；GID 不變，檔案權限不受影響" ;;
+    zh-CN:group_name_replaced) echo "主要群组的名称不能在容器内使用，改用其他名称；GID 不变，文件权限不受影响" ;;
+    ja:group_name_replaced)    echo "プライマリグループ名はコンテナ内で使えないため別の名前を使います。GID は変わらず、ファイルの権限に影響はありません" ;;
+    *:group_name_replaced)     echo "the primary group's name cannot be used inside the container, so another one is used; the GID is unchanged and file permissions are not affected" ;;
   esac
 }
 
@@ -244,9 +256,6 @@ fi
 
 # ════════════════════════════════════════════════════════════════════
 # usage
-#
-# Prints CLI help. Phase A: English-only text; case scaffolding is in
-# place so per-language translations can be added without restructuring.
 # ════════════════════════════════════════════════════════════════════
 usage() {
   case "${_LANG}" in
@@ -256,20 +265,37 @@ Usage: ./setup.sh [<subcommand>] [-h|--help] [--base-path <path>] [--lang <en|zh
 
 Regenerate .env / .env.generated / compose.yaml from setup.toml + system
 detection. The standard name is ours, a suffix marks a local variant:
-`.env` is regenerated here, and `.env.local` is yours -- scaffolded once,
-never rewritten, and loaded after `.env` so its keys win.
+`.env` is regenerated here. Compose loads `.env.local` last, so its keys win.
+If you have a nonempty hand-written `.env`, apply moves it to `.env.local`
+or backs it up if `.env.local` already exists. Apply also backs up edits
+to a generated `.env`. Copy settings you need from `.env.bak` or the
+numbered backup into `.env.local`.
 Normally invoked indirectly via `./build.sh --setup` or `./setup_tui.sh`
 Save; run directly for non-interactive / scripted / CI use.
 
 Subcommands:
   apply         Regenerate .env / .env.generated / compose.yaml.
+                Before replacing a handwritten or edited compose.yaml,
+                save compose.yaml.bak (numbered if needed) and warn even
+                in quiet mode. Put settings you need in setup.toml.
+                Upgrade defers this until the next apply, build or run.
                 A bare ./setup.sh (no subcommand) prints this help;
                 name `apply` explicitly to regenerate.
-  check-drift   Compare current system / setup.toml against
-                .env.generated's SETUP_* metadata. Exit 0 when in sync,
-                exit 1 (with drift descriptions on stderr) when a regen
-                is needed.
-                Used by build.sh / run.sh to decide auto-regen.
+EOF
+      case "${_LANG}" in
+        zh-TW) echo '  check-drift   設定同步時回傳 0。需要重新產生設定或有待搬移的舊設定檔時回傳 1，原因寫到 stderr。
+                build.sh 和 run.sh 依此判斷是否自動重新產生設定。' ;;
+        zh-CN) echo '  check-drift   设置同步时返回 0。需要重新生成配置或有待移动的旧配置文件时返回 1，原因写到 stderr。
+                build.sh 和 run.sh 据此判断是否自动重新生成配置。' ;;
+        ja) echo '  check-drift   同期済みなら 0、再生成が必要な場合や移動待ちの旧設定ファイルがある場合は 1 を返し、理由を stderr に出力します。
+                build.sh と run.sh はこの結果から自動再生成の要否を判断します。' ;;
+        *) echo "  check-drift   Compare current system / setup.toml against
+                .env.generated's SETUP_* metadata. Exit 0 when in sync.
+                Exit 1 if regeneration is needed or old configuration
+                files await backup. Reasons are printed on stderr.
+                Used by build.sh / run.sh to decide auto-regen." ;;
+      esac >&2
+      cat >&2 <<'EOF'
   set <section>.<key> <value> [--local]
                 Write a single value into <base-path>/setup.toml
                 (creates the section / key if missing). Validates
@@ -415,7 +441,11 @@ Apply-only options (ADR-00000036):
                         `[[volumes]]` entry) is refused instead, and the
                         plain `apply` settles it. A missing absolute
                         source triggers this rewrite only for a workspace
-                        mount targeting /home/<user>/work or /work.
+                        mount targeting /home/<user>/work or /work
+                        supplied by setup.toml itself. If setup.local.toml
+                        or the file selected by --local-conf supplies the
+                        stale mount, --output proceeds with a warning and
+                        leaves both configuration files unchanged.
 
 Outputs (apply only — both derived artifacts, gitignored):
   <output>/.env.generated   Resolved variables + SETUP_* drift metadata
