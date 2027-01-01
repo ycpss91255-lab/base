@@ -104,3 +104,27 @@ teardown() {
     _assert_removed
   done
 }
+
+@test "prune --orphan-projects keeps every tag of an image a container uses, running or stopped (base#1598)" {
+  local _state _id _second
+  _gone_image used
+  _second="${REF%:*}:test"
+  _id="$(printf '%s' "${REF}" | _sha)"
+  _image "${_second}" "${GONE}" 86400 31000000000 31GB "${_id}"
+  for _state in running exited; do
+    : > "${DOCKER_DB}/containers"
+    _container "${REF}" "${_state}"
+    _prune
+    assert_success
+    _assert_removed
+  done
+}
+
+@test "prune --orphan-projects keeps the image when it cannot ask which containers use it (base#1598)" {
+  _gone_image asked '' 60
+  DOCKER_FAIL=ps-image _prune
+  _assert_removed
+  _prune
+  assert_success
+  _assert_removed "${REF}"
+}

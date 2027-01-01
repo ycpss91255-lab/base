@@ -3954,13 +3954,20 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (3)
+### test/bats/unit/downstream_image_reclaim_spec.bats (10)
 
 | Test | Description |
 |------|-------------|
 | `_compose_project hands compose the physical path of its own checkout, whatever the caller exported (base#1598)` | - |
 | `_compose_project keeps one record per checkout and writes none on a dry run (base#1598)` | - |
 | `_compose_project keeps the record under HOME when XDG_STATE_HOME is unset (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose checkout sat on another mount point (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose checkout sat on another filesystem (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose parent directory it may not enter (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose checkout has no record (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose record is damaged (base#1598)` | - |
+| `prune --orphan-projects keeps every tag of an image a container uses, running or stopped (base#1598)` | - |
+| `prune --orphan-projects keeps the image when it cannot ask which containers use it (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
