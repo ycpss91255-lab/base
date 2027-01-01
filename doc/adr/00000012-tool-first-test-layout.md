@@ -19,6 +19,17 @@
 > category names *inside* `test/<tool>/` changes. Read the directory
 > examples below as `unit / integration / system / acceptance / smoke`.
 
+> **Amendment (base#2551, 2026-12-30):** The proposed `test/lint/<tool>/`
+> layout was never implemented. The runner does not use directory
+> presence to select linters. Each check has a driver at
+> `script/test/drivers/<tool>.sh`. Hadolint reads `dist/.hadolint.yaml`.
+> The tool-first spec layout `test/<tool>/<category>/` still applies.
+> This supersedes the lint portion of the #781 amendment above.
+> ShellCheck has no `.shellcheckrc`. Its scope and flags are set in
+> `script/test/drivers/shellcheck.sh`. The proposed changes to the
+> consumer Dockerfile's lint-stage COPY, the Hadolint config in
+> `self-test.yaml`, and init/upgrade references never took place.
+
 ## Context
 
 ADR-00000004 chose a **category-first** test layout
