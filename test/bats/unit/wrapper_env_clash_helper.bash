@@ -42,7 +42,7 @@ setup() {
   mock_cmd docker '{ printf "docker"; printf " %q" "$@"; printf "\n"; } >> "${DOCKER_LOG}"
 case "${1} ${2-}" in
   "images "*) echo "mockuser/app-gone:latest" ;;
-  "image inspect") echo "sha256:0000" ;;
+  "image inspect") echo "mock-image-id" ;;
   "compose "*)
     if [[ " $* " == *" ps --status running "* ]]; then
       [[ "${SERVICE_RUNNING}" != true ]] || echo "cid"
