@@ -785,3 +785,37 @@ _fail_retirement() {
   run grep -F 777m "${TEMP_DIR}/compose.yaml"
   assert_failure
 }
+
+@test "set --local completes the edit despite invalid team settings (base#2853)" {
+  _team_error
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok set --local network.ipc shareable
+  refute_output --partial "Could not convert"
+  _team
+  _ok apply
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "add --local completes the edit despite invalid team settings (base#2853)" {
+  _team_error
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok add --local environment.env NEW_TWO=two
+  refute_output --partial "Could not convert"
+  _team
+  _ok apply
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in "NEW_TWO='two'" .env
+}
+
+@test "remove --local completes the edit despite invalid team settings (base#2853)" {
+  _team_error
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok remove --local resources.shm_size
+  refute_output --partial "Could not convert"
+  _team
+  _ok apply
+  _assert_in "OLD_ONE='one'" .env
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
