@@ -941,7 +941,7 @@ _upgrade() {
     [[ -n "${_moved}" ]] \
       && _ref_note+=$'\n'"- main.yaml: moved to ${BASE_UPSTREAM_SLUG}: ${_moved}"
     _collect_left_worker_refs "${main_yaml}" "${target_ver}" "${_target_sha}"
-    git --literal-pathspecs add "${main_yaml}"
+    _git_literal_paths add "${main_yaml}"
   fi
 
   # Step 5: heal downstream Dockerfile / entrypoint drift via the declarative
@@ -971,15 +971,15 @@ _upgrade() {
   fi
   # Stage any files the migrations rewrote (Dockerfile + the sibling
   # entrypoint, when present) so they land in the same commit below.
-  [[ -f "${_dockerfile}" ]] && git --literal-pathspecs add "${_dockerfile}"
-  [[ -f "${REPO_ROOT}/script/entrypoint.sh" ]] && git --literal-pathspecs add "${REPO_ROOT}/script/entrypoint.sh"
+  [[ -f "${_dockerfile}" ]] && _git_literal_paths add "${_dockerfile}"
+  [[ -f "${REPO_ROOT}/script/entrypoint.sh" ]] && _git_literal_paths add "${REPO_ROOT}/script/entrypoint.sh"
 
   # Step 3 ran init.sh which (re-)synced .gitignore via lib/gitignore.sh
   # and `git rm --cached`-ed any tracked-but-now-derived artifacts
   # The .gitignore mutation is unstaged; the rm is index-staged.
   # Stage .gitignore so both land in the same commit.
   if [[ -f "${REPO_ROOT}/.gitignore" ]]; then
-    git --literal-pathspecs add "${REPO_ROOT}/.gitignore"
+    _git_literal_paths add "${REPO_ROOT}/.gitignore"
   fi
 
   # Commit workflow + .gitignore + index removals together

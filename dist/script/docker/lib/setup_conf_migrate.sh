@@ -91,6 +91,8 @@ _DOCKER_LIB_SETUP_CONF_MIGRATE_SOURCED=1
 _setup_conf_migrate_lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 # shellcheck source=dist/script/docker/lib/conf.sh
 source "${_setup_conf_migrate_lib_dir}/conf.sh"
+# shellcheck source=dist/script/docker/lib/template_guard.sh
+source "${_setup_conf_migrate_lib_dir}/template_guard.sh"
 unset _setup_conf_migrate_lib_dir
 
 # stale-path-lint: allow-begin -- the one function allowed to name the
@@ -120,7 +122,7 @@ _setup_conf_git_can_stage() {
   [[ -n "${_abs}" ]] || return 1
   [[ "${_top}" == "${_abs}" ]] && return 0
   [[ -n "${TEMPLATE_REL:-}" ]] || return 1
-  git -C "${_abs}" --literal-pathspecs ls-files --error-unmatch -- "${TEMPLATE_REL}/.version" \
+  _git_literal_paths -C "${_abs}" ls-files --error-unmatch -- "${TEMPLATE_REL}/.version" \
     > /dev/null 2>&1
 }
 
