@@ -1158,3 +1158,31 @@ _assert_settled() {
   done
   TEMP_DIR="${_root}"
 }
+
+_recorded_without_git() {
+  _both
+  git -C "${TEMP_DIR}" init -q
+  local _record="${TEMP_DIR}/.git/base-converted${_OLD}"
+  sha256sum "${TEMP_DIR}/${_OLD}" > "${_record}"
+  git() {
+    return 128
+  }
+  _ok "$@"
+  if [[ "$1" == apply ]]; then
+    [[ "${output}" =~ [Gg]it|[Tt]rack ]]
+  fi
+  _assert_untouched
+  assert [ -s "${_record}" ]
+}
+
+@test "apply explains an unavailable Git next to a recorded .setup.conf.local (base#2853)" {
+  _recorded_without_git apply
+  _assert_kept "${_OLD}"
+  _assert_in 555m compose.yaml
+}
+
+@test "set --local still edits when Git is unavailable next to a recorded .setup.conf.local (base#2853)" {
+  _recorded_without_git set --local network.ipc shareable
+  _assert_in shareable "${_NEW}"
+  _assert_in 555m "${_NEW}"
+}
