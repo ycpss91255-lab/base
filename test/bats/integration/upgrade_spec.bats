@@ -2140,3 +2140,29 @@ EOF
   assert [ -f docker/setup.toml ]
   assert [ ! -e setup.toml ]
 }
+
+@test "upgrade.sh at docker/.base keeps the user's untracked compose.yaml at the top of the repo when the resync fails (base#2281)" {
+  cp -a /source/dist/. "${TMPL_WORK}/dist/"
+  printf '%s\n' v0.9.8 > "${TMPL_WORK}/.version"
+  printf 'apply_migrations() { return 7; }\n' \
+    >> "${TMPL_WORK}/dist/script/docker/lib/dockerfile_migrate.sh"
+  git -C "${TMPL_WORK}" add -A
+  git -C "${TMPL_WORK}" commit -qm v0.9.8
+  git -C "${TMPL_WORK}" tag v0.9.8
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.8
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  printf 'tracked\n' > docker/compose.yaml
+  git add docker/compose.yaml
+  git commit -q -m "track docker/compose.yaml"
+  printf 'mine\n' > compose.yaml
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure 7
+  assert_output --partial "resync aborted"
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$(cat docker/compose.yaml)" "tracked"
+  run git status --porcelain
+  assert_output "?? compose.yaml"
+  assert_equal "$(cat compose.yaml)" "mine"
+}
