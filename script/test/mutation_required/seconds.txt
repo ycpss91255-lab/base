@@ -328,6 +328,7 @@ s1j.tsv	tables-outvar-clear	14.5
 s1j.tsv	tables-outvar-reserved	25.4
 s1j.tsv	tables-resolve-caller-shell	26.7
 s1j.tsv	tables-resolve-first	13.9
+s1j.tsv	tables-rootless-gid	77.9
 s1j.tsv	tables-run-as-caller	36.3
 s1j.tsv	tables-run-rm	60.1
 s1j.tsv	tables-stat	28.1

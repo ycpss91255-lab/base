@@ -170,6 +170,19 @@ _config_gen_diag_malformed() {
     "file=${2}" "reason=$1"
 }
 
+_config_gen_tables_user() {
+  local _cgt_uid _cgt_gid _cgt_options
+  _cgt_uid="$(id -u)"
+  _cgt_gid="$(id -g)"
+  if ((_cgt_uid > 65535 || _cgt_gid > 65535)) \
+    && _cgt_options="$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' 2>/dev/null)" \
+    && [[ $'\n'"${_cgt_options}"$'\n' == *$'\nname=rootless\n'* ]]; then
+    printf '0:0'
+    return
+  fi
+  printf '%s:%s' "${_cgt_uid}" "${_cgt_gid}"
+}
+
 # config_gen_tables <file> <outvar>
 #   Run `config-gen tables` on <file> (base#1470). <outvar> is cleared on
 #   entry, so a failed run publishes nothing; the binary's status is the
@@ -225,7 +238,7 @@ config_gen_tables() {
       > "${_cgt_tmp}/out" 2> "${_cgt_tmp}/err" || _cgt_rc=$?
   else
     # shellcheck disable=SC2094 # "$1" is only the --name label here
-    docker run --rm -i --user "$(id -u):$(id -g)" \
+    docker run --rm -i --user "$(_config_gen_tables_user)" \
       "${_CONFIG_GEN_RESOLVED}" tables --name "$1" - \
       < "$1" > "${_cgt_tmp}/out" 2> "${_cgt_tmp}/err" || _cgt_rc=$?
   fi

@@ -187,17 +187,55 @@ _cg_poison_native() {
 #   whole-spec runs, which then read as a red baseline.
 _run_cg_tables() {
   _cg_poison_native
-  CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout 60 bash -c "cd '$1' || exit 9
-source '${CG}'
+  local _runner="${BATS_TEST_TMPDIR}/cg_tables.sh"
+  cat > "${_runner}" <<'EOS'
+cd "$1" || exit 9
+if [[ -n "${CGT_STRICT:-}" ]]; then
+  set -euo pipefail
+fi
+source "$2"
+if [[ "${CGT_READONLY:-}" == 1 ]]; then
+  readonly uid=42 gid=43 options=caller
+fi
 out=stale
-config_gen_tables \"\${CGT_NAME}\" out
-rc=\$?
-printf '[%s]' \"\${out}\" > '${BATS_TEST_TMPDIR}/out.seen'
-exit \"\${rc}\""
+config_gen_tables "${CGT_NAME}" out
+rc=$?
+printf '[%s]' "${out}" > "${BATS_TEST_TMPDIR}/out.seen"
+exit "${rc}"
+EOS
+  CGT_NAME="$2" CGT_STRICT="${CGT_STRICT:-}" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json \
+    run --separate-stderr timeout 60 bash "${_runner}" "$1" "${CG}"
 }
 
 _cg_tables_seen() {
   cat -- "${BATS_TEST_TMPDIR}/out.seen"
+}
+
+_mock_docker_tables_info() {
+  printf '%s' '       info)
+         [[ $# -eq 3 && "$2" == --format ]] || exit 1
+         case "${CGT_MODE:-}" in
+           rootless) opts=(name=seccomp,profile=builtin name=rootless name=cgroupns) ;;
+           rootful) opts=(name=seccomp,profile=/etc/docker/rootless.json name=cgroupns) ;;
+           *) echo "info unavailable" >&2; exit 1 ;;
+         esac
+         nl="$(printf "\n.")"
+         nl="${nl%.}"
+         case "$3" in
+           "{{.SecurityOptions}}") printf "[%s]\n" "${opts[*]}" ;;
+           "{{json .SecurityOptions}}")
+             list="$(printf "\"%s\"," "${opts[@]}")"
+             printf "[%s]\n" "${list%,}" ;;
+           "{{range .SecurityOptions}}"*"{{end}}")
+             item="${3#"{{range .SecurityOptions}}"}"
+             item="${item%"{{end}}"}"
+             item="${item//"{{println .}}"/"{{.}}${nl}"}"
+             for opt in "${opts[@]}"; do
+               printf "%s" "${item//"{{.}}"/"${opt}"}"
+             done
+             echo ;;
+           *) echo "unsupported format: $3" >&2; exit 64 ;;
+         esac ;;'
 }
 
 # _mock_docker_tables_exec
@@ -214,13 +252,19 @@ _mock_docker_tables_exec() {
   _cg_mock_docker \
     'case "$1" in
        image) exit 0 ;;
+'"$(_mock_docker_tables_info)"'
        run)
          shift
          src=""
          while (($#)); do
            case "$1" in
              --rm|-i) shift ;;
-             --user) shift 2 ;;
+             --user)
+               if [[ "${CGT_MODE:-}" == rootless ]] && ((${2%:*} > 65535 || ${2#*:} > 65535)); then
+                 echo "invalid argument" >&2
+                 exit 125
+               fi
+               shift 2 ;;
              *) shift; break ;;
            esac
          done
