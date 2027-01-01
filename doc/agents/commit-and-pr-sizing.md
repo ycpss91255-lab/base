@@ -130,8 +130,10 @@ behaviours is a sign it should be split into slices.
 Split before opening the PR if any of these hold:
 
 - the PR body describes a second concern;
-- the title needs "and" to be accurate;
 - the changed files include unrelated areas.
+
+If the title contains "and", check whether the PR covers a second concern.
+The word alone is no reason to split the PR.
 
 ## Landing
 

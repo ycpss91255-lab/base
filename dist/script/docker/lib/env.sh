@@ -2,9 +2,6 @@
 #
 # env.sh - .env file loader.
 #
-# Provides _load_env which sources a .env file under allexport so every
-# assignment becomes an exported variable visible to `docker compose`.
-#
 # Split out from _lib.sh in
 
 # Guard against double-sourcing.
@@ -13,44 +10,161 @@ if [[ -n "${_DOCKER_LIB_ENV_SOURCED:-}" ]]; then
 fi
 _DOCKER_LIB_ENV_SOURCED=1
 
-# _load_env sources the given .env file with allexport so every assignment
-# becomes an exported variable visible to docker compose.
-#
-# Args:
-#   $1: absolute path to .env file
-_load_env() {
-  local env_file="${1:?_load_env requires an env file path}"
-  set -o allexport
-  # shellcheck disable=SC1090
-  source "${env_file}"
-  set +o allexport
+_env_scan_word() {
+  local _esw_text="${1}" _esw_outer="${2}" _esw_nested="${5}"
+  local -n _esw_match="${3}" _esw_value="${4}"
+  local _esw_double="" _esw_single="" _esw_hit="" _esw_part="" _esw_tilde=1
+  _esw_value=""
+  while [[ -n "${_esw_text}" ]]; do
+    if [[ -n "${_esw_nested}" && -z "${_esw_double}${_esw_single}" && "${_esw_text}" == '}'* ]]; then
+      _esw_match="${1:0:${#1}-${#_esw_text}+1}"
+      return 0
+    fi
+    _esw_part=""
+    if [[ "${_esw_text}" == \"* || ( -z "${_esw_outer}${_esw_double}" && "${_esw_text}" == \$\"* ) ]]; then
+      _esw_hit="${_esw_text:0:1}"
+      [[ "${_esw_hit}" == '$' ]] && _esw_hit+='"'
+      if [[ -n "${_esw_double}" ]]; then
+        _esw_double=""
+      else
+        _esw_double=1
+      fi
+    elif [[ -z "${_esw_double}" && "${_esw_text}" == \'* ]]; then
+      if [[ -n "${_esw_outer}" ]]; then
+        _esw_hit="'"
+        _esw_part="'"
+        if [[ -n "${_esw_single}" ]]; then
+          _esw_single=""
+        else
+          _esw_single=1
+        fi
+      else
+        [[ "${_esw_text}" =~ ^\'([^\']*)\' ]] || return 1
+        _esw_hit="${BASH_REMATCH[0]}"
+        _esw_part="${BASH_REMATCH[1]}"
+      fi
+    else
+      _env_value_next "${_esw_text}" "${_esw_outer}${_esw_double}" _esw_hit _esw_part \
+        "${_esw_nested}" "${_esw_tilde}" "${_esw_outer}" || return 1
+    fi
+    _esw_tilde=""
+    [[ "${_esw_hit}" == : && -z "${_esw_double}" ]] && _esw_tilde=1
+    _esw_value+="${_esw_part}"
+    _esw_text="${_esw_text:${#_esw_hit}}"
+  done
+  [[ -z "${_esw_nested}${_esw_double}" ]]
 }
 
-# _load_env_optional sources the given env file when it is there, and does
-# nothing at all when it is not.
-#
-# The distinction it draws is between a file that is MISSING and a file
-# that is BROKEN. `.env.generated` is a configured consumer's
-# interpolation cache: a self-managed checkout (base itself -- no
-# `setup.toml`, no `.base/` subtree, a hand-authored compose.yaml) never
-# writes one and never will, so its absence is that checkout's normal
-# state and not an error to report. A file that EXISTS and fails to source
-# still aborts the caller, exactly as _load_env does.
-#
-# One rule, not five. Every wrapper faces the same question, and the
-# wrappers that answered it inline are the reason three of them answered
-# it differently: build.sh and prune.sh guarded the source, stop / run /
-# exec did not, so `just docker build` in a base checkout minted a project
-# that `just docker stop` could not end.
-#
-# Tolerating the absence here is not deciding that the absence is fine.
-# This function loads a file or does not; whether a checkout was entitled
-# to that file is a question about the checkout, and it is asked where the
-# missing values are actually consumed -- `_compute_project_name`
-# (compose.sh) refuses to derive a project name for a CONFIGURED checkout
-# whose cache is gone. Answering it here instead would refuse the
-# best-effort readers too: prune.sh loads the cache for a WS_PATH it
-# already has a fallback for.
+_env_expansion() {
+  local _ee_name="${1}" _ee_op="${2}" _ee_set _ee_tail="" _ee_word=""
+  local -n _ee_match="${3}" _ee_value="${4}"
+  if [[ "${_ee_name}" == LC_ALL ]]; then
+    _ee_value="${_epl_locale}"
+    _ee_set="${_epl_locale_set}"
+  else
+    _ee_value="${!_ee_name-}"
+    _ee_set="${!_ee_name+x}"
+  fi
+  if [[ "${_ee_op}" == *[+-] ]]; then
+    _env_scan_word "${5}" "${6}" _ee_tail _ee_word word || return 1
+    _ee_match+="${_ee_tail}"
+    if [[ "${_ee_op}" == :* && -z "${_ee_value}" ]]; then
+      _ee_set=""
+    fi
+    if [[ "${_ee_op}" == *+ ]]; then
+      _ee_value="${_ee_set:+${_ee_word}}"
+    elif [[ -z "${_ee_set}" ]]; then
+      _ee_value="${_ee_word}"
+    fi
+  fi
+}
+
+_env_value_next() {
+  local _evn_text="${1}" _evn_quoted="${2}" _evn_nested="${5}" _evn_tilde="${6}" _evn_outer="${7}"
+  local -n _evn_match="${3:?}" _evn_value="${4:?}"
+  if [[ -z "${_evn_quoted}${_evn_nested}" && "${_evn_text}" =~ ^[[:space:]]+(\#.*)?$ ]]; then
+    _evn_match="${_evn_text}"
+    _evn_value=""
+  elif [[ -n "${_evn_tilde}" && -z "${_evn_quoted}" && "${_evn_text}" == '~'* ]]; then
+    _evn_match='~'
+    if [[ "${_evn_text}" =~ ^\~(/|:|$) || ( -n "${_evn_nested}" && "${_evn_text}" == '~}'* ) ]]; then
+      _evn_value="${HOME}"
+    elif [[ "${_evn_text}" =~ ^\~[[:alnum:]_.+-] ]]; then
+      return 1
+    else
+      _evn_value='~'
+    fi
+  elif [[ -z "${_evn_quoted}" && "${_evn_text}" == \$\'* ]]; then
+    [[ "${_evn_text}" =~ ^\$\'(([^\'\\]|\\.)*)\' ]] || return 1
+    _evn_match="${BASH_REMATCH[0]}"
+    local _evn_fmt="${BASH_REMATCH[1]//\\\'/\'}"
+    # shellcheck disable=SC2059
+    printf -v _evn_value -- "${_evn_fmt//\%/%%}"
+  elif [[ "${_evn_text}" =~ ^[^\\\$\"\'\}:[:space:]]+ ]]; then
+    _evn_match="${BASH_REMATCH[0]}"
+    _evn_value="${_evn_match}"
+  elif [[ "${_evn_text}" =~ ^\\([\\\"\$\`]) || ( -z "${_evn_quoted}" && "${_evn_text}" =~ ^\\(.) ) \
+      || ( -n "${_evn_nested}" && -n "${_evn_outer}" && "${_evn_text}" =~ ^\\(\}) ) ]]; then
+    _evn_match="${BASH_REMATCH[0]}"
+    _evn_value="${BASH_REMATCH[1]}"
+  elif [[ "${_evn_text}" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)(\}|:?[+-]) || "${_evn_text}" =~ ^\$([A-Za-z_][A-Za-z0-9_]*) ]]; then
+    _evn_match="${BASH_REMATCH[0]}"
+    _env_expansion "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]-}" _evn_match _evn_value \
+      "${_evn_text:${#_evn_match}}" "${_evn_quoted}"
+  elif [[ "${_evn_text}" == \$\{* || "${_evn_text}" == \$\(\(* || "${_evn_text}" =~ ^\$[0-9#@*?!\$-] || "${_evn_text}" == \\ ]]; then
+    return 1
+  else
+    _evn_match="${_evn_text:0:1}"
+    _evn_value="${_evn_match}"
+  fi
+}
+
+_env_parse_line() {
+  local _epl_locale="${LC_ALL-}" _epl_locale_set="${LC_ALL+x}" _epl_match=""
+  local LC_ALL=C
+  local -n _epl_key="${2}" _epl_value="${3}"
+  _epl_key=""
+  [[ "${1}" =~ ^[[:space:]]*(\#.*)?$ ]] && return 0
+  [[ "${1}" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || return 1
+  _epl_key="${BASH_REMATCH[2]}"
+  _env_scan_word "${BASH_REMATCH[3]}" "" _epl_match _epl_value ""
+}
+
+_env_checked_line() {
+  if ! _env_parse_line "${2}" "${3}" "${4}"; then
+    _log_err compose env_line_invalid \
+      "display=${1}: invalid KEY=VALUE line: ${2}. Supported expansions: \${X}, \$X, \${X:-word}, \${X-word}, \${X:+word}, \${X+word}" \
+      "file=${1}"
+    return 1
+  fi
+}
+
+_load_env() {
+  local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
+  set -- "${1}" "${2-}" 0 ""
+  # shellcheck disable=SC2094
+  while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
+    if [[ -n "${2}" ]]; then
+      set -- "${1}" "${2}" "$((${3} + 1))" "${4}"
+      if ! _env_parse_line "${_le_line}" _le_key _le_value; then
+        if [[ -z "${_le_key}" ]]; then
+          _log_err compose env_line_invalid "display=${_le_file}:${3}: expected KEY=VALUE"
+          return 1
+        fi
+        set -- "${1}" "${2}" "${3}" "${4}${4:+, }${3}"
+        continue
+      fi
+    else
+      _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
+    fi
+    [[ -n "${_le_key}" ]] || continue
+    export "${_le_key}=${_le_value}" || return 1
+  done < "${_le_file}" || return 1
+  if [[ -n "${2}" ]]; then
+    printf -v "${2}" '%s' "${4}"
+  fi
+}
+
 _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
   [[ -f "${_env_file}" ]] || return 0

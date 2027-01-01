@@ -43,20 +43,6 @@ setup() {
   INIT="./.base/dist/script/base/init.sh"
 }
 
-# _seed_consumer
-#   A repo carrying the shapes the resync has migrations for, so the run
-#   both CREATES and DELETES: a pre-relocation root wrapper and Makefile
-#   that `_create_symlinks` removes on sight, a hand-written `.env` from
-#   before the name meant "ours", the flat `test/smoke/` tree the
-#   per-stage migration moves, and a per-repo `setup.conf` at the path it
-#   sat before it moved to the repo root. A fixture seeded with none of
-#   these would exercise only the create half and pass over every
-#   deletion.
-#
-#   Each shape is here because a migration acts on it, and adding one is
-#   how this spec learns about a migration at all: the list of roots is
-#   never restated, so a migration whose input the fixture does not carry
-#   is a migration whose output nothing here asks about.
 _seed_consumer() {
   mkdir -p "${CONSUMER}/.base"
   git -C "${CONSUMER}" init -q -b main
@@ -145,6 +131,7 @@ _uncovered() {
   local _changed="${BATS_TEST_TMPDIR}/changed"
   local _roots="${BATS_TEST_TMPDIR}/roots"
 
+  cp "${CONSUMER}/.env" "${BATS_TEST_TMPDIR}/.env.original"
   _manifest "${CONSUMER}" "${_before}"
 
   # Sourced and called directly: the bracket this invariant belongs to is
@@ -156,14 +143,12 @@ _uncovered() {
   _manifest "${CONSUMER}" "${_after}"
   _changed_paths "${_before}" "${_after}" > "${_changed}"
 
-  # Guard against a vacuous pass. An empty diff, or a fixture whose
-  # migrations all declined, would satisfy the assertion below without
-  # having tested anything, so require the two mutations this fixture was
-  # built to trigger to have actually happened.
   assert [ -s "${_changed}" ]
   assert [ -f "${CONSUMER}/test/bats/smoke/shared/env.bats" ]
   assert [ ! -e "${CONSUMER}/test/smoke" ]
-  assert [ -f "${CONSUMER}/.env.local" ]
+  assert [ -f "${CONSUMER}/.env" ]
+  cmp "${BATS_TEST_TMPDIR}/.env.original" "${CONSUMER}/.env"
+  assert [ ! -e "${CONSUMER}/.env.local" ]
 
   run bash -c "source '${CONSUMER}/${INIT#./}' && _init_protected_paths"
   assert_success
@@ -228,4 +213,59 @@ _init_existing_repo"
   # ... and it is the operator's file, not a fresh one.
   run cat "${CONSUMER}/.setup.conf"
   assert_output --partial "rule_1 = string:seeded"
+}
+
+@test "a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)" {
+  _seed_past_relocation
+  printf '# prior backup\n' > "${CONSUMER}/.setup.conf.bak"
+
+  run bash -c "cd '${CONSUMER}' && source '${INIT}'
+_create_hook_stubs() { exit 7; }
+_init_existing_repo"
+  assert_failure
+
+  assert_output --partial ".setup.conf -> setup.toml"
+  assert_output --partial "the consumer's files are back as they were"
+
+  run bash -c "cd '${CONSUMER}' && ls -1a \
+    | grep -E '^([.]setup[.]conf([.]bak([.][0-9]+)?)?|setup[.]toml)$' | LC_ALL=C sort || true"
+  assert_output $'.setup.conf\n.setup.conf.bak'
+
+  assert_equal "$(cat "${CONSUMER}/.setup.conf.bak")" '# prior backup'
+  run cat "${CONSUMER}/.setup.conf"
+  assert_output --partial "rule_1 = string:seeded"
+}
+
+@test "init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)" {
+  local _f
+  _seed_past_relocation
+  mkdir -p "${CONSUMER}/script"
+  : > "${CONSUMER}/script/hooks"
+  printf '[gui]\nmode = off\n' > "${CONSUMER}/.setup.conf.local"
+  for _f in .setup.conf .setup.conf.local; do
+    cp "${CONSUMER}/${_f}" "${BATS_TEST_TMPDIR}/${_f}.original"
+    printf '# first %s\n' "${_f}" > "${CONSUMER}/${_f}.bak"
+    printf '# second %s\n' "${_f}" > "${CONSUMER}/${_f}.bak.1"
+  done
+
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_failure
+  assert_output --partial ".setup.conf -> setup.toml"
+  assert_output --partial ".setup.conf.local -> setup.local.toml"
+  assert_output --partial "the consumer's files are back as they were"
+
+  for _f in .setup.conf .setup.conf.local; do
+    cmp "${BATS_TEST_TMPDIR}/${_f}.original" "${_f}"
+    assert_equal "$(cat "${_f}.bak")" "# first ${_f}"
+    assert_equal "$(cat "${_f}.bak.1")" "# second ${_f}"
+  done
+  run bash -c "find . -maxdepth 1 \( -name '.setup.conf*' -o -name 'setup*.toml' \) | LC_ALL=C sort"
+  assert_success
+  assert_output "./.setup.conf
+./.setup.conf.bak
+./.setup.conf.bak.1
+./.setup.conf.local
+./.setup.conf.local.bak
+./.setup.conf.local.bak.1"
 }

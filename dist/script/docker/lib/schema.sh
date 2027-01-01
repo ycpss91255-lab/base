@@ -298,6 +298,7 @@ declare -gA SCHEMA_EMPTY=(
   # success over a configuration the next command refuses; the refusal
   # belongs at the one gate the CLI and the TUI share.
   [deploy.gpu_capabilities]=validate
+  [security.privileged]=validate
 )
 
 # ════════════════════════════════════════════════════════════════════

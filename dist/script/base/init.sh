@@ -14,11 +14,6 @@
 #
 # Steady-state users call `just base init`; the raw path above is only the
 # one-time bootstrap before `just` is wired up.
-#
-# Auto-detects:
-#   - Carries a published signal (`--list-existing-repo-signals`; today
-#     `Dockerfile`) → existing repo: create symlinks
-#   - Carries none of them → new repo: generate full project structure
 
 # Only set strict mode when running directly; when sourced, respect caller's settings
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
@@ -521,6 +516,21 @@ _smoke_test_count() {
   printf '%s\n' "${_sum}"
 }
 
+_init_seed_file() {
+  local path="$1"
+  if [[ -e "${path}" || -L "${path}" ]]; then
+    _log_warn init init_user_file_kept "display=  Keeping your own ${path}" "path=${path}"
+    return 0
+  fi
+  if [[ -n "${2:-}" ]]; then
+    cp "$2" "${path}"
+    chmod +x "${path}"
+  else
+    cat > "${path}"
+  fi
+  _log "  Created ${path}"
+}
+
 _create_new_repo() {
   local ref="${1:-main}"
   local name=""
@@ -536,9 +546,7 @@ _create_new_repo() {
 
   # script/entrypoint.sh
   mkdir -p script
-  cp "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh" script/entrypoint.sh
-  chmod +x script/entrypoint.sh
-  _log "  Created script/entrypoint.sh"
+  _init_seed_file script/entrypoint.sh "${TEMPLATE_DIR}/dist/dockerfile/entrypoint.sh"
 
   # test/bats/smoke/<stage>/ -- per-Dockerfile-stage smoke tree, tool-first
   # (bats layer), mirroring .base/dist/test/bats/smoke/. shared/ runs on
@@ -552,7 +560,7 @@ _create_new_repo() {
   # the runtime split is enabled. Mirrors the dist smoke tree 1:1 (S3).
   mkdir -p test/bats/smoke/shared test/bats/smoke/devel-test \
     test/bats/smoke/runtime-test
-  cat > "test/bats/smoke/shared/${name}_env.bats" <<BATS
+  _init_seed_file "test/bats/smoke/shared/${name}_env.bats" <<BATS
 #!/usr/bin/env bats
 #
 # Repo-specific runtime smoke tests. Exercise the \`devel\` image built
@@ -581,24 +589,9 @@ BATS
   # repo migrated onto this layout cannot end up with different
   # placeholders (ADR-00000028).
   _smoke_seed_stage_dirs "${REPO_ROOT}"
-  _log "  Created test/bats/smoke/shared/${name}_env.bats"
 
-  # .github/workflows/main.yaml
-  #
-  # Emitted HERE and nowhere else, so the job-scoped grant below reaches
-  # newly created repos only, and that was checked rather than assumed.
-  # An existing repo's main.yaml is its own hand-maintained file (extra
-  # jobs, a pinned tag), so init deliberately never rewrites it -- and the
-  # never-overwrite shape used for base-version-monitor.yaml would be a
-  # no-op on a repo that already has the file, which every already-seeded
-  # downstream does. This function is also unreachable through
-  # bootstrap.sh today: the template ships a Dockerfile, so init takes the
-  # existing-repo branch instead. Re-granting an already-seeded downstream
-  # is delivery work tracked on its own, not this seed's; both halves of
-  # the boundary are pinned in
-  # test/bats/integration/init_new_repo_spec.bats.
   mkdir -p .github/workflows
-  cat > .github/workflows/main.yaml <<YAML
+  _init_seed_file .github/workflows/main.yaml <<YAML
 name: Main CI/CD
 
 on:
@@ -636,7 +629,6 @@ jobs:
     with:
       archive_name_prefix: ${name}
 YAML
-  _log "  Created .github/workflows/main.yaml"
 
   # .github/workflows/base-version-monitor.yaml (per-repo upgrade reminder)
   _sync_base_monitor_workflow
@@ -665,7 +657,7 @@ YAML
 
   # doc/
   mkdir -p doc/test doc/changelog
-  cat > README.md <<MD
+  _init_seed_file README.md <<MD
 # ${name}
 
 **[English](README.md)** | **[繁體中文](doc/README.zh-TW.md)** | **[简体中文](doc/README.zh-CN.md)** | **[日本語](doc/README.ja.md)**
@@ -682,13 +674,12 @@ See [TEST.md](doc/test/TEST.md) for details.
 MD
 
   for lang_file in "README.zh-TW.md" "README.zh-CN.md" "README.ja.md"; do
-    cat > "doc/${lang_file}" <<MD
+    _init_seed_file "doc/${lang_file}" <<MD
 # ${name}
 
 **[English](../README.md)** | **[繁體中文](README.zh-TW.md)** | **[简体中文](README.zh-CN.md)** | **[日本語](README.ja.md)**
 MD
   done
-  _log "  Created README.md + doc/ translations"
 
   # TEST.md figures are DERIVED, never hardcoded: count `^@test` across the
   # smoke specs just generated (same source of truth as sync-doc-counts.sh)
@@ -699,7 +690,7 @@ MD
   local _smoke_total _shared_n
   _smoke_total="$(_smoke_test_count)"
   _shared_n="$(grep -cE '^@test' "${_smoke_spec}" 2>/dev/null || true)"
-  cat > doc/test/TEST.md <<MD
+  _init_seed_file doc/test/TEST.md <<MD
 # TEST.md
 
 Smoke tests: **${_smoke_total:-0} tests** total.
@@ -720,9 +711,8 @@ truth) -- regenerate it when you add or remove specs.
 | \`entrypoint.sh is installed and executable\` | Entrypoint present + executable |
 | \`bash is available on PATH\` | bash resolvable on PATH |
 MD
-  _log "  Created doc/test/TEST.md"
 
-  cat > doc/changelog/CHANGELOG.md <<MD
+  _init_seed_file doc/changelog/CHANGELOG.md <<MD
 # Changelog
 
 ## [Unreleased]
@@ -730,7 +720,6 @@ MD
 ### Added
 - Initial release
 MD
-  _log "  Created doc/changelog/CHANGELOG.md"
 
   # hook scaffolding under script/hooks/{pre,post}/.
   _create_hook_stubs
@@ -982,33 +971,9 @@ _init_record_write() {
 #                                  whole tree back would revert work this
 #                                  run never touched.
 #     _migrate_dockerfile          Dockerfile, script/entrypoint.sh
-#     the .env -> .env.local rename  both names. Neither is recoverable
-#                                  from git -- they are gitignored and
-#                                  hand-written -- so they are named here
-#                                  even though the migration that moves
-#                                  them lands separately.
 #     the setup.toml relocation    setup.toml, the name it moves the
 #                                  override TO. The name it moves FROM is
 #                                  already covered by `config` above.
-#                                  Named for the same reason the .env pair
-#                                  is: a rollback that put config/ back
-#                                  while leaving the new root file in
-#                                  place would hand the consumer two
-#                                  copies of its own configuration and no
-#                                  way to tell which the tooling reads.
-#     _migrate_ini_to_toml         every name its conversions deal in, from
-#                                  _ini_to_toml_migration_paths: each INI
-#                                  source, the `.bak` the rename puts it
-#                                  at, and the TOML target. Not listed
-#                                  here, derived there, because that is
-#                                  where the conversions are declared --
-#                                  a roster of them typed out again in
-#                                  this list is one a new conversion
-#                                  leaves stale, and a rollback that knew
-#                                  only the TARGET removed the converted
-#                                  file while leaving the rename standing,
-#                                  which is a failed run ending with
-#                                  neither file.
 #
 #   The retired root wrappers come from _init_retired_root_paths below,
 #   which is also what _create_symlinks deletes from and what the staging
@@ -1036,7 +1001,7 @@ test/smoke
 test/bats/smoke
 EOF
   _init_retired_root_paths
-  _ini_to_toml_migration_paths
+  _ini_to_toml_migration_paths "${REPO_ROOT:-}"
 }
 
 # _init_retired_root_paths
@@ -1077,6 +1042,8 @@ _init_snapshot() {
     || _error "cannot create the resync snapshot directory"
   : > "${_INIT_ROLLBACK_DIR}/present" \
     || _error "cannot write the resync snapshot manifest"
+  _init_protected_paths > "${_INIT_ROLLBACK_DIR}/paths" \
+    || _error "cannot record protected paths before the resync"
 
   local _path _live _copy
   while IFS= read -r _path; do
@@ -1092,7 +1059,7 @@ _init_snapshot() {
     cp -a -- "${_live}" "${_copy}" \
       || _error "cannot snapshot ${_path} before the resync"
     printf '%s\n' "${_path}" >> "${_INIT_ROLLBACK_DIR}/present"
-  done < <(_init_protected_paths)
+  done < "${_INIT_ROLLBACK_DIR}/paths"
 
   _init_snapshot_index
 }
@@ -1139,6 +1106,14 @@ _init_snapshot_index() {
 #   removed: a rollback that "restores" by deleting the user's file is
 #   worse than the half-written state it was undoing, and the caller
 #   reports the failure instead of claiming a restore that did not happen.
+_init_rollback_paths() {
+  if [[ -f "${_INIT_ROLLBACK_DIR}/paths" ]]; then
+    cat -- "${_INIT_ROLLBACK_DIR}/paths"
+  else
+    _init_protected_paths
+  fi
+}
+
 _init_restore_tree() {
   local -a _present=()
   if [[ -f "${_INIT_ROLLBACK_DIR}/present" ]]; then
@@ -1171,7 +1146,7 @@ _init_restore_tree() {
     rm -rf -- "${_live}" || { _rc=1; continue; }
     mkdir -p -- "$(dirname -- "${_live}")" || { _rc=1; continue; }
     cp -a -- "${_copy}" "${_live}" || _rc=1
-  done < <(_init_protected_paths)
+  done < <(_init_rollback_paths)
 
   return "${_rc}"
 }
@@ -1282,6 +1257,23 @@ _init_disarm_rollback() {
   _init_rollback_cleanup
 }
 
+_init_legacy_upgrade_parent() {
+  local -a _argv=()
+  mapfile -d '' -t -n 2 _argv 2>/dev/null < "/proc/${PPID}/cmdline" || return 1
+  (( ${#_argv[@]} == 2 )) || return 1
+  [[ "${_argv[0]##*/}" == bash && "${_argv[1]##*/}" == upgrade.sh ]]
+}
+
+_init_defer_env() {
+  local _message
+  if [[ "${_WRAPPER_VERB:-}" != upgrade ]]; then
+    _init_legacy_upgrade_parent || return 1
+  fi
+  [[ "$(git -C "${REPO_ROOT}" cat-file -t "HEAD^1:${TEMPLATE_REL}" 2>/dev/null)" == tree ]] || return 1
+  _message="$(git -C "${REPO_ROOT}" log -1 --format=%B HEAD^2 2>/dev/null)" || return 1
+  grep -qxF "git-subtree-dir: ${TEMPLATE_REL}" <<< "${_message}"
+}
+
 # ── Existing repo initialization ────────────────────────────────────────────
 
 _init_existing_repo() {
@@ -1290,31 +1282,7 @@ _init_existing_repo() {
   _INIT_KEPT=()
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
-  # BEFORE anything can regenerate: a `.env` written back when that name
-  # meant "yours" is moved to `.env.local`. This runs here, not in
-  # upgrade.sh, on purpose. An upgrade is driven by the CONSUMER'S OWN
-  # vendored upgrade.sh -- a copy that shipped in an older release and
-  # knows nothing about the rename -- but every one of those releases
-  # re-runs the NEWLY PULLED init.sh as its resync step, so this is the
-  # earliest point in the upgrade that runs current code. Nothing between
-  # here and the user's next `just setup` writes `.env`.
-  _migrate_env_to_local "${REPO_ROOT}"
-  # And, for the same reason one line up, the per-repo `setup.toml`
-  # override that moved out of `config/` to the repo root. This is
-  # the only place it can run at all: the migration used to live in
-  # upgrade.sh, where the population still carrying the old path -- repos
-  # on v0.41.0 and earlier -- drives with a vendored copy that has never
-  # heard of it, so the upgrade exited 0 and left the repo running on the
-  # template defaults (base#1086). Must precede `_call_setup`, which is
-  # what SEEDS a default `setup.toml` and so destroys the evidence that
-  # the repo ever had a configuration of its own.
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
-  # INI-to-TOML format migration of the repo's OWN configuration
-  # (ADR-00000037). Runs AFTER the legacy setup.conf relocation above,
-  # which is what ensures the INI file is at the repo root. Gated on the
-  # source existing and the target NOT existing, so it is a no-op on a
-  # repo that already carries setup.toml.
-  #
   # A declined conversion stops the resync. Everything after this point
   # ends in `main` calling setup, which seeds a `setup.toml` from the
   # template defaults -- and that seeded file satisfies the migration's
@@ -1323,7 +1291,11 @@ _init_existing_repo() {
   # run either. The refusal names the file and what the parser objected
   # to; the rollback trap armed above puts back what the resync had
   # already rewritten.
-  _migrate_ini_to_toml "${REPO_ROOT}" \
+  local _defer_ini=0
+  if _init_defer_env; then
+    _defer_ini=1
+  fi
+  _migrate_ini_to_toml "${REPO_ROOT}" "${_defer_ini}" \
     || _error "the INI-to-TOML migration above declined, and the resync stops here rather than letting setup seed a setup.toml from the template defaults over a configuration that is still only INI. Nothing after this point ran. Resolve the file the refusal names, then re-run."
   # The sibling converter `_migrate_env_local_to_toml` is deliberately
   # NOT called here yet (base#1163). It moves the operator's `.env.local`
@@ -1942,11 +1914,7 @@ _gen_setup_conf() {
     _error "Template setup.toml not found at ${_src}"
   fi
   if [[ "${_force}" == "true" ]]; then
-    _reset_conf_backup "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
-    local _target
-    while IFS= read -r _target; do
-      _log "Backed up existing ${_target##*/} → ${_target}.bak"
-    done < <(_reset_conf_backup_targets "${REPO_ROOT}")
+    _reset_conf_backup init "${REPO_ROOT}" || _error "Could not back up configuration in ${REPO_ROOT}"
   elif [[ -f "${_dst}" ]]; then
     _error "setup.toml already exists at ${_dst}. Remove it first or edit directly."
   fi
@@ -1986,7 +1954,12 @@ _call_setup() {
     return 0
   fi
   _log "Running setup.sh to generate .env + compose.yaml"
-  if ! bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
+  local _defer=0
+  if _init_defer_env; then
+    _defer=1
+  fi
+  if ! _BASE_INIT_APPLY=1 _INIT_DEFER_ENV="${_defer}" SETUP_LANG="${_LANG:-${SETUP_LANG:-}}" \
+      bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
     _log "WARNING: setup.sh exited non-zero; inspect manually and rerun just docker setup apply"
   fi
 
@@ -2170,7 +2143,7 @@ Usage: ./<subtree-prefix>/init.sh [--lang <en|zh-TW|zh-CN|ja>]
 Initialize a repo with the template subtree. Auto-detects:
   - Carries a signal (--list-existing-repo-signals) → create symlinks,
     then run setup.sh
-  - Carries none of them → generate full project structure, then run
+  - Carries none of them → create missing project files, then run
     setup.sh
 
 The subtree prefix is taken from init.sh's own directory; the standard
@@ -2191,6 +2164,8 @@ Options:
                      Overwrite existing setup.toml,
                      backing up existing setup.toml, .env, and .env.generated
                      to setup.toml.bak, .env.bak, and .env.generated.bak first.
+                     An existing backup with other content is kept; the new
+                     one becomes <name>.bak.1, .bak.2, and so on.
   --list-installed-paths
                      Print, one per line, every repo-relative path an
                      existing-repo resync guarantees a consumer carries,

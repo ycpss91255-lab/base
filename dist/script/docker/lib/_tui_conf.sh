@@ -663,13 +663,8 @@ _validate_dri_groups() {
   return 0
 }
 
-# _validate_privileged <value>
-#
-# [security] privileged: compose `privileged:` boolean. Emitted verbatim,
-# so a non-boolean produces compose YAML docker rejects.
 _validate_privileged() {
   local _v="${1-}"
-  [[ -z "${_v}" ]] && return 0
   case "${_v}" in
     true|false) return 0 ;;
     *) return 1 ;;
@@ -722,6 +717,20 @@ _mount_host_path() {
   local _v="${1-}"
   local -n _mhp_out="${2:?}"
   _mhp_out="${_v%%:*}"
+}
+
+_mount_container_path() {
+  local _v="${1-}"
+  local -n _mcp_out="${2:?}"
+  [[ "${_v}" == *:* ]] || _v=""
+  _v="${_v#*:}"
+  _mcp_out="${_v%%:*}"
+}
+
+_mount_first_add_slot() {
+  local -n _mfas_out="${3:?}"
+  _mfas_out=1
+  [[ "${1-}.${2-}" != volumes.mount_ ]] || _mfas_out=2
 }
 
 # _detect_mig

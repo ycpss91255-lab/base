@@ -231,16 +231,6 @@ _resolve_deploy_version() {
 # the runtime stage. Keeping one resolver means the field deploy can
 # never drift from what `apply` would produce for the same setup.toml.
 #
-# Pure resolution: it does NOT apply the `--gui` CLI / SETUP_GUI env
-# override (apply layers that on top of the returned gui_mode), it does
-# NOT resolve the detection-dependent enabled booleans (callers run
-# _resolve_gpu / _resolve_gui with their own host detection), and it does
-# NOT touch the WS_PATH / mount_1 migration or the device/volume
-# validation warnings (those stay apply-side -- dev-specific side
-# effects). The one intrinsic side effect kept here is the legacy
-# `[deploy] runtime` deprecation warning, since it is tied to
-# resolving gpu_runtime from the conf.
-#
 # Populated keys: build_network gpu_mode gpu_count gpu_caps
 #   gpu_runtime_mode gui_mode net_mode ipc_mode pid_mode network_name
 #   privileged restart_policy init watchdog_env_str dri_groups_str
@@ -313,7 +303,8 @@ _resolve_deploy_context() {
   _conf_get_into _RDC_CONF network pid          private _tmp; _rdc_out["pid_mode"]="${_tmp}"
   _conf_get_into _RDC_CONF network network_name ""      _tmp; _rdc_out["network_name"]="${_tmp}"
   # privileged opt-in -- default false when the key is absent.
-  _conf_get_into _RDC_CONF security privileged  false   _tmp; _rdc_out["privileged"]="${_tmp}"
+  _conf_get_into _RDC_CONF security privileged false _tmp
+  _resolve_deploy_privileged "${_tmp}" _rdc_out
 
   # [lifecycle] restart policy. DEPLOY-scoped (never devel, never a
   # `*-test` stage -- see _is_deployable_stage), so a single default
@@ -432,6 +423,34 @@ _resolve_deploy_context() {
   _collect_logging "${_rdc_base}" _logging_global_str _logging_per_svc_str
   _rdc_out["logging_global_str"]="${_logging_global_str}"
   _rdc_out["logging_per_svc_str"]="${_logging_per_svc_str}"
+}
+
+_resolve_deploy_privileged() {
+  local -n _rdp_ctx="${2:?}"
+  if _validate_privileged "${1-}"; then
+    _rdp_ctx["privileged"]="${1}"
+  else
+    _log_warn setup security_privileged_invalid \
+      "display=$(_setup_msg security privileged_invalid)" "fallback=false"
+    _rdp_ctx["privileged"]="false"
+  fi
+}
+
+_resolve_deploy_restart() {
+  local _value="${1-}"
+  local -n _rdr_out="${2:?"${FUNCNAME[0]}: missing out var"}"
+  if [[ -z "${_value}" ]]; then
+    _rdr_out="unless-stopped"
+    return 0
+  fi
+  if ! _validate_restart "${_value}"; then
+    _log_warn setup deploy_lifecycle_restart_invalid \
+      "display=$(_setup_msg lifecycle deploy_restart_invalid) (restart=${_value})" \
+      "restart=${_value}" "fallback=unless-stopped"
+    _rdr_out="unless-stopped"
+    return 0
+  fi
+  _rdr_out="${_value}"
 }
 
 # ════════════════════════════════════════════════════════════════════
@@ -585,10 +604,8 @@ _generate_resolved_compose() {
   # silent override. apply does no schema revalidation, so a hand-edited
   # value is validated here and a malformed one falls back to the default
   # rather than breaking `docker compose up` (mirrors _emit_restart_line).
-  local _restart="${_grc_ctx["restart_policy"]:-}"
-  if ! _validate_restart "${_restart}"; then
-    _restart="unless-stopped"
-  fi
+  local _restart=""
+  _resolve_deploy_restart "${_grc_ctx["restart_policy"]:-}" _restart
 
   {
     printf '# AUTO-GENERATED self-contained field deploy compose. DO NOT EDIT.\n'
@@ -1152,12 +1169,6 @@ _report_preset_selectors() {
 # right after the `FROM ... AS <stage>` line (handles src == out via a
 # temp file).
 #
-# Returns 1 WITHOUT writing <out> when the repo ships no component
-# directory -- the same "nothing to bake" non-result its sibling
-# _generate_runtime_dockerfile uses, so the caller keeps building from the
-# plain Dockerfile. The population is derived here rather than tested by
-# the caller, which is what keeps this half and the dev half from drifting.
-#
 # Which line counts as `FROM ... AS <stage>` is _dockerfile_stage_from_line's
 # call (lib/stage.sh), shared with the [environment] ENV bake so the two
 # splices can never land in different stages of the same Dockerfile.
@@ -1171,7 +1182,11 @@ _bake_config_copy() {
   _collect_config_components "${_base}" _components
   (( ${#_components[@]} > 0 )) || return 1
   local _tmp _line _found _comp
-  _tmp="$(mktemp)"
+  if ! _tmp="$(mktemp)" || [[ -z "${_tmp}" ]]; then
+    _log_err setup deploy_mktemp_failed \
+      "display=[setup] deploy: cannot create a temporary file for the config/<component> COPY lines (mktemp failed or printed nothing)"
+    return 2
+  fi
   while IFS= read -r _line || [[ -n "${_line}" ]]; do
     printf '%s\n' "${_line}" >> "${_tmp}"
     if _dockerfile_stage_from_line "${_line}" _found \
@@ -1246,7 +1261,7 @@ _generate_deploy_bundle() {
   _work="$(mktemp -d)" || _work=""
   if [[ -z "${_work}" ]]; then
     _log_err setup deploy_mktemp_failed \
-      "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed)"
+      "display=[setup] deploy: cannot create a temporary directory (mktemp -d failed or printed nothing)"
     return 1
   fi
   # base#1662: remove ${_work} when the shell ends mid-build (signal death,
@@ -1286,8 +1301,11 @@ _generate_deploy_bundle() {
   local -a _cfg_components=()
   _collect_config_components "${_base}" _cfg_components
   _report_config_components "${_base}" ${_cfg_components[@]+"${_cfg_components[@]}"}
+  local _rc=0
   if _bake_config_copy "${_build_dockerfile}" "${_stage}" "${_gen}" "${_base}"; then
     _build_dockerfile="${_gen}"
+  elif (( $? == 2 )); then
+    _rc=2
   fi
 
   # Deterministic, docker-free artifacts up front (inspectable under DRY_RUN).
@@ -1308,11 +1326,12 @@ _generate_deploy_bundle() {
   _render_deploy_readme "${_work}/README" "${_name}" "${_stage}" "${_image}" \
     "${_gdb_local_sections[*]-}"
 
-  local _rc=0
   # Build the image tagged <repo>:<stage>-<version> so the field docker load
   # aligns with the compose image ref.
-  _dry_run_cmd docker build --target "${_stage}" \
-    -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
+  if (( _rc == 0 )); then
+    _dry_run_cmd docker build --target "${_stage}" \
+      -f "${_build_dockerfile}" -t "${_image}" "${_base}" || _rc=$?
+  fi
   # Save + xz-compress into the bundle (deploy.sh unxz | docker loads it).
   if (( _rc == 0 )); then
     _dry_run_cmd docker save -o "${_work}/image.tar" "${_image}" || _rc=$?
