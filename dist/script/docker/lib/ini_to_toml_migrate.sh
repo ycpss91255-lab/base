@@ -821,6 +821,7 @@ _ini_local_names() {
     _toml_tokenize "$2" _sections _new_entries _new_keys _values 2>/dev/null || return 1
   fi
   for _i in "${!_keys[@]}"; do
+    [[ -n "${_keys[_i]}" ]] || continue
     for _j in "${!_new_keys[@]}"; do
       if [[ "${_entries[_i]}" == "${_new_entries[_j]}" && "${_keys[_i]}" == "${_new_keys[_j]}" ]]; then
         continue 2
@@ -872,6 +873,17 @@ _ini_local_retire() {
     "display=$(_ini_to_toml_migrated_message "${_ini##*/}" setup.local.toml "${_bak}" "${_ini}")" >&2
 }
 
+_ini_local_convert() (
+  local _stage _candidate
+  umask 077
+  _stage="$(mktemp -d "${2}.XXXXXXXX")" || return 1
+  trap 'rm -rf -- "${_stage}"' EXIT
+  _candidate="${_stage}/setup.local.toml"
+  _ini_to_toml_convert "$1" "${_candidate}" || return 1
+  _setup_conf_check_known "${_stage}" || return 1
+  ln -- "${_candidate}" "$2"
+)
+
 _ini_local_prepare() {
   local _root="$1" _mode="$2" _src _dst _ini _toml _record _sum _target
   [[ "${_BASE_INIT_APPLY:-}" != 1 && -z "${_SETUP_CONF_LOCAL:-}" ]] || return 0
@@ -897,7 +909,7 @@ _ini_local_prepare() {
     fi
     if [[ -n "${_target}" && ! -L "${_ini}" && ! -e "${_toml}" && ! -L "${_toml}" ]] &&
         _sum="$(_ini_digest "${_ini}")" &&
-        _ini_to_toml_convert "${_ini}" "${_target}" >/dev/null 2>&1; then
+        _ini_local_convert "${_ini}" "${_target}" >/dev/null 2>&1; then
       if [[ "${_mode}" == apply ]]; then
         _SETUP_CONF_LOCAL="${_target}"
         _pending_ini="${_ini}"
