@@ -10818,7 +10818,7 @@ handing the extractor exactly them.
 | `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
 | `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
 
-### test/bats/unit/tool_image_spec.bats (10)
+### test/bats/unit/tool_image_spec.bats (15)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -10847,6 +10847,11 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |
 | `tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree` | the bridge's functions are wrappers over the helper, so the bridge and the helper name the same tag. |
+| `tool-image: memo variable _ns receives the derived tag and memoises (#1475)` | - |
+| `tool-image: memo variable _override receives the derived tag and memoises (#1475)` | - |
+| `tool-image: memo variable _memo receives the derived tag and memoises (#1475)` | - |
+| `tool-image: memo variable _image receives the derived tag and memoises (#1475)` | - |
+| `tool-image: override sets caller memo variable even when named _ns, _override, _memo or _image (#1475)` | - |
 
 ### test/bats/unit/tool_pin_agreement_spec.bats (10)
 
