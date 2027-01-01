@@ -661,3 +661,45 @@ _assert_old_used_after_repair() {
   _assert_in "OLD_ONE='one'" .env
   _assert_in "NEW_TWO='two'" .env
 }
+
+_missing_workspace() {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  printf '[[volumes]]\nsource = "%s"\ntarget = "/home/${USER_NAME}/work"\n' \
+    "${TEMP_DIR}/missing" >> "${TEMP_DIR}/setup.toml"
+  cp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/team"
+  _ok "$@"
+  refute_output --partial "Could not convert"
+  if [[ "$1" != apply ]]; then
+    run cmp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/team"
+    assert_success
+    _ok apply
+  fi
+  _assert_one_notice "Replaced it in" setup.toml
+  _assert_in '${WS_PATH}' setup.toml
+}
+
+@test "apply handles a missing team workspace during local conversion (base#2853)" {
+  _missing_workspace apply
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in 777m compose.yaml
+}
+
+@test "set --local handles a missing team workspace during local conversion (base#2853)" {
+  _missing_workspace set --local network.ipc shareable
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "add --local handles a missing team workspace during local conversion (base#2853)" {
+  _missing_workspace add --local environment.env NEW_TWO=two
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in "NEW_TWO='two'" .env
+}
+
+@test "remove --local handles a missing team workspace during local conversion (base#2853)" {
+  _missing_workspace remove --local resources.shm_size
+  _assert_in "OLD_ONE='one'" .env
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}

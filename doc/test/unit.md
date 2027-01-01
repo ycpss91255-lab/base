@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (48)
+### test/bats/unit/setup_local_conf_handover_spec.bats (52)
 
 | Test | Description |
 |------|-------------|
@@ -9359,6 +9359,10 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply honors legacy settings without setup.toml (base#2853)` | - |
 | `set --local honors legacy settings without setup.toml (base#2853)` | - |
 | `add --local honors legacy settings without setup.toml (base#2853)` | - |
+| `apply handles a missing team workspace during local conversion (base#2853)` | - |
+| `set --local handles a missing team workspace during local conversion (base#2853)` | - |
+| `add --local handles a missing team workspace during local conversion (base#2853)` | - |
+| `remove --local handles a missing team workspace during local conversion (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
