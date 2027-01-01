@@ -2079,3 +2079,34 @@ _seed_nested_repo() {
   assert_output $'?? docker/notes.txt\n?? notes.txt'
   assert_equal "$(cat "${NEST_DIR}/notes.txt" "${NEST_DIR}/docker/notes.txt")" $'mine\nmine'
 }
+
+@test "upgrade.sh at docker/.base runs the migrations and commits what the real resync wrote (base#2281)" {
+  cp -a /source/dist/. "${TMPL_WORK}/dist/"
+  printf '%s\n' v0.9.8 > "${TMPL_WORK}/.version"
+  cat >> "${TMPL_WORK}/dist/script/docker/lib/version_migrate.sh" <<'EOF'
+_VERSION_MIGRATIONS=("v0.9.8 nested_probe")
+_vmigrate_nested_probe_apply() {
+  printf 'ran\n' > "$1/log-probe.txt"
+  _init_record_write log-probe.txt
+}
+EOF
+  git -C "${TMPL_WORK}" add -A
+  git -C "${TMPL_WORK}" commit -qm v0.9.8
+  git -C "${TMPL_WORK}" tag v0.9.8
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.8
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_success
+  refute_output --partial "no-prior-subtree"
+  assert_output --partial "base version interval v0.9.5 -> v0.9.8"
+  assert_output --partial "diff -ruN docker/.base/dist/config docker/config"
+  assert_output --partial "diff -u docker/.base/dist/setup.toml docker/setup.toml"
+  assert_equal "$(git show HEAD:docker/log-probe.txt)" "ran"
+  assert_equal "$(git show HEAD:docker/Dockerfile)" "FROM alpine"
+  run git ls-files -s script/build.sh
+  assert_output --partial "120000 "
+  run git status --porcelain
+  assert_output ""
+}
