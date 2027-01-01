@@ -2271,3 +2271,242 @@ _assert_build_image_unresolved_msg() {
     fi
   done
 }
+
+_seed_unreachable_docker() {
+  export DOCKER_ACCESS_LOG="${TEMP_DIR}/docker-access.log"
+  export DOCKER_ACCESS_ERR="${TEMP_DIR}/docker-error.txt"
+  export SUDO_LOG="${TEMP_DIR}/sudo.log"
+  rm -f "${DOCKER_ACCESS_LOG}" "${SUDO_LOG}"
+  printf '%s\n' "$1" > "${DOCKER_ACCESS_ERR}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${DOCKER_ACCESS_LOG}"
+cat "${DOCKER_ACCESS_ERR}" >&2
+exit 1
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  cat > "${BIN_DIR}/sudo" <<'EOS'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >> "${SUDO_LOG}"
+exit 99
+EOS
+  chmod +x "${BIN_DIR}/sudo"
+}
+
+@test "run.sh --help and --dry-run succeed without a reachable docker (base#2700)" {
+  local _err
+  for _err in \
+    "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" \
+    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"; do
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh" --help
+    assert_success
+    assert_output --partial "run.sh"
+    assert [ ! -e "${DOCKER_ACCESS_LOG}" ]
+    run bash "${SANDBOX}/run.sh" --dry-run
+    assert_success
+    assert_output --partial "[dry-run] docker compose"
+    refute_output --regexp 'docker group|start Docker|DOCKER_HOST'
+  done
+}
+
+@test "run.sh continues past an unrecognised docker error without a new access refusal (base#2700)" {
+  _seed_unreachable_docker "Error response from daemon: unexpected backend state"
+  run bash "${SANDBOX}/run.sh" -d
+  assert_failure
+  refute_output --regexp 'docker group|start Docker|DOCKER_HOST'
+  assert [ -f "${MOCK_SETUP_LOG}" ]
+  run grep -F 'docker ps ' "${DOCKER_ACCESS_LOG}"
+  assert_success
+}
+
+@test "run.sh keeps going when permission denied is not about the docker socket (base#2700)" {
+  local _err
+  for _err in \
+    "open /root/.docker/config.json: permission denied" \
+    "Permission denied (publickey)."; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env.generated" "${SANDBOX}/compose.yaml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh" -d
+    assert_failure
+    assert_line --index 0 --partial "First run"
+    assert [ -f "${MOCK_SETUP_LOG}" ]
+    run grep -F 'docker ps ' "${DOCKER_ACCESS_LOG}"
+    assert_success
+  done
+}
+
+@test "run.sh -d rejects a CMD with exit 2 before asking docker (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh" -d ls /tmp
+  assert_failure 2
+  assert_line --index 0 --partial "does not accept a CMD"
+  assert [ ! -e "${DOCKER_ACCESS_LOG}" ]
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+}
+
+_strip_log_ts() {
+  sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //' <<< "$1"
+}
+
+_strip_log_header() {
+  sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z \[(build|run)\] [A-Z]+ *: //' <<< "$1"
+}
+
+_assert_docker_permission_line() {
+  local _lang="$1" _line="$2"
+  case "${_lang}" in
+    en)
+      assert_regex "${_line}" '([Pp]ermission|[Nn]ot allowed|[Cc]annot access)'
+      assert_regex "${_line}" '[Dd]ocker'
+      assert_regex "${_line}" '(docker.*group|group.*docker|usermod)'
+      assert_regex "${_line}" '(log out|log back in|re-?login|sign out|new login|log in again)'
+      ;;
+    zh-TW)
+      assert_regex "${_line}" '權限'
+      assert_regex "${_line}" 'docker.*群組|群組.*docker'
+      assert_regex "${_line}" '重新登入'
+      ;;
+    zh-CN)
+      assert_regex "${_line}" '权限'
+      assert_regex "${_line}" 'docker.*组|组.*docker'
+      assert_regex "${_line}" '重新登录'
+      ;;
+    ja)
+      assert_regex "${_line}" '(権限|パーミッション)'
+      assert_regex "${_line}" 'docker.*グループ|グループ.*docker'
+      assert_regex "${_line}" '(再ログイン|ログインし直)'
+      ;;
+  esac
+}
+
+_assert_docker_daemon_line() {
+  local _lang="$1" _line="$2"
+  assert_regex "${_line}" 'DOCKER_HOST'
+  case "${_lang}" in
+    en)
+      assert_regex "${_line}" '(not running|[Cc]annot connect|[Cc]ould not connect|unreachable|failed to connect|cannot reach|unable to connect)'
+      assert_regex "${_line}" '[Ss]tart( the)? [Dd]ocker'
+      ;;
+    zh-TW)
+      assert_regex "${_line}" '(沒有啟動|未啟動|連不到|無法連線|無法連接)'
+      assert_regex "${_line}" '啟動[[:space:]]*[Dd]ocker'
+      ;;
+    zh-CN)
+      assert_regex "${_line}" '(没有启动|未启动|连不到|无法连接)'
+      assert_regex "${_line}" '启动[[:space:]]*[Dd]ocker'
+      ;;
+    ja)
+      assert_regex "${_line}" '(起動してい|接続でき|到達でき)'
+      assert_regex "${_line}" '([Dd]ocker.*起動|起動.*[Dd]ocker)'
+      ;;
+  esac
+}
+
+@test "run.sh reports missing docker permission and fix on the first line before touching config (base#2700)" {
+  local _err
+  for _err in \
+    "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" \
+    "Got permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: dial unix /var/run/docker.sock: connect: permission denied"; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env" "${SANDBOX}/.env.generated" \
+      "${SANDBOX}/compose.yaml" "${SANDBOX}/setup.toml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh"
+    assert_failure
+    _assert_docker_permission_line en "${lines[0]}"
+    refute_output --partial "TOML_BRIDGE_IMAGE"
+    refute_output --partial "toml_bridge"
+    assert [ ! -f "${MOCK_SETUP_LOG}" ]
+    assert [ ! -e "${SANDBOX}/.env" ]
+    assert [ ! -e "${SANDBOX}/.env.generated" ]
+    assert [ ! -e "${SANDBOX}/compose.yaml" ]
+    assert [ ! -e "${SANDBOX}/setup.toml" ]
+    assert [ ! -e "${SUDO_LOG}" ]
+    assert_equal "$(wc -l < "${DOCKER_ACCESS_LOG}")" "1"
+  done
+
+  printf 'OLD_ENV=1\n' > "${SANDBOX}/.env.generated"
+  printf 'old compose\n' > "${SANDBOX}/compose.yaml"
+  printf 'old_conf = true\n' > "${SANDBOX}/setup.toml"
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh" --setup
+  assert_failure
+  _assert_docker_permission_line en "${lines[0]}"
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+  assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
+  assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
+  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old_conf = true"
+}
+
+@test "run.sh reports unreachable docker daemon and fix on the first line, distinct from permission error (base#2700)" {
+  _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+  run bash "${SANDBOX}/run.sh"
+  assert_failure
+  local _perm_line
+  _perm_line="$(_strip_log_ts "${lines[0]}")"
+
+  local _err
+  for _err in \
+    "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory" \
+    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"; do
+    rm -f "${MOCK_SETUP_LOG}" "${SANDBOX}/.env" "${SANDBOX}/.env.generated" \
+      "${SANDBOX}/compose.yaml" "${SANDBOX}/setup.toml"
+    _seed_unreachable_docker "${_err}"
+    run bash "${SANDBOX}/run.sh"
+    assert_failure
+    _assert_docker_daemon_line en "${lines[0]}"
+    refute_line --index 0 --regexp 'docker.*group|usermod'
+    assert [ "$(_strip_log_ts "${lines[0]}")" != "${_perm_line}" ]
+    refute_output --partial "TOML_BRIDGE_IMAGE"
+    refute_output --partial "toml_bridge"
+    assert [ ! -f "${MOCK_SETUP_LOG}" ]
+    assert [ ! -e "${SANDBOX}/.env" ]
+    assert [ ! -e "${SANDBOX}/.env.generated" ]
+    assert [ ! -e "${SANDBOX}/compose.yaml" ]
+    assert [ ! -e "${SANDBOX}/setup.toml" ]
+    assert [ ! -e "${SUDO_LOG}" ]
+    assert_equal "$(wc -l < "${DOCKER_ACCESS_LOG}")" "1"
+  done
+
+  printf 'OLD_ENV=1\n' > "${SANDBOX}/.env.generated"
+  printf 'old compose\n' > "${SANDBOX}/compose.yaml"
+  printf 'old_conf = true\n' > "${SANDBOX}/setup.toml"
+  _seed_unreachable_docker "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
+  run bash "${SANDBOX}/run.sh" --setup
+  assert_failure
+  _assert_docker_daemon_line en "${lines[0]}"
+  assert [ ! -f "${MOCK_SETUP_LOG}" ]
+  assert_equal "$(cat "${SANDBOX}/.env.generated")" "OLD_ENV=1"
+  assert_equal "$(cat "${SANDBOX}/compose.yaml")" "old compose"
+  assert_equal "$(cat "${SANDBOX}/setup.toml")" "old_conf = true"
+}
+
+@test "run.sh localises docker permission and daemon errors distinctly across all four locales and matches build.sh (base#2700)" {
+  ln -sf /source/dist/script/docker/wrapper/build.sh "${SANDBOX}/build.sh"
+  local _kind _lang _run_body _build_body
+  local -a _seen=()
+  for _kind in permission daemon; do
+    _seen=()
+    if [[ "${_kind}" == "permission" ]]; then
+      _seed_unreachable_docker "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+    else
+      _seed_unreachable_docker "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running"
+    fi
+    for _lang in en zh-TW zh-CN ja; do
+      run bash "${SANDBOX}/run.sh" --lang "${_lang}"
+      assert_failure
+      if [[ "${_kind}" == "permission" ]]; then
+        _assert_docker_permission_line "${_lang}" "${lines[0]}"
+      else
+        _assert_docker_daemon_line "${_lang}" "${lines[0]}"
+      fi
+      _seen+=("$(_strip_log_ts "${lines[0]}")")
+      _run_body="$(_strip_log_header "${lines[0]}")"
+      run bash "${SANDBOX}/build.sh" --lang "${_lang}"
+      assert_failure
+      _build_body="$(_strip_log_header "${lines[0]}")"
+      assert_equal "${_run_body}" "${_build_body}"
+    done
+    assert_equal "$(printf '%s\n' "${_seen[@]}" | sort -u | wc -l)" "4"
+  done
+}

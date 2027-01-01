@@ -535,6 +535,8 @@ main() {
 
   _reject_non_runnable_target "${TARGET}"
 
+  _wrapper_check_docker run || exit 1
+
   # shared setup/drift orchestration (build + run). Same lifecycle
   # as build.sh: bootstrap vs drift-regen vs interactive setup, setup.sh
   # run as a subprocess (avoids the _msg shadow), exit 1 on missing

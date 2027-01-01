@@ -568,7 +568,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (96)
+### test/bats/unit/build_sh_spec.bats (106)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -695,6 +695,16 @@ build` never runs).
 | `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 | `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
+| `build.sh --help and --dry-run succeed without a reachable docker (base#2700)` | - |
+| `build.sh continues past an unrecognised docker error without a new access refusal (base#2700)` | - |
+| `build.sh keeps going when permission denied is not about the docker socket (base#2700)` | - |
+| `build.sh rejects an unknown flag with exit 2 before asking docker (base#2700)` | - |
+| `build.sh reports missing docker permission and fix on the first line before touching config (base#2700)` | - |
+| `build.sh --reset-conf stops before modifying files when docker permission is denied (base#2700)` | - |
+| `build.sh reports unreachable docker daemon and fix on the first line, distinct from permission error (base#2700)` | - |
+| `build.sh --reset-conf stops before modifying files when docker daemon is unreachable (base#2700)` | - |
+| `build.sh --reset-conf reports docker access errors before the overwrite prompt (base#2700)` | - |
+| `build.sh localises docker permission and daemon errors distinctly across all four locales (base#2700)` | - |
 | `build.sh runtime-test builds with a temporary overlay extending devel when declared in Dockerfile (#2933)` | - |
 | `build.sh runtime-test recognizes stage declared with FROM flags via _dockerfile_stage_from_line (#2933)` | - |
 | `build.sh --dry-run runtime-test prints overlay build without running docker or leaving temp files (#2933)` | - |
@@ -7794,7 +7804,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (110)
+### test/bats/unit/run_sh_spec.bats (117)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7954,6 +7964,13 @@ down --remove-orphans` still runs).
 | `just docker run -d as the first command builds with TEST_TOOLS_IMAGE and starts in downstream layout (base#2165)` | - |
 | `run.sh -C builds the missing image of the repo it points at in downstream layout (base#2165)` | - |
 | `run.sh never runs compose build with a blank TEST_TOOLS_IMAGE when script/build.sh leaves no image (base#2165)` | - |
+| `run.sh --help and --dry-run succeed without a reachable docker (base#2700)` | - |
+| `run.sh continues past an unrecognised docker error without a new access refusal (base#2700)` | - |
+| `run.sh keeps going when permission denied is not about the docker socket (base#2700)` | - |
+| `run.sh -d rejects a CMD with exit 2 before asking docker (base#2700)` | - |
+| `run.sh reports missing docker permission and fix on the first line before touching config (base#2700)` | - |
+| `run.sh reports unreachable docker daemon and fix on the first line, distinct from permission error (base#2700)` | - |
+| `run.sh localises docker permission and daemon errors distinctly across all four locales and matches build.sh (base#2700)` | - |
 
 ### test/bats/unit/runtime_smoke_spec.bats (8)
 

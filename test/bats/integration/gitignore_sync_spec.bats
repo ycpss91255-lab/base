@@ -27,14 +27,14 @@ bats_require_minimum_version 1.5.0
   echo '# first' > setup.toml.bak
   cp setup.toml setup.toml.bak.3
   echo '# first' > .env.bak
+  create_mock_dir
+  export CONFIG_GEN_IMAGE=config-gen:setup-spec
+  mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
   run bash script/build.sh --reset-conf </dev/null
   assert_failure 1
   assert_output --partial "(backup → $REPO_DIR/.env.bak.1)"
   assert_output --partial "(backup → $REPO_DIR/.env.generated.bak)"
   listed="$(grep -F '(backup → ' <<< "$output")"
-  create_mock_dir
-  export CONFIG_GEN_IMAGE=config-gen:setup-spec
-  mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
   run bash script/build.sh --reset-conf -y
   cleanup_mock_dir
   assert_success
@@ -83,12 +83,12 @@ bats_require_minimum_version 1.5.0
   bash .base/dist/script/base/init.sh
   echo '# first' > setup.toml.bak
   echo '# mine' > setup.toml
-  run bash script/build.sh --reset-conf </dev/null
-  assert_failure 1
-  local prompt="$output"
   create_mock_dir
   export CONFIG_GEN_IMAGE=config-gen:setup-spec
   mock_cmd docker 'if [[ "$1" == run ]]; then exec /usr/local/bin/toml-bridge --tables; fi'
+  run bash script/build.sh --reset-conf </dev/null
+  assert_failure 1
+  local prompt="$output"
   run bash script/build.sh --reset-conf -y
   cleanup_mock_dir
   assert_success

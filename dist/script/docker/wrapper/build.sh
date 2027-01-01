@@ -460,6 +460,8 @@ main() {
     esac
   done
   export DRY_RUN
+  _require_runtime_test_enabled "${TARGET}"
+  _wrapper_check_docker build || exit 1
 
   if [[ "${RESET_CONF}" == true ]]; then
     local _backup_plan
@@ -487,8 +489,6 @@ main() {
     # Force a fresh setup.sh run so .env / .env.generated / compose.yaml follow.
     RUN_SETUP=true
   fi
-
-  _require_runtime_test_enabled "${TARGET}"
 
   # shared setup/drift orchestration (build + run). Decides
   # bootstrap vs drift-regen vs interactive setup, runs setup.sh as a

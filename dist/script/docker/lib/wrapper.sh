@@ -701,16 +701,42 @@ ${_probe_err}"
   return 0
 }
 
+_wrapper_check_docker() {
+  [[ "${DRY_RUN:-false}" == true ]] && return 0
+  local err event message
+  err="$(docker version --format '{{.Server.Version}}' 2>&1 >/dev/null)" && return 0
+  case "${err}" in
+    *"permission denied while trying to connect to the docker API"*|*"permission denied while trying to connect to the Docker daemon socket"*)
+      event=docker_permission_denied ;;
+    *"failed to connect to the docker API"*|*"Cannot connect to the Docker daemon"*)
+      event=docker_unreachable ;;
+    *) return 0 ;;
+  esac
+  case "${_LANG:-en}:${event}" in
+    zh-TW:docker_permission_denied)
+      message="這個帳號沒有使用 Docker 的權限。請加入 docker 群組後重新登入。" ;;
+    zh-CN:docker_permission_denied)
+      message="此账号没有使用 Docker 的权限。请加入 docker 组后重新登录。" ;;
+    ja:docker_permission_denied)
+      message="このアカウントには Docker を使用する権限がありません。docker グループに参加してから再ログインしてください。" ;;
+    *:docker_permission_denied)
+      message="This account lacks permission to use Docker. Join the docker group, then log out and log back in." ;;
+    zh-TW:docker_unreachable)
+      message="Docker 未啟動或無法連線。請啟動 Docker，若有設定 DOCKER_HOST，請確認其值正確。" ;;
+    zh-CN:docker_unreachable)
+      message="Docker 未启动或无法连接。请启动 Docker，如果设置了 DOCKER_HOST，请确认其值正确。" ;;
+    ja:docker_unreachable)
+      message="Docker が起動していないか、接続できません。Docker を起動し、DOCKER_HOST を設定している場合は値を確認してください。" ;;
+    *:docker_unreachable)
+      message="Docker is not running or is unreachable. Start Docker and check DOCKER_HOST if set." ;;
+  esac
+  _log_err "$1" "${event}" "display=${message}"
+  return 1
+}
+
 # ── setup / drift orchestration (build + run) ─────────────────────────
 #
 # _wrapper_setup_sync <verb>
-#
-# The shared bootstrap / drift lifecycle that build.sh and run.sh both
-# need before they touch docker: decide whether to (re)run setup.sh,
-# regenerate .env / .env.generated / compose.yaml on drift, and fail loudly if
-# setup left no .env behind. exec / stop / prune do NOT call this -- they
-# expect the derived artifacts to already exist (a real repo has them
-# after its first build), so the orchestration stays opt-in per verb.
 #
 # Reads (all caller-owned, guarded for `set -u`):
 #   FILE_PATH            repo root (readonly, set by _bootstrap)
