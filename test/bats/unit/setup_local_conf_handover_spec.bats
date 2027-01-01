@@ -510,3 +510,23 @@ _assert_conflict() {
   assert [ -f "${BATS_TEST_TMPDIR}/other" ]
   _assert_conflict
 }
+
+@test "apply preserves edits during conversion and explains which file is active (base#2853)" {
+  _old_shm
+  mv() {
+    command mv "$@" || return 1
+    if [[ "${!#}" == "${TEMP_DIR}/.env.generated" ]]; then
+      _old '[resources]' 'shm_size = 999m'
+    fi
+  }
+  run main apply --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial "${_OLD}"
+  assert_output --partial "${_NEW}"
+  assert_output --partial "in effect"
+  [[ "${output}" =~ [Cc]hang|[Mm]odif|[Ee]dit ]]
+  _assert_kept "${_OLD}"
+  _assert_in 999m "${_OLD}"
+  _assert_in 777m "${_NEW}"
+  _assert_in 777m compose.yaml
+}
