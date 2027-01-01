@@ -66,6 +66,16 @@ _run_step() {
   assert_success
 }
 
+@test "self-test.yaml: a PR with no section or an empty one passes and the step says it adds no entry (base#3280)" {
+  local _body
+  for _body in 'Closes #9' $'Closes #9\n\n## Changelog\n' \
+      $'Closes #9\n\n## Changelog\n\n<!-- 說明 -->\n\n## 變更\n\n- 內容'; do
+    _run_step '修正 a' "${_body}" 'script/a.sh'
+    assert_success
+    assert_output --partial 'adds no changelog entry'
+  done
+}
+
 @test "pull_request_template: holds an empty changelog section that adds no entry (base#2206)" {
   run grep -cx '## Changelog' "${TEMPLATE}"
   assert_output 1
