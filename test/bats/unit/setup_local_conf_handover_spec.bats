@@ -1139,3 +1139,22 @@ _assert_settled() {
   done
   TEMP_DIR="${_root}"
 }
+
+@test "check-drift ignores .setup.conf.local when a directory or dangling link holds the new path (base#2853)" {
+  local _root="${TEMP_DIR}" _kind
+  for _kind in directory dangling; do
+    TEMP_DIR="${_root}/${_kind}"
+    _team
+    _ok apply
+    if [[ "${_kind}" == directory ]]; then
+      mkdir "${TEMP_DIR}/${_NEW}"
+    else
+      ln -s absent "${TEMP_DIR}/${_NEW}"
+    fi
+    _ok check-drift
+    _old '[resources]' 'shm_size = 777m'
+    _ok check-drift
+    _assert_untouched
+  done
+  TEMP_DIR="${_root}"
+}
