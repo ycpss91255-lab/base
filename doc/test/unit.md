@@ -10176,7 +10176,6 @@ runs).
 | `stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)` | - |
 | `stop.sh calls only compose for forwarded help on a shared project (base#2573)` | - |
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
-| `stop.sh handles unquoted group names and rejects unparseable env lines without executing commands (#2958)` | - |
 
 ### test/bats/unit/stop_spec.bats (30)
 
