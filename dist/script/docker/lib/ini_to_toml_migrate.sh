@@ -941,14 +941,24 @@ _ini_local_publish() (
   mv -nT -- "${_copy}" "$2" && [[ ! -e "${_copy}" ]]
 )
 
+_ini_local_trial() (
+  _setup_apply --base-path "$1" --local-conf "$2" --output "$3"
+)
+
 _ini_local_convert() (
   local _stage _candidate
   umask 077
   _stage="$(mktemp -d "${2}.XXXXXXXX")" || return 1
   trap 'rm -rf -- "${_stage}"' EXIT
+  trap 'exit 1' HUP INT TERM
   _candidate="${_stage}/setup.local.toml"
   _ini_to_toml_convert "$1" "${_candidate}" || return 1
   _setup_conf_check_known "${_stage}" || return 1
+  if ! _ini_local_trial "${1%/*}" "${_candidate}" "${_stage}/preview"; then
+    : > "${_stage}/empty.toml" || return 4
+    _ini_local_trial "${1%/*}" "${_stage}/empty.toml" "${_stage}/baseline" || return 4
+    return 1
+  fi
   _ini_local_publish "${_candidate}" "$2" || return 3
 )
 
@@ -985,10 +995,11 @@ _ini_local_prepare() {
       else
         _ini_local_retire "${_ini}" "${_sum}" || return 1
       fi
-    elif (( $? == 3 )); then
-      _ini_local_conflict
-      return 1
     else
+      case $? in
+        3) _ini_local_conflict; return 1 ;;
+        4) [[ "${_mode}" == apply ]]; return ;;
+      esac
       _ini_local_notice "${_ini}" "${_toml}" failed
     fi
   done < <(_ini_to_toml_conversions)
