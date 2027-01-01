@@ -902,8 +902,15 @@ _ini_local_retire() {
     fi
   fi
   _bak="$(_config_backup_path "${_ini}")" || return 1
-  _config_backup setup "${_ini}" 1 || return 1
-  if ! _config_backup_is_copy "${_ini}" "${_bak}" || ! _ini_local_unchanged "$@"; then
+  if ! _config_backup setup "${_ini}" 1 2>/dev/null || ! _config_backup_is_copy "${_ini}" "${_bak}"; then
+    if _ini_local_unchanged "$@"; then
+      _config_backup_failed setup "${_ini}" "${_bak}"
+      return 1
+    fi
+    _ini_local_kept "$1" changed
+    return
+  fi
+  if ! _ini_local_unchanged "$@"; then
     _ini_local_kept "$1" changed
     return
   fi
