@@ -211,13 +211,25 @@ _mock_docker_tables_exec() {
   _cg_mock_docker \
     'case "$1" in
        image) exit 0 ;;
+       info)
+         [[ "$2" == --format && "$3" == *SecurityOptions* ]] || exit 1
+         case "${CGT_MODE:-}" in
+           rootless) printf "name=seccomp\nname=rootless\nname=cgroupns\n" ;;
+           rootful) printf "name=seccomp\nname=cgroupns\n" ;;
+           *) echo "info unavailable" >&2; exit 1 ;;
+         esac ;;
        run)
          shift
          src=""
          while (($#)); do
            case "$1" in
              --rm|-i) shift ;;
-             --user) shift 2 ;;
+             --user)
+               if [[ "${CGT_MODE:-}" == rootless ]] && ((${2%:*} > 65535 || ${2#*:} > 65535)); then
+                 echo "invalid argument" >&2
+                 exit 125
+               fi
+               shift 2 ;;
              *) shift; break ;;
            esac
          done

@@ -608,3 +608,51 @@ config_gen_tables layer.toml ${_name}"
     assert_output ""
   done
 }
+
+_assert_tables_user() {
+  _seed_cg_subtree
+  export CGT_MODE="$1" CGT_UID="$2" CGT_GID="$3"
+  _mock_docker_tables_exec
+  mock_cmd id 'case "$1" in
+    -u) echo "${CGT_UID}" ;;
+    -g) echo "${CGT_GID}" ;;
+    *) exit 1 ;;
+  esac'
+  local _wd="${BATS_TEST_TMPDIR}/wd"
+  mkdir -p "${_wd}"
+  printf '[a]\n[b.c]\n' > "${_wd}/layer.toml"
+
+  _run_cg_tables "${_wd}" layer.toml
+  assert_success
+  assert_output ""
+  assert_equal "${stderr}" ""
+  assert_equal "$(_cg_tables_seen)" "$(printf '[a\nb\nb.c\n]')"
+  assert_cg_run_argv run --rm -i --user "$4" "$(_expected_tag)" tables --name layer.toml -
+  if [[ "$4" == 65535:65535 ]]; then
+    assert_cg_calls image run
+  fi
+}
+
+@test "config-gen: tables uses 0:0 on rootless Docker with high uid and gid" {
+  _assert_tables_user rootless 1000000 1000000 0:0
+}
+
+@test "config-gen: tables uses 0:0 on rootless Docker with high gid only" {
+  _assert_tables_user rootless 1000 1000000 0:0
+}
+
+@test "config-gen: tables uses 0:0 on rootless Docker with high uid only" {
+  _assert_tables_user rootless 1000000 1000 0:0
+}
+
+@test "config-gen: tables keeps high uid on rootful Docker" {
+  _assert_tables_user rootful 1000000 1000 1000000:1000
+}
+
+@test "config-gen: tables keeps 65535:65535 without docker info on rootless Docker" {
+  _assert_tables_user rootless 65535 65535 65535:65535
+}
+
+@test "config-gen: tables keeps high uid silently when docker info fails" {
+  _assert_tables_user failed 1000000 1000 1000000:1000
+}

@@ -2972,7 +2972,7 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: docker missing from PATH refuses with config_gen_docker_missing` | without docker the bridge path logs a build and then a build failure whose output is "command not found" -- nothing names the cause. config_gen_resolve names it. |
 | `config-gen: toml_bridge.sh and config_gen.sh in one shell keep separate tags and memos` | the two shims share one helper; their profiles and memos must not. |
 
-### test/bats/unit/config_gen_tables_spec.bats (22)
+### test/bats/unit/config_gen_tables_spec.bats (28)
 
 | Test | Description |
 |------|-------------|
@@ -2998,6 +2998,12 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: tables refuses with resolve's refusal and starts no container when the image cannot be provisioned` | the image resolves in the caller's shell before any run; when it cannot (the build fails, or the subtree cannot name the image) the shim answers 1 with resolve's own refusal and starts no container. |
 | `config-gen: tables reads the file the kernel opens for a name with .. after a symlink` | the file read must be the one the kernel opens for the caller's name. With `lnk -> real/sub`, `lnk/../layer.toml` is real/layer.toml to the kernel (each `..` applies to the physical directory), while a lexical reading drops `lnk/..` and names ./layer.toml, another file. The expected answer is the kernel's own walk (`cat` of the name in this test), not the shim's resolve: the outvar holds that file's table list. |
 | `config-gen: tables removes its temp directory on success and on refusal` | config_gen_tables keeps the binary's stdout and stderr in a temp directory; one left behind per call would fill TMPDIR over a long shell. It is removed whether the run publishes or refuses. |
+| `config-gen: tables uses 0:0 on rootless Docker with high uid and gid` | - |
+| `config-gen: tables uses 0:0 on rootless Docker with high gid only` | - |
+| `config-gen: tables uses 0:0 on rootless Docker with high uid only` | - |
+| `config-gen: tables keeps high uid on rootful Docker` | - |
+| `config-gen: tables keeps 65535:65535 without docker info on rootless Docker` | - |
+| `config-gen: tables keeps high uid silently when docker info fails` | - |
 
 ### test/bats/unit/config_summary_spec.bats (2)
 
