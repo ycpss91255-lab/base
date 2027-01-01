@@ -23,7 +23,7 @@ func iniCmd(args []string, stdout, stderr io.Writer) error {
 	case len(args) == 3 && args[0] == "dump-section":
 		render = func(src string) string { return iniDumpSection(src, args[2]) }
 	case len(args) >= 1 && args[0] == "merge":
-		return iniMergeFiles(args[1:], stdout)
+		return iniMergeFiles(args[1:], stdout, stderr)
 	default:
 		return reported(fail(stderr, exitUsage, diag.Frame{
 			Event: "config_gen_usage_invalid",
@@ -34,8 +34,7 @@ func iniCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return nil
 	}
-	_, err = io.WriteString(stdout, render(string(src)))
-	return err
+	return iniWrite(stdout, stderr, render(string(src)))
 }
 
 type iniEntry struct{ section, key, value string }

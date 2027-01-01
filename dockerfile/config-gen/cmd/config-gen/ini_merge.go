@@ -5,15 +5,14 @@ import (
 	"os"
 )
 
-func iniMergeFiles(files []string, stdout io.Writer) error {
+func iniMergeFiles(files []string, stdout, stderr io.Writer) error {
 	var layers []string
 	for _, f := range files {
 		if src, err := os.ReadFile(f); err == nil {
 			layers = append(layers, string(src))
 		}
 	}
-	_, err := io.WriteString(stdout, iniMerge(layers))
-	return err
+	return iniWrite(stdout, stderr, iniMerge(layers))
 }
 
 func iniMerge(layers []string) string {
