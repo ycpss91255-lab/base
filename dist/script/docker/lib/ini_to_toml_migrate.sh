@@ -951,12 +951,14 @@ _ini_local_conflict() {
 }
 
 _ini_local_publish() (
-  local _copy
+  local _copy _private
   ln -T -- "$1" "$2" 2>/dev/null && return 0
   [[ ! -e "$2" && ! -L "$2" ]] || return 1
-  _copy="$(mktemp "${2}.XXXXXXXX")" || return 1
-  trap 'rm -f -- "${_copy}"' EXIT
-  cat -- "$1" > "${_copy}" || return 1
+  _private="$(mktemp -d "${2}.XXXXXXXX")" || return 1
+  trap 'rm -rf -- "${_private}"' EXIT
+  trap 'exit 130' HUP INT TERM
+  _copy="${_private}/copy"
+  cp --preserve=mode -- "$1" "${_copy}" || return 1
   mv -nT -- "${_copy}" "$2" && [[ ! -e "${_copy}" ]]
 )
 
@@ -974,7 +976,7 @@ _ini_local_convert() (
   umask 077
   _stage="$(mktemp -d "${2}.XXXXXXXX")" || return 1
   trap 'rm -rf -- "${_stage}"' EXIT
-  trap 'exit 1' HUP INT TERM
+  trap 'exit 130' HUP INT TERM
   _candidate="${_stage}/setup.local.toml"
   _ini_to_toml_convert "$1" "${_candidate}" || return 1
   _setup_conf_check_known "${_stage}" || return 1
@@ -986,6 +988,7 @@ _ini_local_convert() (
     [[ "$3" == edit ]] || return 4
     _ini_local_trial "${_stage}" "${_candidate}" "${_stage}/isolated" || return 1
   fi
+  chmod --reference="$1" -- "${_candidate}" || return 1
   _ini_local_publish "${_candidate}" "$2" || return 3
 )
 
@@ -1028,6 +1031,7 @@ _ini_local_prepare() {
     else
       case $? in
         3) _ini_local_conflict; return 1 ;;
+        129|130|143) return 1 ;;
         4) [[ "${_mode}" == apply ]]; return ;;
       esac
       _ini_local_notice "${_ini}" "${_toml}" failed

@@ -1546,6 +1546,10 @@ _setup_reset() {
 _setup_apply_commit() {
   (
     local _fd
+    if [[ -n "${_pending_ini:-}" ]]; then
+      local _ini_commit_dir="$1"
+      trap 'rm -rf -- "${_ini_commit_dir}" "${_CONF_LAYERS_MEMO_DIR}"; exit 130' HUP INT TERM
+    fi
     exec {_fd}< "${1%/*}" || return 1
     _env_lock "${_fd}" || return 1
     _setup_commit_locked "$@"
