@@ -65,7 +65,8 @@ content. Keep environment overrides in .env.local.
 Setup backs up .generated.sha256 before replacing it if any line contains
 something other than a generated file checksum and name. Setup stops before
 backups or updates if this path is a symbolic link, directory or other
-non-regular file.
+non-regular file. Do not point .env.local at .generated.sha256, even
+through another symbolic link. Setup rejects this before updating the folder.
 
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan

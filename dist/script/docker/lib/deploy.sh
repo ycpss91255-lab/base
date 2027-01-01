@@ -899,7 +899,8 @@ content. Keep environment overrides in .env.local.
 Setup backs up .generated.sha256 before replacing it if any line contains
 something other than a generated file checksum and name. Setup stops before
 backups or updates if this path is a symbolic link, directory or other
-non-regular file.
+non-regular file. Do not point .env.local at .generated.sha256, even
+through another symbolic link. Setup rejects this before updating the folder.
 
 When you regenerate this folder, setup backs up each config/ file that
 differs from its new default before replacing it. It prints the backup
@@ -1234,32 +1235,52 @@ _deploy_record_error() {
   return "${3:-1}"
 }
 
+_deploy_checksum() {
+  local _path="$1" _record="$2" _output
+  local -n _digest="$3"
+  _output=$(sha256sum < "${_path}") || {
+    _deploy_record_error "${_record}" "sha256sum failed for ${_path##*/}" "$?"
+    return
+  }
+  if [[ ! "${_output}" =~ ^[a-f0-9]{64}"  -"$ ]]; then
+    _deploy_record_error "${_record}" "invalid sha256sum output for ${_path##*/}"
+    return
+  fi
+  _digest="${_output%% *}"
+}
+
 _deploy_record_entry() {
   local _src="$1" _name="$2" _record="$3" _saved="$4" _sum
   if [[ -f "${_src}/${_name}" ]]; then
-    _sum=$(sha256sum < "${_src}/${_name}") || {
-      _deploy_record_error "${_record}" "sha256sum failed for ${_name}" "$?"
-      return
-    }
-    if [[ ! "${_sum}" =~ ^[a-f0-9]{64}"  -"$ ]]; then
-      _deploy_record_error "${_record}" "invalid sha256sum output for ${_name}"
-      return
-    fi
-    _saved="${_sum%% *}  ${_name}"
+    _deploy_checksum "${_src}/${_name}" "${_record}" _sum || return
+    _saved="${_sum}  ${_name}"
   fi
   [[ -n "${_saved}" ]] || return 0
   printf '%s\n' "${_saved}" >> "${_src}/.generated.sha256" ||
     _deploy_record_error "${_record}" "cannot write checksum for ${_name}"
 }
 
-_prepare_deploy_generated() {
-  local _src="$1" _dest="$2" _name _file _sum _saved
-  local _record="${_dest}/.generated.sha256"
-  local -a _backups=()
+_check_deploy_record_path() {
+  local _record="$1" _env="$2" _target _resolved
   if [[ -L "${_record}" || ( -e "${_record}" && ! -f "${_record}" ) ]]; then
     _deploy_record_error "${_record}" "expected a regular file, not a link or special file"
     return
   fi
+  [[ -L "${_env}" ]] || return 0
+  if ! _target=$(readlink -m -- "${_env}") || ! _resolved=$(readlink -m -- "${_record}"); then
+    _deploy_record_error "${_record}" "cannot resolve link ${_env}"
+    return
+  fi
+  if [[ "${_target}" == "${_resolved}" ]]; then
+    _deploy_record_error "${_record}" "${_env} points to the checksum record"
+  fi
+}
+
+_prepare_deploy_generated() {
+  local _src="$1" _dest="$2" _name _file _sum _saved
+  local _record="${_dest}/.generated.sha256"
+  local -a _backups=()
+  _check_deploy_record_path "${_record}" "${_dest}/.env.local" || return
   if [[ -f "${_record}" ]]; then
     local _pattern='[0-9a-f]{64}  (compose\.yaml|deploy\.sh|\.env|README|Dockerfile\.deploy)'
     local _status=0
@@ -1267,7 +1288,7 @@ _prepare_deploy_generated() {
     if (( _status == 0 )); then
       _backups+=("${_record}")
     elif (( _status != 1 )); then
-      _deploy_record_error "${_record}" "cannot read checksum record"
+      _deploy_record_error "${_record}" "cannot read checksum record" "${_status}"
       return
     fi
   fi
@@ -1275,16 +1296,22 @@ _prepare_deploy_generated() {
     _file="${_dest}/${_name}"
     _saved=''
     if [[ -f "${_record}" ]]; then
-      _saved=$(grep -F "  ${_name}" "${_record}") || _saved=''
+      _saved=$(grep -F "  ${_name}" "${_record}") || {
+        _status=$?
+        if (( _status != 1 )); then
+          _deploy_record_error "${_record}" "cannot read checksum for ${_name}" "${_status}"
+          return
+        fi
+        _saved=''
+      }
       [[ "${_saved}" =~ ^[a-f0-9]{64}"  ${_name}"$ ]] || _saved=''
     fi
     [[ -f "${_src}/${_name}" || -f "${_file}" ]] || continue
     _deploy_record_entry "${_src}" "${_name}" "${_record}" "${_saved}" || return
     [[ -f "${_file}" && -f "${_src}/${_name}" ]] || continue
     cmp -s -- "${_file}" "${_src}/${_name}" && continue
-    if _sum=$(sha256sum < "${_file}") && [[ "${_saved}" == "${_sum%% *}  ${_name}" ]]; then
-      continue
-    fi
+    _deploy_checksum "${_file}" "${_record}" _sum || return
+    [[ "${_saved}" == "${_sum}  ${_name}" ]] && continue
     _backups+=("${_file}")
   done
   for _file in "${_backups[@]}"; do
