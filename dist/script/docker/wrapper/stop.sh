@@ -31,7 +31,7 @@ usage() {
   case "${_LANG}" in
     zh-TW)
       cat >&2 <<'EOF'
-用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 停止並移除容器。
 
@@ -47,11 +47,16 @@ usage() {
                     再執行 down。讓 stop 流程的可見訊號跟 build/run/exec 對齊。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  --                停止解析 wrapper 選項，後續參數原樣交給 docker compose down。
+                    注意：stop -v 在停止前列出容器，stop -- -v 會刪除專案的 volume。
+                    -- 後的 --dry-run 預覽整個流程，--help 或 -h（含 -vh）直接顯示 Compose 說明。
+                    兩者可用 = 指定布林值，省略為真。真值 1/t/T/true/True/TRUE，假值 0/f/F/false/False/FALSE。
+                    預覽、說明或布林值無效時，略過 hook、清理與回收。
 EOF
       ;;
     zh-CN)
       cat >&2 <<'EOF'
-用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 停止并移除容器。
 
@@ -67,11 +72,16 @@ EOF
                     再执行 down。让 stop 流程的可见信号跟 build/run/exec 对齐。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  --                停止解析 wrapper 选项，后续参数原样交给 docker compose down。
+                    注意：stop -v 在停止前列出容器，stop -- -v 会删除项目的 volume。
+                    -- 后的 --dry-run 预览整个流程，--help 或 -h（含 -vh）直接显示 Compose 帮助。
+                    两者可用 = 指定布尔值，省略为真。真值 1/t/T/true/True/TRUE，假值 0/f/F/false/False/FALSE。
+                    预览、帮助或布尔值无效时，跳过 hook、清理与回收。
 EOF
       ;;
     ja)
       cat >&2 <<'EOF'
-使用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+使用法: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 コンテナを停止・削除します。
 
@@ -87,11 +97,16 @@ EOF
                     前に出力。stop の可視シグナルを build/run/exec と揃える。
   -vv, --very-verbose
                     -v に加え wrapper 自体の bash trace（set -x）。
+  --                wrapper オプションの解析を終了し、以降の引数をそのまま docker compose down に渡す。
+                    注意：stop -v は停止前にコンテナ一覧を表示し、stop -- -v はプロジェクトの volume を削除します。
+                    -- の後の --dry-run は全処理をプレビューし、--help または -h（-vh も可）は Compose のヘルプを表示します。
+                    どちらも = で真偽値を指定できます。真は 1/t/T/true/True/TRUE（省略時）、偽は 0/f/F/false/False/FALSE です。
+                    プレビュー、ヘルプ表示、無効な真偽値の場合は hook、削除、自動回収を省略します。
 EOF
       ;;
     *)
       cat >&2 <<'EOF'
-Usage: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG]
+Usage: ./stop.sh [-h] [-C|--chdir DIR] [--prune] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang LANG] [--] [COMPOSE_ARGS...]
 
 Stop and remove containers.
 
@@ -111,6 +126,15 @@ Options:
                     of the previous no-op BUILDKIT_PROGRESS=plain export.
   -vv, --very-verbose
                     -v plus bash trace (set -x) on the wrapper itself.
+  --                Stop parsing wrapper options and forward remaining arguments
+                    as-is to docker compose down.
+                    Warning: stop -v lists containers, whereas stop -- -v
+                    removes project volumes.
+                    After --, --dry-run previews the entire stop. --help or -h
+                    (including -vh) shows Compose help directly. Both accept
+                    =1/t/T/true/True/TRUE (default true) or =0/f/F/false/False/FALSE.
+                    Preview, help and invalid boolean values skip hooks,
+                    pruning and automatic reclamation.
 EOF
       ;;
   esac
@@ -151,39 +175,73 @@ _down_project() {
   _wrapper_down_project stop "${PASSTHROUGH[@]}"
 }
 
-main() {
-  local -a ORIG_ARGV=("$@")
-  _transcript_begin  # capture this run's output (no-op if disabled)
-  # shared --lang pre-pass. See lib/wrapper.sh.
-  _wrapper_lang_prepass stop "$@"
+_compose_bool() {
+  case "$1" in
+    1|t|T|TRUE|true|True) printf true ;;
+    0|f|F|FALSE|false|False) printf false ;;
+    *) return 1 ;;
+  esac
+}
 
-  local DO_PRUNE=false
-  # VERBOSE is declared here, like every other flag this parser owns, so
-  # -v/--verbose is the ONE way to switch the listing on. Left undeclared it
-  # was also readable from the environment -- an ambient input nobody
-  # designed, documented or named privately. `local` is visible to
-  # _down_project (bash scopes dynamically), which is the only reader.
-  local VERBOSE=false
-  DRY_RUN=false
+_check_passthrough_flags() {
+  local arg short value preview=false help=false
+  while (( $# )); do
+    arg="$1"
+    shift
+    case "${arg}" in
+      --) break ;;
+      --rmi|--timeout)
+        if (( $# )); then shift; fi
+        ;;
+      --help|--dry-run) set -- "${arg}=true" "$@" ;;
+      --help=*|--dry-run=*)
+        if ! value="$(_compose_bool "${arg#*=}")"; then
+          _STOP_COMPOSE_ONLY=true
+          return
+        fi
+        if [[ "${arg}" == --help=* ]]; then
+          help="${value}"
+        else
+          preview="${value}"
+        fi
+        ;;
+      --*) ;;
+      -?*)
+        short="${arg#-}"
+        while [[ -n "${short}" ]]; do
+          case "${short}" in
+            t) if (( $# )); then shift; fi; break ;;
+            t*|v=*) break ;;
+            h=*) set -- "--help${short#h}" "$@"; break ;;
+            h*) help=true ;;
+            v*) ;;
+            *) break ;;
+          esac
+          short="${short:1}"
+        done
+        ;;
+    esac
+  done
+  _STOP_COMPOSE_ONLY="${help}"
+  if [[ "${preview}" == true ]]; then DRY_RUN=true; fi
+}
 
+_parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --)
+        shift
+        PASSTHROUGH+=("$@")
+        _check_passthrough_flags "$@"
+        break
+        ;;
       -h|--help)
         usage
         ;;
       -C|--chdir)
-        # Already consumed by the file-scope pre-pass that overrides
-        # FILE_PATH; skip flag + value here. Without this branch the
-        # `*)` catch-all below would dump -C / DIR into PASSTHROUGH and
-        # docker compose down would reject them.
         shift 2
         ;;
       --prune)
-        # Opt-in lightweight cleanup after compose down. Reclaims orphan
-        # networks (10m grace, the common "address pool exhausted" fix)
-        # and dangling images (24h grace). Volumes + buildx cache are
-        # intentionally NOT covered here — use ./prune.sh for those.
-        # Refs
         DO_PRUNE=true
         shift
         ;;
@@ -192,10 +250,6 @@ main() {
         shift
         ;;
       -v|--verbose)
-        # Print the container list belonging to the compose project
-        # before tearing it down. BUILDKIT_PROGRESS=plain (the old
-        # behaviour) had zero effect on `docker compose down`; replaced
-        # with real verbose output.
         VERBOSE=true
         export BUILDKIT_PROGRESS=plain
         shift
@@ -217,13 +271,36 @@ main() {
         ;;
     esac
   done
-  export DRY_RUN
+}
 
+main() {
+  local -a ORIG_ARGV=("$@")
+  _transcript_begin
+  _wrapper_lang_prepass stop "$@"
+
+  local DO_PRUNE=false
+  local _STOP_COMPOSE_ONLY=false
+  local VERBOSE=false
+  DRY_RUN=false
+
+  _parse_args "$@"
+  export DRY_RUN
+  _run_stop "${_STOP_COMPOSE_ONLY}" "${PASSTHROUGH[@]}"
+}
+
+_run_stop() {
   # Load .env.generated so DOCKER_HUB_USER / IMAGE_NAME are available
   # below. OPTIONAL: a self-managed checkout (base itself) has no such
   # cache and never will, and the verb that ENDS a flow must not be the
   # one verb in it that refuses to run there.
   _load_env_optional "${FILE_PATH}/.env.generated" "$(local -p)"
+
+  PASSTHROUGH=("${@:2}")
+  if [[ "$1" == true ]]; then
+    _compute_project_name
+    DRY_RUN=false COMPOSE_PROFILES='*' _compose_project down --remove-orphans "${PASSTHROUGH[@]}"
+    return
+  fi
 
   # pre-stop hook fires after env load, before docker stop.
   # Skipped under --dry-run.
@@ -235,8 +312,6 @@ main() {
 
   _reclaim_after_stop || true
 
-  # post-stop hook fires at end of main, after compose down +
-  # opt-in prune are complete.
   _run_post_hook stop "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}"
 }
 
