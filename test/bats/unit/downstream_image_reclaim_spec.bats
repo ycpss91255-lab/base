@@ -709,3 +709,13 @@ EOS
   assert_output --partial env_line_invalid
   refute_output --partial "${REF}"
 }
+
+@test "project prune explains a checkout path that is now a broken link (base#1598)" {
+  local _opt
+  _gone_image replaced
+  ln -s "${TEMP_DIR}/detached/replaced" "${GONE}"
+  for _opt in --dry-run ''; do
+    _prune ${_opt:+"${_opt}"}
+    _assert_retained "${REF}" 'link|target|cannot (confirm|resolve|tell)|not .*confirm'
+  done
+}
