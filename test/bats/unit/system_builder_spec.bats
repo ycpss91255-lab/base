@@ -626,3 +626,23 @@ exec docker-daemon "$@"'
 @test "cleanup warns when container inspection fails (base#2660)" {
   _changed_volume unseen
 }
+
+@test "a HOST_UID that is no number reclaims nothing even if the label repeats it (base#2660)" {
+  local uid held
+  for uid in invalid ""; do
+    export HOST_UID="$uid"
+    _stopped "base.system.uid=$uid"
+    held="$(_daemon_holds)"
+    run _run_suite
+    assert_success
+    assert_equal "$(_daemon_holds)" "$held"
+    _assert_warned_kept ""
+  done
+  unset HOST_UID
+  _stopped ""
+  held="$(_daemon_holds)"
+  run _run_suite
+  assert_success
+  assert_equal "$(_daemon_holds)" "$held"
+  _assert_warned_kept ""
+}
