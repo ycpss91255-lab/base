@@ -347,3 +347,16 @@ _sweep() {
   assert_success
   _assert_removed
 }
+
+@test "stop counts only the images prune would remove (base#1598)" {
+  _gone_image used '' 86400 5000000000 5GB
+  _container "${REF}" exited
+  _gone_image shared '' 86400 7000000000 7GB
+  _checkout "${WS}/sharer" "$(basename "${REF%:*}")"
+  _build "${WS}/sharer"
+  _gone_image proven
+  run bash "${RUNNER}/stop.sh"
+  assert_success
+  _assert_removed
+  assert_line --regexp '(^|[^0-9])1([^0-9].*)?[^0-9]31(\.0+)? ?GB.*--orphan-projects'
+}
