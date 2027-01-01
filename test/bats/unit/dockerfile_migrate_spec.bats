@@ -4641,3 +4641,7 @@ _check_smoke_copy() {
 @test "smoke COPY stops parsing flags at the option terminator (#3129)" {
   _check_smoke_copy $'COPY -- --from=other @old/ /out/\n' $'COPY -- --from=other @new/shared/ /out/\n'
 }
+
+@test "smoke COPY respects from after a quoted option (#3129)" {
+  _check_smoke_copy $'COPY --exclude="a b" --from=other @old/ /out/\n'
+}

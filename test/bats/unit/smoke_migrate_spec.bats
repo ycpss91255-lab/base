@@ -456,3 +456,8 @@ _check_smoke_move() {
   touch "$TEMP_DIR/--from=other"
   _check_smoke_move $'COPY -- --from=other test/smoke/ /out/\n' $'COPY -- --from=other test/bats/smoke/shared/ /out/\n'
 }
+
+@test "smoke tree respects from after a quoted option (#3129)" {
+  local _input=$'COPY --exclude="a b" --from=other test/smoke/ /out/\n'
+  _check_smoke_move "$_input" "$_input"
+}
