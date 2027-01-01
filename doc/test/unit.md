@@ -107,6 +107,22 @@ a refusal as "do not release".
 | `abi-gate: refuses an unparseable upstream compat declaration` | A declaration the gate cannot parse is not a satisfied constraint. It is refused rather than dropped, which is what an ignored unreadable input amounts to. |
 | `abi-gate: a refusal prints nothing on stdout and names the dependency` | The fail-closed property the wiring rests on. A refusal that printed a partial decision would leave an output key for a later job to gate on. It writes to stderr only, so there is no `decision` key at all, and the dependency is named there for whoever reads the log. |
 
+### test/bats/unit/acceptance_prune_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `acceptance prune fails immediately when the probe remains` | - |
+| `acceptance prune reports a daemon failure without retrying` | - |
+| `acceptance prune succeeds on the first removal` | - |
+| `acceptance prune waits and retries after a concurrent prune` | - |
+| `acceptance prune reports contention after 60 skipped attempts` | - |
+| `acceptance prune retries even if the probe vanished during the skip` | - |
+| `acceptance prune does not retry a nonzero exit that mentions contention` | - |
+| `acceptance prune reports contention even when the probe vanished on the first skip` | - |
+| `acceptance prune succeeds on the last allowed attempt` | - |
+| `acceptance prune preserves a daemon error on retry` | - |
+| `acceptance prune stops when a retry leaves the probe intact` | - |
+
 ### test/bats/unit/acceptance_runtime_spec.bats (23)
 
 | Test | Description |
@@ -160,7 +176,7 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (35)
+### test/bats/unit/adr_doc_claims_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -199,6 +215,14 @@ a refusal as "do not release".
 | `adr index: the audit rows are in ascending ADR order (base#1121)` | Hand-appending is what produced the 29, 35, 36, 32, 31, 30 tail, and an unsorted table is where a duplicate or a missing row hides |
 | `adr index: each conclusion tally equals what the verdict column says (base#1121)` | R5 tally. The conclusion's counts are derivable from column 2 and were stored instead, which is the P2 violation PRD cites this very file as the example of -- it claimed 18 keep against 21 and 9 elevates-invariant against 10, and filed 00000022 under a verdict its own row contradicts |
 | `adr index: every verdict cell is one the vocabulary table defines (base#1121)` | A verdict cell outside the vocabulary is a word the index defines nowhere, and it would make the tally above pass by never being counted |
+| `lint layout: README check fails when test/lint is absent and a README names 'test/lint/<tool>/' (#2551)` | - |
+| `lint layout: README check ignores script/test/lint_* paths and lifts when test/lint exists (#2551)` | - |
+| `README: no README claims 'test/lint/' when test/lint directory does not exist (#2551)` | - |
+| `lint layout: FAILS an ADR naming 'test/lint/' with only an unrelated dated amendment (#2551)` | - |
+| `lint layout: PASSES an ADR carrying a dated base#2551 amendment in blockquote or heading (#2551)` | - |
+| `lint layout: ADR and index checks lift when test/lint directory exists (#2551)` | - |
+| `doc/adr: every record naming 'test/lint/' carries a dated base#2551 amendment when test/lint is absent (#2551)` | - |
+| `adr index: every record naming 'test/lint/' records that amendment in its audit row when test/lint is absent (#2551)` | - |
 
 ### test/bats/unit/adr_numbering_spec.bats (10)
 
@@ -1398,17 +1422,17 @@ behaviour, base#1562.
 | `install-just.sh: one failed fetch of the tarball and of SHA256SUMS is retried and just lands on GITHUB_PATH (base#1562)` | The just install must ride out one upstream 5xx on EITHER of its two fetches (the tarball and its SHA256SUMS) instead of failing the job, and must publish a PATH dir only once that dir holds a working binary. A retry on just one fetch, a swap to a tool other than curl, or a PATH entry without the binary would each leave a job red or wrong, base#1562. |
 | `install-just.sh: a tarball whose digest does not match SHA256SUMS fails and leaves GITHUB_PATH untouched (base#1562)` | A download that arrives but is not the release's bytes (a proxy error page, a truncated or tampered tarball) must fail the job, not be installed. The install checks the tarball against the release's SHA256SUMS before it publishes a PATH dir, base#1562. |
 
-### test/bats/unit/ci_merge_group_trust_spec.bats (21)
-
-The self-hosted fork guard fails closed on merge_group, and a site opens
-only on this resolver's answer. These specs pin that the answer is false
-when the call or the queue proves nothing, false when a pull request at or
-ahead of the HEAD_SHA entry is cross-repository or names another head
-repository, and true when the only fork sits behind that entry, base#1587.
+### test/bats/unit/ci_merge_group_trust_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
-| `merge_group_trust.sh: a group of three same-repository pull requests is trusted (base#1587)` | The only case that opens a self-hosted runner on a queue run. A resolver that always answered false would pass every other spec here and skip `build` on every merge_group run, so the queue could never go green (base#1587). |
+| `merge_group_trust.sh: a group of three same-repository pull requests is trusted (base#1587)` | - |
+| `merge_group_trust.sh: OWNER and MEMBER are trusted despite a later entry without author data (base#2547)` | - |
+| `merge_group_trust.sh: a COLLABORATOR ahead of the HEAD_SHA entry prevents author trust while keeping same_repo true (base#2547)` | - |
+| `merge_group_trust.sh: a COLLABORATOR as the HEAD_SHA entry prevents author trust while keeping same_repo true (base#2547)` | - |
+| `merge_group_trust.sh: null author association prevents author trust while keeping same_repo true (base#2547)` | - |
+| `merge_group_trust.sh: missing author association prevents author trust while keeping same_repo true (base#2547)` | - |
+| `merge_group_trust.sh: cross-repository group with OWNER and MEMBER authors reports same_repo false and authors_trusted true (base#2547)` | - |
 | `merge_group_trust.sh: a failed gh call leaves the group untrusted and exits 0 (base#1587)` | An API outage proves nothing about the group, so it must not read as trusted; and a non-zero exit would turn classify red and hide the reason the rollup is meant to print (base#1587). |
 | `merge_group_trust.sh: a gh call that fails once and then answers is retried and trusted (base#1587)` | One transient API 5xx must not mark the group untrusted: the rollup would then fail every queue run on a blip. The call goes through retry.sh, so a gh that fails once and then answers still proves the group same-repository; a bare `gh api graphql` call fails this spec (base#1587). |
 | `merge_group_trust.sh: a null merge queue leaves the group untrusted and names why (base#1587)` | A merge_group run while the queue is off (or turned off mid-run) has no entries to prove anything with; treating null as "no forks" would open the runner on an unproven group (base#1587). |
@@ -7925,7 +7949,7 @@ alias / `network.network_name` / `devices.device_` / `security.cap_add_` /
 | `_schema_validate gates the [security] keys the resolver reads (#876)` | - |
 | `_schema_validate gates image.rule_N against the dispatch prefixes (#876)` | - |
 
-### test/bats/unit/select_runner_spec.bats (40)
+### test/bats/unit/select_runner_spec.bats (43)
 
 A wrong `true` hands a fork's code to a self-hosted runner, and a wrong
 `false` silently moves every run to the hosted pool. Each row of the issue's
@@ -7969,7 +7993,10 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: a same-repository pull_request with an empty or unset association is not trusted (base#2501)` | 判斷資料不完整時一律當外部；空值與未設定都不能被當成可信（base#2501）。 |
 | `select_runner.sh: a fork pull_request by an OWNER is still not trusted (base#2501)` | fork PR 一律算外部；就算 author_association 是 OWNER 也不放行（base#2501）。 |
 | `select_runner.sh: an association that is not exactly OWNER or MEMBER is not trusted (base#2501)` | 小寫或帶空白的值不是 GitHub 送出的字串，不可被寬鬆比對成可信（base#2501）。 |
-| `select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)` | push、workflow_dispatch 與 merge_group 的行為維持不變，不讀 author_association（base#2501）。 |
+| `select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)` | - |
+| `select_runner.sh: a same-repository merge_group with trusted authors selects the cpu fleet and requires no approval (base#2547)` | - |
+| `select_runner.sh: a same-repository merge_group with MERGE_GROUP_AUTHORS_TRUSTED=false selects hosted and requires no approval (base#2547)` | - |
+| `select_runner.sh: a same-repository merge_group with unset or empty MERGE_GROUP_AUTHORS_TRUSTED selects hosted and requires no approval (base#2547)` | - |
 | `select_runner.sh: a COLLABORATOR same-repository pull_request selects ubuntu-latest for runs_on and cores (base#2501)` | 外部 PR 預設改跑 GitHub hosted：COLLABORATOR 的 same-repo PR 的 runs_on 與 runs_on_cpu_cores_<N> 都必須是 ubuntu-latest（base#2501）。 |
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
@@ -12278,6 +12305,42 @@ is named on the day it lands rather than by the caller who follows it.
 | `release-worker.yaml: release job gates on preflight (#800)` | - |
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
+
+### test/bats/unit/workflow_concurrency_lint_spec.bats (31)
+
+| Test | Description |
+|------|-------------|
+| `workflow-concurrency: renaming CI collides with release-test-tools regardless of case` | - |
+| `workflow-concurrency: current workflows have distinct prefixes` | - |
+| `workflow-concurrency: overlapping prefixes and repeated groups within one file pass` | - |
+| `workflow-concurrency: quoted job group matches a single-line yml value with comments` | - |
+| `workflow-concurrency: unnamed workflow uses its repository path` | - |
+| `workflow-concurrency: a quoted workflow name expands without its quotes or comment` | - |
+| `workflow-concurrency: comments, run bodies and step inputs do not define groups` | - |
+| `workflow-concurrency: a leading expression leaves no prefix` | - |
+| `workflow-concurrency: flow mappings and block scalars fail explicitly` | - |
+| `workflow-concurrency: quoted concurrency key cannot hide a shared group` | - |
+| `workflow-concurrency: quoted jobs key cannot hide a shared group` | - |
+| `workflow-concurrency: space before the colon cannot hide a shared group` | - |
+| `workflow-concurrency: flow job cannot hide a shared group` | - |
+| `workflow-concurrency: flow jobs mapping cannot hide a shared group` | - |
+| `workflow-concurrency: job concurrency key spelling cannot hide a shared group` | - |
+| `workflow-concurrency: explicit key cannot hide a shared group` | - |
+| `workflow-concurrency: multi-line and whole-file flow mappings cannot hide a shared group` | - |
+| `workflow-concurrency: quoted keys and flow mappings inside steps do not define groups` | - |
+| `workflow-concurrency: continued or escaped group values cannot hide a shared group` | - |
+| `workflow-concurrency: workflow name spelling cannot hide a shared group` | - |
+| `workflow-concurrency: missing group fails explicitly` | - |
+| `workflow-concurrency: job groups that cannot be judged fail explicitly` | - |
+| `workflow-concurrency: an empty directory fails explicitly` | - |
+| `workflow-concurrency: justified sharing works in either order` | - |
+| `workflow-concurrency: whitespace cannot justify sharing` | - |
+| `workflow-concurrency: three files require all three exceptions` | - |
+| `workflow-concurrency: lint table includes the tool` | - |
+| `workflow-concurrency: exactly one lint-static group runs the tool` | - |
+| `workflow-concurrency: failure event is registered` | - |
+| `workflow-concurrency: dispatcher calls the driver by name` | - |
+| `workflow-concurrency: each standalone flag runs only this driver` | - |
 
 ### test/bats/unit/workflow_failure_surface_spec.bats (21)
 
