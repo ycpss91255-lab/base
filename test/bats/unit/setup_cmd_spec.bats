@@ -5214,3 +5214,19 @@ esac'
   ((_last_inspect < _first_run)) \
     || fail "an image inspect (line ${_last_inspect}) follows the first docker run (line ${_first_run})"
 }
+
+@test "set logging.wrapper_transcript_dir quotes numeric and boolean paths relative to the repo (#3031)" {
+  unset WRAPPER_TRANSCRIPT_DIR
+  cp /source/dist/setup.toml "$TEMP_DIR/setup.toml"
+  local value
+  for value in 123 true -1; do
+    run main set logging.wrapper_transcript_dir "$value" --base-path "$TEMP_DIR"
+    assert_success
+    run grep -E '^[[:space:]]*wrapper_transcript_dir[[:space:]]*=' "$TEMP_DIR/setup.toml"
+    assert_success
+    assert_output --regexp "=[[:space:]]*\"$value\"[[:space:]]*(#.*)?$"
+    run _transcript_base_dir "$TEMP_DIR" setup
+    assert_success
+    assert_output "$TEMP_DIR/$value"
+  done
+}
