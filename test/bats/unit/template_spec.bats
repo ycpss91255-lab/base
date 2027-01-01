@@ -1815,6 +1815,49 @@ EOF
   rm -rf "${_tmp}"
 }
 
+@test "upgrade.sh main.yaml rewrite keeps each delimiter after a release ref" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  local _worker="ycpss91255-lab/base/.github/workflows/build-worker.yaml"
+  local _version
+  for _version in v0.41.0 v0.43.0-rc7; do
+    printf '%s\n' \
+      "{uses: ${_worker}@${_version}, next: {uses: ${_worker}@${_version}}}" \
+      "[uses: ${_worker}@${_version}]" \
+      "uses: '${_worker}@${_version}'" \
+      "uses: \"${_worker}@${_version}\"" \
+      "uses: ${_worker}@${_version} # note" \
+      "uses: ${_worker}@${_version}"$'\r' \
+      "uses: ${_worker}@${_version}" > "${_yaml}.${_version}"
+  done
+  cp "${_yaml}.v0.41.0" "${_yaml}"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.v0.43.0-rc7" "${_yaml}"
+}
+
+@test "upgrade.sh main.yaml rewrite preserves @v0.41.0.1 intact" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  printf '%s\n' 'uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.41.0.1' > "${_yaml}"
+  cp "${_yaml}" "${_yaml}.before"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.before" "${_yaml}"
+}
+
+@test "upgrade.sh main.yaml rewrite preserves @v0.41.0+b1 intact" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  printf '%s\n' 'uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.41.0+b1' > "${_yaml}"
+  cp "${_yaml}" "${_yaml}.before"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.before" "${_yaml}"
+}
+
+@test "upgrade.sh main.yaml rewrite preserves @v0.41.0#x intact" {
+  local _yaml="${BATS_TEST_TMPDIR}/main.yaml"
+  printf '%s\n' 'uses: ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.41.0#x' > "${_yaml}"
+  cp "${_yaml}" "${_yaml}.before"
+  _apply_main_yaml_rewrite "${_yaml}" v0.43.0-rc7
+  diff -u "${_yaml}.before" "${_yaml}"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # build-worker.yaml: GHCR test-tools migration (D plan)
 # ════════════════════════════════════════════════════════════════════
