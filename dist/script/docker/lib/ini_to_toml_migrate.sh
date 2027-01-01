@@ -992,6 +992,27 @@ _ini_local_convert() (
   _ini_local_publish "${_candidate}" "$2" || return 3
 )
 
+_ini_local_fingerprint() {
+  local _hash
+  if [[ -L "$1" ]]; then
+    printf 'link'
+  elif _hash="$(_ini_digest "$1" 2>/dev/null)"; then
+    printf '%s' "${_hash}"
+  else
+    printf 'unreadable'
+  fi
+}
+
+_ini_local_check() {
+  local _env="${1%/*}/.env.generated"
+  if [[ -f "${_env}" ]] && grep -Fqx "# setup-local-skipped $(_ini_local_fingerprint "$1")" "${_env}"; then
+    _ini_local_notice "$1" "$2" failed
+    return 0
+  fi
+  [[ "${_BASE_AUTO_DRIFT:-}" == 1 ]] || _ini_local_notice "$1" "$2" pending
+  return 1
+}
+
 _ini_local_prepare() {
   local _root="$1" _mode="$2" _src _dst _ini _toml _record _sum _target
   [[ "${_BASE_INIT_APPLY:-}" != 1 && -z "${_SETUP_CONF_LOCAL:-}" ]] || return 0
@@ -1009,11 +1030,11 @@ _ini_local_prepare() {
       _ini_local_notice "${_ini}" "${_toml}" both
       return 0
     fi
-    if [[ "${_mode}" == check || "${_mode}" == output ]]; then
-      [[ "${_mode}" == check && "${_BASE_AUTO_DRIFT:-}" == 1 ]] || _ini_local_notice "${_ini}" "${_toml}" pending
-      [[ "${_mode}" == output ]]
-      return
-    fi
+    [[ ! -e "${_toml}" && ! -L "${_toml}" ]] || return 0
+    case "${_mode}" in
+      check) _ini_local_check "${_ini}" "${_toml}"; return ;;
+      output) _ini_local_notice "${_ini}" "${_toml}" pending; return 0 ;;
+    esac
     _target="${_toml}"
     if [[ "${_mode}" == apply ]]; then
       _target="${_CONF_LAYERS_MEMO_DIR:+${_CONF_LAYERS_MEMO_DIR}/${_dst}}"
@@ -1035,6 +1056,9 @@ _ini_local_prepare() {
         4) [[ "${_mode}" == apply ]]; return ;;
       esac
       _ini_local_notice "${_ini}" "${_toml}" failed
+      if [[ "${_mode}" == apply ]]; then
+        _ini_skipped="${_sum:-$(_ini_local_fingerprint "${_ini}")}"
+      fi
     fi
   done < <(_ini_to_toml_conversions)
 }

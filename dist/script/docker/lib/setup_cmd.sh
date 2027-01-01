@@ -1939,7 +1939,7 @@ _setup_apply() {
   # shellcheck disable=SC2064  # the paths are fixed now, on purpose
   [[ -n "${_CONF_LAYERS_MEMO_DIR}" ]] && trap "rm -rf -- '${_CONF_LAYERS_MEMO_DIR}' '${_CONF_LAYERS_MEMO_WARN_FLAG}'; trap - RETURN" RETURN
 
-  local _pending_ini="" _pending_digest="" _ini_mode=apply
+  local _pending_ini="" _pending_digest="" _ini_mode=apply _ini_skipped=""
   (( _output_set )) && _ini_mode=output
   _setup_prepare_ini "${_base_path}" "${_ini_mode}" || return 1
   _announce_template_default_fallback "${_base_path}"
@@ -2508,6 +2508,10 @@ _setup_apply() {
     "${project_name_pending}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
 
+  if [[ -n "${_ini_skipped}" ]]; then
+    printf '\n# setup-local-skipped %s\n' "${_ini_skipped}" >> "${_stg_env_file}" \
+      || { rm -rf -- "${_stage_dir}"; return 1; }
+  fi
   write_container_env "${_stg_container_env_file}" \
     "${_env_str}" "${watchdog_env_str}" "${_stg_env_file}" \
     || { rm -rf -- "${_stage_dir}"; return 1; }
