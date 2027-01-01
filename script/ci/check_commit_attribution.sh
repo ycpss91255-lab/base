@@ -64,7 +64,12 @@ _is_noreply() {
   grep -qixF "${addr}" <<<"$1"
 }
 
-while IFS= read -r sha; do
+if ! commits="$(git rev-list "${BASE_SHA}..${HEAD_SHA}")"; then
+  printf '::error::git rev-list failed to list commits\n'
+  exit 1
+fi
+
+while [[ -n "${commits}" ]] && IFS= read -r sha; do
   count=$((count + 1))
   # The body plus git's own unfolded trailers: git prints a trailer written
   # with a space before the colon in canonical `key: value` form, so the
@@ -93,7 +98,7 @@ while IFS= read -r sha; do
   if _is_noreply "$(git log -1 --format='%ce' "${sha}")"; then
     _hit "${sha}" "noreply address as committer email"
   fi
-done < <(git rev-list "${BASE_SHA}..${HEAD_SHA}")
+done <<<"${commits}"
 
 if [[ "${hits}" -gt 0 ]]; then
   exit 1
