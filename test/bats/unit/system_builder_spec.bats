@@ -556,3 +556,22 @@ _stopped() {
   [[ "$(cat "$DAEMON/label")" == base.system.run=?* ]]
   assert [ "$(cat "$DAEMON/label")" != "$first" ]
 }
+
+@test "a system run puts its random key in its builder name and volume labels (base#2660)" {
+  _suite 'cp "$DAEMON/volume/$(cat "$DAEMON/created_volume")" "$DAEMON/labels"
+  echo "$BASE_SYSTEM_BUILDER" > "$DAEMON/named"'
+  local key previous="" round
+  for round in 1 2; do
+    run _run_suite
+    assert_success
+    key="$(sed -n 's/^base\.system\.run=//p' "$DAEMON/labels")"
+    assert [ -n "$key" ]
+    assert [ "$key" != "$previous" ]
+    previous="$key"
+    run cat "$DAEMON/named"
+    assert_output --partial "$key"
+    run cat "$DAEMON/labels"
+    assert_line "base.system.uid=1001"
+    assert_line "base.system.owner=$(cat "$DAEMON/self")"
+  done
+}
