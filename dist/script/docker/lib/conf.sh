@@ -1261,7 +1261,11 @@ _conf_fmt_kv() {
   if (( _toml )); then
     local _fk _fv
     _conf_toml_key "${_k}" _fk
-    _conf_toml_scalar "${_v}" _fv
+    if [[ "${5-}" == logging && "${_k}" == wrapper_transcript_dir ]]; then
+      _conf_toml_str "${_v}" _fv
+    else
+      _conf_toml_scalar "${_v}" _fv
+    fi
     _cfk_out="${_fk} = ${_fv}"
   else
     _cfk_out="${_k} = ${_v}"
@@ -1338,7 +1342,7 @@ _wsc_flush_scalars() {
     [[ "${__ovk_sect}" == "${_sect}" && -z "${__emitted[${__ovk}]:-}" ]] || continue
     [[ -n "${__aot_of[${__ovk}]:-}" ]] && continue
     [[ -n "${__removed[${__ovk}]+x}" ]] && { __emitted[${__ovk}]=1; continue; }
-    _conf_fmt_kv "${__toml}" "${__ovk_key}" "${__override[${__ovk}]}" __kv
+    _conf_fmt_kv "${__toml}" "${__ovk_key}" "${__override[${__ovk}]}" __kv "${_sect}"
     printf '%s\n' "${__kv}" >> "${_out}"
     __emitted[${__ovk}]=1
     __wsc_nw=$(( __wsc_nw + 1 ))
@@ -1899,7 +1903,7 @@ _write_setup_conf() {
         continue
       fi
       if [[ -n "${__override[${__nskey}]+x}" ]]; then
-        _conf_fmt_kv_keep "${__toml}" "${__rest}" "${__override[${__nskey}]}" "${__line}" __kv
+        _conf_fmt_kv_keep "${__toml}" "${__rest}" "${__override[${__nskey}]}" "${__line}" __kv "${__current}"
         _wsc_emit "${__kv}"
         __emitted[${__nskey}]=1
         continue
@@ -2022,7 +2026,7 @@ _write_setup_conf() {
       [[ "${__ns_sect}" == "${__ns}" ]] || continue
       [[ -n "${__emitted[${__key}]:-}" ]] && continue
       [[ -n "${__removed[${__key}]+x}" ]] && continue
-      _conf_fmt_kv "${__toml}" "${__ns_key}" "${_wsc_values[_wsc_i]}" __kv
+      _conf_fmt_kv "${__toml}" "${__ns_key}" "${_wsc_values[_wsc_i]}" __kv "${__ns_sect}"
       printf '%s\n' "${__kv}" >> "${_out}"
       __emitted[${__key}]=1
     done
@@ -2400,7 +2404,7 @@ _conf_toml_inline_comment() {
 _conf_fmt_kv_keep() {
   local _cfkk_toml="${1-0}" _cfkk_k="${2-}" _cfkk_v="${3-}" _cfkk_orig="${4-}"
   local -n _cfkk_out="${5:?"${FUNCNAME[0]}: missing outvar"}"
-  _conf_fmt_kv "${_cfkk_toml}" "${_cfkk_k}" "${_cfkk_v}" _cfkk_out
+  _conf_fmt_kv "${_cfkk_toml}" "${_cfkk_k}" "${_cfkk_v}" _cfkk_out "${6-}"
   if (( _cfkk_toml )); then
     local _cfkk_cmt=""
     _conf_toml_inline_comment "${_cfkk_orig}" _cfkk_cmt
@@ -2536,7 +2540,7 @@ _conf_upsert_scalar() {
 
   local __line __hline __raw __rest __kv __kv_out __hdr
   local __matched=0 __in_sect=0 __sect_found=0
-  _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv
+  _conf_fmt_kv "${_toml}" "${_key}" "${_value}" __kv "${_section}"
   while IFS= read -r __line || [[ -n "${__line}" ]]; do
     __hline="${__line}"
     (( _toml )) && _conf_toml_header_uncomment "${__line}" __hline
@@ -2558,7 +2562,7 @@ _conf_upsert_scalar() {
     if (( __in_sect )) && _conf_is_kv_line "${__line}"; then
       _conf_line_key "${__line}" __rest
       if [[ "${__rest}" == "${_key}" ]]; then
-        _conf_fmt_kv_keep "${_toml}" "${_key}" "${_value}" "${__line}" __kv_out
+        _conf_fmt_kv_keep "${_toml}" "${_key}" "${_value}" "${__line}" __kv_out "${_section}"
         printf '%s\n' "${__kv_out}" >> "${_dst}"
         __matched=1
         continue

@@ -321,7 +321,7 @@ dispatch 已知（有文档记载）的限制，不是 bug：
 ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
-<!-- sync: one-conf-15-sections 4d55ad692532 3ce4d72502f7 -->
+<!-- sync: one-conf-15-sections 3d2a0a946fea d430695f3680 -->
 ### 单一 conf、15 个 section
 
 下面这份 section 清单不是散文，而是 `SCHEMA_SECTIONS`
@@ -363,6 +363,7 @@ ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.gen
            container_log_keep (20)、container_log_days (14)（每次启动的
            容器 log 保留策略；keep-count 与 age 两者取严）
            wrapper_transcript（把 verb 输出 tee 到 log/<verb>/；默认 true）、
+           wrapper_transcript_dir（指定记录目录；空字符串为 <repo>/log）、
            wrapper_transcript_keep (20)、wrapper_transcript_days (14)
            [logging.<svc>] 可对单一 service 做 key-level override
 ```

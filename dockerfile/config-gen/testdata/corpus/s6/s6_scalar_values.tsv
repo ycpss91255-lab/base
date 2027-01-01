@@ -171,6 +171,8 @@ value	logging	wrapper_transcript	true	accept	-	wrapper_transcript:bool
 value	logging	wrapper_transcript	false	accept	-	wrapper_transcript:bool
 value	logging	wrapper_transcript	1	refuse	conf_value_invalid	wrapper_transcript:other
 value	logging	wrapper_transcript	"1"	refuse	conf_value_invalid	wrapper_transcript:other
+value	logging	wrapper_transcript_dir	"/tmp/logs"	accept	-	wrapper_transcript_dir:line
+value	logging	wrapper_transcript_dir	"   "	refuse	conf_value_invalid	wrapper_transcript_dir:blank
 value	logging	wrapper_transcript_keep	20	accept	-	wrapper_transcript_keep:pattern
 value	logging	wrapper_transcript_keep	"0"	refuse	conf_value_invalid	wrapper_transcript_keep:other
 value	logging	wrapper_transcript_days	14	accept	-	wrapper_transcript_days:pattern

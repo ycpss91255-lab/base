@@ -184,6 +184,7 @@ _assert_schema_covers_registry() {
   _assert_schema logging driver "json-file" ok
   _assert_schema logging wrapper_transcript "true" ok
   _assert_schema logging wrapper_transcript "false" ok
+  _assert_schema logging wrapper_transcript_dir "/tmp/logs" ok
   _assert_schema logging wrapper_transcript_keep "20" ok
   _assert_schema logging wrapper_transcript_days "14" ok
   _assert_schema resources shm_size "2gb" ok
@@ -251,6 +252,7 @@ declare -ga _SCHEMA_REJECT_ROWS=(
   'network|port_1|not-a-port'
   'logging|driver|bad driver!'
   'logging|wrapper_transcript|maybe'
+  $'logging|wrapper_transcript_dir|has\nnewline'
   'logging|wrapper_transcript_keep|0'
   'logging|wrapper_transcript_days|abc'
   $'lifecycle|watchdog_notify|has\nnewline'
@@ -513,7 +515,7 @@ _sorted_keys() {
 
 # why: keys by prefix (#561)
 @test "_schema_section_keys returns all logging keys (#561, #606)" {
-  [ "$(_sorted_keys logging)" = "compress container_log_days container_log_keep driver local_path max_file max_size wrapper_transcript wrapper_transcript_days wrapper_transcript_keep " ]
+  [ "$(_sorted_keys logging)" = "compress container_log_days container_log_keep driver local_path max_file max_size wrapper_transcript wrapper_transcript_days wrapper_transcript_dir wrapper_transcript_keep " ]
 }
 
 # why: keys incl. runtime alias (#561)
@@ -580,4 +582,13 @@ _sorted_keys() {
   _assert_schema image rule_1 "whatever" fail
   _assert_schema image rule_1 "prefix:" fail
   _assert_schema image rule_1 "@basename-ish" fail
+}
+
+@test "_schema_validate accepts empty and valid wrapper_transcript_dir paths and rejects blank or newline (#3031)" {
+  _assert_schema logging wrapper_transcript_dir "" ok
+  _assert_schema logging wrapper_transcript_dir "/tmp/logs" ok
+  _assert_schema logging wrapper_transcript_dir "~/logs" ok
+  _assert_schema logging wrapper_transcript_dir "../shared logs" ok
+  _assert_schema logging wrapper_transcript_dir "   " fail
+  _assert_schema logging wrapper_transcript_dir $'a\nb' fail
 }

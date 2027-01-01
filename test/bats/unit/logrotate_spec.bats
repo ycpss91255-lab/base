@@ -120,3 +120,61 @@ teardown() { rm -rf "${TMP_DIR}"; }
   run _logrotate_prune "${TMP_DIR}/does-not-exist" "svc.log" 3 14
   assert_success
 }
+
+@test "_logrotate_prune: a newline in a log name never deletes the user file named by its middle fragment (#3031)" {
+  local _split="${TMP_DIR}/"$'old\nREADME\nx.log'
+  printf 'user\n' > "${TMP_DIR}/README"
+  : > "${TMP_DIR}/new.log"; touch -d "2026-01-03 00:00:00" "${TMP_DIR}/new.log"
+  : > "${_split}"; touch -d "2026-01-02 00:00:00" "${_split}"
+  : > "${TMP_DIR}/plain.log"; touch -d "2026-01-01 00:00:00" "${TMP_DIR}/plain.log"
+  assert [ -f "${_split}" ]
+  _logrotate_prune "${TMP_DIR}" "svc.log" 1 3650
+  assert [ -e "${TMP_DIR}/new.log" ]
+  assert [ ! -e "${TMP_DIR}/plain.log" ]
+  assert [ -f "${TMP_DIR}/README" ]
+  run cat "${TMP_DIR}/README"
+  assert_output "user"
+}
+
+@test "_logrotate_prune: CDPATH preserves the newest relative log (#3031)" {
+  cd "${TMP_DIR}"
+  mkdir logs
+  touch logs/a.log
+  touch -d yesterday logs/b.log
+  CDPATH=. _logrotate_prune logs svc.log 1 14
+  assert [ -f logs/a.log ]
+  assert [ ! -e logs/b.log ]
+}
+
+@test "_logrotate_prune: parent after symlink uses the physical log directory (#3031)" {
+  cd "${TMP_DIR}"
+  mkdir -p a/logs real/sub real/logs
+  ln -s ../real/sub a/link
+  touch real/logs/a.log a/logs/b.log
+  touch -d yesterday real/logs/b.log a/logs/a.log
+  _logrotate_prune a/link/../logs svc.log 1 14
+  assert [ -f real/logs/a.log ]
+  assert [ ! -e real/logs/b.log ]
+  assert [ -f a/logs/a.log ]
+  assert [ -f a/logs/b.log ]
+}
+
+@test "_logrotate_prune: shell-always preserves a literally quoted user file (#3031)" {
+  touch "${TMP_DIR}/a.log" "${TMP_DIR}/'b.log'"
+  touch -d yesterday "${TMP_DIR}/b.log"
+  QUOTING_STYLE=shell-always _logrotate_prune "${TMP_DIR}" svc.log 1 14
+  assert [ -f "${TMP_DIR}/a.log" ]
+  assert [ -f "${TMP_DIR}/'b.log'" ]
+}
+
+@test "_logrotate_prune: failglob with no logs lets the caller continue (#3031)" {
+  run bash -ec '
+    source /source/dist/script/docker/runtime/logrotate.sh
+    shopt -s failglob
+    _logrotate_prune "$1" svc.log 1 14
+    echo "continued $?"
+    exit 7
+  ' bash "${TMP_DIR}"
+  assert_failure 7
+  assert_line "continued 0"
+}
