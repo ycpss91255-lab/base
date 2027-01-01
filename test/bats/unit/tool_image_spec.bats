@@ -260,19 +260,6 @@ printf '%s\n' \"\${_TOML_BRIDGE_RESOLVED}\""
   assert_line "image inspect ${_tag}"
 }
 
-# why: the bridge's functions are wrappers over the helper, so the bridge
-#      and the helper name the same tag.
-@test "tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree" {
-  _seed_demo_subtree
-  run bash -c "source '${LIB}/toml_bridge.sh'
-a=\"\$(_toml_bridge_derive_image)\" || exit 7
-b=\"\$(tool_image_derive toml_bridge)\" || exit 8
-[[ \"\${a}\" == \"\${b}\" ]] || { echo \"differ: \${a} \${b}\"; exit 9; }
-printf '%s\n' \"\${a}\""
-  assert_success
-  assert_output --regexp '^toml-bridge:[0-9a-f]{12}$'
-}
-
 @test "tool-image: toml_bridge includes copied testdata and Go tests in its tag" {
   _seed_demo_subtree
   local path previous="" ctx="${SUB}/dockerfile"
@@ -287,4 +274,17 @@ printf '%s\n' \"\${a}\""
     refute_output "${previous}"
     previous="${output}"
   done
+}
+
+# why: the bridge's functions are wrappers over the helper, so the bridge
+#      and the helper name the same tag.
+@test "tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree" {
+  _seed_demo_subtree
+  run bash -c "source '${LIB}/toml_bridge.sh'
+a=\"\$(_toml_bridge_derive_image)\" || exit 7
+b=\"\$(tool_image_derive toml_bridge)\" || exit 8
+[[ \"\${a}\" == \"\${b}\" ]] || { echo \"differ: \${a} \${b}\"; exit 9; }
+printf '%s\n' \"\${a}\""
+  assert_success
+  assert_output --regexp '^toml-bridge:[0-9a-f]{12}$'
 }
