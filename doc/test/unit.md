@@ -451,11 +451,11 @@ empty API answer).
 | `run: label existence check is case-insensitive (#3021)` | - |
 | `run: label list uses a limit above 30 so later labels are found (#3021)` | - |
 | `run: a gh still listing labels cannot make the label check miss an existing label (#3021)` | - |
-| `run: label create failure -> prints reason, exits non-zero, and skips issue create (#3021)` | - |
-| `run: label list failure -> prints reason, exits non-zero, and skips label and issue create (#3021)` | - |
+| `run: label create failure -> prints reason and propagates issue create failure (#3021)` | - |
+| `run: label list failure -> prints reason, skips label creation and propagates issue create failure (#3021)` | - |
 | `run: up to date -> does not invoke any gh label command (#3021)` | - |
 | `run: existing open issue -> does not invoke any gh label command (#3021)` | - |
-| `run: label list failure never attempts to create the label (#3021)` | - |
+| `run: label list failure -> skips label creation and succeeds when issue opens (#3021)` | - |
 | `run: an uppercase MONITOR_LABEL matches an existing lowercase label (#3021)` | - |
 | `run: a label name containing the wanted name as one word does not count as existing (#3021)` | - |
 

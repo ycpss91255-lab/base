@@ -595,7 +595,7 @@ _first_call_line() {
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 }
 
-@test "run: label create failure -> prints reason, exits non-zero, and skips issue create (#3021)" {
+@test "run: label create failure -> prints reason and propagates issue create failure (#3021)" {
   echo "v0.41.0" > "${VERSION_FILE}"
   export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
   export MOCK_LABEL_CREATE_FAIL=1
@@ -606,12 +606,13 @@ _first_call_line() {
   assert_failure
   assert_output --partial "HTTP 403: Resource not accessible by integration"
 
+  assert_output --partial "could not add label:"
   _first_call_line "label-list "
   _first_call_line "label-create "
-  ! _first_call_line "create issue create "
+  _first_call_line "create issue create "
 }
 
-@test "run: label list failure -> prints reason, exits non-zero, and skips label and issue create (#3021)" {
+@test "run: label list failure -> prints reason, skips label creation and propagates issue create failure (#3021)" {
   echo "v0.41.0" > "${VERSION_FILE}"
   export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="" MOCK_REQUIRE_LABEL=1
   export MOCK_LABEL_LIST_FAIL=1
@@ -622,10 +623,11 @@ _first_call_line() {
   assert_failure
   assert_output --partial "HTTP 500: Internal Server Error"
 
+  assert_output --partial "could not add label:"
   _first_call_line "label-list "
   run _first_call_line "label-create "
   assert_failure
-  ! _first_call_line "create issue create "
+  _first_call_line "create issue create "
 }
 
 @test "run: up to date -> does not invoke any gh label command (#3021)" {
@@ -651,7 +653,7 @@ _first_call_line() {
   [ ! -s "${MOCK_CALLS}" ]
 }
 
-@test "run: label list failure never attempts to create the label (#3021)" {
+@test "run: label list failure -> skips label creation and succeeds when issue opens (#3021)" {
   echo "v0.41.0" > "${VERSION_FILE}"
   export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS=""
   export MOCK_LABEL_LIST_FAIL=1
@@ -659,7 +661,7 @@ _first_call_line() {
   _stub_gh
 
   run bash "${SCRIPT}" run
-  assert_failure
+  assert_success
   assert_output --partial "HTTP 502: Bad Gateway"
 
   run _first_call_line "label-list "
@@ -667,7 +669,7 @@ _first_call_line() {
   run _first_call_line "label-create "
   assert_failure
   run _first_call_line "create issue create "
-  assert_failure
+  assert_success
   [ ! -s "${MOCK_CREATED_LABELS_FILE}" ]
 }
 
