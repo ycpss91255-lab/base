@@ -177,7 +177,7 @@ ARG BATS_SUPPORT_VERSION=v0.3.0
 # build fails.
 ARG BATS_SUPPORT_COMMIT=24a72e14349690bcbf7c151b9d2d1cdd32d36eb1
 # tool-pin: bats-assert github-release bats-core/bats-assert
-ARG BATS_ASSERT_VERSION=v2.1.0
+ARG BATS_ASSERT_VERSION=v2.2.4
 ARG BATS_ASSERT_COMMIT=78fa631d1370562d2cd4a1390989e706158e7bf0
 RUN apk-retry add --no-cache git && \
     git clone --depth 1 -b "${BATS_SUPPORT_VERSION}" \
