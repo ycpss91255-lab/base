@@ -198,3 +198,26 @@ _merge_integration_specs() {
   run bash /source/script/test/check_test_md_drift.sh "${REPO}"
   assert_success
 }
+
+@test "resolve-doc-counts: refuses conflicting literals after a total without staging (#3306)" {
+  git -C "${REPO}" checkout -q -b feature
+  _doc 2 'Specs: **1 tests**. Literal `label: **3 tests**`.'
+  _commit_all feature
+  git -C "${REPO}" checkout -q main
+  _doc 2 'Specs: **1 tests**. Literal `label: **4 tests**`.'
+  _commit_all main
+  run git -C "${REPO}" merge --no-edit feature
+  assert_failure
+  run git -C "${REPO}" ls-files -u
+  assert_success
+  assert_output --partial 'doc/test/unit.md'
+  local unmerged="${output}"
+
+  run bash "${RESOLVE}" "${REPO}"
+  assert_failure
+  assert_output --partial 'Specs. Literal `label: **3 tests**`.'
+  assert_output --partial 'Specs. Literal `label: **4 tests**`.'
+  run git -C "${REPO}" ls-files -u
+  assert_success
+  assert_output "${unmerged}"
+}

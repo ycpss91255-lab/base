@@ -719,3 +719,42 @@ _fixture_doc() {
   assert_success
   diff -u "${root}/first" "${doc}"
 }
+
+_catalogue_with_prose() {
+  root="${BATS_TEST_TMPDIR}/r"
+  doc="${root}/doc/test/unit.md"
+  mkdir -p "${root}/doc/test" "${root}/test/bats/unit"
+  printf '%s\n' '@test "a" {' ':' '}' > "${root}/test/bats/unit/x_spec.bats"
+  printf '%s\n' "$@" '<!-- generated: catalogue sections -->' '<!-- /generated -->' > "${doc}"
+}
+
+@test "_sync_doc_counts: preserves a literal after the total across two runs (#3306)" {
+  _catalogue_with_prose 'Specs: **1 tests**. Literal `label: **3 tests**`.'
+  run bash "${GEN}" "${root}"
+  assert_success
+  run head -n 1 "${doc}"
+  assert_success
+  assert_output 'Specs. Literal `label: **3 tests**`.'
+  cp "${doc}" "${root}/first"
+  run bash "${GEN}" "${root}"
+  assert_success
+  diff -u "${root}/first" "${doc}"
+}
+
+@test "_sync_doc_counts: removes only the formatted total under BASH_COMPAT=3.1 (#3306)" {
+  _catalogue_with_prose 'Specs: **1 tests**.' 'Example: 3 tests.'
+  run env BASH_COMPAT=3.1 bash "${GEN}" "${root}"
+  assert_success
+  run head -n 2 "${doc}"
+  assert_success
+  assert_output $'Specs.\nExample: 3 tests.'
+}
+
+@test "_sync_doc_counts: preserves uppercase prose when sourced with nocasematch (#3306)" {
+  _catalogue_with_prose 'Specs: **1 tests**.' 'Sample: **3 TESTS**.'
+  run bash -c 'source "$1" && shopt -s nocasematch && _sync_doc_counts "$2"' _ "${GEN}" "${root}"
+  assert_success
+  run head -n 2 "${doc}"
+  assert_success
+  assert_output $'Specs.\nSample: **3 TESTS**.'
+}

@@ -3669,7 +3669,7 @@ are refused before any build or bundle step.
 | `_run_derived_figures: the legacy .setup.conf is not judged for root-relative names (base#1357)` | The legacy INI reference dist/.setup.conf is out of scope for this rule (base#1357) |
 | `_run_derived_figures: the shipped sites name no root-relative wrapper (base#1357)` | The acceptance criterion on the text base actually ships: every site base#1357 names, through a COPY in the scratch tree (base#1075), names only commands a consumer can run from its repo root |
 
-### test/bats/unit/doc_counts_spec.bats (27)
+### test/bats/unit/doc_counts_spec.bats (30)
 
 Unit coverage for the generator that derives ALL of doc/test/*.md from the
 specs: the count figures (`grep -c '^@test'`) and the catalogue sections,
@@ -3719,6 +3719,9 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 | `_sync_doc_counts: removes only authored totals and preserves matching test names (#3306)` | - |
+| `_sync_doc_counts: preserves a literal after the total across two runs (#3306)` | - |
+| `_sync_doc_counts: removes only the formatted total under BASH_COMPAT=3.1 (#3306)` | - |
+| `_sync_doc_counts: preserves uppercase prose when sourced with nocasematch (#3306)` | - |
 
 ### test/bats/unit/dockerfile_migrate_spec.bats (199)
 
