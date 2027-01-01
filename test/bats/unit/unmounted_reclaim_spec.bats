@@ -319,3 +319,40 @@ HOOK
     assert_equal "$(cat "${DOCKER_DB}/settings")" "unix:///configured.sock ${_keep}"
   done
 }
+
+_install_compose_probe() {
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+[[ "$1" == compose ]] || exit 0
+printf '%s\n' "${BASE_CHECKOUT_PATH:-unset}" > "${DOCKER_DB}/label"
+rm -rf "${DOCKER_DB}/state"
+[[ ! -d "${XDG_STATE_HOME}" ]] || cp -r "${XDG_STATE_HOME}" "${DOCKER_DB}/state"
+[[ -z "${REPORTS:-}" ]] || rm -rf "${REPORTS}"
+exit "${COMPOSE_STATUS:-0}"
+EOS
+}
+
+_test_sh() {
+  run env TEST_TOOLS_IMAGE=test-tools:spec COMPOSE_PROJECT_NAME=base-spec IMAGE_NAME=caller \
+    LINT_ONLY=1 TEST_RESIDUE_GUARD=0 bash -c '
+      source /source/script/test/test.sh
+      "$@"
+    ' _ "$@"
+}
+
+@test "test.sh records the labelled checkout before it asks compose for anything (base#1598)" {
+  local _record
+  _install_compose_probe
+  _test_sh _run_via_compose ci 0
+  assert_success
+  assert_equal "$(cat "${DOCKER_DB}/label")" /source
+  _record="$(grep -rlFx -- /source "${DOCKER_DB}/state")"
+  grep -Fx -- base-spec-smoke "${_record}"
+  mkdir -p "${WS}/reports/coverage"
+  export REPORTS="${WS}/reports/coverage"
+  _test_sh _clean_coverage "${WS}/reports"
+  assert_success
+  assert_equal "$(cat "${DOCKER_DB}/label")" "${WS}/reports"
+  _record="$(grep -rlFx -- "${WS}/reports" "${DOCKER_DB}/state")"
+  grep -Fx -- base-spec-smoke "${_record}"
+}
