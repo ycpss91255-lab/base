@@ -5372,7 +5372,7 @@ RUNNER_TEMP so sibling containers can see it, base#2274.
 | `self-test.yaml: the just install is pinned from the accessor, not left to install latest (#948)` | - |
 | `release-test-tools.yaml: the just smoke check asserts the version, not exit 0 (#948)` | - |
 
-### test/bats/unit/justfile_spec.bats (34)
+### test/bats/unit/justfile_spec.bats (36)
 
 Static content checks for the layered just entry (ADR-00000005 / #545,
 ADR-00000010; ADR-00000011: docker + base are `mod?` namespaces, not a
@@ -5403,6 +5403,8 @@ what reaches a wrapper.
 | `test / release namespaces are English-only -- no --lang plumbing (#655)` | #655 -- ADR-00000011 i18n scope (machine/CI namespaces) |
 | `consumer entry: every top-level mod? has one adjacent one-line doc comment (#720)` | #720 -- guards `just --list` descriptions (no blank-gap empty, no multi-line fragment) |
 | `base root justfile: every top-level mod? has one adjacent one-line doc comment (#720)` | #720 -- same invariant for base's self-dev entry |
+| `just --list: every recipe has a summary that says what it does, not half a sentence or a bare example (#2727)` | - |
+| `just --list: no summary continues the comment line above it (#2727)` | - |
 | `just docker: a forwarded flag arrives as ONE argument, space or pipe (base#1289)` | the consumer's own interface re-read every flag it forwarded (base#1289) |
 | `just docker start --help still prints usage and starts nothing (base#1289)` | converting the -h scan by accident is the regression this invites (base#1289) |
 | `base's own just docker start --dry-run hands --dry-run to run.sh too (base#2537)` | base's own entry imports the same justfile.docker; its start --dry-run must not run a container either (base#2537) |

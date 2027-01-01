@@ -87,6 +87,7 @@ default:
 # `just release coverage-badge --unmeasured` renders "not measured" for the
 # current .version. That is for a version that genuinely has no measurement;
 # the bump must never pass it.
+[doc('Render the coverage badge for the current version')]
 coverage-badge *args:
     ./script/release/coverage_badge.sh "$@"
 
@@ -104,6 +105,7 @@ coverage-badge *args:
 #
 # Print-only (no --write) with a directory argument, which is what the lint
 # runs:  ./script/release/changelog_index.sh doc/changelog
+[doc('Regenerate the changelog index from the series files')]
 changelog-index *args:
     ./script/release/changelog_index.sh --write "$@"
 

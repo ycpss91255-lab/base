@@ -40,6 +40,7 @@ set positional-arguments := true
 #
 # just test -> run the whole self-test: every linter of the _LINT_TOOLS
 # table (ShellCheck and Hadolint among them) and then Bats, no kcov.
+[doc('Run all linters and then the Bats suite without coverage')]
 default:
     ./script/test/test.sh
 
@@ -90,6 +91,7 @@ default:
 # ci_spec's "every flag the justfile advertises is backed by the tree"
 # holds this list to the table and to the dispatcher, so a flag advertised
 # here that nothing answers for is a red test rather than a comment.
+[doc('Run all linters or only the selected ones')]
 lint *args:
     ./script/test/test.sh --lint "$@"
 
@@ -135,6 +137,7 @@ lint *args:
 # that names test.sh (base#1412).
 #
 # just test metrics [nesting-depth|function-length|positional-params]
+[doc('Report shell nesting depth, function length and positional parameter counts')]
 metrics metric='':
     #!/usr/bin/env bash
     set -euo pipefail
@@ -178,6 +181,7 @@ metrics metric='':
 # every spec the run actually walked, not from the argument above: an
 # invocation cannot be trusted to describe a run that anything else --
 # an inherited COVERAGE_SHARD or COVERAGE_PATH, say -- has narrowed.
+[doc('Measure coverage for the full suite or one shard')]
 coverage shard='' weights='':
     #!/usr/bin/env bash
     set -euo pipefail
@@ -213,6 +217,7 @@ coverage shard='' weights='':
 # critical path of every release. `just test coverage <n>/<total>
 # <weights>` remains the way to run ONE matrix slice locally -- the one CI
 # ran under that name, given CI's weights (base#1410).
+[doc('Measure full-suite coverage in parallel on this machine')]
 coverage-local jobs='':
     #!/usr/bin/env bash
     set -euo pipefail
@@ -239,6 +244,7 @@ coverage-local jobs='':
 # a slice is not the suite.
 #
 # It reads coverage/ and starts no container, so it runs on the host.
+[doc('Check the latest coverage reports for missing specs and insufficient coverage')]
 coverage-gate:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -287,6 +293,7 @@ coverage-gate:
 #
 #   just test coverage-path test/bats/unit/lib_spec.bats
 #   just test coverage-path test/bats/unit/lib_spec.bats --filter 'nounset'
+[doc('Run a single Bats spec with coverage')]
 coverage-path spec *args:
     ./script/test/test.sh --coverage-path "$@"
 
@@ -318,6 +325,7 @@ coverage-path spec *args:
 #   just test bats-path test/bats/unit/justfile_spec.bats
 #   just test bats-path test/bats/unit/schema_spec.bats --filter 'gpu_count'
 #   just test bats-path test/bats/integration/
+[doc('Run a Bats file or directory without coverage')]
 bats-path spec *args:
     ./script/test/test.sh --bats-path "$@"
 
@@ -347,6 +355,7 @@ bats-path spec *args:
 #
 #   just test mutation-probe --subject script/test/drivers/thing.sh \
 #     --mutate 'sed -i "/^_run_thing() {/a   return 0" script/test/drivers/thing.sh'
+[doc('Introduce a defect and report whether the tests detect it')]
 mutation-probe *args:
     ./script/test/mutation-probe.sh "$@"
 
@@ -360,6 +369,7 @@ mutation-probe *args:
 #
 #   just test mutation-required            # probe every row
 #   just test mutation-required --check    # validate the roster only
+[doc('Check that the tests detect each required mutation')]
 mutation-required *args:
     ./script/test/drivers/mutation_required.sh "$@"
 
@@ -410,6 +420,7 @@ mutation-required *args:
 # no default (they decide who owns what the suite writes into the mounted
 # checkout). Both compose calls below need them -- `just docker build`
 # parses the whole file too.
+[doc('Run system tests using the host Docker daemon')]
 system:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -449,6 +460,7 @@ system:
 # The arm64 leg of the CI matrix has no local counterpart unless the host
 # IS arm64; this recipe runs the host's arch. Needs network (`just base
 # update` checks the published tags) and the host docker daemon.
+[doc('Create a downstream repository and run its acceptance checks')]
 acceptance:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -485,6 +497,7 @@ acceptance:
 # (base#1547). The redpath runs every case: a CONFIG_GEN_REDPATH_ONLY or
 # CONFIG_GEN_REDPATH_SHARD in the caller's environment is dropped. Needs
 # the host docker daemon.
+[doc('Run the Go checks for the config generator and verify that they catch planted defects')]
 go:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -496,6 +509,7 @@ go:
 # just test go-gates -> the runner alone: the Go gates and the binary's
 # usage contract. The hosted `config-gen-gates` job and the pre-PR mirror
 # run it.
+[doc('Run the Go checks for the config generator without injecting defects')]
 go-gates:
     ./script/test/config_gen_gates.sh
 
@@ -507,6 +521,7 @@ go-gates:
 # environment is dropped, so the argument alone picks the cases.
 #
 #   just test go-redpath 2/5
+[doc('Verify that the Go checks catch planted defects across all shards or one shard')]
 go-redpath shard='':
     #!/usr/bin/env bash
     set -euo pipefail
@@ -561,6 +576,7 @@ go-redpath shard='':
 #
 # BUILDKIT_PROGRESS=plain because the bats output IS the result here --
 # the collapsed default progress hides a passing run's output entirely.
+[doc('Run the shipped smoke tests in a local image build that mirrors the downstream test stage')]
 smoke *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -643,6 +659,7 @@ stop *args:
 # the directory is gone and fails loudly, naming the path, if it is not: a
 # clean that half-works puts the tree straight back into the state it was
 # run to fix. Nothing to clean is a success and starts no container.
+[doc('Remove coverage reports from this checkout')]
 clean:
     ./script/test/test.sh --clean-coverage
 
@@ -665,6 +682,7 @@ clean:
 # byte-for-byte; a section with nothing to fold is not rewritten at all, so
 # running this twice changes nothing and running it on a clean file changes
 # nothing. Review the diff and commit it.
+[doc('Merge duplicate category headings in the unreleased changelog')]
 changelog-fix:
     ./script/test/test.sh --changelog-entry-fix
 
@@ -680,6 +698,7 @@ changelog-fix:
 # row deleted there is restored byte-for-byte and a renamed test carries its
 # description with it. Idempotent; check_test_md_drift.sh remains the
 # validator, and it runs THIS generator against a throwaway copy.
+[doc('Regenerate the test documentation from the specs')]
 sync-docs:
     ./script/test/sync-doc-counts.sh
 
@@ -696,6 +715,7 @@ sync-docs:
 # regeneration would change. Three entry points share this one rule: this
 # recipe (on demand), the lint phase (blocking, local + CI), and the harness
 # repo's advisory PostToolUse hook (fast interactive signal, never blocks).
+[doc('Check the test documentation against the specs')]
 sync-docs-check:
     ./script/test/test.sh --lint --doc-counts
 
@@ -705,6 +725,7 @@ sync-docs-check:
 # side whenever the two collapses still differ after regeneration -- which
 # now means only hand-written prose OUTSIDE the generated region, since
 # everything inside it is derived from the specs both sides already merged.
+[doc('Resolve test documentation conflicts by regenerating the affected files')]
 resolve-docs:
     ./script/test/resolve-doc-counts.sh
 
@@ -720,6 +741,7 @@ resolve-docs:
 # run exits non-zero. `just test sync-readme --accept <id>[,<id>...]` is the
 # explicit "I read the English change and the translation is still correct"
 # -- the case an English typo fix creates, kept to one command.
+[doc('Refresh translation markers from the English README')]
 sync-readme *args:
     ./script/test/sync-readme-hashes.sh "$@"
 
@@ -734,5 +756,6 @@ sync-readme *args:
 # writing (the read-only twin of sync-readme, and the same lint the default
 # `just test` lint phase runs). Non-zero exit naming the FILE and the SECTION
 # that drifted.
+[doc('Check translated README markers against the English README')]
 sync-readme-check:
     ./script/test/test.sh --lint --readme-sync
