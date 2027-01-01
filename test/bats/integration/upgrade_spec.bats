@@ -2181,3 +2181,25 @@ EOF
   [[ ! "${_record}" =~ file://|fixture-user|fixture-pass ]]
   [[ "${_record}" != *"${TMPL_BARE}"* ]]
 }
+
+@test "upgrade.sh refuses an untracked template even when its glob matches a tracked sibling (base#2281)" {
+  cd "${DOWN_DIR}"
+  mkdir -p docker/base1
+  cp .base/.version docker/base1/.version
+  git add docker/base1/.version
+  git commit -qm "track only the sibling under docker"
+  local _before
+  _before="$(git rev-parse HEAD)"
+  cd docker
+  cp -a ../.base 'base[1]'
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      './base[1]/dist/script/base/upgrade.sh' v0.9.7
+  assert_failure 1
+  _assert_fatal_body "${output}" upgrade_subtree_not_tracked
+  refute_output --partial '"body":"upgrade_started"'
+  assert_equal "$(git rev-parse HEAD)" "${_before}"
+  run git diff --cached --name-only
+  assert_success
+  assert_output ""
+}

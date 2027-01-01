@@ -2678,3 +2678,30 @@ _i2281_nested_upgrade() {
     _i3037_assert_non_defer_retires "${_top}/docker"
   done
 }
+
+@test "init.sh leaves the outer index alone when only a glob match of the template is tracked (base#2281)" {
+  local _top="${TEMP_DIR}/outer"
+  _i3037_mock_docker
+  mkdir -p "${_top}/docker/base1" "${_top}/docker/config/docker"
+  cd "${_top}/docker"
+  git -C .. init -q -b main
+  git config user.email t@t
+  git config user.name t
+  cp -a /source 'base[1]'
+  rm -rf 'base[1]/.git'
+  cp 'base[1]/.version' base1/.version
+  cp 'base[1]/dist/dockerfile/Dockerfile' Dockerfile
+  printf '[resources]\nshm_size = 777m\n' > config/docker/setup.conf
+  git add base1/.version config/docker/setup.conf
+  git commit -qm "track only the other template and legacy settings"
+
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash 'base[1]/dist/script/base/init.sh'
+  assert_success
+  assert_output --partial '"body":"setup_conf_migrated_to_root"'
+  refute [ -e config/docker/setup.conf ]
+  grep -Fq 'shm_size = "777m"' setup.toml
+  run git -C .. diff --cached --name-only
+  assert_success
+  assert_output ""
+}
