@@ -855,6 +855,8 @@ _interrupt_conversion() {
   export TEMP_DIR BATS_TEST_TMPDIR
   local _signal="$1"
   export _signal
+  shift
+  (( $# )) || set -- apply
   _old_shm
   cp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/team"
   mv() {
@@ -873,7 +875,7 @@ _interrupt_conversion() {
       /usr/local/bin/toml-bridge "$@" < "${_file}"
     }
     main "$@"
-  ' _ apply --base-path "${TEMP_DIR}"
+  ' _ "$@" --base-path "${TEMP_DIR}"
   assert [ -s "${BATS_TEST_TMPDIR}/stage" ]
   assert_failure
   assert [ ! -e "$(cat "${BATS_TEST_TMPDIR}/stage")" ]
@@ -1185,4 +1187,16 @@ _recorded_without_git() {
   _recorded_without_git set --local network.ipc shareable
   _assert_in shareable "${_NEW}"
   _assert_in 555m "${_NEW}"
+}
+
+@test "set --local stops cleanly on HUP during conversion (base#2853)" {
+  _interrupt_conversion HUP set --local network.ipc shareable
+}
+
+@test "set --local stops cleanly on INT during conversion (base#2853)" {
+  _interrupt_conversion INT set --local network.ipc shareable
+}
+
+@test "set --local stops cleanly on TERM during conversion (base#2853)" {
+  _interrupt_conversion TERM set --local network.ipc shareable
 }
