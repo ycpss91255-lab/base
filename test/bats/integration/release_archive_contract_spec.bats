@@ -271,3 +271,51 @@ _manifest_declares() {
     return 1
   fi
 }
+
+# why: Consumers run `just setup` from an unpacked archive; root `justfile`
+# symlinks through `script/justfile` into `.base/`, and `setup.toml` holds
+# the repo's committed configuration (#3017)
+@test "archive manifest: archives consumer root justfile symlink and setup.toml (#3017)" {
+  _seed_common
+  _seed '.base/dist/script/justfile' 'setup.toml'
+  ln -s '../.base/dist/script/justfile' "${REPO}/script/justfile"
+  ln -s 'script/justfile' "${REPO}/justfile"
+  run _archive
+  assert_success
+  mv "${REPO}/${DEST}" "${TMP_DIR}/unpacked"
+  rm -rf "${REPO}"
+  [ -e "${TMP_DIR}/unpacked/justfile" ]
+  run cat "${TMP_DIR}/unpacked/justfile"
+  assert_success
+  assert_output --partial 'content of .base/dist/script/justfile'
+  [ -f "${TMP_DIR}/unpacked/setup.toml" ]
+  run cat "${TMP_DIR}/unpacked/setup.toml"
+  assert_success
+  assert_output --partial 'content of setup.toml'
+}
+
+# why: Standard consumer files are optional so older or custom layouts still
+# cut a release, while naming both absent paths in the tag log (#3017)
+@test "archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)" {
+  _seed_common
+  run _archive
+  assert_success
+  [ ! -e "${REPO}/${DEST}/justfile" ]
+  [ ! -e "${REPO}/${DEST}/setup.toml" ]
+  assert_output --partial 'optional path absent, not archived: justfile ('
+  assert_output --partial 'optional path absent, not archived: setup.toml ('
+}
+
+# why: Prevents the manifest's unarchived-files note from contradicting the
+# payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017)
+@test "archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)" {
+  run grep -F '.setup.conf' "${MANIFEST}"
+  assert_failure
+  local _note
+  _note="$(awk '/^# NOT ARCHIVED/{p=1} p{if (/^#/) print; else exit}' "${MANIFEST}")"
+  [ -n "${_note}" ]
+  run grep -F 'compose.yaml' <<< "${_note}"
+  assert_success
+  run grep -F 'setup.toml' <<< "${_note}"
+  assert_failure
+}

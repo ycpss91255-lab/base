@@ -926,7 +926,7 @@ Options:
                             --errexit-bang-only      pure bash
                             --derived-figures-only   pure bash
                             --i18n-orphan-only       pure bash
-                            --self-hosted-guard-only pure bash
+                            --self-hosted-guard-only bash + yq
                             --tool-provenance-only   pure bash
                             --changelog-entry-only   pure bash
                             --changelog-layout-only  pure bash
