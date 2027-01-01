@@ -405,6 +405,19 @@ DOCK
   rm -rf "${_d}"
 }
 
+@test "_bake_config_copy: returns 2 and writes nothing when mktemp gives no path (base#1963)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo" _exit_code
+  mkdir -p "${_repo}/config/app"
+  printf 'FROM scratch AS runtime\nCMD ["/app"]\n' > "${_repo}/Dockerfile"
+  mktemp() { return "${_exit_code}"; }
+  for _exit_code in 1 0; do
+    run _bake_config_copy "${_repo}/Dockerfile" runtime "${_repo}/out" "${_repo}"
+    assert_failure 2
+    assert_output --partial "cannot create a temporary file"
+    refute [ -e "${_repo}/out" ]
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _collect_preset_selectors / the selector half of _report_config_components
 # -- how a repo says WHICH of its curated presets is the one it bakes
@@ -612,8 +625,45 @@ _assert_mktemp_aborted() {
   _write_deploy_repo "${_d}"
   local _calls="${_d}.mkdir-calls"
   _mktemp_abort_case "${_d}" empty "${_calls}"
+  assert_output --partial "mktemp -d failed or printed nothing"
   _assert_mktemp_aborted "${_d}" "${_calls}"
   rm -rf "${_d}" "${_calls}"
+}
+
+_assert_config_mktemp_abort() {
+  local _exit_code="${1}" _repo="${BATS_TEST_TMPDIR}/repo"
+  _write_deploy_repo "${_repo}"
+  mkdir -p "${_repo}/config/app" "${_repo}/tmp"
+  mktemp() {
+    if (( $# )); then
+      command mktemp "$@"
+    else
+      return "${_exit_code}"
+    fi
+  }
+  _dry_run_cmd() {
+    if [[ "$1 $2" == "docker build" ]]; then
+      printf '%s\n' "$*" | tee "${_repo}/build"
+    elif [[ "$1" == mkdir ]]; then
+      "$@"
+    fi
+  }
+  TMPDIR="${_repo}/tmp" SETUP_DETECT_DRI_GROUPS="" run _generate_deploy_bundle "${_repo}" runtime "${_repo}/deploy/out"
+  assert_failure
+  assert_output --partial "cannot create a temporary file"
+  [[ ! -e "${_repo}/build" ]]
+  [[ ! -e "${_repo}/deploy/out" ]]
+  run ls -A "${_repo}/tmp"
+  assert_success
+  assert_output ""
+}
+
+@test "_generate_deploy_bundle: aborts before build when config mktemp fails (base#1963)" {
+  _assert_config_mktemp_abort 1
+}
+
+@test "_generate_deploy_bundle: aborts before build when config mktemp prints nothing (base#1963)" {
+  _assert_config_mktemp_abort 0
 }
 
 # why: a signal must not leak the bundle work dir
@@ -1111,6 +1161,20 @@ _run_deploy_child_1662() {
   # restored trap prints exactly once at exit
   [[ "$(grep -c CALLER_ONCE <<<"${output}")" == "1" ]]
   rm -rf "${_d}"
+}
+
+@test "_generate_deploy_bundle: cleans up and restores the caller EXIT trap after config mktemp fails (base#1963)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo"
+  _write_deploy_repo "${_repo}"
+  mkdir -p "${_repo}/config/app"
+  run _run_deploy_child_1662 "${_repo}" \
+    'mktemp() { (( $# )) && command mktemp "$@"; }; trap "echo CALLER_ONCE" EXIT; _before="$(trap -p EXIT)"' \
+    '[[ "$(trap -p EXIT)" == "${_before}" ]] && echo TRAP_RESTORED; printf "LEFT=[%s]\n" "$(ls -A "${TMPDIR}")"'
+  assert_success
+  assert_output --partial "cannot create a temporary file"
+  assert_output --partial "TRAP_RESTORED"
+  assert_output --partial "LEFT=[]"
+  [[ "$(grep -c CALLER_ONCE <<<"${output}")" == "1" ]]
 }
 
 # why: with no caller trap there must be none left behind either
