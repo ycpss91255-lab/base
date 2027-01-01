@@ -158,3 +158,12 @@ teardown() { rm -rf "${TMP_DIR}"; }
   assert [ -f a/logs/a.log ]
   assert [ -f a/logs/b.log ]
 }
+
+@test "_logrotate_prune: shell-always preserves a literally quoted user file (#3031)" {
+  touch "${TMP_DIR}/a.log" "${TMP_DIR}/'b.log'"
+  touch -d yesterday "${TMP_DIR}/b.log"
+  QUOTING_STYLE=shell-always _logrotate_prune "${TMP_DIR}" svc.log 1 14
+  assert [ -f "${TMP_DIR}/a.log" ]
+  assert [ -f "${TMP_DIR}/'b.log'" ]
+  assert [ ! -e "${TMP_DIR}/b.log" ]
+}
