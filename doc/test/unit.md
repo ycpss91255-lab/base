@@ -10412,7 +10412,7 @@ is where a whole-tree scan belongs (base#1075).
 | `_run_test_name_backtick: DIES when the tree holds no spec file at all` | An empty population is the shape that goes green by construction: the specs moved, the lint reads nothing and reports a clean tree |
 | `_run_test_name_backtick: DIES when the spec files carry no '@test' line` | The blind-detector case, and the one that matters most: 4848 '@test' lines exist today, so zero means the anchor stopped matching -- a renamed keyword, a changed convention -- and a blind detector reports every name clean |
 
-### test/bats/unit/test_tools_config_gen_digest_spec.bats (14)
+### test/bats/unit/test_tools_config_gen_digest_spec.bats (15)
 
 Dockerfile.test-tools stamps `-X main.contentDigest=${CONFIG_GEN_DIGEST}`
 and the shell shim compares that stamp with `tool_image_derive config_gen`.
@@ -10445,6 +10445,7 @@ Unit level (ADR-00000018).
 | `build.sh --target test-tools: a missing digest command refuses and does not build` | - |
 | `build.sh --target test-tools: a digest command that prints nothing refuses and does not build` | - |
 | `build.sh --target test-tools --dry-run: a failing digest command refuses too` | - |
+| `build.sh --target smoke: a failing digest command does not stop another target` | - |
 
 ### test/bats/unit/test_tools_pins_spec.bats (18)
 

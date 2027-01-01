@@ -278,3 +278,13 @@ _assert_digest_refusal() {
   _run_build bash "${SUB}/script/build.sh" --target test-tools --dry-run
   _assert_digest_refusal
 }
+
+@test "build.sh --target smoke: a failing digest command does not stop another target" {
+  _seed_tree
+  _mock_docker_build
+  printf '#!/usr/bin/env bash\nexit 1\n' > "${SUB}/script/ci/config_gen_digest.sh"
+  _run_build bash "${SUB}/script/build.sh" --target smoke
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output --regexp "^digest=<unset> .* build .*smoke\$"
+}
