@@ -388,3 +388,11 @@ _sweep() {
   assert_success
   _assert_removed
 }
+
+@test "generated settings cannot opt into tool tag cleanup (base#1598)" {
+  echo DO_TOOL_TAGS=true >> "${RUNNER}/.env.generated"
+  _prune
+  assert_success
+  refute_output --partial 'tool tags:'
+  refute_output --partial 'tooling tags:'
+}
