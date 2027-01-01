@@ -5,9 +5,11 @@ bats_require_minimum_version 1.5.0
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   WF=/source/.github/workflows/self-test.yaml
+  TEMPLATE=/source/.github/pull_request_template.md
   GEN=/source/script/release/changelog_generate.sh
   STEP="Check the PR's changelog section"
   assert_spec_subject "${WF}" "the self-test workflow"
+  assert_spec_subject "${TEMPLATE}" "the pull request template"
   assert_spec_subject "${GEN}" "the changelog generator"
   RUNNER_TEMP="${BATS_TEST_TMPDIR}/runner"
   mkdir -p "${RUNNER_TEMP}" "${BATS_TEST_TMPDIR}/bin"
@@ -62,4 +64,12 @@ _run_step() {
   jq -n '{title: "fix: a", body: null}' > "${PR_JSON}"
   run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
   assert_success
+}
+
+@test "pull_request_template: holds an empty changelog section that adds no entry (base#2206)" {
+  run grep -cx '## Changelog' "${TEMPLATE}"
+  assert_output 1
+  run "${GEN}" check '修正 a' "${TEMPLATE}"
+  assert_success
+  assert_output --partial 'adds no changelog entry'
 }
