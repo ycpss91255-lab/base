@@ -12580,6 +12580,17 @@ wrong reason.
 | `prune.sh -y --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
 | `prune.sh --dry-run changes nothing when .env.generated has DRY_RUN=false and ASSUME_YES=true (#3140)` | - |
 
+### test/bats/unit/wrapper_env_clash_real_run_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `build.sh without --dry-run builds when .env.generated has DRY_RUN=true (#3140)` | - |
+| `run.sh without --dry-run runs when .env.generated has DRY_RUN=true (#3140)` | - |
+| `run.sh -d without --dry-run runs when .env.generated has DRY_RUN=true (#3140)` | - |
+| `exec.sh without --dry-run execs when .env.generated has DRY_RUN=true (#3140)` | - |
+| `stop.sh --prune without --dry-run stops and prunes when .env.generated has DRY_RUN=true (#3140)` | - |
+| `prune.sh -y without --dry-run removes images when .env.generated has DRY_RUN=true (#3140)` | - |
+
 ### test/bats/unit/wrapper_lib_lookup_spec.bats (5)
 
 Locks how the wrappers locate `_lib.sh` (#282): `--help` paths source it
