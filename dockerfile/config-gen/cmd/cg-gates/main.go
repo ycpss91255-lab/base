@@ -197,6 +197,11 @@ func mutation(args []string, _, stderr io.Writer) int {
 	bad := false
 	for i, rel := range m.Targets {
 		pkg := buildgate.ImportPath(*module, rel)
+		if baseline(stderr, *limit, pkg) != nil {
+			verdict(stderr, "", buildgate.PackageFailed(pkg, "unmutated").String())
+			bad = true
+			continue
+		}
 		out := filepath.Join(*reports, strconv.Itoa(i)+".json")
 		cmd := exec.Command("gremlins", "unleash", "--workers", "1", "--timeout-coefficient", "10",
 			"-o", out, "./"+rel)
@@ -204,7 +209,7 @@ func mutation(args []string, _, stderr io.Writer) int {
 		var said strings.Builder
 		w := io.MultiWriter(stderr, &said)
 		cmd.Stdout, cmd.Stderr = w, w
-		err := cmd.Run()
+		err := runGremlins(cmd, pkgs, *module, pkg)
 		text := said.String()
 		if err != nil {
 			verdict(stderr, text, buildgate.PackageFailed(pkg, "gremlins_failed").String())
@@ -247,20 +252,55 @@ func mutation(args []string, _, stderr io.Writer) int {
 	return exitOK
 }
 
+const mainGoTest = `#!/bin/bash
+args=("$@")
+if [[ $1 == test && ${args[-1]} == "$CG_MODULE" ]]; then
+  args[-1]="$CG_PACKAGE"
+fi
+exec "$CG_GO" "${args[@]}"
+`
+
+func runGremlins(cmd *exec.Cmd, pkgs []buildgate.Package, module, pkg string) error {
+	var err error
+	if slices.ContainsFunc(pkgs, func(p buildgate.Package) bool {
+		return p.ImportPath == pkg && p.Name == "main"
+	}) {
+		var dir string
+		dir, err = os.MkdirTemp("", "cg-gates-")
+		if err == nil {
+			defer os.RemoveAll(dir)
+			goPath, lookupErr := exec.LookPath("go")
+			err = errors.Join(lookupErr, os.WriteFile(filepath.Join(dir, "go"), []byte(mainGoTest), 0o700))
+			cmd.Env = append(cmd.Env, "CG_GO="+goPath, "CG_MODULE="+module, "CG_PACKAGE="+pkg,
+				"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		}
+	}
+	if err == nil {
+		err = cmd.Run()
+	}
+	return err
+}
+
+func baseline(w io.Writer, limit time.Duration, pkg string) error {
+	if testAlone(w, limit, pkg) != buildgate.Lived {
+		return fmt.Errorf("%s does not pass unmutated", pkg)
+	}
+	return nil
+}
+
 func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.Verdicts) buildgate.Verdicts {
-	sound := map[string]bool{}
+	sound := map[string]error{}
 	out := v.Rejudge(func(m buildgate.Mutant) string {
 		pkg := "./" + filepath.Join(rel, filepath.Dir(m.File))
-		ok, seen := sound[pkg]
+		err, seen := sound[pkg]
 		if !seen {
-			ok = testAlone(w, limit, pkg) == buildgate.Lived
-			sound[pkg] = ok
+			err = baseline(w, limit, pkg)
+			sound[pkg] = err
 		}
-		if !ok {
-			_, _ = fmt.Fprintf(w, "alone %s %s: %s does not pass unmutated\n", buildgate.TimedOut, m, pkg)
-			return buildgate.TimedOut
+		var overlay string
+		if err == nil {
+			overlay, err = mutantOverlay(rel, dir, m)
 		}
-		overlay, err := mutantOverlay(rel, dir, m)
 		if err != nil {
 			_, _ = fmt.Fprintf(w, "alone %s %s: %v\n", buildgate.TimedOut, m, err)
 			return buildgate.TimedOut
@@ -273,7 +313,7 @@ func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.V
 		return out
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(sound)) {
-		if testAlone(w, limit, pkg) != buildgate.Lived {
+		if baseline(w, limit, pkg) != nil {
 			_, _ = fmt.Fprintf(w, "alone verdicts dropped: %s no longer passes unmutated\n", pkg)
 			return v
 		}

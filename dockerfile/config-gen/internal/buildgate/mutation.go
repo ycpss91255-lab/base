@@ -56,6 +56,7 @@ func Targets(manifest string) []string {
 // mapping reads.
 type Package struct {
 	ImportPath string
+	Name       string
 	Deps       []string
 }
 
