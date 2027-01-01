@@ -46,6 +46,9 @@ setup() {
   _write_drift_libs
   _write_setup_toml
   _write_readme
+  _write_localized ja
+  _write_localized zh-CN
+  _write_localized zh-TW
   _write_runner
   _write_test_justfile
   _write_consumer_justfiles
@@ -656,6 +659,68 @@ _assert_overview_rejects() {
 # ════════════════════════════════════════════════════════════════════
 # _run_derived_figures: scan-surface guard
 # ════════════════════════════════════════════════════════════════════
+
+@test "_run_derived_figures: accepts an additional valid README translation (base#2967)" {
+  _write_localized fr
+  run _run_derived_figures
+  assert_success
+}
+
+@test "_run_derived_figures: reports missing README translations for ja (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.ja.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md"
+  refute_output --partial "README.zh-CN.md"
+  refute_output --partial "README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for zh-CN (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.zh-CN.md"
+  run _run_derived_figures
+  assert_failure
+  refute_output --partial "README.ja.md"
+  assert_output --partial "doc/readme/README.zh-CN.md"
+  refute_output --partial "README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for zh-TW (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.zh-TW.md"
+  run _run_derived_figures
+  assert_failure
+  refute_output --partial "README.ja.md"
+  refute_output --partial "README.zh-CN.md"
+  assert_output --partial "doc/readme/README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for ja and zh-CN (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.ja.md"
+  rm "${SCRATCH}/doc/readme/README.zh-CN.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md"
+  assert_output --partial "doc/readme/README.zh-CN.md"
+  refute_output --partial "README.zh-TW.md"
+}
+
+@test "_run_derived_figures: reports missing README translations for ja and zh-CN and zh-TW (base#2967)" {
+  rm "${SCRATCH}/doc/readme/README.ja.md"
+  rm "${SCRATCH}/doc/readme/README.zh-CN.md"
+  rm "${SCRATCH}/doc/readme/README.zh-TW.md"
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.ja.md"
+  assert_output --partial "doc/readme/README.zh-CN.md"
+  assert_output --partial "doc/readme/README.zh-TW.md"
+}
+
+@test "_run_derived_figures: still checks an additional README translation (base#2967)" {
+  _write_localized fr 'Stores `SETUP_CONF_HASH`.'
+  run _run_derived_figures
+  assert_failure
+  assert_output --partial "doc/readme/README.fr.md"
+  assert_output --partial "SETUP_GUI_DETECTED"
+}
 
 @test "_run_derived_figures: FAILS when a required doc file is missing (no vacuous pass) (#874)" {
   rm -f "${SCRATCH}/CONTEXT.md"
