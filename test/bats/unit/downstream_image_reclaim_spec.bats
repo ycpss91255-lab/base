@@ -599,3 +599,15 @@ EOS
     _assert_retained "${REF}" 'size|inspect|metadata|image (facts|data)|read .*image'
   done
 }
+
+@test "project prune protects the expanded quoted image name (base#1598)" {
+  _gone_image quoted
+  local _repo="${REF%:*}"
+  printf 'DOCKER_HUB_USER=alice\nPRODUCT=%s\nexport IMAGE_NAME="${PRODUCT}" # current\n' "${_repo#*/}" > "${RUNNER}/.env.generated"
+  _prune
+  _assert_removed
+  assert_success
+  local _record
+  _record="$(grep -rlFx -- "${RUNNER}" "${XDG_STATE_HOME}")"
+  grep -Fx -- "${_repo}" "${_record}"
+}
