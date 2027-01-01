@@ -151,3 +151,13 @@ _assert_not_converted_named() {
   _wrapper_ok run
   _assert_not_converted_named
 }
+
+@test "build names the effective local file once when setup.toml changes (base#2853)" {
+  _both
+  _set_up
+  grep -Fx 'IPC_MODE=private' .env.generated
+  printf '[network]\nipc = "host"\n' > setup.toml
+  _wrapper_ok build
+  grep -Fx 'IPC_MODE=host' .env.generated
+  _assert_both_named
+}
