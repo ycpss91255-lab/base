@@ -4808,57 +4808,28 @@ _check_local_aliases() {
   done
 }
 
-@test "smoke COPY ignores heredoc only sources (#3129)" {
-  _check_smoke_copy $'RUN <<EOF\nCOPY @old/a.bats /a\nEOF\n'
-}
-
-@test "smoke COPY preserves RUN heredoc bodies (#3129)" {
-  local _head _block
-  for _head in $'RUN <<EOF' $'RUN <<-EOF' $'RUN <<\'EOF\''; do
-    _block="$_head"$'\nCOPY @old/a.bats /a\n'
-    if [[ "$_head" == *'<<-'* ]]; then
-      _block+=$'\t'
-    fi
-    _block+=$'EOF\n'
-    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+@test "smoke COPY reads quoted and mixed case mount fields (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,"source=test/smoke",target=/t true\n'
+    $'RUN --mount=type=bind,target="/with space",source=test/smoke true\n'
+    $'RUN --mount=type=bind,Source=test/smoke,target=/t true\n'
+    $'RUN --mount=type=bind,SRC=test/smoke,target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
   done
 }
 
-@test "smoke COPY preserves file heredoc bodies (#3129)" {
-  local _head _block
-  for _head in $'COPY <<"EOF" /a' $'ADD <<EOF /b' $'ONBUILD COPY <<EOF /a' $'ONBUILD RUN <<EOF'; do
-    _block="$_head"$'\nCOPY @old/a.bats /a\n'
-    if [[ "$_head" == *'<<-'* ]]; then
-      _block+=$'\t'
-    fi
-    _block+=$'EOF\n'
-    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+@test "smoke COPY excludes mounts from other stages (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local -a _refs=(
+    $'RUN --mount=type=bind,source=test/smoke,from=other,target=/t true\n'
+    $'RUN --mount=From=other,"source=test/smoke",target=/t true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
   done
-}
-
-@test "smoke COPY preserves multiple heredocs (#3129)" {
-  _check_smoke_copy $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @old/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @new/shared/b.bats /b\n'
-}
-
-@test "smoke COPY ignores literal shift operators (#3129)" {
-  local _line
-  for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do
-    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
-  done
-}
-
-@test "smoke COPY guards unrewritable continued sources (#3129)" {
-  local _src _input
-  for _src in $'@old/*.bats' $'@old/a.ba\\\nts' $'@old/b.bats @old/a.ba\\\nts'; do
-    _input=$'COPY \\\n# note\n  '"$_src"$' /out/\n'
-    _check_smoke_copy "$_input" "$_input" warn
-  done
-  _input=$'COPY \\\n# note\n  @old/b.bats @old/*.bats /out/\n'
-  _check_smoke_copy "$_input" "${_input/@old/@new/shared}" gap
-}
-
-@test "smoke COPY rewrites continued explicit file lists (#3129)" {
-  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats @new/shared/b.bats /out/\n'
 }
 
 @test "smoke COPY guards variable sources (#3129)" {
@@ -4909,26 +4880,55 @@ _check_local_aliases() {
   _check_smoke_copy $'# escape=\\\nCOPY \\\n# note\n  @old/a.bats /a\n' $'# escape=\\\nCOPY \\\n# note\n  @new/shared/a.bats /a\n'
 }
 
-@test "smoke COPY reads quoted and mixed case mount fields (#3129)" {
-  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
-  local -a _refs=(
-    $'RUN --mount=type=bind,"source=test/smoke",target=/t true\n'
-    $'RUN --mount=type=bind,target="/with space",source=test/smoke true\n'
-    $'RUN --mount=type=bind,Source=test/smoke,target=/t true\n'
-    $'RUN --mount=type=bind,SRC=test/smoke,target=/t true\n'
-  )
-  for _ref in "${_refs[@]}"; do
-    _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+@test "smoke COPY guards unrewritable continued sources (#3129)" {
+  local _src _input
+  for _src in $'@old/*.bats' $'@old/a.ba\\\nts' $'@old/b.bats @old/a.ba\\\nts'; do
+    _input=$'COPY \\\n# note\n  '"$_src"$' /out/\n'
+    _check_smoke_copy "$_input" "$_input" warn
+  done
+  _input=$'COPY \\\n# note\n  @old/b.bats @old/*.bats /out/\n'
+  _check_smoke_copy "$_input" "${_input/@old/@new/shared}" gap
+}
+
+@test "smoke COPY rewrites continued explicit file lists (#3129)" {
+  _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats @new/shared/b.bats /out/\n'
+}
+
+@test "smoke COPY ignores heredoc only sources (#3129)" {
+  _check_smoke_copy $'RUN <<EOF\nCOPY @old/a.bats /a\nEOF\n'
+}
+
+@test "smoke COPY preserves RUN heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'RUN <<EOF' $'RUN <<-EOF' $'RUN <<\'EOF\''; do
+    _block="$_head"$'\nCOPY @old/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
   done
 }
 
-@test "smoke COPY excludes mounts from other stages (#3129)" {
-  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
-  local -a _refs=(
-    $'RUN --mount=type=bind,source=test/smoke,from=other,target=/t true\n'
-    $'RUN --mount=From=other,"source=test/smoke",target=/t true\n'
-  )
-  for _ref in "${_refs[@]}"; do
-    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+@test "smoke COPY preserves file heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'COPY <<"EOF" /a' $'ADD <<EOF /b' $'ONBUILD COPY <<EOF /a' $'ONBUILD RUN <<EOF'; do
+    _block="$_head"$'\nCOPY @old/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY preserves multiple heredocs (#3129)" {
+  _check_smoke_copy $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @old/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @new/shared/b.bats /b\n'
+}
+
+@test "smoke COPY ignores literal shift operators (#3129)" {
+  local _line
+  for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
   done
 }
