@@ -46,6 +46,11 @@ _tests_at() {
 }
 
 before="$(_tests_at "${fork}")"
+if [[ -z "${before}" ]]; then
+  printf '::error::no tests found at the fork point. Cannot check for removed or renamed tests.\n'
+  exit 1
+fi
+
 after="$(_tests_at "${HEAD_SHA}")"
 messages="$(git log --format='%B' "${BASE_SHA}..${HEAD_SHA}")"
 line='^Removed-tests:[[:space:]]+([^[:space:]]+\.bats)[[:space:]]+([0-9]+)([[:space:]].*)?$'

@@ -12,6 +12,12 @@
   driver model that walks this layout), ADR-00000015 (test files mirror
   source), issue #780 (epic), issue #781 (this ADR + the 12 amendment)
 
+> **Amendment (base#2551, 2026-12-30):** The proposed `test/lint/<tool>/`
+> layout was never implemented. The runner does not use directory
+> presence to select linters. Each check has a driver at
+> `script/test/drivers/<tool>.sh`. Hadolint reads `dist/.hadolint.yaml`.
+> The tool-first spec layout `test/<tool>/<category>/` still applies.
+
 ## Context
 
 The test taxonomy was self-defined and mixed incompatible axes:
