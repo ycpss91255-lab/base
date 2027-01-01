@@ -348,3 +348,92 @@ CONF
   assert [ ! -e "${TEMP_DIR}/config/docker/setup.conf" ]
   assert [ -f "${TEMP_DIR}/config/docker/setup.conf.real" ]
 }
+
+_scan_refs() {
+  run bash -c "$(_src); _LANG=$1; _warn_stale_setup_conf_refs \"\$TEMP_DIR\" vendor/base"
+  assert_success
+}
+
+@test "stale setup.conf emits one init warning per tracked downstream reference only" {
+  local old=config/docker/setup.conf file location
+  local -a files=(Dockerfile build/Dockerfile.dev "script/讀 取.sh" check.bats read.py
+    .github/workflows/build.yml .github/workflows/test.yaml)
+  mkdir -p "$TEMP_DIR"/{build,script,.github/workflows,vendor/base,config/docker}
+  printf 'cat %s\n' "$old" > "$TEMP_DIR/local.sh"
+  _scan_refs en
+  assert_output ""
+  git -C "$TEMP_DIR" init -q
+  for file in README.md other.yml vendor/base/tool.sh; do
+    printf 'cat %s\n' "$old" > "$TEMP_DIR/$file"
+  done
+  printf '  # cat %s\ncat %s.bak\ncat %sx\n' "$old" "$old" "$old" > "$TEMP_DIR/skip.sh"
+  git -C "$TEMP_DIR" add README.md other.yml vendor skip.sh
+  _scan_refs en
+  assert_output ""
+
+  for file in "${files[@]}"; do
+    printf '# ignored\nCOPY %s /tmp/setup.conf\n' "$old" > "$TEMP_DIR/$file"
+  done
+  printf 'cat "%s"\n' "$old" >> "$TEMP_DIR/read.py"
+  git -C "$TEMP_DIR" add -- "${files[@]}"
+  touch "$TEMP_DIR/$old" "$TEMP_DIR/setup.toml"
+  _scan_refs en
+  assert_output ""
+  rm "$TEMP_DIR/$old"
+  export LOG_FORMAT=json
+  _scan_refs en
+  assert_equal "${#lines[@]}" 8
+  for location in "${files[@]/%/:2}" read.py:3; do
+    local record
+    record="$(printf '%s\n' "${lines[@]}" | grep -F "\"path\":\"${location%:*}\"" |
+      grep -F "\"line\":\"${location##*:}\"")"
+    [[ "$record" == *'"severity_text":"WARN"'* ]]
+    [[ "$record" == *'"service.name":"init"'* ]]
+    [[ "$record" == *'"body":"setup_conf_stale_reference"'* ]]
+  done
+}
+
+@test "stale setup.conf warning identifies the location and TOML replacement in four languages" {
+  local lang message
+  local -A seen=()
+  git -C "$TEMP_DIR" init -q
+  printf 'FROM alpine\nCOPY config/docker/setup.conf /tmp/setup.conf\n' > "$TEMP_DIR/Dockerfile"
+  git -C "$TEMP_DIR" add Dockerfile
+  for lang in en zh-TW zh-CN ja; do
+    _scan_refs "$lang"
+    assert_equal "${#lines[@]}" 1
+    assert_output --partial "Dockerfile:2"
+    assert_output --partial "config/docker/setup.conf"
+    assert_output --partial "setup.toml"
+    assert_output --partial "TOML"
+    message="${output#*WARN}"
+    [[ -z "${seen[$message]:-}" ]]
+    seen[$message]=1
+  done
+}
+
+@test "stale setup.conf references behind a directory prefix or before punctuation are listed" {
+  local old=config/docker/setup.conf line
+  git -C "$TEMP_DIR" init -q
+  printf '%s\n' "CONF=\"\${CONF:-\${HERE}/../$old}\"" "V=\$(cat ./$old)" \
+    "docker run -v \$PWD/$old:/tmp/setup.conf alpine" "cat '$old'; true" > "$TEMP_DIR/bump.sh"
+  git -C "$TEMP_DIR" add bump.sh
+  _scan_refs en
+  assert_equal "${#lines[@]}" 4
+  for line in 1 2 3 4; do
+    assert_output --partial "bump.sh:$line"
+  done
+}
+
+@test "stale setup.conf scan skips a tracked file missing from the work tree" {
+  local file
+  git -C "$TEMP_DIR" init -q
+  for file in gone.sh keep.sh; do
+    printf 'cat config/docker/setup.conf\n' > "$TEMP_DIR/$file"
+  done
+  git -C "$TEMP_DIR" add gone.sh keep.sh
+  rm "$TEMP_DIR/gone.sh"
+  _scan_refs en
+  assert_equal "${#lines[@]}" 1
+  assert_output --partial "keep.sh:1"
+}

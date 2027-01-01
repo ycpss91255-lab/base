@@ -15,6 +15,7 @@ env_backup_saved
 env_backup_unreadable
 setup_conf_migrated_to_root
 setup_conf_migration_conflict
+setup_conf_stale_reference
 conf_parsed
 conf_set
 conf_added

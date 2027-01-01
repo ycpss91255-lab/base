@@ -384,3 +384,37 @@ _migrate_legacy_setup_conf() {
   return 0
 }
 # stale-path-lint: allow-end
+
+_setup_conf_replacements() {
+  printf '%s\t%s\n' "$(_setup_conf_legacy_rel)" setup.toml
+}
+
+_warn_setup_conf_reference() {
+  local _path="$1" _line="$2" _old="$3" _new="$4" _message
+  case "${_LANG:-en}" in
+    zh-TW) _message="請將 ${_old} 改為 ${_new}，並修改讀取程式以解析 TOML 格式。" ;;
+    zh-CN) _message="请将 ${_old} 改为 ${_new}，并修改读取程序以解析 TOML 格式。" ;;
+    ja) _message="${_old} を ${_new} に変更し、読み込み処理も TOML 形式に対応させてください。" ;;
+    *) _message="Replace ${_old} with ${_new} and update the reader to parse TOML." ;;
+  esac
+  _log_warn init setup_conf_stale_reference "display=${_path}:${_line}: ${_message}" "path=${_path}" "line=${_line}"
+}
+
+_warn_stale_setup_conf_refs() {
+  local _root="$1" _subtree="$2" _old _new _path _line _text _before
+  while IFS=$'\t' read -r _old _new; do
+    [[ ! -e "${_root}/${_old}" ]] || continue
+    while IFS= read -r -d '' _path && IFS= read -r -d '' _line && IFS= read -r _text; do
+      [[ ! "${_text}" =~ ^[[:space:]]*# ]] || continue
+      while [[ "${_text}" == *"${_old}"* ]]; do
+        _before="${_text%%"${_old}"*}"
+        _text="${_text#*"${_old}"}"
+        [[ "${_before}" != *[[:alnum:]_.-] && "${_text}" != [[:alnum:]_./-]* ]] || continue
+        _warn_setup_conf_reference "${_path}" "${_line}" "${_old}" "${_new}"
+      done
+    done < <(git -C "${_root}" grep --no-color -n -z -I -F -e "${_old}" -- \
+      Dockerfile 'Dockerfile.*' '*/Dockerfile' '*/Dockerfile.*' '*.sh' '*.bats' '*.py' \
+      '.github/workflows/*.yml' '.github/workflows/*.yaml' ":(exclude,literal)${_subtree}" 2>/dev/null)
+  done < <(_setup_conf_replacements)
+  return 0
+}
