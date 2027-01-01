@@ -66,7 +66,7 @@ if ! commits="$(git rev-list "${BASE_SHA}..${HEAD_SHA}")"; then
   exit 1
 fi
 
-while [[ -n "${commits}" ]] && IFS= read -r sha; do
+while IFS= read -r sha && [[ -n "${sha}" ]]; do
   count=$((count + 1))
   # The body plus git's own unfolded trailers: git prints a trailer written
   # with a space before the colon in canonical `key: value` form, so the
