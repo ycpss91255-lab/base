@@ -21,7 +21,7 @@ setup_file() {
 # why: a wrong pinned kcov commit must fail the kcov-builder build (base#1674)
 @test "kcov-builder build fails when the KCOV_COMMIT pin is wrong" {
   run docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target kcov-builder \
     --build-arg "KCOV_COMMIT=0000000000000000000000000000000000000000" \
     --progress=plain \
@@ -38,7 +38,7 @@ setup_file() {
 # why: a wrong pinned bats-support commit must fail the bats-extensions build (base#1674)
 @test "bats-extensions build fails when the BATS_SUPPORT_COMMIT pin is wrong" {
   run docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target bats-extensions \
     --build-arg "BATS_SUPPORT_COMMIT=0000000000000000000000000000000000000000" \
     --progress=plain \
@@ -54,7 +54,7 @@ setup_file() {
 # though the bats-support clone before it in the same RUN passes (base#1674)
 @test "bats-extensions build fails when the BATS_ASSERT_COMMIT pin is wrong" {
   run docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target bats-extensions \
     --build-arg "BATS_ASSERT_COMMIT=0000000000000000000000000000000000000000" \
     --progress=plain \

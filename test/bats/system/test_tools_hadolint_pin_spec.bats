@@ -10,7 +10,7 @@
 # Dockerfile feeds the pinned value to the helper for the host arch.
 #
 # Requires the ci-system compose service (docker socket + network).
-# Skips explicitly when the socket, the docker CLI or the builder is absent.
+# Skips explicitly when the socket or the docker CLI is absent.
 
 setup_file() {
   if [[ ! -S /var/run/docker.sock ]]; then
@@ -31,7 +31,7 @@ setup_file() {
   esac
 
   run docker buildx build \
-    --builder template-system \
+    --builder "${BASE_SYSTEM_BUILDER}" \
     --target lint-tools \
     --build-arg "HADOLINT_SHA256_${_arch}=0000000000000000000000000000000000000000000000000000000000000000" \
     --progress=plain \
