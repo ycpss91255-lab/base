@@ -169,3 +169,19 @@ teardown() {
   refute_output --partial isaac-nolabel
   refute_output --partial isaac-nopath
 }
+
+@test "a moved checkout keeps its image once a wrapper ran at the new path (base#1598)" {
+  local _old="${WS}/old" _new="${WS}/new" _name
+  _name="isaac-old-$(_hash8 "${_old}")"
+  _checkout "${_old}" "${_name}"
+  _build "${_old}"
+  _image "alice/${_name}:devel" "${_old}"
+  mv "${_old}" "${_new}"
+  _build "${_new}"
+  run bash "${_new}/stop.sh"
+  assert_success
+  _assert_removed
+  run bash "${_new}/prune.sh" --orphan-projects
+  assert_success
+  _assert_removed
+}
