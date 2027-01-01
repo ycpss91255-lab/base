@@ -81,14 +81,8 @@ _scaffold() {
   REPO_DIR="${TMP_ROOT}/${REPO_NAME}"
   mkdir -p "${REPO_DIR}/.base"
 
-  # Mirror the current template into the synthetic repo. A real vendored
-  # subtree never carries `.git` (the consumer's `.git` lives at the repo
-  # root, outside the subtree); `cp -a` of the checkout copies its `.git`
-  # (a directory, or a file in a worktree), which the self-run guard
-  # (ADR-00000011 sec.8) reads as "this is the base source". Strip it so
-  # `.base/` is a genuine subtree and init.sh runs.
-  cp -a "${_ACCEPTANCE_ROOT}/." "${REPO_DIR}/.base/"
-  rm -rf "${REPO_DIR}/.base/.git"
+  find "${_ACCEPTANCE_ROOT}" -mindepth 1 -maxdepth 1 ! -name .git \
+    -exec cp -a -t "${REPO_DIR}/.base/" -- {} +
 
   cd "${REPO_DIR}"
   bash .base/dist/script/base/init.sh
