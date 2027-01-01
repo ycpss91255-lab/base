@@ -4386,9 +4386,9 @@ _check_smoke_copy() {
         _smoke_bytes "${_expected}" > "${DF}.want"
         for _pass in 1 2; do
           run bash -c "$(_src); _migrate_${_mig}_detect '${DF}'"
-          if [[ "${_pass}" == 1 && "${_input}" != "${_expected}" ]]; then
+          if [[ "${_mode}" == warn || ( "${_pass}" == 1 && "${_input}" != "${_expected}" ) ]]; then
             assert_success
-          elif [[ "${_mode}" != warn ]]; then
+          else
             assert_failure 1
           fi
           run bash -c "export LOG_FORMAT=json; $(_src); _migrate_${_mig}_apply '${DF}'"
@@ -4511,4 +4511,11 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY \\\n  # @old/ stays \\\n  @old/ /out/\n' $'COPY \\\n  # @old/ stays \\\n  @new/shared/ /out/\n'
   _check_smoke_copy $'COPY \\\n# --from=other\n  @old/a.bats /a\n' $'COPY \\\n# --from=other\n  @new/shared/a.bats /a\n'
   _check_smoke_copy $' \t# note \\\nCOPY @old/a.bats /a\n' $' \t# note \\\nCOPY @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY detects and warns when its only old source has a blank continuation (#3129)" {
+  _check_smoke_copy $'COPY \\\n\n  @old/ /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/ \\\n\n  /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/a.bats \\\n\n  @old/b.bats /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/a.bats \\\n# note\n\n  /a\n' '' warn
 }
