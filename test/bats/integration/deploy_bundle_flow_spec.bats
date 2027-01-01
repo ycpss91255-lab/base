@@ -746,3 +746,123 @@ _assert_generated_backup_docs() {
   assert_failure
   diff -r "$TMP_ROOT/before" "$BUNDLE"
 }
+
+_assert_existing_bundle_intact() {
+  local path dest
+  find "$TMP_ROOT/before" -mindepth 1 > "$TMP_ROOT/paths"
+  while IFS= read -r path; do
+    dest="$BUNDLE/${path#"$TMP_ROOT/before/"}"
+    if [[ -L "$path" ]]; then
+      [ -L "$dest" ]
+      assert_equal "$(readlink "$path")" "$(readlink "$dest")"
+    elif [[ -d "$path" ]]; then
+      [ -d "$dest" ] && [ ! -L "$dest" ] || return 1
+    else
+      [ ! -L "$dest" ]
+      cmp "$path" "$dest"
+    fi
+  done < "$TMP_ROOT/paths"
+}
+
+_reject_record_path() {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  printf 'edited\n' > "$BUNDLE/README"
+  printf 'edited\n' > "$BUNDLE/config/camera.yaml"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle
+  assert_failure
+  _assert_existing_bundle_intact
+  (cd "$TMP_ROOT/before" && find . | sort) > "$TMP_ROOT/expected"
+  (cd "$BUNDLE" && find . | sort) > "$TMP_ROOT/actual"
+  cmp "$TMP_ROOT/expected" "$TMP_ROOT/actual"
+  assert_output --partial "$BUNDLE/.generated.sha256"
+  assert_output --regexp "$1"
+}
+
+@test "deploy flow: reject a checksum link to .env.local before backups (#2925)" {
+  printf 'LOCAL=keep\n' > "$BUNDLE/.env.local"
+  ln -sf .env.local "$BUNDLE/.generated.sha256"
+  _reject_record_path '[Ll]ink|[Rr]egular'
+}
+
+@test "deploy flow: reject a checksum link outside the bundle before backups (#2925)" {
+  printf 'keep\n' > "$TMP_ROOT/outside"
+  ln -sf "$TMP_ROOT/outside" "$BUNDLE/.generated.sha256"
+  _reject_record_path '[Ll]ink|[Rr]egular'
+  assert_equal "$(cat "$TMP_ROOT/outside")" keep
+}
+
+@test "deploy flow: reject a dangling checksum link before backups (#2925)" {
+  ln -sf missing "$BUNDLE/.generated.sha256"
+  _reject_record_path '[Ll]ink|[Rr]egular'
+}
+
+@test "deploy flow: report the checksum directory and preserve its contents (#2925)" {
+  rm "$BUNDLE/.generated.sha256"
+  mkdir "$BUNDLE/.generated.sha256"
+  printf 'keep\n' > "$BUNDLE/.generated.sha256/marker"
+  _reject_record_path '[Dd]irectory|[Rr]egular'
+}
+
+@test "deploy flow: back up and report a checksum record with a foreign entry (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local record="$BUNDLE/.generated.sha256"
+  printf '%064d  local.txt\n' 0 >> "$record"
+  cp "$record" "$TMP_ROOT/edited"
+  _rerun_bundle
+  assert_success
+  cmp "$TMP_ROOT/edited" "$record.bak"
+  assert_output --partial "$record.bak"
+  cd "$BUNDLE" || return 1
+  sha256sum -c .generated.sha256
+}
+
+@test "deploy flow: failed checksum record backup preserves every existing file (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local file
+  for file in .generated.sha256 compose.yaml deploy.sh .env README Dockerfile.deploy config/camera.yaml .env.local image.tar.xz; do
+    printf 'edited %s\n' "$file" > "$BUNDLE/$file"
+  done
+  mkdir "$BUNDLE/.generated.sha256.bak"
+  printf 'keep\n' > "$BUNDLE/.generated.sha256.bak/marker"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle
+  assert_failure
+  assert_output --partial "$BUNDLE/.generated.sha256.bak"
+  _assert_existing_bundle_intact
+  diff -r "$TMP_ROOT/before/.generated.sha256.bak" "$BUNDLE/.generated.sha256.bak"
+}
+
+_check_record_hash_error() {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  printf '%s\n' '#!/usr/bin/env bash' "$1" > "$SHIM/sha256sum"
+  chmod +x "$SHIM/sha256sum"
+  _rerun_bundle
+  assert_equal "$status" "$2"
+  assert_output --partial "$BUNDLE/.generated.sha256"
+  assert_output --regexp 'sha256sum|[Hh]ash|[Cc]hecksum|[Dd]igest'
+  diff -r "$TMP_ROOT/before" "$BUNDLE"
+}
+
+@test "deploy flow: preserve sha256sum exit 143 and explain record failure (#2925)" {
+  _check_record_hash_error 'exit 143' 143
+}
+
+@test "deploy flow: malformed sha256sum output fails with status 1 and a reason (#2925)" {
+  _check_record_hash_error 'echo invalid' 1
+}
+
+@test "deploy flow: a valid checksum record updates across versions without backup (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  cp "$BUNDLE/.generated.sha256" "$TMP_ROOT/old"
+  git -C "$REPO" commit --allow-empty -qm update
+  git -C "$REPO" tag v0.0.2
+  _rerun_bundle
+  assert_success
+  grep -q runtime-v0.0.2 "$BUNDLE/compose.yaml"
+  _assert_no_bundle_backups
+  cd "$BUNDLE" || return 1
+  refute cmp -s "$TMP_ROOT/old" .generated.sha256
+  sha256sum -c .generated.sha256
+}
