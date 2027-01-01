@@ -1262,6 +1262,15 @@ _override_get() {
   printf '%s' "${_TUI_CURRENT[${_nskey}]:-${_default}}"
 }
 
+_prompt_yesno_override() {
+  local _key="${1}" _title="${2}" _prompt="${3}" _answer=0
+  _tui_yesno "${_title}" "${_prompt}" || _answer=$?
+  case "${_answer}" in
+    0) _override_set "${_key}" "true" ;;
+    1) _override_set "${_key}" "false" ;;
+  esac
+}
+
 # _load_current <base_path> <template_dist_dir>
 #
 # Seed the menus' baseline with THE EFFECTIVE CONFIGURATION: the whole
@@ -1786,11 +1795,8 @@ _edit_section_security() {
 
     case "${_choice}" in
       privileged)
-        if _tui_yesno "$(_tui_msg security.title)" "$(_tui_msg security.privileged.prompt)"; then
-          _override_set "security.privileged" "true"
-        else
-          _override_set "security.privileged" "false"
-        fi
+        _prompt_yesno_override "security.privileged" \
+          "$(_tui_msg security.title)" "$(_tui_msg security.privileged.prompt)"
         ;;
       cap_add)
         _edit_list_section security cap_add_
@@ -2339,6 +2345,18 @@ _edit_section_additional_contexts() {
   _edit_list_section additional_contexts context_
 }
 
+_edit_logging_scalar() {
+  local _section="${1}" _title="${2}" _key="${3}" _cur="${4}"
+  local _new
+  _new="$(_tui_inputbox "${_title}" \
+    "$(_tui_msg "logging.${_key}.prompt")" "${_cur}")" || return 0
+  if ! _schema_validate "${_section}" "${_key}" "${_new}"; then
+    _tui_msgbox "${_title}" "$(_tui_msg "err.invalid_log_${_key}")"
+    return 0
+  fi
+  _override_set "${_section}.${_key}" "${_new}"
+}
+
 # _edit_logging_keys <section>
 #
 # Generic editor for the four [logging] / [logging.<svc>] scalar keys.
@@ -2377,54 +2395,14 @@ _edit_logging_keys() {
       __back     "$(_tui_msg logging.back)")" || return 0
 
     case "${_choice}" in
-      driver)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.driver.prompt)" "${_drv}")" || continue
-        if ! _schema_validate "${_section}" driver "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_driver)"
-          continue
-        fi
-        _override_set "${_section}.driver" "${_new}"
-        ;;
-      max_size)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.max_size.prompt)" "${_ms}")" || continue
-        if ! _schema_validate "${_section}" max_size "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_max_size)"
-          continue
-        fi
-        _override_set "${_section}.max_size" "${_new}"
-        ;;
-      max_file)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.max_file.prompt)" "${_mf}")" || continue
-        if ! _schema_validate "${_section}" max_file "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_max_file)"
-          continue
-        fi
-        _override_set "${_section}.max_file" "${_new}"
-        ;;
+      driver)     _edit_logging_scalar "${_section}" "${_title}" driver "${_drv}" ;;
+      max_size)   _edit_logging_scalar "${_section}" "${_title}" max_size "${_ms}" ;;
+      max_file)   _edit_logging_scalar "${_section}" "${_title}" max_file "${_mf}" ;;
       compress)
-        if _tui_yesno "${_title}" \
-            "$(_tui_msg logging.compress.prompt)"; then
-          _override_set "${_section}.compress" "true"
-        else
-          _override_set "${_section}.compress" "false"
-        fi
+        _prompt_yesno_override "${_section}.compress" \
+          "${_title}" "$(_tui_msg logging.compress.prompt)"
         ;;
-      local_path)
-        local _new
-        _new="$(_tui_inputbox "${_title}" \
-          "$(_tui_msg logging.local_path.prompt)" "${_lp}")" || continue
-        if ! _schema_validate "${_section}" local_path "${_new}"; then
-          _tui_msgbox "${_title}" "$(_tui_msg err.invalid_log_local_path)"
-          continue
-        fi
-        _override_set "${_section}.local_path" "${_new}"
-        ;;
+      local_path) _edit_logging_scalar "${_section}" "${_title}" local_path "${_lp}" ;;
       __back|"") return 0 ;;
     esac
   done
