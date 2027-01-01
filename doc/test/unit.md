@@ -9039,7 +9039,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)` | - |
 | `apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)` | - |
 
-### test/bats/unit/setup_conf_migrate_spec.bats (15)
+### test/bats/unit/setup_conf_migrate_spec.bats (19)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
 moved out of the hand-editable `config/` surface to the repo-root
