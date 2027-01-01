@@ -299,3 +299,23 @@ ${_daemon} volume prune -f"
   grep -F 'unix:///configured.sock images ' "${DOCKER_DB}/calls"
   grep -F 'unix:///configured.sock network ls ' "${DOCKER_DB}/calls"
 }
+
+@test "generated settings do not change how many tooling tags the caller keeps (base#1598)" {
+  local _keep
+  _image test-tools:0123456789ab - 60
+  _image test-tools:0123456789ac - 120
+  printf '%s\n' BASE_TOOL_TAGS_KEEP=0 DOCKER_HOST=unix:///configured.sock >> "${RUNNER}/.env.generated"
+  mkdir -p "${RUNNER}/script/hooks/post"
+  cat > "${RUNNER}/script/hooks/post/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '%s %s\n' "${DOCKER_HOST:-unset}" "${BASE_TOOL_TAGS_KEEP-unset}" > "${DOCKER_DB}/settings"
+HOOK
+  chmod +x "${RUNNER}/script/hooks/post/prune.sh"
+  for _keep in unset 2; do
+    [[ "${_keep}" == unset ]] || export BASE_TOOL_TAGS_KEEP="${_keep}"
+    _prune --tool-tags
+    assert_success
+    _assert_removed
+    assert_equal "$(cat "${DOCKER_DB}/settings")" "unix:///configured.sock ${_keep}"
+  done
+}
