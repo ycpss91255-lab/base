@@ -265,6 +265,89 @@ setup() {
 
 # ── the daemon-wide prune stays the explicit bigger hammer ─────────────────
 
+_run_reclaim_failure() {
+  export RECLAIM_FAILURE="$1"
+  export PATH="${BATS_TEST_TMPDIR}:${PATH}"
+  cat > "${BATS_TEST_TMPDIR}/docker" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "network ls") echo deadnet ;;
+  "network inspect")
+    printf '%s\n' '"2001-01-01T00:00:00Z"' gone "${BATS_TEST_TMPDIR}/gone" '--- end of network facts ---' ;;
+  "ps -a") [[ "$RECLAIM_FAILURE" != containers ]] ;;
+  "images --filter") [[ "$RECLAIM_FAILURE" != images ]] ;;
+  "images --format") [[ "$RECLAIM_FAILURE" != tags ]] ;;
+  "network rm"|"rmi "*) echo "$*" >> "${BATS_TEST_TMPDIR}/removed" ;;
+  *) exit 2 ;;
+esac
+STUB
+  chmod +x "${BATS_TEST_TMPDIR}/docker"
+  run bash "${PRUNESH}" "$2"
+  assert_failure 1
+  summary="${lines[-1]}"
+  orphan='orphan(ed)?[- ]projects?'
+  tags='tool(ing)?[- ]tags?'
+  failed='(fail|refus|incomplete|did not complete|could not complete)'
+  done_re='(completed|finished|succeeded)'
+}
+
+@test "reclaim reports completed orphan projects and refused tool tags after network removal" {
+  _run_reclaim_failure tags --reclaim
+  [ "$(<"${BATS_TEST_TMPDIR}/removed")" = "network rm deadnet" ]
+  assert_output --partial 'cannot list images'
+  refute_output --partial 'nothing was removed'
+  [[ "$summary" =~ $orphan[[:space:]:=-]+$done_re ]]
+  [[ "$summary" =~ $tags[[:space:]:=-]+$failed ]]
+}
+
+@test "orphan projects alone reports refusal without removal or a tool tag verdict" {
+  _run_reclaim_failure containers --orphan-projects
+  [ ! -e "${BATS_TEST_TMPDIR}/removed" ]
+  assert_output --partial 'cannot list containers; removing nothing'
+  [[ "$summary" =~ $orphan[[:space:]:=-]+$failed ]]
+  [[ ! "$summary" =~ $tags ]]
+}
+
+@test "reclaim reports tool tags completed even after orphan projects refused" {
+  _run_reclaim_failure containers --reclaim
+  assert_output --partial 'tooling tags:'
+  refute_output --partial 'nothing was removed'
+  [[ "$summary" =~ $orphan[[:space:]:=-]+$failed ]]
+  [[ "$summary" =~ $tags[[:space:]:=-]+$done_re ]]
+}
+
+@test "orphan image listing failure does not deny network removal" {
+  _run_reclaim_failure images --orphan-projects
+  assert_output --partial 'cannot list the images'
+  [ "$(<"${BATS_TEST_TMPDIR}/removed")" = "network rm deadnet" ]
+  refute_output --partial 'nothing was removed'
+  [[ "$summary" =~ $orphan[[:space:]:=-]+$failed ]]
+  [[ "$summary" =~ (above|earlier|previous) ]]
+  [[ ! "$summary" =~ $tags ]]
+}
+
+@test "tool tags alone reports refusal without an orphan project verdict" {
+  _run_reclaim_failure tags --tool-tags
+  assert_output --partial 'cannot list images'
+  [[ "$summary" =~ $tags[[:space:]:=-]+$failed ]]
+  [[ ! "$summary" =~ $orphan ]]
+}
+
+@test "reclaim reports both steps refused when neither one acted" {
+  _run_reclaim_failure containers --reclaim
+  run bash "${PRUNESH}" --reclaim --keep x
+  assert_failure 1
+  summary="${lines[-1]}"
+  [ ! -e "${BATS_TEST_TMPDIR}/removed" ]
+  assert_output --partial 'cannot list containers; removing nothing'
+  assert_output --partial 'not a count: x; retiring no tooling tags'
+  [[ "$summary" =~ $orphan[[:space:]:=-]+$failed ]]
+  [[ "$summary" =~ $tags[[:space:]:=-]+$failed ]]
+  [[ ! "$summary" =~ $orphan[[:space:]:=-]+$done_re ]]
+  [[ ! "$summary" =~ $tags[[:space:]:=-]+$done_re ]]
+  [[ "$summary" =~ (above|earlier|previous) ]]
+}
+
 @test "prune.sh exposes the scoped reclaim as its own mode" {
   run code_grep -F -- '--reclaim' "${PRUNESH}"
   assert_success

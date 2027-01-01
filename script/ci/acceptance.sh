@@ -81,14 +81,8 @@ _scaffold() {
   REPO_DIR="${TMP_ROOT}/${REPO_NAME}"
   mkdir -p "${REPO_DIR}/.base"
 
-  # Mirror the current template into the synthetic repo. A real vendored
-  # subtree never carries `.git` (the consumer's `.git` lives at the repo
-  # root, outside the subtree); `cp -a` of the checkout copies its `.git`
-  # (a directory, or a file in a worktree), which the self-run guard
-  # (ADR-00000011 sec.8) reads as "this is the base source". Strip it so
-  # `.base/` is a genuine subtree and init.sh runs.
-  cp -a "${_ACCEPTANCE_ROOT}/." "${REPO_DIR}/.base/"
-  rm -rf "${REPO_DIR}/.base/.git"
+  find "${_ACCEPTANCE_ROOT}" -mindepth 1 -maxdepth 1 ! -name .git \
+    -exec cp -a -t "${REPO_DIR}/.base/" -- {} +
 
   cd "${REPO_DIR}"
   bash .base/dist/script/base/init.sh
@@ -314,9 +308,6 @@ _assert_setup_apply() {
   : "${USER_NAME:?regenerated .env.generated missing USER_NAME}"
 }
 
-# _assert_prune -- a REAL prune (not --dry-run) of a run-scoped probe
-# network (base#769).
-#
 # The probe's NAME is run-scoped because two concurrent runs creating one
 # fixed name is a hard failure ("network with name ... already exists").
 # The prune itself stays daemon-wide, deliberately: `docker network prune`
@@ -331,7 +322,23 @@ _assert_prune() {
   # until=1s prunes networks created more than 1s ago; sleep so the probe
   # qualifies deterministically.
   sleep 2
-  just docker prune --networks --until 1s
+  local attempt output rc=0
+  local -r max_attempts=60
+  for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+    output="$(just docker prune --networks --until 1s 2>&1)" || rc=$?
+    printf '%s\n' "${output}"
+    if ((rc != 0)); then
+      return "${rc}"
+    fi
+    if [[ "${output}" != *"a prune operation is already running"* ]]; then
+      break
+    fi
+    if ((attempt == max_attempts)); then
+      echo "ERROR: another prune kept running for ${attempt} attempts"
+      return 1
+    fi
+    sleep 5
+  done
   local networks
   networks="$(docker network ls --format '{{.Name}}')"
   if grep -qx "${probe}" <<< "${networks}"; then
