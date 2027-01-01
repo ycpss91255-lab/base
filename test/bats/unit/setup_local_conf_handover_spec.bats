@@ -401,3 +401,21 @@ _assert_invalid_local() {
   _ok apply
   _assert_in 888m compose.yaml
 }
+
+@test "later runs name the file in effect once after keeping a tracked .setup.conf.local (base#2853)" {
+  local _command
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=secret-value'
+  git -C "${TEMP_DIR}" init -q
+  git -C "${TEMP_DIR}" add -f "${_OLD}"
+  _ok apply
+  cp "${TEMP_DIR}/${_NEW}" "${BATS_TEST_TMPDIR}/new"
+  for _command in apply check-drift; do
+    _ok "${_command}"
+    _assert_no_values
+    _assert_one_notice "in effect" "${_NEW}"
+    _assert_kept "${_OLD}"
+    run cmp "${BATS_TEST_TMPDIR}/new" "${TEMP_DIR}/${_NEW}"
+    assert_success
+  done
+}
