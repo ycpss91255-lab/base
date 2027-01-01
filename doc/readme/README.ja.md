@@ -388,7 +388,7 @@ ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.gen
 `[[array of tables]]` は、それを定義する最上位レイヤが配列ごと置き換え
 ます。どのレイヤも触れない section は下位に落ちます。
 
-<!-- sync: three-layers-the-third-is-yours-setuplocaltoml bcc566009ed1 ca518d4800cc -->
+<!-- sync: three-layers-the-third-is-yours-setuplocaltoml 5f35e469cff0 b2cf601dcb26 -->
 #### 3 レイヤ、3 枚目はあなたのもの（`setup.local.toml`）
 
 | レイヤ | バージョン管理 | 誰のものか |

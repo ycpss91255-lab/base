@@ -1740,6 +1740,7 @@ _setup_replace_outputs() {
 
 _setup_prepare_ini() {
   [[ -n "${_SETUP_LIB_DIR:-}" ]] || return 0
+  # shellcheck source=dist/script/docker/lib/ini_to_toml_migrate.sh
   source "${_SETUP_LIB_DIR}/ini_to_toml_migrate.sh"
   _ini_local_prepare "$@"
 }

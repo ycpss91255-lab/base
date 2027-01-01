@@ -834,6 +834,16 @@ _ini_local_names() {
 _ini_local_notice() {
   local _src="${1##*/}" _dst="${2##*/}" _text _names
   _names="$(_ini_local_names "$1" "$2")" || _names=""
+  if [[ "$3" == both && -z "${_names}" ]]; then
+    case "${_LANG:-en}" in
+      zh-TW) _text="目前生效的個人設定檔是 ${_dst}" ;;
+      zh-CN) _text="当前生效的个人配置文件是 ${_dst}" ;;
+      ja) _text="現在有効な個人設定ファイルは ${_dst} です" ;;
+      *) _text="${_dst} is the local configuration in effect" ;;
+    esac
+    _log_warn setup ini_local_settings "display=${_text}" "reason=$3" >&2
+    return
+  fi
   case "$3:${_LANG:-en}" in
     both:zh-TW) _text="${_dst} 生效。請將只在 ${_src} 的必要設定移入 ${_dst}" ;;
     both:zh-CN) _text="${_dst} 生效。请将只在 ${_src} 的必要设置移入 ${_dst}" ;;
@@ -870,9 +880,9 @@ _ini_local_prepare() {
     _ini="${_root}/${_src}"
     _toml="${_root}/${_dst}"
     [[ -f "${_ini}" ]] || return 0
+    _record="$(_ini_conversion_path "${_root}" "${_src}" existing)" || return 1
+    [[ -z "${_record}" ]] || return 0
     if [[ -f "${_toml}" ]]; then
-      _record="$(_ini_conversion_path "${_root}" "${_src}" existing)" || return 1
-      [[ -z "${_record}" ]] || return 0
       _ini_local_notice "${_ini}" "${_toml}" both
       return 0
     fi
