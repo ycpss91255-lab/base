@@ -431,3 +431,25 @@ _sweep() {
     done
   done
 }
+
+@test "prune explains uncertain storage and missing records but stop stays quiet (base#1598)" {
+  FAKE_MOUNT=/mnt/old _gone_image mount
+  local _mount="${REF}"
+  FAKE_FSID=deadbeef _gone_image disk
+  local _disk="${REF}" _opt
+  _image alice/missing:devel "${WS}/absent"
+  _image alice/live:devel "${RUNNER}"
+  run bash "${RUNNER}/stop.sh"
+  assert_success
+  _assert_removed
+  refute_output --partial "${_mount}"
+  refute_output --partial "${_disk}"
+  refute_output --partial alice/missing
+  for _opt in --dry-run ''; do
+    _prune ${_opt:+"${_opt}"}
+    refute_output --partial alice/live
+    _assert_retained "${_mount}" mount
+    _assert_retained "${_disk}" 'file ?system|fsid|fs id|device'
+    _assert_retained alice/missing:devel 'no .*record|missing .*record|record (missing|not found)'
+  done
+}
