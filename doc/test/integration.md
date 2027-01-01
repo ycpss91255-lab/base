@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **911 tests**.
+Integration specs under `test/bats/integration/`: **913 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1659,6 +1659,13 @@ why the same defect shipped twice.
 | `archive manifest: archives consumer root justfile symlink and setup.toml (#3017)` | Consumers run `just setup` from an unpacked archive; root `justfile` symlinks through `script/justfile` into `.base/`, and `setup.toml` holds the repo's committed configuration (#3017) |
 | `archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)` | Standard consumer files are optional so older or custom layouts still cut a release, while naming both absent paths in the tag log (#3017) |
 | `archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)` | Prevents the manifest's unarchived-files note from contradicting the payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017) |
+
+### test/bats/integration/retired_command_docs_spec.bats (2)
+
+| Test | Description |
+|------|-------------|
+| `fresh init skips tracked retired commands` | - |
+| `existing init reports each retired command on every run without editing docs` | - |
 
 ### test/bats/integration/setup_set_comments_spec.bats (3)
 

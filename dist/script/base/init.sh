@@ -69,6 +69,8 @@ source "${TEMPLATE_DIR}/dist/script/docker/lib/setup_conf_migrate.sh"
 source "${TEMPLATE_DIR}/dist/script/docker/lib/ini_to_toml_migrate.sh"
 # shellcheck disable=SC1091
 source "${TEMPLATE_DIR}/dist/script/docker/lib/version_migrate.sh"
+# shellcheck disable=SC1091
+source "${TEMPLATE_DIR}/dist/script/docker/lib/retired_commands.sh"
 
 _log() { _log_info init init_progress "display=$*"; }
 
@@ -2289,6 +2291,7 @@ EOF
   # released `upgrade.sh` that this staging feeds never takes that branch.
   if [[ "${_resynced}" == "true" ]]; then
     _stage_resync_output
+    _warn_retired_command_docs "$REPO_ROOT" "$TEMPLATE_REL"
   fi
 
   # host preflight for the `just` runner. Runs on BOTH the new-repo

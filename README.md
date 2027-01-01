@@ -599,7 +599,8 @@ running it on a repo with a live field deployment. The numbered cycle:
    the named migrations selected by the version range crossed, sync
    `.gitignore` against the canonical entry set, `git rm --cached` any
    tracked-but-now-derived files (`.env.generated`, `compose.yaml`, …), and
-   call `setup.sh apply` to refresh `.env.generated` and `compose.yaml` unless the latter needs a backup
+   call `setup.sh apply` to refresh `.env.generated` and `compose.yaml` unless the latter needs a backup.
+   It also lists retired commands and their replacements in README files, documentation and Dockerfile comments without editing those files.
 4. `sed` rewrites every
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref in
    `.github/workflows/main.yaml` that directly follows a `uses:` on the same

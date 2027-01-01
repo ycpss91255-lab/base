@@ -572,7 +572,7 @@ Compose は `.env` の後に `.env.local` を読み込むため、同名の変�
 <!-- sync: upgrading 56de8c94ebd2 629908638ad8 -->
 ## アップグレード
 
-<!-- sync: updating 8103b6135a7e 6d0d5e978eb3 -->
+<!-- sync: updating ff8db1bf6a1e 2718a37df7fb -->
 ### 更新
 
 前提条件：`git config user.name` / `user.email` が設定済みで、working tree
@@ -614,7 +614,8 @@ repo で実行する前に
    バージョン範囲で選ばれる名前付きマイグレーションの実行、`.gitignore` を
    canonical entry set に同期、derived artifact になった旧 tracked ファイル
    （`.env.generated`、`compose.yaml`、…）を `git rm --cached`、最後に
-   `setup.sh apply` を呼んで `.env.generated` + `compose.yaml` を再生成（バックアップが必要な compose ファイルは保持）
+   `setup.sh apply` を呼んで `.env.generated` + `compose.yaml` を再生成（バックアップが必要な compose ファイルは保持）。
+   README、ドキュメント、Dockerfile のコメントにある廃止済みのコマンドと代替コマンドを表示し、ファイルは変更しません。
 4. `sed` で `.github/workflows/main.yaml` のうち、同じ行の `uses:` の直後に
    ある（コメント内も含む）すべての
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref を更新し、

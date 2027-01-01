@@ -7765,6 +7765,39 @@ Mirrors `lib/resolve.sh`. The host-detection resolvers in isolation:
 | `_compute_conf_hash returns a sha256-shaped hex string` | - |
 | `_compute_conf_hash differs when per-repo setup.conf changes` | - |
 
+### test/bats/unit/retired_commands_spec.bats (28)
+
+| Test | Description |
+|------|-------------|
+| `retired command mappings resolve to real docker and base recipes once per line` | - |
+| `scan limits tracked docs and Dockerfile comments by path and preserves filenames` | - |
+| `scan matches complete commands at shell positions and ignores prose and valid paths` | - |
+| `retired options belong only to the preceding wrapper in the same command` | - |
+| `consumer scripts Makefile and local recipes suppress only owned commands` | - |
+| `scan stays silent outside git and for empty or current docs under pipefail` | - |
+| `init warnings translate the heading and option removal in all four languages` | - |
+| `scan emits registered init warnings in structured output` | - |
+| `init warnings use the script of the selected language` | - |
+| `consumer Makefile owns every make command and local recipes match by full name` | - |
+| `retired options are reported after retired make and just commands` | - |
+| `scan skips tracked docs missing from the working tree` | - |
+| `scan finds the last command on a long CSS line within 20 seconds` | - |
+| `exec only reports wrapper options before the argument separator` | - |
+| `quiet recipes modules and aliases provide local commands unless commented out` | - |
+| `git column and color preferences leave warnings unchanged` | - |
+| `script names allow punctuation and bold markup but exclude backup files` | - |
+| `variable references preserve build options and only shell prompts start commands` | - |
+| `run and exec stop at operands but consume option values` | - |
+| `only base scripts under script own wrapper options` | - |
+| `CRLF and LF produce identical retired command warnings` | - |
+| `links substitutions and comments preserve script references` | - |
+| `default makefiles and explicit CI makefiles suppress commands independently` | - |
+| `awk engines agree on wrapper arguments CRLF and embedded scripts` | - |
+| `retired just and make run commands stop reading options at operands` | - |
+| `run treats the gui mode as an option value` | - |
+| `CRLF and LF report the same options at line ends` | - |
+| `assignments arrays and multiword links preserve script references` | - |
+
 ### test/bats/unit/reusable_worker_permissions_spec.bats (3)
 
 Least privilege across EVERY reusable workflow in `.github/workflows/`,
