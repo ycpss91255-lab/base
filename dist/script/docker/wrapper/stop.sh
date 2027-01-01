@@ -285,7 +285,7 @@ main() {
 
   _parse_args "$@"
   export DRY_RUN
-  _run_stop "${_STOP_COMPOSE_ONLY}" "${PASSTHROUGH[@]}"
+  _run_stop "$(local -p)" "${_STOP_COMPOSE_ONLY}" "${PASSTHROUGH[@]}"
 }
 
 _run_stop() {
@@ -293,7 +293,8 @@ _run_stop() {
   # below. OPTIONAL: a self-managed checkout (base itself) has no such
   # cache and never will, and the verb that ENDS a flow must not be the
   # one verb in it that refuses to run there.
-  _load_env_optional "${FILE_PATH}/.env.generated" "$(local -p)"
+  _load_env_optional "${FILE_PATH}/.env.generated" "$1"
+  shift
 
   PASSTHROUGH=("${@:2}")
   if [[ "$1" == true ]]; then
