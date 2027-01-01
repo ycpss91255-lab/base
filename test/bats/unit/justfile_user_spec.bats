@@ -600,3 +600,376 @@ ROWS
   assert_success
   assert_output --partial "just template new"
 }
+
+_setup_base_prefix_repo() {
+  local _repo="${1}" _prefix="${2}"
+  mkdir -p "${_repo}/${_prefix}/dist/script/base" \
+    "${_repo}/script/base" \
+    "${_repo}/sub"
+  cp /source/dist/script/justfile "${_repo}/${_prefix}/dist/script/justfile"
+  cp /source/dist/script/base/justfile.base "${_repo}/${_prefix}/dist/script/base/justfile.base"
+  ln -s "script/justfile" "${_repo}/justfile"
+  ln -s "../${_prefix}/dist/script/justfile" "${_repo}/script/justfile"
+  ln -s "../../${_prefix}/dist/script/base/justfile.base" "${_repo}/script/base/justfile.base"
+
+  local _log_q
+  printf -v _log_q '%q' "${_repo}/.base_dispatch_log"
+  local _script
+  for _script in init.sh upgrade.sh; do
+    cat > "${_repo}/${_prefix}/dist/script/base/${_script}" <<EOS
+#!/usr/bin/env bash
+_self="\$(cd -- "\$(dirname -- "\$0")" && pwd -P)/\$(basename -- "\$0")"
+{
+  printf 'script=%s\n' "\${_self}"
+  printf 'cwd=%s\n' "\$(pwd -P)"
+  printf 'n=%s\n' "\$#"
+  for _arg in "\$@"; do
+    printf 'ARG[%s]\n' "\${_arg}"
+  done
+} > ${_log_q}
+exit "\${STUB_BASE_EXIT:-0}"
+EOS
+    chmod +x "${_repo}/${_prefix}/dist/script/base/${_script}"
+  done
+}
+
+_assert_base_dispatch() {
+  local _repo="${1}" _script="${2}" _cwd="${3}"
+  shift 3
+  local _want
+  _want="$(printf 'script=%s\ncwd=%s\nn=%s\n' "${_script}" "${_cwd}" "$#")"
+  local _arg
+  for _arg in "$@"; do
+    _want+=$'\n'"ARG[${_arg}]"
+  done
+  assert [ -f "${_repo}/.base_dispatch_log" ]
+  assert_equal "$(cat "${_repo}/.base_dispatch_log")" "${_want}"
+}
+
+@test "just base init resolves init.sh from a custom subtree prefix and runs in repo root (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-init"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base init --force 'two words'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --force 'two words'
+}
+
+@test "just base upgrade resolves upgrade.sh from a custom subtree prefix and runs in repo root (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-upgrade"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base upgrade --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+}
+
+@test "just base update resolves upgrade.sh from a custom subtree prefix for help and check (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-update"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update -h
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=0 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --check
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --check
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=2 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update
+  assert_failure 2
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init, upgrade, and update work under a nested .base prefix (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/nested-base"
+  _setup_base_prefix_repo "${_repo}" "docker/.base"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/.base/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base upgrade --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/.base/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/.base/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/.base/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init, upgrade, and update keep args and repo-root cwd under standard .base prefix (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/standard-base"
+  _setup_base_prefix_repo "${_repo}" ".base"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base init --force 'two words'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/init.sh" "${_root}" --force 'two words'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=2 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_failure 2
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init, upgrade, and update work when repo path and subtree prefix contain spaces (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo with space"
+  _setup_base_prefix_repo "${_repo}" "docker/my vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/my vendor/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init, upgrade, and update fall back to .base when script/base/justfile.base is a regular copy (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/copied-module"
+  _setup_base_prefix_repo "${_repo}" ".base"
+  rm -f "${_repo}/script/base/justfile.base"
+  cp /source/dist/script/base/justfile.base "${_repo}/script/base/justfile.base"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ -f "${_repo}/script/base/justfile.base" ]
+  assert [ ! -L "${_repo}/script/base/justfile.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base init --force 'two words'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/init.sh" "${_root}" --force 'two words'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=2 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update
+  assert_failure 2
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init, upgrade, and update work when repo path contains a single quote (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/repo's-dir"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --check
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=2 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update
+  assert_failure 2
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init, upgrade, and update fall back to .base and skip repo-root scripts when readlink fails (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/readlink-fail"
+  _setup_base_prefix_repo "${_repo}" ".base"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  local _fake_bin="${BATS_TEST_TMPDIR}/readlink-fail-bin"
+  mkdir -p "${_fake_bin}"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "${_fake_bin}/readlink"
+  chmod +x "${_fake_bin}/readlink"
+  local _decoy_q _s
+  printf -v _decoy_q '%q' "${_repo}/.root_script_ran"
+  for _s in init.sh upgrade.sh; do
+    printf '#!/usr/bin/env bash\nprintf "%%s\\n" %s >> %s\n' "${_s}" "${_decoy_q}" > "${_repo}/${_s}"
+    chmod +x "${_repo}/${_s}"
+  done
+
+  rm -f "${_repo}/.base_dispatch_log" "${_repo}/.root_script_ran"
+  run env PATH="${_fake_bin}:${PATH}" just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_success
+  assert [ ! -e "${_repo}/.root_script_ran" ]
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log" "${_repo}/.root_script_ran"
+  run env PATH="${_fake_bin}:${PATH}" bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_success
+  assert [ ! -e "${_repo}/.root_script_ran" ]
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+
+  rm -f "${_repo}/.base_dispatch_log" "${_repo}/.root_script_ran"
+  run env PATH="${_fake_bin}:${PATH}" just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help
+  assert_success
+  assert [ ! -e "${_repo}/.root_script_ran" ]
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log" "${_repo}/.root_script_ran"
+  run env PATH="${_fake_bin}:${PATH}" STUB_BASE_EXIT=1 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base update
+  assert_success
+  assert [ ! -e "${_repo}/.root_script_ran" ]
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
+
+  rm -f "${_repo}/.base_dispatch_log" "${_repo}/.root_script_ran"
+  run env PATH="${_fake_bin}:${PATH}" STUB_BASE_EXIT=2 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update
+  assert_failure 2
+  assert [ ! -e "${_repo}/.root_script_ran" ]
+  _assert_base_dispatch "${_repo}" "${_root}/.base/dist/script/base/upgrade.sh" "${_root}" --check
+}
+
+@test "just base init and upgrade propagate non-zero exit codes under a custom subtree prefix (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-exit"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  local _root
+  _root="$(cd -- "${_repo}" && pwd -P)"
+  assert [ ! -e "${_repo}/.base" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base init --help
+  assert_failure 1
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=3 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base init --force
+  assert_failure 3
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/init.sh" "${_root}" --force
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=1 just --justfile "${_repo}/justfile" --working-directory "${_repo}" base upgrade --help
+  assert_failure 1
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --help
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run env STUB_BASE_EXIT=4 bash -c 'cd "$1" && shift && exec just "$@"' _ "${_repo}/sub" base upgrade --to 'v1 2'
+  assert_failure 4
+  _assert_base_dispatch "${_repo}" "${_root}/docker/vendor/dist/script/base/upgrade.sh" "${_root}" --to 'v1 2'
+}
+
+@test "just base update refuses unknown arguments under a custom subtree prefix (#2548)" {
+  local _repo="${BATS_TEST_TMPDIR}/custom-update-bad-arg"
+  _setup_base_prefix_repo "${_repo}" "docker/vendor"
+  assert [ ! -e "${_repo}/.base" ]
+
+  local _bad
+  for _bad in unknown-arg 'x -h'; do
+    rm -f "${_repo}/.base_dispatch_log"
+    run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update "${_bad}"
+    assert_failure 1
+    assert_output --partial "${_bad}"
+    assert [ ! -e "${_repo}/.base_dispatch_log" ]
+  done
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update --help extra
+  assert_failure 1
+  assert_output --partial "extra"
+  assert [ ! -e "${_repo}/.base_dispatch_log" ]
+
+  rm -f "${_repo}/.base_dispatch_log"
+  run just --justfile "${_repo}/justfile" --working-directory "${_repo}" base update extra --help
+  assert_failure 1
+  assert_output --partial "extra"
+  assert [ ! -e "${_repo}/.base_dispatch_log" ]
+}
