@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **883 tests**.
+Integration specs under `test/bats/integration/`: **884 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1606,7 +1606,7 @@ costs this repo nothing.
 | `the published v0.43.0-rc9 upgrade.sh adopts .setup.conf.local edits when user commits before retry (#3037)` | - |
 | `the published v0.43.0-rc9 upgrade.sh retires untouched .setup.conf.local without warning when user commits before retry (#3037)` | - |
 
-### test/bats/integration/release_archive_contract_spec.bats (11)
+### test/bats/integration/release_archive_contract_spec.bats (14)
 
 Drives `script/ci/release-archive.sh` against the REAL shipped payload
 manifest (`script/ci/release/archive.manifest`) over synthesised consumer
@@ -1629,6 +1629,9 @@ why the same defect shipped twice.
 | `archive manifest: still declares every path the hardcoded cp list carried (#914)` | No payload path was silently pruned while making the list tolerant |
 | `archive manifest: a payload entry deleted behind its own comment is no longer declared (#914)` | The payload guard cannot be satisfied by the prose that explains the entry |
 | `archive manifest: names no wrapper that init.sh no longer creates at the repo root (#914)` | The #558 instance: no removed root wrapper is declared as a payload path |
+| `archive manifest: archives consumer root justfile symlink and setup.toml (#3017)` | Consumers run `just setup` from an unpacked archive; root `justfile` symlinks through `script/justfile` into `.base/`, and `setup.toml` holds the repo's committed configuration (#3017) |
+| `archive manifest: a consumer with no root justfile and no setup.toml still archives (#3017)` | Standard consumer files are optional so older or custom layouts still cut a release, while naming both absent paths in the tag log (#3017) |
+| `archive manifest: unarchived-files note drops .setup.conf and does not exclude setup.toml (#3017)` | Prevents the manifest's unarchived-files note from contradicting the payload by keeping stale `.setup.conf` or misclassifying `setup.toml` (#3017) |
 
 ### test/bats/integration/retired_command_docs_spec.bats (2)
 
