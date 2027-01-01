@@ -4434,3 +4434,14 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY @old/a.bats \\\n# note \\\n  /a\n' $'COPY @new/shared/a.bats \\\n# note \\\n  /a\n'
   _check_smoke_copy $'COPY @old/missing /a\n' '' warn
 }
+
+@test "smoke COPY skips from with other options and continuations (#3129)" {
+  _check_smoke_copy $'COPY --from=other @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other @old/a.bats /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n  @old/a.bats /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other @old/ /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other @old/a.bats /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other \\\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --chown=1 --from=other \\\n  @old/a.bats /out/\n'
+}

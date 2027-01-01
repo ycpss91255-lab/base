@@ -332,3 +332,7 @@ _check_smoke_move() {
 @test "smoke tree moves without changing a COPY destination (#3129)" {
   _check_smoke_move $'COPY payload test/smoke/\n' $'COPY payload test/smoke/\n'
 }
+
+@test "smoke tree moves without rewriting from another stage (#3129)" {
+  _check_smoke_move $'COPY --from=other test/smoke/ /out/\n' $'COPY --from=other test/smoke/ /out/\n'
+}
