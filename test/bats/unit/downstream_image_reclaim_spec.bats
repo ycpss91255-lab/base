@@ -622,3 +622,17 @@ EOS
   assert_success
   grep -rFx -- alice/runner "${XDG_STATE_HOME}"
 }
+
+@test "project prune rejects malformed settings before deletion or record replacement (base#1598)" {
+  _gone_image invalid
+  _build "${RUNNER}"
+  local _before
+  _before="$(find "${XDG_STATE_HOME}" -type f -exec sha256sum {} + | sort)"
+  printf 'IMAGE_NAME=changed\nbroken line\n' >> "${RUNNER}/.env.generated"
+  export LOG_FORMAT=json
+  _prune
+  _assert_removed
+  assert_failure
+  assert_output --partial env_line_invalid
+  assert_equal "$(find "${XDG_STATE_HOME}" -type f -exec sha256sum {} + | sort)" "${_before}"
+}
