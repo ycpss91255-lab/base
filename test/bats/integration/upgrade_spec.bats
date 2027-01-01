@@ -2203,3 +2203,28 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "upgrade.sh at docker?/.base commits its own files and leaves docker1's untracked ones out (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  mkdir -p 'docker?/script' docker1/script
+  printf 'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh\n' > 'docker?/Dockerfile'
+  printf '#!/usr/bin/env bash\nexec "$@"\n' > 'docker?/script/entrypoint.sh'
+  printf 'own\n' > 'docker?/.gitignore'
+  git add -A
+  git commit -q -m "second consumer directory"
+  git subtree add -q --prefix='docker?/.base' "file://${TMPL_BARE}" v0.9.5 --squash
+  printf 'mine\n' | tee docker1/Dockerfile docker1/script/entrypoint.sh > docker1/.gitignore
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" './docker?/.base/dist/script/base/upgrade.sh' v0.9.7
+  assert_success
+  assert_equal "$(git show 'HEAD:docker?/.base/.version')" v0.9.7
+  run git show 'HEAD:docker?/Dockerfile'
+  assert_line "COPY .base/dist/script/docker/wrapper/*.sh /lint/"
+  assert_equal "$(cat docker1/Dockerfile docker1/script/entrypoint.sh docker1/.gitignore)" $'mine\nmine\nmine'
+  run git ls-tree -r --name-only HEAD -- docker1
+  assert_success
+  assert_output ""
+  run git status --porcelain --untracked-files=all
+  assert_output $'?? docker1/.gitignore\n?? docker1/Dockerfile\n?? docker1/script/entrypoint.sh'
+}
