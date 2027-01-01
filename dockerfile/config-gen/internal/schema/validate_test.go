@@ -50,27 +50,6 @@ func readValueRows(t *testing.T) []valueRow {
 	return rows
 }
 
-// Validate is _schema_validate on the bridge's text: for every
-// class=value row of the shared table it gives schema.sh's verdict, exactly
-// and with no exception (base#1442 AC "Validation matches schema.sh",
-// review round 3 finding 2). The row's literal is decoded into a Scalar by
-// the library, exactly as a layer's value is, and Validate judges its
-// Text, the bridge's rendering of it; a refused text is conf_value_invalid.
-// The bats half (config_gen_schema_values_spec.bats) runs the real
-// _schema_validate on the bridge's --kv text of the same literal and holds
-// every verdict to it, so the table is the shell's word. The type of a
-// value is not Validate's to judge: a value outside its field's type
-// (ADR-00000039) is refused by Decode before Validate is asked, and is
-// tested through config-gen check on s6_kinds.tsv. So `privileged =
-// "true"` is a row the shell accepts, and Validate accepts its text too.
-// Rows cover every scalar key of SCHEMA_VALIDATOR, the three free-form
-// build keys, both empty policies (`""` at gpu_count and
-// gpu_capabilities is validated and refused, at any other key accepted),
-// and the 12 numbered families at keys other than _1. What else the rows
-// cover is checked, not claimed: TestEveryAlternativeHasAnAcceptedWitness
-// requires an accepted row through every alternative s6_alternatives.tsv
-// lists, and the bats half an accepted and a refused row at every key of
-// schema.sh's SCHEMA_VALIDATOR.
 func TestValidateMatchesSchemaSh(t *testing.T) {
 	for _, row := range readValueRows(t) {
 		name := row.section + "." + row.key + "=" + row.literal
