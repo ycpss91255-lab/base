@@ -550,6 +550,7 @@ _sweep() {
   _gone_image second
   local _second="${REF}"
   _gone_image returning
+  _build "${RUNNER}"
   export REAL_CAT DOCKER_REVIVE="${REF}"
   REAL_CAT="$(command -v cat)"
   cat > "${BIN_DIR}/cat" <<'EOS'
