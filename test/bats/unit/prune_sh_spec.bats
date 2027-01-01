@@ -866,3 +866,14 @@ EOS
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+@test "worktree prune respects an exported quoted workspace with expansion and escapes (base#1598)" {
+  mkdir -p "${TEMP_DIR}/live ws/worktree/repo-99"
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  printf '%s\n' 'ROOT_DIR="${TEMP_DIR}"' 'export WS_PATH="${ROOT_DIR}"/live\ ws # active' >> "${SANDBOX}/.env.generated"
+  export TEMP_DIR DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  assert_output --partial "No worktree orphans found."
+}
