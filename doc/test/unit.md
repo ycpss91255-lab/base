@@ -10177,7 +10177,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (189)
+### test/bats/unit/template_spec.bats (198)
 
 | Test | Description |
 |------|-------------|
@@ -10326,6 +10326,15 @@ the resolved subtree root means "this is the base template source itself".
 | `Dockerfile.example: every apt-retry.sh call sits on a FROM chain that copies the helper and 80-base-retries (base#1602)` | the retry helper and the `Acquire::Retries` config only help a layer whose image has them: a stage built from a fresh ${BASE_IMAGE} (the commented runtime-base) inherits nothing sys copied in, so its apt layer could not run the helper, base#1602. Every helper call, live and commented, must sit on a FROM chain that COPYs both files first; the design's config literal is `Acquire::Retries "3";`. The fixture is the negative control: a fresh `FROM ${BASE_IMAGE} AS r` calling the helper without the COPYs is flagged. |
 | `_df_apt_run_blocks sees a BuildKit heredoc apt layer (#951)` | pins the helper behind that relation against a scratch fixture: `RUN <<EOF` / `<<-'EOF'` carries no backslash continuations, so the block must be closed by its delimiter -- live and commented, order enforced inside it, and `<<<` opening nothing |
 | `Dockerfile.example commented runtime-base records its own manifest (#951)` | read from that stage's own window, since the same commented lines appear in devel's and builder's blocks: the optional fresh-`${BASE_IMAGE}` stage stays correct when uncommented |
+| `Enabled runtime stages declare variables before using them` | - |
+| `Enabled runtime stages pass hadolint` | - |
+| `Runtime account setup adds or renames groups and users independently` | - |
+| `Runtime changes an existing home group using the numeric GID` | - |
+| `Runtime leaves the home group untouched for a matching GID` | - |
+| `Runtime compares the requested GID with the old primary GID rather than the UID` | - |
+| `Runtime switches the primary group even without a home directory` | - |
+| `Runtime stops before changing home or sudoers when usermod fails` | - |
+| `Runtime fails before writing sudoers when the home group change fails` | - |
 | `.hadolint.yaml DL3008 ignore names its compensating control (#951)` | read from DL3008's own rationale block, and it must name the downstream repos the symlinked config reaches whose Dockerfile predates the manifest |
 | `the shipped smoke spec demands the manifest's VALUE and fails closed on half of one (#951)` | the shipped spec asserts a non-empty `base_image_ref` and a `sha256:<hex>`-shaped digest, and its precondition reads the Dockerfile that decides adoption rather than its own subject's absence |
 | `build-worker.yaml: runtime-test build forwards TEST_TOOLS_IMAGE (#647 prerequisite)` | runtime-test COPY --from=test-tools-stage needs the pinned image too |
