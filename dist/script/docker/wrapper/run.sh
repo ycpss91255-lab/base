@@ -118,7 +118,7 @@ usage() {
       cat >&2 <<'EOF'
 用法: ./run.sh [-h] [-C|--chdir DIR] [-d|--detach] [--no-rm] [-s|--setup]
               [--build] [--dry-run] [-v|--verbose] [-vv|--very-verbose]
-              [--lang <en|zh-TW|zh-CN|ja>]
+              [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>]
               [-t|--target TARGET] [CMD...]
 
 選項:
@@ -143,6 +143,8 @@ usage() {
                     卡住時用 — 顯示每個 RUN 步驟即時輸出，不再收斂成單行進度條。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  --gui auto|force|off  重跑 setup，僅本次覆寫 GUI 模式。
+  --no-x11-cookie       重跑 setup，略過 SSH X11 cookie 改寫。
   --lang LANG       設定訊息語言（預設: en）
 
 CMD: 啟動容器後要執行的指令，對齊 `docker run <image> [cmd]` 語意：
@@ -161,7 +163,7 @@ EOF
       cat >&2 <<'EOF'
 用法: ./run.sh [-h] [-C|--chdir DIR] [-d|--detach] [--no-rm] [-s|--setup]
               [--build] [--dry-run] [-v|--verbose] [-vv|--very-verbose]
-              [--lang <en|zh-TW|zh-CN|ja>]
+              [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>]
               [-t|--target TARGET] [CMD...]
 
 选项:
@@ -186,6 +188,8 @@ EOF
                     卡住时用 — 显示每个 RUN 步骤实时输出，不再收敛成单行进度条。
   -vv, --very-verbose
                     -v 再加 wrapper 本身的 bash trace（set -x）。
+  --gui auto|force|off  重新运行 setup，仅本次覆盖 GUI 模式。
+  --no-x11-cookie       重新运行 setup，跳过 SSH X11 cookie 改写。
   --lang LANG       设置消息语言（默认: en）
 
 CMD: 启动容器后要执行的指令，对齐 `docker run <image> [cmd]` 语义:
@@ -204,7 +208,7 @@ EOF
       cat >&2 <<'EOF'
 使用法: ./run.sh [-h] [-C|--chdir DIR] [-d|--detach] [--no-rm] [-s|--setup]
                [--build] [--dry-run] [-v|--verbose] [-vv|--very-verbose]
-               [--lang <en|zh-TW|zh-CN|ja>]
+               [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>]
                [-t|--target TARGET] [CMD...]
 
 オプション:
@@ -235,6 +239,8 @@ EOF
                     をリアルタイム表示。
   -vv, --very-verbose
                     -v に加え wrapper 自体の bash trace（set -x）。
+  --gui auto|force|off  setup を再実行し、今回のみ GUI モードを上書きします。
+  --no-x11-cookie       setup を再実行し、SSH X11 cookie の書き換えを省略します。
   --lang LANG       メッセージ言語を設定（デフォルト: en）
 
 CMD: コンテナ起動後に実行するコマンド。`docker run <image> [cmd]` セマンティクス:
@@ -253,7 +259,7 @@ EOF
       cat >&2 <<'EOF'
 Usage: ./run.sh [-h] [-C|--chdir DIR] [-d|--detach] [--no-rm] [-s|--setup]
                [--build] [--dry-run] [-v|--verbose] [-vv|--very-verbose]
-               [--lang <en|zh-TW|zh-CN|ja>]
+               [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>]
                [-t|--target TARGET] [CMD...]
 
 Options:
@@ -284,6 +290,8 @@ Options:
                     single-line progress UI.
   -vv, --very-verbose
                     -v plus bash trace (set -x) on the wrapper itself.
+  --gui auto|force|off  Rerun setup to override GUI mode for this invocation.
+  --no-x11-cookie       Rerun setup without rewriting the SSH X11 cookie.
   --lang LANG       Set message language (default: en)
 
 CMD: Command to run after the container starts; mirrors `docker run <image> [cmd]`:

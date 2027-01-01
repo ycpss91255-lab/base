@@ -78,7 +78,7 @@ usage() {
   case "${_LANG}" in
     zh-TW)
       cat >&2 <<'EOF'
-用法: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
+用法: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
 
 選項:
   -h, --help     顯示此說明
@@ -107,6 +107,8 @@ usage() {
   -vv, --very-verbose
                  -v 再加 wrapper 本身的 bash trace（set -x），用於除錯 wrapper
                  邏輯（少用；通常 -v 就夠了）。
+  --gui auto|force|off  重跑 setup，僅本次覆寫 GUI 模式。
+  --no-x11-cookie       重跑 setup，略過 SSH X11 cookie 改寫。
   --lang LANG    設定訊息語言（預設: en）
   -t, --target TARGET
                  指定建置目標（等同於位置參數 [TARGET]，與 run.sh -t 對齊）。
@@ -133,7 +135,7 @@ EOF
       ;;
     zh-CN)
       cat >&2 <<'EOF'
-用法: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
+用法: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
 
 选项:
   -h, --help     显示此说明
@@ -162,6 +164,8 @@ EOF
   -vv, --very-verbose
                  -v 再加 wrapper 本身的 bash trace（set -x），用于调试 wrapper
                  逻辑（少用；通常 -v 就够了）。
+  --gui auto|force|off  重新运行 setup，仅本次覆盖 GUI 模式。
+  --no-x11-cookie       重新运行 setup，跳过 SSH X11 cookie 改写。
   --lang LANG    设置消息语言（默认: en）
   -t, --target TARGET
                  指定构建目标（等同于位置参数 [TARGET]，与 run.sh -t 对齐）。
@@ -188,7 +192,7 @@ EOF
       ;;
     ja)
       cat >&2 <<'EOF'
-使用法: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
+使用法: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
 
 オプション:
   -h, --help     このヘルプを表示
@@ -222,6 +226,8 @@ EOF
   -vv, --very-verbose
                  -v に加え wrapper 自体の bash trace（set -x）。wrapper ロジック
                  のデバッグ用（稀；通常は -v で十分）。
+  --gui auto|force|off  setup を再実行し、今回のみ GUI モードを上書きします。
+  --no-x11-cookie       setup を再実行し、SSH X11 cookie の書き換えを省略します。
   --lang LANG    メッセージ言語を設定（デフォルト: en）
   -t, --target TARGET
                  ビルドターゲットを指定（位置引数 [TARGET] と同義、run.sh -t と整合）。
@@ -250,7 +256,7 @@ EOF
       ;;
     *)
       cat >&2 <<'EOF'
-Usage: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
+Usage: ./build.sh [-h] [-C|--chdir DIR] [-s|--setup] [--reset-conf] [-y|--yes] [--no-cache] [--no-prune] [--clean-tools] [--dry-run] [-v|--verbose] [-vv|--very-verbose] [--gui auto|force|off] [--no-x11-cookie] [--lang <en|zh-TW|zh-CN|ja>] [-t|--target TARGET] [TARGET]
 
 Options:
   -h, --help     Show this help
@@ -290,6 +296,8 @@ Options:
                  -v plus bash trace (set -x) on the wrapper itself. For
                  debugging the wrapper's own logic (rare; -v is usually
                  enough).
+  --gui auto|force|off  Rerun setup to override GUI mode for this invocation.
+  --no-x11-cookie       Rerun setup without rewriting the SSH X11 cookie.
   --lang LANG    Set message language (default: en)
   -t, --target TARGET
                  Build target (alias for the positional [TARGET], mirrors
