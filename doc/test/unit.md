@@ -1830,7 +1830,7 @@ code, base#1562.
 | `_run_via_compose: the real ids are in the environment compose interpolates (#895)` | - |
 | `_fix_permissions: refuses a non-numeric id instead of handing it to chown (#895)` | - |
 
-### test/bats/unit/classify_testtools_spec.bats (51)
+### test/bats/unit/classify_testtools_spec.bats (52)
 
 `testtools_changed` tells every image-consuming job whether to rebuild the
 tooling image from source instead of pulling the rolling `:main`. On a pull
@@ -1884,6 +1884,7 @@ reads the output the step writes.
 | `classify: the diff step's only select_* false is the selection's own or the event's (base#1584, base#2177, base#2190)` | the step must not invent a `false` for a job the map decides: it has one selection call, and passes on only the `false` it read there; any other `false` comes from the event, through a variable. |
 | `chain: a PR changing one unit spec runs the code checks, skips the other gated jobs, and the rollup passes (base#1584, base#2177)` | cycle 1, end to end on a PR that changes one unit spec. The expected set comes from the issue and the design, not from the map: a unit spec cannot affect config-gen, acceptance, system or worker-selftest, so those skip; it is code, so shellcheck, hadolint and bats-unit run; and the release-only jobs skip. Read through classify's real step, its `outputs:` map, every job's parsed `if:` and the real rollup step, so a gate that reads the wrong output, an output classify does not export, or a classify that never carries a `false` all change the set, and the rollup must pass the run that results. |
 | `chain: a docs-only PR skips every gated job, mutation-roster included, and the rollup passes as doc-only (base#1584, base#2110)` | a docs-only PR can affect no gated job; the documentation checks still run, and the rollup says which kind of pass it is. |
+| `chain: a PR changing only a workflow top-level name: skips every gated job, and the rollup notice covers it (base#2945)` | - |
 | `chain: a workflow, driver or unknown-path PR skips no gated job but the release-only ones (base#1584, base#2177)` | a workflow change, a driver change and an unknown path can each break any job, so only the jobs that wait for a release skip. |
 | `chain: a PR, a merge group and a push to master skip the release-only jobs, and the rollup passes naming them (base#2176, base#2177, base#2190)` | branch protection requires the rollup, so the skips must pass it; and it must name the jobs, so that its green is not read as a full run's. |
 | `chain: a push to main runs only the cache writers and their inputs, and the rollup passes naming the rest (base#2190)` | the run set on main is read end to end: classify's real step, its `outputs:` map, each job's parsed `if:` and needs, and the real rollup, which must pass and name every job it skipped. |

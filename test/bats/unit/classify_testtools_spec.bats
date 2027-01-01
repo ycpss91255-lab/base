@@ -913,6 +913,39 @@ _gated_jobs() {
   assert_success
 }
 
+_assert_no_gated_jobs_notice() {
+  local _notice _part _wf_re='[Ww]orkflow' _top_re='[Tt]op[- ]level'
+  _notice="$(grep '^::notice::' <<< "$1" || true)"
+  [[ -n "${_notice}" ]] || fail "missing ::notice:: line in output:"$'\n'"$1"
+  [[ "${_notice}" != *$'\n'* ]] || fail "expected one ::notice:: line:"$'\n'"${_notice}"
+  [[ "${_notice}" != *'Passed as a doc-only change:'* ]] \
+    || fail "notice still claims doc-only exclusively: ${_notice}"
+  [[ "${_notice}" == '::notice::Passed '* ]] \
+    || fail "notice must start with '::notice::Passed ': ${_notice}"
+  for _part in 'doc-only' 'doc/' 'README.md' 'LICENSE' 'CONTEXT.md' \
+      'name:' 'skipped by design' \
+      'This green means the classification held, not that the suite ran.'; do
+    [[ "${_notice}" == *"${_part}"* ]] \
+      || fail "notice missing '${_part}': ${_notice}"
+  done
+  [[ "${_notice}" =~ ${_wf_re} ]] \
+    || fail "notice missing workflow mention: ${_notice}"
+  [[ "${_notice}" =~ ${_top_re} ]] \
+    || fail "notice missing top-level mention: ${_notice}"
+}
+
+_base_workflow_for_rename() {
+  mkdir -p .github/workflows
+  printf '%s\n' 'name: Old Name' 'on: pull_request' 'jobs:' '  check:' \
+    '    runs-on: ubuntu-latest' '    steps:' '      - run: echo ok' \
+    > .github/workflows/ci.yaml
+}
+
+_pr_renames_workflow_name() {
+  sed -i '1s/^name: Old Name$/name: New Name/' .github/workflows/ci.yaml
+  grep -qx 'name: New Name' .github/workflows/ci.yaml
+}
+
 # why: a docs-only PR can affect no gated job; the documentation checks still
 # run, and the rollup says which kind of pass it is.
 @test "chain: a docs-only PR skips every gated job, mutation-roster included, and the rollup passes as doc-only (base#1584, base#2110)" {
@@ -931,7 +964,29 @@ _gated_jobs() {
   _chain_check "${_results}" "${_want[@]}"
   run _chain_rollup "${_out}" "${_results}"
   assert_success
-  assert_output --partial 'Passed as a doc-only change'
+  _assert_no_gated_jobs_notice "${output}"
+}
+
+@test "chain: a PR changing only a workflow top-level name: skips every gated job, and the rollup notice covers it (base#2945)" {
+  local _out _results _j
+  local -a _want=(mutation-roster=skipped test-tools-image-arm64=skipped
+    doc-counts=success lint-static=success single-issue-pr=success
+    commit-attribution=success)
+  _out="$(CLASSIFY_BASE_HOOK=_base_workflow_for_rename \
+    CLASSIFY_PR_HOOK=_pr_renames_workflow_name _classify_pr -)"
+  grep -qx 'code_changed=true' <<< "${_out}" \
+    || fail "expected code_changed=true for a workflow edit:"$'\n'"${_out}"
+  run _chain_results "${_out}"
+  assert_success
+  _results="${output}"
+  while IFS= read -r _j; do
+    [[ -n "${_j}" ]] && _want+=("${_j}=skipped")
+  done < <(_gated_jobs)
+  [[ "${#_want[@]}" -eq 19 ]] || fail "expected thirteen gated jobs, read $(( ${#_want[@]} - 6 ))"
+  _chain_check "${_results}" "${_want[@]}"
+  run _chain_rollup "${_out}" "${_results}"
+  assert_success
+  _assert_no_gated_jobs_notice "${output}"
 }
 
 # The release-only jobs, by job name.

@@ -2646,17 +2646,12 @@ jobs:
             echo "::error::Fork PR, or a merge group not proven same-repository: the self-hosted-eligible jobs were skipped by the same-repo guard, so this run does not certify the commit. Re-push the contribution as a same-repository branch to get a full run."
             fail=1
           fi
-          # Said only where it is true, and only when the answer is a
-          # pass: a run that FAILED is described by its failure, not by
-          # what it skipped. A doc-only PR resolves this check green beside
-          # a row of grey skips, and a reviewer reading only the required
-          # check would see a green identical to a full run's.
           if [[ "${fail}" -eq 0 && -n "${deselected}" ]]; then
             doc_only="$(jq -r '[(.classify.outputs // {}) | to_entries[]
                 | select(.key | startswith("select_")) | .value]
                 | (length > 0 and all(. == "false"))' <<<"${NEEDS_JSON}")"
             if [[ "${doc_only}" == "true" ]]; then
-              echo "::notice::Passed as a doc-only change: the diff touched nothing but Markdown under doc/, README.md, LICENSE and CONTEXT.md, so every gated job above skipped by design. This green means the classification held, not that the suite ran."
+              echo "::notice::Passed with every gated job skipped by design. This happens for doc-only changes (Markdown under doc/, README.md, LICENSE or CONTEXT.md) or changes only to a workflow's top-level name: field. This green means the classification held, not that the suite ran."
             else
               echo "::notice::Passed with jobs classify deselected for this run, skipped by design:${deselected}"
             fi
