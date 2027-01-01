@@ -717,6 +717,23 @@ _reclaim_in_list() {
 
 # ── the collector ────────────────────────────────────────────────────────
 
+_reclaim_checkout_missing() {
+  local _probe="$1"
+  while [[ "${_probe}" == /* ]]; do
+    while [[ "${_probe}" == */ && "${_probe}" != / ]]; do
+      _probe="${_probe%/}"
+    done
+    [[ ! -e "${_probe}" && ! -L "${_probe}" ]] || return 1
+    _probe="${_probe%/*}"
+    _probe="${_probe:-/}"
+    if [[ -e "${_probe}" ]]; then
+      [[ -f "${_probe}" || ( -d "${_probe}" && -x "${_probe}" ) ]] || return 1
+      return 0
+    fi
+  done
+  return 1
+}
+
 # _reclaim_orphan_projects [grace]
 #
 # Removes the network of every compose project that is provably dead:
@@ -789,6 +806,7 @@ _reclaim_orphan_projects() {
   # is normal, but also the shape a daemon problem takes -- and the second
   # is the pre-existing litter this mechanism deliberately never collects.
   # Reported as one number they cannot be told apart.
+  local _kept_uncertain=0
   local _scanned=0 _kept_live=0 _kept_attached=0 _kept_young=0
   local _refused_unattributable=0 _refused_age=0
   local -a _victims=()
@@ -813,6 +831,10 @@ _reclaim_orphan_projects() {
       _kept_live=$(( _kept_live + 1 ))
       continue
     fi
+    if ! _reclaim_checkout_missing "${_path}"; then
+      _kept_uncertain=$(( _kept_uncertain + 1 ))
+      continue
+    fi
     if _reclaim_in_list "${_project}" "${_attached[@]+"${_attached[@]}"}"; then
       _kept_attached=$(( _kept_attached + 1 ))
       continue
@@ -832,7 +854,8 @@ _reclaim_orphan_projects() {
   done <<< "${_ids}"
 
   _log_info reclaim reclaim_scan \
-    "display=scoped reclaim: ${_scanned} labelled network(s); keeping ${_kept_live} whose checkout still exists, ${_kept_attached} with a container attached, ${_kept_young} inside the ${_grace} grace window; left alone ${_refused_unattributable} that record no readable checkout path and ${_refused_age} whose age could not be read." \
+    "display=scoped reclaim: ${_scanned} labelled network(s); keeping ${_kept_live} whose checkout still exists, ${_kept_attached} with a container attached, ${_kept_young} inside the ${_grace} grace window; left alone ${_refused_unattributable} that record no readable checkout path and ${_refused_age} whose age could not be read; kept ${_kept_uncertain} whose checkout status could not be confirmed." \
+    "uncertain=${_kept_uncertain}" \
     "scanned=${_scanned}" "live=${_kept_live}" "attached=${_kept_attached}" \
     "young=${_kept_young}" "unattributable=${_refused_unattributable}" \
     "age_unreadable=${_refused_age}"
@@ -965,6 +988,7 @@ _reclaim_orphan_images() {
   _now="$(date +%s)"
   _cutoff=$(( _now - _grace_s ))
 
+  local _kept_uncertain=0
   local _scanned=0 _kept_live=0 _kept_young=0 _refused=0
   local -a _victims=()
   local _ref _facts _created _path _epoch
@@ -987,6 +1011,10 @@ _reclaim_orphan_images() {
       _kept_live=$(( _kept_live + 1 ))
       continue
     fi
+    if ! _reclaim_checkout_missing "${_path}"; then
+      _kept_uncertain=$(( _kept_uncertain + 1 ))
+      continue
+    fi
     _epoch="$(_reclaim_epoch "${_created}")"
     if [[ -z "${_epoch}" ]]; then
       _refused=$(( _refused + 1 ))
@@ -1000,7 +1028,8 @@ _reclaim_orphan_images() {
   done <<< "${_refs}"
 
   _log_info reclaim reclaim_image_scan \
-    "display=scoped reclaim: ${_scanned} labelled build image(s); keeping ${_kept_live} whose checkout still exists and ${_kept_young} inside the grace window; left alone ${_refused} that record no readable checkout path." \
+    "display=scoped reclaim: ${_scanned} labelled build image(s); keeping ${_kept_live} whose checkout still exists and ${_kept_young} inside the grace window; left alone ${_refused} that record no readable checkout path; kept ${_kept_uncertain} whose checkout status could not be confirmed." \
+    "uncertain=${_kept_uncertain}" \
     "scanned=${_scanned}" "live=${_kept_live}" "young=${_kept_young}" \
     "unattributable=${_refused}"
 
