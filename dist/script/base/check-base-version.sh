@@ -29,9 +29,10 @@ updates) for free on each upgrade. Driven by the generated workflow
   2. Query the upstream base repo's latest STABLE release
      (releases/latest skips prereleases / RC tags).
   3. If the repo is behind and no tracking issue for that target version
-     is open, ensure MONITOR_LABEL exists (creating it if absent without
-     modifying an existing label) and open a tracking issue in THIS repo
-     so a human can run `just base upgrade`. Pull-based, files into itself
+     is open, try to create a missing single label. If lookup fails,
+     skip label creation. Report either error and still open a tracking
+     issue in THIS repo. Issue creation determines the exit status
+     at this step. A human can then run `just base upgrade`. Pull-based
      with the default GITHUB_TOKEN -- no PAT, no central repo list.
 
 Dedupe: at most one open MONITOR_LABEL issue per target version. A newer
@@ -47,8 +48,8 @@ Env overrides:
   BASE_REPO          upstream repo to poll (default: BASE_UPSTREAM_SLUG
                      from upstream.sh). Also names the release link
                      written into the tracking issue.
-  MONITOR_LABEL      issue label used for dedupe and created if missing
-                     before filing (default base-upgrade)
+  MONITOR_LABEL      issue label used for dedupe (default base-upgrade)
+                     Comma-separated labels pass through unchanged.
   BASE_VERSION_FILE  explicit local .version path (default: walk up to
                      the subtree root carrying `.version` + `dist/`)
   GH                 gh binary (default gh)
@@ -184,7 +185,9 @@ cmd_run() {
     return 0
   fi
 
-  _ensure_monitor_label || return 1
+  if [[ "${MONITOR_LABEL}" != *,* ]]; then
+    _ensure_monitor_label || true
+  fi
 
   local _title _body
   _title="chore: .base behind base — upgrade ${_local} -> ${_latest}"
