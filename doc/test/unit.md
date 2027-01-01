@@ -12300,6 +12300,42 @@ is named on the day it lands rather than by the caller who follows it.
 | `release-worker.yaml: preflight runs preflight.sh with the release manifest (#800)` | - |
 | `release-worker.yaml: preflight exports archive_name_prefix into the manifest env var (#800)` | - |
 
+### test/bats/unit/workflow_concurrency_lint_spec.bats (31)
+
+| Test | Description |
+|------|-------------|
+| `workflow-concurrency: renaming CI collides with release-test-tools regardless of case` | - |
+| `workflow-concurrency: current workflows have distinct prefixes` | - |
+| `workflow-concurrency: overlapping prefixes and repeated groups within one file pass` | - |
+| `workflow-concurrency: quoted job group matches a single-line yml value with comments` | - |
+| `workflow-concurrency: unnamed workflow uses its repository path` | - |
+| `workflow-concurrency: a quoted workflow name expands without its quotes or comment` | - |
+| `workflow-concurrency: comments, run bodies and step inputs do not define groups` | - |
+| `workflow-concurrency: a leading expression leaves no prefix` | - |
+| `workflow-concurrency: flow mappings and block scalars fail explicitly` | - |
+| `workflow-concurrency: quoted concurrency key cannot hide a shared group` | - |
+| `workflow-concurrency: quoted jobs key cannot hide a shared group` | - |
+| `workflow-concurrency: space before the colon cannot hide a shared group` | - |
+| `workflow-concurrency: flow job cannot hide a shared group` | - |
+| `workflow-concurrency: flow jobs mapping cannot hide a shared group` | - |
+| `workflow-concurrency: job concurrency key spelling cannot hide a shared group` | - |
+| `workflow-concurrency: explicit key cannot hide a shared group` | - |
+| `workflow-concurrency: multi-line and whole-file flow mappings cannot hide a shared group` | - |
+| `workflow-concurrency: quoted keys and flow mappings inside steps do not define groups` | - |
+| `workflow-concurrency: continued or escaped group values cannot hide a shared group` | - |
+| `workflow-concurrency: workflow name spelling cannot hide a shared group` | - |
+| `workflow-concurrency: missing group fails explicitly` | - |
+| `workflow-concurrency: job groups that cannot be judged fail explicitly` | - |
+| `workflow-concurrency: an empty directory fails explicitly` | - |
+| `workflow-concurrency: justified sharing works in either order` | - |
+| `workflow-concurrency: whitespace cannot justify sharing` | - |
+| `workflow-concurrency: three files require all three exceptions` | - |
+| `workflow-concurrency: lint table includes the tool` | - |
+| `workflow-concurrency: exactly one lint-static group runs the tool` | - |
+| `workflow-concurrency: failure event is registered` | - |
+| `workflow-concurrency: dispatcher calls the driver by name` | - |
+| `workflow-concurrency: each standalone flag runs only this driver` | - |
+
 ### test/bats/unit/workflow_failure_surface_spec.bats (21)
 
 Five properties of the workflow tree, four of them about what a reader
