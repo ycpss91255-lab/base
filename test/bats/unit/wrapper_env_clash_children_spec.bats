@@ -43,3 +43,20 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   run grep -xF 'BUILDKIT_PROGRESS=plain' "${COMPOSE_ENV_LOG}"
   assert_success
 }
+
+@test "every Compose call of build, run, exec and stop gets DRY_RUN with its space and backslash (#3140)" {
+  local _wrapper _calls _seen _missing=""
+  seed_env 'DRY_RUN=release\ candidate\\1'
+  for _wrapper in build run "run -d" "exec ls" stop; do
+    : > "${COMPOSE_ENV_LOG}"
+    [[ "${_wrapper}" != exec* ]] || SERVICE_RUNNING=true
+    # shellcheck disable=SC2086
+    run_wrapper ${_wrapper}
+    assert_success
+    _calls="$(grep -cxF '[compose call]' "${COMPOSE_ENV_LOG}" || true)"
+    _seen="$(grep -cxF 'DRY_RUN=release candidate\1' "${COMPOSE_ENV_LOG}" || true)"
+    [[ "${_calls}" -gt 0 && "${_seen}" == "${_calls}" ]] \
+      || _missing+="[${_wrapper}: ${_seen} of ${_calls}]"
+  done
+  assert_equal "${_missing}" ""
+}
