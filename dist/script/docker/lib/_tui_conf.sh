@@ -663,13 +663,8 @@ _validate_dri_groups() {
   return 0
 }
 
-# _validate_privileged <value>
-#
-# [security] privileged: compose `privileged:` boolean. Emitted verbatim,
-# so a non-boolean produces compose YAML docker rejects.
 _validate_privileged() {
   local _v="${1-}"
-  [[ -z "${_v}" ]] && return 0
   case "${_v}" in
     true|false) return 0 ;;
     *) return 1 ;;

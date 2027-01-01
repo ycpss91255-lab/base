@@ -57,7 +57,7 @@
 # matched generically so a bespoke deleter does not need to be a known
 # action to be caught.
 #
-# ── The four assertion classes, in descending cost if they stop holding
+# ── The three assertion classes, in descending cost if they stop holding
 #
 # 1. **The footgun.** `actions/delete-package-versions` with
 #    `delete-only-untagged-versions` deletes the per-arch child
@@ -75,13 +75,7 @@
 #    in the log. An edit that flips any of these is the edit this spec
 #    exists to catch.
 #
-# 3. **Dry-run defaults.** Enforcement is opt-in via the
-#    `GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run
-#    deletes nothing until a human has read a dry run and enabled it.
-#    An edit that hardcodes `dry-run: false` removes the whole rollout
-#    safety net.
-#
-# 4. **Scope and pinning.** One package (`test-tools`), one owner, no
+# 3. **Scope and pinning.** One package (`test-tools`), one owner, no
 #    wildcard expansion; the action pinned to an immutable commit SHA
 #    rather than a floating tag it does not control.
 #
@@ -112,12 +106,6 @@
 # enabled, `older-than` keeps a retention window, `exclude-tags` preserves
 # the tags downstream Dockerfiles pin, `validate` surfaces a lost platform
 # child in the log, and the tagged / partial-image rules stay off.
-#
-# - **Dry-run defaults.** Enforcement is opt-in through the
-# `GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run deletes
-# nothing until a human has read a dry run. `dry-run` is resolved in a step
-# rather than an `a && b || c` expression, because that idiom collapses to
-# `c` exactly on the dispatch-with-dry-run-false branch.
 #
 # - **Scope and pinning.** One owner, one package, no wildcard expansion;
 # the action pinned to an immutable commit SHA rather than a floating tag a
@@ -866,7 +854,7 @@ _exclude_tags() {
 
 # ── Dry-run defaults ─────────────────────────────────────────────────
 
-# why: The rollout safety net cannot be removed by flipping one literal
+# why: Hardcoding false bypasses the schedule pause and manual preview
 @test "ghcr-cleanup.yaml: dry-run is computed, never hardcoded false" {
   run _with_block
   assert_success
@@ -882,16 +870,6 @@ _exclude_tags() {
   assert_output --partial 'default: true'
 }
 
-# why: An unfinished rollout costs sprawl, never a broken tag
-@test "ghcr-cleanup.yaml: scheduled runs stay dry until GHCR_CLEANUP_ENFORCE opts in" {
-  # Enforcement is opt-in, so forgetting the rollout review costs
-  # continued sprawl rather than a broken tag.
-  run code_grep -F 'vars.GHCR_CLEANUP_ENFORCE' "${WF}"
-  assert_success
-  run code_grep -F 'ENFORCE}" == "true"' "${WF}"
-  assert_success
-}
-
 # why: Fail-safe, not fail-open: an unexpected input value resolves to
 # dry-run
 @test "ghcr-cleanup.yaml: a dispatch deletes only on a literal false, not on anything-but-true" {
@@ -899,10 +877,21 @@ _exclude_tags() {
   # deleting on an exact `false` and treats every other value -- empty
   # included, which is what an input declaration change would produce --
   # as dry-run.
-  run _code_lines
-  assert_success
-  assert_output --partial 'INPUT_DRY_RUN}" == "false"'
-  refute_output --partial 'INPUT_DRY_RUN}" == "true"'
+  local switch input
+  for switch in '' true; do
+    _resolve_mode workflow_dispatch "${switch}" false false
+    for input in true '' invalid; do
+      _resolve_mode workflow_dispatch "${switch}" "${input}" true
+    done
+  done
+}
+
+@test "ghcr-cleanup.yaml: a dispatch ignores the schedule pause switch" {
+  local switch
+  for switch in false invalid; do
+    _resolve_mode workflow_dispatch "${switch}" false false
+    _resolve_mode workflow_dispatch "${switch}" true true
+  done
 }
 
 # why: `a && b || c` collapses to `c` on the one branch that deletes
@@ -915,6 +904,53 @@ _exclude_tags() {
   run _code_lines
   assert_success
   refute_output --partial 'inputs.dry-run ||'
+}
+
+_resolve_mode() {
+  local step='Resolve dry-run mode' script pairs pair value
+  local -a step_env=()
+  script="$(yaml_step_run "${WF}" cleanup "${step}")" || fail "${script}"
+  [[ -n "${script}" ]] || fail "no run script in step: ${step}"
+  pairs="$(_yaml_eval "${WF}" ".jobs.cleanup.steps[] | select(.name == \"${step}\") | .env // {} | to_entries | .[] | .key + \"=\" + .value")" || fail "${pairs}"
+  while IFS= read -r pair; do
+    [[ -n "${pair}" ]] || continue
+    value="${pair#*=}"
+    case "${value}" in
+      '${{ github.event_name }}') value="$1" ;;
+      '${{ vars.GHCR_CLEANUP_ENFORCE }}') value="$2" ;;
+      '${{ inputs.dry-run }}') value="$3" ;;
+      *'${{'*) fail "unmodelled step env: ${pair}" ;;
+    esac
+    step_env+=("${pair%%=*}=${value}")
+  done < <(canonical_expr <<< "${pairs}")
+  printf '%s\n' "${script}" > "${SCRATCH}/step.sh"
+  : > "${SCRATCH}/mode"
+  run env "${step_env[@]}" GITHUB_OUTPUT="${SCRATCH}/mode" \
+    GITHUB_STEP_SUMMARY="${SCRATCH}/summary" bash -eo pipefail "${SCRATCH}/step.sh"
+  assert_success
+  assert_equal "$(<"${SCRATCH}/mode")" "dry-run=$4"
+}
+
+@test "ghcr-cleanup.yaml: scheduled cleanup deletes by default" {
+  _resolve_mode schedule '' '' false
+  refute_output --regexp '(^|[[:space:]])::warning(::| )'
+  _resolve_mode schedule true '' false
+  refute_output --regexp '(^|[[:space:]])::warning(::| )'
+}
+
+@test "ghcr-cleanup.yaml: events other than schedule and workflow_dispatch stay dry" {
+  _resolve_mode push '' '' true
+  _resolve_mode push true '' true
+}
+
+@test "ghcr-cleanup.yaml: paused cleanup warns and stays dry" {
+  _resolve_mode schedule false '' true
+  assert_output --regexp '(^|[[:space:]])::warning(::| )'
+}
+
+@test "ghcr-cleanup.yaml: unknown enforcement warns and stays dry" {
+  _resolve_mode schedule invalid '' true
+  assert_output --regexp '(^|[[:space:]])::warning(::| )'
 }
 
 # ── Scope ────────────────────────────────────────────────────────────
