@@ -664,3 +664,15 @@ _assert_tables_user() {
 @test "config-gen: tables uses 0:0 on rootless Docker with gid 65536" {
   _assert_tables_user rootless 1000 65536 0:0
 }
+
+@test "config-gen: tables uses 0:0 on rootless Docker with high uid under strict mode" {
+  CGT_STRICT=1 _assert_tables_user rootless 1000000 1000000 0:0
+}
+
+@test "config-gen: tables keeps high uid on rootful Docker under strict mode" {
+  CGT_STRICT=1 _assert_tables_user rootful 1000000 1000 1000000:1000
+}
+
+@test "config-gen: tables keeps high uid when docker info fails under strict mode" {
+  CGT_STRICT=1 _assert_tables_user failed 1000000 1000 1000000:1000
+}

@@ -185,6 +185,7 @@ _cg_poison_native() {
 _run_cg_tables() {
   _cg_poison_native
   CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout 60 bash -c "cd '$1' || exit 9
+${CGT_STRICT:+set -euo pipefail}
 source '${CG}'
 out=stale
 config_gen_tables \"\${CGT_NAME}\" out
