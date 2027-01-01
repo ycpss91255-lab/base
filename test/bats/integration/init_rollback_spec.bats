@@ -530,3 +530,41 @@ _seed_template_remote() {
   assert_success
   assert_output ' M docker1/build.sh'
 }
+
+@test "init.sh with Git pathspec environment settings stages only its own nested files (base#2281)" {
+  local mode expected staged sibling failed=0
+  local -a settings
+  for mode in DEFAULT LITERAL NOGLOB GLOB ICASE; do
+    _git_init_repo "${CONSUMER}-$mode"
+    cd "${CONSUMER}-$mode"
+    _seed_subtree 'docker[1]'
+    _seed_consumer_files 'docker[1]'
+    mkdir docker1
+    echo original > docker1/.gitignore
+    git add -A
+    git commit -q -m "track nested base and sibling"
+    echo edited > docker1/.gitignore
+    echo mine > docker1/justfile
+
+    cd 'docker[1]'
+    settings=()
+    if [[ "$mode" != DEFAULT ]]; then
+      settings=("GIT_${mode}_PATHSPECS=1")
+    fi
+    run env "${settings[@]}" ./.base/dist/script/base/init.sh
+    cd ..
+    staged=$(git diff --cached --name-only)
+    sibling=$(git status --porcelain --untracked-files=all -- docker1)
+    if [[ "$mode" == DEFAULT ]]; then
+      expected=$staged
+      grep -Fxq 'docker[1]/justfile' <<< "$expected"
+      grep -Fxq 'docker[1]/.gitignore' <<< "$expected"
+    fi
+    if [[ "$status" != 0 || "$staged" != "$expected" ||
+          "$sibling" != $' M docker1/.gitignore\n?? docker1/justfile' ]]; then
+      printf '%s exit=%s staged=%s sibling=%s\n%s\n' "$mode" "$status" "$staged" "$sibling" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
