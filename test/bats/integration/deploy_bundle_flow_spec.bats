@@ -866,3 +866,52 @@ _check_record_hash_error() {
   refute cmp -s "$TMP_ROOT/old" .generated.sha256
   sha256sum -c .generated.sha256
 }
+
+@test "deploy flow: reject a checksum FIFO before backups (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local record="$BUNDLE/.generated.sha256"
+  rm "$record"
+  mkfifo "$record"
+  exec 9<> "$record"
+  printf 'edited\n' > "$BUNDLE/README"
+  printf 'edited\n' > "$BUNDLE/config/camera.yaml"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle
+  exec 9>&-
+  assert_failure
+  [ -p "$record" ]
+  rm "$record" "$TMP_ROOT/before/.generated.sha256"
+  diff -r "$TMP_ROOT/before" "$BUNDLE"
+  assert_output --partial "$record"
+  assert_output --regexp '[Rr]egular|FIFO|fifo|[Pp]ipe'
+}
+
+_assert_record_content_backed_up() {
+  local record="$BUNDLE/.generated.sha256"
+  printf "$@" >> "$record"
+  cp "$record" "$TMP_ROOT/edited"
+  _rerun_bundle
+  assert_success
+  cmp "$TMP_ROOT/edited" "$record.bak"
+  assert_output --partial "$record.bak"
+  (cd "$BUNDLE" && sha256sum -c .generated.sha256)
+  rm "$record.bak"
+}
+
+@test "deploy flow: back up a checksum record ending in unterminated user text (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  _assert_record_content_backed_up 'keep this note'
+}
+
+@test "deploy flow: back up a checksum record with an almost valid line (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local lower upper
+  printf -v lower '%064d' 0
+  upper="${lower//0/A}"
+  _assert_record_content_backed_up '%s  README\n' "$upper"
+  _assert_record_content_backed_up '%s  README\n' "${lower}0"
+  _assert_record_content_backed_up '%s *README\n' "$lower"
+  _assert_record_content_backed_up '%s  ./README\n' "$lower"
+  _assert_record_content_backed_up '%s  README note\n' "$lower"
+  _assert_record_content_backed_up '\n'
+}
