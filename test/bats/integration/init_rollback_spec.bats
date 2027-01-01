@@ -474,3 +474,145 @@ _seed_template_remote() {
   assert_success
   assert_output "operator edit"
 }
+
+@test "just base init: a mid-migration failure restores multiple tracked derived files and staged content (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  _seed_subtree "${CONSUMER}"
+  _seed_consumer_files "${CONSUMER}"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" add -f -- .env
+  git -C "${CONSUMER}" commit -q -m "consumer at v0.41.0"
+
+  printf 'staged-compose\n' > "${CONSUMER}/compose.yaml"
+  printf 'IMAGE_NAME=worktree-env\nUSER_NAME=operator\n' > "${CONSUMER}/.env"
+  printf 'operator edit\n' > "${CONSUMER}/NOTES.md"
+  git -C "${CONSUMER}" add -f -- compose.yaml NOTES.md
+
+  local _before_index
+  _before_index="$(git -C "${CONSUMER}" ls-files -s)"
+
+  cd "${CONSUMER}"
+  run env PATH="$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+
+  run git -C "${CONSUMER}" ls-files -s
+  assert_success
+  assert_output "${_before_index}"
+  run git -C "${CONSUMER}" show ":compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  run git -C "${CONSUMER}" show ":.env"
+  assert_success
+  assert_output $'IMAGE_NAME=hand-written\nUSER_NAME=operator'
+  run git -C "${CONSUMER}" show ":NOTES.md"
+  assert_success
+  assert_output "operator edit"
+  assert_equal "$(cat "${CONSUMER}/.env")" $'IMAGE_NAME=worktree-env\nUSER_NAME=operator'
+}
+
+@test "just base init: subdirectory layout restores single tracked derived file to original path (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  mkdir -p "${CONSUMER}/docker"
+  _seed_subtree "${CONSUMER}/docker"
+  _seed_consumer_files "${CONSUMER}/docker"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "consumer in subdir"
+
+  printf 'staged-compose\n' > "${CONSUMER}/docker/compose.yaml"
+  git -C "${CONSUMER}" add -f -- docker/compose.yaml
+
+  local _before_index
+  _before_index="$(git -C "${CONSUMER}" ls-files -s)"
+
+  cd "${CONSUMER}/docker"
+  run env PATH="$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+
+  run git -C "${CONSUMER}" ls-files -s
+  assert_success
+  assert_output "${_before_index}"
+  run git -C "${CONSUMER}" ls-files -- compose.yaml
+  assert_success
+  assert_output ""
+  run git -C "${CONSUMER}" show ":docker/compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+}
+
+@test "just base init: subdirectory layout restores multiple tracked derived files to original paths (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  mkdir -p "${CONSUMER}/docker"
+  _seed_subtree "${CONSUMER}/docker"
+  _seed_consumer_files "${CONSUMER}/docker"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" add -f -- docker/.env
+  git -C "${CONSUMER}" commit -q -m "consumer in subdir"
+
+  printf 'staged-compose\n' > "${CONSUMER}/docker/compose.yaml"
+  printf 'IMAGE_NAME=worktree-env\nUSER_NAME=operator\n' > "${CONSUMER}/docker/.env"
+  printf 'operator edit\n' > "${CONSUMER}/docker/NOTES.md"
+  git -C "${CONSUMER}" add -f -- docker/compose.yaml docker/NOTES.md
+
+  local _before_index
+  _before_index="$(git -C "${CONSUMER}" ls-files -s)"
+
+  cd "${CONSUMER}/docker"
+  run env PATH="$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+
+  run git -C "${CONSUMER}" ls-files -s
+  assert_success
+  assert_output "${_before_index}"
+  run git -C "${CONSUMER}" ls-files -- .env compose.yaml
+  assert_success
+  assert_output ""
+  run git -C "${CONSUMER}" show ":docker/compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  run git -C "${CONSUMER}" show ":docker/.env"
+  assert_success
+  assert_output $'IMAGE_NAME=hand-written\nUSER_NAME=operator'
+  run git -C "${CONSUMER}" show ":docker/NOTES.md"
+  assert_success
+  assert_output "operator edit"
+}
+
+@test "just base init: reports rollback failure and keeps snapshot when index restore is incomplete (#2714)" {
+  _git_init_repo "${CONSUMER}"
+  _seed_subtree "${CONSUMER}"
+  _seed_consumer_files "${CONSUMER}"
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "consumer at v0.41.0"
+
+  local _snap_tmp="${BATS_TEST_TMPDIR}/snap_tmp"
+  mkdir -p "${_snap_tmp}"
+  local _path_with_sed _real_git
+  _path_with_sed="$(_stub_failing_sed)"
+  _real_git="$(command -v git)"
+  cat > "${STUB_DIR}/git" <<STUB
+#!/usr/bin/env bash
+for _arg in "\$@"; do
+  if [[ "\${_arg}" == "update-index" ]]; then
+    cat >/dev/null
+    exit 0
+  fi
+done
+exec "${_real_git}" "\$@"
+STUB
+  chmod 755 "${STUB_DIR}/git"
+
+  cd "${CONSUMER}"
+  run env TMPDIR="${_snap_tmp}" PATH="${_path_with_sed}" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+  assert_output --partial "rollback FAILED"
+  refute_output --partial "resync aborted"
+  refute_output --partial "back as they were"
+
+  local -a _snaps=("${_snap_tmp}"/base-init-resync.*)
+  assert [ -d "${_snaps[0]}" ]
+  assert [ -s "${_snaps[0]}/index" ]
+}

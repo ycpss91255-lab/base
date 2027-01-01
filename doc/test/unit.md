@@ -5114,7 +5114,7 @@ the source INI where it was, writes no target, and says so
 | `init.sh --list-installed-paths output is sorted and free of duplicates` | - |
 | `init.sh --list-installed-paths mutates nothing and never leaves its cwd` | - |
 
-### test/bats/unit/init_spec.bats (133)
+### test/bats/unit/init_spec.bats (142)
 
 Unit coverage for `init.sh` helpers that previous rounds exercised only
 through the Level-1 integration test. Complements
@@ -5258,6 +5258,15 @@ are hard to trigger from a real `bash template/init.sh` invocation
 | `main: usage documents that unknown arguments are refused (base#2535)` | AC6 -- usage states that unknown arguments are refused instead of leaving a reader to assume they are ignored |
 | `main: --gen-conf with a --list-* query exits 2 and writes nothing (base#2535)` | AC1 -- two modes in one argv used to resolve to whichever came first, so a query (--list-*) after --gen-conf silently wrote the conf. Conflicting modes are refused like an unknown argument |
 | `main: --help after --gen-conf prints usage and writes nothing (base#2535)` | AC5 -- --help answers wherever it appears instead of being shadowed by an earlier --gen-conf that writes the conf |
+| `_init_restore_index: restores multiple index entries with staged blobs and keeps existing entries (#2714)` | - |
+| `_init_restore_index: restores single entry in a subdirectory to its original path (#2714)` | - |
+| `_init_restore_index: restores multiple entries in a subdirectory to their original paths (#2714)` | - |
+| `_init_restore_index: returns non-zero when update-index exits 0 without restoring entries (#2714)` | - |
+| `_init_restore_index: returns non-zero when git ls-files fails during restore (#2714)` | - |
+| `_init_restore_index: a subdirectory entry leaves a same-named top-level entry alone (#2714)` | - |
+| `_init_restore_index: returns non-zero when one of several snapshot entries stays missing (#2714)` | - |
+| `_init_restore_index: returns non-zero when every git command fails with entries to restore (#2714)` | - |
+| `_init_restore_index: a subdirectory entry still in the index keeps its newer staged content (#2714)` | - |
 
 ### test/bats/unit/issueref_lint_spec.bats (20)
 

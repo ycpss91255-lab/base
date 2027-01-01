@@ -2400,3 +2400,271 @@ _assert_tree_untouched() {
   assert_equal "$(_main_calls _gen_setup_conf)" 0
   _assert_tree_untouched
 }
+
+@test "_init_restore_index: restores multiple index entries with staged blobs and keeps existing entries (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml .env.generated .Dockerfile.generated
+  printf 'staged-compose\n' > "${TMP_REPO}/compose.yaml"
+  printf 'staged-env-gen\n' > "${TMP_REPO}/.env.generated"
+  chmod 755 "${TMP_REPO}/.env.generated"
+  git -C "${TMP_REPO}" add -f -- compose.yaml .env.generated
+  printf 'worktree-compose\n' > "${TMP_REPO}/compose.yaml"
+  printf 'worktree-env-gen\n' > "${TMP_REPO}/.env.generated"
+  _init_snapshot
+  printf 'live-dockerfile-gen\n' > "${TMP_REPO}/.Dockerfile.generated"
+  git -C "${TMP_REPO}" add -f -- .Dockerfile.generated
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  git -C "${TMP_REPO}" rm --cached -f -q -- compose.yaml .env.generated
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" show ":compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  run git -C "${TMP_REPO}" show ":.env.generated"
+  assert_success
+  assert_output "staged-env-gen"
+  run git -C "${TMP_REPO}" show ":.Dockerfile.generated"
+  assert_success
+  assert_output "live-dockerfile-gen"
+  assert_equal "$(cat "${TMP_REPO}/compose.yaml")" "worktree-compose"
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: restores single entry in a subdirectory to its original path (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'head-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- docker/.env
+  git -C "${TMP_REPO}" commit -q -m "init"
+  printf 'staged-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- docker/.env
+  printf 'worktree-env\n' > "${TMP_REPO}/docker/.env"
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  git -C "${REPO_ROOT}" rm --cached -f -q -- .env
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" ls-files -- .env
+  assert_success
+  assert_output ""
+  run git -C "${TMP_REPO}" show ":docker/.env"
+  assert_success
+  assert_output "staged-env"
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: restores multiple entries in a subdirectory to their original paths (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'head-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'head-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  git -C "${TMP_REPO}" add -f -- docker/.env docker/compose.yaml
+  git -C "${TMP_REPO}" commit -q -m "init"
+  printf 'staged-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'staged-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  git -C "${TMP_REPO}" add -f -- docker/.env docker/compose.yaml
+  printf 'worktree-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'worktree-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  git -C "${REPO_ROOT}" rm --cached -f -q -- .env compose.yaml
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" ls-files -- .env compose.yaml
+  assert_success
+  assert_output ""
+  run git -C "${TMP_REPO}" show ":docker/.env"
+  assert_success
+  assert_output "staged-env"
+  run git -C "${TMP_REPO}" show ":docker/compose.yaml"
+  assert_success
+  assert_output "staged-compose"
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: returns non-zero when update-index exits 0 without restoring entries (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml
+  _init_snapshot
+  git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _real_git _hit="${MOCK_DIR}/update-index.hit"
+  _real_git="$(command -v git)"
+  mock_cmd "git" "
+    for _arg in \"\$@\"; do
+      if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        printf 'hit\n' >> \"${_hit}\"
+        cat >/dev/null
+        exit 0
+      fi
+    done
+    exec \"${_real_git}\" \"\$@\""
+  hash -r
+
+  run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
+  assert_failure
+  run "${_real_git}" -C "${TMP_REPO}" ls-files -- compose.yaml
+  assert_success
+  assert_output ""
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: returns non-zero when git ls-files fails during restore (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml
+  _init_snapshot
+  git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _real_git _hit="${MOCK_DIR}/ls-files.hit"
+  _real_git="$(command -v git)"
+  mock_cmd "git" "
+    for _arg in \"\$@\"; do
+      if [[ \"\${_arg}\" == \"ls-files\" ]]; then
+        printf 'hit\n' >> \"${_hit}\"
+        echo \"fatal: injected ls-files failure\" >&2
+        exit 128
+      fi
+      if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        cat >/dev/null
+        exit 0
+      fi
+    done
+    exec \"${_real_git}\" \"\$@\""
+  hash -r
+
+  run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
+  assert_failure
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: a subdirectory entry leaves a same-named top-level entry alone (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'top-level-env\n' > "${TMP_REPO}/.env"
+  printf 'docker-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- .env docker/.env
+  git -C "${TMP_REPO}" commit -q -m "init"
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  git -C "${REPO_ROOT}" rm --cached -q -- .env
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" show ":.env"
+  assert_success
+  assert_output "top-level-env"
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: returns non-zero when one of several snapshot entries stays missing (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml .env.generated
+  _init_snapshot
+  git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _real_git _hit="${MOCK_DIR}/update-index.hit"
+  _real_git="$(command -v git)"
+  mock_cmd "git" "
+    for _arg in \"\$@\"; do
+      if [[ \"\${_arg}\" == \"update-index\" ]]; then
+        printf 'hit\n' >> \"${_hit}\"
+        cat >/dev/null
+        exit 0
+      fi
+    done
+    exec \"${_real_git}\" \"\$@\""
+  hash -r
+
+  run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
+  assert_failure
+  run "${_real_git}" -C "${TMP_REPO}" ls-files -- compose.yaml
+  assert_success
+  assert_output ""
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: returns non-zero when every git command fails with entries to restore (#2714)" {
+  _source_init
+  _git_init_tmp_repo compose.yaml
+  _init_snapshot
+  git -C "${TMP_REPO}" rm --cached -q -- compose.yaml
+  local _hit="${MOCK_DIR}/git-fail.hit"
+  mock_cmd "git" "
+    printf 'hit\n' >> \"${_hit}\"
+    echo \"fatal: injected git failure\" >&2
+    exit 128"
+  hash -r
+
+  run _init_restore_index
+  [[ -s "${_hit}" ]] || fail "mock git was not invoked"
+  assert_failure
+  _init_rollback_cleanup
+}
+
+@test "_init_restore_index: a subdirectory entry still in the index keeps its newer staged content (#2714)" {
+  mkdir -p "${TMP_REPO}/docker"
+  mv "${TMP_REPO}/.base" "${TMP_REPO}/docker/.base"
+  git -C "${TMP_REPO}" init -q -b main
+  git -C "${TMP_REPO}" config user.email t@t
+  git -C "${TMP_REPO}" config user.name t
+  printf 'head-env\n' > "${TMP_REPO}/docker/.env"
+  printf 'head-compose\n' > "${TMP_REPO}/docker/compose.yaml"
+  git -C "${TMP_REPO}" add -f -- docker/.env docker/compose.yaml
+  git -C "${TMP_REPO}" commit -q -m "init"
+  cd "${TMP_REPO}/docker"
+  # shellcheck disable=SC1091
+  source "${TMP_REPO}/docker/.base/dist/script/base/init.sh"
+  _init_snapshot
+  printf 'live-env\n' > "${TMP_REPO}/docker/.env"
+  git -C "${TMP_REPO}" add -f -- docker/.env
+  local _expected
+  _expected="$(git -C "${TMP_REPO}" ls-files -s)"
+  git -C "${TMP_REPO}" rm --cached -f -q -- docker/compose.yaml
+
+  run _init_restore_index
+  assert_success
+  run git -C "${TMP_REPO}" ls-files -s
+  assert_success
+  assert_output "${_expected}"
+  run git -C "${TMP_REPO}" show ":docker/.env"
+  assert_success
+  assert_output "live-env"
+  _init_rollback_cleanup
+}

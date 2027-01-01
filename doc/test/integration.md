@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **884 tests**.
+Integration specs under `test/bats/integration/`: **888 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1503,7 +1503,7 @@ the unit `tui_spec`.
 | `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
 | `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
-### test/bats/integration/init_rollback_spec.bats (8)
+### test/bats/integration/init_rollback_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -1515,6 +1515,10 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+| `just base init: a mid-migration failure restores multiple tracked derived files and staged content (#2714)` | - |
+| `just base init: subdirectory layout restores single tracked derived file to original path (#2714)` | - |
+| `just base init: subdirectory layout restores multiple tracked derived files to original paths (#2714)` | - |
+| `just base init: reports rollback failure and keeps snapshot when index restore is incomplete (#2714)` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (11)
 
