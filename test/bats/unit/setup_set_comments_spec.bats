@@ -1161,3 +1161,44 @@ EOF
   assert_success
   assert_output ""
 }
+
+@test "setup set leaves the same key of another section alone when a multiline string holds a section-like line (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+env_1 = """A=1\
+[network] # note\
+B=2""" # keep env
+mode = "keep"
+
+[network]
+mode = "host" # keep net
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+env_1 = """A=1\
+[network] # note\
+B=2""" # keep env
+mode = "keep"
+
+[network]
+mode = "bridge" # keep net
+EOF
+
+  local -a _keys=(network.mode)
+  local -a _vals=(bridge)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set network.mode bridge --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}

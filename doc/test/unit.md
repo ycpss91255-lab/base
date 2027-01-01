@@ -9165,7 +9165,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
-### test/bats/unit/setup_set_comments_spec.bats (24)
+### test/bats/unit/setup_set_comments_spec.bats (25)
 
 | Test | Description |
 |------|-------------|
@@ -9193,6 +9193,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `setup set replaces a whole multiline string that holds a section-like line (#3135)` | - |
 | `setup set keeps only the comment after the closing quotes of a multiline string on a scalar key (#3135)` | - |
 | `setup set rewrites a watchdog_check whose value holds real newlines (#3135)` | - |
+| `setup set leaves the same key of another section alone when a multiline string holds a section-like line (#3135)` | - |
 
 ### test/bats/unit/setup_spec.bats (157)
 
