@@ -881,12 +881,29 @@ Contents:
   config/        operator-tunable config copies (edit, then ./deploy.sh up)
   deploy.sh      this launcher
   README         this file
+  .generated.sha256   setup-generated checksum record (do not edit)
 
 The naming rule: the standard name is the tool's and is regenerated, a
 suffix marks the local variant that is yours. To retune an env value
 (a watchdog threshold, a component default), copy its line out of .env
 into .env.local and edit it there -- compose loads .env first and
 .env.local second, so yours wins, and .env.local survives a bundle update.
+
+Setup backs up edited generated files before replacing them: compose.yaml,
+deploy.sh, .env, README and Dockerfile.deploy. It compares each file with
+the new content and the last generated checksum in .generated.sha256.
+A match with either skips the backup. In older folders without this record,
+the first update also backs up unedited files that differ from the new
+content. Keep environment overrides in .env.local.
+
+Setup backs up .generated.sha256 before replacing it if any line contains
+something other than a generated file checksum and name. Setup stops before
+backups or updates if this path is a symbolic link, directory or other
+non-regular file. Do not point .env.local at .generated.sha256, even
+through another symbolic link. Setup rejects this before updating the folder.
+
+Before creating backups or updating files, setup stops if a file it will
+write is a dangling symbolic link or a link to a backup in this bundle.
 
 When you regenerate this folder, setup backs up each config/ file that
 differs from its new default before replacing it. It prints the backup
@@ -1215,6 +1232,127 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_deploy_record_error() {
+  _log_err setup deploy_record_failed \
+    "display=[setup] deploy: $1: $2" "path=$1" "reason=$2"
+  return "${3:-1}"
+}
+
+_deploy_checksum() {
+  local _path="$1" _record="$2" _output
+  local -n _digest="$3"
+  _output=$(sha256sum < "${_path}") || {
+    _deploy_record_error "${_record}" "sha256sum failed for ${_path##*/}" "$?"
+    return
+  }
+  if [[ ! "${_output}" =~ ^[a-f0-9]{64}"  -"$ ]]; then
+    _deploy_record_error "${_record}" "invalid sha256sum output for ${_path##*/}"
+    return
+  fi
+  _digest="${_output%% *}"
+}
+
+_deploy_record_entry() {
+  local _src="$1" _name="$2" _record="$3" _saved="$4" _sum
+  if [[ -f "${_src}/${_name}" ]]; then
+    _deploy_checksum "${_src}/${_name}" "${_record}" _sum || return
+    _saved="${_sum}  ${_name}"
+  fi
+  [[ -n "${_saved}" ]] || return 0
+  printf '%s\n' "${_saved}" >> "${_src}/.generated.sha256" ||
+    _deploy_record_error "${_record}" "cannot write checksum for ${_name}"
+}
+
+_check_deploy_record_path() {
+  local _record="$1" _env="$2" _target _resolved
+  if [[ -L "${_record}" || ( -e "${_record}" && ! -f "${_record}" ) ]]; then
+    _deploy_record_error "${_record}" "expected a regular file, not a link or special file"
+    return
+  fi
+  [[ -L "${_env}" ]] || return 0
+  if ! _target=$(readlink -m -- "${_env}") || ! _resolved=$(readlink -m -- "${_record}"); then
+    _deploy_record_error "${_record}" "cannot resolve link ${_env}"
+    return
+  fi
+  if [[ "${_target}" == "${_resolved}" ]]; then
+    _deploy_record_error "${_record}" "${_env} points to the checksum record"
+  fi
+}
+
+_prepare_deploy_generated() {
+  local _src="$1" _dest="$2" _name _file _sum _saved
+  local _record="${_dest}/.generated.sha256"
+  local -a _backups=()
+  if [[ -f "${_record}" ]]; then
+    local _pattern='[0-9a-f]{64}  (compose\.yaml|deploy\.sh|\.env|README|Dockerfile\.deploy)'
+    local _status=0
+    LC_ALL=C grep -aExvq -- "${_pattern}" "${_record}" || _status=$?
+    if (( _status == 0 )); then
+      _backups+=("${_record}")
+    elif (( _status != 1 )); then
+      _deploy_record_error "${_record}" "cannot read checksum record" "${_status}"
+      return
+    fi
+  fi
+  for _name in compose.yaml deploy.sh .env README Dockerfile.deploy; do
+    _file="${_dest}/${_name}"
+    _saved=''
+    if [[ -f "${_record}" ]]; then
+      _saved=$(grep -F "  ${_name}" "${_record}") || {
+        _status=$?
+        if (( _status != 1 )); then
+          _deploy_record_error "${_record}" "cannot read checksum for ${_name}" "${_status}"
+          return
+        fi
+        _saved=''
+      }
+      [[ "${_saved}" =~ ^[a-f0-9]{64}"  ${_name}"$ ]] || _saved=''
+    fi
+    [[ -f "${_src}/${_name}" || -f "${_file}" ]] || continue
+    _deploy_record_entry "${_src}" "${_name}" "${_record}" "${_saved}" || return
+    [[ -f "${_file}" && -f "${_src}/${_name}" ]] || continue
+    cmp -s -- "${_file}" "${_src}/${_name}" && continue
+    _deploy_checksum "${_file}" "${_record}" _sum || return
+    [[ "${_saved}" == "${_sum}  ${_name}" ]] && continue
+    _backups+=("${_file}")
+  done
+  for _file in "${_backups[@]}"; do
+    _config_backup setup "${_file}" || return 1
+  done
+}
+
+_check_deploy_output_links() {
+  local _src="$1" _dest="$2" _name _file _target _dir _base
+  shift 2
+  local -a _outputs=(compose.yaml deploy.sh .env README Dockerfile.deploy .env.local image.tar.xz config)
+  for _name in "$@"; do
+    _outputs+=("config/${_name}")
+  done
+  for _name in "${_outputs[@]}"; do
+    _file="${_dest}/${_name}"
+    [[ -e "${_src}/${_name}" && -L "${_file}" ]] || continue
+    if ! _target=$(readlink -en -- "${_file}" && printf .); then
+      _deploy_record_error "${_file}" "dangling or unresolvable symbolic link"
+      return
+    fi
+    _target="${_target%.}"
+    _dir="${_target%/*}"
+    _base="${_target##*/}"
+    [[ "${_base}" =~ ^(.+)\.bak(\.[0-9]+)?$ ]] || continue
+    if [[ "${_dir}" -ef "${_dest}/config" ]]; then
+      _deploy_record_error "${_file}" "link points to a config backup: ${_target}"
+      return
+    fi
+    [[ "${_dir}" -ef "${_dest}" ]] || continue
+    case "${BASH_REMATCH[1]}" in
+      compose.yaml|deploy.sh|.env|README|Dockerfile.deploy|.generated.sha256)
+        _deploy_record_error "${_file}" "link points to a backup: ${_target}"
+        return
+        ;;
+    esac
+  done
+}
+
 _install_deploy_bundle() {
   local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
   local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
@@ -1224,6 +1362,9 @@ _install_deploy_bundle() {
     if [[ -f "${_dest}/.env.local" ]]; then
       rm -f -- "${_src}/.env.local" || return 1
     fi
+    _check_deploy_record_path "${_dest}/.generated.sha256" "${_dest}/.env.local" || return
+    _check_deploy_output_links "${_src}" "${_dest}" "${!_tunables[@]}" || return
+    _prepare_deploy_generated "${_src}" "${_dest}" || return
     for _name in "${!_tunables[@]}"; do
       _file="${_dest}/config/${_name}"
       [[ -f "${_file}" ]] || continue

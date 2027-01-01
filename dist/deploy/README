@@ -23,6 +23,7 @@ reboot; stop it with `./deploy.sh down`.
     config/        operator-tunable config copies (see below)
     deploy.sh      this launcher
     README         this file
+    .generated.sha256   setup-generated checksum record (do not edit)
 
 The naming rule across this whole toolchain: the standard name belongs to
 the tool and is regenerated, a suffix marks the local variant that is
@@ -48,6 +49,22 @@ Quote values the way `.env` does (single quotes). An unquoted value is cut
 at an inline ` #`, and a double-quoted one has `${...}` expanded.
 
 ## Adjusting config in the field (no rebuild)
+
+Setup backs up edited generated files before replacing them: compose.yaml,
+deploy.sh, .env, README and Dockerfile.deploy. It compares each file with
+the new content and the last generated checksum in .generated.sha256.
+A match with either skips the backup. In older folders without this record,
+the first update also backs up unedited files that differ from the new
+content. Keep environment overrides in .env.local.
+
+Setup backs up .generated.sha256 before replacing it if any line contains
+something other than a generated file checksum and name. Setup stops before
+backups or updates if this path is a symbolic link, directory or other
+non-regular file. Do not point .env.local at .generated.sha256, even
+through another symbolic link. Setup rejects this before updating the folder.
+
+Before creating backups or updating files, setup stops if a file it will
+write is a dangling symbolic link or a link to a backup in this bundle.
 
 When you regenerate this folder, setup backs up each `config/` file that
 differs from its new default before replacing it. It prints the backup

@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **917 tests**.
+Integration specs under `test/bats/integration/`: **981 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1219,7 +1219,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (24)
+### test/bats/integration/deploy_bundle_flow_spec.bats (88)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1256,6 +1256,70 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: re-running deploy keeps a valid .env.local symlink and its target content (#2851)` | - |
 | `deploy flow: mkdir failure on output dir preserves exit code rc=143 (#2851)` | - |
 | `deploy flow: backup path occupied by a directory exits non-zero and leaves existing files untouched (#2851)` | - |
+| `deploy flow: edited generated files are backed up and reported before replacement (#2925)` | - |
+| `deploy flow: legacy bundles preserve edits without a checksum record (#2925)` | - |
+| `deploy flow: successive edits retain both numbered and original backups (#2925)` | - |
+| `deploy flow: blocked generated backup leaves all existing files intact (#2925)` | - |
+| `deploy flow: checksum record contains only verified hashes and generated filenames (#2925)` | - |
+| `deploy flow: template README explains generated file backups (#2925)` | - |
+| `deploy flow: fallback README explains generated file backups (#2925)` | - |
+| `deploy flow: changed version and settings update unedited files without backups (#2925)` | - |
+| `deploy flow: dry run preserves edited generated files without backups (#2925)` | - |
+| `deploy flow: skipped Dockerfile retains its checksum for later regeneration (#2925)` | - |
+| `deploy flow: launcher commands ignore a broken checksum record (#2925)` | - |
+| `deploy flow: an unreadable checksum record still backs up every edited generated file (#2925)` | - |
+| `deploy flow: checksum record lists only the generated files that exist (#2925)` | - |
+| `deploy flow: a Dockerfile edited before a skipped run is backed up on regeneration (#2925)` | - |
+| `deploy flow: a checksum record that cannot be produced leaves the bundle untouched (#2925)` | - |
+| `deploy flow: reject a checksum link to .env.local before backups (#2925)` | - |
+| `deploy flow: reject a checksum link outside the bundle before backups (#2925)` | - |
+| `deploy flow: reject a dangling checksum link before backups (#2925)` | - |
+| `deploy flow: report the checksum directory and preserve its contents (#2925)` | - |
+| `deploy flow: back up and report a checksum record with a foreign entry (#2925)` | - |
+| `deploy flow: failed checksum record backup preserves every existing file (#2925)` | - |
+| `deploy flow: preserve sha256sum exit 143 and explain record failure (#2925)` | - |
+| `deploy flow: malformed sha256sum output fails with status 1 and a reason (#2925)` | - |
+| `deploy flow: a valid checksum record updates across versions without backup (#2925)` | - |
+| `deploy flow: reject a checksum FIFO before backups (#2925)` | - |
+| `deploy flow: back up a checksum record ending in unterminated user text (#2925)` | - |
+| `deploy flow: back up a checksum record with an almost valid line (#2925)` | - |
+| `deploy flow: reject .env.local pointing directly to the checksum record (#2925)` | - |
+| `deploy flow: reject .env.local pointing through another link to the checksum record (#2925)` | - |
+| `deploy flow: preserve sha256sum failure on an existing file (#2925)` | - |
+| `deploy flow: reject malformed sha256sum output for an existing file (#2925)` | - |
+| `deploy flow: preserve a checksum entry lookup failure (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to compose.yaml (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to deploy.sh (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to .env (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to README (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to Dockerfile.deploy (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to .generated.sha256 (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to image.tar.xz (#2925)` | - |
+| `deploy flow: preserve .env.local hard linked to config/camera.yaml (#2925)` | - |
+| `deploy flow: reject .env.local pointing to a missing checksum record (#2925)` | - |
+| `deploy flow: reject .env.local pointing to the record when the output path has a link (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject deploy.sh linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject .env linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject Dockerfile.deploy linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject .env.local linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject image.tar.xz linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject config/camera.yaml linked to missing README.bak (#2925)` | - |
+| `deploy flow: reject .env.local linked to missing config/camera.yaml.bak (#2925)` | - |
+| `deploy flow: reject README linked to missing config/camera.yaml.bak (#2925)` | - |
+| `deploy flow: reject deploy.sh linked indirectly to missing README.bak (#2925)` | - |
+| `deploy flow: reject image.tar.xz linked to existing README.bak (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to existing README.bak (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to existing README.bak.1 (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to its own existing backup (#2925)` | - |
+| `deploy flow: reject compose.yaml linked to existing .generated.sha256.bak (#2925)` | - |
+| `deploy flow: reject image.tar.xz linked to existing config/camera.yaml.bak (#2925)` | - |
+| `deploy flow: reject a link to README.bak when the output path has a link (#2925)` | - |
+| `deploy flow: reject image.tar.xz linked to a missing unrelated file before backups (#2925)` | - |
+| `deploy flow: keep .env.local linked to existing README.bak (#2925)` | - |
+| `deploy flow: update image.tar.xz through a valid link outside the bundle (#2925)` | - |
+| `deploy flow: dry run accepts compose.yaml linked to missing README.bak (#2925)` | - |
+| `deploy flow: ignore a dangling Dockerfile.deploy link when it is not generated (#2925)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 

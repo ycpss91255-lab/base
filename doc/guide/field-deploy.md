@@ -33,6 +33,7 @@ several field versions on one host never collides). It contains:
 | `config/` | editable copies of each operator-tunable file (see below) |
 | `deploy.sh` | thin `up` / `down` / `logs` launcher |
 | `README` | field-operator instructions |
+| `.generated.sha256` | setup-generated checksum record (do not edit) |
 
 What it does, in order:
 
@@ -53,6 +54,25 @@ the backup path (`.bak`, `.bak.1`, ...) and a restore command. It installs
 the new defaults only after all backups succeed. If a backup fails, setup
 exits with an error and leaves existing files untouched. Identical files
 need no backup.
+
+Setup backs up edited generated files before replacing them: compose.yaml,
+deploy.sh, .env, README and Dockerfile.deploy. It compares each file with
+the new content and the last generated checksum in .generated.sha256.
+A match with either skips the backup. In older folders without this record,
+the first update also backs up unedited files that differ from the new
+content. Keep environment overrides in .env.local.
+
+Setup backs up .generated.sha256 before replacing it if any line contains
+something other than a generated file checksum and name. Setup stops before
+backups or updates if this path is a symbolic link, directory or other
+non-regular file. Do not point .env.local at .generated.sha256, even
+through another symbolic link. Setup rejects this before updating the folder.
+
+Before creating backups or updating files, setup stops if a file it will
+write is a dangling symbolic link or a link to a backup in this bundle.
+If a generated file links outside the folder, its backup contains the
+external file's contents. Before handing over the folder, review the
+`.bak` and numbered backups and remove any that should stay private.
 
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan
