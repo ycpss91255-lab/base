@@ -396,3 +396,16 @@ _sweep() {
   refute_output --partial 'tool tags:'
   refute_output --partial 'tooling tags:'
 }
+
+@test "automatic prune skips products but scans networks and retires old smoke (base#1598)" {
+  _gone_image product
+  local _product="${REF}"
+  _gone_image manual isaac-plain
+  _gone_smoke 172800
+  BASE_RECLAIM_AUTO=true _prune --grace 6h
+  assert_success
+  assert_output --partial 'labelled network(s)'
+  _assert_removed "${REF}"
+  refute_output --partial alice/isaac-plain
+  refute_output --partial "${_product}"
+}
