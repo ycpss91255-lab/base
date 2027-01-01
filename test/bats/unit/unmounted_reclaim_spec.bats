@@ -214,3 +214,16 @@ _assert_uncertain_in_both_modes() {
   assert_success
   _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
 }
+
+@test "prune keeps a network that has no checkout record and says why (base#1598)" {
+  _network forgotten_default "${WS}/forgotten"
+  KEPT=(forgotten_default)
+  _assert_uncertain_in_both_modes 'record'
+  run env -u HOME -u XDG_STATE_HOME bash "${RUNNER}/prune.sh" --orphan-projects
+  _assert_uncertain 'record|state'
+  _site "${WS}/known"
+  rm -rf "${WS}/known"
+  _prune
+  assert_success
+  _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
+}
