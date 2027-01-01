@@ -306,7 +306,11 @@ _check_smoke_move() {
     printf '%s' "${_want}" > "${_df}.want"
     run bash -c "$(_src_both); _migrate_smoke_tree '${TEMP_DIR}'"
     assert_success
-    if [[ "${_mode}" == keep ]]; then
+    if [[ "${_mode}" == decline ]]; then
+      diff -r "${TEMP_DIR}/original" "${TEMP_DIR}/test/smoke"
+      assert [ ! -e "${TEMP_DIR}/test/bats/smoke/shared" ]
+      assert_output --partial 'MIGRATION DECLINED'
+    elif [[ "${_mode}" == keep ]]; then
       diff -r "${TEMP_DIR}/original" "${TEMP_DIR}/test/smoke"
       assert [ ! -e "${TEMP_DIR}/test/bats/smoke/shared" ]
       assert_output --regexp '[Rr]emove|[Dd]elete|[Dd]rop'
@@ -365,4 +369,10 @@ _check_smoke_move() {
   _check_smoke_move $'COPY test/smoke/a.bats /a\\\n' $'COPY test/bats/smoke/shared/a.bats /a\\\n'
   _check_smoke_move $'COPY test/smoke/a.bats /a\\\n# end\n' $'COPY test/bats/smoke/shared/a.bats /a\\\n# end\n'
   _check_smoke_move $'COPY test/smoke/a.bats /a\\\n\n' $'COPY test/smoke/a.bats /a\\\n\n' keep
+}
+
+@test "smoke tree recognizes a leading bracket glob (#3129)" {
+  _check_smoke_move $'COPY [x-z]*.txt test/smoke/a.bats /out/\n' $'COPY [x-z]*.txt test/bats/smoke/shared/a.bats /out/\n'
+  _check_smoke_move $'COPY [x-z]*.txt test/smoke/\n' $'COPY [x-z]*.txt test/smoke/\n'
+  _check_smoke_move $'COPY [ "test/smoke/a.bats", "/out/" ]\n' $'COPY [ "test/smoke/a.bats", "/out/" ]\n' decline
 }

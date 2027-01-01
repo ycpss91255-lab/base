@@ -4543,3 +4543,8 @@ _check_smoke_copy() {
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\\n'
   _check_smoke_copy $'COPY @old/a.bats /a\\\n\n' '' warn
 }
+
+@test "smoke COPY recognizes a leading bracket glob (#3129)" {
+  _check_smoke_copy $'COPY [x-z]*.txt @old/a.bats /out/\n' $'COPY [x-z]*.txt @new/shared/a.bats /out/\n'
+  _check_smoke_copy $'COPY [x-z]*.txt @old/\n'
+}
