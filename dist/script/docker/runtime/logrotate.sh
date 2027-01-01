@@ -67,30 +67,29 @@ _logrotate_prune() {
     rm -f -- "${_f}" 2>/dev/null || true
   done < <(find "${_dir}" -maxdepth 1 -type f -name '*.log' -mtime "+${_days}" -print0 2>/dev/null)
 
-  local _old_nullglob=0
-  shopt -q nullglob && _old_nullglob=1
-  shopt -s nullglob
-  local -a _names=()
-  for _f in "${_dir}"/*.log; do
+  local -a _files=()
+  local _i
+  while IFS= read -r -d '' _f; do
     [[ -f "${_f}" && ! -h "${_f}" ]] || continue
     _base="${_f##*/}"
     [[ "${_base}" == "${_link}" || "${_base}" == *$'\n'* ]] && continue
     if [[ -n "${_re}" && ! "${_base}" =~ ${_re} ]]; then
       continue
     fi
-    _names+=("${_base}")
-  done
-  (( _old_nullglob )) || shopt -u nullglob
-
-  if (( ${#_names[@]} > _keep )); then
-    local -a _sorted=()
-    while IFS= read -r _base; do
-      [[ -n "${_base}" ]] && _sorted+=("${_base}")
-    done < <(cd -- "${_dir}" 2>/dev/null && ls -1t -- "${_names[@]}" 2>/dev/null)
-    local _i
-    for (( _i=_keep; _i<${#_sorted[@]}; _i++ )); do
-      rm -f -- "${_dir}/${_sorted[_i]}" 2>/dev/null || true
+    _i=${#_files[@]}
+    if (( _i > _keep )); then
+      _files+=("${_files[_keep]}")
+      _i=${_keep}
+    fi
+    while (( _i > 0 )) && [[ "${_f}" -nt "${_files[_i-1]}" ]]; do
+      _files[_i]="${_files[_i-1]}"
+      _i=$((_i - 1))
     done
-  fi
+    _files[_i]="${_f}"
+  done < <(printf '%s\0' "${_dir}"/*.log)
+
+  for (( _i=_keep; _i<${#_files[@]}; _i++ )); do
+    rm -f -- "${_files[_i]}" 2>/dev/null || true
+  done
   return 0
 }
