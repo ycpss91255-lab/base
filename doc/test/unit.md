@@ -3954,7 +3954,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (48)
+### test/bats/unit/downstream_image_reclaim_spec.bats (49)
 
 | Test | Description |
 |------|-------------|
@@ -4006,6 +4006,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `project prune explains a nonempty relative checkout label in both modes (base#1598)` | - |
 | `project prune keeps the image an earlier record claims after the image name is cleared (base#1598)` | - |
 | `project prune protects the local image name when the owner is cleared despite caller value (base#1598)` | - |
+| `project preview stops on malformed settings before naming any image (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 

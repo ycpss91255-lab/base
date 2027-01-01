@@ -698,3 +698,14 @@ EOS
     refute_output --partial "${_ref}"
   done
 }
+
+@test "project preview stops on malformed settings before naming any image (base#1598)" {
+  _gone_image unparsed
+  printf 'broken line\n' >> "${RUNNER}/.env.generated"
+  export LOG_FORMAT=json
+  _prune --dry-run
+  _assert_removed
+  assert_failure
+  assert_output --partial env_line_invalid
+  refute_output --partial "${REF}"
+}
