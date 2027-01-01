@@ -865,6 +865,10 @@ _ini_local_notice() {
 _ini_local_retire() {
   local _ini="$1" _bak
   [[ ! -L "${_ini}" && "$(_ini_digest "${_ini}")" == "$2" ]] || return 1
+  if git -C "${_ini%/*}" ls-files --error-unmatch -- "${_ini##*/}" >/dev/null 2>&1; then
+    _ini_local_notice "${_ini}" "${_ini%/*}/setup.local.toml" both
+    return 0
+  fi
   _bak="$(_config_backup_path "${_ini}")" || return 1
   _config_backup setup "${_ini}" 1 || return 1
   _config_backup_is_copy "${_ini}" "${_bak}" || return 1
