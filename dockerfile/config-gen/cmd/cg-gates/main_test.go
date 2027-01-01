@@ -507,6 +507,29 @@ func TestMutationJudgesAMainPackageByItsOwnTests(t *testing.T) {
 	}
 }
 
+func TestMutationRefusesAPackageThatFailsUnmutated(t *testing.T) {
+	refused := func(t *testing.T, pkg string, status int, errOut string) {
+		t.Helper()
+		if status != 1 || !strings.Contains(errOut, pkgFailed+pkg+" reason=") || strings.Contains(errOut, pkg+" ok ") {
+			t.Errorf("status %d, stderr %q, want status 1 and %s refused", status, errOut, pkg)
+		}
+	}
+	t.Run("a main package", func(t *testing.T) {
+		status, errOut := mutateMain(t, ">\n>=\n<=\n")
+		refused(t, mod+"/cmd/tool", status, errOut)
+	})
+	t.Run("another package", func(t *testing.T) {
+		dir := t.TempDir()
+		fake(t, dir, map[string]string{"go": aloneGo, "__internal_a.json": killed(2, 0), "unmutated": "1", "verdicts": ""})
+		if err := os.WriteFile(filepath.Join(dir, "manifest"), []byte(mhead+"M\tdockerfile/config-gen/internal/a/a.go\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out, errOut bytes.Buffer
+		status := run([]string{"mutation", "--manifest", filepath.Join(dir, "manifest"), "--module", mod, "--reports", dir}, &out, &errOut)
+		refused(t, mod+"/internal/a", status, errOut.String())
+	})
+}
+
 const toolchainSource = `package a
 
 import "syscall"
