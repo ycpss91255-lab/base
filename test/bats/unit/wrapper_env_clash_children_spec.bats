@@ -60,3 +60,24 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   done
   assert_equal "${_missing}" ""
 }
+
+@test "hooks started after .env.generated is loaded get its DRY_RUN in every wrapper (#3140)" {
+  local _wrapper _kind _expected=""
+  seed_env 'DRY_RUN=release\ candidate'
+  for _wrapper in build run exec stop prune; do
+    for _kind in pre post; do
+      [[ "${_kind} ${_wrapper}" != "pre prune" ]] || continue
+      write_script "${SANDBOX}/script/hooks/${_kind}/${_wrapper}.sh" \
+        "echo \"${_kind} ${_wrapper} \${DRY_RUN-unset}\" >> \"\${HOOK_LOG}\""
+      _expected+="${_kind} ${_wrapper} release candidate"$'\n'
+    done
+  done
+  rm "${SANDBOX}/script/hooks/pre/prune.sh"
+  for _wrapper in build run "exec ls" stop "prune -y --worktree-orphans"; do
+    [[ "${_wrapper}" != exec* ]] || SERVICE_RUNNING=true
+    # shellcheck disable=SC2086
+    run_wrapper ${_wrapper}
+    assert_success
+  done
+  assert_equal "$(< "${HOOK_LOG}")" "${_expected%$'\n'}"
+}

@@ -12584,7 +12584,7 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
-### test/bats/unit/wrapper_env_clash_children_spec.bats (5)
+### test/bats/unit/wrapper_env_clash_children_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
@@ -12593,6 +12593,7 @@ wrong reason.
 | `build.sh test passes TARGET=devel to the pre hook and builds test (#3140)` | - |
 | `build.sh -v keeps BUILDKIT_PROGRESS=plain exported to Compose (#3140)` | - |
 | `every Compose call of build, run, exec and stop gets DRY_RUN with its space and backslash (#3140)` | - |
+| `hooks started after .env.generated is loaded get its DRY_RUN in every wrapper (#3140)` | - |
 
 ### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
 
