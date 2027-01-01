@@ -3954,7 +3954,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (41)
+### test/bats/unit/downstream_image_reclaim_spec.bats (46)
 
 | Test | Description |
 |------|-------------|
@@ -3999,6 +3999,11 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `one prune reads each checkout record only once across images (base#1598)` | - |
 | `prune keeps a proven image when its records are readable but not writable (base#1598)` | - |
 | `prune explains an image whose size alone cannot be read (base#1598)` | - |
+| `project prune protects the expanded quoted image name (base#1598)` | - |
+| `project prune clears inherited image name without replacing the existing claim (base#1598)` | - |
+| `project prune rejects malformed settings before deletion or record replacement (base#1598)` | - |
+| `project prune honors both previous and current claims in preview and execution (base#1598)` | - |
+| `project prune explains a nonempty relative checkout label in both modes (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
@@ -6912,7 +6917,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (61)
+### test/bats/unit/prune_sh_spec.bats (65)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -7033,6 +7038,10 @@ fallback is present.
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `worktree prune respects an exported quoted workspace with expansion and escapes (base#1598)` | - |
+| `worktree prune refuses an explicitly empty workspace despite caller value (base#1598)` | - |
+| `worktree prune ignores caller owner when explicitly cleared (base#1598)` | - |
+| `worktree prune rejects malformed settings before scanning (base#1598)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
