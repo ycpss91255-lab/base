@@ -1427,14 +1427,14 @@ _team_unreadable() {
 
 _interrupt_replacement() {
   export TEMP_DIR BATS_TEST_TMPDIR
-  export _signal="$1"
+  export _signal="$1" _stop_at="${2:-compose.yaml}"
   _old_shm
   echo 'services: {}' | tee "${BATS_TEST_TMPDIR}/compose" > "${TEMP_DIR}/compose.yaml"
   echo 'CUSTOM=original' | tee "${BATS_TEST_TMPDIR}/env" > "${TEMP_DIR}/.env"
   echo 'PREVIOUS=1' | tee "${BATS_TEST_TMPDIR}/previous" > "${TEMP_DIR}/.env.generated"
   mv() {
     command mv "$@" || return 1
-    if [[ "${!#}" == "${TEMP_DIR}/compose.yaml" ]]; then
+    if [[ "${!#}" == "${TEMP_DIR}/${_stop_at}" && ! -e "${BATS_TEST_TMPDIR}/sent" ]]; then
       touch "${BATS_TEST_TMPDIR}/sent"
       kill -s "${_signal}" "$$"
       kill -s "${_signal}" "${BASHPID}"
