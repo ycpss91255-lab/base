@@ -452,11 +452,11 @@ EOF
 }
 
 # why: THE BACKSTOP, and the reason it is a parse rather than a fifth
-# pattern. The writers are line-oriented, so a value spanning physical
-# lines had its FIRST line replaced and the rest left standing:
-# `watchdog_check = """` / `pgrep -f my_node` / `"""` became
+# pattern. The writers are line-oriented, so an array spanning physical
+# lines has its FIRST line replaced and the rest left standing:
+# `watchdog_check = [` / `"pgrep -f my_node",` / `]` becomes
 # `watchdog_check = "pgrep -f other"` above the orphaned body, and the
-# bridge answered `Expected '=' after a key in a key/value pair`. That is
+# bridge refuses the result. That is
 # the fourth shape of one class this branch has fixed -- a commented
 # header declared twice, an empty-array declaration beside new blocks, a
 # literal-quoted key appended as a duplicate, this -- and patching the
@@ -468,19 +468,17 @@ EOF
 @test "_upsert_conf_value: a rewrite the bridge refuses is not promoted, and the file is untouched" {
   cat > "${CONF}" << 'EOF'
 [lifecycle]
-watchdog_check = """
-pgrep -f my_node
-"""
+watchdog_check = [
+  "pgrep -f my_node",
+]
 EOF
   cp "${CONF}" "${TEMP_DIR}/before.toml"
   LOG_FORMAT=json run --separate-stderr _upsert_conf_value "${CONF}" lifecycle watchdog_check 'pgrep -f other'
   assert_refusal 1 conf_write_declined "file=${CONF}" target=lifecycle.watchdog_check
   run diff -u "${TEMP_DIR}/before.toml" "${CONF}"
   assert_success
-  # Still the TOML it was. Asked in JSON mode, not `--kv`: this value
-  # decodes to a string CONTAINING a newline, which the tab-separated
-  # shell view refuses on its own account (see toml_bridge_spec). The
-  # claim here is about the file, not about the stream.
+  # Still the TOML it was. Asked in JSON mode, not `--kv`: the claim
+  # here is about the file, not about the stream.
   run toml_bridge_parse "${CONF}"
   assert_success
 }
