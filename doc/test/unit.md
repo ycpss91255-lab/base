@@ -161,7 +161,7 @@ a refusal as "do not release".
 | `acceptance scaffold: continues when .git lock files vanish during the copy (#3285)` | - |
 | `acceptance scaffold: continues when other files inside .git vanish during the copy (#3285)` | - |
 
-### test/bats/unit/acceptance_tooling_image_spec.bats (8)
+### test/bats/unit/acceptance_tooling_image_spec.bats (9)
 
 | Test | Description |
 |------|-------------|
@@ -173,6 +173,7 @@ a refusal as "do not release".
 | `acceptance tooling: reports tag and removal error without changing exit status (#3307)` | - |
 | `acceptance tooling: builds unpinned and leaves both version files intact (#3307)` | - |
 | `acceptance tooling: rejects unexpected bridge output (#3307)` | - |
+| `acceptance tooling: removal failure does not fail a passing check (#3307)` | - |
 
 ### test/bats/unit/action_ref_agreement_lint_spec.bats (20)
 

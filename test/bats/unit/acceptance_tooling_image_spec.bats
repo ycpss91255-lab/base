@@ -147,3 +147,9 @@ _assert_clean() {
   [[ "${status}" == 1 ]]
   [[ "${output}" == *"toml-bridge printed 'wrong'"* ]]
 }
+
+@test "acceptance tooling: removal failure does not fail a passing check (#3307)" {
+  _run_acceptance first RM_FAIL=yes
+  [[ "${status}" == 42 ]]
+  [[ "${output}" == *"removal denied"* ]]
+}
