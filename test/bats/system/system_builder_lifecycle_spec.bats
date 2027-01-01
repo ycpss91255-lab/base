@@ -11,10 +11,31 @@ setup_file() {
   fi
 }
 
+setup() {
+  OWNER=""
+  DEAD=""
+  RUN_KEY="$(tr -d '-' < /proc/sys/kernel/random/uuid)"
+}
+
+_remove_owner() {
+  local key
+  key="$(docker inspect --type container --format '{{index .Config.Labels "base.system.run"}}' "${OWNER}")" || return 1
+  [[ "${key}" == "${RUN_KEY}" ]] || return 1
+  docker rm -f "${OWNER}" >/dev/null
+}
+
 teardown() {
-  [[ -n "${OWNER:-}" ]] || return 0
-  docker rm -f "${OWNER}" "buildx_buildkit_${DEAD}0" >/dev/null 2>&1 || true
-  docker volume rm "buildx_buildkit_${DEAD}0_state" >/dev/null 2>&1 || true
+  [[ -z "${OWNER:-}" ]] || _remove_owner || true
+  [[ -n "${DEAD:-}" ]] || return 0
+  local node="buildx_buildkit_${DEAD}0" key id
+  key="$(docker volume inspect --format '{{index .Labels "base.system.run"}}' "${node}_state" 2>/dev/null)" || return 0
+  [[ "${key}" == "${RUN_KEY}" ]] || return 0
+  id="$(docker inspect --type container --format '{{.Id}}' "${node}")" || return 0
+  [[ "${id}" =~ ^[0-9a-f]{64}$ ]] || return 0
+  docker inspect --type container --format '{{range .Mounts}}{{println .Name}}{{end}}' "${id}" |
+    grep -Fxq "${node}_state" || return 0
+  docker rm -f "${id}" >/dev/null || return 0
+  docker volume rm "${node}_state" >/dev/null
 }
 
 _nested_run() {
@@ -49,13 +70,21 @@ _left() {
 }
 
 @test "a killed run's builder is reclaimed by the next run, a live run's is not (base#2660)" {
-  DEAD="base-system-dead-${BASE_SYSTEM_BUILDER##*-system-}"
-  OWNER="$(docker run -d --entrypoint sleep "${TEST_TOOLS_IMAGE}" 900)"
-  docker volume create --label "base.system.owner=${OWNER}" "buildx_buildkit_${DEAD}0_state" >/dev/null
+  local candidate="base-system-dead-${RUN_KEY}" id volume
+  [[ "${HOST_UID:-}" =~ ^[0-9]+$ ]]
+  id="$(docker run -d --label "base.system.run=${RUN_KEY}" --entrypoint sleep "${TEST_TOOLS_IMAGE}" 900)"
+  [[ "${id}" =~ ^[0-9a-f]{64}$ ]]
+  OWNER="${id}"
+  volume="buildx_buildkit_${candidate}0_state"
+  docker volume create --label "base.system.owner=${OWNER}" --label "base.system.uid=${HOST_UID}" \
+    --label "base.system.run=${RUN_KEY}" "${volume}" >/dev/null
+  [[ "$(docker volume inspect --format '{{index .Labels "base.system.run"}}' "${volume}")" == "${RUN_KEY}" ]]
+  DEAD="${candidate}"
   BUILDX_CONFIG="${BATS_TEST_TMPDIR}/killed" \
     docker buildx create --name "${DEAD}" --driver docker-container --bootstrap >/dev/null
   [ "$(_left "${DEAD}" | wc -l)" -eq 2 ]
-  docker rm -f "${OWNER}" >/dev/null
+  _remove_owner
+  OWNER=""
 
   run _nested_run true
   echo "${output}"

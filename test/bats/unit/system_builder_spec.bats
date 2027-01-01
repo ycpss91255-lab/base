@@ -12,34 +12,73 @@ setup() {
   perl -e 'use IO::Socket::UNIX; IO::Socket::UNIX->new(Type=>SOCK_STREAM, Local=>$ARGV[0], Listen=>1) or die $!;' "${SYSTEM_DOCKER_SOCK}"
   export TREE="${BATS_TEST_TMPDIR}/repo"
   mkdir -p "${TREE}/test/bats/system"
-  mock_cmd docker '
-printf "%s\n" "$*" >> "${DAEMON}/calls"
-last="${!#}"
-case "$1 $2" in
-  "volume ls") for v in "${DAEMON}"/volume/*; do [[ -s "${v}" ]] && printf "%s\n" "${v##*/}"; done; exit 0 ;;
-  "volume create") printf "%s" "${4#*=}" > "${DAEMON}/volume/${last}" ;;
-  "volume inspect") cat "${DAEMON}/volume/${last}" ;;
-  "volume rm") rm "${DAEMON}/volume/${last}" ;;
-  "buildx inspect") [[ -e "${DAEMON}/builder/${last}" ]] ;;
-  "buildx create")
-    touch "${DAEMON}/builder/$4" "${DAEMON}/container/buildx_buildkit_${4}0"
-    [[ -e "${DAEMON}/volume/buildx_buildkit_${4}0_state" ]] || touch "${DAEMON}/volume/buildx_buildkit_${4}0_state" ;;
-  "buildx rm")
-    [[ -e "${DAEMON}/builder/${last}" ]] || exit 1
-    rm -f "${DAEMON}/builder/${last}" "${DAEMON}/container/buildx_buildkit_${last}0" "${DAEMON}/volume/buildx_buildkit_${last}0_state" ;;
-  "rm -f") rm "${DAEMON}/container/${last}" ;;
-  "inspect --type") cat "${DAEMON}/self" ;;
-  "ps -q")
-    [[ ! -e "${DAEMON}/ps_fails" ]] || exit 1
-    for id in "${DAEMON}"/running/*; do [[ "$*" == *"id=${id##*/}"* ]] && printf "%s\n" "${id##*/}"; done; exit 0 ;;
-esac'
+  export HOST_UID=1001 HOSTNAME=aaaaaaaaaaaa
+  SUITE_PID=""
+  _mock_daemon
   printf 'a%.0s' {1..64} > "${DAEMON}/self"
   touch "${DAEMON}/running/$(cat "${DAEMON}/self")"
 }
 
+_mock_daemon() {
+  mock_cmd docker '
+printf "%s\n" "$*" >> "$DAEMON/calls"
+cd "$DAEMON" || exit 1
+last="${!#}"
+node="buildx_buildkit_${last}0"
+case "$1 $2" in
+  "volume ls")
+    [[ ! -e list_fails ]] || exit 1
+    for v in volume/*; do grep -q "^base.system.owner=" "$v" 2>/dev/null && echo "${v##*/}"; done; exit 0 ;;
+  "volume create")
+    echo "$last" > created_volume
+    [[ ! -e collide ]] || echo base.system.run=foreign > "volume/$last"
+    if [[ ! -e "volume/$last" ]]; then
+      printf "%s\n" "$@" | grep "^base.system\." > "volume/$last"
+    fi
+    echo "$last" ;;
+  "volume inspect")
+    [[ -f "volume/$last" && ! -e "fail-$last" ]] || exit 1
+    while IFS="=" read -r key value; do
+      [[ -z "$key" || "$*" != *"$key"* ]] || echo "$value"
+    done < "volume/$last"; exit 0 ;;
+  "volume rm") rm "volume/$last" ;;
+  "buildx inspect") [[ -e "builder/$last" ]] ;;
+  "buildx create")
+    node="buildx_buildkit_${4}0"
+    touch "builder/$4"
+    [[ ! -e unrelated ]] || echo other > "container/$node"
+    [[ -e "container/$node" ]] || echo "${node}_state" > "container/$node"
+    [[ -e "volume/${node}_state" ]] || touch "volume/${node}_state" ;;
+  "buildx rm")
+    rm "builder/$last" || exit 1
+    [[ "$*" == *--keep-daemon* ]] || rm -f "container/$node" "volume/${node}_state" ;;
+  "rm -f")
+    for c in container/*; do
+      if [[ "$last" == "${c##*/}" || "$last" == "$(sha256sum <<< "${c##*/}" | cut -d" " -f1)" ]]; then rm "$c"; fi
+    done ;;
+  *) docker-query "$@" ;;
+esac'
+  _mock_queries
+}
+
+_mock_queries() {
+  mock_cmd docker-query '
+last="${!#}"
+case "$1" in
+  inspect|container)
+    [[ "$last" == buildx_buildkit_* ]] || { cat self; exit; }
+    [[ -f "container/$last" && ! -e "fail-$last" ]] || exit 1
+    [[ "$*" != *".Id"* ]] || sha256sum <<< "$last" | cut -d" " -f1
+    [[ "$*" != *".Mounts"* ]] || cat "container/$last" ;;
+  ps)
+    [[ ! -e ps_fails ]] || exit 1
+    for id in running/*; do [[ "$*" == *"id=${id##*/}"* ]] && echo "${id##*/}"; done; exit 0 ;;
+esac'
+}
+
 teardown() {
   touch "${DAEMON}/release"
-  wait
+  if [[ -n "${SUITE_PID:-}" ]]; then wait "$SUITE_PID" || true; fi
   cleanup_mock_dir
 }
 
@@ -115,7 +154,8 @@ _assert_interrupted_run_cleans_up() {
 @test "two system runs use different builders and the first to end leaves the other's alone (base#2660)" {
   _suite 'touch "${DAEMON}/started"; until [[ -e "${DAEMON}/release" ]]; do sleep 0.1; done'
   _run_suite > "${DAEMON}/out" 2>&1 3>&- &
-  local _first=$! _held
+  SUITE_PID=$!
+  local _first=$SUITE_PID _held
   timeout 30 bash -c 'until [[ -e "${DAEMON}/started" ]]; do sleep 0.1; done'
   _held="$(_daemon_holds)"
   assert [ -n "${_held}" ]
@@ -130,13 +170,15 @@ _assert_interrupted_run_cleans_up() {
 
   touch "${DAEMON}/release"
   wait "${_first}"
+  SUITE_PID=""
   run _daemon_holds
   assert_output ""
 }
 
 _orphan() {
-  printf '%s' "${2}" > "${DAEMON}/volume/buildx_buildkit_${1}0_state"
-  touch "${DAEMON}/container/buildx_buildkit_${1}0"
+  local node="buildx_buildkit_${1}0"
+  printf '%s\n' "base.system.owner=$2" "base.system.run=${1##*-}" "${3-base.system.uid=1001}" > "${DAEMON}/volume/${node}_state"
+  echo "${node}_state" > "${DAEMON}/container/${node}"
 }
 
 @test "a killed system run's builder is reclaimed by the next run (base#2660)" {
@@ -152,6 +194,7 @@ _orphan() {
   run _daemon_holds
   assert_output --partial "buildx_buildkit_"
 
+  export HOSTNAME=dddddddddddd
   printf 'd%.0s' {1..64} > "${DAEMON}/self"
   touch "${DAEMON}/running/$(cat "${DAEMON}/self")"
   _suite 'true'
@@ -193,20 +236,40 @@ _orphan() {
     buildx_buildkit_template-system0 buildx_buildkit_template-system0_state | sort)"
 }
 
-@test "just test system stops the container it started when the recipe is terminated (base#2660)" {
+_mock_recipe() {
   export TEST_TOOLS_IMAGE=test-tools:spec COMPOSE_PROJECT_NAME=base-spec XDG_RUNTIME_DIR="${BATS_TEST_TMPDIR}"
   mock_cmd docker '
-printf "%s\n" "$*" >> "${DAEMON}/calls"
+printf "%s\n" "$*" >> "$DAEMON/calls"
+cd "$DAEMON" || exit 1
 case "$*" in
   "compose run "*)
-    while (( $# )); do [[ "$1" == --name ]] && printf "%s" "$2" > "${DAEMON}/name"; shift; done
-    touch "${DAEMON}/started"
-    trap "touch \"${DAEMON}/client_stopped\"; exit 143" TERM
-    sleep 60 & wait ;;
+    while (( $# )); do
+      case "$1" in
+        --name) echo "$2" > name ;;
+        --label) echo "$2" > label ;;
+      esac
+      shift
+    done
+    touch present started
+    [[ ! -e conflict ]] || exit 125
+    [[ ! -e query_error ]] || exit 1
+    trap "touch client_stopped; exit 143" TERM
+    sleep 60 >/dev/null 2>&1 3>&- & wait ;;
+  ps*|container\ ls*)
+    [[ -e started ]] || exit 0
+    [[ ! -e query_error ]] || exit 1
+    [[ ! -e conflict && -s label && "$*" == *"label=$(cat label)"* ]] && cat self
+    exit 0 ;;
+  stop*|rm*)
+    [[ "${!#}" != "$(cat name)" && "${!#}" != "$(cat self)" ]] || rm -f present ;;
 esac'
   local _just
   _just="$(command -v just)"
   mock_cmd just '[[ "$1" == docker ]] || exec "'"${_just}"'" "$@"'
+}
+
+@test "just test system stops the container it started when the recipe is terminated (base#2660)" {
+  _mock_recipe
   ( cd /source && exec just test system ) > "${DAEMON}/out" 2>&1 3>&- &
   local _pid=$! _rc=0
   timeout 60 bash -c 'until [[ -e "${DAEMON}/started" ]]; do sleep 0.1; done'
@@ -215,8 +278,8 @@ esac'
   run cat "${DAEMON}/calls"
   assert_output --regexp $'(^|\n)stop '
   assert [ -s "${DAEMON}/name" ]
-  assert_output --partial "stop --time 60 $(cat "${DAEMON}/name")"
-  assert_line "rm -f $(cat "${DAEMON}/name")"
+  assert_output --partial "stop --time 60 $(cat "${DAEMON}/self")"
+  assert_line "rm -f $(cat "${DAEMON}/self")"
   assert_equal "${_rc}" 143
   timeout 10 bash -c 'until [[ -e "${DAEMON}/client_stopped" ]]; do sleep 0.1; done'
 }
