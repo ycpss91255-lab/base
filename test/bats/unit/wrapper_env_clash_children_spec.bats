@@ -34,3 +34,12 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   assert_docker_ran 'compose .* build .*test'
   assert_equal "$(< "${HOOK_LOG}")" 'pre TARGET=devel'$'\n''post build'
 }
+
+@test "build.sh -v keeps BUILDKIT_PROGRESS=plain exported to Compose (#3140)" {
+  seed_env 'BUILDKIT_PROGRESS=plain'
+  run_wrapper build -v
+  assert_success
+  assert_docker_ran 'compose .* build .*devel'
+  run grep -xF 'BUILDKIT_PROGRESS=plain' "${COMPOSE_ENV_LOG}"
+  assert_success
+}
