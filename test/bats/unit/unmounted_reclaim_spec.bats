@@ -356,3 +356,17 @@ _test_sh() {
   _record="$(grep -rlFx -- "${WS}/reports" "${DOCKER_DB}/state")"
   grep -Fx -- base-spec-smoke "${_record}"
 }
+
+@test "test.sh only warns when it cannot record the checkout (base#1598)" {
+  local _status
+  _install_compose_probe
+  touch "${TEMP_DIR}/file"
+  export XDG_STATE_HOME="${TEMP_DIR}/file/state" COMPOSE_STATUS
+  for _status in 0 7; do
+    COMPOSE_STATUS="${_status}"
+    _test_sh _run_via_compose ci 0
+    assert_equal "${status}" "${_status}"
+    assert_equal "$(cat "${DOCKER_DB}/label")" /source
+    assert_output --regexp 'WARN.*(record|checkout)'
+  done
+}
