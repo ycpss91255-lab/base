@@ -2,6 +2,43 @@
 
 Part of the [changelog index](CHANGELOG.md).
 
+## Where the entry goes: the PR body
+
+Write the entry in the PR body, under a level-2 heading that reads exactly
+`Changelog`. Do not edit the files in this directory
+(`doc/adr/00000043-changelog-generated-from-pull-requests.md`).
+
+```markdown
+## Changelog
+
+Category: Removed
+
+What changed, who is affected, and whether it breaks anything.
+```
+
+- **One plain paragraph**, up to 700 characters: no list, sub-heading, table
+  or code fence. GitHub re-wraps the body when it merges, and those would
+  change meaning. No PR number either; the generator appends it.
+- **No section, or an empty one, means no entry.** Leave it empty when a reader
+  need not know about the change.
+- **The category comes from the PR title's type**: `feat` is `Added`, `fix` is
+  `Fixed`, a `!` after the type is `BREAKING`, any other conventional type is
+  `Changed`. An optional first line `Category: <name>`, alone on its line,
+  overrides it, and a title without a type needs it.
+- **Get it right before merging.** The entry is read from the merge commit, so
+  an edit to a merged PR has no effect. The `single-issue-pr` job checks the
+  section; after editing only the body or the title, re-run that job.
+
+`just release changelog-generate <version>` collects the entries when a
+version is released.
+
+**During the switch**, a PR that already hand-wrote its entry in
+`[Unreleased]` stays valid and needs no change. One PR uses one of the two,
+never both: the check refuses a section plus an edit to these files. The rules
+below still hold for those hand-written entries.
+
+## What an entry says
+
 An entry answers two questions: **what changed**, and **does it affect me**.
 Not why, not what was rejected -- the PR body is this repo's canonical
 decision record, the entry already links to it by number, and prose pasted
