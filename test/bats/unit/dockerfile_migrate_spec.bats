@@ -4524,3 +4524,15 @@ _check_smoke_copy() {
   _check_smoke_copy $'FROM alpine AS build\r\r\nCOPY @old/ \\\n  /out/\r\n' $'FROM alpine AS build\r\r\nCOPY @new/shared/ \\\n  /out/\r\nCOPY @new/build/ \\\n  /out/\r\n'
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\r\r\n  /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ \\\r\r\n  /out/\nCOPY @new/build/ \\\r\r\n  /out/\n'
 }
+
+@test "explicit COPY detection still stops at comments and blank continuations (#3129)" {
+  local _gap
+  for _gap in '# note' ''; do
+    printf 'COPY .base/script/docker/_lib.sh \\\n%s\n  /lint/\n' "${_gap}" > "${DF}"
+    run bash -c "$(_src); _migrate_explicit_copy_detect '${DF}'"
+    assert_failure 1
+  done
+  printf '# note \\\nCOPY .base/script/docker/_lib.sh /lint/\n' > "${DF}"
+  run bash -c "$(_src); _migrate_explicit_copy_detect '${DF}'"
+  assert_success
+}
