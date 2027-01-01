@@ -96,6 +96,14 @@ _assert_not_converted_named() {
   assert [ -f compose.yaml ]
 }
 
+_assert_settings_named_once() {
+  run grep -F resources.shm_size <<< "${output}"
+  assert_success
+  assert_equal "${#lines[@]}" 1
+  assert_output --partial environment.env_1
+  _assert_old_kept
+}
+
 @test "the first build uses the settings of .setup.conf.local (base#2853)" {
   _never_set_up
   _old
@@ -150,6 +158,20 @@ _assert_not_converted_named() {
   _old_unconvertible
   _wrapper_ok run
   _assert_not_converted_named
+}
+
+@test "build names the settings of a .setup.conf.local it cannot convert once (base#2853)" {
+  _set_up
+  _old_unconvertible
+  _wrapper_ok build
+  _assert_settings_named_once
+}
+
+@test "run names the settings of a .setup.conf.local it cannot convert once (base#2853)" {
+  _set_up
+  _old_unconvertible
+  _wrapper_ok run
+  _assert_settings_named_once
 }
 
 @test "build names the effective local file once when setup.toml changes (base#2853)" {
