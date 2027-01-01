@@ -359,3 +359,29 @@ _other_new_repo_paths() {
   assert_equal "$(_files_outside_base)" \
     "$({ bash "${INIT}" --list-installed-paths; _seeded_paths; _other_new_repo_paths; } | LC_ALL=C sort -u)"
 }
+
+_plant_seeded_files() {
+  local _p
+  while IFS= read -r _p; do
+    mkdir -p "${CONSUMER}/$(dirname -- "${_p}")"
+    printf 'written by the repo owner: %s\n' "${_p}" > "${CONSUMER}/${_p}"
+    chmod 750 "${CONSUMER}/${_p}"
+    [[ "${_p}" != script/entrypoint.sh ]] || chmod 640 "${CONSUMER}/${_p}"
+  done
+}
+
+@test "without a root Dockerfile init keeps the contents and modes of all nine project files (base#1737)" {
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/own"
+  _seeded_paths | _plant_seeded_files
+  git -C "${CONSUMER}" add -A
+  git -C "${CONSUMER}" commit -q -m "consumer with its own project files"
+  local _want
+  _want="$(_seeded_paths | _describe_paths)"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  assert_equal "$(_seeded_paths | _describe_paths)" "${_want}"
+  run bash "${INIT}"
+  assert_success
+  assert_equal "$(_seeded_paths | _describe_paths)" "${_want}"
+}
