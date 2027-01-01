@@ -232,6 +232,13 @@ prune -y --worktree-orphans
 EOF
 }
 
+@test "exec.sh --lang keeps the requested language when .env.generated has _LANG (#3140)" {
+  seed_env "_LANG=en"
+  run_wrapper exec --lang zh-TW ls
+  assert_failure 1
+  assert_output --partial "服務 'devel'（專案 'mockproj'）未在執行中。"
+}
+
 @test "docker compose sees the configured value over the caller's for names the wrappers use (#3140)" {
   export SERVICE_RUNNING=true
   local _name _wrapper

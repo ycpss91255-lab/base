@@ -12580,7 +12580,7 @@ wrong reason.
 | `prune.sh -y --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
 | `prune.sh --dry-run changes nothing when .env.generated has DRY_RUN=false and ASSUME_YES=true (#3140)` | - |
 
-### test/bats/unit/wrapper_env_clash_options_spec.bats (26)
+### test/bats/unit/wrapper_env_clash_options_spec.bats (27)
 
 | Test | Description |
 |------|-------------|
@@ -12608,6 +12608,7 @@ wrong reason.
 | `run.sh runs build.sh test only when --build is given, whatever PRE_BUILD .env.generated has (#3140)` | - |
 | `run.sh opens bash when .env.generated has CMD_ARGS (#3140)` | - |
 | `every wrapper keeps the -C directory when .env.generated has FILE_PATH (#3140)` | - |
+| `exec.sh --lang keeps the requested language when .env.generated has _LANG (#3140)` | - |
 | `docker compose sees the configured value over the caller's for names the wrappers use (#3140)` | - |
 | `values the wrappers read from .env.generated win over the caller's environment (#3140)` | - |
 
