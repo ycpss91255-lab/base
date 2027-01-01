@@ -466,3 +466,61 @@ _assert_only_missing_created() {
   assert_output --partial "**3 tests** total"
   assert_line "### ${_spec} (3)"
 }
+
+@test "without a root Dockerfile init names each kept project file once and does not call it created (base#1737)" {
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/named"
+  _seeded_paths | _plant_seeded_files
+  ln -sf "${BATS_TEST_TMPDIR}/nowhere" "${CONSUMER}/doc/README.ja.md"
+  mv "${CONSUMER}/doc/README.zh-CN.md" "${CONSUMER}/doc/own.md"
+  ln -s own.md "${CONSUMER}/doc/README.zh-CN.md"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  local _p _bad=""
+  while IFS= read -r _p; do
+    [[ "$(grep -cF -- "Keeping your own ${_p}" <<<"${output}")" == 1 ]] \
+      || _bad+="not named once: ${_p}"$'\n'
+    ! grep -F -- "${_p}" <<<"${output}" | grep -q 'Created' \
+      || _bad+="called created: ${_p}"$'\n'
+  done < <(_seeded_paths)
+  assert_equal "${_bad}" ""
+  refute_line --regexp 'Created .*translations'
+  refute_output --partial "follow base updates"
+}
+
+@test "the README and its translations are reported kept or created separately (base#1737)" {
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/readme"
+  printf 'README.md\n' | _plant_seeded_files
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  assert_output --partial "Keeping your own README.md"
+  refute_output --partial "Keeping your own doc/"
+  refute_line --regexp 'Created README\.md'
+
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/translations"
+  printf 'doc/README.%s.md\n' zh-TW zh-CN ja | _plant_seeded_files
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  assert_output --partial "Keeping your own doc/README.zh-TW.md"
+  assert_output --partial "Keeping your own doc/README.zh-CN.md"
+  assert_output --partial "Keeping your own doc/README.ja.md"
+  refute_output --partial "Keeping your own README.md"
+  assert_line --regexp 'Created README\.md'
+  refute_line --regexp 'Created .*(translations|doc/README)'
+}
+
+@test "a kept project file is logged as init_user_file_kept with its path (base#1737)" {
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/logged"
+  _seeded_paths | _plant_seeded_files
+  cd "${CONSUMER}"
+  LOG_FORMAT=json run bash "${INIT}"
+  assert_success
+  local _p _bad=""
+  while IFS= read -r _p; do
+    grep -F '"init_user_file_kept"' <<<"${output}" \
+      | grep -qE "\"path\": ?\"${_p//./\\.}\"" || _bad+="${_p}"$'\n'
+  done < <(_seeded_paths)
+  assert_equal "${_bad}" ""
+}
