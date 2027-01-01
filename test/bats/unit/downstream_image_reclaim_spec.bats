@@ -530,3 +530,13 @@ _sweep() {
   assert_success
   _assert_removed myproj-smoke:latest
 }
+
+@test "interrupted record writes do not block proven removals (base#1598)" {
+  local _file
+  _gone_image proven
+  _file="$(find "${XDG_STATE_HOME}" -type f)"
+  echo partial > "${_file%/*}/.record.abcdefgh"
+  _prune
+  assert_success
+  _assert_removed "${REF}"
+}
