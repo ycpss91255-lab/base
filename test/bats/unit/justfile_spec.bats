@@ -484,6 +484,41 @@ _assert_lists_every_namespace() {
   [[ -z "${_bad}" ]] || fail "${_bad}"
 }
 
+_copy_justfiles_without_run_on_comments() {
+  local _root="${1}" _dir="${2}" _file _copy
+  while IFS= read -r _file; do
+    _copy="${_dir}/${_file#"${_root}/"}"
+    mkdir -p "${_copy%/*}"
+    awk '
+      function flush(  i) {
+        if (n < 2 || block[n - 1] ~ /^#[[:space:]]*$/ || block[n - 1] ~ /[.!?:][")`\047]*$/)
+          for (i = 1; i <= n; i++) print block[i]
+        n = 0
+      }
+      /^#/ { block[++n] = $0; next }
+      { flush(); print }
+      END { flush() }
+    ' "${_file}" > "${_copy}" || return 1
+  done < <(find "${_root}/justfile" "${_root}/script" -name 'justfile*')
+}
+
+@test "just --list: no summary continues the comment line above it (#2727)" {
+  command -v just > /dev/null 2>&1 \
+    || skip "this test-tools image has no just (older pinned TEST_TOOLS_IMAGE)"
+  local _before _after _recipe _summary _bad=''
+  _copy_justfiles_without_run_on_comments /source "${BATS_TEST_TMPDIR}/repo" \
+    || fail "could not copy the justfiles"
+  _before="$(_just_list_summaries /source)" || fail "just --list failed"
+  _after="$(_just_list_summaries "${BATS_TEST_TMPDIR}/repo")" \
+    || fail "just --list failed without the run-on comments"
+  _assert_lists_every_namespace "${_after}"
+  assert_equal "$(cut -f1 <<< "${_after}")" "$(cut -f1 <<< "${_before}")"
+  while IFS=$'\t' read -r _recipe _summary; do
+    [[ -n "${_summary}" ]] || _bad+="${_recipe}: continues the line above, or has no summary"$'\n'
+  done <<< "${_after}"
+  [[ -z "${_bad}" ]] || fail "${_bad}"
+}
+
 # _just_docker_sandbox <dir> -- base's own root entry plus the `docker`
 # namespace, with every wrapper replaced by a recorder that writes one
 # argument per line to <dir>/.dispatch_log and starts no container. The
