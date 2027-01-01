@@ -1028,3 +1028,15 @@ _check_local_hard_link() {
 @test "deploy flow: preserve .env.local hard linked to config/camera.yaml (#2925)" {
   _check_local_hard_link config/camera.yaml
 }
+
+@test "deploy flow: reject .env.local pointing to a missing checksum record (#2925)" {
+  rm "$BUNDLE/.generated.sha256"
+  ln -sf .generated.sha256 "$BUNDLE/.env.local"
+  _reject_record_path '[Ll]ink|[Pp]oint|[Rr]esolv'
+}
+
+@test "deploy flow: reject .env.local pointing to the record when the output path has a link (#2925)" {
+  ln -s "$REPO/deploy" "$TMP_ROOT/alias"
+  BUNDLE="$TMP_ROOT/alias/${BUNDLE##*/}"
+  _reject_local_record_link .generated.sha256
+}

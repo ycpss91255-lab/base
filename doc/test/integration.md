@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **951 tests**.
+Integration specs under `test/bats/integration/`: **953 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1219,7 +1219,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (64)
+### test/bats/integration/deploy_bundle_flow_spec.bats (66)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1296,6 +1296,8 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: preserve .env.local hard linked to .generated.sha256 (#2925)` | - |
 | `deploy flow: preserve .env.local hard linked to image.tar.xz (#2925)` | - |
 | `deploy flow: preserve .env.local hard linked to config/camera.yaml (#2925)` | - |
+| `deploy flow: reject .env.local pointing to a missing checksum record (#2925)` | - |
+| `deploy flow: reject .env.local pointing to the record when the output path has a link (#2925)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 
