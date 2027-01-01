@@ -636,3 +636,28 @@ _assert_old_used_after_repair() {
   run grep -F 777m "${TEMP_DIR}/${_NEW}"
   assert_failure
 }
+
+@test "apply honors legacy settings without setup.toml (base#2853)" {
+  _old '[network]' 'ipc = private' '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok apply
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in 777m compose.yaml
+}
+
+@test "set --local honors legacy settings without setup.toml (base#2853)" {
+  _old '[network]' 'ipc = private' '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok set --local network.ipc shareable
+  _ok apply
+  _assert_in 777m compose.yaml
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "add --local honors legacy settings without setup.toml (base#2853)" {
+  _old '[network]' 'ipc = private' '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok add --local environment.env NEW_TWO=two
+  _ok apply
+  _assert_in 777m compose.yaml
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in "NEW_TWO='two'" .env
+}
