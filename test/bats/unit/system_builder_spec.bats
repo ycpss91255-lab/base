@@ -486,3 +486,49 @@ _stopped() {
   assert_equal "$(_daemon_holds)" "$held"
   assert_output --partial ci_system_builder_kept
 }
+
+@test "reclaim warns when volume listing fails (base#2660)" {
+  _stopped
+  touch "$DAEMON/list_fails"
+  run _run_suite
+  assert [ -f "$DAEMON/volume/${NODE}_state" ]
+  assert [ -f "$DAEMON/container/$NODE" ]
+  assert_output --partial ci_system_builder_kept
+  assert_output --regexp '(list|query|查詢)'
+  assert_output --regexp '(fail|error|失敗)'
+}
+
+@test "reclaim warns when the owner state is unknown (base#2660)" {
+  _stopped
+  touch "$DAEMON/ps_fails"
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "reclaim warns when volume inspection fails (base#2660)" {
+  _stopped
+  touch "$DAEMON/fail-${NODE}_state"
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "reclaim warns when the owner label is empty (base#2660)" {
+  _stopped
+  _orphan base-system-killed-1 ""
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "reclaim keeps the container when mount inspection fails (base#2660)" {
+  _stopped
+  touch "$DAEMON/fail-$NODE"
+  run _run_suite
+  _assert_kept "$NODE"
+}
+
+@test "reclaim leaves a container mounted elsewhere (base#2660)" {
+  _stopped
+  echo other > "$DAEMON/container/$NODE"
+  run _run_suite
+  _assert_kept "$NODE"
+}
