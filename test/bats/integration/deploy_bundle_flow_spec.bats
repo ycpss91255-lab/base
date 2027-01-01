@@ -274,3 +274,240 @@ SH
   [ -f "${_sentinel}/marker" ]
   [[ "${output}" == *"refusing to remove unexpected work dir"* ]]
 }
+
+@test "deploy flow: re-running deploy keeps existing .env.local content and mode (#2851)" {
+  [ -f "${BUNDLE}/.env.local" ]
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  chmod 600 "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(stat -c '%a' "${BUNDLE}/.env.local")" "600"
+  refute [ -e "${BUNDLE}/.env.local.bak" ]
+}
+
+@test "deploy flow: re-running deploy backs up modified config/ file and prints backup path (#2851)" {
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  [ -f "${BUNDLE}/config/camera.yaml.bak" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak")" "site: mine"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  assert_output --partial "${BUNDLE}/config/camera.yaml.bak"
+}
+
+@test "deploy flow: repeated deploy keeps earlier config/ backup and creates a new numbered backup (#2851)" {
+  printf 'site: first\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  printf 'site: second\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  [ -f "${BUNDLE}/config/camera.yaml.bak" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak")" "site: first"
+  [ -f "${BUNDLE}/config/camera.yaml.bak.1" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak.1")" "site: second"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  assert_output --partial "${BUNDLE}/config/camera.yaml.bak.1"
+}
+
+@test "deploy flow: re-running deploy does not back up an unchanged config/ file (#2851)" {
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  refute_output --partial "camera.yaml.bak"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "baked-default"
+  run find "${BUNDLE}/config" -name 'camera.yaml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 0
+}
+
+@test "deploy flow: --dry-run does not modify user files or create config/ backups (#2851)" {
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --dry-run
+  assert_success
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "site: mine"
+  run find "${BUNDLE}/config" -name 'camera.yaml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 0
+}
+
+@test "deploy flow: backup write failure exits non-zero and leaves existing bundle files untouched (#2851)" {
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" "/etc/app/lidar.yaml" \
+    > "${REPO}/config/camera/deploy.manifest"
+  local _out="${TMP_ROOT}/out"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  printf 'SITE_TOKEN=mine\n' > "${_out}/.env.local"
+  printf 'camera: mine\n' > "${_out}/config/camera.yaml"
+  printf 'lidar: mine\n' > "${_out}/config/lidar.yaml"
+  printf 'OLD-COMPOSE\n' > "${_out}/compose.yaml"
+  cat > "${SHIM}/cp" <<SH
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  case "\${_a}" in
+    */lidar.yaml.bak|*/lidar.yaml.bak.[0-9]*) exit 1 ;;
+  esac
+done
+PATH="\${PATH#${SHIM}:}" exec cp "\$@"
+SH
+  chmod +x "${SHIM}/cp"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_failure
+  assert_equal "$(cat "${_out}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${_out}/config/camera.yaml")" "camera: mine"
+  assert_equal "$(cat "${_out}/config/lidar.yaml")" "lidar: mine"
+  assert_equal "$(cat "${_out}/compose.yaml")" "OLD-COMPOSE"
+  refute [ -e "${_out}/config/lidar.yaml.bak" ]
+}
+
+@test "deploy flow: generated README documents config/ backup on bundle update (#2851)" {
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  run cat "${BUNDLE}/README"
+  assert_success
+  assert_output --partial ".env.local"
+  assert_output --partial "config/"
+  assert_output --regexp '(\.bak|[Bb]ack(ed[[:space:]]+)?up)'
+}
+
+@test "deploy flow: re-running deploy backs up only the config/ file that changed (#2851)" {
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" "/etc/app/lidar.yaml" \
+    > "${REPO}/config/camera/deploy.manifest"
+  local _out="${TMP_ROOT}/out"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  printf 'camera: mine\n' > "${_out}/config/camera.yaml"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  assert_output --partial "${_out}/config/camera.yaml.bak"
+  refute_output --partial "lidar.yaml.bak"
+  assert_equal "$(cat "${_out}/config/camera.yaml.bak")" "camera: mine"
+  assert_equal "$(cat "${_out}/config/camera.yaml")" "baked-default"
+  assert_equal "$(cat "${_out}/config/lidar.yaml")" "baked-default"
+  run find "${_out}/config" -name 'lidar.yaml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 0
+}
+
+@test "deploy flow: re-running deploy recreates a missing .env.local template (#2851)" {
+  rm "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  run cat "${BUNDLE}/.env.local"
+  assert_success
+  assert_output --partial "ROS_DOMAIN_ID=42"
+}
+
+@test "deploy flow: a failed backup of the other config/ file also leaves every existing file untouched (#2851)" {
+  printf '%s\n' "[runtime]" "/etc/app/camera.yaml" "/etc/app/lidar.yaml" \
+    > "${REPO}/config/camera/deploy.manifest"
+  local _out="${TMP_ROOT}/out" _f _before _after
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_success
+  for _f in .env .env.local README compose.yaml deploy.sh image.tar.xz \
+    config/camera.yaml config/lidar.yaml; do
+    printf 'existing %s\n' "${_f}" > "${_out}/${_f}"
+  done
+  _before="$(cd "${_out}" && find . -type f ! -name '*.bak*' -exec sha256sum {} + | sort)"
+  cat > "${SHIM}/cp" <<SH
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  case "\${_a}" in
+    */camera.yaml.bak|*/camera.yaml.bak.[0-9]*) exit 1 ;;
+  esac
+done
+PATH="\${PATH#${SHIM}:}" exec cp "\$@"
+SH
+  chmod +x "${SHIM}/cp"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_failure
+  assert_output --partial "${_out}/config/camera.yaml.bak"
+  _after="$(cd "${_out}" && find . -type f ! -name '*.bak*' -exec sha256sum {} + | sort)"
+  assert_equal "${_after}" "${_before}"
+  refute [ -e "${_out}/config/camera.yaml.bak" ]
+}
+
+@test "deploy flow: the built-in fallback README documents config/ backup on bundle update (#2851)" {
+  mkdir -p "${TMP_ROOT}/dist/script/docker/wrapper"
+  cp /source/dist/setup.toml "${TMP_ROOT}/dist/setup.toml"
+  _SETUP_SCRIPT_DIR="${TMP_ROOT}/dist/script/docker/wrapper"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  run cat "${BUNDLE}/README"
+  assert_success
+  assert_output --partial "Self-contained deploy of the image fielddemo:runtime-v0.0.1"
+  assert_output --partial ".env.local"
+  assert_output --partial "config/"
+  assert_output --regexp '(\.bak|[Bb]ack(ed[[:space:]]+)?up)'
+}
+
+@test "deploy flow: re-running deploy fails when existing .env.local is a directory (#2851)" {
+  rm -f "${BUNDLE}/.env.local"
+  mkdir "${BUNDLE}/.env.local"
+  printf 'keep\n' > "${BUNDLE}/.env.local/marker"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_failure
+  [ -d "${BUNDLE}/.env.local" ]
+  assert_equal "$(cat "${BUNDLE}/.env.local/marker")" "keep"
+}
+
+@test "deploy flow: re-running deploy fails when existing .env.local is a broken symlink (#2851)" {
+  local _missing="${TMP_ROOT}/missing/env.local"
+  rm -f "${BUNDLE}/.env.local"
+  ln -s "${_missing}" "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_failure
+  [ -L "${BUNDLE}/.env.local" ]
+  assert_equal "$(readlink "${BUNDLE}/.env.local")" "${_missing}"
+  refute [ -e "${_missing}" ]
+}
+
+@test "deploy flow: re-running deploy keeps a valid .env.local symlink and its target content (#2851)" {
+  local _target="${TMP_ROOT}/shared.env.local"
+  printf 'SITE_TOKEN=linked\n' > "${_target}"
+  rm -f "${BUNDLE}/.env.local"
+  ln -s "${_target}" "${BUNDLE}/.env.local"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_success
+  [ -L "${BUNDLE}/.env.local" ]
+  assert_equal "$(readlink "${BUNDLE}/.env.local")" "${_target}"
+  assert_equal "$(cat "${_target}")" "SITE_TOKEN=linked"
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=linked"
+}
+
+@test "deploy flow: mkdir failure on output dir preserves exit code rc=143 (#2851)" {
+  local _out="${TMP_ROOT}/out-mkdir-fail"
+  cat > "${SHIM}/mkdir" <<SH
+#!/usr/bin/env bash
+for _a in "\$@"; do
+  if [[ "\${_a}" == "${_out}" ]]; then
+    exit 143
+  fi
+done
+PATH="\${PATH#${SHIM}:}" exec mkdir "\$@"
+SH
+  chmod +x "${SHIM}/mkdir"
+  run _setup_deploy --base-path "${REPO}" --stage runtime --output "${_out}" -y
+  assert_output --partial "rc=143"
+  refute_output --partial "(rc=1)"
+  assert_equal "${status}" 143
+  refute [ -e "${_out}" ]
+}
+
+@test "deploy flow: backup path occupied by a directory exits non-zero and leaves existing files untouched (#2851)" {
+  printf 'SITE_TOKEN=mine\n' > "${BUNDLE}/.env.local"
+  printf 'site: mine\n' > "${BUNDLE}/config/camera.yaml"
+  printf 'OLD-COMPOSE\n' > "${BUNDLE}/compose.yaml"
+  mkdir "${BUNDLE}/config/camera.yaml.bak"
+  printf 'keep-dir\n' > "${BUNDLE}/config/camera.yaml.bak/marker"
+  run _setup_deploy --base-path "${REPO}" --stage runtime -y
+  assert_failure
+  assert_output --partial "${BUNDLE}/config/camera.yaml.bak"
+  assert_equal "$(cat "${BUNDLE}/.env.local")" "SITE_TOKEN=mine"
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml")" "site: mine"
+  assert_equal "$(cat "${BUNDLE}/compose.yaml")" "OLD-COMPOSE"
+  [ -d "${BUNDLE}/config/camera.yaml.bak" ]
+  assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak/marker")" "keep-dir"
+}

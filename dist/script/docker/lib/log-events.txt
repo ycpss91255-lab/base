@@ -305,6 +305,7 @@ interval_migration_declined
 # which is the half the consumer has to be able to disagree with.
 lifecycle_restart_default_migrated
 lifecycle_init_invalid
+security_privileged_invalid
 lifecycle_restart_invalid
 
 # gitignore.sh (managed .gitignore blocks; emitted under the init service

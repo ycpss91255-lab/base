@@ -54,7 +54,7 @@ var validators = map[string]rule{
 	"deploy.runtime":                  {valid: validRuntime, kinds: kindsString},
 	"deploy.dri_groups":               {valid: validDRIGroups, kinds: kindsString},
 	"gui.mode":                        {valid: validDetectMode, kinds: kindsString},
-	"security.privileged":             {valid: validBool, kinds: kindsBool},
+	"security.privileged":             {valid: validBool, kinds: kindsBool, validateEmpty: true},
 	"resources.shm_size":              {valid: shmSize, kinds: kindsString},
 	"lifecycle.restart":               {valid: validRestart, kinds: kindsString},
 	"lifecycle.init":                  {valid: validBool, kinds: kindsBool},
@@ -151,15 +151,6 @@ func Validate(section, key, text string) error {
 	return &ValueError{Event: "conf_value_invalid", Section: section, Key: key, Text: text}
 }
 
-// kindRefused reports whether s is outside the type of section.key
-// (ADR-00000039: a value outside its field's type is refused at load,
-// base#1314). A key whose kinds are more than the string kind, a bool or
-// an int key or gpu_count's string|int, takes only its kinds, so
-// `privileged = "true"` and `max_file = 3.0` are refused although
-// schema.sh passes their text. Any other key takes any scalar kind and is
-// judged on its text (ADR-00000039 l.121: a date or a number in a string
-// field is an accepted spelling). The empty string stays the default
-// empty policy's at a typed key, as schema.sh accepts it there.
 func kindRefused(section, key string, s Scalar) bool {
 	r, ok := canonical(section, key)
 	if !ok || slices.Equal(r.kinds, kindsString) || slices.Contains(r.kinds, s.Kind) {

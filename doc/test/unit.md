@@ -1331,6 +1331,18 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
+### test/bats/unit/changelog_workflow_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `self-test.yaml: single-issue-pr checks the changelog section on a pull request only (base#2206)` | - |
+| `self-test.yaml: the changelog step reads the live title, body and files (base#2206)` | - |
+| `self-test.yaml: a PR that still hand-writes its entry passes the changelog step (base#2206)` | - |
+| `self-test.yaml: a PR with no section or an empty one passes and the step says it adds no entry (base#3280)` | - |
+| `pull_request_template: holds an empty changelog section that adds no entry (base#2206)` | - |
+| `self-test.yaml: a badly written section fails the changelog step, which says how to write it (base#3280)` | - |
+| `self-test.yaml: the changelog step is given the token, the repo and the number of its own PR (base#3280)` | - |
+
 ### test/bats/unit/check_selection_spec.bats (38)
 
 classify gave every heavy job one answer, code_changed, so a PR that touched
@@ -1416,7 +1428,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (37)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
@@ -1451,6 +1463,8 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: two offending commits in one range are both listed (base#1989)` | The output has to list every offending commit, not the first one. A check that exited on its first hit would name only one of two offenders, so this pins both shas with their marker labels in one range (base#1989). |
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
+| `check_commit_attribution.sh: a range whose middle commit cannot be read fails and says the commits cannot be listed (base#3249)` | - |
+| `check_commit_attribution.sh: a range whose base and head are the same commit passes with a zero count (base#3249)` | - |
 | `check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)` | - |
 | `check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)` | - |
 | `check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)` | - |
@@ -2030,7 +2044,7 @@ hint, default `$SHELL` detection, and uninstall.
 | `install zsh fails with a read error and keeps _just when cmp exits 2 (#2956)` | - |
 | `install replaces a symbolic link even to the same content, for every shell (#2956)` | - |
 
-### test/bats/unit/compose_emit/blocks_spec.bats (42)
+### test/bats/unit/compose_emit/blocks_spec.bats (43)
 
 Covers the per-service compose emitter (`_emit_stage_service`) and its
 shared leaf-emitter sub-seams, hoisted out of `generate_compose_yaml`
@@ -2067,6 +2081,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_tmpfs_block: empty omits; entries emit tmpfs list` | tmpfs |
 | `_emit_tmpfs_block: items parse back as the exact input string (base#1651)` | base#1651 -- tmpfs items are written by their own loop, so a value with YAML syntax in it or an implicit non-string type must also parse back as the exact input string, not only the caps lists. |
 | `_emit_group_add_block: gated on gui AND non-empty groups; emits quoted gids` | #496 group_add |
+| `_emit_group_add_block: omit whitespace-only groups and keep a leading-space GID (base#3008)` | - |
 | `_emit_group_add_block: words parse back as the exact input string (base#1651)` | - |
 | `_emit_user_build_args: empty omits; entries emit KEY: ${KEY} pairs` | build args |
 | `_logging_svc_kv: seeds from global then overlays per-service (key-level merge)` | logging merge |
@@ -3320,7 +3335,7 @@ not inherit it.
 |------|-------------|
 | `nested driver tests leave a caller-named COVERAGE_LOCAL_WORKDIR untouched (base#1420)` | the sentinel stands for the parent's evidence. Any write to the named dir, a truncated log-1 or a slice dir the nested run created, is the leak. |
 
-### test/bats/unit/deploy_compose_spec.bats (18)
+### test/bats/unit/deploy_compose_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -3329,6 +3344,7 @@ not inherit it.
 | `_generate_resolved_compose: binds each tunable-manifest file mount-wins over the baked default (#833)` | tunable binds |
 | `_generate_resolved_compose: a tunable bind is read-only unless the manifest declared rw (#870)` | :ro default, :rw when declared |
 | `_generate_resolved_compose: carries the deployed stage's resolved params (privileged/gpu/devices) (#832)` | per-stage params |
+| `_generate_resolved_compose: forced GUI omits group_add for whitespace-only dri_groups (base#3008)` | - |
 | `_generate_resolved_compose: follows the stage -- gui off headless, gui force emits X11 (#832)` | follow-stage GUI |
 | `_generate_resolved_compose: per-stage [stage:runtime] override is applied (#832)` | per-stage override |
 | `_generate_resolved_compose: shm_size + ipc emitted as literals under non-host ipc (#832)` | ipc/shm literals |
@@ -4407,7 +4423,7 @@ Time anchor: created_at 2026-11-28T10:00:00Z is epoch 1795860000 (taken from
 | `generated-workflow-actions: a generator that is not named *.sh is scanned (#987)` | A *.sh glob is a roster of file shapes, and the non-vacuity backstop cannot notice the gap because the one known generator keeps the count at 1 |
 | `generated-workflow-actions: ignores an UNTRACKED generator (#987)` | This driver shares the pin registry's walk, so an untracked generator is outside its population too -- one population, not two that can drift (#987) |
 
-### test/bats/unit/ghcr_cleanup_yaml_spec.bats (44)
+### test/bats/unit/ghcr_cleanup_yaml_spec.bats (48)
 
 Structural assertions for this repo's GHCR package-DELETION surface, DERIVED
 from `.github/workflows/` by the deletion operation a workflow performs
@@ -4436,12 +4452,6 @@ header names both on purpose, to say why they are absent.
 `older-than` keeps a retention window, `exclude-tags` preserves the tags
 downstream Dockerfiles pin, `validate` surfaces a lost platform child in the
 log, and the tagged / partial-image rules stay off.
-
-- **Dry-run defaults.** Enforcement is opt-in through the
-`GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run deletes
-nothing until a human has read a dry run. `dry-run` is resolved in a step
-rather than an `a && b || c` expression, because that idiom collapses to `c`
-exactly on the dispatch-with-dry-run-false branch.
 
 - **Scope and pinning.** One owner, one package, no wildcard expansion; the
 action pinned to an immutable commit SHA rather than a floating tag a third
@@ -4481,11 +4491,15 @@ party can move under a job holding `packages: write`.
 | `ghcr-cleanup.yaml: keeps a retention window via older-than` | Without it, a run overlapping a release eats the by-digest pushes pre-merge |
 | `ghcr-cleanup.yaml: preserves the tags downstream consumers pin` | `latest`, `main` and the `v*` series are a strict preserve list |
 | `ghcr-cleanup.yaml: enables the post-run multi-arch validate scan` | A lost platform child shows in the log, not at someone's `docker pull` |
-| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | The rollout safety net cannot be removed by flipping one literal |
+| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | Hardcoding false bypasses the schedule pause and manual preview |
 | `ghcr-cleanup.yaml: workflow_dispatch dry-run input defaults to true` | A manual run previews unless the operator asks otherwise |
-| `ghcr-cleanup.yaml: scheduled runs stay dry until GHCR_CLEANUP_ENFORCE opts in` | An unfinished rollout costs sprawl, never a broken tag |
 | `ghcr-cleanup.yaml: a dispatch deletes only on a literal false, not on anything-but-true` | Fail-safe, not fail-open: an unexpected input value resolves to dry-run |
+| `ghcr-cleanup.yaml: a dispatch ignores the schedule pause switch` | - |
 | `ghcr-cleanup.yaml: resolves dry-run in a step, not an && \|\| expression` | `a && b \|\| c` collapses to `c` on the one branch that deletes |
+| `ghcr-cleanup.yaml: scheduled cleanup deletes by default` | - |
+| `ghcr-cleanup.yaml: events other than schedule and workflow_dispatch stay dry` | - |
+| `ghcr-cleanup.yaml: paused cleanup warns and stays dry` | - |
+| `ghcr-cleanup.yaml: unknown enforcement warns and stays dry` | - |
 | `ghcr-cleanup.yaml: targets exactly the test-tools package` | One owner, one package: the one base publishes and owns |
 | `ghcr-cleanup.yaml: does not enable wildcard package expansion` | `expand-packages` would widen this to every package in the org |
 | `ghcr-cleanup.yaml: runs on a cron schedule` | The job is scheduled, not merely dispatchable |
@@ -9336,6 +9350,20 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
 
+### test/bats/unit/setup_privileged_empty_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `apply defaults missing privileged to false without warning (#2669)` | - |
+| `apply keeps explicit false without warning (#2669)` | - |
+| `apply inherits true when the stage omits privileged (#2669)` | - |
+| `apply inherits true when the stage clears privileged (#2669)` | - |
+| `set rejects empty security.privileged without changing setup.toml (#2669)` | - |
+| `apply warns once and uses false for empty privileged in English (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Traditional Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Simplified Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Japanese (#2669)` | - |
+
 ### test/bats/unit/setup_set_comments_spec.bats (17)
 
 | Test | Description |
@@ -10309,7 +10337,7 @@ the resolved subtree root means "this is the base template source itself".
 | `just template new delivers the --lang value to new.sh on either side of the name` | - |
 | `just template new --lang zh-TW and zh-CN print the message in the requested script` | - |
 
-### test/bats/unit/template_spec.bats (189)
+### test/bats/unit/template_spec.bats (198)
 
 | Test | Description |
 |------|-------------|
@@ -10458,6 +10486,15 @@ the resolved subtree root means "this is the base template source itself".
 | `Dockerfile.example: every apt-retry.sh call sits on a FROM chain that copies the helper and 80-base-retries (base#1602)` | the retry helper and the `Acquire::Retries` config only help a layer whose image has them: a stage built from a fresh ${BASE_IMAGE} (the commented runtime-base) inherits nothing sys copied in, so its apt layer could not run the helper, base#1602. Every helper call, live and commented, must sit on a FROM chain that COPYs both files first; the design's config literal is `Acquire::Retries "3";`. The fixture is the negative control: a fresh `FROM ${BASE_IMAGE} AS r` calling the helper without the COPYs is flagged. |
 | `_df_apt_run_blocks sees a BuildKit heredoc apt layer (#951)` | pins the helper behind that relation against a scratch fixture: `RUN <<EOF` / `<<-'EOF'` carries no backslash continuations, so the block must be closed by its delimiter -- live and commented, order enforced inside it, and `<<<` opening nothing |
 | `Dockerfile.example commented runtime-base records its own manifest (#951)` | read from that stage's own window, since the same commented lines appear in devel's and builder's blocks: the optional fresh-`${BASE_IMAGE}` stage stays correct when uncommented |
+| `Enabled runtime stages declare variables before using them` | - |
+| `Enabled runtime stages pass hadolint` | - |
+| `Runtime account setup adds or renames groups and users independently` | - |
+| `Runtime changes an existing home group using the numeric GID` | - |
+| `Runtime leaves the home group untouched for a matching GID` | - |
+| `Runtime compares the requested GID with the old primary GID rather than the UID` | - |
+| `Runtime switches the primary group even without a home directory` | - |
+| `Runtime stops before changing home or sudoers when usermod fails` | - |
+| `Runtime fails before writing sudoers when the home group change fails` | - |
 | `.hadolint.yaml DL3008 ignore names its compensating control (#951)` | read from DL3008's own rationale block, and it must name the downstream repos the symlinked config reaches whose Dockerfile predates the manifest |
 | `the shipped smoke spec demands the manifest's VALUE and fails closed on half of one (#951)` | the shipped spec asserts a non-empty `base_image_ref` and a `sha256:<hex>`-shaped digest, and its precondition reads the Dockerfile that decides adoption rather than its own subject's absence |
 | `build-worker.yaml: runtime-test build forwards TEST_TOOLS_IMAGE (#647 prerequisite)` | runtime-test COPY --from=test-tools-stage needs the pinned image too |

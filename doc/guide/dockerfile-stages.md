@@ -13,7 +13,7 @@ parameterized by `ARG BASE_IMAGE`.
 | `devel` | `devel-base` | App-specific tools + `entrypoint.sh` + PlotJuggler (env repos) | **yes** (primary artifact) |
 | `devel-test` | `devel` | Ephemeral: ShellCheck + Hadolint + Bats smoke, tools copied from `${TEST_TOOLS_IMAGE}` | no (discarded) |
 | `builder` (optional) | `devel-base` | Compile step whose output `runtime` copies, so `runtime` ships no toolchain | intermediate |
-| `runtime-base` (optional) | `${BASE_IMAGE}` | Minimal runtime deps (sudo, tini) | intermediate |
+| `runtime-base` (optional) | `${BASE_IMAGE}` | Minimal runtime deps (sudo, tini) and runtime account | intermediate |
 | `runtime` (optional) | `runtime-base` | Slim runtime image (application repos only) | yes, when enabled |
 | `runtime-test` (optional) | `runtime` | Ephemeral: runtime smoke assertions | no (discarded) |
 
@@ -31,6 +31,12 @@ Notes:
   `org.opencontainers.image.base.name` / `.base.digest`. `runtime-base`
   re-emits both, since it starts from a fresh `${BASE_IMAGE}` and inherits
   nothing.
+- `runtime-base` declares `USER_NAME`, `USER_GROUP`, `USER_UID` and `USER_GID`
+  with the same defaults as `sys`. It creates the group and user, renaming
+  existing entries by GID and UID. If an existing UID has a different primary
+  GID, `runtime-base` sets the user's primary group and the group of any
+  existing home directory to `USER_GID`. Both `runtime` and `runtime-test` run as
+  `USER_NAME` in `/home/<USER_NAME>/work`.
 - What the shipped default does **not** record: built as shipped, the manifest
   says `base_image_pin=none` and leaves `base_image_digest` empty — nothing
   inside a build can ask the daemon which image a tag resolved to. Pass
