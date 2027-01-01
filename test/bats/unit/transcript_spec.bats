@@ -1322,3 +1322,17 @@ EOF
   [[ "$warning" == *WARN*"$file"* ]]
   assert_line --regexp "WARN.*$dir"
 }
+
+@test "_transcript_prune: unknown-.log expires and counts toward retention while user files survive (#3031)" {
+  cd "$TMP_DIR"
+  touch -d '30 days ago' unknown-.log unknown-x.log
+  _transcript_prune "$TMP_DIR" 20 14
+  assert [ -f unknown-x.log ]
+  assert [ ! -e unknown-.log ]
+  touch -d '1 day ago' unknown-.log
+  touch 20260101T010203Z-abcdef12.log
+  _transcript_prune "$TMP_DIR" 1 14
+  assert [ -f unknown-x.log ]
+  assert [ -f 20260101T010203Z-abcdef12.log ]
+  assert [ ! -e unknown-.log ]
+}
