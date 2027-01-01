@@ -21,8 +21,6 @@ esac
 : "${BASE_SHA:?BASE_SHA is not set}"
 : "${HEAD_SHA:?HEAD_SHA is not set}"
 
-# A sha that does not resolve would leave the walk empty and pass silently,
-# so both ends must name a commit before the walk, base#1989.
 for end in BASE_SHA HEAD_SHA; do
   if ! git rev-parse --quiet --verify "${!end}^{commit}" >/dev/null; then
     printf '::error::%s %s does not resolve to a commit\n' "${end}" "${!end}"
