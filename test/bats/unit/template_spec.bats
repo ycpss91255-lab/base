@@ -3338,6 +3338,186 @@ FIXTURE
   assert_output "0"
 }
 
+
+_enable_runtime_template() {
+  awk '
+    /^# FROM .* AS runtime-base$/ { print "FROM devel-base AS builder"; active = 1 }
+    /^# FROM runtime AS runtime-test$/ { active = 1 }
+    /^#+ runtime-test / || /^# # Style \(b\)/ { active = 0 }
+    active { sub(/^# ?/, "") }
+    { print }
+  ' /source/dist/dockerfile/Dockerfile
+}
+
+@test "Enabled runtime stages declare variables before using them" {
+  run _enable_runtime_template
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  assert_line 'USER "${USER}"'
+  local stage defaults sys
+  for stage in sys runtime-base; do
+    defaults="$(awk -v stage="$stage" '
+      /^FROM / { active = ($NF == stage) }
+      active && /^ARG USER_(NAME|GROUP|UID|GID)=/ { print }
+    ' <<< "$output" | sort)"
+    [ "$(grep -c '^ARG ' <<< "$defaults")" -eq 4 ]
+    if [[ "$stage" == sys ]]; then sys="$defaults"; else assert_equal "$defaults" "$sys"; fi
+  done
+  run awk '
+    /^FROM .* AS runtime-base$/ { active = 1; next }
+    !active || /^[[:space:]]*#/ { next }
+    {
+      rest = $0
+      while (match(rest, /\$\{?[[:alpha:]_][[:alnum:]_]*/)) {
+        v = substr(rest, RSTART, RLENGTH)
+        sub(/^\$\{?/, "", v)
+        if (!(v in declared)) print "undeclared: " v
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    /^(ARG|ENV) / { split($2, a, "="); declared[a[1]] = 1 }
+    { sub(/^[[:space:]]*(RUN[[:space:]]+)?if[[:space:]]+/, "") }
+    /^[[:space:]]*[[:alpha:]_][[:alnum:]_]*=/ { split($1, a, "="); declared[a[1]] = 1 }
+  ' <<< "$output"
+  assert_success
+  assert_output ""
+}
+
+@test "Enabled runtime stages pass hadolint" {
+  _enable_runtime_template > "$BATS_TEST_TMPDIR/Dockerfile"
+  run grep '^FROM ' "$BATS_TEST_TMPDIR/Dockerfile"
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  run hadolint --config /source/dist/.hadolint.yaml "$BATS_TEST_TMPDIR/Dockerfile"
+  assert_success
+  assert_output ""
+}
+
+_runtime_account_script() {
+  _enable_runtime_template | awk '
+    /^FROM .* AS runtime-base$/ { active = 1; next }
+    /^FROM / { active = 0 }
+    active && /^RUN / { sub(/^RUN /, ""); buf = ""; capture = 1 }
+    capture {
+      buf = buf $0 "\n"
+      if ($0 !~ /\\$/) {
+        if (buf ~ /useradd/) print buf
+        capture = 0
+      }
+    }
+  ' | sed 's|/etc/sudoers|"$BATS_TEST_TMPDIR/sudoers"|g'
+}
+
+_runtime_account_setup() {
+  local dir="$BATS_TEST_TMPDIR" cmd
+  _runtime_account_script > "$dir/create"
+  [ -s "$dir/create" ] || fail "missing runtime-base user creation RUN"
+  cat > "$dir/getent" <<'STUB'
+#!/bin/sh
+case "$*" in
+  'group 1000') echo 'original:x:1000:' ;;
+  'passwd 1000') echo 'ubuntu:x:1000:1000::/home/ubuntu:/bin/bash' ;;
+  *) exit 2 ;;
+esac
+STUB
+  for cmd in groupadd groupmod useradd usermod chgrp chown; do
+    printf '%s\n' '#!/bin/sh' 'echo "${0##*/} $*"' '[ "${0##*/}" != "$FAIL_CMD" ]' > "$dir/$cmd"
+  done
+  chmod +x "$dir"/{getent,groupadd,groupmod,useradd,usermod,chgrp,chown}
+}
+
+@test "Runtime account setup adds or renames groups and users independently" {
+  local dir="$BATS_TEST_TMPDIR" uid gid group_call user_call
+  _runtime_account_setup
+  for uid in 1000 2345; do
+    for gid in 1000 3456; do
+      group_call="groupadd -g $gid team"
+      user_call="useradd -m -l -s /bin/bash -u $uid -g $gid ci"
+      if [[ "$gid" == 1000 ]]; then group_call="groupmod -n team original"; fi
+      if [[ "$uid" == 1000 ]]; then user_call="usermod -g $gid -l ci -d /home/ci -m ubuntu"; fi
+      : > "$dir/sudoers"
+      run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID="$uid" USER_GID="$gid" \
+        sh "$dir/create"
+      assert_success
+      assert_equal "$(cat "$dir/sudoers")" "ci ALL=(ALL) NOPASSWD:ALL"
+      assert_output "$(printf '%s\n' "$group_call" "$user_call")"
+    done
+  done
+}
+
+_runtime_existing_uid() {
+  local dir="$BATS_TEST_TMPDIR"
+  _runtime_account_setup
+  sed 's|/home/|$BATS_TEST_TMPDIR/home/|g' "$dir/create" > "$dir/existing"
+  run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID=1000 USER_GID="$1" \
+    FAIL_CMD="${2:-}" sh "$dir/existing"
+}
+
+@test "Runtime changes an existing home group using the numeric GID" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 3456
+  assert_success
+  assert_line "chgrp +3456 $BATS_TEST_TMPDIR/home/ci"
+}
+
+@test "Runtime leaves the home group untouched for a matching GID" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 1000
+  assert_success
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Runtime compares the requested GID with the old primary GID rather than the UID" {
+  local dir="$BATS_TEST_TMPDIR"
+  mkdir -p "$dir/home/ci"
+  _runtime_account_setup
+  printf '%s\n' '#!/bin/sh' \
+    '[ "$*" = "passwd 1000" ] && echo "ubuntu:x:1000:2000::/home/ubuntu:/bin/bash"' > "$dir/getent"
+  sed 's|/home/|$BATS_TEST_TMPDIR/home/|g' "$dir/create" > "$dir/existing"
+  run env PATH="$dir:$PATH" USER_NAME=ci USER_GROUP=team USER_UID=1000 USER_GID=1000 \
+    sh "$dir/existing"
+  assert_success
+  assert_line "chgrp +1000 $dir/home/ci"
+}
+
+@test "Runtime switches the primary group even without a home directory" {
+  _runtime_existing_uid 3456 chgrp
+  assert_success
+  assert_line --regexp '^usermod (.* )?-g 3456( |$)'
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+}
+
+@test "Runtime stops before changing home or sudoers when usermod fails" {
+  local cmd gid
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 3456 usermod
+  assert_failure
+  assert_output --partial 'usermod '
+  refute_output --partial 'chgrp '
+  refute_output --partial 'chown '
+  [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
+
+  for cmd in groupadd groupmod useradd; do
+    gid=3456
+    if [[ "$cmd" == groupmod ]]; then gid=1000; fi
+    run env PATH="$BATS_TEST_TMPDIR:$PATH" USER_NAME=ci USER_GROUP=team USER_UID=2345 USER_GID="$gid" \
+      FAIL_CMD="$cmd" sh "$BATS_TEST_TMPDIR/create"
+    assert_failure
+    assert_output --partial "$cmd "
+    [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
+  done
+}
+
+@test "Runtime fails before writing sudoers when the home group change fails" {
+  mkdir -p "$BATS_TEST_TMPDIR/home/ci"
+  _runtime_existing_uid 3456 chgrp
+  assert_failure
+  assert_line "chgrp +3456 $BATS_TEST_TMPDIR/home/ci"
+  [ ! -s "$BATS_TEST_TMPDIR/sudoers" ]
+}
+
 # why: read from DL3008's own rationale block, and it must name the
 # downstream repos the symlinked config reaches whose Dockerfile predates
 # the manifest
