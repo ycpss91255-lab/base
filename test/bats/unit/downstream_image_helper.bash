@@ -15,6 +15,8 @@ _downstream_setup() {
   mkdir -p "${BIN_DIR}" "${WS}" "${DOCKER_DB}" "${HOME}"
   : > "${DOCKER_DB}/images"
   : > "${DOCKER_DB}/containers"
+  : > "${DOCKER_DB}/networks"
+  : > "${DOCKER_DB}/calls"
   : > "${DOCKER_DB}/removed"
   : > "${DOCKER_DB}/compose"
   _install_fake_docker
@@ -279,13 +281,73 @@ _rmi() {
   done
 }
 
+_network_fields() {
+  F=()
+  F[.ID]="${n_id:0:12}"
+  (( o_notrunc )) && F[.ID]="${n_id}"
+  F[.Id]="${n_id}"
+  F[.Name]="${n_name}"
+  F[.Created]="$(date -u -d "@$(( $(date +%s) - n_age ))" +%Y-%m-%dT%H:%M:%SZ)"
+  F['.Label "base.checkout.path"']="${n_path//\\n/$'\n'}"
+  F['.Label "com.docker.compose.project"']="${n_name%_default}"
+  F['index .Labels "base.checkout.path"']="${F['.Label "base.checkout.path"']}"
+  F['index .Labels "com.docker.compose.project"']="${n_name%_default}"
+}
+
+_networks() {
+  local _f n_id n_name n_age n_path
+  for _f in "${o_filters[@]}"; do
+    [[ "${_f}" == label=base.checkout.path ]] || _die "network filter ${_f}"
+  done
+  while IFS='|' read -r n_id n_name n_age n_path; do
+    _network_fields
+    (( o_quiet )) && o_format='{{.ID}}'
+    _render "${o_format}"
+  done < "${DOCKER_DB}/networks"
+}
+
+_inspect_network() {
+  local _t _hit _rc=0 n_id n_name n_age n_path
+  for _t in "${o_args[@]}"; do
+    _hit=0
+    while IFS='|' read -r n_id n_name n_age n_path; do
+      [[ "${n_id}" == "${_t}"* || "${n_name}" == "${_t}" ]] || continue
+      _hit=1
+      _network_fields
+      _render "${o_format}"
+    done < "${DOCKER_DB}/networks"
+    (( _hit )) || _rc=1
+  done
+  return "${_rc}"
+}
+
+_remove_network() {
+  local _t _rest="" n_id n_name n_age n_path
+  for _t in "${o_args[@]}"; do
+    _rest=""
+    while IFS='|' read -r n_id n_name n_age n_path; do
+      if [[ "${n_id}" == "${_t}"* || "${n_name}" == "${_t}" ]]; then
+        printf 'network:%s\n' "${n_name}" >> "${DOCKER_DB}/removed"
+      else
+        _rest+="${n_id}|${n_name}|${n_age}|${n_path}"$'\n'
+      fi
+    done < "${DOCKER_DB}/networks"
+    printf '%s' "${_rest}" > "${DOCKER_DB}/networks"
+  done
+}
+
+printf '%s %s\n' "${DOCKER_HOST:-unset}" "$*" >> "${DOCKER_DB}/calls"
+
 case "${1-} ${2-}" in
   'image ls'|'image list') verb=images; shift 2 ;;
   'image rm'|'image remove') verb=rmi; shift 2 ;;
   'image inspect') verb=image-inspect; shift 2 ;;
   'container ls'|'container list'|'container ps') verb=ps; shift 2 ;;
   'container inspect') verb=container-inspect; shift 2 ;;
-  'network ls') exit 0 ;;
+  'network ls'|'network list') verb=network-ls; shift 2 ;;
+  'network inspect') verb=network-inspect; shift 2 ;;
+  'network rm'|'network remove') verb=network-rm; shift 2 ;;
+  'network prune'|'image prune'|'builder prune'|'volume prune') exit 0 ;;
   *) verb="${1-}"; shift ;;
 esac
 
@@ -302,6 +364,9 @@ case "${verb}" in
   image-inspect) o_type=image; _inspect ;;
   container-inspect) o_type=container; _inspect ;;
   rmi) _rmi ;;
+  network-ls) _networks ;;
+  network-inspect) _inspect_network ;;
+  network-rm) _remove_network ;;
   *) _die "verb ${verb}" ;;
 esac
 EOS
@@ -344,6 +409,11 @@ _image() {
   local _id="${6:-$(printf '%s' "${_ref}" | _sha)}"
   printf '%s|%s|%s|%s|%s|%s\n' \
     "${_id}" "${_ref}" "${_age}" "${_bytes}" "${_human}" "${_path}" >> "${DOCKER_DB}/images"
+}
+
+_network() {
+  printf '%s|%s|%s|%s\n' "$(printf 'network %s' "$1" | _sha)" "$1" "${3:-86400}" "$2" \
+    >> "${DOCKER_DB}/networks"
 }
 
 _container() {
