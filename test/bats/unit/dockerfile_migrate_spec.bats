@@ -2578,16 +2578,6 @@ _m7_assert_warn_only() {
   done
 }
 
-@test "smoke COPY checks blank continuations after a valid source (#3129)" {
-  local _copy=$'COPY @old/a.bats /a\n' _tail
-  local _new=$'COPY @new/shared/a.bats /a\n'
-  for _tail in $'COPY payload \\\n\n  @old/\n' $'COPY --from=other \\\n\n  @old/ /b/\n'; do
-    _check_smoke_copy "$_copy$_tail" "$_new$_tail"
-  done
-  _tail=$'COPY @old/b.bats \\\n\n  /b\n'
-  _check_smoke_copy "$_copy$_tail" "$_new$_tail" gap
-}
-
 # why: base#1322 criterion 1/2 -- the old rewrite is retired; a bare
 #      ARG USER is reported with its file and line and left alone
 @test "migration 7 (arg-user): a bare 'ARG USER' is warned about, never rewritten (base#1322)" {
@@ -4678,4 +4668,14 @@ _check_smoke_copy() {
       esac
     done
   done
+}
+
+@test "smoke COPY checks blank continuations after a valid source (#3129)" {
+  local _copy=$'COPY @old/a.bats /a\n' _tail
+  local _new=$'COPY @new/shared/a.bats /a\n'
+  for _tail in $'COPY payload \\\n\n  @old/\n' $'COPY --from=other \\\n\n  @old/ /b/\n'; do
+    _check_smoke_copy "$_copy$_tail" "$_new$_tail"
+  done
+  _tail=$'COPY @old/b.bats \\\n\n  /b\n'
+  _check_smoke_copy "$_copy$_tail" "$_new$_tail" gap
 }
