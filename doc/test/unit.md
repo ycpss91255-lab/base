@@ -6588,7 +6588,7 @@ tracked lives under them.
 | Test | Description |
 |------|-------------|
 | `the PR template file exists` | Without the file GitHub has nothing to auto-load, so authors lose the whole checklist |
-| `the PR template has every section heading` | A heading that is gone drops its checklist items from every new PR |
+| `the PR template has every section heading` | A missing heading leaves new PRs without that section |
 
 ### test/bats/unit/pre_pr_mirror_parity_spec.bats (44)
 
