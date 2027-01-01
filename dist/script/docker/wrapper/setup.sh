@@ -191,6 +191,15 @@ _setup_msg_network() {
   esac
 }
 
+_setup_msg_security() {
+  case "${_LANG}:${1:?}" in
+    zh-TW:privileged_invalid) echo "setup.toml:[security] privileged 需為 true 或 false，已當成 false" ;;
+    zh-CN:privileged_invalid) echo "setup.toml:[security] privileged 需为 true 或 false，已当作 false" ;;
+    ja:privileged_invalid)    echo "setup.toml:[security] privileged には true または false を指定してください。false として扱います" ;;
+    *:privileged_invalid)     echo "setup.toml:[security] privileged must be true or false; using false" ;;
+  esac
+}
+
 _setup_msg_lifecycle() {
   case "${_LANG}:${1:?}" in
     zh-TW:restart_invalid) echo "setup.toml:[lifecycle] restart 的值無效（需為 no、always、unless-stopped、on-failure 或 on-failure:N），已略過 restart 欄位" ;;
