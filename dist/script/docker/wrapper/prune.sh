@@ -436,7 +436,7 @@ _run_prune() {
   # (base#2329). Any other error keeps failing as before.
   local _err_file _rc=0
   _err_file="$(mktemp)"
-  _with_wrapper_env "${cmd[@]}" 2>"${_err_file}" || _rc=$?
+  "${cmd[@]}" 2>"${_err_file}" || _rc=$?
   cat "${_err_file}" >&2
   if [[ "${_rc}" -ne 0 ]] && grep -q 'a prune operation is already running' "${_err_file}"; then
     _log_warn prune prune_skipped_concurrent "display=another prune is running on this daemon, skipped ${kind}" "kind=${kind}"
@@ -457,7 +457,7 @@ _ensure_env_loaded() {
     return 0
   fi
   _PRUNE_ENV_LOADED=1
-  _load_env_optional "${FILE_PATH}/.env.generated" "${_prune_options}"
+  _load_env_optional "${FILE_PATH}/.env.generated" "${1-}"
 }
 
 # _resolve_workspace sets _RESOLVED_WORKSPACE from (in order):
@@ -466,7 +466,7 @@ _ensure_env_loaded() {
 # subsequent _resolve_owner call inherits DOCKER_HUB_USER even when
 # --workspace bypassed the WS_PATH lookup.
 _resolve_workspace() {
-  _ensure_env_loaded
+  _ensure_env_loaded "$@"
   if [[ -n "${WORKSPACE_OVERRIDE:-}" ]]; then
     _RESOLVED_WORKSPACE="${WORKSPACE_OVERRIDE}"
     return 0
@@ -495,7 +495,7 @@ _resolve_owner() {
     return 0
   fi
   local _name
-  _name="$(_wrapper_docker info 2>/dev/null \
+  _name="$(docker info 2>/dev/null \
     | awk '/^[[:space:]]*Username:/{print $2}')" || true
   _RESOLVED_OWNER="${_name:-${USER:-$(id -un)}}"
 }
@@ -523,7 +523,7 @@ _matches_repo_filter() {
 # and other-user images are skipped. See plan for the algorithm.
 _run_worktree_orphans_prune() {
   local _RESOLVED_WORKSPACE _RESOLVED_OWNER
-  _resolve_workspace
+  _resolve_workspace "$@"
   _resolve_owner
   local _worktree_root="${_RESOLVED_WORKSPACE%/}/worktree"
 
@@ -535,7 +535,7 @@ _run_worktree_orphans_prune() {
   while IFS= read -r _line; do
     [[ -z "${_line}" ]] && continue
     _all_images+=("${_line}")
-  done < <(_wrapper_docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
+  done < <(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
     | grep -v ':<none>$' || true)
 
   local -a _candidates=()
@@ -768,8 +768,6 @@ main() {
     esac
   done
   export DRY_RUN
-  local _prune_options
-  _prune_options="$(local -p)"
 
   # No target selected → print help-y error and exit 2 (not 0; caller likely
   # invoked us by mistake — avoid silent no-op).
@@ -833,7 +831,7 @@ main() {
   fi
 
   if [[ "${DO_WORKTREE_ORPHANS}" == true ]]; then
-    _run_worktree_orphans_prune
+    _run_worktree_orphans_prune "$(local -p)"
   fi
 
   # The scoped reclaim (lib/project_reclaim.sh). No prompt and no -y gate,

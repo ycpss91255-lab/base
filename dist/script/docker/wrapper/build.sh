@@ -590,7 +590,7 @@ main() {
         "display=building the local test-tools image ${_test_tools_image}; this can take several minutes on a cold cache. To skip it, set TEST_TOOLS_IMAGE to a pre-built image; if the Alpine CDN is unreachable, set APK_MIRROR to a reachable mirror." \
         "image=${_test_tools_image}" >&2
       local _tools_rc=0
-      _wrapper_docker build "${_tools_args[@]}" \
+      _with_wrapper_env docker build "${_tools_args[@]}" \
         -t "${_test_tools_image}" \
         -f "${_tools_dockerfile}" \
         "${_tools_context}" || _tools_rc=$?
@@ -628,7 +628,7 @@ main() {
       if [[ "${DRY_RUN}" == true ]]; then
         printf '[dry-run] docker rmi %s\n' "${_CLEAN_TOOLS_IMAGE}"
       else
-        _wrapper_docker rmi "${_CLEAN_TOOLS_IMAGE}" 2>/dev/null || true
+        docker rmi "${_CLEAN_TOOLS_IMAGE}" 2>/dev/null || true
       fi
     }
     # register via the transcript-owned atexit registry instead of
@@ -665,7 +665,7 @@ main() {
   local _full_tag="${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-local}:${TARGET}"
   local _pre_build_id=""
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true ]]; then
-    _pre_build_id="$(_wrapper_docker image inspect --format '{{.Id}}' \
+    _pre_build_id="$(docker image inspect --format '{{.Id}}' \
       "${_full_tag}" 2>/dev/null || true)"
   fi
 
@@ -1112,7 +1112,7 @@ _prune_predecessor() {
   local _full_tag="${1:?_prune_predecessor requires _full_tag}"
   local _pre_build_id="${2:?_prune_predecessor requires _pre_build_id}"
   local _post_build_id
-  _post_build_id="$(_wrapper_docker image inspect --format '{{.Id}}' \
+  _post_build_id="$(docker image inspect --format '{{.Id}}' \
     "${_full_tag}" 2>/dev/null || true)"
   # Build produced no image (compose `build` is a no-op when the
   # service has no Dockerfile, etc.) → nothing to compare against.
@@ -1126,7 +1126,7 @@ _prune_predecessor() {
   # patterns only, never an ID (base#1338). The rebuilt tag is dropped
   # in case it is still listed against the old ID.
   local _other_tags
-  _other_tags="$(_wrapper_docker image inspect \
+  _other_tags="$(docker image inspect \
     --format '{{range .RepoTags}}{{println .}}{{end}}' \
     "${_pre_build_id}" 2>/dev/null \
     | grep -vxF -e '' -e "${_full_tag}" | paste -sd ' ' - || true)"
@@ -1135,7 +1135,7 @@ _prune_predecessor() {
     return 0
   fi
   _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
-  _wrapper_docker rmi "${_pre_build_id}" >/dev/null 2>&1 || true
+  docker rmi "${_pre_build_id}" >/dev/null 2>&1 || true
 }
 
 _dockerfile_declares_stage() {

@@ -9,24 +9,31 @@ if [[ -n "${_DOCKER_LIB_ENV_SOURCED:-}" ]]; then
   return 0
 fi
 _DOCKER_LIB_ENV_SOURCED=1
-declare -gA _wrapper_child_env=()
+
+_has_wrapper_env() {
+  [[ -n "${_wrapper_child_env[*]+x}" && "${_wrapper_child_env[*]@a}" == *A* ]]
+}
 
 _with_wrapper_env() {
-  local _child_key
-  local -a _child_args=()
-  for _child_key in "${!_wrapper_child_env[@]}"; do
-    _child_args+=("${_child_key}=${_wrapper_child_env[${_child_key}]}")
-  done
-  if (( ${#_child_args[@]} )); then
-    if [[ "$1" == *=* ]]; then
-      set -- bash -c 'exec "$@"' bash "$@"
-    elif [[ "$1" == docker ]] && declare -F docker >/dev/null; then
-      set -- bash -c '"$@"' bash "$@"
-    fi
-    env "${_child_args[@]}" "$@"
-  else
+  if ! _has_wrapper_env; then
     "$@"
+    return
   fi
+  (
+    local _le_key
+    local -a _le_line=()
+    for _le_key in "${!_wrapper_child_env[@]}"; do
+      [[ "${_le_key}" == FILE_PATH ]] && continue
+      _le_line+=("${_le_key}=${_wrapper_child_env[${_le_key}]}")
+    done
+    if [[ -n "${_wrapper_child_env[FILE_PATH]+x}" ]]; then
+      set -- env "FILE_PATH=${_wrapper_child_env[FILE_PATH]}" bash -o pipefail -c '"$@"' bash "$@"
+    fi
+    if (( ${#_le_line[@]} )); then
+      local -x "${_le_line[@]}" || exit 1
+    fi
+    "$@"
+  )
 }
 
 _env_scan_word() {
@@ -77,7 +84,7 @@ _env_scan_word() {
 _env_expansion() {
   local _ee_name="${1}" _ee_op="${2}" _ee_set _ee_tail="" _ee_word=""
   local -n _ee_match="${3}" _ee_value="${4}"
-  if [[ -n "${_le_wrapper:-}" && -n "${_wrapper_child_env[${_ee_name}]+x}" ]]; then
+  if _has_wrapper_env && [[ -n "${_wrapper_child_env[${_ee_name}]+x}" ]]; then
     _ee_value="${_wrapper_child_env[${_ee_name}]}"
     _ee_set=x
   elif [[ "${_ee_name}" == LC_ALL ]]; then
@@ -163,7 +170,6 @@ _env_checked_line() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
-  local _le_wrapper="${3:+1}"
   set -- "${1}" "${2-}" 0 "" "${3-}"
   # shellcheck disable=SC2094
   while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
@@ -195,7 +201,7 @@ _load_env() {
 
 _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
-  _wrapper_child_env=()
+  declare -gA _wrapper_child_env=()
   [[ -f "${_env_file}" ]] || return 0
   _load_env "${_env_file}" "" "${2-}"
 }

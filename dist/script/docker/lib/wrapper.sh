@@ -354,7 +354,7 @@ _wrapper_project_owners() {
   local _wpo_rows="" _wpo_diag="" _wpo_id="" _wpo_path="" _wpo_body=""
   _wpo_own=()
   _wpo_other=""
-  if ! _wrapper_probe _wpo_rows _wpo_diag _wrapper_docker ps --all --no-trunc \
+  if ! _wrapper_probe _wpo_rows _wpo_diag docker ps --all --no-trunc \
       --filter "label=com.docker.compose.project=${PROJECT_NAME}" \
       --format '{{.ID}}{{"\t"}}{{.Label "com.docker.compose.project.working_dir"}}'; then
     # shellcheck disable=SC2059
@@ -525,7 +525,7 @@ _wrapper_project_occupied() {
   local _wpo_ids="" _wpo_vols="" _wpo_rc=0
   _wpo_held=""
 
-  _wrapper_probe _wpo_ids _wpo_err _wrapper_docker ps --all --quiet \
+  _wrapper_probe _wpo_ids _wpo_err docker ps --all --quiet \
     --filter "${_wpo_label}" || _wpo_rc=$?
   (( _wpo_rc != 0 )) && return 2
   [[ -n "${_wpo_ids}" ]] && _wpo_held="containers"
@@ -534,7 +534,7 @@ _wrapper_project_occupied() {
   # the caller prints tells the user how to clear the project, and `stop`
   # is only the whole answer when there is nothing but containers in it.
   local _wpo_verr=""
-  _wrapper_probe _wpo_vols _wpo_verr _wrapper_docker volume ls --quiet \
+  _wrapper_probe _wpo_vols _wpo_verr docker volume ls --quiet \
     --filter "${_wpo_label}" || _wpo_rc=$?
   if (( _wpo_rc != 0 )); then
     _wpo_err="${_wpo_verr}"
