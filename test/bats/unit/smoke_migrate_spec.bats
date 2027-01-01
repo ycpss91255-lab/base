@@ -600,6 +600,19 @@ _check_smoke_move() {
   done
 }
 
+@test "smoke tree resolves parent segments before comparing (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  _check_smoke_move "$_copy"$'ADD ../test/smoke/ /b/\n' "$_copy"$'ADD ../test/smoke/ /b/\n' decline
+  local -a _refs=(
+    $'ADD test/smoke/../fixtures /b/\n'
+    $'COPY ["test/smoke/../fixtures/x", "/b"]\n'
+    $'RUN --mount=type=bind,source=test/smoke/../fixtures,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_new$_ref"
+  done
+}
+
 @test "smoke tree reads quoted and mixed case mount fields (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
   local -a _refs=(

@@ -4808,6 +4808,19 @@ _check_local_aliases() {
   done
 }
 
+@test "smoke COPY resolves parent segments before comparing (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  _check_smoke_copy "$_copy"$'ADD ../test/smoke/ /b/\n' "$_new"$'ADD ../test/smoke/ /b/\n' protect
+  local -a _refs=(
+    $'ADD test/smoke/../fixtures /b/\n'
+    $'COPY ["test/smoke/../fixtures/x", "/b"]\n'
+    $'RUN --mount=type=bind,source=test/smoke/../fixtures,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_copy "$_copy$_ref" "$_new$_ref"
+  done
+}
+
 @test "smoke COPY reads quoted and mixed case mount fields (#3129)" {
   local _ref _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
   local -a _refs=(
