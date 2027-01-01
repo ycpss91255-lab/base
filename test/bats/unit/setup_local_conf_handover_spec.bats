@@ -156,3 +156,13 @@ _assert_no_values() {
   _assert_in 777m compose.yaml
   _assert_retired_to "${_OLD}.bak"
 }
+
+@test "apply goes on and names the settings of a .setup.conf.local it cannot convert (base#2853)" {
+  _old_unconvertible
+  _ok apply --quiet
+  _assert_no_values
+  _assert_one_notice resources.shm_size environment.env_1 "logging.max size" "${_OLD}" "${_NEW}"
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+}
