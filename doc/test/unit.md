@@ -161,6 +161,21 @@ a refusal as "do not release".
 | `acceptance scaffold: continues when .git lock files vanish during the copy (#3285)` | - |
 | `acceptance scaffold: continues when other files inside .git vanish during the copy (#3285)` | - |
 
+### test/bats/unit/acceptance_tooling_image_spec.bats (10)
+
+| Test | Description |
+|------|-------------|
+| `acceptance tooling: runs its own image after another checkout replaces the shared tag (#3307)` | - |
+| `acceptance tooling: distinct run keys build distinct reclaimable tags (#3307)` | - |
+| `acceptance tooling: removes only its own tag after a matching result (#3307)` | - |
+| `acceptance tooling: cleans up on bridge mismatch and preserves failure (#3307)` | - |
+| `acceptance tooling: cleans up when the build fails after tagging (#3307)` | - |
+| `acceptance tooling: reports tag and removal error without changing exit status (#3307)` | - |
+| `acceptance tooling: builds unpinned and leaves both version files intact (#3307)` | - |
+| `acceptance tooling: rejects unexpected bridge output (#3307)` | - |
+| `acceptance tooling: removal failure does not fail a passing check (#3307)` | - |
+| `acceptance tooling: a build that never tagged is not a removal error (#3307)` | - |
+
 ### test/bats/unit/action_ref_agreement_lint_spec.bats (20)
 
 | Test | Description |
