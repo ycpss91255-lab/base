@@ -380,3 +380,11 @@ _sweep() {
   _assert_removed
   _assert_line_has "${REF}" 31GB "${GONE}"
 }
+
+@test "prune honors explicit grace over generated settings (base#1598)" {
+  _gone_smoke 600
+  echo GRACE_OVERRIDE=1s >> "${RUNNER}/.env.generated"
+  _prune --grace 6h
+  assert_success
+  _assert_removed
+}
