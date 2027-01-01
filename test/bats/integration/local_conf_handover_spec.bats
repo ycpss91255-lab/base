@@ -263,3 +263,25 @@ _assert_settings_named_once() {
   _wrapper_ok build
   _assert_converted
 }
+
+@test "build skips an enormous legacy list index promptly (base#2853)" {
+  _set_up
+  _old '[build]' 'arg_100000000 = HUGE=secret-value'
+  run timeout -k 2s 8s bash script/build.sh --dry-run
+  assert_success
+  assert_output --partial 'build.arg_100000000'
+  refute_output --partial 'secret-value'
+  assert [ ! -e setup.local.toml ]
+  _assert_old_kept
+}
+
+@test "run skips an enormous legacy list index promptly (base#2853)" {
+  _set_up
+  _old '[build]' 'arg_100000000 = HUGE=secret-value'
+  run timeout -k 2s 8s bash script/run.sh --dry-run
+  assert_success
+  assert_output --partial 'build.arg_100000000'
+  refute_output --partial 'secret-value'
+  assert [ ! -e setup.local.toml ]
+  _assert_old_kept
+}

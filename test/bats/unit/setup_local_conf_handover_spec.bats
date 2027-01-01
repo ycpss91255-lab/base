@@ -1479,3 +1479,32 @@ _interrupt_replacement() {
 @test "apply preserves handwritten files on TERM during replacement (base#2853)" {
   _interrupt_replacement TERM
 }
+
+_huge_index() {
+  _team
+  _old '[build]' 'arg_100000000 = HUGE=secret-value'
+  run timeout -k 2s 8s bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    toml_bridge_parse() {
+      local _file="$1"
+      shift
+      /usr/local/bin/toml-bridge "$@" < "${_file}"
+    }
+    main "$@"
+  ' _ "$@" --base-path "${TEMP_DIR}"
+  assert_success
+  assert_output --partial 'build.arg_100000000'
+  refute_output --partial 'secret-value'
+  _assert_untouched
+}
+
+@test "apply skips an enormous legacy list index promptly (base#2853)" {
+  _huge_index apply
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  assert [ -s "${TEMP_DIR}/compose.yaml" ]
+}
+
+@test "set --local skips an enormous legacy list index promptly (base#2853)" {
+  _huge_index set --local resources.shm_size 888m
+  _assert_in 888m "${_NEW}"
+}
