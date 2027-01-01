@@ -1399,7 +1399,7 @@ and the probes cited per case, never from the map's own output.
 | `test.sh --selection --base --paths prints the base map's per-job selection (base#1584)` | cycle 25. test.sh --selection judges with the named base's map: the scratch repo's main holds the real map, so a docs path selects nothing and a deny-list path drops config-gen only. |
 | `test.sh --paths or --base without --selection is refused (base#1584)` | --paths and --base only shape --selection's answer; alone they would be silently ignored, so test.sh refuses them. |
 
-### test/bats/unit/check_test_md_drift_spec.bats (11)
+### test/bats/unit/check_test_md_drift_spec.bats (12)
 
 The read-only validating twin of `sync-doc-counts.sh`. It runs THAT
 generator against a throwaway copy and diffs, so "byte-identical to what is
@@ -1427,6 +1427,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: FAILS on a spec-free scan root (no vacuous pass) (#848)` | - |
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
+| `_check_test_md_drift: rejects an accurate total restored to any category (#3306)` | - |
 
 ### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
@@ -3668,7 +3669,7 @@ are refused before any build or bundle step.
 | `_run_derived_figures: the legacy .setup.conf is not judged for root-relative names (base#1357)` | The legacy INI reference dist/.setup.conf is out of scope for this rule (base#1357) |
 | `_run_derived_figures: the shipped sites name no root-relative wrapper (base#1357)` | The acceptance criterion on the text base actually ships: every site base#1357 names, through a COPY in the scratch tree (base#1075), names only commands a consumer can run from its repo root |
 
-### test/bats/unit/doc_counts_spec.bats (26)
+### test/bats/unit/doc_counts_spec.bats (27)
 
 Unit coverage for the generator that derives ALL of doc/test/*.md from the
 specs: the count figures (`grep -c '^@test'`) and the catalogue sections,
@@ -3693,9 +3694,9 @@ to escape.
 |------|-------------|
 | `_sync_doc_counts: rewrites a stale ### heading to the real @test count (#727)` | per-spec heading recompute |
 | `_sync_doc_counts: every section heading is emitted at one derivable depth` | Heading DEPTH is uniform now, and that is a decision with a cost. Depth used to be whatever the document had, which is why eight sections sat at `####` -- an editorial grouping under a prose heading, not path nesting, so nothing in a checkout could derive it. A generator that emitted both depths would have to be told which, by a person, per section. One depth is derivable; the grouping prose moved to the hand-written preamble, where it enumerates nothing. |
-| `_sync_doc_counts: rewrites the per-type total to the sum of the headings (#727)` | per-type total from grep-over-files |
+| `_sync_doc_counts: removes the unit total (#727)` | per-type total from grep-over-files |
 | `_sync_doc_counts: is idempotent on an already-synced tree (#727)` | re-run no-op |
-| `_sync_doc_counts: rewrites the system per-type total from test/bats/system/ (#782)` | - |
+| `_sync_doc_counts: removes the system total (#782)` | - |
 | `_sync_doc_counts: tolerates an empty acceptance dir (count 0, no error) (#782)` | - |
 | `_authored_lines: a fence marker quoted in prose opens and closes nothing (#978)` | A guard is only as wide as the span it reads, and the span here is decided by a marker BOTH documents quote in their own prose while explaining that editing the generated region does nothing. The fixture reproduces the shape unit.md actually ships: both markers on ONE line, 34 lines above the real fence. That is the shape a substring match cannot survive -- the opening rule's `next` means the closing rule never runs on that line, so the region opens at the quote and the 33 lines between it and the real fence are handed to the generated half unread. It is exactly where a typed-back total would sit, and where `_sync_type_total`'s unanchored `sed` would go on maintaining it. Splitting the two markers across two lines would pin nothing: the second line re-closes the region and the preamble below is scanned after all, on the broken helper as much as the fixed one. The whole authored span is asserted rather than the figure alone, so unanchoring EITHER fence fails the case -- the closing one drops the quoting line itself. |
 | `doc/test/TEST.md commits no aggregate suite figure (#978)` | TEST.md is the index and carried four of the five aggregate lines, so it is where a reintroduced total would land first. The guard reads the COMMITTED document rather than a fixture: the fixture cases above prove what the generator writes, and this one proves what the repo ships. |
@@ -3717,6 +3718,7 @@ to escape.
 | `_sync_doc_counts: FAILS naming the document when the generated fence is missing` | A catalogue that lost its fence must be an ERROR. Generating nothing into a document with no region is how a level silently stops being covered while the drift gate keeps reporting "in sync" -- the exact failure this whole mechanism exists to remove, one layer up. |
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
+| `_sync_doc_counts: removes only authored totals and preserves matching test names (#3306)` | - |
 
 ### test/bats/unit/dockerfile_migrate_spec.bats (199)
 

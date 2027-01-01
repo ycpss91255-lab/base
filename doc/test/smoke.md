@@ -1,6 +1,6 @@
 # Smoke Tests
 
-Shared smoke specs that ship under `dist/test/bats/smoke/`: **39 tests**.
+Shared smoke specs that ship under `dist/test/bats/smoke/`.
 
 > **Not** part of the `just test` self-test suite — these are
 > Dockerfile `-test`-stage build-time assertions, not self-tests. See

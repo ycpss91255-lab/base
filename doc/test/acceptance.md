@@ -1,6 +1,6 @@
 # Acceptance Tests (host-driven)
 
-Acceptance specs under `test/bats/acceptance/`: **0 tests**.
+Acceptance specs under `test/bats/acceptance/`.
 
 > **Acceptance** ISTQB level (ADR-00000018). It verifies what the
 > downstream **consumer** receives -- the scaffolded framework and its UX

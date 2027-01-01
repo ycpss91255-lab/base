@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **895 tests**.
+Integration specs under `test/bats/integration/`.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1241,7 +1241,7 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: the README names the versioned image + the tunable config workflow (field-deploy)` | README template |
 | `deploy flow: a work dir outside TMPDIR is refused, not removed (base#1661)` | work-dir rm guard (base#1661) |
 
-### test/bats/integration/doc_counts_merge_spec.bats (2)
+### test/bats/integration/doc_counts_merge_spec.bats (4)
 
 The unit spec drives the resolver's functions over hand-written marker
 fixtures. This one reproduces what actually happens: two branches each added
@@ -1264,6 +1264,8 @@ second case drives that, and asserts nothing is staged.
 |------|-------------|
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
+| `integration catalogue: unequal additions merge cleanly (#3306)` | - |
+| `integration catalogue: equal additions merge without drift (#3306)` | - |
 
 ### test/bats/integration/env_handover_spec.bats (51)
 

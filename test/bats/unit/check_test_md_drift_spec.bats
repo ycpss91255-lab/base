@@ -198,3 +198,28 @@ setup() {
   assert_failure
   assert_output --partial "beta"
 }
+
+@test "_check_test_md_drift: rejects an accurate total restored to any category (#3306)" {
+  local level root dir spec doc
+  for level in integration system smoke acceptance; do
+    root="${BATS_TEST_TMPDIR}/${level}"
+    dir="${root}/test/bats/${level}"
+    spec="${dir}/x_spec.bats"
+    if [[ "${level}" == smoke ]]; then
+      dir="${root}/dist/test/bats/smoke"
+      spec="${dir}/x.bats"
+    fi
+    mkdir -p "${dir}" "${root}/doc/test"
+    printf '%s\n' '@test "one" {' ':' '}' > "${spec}"
+    doc="${root}/doc/test/${level}.md"
+    printf '%s\n' 'Specs.' '' '<!-- generated: catalogue sections -->' '<!-- /generated -->' > "${doc}"
+    bash /source/script/test/sync-doc-counts.sh "${root}"
+    run bash "${CHECK}" "${root}"
+    assert_success
+    sed '1s/Specs\./Specs: **1 tests**./' "${doc}" > "${root}/changed"
+    mv "${root}/changed" "${doc}"
+    run bash "${CHECK}" "${root}"
+    assert_failure
+    assert_output --partial "${level}.md"
+  done
+}

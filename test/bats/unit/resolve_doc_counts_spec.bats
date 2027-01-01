@@ -77,7 +77,8 @@ setup() {
     cat "${root}/doc/test/unit.md"
   '
   assert_success
-  assert_output --partial "**3 tests**"
+  assert_line 'Unit specs under `test/bats/unit/`.'
+  refute_output --partial ' tests**'
   refute_output --partial "<<<<<<<"
   refute_output --partial ">>>>>>>"
   refute_output --partial "======="
@@ -105,7 +106,8 @@ setup() {
     cat "${root}/doc/test/unit.md"
   '
   assert_success
-  assert_output --partial "**1 tests**"
+  assert_line 'Unit specs under `test/bats/unit/`.'
+  refute_output --partial ' tests**'
   refute_output --partial "|||||||"
   refute_output --partial "merged common ancestors"
 }

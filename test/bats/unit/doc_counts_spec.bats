@@ -70,7 +70,7 @@ setup() {
 }
 
 # why: per-type total from grep-over-files
-@test "_sync_doc_counts: rewrites the per-type total to the sum of the headings (#727)" {
+@test "_sync_doc_counts: removes the unit total (#727)" {
   run bash -c '
     source "'"${GEN}"'"
     root="${BATS_TEST_TMPDIR}/r"
@@ -81,7 +81,8 @@ setup() {
     cat "${root}/doc/test/unit.md"
   '
   assert_success
-  assert_output --partial "**3 tests**"
+  assert_line 'Unit specs under `test/bats/unit/`.'
+  refute_output --partial ' tests**'
   refute_output --partial "**99 tests**"
 }
 
@@ -103,7 +104,7 @@ setup() {
   assert_output --partial "IDEMPOTENT"
 }
 
-@test "_sync_doc_counts: rewrites the system per-type total from test/bats/system/ (#782)" {
+@test "_sync_doc_counts: removes the system total (#782)" {
   run bash -c '
     source "'"${GEN}"'"
     root="${BATS_TEST_TMPDIR}/r"
@@ -114,7 +115,8 @@ setup() {
     cat "${root}/doc/test/system.md"
   '
   assert_success
-  assert_output --partial "**2 tests**"
+  assert_line 'System specs under `test/bats/system/`.'
+  refute_output --partial ' tests**'
   refute_output --partial "**99 tests**"
 }
 
@@ -128,7 +130,8 @@ setup() {
     cat "${root}/doc/test/acceptance.md"
   '
   assert_success
-  assert_output --partial "**0 tests**"
+  assert_line 'Acceptance specs under `test/bats/acceptance/`.'
+  refute_output --partial ' tests**'
   refute_output --partial "**7 tests**"
 }
 
@@ -238,9 +241,13 @@ _aggregate_figure_hits() {
 # preamble is scanned -- the generated region below the fence is derived from
 # the specs on every run.
 @test "doc/test/unit.md commits no aggregate suite figure (#978)" {
-  run _aggregate_figure_hits /source/doc/test/unit.md
-  assert_success
-  assert_output ''
+  local level
+  for level in unit integration system smoke acceptance; do
+    [[ -f "/source/doc/test/${level}.md" ]]
+    run _aggregate_figure_hits "/source/doc/test/${level}.md"
+    assert_success
+    assert_output ''
+  done
 }
 
 # The shapes a POINTER at a removed figure took. A pointer is not a figure:
@@ -691,4 +698,25 @@ _fixture_doc() {
   '
   assert_success
   assert_output --partial '### dist/test/bats/smoke/shared/k.bats (1)'
+}
+
+@test "_sync_doc_counts: removes only authored totals and preserves matching test names (#3306)" {
+  local root="${BATS_TEST_TMPDIR}/r" doc="${BATS_TEST_TMPDIR}/r/doc/test/integration.md"
+  mkdir -p "${root}/doc/test" "${root}/test/bats/integration"
+  printf '%s\n' '@test "label: **3 tests**" {' ':' '}' > "${root}/test/bats/integration/x_spec.bats"
+  printf '%s\n' 'Integration: **99 tests**. Keep this.' 'Other prose.' \
+    '<!-- generated: catalogue sections -->' '<!-- /generated -->' 'Footer: **42 tests**.' > "${doc}"
+  run bash "${GEN}" "${root}"
+  assert_success
+  run cat "${doc}"
+  assert_success
+  assert_line 'Integration. Keep this.'
+  assert_line 'Other prose.'
+  assert_line 'Footer.'
+  assert_line '### test/bats/integration/x_spec.bats (1)'
+  assert_line '| `label: **3 tests**` | - |'
+  cp "${doc}" "${root}/first"
+  run bash "${GEN}" "${root}"
+  assert_success
+  diff -u "${root}/first" "${doc}"
 }

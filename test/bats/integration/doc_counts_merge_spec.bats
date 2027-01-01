@@ -116,10 +116,8 @@ _commit_all() {
   assert_line '| `charlie` | - |'
   assert_line '| `bravo` | the other original |'
   assert_line '| `delta` | added on main |'
-  # The totals are regenerated from the MERGED spec tree, not inherited
-  # from whichever side the collapse kept (3 + 2 = 5, a number neither
-  # side wrote).
-  assert_output --partial '**5 tests**'
+  assert_line 'Unit specs under `test/bats/unit/`.'
+  refute_output --partial ' tests**'
   assert_output --partial '### test/bats/unit/a_spec.bats (3)'
   assert_output --partial '### test/bats/unit/b_spec.bats (2)'
 
@@ -160,4 +158,43 @@ _commit_all() {
   # nobody can commit a half-resolved tree by accident.
   run git -C "${REPO}" diff --name-only --diff-filter=U
   assert_output --partial 'doc/test/unit.md'
+}
+
+_merge_integration_specs() {
+  local dir="${REPO}/test/bats/integration" doc="${REPO}/doc/test/integration.md"
+  local sync=/source/script/test/sync-doc-counts.sh name
+  mkdir -p "${dir}"
+  for name in a b c; do
+    printf '@test "%s" {\n:\n}\n' "${name}" > "${dir}/${name}_spec.bats"
+  done
+  printf '%s\n' '# Integration' '' 'Integration specs.' '' \
+    '<!-- generated: catalogue sections -->' '<!-- /generated -->' > "${doc}"
+  bash "${sync}" "${REPO}"
+  sed '3s/Integration specs\./Integration specs: **3 tests**./' "${doc}" > "${BATS_TEST_TMPDIR}/base"
+  mv "${BATS_TEST_TMPDIR}/base" "${doc}"
+  _commit_all ancestor
+
+  git -C "${REPO}" checkout -q -b feature
+  printf '@test "first" {\n:\n}\n' >> "${dir}/a_spec.bats"
+  bash "${sync}" "${REPO}"
+  _commit_all feature
+
+  git -C "${REPO}" checkout -q main
+  for name in "$@"; do
+    printf '@test "%s" {\n:\n}\n' "${name}" >> "${dir}/c_spec.bats"
+  done
+  bash "${sync}" "${REPO}"
+  _commit_all main
+  run git -C "${REPO}" merge --no-edit feature
+  assert_success
+}
+
+@test "integration catalogue: unequal additions merge cleanly (#3306)" {
+  _merge_integration_specs second third
+}
+
+@test "integration catalogue: equal additions merge without drift (#3306)" {
+  _merge_integration_specs second
+  run bash /source/script/test/check_test_md_drift.sh "${REPO}"
+  assert_success
 }
