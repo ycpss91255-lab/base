@@ -10,11 +10,12 @@ _stop_orphan_timers() {
     [[ "${_proc}/fd/${_fd}" -ef "${_trace}" ]] || continue
     mapfile -d '' -t _argv 2>/dev/null < "${_proc}/cmdline" || continue
     [[ ${#_argv[@]} == 2 && "${_argv[0]}" == sleep && "${_argv[1]}" == "${BATS_TEST_TIMEOUT}" ]] || continue
+    grep -qzxF "_KCOV_BATS_PID=$$" "${_proc}/environ" 2>/dev/null || continue
     kill -TERM "${_proc##*/}" 2>/dev/null || true
   done
 }
 
 _rc=0
-bats "$@" || _rc=$?
+_KCOV_BATS_PID=$$ bats "$@" || _rc=$?
 _stop_orphan_timers
 exit "${_rc}"
