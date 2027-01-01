@@ -437,3 +437,12 @@ _check_smoke_move() {
     _check_smoke_move "${_input}" "${_input}" decline
   done
 }
+
+@test "smoke tree keeps moving for sources that already triggered migration (#3129)" {
+  local _json=$'COPY ["test/smoke/a.bats", "/b"]\n' _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _other
+  for _other in $'COPY payload test/smoke/\n' $'COPY --from=other test/smoke/ /b/\n'; do
+    _check_smoke_move "${_other}"$'copy test/smoke/a.bats /a\n' "${_other}"$'copy test/bats/smoke/shared/a.bats /a\n'
+    _check_smoke_move "${_other}${_json}${_copy}" "${_other}${_json}${_copy/test\/smoke/test/bats/smoke/shared}"
+  done
+  _check_smoke_move "${_json}"$'COPY test/smoke/a.bats \\\n# note\n  /a\n' "${_json}"$'COPY test/bats/smoke/shared/a.bats \\\n# note\n  /a\n'
+}

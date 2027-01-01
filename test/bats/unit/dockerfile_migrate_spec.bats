@@ -4617,3 +4617,17 @@ _check_smoke_copy() {
   _check_smoke_copy "${_copy}${_json}" "${_copy/@old/@new/shared}${_json}" protect
   _check_smoke_copy "${_inner}${_quoted}" "${_inner/@old/@new/shared}${_quoted}" protect
 }
+
+@test "smoke COPY keeps rewriting sources that already triggered migration (#3129)" {
+  local _copy _json=$'COPY ["@old/a.bats", "/b"]\n' _other
+  _check_smoke_copy $'COPY @old/a.bats\\\n  /a\n' $'COPY @new/shared/a.bats\\\n  /a\n'
+  _check_smoke_copy $'COPY @old/a.bats /out/\\\nx\n' $'COPY @new/shared/a.bats /out/\\\nx\n'
+  for _other in $'COPY payload @old/\n' $'COPY --from=other @old/ /b/\n'; do
+    _check_smoke_copy "${_other}"$'copy @old/a.bats /a\n' "${_other}"$'copy @new/shared/a.bats /a\n'
+  done
+  for _other in $'COPY payload @old/\n' $'COPY --from=other @old/ /b/\n' ''; do
+    _copy=$'COPY @old/a.bats \\\n# note\n  /a\n'
+    [[ -z "${_other}" ]] || _copy=$'COPY \\\n# note\n  @old/a.bats /a\n'
+    _check_smoke_copy "${_other}${_json}${_copy}" "${_other}${_json}${_copy/@old/@new/shared}"
+  done
+}
