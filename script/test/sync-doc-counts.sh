@@ -5,15 +5,6 @@
 #
 # ONE-DIRECTIONAL, and that is the whole design. Everything derived flows
 # spec -> document:
-#
-#   1. Per-spec `### <path> (N)` headings from `grep -c '^@test'`.
-#   2. The catalogue SECTIONS -- one per spec file, each with its blurb
-#      and one row per `@test`. Source: the `# why:` markers the spec
-#      files carry (script/test/spec-markers.sh).
-#
-# ADR-00000028 sec. 1: remove category totals outside generated regions.
-# TEST.md is never written. Run `just test` for the working tree count.
-#
 # Nothing flows the other way. A description used to be hand-written in
 # the document and PRESERVED here across regeneration, which made a person
 # the mechanism keeping two files in agreement: a rename lost the prose
@@ -50,10 +41,6 @@ _SYNC_DOC_COUNTS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)
 # shellcheck source=script/test/spec-markers.sh
 source "${_SYNC_DOC_COUNTS_DIR}/spec-markers.sh"
 
-# _doc_spec_glob <doc-basename> -- the root-relative spec glob the named
-# doc/test catalogue covers, or nothing for a doc that is not a per-level
-# catalogue (TEST.md is the index). Single source for "which specs belong in
-# which doc".
 _doc_spec_glob() {
   case "$1" in
     unit.md) printf '%s\n' 'test/bats/unit/**/*_spec.bats' ;;

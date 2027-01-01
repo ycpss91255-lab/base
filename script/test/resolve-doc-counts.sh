@@ -11,23 +11,6 @@
 # Exit status: 0 = resolved (or nothing to resolve, and the tree verifies);
 # 1 = refused, with the reason on stderr. Nothing is staged on a refusal.
 #
-# Why this exists
-# ---------------
-# Branches can conflict on per-spec headings and catalogue rows.
-# Regeneration also strips legacy category totals. The resolution
-# never needs judgement -- collapse to either side, then regenerate -- yet
-# it was retyped by hand six times in a single review batch and pasted
-# verbatim into every dispatched agent prompt, awk one-liner included.
-#
-# doc/test/TEST.md used to be the other half of that sentence, and no
-# longer is. ADR-00000028 sec. 1 removed the suite-wide figures it carried
-# and the generator's TEST.md pass with them, so the index holds nothing
-# derived: it has no generated region, and `_sync_doc_counts` does not
-# write to it. A conflict in TEST.md is therefore a conflict in authored
-# prose, which this script REFUSES with the diff rather than resolves --
-# the same refusal the paragraph below describes, reached for the whole
-# file.
-#
 # Why it is not just the awk one-liner
 # ------------------------------------
 # A mechanical collapse adopts whichever side it keeps, INCLUDING for
