@@ -923,3 +923,55 @@ _check_smoke_move() {
     done
   done
 }
+
+_check_linked_tree() {
+  local _kind="$1" _df="$TEMP_DIR/Dockerfile" _old="$TEMP_DIR/test/smoke" _eol
+  local _copy=$'COPY \\\n# note\n  test/smoke/ /out/\n'
+  for _eol in $'\n' $'\r\n' $'\r\r\n'; do
+    _seed_flat a
+    case "$_kind" in
+      root) mv "$_old" "$TEMP_DIR/target"; ln -s ../target "$_old" ;;
+      file) ln -s a.bats "$_old/b.bats" ;;
+      nested) mkdir "$_old/sub"; ln -s ../a.bats "$_old/sub/link" ;;
+    esac
+    cp -R "$_old/." "$TEMP_DIR/before"
+    printf '%s' "${_copy//$'\n'/$_eol}" > "$_df"
+    cp "$_df" "$_df.want"
+    run bash -c "$(_src_both); _migrate_smoke_tree '$TEMP_DIR'"
+    assert_success
+    assert_output --partial 'MIGRATION DECLINED'
+    assert [ ! -e "$TEMP_DIR/test/bats/smoke/shared" ]
+    case "$_kind" in
+      root) assert_equal "$(readlink "$_old")" ../target ;;
+      file) assert_equal "$(readlink "$_old/b.bats")" a.bats ;;
+      nested) assert_equal "$(readlink "$_old/sub/link")" ../a.bats ;;
+    esac
+    diff -r "$TEMP_DIR/before" "$_old"
+    run bash -c "export LOG_FORMAT=json; $(_src_both); _migrate_repo_smoke_copy_apply '$_df'"
+    assert_success
+    diff -u "$_df.want" "$_df"
+    assert_output --partial '"severity_text":"WARN"'
+    rm -rf "$TEMP_DIR/test" "$TEMP_DIR/target" "$TEMP_DIR/before"
+  done
+}
+
+@test "smoke tree guards symlinks at the root for new copies (#3129)" {
+  _check_linked_tree root
+}
+
+@test "smoke tree guards symlinks inside the tree for new copies (#3129)" {
+  _check_linked_tree file
+  _check_linked_tree nested
+}
+
+@test "smoke tree moves symlinks for legacy copies (#3129)" {
+  _seed_flat a
+  printf 'external\n' > "$TEMP_DIR/target"
+  ln -s "$TEMP_DIR/target" "$TEMP_DIR/test/smoke/b.bats"
+  printf 'COPY test/smoke/ /out/\n' > "$TEMP_DIR/Dockerfile"
+  run bash -c "$(_src_both); _migrate_smoke_tree '$TEMP_DIR'"
+  assert_success
+  refute_output --partial 'MIGRATION DECLINED'
+  assert [ -L "$TEMP_DIR/test/bats/smoke/shared/b.bats" ]
+  grep -Fx external "$TEMP_DIR/test/bats/smoke/shared/b.bats"
+}
