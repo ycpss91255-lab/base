@@ -84,3 +84,30 @@ _daemon_holds() {
   assert_output --partial "ci_no_docker_socket"
   assert [ ! -e "${DAEMON}/calls" ]
 }
+
+_assert_interrupted_run_cleans_up() {
+  local _pid _rc=0
+  _suite 'touch "${DAEMON}/started"; sleep 60'
+  printf 'teardown_file() { _left="$(ls "${DAEMON}/container")"; echo "${_left}" > "${DAEMON}/file_teardown"; }\n' \
+    >> "${TREE}/test/bats/system/subject.bats"
+  set -m
+  _run_suite > "${DAEMON}/out" 2>&1 3>&- &
+  _pid=$!
+  set +m
+  timeout 30 bash -c 'until [[ -e "${DAEMON}/started" ]]; do sleep 0.1; done'
+  kill "-${1}" "${_pid}"
+  wait "${_pid}" || _rc=$?
+  assert_equal "${1} ${_rc}" "${1} ${2}"
+  run cat "${DAEMON}/file_teardown"
+  assert_output --partial "buildx_buildkit_"
+  run _daemon_holds
+  assert_output ""
+}
+
+@test "a system run stopped by INT stops its suite, then removes its builder (base#2660)" {
+  _assert_interrupted_run_cleans_up INT 130
+}
+
+@test "a system run stopped by TERM stops its suite, then removes its builder (base#2660)" {
+  _assert_interrupted_run_cleans_up TERM 143
+}
