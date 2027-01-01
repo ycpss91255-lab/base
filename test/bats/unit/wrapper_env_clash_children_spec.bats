@@ -177,3 +177,43 @@ fi' >> "${MOCK_DIR}/docker"
   assert_success
   assert_equal "$(< "${HOOK_LOG}")" 'pre array'$'\n''post build'
 }
+
+@test "build.sh passes build args named _child_key, _child_args and _le_wrapper to Compose next to TARGET (#3140)" {
+  seed_env 'TARGET=runtime' '_child_key=alpha' '_child_args=beta' '_le_wrapper=gamma'
+  run_wrapper build
+  assert_success
+  assert_docker_ran 'compose .* build .*devel'
+  run grep -E '^(TARGET|_child_key|_child_args|_le_wrapper)=' "${COMPOSE_ENV_LOG}"
+  assert_equal "$(sort <<< "${output}")" \
+    "$(printf '%s\n' TARGET=runtime _child_key=alpha _child_args=beta _le_wrapper=gamma | sort)"
+}
+
+@test "build.sh passes an empty TARGET setting to Compose and builds devel (#3140)" {
+  seed_env 'TARGET='
+  run_wrapper build
+  assert_success
+  assert_docker_ran 'compose .* build .*devel'
+  run grep '^TARGET=' "${COMPOSE_ENV_LOG}"
+  assert_output 'TARGET='
+}
+
+@test "build.sh passes a TARGET setting written with export to Compose and builds devel (#3140)" {
+  seed_env 'export TARGET=runtime'
+  run_wrapper build
+  assert_success
+  assert_docker_ran 'compose .* build .*devel'
+  run grep '^TARGET=' "${COMPOSE_ENV_LOG}"
+  assert_output 'TARGET=runtime'
+}
+
+@test "build.sh passes the last of two TARGET settings to Compose and builds devel (#3140)" {
+  seed_env 'TARGET=runtime' 'CLASH_FIRST=${TARGET}' 'TARGET=staging' 'CLASH_LAST=${TARGET}'
+  run_wrapper build
+  assert_success
+  assert_docker_ran 'compose .* build .*devel'
+  run grep -E '^(TARGET|CLASH_FIRST|CLASH_LAST)=' "${COMPOSE_ENV_LOG}"
+  assert_equal "${#lines[@]}" 3
+  assert_line 'TARGET=staging'
+  assert_line 'CLASH_FIRST=runtime'
+  assert_line 'CLASH_LAST=staging'
+}
