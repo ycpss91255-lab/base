@@ -128,3 +128,18 @@ _assert_uncertain_in_both_modes() {
   assert_success
   _assert_removed "${_repo[@]}"
 }
+
+@test "prune keeps what an unmounted disk held when its empty mount point is left (base#1598)" {
+  local _disk="${WS}/disk"
+  _mount "${_disk}" d15c0001 71
+  _site "${_disk}/deep/re"$'\n'"po"
+  KEPT=("${SITE[@]}")
+  rm -rf "${_disk}"
+  mkdir "${_disk}"
+  _unmount
+  _assert_uncertain_in_both_modes 'mount'
+  _mount "${_disk}" d15c0001 71
+  _prune
+  assert_success
+  _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
+}
