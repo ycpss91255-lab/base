@@ -10312,6 +10312,41 @@ runs).
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 | `stop.sh handles unquoted group names and rejects unparseable env lines without executing commands (#2958)` | - |
 
+### test/bats/unit/stop_spec.bats (30)
+
+| Test | Description |
+|------|-------------|
+| `test_stop_separator_lang` | - |
+| `test_stop_separator_chdir` | - |
+| `test_stop_separator_verbose` | - |
+| `test_stop_separator_dry_run` | - |
+| `test_stop_separator_dry_run_after_option` | - |
+| `stop forwards --dry-run=true after -- and previews the entire stop (base#2573)` | - |
+| `stop forwards --dry-run=false after -- and runs hooks, prune and reclaim (base#2573)` | - |
+| `stop forwards --help after -- without hooks or cleanup (base#2573)` | - |
+| `stop forwards -h after -- without hooks or cleanup (base#2573)` | - |
+| `stop forwards --help after another option behind -- without hooks or cleanup (base#2573)` | - |
+| `stop propagates compose failure for forwarded help without hooks or cleanup (base#2573)` | - |
+| `test_stop_without_separator` | - |
+| `test_stop_help_separator_volumes` | - |
+| `stop skips hooks and cleanup for forwarded truthy --help values and short-flag clusters (base#2573)` | - |
+| `stop runs normal flow for forwarded falsy --help values and non-help options (base#2573)` | - |
+| `stop runs normal flow when forwarded --help or -h is overridden, an option value, or after second -- (base#2573)` | - |
+| `stop previews the entire stop for forwarded truthy --dry-run values (base#2573)` | - |
+| `stop runs normal flow for forwarded falsy --dry-run values and preserves wrapper --dry-run (base#2573)` | - |
+| `stop runs normal flow when forwarded --dry-run is overridden, an option value, or after second -- (base#2573)` | - |
+| `stop propagates compose failure without hooks or cleanup for invalid forwarded boolean values (base#2573)` | - |
+| `stop skips hooks and cleanup for forwarded -h=true (base#2573)` | - |
+| `stop runs normal flow when forwarded -h is overridden by --help=false (base#2573)` | - |
+| `stop runs normal flow when a short-flag cluster ending in -t takes -h as its value (base#2573)` | - |
+| `stop runs normal flow for forwarded -h=false alone or in a short-flag cluster (base#2573)` | - |
+| `stop skips hooks and cleanup for forwarded -h after an override, an attached value or a service name (base#2573)` | - |
+| `stop skips hooks and cleanup when any forwarded boolean value is invalid (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=true from .env.generated during --prune --dry-run (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=true from .env.generated during --prune (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=false from .env.generated for forwarded --help (base#2573)` | - |
+| `stop preserves exported COMPOSE_ONLY and leaves it unset when absent for hooks and compose down (base#2573)` | - |
+
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
 | Test | Description |
