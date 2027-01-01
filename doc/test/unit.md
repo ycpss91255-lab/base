@@ -6436,7 +6436,7 @@ cache output a run leaves behind.
 | `org name: every excluded run or editor directory is one .gitignore lists (base#2119)` | A directory may be passed over because git ignores it and for no other reason; an excluded name .gitignore does not list could be a tracked directory, and the scan would silently stop covering it (base#2119) |
 | `org name: the tree outside the historical record names no retired org (base#2106)` | The live tree names only the current org: no file outside the historical record carries a retired one. |
 
-### test/bats/unit/per_test_timeout_spec.bats (10)
+### test/bats/unit/per_test_timeout_spec.bats (13)
 
 Nothing in the repo set BATS_TEST_TIMEOUT, so one hung test was unbounded
 locally and, in CI, became a job-level cancellation that names no test
@@ -6459,6 +6459,9 @@ the outer run's value, which is the wrong mode's value.
 | `per-test timeout: PER_TEST_TIMEOUT sets the plain bound and three times it under kcov, and an inherited BATS_TEST_TIMEOUT sets neither` | A nested driver run inherits the OUTER bats' BATS_TEST_TIMEOUT, and an outer plain run's value is the wrong one for a nested kcov run. The driver sets the bound from its own knob, PER_TEST_TIMEOUT, in both modes: plain runs see the knob itself, kcov runs see it times the documented kcov factor (3, _PER_TEST_TIMEOUT_KCOV_FACTOR in the driver), and the inherited value is ignored by both. Every kcov entry is probed with the knob and a conflicting inherited value, so a kcov bound read off the inherited value, or widened by anything but the factor, fails here. |
 | `per-test timeout: a plain-mode test that outlives the bound fails and is reported by name` | The point of the bound is the REPORT: a hang must end as a failure that names the test, where today it ends as a job cancellation that names nothing (base#1413). |
 | `per-test timeout: a kcov-mode test that outlives the bound fails and is reported by name` | - |
+| `per-test timeout: kcov finishes within 20 seconds and leaves no orphan timer` | - |
+| `per-test timeout: kcov preserves an unrelated sleep with the same duration` | - |
+| `per-test timeout: a coverage run nested in a kcov-run test leaves the outer test's timer alone` | - |
 | `per-test timeout: each CI kcov step carries a timeout-minutes below its job's bound` | The job bound is the last resort, and when it fires GitHub cancels the job and names no step. A step bound below it turns a hang the per-test bound missed (a stuck kcov merge, a wedged container) into a failed STEP, with the step's log intact, before the job is cancelled. |
 | `per-test timeout: the local compose run of the suite is wrapped in timeout, ci and coverage` | Locally there is no job bound at all: `just test` and `just test coverage` run the suite in `docker compose run --rm`, and a hang there blocks the terminal forever. The compose run goes through `timeout`, in both the ci and the coverage dispatch. |
 | `per-test timeout: the local compose run forwards PER_TEST_TIMEOUT, ci and coverage` | PER_TEST_TIMEOUT is the documented knob, but `just test` and `just test coverage` read it on the HOST while the driver that honours it runs inside `docker compose run`. A dispatch that does not forward it leaves the override silently ignored on the user-facing path, while the knob tests above, which call the driver directly, still pass (base#1413). |

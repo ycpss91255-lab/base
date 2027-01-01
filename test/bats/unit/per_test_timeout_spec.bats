@@ -286,6 +286,118 @@ ${SLEEPER_OUT}"
   _assert_sleeper_named "kcov _run_coverage_path"
 }
 
+teardown() {
+  if [[ -n "${OUTSIDE_PID:-}" ]]; then
+    kill "${OUTSIDE_PID}" 2>/dev/null || :
+    wait "${OUTSIDE_PID}" 2>/dev/null || :
+  fi
+  if [[ -s "${BATS_TEST_TMPDIR}/timer.pid" ]]; then
+    local _pid
+    read -r _pid < "${BATS_TEST_TMPDIR}/timer.pid"
+    if ps -eo pid,args | awk -v pid="${_pid}" '
+      $1 == pid && $2 == "sleep" && $3 == 51 && NF == 3 {found=1}
+      END {exit !found}'; then
+      kill "${_pid}" 2>/dev/null || :
+    fi
+  fi
+}
+
+@test "per-test timeout: kcov finishes within 20 seconds and leaves no orphan timer" {
+  local _root="${BATS_TEST_TMPDIR}" _start _elapsed _remaining
+  mkdir -p "${_root}/test/bats/unit" "${_root}/coverage"
+  {
+    printf '@test "fixture leaves a timer" {\n'
+    cat <<'FIXTURE'
+  ps -eo pid,ppid,args | awk -v parent="$BATS_killer_pid" '$2 == parent && $3 == "sleep" && $4 == 51 {print $1}' > "$PROBE_LOG"
+  test -s "$PROBE_LOG"
+  kill -KILL "$BATS_killer_pid"
+}
+FIXTURE
+  } > "${_root}/test/bats/unit/timer_spec.bats"
+  DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=17)
+  _start="${SECONDS}"
+  _driver "${_root}" "${_root}/timer.pid" timer _run_coverage_path test/bats/unit/timer_spec.bats \
+    > "${_root}/driver.out" 2>&1 || fail "$(cat "${_root}/driver.out")"
+  _elapsed=$(( SECONDS - _start ))
+  [[ -s "${_root}/timer.pid" ]]
+  _remaining="$(ps -eo args | awk '/^sleep 51$/ {n++} END {print n+0}')"
+  (( _remaining == 0 )) || fail "found ${_remaining} sleep 51 after kcov"
+  (( _elapsed <= 20 )) || fail "kcov took ${_elapsed} seconds with a 51 second timer"
+}
+
+@test "per-test timeout: kcov preserves an unrelated sleep with the same duration" {
+  local _root="${BATS_TEST_TMPDIR}" _seen
+  mkdir -p "${_root}/test/bats/unit" "${_root}/coverage"
+  {
+    printf '@test "fixture records its trace descriptor" {\n'
+    cat <<'FIXTURE'
+  printf '%s %s\n' "${BASH_XTRACEFD:-unset}" "${BATS_TEST_TIMEOUT:-unset}" > "$PROBE_LOG"
+}
+FIXTURE
+  } > "${_root}/test/bats/unit/trace_spec.bats"
+  ulimit -Sn 1024
+  sleep 57 3>&- 256> >(cat > /dev/null 3>&-) &
+  OUTSIDE_PID=$!
+  DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=19)
+  _driver "${_root}" "${_root}/trace.log" outside _run_coverage_path test/bats/unit/trace_spec.bats \
+    > "${_root}/driver.out" 2>&1 || fail "$(cat "${_root}/driver.out")"
+  _seen="$(cat "${_root}/trace.log")"
+  [[ "${_seen}" == "256 57" ]] || \
+    fail "kcov traced on descriptor and bound '${_seen}', the outside sleep holds descriptor 256 for 57 seconds"
+  kill -0 "${OUTSIDE_PID}" || fail "the run killed a sleep that holds another pipe"
+}
+
+@test "per-test timeout: a coverage run nested in a kcov-run test leaves the outer test's timer alone" {
+  local _root="${BATS_TEST_TMPDIR}"
+  local -a _seen
+  mkdir -p "${_root}/test/bats/unit" "${_root}/coverage" "${_root}/bin" \
+           "${_root}/inner/test/bats/unit" "${_root}/inner/coverage"
+  cat > "${_root}/bin/kcov" <<'SHIM'
+#!/bin/bash
+if [ "$1" = "--merge" ]; then
+  mkdir -p "$2/kcov-merged" && : > "$2/kcov-merged/cobertura.xml"
+  exit 0
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in --*) shift ;; *) break ;; esac
+done
+mkdir -p "$1/bats" && : > "$1/bats/cobertura.xml"
+shift
+exec "$@"
+SHIM
+  chmod +x "${_root}/bin/kcov"
+  {
+    printf '@test "fixture inner test passes" {\n'
+    cat <<'FIXTURE'
+  printf '%s %s\n' "$(readlink "/proc/$$/fd/${BASH_XTRACEFD}")" "${BATS_TEST_TIMEOUT}" >> "$PROBE_LOG"
+}
+FIXTURE
+  } > "${_root}/inner/test/bats/unit/inner_spec.bats"
+  {
+    printf '@test "fixture nests a coverage run" {\n'
+    cat <<'FIXTURE'
+  export PATH="${PROBE_LOG%/*}/bin:${PATH}" REPO_ROOT="${PROBE_LOG%/*}/inner"
+  bash -c '
+    _die() { echo "DIE: $*"; exit 1; }
+    source /source/script/test/drivers/bats.sh
+    _run_coverage_path test/bats/unit/inner_spec.bats'
+  sleep 1
+  printf '%s %s\n' "$(readlink "/proc/$$/fd/${BASH_XTRACEFD}")" "${BATS_TEST_TIMEOUT}" >> "$PROBE_LOG"
+}
+FIXTURE
+  } > "${_root}/test/bats/unit/nest_spec.bats"
+  DRIVER_ENV=(COVERAGE=1 PER_TEST_TIMEOUT=23)
+  _driver "${_root}" "${_root}/nest.log" nest _run_coverage_path test/bats/unit/nest_spec.bats \
+    > "${_root}/driver.out" 2>&1 || fail "$(cat "${_root}/driver.out")"
+  mapfile -t _seen < "${_root}/nest.log"
+  (( ${#_seen[@]} == 2 )) || \
+    fail "the inner and outer tests recorded ${#_seen[@]} lines, expected 2"
+  [[ "${_seen[0]}" =~ ^pipe:\[[0-9]+\]\ 69$ ]] || \
+    fail "the inner test saw '${_seen[0]}', expected a trace pipe and a 69 second bound"
+  [[ "${_seen[1]}" == "${_seen[0]}" ]] || \
+    fail "the outer test saw '${_seen[1]}', the inner one '${_seen[0]}'; the two must share a pipe and a bound"
+}
+
 # ── the outer bounds ──────────────────────────────────────────────────────
 
 # _step_timeout <workflow> <job> <step-name-regex>

@@ -3914,6 +3914,7 @@ _UNSOURCED_DRIVER_FILES=(
   # it. Sourcing it into the dispatcher would buy nothing -- no
   # _LINT_TOOLS entry and no option arm reach _run_coverage_gate.
   coverage_gate.sh
+  kcov-bats.sh
   # Executed, not sourced: the required-kill roster runner (base#1461) is
   # a standalone program that re-executes itself once per row as a worker
   # in its own process group; the `mutation-required` recipe runs it.

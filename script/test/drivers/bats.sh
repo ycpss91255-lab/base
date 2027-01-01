@@ -1,18 +1,6 @@
 #!/usr/bin/env bash
 # drivers/bats.sh - Bats per-tool driver for the self-test dispatcher.
 #
-# Sourced library (no main): test.sh sources this near the top, after
-# _lib.sh, so the _log_* / _die helpers are available. Provides the bats
-# runners (unit / unit-shard / integration / bats-path / system),
-# the shared _bats_args_with_label helper, and the kcov coverage runners
-# (kcov wraps bats, so it lives with the bats driver): _run_coverage for
-# the reported figure (full suite / shard) and _run_coverage_path for one
-# named spec under instrumentation with no figure at all.
-#
-# Contract: runs INSIDE the ci / coverage container where test.sh invokes
-# it. References ${REPO_ROOT} (a global exported by test.sh) for the spec
-# tree. Function names + behaviour are byte-identical to the pre-split
-# monolith so every call site in test.sh's main is unchanged.
 
 # ── Per-test timeout ─────────────────────────────────────────────────────────
 
@@ -775,15 +763,6 @@ _run_coverage() {
   # carries the measurement.
   local _shard_spec="${1:-}"
 
-  # kcov WRAPS bats, so this is a bats run like every other one in this
-  # driver and takes its arguments from the same helper. It was assembled
-  # by hand instead -- one of the two copies here that were (_run_system
-  # is the other), and the only bats invocation in this driver that never
-  # received --jobs at all: serial execution, not the instrumentation, was
-  # the larger half of a coverage shard's wall time. Measured on the real
-  # partition, whole recipe: shard 1/8 147s / 164s serial against 53s /
-  # 48s parallel, shard 6/8 371s against 196s.
-  #
   # THE TWO BRANCHES GET DIFFERENT ANSWERS, and the difference is
   # measured, not assumed. Comparing the covered and valid line sets the
   # coverage gate merges -- canonical (file, line) keys, symmetric
@@ -1152,6 +1131,8 @@ _coverage_parallel_launch() {
   _bats_test_timeout kcov _kcov_timeout
   local -a _cpl_method
   _kcov_bash_method_args _cpl_method
+  local _cpl_runner="${BASH_SOURCE[0]:-$0}"
+  _cpl_runner="${_cpl_runner%/*}/kcov-bats.sh"
   local _i
   _cpl_pids=()
   for (( _i = 1; _i <= ${#_cpl_slices[@]}; _i++ )); do
@@ -1176,7 +1157,7 @@ _coverage_parallel_launch() {
       --include-path="${REPO_ROOT}" \
       --exclude-path="${_exclude_path}" \
       "${_work}/part-${_i}" \
-      bats --recursive "${_cpl_extra[@]}" --report-formatter junit \
+      "${_cpl_runner}" --recursive "${_cpl_extra[@]}" --report-formatter junit \
         --output "${_work}/junit-${_i}" ${_cpl_slices[_i - 1]} \
       > "${_work}/log-${_i}" 2> "${_work}/err-${_i}" &
     _cpl_pids+=("$!")
