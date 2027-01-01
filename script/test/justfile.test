@@ -413,12 +413,19 @@ mutation-required *args:
 system:
     #!/usr/bin/env bash
     set -euo pipefail
-    run=""
+    key=""
     finish() {
+      local id
       pkill -TERM -P "$$" 2>/dev/null || true
-      if [[ -n "${run}" ]]; then
-        docker stop --time 60 "${run}" >/dev/null 2>&1 || true
-        docker rm -f "${run}" >/dev/null 2>&1 || true
+      if [[ -n "${key}" ]]; then
+        if ! id="$(docker ps -aq --no-trunc --filter "label=base.system.run=${key}")"; then
+          echo "Container lookup failed for ${run}, skipping cleanup." >&2
+        elif [[ "${id}" =~ ^[0-9a-f]{64}$ ]]; then
+          docker stop --time 60 "${id}" >/dev/null 2>&1 || true
+          docker rm -f "${id}" >/dev/null 2>&1 || true
+        elif [[ -n "${id}" ]]; then
+          echo "Keeping ${run}: no unique container ID for the run label." >&2
+        fi
       fi
       ./script/prune.sh --orphan-projects || true
     }
@@ -433,7 +440,9 @@ system:
     ./script/test/test.sh --await-project
     just docker build --target test-tools
     run="${COMPOSE_PROJECT_NAME}-system-$$"
-    docker compose run --rm --name "${run}" ci-system
+    key="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+    [[ "${key}" =~ ^[0-9a-f]{32}$ ]]
+    docker compose run --rm --name "${run}" --label "base.system.run=${key}" -e "BASE_SYSTEM_RUN_KEY=${key}" ci-system
 
 # lifecycle: RECLAIMS ITS OWN RUN. Like `system` it drives compose
 # directly (the tooling build) and so carries its own --orphan-projects

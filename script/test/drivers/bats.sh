@@ -1289,27 +1289,81 @@ _system_state_volume() {
   printf 'buildx_buildkit_%s0_state' "${1}"
 }
 
+_system_kept() {
+  _log_warn ci ci_system_builder_kept "display=Keeping ${1}: ${2}."
+}
+
+_system_label() {
+  docker volume inspect --format "{{index .Labels \"${2}\"}}" "${1}" 2>/dev/null
+}
+
+_system_verify_run() {
+  local _key
+  if ! _key="$(_system_label "$1" base.system.run)"; then
+    _system_kept "$1" "run label query failed"
+  elif [[ -z "$2" || "${_key}" != "$2" ]]; then
+    _system_kept "$1" "missing or mismatched run label"
+  else
+    return 0
+  fi
+  return 1
+}
+
 _system_remove_builder() {
-  local _volume
-  _volume="$(_system_state_volume "${1}")"
-  docker buildx rm "${1}" >/dev/null 2>&1 || true
-  docker rm -f "${_volume%_state}" >/dev/null 2>&1 || true
-  docker volume rm "${_volume}" >/dev/null 2>&1 || true
+  local _volume _node _id _mounts _listed
+  _volume="$(_system_state_volume "$1")"
+  _node="${_volume%_state}"
+  _system_verify_run "${_volume}" "$2" || return 0
+  if _id="$(docker inspect --type container --format '{{.Id}}' "${_node}" 2>/dev/null)"; then
+    if [[ ! "${_id}" =~ ^[0-9a-f]{64}$ ]] ||
+      ! _mounts="$(docker inspect --type container --format '{{range .Mounts}}{{println .Name}}{{end}}' "${_id}" 2>/dev/null)" ||
+      ! grep -Fxq "${_volume}" <<< "${_mounts}"; then
+      _system_kept "${_node}" "cannot verify mount of ${_volume}"
+      return 0
+    fi
+    if ! docker rm -f "${_id}" >/dev/null 2>&1; then
+      _system_kept "${_node}" "container removal failed"
+      return 0
+    fi
+  elif [[ "$3" != own ]] ||
+    ! _listed="$(docker ps -aq --no-trunc --filter "name=^/${_node}$" 2>/dev/null)" ||
+    [[ -n "${_listed}" ]]; then
+    _system_kept "${_node}" "container query failed"
+    return 0
+  fi
+  if [[ "$3" == own ]]; then
+    docker buildx rm --keep-daemon "$1" >/dev/null 2>&1 || true
+  fi
+  _system_verify_run "${_volume}" "$2" || return 0
+  docker volume rm "${_volume}" >/dev/null 2>&1 || _system_kept "${_volume}" "volume removal failed"
+}
+
+_system_reclaim_volume() {
+  local _volume="$1" _builder _uid _owner _live
+  [[ "${_volume}" =~ ^buildx_buildkit_(base-system-[a-zA-Z0-9_-]+)0_state$ ]] || return 0
+  _builder="${BASH_REMATCH[1]}"
+  if ! _uid="$(_system_label "${_volume}" base.system.uid)" || [[ "${_uid}" != "${HOST_UID}" ]]; then
+    _system_kept "${_volume}" "cannot verify matching UID label"
+  elif ! _owner="$(_system_label "${_volume}" "${_SYSTEM_OWNER_LABEL}")" || [[ ! "${_owner}" =~ ^[0-9a-f]{64}$ ]]; then
+    _system_kept "${_volume}" "cannot verify owner ID"
+  elif ! _live="$(docker ps -q --no-trunc --filter "id=${_owner}" 2>/dev/null)"; then
+    _system_kept "${_volume}" "owner state query failed"
+  elif [[ -z "${_live}" ]]; then
+    _system_remove_builder "${_builder}" "${_builder##*-}" reclaim
+  fi
 }
 
 _system_reclaim_builders() {
-  local _volume _owner _live
-  while IFS= read -r _volume; do
-    [[ "${_volume}" =~ ^buildx_buildkit_(base-system-.+)0_state$ ]] || continue
-    local _builder="${BASH_REMATCH[1]}"
-    _owner="$(docker volume inspect \
-      --format "{{index .Labels \"${_SYSTEM_OWNER_LABEL}\"}}" "${_volume}" 2>/dev/null)" || continue
-    [[ "${_owner}" =~ ^[0-9a-f]{64}$ ]] || continue
-    _live="$(docker ps -q --no-trunc --filter "id=${_owner}" 2>/dev/null)" || continue
-    [[ -z "${_live}" ]] || continue
-    echo "Reclaiming ${_builder}: the run that created it has ended."
-    _system_remove_builder "${_builder}"
-  done < <(docker volume ls -q --filter "label=${_SYSTEM_OWNER_LABEL}" 2>/dev/null)
+  local _volumes _volume
+  if [[ ! "${HOST_UID:-}" =~ ^[0-9]+$ ]]; then
+    _system_kept "system builders" "missing or invalid HOST_UID"
+  elif ! _volumes="$(docker volume ls -q --filter "label=${_SYSTEM_OWNER_LABEL}" 2>/dev/null)"; then
+    _system_kept "system builders" "volume list query failed"
+  else
+    while IFS= read -r _volume; do
+      _system_reclaim_volume "${_volume}"
+    done <<< "${_volumes}"
+  fi
 }
 
 _system_setup() {
@@ -1326,22 +1380,33 @@ _system_setup() {
 
   _system_reclaim_builders
 
-  local _owner
-  _owner="$(docker inspect --type container --format '{{.Id}}' "${HOSTNAME}" 2>/dev/null)" || _owner=""
-  [[ -n "${_owner}" ]] \
-    || _log_warn ci ci_system_owner_unknown \
-      "display=No container is named ${HOSTNAME}: a killed run would leave its builder behind."
-  BASE_SYSTEM_BUILDER="base-system-${HOSTNAME}-$$"
-  export BASE_SYSTEM_BUILDER
-  docker volume create --label "${_SYSTEM_OWNER_LABEL}=${_owner}" \
-    "$(_system_state_volume "${BASE_SYSTEM_BUILDER}")" >/dev/null
-  docker buildx create --name "${BASE_SYSTEM_BUILDER}" --driver docker-container --bootstrap >/dev/null
-  docker buildx use "${BASE_SYSTEM_BUILDER}"
+  local _owner _builder _volume _key
+  if [[ -z "${HOSTNAME:-}" ]] ||
+    ! _owner="$(docker inspect --type container --format '{{.Id}}' "${HOSTNAME}" 2>/dev/null)" ||
+    [[ ! "${_owner}" =~ ^[0-9a-f]{64}$ || "${_owner}" != "${HOSTNAME}"* ]]; then
+    _owner=""
+    _log_warn ci ci_system_owner_unknown \
+      "display=Cannot identify the test container: a killed run would leave its builder behind."
+  fi
+  _key="${BASE_SYSTEM_RUN_KEY:-}"
+  unset BASE_SYSTEM_RUN_KEY
+  if [[ ! "${_key}" =~ ^[0-9a-f]{32}$ ]]; then
+    _key="$(tr -d '-' < /proc/sys/kernel/random/uuid)"
+  fi
+  [[ "${_key}" =~ ^[0-9a-f]{32}$ ]] || exit 1
+  _builder="base-system-${_key}"
+  _volume="$(_system_state_volume "${_builder}")"
+  docker volume create --label "${_SYSTEM_OWNER_LABEL}=${_owner}" --label "base.system.run=${_key}" \
+    --label "base.system.uid=${HOST_UID:-}" "${_volume}" >/dev/null || exit 1
+  _system_verify_run "${_volume}" "${_key}" || exit 1
+  export BASE_SYSTEM_BUILDER="${_builder}"
+  docker buildx create --name "${BASE_SYSTEM_BUILDER}" --driver docker-container --bootstrap >/dev/null || exit 1
+  docker buildx use "${BASE_SYSTEM_BUILDER}" || exit 1
 }
 
 _system_teardown() {
   [[ -n "${BASE_SYSTEM_BUILDER}" ]] || return 0
-  _system_remove_builder "${BASE_SYSTEM_BUILDER}"
+  _system_remove_builder "${BASE_SYSTEM_BUILDER}" "${BASE_SYSTEM_BUILDER##*-}" own
 }
 
 _system_descendants() {
