@@ -217,3 +217,14 @@ fi' >> "${MOCK_DIR}/docker"
   assert_line 'CLASH_FIRST=runtime'
   assert_line 'CLASH_LAST=staging'
 }
+
+@test "stop.sh preserves caller _wrapper_child_env for the pre hook without .env.generated (#3140)" {
+  [[ ! -e "${SANDBOX}/.env.generated" ]]
+  export PROJECT_NAME=mockproj
+  export _wrapper_child_env=caller
+  write_script "${SANDBOX}/script/hooks/pre/stop.sh" \
+    'echo "pre ${_wrapper_child_env-unset}" >> "${HOOK_LOG}"'
+  run_wrapper stop
+  assert_success
+  assert_equal "$(< "${HOOK_LOG}")" 'pre caller'$'\n''post stop'
+}

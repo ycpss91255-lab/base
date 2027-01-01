@@ -12650,7 +12650,7 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
-### test/bats/unit/wrapper_env_clash_children_spec.bats (18)
+### test/bats/unit/wrapper_env_clash_children_spec.bats (19)
 
 | Test | Description |
 |------|-------------|
@@ -12672,6 +12672,7 @@ wrong reason.
 | `build.sh passes an empty TARGET setting to Compose and builds devel (#3140)` | - |
 | `build.sh passes a TARGET setting written with export to Compose and builds devel (#3140)` | - |
 | `build.sh passes the last of two TARGET settings to Compose and builds devel (#3140)` | - |
+| `stop.sh preserves caller _wrapper_child_env for the pre hook without .env.generated (#3140)` | - |
 
 ### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
 
