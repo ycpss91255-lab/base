@@ -791,6 +791,27 @@ _check_smoke_move() {
   _check_smoke_move $'COPY <<ONE <<\'TWO\' /out/\nCOPY test/smoke/a.bats /a\nONE\nCOPY test/smoke/a.bats /a\nTWO\nCOPY test/smoke/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY test/smoke/a.bats /a\nONE\nCOPY test/smoke/a.bats /a\nTWO\nCOPY test/bats/smoke/shared/b.bats /b\n'
 }
 
+@test "smoke tree finds where each heredoc ends (#3129)" {
+  local _block
+  local -a _blocks=(
+    $'RUN <<EOF\n\tEOF\nCOPY test/smoke/a.bats /a\nEOF\n'
+    $'RUN <<-EOF\nEOF x\nCOPY test/smoke/a.bats /a\n\t\tEOF\n'
+    $'RUN true \\\n  && cat <<EOF > /x\nCOPY test/smoke/a.bats /a\nEOF\n'
+    $'RUN <<EOF\necho \\\nEOF\n'
+    $'RUN <<EOF\n# note \\\nCOPY test/smoke/a.bats /a\nEOF\n'
+  )
+  for _block in "${_blocks[@]}"; do
+    _check_smoke_move "$_block"$'COPY test/smoke/b.bats /b\n' "$_block"$'COPY test/bats/smoke/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke tree takes no gap or source from a heredoc body (#3129)" {
+  local _block _copy=$'COPY \\\n# note\n  test/smoke/b.bats /b\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/b.bats /b\n'
+  for _block in $'RUN <<EOF\nADD test/smoke/ /b/\nEOF\n' $'COPY <<EOF /x\nCOPY $DIR/x /b\nEOF\n' $'RUN <<EOF\nCOPY \\\n\n  test/smoke/a.bats /a\nEOF\n'; do
+    _check_smoke_move "$_block$_copy" "$_block$_new"
+  done
+}
+
 @test "smoke tree ignores literal shift operators (#3129)" {
   local _line
   for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do

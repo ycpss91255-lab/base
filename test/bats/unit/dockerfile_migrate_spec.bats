@@ -4979,6 +4979,34 @@ _check_local_aliases() {
   _check_smoke_copy $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @old/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @new/shared/b.bats /b\n'
 }
 
+@test "smoke COPY finds where each heredoc ends (#3129)" {
+  local _block
+  local -a _blocks=(
+    $'RUN <<EOF\n\tEOF\nCOPY @old/a.bats /a\nEOF\n'
+    $'RUN <<-EOF\nEOF x\nCOPY @old/a.bats /a\n\t\tEOF\n'
+    $'RUN true \\\n  && cat <<EOF > /x\nCOPY @old/a.bats /a\nEOF\n'
+    $'RUN <<EOF\necho \\\nEOF\n'
+    $'RUN <<EOF\n# note \\\nCOPY @old/a.bats /a\nEOF\n'
+  )
+  for _block in "${_blocks[@]}"; do
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY takes no stage gap or source from a heredoc body (#3129)" {
+  local _block _copy=$'COPY \\\n# note\n  @old/b.bats /b\n' _new=$'COPY \\\n# note\n  @new/shared/b.bats /b\n'
+  _block=$'RUN <<EOF\nFROM alpine AS build\nEOF\n'
+  _check_smoke_copy "$_block"$'COPY @old/ /out/\n' "$_block"$'COPY @new/shared/ /out/\n'
+  for _block in $'RUN <<EOF\nADD test/smoke/ /b/\nEOF\n' $'COPY <<EOF /x\nCOPY $DIR/x /b\nEOF\n' $'RUN <<EOF\nCOPY \\\n\n  @old/a.bats /a\nEOF\n'; do
+    _check_smoke_copy "$_block$_copy" "$_block$_new"
+  done
+}
+
+@test "smoke COPY keeps the heredoc with both stage copies (#3129)" {
+  local _body=$' <<EOF /out/\nCOPY @old/a.bats /a\nEOF\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/'"$_body" $'FROM alpine AS build\nCOPY @new/shared/'"$_body"'COPY @new/build/'"$_body"
+}
+
 @test "smoke COPY ignores literal shift operators (#3129)" {
   local _line
   for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do
