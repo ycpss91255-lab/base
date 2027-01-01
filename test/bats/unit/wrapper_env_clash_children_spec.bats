@@ -93,3 +93,15 @@ exit 42'
   assert_equal "$(< "${HOOK_LOG}")" pre
   refute_docker_ran 'build |compose .* build '
 }
+
+@test "build.sh test overrides BUILDKIT_PROGRESS=quiet with plain for Compose (#3140)" {
+  seed_env 'BUILDKIT_PROGRESS=quiet'
+  printf '%s\n' 'if [[ "$1" == compose && " $* " == *" build "* ]]; then
+  echo "${BUILDKIT_PROGRESS-unset}" > "${BATS_TEST_TMPDIR}/progress"
+  echo "#1 DONE 0.1s"
+fi' >> "${MOCK_DIR}/docker"
+  run_wrapper build test
+  assert_success
+  assert_docker_ran 'compose .* build .*test'
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/progress")" plain
+}
