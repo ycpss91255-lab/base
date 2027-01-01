@@ -4610,3 +4610,10 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY @cut/a.bats /out/\n' '' warn
   _check_smoke_copy $'COPY @old/a.bats\\\n# note\n.old /out/\n' '' warn
 }
+
+@test "smoke COPY protects other references from both comment placements (#3129)" {
+  local _copy=$'# note \\\nCOPY @old/a.bats /a\n' _inner=$'COPY \\\n# note\n  @old/a.bats /a\n'
+  local _json='COPY ["@old/a.bats", "/b"]' _quoted='COPY "@old/a.bats" /b'
+  _check_smoke_copy "${_copy}${_json}" "${_copy/@old/@new/shared}${_json}" protect
+  _check_smoke_copy "${_inner}${_quoted}" "${_inner/@old/@new/shared}${_quoted}" protect
+}

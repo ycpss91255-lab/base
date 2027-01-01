@@ -430,3 +430,10 @@ _check_smoke_move() {
 @test "smoke tree stays for a lowercase destination beside JSON (#3129)" {
   _check_smoke_move $'COPY ["test/smoke/a.bats", "/a"]\ncopy payload test/smoke/\n' $'COPY ["test/smoke/a.bats", "/a"]\ncopy payload test/smoke/\n' decline
 }
+
+@test "smoke tree protects other references from both comment placements (#3129)" {
+  local _input
+  for _input in $'# note \\\nCOPY test/smoke/a.bats /a\nCOPY ["test/smoke/a.bats", "/b"]\n' $'COPY \\\n# note\n  test/smoke/a.bats /a\nCOPY "test/smoke/a.bats" /b\n'; do
+    _check_smoke_move "${_input}" "${_input}" decline
+  done
+}
