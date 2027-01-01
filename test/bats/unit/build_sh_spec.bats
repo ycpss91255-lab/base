@@ -1354,3 +1354,329 @@ _seed_config_gen_fixture() {
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+_seed_runtime_test_sandbox() {
+  {
+    echo "USER_NAME=tester"
+    echo "IMAGE_NAME=mockimg"
+    echo "DOCKER_HUB_USER=mockuser"
+  } > "${SANDBOX}/.env.generated"
+  : > "${SANDBOX}/setup.toml"
+  echo "# mock compose" > "${SANDBOX}/compose.yaml"
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM ubuntu:24.04 AS runtime
+FROM runtime AS runtime-test
+RUN bash -c "true"
+EOF
+}
+
+_install_rt_overlay_docker_stub() {
+  export RT_OVERLAY_PATH_FILE="${TEMP_DIR}/rt_overlay.path"
+  export RT_OVERLAY_COPY="${TEMP_DIR}/rt_overlay.yaml"
+  export RT_BUILT_MARKER="${TEMP_DIR}/rt_built.marker"
+  rm -f "${RT_OVERLAY_PATH_FILE}" "${RT_OVERLAY_COPY}" "${RT_BUILT_MARKER}"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+{
+  printf 'docker'
+  printf ' %q' "$@"
+  printf '\n'
+} >> "${DOCKER_LOG}"
+if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]]; then
+  if [[ "${RT_PRUNE_TEST:-0}" == "1" ]]; then
+    if [[ "$*" == *"RepoTags"* ]]; then
+      printf 'mockuser/mockimg:runtime-test\n'
+      exit 0
+    fi
+    if [[ -e "${RT_BUILT_MARKER}" ]]; then
+      printf 'sha256:2222222222222222222222222222222222222222222222222222222222222222\n'
+    else
+      printf 'sha256:1111111111111111111111111111111111111111111111111111111111111111\n'
+    fi
+    exit 0
+  fi
+  exit 1
+fi
+if [[ "${1:-}" == "compose" ]]; then
+  _files=()
+  _is_build=0
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -f|--file) _files+=("${2:-}"); shift 2 ;;
+      --file=*)  _files+=("${1#--file=}"); shift ;;
+      build)     _is_build=1; break ;;
+      *)         shift ;;
+    esac
+  done
+  if (( _is_build )); then
+    : > "${RT_BUILT_MARKER}"
+    if (( ${#_files[@]} >= 2 )); then
+      printf '%s\n' "${_files[1]}" > "${RT_OVERLAY_PATH_FILE}"
+      [[ -f "${_files[1]}" ]] && cp "${_files[1]}" "${RT_OVERLAY_COPY}"
+    fi
+    printf '#9 [runtime-test 2/2] RUN bash -c "true"\n#9 DONE 0.4s\n'
+  fi
+fi
+exit 0
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+_assert_rt_overlay_valid() {
+  local _overlay_path _want_compose _got_file _got_svc _got_target _got_img
+  assert [ -s "${RT_OVERLAY_PATH_FILE}" ]
+  assert [ -f "${RT_OVERLAY_COPY}" ]
+  _overlay_path="$(cat "${RT_OVERLAY_PATH_FILE}")"
+  assert [ ! -e "${_overlay_path}" ]
+  _want_compose="$(readlink -f -- "${SANDBOX}/compose.yaml")"
+  _got_file="$(yq -r '.services["runtime-test"].extends.file' "${RT_OVERLAY_COPY}")"
+  _got_svc="$(yq -r '.services["runtime-test"].extends.service' "${RT_OVERLAY_COPY}")"
+  _got_target="$(yq -r '.services["runtime-test"].build.target' "${RT_OVERLAY_COPY}")"
+  _got_img="$(yq -r '.services["runtime-test"].image' "${RT_OVERLAY_COPY}")"
+  [[ "${_got_file}" == /* ]] || fail "overlay extends.file is not absolute: ${_got_file}"
+  assert_equal "$(readlink -f -- "${_got_file}")" "${_want_compose}"
+  assert_equal "${_got_svc}" "devel"
+  assert_equal "${_got_target}" "runtime-test"
+  case "${_got_img}" in
+    'mockuser/mockimg:runtime-test'|'${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-local}:runtime-test'|'${DOCKER_HUB_USER}/${IMAGE_NAME}:runtime-test'|'${DOCKER_HUB_USER:-local}/mockimg:runtime-test') ;;
+    *) fail "unexpected overlay image: ${_got_img}" ;;
+  esac
+}
+
+@test "build.sh runtime-test builds with a temporary overlay extending devel when declared in Dockerfile (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+
+  run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  _assert_rt_overlay_valid
+  assert_equal "$(cat "${SANDBOX}/compose.yaml")" "# mock compose"
+  run cat "${DOCKER_LOG}"
+  assert_compose_verb_target build runtime-test
+  assert_output --partial "TEST_TOOLS_IMAGE=test-tools:v9.9.9-test"
+
+  : > "${DOCKER_LOG}"
+  rm -f "${RT_OVERLAY_PATH_FILE}" "${RT_OVERLAY_COPY}" "${RT_BUILT_MARKER}"
+  TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" --no-cache -t runtime-test
+  assert_success
+  _assert_rt_overlay_valid
+  run cat "${DOCKER_LOG}"
+  assert_compose_verb_target build runtime-test
+  assert_output --partial "--no-cache"
+  assert_output --partial "TEST_TOOLS_IMAGE=pinned:1"
+  refute_output --partial "-t test-tools:"
+}
+
+@test "build.sh runtime-test recognizes stage declared with FROM flags via _dockerfile_stage_from_line (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM ubuntu:24.04 AS runtime
+FROM --platform=$BUILDPLATFORM runtime AS runtime-test
+RUN bash -c "true"
+EOF
+
+  TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  _assert_rt_overlay_valid
+}
+
+@test "build.sh --dry-run runtime-test prints overlay build without running docker or leaving temp files (#2933)" {
+  _seed_runtime_test_sandbox
+  local _tmp="${TEMP_DIR}/drytmp" _before _after _compose_line
+  mkdir -p "${_tmp}"
+  _before="$(ls -A "${SANDBOX}" | LC_ALL=C sort)"
+
+  TMPDIR="${_tmp}" run bash "${SANDBOX}/build.sh" --dry-run runtime-test
+  assert_success
+  assert_compose_verb_target build runtime-test
+  _compose_line="$(printf '%s\n' "${lines[@]}" | grep -F 'docker compose ' | grep -E '[[:space:]]build([[:space:]]|$)')"
+  assert_regex "${_compose_line}" "-f ${SANDBOX}/compose\\.yaml .*(-f|--file)[ =][^[:space:]]+ .*build "
+  assert_output --partial "TEST_TOOLS_IMAGE=test-tools:v9.9.9-test"
+  assert_output --partial "[dry-run] docker rmi <old-id-of mockuser/mockimg:runtime-test if displaced>"
+  assert [ ! -s "${DOCKER_LOG}" ]
+  assert_equal "$(ls -A "${_tmp}")" ""
+  _after="$(ls -A "${SANDBOX}" | LC_ALL=C sort)"
+  assert_equal "${_after}" "${_before}"
+}
+
+@test "build.sh runtime-test prunes displaced predecessor image and leaves other targets and self-managed repos unchanged (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+
+  RT_PRUNE_TEST=1 TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  _assert_rt_overlay_valid
+  run cat "${DOCKER_LOG}"
+  assert_output --partial "docker rmi sha256:1111111111111111111111111111111111111111111111111111111111111111"
+
+  local _target
+  for _target in devel runtime gpu; do
+    : > "${DOCKER_LOG}"
+    rm -f "${RT_OVERLAY_PATH_FILE}" "${RT_OVERLAY_COPY}" "${RT_BUILT_MARKER}"
+    TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" "${_target}"
+    assert_success
+    assert [ ! -e "${RT_OVERLAY_PATH_FILE}" ]
+    run cat "${DOCKER_LOG}"
+    assert_compose_verb_target build "${_target}"
+  done
+
+  local _self="${TEMP_DIR}/self_rt" _compose_line
+  _make_self_managed_repo "${_self}" "test-tools:cafebabe1234"
+  run bash "${_self}/build.sh" --dry-run runtime-test
+  assert_success
+  assert_compose_verb_target build runtime-test
+  _compose_line="$(printf '%s\n' "${lines[@]}" | grep -F 'docker compose ' | grep -E '[[:space:]]build([[:space:]]|$)')"
+  if [[ "${_compose_line}" =~ -f\ ${_self}/compose\.yaml\ .*(-f|--file)[\ =][^[:space:]]+\ .*build\  ]]; then
+    fail "self-managed repo unexpectedly received an overlay -f: ${_compose_line}"
+  fi
+}
+
+_assert_runtime_test_disabled_failure() {
+  assert_failure
+  assert_output --partial "runtime-test"
+  assert_output --partial "Dockerfile"
+  assert_output --regexp '(^|[^[:alnum:]_-])runtime([^[:alnum:]_-]|$)'
+  assert_output --regexp '[Uu]ncomment|取消註解'
+  assert_output --regexp '[Nn]ot (enabled|declared|defined|found)|沒有啟用|未啟用'
+  refute_output --partial "unregistered log body"
+  assert [ ! -s "${DOCKER_LOG}" ]
+}
+
+@test "build.sh runtime-test fails before any docker build when Dockerfile does not declare runtime-test (#2933)" {
+  _seed_runtime_test_sandbox
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+# FROM runtime AS runtime-test
+EOF
+
+  unset TEST_TOOLS_IMAGE
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" -t runtime-test
+  _assert_runtime_test_disabled_failure
+
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" --dry-run runtime-test
+  _assert_runtime_test_disabled_failure
+  refute_output --partial "[dry-run] docker"
+
+  rm -f "${SANDBOX}/Dockerfile"
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+from runtime as runtime-test
+EOF
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+}
+
+@test "build.sh --help lists runtime-test target in all four locales (#2933)" {
+  local _lang
+  for _lang in en zh-TW zh-CN ja; do
+    run bash "${SANDBOX}/build.sh" --lang "${_lang}" --help
+    assert_success
+    assert_line --regexp '^[[:space:]]+runtime-test[[:space:]]+'
+  done
+}
+
+@test "build.sh runtime-test overlay overrides only the build target and image so devel build settings are inherited (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+
+  TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  _assert_rt_overlay_valid
+  run yq -r '.services | keys | .[]' "${RT_OVERLAY_COPY}"
+  assert_success
+  assert_output "runtime-test"
+  run yq -r '.services["runtime-test"] | keys | sort | .[]' "${RT_OVERLAY_COPY}"
+  assert_success
+  assert_output "$(printf 'build\nextends\nimage')"
+  run yq -r '.services["runtime-test"].build | keys | .[]' "${RT_OVERLAY_COPY}"
+  assert_success
+  assert_output "target"
+}
+
+@test "build.sh runtime-test is not enabled by similarly named stages, which still build without an overlay (#2933)" {
+  _seed_runtime_test_sandbox
+  _install_rt_overlay_docker_stub
+  cat > "${SANDBOX}/Dockerfile" <<'EOF'
+FROM ubuntu:24.04 AS sys
+FROM sys AS devel
+FROM devel AS devel-test
+FROM ubuntu:24.04 AS runtime
+FROM runtime AS runtime-test-gpu
+FROM runtime AS my-runtime-test
+FROM runtime-test AS e2e-test
+EOF
+
+  local _target
+  for _target in test my-runtime-test e2e-test; do
+    : > "${DOCKER_LOG}"
+    rm -f "${RT_OVERLAY_PATH_FILE}" "${RT_OVERLAY_COPY}" "${RT_BUILT_MARKER}"
+    TEST_TOOLS_IMAGE=pinned:1 run bash "${SANDBOX}/build.sh" "${_target}"
+    assert_success
+    assert [ ! -e "${RT_OVERLAY_PATH_FILE}" ]
+    run cat "${DOCKER_LOG}"
+    assert_compose_verb_target build "${_target}"
+  done
+
+  : > "${DOCKER_LOG}"
+  run bash "${SANDBOX}/build.sh" runtime-test
+  _assert_runtime_test_disabled_failure
+}
+
+_assert_runtime_test_overlay_file() {
+  local _repo="${TEMP_DIR}/repo\${NAME}" _want_file _got_file
+  _seed_runtime_test_sandbox
+  cp -a "${SANDBOX}" "${_repo}"
+  _install_rt_overlay_docker_stub
+  _want_file="$(readlink -f -- "${TEMP_DIR}")/repo\$\${NAME}/compose.yaml"
+
+  run env "$@" TEST_TOOLS_IMAGE=pinned:1 bash "${_repo}/build.sh" runtime-test
+  assert_success
+  _got_file="$(yq -r '.services["runtime-test"].extends.file' "${RT_OVERLAY_COPY}")"
+  assert_equal "${_got_file}" "${_want_file}"
+}
+
+@test "build.sh runtime-test escapes literal \${NAME} in overlay extends.file when NAME is unset (#2933)" {
+  _assert_runtime_test_overlay_file -u NAME
+}
+
+@test "build.sh runtime-test escapes literal \${NAME} in overlay extends.file when NAME is set (#2933)" {
+  _assert_runtime_test_overlay_file NAME=other
+}
+
+@test "build.sh runtime-test escapes literal \${NAME} in overlay image (#2933)" {
+  local _got_img _overlay_path
+  _seed_runtime_test_sandbox
+  {
+    echo "USER_NAME=tester"
+    echo "PROJECT_NAME=mockuser-mockimg"
+  } > "${SANDBOX}/.env.generated"
+  _install_rt_overlay_docker_stub
+
+  run env -u NAME DOCKER_HUB_USER="mock\${NAME}" IMAGE_NAME="img\${NAME}" TEST_TOOLS_IMAGE=pinned:1 bash "${SANDBOX}/build.sh" runtime-test
+  assert_success
+  assert [ -s "${RT_OVERLAY_PATH_FILE}" ]
+  assert [ -f "${RT_OVERLAY_COPY}" ]
+  _overlay_path="$(cat "${RT_OVERLAY_PATH_FILE}")"
+  assert [ ! -e "${_overlay_path}" ]
+  _got_img="$(yq -r '.services["runtime-test"].image' "${RT_OVERLAY_COPY}")"
+  assert_equal "${_got_img}" "mock\$\${NAME}/img\$\${NAME}:runtime-test"
+}
