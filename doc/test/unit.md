@@ -107,6 +107,22 @@ a refusal as "do not release".
 | `abi-gate: refuses an unparseable upstream compat declaration` | A declaration the gate cannot parse is not a satisfied constraint. It is refused rather than dropped, which is what an ignored unreadable input amounts to. |
 | `abi-gate: a refusal prints nothing on stdout and names the dependency` | The fail-closed property the wiring rests on. A refusal that printed a partial decision would leave an output key for a later job to gate on. It writes to stderr only, so there is no `decision` key at all, and the dependency is named there for whoever reads the log. |
 
+### test/bats/unit/acceptance_prune_spec.bats (11)
+
+| Test | Description |
+|------|-------------|
+| `acceptance prune fails immediately when the probe remains` | - |
+| `acceptance prune reports a daemon failure without retrying` | - |
+| `acceptance prune succeeds on the first removal` | - |
+| `acceptance prune waits and retries after a concurrent prune` | - |
+| `acceptance prune reports contention after 60 skipped attempts` | - |
+| `acceptance prune retries even if the probe vanished during the skip` | - |
+| `acceptance prune does not retry a nonzero exit that mentions contention` | - |
+| `acceptance prune reports contention even when the probe vanished on the first skip` | - |
+| `acceptance prune succeeds on the last allowed attempt` | - |
+| `acceptance prune preserves a daemon error on retry` | - |
+| `acceptance prune stops when a retry leaves the probe intact` | - |
+
 ### test/bats/unit/acceptance_runtime_spec.bats (23)
 
 | Test | Description |
@@ -3402,13 +3418,16 @@ are refused before any build or bundle step.
 | `setup_tui --help names the distinction in all four locales (#879)` | - |
 | `setup.sh --help distinguishes the deploy subcommand from the section (#879)` | - |
 
-### test/bats/unit/deprecations_doc_spec.bats (3)
+### test/bats/unit/deprecations_doc_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
 | `doc/deprecations.md: the [deploy] runtime removal list names every file that reads the alias (base#2564)` | - |
 | `doc/deprecations.md: every file in the [deploy] runtime removal list exists (base#2564)` | - |
 | `doc/deprecations.md: every name in the [deploy] runtime removal list is in the code of its file (base#2564)` | - |
+| `doc/deprecations.md: After removal explains stage deploy.runtime falls back to [deploy] (base#3006)` | - |
+| `doc/deprecations.md: After removal explains deploy bundle skips stage deploy.runtime without warning (base#3006)` | - |
+| `doc/deprecations.md: After removal gives the warning to apply and none to the deploy bundle (base#3006)` | - |
 
 ### test/bats/unit/derived_figures_lint_spec.bats (131)
 
@@ -7973,7 +7992,7 @@ table is pinned so neither direction can drift (base#2265).
 | `select_runner.sh: an external pull_request requires approval (approval_required=true) (base#2501)` | SF#83 只管外部 PR。外部 PR（COLLABORATOR、fork、缺資料）才需要 owner 核准， select_runner 必須是這個決定的唯一來源，輸出 approval_required=true（base#2501）。 |
 | `select_runner.sh: trusted events and schedule never require approval (approval_required=false) (base#2501)` | push、merge_group、OWNER / MEMBER 的 same-repo PR、schedule 與 workflow_dispatch 都不可停在 核准；否則 owner 加上 required reviewer 後，所有 self-hosted job 都會卡住（base#2501）。 |
 
-### test/bats/unit/self_hosted_guard_lint_spec.bats (68)
+### test/bats/unit/self_hosted_guard_lint_spec.bats (80)
 
 | Test | Description |
 |------|-------------|
@@ -8045,6 +8064,18 @@ table is pinned so neither direction can drift (base#2265).
 | `self-hosted guard: PASSES a gated job with no fork guard when every trigger is read and none runs a merge group (base#1594)` | - |
 | `self-hosted guard: PASSES an index expression beside the fail-closed terms (base#1594)` | - |
 | `self-hosted guard: FAILS fail-closed terms inside an expression that never closes (base#1594)` | - |
+| `self-hosted guard: FAILS a continued plain scalar (base#2936)` | - |
+| `self-hosted guard: FAILS a continued double-quoted scalar (base#2936)` | - |
+| `self-hosted guard: FAILS guard terms in a YAML comment (base#2936)` | - |
+| `self-hosted guard: FAILS an escaped disjunction (base#2936)` | - |
+| `self-hosted guard: FAILS a disjunction after an inline tab (base#2936)` | - |
+| `self-hosted guard: FAILS a disjunction after a folded block tab (base#2936)` | - |
+| `self-hosted guard: FAILS when yq cannot run (base#2936)` | - |
+| `self-hosted guard: PASSES safe inline terms (base#2936)` | - |
+| `self-hosted guard: FAILS inline terms with a trailing comment (base#2936)` | - |
+| `self-hosted guard: FAILS an escaped conjunction after inline terms (base#2936)` | - |
+| `self-hosted guard: FAILS a fork guard negated after a tab (base#2936)` | - |
+| `self-hosted guard: FAILS a workflow yq cannot parse (base#2936)` | - |
 
 ### test/bats/unit/self_test_yaml_spec.bats (216)
 
