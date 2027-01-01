@@ -145,7 +145,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included a0d828952feb dfeb2e2023cd -->
+<!-- sync: whats-included d24188c856ed 51632e826e3d -->
 ### 包含内容
 
 | 文件 | 说明 |
@@ -204,9 +204,10 @@ flowchart LR
 | `dockerfile/config-gen/go.mod` | Go 配置产生器的 module（[ADR-00000039](../adr/00000039-config-generator-in-go.md)） |
 | `.github/workflows/` | 可重用 worker + base 自身 CI |
 
-测试内容采 **tool-first** 配置 -- spec 走 `test/<tool>/<category>/`
-（例如 `test/bats/unit/`）、linter 走 `test/lint/<tool>/` --
-新增一个工具就是开一个新文件夹，而非新增一个命令面。分类词汇对齐 ISTQB
+测试 spec 采用 **tool-first** 布局，放在 `test/<tool>/<category>/`
+（例如 `test/bats/unit/`）。每项 lint 检查的 driver 位于
+`script/test/drivers/<tool>.sh`，Hadolint 读取 `dist/.hadolint.yaml`。
+分类词汇对齐 ISTQB
 （Unit / Integration / System / Acceptance 四个层级 + Smoke 类型）；见
 [ADR-00000018](../adr/00000018-istqb-test-taxonomy.md) 与
 [ADR-00000012](../adr/00000012-tool-first-test-layout.md)（取代 category-first

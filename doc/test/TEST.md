@@ -226,6 +226,7 @@ tool therefore needs its own join to `.github/workflows/self-test.yaml`:
 | `canonical-ignore-sync` | base's own root `.dockerignore` carries a line for every entry `_canonical_dockerignore_entries` emits -- the block is headed as a copy of that function, so both sides are derived and compared rather than the copy being re-synchronised by hand. One-directional: extras are allowed, and presence is a whole line (the `grep -qxF` the shipped sync applies) | `lint-static` (one group) | `full_run` |
 | `tracked-crlf` | no tracked file is stored with CRLF line endings in the git index unless `.gitattributes` marks its path `-text` -- the root rule `* text=auto eol=lf` fixes the checkout side, and this reads the index side, which `text=auto` leaves alone for a file already committed with a CR | `lint-static` (one group) | `full_run` |
 | `workflow-run-name` | every `.github/workflows/*.yaml` / `*.yml` sets a top-level `run-name` holding a `${{ }}` expression that reads `github.event.merge_group.head_ref`, so each run in the Actions list names its PR, push or tag instead of the bare workflow name. Missing, static, without the merge queue ref, commented-out or job-level only fails; zero workflow files fails too | `lint-static` (one group) | `full_run` |
+| `workflow-concurrency` | checks concurrency group prefixes across workflow files case-insensitively after expanding `github.workflow`. Shared prefixes require a reason for each pair of files | `lint-static` (one group) | `full_run` |
 
 `lint-static` is a matrix of GROUPS, not of lints (base#1071): each entry is a
 position (`1/4` ... `4/4`) and `test.sh --lint --group N/T` computes which lints
@@ -700,6 +701,10 @@ passes with a notice.
 A branch with more than one common ancestor with `main` fails until `main` is
 merged into it. A stacked branch gets there when it synced `main` before the
 branch below it merged.
+
+The check fails if it finds no tests anywhere in the checked directories at
+the fork point. This can happen when `GIT_LITERAL_PATHSPECS=1` disables Git's
+glob pathspecs or when all tests move outside those directories.
 
 The check compares test names only. It does not see an assertion that was
 deleted, an added `skip`, a test wrapped in a heredoc or in `if false`, or a

@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# merge_group_trust.sh - Say whether every pull request in a merge group
-# is from this repository.
-#
-# Usage: REPO=<owner/name> BASE_REF=refs/heads/<branch> HEAD_SHA=<oid> \
-#          HEAD_REF=<group head ref> merge_group_trust.sh
-#
-# Prints `same_repo=true` or `same_repo=false` on stdout.
-#
-# A merge_group payload carries no pull_request object, so the self-hosted
-# fork guard cannot ask who wrote the code. This script asks the API: it
-# reads the merge queue of BASE_REF with one `gh api graphql` call, finds
-# the entry whose head commit is HEAD_SHA, and takes the group as that
-# entry plus every entry ahead of it. The group is trusted only when every
-# pull request in it is same-repository, base#1587.
-#
-# Every case that proves nothing (failed call, no queue, no entry, a
-# mismatched entry, a null head repository) prints `same_repo=false`, an
-# `::error::` line naming why, and exits 0: a red classify would hide the
-# reason, so classify stays green and the ci-rollup fails the run instead.
 set -euo pipefail
 
 : "${REPO:?REPO is not set}"
@@ -35,7 +16,7 @@ branch="${BASE_REF#refs/heads/}"
 # exit 0, base#1587.
 untrusted() {
   printf '::error::merge_group_trust: %s\n' "$1" >&2
-  printf 'same_repo=false\n'
+  printf 'same_repo=false\nauthors_trusted=false\n'
   exit 0
 }
 
@@ -50,6 +31,7 @@ query='query($owner: String!, $name: String!, $branch: String!) {
           headCommit { oid }
           pullRequest {
             number
+            authorAssociation
             isCrossRepository
             headRepository { nameWithOwner }
           }
@@ -121,4 +103,8 @@ same_repo="$(jq -r --arg repo "${REPO}" '
     .pullRequest.isCrossRepository == false
     and .pullRequest.headRepository.nameWithOwner == $repo)' <<<"${group}")"
 
-printf 'same_repo=%s\n' "${same_repo}"
+authors_trusted="$(jq -r '
+  length > 0 and all(.pullRequest.authorAssociation == "OWNER"
+    or .pullRequest.authorAssociation == "MEMBER")' <<<"${group}")"
+
+printf 'same_repo=%s\nauthors_trusted=%s\n' "${same_repo}" "${authors_trusted}"

@@ -254,10 +254,11 @@ _selected() {
 # reads, at ${SCRATCH}/repo, with one base commit; prints that commit.
 _make_mirror_repo() {
   local _r="${SCRATCH}/repo"
-  mkdir -p "${_r}/script/ci" "${_r}/.github/workflows"
+  mkdir -p "${_r}/script/ci" "${_r}/.github/workflows" "${_r}/test/bats/unit"
   cp "${MIRROR}" /source/script/ci/system_paths.sh /source/script/ci/check_selection.sh \
     /source/script/ci/config_gen_paths.sh "${_r}/script/ci/"
   cp "${WF}" "${_r}/.github/workflows/"
+  printf '%s "base" {\n  true\n}\n' '@test' > "${_r}/test/bats/unit/base_spec.bats"
   git -C "${_r}" init -q
   git -C "${_r}" -c user.name=t -c user.email=t@t add -A
   git -C "${_r}" -c user.name=t -c user.email=t@t commit -q -m base

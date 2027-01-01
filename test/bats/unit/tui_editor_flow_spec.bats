@@ -711,6 +711,130 @@ checklist_tags() { cut -d'|' -f1 "${_CAPFILE}" | sort -u; }
   [ "${output}" -eq 4 ]
 }
 
+_assert_stage_runtime() {
+  local -a keys=() values=()
+  local -A parent=([runtime]=auto [gui]=false [gpu]=true [gpu_count]=all [gpu_caps]=""
+    [net_mode]="" [ipc_mode]="" [pid_mode]="" [net_name]="" [volumes_top]=""
+    [env_top]="" [ports_top]="" [cap_add_top]="" [cap_drop_top]="" [security_opt_top]="")
+  local -A flags=()
+  local key value
+  for key in deploy.runtime deploy.gpu_runtime; do
+    value="$(_override_get "stage:extra.${key}" "")"
+    if [[ -n "${value}" ]]; then
+      keys+=("${key}")
+      values+=("${value}")
+    fi
+  done
+  _setup_msg() { printf '%s' "$2"; }
+  _resolve_docker_flags keys values parent flags
+  [[ "${flags[runtime]}" == "$1" ]]
+}
+
+@test "_edit_stage_deploy: gpu_runtime replaces the runtime row and sets the resolved stage runtime" {
+  queue "0|gpu_runtime" "0|nvidia" "0|__back"
+  _edit_stage_deploy extra
+  [[ "$(ovr_get stage:extra.deploy.gpu_runtime)" == nvidia ]]
+  [[ "${#_TUI_OVR_KEYS[@]}" -eq 1 ]]
+  _assert_stage_runtime nvidia
+  [[ ! -s "${_BOXFILE}" ]]
+  grep -Fxq gpu_runtime "${_MFILE}"
+  [[ "$(grep -Fxc runtime "${_MFILE}")" == 0 ]]
+  [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | tail -n1)" == nvidia ]]
+}
+
+@test "_edit_stage_deploy: legacy runtime prompts before prefill, survives cancel and yields to a saved gpu_runtime" {
+  _TUI_CURRENT[stage:extra.deploy.runtime]=off
+  local initial="${BATS_TEST_TMPDIR}/initial"
+  _tui_inputbox() {
+    printf '%s\n' "$3" > "${initial}"
+    cat "${_BOXFILE}" >> "${initial}"
+    _tui_pop
+  }
+  queue "0|__back"
+  _edit_stage_deploy extra
+  [[ ! -s "${_BOXFILE}" ]]
+  queue "0|gpu_runtime" "1|" "0|__back"
+  _edit_stage_deploy extra
+  [[ "${#_TUI_OVR_KEYS[@]}" -eq 0 && "${#_TUI_REMOVED[@]}" -eq 0 ]]
+  _assert_stage_runtime off
+  [[ "$(head -n1 "${initial}")" == off ]]
+  grep -Fq extra "${initial}"
+  grep -wq runtime "${initial}"
+  grep -Fq gpu_runtime "${initial}"
+  [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | head -n2 | tail -n1)" == off ]]
+  queue "0|gpu_runtime" "0|nvidia" "0|__back"
+  _edit_stage_deploy extra
+  [[ "$(ovr_get stage:extra.deploy.gpu_runtime)" == nvidia ]]
+  [[ "${#_TUI_OVR_KEYS[@]}" -eq 1 && "${#_TUI_REMOVED[@]}" -eq 0 ]]
+  [[ "$(_override_get stage:extra.deploy.runtime)" == off ]]
+  _assert_stage_runtime nvidia
+}
+
+@test "_edit_stage_deploy: clearing gpu_runtime removes both spellings and restores inheritance" {
+  _TUI_CURRENT[stage:extra.deploy.runtime]=off
+  _TUI_CURRENT[stage:extra.deploy.gpu_runtime]=nvidia
+  local initial="${BATS_TEST_TMPDIR}/initial"
+  _tui_inputbox() {
+    printf '%s\n' "$3" > "${initial}"
+    _tui_pop
+  }
+  queue "0|gpu_runtime" "0|" "0|__back"
+  _edit_stage_deploy extra
+  [[ ! -s "${_BOXFILE}" ]]
+  is_removed stage:extra.deploy.gpu_runtime
+  is_removed stage:extra.deploy.runtime
+  _assert_stage_runtime auto
+  [[ "$(< "${initial}")" == nvidia ]]
+  [[ "$(grep -FxA1 gpu_runtime "${_MFILE}" | head -n2 | tail -n1)" == nvidia ]]
+  _TUI_CURRENT[stage:extra.deploy.runtime]=off
+  _TUI_REMOVED=()
+  queue "0|gpu_runtime" "0|" "0|__back"
+  _edit_stage_deploy extra
+  is_removed stage:extra.deploy.runtime
+  _assert_stage_runtime auto
+}
+
+@test "_edit_stage_deploy: the legacy runtime suggestion names the stage and both keys in every language" {
+  _TUI_CURRENT[stage:kiosk.deploy.runtime]=off
+  local body="${BATS_TEST_TMPDIR}/body" texts="" text
+  _tui_msgbox() { printf '%s\n' "$2" >> "${body}"; }
+  for _TUI_LANG_UPPER in EN ZH_TW ZH_CN JA; do
+    : > "${body}"
+    queue "0|gpu_runtime" "1|" "0|__back"
+    _edit_stage_deploy kiosk
+    text="$(< "${body}")"
+    [[ "${text}" == *kiosk* ]]
+    [[ "${text}" == *gpu_runtime* ]]
+    LC_ALL=C grep -Eq '(^|[^A-Za-z0-9_])runtime([^A-Za-z0-9_]|$)' "${body}"
+    [[ "${text}" != *"$(_tui_msg deploy.runtime.migrate)"* ]]
+    [[ "${texts}" != *"${text}"* ]]
+    texts+="${text}"
+  done
+}
+
+@test "_edit_stage_deploy: a cleared gpu_runtime stays inherited after the save is reloaded" {
+  stub_chain
+  stub_apply
+  _TUI_TPL_DIR="${_CHAIN_TPL}"
+  printf '[deploy]\ngpu_runtime = "auto"\n' > "${_CHAIN_TPL}/setup.toml"
+  printf '["stage:extra"]\n"deploy.runtime" = "off"\n' > "${_CHAIN_REPO}/setup.toml"
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _assert_stage_runtime off
+  queue "0|gpu_runtime" "0|nvidia" "0|__back"
+  _edit_stage_deploy extra
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  _TUI_OVR_KEYS=() _TUI_OVR_VALUES=() _TUI_REMOVED=()
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  [[ "$(_override_get stage:extra.deploy.runtime)" == off ]]
+  _assert_stage_runtime nvidia
+  queue "0|gpu_runtime" "0|" "0|__back"
+  _edit_stage_deploy extra
+  _commit_and_setup "${_CHAIN_REPO}/setup.toml" "${_CHAIN_TPL}/setup.toml"
+  _TUI_OVR_KEYS=() _TUI_OVR_VALUES=() _TUI_REMOVED=()
+  _load_current "${_CHAIN_REPO}" "${_CHAIN_TPL}"
+  _assert_stage_runtime auto
+}
+
 # why: privileged is bundled into the stage's network screen for the user's
 # convenience, but it lives in [security] in setup.conf. Writing it under
 # `network.` would produce a key nothing reads.
