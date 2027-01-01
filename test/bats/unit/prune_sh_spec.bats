@@ -877,3 +877,23 @@ EOS
   assert_success
   assert_output --partial "No worktree orphans found."
 }
+
+@test "worktree prune refuses an explicitly empty workspace despite caller value (base#1598)" {
+  export WS_PATH="${TEMP_DIR}/caller" DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  mkdir -p "${WS_PATH}/worktree"
+  _orphans_setup_stub
+  printf 'WS_PATH=\nDOCKER_HUB_USER=tester\n' > "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_failure 2
+}
+
+@test "worktree prune ignores caller owner when explicitly cleared (base#1598)" {
+  export DOCKER_HUB_USER=tester USER=other DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  mkdir -p "${TEMP_DIR}/ws/worktree"
+  _orphans_setup_stub "${TEMP_DIR}/ws"
+  printf 'DOCKER_HUB_USER=\n' >> "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+}
