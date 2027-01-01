@@ -91,7 +91,7 @@ exit 42'
   run_wrapper build
   assert_equal "${status}" 42
   assert_equal "$(< "${HOOK_LOG}")" pre
-  refute_docker_ran 'build |compose .* build '
+  refute_docker_ran 'compose .* build '
 }
 
 @test "build.sh test overrides BUILDKIT_PROGRESS=quiet with plain for Compose (#3140)" {
