@@ -54,8 +54,10 @@ v1.0.0** and remove every entry's legacy path.
     in every language.
   - `dist/script/docker/wrapper/setup_tui.sh`: the `deploy.runtime.migrate`
     message in every language, the message box that shows it, the read
-    that falls back to `deploy.runtime`, and the per-stage menu item that
-    still edits `deploy.runtime` (switch it to `gpu_runtime`). The messages
+    that falls back to `deploy.runtime`, the `per_stage.runtime.migrate`
+    message in every language, the legacy fallback in `_edit_stage_deploy`,
+    and the legacy prefill, suggestion and removal in `_edit_stage_scalar`.
+    Keep the per-stage `gpu_runtime` row. The messages
     `deploy.runtime.prompt`, `deploy.runtime.auto`, `deploy.runtime.nvidia`
     and `deploy.runtime.off` belong to `gpu_runtime` and stay.
   - `dockerfile/toml_bridge.py`: the pairs in `_LEGACY_ALIASES`.
@@ -76,9 +78,10 @@ v1.0.0** and remove every entry's legacy path.
 - **After removal:** the old key fails differently in the two tables.
   - `runtime` under `[deploy]`: `apply` stops with an error.
   - `deploy.runtime` under `[stage:<name>]`: `apply` succeeds and prints one
-    warning that the key is not allowed. The key is ignored, so
-    `compose.yaml` loses `runtime: nvidia` for that stage and its GPU setting
-    stops working.
+    warning that the key is not allowed. Field-deploy bundle generation
+    skips the key without warning. In both cases, the stage ignores the old
+    key and uses the runtime resolved from `[deploy]` unless the stage sets
+    `deploy.gpu_runtime`.
 - **Before removal:** the v1.0.0 downstream-upgrade workflow must rewrite both
   keys, `[deploy] runtime` and every `[stage:<name>] deploy.runtime`.
 
