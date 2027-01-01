@@ -500,3 +500,13 @@ _check_smoke_move() {
   _check_smoke_move $'COPY --exclude="a --from=other" test/smoke/ /out/\n' $'COPY --exclude="a --from=other" test/bats/smoke/shared/ /out/\n'
   _check_smoke_move $'COPY --exclude=\'a b\' --from=other test/smoke/ /out/\n' $'COPY --exclude=\'a b\' --from=other test/smoke/ /out/\n'
 }
+
+@test "smoke tree guards unquoted and alternate alias instructions (#3129)" {
+  local _ref _input
+  for _ref in 'COPY ./test/smoke/ /b/' 'COPY /test/smoke/a.bats /b' 'copy ./test/smoke/ /b/' \
+    'ADD ["./test/smoke/a.bats", "/b"]' 'ONBUILD ADD /test/smoke/ /b/' \
+    $'RUN --mount=type=bind,target=/mnt,src=./test/smoke \\\n  true'; do
+    _input=$'# note \\\nCOPY test/smoke/a.bats /a\n'"${_ref}"
+    _check_smoke_move "${_input}" "${_input}" decline
+  done
+}

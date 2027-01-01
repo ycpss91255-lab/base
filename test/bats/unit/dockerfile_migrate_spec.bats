@@ -4684,3 +4684,12 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY --exclude="a --from=other" @old/ /out/\n' $'COPY --exclude="a --from=other" @new/shared/ /out/\n'
   _check_smoke_copy $'COPY --exclude=\'a b\' --from=other @old/ /out/\n'
 }
+
+@test "smoke COPY guards unquoted and alternate alias instructions (#3129)" {
+  local _ref _copy=$'# note \\\nCOPY @old/a.bats /a\n'
+  for _ref in 'COPY ./test/smoke/ /b/' 'COPY /test/smoke/a.bats /b' 'copy ./test/smoke/ /b/' \
+    'ADD ["./test/smoke/a.bats", "/b"]' 'ONBUILD ADD /test/smoke/ /b/' \
+    $'RUN --mount=type=bind,target=/mnt,src=./test/smoke \\\n  true'; do
+    _check_smoke_copy "${_copy}${_ref}" "${_copy/@old/@new/shared}${_ref}" protect
+  done
+}
