@@ -336,3 +336,7 @@ _check_smoke_move() {
 @test "smoke tree moves without rewriting from another stage (#3129)" {
   _check_smoke_move $'COPY --from=other test/smoke/ /out/\n' $'COPY --from=other test/smoke/ /out/\n'
 }
+
+@test "smoke tree moves before rewriting COPY after a comment (#3129)" {
+  _check_smoke_move $'# note \\\nCOPY test/smoke/a.bats /a\n' $'# note \\\nCOPY test/bats/smoke/shared/a.bats /a\n'
+}

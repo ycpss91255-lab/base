@@ -4445,3 +4445,7 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY --chown=1 --from=other \\\n  @old/ /out/\n'
   _check_smoke_copy $'COPY --chown=1 --from=other \\\n  @old/a.bats /out/\n'
 }
+
+@test "smoke COPY after a comment ending in backslash is rewritten (#3129)" {
+  _check_smoke_copy $'# note \\\nCOPY @old/a.bats /a\nCOPY @old/b.bats /b\n' $'# note \\\nCOPY @new/shared/a.bats /a\nCOPY @new/shared/b.bats /b\n'
+}
