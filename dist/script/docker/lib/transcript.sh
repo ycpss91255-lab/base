@@ -154,14 +154,52 @@ _transcript_conf() {
   printf '%s' "${_default}"
 }
 
+_transcript_track_multiline() {
+  local _rest="${1-}" _re
+  local -n _ttm_open="${2:?}"
+  while [[ -n "${_rest}" ]]; do
+    case "${_ttm_open}" in
+      '"""') _re='^([^"\\]|\\.|"{1,2}([^"\\]|\\.))*"{3,5}' ;;
+      "'''") _re="^([^']|'{1,2}[^'])*'{3,5}" ;;
+      *)
+        _rest="${_rest#"${_rest%%[\"\'#]*}"}"
+        case "${_rest}" in
+          '"""'*|"'''"*)
+            _ttm_open="${_rest:0:3}"
+            _rest="${_rest:3}"
+            continue
+            ;;
+          \"*) _re='^"([^"\\]|\\.)*"' ;;
+          \'*) _re="^'[^']*'" ;;
+          *) return 0 ;;
+        esac
+        ;;
+    esac
+    [[ "${_rest}" =~ ${_re} ]] || return 0
+    _rest="${_rest:${#BASH_REMATCH[0]}}"
+    _ttm_open=""
+  done
+}
+
+_transcript_dir_line() {
+  local _conf="${1:?}" _text _open="" _found="" LC_ALL=C
+  local _key="^[[:space:]]*(\"wrapper_transcript_dir\"|'wrapper_transcript_dir'|wrapper_transcript_dir)[[:space:]]*="
+  while IFS= read -r _text || [[ -n "${_text}" ]]; do
+    if [[ -z "${_open}" && "${_text}" =~ ${_key} ]]; then
+      _found="${_text}"
+    fi
+    _transcript_track_multiline "${_text}" _open
+  done < "${_conf}"
+  printf '%s' "${_found}"
+}
+
 _transcript_dir_from_file() {
   local _conf="${1:?}"
   local -n _tdf_out="${2:?}"
   _tdf_out=""
-  [[ -f "${_conf}" ]] || return 1
+  [[ -f "${_conf}" && -r "${_conf}" ]] || return 1
   local _line
-  _line="$(grep -E "^[[:space:]]*(\"wrapper_transcript_dir\"|'wrapper_transcript_dir'|wrapper_transcript_dir)[[:space:]]*=" \
-    "${_conf}" 2>/dev/null | tail -n1)"
+  _line="$(_transcript_dir_line "${_conf}")"
   [[ -n "${_line}" ]] || return 1
   local _rhs="${_line#*=}" _rest _after
   _rhs="${_rhs#"${_rhs%%[![:space:]]*}"}"
