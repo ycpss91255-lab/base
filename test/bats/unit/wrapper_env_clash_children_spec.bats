@@ -152,3 +152,19 @@ fi' >> "${MOCK_DIR}/docker"
   assert_docker_ran 'compose .* build .*devel'
   assert_equal "$(< "${BATS_TEST_TMPDIR}/caller.log")" 'NO_CACHE=release'
 }
+
+@test "build.sh propagates a failed pipeline in the caller-exported docker function (#3140)" {
+  seed_env 'NO_CACHE=release'
+  docker() {
+    if [[ "$1" == compose && " $* " == *" build "* ]]; then
+      echo build >> "${BATS_TEST_TMPDIR}/caller.log"
+      (exit 42) | cat
+    else
+      command docker "$@"
+    fi
+  }
+  export -f docker
+  run_wrapper build
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/caller.log")" build
+  assert_equal "${status}" 42
+}
