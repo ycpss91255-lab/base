@@ -496,3 +496,17 @@ _sweep() {
   _assert_removed
   assert_equal "$(grep -Eic 'warn.*(invalid|damaged|corrupt|malformed|bad|incomplete)' <<< "${output}")" 1
 }
+
+@test "prune continues network and tool cleanup when checkout state cannot be written (base#1598)" {
+  local _state
+  _gone_image protected
+  touch "${TEMP_DIR}/file"
+  for _state in relative "${TEMP_DIR}/file/state"; do
+    XDG_STATE_HOME="${_state}" _prune --tool-tags
+    _assert_removed
+    assert_output --regexp '[Ww][Aa][Rr][Nn].*(record|state|checkout)'
+    assert_output --partial 'labelled network(s)'
+    assert_output --partial 'tooling tags:'
+    assert_success
+  done
+}
