@@ -636,3 +636,21 @@ EOS
   assert_output --partial env_line_invalid
   assert_equal "$(find "${XDG_STATE_HOME}" -type f -exec sha256sum {} + | sort)" "${_before}"
 }
+
+@test "project prune honors both previous and current claims in preview and execution (base#1598)" {
+  _gone_image previous
+  local _old="${REF}" _repo="${REF%:*}"
+  printf 'DOCKER_HUB_USER=alice\nIMAGE_NAME=%s\n' "${_repo#*/}" > "${RUNNER}/.env.generated"
+  _build "${RUNNER}"
+  _gone_image current
+  _repo="${REF%:*}"
+  printf 'DOCKER_HUB_USER=alice\nIMAGE_NAME=%s\n' "${_repo#*/}" > "${RUNNER}/.env.generated"
+  _prune --dry-run
+  _assert_removed
+  assert_success
+  refute_output --partial "${_old}"
+  refute_output --partial "${REF}"
+  _prune
+  _assert_removed
+  assert_success
+}
