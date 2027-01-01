@@ -12584,12 +12584,13 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
-### test/bats/unit/wrapper_env_clash_children_spec.bats (2)
+### test/bats/unit/wrapper_env_clash_children_spec.bats (3)
 
 | Test | Description |
 |------|-------------|
 | `build.sh exports NO_CACHE with spaces intact to Compose (#3140)` | - |
 | `build.sh expands later assignments using the empty NO_CACHE setting (#3140)` | - |
+| `build.sh test passes TARGET=devel to the pre hook and builds test (#3140)` | - |
 
 ### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
 

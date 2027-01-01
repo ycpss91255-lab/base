@@ -23,3 +23,14 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   assert_line 'CLASH_DEFAULT=fallback'
   assert_line 'CLASH_ALT='
 }
+
+@test "build.sh test passes TARGET=devel to the pre hook and builds test (#3140)" {
+  seed_env 'TARGET=devel'
+  write_script "${SANDBOX}/script/hooks/pre/build.sh" \
+    'echo "pre TARGET=${TARGET-unset}" >> "${HOOK_LOG}"'
+  printf '%s\n' 'if [[ "$1" == compose ]]; then echo "#1 DONE 0.1s"; fi' >> "${MOCK_DIR}/docker"
+  run_wrapper build test
+  assert_success
+  assert_docker_ran 'compose .* build .*test'
+  assert_equal "$(< "${HOOK_LOG}")" 'pre TARGET=devel'$'\n''post build'
+}
