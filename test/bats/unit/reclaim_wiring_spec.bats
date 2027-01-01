@@ -34,6 +34,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   export LOG_FORMAT=text
   load "${BATS_TEST_DIRNAME}/test_helper"
+  load "${BATS_TEST_DIRNAME}/checkout_record_helper"
   TESTSH=/source/script/test/test.sh
   STOPSH=/source/dist/script/docker/wrapper/stop.sh
   PRUNESH=/source/dist/script/docker/wrapper/prune.sh
@@ -266,7 +267,8 @@ setup() {
 # ── the daemon-wide prune stays the explicit bigger hammer ─────────────────
 
 _run_reclaim_failure() {
-  export RECLAIM_FAILURE="$1"
+  export RECLAIM_FAILURE="$1" XDG_STATE_HOME="${BATS_TEST_TMPDIR}/state"
+  _leave_checkout_record "${BATS_TEST_TMPDIR}/gone" gone-smoke
   export PATH="${BATS_TEST_TMPDIR}:${PATH}"
   cat > "${BATS_TEST_TMPDIR}/docker" <<'STUB'
 #!/usr/bin/env bash

@@ -48,6 +48,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   export LOG_FORMAT=text
   load "${BATS_TEST_DIRNAME}/test_helper"
+  load "${BATS_TEST_DIRNAME}/checkout_record_helper"
 
   LIB=/source/dist/script/docker/lib/project_reclaim.sh
 
@@ -212,6 +213,7 @@ _project() {
 
 # _net <id> <checkout path> <age seconds> -- a network row for a checkout.
 _net() {
+  _leave_checkout_record "${2//\\n/$'\n'}" "$(_project "${2}")-smoke"
   printf 'network|%s|%s_default|%s|%s|%s\n' \
     "${1}" "$(_project "${2}")" "$(_project "${2}")" "${3}" "${2}"
 }
@@ -224,6 +226,7 @@ _reclaim() {
 # the provenance label. The empty project field is deliberate: nothing in
 # the image rule reads it, and the proof is the path.
 _img() {
+  _leave_checkout_record "${2//\\n/$'\n'}" "${1%:*}"
   printf 'image|%s|%s||%s|%s\n' "${1//[^a-z0-9]/}" "${1}" "${3}" "${2}"
 }
 
@@ -313,6 +316,7 @@ _build_then_delete_checkout() {
   # The pair to the case above: a newline is not a reason to refuse, it is
   # a reason to read the whole field. Read wrongly in EITHER direction the
   # collector is broken, so both directions are pinned.
+  _leave_checkout_record "${TEMP_DIR}/gone"$'\n'newline weird-project-smoke
   printf 'network|n1|weird_default|weird-project|86400|%s\\nnewline\n' \
     "${TEMP_DIR}/gone" > "${DOCKER_STATE}"
   _reclaim
