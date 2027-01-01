@@ -520,15 +520,14 @@ and they are what make the rule mechanical rather than rhetorical:
 - **It is a correctness test, not a risk analysis.** A permissive
   setting breaks nothing that works, so question 1 does not catch it;
   `[security] privileged` reaches `false` through the neither-yes branch,
-  which is the right landing but not for the reason that matters. A
-  destructive setting slips through the same gap: GHCR cleanup, once the
-  manifest-aware action removed the way it could break a live tag, breaks
-  nothing that works either, and it too lands off through the neither-yes
-  branch. What makes both the right landing is invariant 4 -- the tension
-  there is safe-versus-convenient, and the direction is safe: a
-  destructive scheduled job nobody has watched run stays dry until
-  somebody has. Where the two disagree the answer is still off, because
-  both branches only ever license an ON.
+  which is the right landing but not for the reason that matters.
+  Invariant 4 resolves the tension between safety and convenience in
+  favour of safety. For GHCR cleanup that meant running the weekly job
+  dry until someone reviewed the deletion list. That review is complete.
+  The manifest-aware action protects live tags, and leaving cleanup off
+  let expired images accumulate unnoticed. The weekly job now deletes
+  eligible images by default. Operators can pause deletion by setting
+  `GHCR_CLEANUP_ENFORCE` to `false`.
 
 Applied to seven of the defaults base ships today -- those chosen for
 having a recorded rationale to check the rule against, not by a sweep of
@@ -546,7 +545,7 @@ two stop agreeing.
 | `[network]` bridge (vs `host`) | yes -- a `172.17.x` address is not routable off-box, so cross-machine ROS goes silently unreachable | -- | off | `dist/.setup.conf`, `[network] mode` |
 | `[security] privileged` | no -- it is permissive, so nothing that works stops working | no -- a container that does not need it is not hurt by its absence | off (the neither-yes branch) | `dist/.setup.conf`, `[security] privileged` |
 | `[logging] wrapper_transcript` | no, once ADR-00000007 removed the re-flip | yes -- the debugging record is missing exactly when it is wanted | on | `dist/.setup.conf`, `[logging] wrapper_transcript` |
-| GHCR untagged-image cleanup | no -- the shipped action is manifest-aware, so a child of a live tag is never a delete candidate; the `docker pull` 404 is the other tool's footgun | no -- orphan digests accumulate, but nothing that works stops working | off (the neither-yes branch) | `.github/workflows/ghcr-cleanup.yaml`, the `GHCR_CLEANUP_ENFORCE` gate |
+| Scheduled GHCR untagged-image cleanup | no -- the shipped action is manifest-aware, so a child of a live tag is never a delete candidate | yes -- expired orphan digests accumulate unnoticed | on | `.github/workflows/ghcr-cleanup.yaml`, the schedule default and the `GHCR_CLEANUP_ENFORCE` pause switch in `Resolve dry-run mode` |
 | config mount-override writable | yes -- the container could rewrite the operator's file | -- | off | ADR-00000023, amendment #870 (a decision recorded, not yet a shipped setting) |
 
 *Why it is fixed:* base's defaults are the configuration every downstream
