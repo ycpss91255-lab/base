@@ -4399,7 +4399,12 @@ _check_smoke_copy() {
           fi
           run bash -c "export LOG_FORMAT=json; $(_src); _migrate_${_mig}_apply '${DF}'"
           assert_success
-          diff -u "${DF}.want" "${DF}"
+          if [[ "${_mode}" == code ]]; then
+            grep -q '^# end' "${DF}"
+            sed '/^#/d' "${DF}" | diff -u "${DF}.want" -
+          else
+            diff -u "${DF}.want" "${DF}"
+          fi
           if [[ "${_mode}" == warn ]]; then
             assert_output --partial '"severity_text":"WARN"'
           elif [[ "${_pass}" == 2 || "${_input}" == "${_expected}" ]]; then
@@ -4582,4 +4587,9 @@ _check_smoke_copy() {
   _check_smoke_copy 'COPY @old/a.bats /a' 'COPY @new/shared/a.bats /a'
   _check_smoke_copy $'COPY @old/ @old/a.bats /out/\n' $'COPY @new/shared/ @new/shared/a.bats /out/\n'
   _check_smoke_copy $'RUN echo \\\n\nCOPY @old/a.bats /a\n'
+}
+
+@test "smoke COPY completes both stage copies at a final backslash (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\\n# end\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\\n' code
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\'
 }
