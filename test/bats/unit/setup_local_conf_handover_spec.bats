@@ -178,3 +178,13 @@ _assert_no_values() {
   assert_success
   _assert_in 555m compose.yaml
 }
+
+@test "apply --output changes no local file and says how to put the settings into effect (base#2853)" {
+  _old_shm
+  _ok apply --output "${BATS_TEST_TMPDIR}/out"
+  _assert_no_values
+  _assert_one_notice resources.shm_size "${_OLD}" "setup apply"
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  assert [ -f "${BATS_TEST_TMPDIR}/out/compose.yaml" ]
+}
