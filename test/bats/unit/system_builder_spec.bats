@@ -575,3 +575,37 @@ _stopped() {
     assert_line "base.system.owner=$(cat "$DAEMON/self")"
   done
 }
+
+@test "cleanup and reclaim remove containers by id, never by name (base#2660)" {
+  _stopped
+  run _run_suite
+  assert_success
+  run _daemon_holds
+  assert_output ""
+  local node own
+  own="$(cat "$DAEMON/created_volume")"
+  run cat "$DAEMON/calls"
+  for node in "$NODE" "${own%_state}"; do
+    assert_line --regexp "^rm -f .*$(sha256sum <<< "$node" | cut -d' ' -f1)"
+  done
+  refute_line --regexp '^rm .*buildx_buildkit_'
+  run bash -c 'grep "^buildx rm" "$DAEMON/calls" | grep -vF -- --keep-daemon'
+  assert_output ""
+}
+
+_docker_first() {
+  mv "${MOCK_DIR}/docker" "${MOCK_DIR}/docker-daemon"
+  mock_cmd docker "${1}"'
+exec docker-daemon "$@"'
+}
+
+@test "a builder that fails before its container exists leaves no volume (base#2660)" {
+  _docker_first '[[ "$1 $2" != "buildx create" ]] || { touch "$DAEMON/tried"; exit 1; }'
+  _suite 'touch "$DAEMON/ran"'
+  run _run_suite
+  assert_failure
+  assert [ -e "$DAEMON/tried" ]
+  assert [ ! -e "$DAEMON/ran" ]
+  run _daemon_holds
+  assert_output ""
+}
