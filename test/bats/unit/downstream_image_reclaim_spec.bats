@@ -540,3 +540,28 @@ _sweep() {
   assert_success
   _assert_removed "${REF}"
 }
+
+@test "one prune reads each checkout record only once across images (base#1598)" {
+  local _file
+  _gone_image first
+  local _first="${REF}"
+  _gone_image second
+  export REAL_CAT
+  REAL_CAT="$(command -v cat)"
+  cat > "${BIN_DIR}/cat" <<'EOS'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ "${arg}" == "${XDG_STATE_HOME}/"* ]]; then
+    printf '%s\n' "${arg}" >> "${DOCKER_DB}/reads"
+  fi
+done
+exec "${REAL_CAT}" "$@"
+EOS
+  chmod +x "${BIN_DIR}/cat"
+  _prune
+  assert_success
+  _assert_removed "${_first}" "${REF}"
+  while IFS= read -r _file; do
+    assert_equal "$(grep -Fxc -- "${_file}" "${DOCKER_DB}/reads")" 1
+  done < <(find "${XDG_STATE_HOME}" -type f)
+}
