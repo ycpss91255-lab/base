@@ -613,7 +613,12 @@ _assert_generated_backup_docs() {
   run cat "$BUNDLE/README"
   assert_success
   assert_output --partial ".generated.sha256"
-  assert_output --regexp '([Gg]enerated|compose\.yaml).*([Bb]ack|\.bak)|([Bb]ack|\.bak).*([Gg]enerated|compose\.yaml)'
+  run awk -v RS= '
+    { gsub(/\.generated\.sha256/, "") }
+    /[Gg]enerated|compose\.yaml/ && /[Bb]ack(s|ed)?[[:space:]]+up|[Bb]ackup|\.bak/
+  ' "$BUNDLE/README"
+  assert_success
+  assert_output
 }
 
 @test "deploy flow: template README explains generated file backups (#2925)" {
