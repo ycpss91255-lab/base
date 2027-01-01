@@ -244,3 +244,21 @@ _assert_uncertain_in_both_modes() {
   _assert_removed "network:${SITE[0]}"
   _assert_line_has "${_broken}" record
 }
+
+@test "stop and automatic prune count uncertain networks without naming them (base#1598)" {
+  local _disk="${WS}/disk" _count='1 labelled network.*kept 1 whose checkout status could not be confirmed'
+  _mount "${_disk}" d15c0001 71
+  _site "${_disk}/repo"
+  rm -rf "${_disk}"
+  _unmount
+  run bash "${RUNNER}/stop.sh"
+  assert_success
+  _assert_removed
+  assert_line --regexp "${_count}"
+  refute_output --partial "${SITE[0]}"
+  BASE_RECLAIM_AUTO=true _prune
+  assert_success
+  _assert_removed
+  assert_line --regexp "${_count}"
+  refute_output --partial "${SITE[0]}"
+}
