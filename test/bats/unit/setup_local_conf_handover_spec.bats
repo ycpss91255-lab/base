@@ -360,3 +360,24 @@ _assert_invalid_local() {
   _assert_in 888m compose.yaml
   assert [ -f "${TEMP_DIR}/compose.yaml" ]
 }
+
+@test "apply continues after an unknown option in .setup.conf.local (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' 'legacy_option =oops' \
+    '[environment]' 'env_1 = OLD_ONE=secret-value'
+  _ok apply
+  _assert_invalid_local resources.legacy_option
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+}
+
+@test "set --local continues after an unknown option in .setup.conf.local (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' 'legacy_option =oops' \
+    '[environment]' 'env_1 = OLD_ONE=secret-value'
+  _ok set --local resources.shm_size 888m
+  _assert_invalid_local resources.legacy_option
+  _ok apply
+  _assert_in 888m compose.yaml
+  assert [ -f "${TEMP_DIR}/compose.yaml" ]
+}
