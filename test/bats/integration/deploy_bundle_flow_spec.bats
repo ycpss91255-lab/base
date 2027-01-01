@@ -511,3 +511,176 @@ SH
   [ -d "${BUNDLE}/config/camera.yaml.bak" ]
   assert_equal "$(cat "${BUNDLE}/config/camera.yaml.bak/marker")" "keep-dir"
 }
+
+_rerun_bundle() {
+  run _setup_deploy --base-path "$REPO" --stage runtime --output "$BUNDLE" -y "$@"
+}
+
+_assert_no_bundle_backups() {
+  refute_output --partial ".bak"
+  local backups
+  backups="$(find "$BUNDLE" -name '*.bak*')"
+  assert_equal "$backups" ""
+}
+
+@test "deploy flow: edited generated files are backed up and reported before replacement (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local file
+  local -a files=(compose.yaml deploy.sh .env README Dockerfile.deploy)
+  cp -a "$BUNDLE" "$TMP_ROOT/original"
+  for file in "${files[@]}"; do
+    [ -s "$BUNDLE/$file" ]
+    printf '\nSITE_VALUE=private2925\n' >> "$BUNDLE/$file"
+  done
+  chmod 600 "$BUNDLE/.env"
+  cp -a "$BUNDLE" "$TMP_ROOT/edited"
+  _rerun_bundle
+  assert_success
+  refute_output --partial "private2925"
+  for file in "${files[@]}"; do
+    cmp "$TMP_ROOT/edited/$file" "$BUNDLE/$file.bak"
+    assert_output --partial "$BUNDLE/$file.bak"
+    if [[ "$file" == .env ]]; then
+      [ -s "$BUNDLE/.env" ]
+      tail -n +2 "$TMP_ROOT/original/.env" > "$TMP_ROOT/expected"
+      tail -n +2 "$BUNDLE/.env" > "$TMP_ROOT/actual"
+      cmp "$TMP_ROOT/expected" "$TMP_ROOT/actual"
+    else
+      cmp "$TMP_ROOT/original/$file" "$BUNDLE/$file"
+    fi
+  done
+  assert_equal "$(stat -c %a "$BUNDLE/.env.bak")" 600
+}
+
+@test "deploy flow: legacy bundles preserve edits without a checksum record (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  rm -f "$BUNDLE/.generated.sha256"
+  printf 'legacy\n' > "$BUNDLE/README"
+  _rerun_bundle
+  assert_success
+  assert_output --partial "$BUNDLE/README.bak"
+  assert_equal "$(cat "$BUNDLE/README.bak")" legacy
+  refute [ -e "$BUNDLE/deploy.sh.bak" ]
+}
+
+@test "deploy flow: successive edits retain both numbered and original backups (#2925)" {
+  local value
+  for value in first second; do
+    printf '%s\n' "$value" > "$BUNDLE/compose.yaml"
+    _rerun_bundle
+    assert_success
+  done
+  assert_equal "$(cat "$BUNDLE/compose.yaml.bak")" first
+  assert_equal "$(cat "$BUNDLE/compose.yaml.bak.1")" second
+  assert_output --partial "$BUNDLE/compose.yaml.bak.1"
+}
+
+@test "deploy flow: blocked generated backup leaves all existing files intact (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local file
+  for file in compose.yaml deploy.sh .env README Dockerfile.deploy config/camera.yaml .env.local image.tar.xz; do
+    printf 'edited %s\n' "$file" > "$BUNDLE/$file"
+  done
+  mkdir "$BUNDLE/Dockerfile.deploy.bak"
+  printf 'keep\n' > "$BUNDLE/Dockerfile.deploy.bak/marker"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle
+  assert_failure
+  assert_output --partial "$BUNDLE/Dockerfile.deploy.bak"
+  for file in "$TMP_ROOT/before/"{*,.*}; do
+    if [[ -f "$file" ]]; then
+      cmp "$file" "$BUNDLE/${file##*/}"
+    fi
+  done
+  cmp "$TMP_ROOT/before/config/camera.yaml" "$BUNDLE/config/camera.yaml"
+  assert_equal "$(cat "$BUNDLE/Dockerfile.deploy.bak/marker")" keep
+}
+
+@test "deploy flow: checksum record contains only verified hashes and generated filenames (#2925)" {
+  printf '%s\n' '[environment]' 'env_1 = "APP_MODE=private2925"' >> "$REPO/setup.toml"
+  _rerun_bundle
+  assert_success
+  cd "$BUNDLE" || return 1
+  grep -q private2925 .env
+  sha256sum -c .generated.sha256
+  sha256sum compose.yaml deploy.sh .env README Dockerfile.deploy > "$TMP_ROOT/hashes"
+  sort "$TMP_ROOT/hashes" > "$TMP_ROOT/expected"
+  sort .generated.sha256 > "$TMP_ROOT/actual"
+  cmp "$TMP_ROOT/expected" "$TMP_ROOT/actual"
+}
+
+_assert_generated_backup_docs() {
+  run cat "$BUNDLE/README"
+  assert_success
+  assert_output --partial ".generated.sha256"
+  assert_output --regexp '([Gg]enerated|compose\.yaml).*([Bb]ack|\.bak)|([Bb]ack|\.bak).*([Gg]enerated|compose\.yaml)'
+}
+
+@test "deploy flow: template README explains generated file backups (#2925)" {
+  _assert_generated_backup_docs
+}
+
+@test "deploy flow: fallback README explains generated file backups (#2925)" {
+  mkdir -p "$TMP_ROOT/dist/script/docker/wrapper"
+  cp /source/dist/setup.toml "$TMP_ROOT/dist/setup.toml"
+  _SETUP_SCRIPT_DIR="$TMP_ROOT/dist/script/docker/wrapper"
+  _rerun_bundle
+  assert_success
+  _assert_generated_backup_docs
+}
+
+@test "deploy flow: changed version and settings update unedited files without backups (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  grep -q 'runtime-v0.0.1' "$BUNDLE/compose.yaml"
+  refute grep -q private2925 "$BUNDLE/.env"
+  printf '%s\n' '[environment]' 'env_1 = "APP_MODE=private2925"' >> "$REPO/setup.toml"
+  git -C "$REPO" commit -qm update -- setup.toml
+  git -C "$REPO" tag v0.0.2
+  _rerun_bundle
+  assert_success
+  grep -q 'runtime-v0.0.2' "$BUNDLE/compose.yaml"
+  grep -q private2925 "$BUNDLE/.env"
+  _assert_no_bundle_backups
+}
+
+@test "deploy flow: dry run preserves edited generated files without backups (#2925)" {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local file
+  for file in compose.yaml deploy.sh .env README Dockerfile.deploy; do
+    printf 'edited\n' >> "$BUNDLE/$file"
+  done
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle --dry-run
+  assert_success
+  _assert_no_bundle_backups
+  diff -r "$TMP_ROOT/before" "$BUNDLE"
+}
+
+@test "deploy flow: skipped Dockerfile retains its checksum for later regeneration (#2925)" {
+  cp "$BUNDLE/Dockerfile.deploy" "$TMP_ROOT/original"
+  mv "$REPO/config" "$TMP_ROOT/config"
+  _rerun_bundle
+  assert_success
+  _assert_no_bundle_backups
+  cmp "$TMP_ROOT/original" "$BUNDLE/Dockerfile.deploy"
+  grep -Fx "$(cd "$BUNDLE" && sha256sum Dockerfile.deploy)" "$BUNDLE/.generated.sha256"
+  mv "$TMP_ROOT/config" "$REPO/config"
+  printf '\nENV MODE=updated\n' >> "$REPO/Dockerfile"
+  _rerun_bundle
+  assert_success
+  grep -q MODE=updated "$BUNDLE/Dockerfile.deploy"
+  _assert_no_bundle_backups
+}
+
+@test "deploy flow: launcher commands ignore a broken checksum record (#2925)" {
+  printf 'invalid\n' > "$BUNDLE/.generated.sha256"
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$SHIM/unxz"
+  chmod +x "$SHIM/unxz"
+  local cmd
+  for cmd in up down logs; do
+    run "$BUNDLE/deploy.sh" "$cmd"
+    assert_success
+    refute_output --partial ".generated.sha256"
+  done
+  refute grep -Fq '.generated.sha256' "$BUNDLE/deploy.sh"
+}
