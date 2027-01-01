@@ -611,3 +611,14 @@ EOS
   _record="$(grep -rlFx -- "${RUNNER}" "${XDG_STATE_HOME}")"
   grep -Fx -- "${_repo}" "${_record}"
 }
+
+@test "project prune clears inherited image name without replacing the existing claim (base#1598)" {
+  _build "${RUNNER}"
+  export IMAGE_NAME=caller
+  printf 'DOCKER_HUB_USER=alice\nIMAGE_NAME=""\n' > "${RUNNER}/.env.generated"
+  _image alice/runner:devel "${RUNNER}"
+  _prune
+  _assert_removed
+  assert_success
+  grep -rFx -- alice/runner "${XDG_STATE_HOME}"
+}
