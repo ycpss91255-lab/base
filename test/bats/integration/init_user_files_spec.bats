@@ -511,6 +511,19 @@ _assert_only_missing_created() {
   refute_line --regexp 'Created .*(translations|doc/README)'
 }
 
+@test "one kept translation is named alone and the set is not called created (base#1737)" {
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/one-translation"
+  printf 'doc/README.zh-CN.md\n' | _plant_seeded_files
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  assert_equal "$(grep -oE 'Keeping your own [[:alnum:]_./-]+[[:alnum:]]' <<<"${output}")" \
+    "Keeping your own doc/README.zh-CN.md"
+  refute_line --regexp 'Created (README\.md \+ )?doc/ translations'
+  refute_line --regexp 'Created .*README\.zh-CN\.md'
+  assert_line --regexp 'Created README\.md'
+}
+
 @test "a kept project file is logged as init_user_file_kept with its path (base#1737)" {
   _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/logged"
   _seeded_paths | _plant_seeded_files
