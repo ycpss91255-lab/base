@@ -656,3 +656,11 @@ _assert_tables_user() {
 @test "config-gen: tables keeps high uid silently when docker info fails" {
   _assert_tables_user failed 1000000 1000 1000000:1000
 }
+
+@test "config-gen: tables uses 0:0 on rootless Docker with uid 65536" {
+  _assert_tables_user rootless 65536 1000 0:0
+}
+
+@test "config-gen: tables uses 0:0 on rootless Docker with gid 65536" {
+  _assert_tables_user rootless 1000 65536 0:0
+}
