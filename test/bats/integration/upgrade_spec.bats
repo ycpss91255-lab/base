@@ -2247,3 +2247,31 @@ EOF
   done
   assert_equal "$failed" 0
 }
+
+@test "upgrade.sh at repo root commits the healed Dockerfile with Git pathspec environment settings (base#2281)" {
+  cd "${DOWN_DIR}"
+  git rm -q -r .github
+  mkdir script
+  printf 'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh\n' > Dockerfile
+  printf '#!/usr/bin/env bash\nexec "$@"\n' > script/entrypoint.sh
+  printf 'own\n' > .gitignore
+  git add -A
+  git commit -q -m "consumer without workflows"
+  local mode version healed changes failed=0
+  for mode in LITERAL NOGLOB GLOB ICASE; do
+    cp -a "${DOWN_DIR}" "${DOWN_DIR}-$mode"
+    cd "${DOWN_DIR}-$mode"
+    git update-index --refresh
+    run env "GIT_${mode}_PATHSPECS=1" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+    version=$(git show HEAD:.base/.version)
+    healed=$(git show HEAD:Dockerfile | grep -Fxc 'COPY .base/dist/script/docker/wrapper/*.sh /lint/' || true)
+    changes=$(git status --porcelain --untracked-files=all)
+    if [[ "$status" != 0 || "$version" != v0.9.7 || "$healed" != 1 || -n "$changes" ]]; then
+      printf '%s exit=%s version=%s healed=%s changes=%s\n%s\n' \
+        "$mode" "$status" "$version" "$healed" "$changes" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
