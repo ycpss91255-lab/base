@@ -11,6 +11,9 @@ multi_run/
 # never be committed -- an untracked layer that got committed would
 # silently become everyone's config.
 .setup.conf.local
+.setup.conf.local.bak
+.setup.conf.local.bak.[0-9]*
+setup.local.toml
 setup.local.toml.bak
 setup.local.toml.bak.[0-9]*
 # Wrapper transcripts (#606/#609). base runs its own wrappers during the

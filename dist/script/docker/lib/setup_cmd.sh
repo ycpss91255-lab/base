@@ -1543,12 +1543,23 @@ _setup_reset() {
   fi
 }
 
+_setup_interrupt_local() {
+  trap '' HUP INT TERM
+  rm -rf -- "${_CONF_LAYERS_MEMO_DIR}" "${_CONF_LAYERS_MEMO_WARN_FLAG}"
+  if [[ -n "${1:-}" && -d "$1/prev" ]]; then
+    rm -f -- "$1/.env" "$1/.env.generated" "$1/compose.yaml"
+    exit 2
+  fi
+  [[ -z "${1:-}" ]] || rm -rf -- "$1"
+  exit 130
+}
+
 _setup_apply_commit() {
   (
     local _fd
     if [[ -n "${_pending_ini:-}" ]]; then
       local _ini_commit_dir="$1"
-      trap 'rm -rf -- "${_ini_commit_dir}" "${_CONF_LAYERS_MEMO_DIR}"; exit 130' HUP INT TERM
+      trap '_setup_interrupt_local "${_ini_commit_dir}"' HUP INT TERM
     fi
     exec {_fd}< "${1%/*}" || return 1
     _env_lock "${_fd}" || return 1
@@ -1942,6 +1953,13 @@ _setup_apply() {
   local _pending_ini="" _pending_digest="" _ini_mode=apply _ini_skipped=""
   (( _output_set )) && _ini_mode=output
   _setup_prepare_ini "${_base_path}" "${_ini_mode}" || return 1
+  local _stage_dir=""
+  if [[ -n "${_pending_ini}" ]]; then
+    local _saved_signals
+    _saved_signals="$(trap -p HUP INT TERM)"
+    trap '_setup_interrupt_local "${_stage_dir}"' HUP INT TERM
+    trap 'trap - RETURN HUP INT TERM; eval "${_saved_signals}"; rm -rf -- "${_CONF_LAYERS_MEMO_DIR}" "${_CONF_LAYERS_MEMO_WARN_FLAG}"' RETURN
+  fi
   _announce_template_default_fallback "${_base_path}"
 
   # A table or key no reader knows is refused before anything is
@@ -2479,7 +2497,6 @@ _setup_apply() {
       "path=${_env_local_file}"
     return 1
   fi
-  local _stage_dir
   if ! _stage_dir="$(mktemp -d "${_out_dir}/.setup-apply.XXXXXX" 2>/dev/null)"; then
     _log_err setup apply_output_unusable \
       "display=[setup] apply: could not create a staging directory in ${_out_dir}; nothing was written" \

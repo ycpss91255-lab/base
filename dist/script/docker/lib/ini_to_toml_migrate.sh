@@ -428,6 +428,9 @@ _ini_to_toml_convert() {
       _itc_path=""
       _itc_suf=""
       _conf_toml_aot_slot "${_s}" "${_keys[_ni]}" _itc_path _itc_suf || continue
+      if [[ "${3:-}" == local && ! "${_itc_suf}" =~ ^([1-9][0-9]{0,2}|1000)$ ]]; then
+        return 1
+      fi
       # The arithmetic is read BEFORE the value, because the index is what
       # says whether two occurrences are the same entry -- but nothing is
       # refused on it until a value is in hand.
@@ -978,7 +981,7 @@ _ini_local_convert() (
   trap 'rm -rf -- "${_stage}"' EXIT
   trap 'exit 130' HUP INT TERM
   _candidate="${_stage}/setup.local.toml"
-  _ini_to_toml_convert "$1" "${_candidate}" || return 1
+  _ini_to_toml_convert "$1" "${_candidate}" local || return 1
   _setup_conf_check_known "${_stage}" || return 1
   if ! _ini_local_trial "${1%/*}" "${_candidate}" "${_stage}/preview"; then
     : > "${_stage}/empty.toml" || return 4
