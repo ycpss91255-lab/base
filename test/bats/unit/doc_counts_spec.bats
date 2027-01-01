@@ -37,7 +37,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "@test \"a\" {\n:\n}\n@test \"b\" {\n:\n}\n@test \"c\" {\n:\n}\n" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **99 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     cat "${root}/doc/test/unit.md"
   '
@@ -92,7 +92,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "@test \"a\" {\n:\n}\n@test \"b\" {\n:\n}\n" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **2 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     a=$(cat "${root}/doc/test/unit.md")
     _sync_doc_counts "${root}"

@@ -31,7 +31,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "%s\n" "# why: described" "@test \"a\" {" ":" "}" "@test \"b\" {" ":" "}" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     _check_test_md_drift "${root}"
   '
@@ -44,7 +44,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "%s\n" "@test \"a\" {" ":" "}" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     printf "%s\n" "@test \"a\" {" ":" "}" "@test \"b\" {" ":" "}" > "${root}/test/bats/unit/x_spec.bats"
     _check_test_md_drift "${root}"
@@ -66,7 +66,7 @@ setup() {
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "%s\n" "# why: the sentence that is about to go" "@test \"a\" {" ":" "}" \
       > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     printf "%s\n" "@test \"a\" {" ":" "}" > "${root}/test/bats/unit/x_spec.bats"
     _check_test_md_drift "${root}"
@@ -81,8 +81,8 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/test/bats/acceptance" "${root}/doc/test"
     printf "@test \"a\" {\n:\n}\n" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
-    printf "%s\n" "Acceptance specs under \`test/bats/acceptance/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/acceptance.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Acceptance specs under \`test/bats/acceptance/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/acceptance.md"
     _sync_doc_counts "${root}"
     _check_test_md_drift "${root}"
   '
@@ -104,7 +104,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "@test \"a\" {\n:\n}\n@test \"b\" {\n:\n}\n" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     cd "${root}" || exit 2
     _check_test_md_drift .
@@ -118,7 +118,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "@test \"a\" {\n:\n}\n" > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
     printf "@test \"a\" {\n:\n}\n@test \"b\" {\n:\n}\n" > "${root}/test/bats/unit/x_spec.bats"
     cd "${root}" || exit 2
@@ -154,7 +154,7 @@ setup() {
     source "'"${CHECK}"'"
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/doc/test"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" > "${root}/doc/test/unit.md"
     _check_test_md_drift "${root}"
   '
   assert_failure
@@ -167,7 +167,7 @@ setup() {
     root="${BATS_TEST_TMPDIR}/r"
     mkdir -p "${root}/dist/test/bats/smoke" "${root}/doc/test"
     printf "@test \"a\" {\n:\n}\n" > "${root}/dist/test/bats/smoke/s.bats"
-    printf "%s\n" "Shared smoke specs that ship under \`dist/test/bats/smoke/\`: **0 tests**." \
+    printf "%s\n" "Shared smoke specs that ship under \`dist/test/bats/smoke/\`." \
       "" "<!-- generated: catalogue sections -->" "<!-- /generated -->" \
       > "${root}/doc/test/smoke.md"
     _sync_doc_counts "${root}"
@@ -187,7 +187,7 @@ setup() {
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "%s\n" "@test \"alpha\" {" ":" "}" "@test \"beta\" {" ":" "}" \
       > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" \
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" \
       "<!-- generated: catalogue sections -->" "<!-- /generated -->" \
       > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"

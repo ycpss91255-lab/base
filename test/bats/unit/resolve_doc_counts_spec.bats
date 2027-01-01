@@ -151,7 +151,7 @@ setup() {
     mkdir -p "${root}/test/bats/unit" "${root}/doc/test"
     printf "%s\n" "@test \"alpha\" {" ":" "}" \
       > "${root}/test/bats/unit/x_spec.bats"
-    printf "%s\n" "Unit specs under \`test/bats/unit/\`: **0 tests**." "" \
+    printf "%s\n" "Unit specs under \`test/bats/unit/\`." "" \
       "<!-- generated: catalogue sections -->" "<!-- /generated -->" \
       > "${root}/doc/test/unit.md"
     _sync_doc_counts "${root}"
