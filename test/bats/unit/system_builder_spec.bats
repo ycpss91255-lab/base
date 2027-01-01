@@ -239,3 +239,44 @@ esac'
   assert [ -s "${DAEMON}/held" ]
   assert_equal "$(cat "${DAEMON}/named")" "$(cat "${DAEMON}/held")"
 }
+
+_docker_after_create() {
+  mv "${MOCK_DIR}/docker" "${MOCK_DIR}/docker-daemon"
+  mock_cmd docker 'docker-daemon "$@" || exit
+[[ "$1 $2" == "buildx create" ]] || exit 0
+'"${1}"
+}
+
+_run_suite_strict() {
+  REPO_ROOT="${TREE}" exec bash -euo pipefail -c '
+    _die() { echo "DIE: $*"; exit 1; }
+    source /source/dist/script/docker/lib/log.sh
+    source /source/script/test/drivers/bats.sh
+    _run_system'
+}
+
+@test "a system run whose builder fails to start leaves nothing of it (base#2660)" {
+  _docker_after_create 'touch "${DAEMON}/created"; exit 1'
+  _suite 'touch "${DAEMON}/suite_ran"'
+  run _run_suite_strict
+  assert_failure
+  assert [ -e "${DAEMON}/created" ]
+  assert [ ! -e "${DAEMON}/suite_ran" ]
+  run _daemon_holds
+  assert_output ""
+}
+
+@test "a system run stopped by TERM while its builder starts leaves nothing of it (base#2660)" {
+  _docker_after_create 'touch "${DAEMON}/created"; until [[ -e "${DAEMON}/release" ]]; do sleep 0.1; done'
+  _suite 'touch "${DAEMON}/suite_ran"'
+  _run_suite_strict > "${DAEMON}/out" 2>&1 3>&- &
+  local _pid=$! _rc=0
+  timeout 30 bash -c 'until [[ -e "${DAEMON}/created" ]]; do sleep 0.1; done'
+  kill -TERM "${_pid}"
+  touch "${DAEMON}/release"
+  wait "${_pid}" || _rc=$?
+  assert_equal "${_rc}" 143
+  assert [ ! -e "${DAEMON}/suite_ran" ]
+  run _daemon_holds
+  assert_output ""
+}
