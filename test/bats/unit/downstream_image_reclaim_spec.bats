@@ -453,3 +453,14 @@ _sweep() {
     _assert_retained alice/missing:devel 'no .*record|missing .*record|record (missing|not found)'
   done
 }
+
+@test "prune explains failed container and image queries on both runs (base#1598)" {
+  local _opt
+  _gone_image query
+  for _opt in --dry-run ''; do
+    DOCKER_FAIL=ps-image _prune ${_opt:+"${_opt}"}
+    _assert_retained "${REF}" 'container|docker ps|ancestor'
+    DOCKER_FAIL=image-inspect _prune ${_opt:+"${_opt}"}
+    _assert_retained "${REF}" 'inspect|metadata|image (facts|data)|read .*image'
+  done
+}

@@ -3954,7 +3954,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (32)
+### test/bats/unit/downstream_image_reclaim_spec.bats (33)
 
 | Test | Description |
 |------|-------------|
@@ -3990,6 +3990,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `automatic prune skips products but scans networks and retires old smoke (base#1598)` | - |
 | `prune explains inaccessible parents in preview and manual runs (base#1598)` | - |
 | `prune explains uncertain storage and missing records but stop stays quiet (base#1598)` | - |
+| `prune explains failed container and image queries on both runs (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
