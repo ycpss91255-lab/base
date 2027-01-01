@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **917 tests**.
+Integration specs under `test/bats/integration/`: **946 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1530,7 +1530,7 @@ the unit `tui_spec`.
 | `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
 | `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
-### test/bats/integration/init_rollback_spec.bats (8)
+### test/bats/integration/init_rollback_spec.bats (15)
 
 | Test | Description |
 |------|-------------|
@@ -1542,6 +1542,13 @@ the unit `tui_spec`.
 | `a failed resync leaves the index clean, not just the working tree (base#1160)` | base#1160 -- a rolled-back resync left the smoke-tree rename staged |
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
+| `init.sh in docker[1] stages its own files and leaves docker1 alone (base#2281)` | - |
+| `init.sh in docker[1] does not take docker1's tracked build.sh for the untracked one it retired (base#2281)` | - |
+| `init.sh with Git pathspec environment settings stages only its own nested files (base#2281)` | - |
+| `init.sh with Git pathspec environment settings stages both ends of its nested smoke spec move (base#2281)` | - |
+| `failed init restores the legacy config index and working copy at both depths (base#2281)` | - |
+| `failed root init restores tracked compose.yaml when Git prefix lookup fails (base#2281)` | - |
+| `failed init leaves the index alone with an untracked legacy config or a tracked root one (base#2281)` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (22)
 
@@ -1736,7 +1743,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (58)
+### test/bats/integration/upgrade_spec.bats (80)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1812,6 +1819,28 @@ run.
 | `upgrade.sh names a vendored edit on a path upstream did not touch (#1092)` | A squashed subtree pull reports a hand edit only where upstream touched the same path, so an edit to a path base shipped identically across the interval rides through the upgrade with no conflict and no message; the one real instance in the org sat in a vendored tree across seven releases and an upgrade before a byte-exact census found it, and silence is what invariant 2 exists to forbid |
 | `upgrade.sh names a file the consumer added inside the vendored tree (#1092)` | The edited-path case and the extra-file case reach the report by different sides of the tree comparison, and a check built only on the first reads a file the consumer added into the vendored tree as upstream's own; that is the shape the census counted separately as only-in-consumer |
 | `upgrade.sh reports no vendored drift when the pull lands byte-exact (#1092)` | The negative control for the two arms above. A report that fires on every upgrade names nothing, and the census that motivated this check reported zero partial upgrades across 2217 files -- so a clean pull has to stay quiet, and this is the arm that fails if the comparison picks up the resync's own work rather than the consumer's |
+| `upgrade.sh upgrades a base vendored at docker/.base from docker/ (base#2281)` | - |
+| `upgrade.sh upgrades docker/.base from the top of the repo and leaves the user's files alone (base#2281)` | - |
+| `upgrade.sh names a consumer edit inside docker/.base by its path from the top of the repo (base#2281)` | - |
+| `upgrade.sh keeps its transcript under docker/log, not at the top of the repo (base#2281)` | - |
+| `upgrade.sh reports a conflict in docker/.base as a conflict and restores the repo (base#2281)` | - |
+| `upgrade.sh does not blame a conflict when the pull fails without one (base#2281)` | - |
+| `upgrade.sh still blames local edits for a conflict when .base is at the top of the repo (base#2281)` | - |
+| `upgrade.sh refuses a .base the enclosing repo does not track, and says so (base#2281)` | - |
+| `upgrade.sh rolls docker/.base back when git-subtree does a destructive fast-forward (base#2281)` | - |
+| `upgrade.sh removes what a failed resync wrote outside docker/ and keeps the user's untracked files (base#2281)` | - |
+| `upgrade.sh at docker/.base runs the migrations and commits what the real resync wrote (base#2281)` | - |
+| `upgrade.sh at docker/.base heals docker/Dockerfile and leaves a Dockerfile at the top of the repo alone (base#2281)` | - |
+| `upgrade.sh --gen-conf at docker/.base writes docker/setup.toml, not one at the top of the repo (base#2281)` | - |
+| `upgrade.sh at docker/.base keeps the user's untracked compose.yaml at the top of the repo when the resync fails (base#2281)` | - |
+| `upgrade.sh omits the remote URL from the non-conflict pull error (base#2281)` | - |
+| `upgrade.sh refuses an untracked template even when its glob matches a tracked sibling (base#2281)` | - |
+| `upgrade.sh at docker?/.base commits its own files and leaves docker1's untracked ones out (base#2281)` | - |
+| `upgrade.sh at repo root upgrades cleanly with Git pathspec environment settings (base#2281)` | - |
+| `upgrade.sh at repo root commits the healed Dockerfile with Git pathspec environment settings (base#2281)` | - |
+| `root upgrade preserves untracked INI files when Git prefix lookup fails (base#2281)` | - |
+| `nested upgrade help respects transcript opt-out with relative FILE_PATH (base#2281)` | - |
+| `nested upgrade help run from the top of the repo resolves relative FILE_PATH from docker/ (base#2281)` | - |
 
 ### test/bats/integration/verify_tag_current_spec.bats (8)
 

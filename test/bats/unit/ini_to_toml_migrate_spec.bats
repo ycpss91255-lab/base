@@ -2632,3 +2632,76 @@ _i3037_failing_upgrade_init() {
     done
   done
 }
+
+_i2281_nested_upgrade() {
+  local _top="$1" _dir="$2" _tree _side _merge
+  _i3037_init_repo "${_top}/docker"
+  rm -rf "${_top}/docker/.git"
+  git -C "${_top}" init -q -b main
+  git -C "${_top}" config user.email t@t
+  git -C "${_top}" config user.name t
+  git -C "${_top}" add -A
+  git -C "${_top}" commit -q -m "chore: init"
+  _tree="$(git -C "${_top}" rev-parse 'HEAD^{tree}')"
+  _side="$(git -C "${_top}" commit-tree "${_tree}" -m $'Squashed\n\ngit-subtree-dir: '"${_dir}")"
+  _merge="$(git -C "${_top}" commit-tree "${_tree}" -p HEAD -p "${_side}" -m 'chore: upgrade')"
+  git -C "${_top}" update-ref HEAD "${_merge}"
+  _i3037_seed_untracked_ini "${_top}/docker"
+}
+
+@test "upgrade init keeps untracked INI files when the subtree is at docker/.base (base#2281)" {
+  local _top="${TEMP_DIR}/nested"
+  _i3037_mock_docker
+  _i2281_nested_upgrade "${_top}" docker/.base
+  cd "${_top}/docker"
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+  assert_success
+  assert_output --partial '"upgrade_state":"upgrade"'
+  grep -Fq 'ipc = "private"' setup.toml
+  grep -Fq 'shm_size = "777m"' setup.local.toml
+  cmp "${TEMP_DIR}/orig.conf" .setup.conf
+  cmp "${TEMP_DIR}/orig.local" .setup.conf.local
+  refute [ -e .setup.conf.bak.1 ]
+  refute [ -e .setup.conf.local.bak.1 ]
+}
+
+@test "upgrade init at docker/.base does not defer for a merge of another subtree (base#2281)" {
+  local _dir _top
+  _i3037_mock_docker
+  for _dir in .base tools/.base; do
+    _top="${TEMP_DIR}/other-${_dir//\//-}"
+    _i2281_nested_upgrade "${_top}" "${_dir}"
+    cd "${_top}/docker"
+    run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+      _WRAPPER_VERB=upgrade bash .base/dist/script/base/init.sh
+    _i3037_assert_non_defer_retires "${_top}/docker"
+  done
+}
+
+@test "init.sh leaves the outer index alone when only a glob match of the template is tracked (base#2281)" {
+  local _top="${TEMP_DIR}/outer"
+  _i3037_mock_docker
+  mkdir -p "${_top}/docker/base1" "${_top}/docker/config/docker"
+  cd "${_top}/docker"
+  git -C .. init -q -b main
+  git config user.email t@t
+  git config user.name t
+  cp -a /source 'base[1]'
+  rm -rf 'base[1]/.git'
+  cp 'base[1]/.version' base1/.version
+  cp 'base[1]/dist/dockerfile/Dockerfile' Dockerfile
+  printf '[resources]\nshm_size = 777m\n' > config/docker/setup.conf
+  git add base1/.version config/docker/setup.conf
+  git commit -qm "track only the other template and legacy settings"
+
+  run env PATH="${TEMP_DIR}/mock:${PATH}" CONFIG_GEN_IMAGE=config-gen:test \
+    LOG_FORMAT=json _WRAPPER_VERB=upgrade bash 'base[1]/dist/script/base/init.sh'
+  assert_success
+  assert_output --partial '"body":"setup_conf_migrated_to_root"'
+  refute [ -e config/docker/setup.conf ]
+  grep -Fq 'shm_size = "777m"' setup.toml
+  run git -C .. diff --cached --name-only
+  assert_success
+  assert_output ""
+}

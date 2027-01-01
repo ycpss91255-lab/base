@@ -1898,3 +1898,429 @@ _path_unchanged_between_tags() {
   [ -n "${_split}" ]
   assert_equal "$(git rev-parse "${_split}^{tree}")" "$(git rev-parse 'HEAD:.base')"
 }
+
+_seed_nested_repo() {
+  NEST_DIR="${BATS_TEST_TMPDIR}/nested"
+  mkdir -p "${NEST_DIR}/docker" "${NEST_DIR}/src" "${NEST_DIR}/.github/workflows"
+  git -C "${NEST_DIR}" init -q -b main
+  git -C "${NEST_DIR}" config user.email t@t
+  git -C "${NEST_DIR}" config user.name t
+  printf 'APP\n' > "${NEST_DIR}/src/app.py"
+  printf 'NESTED\n' > "${NEST_DIR}/README.md"
+  printf 'FROM alpine\n' > "${NEST_DIR}/docker/Dockerfile"
+  printf 'jobs:\n  call-build:\n    uses: %s/.github/workflows/build-worker.yaml@v0.9.5\n' \
+    "${BASE_UPSTREAM_SLUG}" > "${NEST_DIR}/.github/workflows/main.yaml"
+  git -C "${NEST_DIR}" add -A
+  git -C "${NEST_DIR}" commit -q -m "initial nested downstream"
+  git -C "${NEST_DIR}" subtree add -q --prefix=docker/.base \
+    "file://${TMPL_BARE}" v0.9.5 --squash
+}
+
+@test "upgrade.sh upgrades a base vendored at docker/.base from docker/ (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_output --partial "Done! Upgraded to v0.9.7"
+  refute_output --partial "could not be checked"
+
+  cd "${NEST_DIR}"
+  assert_equal "$(cat docker/.base/.version)" "v0.9.7"
+  assert_equal "$(git rev-parse HEAD:docker/.base)" \
+    "$(git -C "${TMPL_WORK}" rev-parse 'v0.9.7^{tree}')"
+  run grep -c '@v0.9.7' .github/workflows/main.yaml
+  assert_output 1
+  assert [ ! -e .base ]
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh upgrades docker/.base from the top of the repo and leaves the user's files alone (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  local _before
+  _before="$(git rev-parse HEAD)"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_equal "$(git show HEAD:docker/.base/.version)" "v0.9.7"
+  run git diff --name-only "${_before}" HEAD -- . ':!docker/.base'
+  assert_output ".github/workflows/main.yaml"
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh names a consumer edit inside docker/.base by its path from the top of the repo (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  printf '# consumer\n' >> docker/.base/dist/script/base/upstream.sh
+  git commit -qam "edit inside the vendored tree"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_output --partial "docker/.base/dist/script/base/upstream.sh (differs from upstream)"
+}
+
+@test "upgrade.sh keeps its transcript under docker/log, not at the top of the repo (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+
+  run env -u FILE_PATH WRAPPER_TRANSCRIPT=true \
+      TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert [ -d log/upgrade ]
+  assert [ ! -e "${NEST_DIR}/log" ]
+}
+
+@test "upgrade.sh reports a conflict in docker/.base as a conflict and restores the repo (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+  _seed_conflicting_v098
+  local _before
+  _before="$(git rev-parse HEAD)"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure 1
+  assert_output --partial "docker/.base/ carries local edits that clash with v0.9.8"
+  assert_output --partial "conflicted merge"
+  assert_equal "$(git rev-parse HEAD)" "${_before}"
+  assert_equal "$(cat .base/.version)" "v0.9.5"
+  assert [ ! -e "$(git rev-parse --git-dir)/MERGE_HEAD" ]
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh does not blame a conflict when the pull fails without one (base#2281)" {
+  _seed_nested_repo
+  local _dir
+  for _dir in "${DOWN_DIR}" "${NEST_DIR}/docker"; do
+    cd "${_dir}"
+    run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+        ./.base/dist/script/base/upgrade.sh v0.9.9
+    assert_failure 1
+    refute_output --partial "carries local edits"
+    refute_output --partial "toplevel of the working tree"
+    assert_output --partial "not a conflict"
+    assert_output --partial "git message above"
+    _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+    run git status --porcelain
+    assert_output ""
+  done
+}
+
+@test "upgrade.sh still blames local edits for a conflict when .base is at the top of the repo (base#2281)" {
+  cd "${DOWN_DIR}"
+  _seed_conflicting_v098
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure 1
+  assert_output --partial "A conflict here means .base/ carries local edits that clash with v0.9.8"
+}
+
+@test "upgrade.sh refuses a .base the enclosing repo does not track, and says so (base#2281)" {
+  local _outer="${BATS_TEST_TMPDIR}/outer" _before
+  mkdir -p "${_outer}/app"
+  git -C "${_outer}" init -q -b main
+  git -C "${_outer}" config user.email t@t
+  git -C "${_outer}" config user.name t
+  git -C "${_outer}" commit -q --allow-empty -m outer
+  cp -a "${DOWN_DIR}/.base" "${_outer}/app/.base"
+  _before="$(git -C "${_outer}" rev-parse HEAD)"
+  cd "${_outer}/app"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure 1
+  _assert_fatal_body "${output}" upgrade_subtree_not_tracked
+  assert_output --partial "${_outer}"
+  refute_output --partial "carries local edits"
+  refute_output --partial '"body":"upgrade_started"'
+  assert_equal "$(git -C "${_outer}" rev-parse HEAD)" "${_before}"
+  assert_equal "$(cat .base/.version)" "v0.9.5"
+  run git -C "${_outer}" status --porcelain
+  assert_output "?? app/"
+}
+
+@test "upgrade.sh rolls docker/.base back when git-subtree does a destructive fast-forward (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+  local _stub_dir="${BATS_TEST_TMPDIR}/stub_bin" _before
+  _install_destructive_ff_stub "${_stub_dir}"
+  _before="$(git rev-parse HEAD)"
+
+  run env GIT_EXEC_PATH="${_stub_dir}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure 1
+  assert_output --partial "'docker/.base/' subtree dir missing"
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$(git -C "${NEST_DIR}" rev-parse HEAD)" "${_before}"
+  assert_equal "$(cat "${NEST_DIR}/docker/.base/.version")" "v0.9.5"
+  assert_equal "$(cat "${NEST_DIR}/src/app.py")" "APP"
+  run git -C "${NEST_DIR}" status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh removes what a failed resync wrote outside docker/ and keeps the user's untracked files (base#2281)" {
+  _publish_failing_init 'top="$(git rev-parse --show-toplevel)"; echo x > "${top}/.github/workflows/made.yaml"; echo x > "${top}/docker/made"; exit 7'
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+  local _before
+  _before="$(git rev-parse HEAD)"
+  printf 'mine\n' > "${NEST_DIR}/notes.txt"
+  printf 'mine\n' > notes.txt
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure 7
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$(git -C "${NEST_DIR}" rev-parse HEAD)" "${_before}"
+  run git -C "${NEST_DIR}" status --porcelain
+  assert_output $'?? docker/notes.txt\n?? notes.txt'
+  assert_equal "$(cat "${NEST_DIR}/notes.txt" "${NEST_DIR}/docker/notes.txt")" $'mine\nmine'
+}
+
+@test "upgrade.sh at docker/.base runs the migrations and commits what the real resync wrote (base#2281)" {
+  cp -a /source/dist/. "${TMPL_WORK}/dist/"
+  printf '%s\n' v0.9.8 > "${TMPL_WORK}/.version"
+  cat >> "${TMPL_WORK}/dist/script/docker/lib/version_migrate.sh" <<'EOF'
+_VERSION_MIGRATIONS=("v0.9.8 nested_probe")
+_vmigrate_nested_probe_apply() {
+  printf 'ran\n' > "$1/log-probe.txt"
+  _init_record_write log-probe.txt
+}
+EOF
+  git -C "${TMPL_WORK}" add -A
+  git -C "${TMPL_WORK}" commit -qm v0.9.8
+  git -C "${TMPL_WORK}" tag v0.9.8
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.8
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_success
+  refute_output --partial "no-prior-subtree"
+  assert_output --partial "base version interval v0.9.5 -> v0.9.8"
+  assert_output --partial "diff -ruN docker/.base/dist/config docker/config"
+  assert_output --partial "diff -u docker/.base/dist/setup.toml docker/setup.toml"
+  assert_equal "$(git show HEAD:docker/log-probe.txt)" "ran"
+  assert_equal "$(git show HEAD:docker/Dockerfile)" "FROM alpine"
+  run git ls-files -s script/build.sh
+  assert_output --partial "120000 "
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh at docker/.base heals docker/Dockerfile and leaves a Dockerfile at the top of the repo alone (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  printf 'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh\n' > Dockerfile
+  cp Dockerfile docker/Dockerfile
+  git add Dockerfile docker/Dockerfile
+  git commit -q -m "two Dockerfiles with the legacy wrapper COPY"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  run git show HEAD:docker/Dockerfile
+  assert_line "COPY .base/dist/script/docker/wrapper/*.sh /lint/"
+  refute_line "COPY *.sh /lint/"
+  run git show HEAD:Dockerfile
+  assert_output $'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh'
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh --gen-conf at docker/.base writes docker/setup.toml, not one at the top of the repo (base#2281)" {
+  _seed_nested_repo
+  cp -a /source/dist/. "${NEST_DIR}/docker/.base/dist/"
+  cd "${NEST_DIR}"
+
+  run ./docker/.base/dist/script/base/upgrade.sh --gen-conf
+  assert_success
+  assert [ -f docker/setup.toml ]
+  assert [ ! -e setup.toml ]
+}
+
+@test "upgrade.sh at docker/.base keeps the user's untracked compose.yaml at the top of the repo when the resync fails (base#2281)" {
+  cp -a /source/dist/. "${TMPL_WORK}/dist/"
+  printf '%s\n' v0.9.8 > "${TMPL_WORK}/.version"
+  printf 'apply_migrations() { return 7; }\n' \
+    >> "${TMPL_WORK}/dist/script/docker/lib/dockerfile_migrate.sh"
+  git -C "${TMPL_WORK}" add -A
+  git -C "${TMPL_WORK}" commit -qm v0.9.8
+  git -C "${TMPL_WORK}" tag v0.9.8
+  git -C "${TMPL_WORK}" push -q "${TMPL_BARE}" v0.9.8
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  printf 'tracked\n' > docker/compose.yaml
+  git add docker/compose.yaml
+  git commit -q -m "track docker/compose.yaml"
+  printf 'mine\n' > compose.yaml
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure 7
+  assert_output --partial "resync aborted"
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$(cat docker/compose.yaml)" "tracked"
+  run git status --porcelain
+  assert_output "?? compose.yaml"
+  assert_equal "$(cat compose.yaml)" "mine"
+}
+
+@test "upgrade.sh omits the remote URL from the non-conflict pull error (base#2281)" {
+  cd "${DOWN_DIR}"
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://fixture-user:fixture-pass@localhost${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.9
+  assert_failure 1
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  local _record
+  _record="$(grep -F '"body":"upgrade_subtree_pull_failed"' <<< "${output}")"
+  [[ "${_record}" == *"not a conflict"* ]]
+  [[ "${_record}" == *"git message above"* ]]
+  [[ "${_record}" == *uncommitted* && "${_record}" == *network* ]]
+  [[ ! "${_record}" =~ file://|fixture-user|fixture-pass ]]
+  [[ "${_record}" != *"${TMPL_BARE}"* ]]
+}
+
+@test "upgrade.sh refuses an untracked template even when its glob matches a tracked sibling (base#2281)" {
+  cd "${DOWN_DIR}"
+  mkdir -p docker/base1
+  cp .base/.version docker/base1/.version
+  git add docker/base1/.version
+  git commit -qm "track only the sibling under docker"
+  local _before
+  _before="$(git rev-parse HEAD)"
+  cd docker
+  cp -a ../.base 'base[1]'
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      './base[1]/dist/script/base/upgrade.sh' v0.9.7
+  assert_failure 1
+  _assert_fatal_body "${output}" upgrade_subtree_not_tracked
+  refute_output --partial '"body":"upgrade_started"'
+  assert_equal "$(git rev-parse HEAD)" "${_before}"
+  run git diff --cached --name-only
+  assert_success
+  assert_output ""
+}
+
+@test "upgrade.sh at docker?/.base commits its own files and leaves docker1's untracked ones out (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  mkdir -p 'docker?/script' docker1/script
+  printf 'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh\n' > 'docker?/Dockerfile'
+  printf '#!/usr/bin/env bash\nexec "$@"\n' > 'docker?/script/entrypoint.sh'
+  printf 'own\n' > 'docker?/.gitignore'
+  git add -A
+  git commit -q -m "second consumer directory"
+  git subtree add -q --prefix='docker?/.base' "file://${TMPL_BARE}" v0.9.5 --squash
+  printf 'mine\n' | tee docker1/Dockerfile docker1/script/entrypoint.sh > docker1/.gitignore
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" './docker?/.base/dist/script/base/upgrade.sh' v0.9.7
+  assert_success
+  assert_equal "$(git show 'HEAD:docker?/.base/.version')" v0.9.7
+  run git show 'HEAD:docker?/Dockerfile'
+  assert_line "COPY .base/dist/script/docker/wrapper/*.sh /lint/"
+  assert_equal "$(cat docker1/Dockerfile docker1/script/entrypoint.sh docker1/.gitignore)" $'mine\nmine\nmine'
+  run git ls-tree -r --name-only HEAD -- docker1
+  assert_success
+  assert_output ""
+  run git status --porcelain --untracked-files=all
+  assert_output $'?? docker1/.gitignore\n?? docker1/Dockerfile\n?? docker1/script/entrypoint.sh'
+}
+
+@test "upgrade.sh at repo root upgrades cleanly with Git pathspec environment settings (base#2281)" {
+  local mode failed=0
+  for mode in LITERAL NOGLOB GLOB ICASE; do
+    cp -a "${DOWN_DIR}" "${DOWN_DIR}-$mode"
+    cd "${DOWN_DIR}-$mode"
+    git update-index --refresh
+    run env "GIT_${mode}_PATHSPECS=1" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+    local version changes
+    version=$(git show HEAD:.base/.version)
+    changes=$(git status --porcelain --untracked-files=all)
+    if [[ "$status" != 0 || "$version" != v0.9.7 || -n "$changes" ]]; then
+      printf '%s exit=%s version=%s changes=%s\n%s\n' "$mode" "$status" "$version" "$changes" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
+
+@test "upgrade.sh at repo root commits the healed Dockerfile with Git pathspec environment settings (base#2281)" {
+  cd "${DOWN_DIR}"
+  git rm -q -r .github
+  mkdir script
+  printf 'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh\n' > Dockerfile
+  printf '#!/usr/bin/env bash\nexec "$@"\n' > script/entrypoint.sh
+  printf 'own\n' > .gitignore
+  git add -A
+  git commit -q -m "consumer without workflows"
+  local mode version healed changes failed=0
+  for mode in LITERAL NOGLOB GLOB ICASE; do
+    cp -a "${DOWN_DIR}" "${DOWN_DIR}-$mode"
+    cd "${DOWN_DIR}-$mode"
+    git update-index --refresh
+    run env "GIT_${mode}_PATHSPECS=1" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+    version=$(git show HEAD:.base/.version)
+    healed=$(git show HEAD:Dockerfile | grep -Fxc 'COPY .base/dist/script/docker/wrapper/*.sh /lint/' || true)
+    changes=$(git status --porcelain --untracked-files=all)
+    if [[ "$status" != 0 || "$version" != v0.9.7 || "$healed" != 1 || -n "$changes" ]]; then
+      printf '%s exit=%s version=%s healed=%s changes=%s\n%s\n' \
+        "$mode" "$status" "$version" "$healed" "$changes" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
+
+@test "root upgrade preserves untracked INI files when Git prefix lookup fails (base#2281)" {
+  _publish_current_tree_as_v0_9_7
+  cd "$DOWN_DIR"
+  echo 'FROM alpine' > Dockerfile
+  git add Dockerfile
+  git commit -qm "existing downstream"
+  printf '[network]\nport_1 = 8080:80\n' > .setup.conf
+  printf '[resources]\nshm_size = 777m\n' > .setup.conf.local
+  cp .setup.conf .setup.conf.local "$BATS_TEST_TMPDIR/"
+  local bin="${BATS_TEST_TMPDIR}/git-bin"
+  mkdir "$bin"
+  cat > "$bin/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == "rev-parse --show-prefix" || "\$*" == "-C "*' rev-parse --show-prefix' ]]; then
+  exit 1
+fi
+exec "$(command -v git)" "\$@"
+EOF
+  chmod +x "$bin/git"
+  run env PATH="$bin:$PATH" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_equal "$(cat .base/.version)" v0.9.7
+  local failed=0
+  cmp "$BATS_TEST_TMPDIR/.setup.conf" .setup.conf || failed=1
+  cmp "$BATS_TEST_TMPDIR/.setup.conf.local" .setup.conf.local || failed=1
+  assert_equal "$failed" 0
+}
+
+@test "nested upgrade help respects transcript opt-out with relative FILE_PATH (base#2281)" {
+  _seed_nested_repo
+  cd "$NEST_DIR/docker"
+  printf '[logging]\nwrapper_transcript = false\n' > setup.toml
+  run env -u WRAPPER_TRANSCRIPT FILE_PATH=. ./.base/dist/script/base/upgrade.sh --help
+  assert_success
+  assert [ ! -e ../log ]
+  assert [ ! -e log ]
+}
+
+@test "nested upgrade help run from the top of the repo resolves relative FILE_PATH from docker/ (base#2281)" {
+  _seed_nested_repo
+  cd "$NEST_DIR"
+  printf '[logging]\nwrapper_transcript = false\n' > docker/setup.toml
+  run env -u WRAPPER_TRANSCRIPT FILE_PATH=. ./docker/.base/dist/script/base/upgrade.sh --help
+  assert_success
+  assert [ ! -e log ]
+  assert [ ! -e docker/log ]
+}

@@ -5014,7 +5014,7 @@ forwarding for caller abort, and DRY_RUN skip.
 | `_run_i18n_orphan: catches the removed per-instance mechanism verbatim, as it stood before the hand fix (#902)` | - |
 | `_run_i18n_orphan: catches the retired argv shim verbatim, as it stood before the hand fix (#902)` | - |
 
-### test/bats/unit/ini_to_toml_migrate_spec.bats (102)
+### test/bats/unit/ini_to_toml_migrate_spec.bats (105)
 
 Mirrors `lib/ini_to_toml_migrate.sh`. Downstream repos upgrading to the TOML
 config format (ADR-00000037) need their existing INI files (.setup.conf,
@@ -5131,6 +5131,9 @@ the source INI where it was, writes no target, and says so
 | `upgrade init skips tracking for existing TOML without conversion records (#3037)` | - |
 | `upgrade init keeps active TOML when INI is edited after a pruned merge was retried successfully (#3037)` | - |
 | `upgrade init leaves recorded files alone when Git lookups fail (#3037)` | - |
+| `upgrade init keeps untracked INI files when the subtree is at docker/.base (base#2281)` | - |
+| `upgrade init at docker/.base does not defer for a merge of another subtree (base#2281)` | - |
+| `init.sh leaves the outer index alone when only a glob match of the template is tracked (base#2281)` | - |
 
 ### test/bats/unit/init_existing_repo_signals_spec.bats (6)
 
@@ -9102,7 +9105,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)` | - |
 | `apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)` | - |
 
-### test/bats/unit/setup_conf_migrate_spec.bats (15)
+### test/bats/unit/setup_conf_migrate_spec.bats (17)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
 moved out of the hand-editable `config/` surface to the repo-root
@@ -9141,6 +9144,8 @@ overwritten.
 | `_migrate_legacy_setup_conf relocates outside a git work tree without staging (#1086)` | The relocation has to work for a repo that is not a git repo at all -- `just base init` on a hand-bootstrapped tree -- and it must not reach into a surrounding repository's index to do it |
 | `_migrate_legacy_setup_conf leaves a surrounding repository's index alone (#1086)` | The test above says "without staging" but stands in a directory no repository contains, so it never asks the question. `git -C <root>` answers for the nearest ENCLOSING work tree, and a hand-bootstrapped repo living inside somebody else's checkout has one -- which is the whole reason _setup_conf_git_can_stage exists (ADR-00000006). A `git mv` reached without that fence writes the relocation into a third party's index, and the person who ran `just base init` on their own tree finds it in someone else's `git status`. |
 | `_migrate_legacy_setup_conf relocates a symlinked override by content (#1086)` | A symlink is a POINTER, and a relative one is spelled against the directory it sits in. `git mv`/`mv` move the pointer, so an override reached through `config/docker/setup.conf -> setup.conf.real` arrives at the repo root still naming `setup.conf.real` -- which is not there. The repo ends up with a DANGLING `.setup.conf`, running on the template defaults, under a log line announcing that its configuration was relocated. So the CONTENT moves, and the file the link named is left exactly where its owner put it. |
+| `_migrate_legacy_setup_conf stages the relocation under docker/ when the repo tracks docker/.base (base#2281)` | - |
+| `_migrate_legacy_setup_conf stages nothing when the enclosing repo does not track docker/.base (base#2281)` | - |
 
 ### test/bats/unit/setup_conf_spec.bats (56)
 
@@ -12337,7 +12342,7 @@ never heard of it.
 | `verify-extract --verify-only: a 63-character sha256 exits 2` | base#1672 -- a truncated 63-character hash is malformed, not a mismatch: exit 2 before any comparison, in verify-only mode as well. |
 | `verify-extract --verify-only: a missing sha256 argument exits 2` | base#1672 review -- --verify-only with the wrong argument count must take the usage branch (exit 2), not be read as the 3-arg archive form. |
 
-### test/bats/unit/version_migrate_spec.bats (33)
+### test/bats/unit/version_migrate_spec.bats (34)
 
 The version interval an upgrade crossed is what selects a version-bound
 migration, and every way of failing to read that interval ends in the same
@@ -12384,6 +12389,7 @@ upgrade shows one interval, not the arithmetic.
 | `_vmigrate_lifecycle_restart_default_apply is a no-op with no setup.toml (base#1110)` | The resync runs on repos that are not upgrades at all, and a migration that assumed its file existed would abort the resync of a repo that simply has no configuration yet |
 | `_vmigrate_lifecycle_restart_default_apply fails loudly when the config cannot be parsed (base#1110)` | An unreadable config is not an absent value, and conflating the two is how this migration would report success over a file it never read: the containerised parser answers non-zero with an EMPTY handle, so the value reads back as "", the `== "no"` test fails, and a plain `return 0` would have the runner log `interval_migration_applied` over a `restart = no` still in the file -- withholding the retry guidance that is the only way back once the resync has moved past. Found by codex review on base#1110 and driven red by stubbing the parser's refusal |
 | `run_interval_migrations reports the restart migration's parse failure and skips what follows (base#1110)` | The failure has to reach the RUNNER, not just the apply function. The runner calls every apply in an `\|\|` list, which suspends errexit inside it, so a non-zero return is the only signal there is -- and what the consumer needs is the runner's own MIGRATION FAILED line with the BASE_MIGRATION_FROM recipe in it, plus the later entries skipped rather than run on a repo whose state is unknown |
+| `run_interval_migrations reads the crossed interval when the subtree is at docker/.base (base#2281)` | - |
 
 ### test/bats/unit/watchdog_spec.bats (18)
 

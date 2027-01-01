@@ -474,3 +474,225 @@ _seed_template_remote() {
   assert_success
   assert_output "operator edit"
 }
+
+@test "init.sh in docker[1] stages its own files and leaves docker1 alone (base#2281)" {
+  _git_init_repo "${CONSUMER}"
+  cd "${CONSUMER}"
+  _seed_subtree 'docker[1]'
+  _seed_consumer_files 'docker[1]'
+  mkdir docker1
+  echo original > docker1/.gitignore
+  git add -A
+  git commit -q -m "track nested base and sibling ignore file"
+  echo edited > docker1/.gitignore
+  echo mine > docker1/justfile
+
+  cd 'docker[1]'
+  run ./.base/dist/script/base/init.sh
+  assert_success
+  cd ..
+  assert_equal "$(cat docker1/.gitignore)" edited
+  assert_equal "$(cat docker1/justfile)" mine
+  run git diff --cached --name-only
+  assert_success
+  assert_line 'docker[1]/justfile'
+  assert_line 'docker[1]/.gitignore'
+  run git status --porcelain --untracked-files=all -- docker1
+  assert_success
+  assert_output $' M docker1/.gitignore\n?? docker1/justfile'
+}
+
+@test "init.sh in docker[1] does not take docker1's tracked build.sh for the untracked one it retired (base#2281)" {
+  _git_init_repo "${CONSUMER}"
+  cd "${CONSUMER}"
+  _seed_subtree 'docker[1]'
+  _seed_consumer_files 'docker[1]'
+  rm 'docker[1]/build.sh'
+  mkdir docker1
+  echo original > docker1/build.sh
+  git add -A
+  git commit -q -m "track nested base and sibling build.sh"
+  ln -s README.md 'docker[1]/build.sh'
+  echo edited > docker1/build.sh
+
+  cd 'docker[1]'
+  run ./.base/dist/script/base/init.sh
+  assert_success
+  assert [ ! -L build.sh ]
+  assert_line --regexp 'git cannot match .*/docker\[1\]/build\.sh$'
+  refute_output --partial "could not stage"
+  cd ..
+  assert_equal "$(cat docker1/build.sh)" edited
+  run git diff --cached --name-only
+  assert_success
+  assert_line 'docker[1]/justfile'
+  run git status --porcelain --untracked-files=all -- docker1
+  assert_success
+  assert_output ' M docker1/build.sh'
+}
+
+@test "init.sh with Git pathspec environment settings stages only its own nested files (base#2281)" {
+  local mode expected staged sibling failed=0
+  local -a settings
+  for mode in DEFAULT LITERAL NOGLOB GLOB ICASE; do
+    _git_init_repo "${CONSUMER}-$mode"
+    cd "${CONSUMER}-$mode"
+    _seed_subtree 'docker[1]'
+    _seed_consumer_files 'docker[1]'
+    mkdir docker1
+    echo original > docker1/.gitignore
+    git add -A
+    git commit -q -m "track nested base and sibling"
+    echo edited > docker1/.gitignore
+    echo mine > docker1/justfile
+
+    cd 'docker[1]'
+    settings=()
+    if [[ "$mode" != DEFAULT ]]; then
+      settings=("GIT_${mode}_PATHSPECS=1")
+    fi
+    run env "${settings[@]}" ./.base/dist/script/base/init.sh
+    cd ..
+    staged=$(git diff --cached --name-only)
+    sibling=$(git status --porcelain --untracked-files=all -- docker1)
+    if [[ "$mode" == DEFAULT ]]; then
+      expected=$staged
+      grep -Fxq 'docker[1]/justfile' <<< "$expected"
+      grep -Fxq 'docker[1]/.gitignore' <<< "$expected"
+    fi
+    if [[ "$status" != 0 || "$staged" != "$expected" ||
+          "$sibling" != $' M docker1/.gitignore\n?? docker1/justfile' ]]; then
+      printf '%s exit=%s staged=%s sibling=%s\n%s\n' "$mode" "$status" "$staged" "$sibling" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
+
+@test "init.sh with Git pathspec environment settings stages both ends of its nested smoke spec move (base#2281)" {
+  local mode moved sibling failed=0
+  for mode in LITERAL NOGLOB GLOB ICASE; do
+    _git_init_repo "${CONSUMER}-$mode"
+    cd "${CONSUMER}-$mode"
+    _seed_subtree 'docker[1]'
+    _seed_consumer_files 'docker[1]'
+    mkdir -p docker1/test/smoke
+    echo original > docker1/test/smoke/repo_env.bats
+    git add -A
+    git commit -q -m "track nested base and sibling smoke spec"
+    rm docker1/test/smoke/repo_env.bats
+
+    cd 'docker[1]'
+    run env "GIT_${mode}_PATHSPECS=1" ./.base/dist/script/base/init.sh
+    cd ..
+    moved=$(git diff --cached --name-status --no-renames | grep -F repo_env.bats || true)
+    sibling=$(git status --porcelain --untracked-files=all -- docker1)
+    if [[ "$status" != 0 ||
+          "$moved" != $'A\tdocker[1]/test/bats/smoke/shared/repo_env.bats\nD\tdocker[1]/test/smoke/repo_env.bats' ||
+          "$sibling" != ' D docker1/test/smoke/repo_env.bats' ]]; then
+      printf '%s exit=%s moved=%s sibling=%s\n%s\n' "$mode" "$status" "$moved" "$sibling" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
+
+@test "failed init restores the legacy config index and working copy at both depths (base#2281)" {
+  local layout state dir failed=0 legacy=config/docker/setup.conf
+  for layout in docker .; do
+    for state in clean staged; do
+      dir="${CONSUMER}-${layout}-${state}"
+      _git_init_repo "$dir"
+      _seed_subtree "$dir/$layout"
+      _seed_consumer_files "$dir/$layout"
+      cd "$dir/$layout"
+      mkdir -p config/docker
+      printf '[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > "$legacy"
+      git add -A
+      git commit -qm "track legacy config"
+      if [[ "$state" == staged ]]; then
+        echo 'port_2 = 8181:81' >> "$legacy"
+        git add "$legacy"
+        echo 'port_3 = 8282:82' >> "$legacy"
+      fi
+      cp "$legacy" "$BEFORE"
+      git ls-files -s > "$dir.index"
+      run ./.base/dist/script/base/init.sh
+      assert_failure
+      assert_output --partial '[network] port_1'
+      cmp "$legacy" "$BEFORE"
+      assert [ ! -e .setup.conf ]
+      git ls-files -s > "$dir.after"
+      if ! diff -u "$dir.index" "$dir.after"; then
+        echo "$layout $state"
+        failed=1
+      fi
+    done
+  done
+  assert_equal "$failed" 0
+}
+
+@test "failed root init restores tracked compose.yaml when Git prefix lookup fails (base#2281)" {
+  _git_init_repo "$CONSUMER"
+  _seed_subtree "$CONSUMER"
+  _seed_consumer_files "$CONSUMER"
+  cd "$CONSUMER"
+  git add -A
+  git commit -qm "track generated compose"
+  git ls-files -s -- compose.yaml > "$BEFORE"
+  assert [ -s "$BEFORE" ]
+  local bin="${BATS_TEST_TMPDIR}/git-bin"
+  mkdir "$bin"
+  cat > "$bin/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == "rev-parse --show-prefix" || "\$*" == "-C "*' rev-parse --show-prefix' ]]; then
+  exit 1
+fi
+exec "$(command -v git)" "\$@"
+EOF
+  chmod +x "$bin/git"
+  run env PATH="$bin:$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+  git ls-files -s -- compose.yaml > "$BEFORE.after"
+  diff -u "$BEFORE" "$BEFORE.after"
+}
+
+@test "failed init leaves the index alone with an untracked legacy config or a tracked root one (base#2281)" {
+  local layout state dir failed=0 legacy=config/docker/setup.conf
+  for layout in docker .; do
+    for state in untracked-legacy tracked-root; do
+      dir="${CONSUMER}-${layout}-${state}"
+      _git_init_repo "$dir"
+      _seed_subtree "$dir/$layout"
+      _seed_consumer_files "$dir/$layout"
+      cd "$dir/$layout"
+      rm compose.yaml
+      mkdir -p config/docker
+      if [[ "$state" == tracked-root ]]; then
+        printf '# root\n[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > .setup.conf
+        printf '[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > "$legacy"
+      fi
+      git add -A
+      git commit -qm "existing downstream"
+      if [[ "$state" == untracked-legacy ]]; then
+        printf '[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > "$legacy"
+      fi
+      git ls-files -s > "$dir.index"
+      git status --porcelain -uall > "$dir.status"
+      run ./.base/dist/script/base/init.sh
+      assert_failure
+      assert_output --partial 'relocating per-repo setup.conf override'
+      assert_output --partial '[network] port_1'
+      assert [ -f "$legacy" ]
+      git ls-files -s > "$dir.after"
+      git status --porcelain -uall > "$dir.status.after"
+      if ! diff -u "$dir.index" "$dir.after" \
+        || ! diff -u "$dir.status" "$dir.status.after"; then
+        echo "$layout $state"
+        failed=1
+      fi
+    done
+  done
+  assert_equal "$failed" 0
+}

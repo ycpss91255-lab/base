@@ -21,6 +21,11 @@
 #
 # Style: Google Shell Style Guide.
 
+_git_literal_paths() {
+  GIT_LITERAL_PATHSPECS=1 GIT_GLOB_PATHSPECS=0 \
+    GIT_NOGLOB_PATHSPECS=0 GIT_ICASE_PATHSPECS=0 git "$@"
+}
+
 # _assert_not_template_source <subtree_root> [service]
 #   Return non-zero (and log an actionable error) when <subtree_root> carries
 #   `.git` -- i.e. it is the base template source, not a vendored subtree.
@@ -34,4 +39,18 @@ _assert_not_template_source() {
     return 1
   fi
   return 0
+}
+
+_subtree_git_root() {
+  local _consumer="${1:?"${FUNCNAME[0]}: missing consumer_root"}"
+  local _subtree="${2:?"${FUNCNAME[0]}: missing subtree_name"}"
+  local _top
+  _top="$(git -C "${_consumer}" rev-parse --show-toplevel 2>/dev/null)" || _top=""
+  if [[ -n "${_top}" && "${_top}" != "${_consumer}" ]] \
+    && _git_literal_paths -C "${_consumer}" ls-files --error-unmatch \
+      -- "${_subtree}/.version" >/dev/null 2>&1; then
+    printf '%s' "${_top}"
+    return 0
+  fi
+  printf '%s' "${_consumer}"
 }
