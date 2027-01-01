@@ -36,6 +36,7 @@ if [[ -v TEST_TOOLS_IMAGE ]]; then
   cp .base/.version "${STATE}/after"
   exit 42
 fi
+[[ "${NO_TAG:-}" != yes ]] || exit "${BUILD_STATUS}"
 tag="test-tools:$(tr -d '[:space:]' < .base/.version)"
 echo "${tag}" > "${STATE}/built"
 echo "own-${CI_RUN_KEY}" > "${STATE}/${tag}"
@@ -68,6 +69,10 @@ case "$*" in
     if [[ "${RM_FAIL:-}" == yes ]]; then
       echo "removal denied" >&2
       exit 44
+    fi
+    if [[ ! -e "${STATE}/$2" ]]; then
+      echo "Error response from daemon: No such image: $2" >&2
+      exit 1
     fi
     rm -- "${STATE}/$2"
     ;;
@@ -152,4 +157,11 @@ _assert_clean() {
   _run_acceptance first RM_FAIL=yes
   [[ "${status}" == 42 ]]
   [[ "${output}" == *"removal denied"* ]]
+}
+
+@test "acceptance tooling: a build that never tagged is not a removal error (#3307)" {
+  _run_acceptance first NO_TAG=yes BUILD_STATUS=46
+  [[ "${status}" == 46 ]]
+  [[ ! -e "${STATE}/built" ]]
+  [[ "${output}" != *"No such"* ]]
 }
