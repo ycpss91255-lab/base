@@ -1528,3 +1528,80 @@ _huge_index() {
   done
   TEMP_DIR="${_root}"
 }
+
+_run_separately() {
+  export TEMP_DIR BATS_TEST_TMPDIR
+  run "${_launcher[@]}" bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    toml_bridge_parse() {
+      local _file="$1"
+      shift
+      /usr/local/bin/toml-bridge "$@" < "${_file}"
+    }
+    main "$@"
+  ' _ "$@" --base-path "${TEMP_DIR}"
+}
+
+_interrupt_at() {
+  local _root="${TEMP_DIR}" _at="$1"
+  local -a _launcher=(env --default-signal=INT) _paths=()
+  export _point _signal
+  shift
+  _stop() {
+    touch "${BATS_TEST_TMPDIR}/sent"
+    kill -s "${_signal}" "$$"
+    kill -s "${_signal}" "${BASHPID}"
+  }
+  mktemp() {
+    local _made
+    _made="$(command mktemp "$@")" || return 1
+    printf '%s\n' "${_made}" | tee -a "${BATS_TEST_TMPDIR}/made"
+    if [[ "${_point}" == generation && "${_made}" == "${TEMP_DIR}"/.setup-apply.* ]]; then
+      _stop
+    fi
+  }
+  ln() {
+    command ln "$@" || return 1
+    if [[ "${_point}" == publish && "${!#}" == "${TEMP_DIR}/setup.local.toml" ]]; then
+      _stop
+    fi
+  }
+  cp() {
+    command cp "$@" || return 1
+    if [[ "${_point}" == backup && "${!#}" == "${TEMP_DIR}/.setup.conf.local.bak" ]]; then
+      _stop
+    fi
+  }
+  export -f _stop mktemp ln cp
+  for _signal in HUP INT TERM; do
+    TEMP_DIR="${_root}/${_signal}"
+    rm -f "${BATS_TEST_TMPDIR}/sent" "${BATS_TEST_TMPDIR}/made"
+    _old_shm
+    _point="${_at}"
+    _run_separately "$@"
+    _point=""
+    echo "${_signal} status=${status}"
+    assert_failure
+    assert [ -f "${BATS_TEST_TMPDIR}/sent" ]
+    _assert_kept "${_OLD}"
+    mapfile -t _paths < "${BATS_TEST_TMPDIR}/made"
+    run grep -rlsF 777m -- "${_paths[@]}"
+    assert_output ''
+    _ok apply
+    _assert_in 777m compose.yaml
+  done
+  unset -f _stop mktemp ln cp
+  TEMP_DIR="${_root}"
+}
+
+@test "apply removes its private copies when interrupted while generating files (base#2853)" {
+  _interrupt_at generation apply
+}
+
+@test "apply removes its private copies when interrupted after creating setup.local.toml (base#2853)" {
+  _interrupt_at publish apply
+}
+
+@test "apply removes its private copies when interrupted while backing up the original (base#2853)" {
+  _interrupt_at backup apply
+}

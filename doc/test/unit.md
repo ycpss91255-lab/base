@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (114)
+### test/bats/unit/setup_local_conf_handover_spec.bats (117)
 
 | Test | Description |
 |------|-------------|
@@ -9425,6 +9425,9 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `set --local skips an enormous legacy list index promptly (base#2853)` | - |
 | `apply converts sparse legacy build arguments through index 1000 (base#2853)` | - |
 | `apply preserves previous files when interrupted at an earlier replacement (base#2853)` | - |
+| `apply removes its private copies when interrupted while generating files (base#2853)` | - |
+| `apply removes its private copies when interrupted after creating setup.local.toml (base#2853)` | - |
+| `apply removes its private copies when interrupted while backing up the original (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
