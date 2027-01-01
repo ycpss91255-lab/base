@@ -219,5 +219,7 @@ runs in a merge queue without passing `merge_group_same_repo` gets the
 `'false'` default: its build skips and `docker-build` goes red.
 
 The lint refuses any other widening in an `if:` it reads correctly
-(base#1594). It reads the YAML line by line, so it misreads some spellings
-and lets them pass; base#2936 tracks that gap.
+(base#1594). For jobs requiring approval, the lint checks the condition
+from the line reader first, then applies the same structural checks to
+the job's `if:` value from yq. Both must pass. If yq cannot read the
+workflow, the lint fails (base#2936).

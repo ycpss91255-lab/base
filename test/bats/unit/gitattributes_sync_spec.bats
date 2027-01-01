@@ -506,6 +506,45 @@ _assert_refused_unchanged() {
   assert_output ""
 }
 
+@test "_sync_gitattributes: a write failure inside _canonical_gitattributes_block over a marked file is abandoned, file unchanged (base#2255)" {
+  {
+    _gitattributes_marker_begin
+    printf '* text=auto\n'
+    _gitattributes_marker_end
+    printf '*.usd binary\n'
+  } > "${ATTRS}"
+  cp -- "${ATTRS}" "${SCRATCH}/before"
+  cat() { return 1; }
+  run _sync_gitattributes "${ATTRS}"
+  unset -f cat
+  assert_failure
+  assert_output --partial "could not write the rewrite"
+  run cmp -- "${SCRATCH}/before" "${ATTRS}"
+  assert_success
+  run find "${SCRATCH}" -mindepth 1 -maxdepth 1 -name '.gitattributes.?*'
+  assert_output ""
+}
+
+_run_canonical_block_begin_printf_fail() {
+  local _calls=0 _rc=0
+  printf() {
+    _calls=$(( _calls + 1 ))
+    if (( _calls == 1 )); then
+      return 1
+    fi
+    builtin printf "$@"
+  }
+  _canonical_gitattributes_block || _rc=$?
+  unset -f printf
+  return "${_rc}"
+}
+
+@test "_canonical_gitattributes_block: stops with failure when the begin marker write fails (base#2255)" {
+  run _run_canonical_block_begin_printf_fail
+  assert_failure
+  assert_output ""
+}
+
 # why: With no temp file there is nowhere to compose the rewrite; the sync
 # must say so and leave the repo's file alone
 @test "_sync_gitattributes: a temp file that cannot be created is refused, file unchanged (base#2246)" {
@@ -530,6 +569,47 @@ _assert_refused_unchanged() {
   unset -f chmod
   assert_failure
   assert_output --partial "could not give the rewrite the mode"
+  run cmp -- "${SCRATCH}/before" "${ATTRS}"
+  assert_success
+  run find "${SCRATCH}" -mindepth 1 -maxdepth 1 -name '.gitattributes.?*'
+  assert_output ""
+}
+
+@test "_sync_gitattributes: logs gitattributes_sync_failed when creating a missing file cannot open the target (base#2255)" {
+  LOG_FORMAT=json run _sync_gitattributes "${SCRATCH}/missing/.gitattributes"
+  assert_failure
+  assert_output --partial '"body":"gitattributes_sync_failed"'
+  assert_output --partial '"service.name":"init"'
+  assert_output --partial '"severity_text":"ERROR"'
+  refute_output --partial 'unregistered log body'
+}
+
+@test "_sync_gitattributes: logs gitattributes_sync_failed when writing the block to a new file fails (base#2255)" {
+  cat() { return 1; }
+  LOG_FORMAT=json run _sync_gitattributes "${ATTRS}"
+  unset -f cat
+  assert_failure
+  assert_output --partial '"body":"gitattributes_sync_failed"'
+  assert_output --partial '"service.name":"init"'
+  assert_output --partial '"severity_text":"ERROR"'
+  refute_output --partial 'unregistered log body'
+}
+
+@test "_sync_gitattributes: a new file that cannot be written is named in the message the user reads (base#2255)" {
+  cat() { return 1; }
+  run _sync_gitattributes "${ATTRS}"
+  unset -f cat
+  assert_failure
+  assert_output --partial "could not write the line-ending block to ${ATTRS}"
+}
+
+@test "_sync_gitattributes: a failed install removes the temp file and leaves the file unchanged (base#2255)" {
+  printf '%s\n' '*.usd binary' > "${ATTRS}"
+  cp -- "${ATTRS}" "${SCRATCH}/before"
+  mv() { return 1; }
+  run _sync_gitattributes "${ATTRS}"
+  unset -f mv
+  assert_failure
   run cmp -- "${SCRATCH}/before" "${ATTRS}"
   assert_success
   run find "${SCRATCH}" -mindepth 1 -maxdepth 1 -name '.gitattributes.?*'

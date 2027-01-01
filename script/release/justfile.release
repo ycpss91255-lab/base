@@ -107,6 +107,14 @@ coverage-badge *args:
 changelog-index *args:
     ./script/release/changelog_index.sh --write "$@"
 
+[doc('changelog-generate <version> [base-ref]: write the merged PRs of a version into its changelog section')]
+changelog-generate *args:
+    ./script/release/changelog_generate.sh write "$@"
+
+[doc('changelog-verify <version> [commit]: refuse when a merged PR lacks its changelog entry')]
+changelog-verify *args:
+    ./script/release/changelog_generate.sh verify "$@"
+
 [doc('Point the base workflow refs in .github/workflows at .version')]
 worker-refs *args:
     ./script/release/worker_refs.sh "$@"
