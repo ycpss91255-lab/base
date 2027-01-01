@@ -1338,3 +1338,12 @@ _team_unreadable() {
   _assert_in 888m compose.yaml
   _assert_untouched
 }
+
+@test "remove --local honors legacy settings without setup.toml (base#2853)" {
+  _old '[network]' 'ipc = private' '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok remove --local resources.shm_size
+  _ok apply
+  _assert_in "OLD_ONE='one'" .env
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}

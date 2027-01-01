@@ -225,3 +225,11 @@ _assert_settings_named_once() {
   _wrapper_ok run
   _assert_converted
 }
+
+@test "the first build without setup.toml uses the settings of .setup.conf.local (base#2853)" {
+  _never_set_up
+  rm setup.toml
+  _old '[network]' 'ipc = private'
+  _wrapper_ok build
+  _assert_converted
+}
