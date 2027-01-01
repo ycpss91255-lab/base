@@ -268,7 +268,7 @@ func runGremlins(cmd *exec.Cmd, pkgs []buildgate.Package, module, pkg string) er
 		var dir string
 		dir, err = os.MkdirTemp("", "cg-gates-")
 		if err == nil {
-			defer os.RemoveAll(dir)
+			defer func() { _ = os.RemoveAll(dir) }()
 			goPath, lookupErr := exec.LookPath("go")
 			err = errors.Join(lookupErr, os.WriteFile(filepath.Join(dir, "go"), []byte(mainGoTest), 0o700))
 			cmd.Env = append(cmd.Env, "CG_GO="+goPath, "CG_MODULE="+module, "CG_PACKAGE="+pkg,
