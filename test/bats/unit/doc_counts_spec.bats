@@ -69,7 +69,8 @@ setup() {
   refute_output --partial "#### "
 }
 
-# why: per-type total from grep-over-files
+# why: the shipped unit.md carries no total, so only a fixture can show that
+# one typed back in is deleted rather than kept up to date
 @test "_sync_doc_counts: removes the unit total (#727)" {
   run bash -c '
     source "'"${GEN}"'"
@@ -137,18 +138,16 @@ setup() {
 
 # ── No aggregate suite figure is committed ───────────────────────────────────
 #
-# The figures above are per-DOCUMENT: one catalogue's own count, generated
-# into the catalogue it describes. The ones below were AGGREGATES over the
-# whole suite, and they lived in the two documents every branch touches --
+# The figures above are per-SPEC: one spec file's own count, generated into
+# its heading. The ones below were AGGREGATES over more than one spec --
 # TEST.md's grand total, the "in the N figure" prose, the "System (N) and
-# smoke (N)" pair, the index table's Count column, and unit.md's per-type
-# total. ADR-00000028 sec. 1 removes them: an aggregate over a moving tree
-# names nothing it measured, so it is wrong between every commit and its
-# resync, and it was the whole merge surface of doc/test/.
+# smoke (N)" pair, the index table's Count column, and the per-type total at
+# the head of each catalogue. ADR-00000028 sec. 1 removes them: an aggregate
+# over a moving tree names nothing it measured, so it is wrong between every
+# commit and its resync, and every branch that adds a test edits it.
 #
-# Nothing in the generator forbids writing one back -- a sed that finds no
-# pattern is a silent no-op, and re-adding the line would put it back under
-# maintenance. This is the guard that fails instead.
+# The generator deletes a per-type total but writes nothing to TEST.md and
+# knows none of the other shapes. This is the guard that fails on those.
 
 # The shapes an aggregate figure took. `\*\*[0-9]+\*\*` is the bare grand
 # total; the rest are the four prose and table sites verbatim.
@@ -190,11 +189,10 @@ _aggregate_figure_hits() {
 # survive -- the opening rule's `next` means the closing rule never runs on
 # that line, so the region opens at the quote and the 33 lines between it
 # and the real fence are handed to the generated half unread. It is exactly
-# where a typed-back total would sit, and where `_sync_type_total`'s
-# unanchored `sed` would go on maintaining it. Splitting the two markers
-# across two lines would pin nothing: the second line re-closes the region
-# and the preamble below is scanned after all, on the broken helper as much
-# as the fixed one. The whole authored span is asserted rather than the
+# where a typed-back total would sit. Splitting the two markers across two
+# lines would pin nothing: the second line re-closes the region and the
+# preamble below is scanned after all, on the broken helper as much as the
+# fixed one. The whole authored span is asserted rather than the
 # figure alone, so unanchoring EITHER fence fails the case -- the closing
 # one drops the quoting line itself.
 @test "_authored_lines: a fence marker quoted in prose opens and closes nothing (#978)" {
@@ -237,9 +235,10 @@ _aggregate_figure_hits() {
 }
 
 # why: unit.md's total is the fifth line, and the load-bearing one: it is the
-# figure every branch that adds a unit test had to edit. Only the authored
-# preamble is scanned -- the generated region below the fence is derived from
-# the specs on every run.
+# figure every branch that adds a unit test had to edit. The other four
+# catalogues carried the same line with the same cost, so they are read here
+# too (base#3306). Only the authored preamble is scanned -- the generated
+# region below the fence is derived from the specs on every run.
 @test "doc/test/unit.md commits no aggregate suite figure (#978)" {
   local level
   for level in unit integration system smoke acceptance; do
