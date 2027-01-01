@@ -1,24 +1,4 @@
 #!/usr/bin/env bats
-#
-# Unit tests for script/ci/merge_group_trust.sh -- the resolver a
-# merge_group run uses to prove that every pull request in its group is
-# from this repository before a self-hosted runner builds it, base#1587.
-#
-# A merge_group payload carries no pull_request object, so the fork
-# question is answered from the API instead: the repository's merge queue
-# entries, read with one `gh api graphql` call. `gh` is stubbed via
-# mock_cmd and answers with ${MOCK_REPLY}. The fixture JSON uses the field
-# names that a GraphQL introspection of MergeQueueEntry and PullRequest
-# printed (position, headCommit.oid, pullRequest.number,
-# isCrossRepository, headRepository.nameWithOwner). When the caller passes
-# `--jq <expr>` the stub applies it, as real gh does.
-#
-# why: The self-hosted fork guard fails closed on merge_group, and a site
-# opens only on this resolver's answer. These specs pin that the answer is
-# false when the call or the queue proves nothing, false when a pull request
-# at or ahead of the HEAD_SHA entry is cross-repository or names another
-# head repository, and true when the only fork sits behind that entry,
-# base#1587.
 
 bats_require_minimum_version 1.5.0
 
@@ -35,6 +15,7 @@ setup() {
   mock_cmd "gh" '
 case "$1:$2" in
   api:graphql)
+    printf "%s\n" "$@" > "${BATS_TEST_TMPDIR}/graphql-args"
     _jq=""
     while (( $# > 0 )); do
       if [[ "$1" == "--jq" || "$1" == "-q" ]]; then _jq="$2"; shift; fi
@@ -66,10 +47,6 @@ _queue() {
   printf '{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[%s]}}}}}' "${_nodes}"
 }
 
-# why: The only case that opens a self-hosted runner on a queue run. A
-# resolver that always answered false would pass every other spec here and
-# skip `build` on every merge_group run, so the queue could never go green
-# (base#1587).
 @test "merge_group_trust.sh: a group of three same-repository pull requests is trusted (base#1587)" {
   MOCK_REPLY="$(_queue \
     "$(_entry 1 1111111111111111111111111111111111111111 101 false ycpss91255-lab/base)" \
@@ -82,6 +59,61 @@ _queue() {
   run bash "${TRUST}"
   assert_success
   assert_line "same_repo=true"
+  assert_line "authors_trusted=false"
+}
+
+_author_group() {
+  local _entry1_filter="$1"
+  local _entry2_filter="${2:-.pullRequest.authorAssociation = \"MEMBER\"}"
+  export HEAD_SHA="2222222222222222222222222222222222222222"
+  export HEAD_REF="refs/heads/gh-readonly-queue/main/pr-102-${HEAD_SHA}"
+  MOCK_REPLY="$(_queue \
+    "$(_entry 1 1111111111111111111111111111111111111111 101 false "${REPO}" | jq -c "${_entry1_filter}")" \
+    "$(_entry 2 "${HEAD_SHA}" 102 false "${REPO}" | jq -c "${_entry2_filter}")" \
+    "$(_entry 3 3333333333333333333333333333333333333333 103 false "${REPO}")")"
+  export MOCK_REPLY
+  run --separate-stderr bash "${TRUST}"
+  assert_success
+}
+
+@test "merge_group_trust.sh: OWNER and MEMBER are trusted despite a later entry without author data (base#2547)" {
+  _author_group '.pullRequest.authorAssociation = "OWNER"'
+  assert_output $'same_repo=true\nauthors_trusted=true'
+  grep -qw authorAssociation "${BATS_TEST_TMPDIR}/graphql-args"
+}
+
+@test "merge_group_trust.sh: a COLLABORATOR ahead of the HEAD_SHA entry prevents author trust while keeping same_repo true (base#2547)" {
+  _author_group '.pullRequest.authorAssociation = "COLLABORATOR"'
+  assert_output $'same_repo=true\nauthors_trusted=false'
+}
+
+@test "merge_group_trust.sh: a COLLABORATOR as the HEAD_SHA entry prevents author trust while keeping same_repo true (base#2547)" {
+  _author_group '.pullRequest.authorAssociation = "OWNER"' '.pullRequest.authorAssociation = "COLLABORATOR"'
+  assert_output $'same_repo=true\nauthors_trusted=false'
+}
+
+@test "merge_group_trust.sh: null author association prevents author trust while keeping same_repo true (base#2547)" {
+  _author_group '.pullRequest.authorAssociation = null'
+  assert_output $'same_repo=true\nauthors_trusted=false'
+}
+
+@test "merge_group_trust.sh: missing author association prevents author trust while keeping same_repo true (base#2547)" {
+  _author_group '.'
+  assert_output $'same_repo=true\nauthors_trusted=false'
+}
+
+@test "merge_group_trust.sh: cross-repository group with OWNER and MEMBER authors reports same_repo false and authors_trusted true (base#2547)" {
+  export HEAD_SHA="2222222222222222222222222222222222222222"
+  export HEAD_REF="refs/heads/gh-readonly-queue/main/pr-102-${HEAD_SHA}"
+  MOCK_REPLY="$(_queue \
+    "$(_entry 1 1111111111111111111111111111111111111111 101 false "${REPO}" | jq -c '.pullRequest.authorAssociation = "OWNER"')" \
+    "$(_entry 2 "${HEAD_SHA}" 102 true someone/base | jq -c '.pullRequest.authorAssociation = "MEMBER"')" \
+    "$(_entry 3 3333333333333333333333333333333333333333 103 false "${REPO}")")"
+  export MOCK_REPLY
+
+  run --separate-stderr bash "${TRUST}"
+  assert_success
+  assert_output $'same_repo=false\nauthors_trusted=true'
 }
 
 # why: An API outage proves nothing about the group, so it must not read
@@ -98,7 +130,7 @@ _queue() {
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
 }
 
 # why: One transient API 5xx must not mark the group untrusted: the
@@ -126,7 +158,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=true"
+  assert_output $'same_repo=true\nauthors_trusted=false'
   [[ "$(wc -l < "${GH_CALLS}")" -eq 2 ]]
 }
 
@@ -144,7 +176,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
   [[ "${stderr}" == *"::error::merge_group_trust: "*"has no merge queue for main"* ]]
 }
 
@@ -161,7 +193,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
   [[ "${stderr}" == *"::error::merge_group_trust: "*"merge queue for main has no entries"* ]]
 }
 
@@ -182,7 +214,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
   [[ "${stderr}" == *"::error::merge_group_trust: "*"has no entry for ${HEAD_SHA}"* ]]
 }
 
@@ -204,7 +236,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
   [[ "${stderr}" == *"::error::merge_group_trust: the entry for ${HEAD_SHA} is pull request 103, but ${HEAD_REF} names pr-999"* ]]
 }
 
@@ -227,7 +259,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
   [[ "${stderr}" == *"::error::merge_group_trust: pull request 102 in the group has no head repository"* ]]
 }
 
@@ -248,7 +280,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
 }
 
 # why: The group head is the pull request the run is named after; a
@@ -266,17 +298,13 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
 }
 
 # why: Pins the position filter from the other side: checking the whole
 # queue would make one parked fork block every same-repository group ahead
 # of it, and the queue would stall (base#1587).
 @test "merge_group_trust.sh: a cross-repository pull request behind the HEAD_SHA entry does not block the group (base#1587)" {
-  # Entry 4 comes from a fork but sits behind entry 3, so it is not in
-  # this run's group (a group holds the entry and those ahead of it). A
-  # fork parked in the queue must not block same-repository groups ahead
-  # of it. The answer is true.
   MOCK_REPLY="$(_queue \
     "$(_entry 1 1111111111111111111111111111111111111111 101 false ycpss91255-lab/base)" \
     "$(_entry 2 2222222222222222222222222222222222222222 102 false ycpss91255-lab/base)" \
@@ -288,7 +316,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=true"
+  assert_output $'same_repo=true\nauthors_trusted=false'
 }
 
 # why: isCrossRepository alone is one field; the resolver also requires
@@ -308,7 +336,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
 }
 
 @test "merge_group_trust.sh: an entry marked cross-repository under this repository's own name leaves the group untrusted (base#1600)" {
@@ -322,7 +350,7 @@ printf "%s\n" "${MOCK_REPLY}"
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
 }
 
 _assert_unreadable_reply() {
@@ -332,7 +360,7 @@ _assert_unreadable_reply() {
 
   run --separate-stderr bash "${TRUST}"
   assert_success
-  assert_output "same_repo=false"
+  assert_output $'same_repo=false\nauthors_trusted=false'
   assert_equal "${stderr}" \
     "::error::merge_group_trust: the merge queue reply could not be read"
 }
