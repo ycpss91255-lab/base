@@ -4598,3 +4598,9 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY ["x-z"]*.txt @old/a.bats /out/\n' $'COPY ["x-z"]*.txt @new/shared/a.bats /out/\n'
   _check_smoke_copy $'COPY [x-z]*.txt @old/a.bats /out/[x]\n' $'COPY [x-z]*.txt @new/shared/a.bats /out/[x]\n'
 }
+
+@test "smoke COPY treats form feed and vertical tab as whitespace around stages and gaps (#3129)" {
+  _check_smoke_copy $'FROM alpine\fAS\vbuild\nCOPY\f@old/\v/out/\n' $'FROM alpine\fAS\vbuild\nCOPY\f@new/shared/\v/out/\nCOPY\f@new/build/\v/out/\n'
+  _check_smoke_copy $'COPY \\\n\f# note\n  @old/a.bats /a\n' $'COPY \\\n\f# note\n  @new/shared/a.bats /a\n'
+  _check_smoke_copy $'COPY @old/a.bats \\\n\v\n  /a\n' '' warn
+}
