@@ -1428,7 +1428,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (37)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
