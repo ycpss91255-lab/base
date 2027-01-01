@@ -184,14 +184,21 @@ _cg_poison_native() {
 #   whole-spec runs, which then read as a red baseline.
 _run_cg_tables() {
   _cg_poison_native
-  CGT_NAME="$2" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json run --separate-stderr timeout 60 bash -c "cd '$1' || exit 9
-${CGT_STRICT:+set -euo pipefail}
-source '${CG}'
+  local _runner="${BATS_TEST_TMPDIR}/cg_tables.sh"
+  cat > "${_runner}" <<'EOS'
+cd "$1" || exit 9
+if [[ -n "${CGT_STRICT:-}" ]]; then
+  set -euo pipefail
+fi
+source "$2"
 out=stale
-config_gen_tables \"\${CGT_NAME}\" out
-rc=\$?
-printf '[%s]' \"\${out}\" > '${BATS_TEST_TMPDIR}/out.seen'
-exit \"\${rc}\""
+config_gen_tables "${CGT_NAME}" out
+rc=$?
+printf '[%s]' "${out}" > "${BATS_TEST_TMPDIR}/out.seen"
+exit "${rc}"
+EOS
+  CGT_NAME="$2" CGT_STRICT="${CGT_STRICT:-}" CONFIG_GEN_FORCE_DOCKER="${CONFIG_GEN_FORCE_DOCKER:-1}" LOG_FORMAT=json \
+    run --separate-stderr timeout 60 bash "${_runner}" "$1" "${CG}"
 }
 
 _cg_tables_seen() {
