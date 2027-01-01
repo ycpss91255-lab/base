@@ -419,3 +419,26 @@ _assert_invalid_local() {
     assert_success
   done
 }
+
+_unknown_tracking() {
+  _old_shm
+  git -C "${TEMP_DIR}" init -q
+  git() {
+    if [[ " $* " == *" ls-files "* ]]; then
+      return 128
+    fi
+    command git "$@"
+  }
+  _ok "$@"
+  local _notice="${output}"
+  _assert_kept "${_OLD}"
+  [[ "${_notice}" =~ [Gg]it|[Tt]rack|ls-files ]]
+}
+
+@test "apply keeps the original and explains a failed Git lookup (base#2853)" {
+  _unknown_tracking apply
+}
+
+@test "set --local keeps the original and explains a failed Git lookup (base#2853)" {
+  _unknown_tracking set --local network.ipc host
+}
