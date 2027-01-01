@@ -627,6 +627,7 @@ _recipe_part() {
   awk -v want="${2}" -v part="${3}" '
     /^[[:space:]]*$/ { inbody = 0; doc = ""; next }
     /^#/ { doc = doc $0 "\n"; next }
+    /^\[/ { next }
     /^[[:space:]]/ { if (inbody && part == "body") print; next }
     {
       inbody = 0
