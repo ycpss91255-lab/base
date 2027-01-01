@@ -4362,6 +4362,7 @@ EOT
 
 _smoke_bytes() {
   local _text="$1"
+  _text="${_text//@cut/${_old%ke}\\$'\n'ke}"
   _text="${_text//@old/${_old}}"
   _text="${_text//@new/${_new}}"
   printf '%s' "${_text//$'\n'/${_eol}}"
@@ -4603,4 +4604,9 @@ _check_smoke_copy() {
   _check_smoke_copy $'FROM alpine\fAS\vbuild\nCOPY\f@old/\v/out/\n' $'FROM alpine\fAS\vbuild\nCOPY\f@new/shared/\v/out/\nCOPY\f@new/build/\v/out/\n'
   _check_smoke_copy $'COPY \\\n\f# note\n  @old/a.bats /a\n' $'COPY \\\n\f# note\n  @new/shared/a.bats /a\n'
   _check_smoke_copy $'COPY @old/a.bats \\\n\v\n  /a\n' '' warn
+}
+
+@test "smoke COPY warns when its retired path itself is split (#3129)" {
+  _check_smoke_copy $'COPY @cut/a.bats /out/\n' '' warn
+  _check_smoke_copy $'COPY @old/a.bats\\\n# note\n.old /out/\n' '' warn
 }

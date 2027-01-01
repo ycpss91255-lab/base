@@ -422,3 +422,7 @@ _check_smoke_move() {
   diff -u "${TEMP_DIR}"/{before,test}/smoke/a.bats
   diff -u "${TEMP_DIR}"/{before,test}/bats/smoke/shared/a.bats
 }
+
+@test "smoke tree moves and warns when the retired path itself is split (#3129)" {
+  _check_smoke_move $'COPY test/smo\\\nke/a.bats /out/\n' $'COPY test/smo\\\nke/a.bats /out/\n' mixed
+}
