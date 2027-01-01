@@ -915,3 +915,35 @@ EOF
   assert_line $'build\targ_3\tC=3'
   assert_line $'network\tmode\thost'
 }
+
+@test "setup set keeps every later setting when the rewritten triple-quoted string is never closed (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+env_1 = """A=1
+# keep env note
+env_2 = "B=1" # keep env
+
+[network]
+mode = "host" # keep net
+EOF
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+env_1 = "A=2"
+# keep env note
+env_2 = "B=1" # keep env
+
+[network]
+mode = "host" # keep net
+EOF
+
+  run main set environment.env_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'environment\tenv_1\tA=2'
+  assert_line $'environment\tenv_2\tB=1'
+  assert_line $'network\tmode\thost'
+}
