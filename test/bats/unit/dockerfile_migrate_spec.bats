@@ -4487,3 +4487,11 @@ _check_smoke_copy() {
 @test "smoke COPY preserves repeated CR and expands the build stage (#3129)" {
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\n'
 }
+
+@test "smoke COPY changes only listed sources when the destination matches (#3129)" {
+  _check_smoke_copy $'COPY @old/a.bats @old/b.bats @old/\n' $'COPY @new/shared/a.bats @new/shared/b.bats @old/\n'
+  _check_smoke_copy $'COPY @old/a.bats \\\n  @old/b.bats \\\n  @old/\n' $'COPY @new/shared/a.bats \\\n  @new/shared/b.bats \\\n  @old/\n'
+  _check_smoke_copy $'COPY @old/ \\\n  @old/\n' $'COPY @new/shared/ \\\n  @old/\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ @old/\n' $'FROM alpine AS build\nCOPY @new/shared/ @old/\nCOPY @new/build/ @old/\n'
+  _check_smoke_copy $'COPY payload @old\n'
+}
