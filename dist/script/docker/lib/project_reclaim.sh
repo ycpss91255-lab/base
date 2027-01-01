@@ -1064,9 +1064,6 @@ _reclaim_orphan_images() {
 # turns into an abort: read as "no live checkouts", the same condition
 # retires every tooling image on the host.
 #
-# This is the same evidence the project rule acts on, used the other way
-# round -- the paths that are there rather than the ones that are not --
-# so the two rules cannot come to disagree about which checkouts are alive.
 # It enumerates ARTIFACTS, never worktrees: a checkout that has run the
 # suite has a network naming it, wherever it lives and whatever repository
 # the sweep was launched from.
