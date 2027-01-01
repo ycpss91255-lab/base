@@ -558,7 +558,7 @@ docker rmi <old-id-of ... if displaced>` visible + zero real rmi), and
 | `build.sh --dry-run prints planned prune step + does not rmi` | - |
 | `build.sh --help mentions --no-prune (#387)` | - |
 
-### test/bats/unit/build_sh_spec.bats (85)
+### test/bats/unit/build_sh_spec.bats (96)
 
 Unit tests for `build.sh` argument handling and control flow. Uses a sandbox
 tree mirroring the expected layout (build.sh + `template/` subtree with real
@@ -685,8 +685,19 @@ build` never runs).
 | `build.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `build.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
 | `build.sh --help test --lang zh-TW: --lang after the positional TARGET still applies (base#2568 regression)` | AC3 -- build.sh keeps parsing options after its positional TARGET, so the pre-pass must not stop at the TARGET either. |
+| `build.sh runtime-test builds with a temporary overlay extending devel when declared in Dockerfile (#2933)` | - |
+| `build.sh runtime-test recognizes stage declared with FROM flags via _dockerfile_stage_from_line (#2933)` | - |
+| `build.sh --dry-run runtime-test prints overlay build without running docker or leaving temp files (#2933)` | - |
+| `build.sh runtime-test prunes displaced predecessor image and leaves other targets and self-managed repos unchanged (#2933)` | - |
+| `build.sh runtime-test fails before any docker build when Dockerfile does not declare runtime-test (#2933)` | - |
+| `build.sh --help lists runtime-test target in all four locales (#2933)` | - |
+| `build.sh runtime-test overlay overrides only the build target and image so devel build settings are inherited (#2933)` | - |
+| `build.sh runtime-test is not enabled by similarly named stages, which still build without an overlay (#2933)` | - |
+| `build.sh runtime-test escapes literal ${NAME} in overlay extends.file when NAME is unset (#2933)` | - |
+| `build.sh runtime-test escapes literal ${NAME} in overlay extends.file when NAME is set (#2933)` | - |
+| `build.sh runtime-test escapes literal ${NAME} in overlay image (#2933)` | - |
 
-### test/bats/unit/build_sh_verify_spec.bats (18)
+### test/bats/unit/build_sh_verify_spec.bats (21)
 
 | Test | Description |
 |------|-------------|
@@ -708,6 +719,9 @@ build` never runs).
 | `build.sh --target test-tools: the tooling image build is not a verification target` | The tooling image `just test` builds first runs no checks |
 | `build.sh smoke: base's own smoke harness IS a verification target` | base's `just test smoke` had the identical hole |
 | `build.sh --dry-run test: no build ran, so nothing is reported about one` | Nothing executed, so nothing is claimed about execution |
+| `build.sh runtime-test: executed stage builds via overlay, pins plain progress, and reports executed steps (#2933)` | - |
+| `build.sh runtime-test: fully CACHED stage builds via overlay and warns that nothing ran (#2933)` | - |
+| `build.sh runtime-test: failed check exits non-zero without pass report and cleans up overlay (#2933)` | - |
 
 ### test/bats/unit/build_worker_cache_export_warn_spec.bats (6)
 
@@ -1335,7 +1349,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (31)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (37)
 
 | Test | Description |
 |------|-------------|
@@ -1370,6 +1384,12 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: two offending commits in one range are both listed (base#1989)` | The output has to list every offending commit, not the first one. A check that exited on its first hit would name only one of two offenders, so this pins both shas with their marker labels in one range (base#1989). |
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
+| `check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)` | - |
+| `check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)` | - |
+| `check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)` | - |
+| `check_commit_attribution.sh: a co-author with the vendor address before another paragraph fails like the commit-msg hook (base#1997)` | - |
+| `check_commit_attribution.sh: a mixed-case co-author with the vendor address before another paragraph fails like the commit-msg hook (base#1997)` | - |
+| `check_commit_attribution.sh: a co-author with the vendor address is listed once per commit wherever the line stands (base#1997)` | - |
 
 ### test/bats/unit/ci_check_removed_tests_spec.bats (34)
 
@@ -7697,7 +7717,7 @@ certified B, which two of today's four workers sit one line away from.
 | `reusable workers: no job inherits the caller's grant (#957)` | Names `<workflow>: <job>` for every job with no permission entry of its own -- no block, or an inline `permissions: read-all` that names no scope. Such a job runs under whatever the calling repo granted its calling job: a `contents: write` held to cut a release, a `packages: write` held to publish |
 | `reusable workers: every one of them has a spec reading its permission surface (#957)` | The class-level half: a worker whose jobs all declare `contents: write` passes both tests above, so every derived worker must also have a spec that APPLIES `yaml_permission_surface` to it. Call sites are derived by `find` over the spec tree and resolved through each call's own argument, then matched against the worker's full path exactly, and the scan is floored at the derived worker count. Named for READING a surface, not for pinning a grant: whether the reader asserts the exact scope set is a property of the assertion, which no scan over call sites can see. This file is excluded because it reads every worker's surface to assert the complementary property (that a grant is declared, not which) |
 
-### test/bats/unit/run_sh_spec.bats (107)
+### test/bats/unit/run_sh_spec.bats (110)
 
 Unit tests for `run.sh`. Mirrors the build_sh_spec.bats harness; the `docker
 compose ... ps` probe reads from a controllable stub file (one running
@@ -7750,6 +7770,9 @@ down --remove-orphans` still runs).
 | `run.sh --help exits 0 and shows usage` | - |
 | `run.sh --setup forces setup.sh to run` | - |
 | `run.sh -s short flag triggers setup.sh` | - |
+| `run.sh -t runtime-test fails without building or starting and points to just docker build runtime-test (#2933)` | - |
+| `run.sh leaves self-managed repo behaviour unchanged for -t runtime-test (#2933)` | - |
+| `run.sh -t runtime-test is refused even when the Dockerfile does not declare it or is missing (#2933)` | - |
 | `run.sh bootstraps setup.sh when .env is missing` | - |
 | `run.sh auto-regens .env / compose.yaml when drift detected` | - |
 | `run.sh skips setup.sh when .env AND setup.conf AND compose.yaml exist (drift-check path)` | - |
@@ -10803,7 +10826,7 @@ handing the extractor exactly them.
 | `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
 | `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
 
-### test/bats/unit/tool_image_spec.bats (10)
+### test/bats/unit/tool_image_spec.bats (15)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -10832,6 +10855,11 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |
 | `tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree` | the bridge's functions are wrappers over the helper, so the bridge and the helper name the same tag. |
+| `tool-image: memo variable _ns receives the derived tag and memoises (#1475)` | - |
+| `tool-image: memo variable _override receives the derived tag and memoises (#1475)` | - |
+| `tool-image: memo variable _memo receives the derived tag and memoises (#1475)` | - |
+| `tool-image: memo variable _image receives the derived tag and memoises (#1475)` | - |
+| `tool-image: override sets caller memo variable even when named _ns, _override, _memo or _image (#1475)` | - |
 
 ### test/bats/unit/tool_pin_agreement_spec.bats (10)
 
