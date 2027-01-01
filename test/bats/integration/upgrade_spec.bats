@@ -2275,3 +2275,32 @@ EOF
   done
   assert_equal "$failed" 0
 }
+
+@test "root upgrade preserves untracked INI files when Git prefix lookup fails (base#2281)" {
+  _publish_current_tree_as_v0_9_7
+  cd "$DOWN_DIR"
+  echo 'FROM alpine' > Dockerfile
+  git add Dockerfile
+  git commit -qm "existing downstream"
+  printf '[network]\nport_1 = 8080:80\n' > .setup.conf
+  printf '[resources]\nshm_size = 777m\n' > .setup.conf.local
+  cp .setup.conf .setup.conf.local "$BATS_TEST_TMPDIR/"
+  local bin="${BATS_TEST_TMPDIR}/git-bin"
+  mkdir "$bin"
+  cat > "$bin/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == "rev-parse --show-prefix" || "\$*" == "-C "*' rev-parse --show-prefix' ]]; then
+  exit 1
+fi
+exec "$(command -v git)" "\$@"
+EOF
+  chmod +x "$bin/git"
+  run env PATH="$bin:$PATH" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+    ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  assert_equal "$(cat .base/.version)" v0.9.7
+  local failed=0
+  cmp "$BATS_TEST_TMPDIR/.setup.conf" .setup.conf || failed=1
+  cmp "$BATS_TEST_TMPDIR/.setup.conf.local" .setup.conf.local || failed=1
+  assert_equal "$failed" 0
+}
