@@ -739,3 +739,23 @@ HOOK
   refute_output --partial "${_product}"
   assert_equal "$(cat "${DOCKER_DB}/settings")" 'unix:///configured.sock true 12h'
 }
+
+@test "manual prune exports generated settings but keeps the default mode and grace and its own count (base#1598)" {
+  _gone_image plain isaac-plain
+  local _listed="${REF}"
+  _gone_smoke 600
+  _image test-tools:0123456789ab - 60
+  unset BASE_RECLAIM_AUTO BASE_RECLAIM_GRACE DOCKER_HOST
+  printf '%s\n' BASE_RECLAIM_AUTO=true BASE_RECLAIM_GRACE=1s KEEP_OVERRIDE=0 DOCKER_HOST=unix:///configured.sock >> "${RUNNER}/.env.generated"
+  mkdir -p "${RUNNER}/script/hooks/post"
+  cat > "${RUNNER}/script/hooks/post/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '%s %s %s\n' "${DOCKER_HOST:-unset}" "${BASE_RECLAIM_AUTO:-unset}" "${BASE_RECLAIM_GRACE:-unset}" > "${DOCKER_DB}/settings"
+HOOK
+  chmod +x "${RUNNER}/script/hooks/post/prune.sh"
+  _prune --tool-tags --keep 1
+  _assert_removed
+  assert_success
+  _assert_line_has "docker rmi ${_listed}"
+  assert_equal "$(cat "${DOCKER_DB}/settings")" 'unix:///configured.sock unset unset'
+}
