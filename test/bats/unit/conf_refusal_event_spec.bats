@@ -105,6 +105,56 @@ _assert_conf_unchanged() {
   _assert_conf_unchanged
 }
 
+@test "conf_write_ws_slot_refused: refusal message drops #1233 while keeping reason and alternatives (#2984)" {
+  cat > "${CONF}" <<'EOF'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/work"
+
+[[volumes]]
+source = "/srv/data"
+target = "/data"
+EOF
+  _snapshot_conf
+  run --separate-stderr bash -c "
+    export LOG_FORMAT=json
+    source '${SETUP_SH}'
+    main remove volumes.mount_1 --base-path '${TEMP_DIR}'
+  "
+  assert_refusal 2 conf_write_ws_slot_refused "file=${CONF}" "key=volumes.mount_1"
+  assert_stderr_contains \
+    "compacts the ones after it" \
+    "slot 1, which is the workspace bind by position" \
+    "Nothing was written and ${CONF} is unchanged." \
+    "To stop mounting a workspace, CLEAR the entry instead of removing it" \
+    "setup.sh set volumes.mount_1" \
+    "To drop the other mounts, remove them by their own index."
+  local _json_stderr="${stderr}"
+  _assert_conf_unchanged
+
+  run --separate-stderr bash -c "
+    export LOG_FORMAT=text
+    source '${SETUP_SH}'
+    main remove volumes.mount_1 --base-path '${TEMP_DIR}'
+  "
+  assert_equal "${status}" 2
+  assert_equal "${output}" ""
+  assert_stderr_contains \
+    "compacts the ones after it" \
+    "slot 1, which is the workspace bind by position" \
+    "Nothing was written and ${CONF} is unchanged." \
+    "To stop mounting a workspace, CLEAR the entry instead of removing it" \
+    'setup.sh set volumes.mount_1 ""' \
+    "To drop the other mounts, remove them by their own index."
+  local _text_stderr="${stderr}"
+  _assert_conf_unchanged
+
+  stderr="${_text_stderr}"
+  refute_stderr_contains "#1233" "how the workspace bind should be identified"
+  stderr="${_json_stderr}"
+  refute_stderr_contains "#1233" "how the workspace bind should be identified"
+}
+
 # bats test_tags=kcov-fragile
 # why: A temp file that cannot be created must stop the rewrite before the
 # destination is touched. FORCED by shadowing `mktemp` with a shell
