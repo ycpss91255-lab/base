@@ -16,19 +16,8 @@
 # assembler's job is not only to find the section, it is to fail loudly
 # when what it found is not release notes.
 #
-# The second thing it fixes is the promoted final release. This project cuts
-# RCs and then promotes one unchanged, and the convention was to leave the
-# entries under the RC headings that introduced them and give the final
-# section a paragraph pointing at them. A reader of `v0.42.0` has no
-# interest in which RC introduced what -- and measured on the real v0.42.0
-# release page, the curated half of a 26,690-character body was five lines
-# of pointer prose. So a final release's notes are the UNION of its RCs,
-# merged category by category, which is also what makes the locked category
-# roster pay for itself: merging is a few lines only because the headings
-# are drawn from a known set.
-#
 # Fixtures are written into a scratch changelog directory so the spec is
-# independent of the live tree; the last case drives the real one.
+# independent of the live tree; the live-tree cases drive the real one.
 
 bats_require_minimum_version 1.5.0
 
@@ -117,75 +106,20 @@ _notes_with_lossy_assembler() (
   assert_output --partial 'v0.9.1'
 }
 
-# why: Finding the section is not the same question as finding release notes.
-# The measured v0.42.0 shape is a promoted final whose entire section is a
-# paragraph pointing at its RCs, so a check that only asks whether the tag
-# was found passes on a body worth nothing to a reader.
 @test "release_notes.sh: a section whose body carries no entry DIES" {
-  # The measured v0.42.0 shape: a promoted final whose whole section is a
-  # paragraph pointing at the RCs -- and, with no RC sections to union in,
-  # nothing that reads as release notes.
   _series v0.42 \
-    '## [v0.42.0] - 2026-08-25' \
+    '## [v0.42.0-rc1] - 2026-08-25' \
     '' \
-    '`v0.42.0-rc4` promoted unchanged -- the entries stay under the RC' \
-    'headings that introduced them rather than being duplicated here.'
+    'Notes without any bullet entry.'
 
-  run "${NOTES}" v0.42.0 "${CL}"
+  run "${NOTES}" v0.42.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
-  assert_output --partial 'v0.42.0'
+  assert_output --partial 'v0.42.0-rc1'
 }
 
-# why: This project cuts RCs and promotes one unchanged, so a final tag's own
-# section says little and the entries sit under headings a reader of
-# vX.Y.0 has no interest in. One heading per category across the whole
-# union is what makes the page complete without republishing RC structure
-# as if it were history. The final's own paragraph rides above that union
-# rather than being dropped: see the prose-only case below for why a
-# pointer and a summary are the same shape to this script.
-@test "release_notes.sh: a promoted final release's notes are the union of its RCs" {
-  _series v0.42 \
-    '## [v0.42.0] - 2026-08-25' \
-    '' \
-    '`v0.42.0-rc2` promoted unchanged -- the entries stay under the RC' \
-    'headings that introduced them.' \
-    '' \
-    '## [v0.42.0-rc2] - 2026-08-20' \
-    '' \
-    '### Fixed' \
-    '- the late fix (#20, PR #21)' \
-    '' \
-    '## [v0.42.0-rc1] - 2026-08-10' \
-    '' \
-    '### Added' \
-    '- the early feature (#10, PR #11)' \
-    '' \
-    '### Fixed' \
-    '- the early fix (#12, PR #13)'
-
-  run "${NOTES}" v0.42.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial '- the early feature (#10, PR #11)'
-  assert_output --partial '- the early fix (#12, PR #13)'
-  assert_output --partial '- the late fix (#20, PR #21)'
-  # One heading per category across the whole union, not one per RC.
-  [ "$(grep -c '^### Fixed$' <<< "${output}")" -eq 1 ]
-  # The final section's own paragraph is published above the union. It used
-  # to be dropped as a pointer superseded by the entries it points at, which
-  # is true of THIS paragraph and unknowable in general: a promoted final's
-  # lead is prose either way, and the script resolved the ambiguity by
-  # deleting. A stale sentence a reader can see beats a summary nobody was
-  # told was removed.
-  assert_output --partial 'promoted unchanged'
-}
-
-# why: The union merges by category, which is a few lines only because the
-# headings come from a known set. This is where the locked roster pays for
-# itself: the page opens with BREAKING rather than in whatever order the
-# RCs happened to land in.
 @test "release_notes.sh: categories are emitted in the locked roster order" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Security' \
     '- s (#5, PR #6)' \
@@ -199,116 +133,14 @@ _notes_with_lossy_assembler() (
     '### BREAKING' \
     '- b (#1, PR #2)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   [ "$(grep -n '^### ' <<< "${output}" | cut -d: -f2 | paste -sd,)" \
     = '### BREAKING,### Added,### Fixed,### Security' ]
 }
 
-# why: The union must add, not replace. A final release that says something of
-# its own is the one part written for the release page itself, and losing
-# it to the merge would silently delete the only prose a human aimed at
-# that page.
-@test "release_notes.sh: a final release with its own entries keeps its lead paragraph" {
-  _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
-    '' \
-    'This release closes the 0.9 line.' \
-    '' \
-    '### Added' \
-    '- the final-only entry (#30, PR #31)' \
-    '' \
-    '## [v0.9.0-rc1] - 2026-04-01' \
-    '' \
-    '### Added' \
-    '- the candidate entry (#10, PR #11)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial 'This release closes the 0.9 line.'
-  assert_output --partial '- the final-only entry (#30, PR #31)'
-  assert_output --partial '- the candidate entry (#10, PR #11)'
-}
-
-# why: The same lead, in the shape a promoted release actually has: prose with
-# no `### ` of its own, because the entries are under the RCs. The keep
-# rule asked for a `- ` bullet in the lead or a category heading in the
-# section, so a paragraph of upgrade instructions aimed at the release
-# page was deleted from it -- and the entry-count postcondition cannot see
-# a loss that is not a bullet. A pointer at the RCs is the same shape, so
-# this publishes both: prose a human can read and correct, rather than
-# prose the script decided for them was not worth publishing.
-@test "release_notes.sh: a promoted final release's prose-only lead is published" {
-  # The v0.42.0 shape with something worth reading in it: the section has no
-  # `### ` and no `- ` of its own, which is exactly the pointer paragraph's
-  # shape -- nothing structural separates the two.
-  _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
-    '' \
-    'This release closes the 0.9 line. Downstream repos must run' \
-    '`just upgrade v0.9.0` BEFORE their next build or the entrypoint will' \
-    'refuse to start.' \
-    '' \
-    '## [v0.9.0-rc1] - 2026-04-01' \
-    '' \
-    '### Added' \
-    '- the candidate entry (#10, PR #11)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial 'This release closes the 0.9 line.'
-  assert_output --partial '`just upgrade v0.9.0` BEFORE their next build'
-  assert_output --partial '- the candidate entry (#10, PR #11)'
-  # And it opens the page: the lead of the section being released leads.
-  [ "${lines[0]}" = 'This release closes the 0.9 line. Downstream repos must run' ]
-}
-
-# why: Measured on the real v0.29.0: a promoted final whose section carries no
-# `### ` of its own, and whose pointer prose ends in three bullets naming
-# the downstream propagation queued for it. Those bullets are entries, and
-# the pointer-paragraph rule dropped the whole lead including them --
-# silently, and with `generate_release_notes: false` there is no second
-# source for what it dropped.
-@test "release_notes.sh: a final section's entries above its first category heading survive the union" {
-  # The real v0.29.0 shape, shortened: the section has no `### ` of its own,
-  # so the whole body is read as a pointer at the RCs -- but its last three
-  # lines are entries, not a pointer.
+@test "release_notes.sh: an RC's entries above its first category heading survive assembly" {
   _series v0.29 \
-    '## [v0.29.0] - 2026-05-14' \
-    '' \
-    'Promoted from `v0.29.0-rc1`; bundles all rc1 content.' \
-    '' \
-    'Downstream propagation queued separately:' \
-    '' \
-    '- `app/ros1_bridge` -- migrate to the dispatcher (#1).' \
-    '' \
-    '## [v0.29.0-rc1] - 2026-05-14' \
-    '' \
-    '### Added' \
-    '- the dispatcher (#2, PR #3)'
-
-  run "${NOTES}" v0.29.0 "${CL}"
-  [ "${status}" -eq 0 ]
-  assert_output --partial '- `app/ros1_bridge` -- migrate to the dispatcher (#1).'
-  # The sentence that introduces them travels with them: a bare list under
-  # no heading says nothing about what the list is.
-  assert_output --partial 'Downstream propagation queued separately:'
-  assert_output --partial '- the dispatcher (#2, PR #3)'
-}
-
-# why: The other half of the same drop, and the unconditional one: an RC's
-# entries above its first `### ` were discarded for every release, whatever
-# the final section looked like. Measured on the real v0.29.0-rc1, whose
-# two headline bullets are the only place the release says what it is.
-@test "release_notes.sh: an RC's entries above its first category heading survive the union" {
-  _series v0.29 \
-    '## [v0.29.0] - 2026-05-14' \
-    '' \
-    'Promoted from `v0.29.0-rc1`.' \
-    '' \
-    '### Fixed' \
-    '- the final-only fix (#9, PR #10)' \
-    '' \
     '## [v0.29.0-rc1] - 2026-05-14' \
     '' \
     'Release Candidate bundling one theme since v0.28.2:' \
@@ -318,10 +150,9 @@ _notes_with_lossy_assembler() (
     '### Added' \
     '- the dispatcher (#2, PR #3)'
 
-  run "${NOTES}" v0.29.0 "${CL}"
+  run "${NOTES}" v0.29.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   assert_output --partial '- **#317 the CI optimization plan completed** -- all four phases (#5).'
-  assert_output --partial '- the final-only fix (#9, PR #10)'
   assert_output --partial '- the dispatcher (#2, PR #3)'
 }
 
@@ -332,19 +163,16 @@ _notes_with_lossy_assembler() (
 # the page carries, or the release fails here rather than shipping short.
 @test "release_notes.sh: an assembled body that lost an entry is refused, not published" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- the entry that survives (#1, PR #2)' \
     '- the entry that does not (#3, PR #4)'
 
-  # A merge step that drops one entry, injected rather than waited for: the
-  # guard's whole point is that it fires for a shape nobody predicted, and
-  # a fixture can only carry a shape somebody did.
-  run _notes_with_lossy_assembler v0.9.0 "${CL}"
+  run _notes_with_lossy_assembler v0.9.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
   assert_output --partial 'carry 1 of the 2 entry bullets'
-  assert_output --partial 'v0.9.0'
+  assert_output --partial 'v0.9.0-rc1'
 }
 
 # why: The postcondition exists to catch the shape the merge was not written
@@ -355,11 +183,8 @@ _notes_with_lossy_assembler() (
 # It now counts a `- ` at column 0 wherever it stands, which can only
 # over-count, and an over-count only ever fires early.
 @test "release_notes.sh: the completeness count does not share the merge's fence reader" {
-  # The entries sit under a fence nothing closes, so the merge's reader sees
-  # no entries in this section at all -- and neither did the count that used
-  # the same reader.
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- the entry that survives (#1, PR #2)' \
@@ -369,7 +194,7 @@ _notes_with_lossy_assembler() (
     '- the entry under the unclosed fence (#3, PR #4)' \
     '- the other one under it (#5, PR #6)'
 
-  run _notes_with_lossy_assembler v0.9.0 "${CL}"
+  run _notes_with_lossy_assembler v0.9.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
   assert_output --partial 'carry 1 of the 3 entry bullets'
 }
@@ -380,18 +205,13 @@ _notes_with_lossy_assembler() (
 # line, on every release page, and nothing but an assertion on the first
 # line can see it.
 @test "release_notes.sh: a section with no lead paragraph does not open with a blank line" {
-  # A `## [tag]` heading is always followed by a blank line, so the lead the
-  # assembler collects is never an EMPTY array -- only ever an array of
-  # blanks. A guard on its length therefore passes for a section that wrote
-  # no lead at all, and the blank line is emitted ahead of the first
-  # `### `: every assembled body opens with one, on every release page.
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- an entry (#1, PR #2)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   [ "${lines[0]}" = '### Added' ]
 }
@@ -402,7 +222,7 @@ _notes_with_lossy_assembler() (
 # release the split silently shortens.
 @test "release_notes.sh: a '## [' inside a fenced block does not end the section" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- an entry that shows the file format (#1, PR #2)' \
@@ -413,7 +233,7 @@ _notes_with_lossy_assembler() (
     '' \
     '- the entry after the fence (#3, PR #4)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   assert_output --partial '- the entry after the fence (#3, PR #4)'
 }
@@ -428,13 +248,6 @@ _notes_with_lossy_assembler() (
 # entries are on the page or the release refuses.
 @test "release_notes.sh: entries under an unclosed fence still reach the page" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
-    '' \
-    'Promoted from rc1.' \
-    '' \
-    '### Added' \
-    '- the final-only entry (#30, PR #31)' \
-    '' \
     '## [v0.9.0-rc1] - 2026-04-01' \
     '' \
     '```markdown' \
@@ -443,11 +256,10 @@ _notes_with_lossy_assembler() (
     '- the candidate entry (#10, PR #11)' \
     '- the other candidate entry (#12, PR #13)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   assert_output --partial '- the candidate entry (#10, PR #11)'
   assert_output --partial '- the other candidate entry (#12, PR #13)'
-  assert_output --partial '- the final-only entry (#30, PR #31)'
 }
 
 # why: In a series file the link definitions follow the section directly, so a
@@ -456,21 +268,21 @@ _notes_with_lossy_assembler() (
 # the assembler reads.
 @test "release_notes.sh: the compare-link block is not part of the notes" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-04-03' \
+    '## [v0.9.0-rc1] - 2026-04-03' \
     '' \
     '### Added' \
     '- an entry (#1, PR #2)' \
     '' \
-    '[v0.9.0]: https://example.invalid/compare/v0.8.0...v0.9.0'
+    '[v0.9.0-rc1]: https://example.invalid/compare/v0.8.0...v0.9.0-rc1'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -eq 0 ]
   refute_output --partial 'example.invalid'
 }
 
 @test "release_notes.sh: an entry below a mid-section link definition is refused, not dropped (#1034)" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Added' \
     '- the entry above the link definition (#30, PR #31)' \
@@ -480,15 +292,15 @@ _notes_with_lossy_assembler() (
     '### Fixed' \
     '- the entry below the link definition (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
   assert_output --partial 'link definition'
 }
 
 @test "release_notes.sh: a fenced heading below a link definition does not hide the entries after it (#1034)" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Added' \
     '- the entry above the link definition (#30, PR #31)' \
@@ -502,9 +314,9 @@ _notes_with_lossy_assembler() (
     '### Fixed' \
     '- the entry below the fenced heading (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
 }
 
 @test "release_notes.sh: the completeness count ignores where sections of other series files start (#1034)" {
@@ -519,7 +331,7 @@ _notes_with_lossy_assembler() (
     '' \
     '## [v0.8.0] - 2025-12-01'
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Added' \
     '- the entry above the link definition (#30, PR #31)' \
@@ -530,31 +342,18 @@ _notes_with_lossy_assembler() (
     '' \
     '- the entry below the link definition (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
-}
-
-@test "release_notes.sh: an empty final section directly above its RC does not count the RC twice (#1034)" {
-  _series v0.9 \
-    '## [v0.9.0] - 2026-01-02' \
-    '## [v0.9.0-rc1] - 2026-01-01' \
-    '' \
-    '### Fixed' \
-    '- the candidate entry (#32, PR #33)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  assert_success
-  assert_output --partial '- the candidate entry (#32, PR #33)'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
 }
 
 @test "release_notes.sh: the completeness count stops at the nearest of several later sections (#1034)" {
   local _near _far
-  for _near in v0.9.1 v0.9.0; do
-    _far=v0.9.0
-    [[ "${_near}" == v0.9.0 ]] && _far=v0.9.1
+  for _near in v0.9.0-rc2 v0.9.0-rc1; do
+    _far=v0.9.0-rc1
+    [[ "${_near}" == v0.9.0-rc1 ]] && _far=v0.9.0-rc2
     _series v0.9 \
-      '## [v0.9.2] - 2026-01-03' \
+      '## [v0.9.0-rc3] - 2026-01-03' \
       '' \
       '### Added' \
       '- the released entry (#34, PR #35)' \
@@ -569,7 +368,7 @@ _notes_with_lossy_assembler() (
       '### Fixed' \
       '- the farthest entry (#30, PR #31)'
 
-    run "${NOTES}" v0.9.2 "${CL}"
+    run "${NOTES}" v0.9.0-rc3 "${CL}"
     assert_success
     refute_output --partial 'the nearest entry'
   done
@@ -577,19 +376,19 @@ _notes_with_lossy_assembler() (
 
 @test "release_notes.sh: the completeness count stops at the next section after a link definition (#1034)" {
   _series v0.9 \
-    '## [v0.9.1] - 2026-01-02' \
+    '## [v0.9.0-rc2] - 2026-01-02' \
     '' \
     '### Added' \
     '- the newer entry (#34, PR #35)' \
     '' \
-    '[v0.9.1]: https://example.invalid/compare/v0.9.0...v0.9.1' \
+    '[v0.9.0-rc2]: https://example.invalid/compare/v0.9.0-rc1...v0.9.0-rc2' \
     '' \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '' \
     '### Fixed' \
     '- the older entry (#32, PR #33)'
 
-  run "${NOTES}" v0.9.1 "${CL}"
+  run "${NOTES}" v0.9.0-rc2 "${CL}"
   assert_success
   assert_output --partial '- the newer entry (#34, PR #35)'
   refute_output --partial 'the older entry'
@@ -597,7 +396,7 @@ _notes_with_lossy_assembler() (
 
 @test "release_notes.sh: the completeness count includes an entry directly under the version heading (#1034)" {
   _series v0.9 \
-    '## [v0.9.0] - 2026-01-01' \
+    '## [v0.9.0-rc1] - 2026-01-01' \
     '- the entry directly under the heading (#30, PR #31)' \
     '' \
     '[the-adr]: https://example.invalid/adr' \
@@ -605,33 +404,9 @@ _notes_with_lossy_assembler() (
     '### Fixed' \
     '- the entry below the link definition (#32, PR #33)'
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 1 of the 2 entry bullets'
-}
-
-@test "release_notes.sh: the completeness count adds up every RC of a promoted final release (#1034)" {
-  _series v0.9 \
-    '## [v0.9.0] - 2026-01-03' \
-    '' \
-    '## [v0.9.0-rc2] - 2026-01-02' \
-    '' \
-    '### Fixed' \
-    '- the second candidate entry (#34, PR #35)' \
-    '' \
-    '## [v0.9.0-rc1] - 2026-01-01' \
-    '' \
-    '### Added' \
-    '- the entry above the link definition (#30, PR #31)' \
-    '' \
-    '[the-adr]: https://example.invalid/adr' \
-    '' \
-    '### Changed' \
-    '- the entry below the link definition (#32, PR #33)'
-
-  run "${NOTES}" v0.9.0 "${CL}"
-  assert_failure 1
-  assert_output --partial 'for v0.9.0 carry 2 of the 3 entry bullets'
+  assert_output --partial 'for v0.9.0-rc1 carry 1 of the 2 entry bullets'
 }
 
 # why: The split's own failure mode: a section copied rather than moved leaves
@@ -658,30 +433,11 @@ _notes_with_lossy_assembler() (
   assert_output --partial 'v0.9.0'
 }
 
-# why: Measured on the real tree: v0.42's RC union is 326,932 characters
-# against GitHub's 125,000 cap, so the API answers the tag push with a 422
-# after every gate has gone green. Refusing here fails the release with
-# our message and both numbers, and refuses rather than truncates because
-# a page silently missing entries is the failure this script exists to
-# stop.
 @test "release_notes.sh: a body over GitHub's release-body limit is refused, naming both numbers" {
-  # Found by running the assembler over the real v0.42.0: the union of
-  # rc1..rc4 is 326,932 characters, and GitHub caps a release body at
-  # 125,000. Handing that to action-gh-release is a 422 at tag push, after
-  # every gate has passed, with the API's message and not ours. Refusing
-  # here says which release, how big, and against what limit -- and it is a
-  # refusal rather than a silent truncation because a release page missing
-  # the entries nobody was told were dropped is the failure this whole
-  # script exists to stop.
-  #
-  # It is not retroactive and cannot be: the 700-character entry cap only
-  # governs [Unreleased], so the sections that blow the limit are released
-  # text nobody may rewrite. What the cap buys is that a release written
-  # under it does not reach the limit -- 76 capped entries is about 38,000.
   local _pad
   _pad="$(printf 'x%.0s' $(seq 1 700))"
   {
-    printf '## [v0.9.0] - 2026-04-03\n\n'
+    printf '## [v0.9.0-rc1] - 2026-04-03\n\n'
     printf '### Added\n'
     local _i
     for _i in $(seq 1 200); do
@@ -689,10 +445,10 @@ _notes_with_lossy_assembler() (
     done
   } > "${CL}/v0.9.md"
 
-  run "${NOTES}" v0.9.0 "${CL}"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
   [ "${status}" -ne 0 ]
   assert_output --partial '125000'
-  assert_output --partial 'v0.9.0'
+  assert_output --partial 'v0.9.0-rc1'
 }
 
 # why: The regression stated as a property of the REAL tree rather than of a
@@ -700,12 +456,6 @@ _notes_with_lossy_assembler() (
 # assemble. This is the assertion that would have caught a doc-only
 # heading rename before the release job ran on it.
 @test "release_notes.sh: the version being released has exactly one section in the live tree" {
-  # The regression this whole file exists for, asserted against the real
-  # tree: a doc-only change that renames or reformats a `## [vX.Y.Z]`
-  # heading used to ship a release page carrying only autogenerated PR
-  # titles. Asserted as a property of the TREE rather than by assembling,
-  # so it holds for a version whose notes are too large to publish as they
-  # stand (see the case below).
   local _version _hits
   _version="$(< /source/.version)"
   _hits="$(grep -rlF "## [${_version}]" /source/doc/changelog/ | wc -l)"
@@ -713,45 +463,1663 @@ _notes_with_lossy_assembler() (
     || fail "'## [${_version}]' appears in ${_hits} files under doc/changelog/, expected exactly 1"
 }
 
-# why: Every other case drives a scratch fixture, so without this the spec
-# could pass in full against a changelog shaped nothing like the one that
-# ships. v0.41.0 rather than `.version`, because v0.42's released text
-# predates the entry cap and is refused for size -- a fact about history,
-# not about this script.
 @test "release_notes.sh: a real released tag assembles from the live tree" {
-  # v0.41.0 rather than .version: v0.42's sections predate the 700-character
-  # entry cap, and its RC union measures 326,932 characters against
-  # GitHub's 125,000 limit, so it is refused by the case above -- a fact
-  # about released text nobody may rewrite, not about this script. v0.41.0
-  # is a real single-version tag in the real tree and exercises the same
-  # path end to end.
-  run "${NOTES}" v0.41.0
+  run "${NOTES}" v0.43.0-rc9
   [ "${status}" -eq 0 ]
   assert_output --partial '- '
   assert_output --partial '### '
-  # And it opens with content, not with the blank line that sits between a
-  # `## [tag]` heading and its first category in every series file.
   [ -n "${lines[0]}" ]
 }
 
-# why: The figure this file and release_notes.sh quote in four places -- the
-# size of v0.42's RC union -- is the one part of the refusal a reader cannot
-# check by reading, and every copy of it said 326,638 for a script that
-# printed 326,637. The extra character is the newline printf adds after the
-# body, which the cap is deliberately not measured over. Pinning it here
-# makes the quoted figure a thing that fails rather than a thing that
-# drifts: the case above asserts only on '125000', so nothing measured the
-# other number in the same message. It has moved once since, to 326,932,
-# when publishing the final section's lead paragraph added that paragraph
-# to the union -- caught in all four places by this case.
-@test "release_notes.sh: the v0.42 RC union is the size the comments quote (#926)" {
-  # A property of the REAL tree, because the quoted figure is a claim about
-  # the real tree. v0.42's sections are released text nobody may rewrite, so
-  # the figure moves only when the ASSEMBLER changes what it publishes --
-  # and the day it does, the four copies of it are wrong again and this is
-  # what says so.
-  run "${NOTES}" v0.42.0
-  [ "${status}" -ne 0 ]
-  assert_output --partial '326932 bytes'
+@test "release_notes.sh: a final release outputs its summary, full upgrade steps, and series link without merging RCs or categories (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版整合 v0.43 系列的變更。' \
+    '' \
+    '**下游升級步驟**（第一次升級時執行舊版 upgrade.sh）' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```markdown' \
+    '   ## [v0.0.0] - 1970-01-01' \
+    '   ### Added' \
+    '   - example inside code fence' \
+    '   ```' \
+    '- 確認 git status --short 乾淨' \
+    '' \
+    '### 升級後確認' \
+    '' \
+    '2. 確認 CI 通過。' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '1. 測試範例。' \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  [ "${lines[0]}" = '本正式版整合 v0.43 系列的變更。' ]
+  assert_output --partial '**下游升級步驟**（第一次升級時執行舊版 upgrade.sh）'
+  assert_output --partial '## [v0.0.0] - 1970-01-01'
+  assert_output --partial '- example inside code fence'
+  assert_output --partial '- 確認 git status --short 乾淨'
+  assert_output --partial '### 升級後確認'
+  assert_output --partial '2. 確認 CI 通過。'
+  assert_output --partial '**已知問題**'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  [[ "${lines[${#lines[@]}-1]}" == *'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'* ]]
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final category entry'
+  refute_output --partial 'rc candidate entry'
+}
+
+@test "release_notes.sh: oversized RC sections do not refuse a concise final release (#2132)" {
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 700))"
+  {
+    printf '%s\n' \
+      '## [v0.9.0] - 2026-04-10' \
+      '' \
+      '本正式版為 v0.9 精簡摘要。' \
+      '' \
+      '**下游升級步驟**' \
+      '' \
+      '1. 執行 `just base upgrade v0.9.0`。' \
+      '' \
+      '## [v0.9.0-rc2] - 2026-04-05' \
+      '' \
+      '### Added'
+    local _i
+    for _i in $(seq 1 100); do
+      printf -- '- **oversized rc2 entry %s** (#%s, PR #%s) -- %s\n' "${_i}" "${_i}" "${_i}" "${_pad}"
+    done
+    printf '\n## [v0.9.0-rc1] - 2026-04-01\n\n### Fixed\n'
+    for _i in $(seq 1 100); do
+      printf -- '- **oversized rc1 entry %s** (#%s, PR #%s) -- %s\n' "${_i}" "${_i}" "${_i}" "${_pad}"
+    done
+    printf '\n[v0.9.0]: https://example.invalid/compare/v0.8.0...v0.9.0\n'
+  } > "${CL}/v0.9.md"
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  assert_output --partial '本正式版為 v0.9 精簡摘要。'
+  assert_output --partial '1. 執行 `just base upgrade v0.9.0`。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.9.0/doc/changelog/v0.9.md'
+  refute_output --partial 'oversized rc1 entry'
+  refute_output --partial 'oversized rc2 entry'
+  refute_output --partial 'example.invalid'
+}
+
+@test "release_notes.sh: a final release whose own body exceeds the byte limit is refused without truncation (#2132)" {
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 125001))"
+  {
+    printf '%s\n' \
+      '## [v0.9.0] - 2026-04-10' \
+      '' \
+      "${_pad}" \
+      '' \
+      '**下游升級步驟**' \
+      '' \
+      '1. 執行 `just base upgrade v0.9.0`。'
+  } > "${CL}/v0.9.md"
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *125000* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: the release-body limit is enforced in bytes at the exact 125000 boundary (#2132)" {
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-01\n\n### Added\n- '
+    printf 'x%.0s' $(seq 1 124988)
+    printf '\n'
+  } > "${CL}/v0.9.md"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_success
+
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-01\n\n### Added\n- '
+    printf 'x%.0s' $(seq 1 124989)
+    printf '\n'
+  } > "${CL}/v0.9.md"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  assert_output --partial '125001 bytes'
   assert_output --partial '125000'
+
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-01\n\n### Added\n- '
+    printf '字%.0s' $(seq 1 50000)
+    printf '\n'
+  } > "${CL}/v0.9.md"
+  run "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  assert_output --partial '125000'
+}
+
+@test "release_notes.sh: an RC tag keeps its exact entries without adding a final series link (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0-rc2] - 2026-04-02' \
+    '' \
+    '### Fixed' \
+    '- the candidate fix (#2, PR #3)'
+
+  run "${NOTES}" v0.9.0-rc2 "${CL}"
+  assert_success
+  assert_output --partial '### Fixed'
+  assert_output --partial '- the candidate fix (#2, PR #3)'
+  refute_output --partial '/doc/changelog/v0.9.md'
+}
+
+@test "release_notes.sh: the version in .version assembles release notes from the live tree (#2132)" {
+  run "${NOTES}" "$(< /source/.version)"
+  assert_success
+  [ -n "${output}" ]
+}
+
+@test "release_notes.sh: a final release without a summary is refused, naming file and section (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '<!-- TODO: summary -->' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '<!--' \
+    '  待補摘要' \
+    '-->' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: a final release without an upgrade steps heading is refused, naming file and section (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '```markdown' \
+    '**下游升級步驟**' \
+    '1. 範例指令。' \
+    '```' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: an upgrade steps heading after the first category heading does not count as lead (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: an upgrade steps heading with only blank lines or HTML comments is refused (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '<!-- TODO: steps -->' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '<!--' \
+    '  待補步驟' \
+    '-->' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: an upgrade steps heading followed immediately by another bold heading is refused (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '1. 已知問題不是升級步驟。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+}
+
+@test "release_notes.sh: upgrade steps targeting an RC in commands, workflows, or images are refused (#2132)" {
+  local _target
+  for _target in \
+    'just base upgrade v0.43.0-rc9' \
+    './.base/upgrade.sh v0.43.0-rc9' \
+    './.base/dist/script/base/upgrade.sh v0.43.0-rc9' \
+    'ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9' \
+    'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'; do
+    _series v0.43 \
+      '## [v0.43.0] - 2026-12-30' \
+      '' \
+      '本正式版摘要。' \
+      '' \
+      '**下游升級步驟**' \
+      '' \
+      "1. 執行 \`${_target}\`。" \
+      '' \
+      '### Fixed' \
+      '- a fix (#1, PR #2)'
+
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"${_target}"* ]]
+  done
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   just base upgrade v0.43.0-rc9' \
+    '   ```' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: multiple RC targets across the lead after upgrade steps heading are all reported (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '2. 更新 `ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0-rc8`。' \
+    '' \
+    '**補充說明**' \
+    '' \
+    '1. 映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc7`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *'release-worker.yaml@v0.43.0-rc8'* ]]
+  [[ "${stderr}" == *'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc7'* ]]
+}
+
+@test "release_notes.sh: mentioning a final version on the same line does not excuse an RC target without an intermediate marker (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 先跑 `just base upgrade v0.43.0-rc9` 再跑 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: a numbered step declaring an intermediate RC allows that RC across continuations and code fences (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. **v0.42.0 以前先升到中繼版本 v0.43.0-rc9**：' \
+    '   執行 `just base upgrade v0.43.0-rc9` 或 `./.base/upgrade.sh v0.43.0-rc9`，' \
+    '   workflow 改為 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`，' \
+    '   映像改為 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。' \
+    '   ```bash' \
+    '   ./.base/dist/script/base/upgrade.sh v0.43.0-rc9' \
+    '   ```'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '中繼版本 v0.43.0-rc9'
+  assert_output --partial './.base/dist/script/base/upgrade.sh v0.43.0-rc9'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+}
+
+@test "release_notes.sh: an intermediate RC exception does not permit other RCs or other numbered steps (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 先升到中繼版本 v0.43.0-rc9，再執行 `just base upgrade v0.43.0-rc8`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc8'* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 先升到中繼版本 v0.43.0-rc9，執行 `just base upgrade v0.43.0-rc9`。' \
+    '2. 接著更新 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'build-worker.yaml@v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: mentioning an RC as the source version is allowed (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 從 v0.43.0-rc9 升級：執行 `just base upgrade v0.43.0`。' \
+    '2. 從 v0.43.0-rc6、v0.43.0-rc7、v0.43.0-rc8 升級時，workflow 改為 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0`，映像改為 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0`。'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '從 v0.43.0-rc9 升級'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+}
+
+@test "release_notes.sh: a final release publishes its lead text unchanged, line for line (#2132)" {
+  local _lead
+  _lead="$(printf '%s\n' \
+    '第一段摘要。' \
+    '' \
+    '- 摘要清單項目' \
+    '' \
+    '**下游升級步驟**（第一次升級時執行舊版 upgrade.sh）。先確認工作樹乾淨。' \
+    '' \
+    '1. 執行升級：' \
+    '' \
+    '   ```bash' \
+    '   just base upgrade v0.9.0' \
+    '' \
+    '   ### Fixed' \
+    '   ```' \
+    '' \
+    '### 升級後確認' \
+    '' \
+    '2. 確認 CI 通過。' \
+    '' \
+    '**已知問題**' \
+    '' \
+    '最後一行說明。')"
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    "${_lead}" \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  [[ "${output}" == "${_lead}"$'\n'* ]] || fail "lead changed: ${output}"
+  refute_output --partial 'final category entry'
+}
+
+@test "release_notes.sh: a patch release links its own tag and the series file that holds it (#2132)" {
+  _series v0.9 \
+    '## [v0.9.1] - 2026-04-20' \
+    '' \
+    '修補版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.1`。' \
+    '' \
+    '## [v0.9.1-rc1] - 2026-04-15' \
+    '' \
+    '### Fixed' \
+    '- patch candidate entry (#3, PR #4)' \
+    '' \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '前一版摘要。'
+
+  run "${NOTES}" v0.9.1 "${CL}"
+  assert_success
+  assert_output --partial '修補版摘要。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.9.1/doc/changelog/v0.9.md'
+  refute_output --partial 'patch candidate entry'
+  refute_output --partial '前一版摘要。'
+}
+
+@test "release_notes.sh: a link definition inside the upgrade steps never cuts the steps below it silently (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '- 本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '[the-adr]: https://example.invalid/adr' \
+    '' \
+    '2. 連結定義之後的步驟。'
+
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  assert_output --partial '[the-adr]: https://example.invalid/adr'
+  assert_output --partial '2. 連結定義之後的步驟。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.9.0/doc/changelog/v0.9.md'
+}
+
+@test "release_notes.sh: an RC whose own steps target an RC is published exactly as written (#2132)" {
+  local _body
+  _body="$(printf '%s\n' \
+    '候選版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0-rc2`。' \
+    '' \
+    '### Fixed' \
+    '- the candidate fix (#2, PR #3)')"
+  _series v0.9 '## [v0.9.0-rc2] - 2026-04-02' '' "${_body}"
+
+  run "${NOTES}" v0.9.0-rc2 "${CL}"
+  assert_success
+  assert_output "${_body}"
+}
+
+_final_with_summary() {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    "${1}" \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+}
+
+@test "release_notes.sh: a final release counts its series link toward the exact 125000-byte limit (#2132)" {
+  local _overhead _room
+  _final_with_summary x
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  assert_output --partial '/blob/v0.9.0/doc/changelog/v0.9.md'
+  _overhead=$(( $(printf '%s' "${output}" | wc -c) - 1 ))
+  _room=$(( 125000 - _overhead ))
+
+  _final_with_summary "$(printf 'x%.0s' $(seq 1 "${_room}"))"
+  run "${NOTES}" v0.9.0 "${CL}"
+  assert_success
+  [ "$(printf '%s' "${output}" | wc -c)" -eq 125000 ]
+
+  _final_with_summary "$(printf 'x%.0s' $(seq 1 $(( _room + 1 ))))"
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *125001* ]]
+  [[ "${stderr}" == *125000* ]]
+
+  _final_with_summary "$(printf '字%.0s' $(seq 1 50000))"
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *125000* ]]
+}
+
+_final_with_steps() {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    "$@" \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+}
+
+@test "release_notes.sh: an RC target after a final one and a worker placeholder reference are refused with the line (#2132)" {
+  local _line
+  for _line in \
+    '1. v0.41.0 用 `./.base/upgrade.sh v0.43.0`；v0.42.0 用 `just base upgrade v0.43.0-rc9`。' \
+    '2. 每一行都應為 `ycpss91255-lab/base/.github/workflows/<worker>@v0.43.0-rc9`。'; do
+    _final_with_steps "${_line}"
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"${_line}"* ]]
+  done
+}
+
+@test "release_notes.sh: an intermediate RC does not excuse another RC sharing its leading digits (#2132)" {
+  local _declared _used
+  for _declared in rc1 rc10; do
+    _used=rc10
+    [[ "${_declared}" == rc10 ]] && _used=rc1
+    _final_with_steps \
+      "1. 先升到中繼版本 v0.43.0-${_declared}：" \
+      "   \`just base upgrade v0.43.0-${_used}\`。"
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"just base upgrade v0.43.0-${_used}"* ]]
+  done
+}
+
+@test "release_notes.sh: an intermediate RC excuses neither earlier steps, a two-digit next step, nor a later paragraph (#2132)" {
+  _final_with_steps \
+    '9. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '10. 先升到中繼版本 v0.43.0-rc9，執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '11. 更新 `ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0-rc9`。' \
+    '' \
+    '**補充說明**' \
+    '' \
+    '映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *'release-worker.yaml@v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'* ]]
+  [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '' \
+    '**補充說明**' \
+    '' \
+    '映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: numbered lines nested or fenced inside an intermediate step stay part of it (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '' \
+    '   1. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '   2. 執行下列指令：' \
+    '' \
+    '   ```bash' \
+    '   2. ./.base/upgrade.sh v0.43.0-rc9' \
+    '   ```' \
+    '' \
+    '   映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。' \
+    '2. 執行 `just base upgrade v0.43.0`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '   2. ./.base/upgrade.sh v0.43.0-rc9'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+}
+
+@test "release_notes.sh: inline code containing an HTML comment opener does not mask later RC targets (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 刪除 `<!--` 標記。' \
+    '2. 執行 `just base upgrade v0.43.0-rc9`。' \
+    '' \
+    '### Fixed' \
+    '- final entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: inline code containing an HTML comment opener in summary or steps still stops at categories and next sections (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版修正 `<!--` 標記處理。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- final entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '本正式版修正 `<!--` 標記處理。'
+  assert_output --partial '1. 執行 `just base upgrade v0.43.0`。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final entry'
+  refute_output --partial 'v0.43.0-rc1'
+  refute_output --partial 'rc entry'
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 刪除 `<!--` 標記。' \
+    '2. 執行 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- final entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '1. 刪除 `<!--` 標記。'
+  assert_output --partial '2. 執行 `just base upgrade v0.43.0`。'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final entry'
+  refute_output --partial 'v0.43.0-rc1'
+  refute_output --partial 'rc entry'
+}
+
+@test "release_notes.sh: an unclosed HTML comment reaching the next section or end of file is refused (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '<!-- rc 註解 -->' \
+    '### Added' \
+    '- rc entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
+
+@test "release_notes.sh: an RC target inside a closed HTML comment written as inline code is refused with the line (#2132)" {
+  local _line='1. 保留 `<!-- just base upgrade v0.43.0-rc9 -->` 這一行。'
+  _final_with_steps "${_line}"
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${_line}"* ]]
+}
+
+@test "release_notes.sh: an unclosed HTML comment before the first category is refused, naming file and section (#2132)" {
+  _final_with_steps \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
+
+@test "release_notes.sh: upgrade commands with --lang, single quotes, or backslash continuation targeting an RC are refused (#2132)" {
+  local _line
+  for _line in \
+    '1. 執行 `just base upgrade --lang en v0.43.0-rc9`。' \
+    '1. 執行 `./.base/upgrade.sh --lang zh-TW v0.43.0-rc9`。' \
+    '1. 執行 `./.base/dist/script/base/upgrade.sh --lang en v0.43.0-rc9`。' \
+    "1. 執行 \`just base upgrade 'v0.43.0-rc9'\`。" \
+    "1. 執行 \`./.base/upgrade.sh 'v0.43.0-rc9'\`。" \
+    "1. 執行 \`./.base/upgrade.sh --lang en 'v0.43.0-rc9'\`。"; do
+    _final_with_steps "${_line}"
+    run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+    assert_failure 1
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"${_line}"* ]]
+  done
+
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   just base upgrade \' \
+    '     v0.43.0-rc9' \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'v0.43.0-rc9'* ]]
+
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    '     --lang en v0.43.0-rc9' \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'--lang en v0.43.0-rc9'* ]]
+
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    '     --lang zh-TW \' \
+    "     'v0.43.0-rc9'" \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"'v0.43.0-rc9'"* ]]
+}
+
+@test "release_notes.sh: intermediate RC exception applies to --lang, single quotes, and backslash continuation (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '   執行 `just base upgrade --lang en v0.43.0-rc9`，' \
+    "   或執行 \`./.base/upgrade.sh 'v0.43.0-rc9'\`。" \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    '     --lang zh-TW \' \
+    "     'v0.43.0-rc9'" \
+    '   ```'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial 'just base upgrade --lang en v0.43.0-rc9'
+  assert_output --partial "./.base/upgrade.sh 'v0.43.0-rc9'"
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    "   執行 \`./.base/upgrade.sh --lang en 'v0.43.0-rc8'\`。"
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"./.base/upgrade.sh --lang en 'v0.43.0-rc8'"* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '   ```bash' \
+    '   just base upgrade \' \
+    '     v0.43.0-rc8' \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'v0.43.0-rc8'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，執行 `just base upgrade v0.43.0-rc9`。' \
+    '2. 執行 `just base upgrade --lang en v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade --lang en v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: bold-prefixed prose after upgrade steps heading does not end steps, while whole-line bold headings still do (#2132)" {
+  _final_with_steps \
+    '**注意**：先備份設定檔。' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '**注意**：先備份設定檔。'
+  assert_output --partial '1. 執行 `just base upgrade v0.43.0`。'
+
+  _final_with_steps \
+    '**注意**：先備份 **compose.yaml**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '**注意**：先備份 **compose.yaml**'
+  assert_output --partial '1. 執行 `just base upgrade v0.43.0`。'
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '**已知問題**  ' \
+    '' \
+    '1. 已知問題不是升級步驟。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
+
+@test "release_notes.sh: an unindented continuation without a preceding blank line stays in the intermediate step, while one after a blank line ends it (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，' \
+    '執行 `just base upgrade v0.43.0-rc9`，' \
+    '並更新 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '執行 `just base upgrade v0.43.0-rc9`，'
+  assert_output --partial 'build-worker.yaml@v0.43.0-rc9'
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，' \
+    '執行 `just base upgrade v0.43.0-rc8`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc8'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9，' \
+    '執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '' \
+    '後續另外執行 `just base upgrade v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
+}
+
+@test "release_notes.sh: final release refusal messages explain the specific fix with file and section for each failure cause (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.9.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+  [[ "${stderr,,}" == *summary* || "${stderr}" == *摘要* ]]
+  [[ "${stderr,,}" != *'add a summary and **下游升級步驟**'* ]]
+  [[ "${stderr,,}" != *'upgrade steps'* && "${stderr}" != *補步驟* && "${stderr}" != *補上升級步驟* ]]
+
+  _series v0.9 \
+    '## [v0.9.0] - 2026-04-10' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.9.md"* ]]
+  [[ "${stderr}" == *v0.9.0* ]]
+  [[ "${stderr}" == *'**下游升級步驟**'* || "${stderr,,}" == *step* || "${stderr}" == *升級步驟* ]]
+  [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
+
+  _final_with_steps '1. 執行 `just base upgrade v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc9'* ]]
+  [[ "${stderr,,}" =~ (replace|update|change|remove|target|intermediate) || "${stderr}" =~ (改|替換|更新|移除|中繼版本) ]]
+  [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
+  [[ "${stderr,,}" != *'add **下游升級步驟**'* && "${stderr}" != *'補上 **下游升級步驟**'* ]]
+
+  _final_with_steps \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 未閉合註解'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" == *comment* || "${stderr}" == *註解* ]]
+  [[ "${stderr}" == *'-->'* || "${stderr,,}" == *close* || "${stderr,,}" == *remove* || "${stderr}" == *關閉* || "${stderr}" == *閉合* || "${stderr}" == *移除* ]]
+  [[ "${stderr,,}" != *summary* && "${stderr}" != *摘要* ]]
+  [[ "${stderr}" != *'**下游升級步驟**'* ]]
+}
+
+@test "release_notes.sh: final oversize, RC oversize, and empty RC refusals each give accurate guidance (#2132)" {
+  local _pad
+  _pad="$(printf 'x%.0s' $(seq 1 125001))"
+  _final_with_summary "${_pad}"
+  run --separate-stderr "${NOTES}" v0.9.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *v0.9.0* ]]
+  [[ "${stderr}" == *125000* ]]
+  [[ "${stderr,,}" == *shorten* || "${stderr}" == *縮短* ]]
+  [[ "${stderr,,}" == *summary* || "${stderr}" == *摘要* ]]
+  [[ "${stderr,,}" == *'upgrade step'* || "${stderr}" == *升級步驟* ]]
+  [[ "${stderr,,}" == *category* || "${stderr}" == *分類* ]]
+  [[ "${stderr}" != *700* ]]
+
+  local _rc_pad _i
+  _rc_pad="$(printf 'x%.0s' $(seq 1 700))"
+  {
+    printf '## [v0.9.0-rc1] - 2026-04-03\n\n### Added\n'
+    for _i in $(seq 1 200); do
+      printf -- '- **entry %s** (#%s, PR #%s) -- %s\n' "${_i}" "${_i}" "${_i}" "${_rc_pad}"
+    done
+  } > "${CL}/v0.9.md"
+  run --separate-stderr "${NOTES}" v0.9.0-rc1 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *v0.9.0-rc1* ]]
+  [[ "${stderr}" == *125000* ]]
+  [[ "${stderr}" == *'Shorten the entries -- the 700-character cap the changelog lint applies to [Unreleased]'* ]]
+
+  _series v0.42 \
+    '## [v0.42.0-rc1] - 2026-08-25' \
+    '' \
+    'Notes without any bullet entry.'
+  run --separate-stderr "${NOTES}" v0.42.0-rc1 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *v0.42.0-rc1* ]]
+  [[ "${stderr,,}" == *add* || "${stderr}" == *補* ]]
+  [[ "${stderr,,}" == *entr* || "${stderr}" == *條目* ]]
+  [[ "${stderr,,}" != *union* ]]
+  [[ "${stderr,,}" != *promoted* ]]
+  [[ "${stderr}" != *合併* ]]
+}
+
+@test "release_notes.sh: an unclosed code fence in a final release lead reaching the next section or end of file is refused (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```bash' \
+    '   echo unclosed' \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```bash' \
+    '   echo unclosed at eof'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ~~~bash' \
+    '   echo unclosed tilde' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+}
+
+@test "release_notes.sh: every continued upgrade command targeting an RC is reported, and a source RC mentioned after a final command is not (#2132)" {
+  _final_with_steps \
+    '1. 執行下列指令：' \
+    '   ```bash' \
+    '   just base upgrade \' \
+    '     --lang en v0.43.0-rc9' \
+    '   ./.base/upgrade.sh \' \
+    "     'v0.43.0-rc8'" \
+    '   ```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'--lang en v0.43.0-rc9'* ]]
+  [[ "${stderr}" == *"'v0.43.0-rc8'"* ]]
+
+  _final_with_steps \
+    '1. 執行 `just base upgrade --lang en v0.43.0`，取代 v0.43.0-rc9。' \
+    '2. 執行 `just base upgrade`，會從 v0.43.0-rc9 升級。' \
+    '3. 執行下列指令：' \
+    '   ```bash' \
+    '   ./.base/upgrade.sh \' \
+    "     --lang en 'v0.43.0'" \
+    '   ```' \
+    '   完成後不再使用 v0.43.0-rc9。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '取代 v0.43.0-rc9。'
+  assert_output --partial '完成後不再使用 v0.43.0-rc9。'
+}
+
+@test "release_notes.sh: a blank line earlier in an intermediate step does not detach an unindented continuation that directly follows text or a fence (#2132)" {
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '' \
+    '   先確認工作樹乾淨，' \
+    '再執行 `just base upgrade v0.43.0-rc9`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '再執行 `just base upgrade v0.43.0-rc9`。'
+
+  _final_with_steps \
+    '1. 先升到中繼版本 v0.43.0-rc9：' \
+    '   ```bash' \
+    '   git status --short' \
+    '' \
+    '   just base upgrade v0.43.0-rc9' \
+    '   ```' \
+    '映像使用 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial 'ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9'
+}
+
+@test "release_notes.sh: RC target and unclosed comment refusals state the corrective action apart from the path and the quoted line (#2132)" {
+  local _line _guidance
+  _line='1. 執行 `just base upgrade v0.43.0-rc9`。'
+  _final_with_steps "${_line}"
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  _guidance="${stderr//"${CL}"/}"
+  _guidance="${_guidance//"${_line}"/}"
+  [[ "${_guidance,,}" =~ (replace|change|update|intermediate|改|換|更新|中繼版本) ]] \
+    || fail "no corrective action for an RC target: ${stderr}"
+
+  _final_with_steps \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '<!-- 說明'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  _guidance="${stderr//"${CL}"/}"
+  _guidance="${_guidance,,}"
+  _guidance="${_guidance//unclosed/}"
+  _guidance="${_guidance//未關閉/}"
+  _guidance="${_guidance//未閉合/}"
+  [[ "${_guidance}" =~ (--\>|close|remove|delete|關閉|閉合|移除|刪除|補上) ]] \
+    || fail "no corrective action for an unclosed comment: ${stderr}"
+}
+
+@test "release_notes.sh: a code fence left open in a final release lead is named in the refusal and is not closed by a fence in the RC section below (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`：' \
+    '   ```bash' \
+    '   echo unclosed' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)' \
+    '' \
+    '```bash' \
+    '## 產生設定' \
+    'just setup' \
+    '```'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
+    || fail "the open fence is not named: ${stderr}"
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '```bash' \
+    'echo unclosed in summary' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 `just base upgrade v0.43.0`。' \
+    '' \
+    '### Fixed' \
+    '- a fix (#1, PR #2)'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
+    || fail "the open fence is not named: ${stderr}"
+}
+
+@test "release_notes.sh: a non-version level-two heading outside code fences ends the final section (#2132)" {
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行 just base upgrade v0.43.0。' \
+    '' \
+    '## 維護紀錄' \
+    '' \
+    '僅供維護者查閱。'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '本正式版摘要。'
+  assert_output --partial '1. 執行 just base upgrade v0.43.0。'
+  refute_output --partial '維護紀錄'
+  refute_output --partial '僅供維護者查閱。'
+}
+
+@test "release_notes.sh: a closed code fence containing a non-version '## ' line preserves the lead verbatim while an unclosed fence still stops at '## [' (#2132)" {
+  local _lead
+  _lead="$(printf '%s\n' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行下列腳本：' \
+    '' \
+    '```bash' \
+    '## 步驟' \
+    'just base upgrade v0.43.0' \
+    '```' \
+    '' \
+    '2. 確認設定已更新。' \
+    '' \
+    '~~~sh' \
+    '## 檢查' \
+    'git status --short' \
+    '~~~' \
+    '' \
+    '3. 確認 CI 通過。')"
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    "${_lead}" \
+    '' \
+    '### Fixed' \
+    '- final category entry (#10, PR #11)' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)'
+
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  [[ "${output}" == "${_lead}"$'\n'* ]] || fail "lead changed: ${output}"
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+  refute_output --partial '### Fixed'
+  refute_output --partial 'final category entry'
+  refute_output --partial 'rc candidate entry'
+
+  _series v0.43 \
+    '## [v0.43.0] - 2026-12-30' \
+    '' \
+    '本正式版摘要。' \
+    '' \
+    '**下游升級步驟**' \
+    '' \
+    '1. 執行下列腳本：' \
+    '' \
+    '```bash' \
+    '## 步驟' \
+    'just base upgrade v0.43.0' \
+    '' \
+    '## [v0.43.0-rc1] - 2026-12-01' \
+    '' \
+    '### Added' \
+    '- rc candidate entry (#1, PR #2)' \
+    '' \
+    '```bash' \
+    'echo in rc' \
+    '```'
+
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *"${CL}/v0.43.md"* ]]
+  [[ "${stderr}" == *v0.43.0* ]]
+  [[ "${stderr,,}" =~ (fence|code block|程式碼區塊) ]] \
+    || fail "the open fence is not named: ${stderr}"
+}
+
+_notes_with_failing_trim() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _trim_blank_edges() {
+    printf '本正式版摘要。\n'
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_assemble() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _assemble() {
+    printf '### Added\n- partial entry (#1, PR #2)\n'
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_section_entries() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _section_entries() {
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_count_entries() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _count_entries() {
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_emitted_count() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _section_entries() {
+    printf '1'
+  }
+  _count_entries() {
+    printf '1'
+    return 143
+  }
+  main "$@"
+)
+
+@test "release_notes.sh: an RC assembly or final trim failure after partial output exits non-zero with empty stdout (#2132)" {
+  _final_with_steps '1. 執行 `just base upgrade v0.43.0`。'
+  run --separate-stderr _notes_with_failing_trim v0.43.0 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    '### Added' \
+    '- partial entry (#1, PR #2)'
+  run --separate-stderr _notes_with_failing_assemble v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC source entry count failure with no output exits non-zero with empty stdout (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    '### Added' \
+    '- an entry (#1, PR #2)'
+  run --separate-stderr _notes_with_failing_section_entries v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC emitted entry count failure exits non-zero with empty stdout (#2132)" {
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    '### Added' \
+    '- an entry (#1, PR #2)'
+  run --separate-stderr _notes_with_failing_count_entries v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+
+  run --separate-stderr _notes_with_failing_emitted_count v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: a backtick-wrapped intermediate RC allows only that RC within the same step (#2132)" {
+  _final_with_steps \
+    '1. **v0.42.0 以前先升到中繼版本 `v0.43.0-rc9`**：' \
+    '   執行 `just base upgrade v0.43.0-rc9` 或 `./.base/upgrade.sh v0.43.0-rc9`，' \
+    '   workflow 改為 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`，' \
+    '   映像改為 `ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9`。' \
+    '   ```bash' \
+    '   ./.base/dist/script/base/upgrade.sh v0.43.0-rc9' \
+    '   ```'
+  run "${NOTES}" v0.43.0 "${CL}"
+  assert_success
+  assert_output --partial '中繼版本 `v0.43.0-rc9`'
+  assert_output --partial './.base/dist/script/base/upgrade.sh v0.43.0-rc9'
+  assert_output --partial 'https://github.com/ycpss91255-lab/base/blob/v0.43.0/doc/changelog/v0.43.md'
+
+  _final_with_steps \
+    '1. 先升到中繼版本 `v0.43.0-rc9`，再執行 `just base upgrade v0.43.0-rc8`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'just base upgrade v0.43.0-rc8'* ]]
+
+  _final_with_steps \
+    '1. 先升到中繼版本 `v0.43.0-rc9`，執行 `./.base/upgrade.sh v0.43.0-rc9`。' \
+    '2. 接著更新 `ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9`。'
+  run --separate-stderr "${NOTES}" v0.43.0 "${CL}"
+  assert_failure 1
+  [ -z "${output}" ]
+  [[ "${stderr}" == *'build-worker.yaml@v0.43.0-rc9'* ]]
+  [[ "${stderr}" != *'./.base/upgrade.sh v0.43.0-rc9'* ]]
+}
+
+_notes_with_failing_section_body() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _section_body() {
+    printf '%s\n' '### Added' '- an entry (#1, PR #2)'
+    return 143
+  }
+  main "$@"
+)
+
+_notes_with_failing_trailing_trim() (
+  # shellcheck disable=SC1090
+  source "${NOTES}"
+  _trim_trailing_blanks() {
+    printf '%s\n' '- an entry (#1, PR #2)'
+    return 143
+  }
+  main "$@"
+)
+
+_rc_with_lead_and_continuation() {
+  _series v0.9 \
+    '## [v0.9.0-rc1] - 2026-04-03' \
+    '' \
+    'Candidate summary.' \
+    '' \
+    '### Added' \
+    '- an entry (#1, PR #2)' \
+    '  continuation of the entry'
+}
+
+@test "release_notes.sh: an RC section read failure that keeps every entry exits non-zero with empty stdout (#2132)" {
+  _rc_with_lead_and_continuation
+  run --separate-stderr _notes_with_failing_section_body v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC lead trim failure inside assembly exits non-zero with empty stdout (#2132)" {
+  _rc_with_lead_and_continuation
+  run --separate-stderr _notes_with_failing_trim v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
+}
+
+@test "release_notes.sh: an RC category trim failure that keeps every entry exits non-zero with empty stdout (#2132)" {
+  _rc_with_lead_and_continuation
+  run --separate-stderr _notes_with_failing_trailing_trim v0.9.0-rc1 "${CL}"
+  [ "${status}" -ne 0 ]
+  [ -z "${output}" ]
 }

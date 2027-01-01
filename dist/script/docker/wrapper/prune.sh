@@ -840,22 +840,28 @@ main() {
   # inferred from a name), and this one acts on a proof. A prompt on a
   # provable removal is what turns an automatic collector back into a chore
   # somebody has to remember.
-  local _reclaim_rc=0
+  local _reclaim_rc=0 _summary=""
   if [[ "${DO_ORPHAN_PROJECTS}" == true ]]; then
     # No root: the sweep reads each artifact's own checkout-path label, so
     # its answer does not depend on which repository prune.sh was run in.
-    _reclaim_orphan_projects "${GRACE_OVERRIDE}" || _reclaim_rc=$?
+    if _reclaim_orphan_projects "${GRACE_OVERRIDE}"; then
+      _summary="orphan projects: completed. "
+    else
+      _reclaim_rc=$?
+      _summary="orphan projects: incomplete. "
+    fi
   fi
   if [[ "${DO_TOOL_TAGS}" == true ]]; then
-    _reclaim_tool_tags "${FILE_PATH}" "${KEEP_OVERRIDE}" || _reclaim_rc=$?
+    if _reclaim_tool_tags "${FILE_PATH}" "${KEEP_OVERRIDE}"; then
+      _summary+="tool tags: completed. "
+    else
+      _reclaim_rc=$?
+      _summary+="tool tags: incomplete. "
+    fi
   fi
   if (( _reclaim_rc != 0 )); then
-    # An explicit `prune --reclaim` DOES report a refusal in its exit
-    # status: the caller asked for the sweep and is entitled to know it did
-    # not happen. The automatic callers (stop.sh, test.sh) swallow it
-    # instead -- see their own comments for why.
     _log_err prune prune_reclaim_failed \
-      "display=the scoped reclaim refused to act; nothing was removed."
+      "display=${_summary}See the messages above for removal details."
     exit "${_reclaim_rc}"
   fi
 
