@@ -83,3 +83,18 @@ _run_step() {
   assert_success
   assert_output --partial 'adds no changelog entry'
 }
+
+@test "self-test.yaml: a badly written section fails the changelog step, which says how to write it (base#3280)" {
+  _run_step 'fix: a' $'Closes #9\n\n### Changelog\n\n修正 a。' 'script/a.sh'
+  assert_failure
+  assert_output --partial "write '## Changelog'"
+  _run_step 'fix: a' $'Closes #9\n\n## Changelog\n\n- 修正 a。' 'script/a.sh'
+  assert_failure
+  assert_output --partial 'an entry is one plain paragraph'
+  _run_step '修正 a' $'Closes #9\n\n## Changelog\n\n修正 a。' 'script/a.sh'
+  assert_failure
+  assert_output --partial "put 'Category: X' first in the section"
+  _run_step '修正 a' $'Closes #9\n\n## Changelog\n\nCategory: Removed\n移除 a。' 'script/a.sh'
+  assert_success
+  assert_output --partial 'under Removed'
+}
