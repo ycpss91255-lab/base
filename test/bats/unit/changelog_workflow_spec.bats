@@ -55,3 +55,11 @@ _run_step() {
   assert_failure
   assert_output --partial 'not both'
 }
+
+@test "self-test.yaml: a PR that still hand-writes its entry passes the changelog step (base#2206)" {
+  _run_step '修正 a' $'Closes #9\n\n## 變更\n\n- 內容' 'doc/changelog/v0.43.md'
+  assert_success
+  jq -n '{title: "fix: a", body: null}' > "${PR_JSON}"
+  run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" bash -e "${BATS_TEST_TMPDIR}/step.sh"
+  assert_success
+}
