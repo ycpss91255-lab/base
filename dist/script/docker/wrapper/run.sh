@@ -368,7 +368,7 @@ _prepare_target_image() {
       exit 1
     fi
     _log_info run run_build_invoking "display=$(_msg build invoking)"
-    "${_build_sh}" test
+    _with_wrapper_env "${_build_sh}" test
     _require_own_project
   fi
   _target_image_present "${_full_tag}" && return 0
@@ -378,7 +378,7 @@ _prepare_target_image() {
   if [[ -n "${_build_sh}" ]]; then
     _log_info run run_build_image_missing "display=$(_msg build image_missing): ${_full_tag}" "tag=${_full_tag}"
     _log_info run run_build_delegating "display=$(_msg build delegating)"
-    "${_build_sh}" "${TARGET}"
+    _with_wrapper_env "${_build_sh}" "${TARGET}"
     _require_own_project
     _target_image_present "${_full_tag}" && return 0
   fi

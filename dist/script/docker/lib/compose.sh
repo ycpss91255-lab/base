@@ -276,7 +276,7 @@ _export_self_managed_test_tools_image() {
   [[ -x "${_resolver}" ]] || return 0
 
   local _image=""
-  _image="$("${_resolver}" --test-tools-image 2>/dev/null)" || return 0
+  _image="$(_with_wrapper_env "${_resolver}" --test-tools-image 2>/dev/null)" || return 0
   [[ -n "${_image}" ]] || return 0
   export TEST_TOOLS_IMAGE="${_image}"
 }
@@ -287,11 +287,7 @@ _export_self_managed_test_tools_image() {
 # split to log.sh's _dry_run_cmd (-B) so the dry-run format lives in one
 # place; output is byte-identical (`[dry-run] docker compose <%q args>`).
 _compose() {
-  if [[ "${DRY_RUN:-false}" == true ]]; then
-    _dry_run_cmd docker compose "$@"
-  else
-    _with_wrapper_env docker compose "$@"
-  fi
+  _dry_run_cmd docker compose "$@"
 }
 
 # _compose_project runs `_compose` with -p / -f / --env-file pre-filled, so

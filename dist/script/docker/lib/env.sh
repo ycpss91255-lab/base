@@ -18,9 +18,12 @@ _with_wrapper_env() {
     _child_args+=("${_child_key}=${_wrapper_child_env[${_child_key}]}")
   done
   if (( ${#_child_args[@]} )); then
+    if [[ "$1" == *=* ]]; then
+      set -- /bin/sh -c 'exec "$@"' sh "$@"
+    fi
     env "${_child_args[@]}" "$@"
   else
-    "$@"
+    command "$@"
   fi
 }
 
@@ -158,7 +161,7 @@ _env_checked_line() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
-  local _le_wrapper="${3-}"
+  local _le_wrapper="${3:+1}"
   set -- "${1}" "${2-}" 0 "" "${3-}"
   # shellcheck disable=SC2094
   while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
@@ -176,7 +179,7 @@ _load_env() {
       _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
     fi
     [[ -n "${_le_key}" ]] || continue
-    if [[ -n "${5-}" && ( "${_le_key}" =~ ^(DRY_RUN|FILE_PATH|_LANG|BUILDKIT_PROGRESS|PASSTHROUGH|ORIG_ARGV|_wrapper_child_env)$ ||
+    if [[ -n "${5-}" && ( "${_le_key}" =~ ^(DRY_RUN|FILE_PATH|_LANG|PASSTHROUGH|ORIG_ARGV|_wrapper_child_env)$ ||
         "${5}" =~ (^|$'\n')declare\ -[^[:space:]]+\ ${_le_key}(=|$|$'\n') ) ]]; then
       _wrapper_child_env["${_le_key}"]="${_le_value}"
       continue
@@ -192,7 +195,12 @@ _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
   _wrapper_child_env=()
   [[ -f "${_env_file}" ]] || return 0
-  _load_env "${_env_file}" "" "${2-}"
+  _load_env "${_env_file}" "" "${2-}" || return 1
+  if (( ${#_wrapper_child_env[@]} )) && ! declare -F docker >/dev/null; then
+    docker() {
+      _with_wrapper_env docker "$@"
+    }
+  fi
 }
 
 # _env_file_value <env_file> <key> <outvar>
