@@ -2110,3 +2110,33 @@ EOF
   run git status --porcelain
   assert_output ""
 }
+
+@test "upgrade.sh at docker/.base heals docker/Dockerfile and leaves a Dockerfile at the top of the repo alone (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}"
+  printf 'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh\n' > Dockerfile
+  cp Dockerfile docker/Dockerfile
+  git add Dockerfile docker/Dockerfile
+  git commit -q -m "two Dockerfiles with the legacy wrapper COPY"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./docker/.base/dist/script/base/upgrade.sh v0.9.7
+  assert_success
+  run git show HEAD:docker/Dockerfile
+  assert_line "COPY .base/dist/script/docker/wrapper/*.sh /lint/"
+  refute_line "COPY *.sh /lint/"
+  run git show HEAD:Dockerfile
+  assert_output $'FROM busybox AS lint\nCOPY *.sh /lint/\nRUN shellcheck -S warning /lint/*.sh'
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh --gen-conf at docker/.base writes docker/setup.toml, not one at the top of the repo (base#2281)" {
+  _seed_nested_repo
+  cp -a /source/dist/. "${NEST_DIR}/docker/.base/dist/"
+  cd "${NEST_DIR}"
+
+  run ./docker/.base/dist/script/base/upgrade.sh --gen-conf
+  assert_success
+  assert [ -f docker/setup.toml ]
+  assert [ ! -e setup.toml ]
+}
