@@ -290,3 +290,23 @@ _sweep() {
   _assert_line_has "docker rmi ${_listed}"
   refute_output --partial "${_used}"
 }
+
+@test "prune --orphan-projects keeps an image unless it may both read and enter the parent directory (base#1598)" {
+  local _mode
+  local -a _cmd=(bash "${RUNNER}/prune.sh" --orphan-projects)
+  export FAKE_MOUNT=/mnt/same
+  mkdir -p "${WS}/guarded"
+  _gone_image guarded/deep
+  if [[ "$(id -u)" -eq 0 ]]; then
+    chown -R nobody "${TEMP_DIR}"
+    _cmd=(su -s /bin/bash nobody -c "bash '${RUNNER}/prune.sh' --orphan-projects")
+  fi
+  for _mode in 000 111 444; do
+    chmod "${_mode}" "${WS}/guarded"
+    run "${_cmd[@]}"
+    chmod 700 "${WS}/guarded"
+    _assert_removed
+  done
+  run "${_cmd[@]}"
+  _assert_removed "${REF}"
+}
