@@ -1288,3 +1288,16 @@ EOF
   assert [ ! -e unknown-abcdef12.log ]
   assert [ ! -e 20260101T010203Z-.log ]
 }
+
+@test "_transcript_begin: custom latest.log file survives with a path warning and the verb result (#3031)" {
+  local dir="$TMP_DIR/custom/build"
+  mkdir -p "$dir"
+  printf 'mine\000\n\n' > "$TMP_DIR/original"
+  cp "$TMP_DIR/original" "$dir/latest.log"
+  LOG_FORMAT=text WRAPPER_TRANSCRIPT_DIR=custom _run_transcript_script "$TMP_DIR" build 7
+  assert_failure 7
+  grep -Fq 'verb=build line' "$dir"/*Z-*.log
+  assert [ ! -L "$dir/latest.log" ]
+  cmp "$TMP_DIR/original" "$dir/latest.log"
+  assert_line --regexp "WARN.*$dir/latest.log"
+}
