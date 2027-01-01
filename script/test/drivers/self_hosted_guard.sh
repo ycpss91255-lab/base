@@ -21,9 +21,6 @@
 # this is arbitrary code execution on hardware, which no secret policy
 # addresses.
 #
-# Nothing runs there today. The point of authoring the guard BEFORE the
-# migration is that the migration cannot forget it.
-#
 # ── Why a lint and not N hand-applied `if:` lines ───────────────────────────
 #
 # A hand-applied condition on today's jobs decays at job N+1: whoever adds
@@ -114,9 +111,6 @@
 
 # ── Guard vocabulary ────────────────────────────────────────────────────────
 
-# base#2501 (SF#83): the approval environment a self-hosted-eligible job must
-# bind. Its required reviewer (the owner only) is a GitHub setting, not part of
-# this tree; the lint only checks the binding.
 readonly _SHG_ENV_NAME='self-hosted-approval'
 
 # The block form to paste, for the failure message.
@@ -669,6 +663,21 @@ _shg_classify_job() {
   _SHG_JOB=""
 }
 
+_shg_check_yaml_if() {
+  local _job="${1}" _verdict="${2}" _gate="${3}" _expr
+  if ! _expr=$(SHG_JOB="${_job}" yq -r '.jobs[strenv(SHG_JOB)].if' "${REPO_ROOT}/${_SHG_FILE}" 2>/dev/null); then
+    printf '%s: job %s: yq could not read the workflow if: condition\n' "${_SHG_FILE}" "${_job}"
+  else
+    _shg_read_terms "${_expr}" 0
+    if _shg_approval_is_top_level "${_verdict}" "${_gate}" && _shg_fork_guard_is_exact; then
+      return 0
+    fi
+    printf '%s: job %s: the YAML parser reads a different condition than this lint; rewrite it on one line or use an if: >- block\n' \
+      "${_SHG_FILE}" "${_job}"
+  fi
+  _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+}
+
 # _shg_resolve_pending
 #
 # Score the self-hosted jobs of the file just read: each must need a gate job
@@ -712,6 +721,8 @@ _shg_resolve_pending() {
       printf "%s: job %s: its if: needs the fork guard as a top-level && term, because an unproven merge group asks for no approval: (github.event_name != 'pull_request' && github.event_name != 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository); the only || term it may add is github.event_name == 'merge_group' && inputs.merge_group_same_repo == 'true'\n" \
         "${_SHG_FILE}" "${_job}"
       _SHG_VIOLATIONS=$(( _SHG_VIOLATIONS + 1 ))
+    else
+      _shg_check_yaml_if "${_job}" "${_verdict}" "${_gate}"
     fi
   done
   _SHG_PENDING=()

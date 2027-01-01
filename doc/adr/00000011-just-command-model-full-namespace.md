@@ -18,6 +18,12 @@
   `script/<ns>/` symlinks into `.base/dist/script/<ns>/`. See ADR-00000006's
   #714 amendment for the frozen-path-contract + consumer-migration detail.
 
+> **Amendment (base#2551, 2026-12-30):** The proposed `test/lint/<tool>/`
+> layout was never implemented. The runner does not use directory
+> presence to select linters. Each check has a driver at
+> `script/test/drivers/<tool>.sh`. Hadolint reads `dist/.hadolint.yaml`.
+> The tool-first spec layout `test/<tool>/<category>/` still applies.
+
 ## Context
 
 ADR-00000010 shipped the layered entry + base/downstream split, but kept
