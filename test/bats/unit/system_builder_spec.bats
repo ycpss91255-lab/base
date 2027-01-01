@@ -409,6 +409,7 @@ _changed_volume() {
     missing) echo base.system.uid=1001 > "$DAEMON/volume/$v" ;;
     empty) echo base.system.run= > "$DAEMON/volume/$v" ;;
     failed) touch "$DAEMON/fail-$v" ;;
+    unseen) touch "$DAEMON/fail-${v%_state}" ;;
   esac'
   run _run_suite
   local volume
@@ -608,4 +609,20 @@ exec docker-daemon "$@"'
   assert [ ! -e "$DAEMON/ran" ]
   run _daemon_holds
   assert_output ""
+}
+
+@test "a state volume whose labels cannot be read back is kept (base#2660)" {
+  _docker_first '[[ "$1 $2" != "volume inspect" ]] || exit 1'
+  _suite 'touch "$DAEMON/ran"'
+  run _run_suite
+  local volume
+  volume="$(cat "$DAEMON/created_volume")"
+  assert [ -f "$DAEMON/volume/$volume" ]
+  assert_failure
+  assert [ ! -e "$DAEMON/ran" ]
+  _assert_warned_kept "$volume"
+}
+
+@test "cleanup warns when container inspection fails (base#2660)" {
+  _changed_volume unseen
 }
