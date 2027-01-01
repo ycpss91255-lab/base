@@ -237,10 +237,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # A merge_group payload has no pull_request object, so only the API
-      # can say whether every pull request in the group is same-repository.
-      # The script fails closed and exits 0, printing why (base#1587).
-      - name: Ask the merge queue whether the group is same-repository
+      - name: Check merge group repositories and author associations
         id: trust
         if: github.event_name == 'merge_group'
         env:
@@ -270,6 +267,7 @@ jobs:
           AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
           REPO: ${{ github.repository }}
           MERGE_GROUP_SAME_REPO: ${{ steps.trust.outputs.same_repo }}
+          MERGE_GROUP_AUTHORS_TRUSTED: ${{ steps.trust.outputs.authors_trusted }}
           CI_SELF_HOSTED: ${{ vars.CI_SELF_HOSTED }}
           FLEET_STUCK: ${{ steps.fleet.outputs.stuck }}
         run: bash ./script/ci/select_runner.sh >> "${GITHUB_OUTPUT}"
@@ -1197,6 +1195,22 @@ jobs:
           PR_BODY="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.body // ""')"
           export PR_CLOSING_REFS PR_COMMITS PR_BODY
           bash script/ci/single_issue_pr.sh
+
+      - name: Check the PR's changelog section
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")"
+          jq -r '.body // ""' <<< "${pr}" > "${RUNNER_TEMP}/pr-body.md"
+          gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" \
+            --jq '.[].filename' > "${RUNNER_TEMP}/pr-files.txt"
+          script/release/changelog_generate.sh check \
+            "$(jq -r '.title' <<< "${pr}")" \
+            "${RUNNER_TEMP}/pr-body.md" "${RUNNER_TEMP}/pr-files.txt"
 
   mutation-roster:
     # The required-kill mutation roster: `just test mutation-required`. It ran

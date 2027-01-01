@@ -558,3 +558,130 @@ _run_mg() {
   refute_output --partial "::error::"
   assert_output --partial "no AI attribution in 0 commit(s)"
 }
+
+@test "check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)" {
+  local _msg _msg_file _sha
+  _msg="$(printf 'feat: x\n\n%s with [%s]' "Generated" "$(_model)")"
+  _msg_file="${BATS_TEST_TMPDIR}/msg.txt"
+  printf '%s\n' "${_msg}" > "${_msg_file}"
+
+  run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+  assert_equal "${status}" 1
+
+  _commit "${_msg}"
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: generated-with footer in message"
+  refute_output --partial "co-author trailer naming the model in message"
+}
+
+_expand_marker_var() {
+  local _script="$1" _var="$2" _probe="${BATS_TEST_TMPDIR}/probe_${2}.sh"
+  {
+    sed '/^while IFS= read -r /,$d' "${_script}"
+    printf '%s\n' 'if [[ ! -v "${_probe_var}" ]]; then exit 2; fi'
+    printf '%s\n' 'printf "%s" "${!_probe_var}"'
+  } > "${_probe}"
+  (
+    cd "${REPO}" || exit 1
+    EVENT_NAME=pull_request BASE_SHA="${BASE}" HEAD_SHA="${BASE}" \
+      _probe_var="${_var}" bash "${_probe}"
+  )
+}
+
+@test "check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)" {
+  local _hook="/source/script/githooks/commit-msg.sh"
+  local -a _vars=()
+  mapfile -t _vars < <(
+    sed -E 's/^[[:space:]]*#.*//' "${_hook}" \
+      | grep -oE '=~[[:space:]]*"?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?' \
+      | sed -E 's/^=~[[:space:]]*"?\$\{?//; s/\}$//' \
+      | LC_ALL=C sort -u
+  )
+  (( ${#_vars[@]} > 0 )) || fail "no marker rule variables found in ${_hook}"
+
+  local _var _hook_val _ci_val
+  for _var in "${_vars[@]}"; do
+    run _expand_marker_var "${_hook}" "${_var}"
+    assert_equal "${status}" 0
+    _hook_val="${output}"
+    [[ -n "${_hook_val}" ]] || fail "empty value for ${_var} in commit-msg.sh"
+
+    run _expand_marker_var "${CHECK}" "${_var}"
+    if [[ "${status}" -eq 2 ]]; then
+      fail "missing variable ${_var} in check_commit_attribution.sh"
+    fi
+    assert_equal "${status}" 0
+    _ci_val="${output}"
+    [[ "${_ci_val}" == "${_hook_val}" ]] \
+      || fail "expanded value of ${_var} in check_commit_attribution.sh differs from commit-msg.sh"
+  done
+}
+
+@test "check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)" {
+  local _msg _msg_file="${BATS_TEST_TMPDIR}/msg.txt" _sha _tail
+  local -a _shas=()
+  for _tail in "$(_model)" "$(_model)." "$(_model) Desktop" "[$(_model) Desktop]"; do
+    _msg="$(printf 'feat: x\n\n%s with %s' "Generated" "${_tail}")"
+    printf '%s\n' "${_msg}" > "${_msg_file}"
+    run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+    assert_equal "${status}" 1
+
+    _commit "${_msg}"
+    _shas+=("$(git -C "${REPO}" rev-parse HEAD)")
+  done
+
+  _run_pr
+  assert_equal "${status}" 1
+  for _sha in "${_shas[@]}"; do
+    assert_output --partial "::error::commit ${_sha}: generated-with footer in message"
+  done
+}
+
+@test "check_commit_attribution.sh: a co-author with the vendor address before another paragraph fails like the commit-msg hook (base#1997)" {
+  local _msg _msg_file="${BATS_TEST_TMPDIR}/msg.txt" _sha
+  _msg="$(printf 'feat: x\n\n%s: Contributor <%s>\n\nMore details.' "$(_cab)" "$(_addr)")"
+  printf '%s\n' "${_msg}" > "${_msg_file}"
+  run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+  assert_equal "${status}" 1
+
+  _commit "${_msg}"
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: noreply address in message"
+}
+
+@test "check_commit_attribution.sh: a mixed-case co-author with the vendor address before another paragraph fails like the commit-msg hook (base#1997)" {
+  local _line _msg _msg_file="${BATS_TEST_TMPDIR}/msg.txt" _sha
+  _line="$(printf '%s: Contributor <%s>' "$(_cab)" "$(_addr)" | tr '[:lower:]' '[:upper:]')"
+  _msg="$(printf 'feat: x\n\n%s\n\nMore details.' "${_line}")"
+  printf '%s\n' "${_msg}" > "${_msg_file}"
+  run bash "/source/script/githooks/commit-msg.sh" "${_msg_file}"
+  assert_equal "${status}" 1
+
+  _commit "${_msg}"
+  _sha="$(git -C "${REPO}" rev-parse HEAD)"
+  _run_pr
+  assert_equal "${status}" 1
+  assert_output --partial "::error::commit ${_sha}: noreply address in message"
+}
+
+@test "check_commit_attribution.sh: a co-author with the vendor address is listed once per commit wherever the line stands (base#1997)" {
+  local _line _body _sha _count
+  local -a _shas=()
+  _line="$(printf '%s: Contributor <%s>' "$(_cab)" "$(_addr)")"
+  for _body in "${_line}" "${_line}"$'\n\nMore details.' "${_line}"$'\n\nMore details.\n\n'"${_line}"; do
+    _commit "$(printf 'feat: x\n\n%s' "${_body}")"
+    _shas+=("$(git -C "${REPO}" rev-parse HEAD)")
+  done
+
+  _run_pr
+  assert_equal "${status}" 1
+  for _sha in "${_shas[@]}"; do
+    _count="$(grep -cxF "::error::commit ${_sha}: noreply address in message" <<<"${output}" || true)"
+    assert_equal "${_count}" 1
+  done
+}
