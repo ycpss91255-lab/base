@@ -499,3 +499,14 @@ _assert_conflict() {
     assert_success
   done
 }
+
+@test "apply explains a setup.local.toml conflict discovered under the lock (base#2853)" {
+  _old_shm
+  flock() {
+    command flock "$@" || return 1
+    _other_writer
+  }
+  run main apply --base-path "${TEMP_DIR}"
+  assert [ -f "${BATS_TEST_TMPDIR}/other" ]
+  _assert_conflict
+}
