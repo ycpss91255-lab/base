@@ -105,7 +105,9 @@ single-quoted literal string (`'...'`) or `WRAPPER_TRANSCRIPT_DIR`.
 Multiple repos or worktrees may share one `wrapper_transcript_dir`: each
 transcript filename includes the UTC timestamp (to the second) and 8-hex trace
 ID so distinct runs do not overwrite one another, while `latest.log` points to
-the most recent run for that verb in the shared directory. Note that if two
+the most recent run for that verb in the shared directory. In both default and
+custom directories, the wrapper preserves an existing non-symlink `latest.log`
+and warns with its path while still writing the transcript. Note that if two
 runs of the same verb share one directory, start in the same UTC second, and
 carry the same trace ID (for example via an inherited `TRACEPARENT`), they
 produce the same filename and the later run overwrites the earlier one. Retention pruning operates only inside

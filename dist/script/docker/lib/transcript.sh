@@ -441,7 +441,11 @@ _transcript_finalize() {
     else
       mv -f -- "${_TRANSCRIPT_RAW}" "${_TRANSCRIPT_FILE}" 2>/dev/null || true
     fi
-    if declare -F _logrotate_repoint >/dev/null 2>&1; then
+    local _latest="${_TRANSCRIPT_FILE%/*}/latest.log"
+    if [[ -e "${_latest}" && ! -L "${_latest}" ]]; then
+      _log_warn "${_WRAPPER_VERB:-wrapper}" transcript_latest_preserved "path=${_latest}" \
+        "display=transcript_latest_preserved: keeping existing ${_latest}" || true
+    elif declare -F _logrotate_repoint >/dev/null 2>&1; then
       _logrotate_repoint "${_TRANSCRIPT_FILE}" "latest.log"
     fi
   fi
