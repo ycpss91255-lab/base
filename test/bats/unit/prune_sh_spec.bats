@@ -909,3 +909,15 @@ EOS
   assert_output --partial env_line_invalid
   refute_output --partial prune_worktree_scan
 }
+
+@test "worktree preview reads quoted settings without letting them override its options (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree/repo-99"
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  printf '%s\n' "WS_PATH=\"${TEMP_DIR}/ws\"" 'DRY_RUN=false' 'ASSUME_YES=true' 'WORKSPACE_OVERRIDE=/nonexistent' 'OWNER_OVERRIDE=other' >> "${SANDBOX}/.env.generated"
+  export DOCKER_IMAGES_OUTPUT=$'tester/repo-98:devel\ntester/repo-99:devel'
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans --dry-run
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  assert_output --partial "tester/repo-98:devel"
+  refute_output --partial "tester/repo-99:devel"
+}
