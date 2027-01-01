@@ -1398,3 +1398,29 @@ _team_unreadable() {
   _assert_no_values
   _assert_untouched
 }
+
+@test "apply keeps base local settings and backups out of git status (base#2853)" {
+  _old_shm
+  cp /source/.gitignore "${TEMP_DIR}/.gitignore"
+  git -C "${TEMP_DIR}" init -q
+  echo older > "${TEMP_DIR}/${_OLD}.bak"
+  _ok apply
+  _assert_retired_to "${_OLD}.bak.1"
+  assert [ -s "${TEMP_DIR}/${_NEW}" ]
+  run git -C "${TEMP_DIR}" status --porcelain -- "${_NEW}" "${_OLD}.bak" "${_OLD}.bak.1"
+  assert_success
+  assert_output ''
+}
+
+@test "set keeps base local settings and backups out of git status (base#2853)" {
+  _old_shm
+  cp /source/.gitignore "${TEMP_DIR}/.gitignore"
+  git -C "${TEMP_DIR}" init -q
+  echo older > "${TEMP_DIR}/${_OLD}.bak"
+  _ok set --local network.ipc shareable
+  _assert_retired_to "${_OLD}.bak.1"
+  assert [ -s "${TEMP_DIR}/${_NEW}" ]
+  run git -C "${TEMP_DIR}" status --porcelain -- "${_NEW}" "${_OLD}.bak" "${_OLD}.bak.1"
+  assert_success
+  assert_output ''
+}
