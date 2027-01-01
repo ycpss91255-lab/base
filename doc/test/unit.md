@@ -1213,7 +1213,7 @@ Pure git + filesystem, no docker.
 | `_run_changelog_entry_fix: a write that did not take is REFUSED, not reported as done (#1103)` | The guard that stops the repair reporting its own success. Driven by neutralising the write, because a write that did not take is the one failure the fold cannot see from the array it assembled -- the file on disk is what the next reader gets, and the next reader is the lint on the next cycle. |
 | `_run_changelog_entry: the refusal names the command that folds the duplicate (#1103)` | The refusal is where somebody meets this problem, so it is the only place the repair can be documented without being remembered. A message that names the defect and not the verb is the chore this issue is about. |
 
-### test/bats/unit/changelog_generate_spec.bats (49)
+### test/bats/unit/changelog_generate_spec.bats (50)
 
 | Test | Description |
 |------|-------------|
@@ -1266,6 +1266,7 @@ Pure git + filesystem, no docker.
 | `changelog_generate verify: reads the changelog of the commit, not of the working tree (base#2206)` | - |
 | `changelog_generate write: keeps handwritten entries under a category outside the roster (base#2206)` | - |
 | `changelog_generate check: refuses a missing file list, and no output line opens a log command (base#2206)` | - |
+| `just release: changelog-generate and changelog-verify return the exit status of the script (base#3279)` | - |
 
 ### test/bats/unit/changelog_index_spec.bats (11)
 

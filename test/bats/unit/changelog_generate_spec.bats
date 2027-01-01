@@ -881,3 +881,18 @@ ${_before}"
     ! grep -qE '^[[:space:]]*::' <<< "${output}" || fail "after ${_n}: ${output}"
   done
 }
+
+@test "just release: changelog-generate and changelog-verify return the exit status of the script (base#3279)" {
+  local _box="${BATS_TEST_TMPDIR}/box" _row
+  mkdir -p "${_box}/script/release"
+  cp /source/justfile "${_box}/justfile"
+  cp /source/script/release/justfile.release "${_box}/script/release/justfile.release"
+  printf '#!/usr/bin/env bash\nprintf "<%%s>" "$@"\nexit 3\n' > "${_box}/script/release/changelog_generate.sh"
+  chmod +x "${_box}/script/release/changelog_generate.sh"
+  for _row in 'changelog-generate|write' 'changelog-verify|verify'; do
+    run --separate-stderr just --justfile "${_box}/justfile" --working-directory "${_box}" \
+      release "${_row%|*}" v1.0.0 'a b'
+    [[ "${status}" -eq 3 && "${output}" == "<${_row#*|}><v1.0.0><a b>" ]] \
+      || fail "${_row%|*} exited ${status}: ${output} ${stderr}"
+  done
+}
