@@ -864,3 +864,18 @@ _check_smoke_move() {
     _check_smoke_move "$_line"$'\nCOPY test/smoke/b.bats /b\n' "$_line"$'\nCOPY test/bats/smoke/shared/b.bats /b\n'
   done
 }
+
+@test "smoke tree resumes after unmatched heredoc markers and real bodies (#3129)" {
+  local _block
+  for _block in $'RUN <<EOF\nCOPY test/smoke/a.bats /a\nEOF\n' $'RUN cat <<MISSING\n' $'RUN echo $(( 1 <<2 ))\n'; do
+    _check_smoke_move "$_block"$'COPY test/smoke/b.bats /b\n' "$_block"$'COPY test/bats/smoke/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke tree resumes after quoted heredoc markers inside words (#3129)" {
+  local _line
+  for _line in 'RUN echo msg="prefix <<EOF suffix"' "RUN echo msg='prefix <<EOF suffix'" \
+    $'RUN echo msg="prefix \\\n  <<EOF suffix"' 'RUN echo msg="prefix <<EOF"'; do
+    _check_smoke_move "$_line"$'\nCOPY test/smoke/b.bats /b\nEOF\n' "$_line"$'\nCOPY test/bats/smoke/shared/b.bats /b\nEOF\n'
+  done
+}

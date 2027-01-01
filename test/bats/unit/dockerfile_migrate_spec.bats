@@ -5059,3 +5059,18 @@ _check_local_aliases() {
     _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
   done
 }
+
+@test "smoke COPY resumes after unmatched heredoc markers and real bodies (#3129)" {
+  local _block
+  for _block in $'RUN <<EOF\nCOPY @old/a.bats /a\nEOF\n' $'RUN cat <<MISSING\n' $'RUN echo $(( 1 <<2 ))\n'; do
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY resumes after quoted heredoc markers inside words (#3129)" {
+  local _line
+  for _line in 'RUN echo msg="prefix <<EOF suffix"' "RUN echo msg='prefix <<EOF suffix'" \
+    $'RUN echo msg="prefix \\\n  <<EOF suffix"' 'RUN echo msg="prefix <<EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\nEOF\n' "$_line"$'\nCOPY @new/shared/b.bats /b\nEOF\n'
+  done
+}
