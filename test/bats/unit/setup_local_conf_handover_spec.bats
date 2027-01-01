@@ -1096,3 +1096,46 @@ _interrupt_conversion() {
   _assert_untouched
   _assert_in 777m compose.yaml
 }
+
+_assert_settled() {
+  _ok check-drift
+  _assert_one_notice "${_OLD}" "${_NEW}" "$@"
+}
+
+@test "check-drift stays quiet after apply rejected an unusable build argument (base#2853)" {
+  _team
+  _old '[build]' 'arg_1 = TZ=Asia/Taipei"'
+  _ok apply
+  _assert_settled build.arg_1
+  _old '[build]' 'arg_1 = TZ=Asia/Tokyo"'
+  run main check-drift --base-path "${TEMP_DIR}"
+  assert_failure 1
+  _ok apply
+  _assert_settled build.arg_1
+  _old '[build]' 'arg_1 = TZ=Asia/Tokyo'
+  _ok apply
+  _assert_in TZ=Asia/Tokyo .env.generated
+  _assert_retired_to "${_OLD}.bak"
+}
+
+@test "check-drift stays quiet after apply skipped a linked or unreadable .setup.conf.local (base#2853)" {
+  local _root="${TEMP_DIR}" _kind
+  for _kind in link unreadable; do
+    TEMP_DIR="${_root}/${_kind}"
+    _old_shm
+    if [[ "${_kind}" == link ]]; then
+      mv "${TEMP_DIR}/${_OLD}" "${TEMP_DIR}/target"
+      ln -s target "${TEMP_DIR}/${_OLD}"
+    else
+      chmod 000 "${TEMP_DIR}/${_OLD}"
+      sha256sum() {
+        if [[ /proc/self/fd/0 -ef "${TEMP_DIR}/${_OLD}" ]]; then return 1; fi
+        command sha256sum "$@"
+      }
+    fi
+    _ok apply
+    _assert_settled
+    unset -f sha256sum
+  done
+  TEMP_DIR="${_root}"
+}

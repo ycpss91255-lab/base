@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (81)
+### test/bats/unit/setup_local_conf_handover_spec.bats (83)
 
 | Test | Description |
 |------|-------------|
@@ -9392,6 +9392,8 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply leaves a directory or dangling link at the new path unchanged (base#2853)` | - |
 | `apply recognizes tracked settings under a linked worktree with spaces (base#2853)` | - |
 | `apply keeps legacy settings when git is unavailable inside a repo (base#2853)` | - |
+| `check-drift stays quiet after apply rejected an unusable build argument (base#2853)` | - |
+| `check-drift stays quiet after apply skipped a linked or unreadable .setup.conf.local (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
