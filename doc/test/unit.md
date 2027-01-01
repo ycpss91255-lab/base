@@ -9037,7 +9037,7 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `apply backs up a single-line compose.yaml without trailing newline when the checksum no longer matches (base#2852)` | - |
 | `apply backs up a single-line hand-written compose.yaml without trailing newline (base#2852)` | - |
 
-### test/bats/unit/setup_conf_migrate_spec.bats (15)
+### test/bats/unit/setup_conf_migrate_spec.bats (17)
 
 Mirrors `lib/setup_conf_migrate.sh`. The per-repo `setup.conf` override
 moved out of the hand-editable `config/` surface to the repo-root
@@ -9076,6 +9076,8 @@ overwritten.
 | `_migrate_legacy_setup_conf relocates outside a git work tree without staging (#1086)` | The relocation has to work for a repo that is not a git repo at all -- `just base init` on a hand-bootstrapped tree -- and it must not reach into a surrounding repository's index to do it |
 | `_migrate_legacy_setup_conf leaves a surrounding repository's index alone (#1086)` | The test above says "without staging" but stands in a directory no repository contains, so it never asks the question. `git -C <root>` answers for the nearest ENCLOSING work tree, and a hand-bootstrapped repo living inside somebody else's checkout has one -- which is the whole reason _setup_conf_git_can_stage exists (ADR-00000006). A `git mv` reached without that fence writes the relocation into a third party's index, and the person who ran `just base init` on their own tree finds it in someone else's `git status`. |
 | `_migrate_legacy_setup_conf relocates a symlinked override by content (#1086)` | A symlink is a POINTER, and a relative one is spelled against the directory it sits in. `git mv`/`mv` move the pointer, so an override reached through `config/docker/setup.conf -> setup.conf.real` arrives at the repo root still naming `setup.conf.real` -- which is not there. The repo ends up with a DANGLING `.setup.conf`, running on the template defaults, under a log line announcing that its configuration was relocated. So the CONTENT moves, and the file the link named is left exactly where its owner put it. |
+| `_migrate_legacy_setup_conf stages the relocation under docker/ when the repo tracks docker/.base (base#2281)` | - |
+| `_migrate_legacy_setup_conf stages nothing when the enclosing repo does not track docker/.base (base#2281)` | - |
 
 ### test/bats/unit/setup_conf_spec.bats (56)
 

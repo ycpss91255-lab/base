@@ -348,3 +348,39 @@ CONF
   assert [ ! -e "${TEMP_DIR}/config/docker/setup.conf" ]
   assert [ -f "${TEMP_DIR}/config/docker/setup.conf.real" ]
 }
+
+_seed_nested_legacy() {
+  OUTER="${TEMP_DIR}/outer"
+  mkdir -p "${OUTER}/docker/.base/dist" "${OUTER}/docker/config/docker"
+  git -C "${OUTER}" init -q -b main
+  git -C "${OUTER}" config user.email t@t
+  git -C "${OUTER}" config user.name t
+  printf 'v0.0.0-test\n' > "${OUTER}/docker/.base/.version"
+  TPL_DIR="${OUTER}/docker/.base/dist" _seed_template
+  printf '[image]\nrule_1 = string:nested\n' > "${OUTER}/docker/config/docker/setup.conf"
+}
+
+@test "_migrate_legacy_setup_conf stages the relocation under docker/ when the repo tracks docker/.base (base#2281)" {
+  _seed_nested_legacy
+  git -C "${OUTER}" add -A
+  git -C "${OUTER}" commit -q -m "nested consumer"
+
+  run bash -c "$(_src); TEMPLATE_REL=.base; _migrate_legacy_setup_conf '${OUTER}/docker' '${OUTER}/docker/.base/dist'"
+  assert_success
+  run git -C "${OUTER}" ls-files -- docker/.setup.conf docker/config
+  assert_output "docker/.setup.conf"
+  run git -C "${OUTER}" status --porcelain
+  refute_output --partial "?? "
+}
+
+@test "_migrate_legacy_setup_conf stages nothing when the enclosing repo does not track docker/.base (base#2281)" {
+  _seed_nested_legacy
+  git -C "${OUTER}" add docker/config
+  git -C "${OUTER}" commit -q -m "a repo that does not vendor base"
+
+  run bash -c "$(_src); TEMPLATE_REL=.base; _migrate_legacy_setup_conf '${OUTER}/docker' '${OUTER}/docker/.base/dist'"
+  assert_success
+  assert [ -f "${OUTER}/docker/.setup.conf" ]
+  run git -C "${OUTER}" diff --cached --name-only
+  assert_output ""
+}
