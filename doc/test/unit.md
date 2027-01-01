@@ -3718,7 +3718,7 @@ to escape.
 | `_sync_doc_counts: a second run over a generated catalogue changes nothing` | "Regenerating from scratch reproduces what is committed" is the gate check_test_md_drift.sh applies to the real tree, so a second run that moved a byte would make every branch red for a reason no diff explains. |
 | `_sync_doc_counts: a shipped smoke spec lands in smoke.md` | A shipped smoke spec is the one level whose glob leaves test/ for dist/, and it was the case that caught the doc-to-glob map going stale before. It stays because the map is still hand-written. |
 
-### test/bats/unit/dockerfile_migrate_spec.bats (244)
+### test/bats/unit/dockerfile_migrate_spec.bats (245)
 
 Unit tests for the declarative Dockerfile-migration list
 `lib/dockerfile_migrate.sh` (#567, folds #579 facet B). The lib exposes a
@@ -3977,6 +3977,7 @@ force-rewrite).
 | `smoke COPY stops parsing flags at the option terminator (#3129)` | - |
 | `smoke COPY respects from after a quoted option (#3129)` | - |
 | `smoke COPY guards local aliases beside newly recognized sources (#3129)` | - |
+| `smoke COPY checks blank continuations after a valid source (#3129)` | - |
 
 ### test/bats/unit/dockerignore_spec.bats (12)
 
@@ -9771,7 +9772,7 @@ smoke specs via `load "${BATS_TEST_DIRNAME}/test_helper"`).
 | `reproducibility_manifest_state: errors when an argument is missing` | The caller-error case, separated from the honest answers above: a missing argument must say so rather than resolve to a verdict |
 | `reproducibility_manifest_state: errors when the directory arg is missing` | The third argument is as load-bearing as the other two -- it is what separates "adopted and lost" from "never ported" -- so a call that omits it says so rather than defaulting to one of those answers |
 
-### test/bats/unit/smoke_migrate_spec.bats (39)
+### test/bats/unit/smoke_migrate_spec.bats (40)
 
 Mirrors `lib/smoke_migrate.sh`. v0.42.0 moved the repo-owned smoke tree from
 a flat `test/smoke/` to the per-stage `test/bats/smoke/` layout and shipped
@@ -9828,6 +9829,7 @@ ambiguous is warned about and left alone, never force-rewritten.
 | `smoke tree stops parsing flags at the option terminator (#3129)` | - |
 | `smoke tree respects from after a quoted option (#3129)` | - |
 | `smoke tree guards local aliases beside newly recognized sources (#3129)` | - |
+| `smoke tree checks blank continuations after a valid source (#3129)` | - |
 
 ### test/bats/unit/source_copy_distinct_spec.bats (4)
 

@@ -485,3 +485,13 @@ _check_smoke_move() {
     done
   done
 }
+
+@test "smoke tree checks blank continuations after a valid source (#3129)" {
+  local _copy=$'COPY test/smoke/a.bats /a\n' _tail
+  local _new=$'COPY test/bats/smoke/shared/a.bats /a\n'
+  for _tail in $'COPY payload \\\n\n  test/smoke/\n' $'COPY --from=other \\\n\n  test/smoke/ /b/\n'; do
+    _check_smoke_move "$_copy$_tail" "$_new$_tail"
+  done
+  _tail=$'COPY test/smoke/b.bats \\\n\n  /b\n'
+  _check_smoke_move "$_copy$_tail" "$_copy$_tail" keep
+}
