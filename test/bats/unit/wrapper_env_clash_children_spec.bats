@@ -137,3 +137,18 @@ fi' >> "${MOCK_DIR}/docker"
   assert_success
   assert_equal "$(< "${HOOK_LOG}")" 'pre FILE_PATH=/opt/app'$'\n''post build'
 }
+
+@test "build.sh passes NO_CACHE=release to the caller-exported docker function for Compose (#3140)" {
+  seed_env 'NO_CACHE=release'
+  docker() {
+    if [[ "$1" == compose && " $* " == *" build "* ]]; then
+      echo "NO_CACHE=${NO_CACHE-unset}" >> "${BATS_TEST_TMPDIR}/caller.log"
+    fi
+    command docker "$@"
+  }
+  export -f docker
+  run_wrapper build
+  assert_success
+  assert_docker_ran 'compose .* build .*devel'
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/caller.log")" 'NO_CACHE=release'
+}
