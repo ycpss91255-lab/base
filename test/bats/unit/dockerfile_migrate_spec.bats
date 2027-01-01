@@ -4519,3 +4519,8 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY @old/a.bats \\\n\n  @old/b.bats /out/\n' '' warn
   _check_smoke_copy $'COPY @old/a.bats \\\n# note\n\n  /a\n' '' warn
 }
+
+@test "smoke COPY preserves each ending when CR counts differ (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\r\r\nCOPY @old/ \\\n  /out/\r\n' $'FROM alpine AS build\r\r\nCOPY @new/shared/ \\\n  /out/\r\nCOPY @new/build/ \\\n  /out/\r\n'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\r\r\n  /out/\n' $'FROM alpine AS build\nCOPY @new/shared/ \\\r\r\n  /out/\nCOPY @new/build/ \\\r\r\n  /out/\n'
+}
