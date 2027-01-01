@@ -1040,3 +1040,76 @@ _check_local_hard_link() {
   BUNDLE="$TMP_ROOT/alias/${BUNDLE##*/}"
   _reject_local_record_link .generated.sha256
 }
+
+_check_backup_link() {
+  [ "$DEPLOY_RUN_STATUS" -eq 0 ]
+  local dest="$BUNDLE/$1" edited="$BUNDLE/$2" target="$BUNDLE/$2.bak"
+  printf 'user edit\n' > "$edited"
+  chmod 600 "$edited"
+  [ ! -e "$target" ]
+  case "$3" in
+    existing) cp -p "$edited" "$target" ;;
+    indirect)
+      ln -s "$target" "$BUNDLE/intermediate"
+      target="$BUNDLE/intermediate"
+      ;;
+  esac
+  ln -sf "$target" "$dest"
+  cp -a "$BUNDLE" "$TMP_ROOT/before"
+  _rerun_bundle
+  assert_failure
+  assert_output --partial "$dest"
+  assert_output --regexp '[Ll]ink|[Pp]oint|[Rr]esolv|[Dd]angling|[Bb]ackup'
+  diff -r --no-dereference "$TMP_ROOT/before" "$BUNDLE"
+  (cd "$TMP_ROOT/before" && find . -printf '%m %p\n' | sort) > "$TMP_ROOT/expected"
+  (cd "$BUNDLE" && find . -printf '%m %p\n' | sort) > "$TMP_ROOT/actual"
+  cmp "$TMP_ROOT/expected" "$TMP_ROOT/actual"
+}
+
+@test "deploy flow: reject compose.yaml linked to missing README.bak (#2925)" {
+  _check_backup_link compose.yaml README missing
+}
+
+@test "deploy flow: reject deploy.sh linked to missing README.bak (#2925)" {
+  _check_backup_link deploy.sh README missing
+}
+
+@test "deploy flow: reject .env linked to missing README.bak (#2925)" {
+  _check_backup_link .env README missing
+}
+
+@test "deploy flow: reject Dockerfile.deploy linked to missing README.bak (#2925)" {
+  _check_backup_link Dockerfile.deploy README missing
+}
+
+@test "deploy flow: reject .env.local linked to missing README.bak (#2925)" {
+  _check_backup_link .env.local README missing
+}
+
+@test "deploy flow: reject image.tar.xz linked to missing README.bak (#2925)" {
+  _check_backup_link image.tar.xz README missing
+}
+
+@test "deploy flow: reject config/camera.yaml linked to missing README.bak (#2925)" {
+  _check_backup_link config/camera.yaml README missing
+}
+
+@test "deploy flow: reject .env.local linked to missing config/camera.yaml.bak (#2925)" {
+  _check_backup_link .env.local config/camera.yaml missing
+}
+
+@test "deploy flow: reject README linked to missing config/camera.yaml.bak (#2925)" {
+  _check_backup_link README config/camera.yaml missing
+}
+
+@test "deploy flow: reject deploy.sh linked indirectly to missing README.bak (#2925)" {
+  _check_backup_link deploy.sh README indirect
+}
+
+@test "deploy flow: reject image.tar.xz linked to existing README.bak (#2925)" {
+  _check_backup_link image.tar.xz README existing
+}
+
+@test "deploy flow: reject compose.yaml linked to existing README.bak (#2925)" {
+  _check_backup_link compose.yaml README existing
+}
