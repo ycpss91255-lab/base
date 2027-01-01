@@ -578,3 +578,15 @@ _assert_edit_kept() {
   run main set --local network.ipc private --base-path "${TEMP_DIR}"
   _assert_edit_kept
 }
+
+@test "apply preserves edits made while the original is backed up (base#2853)" {
+  _old_shm
+  cp() {
+    command cp "$@" || return 1
+    if [[ "${!#}" == "${TEMP_DIR}/${_OLD}.bak" ]]; then
+      _old '[resources]' 'shm_size = 999m'
+    fi
+  }
+  run main apply --base-path "${TEMP_DIR}"
+  _assert_edit_kept
+}
