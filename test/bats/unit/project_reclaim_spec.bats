@@ -850,6 +850,7 @@ _assert_uncertain() {
   assert_line --regexp "1 labelled ${1}.*0 whose checkout still exists"
   assert_line --regexp "1 labelled ${1}.*0 that record no readable checkout path"
   assert_line --regexp "1 labelled ${1}.*( 1 [^,;.]*(permission|inaccessible|cannot|could not|unable|uncertain|unverified|denied)|[Uu]nconfirmed: 1)"
+  [[ "${1}" != network ]] || assert_line --regexp "1 labelled network.*0 whose age could not be read"
 }
 
 _broken_checkout() {
@@ -889,8 +890,7 @@ _broken_checkout() {
   _closed_checkout repo both --dry-run
   _assert_uncertain network
   _assert_uncertain 'build image'
-  refute_output --partial 'base-deadbeef1234-smoke:latest'
-  refute_output --partial 'net-private'
+  refute_output --regexp 'would (remove|retire)'
 }
 
 @test "prune collects missing checkouts below a directory or a regular file" {
