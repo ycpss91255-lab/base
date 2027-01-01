@@ -1508,3 +1508,13 @@ _huge_index() {
   _huge_index set --local resources.shm_size 888m
   _assert_in 888m "${_NEW}"
 }
+
+@test "apply converts sparse legacy build arguments through index 1000 (base#2853)" {
+  _team
+  _old '[build]' 'arg_1 = FIRST=one' 'arg_1000 = LAST=thousand'
+  _ok apply
+  _assert_retired_to "${_OLD}.bak"
+  _assert_in FIRST "${_NEW}"
+  _assert_in LAST "${_NEW}"
+  _assert_in thousand "${_NEW}"
+}
