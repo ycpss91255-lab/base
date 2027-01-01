@@ -413,7 +413,7 @@ mutation-required *args:
 system:
     #!/usr/bin/env bash
     set -euo pipefail
-    trap './script/prune.sh --orphan-projects || true' EXIT
+    trap 'BASE_RECLAIM_AUTO=true ./script/prune.sh --orphan-projects || true' EXIT
     TEST_TOOLS_IMAGE="${TEST_TOOLS_IMAGE:-$(./script/test/test.sh --test-tools-image)}"
     export TEST_TOOLS_IMAGE
     COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(./script/test/test.sh --compose-project-name)}"
@@ -454,7 +454,7 @@ acceptance:
     set -euo pipefail
     CI_RUN_KEY="${CI_RUN_KEY:-$(date +%s)-$$}"
     export CI_RUN_KEY
-    trap './script/ci/reclaim.sh --run "${CI_RUN_KEY}" || true; ./script/prune.sh --orphan-projects || true' EXIT
+    trap './script/ci/reclaim.sh --run "${CI_RUN_KEY}" || true; BASE_RECLAIM_AUTO=true ./script/prune.sh --orphan-projects || true' EXIT
     TEST_TOOLS_IMAGE="${TEST_TOOLS_IMAGE:-$(./script/test/test.sh --test-tools-image)}"
     export TEST_TOOLS_IMAGE
     COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(./script/test/test.sh --compose-project-name)}"
@@ -564,7 +564,7 @@ go-redpath shard='':
 smoke *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    trap './script/prune.sh --orphan-projects || true' EXIT
+    trap 'BASE_RECLAIM_AUTO=true ./script/prune.sh --orphan-projects || true' EXIT
     TEST_TOOLS_IMAGE="${TEST_TOOLS_IMAGE:-$(./script/test/test.sh --test-tools-image)}"
     export TEST_TOOLS_IMAGE
     COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(./script/test/test.sh --compose-project-name)}"

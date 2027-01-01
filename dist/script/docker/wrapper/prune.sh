@@ -93,15 +93,15 @@ usage() {
                     以下的 scoped reclaim）。--all 是 daemon 全域的大槌，維持原樣。
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects 網路與 smoke 映像仍有保護窗，smoke 無本機紀錄時保留。
+                    base 把 checkout 路徑寫進兩者的 base.checkout.path 標籤。
                     確認目錄已刪、磁碟相符且無容器或同名使用者後，
                     立即刪除路徑雜湊相符的產品映像。
                     其他名稱只列出 `docker rmi`。`stop` 只提示。
                     搬移或複製後，先在新位置執行新版 wrapper，否則可能需要重建。
   --tool-tags       將本機 `test-tools:<12hex>` image 收斂到「仍存在的 checkout 會解析
                     到的 tag」加上最近 --keep 個。已發布 / 被指定的 tag 永遠不碰。
-  --grace DURATION  --orphan-projects 的保護窗（預設 6h，或 BASE_RECLAIM_GRACE）。
-                    路徑還在本身已經保住正在跑的 checkout；這個窗是留給「路徑因搬移
-                    或重建而短暫不存在」的情況。調大只會刪更少。
+  --grace DURATION  保護窗只適用於網路與 smoke 映像，不適用於產品映像。
+                    預設為 6h，可用 BASE_RECLAIM_GRACE 調整。
   --keep N          --tool-tags 額外保留的最近 tag 數（預設＝仍存在的 checkout 解析出
                     的相異 tag 數，下限 3，或 BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
@@ -158,15 +158,15 @@ EOF
                     以下的 scoped reclaim）。--all 是 daemon 全局的大锤，保持原样。
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects 网络与 smoke 镜像仍有保护窗，smoke 无本机记录时保留。
+                    base 把 checkout 路径写进两者的 base.checkout.path 标签。
                     确认目录已删、磁盘相符且无容器或同名用户后，
                     立即删除路径哈希相符的产品镜像。
                     其他名称只列出 `docker rmi`。`stop` 只提示。
                     移动或复制后，先在新位置执行新版 wrapper，否则可能需要重建。
   --tool-tags       将本机 `test-tools:<12hex>` image 收敛到「仍存在的 checkout 会解析
                     到的 tag」加上最近 --keep 个。已发布 / 被指定的 tag 永远不碰。
-  --grace DURATION  --orphan-projects 的保护窗（默认 6h，或 BASE_RECLAIM_GRACE）。
-                    路径还在本身已经保住正在跑的 checkout；这个窗是留给「路径因搬移
-                    或重建而短暂不存在」的情况。调大只会删更少。
+  --grace DURATION  保护窗只适用于网络与 smoke 镜像，不适用于产品镜像。
+                    默认为 6h，可用 BASE_RECLAIM_GRACE 调整。
   --keep N          --tool-tags 额外保留的最近 tag 数（默认＝仍存在的 checkout 解析出
                     的相异 tag 数，下限 3，或 BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
@@ -224,6 +224,7 @@ EOF
                     大きなハンマーで、そのまま変更されません。
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects ネットワークと smoke には猶予期間があります。記録のない smoke は残します。
+                    base は両方の base.checkout.path ラベルに checkout のパスを記録します。
                     削除済みでディスクが一致し、
                     コンテナや他の checkout が使っていない場合、
                     パスのハッシュが一致する製品イメージを即時削除します。
@@ -233,10 +234,9 @@ EOF
   --tool-tags       ローカルの `test-tools:<12hex>` image を、まだ存在する checkout が
                     解決する tag ＋ 直近 --keep 個に収束させます。公開済み / 指定済みの
                     tag は決して触れません。
-  --grace DURATION  --orphan-projects の保護ウィンドウ（既定 6h、または
-                    BASE_RECLAIM_GRACE）。パスが在ること自体が実行中の checkout を
-                    既に守るので、このウィンドウは「移動や再作成でパスが一時的に
-                    消えている」場合のためのものです。大きくすると削除は減るだけです。
+  --grace DURATION  猶予期間はネットワークと smoke イメージだけに適用し、
+                    製品イメージには適用しません。既定は 6h です。
+                    BASE_RECLAIM_GRACE で変更できます。
   --keep N          --tool-tags が追加で保持する直近 tag 数（既定＝まだ存在する
                     checkout が解決する相異なる tag の数、下限 3、または
                     BASE_TOOL_TAGS_KEEP）。
@@ -305,6 +305,8 @@ Options:
                     judged the machine.
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects Grace applies to networks and smoke images. Keep smoke images without local records.
+                    Base stamps the checkout path onto both artifacts
+                    using the base.checkout.path label.
                     For deleted checkouts with matching disk records and no
                     containers or other users of the name, remove product
                     images with a matching path hash immediately. Other names
@@ -403,16 +405,29 @@ _run_prune() {
 
 # ── worktree-orphans prune ───────────────────────────────────────────
 
-# _ensure_env_loaded sources .env once per invocation if it exists. Used by
-# both _resolve_workspace and _resolve_owner so they share the same loaded
-# state. No-op when .env is absent (e.g. fresh sandbox); callers handle the
-# missing-value fallback themselves.
 _ensure_env_loaded() {
-  if [[ "${_PRUNE_ENV_LOADED:-0}" == "1" ]]; then
-    return 0
+  local _workspace _owner
+  _env_file_value "${FILE_PATH}/.env.generated" WS_PATH _workspace
+  _env_file_value "${FILE_PATH}/.env.generated" DOCKER_HUB_USER _owner
+  WS_PATH="${_workspace:-${WS_PATH:-}}"
+  DOCKER_HUB_USER="${_owner:-${DOCKER_HUB_USER:-}}"
+}
+
+_prune_orphan_projects() {
+  local IMAGE_NAME DOCKER_HUB_USER _physical _mode=prune
+  _env_file_value "${FILE_PATH}/.env.generated" DOCKER_HUB_USER DOCKER_HUB_USER
+  _env_file_value "${FILE_PATH}/.env.generated" IMAGE_NAME IMAGE_NAME
+  if [[ "${BASE_RECLAIM_AUTO:-}" == true ]]; then
+    _mode=auto
   fi
-  _PRUNE_ENV_LOADED=1
-  _load_env_optional "${FILE_PATH}/.env.generated"
+  if [[ "${DRY_RUN}" != true && -n "${IMAGE_NAME}" ]]; then
+    if ! _physical="$(realpath -e -- "${FILE_PATH}" && printf .)" ||
+        ! _record_checkout "${_physical%$'\n.'}" 2>/dev/null; then
+      _log_warn reclaim checkout_record_failed "display=cannot write checkout record; keeping product images"
+      _mode=auto
+    fi
+  fi
+  _reclaim_orphan_projects "${GRACE_OVERRIDE}" "${_mode}"
 }
 
 # _resolve_workspace sets _RESOLVED_WORKSPACE from (in order):
@@ -653,11 +668,6 @@ main() {
         shift
         ;;
       --reclaim)
-        # The scoped collector, both halves. Deliberately NOT folded into
-        # --all: --all reasons about the whole daemon and this reasons only
-        # about what it can prove is base's, so widening --all would make
-        # every existing invocation of it start deleting on a different
-        # rule.
         DO_ORPHAN_PROJECTS=true
         DO_TOOL_TAGS=true
         shift
@@ -797,13 +807,7 @@ main() {
   # somebody has to remember.
   local _reclaim_rc=0 _summary=""
   if [[ "${DO_ORPHAN_PROJECTS}" == true ]]; then
-    _load_env_optional "${FILE_PATH}/.env.generated"
-    if [[ "${DRY_RUN}" != true && -n "${IMAGE_NAME:-}" ]]; then
-      local _physical
-      _physical="$(realpath -e -- "${FILE_PATH}" && printf .)" || return 1
-      _record_checkout "${_physical%$'\n.'}" || return 1
-    fi
-    if _reclaim_orphan_projects "${GRACE_OVERRIDE}" prune; then
+    if _prune_orphan_projects; then
       _summary="orphan projects: completed. "
     else
       _reclaim_rc=$?

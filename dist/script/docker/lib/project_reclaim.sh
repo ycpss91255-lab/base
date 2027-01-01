@@ -703,8 +703,6 @@ _reclaim_in_list() {
 
 # ── the collector ────────────────────────────────────────────────────────
 
-# _reclaim_orphan_projects [grace]
-#
 # Removes the network of every compose project that is provably dead:
 # carrying a checkout-path label, nothing at that path, no container on the
 # same project, and older than the grace window. Returns non-zero only when
@@ -941,7 +939,10 @@ _record_checkout() {
 
 _checkout_deleted() {
   local _parent="$1" _mount _fs
+  local -n _why_deleted="$4"
+  _why_deleted=""
   [[ ! -e "$1" && ! -L "$1" ]] || return 1
+  _why_deleted="cannot access parent directory"
   while [[ ! -e "${_parent}" ]]; do
     [[ ! -L "${_parent}" ]] || return 1
     _parent="${_parent%/*}"
@@ -950,18 +951,27 @@ _checkout_deleted() {
   done
   [[ -d "${_parent}" && -r "${_parent}" && -x "${_parent}" ]] || return 1
   [[ "$(realpath -e -- "${_parent}")" == "${_parent}" ]] || return 1
-  _mount="$(stat -c %m -- "${_parent}")" || return 1
-  _fs="$(stat -f -c %i -- "${_parent}")" || return 1
-  [[ "${_mount}" == "$2" && "${_fs}" == "$3" ]]
+  _why_deleted="mount point unavailable or changed"
+  _mount="$(stat -c %m -- "${_parent}")" || return 2
+  [[ "${_mount}" == "$2" ]] || return 1
+  _why_deleted="filesystem unavailable or changed"
+  _fs="$(stat -f -c %i -- "${_parent}")" || return 2
+  [[ "${_fs}" == "$3" ]] || return 1
+  _why_deleted=""
 }
 
-_checkout_unclaimed() {
-  local _dir _keys _key _blob _mount _fs _name _record _found=false
+_checkout_records() {
+  local -n _entries="$1"
+  local _dir _keys _key _blob _mount _fs _name _record
   _dir="$(_checkout_state_dir)" || return 1
+  [[ -e "${_dir}" ]] || return 0
   _keys="$(cd -- "${_dir}" && find . -mindepth 1 -maxdepth 1 -print)" || return 1
+  [[ -n "${_keys}" ]] || return 0
   while IFS= read -r _key; do
     _key="${_key#./}"
+    [[ "${_key}" != .record.* ]] || continue
     [[ "${_key}" =~ ^[0-9a-f]{64}$ ]] || return 1
+    [[ -f "${_dir}/${_key}" && ! -L "${_dir}/${_key}" ]] || return 1
     _blob="$(cat -- "${_dir}/${_key}" && printf .)" || return 1
     [[ "${_blob}" == *$'\n.' ]] || return 1
     _mount="${_blob%%$'\n'*}"
@@ -973,14 +983,25 @@ _checkout_unclaimed() {
     _record="${_record%$'\n.'}"
     [[ "${_mount}" == /* && -n "${_fs}" && -n "${_name}" && "${_record}" == /* ]] || return 1
     [[ "$(_checkout_hash "${_record}")" == "${_key}" ]] || return 1
-    if [[ "${_record}" == "$1" ]]; then
+    _entries+=("${_record}" "${_name}" "${_mount}" "${_fs}")
+  done <<< "${_keys}"
+}
+
+_checkout_unclaimed() {
+  local -n _data="$3" _why_checkout="$4"
+  local _i _found=false
+  for (( _i=0; _i<${#_data[@]}; _i+=4 )); do
+    if [[ "${_data[_i]}" == "$1" ]]; then
       _found=true
-    elif [[ "${_name}" != "$2" ]]; then
+    elif [[ "${_data[_i+1]}" != "$2" ]]; then
       continue
     fi
-    _checkout_deleted "${_record}" "${_mount}" "${_fs}" || return 1
-  done <<< "${_keys}"
-  [[ "${_found}" == true ]]
+    _checkout_deleted "${_data[_i]}" "${_data[_i+2]}" "${_data[_i+3]}" "$4" || return $?
+  done
+  if [[ "${_found}" == false ]]; then
+    _why_checkout="no checkout record"
+    return 1
+  fi
 }
 
 _product_path_matches() {
@@ -1003,58 +1024,104 @@ _product_size() {
 _reclaim_product() {
   local _ref="$1" _path="$2" _mode="$3" _bytes _size
   local -n _count_out="$4" _bytes_out="$5"
-  [[ "${_ref%:*}" != "${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-}" ]] || return 0
-  _bytes="$(docker image inspect --format '{{.Size}}' "${_ref}")" || return 0
-  [[ "${_bytes}" =~ ^[0-9]+$ ]] || return 0
-  _size="$(_product_size "${_bytes}")" || return 0
+  local -n _why_product="$6"
+  [[ "${_ref%:*}" != "${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-}" ]] || return 1
+  _why_product="cannot inspect image size"
+  _bytes="$(docker image inspect --format '{{.Size}}' "${_ref}" 2>/dev/null)" || return 2
+  [[ "${_bytes}" =~ ^[0-9]+$ ]] || return 2
+  _size="$(_product_size "${_bytes}")" || return 2
+  _why_product=""
   if ! _product_path_matches "${_ref%:*}" "${_path}"; then
     if [[ "${_mode}" == prune ]]; then
-      _log_info reclaim reclaim_product_manual "display=manual only (${_size}): docker rmi ${_ref}"
+      _log_info reclaim reclaim_product_manual "display=manual only (${_size}): docker rmi ${_ref}" \
+        "image=${_ref}" "size=${_size}" "path=${_path}"
     fi
-    return 0
+    return 1
   fi
   _count_out=$(( _count_out + 1 ))
   _bytes_out=$(( _bytes_out + _bytes ))
-  [[ "${_mode}" == prune ]] || return 0
-  _log_info reclaim reclaim_product_candidate "display=${_ref} ${_size} ${_path}"
+  [[ "${_mode}" == prune ]] || return 1
+  _log_info reclaim reclaim_product_candidate "display=${_ref} ${_size} ${_path}" \
+    "image=${_ref}" "size=${_size}" "path=${_path}"
   [[ "${DRY_RUN:-false}" != true ]] || return 0
   docker rmi "${_ref}" >/dev/null 2>&1 || _log_warn reclaim reclaim_image_rm_failed \
     "display=could not retire ${_ref}" "image=${_ref}"
 }
 
+_reclaim_image_candidate() {
+  local _ref="$1" _mode="$2" _cutoff="$3" _created _path _users _facts _epoch
+  local -n _why_image="$4" _smoke_refs="$5"
+  local _smoke=false
+  if [[ "${_ref%:*}" == *-smoke && "${_ref}" != */* ]]; then
+    _smoke=true
+  elif [[ "${_mode}" == auto ]]; then
+    return 1
+  fi
+  _why_image="cannot inspect image metadata"
+  _facts="$(_reclaim_image_facts "${_ref}")" || return 2
+  _reclaim_parse_image_facts "${_facts}" _created _path || return 2
+  _why_image=""
+  [[ "${_path}" == /* && ! -e "${_path}" ]] || return 1
+  if [[ "$6" != true ]]; then
+    _why_image="invalid checkout records"
+    return 2
+  fi
+  _checkout_unclaimed "${_path}" "${_ref%:*}" "$7" "$4" || return $?
+  _why_image="cannot query containers"
+  _users="$(docker ps -aq --filter "ancestor=${_ref}" 2>/dev/null)" || return 2
+  _why_image=""
+  [[ -z "${_users}" ]] || return 1
+  if [[ "${_smoke}" == true ]]; then
+    _epoch="$(_reclaim_epoch "${_created}")"
+    [[ -n "${_epoch}" ]] || return 2
+    (( _epoch < _cutoff )) || return 1
+    _smoke_refs+=("${_ref}")
+    return 0
+  fi
+  _reclaim_product "${_ref}" "${_path}" "${_mode}" "$8" "$9" "$4"
+}
+
 _reclaim_orphan_images() {
   local _grace_s="$1" _mode="${2:-auto}" _refs _now _cutoff
-  local _ref _facts _created _path _epoch _total=0 _count=0 _size _users
-  local -a _victims=()
+  local _ref _total=0 _count=0 _size _reason _valid=true _rc
+  local _scanned=0 _kept=0 _unreadable=0
+  local -a _victims=() _records=()
   if ! _refs="$(_reclaim_docker_labelled_images)"; then
-    _log_err reclaim reclaim_artifacts_unreadable "display=cannot list labelled images"
+    _log_err reclaim reclaim_artifacts_unreadable "display=cannot list the images carrying a ${_RECLAIM_CHECKOUT_LABEL} label"
     return 1
+  fi
+  if [[ -n "${_refs}" ]] && ! _checkout_records _records 2>/dev/null; then
+    _valid=false
+    _log_warn reclaim checkout_records_invalid "display=invalid or unreadable checkout record; keeping images"
   fi
   _now="$(date +%s)" || return 1
   _cutoff=$(( _now - _grace_s ))
   while IFS= read -r _ref; do
     [[ -n "${_ref}" && "${_ref}" != *'<none>'* ]] || continue
-    _facts="$(_reclaim_image_facts "${_ref}")" || continue
-    _reclaim_parse_image_facts "${_facts}" _created _path || continue
-    [[ "${_path}" == /* && ! -e "${_path}" ]] || continue
-    _checkout_unclaimed "${_path}" "${_ref%:*}" || continue
-    _users="$(docker ps -aq --filter "ancestor=${_ref}")" || continue
-    [[ -z "${_users}" ]] || continue
-    if [[ "${_ref}" =~ ^base-[a-f0-9]{12}-smoke:latest$ ]]; then
-      _epoch="$(_reclaim_epoch "${_created}")"
-      [[ -n "${_epoch}" ]] || continue
-      (( _epoch < _cutoff )) || continue
-      _victims+=("${_ref}")
-    elif [[ "${_mode}" != auto ]]; then
-      _reclaim_product "${_ref}" "${_path}" "${_mode}" _count _total
+    _scanned=$(( _scanned + 1 ))
+    _reason=""
+    _rc=0
+    _reclaim_image_candidate "${_ref}" "${_mode}" "${_cutoff}" _reason _victims \
+      "${_valid}" _records _count _total || _rc=$?
+    (( _rc != 0 )) || continue
+    _kept=$(( _kept + 1 ))
+    if (( _rc == 2 )); then
+      _unreadable=$(( _unreadable + 1 ))
+    fi
+    if [[ "${_mode}" == prune && -n "${_reason}" ]]; then
+      _log_info reclaim reclaim_image_kept "display=keeping ${_ref}: ${_reason}" \
+        "image=${_ref}" "reason=${_reason}"
     fi
   done <<< "${_refs}"
   if [[ "${_mode}" == stop && "${_count}" -gt 0 ]]; then
     _size="$(_product_size "${_total}")" || return 0
     _log_info reclaim reclaim_product_hint \
-      "display=${_count} product images (${_size}): just docker prune --orphan-projects"
+      "display=${_count} product images (${_size}): just docker prune --orphan-projects" \
+        "count=${_count}" "size=${_size}"
   fi
-  _log_info reclaim reclaim_image_scan "display=${#_victims[@]} orphaned smoke image(s)"
+  _log_info reclaim reclaim_image_scan \
+    "display=${_scanned} labelled images; keeping ${_kept}, ${_unreadable} unreadable" \
+    "scanned=${_scanned}" "kept=${_kept}" "unreadable=${_unreadable}"
   _reclaim_smoke_images "${_victims[@]}"
 }
 

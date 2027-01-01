@@ -8,6 +8,8 @@ Preview with `just docker prune --orphan-projects --dry-run`. Remove
 `--dry-run` to act on the same selection. For deleted checkouts with matching disk records and no containers or other users of the name, remove product images with a matching path hash immediately. Other names get a `docker rmi` suggestion. `stop` only reports candidates. After moving or copying a checkout, run an updated wrapper there before pruning or you may need to rebuild.
 
 Generated builds receive the physical checkout path in `base.checkout.path`.
+The wrapper reserves `BASE_CHECKOUT_PATH` and overrides any custom build
+argument of the same name with the current checkout's physical path.
 Without the wrapper the label defaults to empty. Empty and missing labels
 are ignored. Each checkout has a record under
 `${XDG_STATE_HOME:-~/.local/state}/base/checkouts`. The nearest existing
@@ -15,6 +17,11 @@ parent must be readable and searchable on the recorded mount and filesystem.
 Stopped containers also count as users. The final name segment must match
 at least eight leading SHA-256 digits of the path, with or without a final
 newline. Smoke images retain their grace period and now require a record.
+
+Local records cover only the current user's checkouts. If another user
+shares an image without building it or keeping a container, the collector
+cannot detect that use. They may need to rebuild the image after pruning.
+Their files are unaffected.
 
 ## Interactive TUI
 
