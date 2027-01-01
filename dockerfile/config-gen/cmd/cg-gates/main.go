@@ -14,33 +14,6 @@
 // k=v...`; after the last, `config_gen_gate_coverage_failed` goes to
 // stderr.
 //
-// mutation (base#1467) runs gremlins once on each package
-// buildgate.Map draws from the change manifest and `go list -json -test
-// -deps ./...` of the working directory (a refusal of Map is printed as its
-// cg_event line), with one worker and a timeout coefficient
-// of 10, its report written under <dir>. Two checks judge each package,
-// in order. The first is gremlins' exit status: a non-zero exit fails the
-// package, reason gremlins_failed, and its report is not read, whatever
-// efficacy it holds. The second, after an exit of 0, is the report: the
-// efficacy is its KILLED over KILLED, LIVED and TIMED OUT, each TIMED OUT
-// mutant of a package under 90.0 judged again alone first, never the
-// efficacy figure gremlins writes itself, and a package fails with reason
-// report when there is no report it can read, or below when that efficacy
-// is under 90.0. A package gremlins wrote no report for after printing
-// `No results to report.` and exiting 0 prints `<pkg> no-mutants` and
-// passes. Each other package prints `<pkg> ok efficacy=<e>`, or, failed,
-// `cg_event config_gen_mutation_package_failed pkg=<pkg> reason=<r>
-// [measured=<e> lived=<n> timed_out=<n>]` (buildgate.PackageFailed),
-// which the runner re-emits as a record naming the package.
-// After the last package any failure puts
-// `config_gen_gate_mutation_failed`. Before any package, each
-// package the manifest deletes that the head tree no longer holds prints
-// `removed <pkg>`, and a manifest that maps to no package prints
-// `mutation targets none`. mutation writes every line on stderr, the
-// writer gremlins' own output goes to, and nothing on stdout: on a second
-// pipe a verdict lost its order against gremlins' text and BuildKit put it
-// inside gremlins' unfinished progress line (base#1546).
-//
 // sensitivity (base#1467) checks that each golden file under the corpus
 // root <root> fails every package its tests were handed it by. Each
 // package whose test binary depends on internal/testcorpus runs its tests
@@ -197,6 +170,11 @@ func mutation(args []string, _, stderr io.Writer) int {
 	bad := false
 	for i, rel := range m.Targets {
 		pkg := buildgate.ImportPath(*module, rel)
+		if baseline(stderr, *limit, pkg) != nil {
+			verdict(stderr, "", buildgate.PackageFailed(pkg, "unmutated").String())
+			bad = true
+			continue
+		}
 		out := filepath.Join(*reports, strconv.Itoa(i)+".json")
 		cmd := exec.Command("gremlins", "unleash", "--workers", "1", "--timeout-coefficient", "10",
 			"-o", out, "./"+rel)
@@ -204,7 +182,7 @@ func mutation(args []string, _, stderr io.Writer) int {
 		var said strings.Builder
 		w := io.MultiWriter(stderr, &said)
 		cmd.Stdout, cmd.Stderr = w, w
-		err := cmd.Run()
+		err := runGremlins(cmd, pkgs, *module, pkg)
 		text := said.String()
 		if err != nil {
 			verdict(stderr, text, buildgate.PackageFailed(pkg, "gremlins_failed").String())
@@ -247,20 +225,55 @@ func mutation(args []string, _, stderr io.Writer) int {
 	return exitOK
 }
 
+const mainGoTest = `#!/bin/bash
+args=("$@")
+if [[ $1 == test && ${args[-1]} == "$CG_MODULE" ]]; then
+  args[-1]="$CG_PACKAGE"
+fi
+exec "$CG_GO" "${args[@]}"
+`
+
+func runGremlins(cmd *exec.Cmd, pkgs []buildgate.Package, module, pkg string) error {
+	var err error
+	if slices.ContainsFunc(pkgs, func(p buildgate.Package) bool {
+		return p.ImportPath == pkg && p.Name == "main"
+	}) {
+		var dir string
+		dir, err = os.MkdirTemp("", "cg-gates-")
+		if err == nil {
+			defer func() { _ = os.RemoveAll(dir) }()
+			goPath, lookupErr := exec.LookPath("go")
+			err = errors.Join(lookupErr, os.WriteFile(filepath.Join(dir, "go"), []byte(mainGoTest), 0o700))
+			cmd.Env = append(cmd.Env, "CG_GO="+goPath, "CG_MODULE="+module, "CG_PACKAGE="+pkg,
+				"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		}
+	}
+	if err == nil {
+		err = cmd.Run()
+	}
+	return err
+}
+
+func baseline(w io.Writer, limit time.Duration, pkg string) error {
+	if testAlone(w, limit, pkg) != buildgate.Lived {
+		return fmt.Errorf("%s does not pass unmutated", pkg)
+	}
+	return nil
+}
+
 func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.Verdicts) buildgate.Verdicts {
-	sound := map[string]bool{}
+	sound := map[string]error{}
 	out := v.Rejudge(func(m buildgate.Mutant) string {
 		pkg := "./" + filepath.Join(rel, filepath.Dir(m.File))
-		ok, seen := sound[pkg]
+		err, seen := sound[pkg]
 		if !seen {
-			ok = testAlone(w, limit, pkg) == buildgate.Lived
-			sound[pkg] = ok
+			err = baseline(w, limit, pkg)
+			sound[pkg] = err
 		}
-		if !ok {
-			_, _ = fmt.Fprintf(w, "alone %s %s: %s does not pass unmutated\n", buildgate.TimedOut, m, pkg)
-			return buildgate.TimedOut
+		var overlay string
+		if err == nil {
+			overlay, err = mutantOverlay(rel, dir, m)
 		}
-		overlay, err := mutantOverlay(rel, dir, m)
 		if err != nil {
 			_, _ = fmt.Fprintf(w, "alone %s %s: %v\n", buildgate.TimedOut, m, err)
 			return buildgate.TimedOut
@@ -273,7 +286,7 @@ func judgeAlone(w io.Writer, rel, dir string, limit time.Duration, v buildgate.V
 		return out
 	}
 	for _, pkg := range slices.Sorted(maps.Keys(sound)) {
-		if testAlone(w, limit, pkg) != buildgate.Lived {
+		if baseline(w, limit, pkg) != nil {
 			_, _ = fmt.Fprintf(w, "alone verdicts dropped: %s no longer passes unmutated\n", pkg)
 			return v
 		}
