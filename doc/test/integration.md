@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **945 tests**.
+Integration specs under `test/bats/integration/`: **946 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1743,7 +1743,7 @@ would restore the silence.
 | `test-tools image: the bundled toml-bridge emits the KV lines conf.sh reads (#1222)` | KV is the mode conf.sh actually loads a config through, and it is the one that carries a TYPE decision across the boundary: an unquoted TOML integer has to arrive as the bare digits bash compares, not as a quoted string or a Python repr. |
 | `test-tools image: the bundled toml-bridge refuses malformed TOML under its own name (#1222)` | The case that keeps the two above from being satisfied by anything that merely produces bytes. A real parser REFUSES malformed input and says so under its own name; an interpreter that never started fails too, which is why the message is read and not just the status. |
 
-### test/bats/integration/upgrade_spec.bats (79)
+### test/bats/integration/upgrade_spec.bats (80)
 
 End-to-end verification for `upgrade.sh` driving a real subtree update
 against a fake template remote (bare repo with `v0.9.5` / `v0.9.7` tags on a
@@ -1840,6 +1840,7 @@ run.
 | `upgrade.sh at repo root commits the healed Dockerfile with Git pathspec environment settings (base#2281)` | - |
 | `root upgrade preserves untracked INI files when Git prefix lookup fails (base#2281)` | - |
 | `nested upgrade help respects transcript opt-out with relative FILE_PATH (base#2281)` | - |
+| `nested upgrade help run from the top of the repo resolves relative FILE_PATH from docker/ (base#2281)` | - |
 
 ### test/bats/integration/verify_tag_current_spec.bats (8)
 

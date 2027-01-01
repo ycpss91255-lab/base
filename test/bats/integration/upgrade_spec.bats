@@ -2314,3 +2314,13 @@ EOF
   assert [ ! -e ../log ]
   assert [ ! -e log ]
 }
+
+@test "nested upgrade help run from the top of the repo resolves relative FILE_PATH from docker/ (base#2281)" {
+  _seed_nested_repo
+  cd "$NEST_DIR"
+  printf '[logging]\nwrapper_transcript = false\n' > docker/setup.toml
+  run env -u WRAPPER_TRANSCRIPT FILE_PATH=. ./docker/.base/dist/script/base/upgrade.sh --help
+  assert_success
+  assert [ ! -e log ]
+  assert [ ! -e docker/log ]
+}
