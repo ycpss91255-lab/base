@@ -947,3 +947,217 @@ EOF
   assert_line $'environment\tenv_2\tB=1'
   assert_line $'network\tmode\thost'
 }
+
+@test "setup set replaces a whole multiline basic string and leaves no new key behind (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+env_1 = """A=1\
+y=1 #secret"""
+env_2 = "B=1"
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+env_1 = "A=2"
+env_2 = "B=1"
+EOF
+
+  local -a _keys=(environment.env_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set environment.env_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line $'environment\tenv_1\tA=2'
+  assert_line $'environment\tenv_2\tB=1'
+  refute_line --partial $'environment\ty\t'
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set rewrites a multiline basic string whose continuation is plain text (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+env_1 = """A=1\
+second"""
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+env_1 = "A=2"
+EOF
+
+  local -a _keys=(environment.env_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set environment.env_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set replaces a whole multiline literal string on a scalar key (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+# keep first note
+env_1 = '''
+A=it's \
+y=1 # inner'''
+# keep second note
+env_2 = "B=1" # keep env
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+# keep first note
+env_1 = "A=2"
+# keep second note
+env_2 = "B=1" # keep env
+EOF
+
+  local -a _keys=(environment.env_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set environment.env_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set replaces a whole multiline string that holds a section-like line (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+env_1 = """A=1\
+[network] # note\
+mode = 1 # inner"""
+env_2 = "B=1" # keep env
+
+[network]
+mode = "host" # keep net
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+env_1 = "A=2"
+env_2 = "B=1" # keep env
+
+[network]
+mode = "host" # keep net
+EOF
+
+  local -a _keys=(environment.env_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set environment.env_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set keeps only the comment after the closing quotes of a multiline string on a scalar key (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[environment]
+env_1 = """A=1\
+k=1 # inner""" # keep env
+env_2 = "B=1"
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[environment]
+env_1 = "A=2" # keep env
+env_2 = "B=1"
+EOF
+
+  local -a _keys=(environment.env_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set environment.env_1 A=2 --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set rewrites a watchdog_check whose value holds real newlines (#3135)" {
+  cat > "${TEMP_DIR}/setup.toml" <<'EOF'
+[lifecycle]
+watchdog_check = """
+pgrep -f my_node
+
+pgrep -f my_helper
+"""
+
+[network]
+mode = "host" # keep net
+EOF
+  cp "${TEMP_DIR}/setup.toml" "${TEMP_DIR}/tui.toml"
+  cat > "${TEMP_DIR}/want.toml" <<'EOF'
+[lifecycle]
+watchdog_check = "pgrep -f other"
+
+[network]
+mode = "host" # keep net
+EOF
+
+  local -a _keys=(lifecycle.watchdog_check)
+  local -a _vals=('pgrep -f other')
+  run _write_setup_conf "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/tui.toml" _keys _vals
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/tui.toml"
+  assert_success
+  assert_output ""
+
+  run main set lifecycle.watchdog_check 'pgrep -f other' --base-path "${TEMP_DIR}" -q
+  assert_success
+  run diff -u "${TEMP_DIR}/want.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${TEMP_DIR}/tui.toml" "${TEMP_DIR}/setup.toml"
+  assert_success
+  assert_output ""
+}
