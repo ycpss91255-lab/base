@@ -3338,6 +3338,61 @@ FIXTURE
   assert_output "0"
 }
 
+
+_enable_runtime_template() {
+  awk '
+    /^# FROM .* AS runtime-base$/ { print "FROM devel-base AS builder"; active = 1 }
+    /^# FROM runtime AS runtime-test$/ { active = 1 }
+    /^#+ runtime-test / || /^# # Style \(b\)/ { active = 0 }
+    active { sub(/^# ?/, "") }
+    { print }
+  ' /source/dist/dockerfile/Dockerfile
+}
+
+@test "Enabled runtime stages declare variables before using them" {
+  run _enable_runtime_template
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  assert_line 'USER "${USER}"'
+  local stage defaults sys
+  for stage in sys runtime-base; do
+    defaults="$(awk -v stage="$stage" '
+      /^FROM / { active = ($NF == stage) }
+      active && /^ARG USER_(NAME|GROUP|UID|GID)=/ { print }
+    ' <<< "$output" | sort)"
+    [ "$(grep -c '^ARG ' <<< "$defaults")" -eq 4 ]
+    if [[ "$stage" == sys ]]; then sys="$defaults"; else assert_equal "$defaults" "$sys"; fi
+  done
+  run awk '
+    /^FROM .* AS runtime-base$/ { active = 1; next }
+    !active || /^[[:space:]]*#/ { next }
+    {
+      rest = $0
+      while (match(rest, /\$\{?[[:alpha:]_][[:alnum:]_]*/)) {
+        v = substr(rest, RSTART, RLENGTH)
+        sub(/^\$\{?/, "", v)
+        if (!(v in declared)) print "undeclared: " v
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    /^(ARG|ENV) / { split($2, a, "="); declared[a[1]] = 1 }
+    { sub(/^[[:space:]]*(RUN[[:space:]]+)?if[[:space:]]+/, "") }
+    /^[[:space:]]*[[:alpha:]_][[:alnum:]_]*=/ { split($1, a, "="); declared[a[1]] = 1 }
+  ' <<< "$output"
+  assert_success
+  assert_output ""
+}
+
+@test "Enabled runtime stages pass hadolint" {
+  _enable_runtime_template > "$BATS_TEST_TMPDIR/Dockerfile"
+  run grep '^FROM ' "$BATS_TEST_TMPDIR/Dockerfile"
+  assert_line 'FROM ${BASE_IMAGE} AS runtime-base'
+  assert_line 'FROM runtime AS runtime-test'
+  run hadolint --config /source/dist/.hadolint.yaml "$BATS_TEST_TMPDIR/Dockerfile"
+  assert_success
+  assert_output ""
+}
+
 # why: read from DL3008's own rationale block, and it must name the
 # downstream repos the symlinked config reaches whose Dockerfile predates
 # the manifest
