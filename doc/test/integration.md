@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **928 tests**.
+Integration specs under `test/bats/integration/`: **929 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1519,7 +1519,7 @@ the unit `tui_spec`.
 | `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
 | `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
-### test/bats/integration/init_rollback_spec.bats (9)
+### test/bats/integration/init_rollback_spec.bats (10)
 
 | Test | Description |
 |------|-------------|
@@ -1532,6 +1532,7 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 | `init.sh in docker[1] stages its own files and leaves docker1 alone (base#2281)` | - |
+| `init.sh in docker[1] does not take docker1's tracked build.sh for the untracked one it retired (base#2281)` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (22)
 

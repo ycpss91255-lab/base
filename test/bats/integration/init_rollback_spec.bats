@@ -501,3 +501,32 @@ _seed_template_remote() {
   assert_success
   assert_output $' M docker1/.gitignore\n?? docker1/justfile'
 }
+
+@test "init.sh in docker[1] does not take docker1's tracked build.sh for the untracked one it retired (base#2281)" {
+  _git_init_repo "${CONSUMER}"
+  cd "${CONSUMER}"
+  _seed_subtree 'docker[1]'
+  _seed_consumer_files 'docker[1]'
+  rm 'docker[1]/build.sh'
+  mkdir docker1
+  echo original > docker1/build.sh
+  git add -A
+  git commit -q -m "track nested base and sibling build.sh"
+  ln -s README.md 'docker[1]/build.sh'
+  echo edited > docker1/build.sh
+
+  cd 'docker[1]'
+  run ./.base/dist/script/base/init.sh
+  assert_success
+  assert [ ! -L build.sh ]
+  assert_line --regexp 'git cannot match .*/docker\[1\]/build\.sh$'
+  refute_output --partial "could not stage"
+  cd ..
+  assert_equal "$(cat docker1/build.sh)" edited
+  run git diff --cached --name-only
+  assert_success
+  assert_line 'docker[1]/justfile'
+  run git status --porcelain --untracked-files=all -- docker1
+  assert_success
+  assert_output ' M docker1/build.sh'
+}
