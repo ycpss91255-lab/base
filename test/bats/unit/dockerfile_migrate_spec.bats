@@ -4593,3 +4593,8 @@ _check_smoke_copy() {
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\\n# end\n' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\\n' code
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ /out/\\' $'FROM alpine AS build\nCOPY @new/shared/ /out/\nCOPY @new/build/ /out/\\'
 }
+
+@test "smoke COPY requires both JSON delimiters to treat a bracket as JSON (#3129)" {
+  _check_smoke_copy $'COPY ["x-z"]*.txt @old/a.bats /out/\n' $'COPY ["x-z"]*.txt @new/shared/a.bats /out/\n'
+  _check_smoke_copy $'COPY [x-z]*.txt @old/a.bats /out/[x]\n' $'COPY [x-z]*.txt @new/shared/a.bats /out/[x]\n'
+}
