@@ -4934,6 +4934,15 @@ _check_local_aliases() {
   _check_smoke_copy "$_input" "${_input/@old/@new/shared}" gap
 }
 
+@test "smoke COPY guards missing and nested sources beside rewritable ones (#3129)" {
+  local _src _copy=$'# note \\\nCOPY @old/a.bats /a\n' _new=$'# note \\\nCOPY @new/shared/a.bats /a\n' _tail
+  for _src in @old/missing.bats @old/sub/; do
+    _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats '"$_src"$' /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats '"$_src"$' /out/\n' gap
+  done
+  _tail=$'COPY \\\n# note\n  @old/*.bats /g/\n'
+  _check_smoke_copy "$_copy$_tail" "$_new$_tail" gap
+}
+
 @test "smoke COPY rewrites continued explicit file lists (#3129)" {
   _check_smoke_copy $'COPY \\\n# note\n  @old/a.bats @old/b.bats /out/\n' $'COPY \\\n# note\n  @new/shared/a.bats @new/shared/b.bats /out/\n'
 }

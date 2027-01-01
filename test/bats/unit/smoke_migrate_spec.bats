@@ -725,6 +725,36 @@ _check_smoke_move() {
   done
 }
 
+@test "smoke tree guards missing and nested sources beside rewritable ones (#3129)" {
+  local _src _input
+  for _src in test/smoke/missing.bats 'test/smoke/a.bats test/smoke/missing.bats' test/smoke/sub/; do
+    _input=$'COPY \\\n# note\n  '"$_src"$' /out/\n'
+    _check_smoke_move "$_input" "$_input" decline
+  done
+  _input=$'# note \\\nCOPY test/smoke/a.bats /a\nCOPY \\\n# note\n  test/smoke/*.bats /g/\n'
+  _check_smoke_move "$_input" "$_input" decline
+}
+
+@test "smoke tree stays when the rewrite cannot place a new source (#3129)" {
+  local _df="${TEMP_DIR}/Dockerfile" _src
+  _seed_flat a b
+  mkdir -p "${TEMP_DIR}/test/smoke/sub" "${TEMP_DIR}/test/bats/smoke/devel-test"
+  printf 'nested\n' > "${TEMP_DIR}/test/smoke/sub/c.bats"
+  printf 'stage\n' > "${TEMP_DIR}/test/bats/smoke/devel-test/a.bats"
+  cp -R "${TEMP_DIR}/test" "${TEMP_DIR}/before"
+  for _src in test/smoke/sub/ test/smoke/a.bats; do
+    printf 'COPY \\\n# note\n  %s /out/\n' "${_src}" > "${_df}"
+    cp "${_df}" "${_df}.want"
+    run bash -c "$(_src_both); _migrate_smoke_tree '${TEMP_DIR}'"
+    assert_success
+    assert_output --partial 'MIGRATION DECLINED'
+    diff -r "${TEMP_DIR}/before" "${TEMP_DIR}/test"
+    run bash -c "$(_src_both); _migrate_repo_smoke_copy_apply '${_df}'"
+    assert_success
+    diff -u "${_df}.want" "${_df}"
+  done
+}
+
 @test "smoke tree rewrites continued explicit file lists (#3129)" {
   _check_smoke_move $'COPY \\\n# note\n  test/smoke/a.bats test/smoke/b.bats /out/\n' $'COPY \\\n# note\n  test/bats/smoke/shared/a.bats test/bats/smoke/shared/b.bats /out/\n'
 }
