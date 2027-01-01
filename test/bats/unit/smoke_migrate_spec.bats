@@ -519,3 +519,83 @@ _check_smoke_move() {
     _check_smoke_move "${_input}" "${_input/test\/smoke/test/bats/smoke/shared}"
   done
 }
+
+@test "smoke tree normalizes ././test/smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "././test/smoke/a.bats" /b\n'
+    $'COPY ["././test/smoke/a.bats", "/b"]\n'
+    $'ADD ././test/smoke/ /b/\n'
+    $'ONBUILD COPY ././test/smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=././test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree normalizes //test/smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "//test/smoke/a.bats" /b\n'
+    $'COPY ["//test/smoke/a.bats", "/b"]\n'
+    $'ADD //test/smoke/ /b/\n'
+    $'ONBUILD COPY //test/smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=//test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree normalizes test/./smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "test/./smoke/a.bats" /b\n'
+    $'COPY ["test/./smoke/a.bats", "/b"]\n'
+    $'ADD test/./smoke/ /b/\n'
+    $'ONBUILD COPY test/./smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=test/./smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree normalizes ./test/../test/smoke (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  local -a _refs=(
+    $'COPY "./test/../test/smoke/a.bats" /b\n'
+    $'COPY ["./test/../test/smoke/a.bats", "/b"]\n'
+    $'ADD ./test/../test/smoke/ /b/\n'
+    $'ONBUILD COPY ./test/../test/smoke/ /b/\n'
+    $'RUN --mount=type=bind,source=./test/../test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree unescapes local paths (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n'
+  local -a _refs=(
+    $'ADD test//smoke/ /b/\n'
+    $'COPY test/smo\\ke/a.bats /b\n'
+    $'ADD \'test/./smoke\' /b/\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+  done
+}
+
+@test "smoke tree keeps distinct normalized paths (#3129)" {
+  local _ref _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  local -a _refs=(
+    $'ADD ././xbase/test/smoke /b/\n'
+    $'COPY test/./smoke_helpers /b/\n'
+    $'RUN --mount=source=.base//test/smoke,target=/m true\n'
+  )
+  for _ref in "${_refs[@]}"; do
+    _check_smoke_move "$_copy$_ref" "$_new$_ref"
+  done
+}
