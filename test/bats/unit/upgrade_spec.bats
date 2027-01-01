@@ -1507,3 +1507,75 @@ _check_empty_version() {
 @test "just base upgrade preserves the distinction between an empty and omitted version (#2883)" {
   _check_empty_version just base upgrade
 }
+
+_assert_empty_extra() {
+  _run_main "$@" ""
+  assert_failure 1
+  assert_equal "$(cat "${TEMP_DIR}/calls")" ""
+  refute_output --partial "Usage:"
+  assert_output --partial "upgrade_unknown_arg Unknown argument: ''"
+}
+
+@test "main: quotes an empty argument after v0.43.0 before dispatch (#2637)" {
+  _assert_empty_extra v0.43.0
+}
+
+@test "main: quotes an empty argument after --lang en v0.43.0 before dispatch (#2637)" {
+  _assert_empty_extra --lang en v0.43.0
+}
+
+@test "main: quotes an empty argument after --lang zh-TW v0.43.0 before dispatch (#2637)" {
+  _assert_empty_extra --lang zh-TW v0.43.0
+}
+
+@test "main: quotes an empty argument after --lang zh-CN v0.43.0 before dispatch (#2637)" {
+  _assert_empty_extra --lang zh-CN v0.43.0
+}
+
+@test "main: quotes an empty argument after --lang ja v0.43.0 before dispatch (#2637)" {
+  _assert_empty_extra --lang ja v0.43.0
+}
+
+@test "main: quotes an empty argument after --check before dispatch (#2637)" {
+  _assert_empty_extra --check
+}
+
+@test "main: quotes an empty argument after --gen-conf before dispatch (#2637)" {
+  _assert_empty_extra --gen-conf
+}
+
+@test "main: quotes an empty argument after --gen-conf --force before dispatch (#2637)" {
+  _assert_empty_extra --gen-conf --force
+}
+
+@test "main: quotes an empty argument after --help before dispatch (#2637)" {
+  _assert_empty_extra --help
+}
+
+@test "upgrade.sh v0.43.0 quotes a trailing empty argument (#2637)" {
+  _setup_gen_conf_consumer
+  run ./.base/dist/script/base/upgrade.sh v0.43.0 ""
+  assert_failure 1
+  assert_output --partial "Unknown argument: ''"
+}
+
+@test "upgrade.sh --check quotes a trailing empty argument (#2637)" {
+  _setup_gen_conf_consumer
+  run ./.base/dist/script/base/upgrade.sh --check ""
+  assert_failure 2
+  assert_output --partial "Unknown argument: ''"
+}
+
+@test "just base upgrade v0.43.0 quotes a trailing empty argument (#2637)" {
+  _setup_gen_conf_consumer
+  run just base upgrade v0.43.0 ""
+  assert_failure 1
+  assert_output --partial "Unknown argument: ''"
+}
+
+@test "just base upgrade --check quotes a trailing empty argument (#2637)" {
+  _setup_gen_conf_consumer
+  run just base upgrade --check ""
+  assert_failure 2
+  assert_output --partial "Unknown argument: ''"
+}
