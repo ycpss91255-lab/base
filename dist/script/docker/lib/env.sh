@@ -201,8 +201,8 @@ _load_env() {
 
 _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
-  declare -gA _wrapper_child_env=()
   [[ -f "${_env_file}" ]] || return 0
+  declare -gA _wrapper_child_env=()
   _load_env "${_env_file}" "" "${2-}"
 }
 
