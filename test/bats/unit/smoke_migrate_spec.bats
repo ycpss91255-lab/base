@@ -391,3 +391,19 @@ _check_smoke_move() {
   _check_smoke_move $'copy test/smoke/a.bats /a\nCOPY ["test/smoke/a.bats", "/b"]\n' $'copy test/smoke/a.bats /a\nCOPY ["test/smoke/a.bats", "/b"]\n' decline
   _check_smoke_move $'COPY test/smoke/b.bats /b\ncopy test/smoke/a.bats /a\n' $'COPY test/bats/smoke/shared/b.bats /b\ncopy test/bats/smoke/shared/a.bats /a\n'
 }
+
+@test "smoke tree protects mixed local references (#3129)" {
+  local _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _other _input
+  for _other in 'COPY ["test/smoke/a.bats", "/b"]' 'ADD test/smoke/ /b/' 'ONBUILD COPY test/smoke/ /b/' 'RUN --mount=type=bind,source=test/smoke,target=/b true'; do
+    _input="${_copy}${_other}"
+    _check_smoke_move "${_input}" "${_input}" decline
+  done
+  for _other in 'COPY payload test/smoke/' 'COPY --from=other test/smoke/ /b/'; do
+    _input=$'COPY \\\n\n  test/smoke/a.bats /a\n'"${_other}"
+    _check_smoke_move "${_input}" "${_input}" keep
+  done
+  _input="${_copy}# ADD test/smoke/ /b/"
+  _check_smoke_move "${_input}" "${_input/test\/smoke/test/bats/smoke/shared}"
+  _input=$'COPY test/smoke/a.bats /a\nADD test/smoke/ /b/\n'
+  _check_smoke_move "${_input}" "${_input/test\/smoke/test/bats/smoke/shared}"
+}

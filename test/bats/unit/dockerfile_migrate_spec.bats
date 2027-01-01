@@ -4381,6 +4381,12 @@ _check_smoke_copy() {
       fi
       mkdir -p "${TEMP_DIR}/${_new}"/{shared,build}
       touch "${TEMP_DIR}/${_new}/shared/"{a,b}.bats
+      if [[ "${3:-}" == protect ]]; then
+        _expected="$2" _mode=rewrite
+        if [[ "${_mig}" == repo_smoke_copy ]]; then
+          _expected="$1" _mode=warn
+        fi
+      fi
       for _eol in $'\n' $'\r\n' $'\r\r\n'; do
         _smoke_bytes "${_input}" > "${DF}"
         _smoke_bytes "${_expected}" > "${DF}.want"
@@ -4563,4 +4569,11 @@ _check_smoke_copy() {
 @test "smoke COPY requires uppercase COPY to trigger migration (#3129)" {
   _check_smoke_copy $'copy @old/a.bats /a\n'
   _check_smoke_copy $'COPY @old/b.bats /b\ncopy @old/a.bats /a\n' $'COPY @new/shared/b.bats /b\ncopy @new/shared/a.bats /a\n'
+}
+
+@test "smoke COPY protects mixed repo references but migrates base sources (#3129)" {
+  local _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _other
+  for _other in 'COPY ["@old/a.bats", "/b"]' 'ADD @old/ /b/' 'ONBUILD COPY @old/ /b/' 'RUN --mount=type=bind,source=@old,target=/b true'; do
+    _check_smoke_copy "${_copy}${_other}" "${_copy/@old/@new/shared}${_other}" protect
+  done
 }
