@@ -759,3 +759,10 @@ HOOK
   _assert_line_has "docker rmi ${_listed}"
   assert_equal "$(cat "${DOCKER_DB}/settings")" 'unix:///configured.sock unset unset'
 }
+
+@test "the image sweep refuses an empty grace and keeps a recent smoke image (base#1598)" {
+  _gone_smoke 60
+  run bash -c 'source /source/dist/script/docker/lib/project_reclaim.sh; _reclaim_orphan_images ""'
+  _assert_removed
+  assert_failure
+}

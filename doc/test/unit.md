@@ -3956,7 +3956,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (52)
+### test/bats/unit/downstream_image_reclaim_spec.bats (53)
 
 | Test | Description |
 |------|-------------|
@@ -4012,6 +4012,7 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `project prune explains a checkout path that is now a broken link (base#1598)` | - |
 | `automatic prune exports generated settings to hooks while keeping caller mode and grace (base#1598)` | - |
 | `manual prune exports generated settings but keeps the default mode and grace and its own count (base#1598)` | - |
+| `the image sweep refuses an empty grace and keeps a recent smoke image (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
