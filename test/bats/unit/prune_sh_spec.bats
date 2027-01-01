@@ -942,3 +942,18 @@ EOS
   assert_success
   [[ -f "${DOCKER_RMI_LOG}.queried" ]]
 }
+
+@test "worktree prune keeps an image in the workspace selected by the pre-prune hook (base#1598)" {
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  export SANDBOX TEMP_DIR DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  mkdir -p "${TEMP_DIR}/live/worktree/repo-99" "${SANDBOX}/script/hooks/pre"
+  cat > "${SANDBOX}/script/hooks/pre/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf 'WS_PATH=%s/live\nDOCKER_HUB_USER=tester\n' "${TEMP_DIR}" > "${SANDBOX}/.env.generated"
+HOOK
+  chmod +x "${SANDBOX}/script/hooks/pre/prune.sh"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  assert_output --partial "No worktree orphans found."
+}
