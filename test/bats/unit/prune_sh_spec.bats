@@ -957,3 +957,33 @@ HOOK
   assert_success
   assert_output --partial "No worktree orphans found."
 }
+
+_log_docker_calls() {
+  export DOCKER_CALLS="${TEMP_DIR}/docker-calls"
+  : > "${DOCKER_CALLS}"
+  mv "${BIN_DIR}/docker" "${BIN_DIR}/quiet-docker"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_CALLS}"
+exec quiet-docker "$@"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+@test "prune stops before any cleanup when the pre-prune hook leaves malformed settings (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree" "${SANDBOX}/script/hooks/pre"
+  _orphans_setup_stub "${TEMP_DIR}/ws" tester
+  _log_docker_calls
+  export SANDBOX LOG_FORMAT=json DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  cat > "${SANDBOX}/script/hooks/pre/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+echo 'broken line' >> "${SANDBOX}/.env.generated"
+HOOK
+  chmod +x "${SANDBOX}/script/hooks/pre/prune.sh"
+  run bash "${SANDBOX}/prune.sh" --images --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_failure
+  assert_output --partial env_line_invalid
+  run grep -w prune "${DOCKER_CALLS}"
+  assert_output ""
+}
