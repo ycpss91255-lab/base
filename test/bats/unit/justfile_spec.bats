@@ -491,7 +491,7 @@ _copy_justfiles_without_run_on_comments() {
     mkdir -p "${_copy%/*}"
     awk '
       function flush(  i) {
-        if (n < 2 || block[n - 1] ~ /^#[[:space:]]*$/ || block[n - 1] ~ /[.!?:][")`\047]*$/)
+        if (n < 2 || block[n - 1] ~ /^#[[:space:]]*$/ || block[n - 1] ~ /[.!?][")`\047]*$/)
           for (i = 1; i <= n; i++) print block[i]
         n = 0
       }
