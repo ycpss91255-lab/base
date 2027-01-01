@@ -1518,3 +1518,13 @@ _huge_index() {
   _assert_in LAST "${_NEW}"
   _assert_in thousand "${_NEW}"
 }
+
+@test "apply preserves previous files when interrupted at an earlier replacement (base#2853)" {
+  local _root="${TEMP_DIR}" _step
+  for _step in .env.generated .env; do
+    TEMP_DIR="${_root}/${_step}"
+    rm -f "${BATS_TEST_TMPDIR}/sent"
+    _interrupt_replacement TERM "${_step}"
+  done
+  TEMP_DIR="${_root}"
+}
