@@ -183,3 +183,45 @@ _assert_settings_named_once() {
   grep -Fx 'IPC_MODE=shareable' .env.generated
   _assert_both_named
 }
+
+@test "build retries rejected local settings only after inputs change (base#2853)" {
+  _set_up
+  _old_unconvertible
+  _wrapper_ok build
+  _assert_settings_named_once
+  echo '# manual' >> compose.yaml
+  run bash script/setup.sh check-drift
+  assert_success
+  _assert_settings_named_once
+  _wrapper_ok build
+  _assert_settings_named_once
+  grep -Fx '# manual' compose.yaml
+  printf '[network]\nipc = "shareable"\n' > setup.toml
+  _wrapper_ok build
+  _assert_settings_named_once
+  grep -Fx 'IPC_MODE=shareable' .env.generated
+  _old
+  _wrapper_ok build
+  _assert_converted
+}
+
+@test "run retries rejected local settings only after inputs change (base#2853)" {
+  _set_up
+  _old_unconvertible
+  _wrapper_ok run
+  _assert_settings_named_once
+  echo '# manual' >> compose.yaml
+  run bash script/setup.sh check-drift
+  assert_success
+  _assert_settings_named_once
+  _wrapper_ok run
+  _assert_settings_named_once
+  grep -Fx '# manual' compose.yaml
+  printf '[network]\nipc = "shareable"\n' > setup.toml
+  _wrapper_ok run
+  _assert_settings_named_once
+  grep -Fx 'IPC_MODE=shareable' .env.generated
+  _old
+  _wrapper_ok run
+  _assert_converted
+}
