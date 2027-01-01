@@ -12580,6 +12580,36 @@ wrong reason.
 | `prune.sh -y --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
 | `prune.sh --dry-run changes nothing when .env.generated has DRY_RUN=false and ASSUME_YES=true (#3140)` | - |
 
+### test/bats/unit/wrapper_env_clash_options_spec.bats (25)
+
+| Test | Description |
+|------|-------------|
+| `prune.sh still asks before removing images when .env.generated has ASSUME_YES=true (#3140)` | - |
+| `prune.sh -y does not ask when .env.generated has ASSUME_YES=false (#3140)` | - |
+| `prune.sh keeps its own owner when .env.generated has OWNER_OVERRIDE (#3140)` | - |
+| `stop.sh does not prune when .env.generated has DO_PRUNE=true (#3140)` | - |
+| `stop.sh --prune prunes when .env.generated has DO_PRUNE=false (#3140)` | - |
+| `stop.sh passes no extra down arguments when .env.generated has PASSTHROUGH (#3140)` | - |
+| `stop.sh does not list containers when .env.generated has VERBOSE=true (#3140)` | - |
+| `build.sh builds the requested target when .env.generated has TARGET=devel (#3140)` | - |
+| `run.sh runs the requested target when .env.generated has TARGET=devel (#3140)` | - |
+| `exec.sh enters the requested target when .env.generated has TARGET=devel (#3140)` | - |
+| `build.sh, run.sh and exec.sh keep the default target when .env.generated has TARGET=runtime (#3140)` | - |
+| `build.sh uses the cache when .env.generated has NO_CACHE=true (#3140)` | - |
+| `build.sh --no-cache skips the cache when .env.generated has NO_CACHE=false (#3140)` | - |
+| `build.sh removes the replaced image when .env.generated has NO_PRUNE=true (#3140)` | - |
+| `build.sh --no-prune keeps the replaced image when .env.generated has NO_PRUNE=false (#3140)` | - |
+| `build.sh keeps the test-tools image when .env.generated has CLEAN_TOOLS=true (#3140)` | - |
+| `build.sh --clean-tools removes the test-tools image when .env.generated has CLEAN_TOOLS=false (#3140)` | - |
+| `run.sh -d stays in the background when .env.generated has DETACH=false (#3140)` | - |
+| `run.sh stays in the foreground when .env.generated has DETACH=true (#3140)` | - |
+| `run.sh removes the container on exit when .env.generated has NO_RM=true (#3140)` | - |
+| `run.sh --no-rm keeps the container when .env.generated has NO_RM=false (#3140)` | - |
+| `run.sh runs build.sh test only when --build is given, whatever PRE_BUILD .env.generated has (#3140)` | - |
+| `run.sh opens bash when .env.generated has CMD_ARGS (#3140)` | - |
+| `docker compose sees the configured value over the caller's for names the wrappers use (#3140)` | - |
+| `values the wrappers read from .env.generated win over the caller's environment (#3140)` | - |
+
 ### test/bats/unit/wrapper_env_clash_real_run_spec.bats (6)
 
 | Test | Description |
