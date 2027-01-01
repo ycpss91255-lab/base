@@ -137,3 +137,17 @@ _assert_not_converted_named() {
   _wrapper_ok run
   _assert_both_named
 }
+
+@test "build goes on and names the settings of a .setup.conf.local it cannot convert (base#2853)" {
+  _set_up
+  _old_unconvertible
+  _wrapper_ok build
+  _assert_not_converted_named
+}
+
+@test "run goes on and names the settings of a .setup.conf.local it cannot convert (base#2853)" {
+  _set_up
+  _old_unconvertible
+  _wrapper_ok run
+  _assert_not_converted_named
+}
