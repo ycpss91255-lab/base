@@ -2611,14 +2611,14 @@ PATH answers `go list` and `go test` from canned files here.
 | `coverage.sh: an empty record, a blank-line record and no argument are refused with reason corpus_root_missing before go runs (base#1468)` | A record that exists but is empty, a record holding only a blank line, and no argument at all deliver no root either. Each must stop at the same guard as a missing file, before go runs; a check that only asks whether the file exists passes the first two, and under set -u an unset variable exits without the refusal line (base#1468). Without the guard this listing reads reason=test_failed pkg=m/a. |
 | `coverage.sh: every go test receives the corpus root record as -ldflags=-X (base#1468)` | Validating the record and then dropping it leaves every go test with an empty testcorpus root, which reads as test_failed in the real image. The validated root has to reach each package's go test as one -ldflags -X token (base#1468). The expected token is the record line verbatim. |
 
-### test/bats/unit/config_gen_digest_spec.bats (6)
+### test/bats/unit/config_gen_digest_spec.bats (9)
 
 the shell shim compares ${tag#*:} of `tool_image_derive config_gen` against
 the digest stamped into the test-tools image. The three build paths of that
 image call this script instead of each deriving the digest, so the script
-must print exactly that value, move with the config-gen sources and stay put
-for everything else, and refuse (empty stdout, non-zero) when no digest can
-be derived.
+must print exactly that value, move with production inputs and stay put for
+everything else, and refuse (empty stdout, non-zero) when no digest can be
+derived.
 
 The subtree is a scratch tree so the script runs against a seeded one. The
 config-gen inputs in it are a small FIXED synthetic set, not a copy of the
@@ -2630,11 +2630,14 @@ Unit level (ADR-00000018).
 | Test | Description |
 |------|-------------|
 | `config_gen_digest: prints the 12 hex of config-gen:<digest>, one line, exit 0` | acceptance 1. One line, 12 lowercase hex, exit 0, equal to the digest pinned in WANT_DIGEST for the fixed synthetic tree. |
-| `config_gen_digest: a content edit under dockerfile/config-gen changes the value` | acceptance 2. The digest follows the config-gen sources and nothing else. |
+| `config_gen_digest: a content edit under dockerfile/config-gen changes the value` | acceptance 2. The digest follows production inputs. |
 | `config_gen_digest: a content edit of Dockerfile.config-gen changes the value` | acceptance 2. Dockerfile.config-gen itself is a digest input, so a content edit of it must change the value. |
 | `config_gen_digest: editing Dockerfile.test-tools or a file under script/ leaves the value` | acceptance 2. Dockerfile.test-tools and script/ are not digest inputs, so editing them must leave the value unchanged. |
 | `config_gen_digest: no Dockerfile.config-gen prints nothing, exits non-zero, forwards the refusal` | acceptance 3. No derivable digest: nothing on stdout, non-zero, and the library's refusal reaches stderr unchanged. |
 | `config_gen_digest: an extra testdata file in the live checkout does not move the digest` | base#2104. The spec must not read the live dockerfile/config-gen: a checkout whose dockerfile/ holds an extra testdata file gives the same pinned digest. |
+| `config_gen_digest: production files and near matches still change the digest` | - |
+| `config_gen_digest: an unreadable production file beside testdata and Go tests refuses the digest` | - |
+| `config_gen_digest: adding or editing root and nested testdata and Go tests preserves the digest` | - |
 
 ### test/bats/unit/config_gen_floors_base_spec.bats (3)
 
@@ -7374,7 +7377,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (64)
+### test/bats/unit/release_test_tools_yaml_spec.bats (69)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -7390,7 +7393,7 @@ alone.
 2. **Main push** (P2) -- multi-arch `:main` rolling tag, pulled by
 self-test.yaml's Obtain step to skip from-source rebuilds. Its paths filter
 holds back the merges that change nothing the image is built from, and is
-itself held to the set derived from the Dockerfile's own COPY lines.
+checked against COPY sources and the config-gen digest.
 
 3. **workflow_dispatch** -- no tag set of its own: it resolves by the ref it
 was dispatched from (main takes the `:main` arm, a `v*` tag takes the tag
@@ -7489,6 +7492,11 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch selects the digest whose content equals matrix.platform (base#1849)` | the job has to test the digest built for ITS platform, and refuse when none matches rather than pull nothing (base#1849). |
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
+| `config-gen: production Go embeds cannot depend on excluded files` | - |
+| `config-gen: embeds of production files and embeds in Go tests are accepted` | - |
+| `release-test-tools.yaml: last match wins and unsupported patterns report BUG` | - |
+| `release-test-tools.yaml: every real config-gen file agrees with the digest` | - |
+| `release-test-tools.yaml: publish production inputs and skip root and nested config-gen tests` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
@@ -10936,7 +10944,7 @@ handing the extractor exactly them.
 | `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
 | `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
 
-### test/bats/unit/tool_image_spec.bats (15)
+### test/bats/unit/tool_image_spec.bats (16)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -10964,6 +10972,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: a failed build whose image is still absent stays <ns>_build_failed` | the re-inspect must not turn every failure into success: when the image is still absent after the failed build the refusal is the unchanged <ns>_build_failed with status 1 (base#2320). |
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |
+| `tool-image: toml_bridge includes copied testdata and Go tests in its tag` | - |
 | `tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree` | the bridge's functions are wrappers over the helper, so the bridge and the helper name the same tag. |
 | `tool-image: memo variable _ns receives the derived tag and memoises (#1475)` | - |
 | `tool-image: memo variable _override receives the derived tag and memoises (#1475)` | - |
