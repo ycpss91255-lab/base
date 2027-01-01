@@ -654,3 +654,11 @@ EOS
   _assert_removed
   assert_success
 }
+
+@test "project prune explains a nonempty relative checkout label in both modes (base#1598)" {
+  _image alice/relative:devel relative/path
+  _prune --dry-run
+  _assert_retained alice/relative:devel 'relative|absolute|invalid|path|label'
+  _prune
+  _assert_retained alice/relative:devel 'relative|absolute|invalid|path|label'
+}
