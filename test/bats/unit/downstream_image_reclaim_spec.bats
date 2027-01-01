@@ -719,3 +719,23 @@ EOS
     _assert_retained "${REF}" 'link|target|cannot (confirm|resolve|tell)|not .*confirm'
   done
 }
+
+@test "automatic prune exports generated settings to hooks while keeping caller mode and grace (base#1598)" {
+  _gone_image product
+  local _product="${REF}"
+  _gone_smoke 28800
+  export BASE_RECLAIM_AUTO=true BASE_RECLAIM_GRACE=12h
+  unset DOCKER_HOST
+  printf '%s\n' BASE_RECLAIM_AUTO=false BASE_RECLAIM_GRACE=1s DOCKER_HOST=unix:///configured.sock >> "${RUNNER}/.env.generated"
+  mkdir -p "${RUNNER}/script/hooks/post"
+  cat > "${RUNNER}/script/hooks/post/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '%s %s %s\n' "${DOCKER_HOST:-unset}" "${BASE_RECLAIM_AUTO:-unset}" "${BASE_RECLAIM_GRACE:-unset}" > "${DOCKER_DB}/settings"
+HOOK
+  chmod +x "${RUNNER}/script/hooks/post/prune.sh"
+  _prune
+  _assert_removed
+  assert_success
+  refute_output --partial "${_product}"
+  assert_equal "$(cat "${DOCKER_DB}/settings")" 'unix:///configured.sock true 12h'
+}
