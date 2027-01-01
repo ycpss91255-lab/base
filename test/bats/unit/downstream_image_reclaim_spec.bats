@@ -479,3 +479,20 @@ _sweep() {
   assert_line --regexp '2 (labelled |labeled )?image|scanned[ =:]+2'
   assert_line --regexp 'keeping 1|1 kept|kept[ =:]+1|1 retained'
 }
+
+@test "prune warns once about damaged or unknown records and keeps products (base#1598)" {
+  _gone_image first
+  local _file _bad
+  _file="$(find "${XDG_STATE_HOME}" -type f)"
+  _gone_image second
+  _bad="${_file%/*}/unknown"
+  touch "${_bad}"
+  _prune
+  _assert_removed
+  assert_equal "$(grep -Eic 'warn.*(unknown|invalid|unrecognized|unexpected|malformed|bad)' <<< "${output}")" 1
+  rm "${_bad}"
+  echo garbage > "${_file}"
+  _prune
+  _assert_removed
+  assert_equal "$(grep -Eic 'warn.*(invalid|damaged|corrupt|malformed|bad|incomplete)' <<< "${output}")" 1
+}
