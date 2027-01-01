@@ -1294,12 +1294,6 @@ _init_existing_repo() {
   _init_arm_rollback
   _log "Existing repo detected (Dockerfile found)"
   _migrate_legacy_setup_conf "${REPO_ROOT}" "${TEMPLATE_DIR}/dist"
-  # INI-to-TOML format migration of the repo's OWN configuration
-  # (ADR-00000037). Runs AFTER the legacy setup.conf relocation above,
-  # which is what ensures the INI file is at the repo root. Gated on the
-  # source existing and the target NOT existing, so it is a no-op on a
-  # repo that already carries setup.toml.
-  #
   # A declined conversion stops the resync. Everything after this point
   # ends in `main` calling setup, which seeds a `setup.toml` from the
   # template defaults -- and that seeded file satisfies the migration's
@@ -1308,7 +1302,11 @@ _init_existing_repo() {
   # run either. The refusal names the file and what the parser objected
   # to; the rollback trap armed above puts back what the resync had
   # already rewritten.
-  _migrate_ini_to_toml "${REPO_ROOT}" \
+  local _defer_ini=0
+  if _init_defer_env; then
+    _defer_ini=1
+  fi
+  _migrate_ini_to_toml "${REPO_ROOT}" "${_defer_ini}" \
     || _error "the INI-to-TOML migration above declined, and the resync stops here rather than letting setup seed a setup.toml from the template defaults over a configuration that is still only INI. Nothing after this point ran. Resolve the file the refusal names, then re-run."
   # The sibling converter `_migrate_env_local_to_toml` is deliberately
   # NOT called here yet (base#1163). It moves the operator's `.env.local`
@@ -1971,7 +1969,7 @@ _call_setup() {
   if _init_defer_env; then
     _defer=1
   fi
-  if ! _INIT_DEFER_ENV="${_defer}" SETUP_LANG="${_LANG:-${SETUP_LANG:-}}" \
+  if ! _BASE_INIT_APPLY=1 _INIT_DEFER_ENV="${_defer}" SETUP_LANG="${_LANG:-${SETUP_LANG:-}}" \
       bash "${_setup}" apply --base-path "${REPO_ROOT}" >/dev/null; then
     _log "WARNING: setup.sh exited non-zero; inspect manually and rerun just docker setup apply"
   fi
