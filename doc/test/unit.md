@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (66)
+### test/bats/unit/setup_local_conf_handover_spec.bats (69)
 
 | Test | Description |
 |------|-------------|
@@ -9377,6 +9377,9 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply respects --gui off during conversion without extra X11 writes (base#2853)` | - |
 | `apply respects --gui force --no-x11-cookie during conversion without extra X11 writes (base#2853)` | - |
 | `apply respects SETUP_GUI during conversion without extra X11 writes (base#2853)` | - |
+| `apply stops cleanly on HUP during conversion (base#2853)` | - |
+| `apply stops cleanly on INT during conversion (base#2853)` | - |
+| `apply stops cleanly on TERM during conversion (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 

@@ -850,3 +850,48 @@ _cookie_count() {
 @test "apply respects SETUP_GUI during conversion without extra X11 writes (base#2853)" {
   _cookie_count 1
 }
+
+_interrupt_conversion() {
+  export TEMP_DIR BATS_TEST_TMPDIR
+  local _signal="$1"
+  export _signal
+  _old_shm
+  cp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/team"
+  mv() {
+    if [[ "${!#}" == */setup.local.toml && "${!#}" != "${TEMP_DIR}/setup.local.toml" ]]; then
+      dirname "${!#}" > "${BATS_TEST_TMPDIR}/stage"
+      kill -s "${_signal}" "${BASHPID}"
+    fi
+    command mv "$@"
+  }
+  export -f mv
+  run env --default-signal=INT bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    toml_bridge_parse() {
+      local _file="$1"
+      shift
+      /usr/local/bin/toml-bridge "$@" < "${_file}"
+    }
+    main "$@"
+  ' _ apply --base-path "${TEMP_DIR}"
+  assert [ -s "${BATS_TEST_TMPDIR}/stage" ]
+  assert_failure
+  assert [ ! -e "$(cat "${BATS_TEST_TMPDIR}/stage")" ]
+  assert [ ! -e "${TEMP_DIR}/compose.yaml" ]
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  _assert_untouched
+  run cmp "${TEMP_DIR}/setup.toml" "${BATS_TEST_TMPDIR}/team"
+  assert_success
+}
+
+@test "apply stops cleanly on HUP during conversion (base#2853)" {
+  _interrupt_conversion HUP
+}
+
+@test "apply stops cleanly on INT during conversion (base#2853)" {
+  _interrupt_conversion INT
+}
+
+@test "apply stops cleanly on TERM during conversion (base#2853)" {
+  _interrupt_conversion TERM
+}
