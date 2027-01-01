@@ -2166,3 +2166,18 @@ EOF
   assert_output "?? compose.yaml"
   assert_equal "$(cat compose.yaml)" "mine"
 }
+
+@test "upgrade.sh omits the remote URL from the non-conflict pull error (base#2281)" {
+  cd "${DOWN_DIR}"
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://fixture-user:fixture-pass@localhost${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.9
+  assert_failure 1
+  _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+  local _record
+  _record="$(grep -F '"body":"upgrade_subtree_pull_failed"' <<< "${output}")"
+  [[ "${_record}" == *"not a conflict"* ]]
+  [[ "${_record}" == *"git message above"* ]]
+  [[ "${_record}" == *uncommitted* && "${_record}" == *network* ]]
+  [[ ! "${_record}" =~ file://|fixture-user|fixture-pass ]]
+  [[ "${_record}" != *"${TMPL_BARE}"* ]]
+}
