@@ -1,6 +1,6 @@
 # System Tests (opt-in)
 
-System specs under `test/bats/system/`: **41 tests**.
+System specs under `test/bats/system/`: **42 tests**.
 
 > **Not** part of the `just test` self-test suite -- these require
 > host docker access and are opt-in. See [TEST.md](TEST.md) for the index
@@ -201,11 +201,12 @@ it the second invocation reports success having executed no specs at all.
 | `the shipped spec FAILS a build whose digest arg contradicts the reference (#951)` | Negative case: the one combination that is false -- both halves stated, naming different digests -- fails in the `-test` stage from the shipped smoke spec, not from a refusal in `sys` |
 | `two runs on one host tag their images differently, and a run keeps its own tag (base#2939)` | - |
 
-### test/bats/system/system_builder_lifecycle_spec.bats (1)
+### test/bats/system/system_builder_lifecycle_spec.bats (2)
 
 | Test | Description |
 |------|-------------|
 | `a system run leaves nothing of its builder on the daemon, pass or fail (base#2660)` | - |
+| `a killed run's builder is reclaimed by the next run, a live run's is not (base#2660)` | - |
 
 ### test/bats/system/test_tools_clone_sha_pin_spec.bats (3)
 

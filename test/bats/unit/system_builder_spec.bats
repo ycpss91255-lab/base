@@ -133,3 +133,62 @@ _assert_interrupted_run_cleans_up() {
   run _daemon_holds
   assert_output ""
 }
+
+_orphan() {
+  printf '%s' "${2}" > "${DAEMON}/volume/buildx_buildkit_${1}0_state"
+  touch "${DAEMON}/container/buildx_buildkit_${1}0"
+}
+
+@test "a killed system run's builder is reclaimed by the next run (base#2660)" {
+  _suite 'touch "${DAEMON}/started"; until [[ -e "${DAEMON}/release" ]]; do sleep 0.1; done'
+  _run_suite > "${DAEMON}/out" 2>&1 3>&- &
+  local _killed=$!
+  timeout 30 bash -c 'until [[ -e "${DAEMON}/started" ]]; do sleep 0.1; done'
+  kill -KILL "${_killed}"
+  wait "${_killed}" || true
+  touch "${DAEMON}/release"
+  rm "${DAEMON}/running/$(cat "${DAEMON}/self")"
+  rm "${DAEMON}"/builder/*
+  run _daemon_holds
+  assert_output --partial "buildx_buildkit_"
+
+  printf 'd%.0s' {1..64} > "${DAEMON}/self"
+  touch "${DAEMON}/running/$(cat "${DAEMON}/self")"
+  _suite 'true'
+  run _run_suite
+  assert_success
+  run _daemon_holds
+  assert_output ""
+}
+
+@test "a system run reclaims only the builders whose run has ended (base#2660)" {
+  local _gone _live
+  _gone="$(printf 'b%.0s' {1..64})"
+  _live="$(printf 'c%.0s' {1..64})"
+  touch "${DAEMON}/running/${_live}"
+  _orphan base-system-killed-1 "${_gone}"
+  _orphan base-system-running-1 "${_live}"
+  _orphan base-system-noproof-1 "not-an-id"
+  _orphan template-system ""
+  _orphan someone-else "${_gone}"
+  _suite 'true'
+
+  touch "${DAEMON}/ps_fails"
+  run _run_suite
+  assert_success
+  run _daemon_holds
+  assert_line "buildx_buildkit_base-system-killed-10"
+  assert_line "buildx_buildkit_base-system-killed-10_state"
+
+  rm "${DAEMON}/ps_fails"
+  run _run_suite
+  assert_success
+  run _daemon_holds
+  refute_line "buildx_buildkit_base-system-killed-10"
+  refute_line "buildx_buildkit_base-system-killed-10_state"
+  assert_output "$(printf '%s\n' \
+    buildx_buildkit_base-system-noproof-10 buildx_buildkit_base-system-noproof-10_state \
+    buildx_buildkit_base-system-running-10 buildx_buildkit_base-system-running-10_state \
+    buildx_buildkit_someone-else0 buildx_buildkit_someone-else0_state \
+    buildx_buildkit_template-system0 buildx_buildkit_template-system0_state | sort)"
+}

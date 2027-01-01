@@ -11,6 +11,12 @@ setup_file() {
   fi
 }
 
+teardown() {
+  [[ -n "${OWNER:-}" ]] || return 0
+  docker rm -f "${OWNER}" "buildx_buildkit_${DEAD}0" >/dev/null 2>&1 || true
+  docker volume rm "buildx_buildkit_${DEAD}0_state" >/dev/null 2>&1 || true
+}
+
 _nested_run() {
   mkdir -p "${BATS_TEST_TMPDIR}/repo/test/bats/system"
   printf '@test "subject" {\n  printf "%%s" "${BASE_SYSTEM_BUILDER}" > "%s/builder"\n  %s\n}\n' \
@@ -40,4 +46,22 @@ _left() {
     _want=1
   done
   [ -n "$(_left "${BASE_SYSTEM_BUILDER}")" ]
+}
+
+@test "a killed run's builder is reclaimed by the next run, a live run's is not (base#2660)" {
+  DEAD="base-system-dead-${BASE_SYSTEM_BUILDER##*-system-}"
+  OWNER="$(docker run -d --entrypoint sleep "${TEST_TOOLS_IMAGE}" 900)"
+  docker volume create --label "base.system.owner=${OWNER}" "buildx_buildkit_${DEAD}0_state" >/dev/null
+  BUILDX_CONFIG="${BATS_TEST_TMPDIR}/killed" \
+    docker buildx create --name "${DEAD}" --driver docker-container --bootstrap >/dev/null
+  [ "$(_left "${DEAD}" | wc -l)" -eq 2 ]
+  docker rm -f "${OWNER}" >/dev/null
+
+  run _nested_run true
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  local _deadline=$(( SECONDS + 60 ))
+  while [[ -n "$(_left "${DEAD}")" ]] && (( SECONDS < _deadline )); do sleep 1; done
+  [ -z "$(_left "${DEAD}")" ]
+  [ "$(_left "${BASE_SYSTEM_BUILDER}" | wc -l)" -eq 2 ]
 }
