@@ -166,3 +166,15 @@ _assert_no_values() {
   assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
   assert [ -f "${TEMP_DIR}/compose.yaml" ]
 }
+
+@test "apply with both local files changes neither and names the one in effect (base#2853)" {
+  _both
+  _ok apply
+  _assert_no_values
+  _assert_one_notice "${_OLD}" "${_NEW}" "in effect" environment.env_1
+  refute_output --partial resources.shm_size
+  _assert_untouched
+  run cmp "${BATS_TEST_TMPDIR}/new" "${TEMP_DIR}/${_NEW}"
+  assert_success
+  _assert_in 555m compose.yaml
+}
