@@ -145,7 +145,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included e22223a5f48a c5a46a91cd77 -->
+<!-- sync: whats-included 158d0c0e82c1 2e03891801ed -->
 ### 包含内容
 
 | 文件 | 说明 |
@@ -154,7 +154,7 @@ flowchart LR
 | `script/run.sh` | 运行容器（支持 X11/Wayland；`--setup` 语意与 `build.sh` 相同；`--build` 会先跑 `./script/build.sh test`，取得与 fresh-clone CI 相同的验证） |
 | `script/exec.sh` | 进入运行中的容器 |
 | `script/stop.sh` | 停止并移除容器 |
-| `script/prune.sh` | 清理这个 repo 的悬空 image / build cache · `just docker prune --orphan-projects --dry-run` · 确认目录已删、磁盘相符且无容器或同名用户后，立即删除路径哈希相符的产品镜像。其他名称只列出 `docker rmi`。`stop` 只提示。移动或复制后，先在新位置执行新版 wrapper，否则可能需要重建。 |
+| `script/prune.sh` | 清理这个 repo 的悬空 image / build cache · `just docker prune --orphan-projects --dry-run` · 确认目录已删、磁盘相符且无容器或同名用户后，立即删除路径哈希相符的产品镜像。其他名称只列出 `docker rmi`。`stop` 只提示。移动或复制后，先在新位置执行新版 wrapper，否则可能需要重建。 未挂载、无法访问或缺少本机记录时保留网络与镜像。升级前创建的网络需手动清理。 |
 | `script/setup_tui.sh` | 互动式 setup.toml 编辑器（dialog / whiptail 前端） |
 | `dist/script/docker/wrapper/setup.sh` | 自动检测系统参数并产生 `.env` / `.env.generated` + `compose.yaml` |
 | `dist/script/docker/lib/_lib.sh` | 共用 helper（`_load_env`、`_compose`、`_compose_project` 等） |

@@ -93,6 +93,7 @@ usage() {
                     以下的 scoped reclaim）。--all 是 daemon 全域的大槌，維持原樣。
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects 網路與 smoke 映像仍有保護窗，smoke 無本機紀錄時保留。
+                    未掛載、無法存取或缺少本機紀錄時保留網路與映像。升級前建立的網路需手動清理。
                     base 把 checkout 路徑寫進兩者的 base.checkout.path 標籤。
                     確認目錄已刪、磁碟相符且無容器或同名使用者後，
                     立即刪除路徑雜湊相符的產品映像。
@@ -158,6 +159,7 @@ EOF
                     以下的 scoped reclaim）。--all 是 daemon 全局的大锤，保持原样。
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects 网络与 smoke 镜像仍有保护窗，smoke 无本机记录时保留。
+                    未挂载、无法访问或缺少本机记录时保留网络与镜像。升级前创建的网络需手动清理。
                     base 把 checkout 路径写进两者的 base.checkout.path 标签。
                     确认目录已删、磁盘相符且无容器或同名用户后，
                     立即删除路径哈希相符的产品镜像。
@@ -224,6 +226,7 @@ EOF
                     大きなハンマーで、そのまま変更されません。
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects ネットワークと smoke には猶予期間があります。記録のない smoke は残します。
+                    未マウント、アクセス不能、ローカル記録がない場合はネットワークとイメージを残します。更新前のネットワークは手動で削除してください。
                     base は両方の base.checkout.path ラベルに checkout のパスを記録します。
                     削除済みでディスクが一致し、
                     コンテナや他の checkout が使っていない場合、
@@ -305,6 +308,7 @@ Options:
                     judged the machine.
   --reclaim         = --orphan-projects --tool-tags
   --orphan-projects Grace applies to networks and smoke images. Keep smoke images without local records.
+                    Keep networks and images if the disk is unmounted, access fails or local records are missing. Clean up pre-upgrade networks manually.
                     Base stamps the checkout path onto both artifacts
                     using the base.checkout.path label.
                     For deleted checkouts with matching disk records and no
@@ -406,14 +410,13 @@ _run_prune() {
 # ── worktree-orphans prune ───────────────────────────────────────────
 
 _prune_read_env() {
-  {
-    IFS= read -r -d '' WS_PATH &&
-      IFS= read -r -d '' DOCKER_HUB_USER &&
-      IFS= read -r -d '' IMAGE_NAME
-  } < <(
-    _load_env_optional "${FILE_PATH}/.env.generated" || exit 1
-    printf '%s\0' "${WS_PATH-}" "${DOCKER_HUB_USER-}" "${IMAGE_NAME-}"
-  )
+  [[ -f "${FILE_PATH}/.env.generated" ]] || return 0
+  local -I ORIG_ARGV DO_NETWORKS DO_IMAGES DO_VOLUMES DO_BUILDER DO_WORKTREE_ORPHANS
+  local -I DO_ORPHAN_PROJECTS DO_TOOL_TAGS GRACE_OVERRIDE KEEP_OVERRIDE WORKSPACE_OVERRIDE
+  local -I OWNER_OVERRIDE REPO_FILTERS UNTIL_OVERRIDE ASSUME_YES DRY_RUN _LANG BUILDKIT_PROGRESS
+  # shellcheck disable=SC2034
+  local -I BASE_RECLAIM_AUTO BASE_RECLAIM_GRACE BASE_TOOL_TAGS_KEEP
+  _load_env "${FILE_PATH}/.env.generated" "" prune
 }
 
 _prune_save_checkout() {
@@ -732,9 +735,6 @@ main() {
     esac
   done
   export DRY_RUN
-  if [[ "${DO_WORKTREE_ORPHANS}" == true || "${DO_ORPHAN_PROJECTS}" == true ]]; then
-    _prune_read_env || return 1
-  fi
 
   # No target selected → print help-y error and exit 2 (not 0; caller likely
   # invoked us by mistake — avoid silent no-op).
@@ -749,6 +749,9 @@ main() {
   # pre-prune hook fires after arg parsing + target selection,
   # before any docker prune fires. Skipped under --dry-run.
   _run_pre_hook prune "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
+  if [[ "${DO_WORKTREE_ORPHANS}" == true || "${DO_ORPHAN_PROJECTS}" == true ]]; then
+    ( _prune_read_env ) || return 1
+  fi
 
   # Resolve per-target until value: --until overrides the per-kind default.
   local _net_until="${UNTIL_OVERRIDE:-10m}"
@@ -797,6 +800,9 @@ main() {
     _run_prune volume ""
   fi
 
+  if [[ "${DO_WORKTREE_ORPHANS}" == true || "${DO_ORPHAN_PROJECTS}" == true ]]; then
+    _prune_read_env || return 1
+  fi
   if [[ "${DO_WORKTREE_ORPHANS}" == true ]]; then
     _run_worktree_orphans_prune
   fi

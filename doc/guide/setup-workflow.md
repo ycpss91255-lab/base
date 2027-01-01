@@ -13,7 +13,11 @@ argument of the same name with the current checkout's physical path.
 Without the wrapper the label defaults to empty. Empty and missing labels
 are ignored. Each checkout has a record under
 `${XDG_STATE_HOME:-~/.local/state}/base/checkouts`. The nearest existing
-parent must be readable and searchable on the recorded mount and filesystem.
+parent must be searchable on the recorded mount and filesystem. Product
+images also require read access to the directory. Networks and smoke
+images keep their grace period. Keep networks and images if the disk is unmounted, access fails or local records are missing. Clean up pre-upgrade networks manually.
+If the filesystem ID is zero, the device number must match. A probe
+times out after five seconds and skips the rest of that mount for this run.
 Stopped containers also count as users. The final name segment must match
 at least eight leading SHA-256 digits of the path, with or without a final
 newline. Smoke images retain their grace period and now require a record.

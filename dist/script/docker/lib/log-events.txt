@@ -191,6 +191,7 @@ reclaim_bad_keep
 reclaim_scan
 reclaim_orphan_dry_run
 reclaim_orphan_removed
+reclaim_network_kept
 reclaim_network_rm_failed
 reclaim_image_scan
 reclaim_image_kept

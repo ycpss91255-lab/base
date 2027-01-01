@@ -1912,6 +1912,9 @@ _clean_coverage() {
   HOST_UID="$(id -u)"
   HOST_GID="$(id -g)"
   export BASE_CHECKOUT_PATH="${_root}"
+  if ! IMAGE_NAME="" PROJECT_NAME="${_project}" _record_checkout "${BASE_CHECKOUT_PATH}" 2>/dev/null; then
+    _log_warn reclaim checkout_record_failed "display=cannot write checkout record"
+  fi
   _image="$(_resolve_test_tools_image)"
   # This mints a project, so the end-of-run sweep has to know: a repair
   # that leaves a network behind is a repair that makes litter.
@@ -2750,6 +2753,9 @@ _run_via_compose() {
   # interpolates the WHOLE file whatever service a command names, so the
   # `docker compose build` inside _ensure_test_tools_image needs it too.
   export BASE_CHECKOUT_PATH="${REPO_ROOT}"
+  if ! IMAGE_NAME="" PROJECT_NAME="${_project}" _record_checkout "${BASE_CHECKOUT_PATH}" 2>/dev/null; then
+    _log_warn reclaim checkout_record_failed "display=cannot write checkout record"
+  fi
   # compose.yaml names every service's image `${TEST_TOOLS_IMAGE}` with NO
   # default, so resolving it is this runner's job -- it is the script `just
   # test` puts behind that entry point. Exported rather than passed with
