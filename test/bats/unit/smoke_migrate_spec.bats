@@ -344,3 +344,15 @@ _check_smoke_move() {
 @test "smoke tree moves for COPY with a comment before its source (#3129)" {
   _check_smoke_move $'COPY \\\n# note\n  test/smoke/a.bats /a\n' $'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
 }
+
+@test "smoke tree stays for a blank line before the source (#3129)" {
+  _check_smoke_move $'COPY \\\n\n  test/smoke/ /out/\n' $'COPY \\\n\n  test/smoke/ /out/\n' $'keep'
+}
+
+@test "smoke tree moves for another valid COPY alongside a blank continuation (#3129)" {
+  _check_smoke_move $'FROM alpine AS build\nCOPY \\\n\n  test/smoke/ /out/\nCOPY test/smoke/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\n  test/smoke/ /out/\nCOPY test/bats/smoke/shared/a.bats /a\n' $'mixed'
+}
+
+@test "smoke tree stays for a blank line after the source (#3129)" {
+  _check_smoke_move $'COPY test/smoke/ \\\n\n  /out/\n' $'COPY test/smoke/ \\\n\n  /out/\n' $'keep'
+}

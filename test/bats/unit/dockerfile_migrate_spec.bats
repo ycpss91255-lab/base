@@ -4469,3 +4469,17 @@ _check_smoke_copy() {
 @test "smoke COPY sees a source after a comment ending in backslash (#3129)" {
   _check_smoke_copy $'COPY \\\n# note \\\n  @old/a.bats /a\n' $'COPY \\\n# note \\\n  @new/shared/a.bats /a\n'
 }
+
+@test "smoke COPY warns and preserves blank lines before the source (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+}
+
+@test "smoke COPY warns and preserves blank lines after the source (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+}
