@@ -1682,20 +1682,30 @@ _dfm_smoke_scan() {
       -v newroot="${5:-}" -v partial="${_last}" '
     function tokenize(line,   pos) {
       pos = 0
-      while (match(line, /[^ \t]+/)) {
-        count++
-        word[count] = substr(line, RSTART, RLENGTH)
-        row[count] = nb
-        col[count] = pos + RSTART
+      logical = logical line
+      while (match(line, /[^[:space:]]+/)) {
+        if (RSTART == 1 && attached) {
+          word[count] = word[count] substr(line, 1, RLENGTH)
+          spans[count] = 1
+        } else {
+          count++
+          word[count] = substr(line, RSTART, RLENGTH)
+          row[count] = nb
+          col[count] = pos + RSTART
+          spans[count] = 0
+        }
         pos += RSTART + RLENGTH - 1
         line = substr(line, RSTART + RLENGTH)
+        attached = 1
       }
+      if (line != "") { attached = 0 }
     }
-    function emit(folder,   i, j, t, b, line, path) {
+    function emit(folder, closeTail,   i, j, t, b, line, path) {
       if (mode != "rewrite") { return }
       j = count - 1
       for (i = nb; i > 0; i--) {
         line = buf[i]
+        if (closeTail && i == lastCode) { sub(/\\[[:space:]]*$/, "", line) }
         while (folder != "" && j >= first && row[j] == i) {
           t = word[j]
           if (t == retired || t == retired "/") {
@@ -1711,42 +1721,68 @@ _dfm_smoke_scan() {
           j--
         }
         out[i] = line cr[i]
+        if (closeTail && i == nb && partial != "") { out[i] = line previousCR }
       }
       for (i = 1; i <= nb; i++) {
         printf "%s%s", sep, out[i]
         sep = "\n"
       }
     }
-    function flush(   i, t, remote, whole, source, old) {
-      if (!nb) { return }
-      if (toupper(word[1]) == "FROM" && count) {
-        stage = ""
-        for (i = 2; i < count; i++) {
-          if (toupper(word[i]) == "AS") { stage = word[i+1] }
-        }
+    function legacyLine(line) {
+      legacy = legacy line
+      if (sub(/\\[[:space:]]*$/, " ", legacy)) { return }
+      if (legacy ~ /^[[:space:]]*COPY[[:space:]]([^#]*[[:space:]])?test\/smoke(\/|[[:space:]]|$)/) {
+        original = 1
       }
-      if (!count || toupper(word[1]) != "COPY") { emit(""); return }
+      legacy = ""
+    }
+    function otherReference(text) {
+      if (text ~ /(^|[^[:alnum:]_.\/-])test\/smoke(\/|[^[:alnum:]_.-]|$)/) { other = 1 }
+    }
+    function copyArgs(   i, t, remote, whole, source, old, unsafe, twice) {
       first = 2
       while (first <= count && word[first] ~ /^--/) {
         if (tolower(word[first]) ~ /^--from(=|$)/) { remote = 1 }
         first++
       }
-      if (first > count || word[first] ~ /^\[/) { emit(""); return }
+      if ((word[first] ~ /^\["/ || (word[first] == "[" && word[first+1] ~ /^"/)) && word[count] ~ /\]$/) {
+        if (!remote) { otherReference(logical) }
+        emit(""); return
+      }
       for (i = first; i <= count; i++) {
         t = word[i]
-        if (t != retired && index(t, retired "/") != 1) { continue }
+        if (t != retired && index(t, retired "/") != 1) {
+          if (!remote && i < count) { otherReference(t) }
+          continue
+        }
         old = 1
         if (remote || i == count) { continue }
         source = 1
+        if (spans[i]) { unsafe = 1 }
         if (t == retired || t == retired "/") { whole = 1 }
       }
-      if (old && !(blank && source)) { movable = 1 }
+      if (old && word[1] == "COPY") { trigger = 1 }
       if (!source) { emit(""); return }
       found = 1
       if (blank) { gap = 1 }
-      if (blank || continued) { emit(""); return }
-      emit("shared")
-      if (whole && stage != "" && index(stages, ":" stage ":")) { emit(stage) }
+      if (unsafe) { splitSource = 1 }
+      if (blank || unsafe) { emit(""); return }
+      usable = 1
+      twice = whole && stage != "" && index(stages, ":" stage ":")
+      emit("shared", twice && continued)
+      if (twice) { emit(stage) }
+    }
+    function flush(   i) {
+      if (!nb) { return }
+      if (count && toupper(word[1]) == "COPY") { copyArgs(); return }
+      if (count && toupper(word[1]) == "FROM") {
+        stage = ""
+        for (i = 2; i < count; i++) {
+          if (toupper(word[i]) == "AS") { stage = word[i+1] }
+        }
+      }
+      otherReference(logical)
+      emit("")
     }
     BEGIN {
       n = split(ENVIRON["DFM_SPECS"], spec, "\n")
@@ -1761,27 +1797,40 @@ _dfm_smoke_scan() {
       nb++
       match($0, /\r*$/)
       cr[nb] = substr($0, RSTART)
+      previousCR = lastCR
+      lastCR = cr[nb]
       buf[nb] = substr($0, 1, RSTART-1)
       line = buf[nb]
-      if (line ~ /^[ \t]*(#|$)/) {
+      legacyLine(line)
+      if (line ~ /^[[:space:]]*(#|$)/) {
         if (continued) {
-          if (line ~ /^[ \t]*$/) { blank = 1 }
+          if (line ~ /^[[:space:]]*$/) { blank = 1 }
           next
         }
       } else {
-        continued = sub(/\\[ \t]*$/, "", line)
+        lastCode = nb
+        continued = sub(/\\[[:space:]]*$/, "", line)
         tokenize(line)
         if (continued) { next }
       }
       flush()
-      count = nb = blank = 0
+      count = nb = blank = attached = 0
+      logical = ""
     }
     END {
       flush()
       if (mode == "rewrite" && NR && partial == "") { printf "\n" }
-      if (mode == "detect") { exit !found }
+      legacyLine("")
+      protectedTree = retired == "test/smoke" && !original && other
+      if (mode == "detect") { exit !(trigger && found) }
+      if (mode == "plan") {
+        if (!trigger || !found) { print "skip" }
+        else if (protectedTree) { print "protect" }
+        else { print "rewrite" }
+      }
       if (mode == "blank") { exit !gap }
-      if (mode == "move") { exit !movable }
+      if (mode == "split") { exit !splitSource }
+      if (mode == "move") { exit !(trigger && !protectedTree && (!gap || usable)) }
     }
   ' "$1"
 }
@@ -1812,7 +1861,15 @@ _dfm_smoke_rewrite() {
   local _new="$3"
   local _smoke_root="$4"
   local _ref="$5"
-  local _tmp
+  local _tmp _plan
+  _plan="$(_dfm_smoke_scan "$1" "$2" plan)" || return 1
+  case "${_plan}" in
+    skip) return 0 ;;
+    protect)
+      _log_warn upgrade dockerfile_needs_manual_fix "display=  Other Dockerfile instructions still use test/smoke/. Update these references by hand before migrating ($5)"
+      return 0
+      ;;
+  esac
 
   # Which stage folders the subtree ships, as a ":a:b:" membership string
   # awk can test with index().
@@ -1842,6 +1899,8 @@ _dfm_smoke_rewrite() {
 
   if _dfm_smoke_scan "${_file}" "${_retired}" blank; then
     _log_warn upgrade dockerfile_needs_manual_fix "display=  Remove blank continuation lines from the ${_retired}/ COPY and re-run. Resolve remaining specs by hand (${_ref})"
+  elif _dfm_smoke_scan "${_file}" "${_retired}" split; then
+    _log_warn upgrade dockerfile_needs_manual_fix "display=  Join the split ${_retired}/ source path by hand and re-run ($5)"
   elif _dfm_smoke_present "${_file}" "${_retired}"; then
     _log_warn upgrade dockerfile_needs_manual_fix "display=  Dockerfile still COPYs a retired ${_retired}/ spec that is shipped at no single path — resolve it by hand (${_ref})"
   fi

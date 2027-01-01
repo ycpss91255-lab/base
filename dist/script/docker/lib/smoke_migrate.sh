@@ -132,7 +132,7 @@ _migrate_smoke_tree() {
      && declare -F _dfm_smoke_present >/dev/null 2>&1 \
      && grep -qE '(^|[^[:alnum:]_./-])test/smoke' "${_df}" \
      && ! _dfm_smoke_scan "${_df}" 'test/smoke' move; then
-    if _dfm_smoke_present "${_df}" 'test/smoke'; then
+    if _dfm_smoke_scan "${_df}" 'test/smoke' blank; then
       _log_warn init smoke_tree_migration_conflict \
         "display=MIGRATION DECLINED: Remove blank continuation lines from the smoke COPY and re-run just base init. Nothing was moved." \
         "path=${_df}"
