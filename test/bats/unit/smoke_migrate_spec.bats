@@ -353,8 +353,9 @@ _check_smoke_move() {
   _check_smoke_move $'COPY \\\n\n  test/smoke/ /out/\n' $'COPY \\\n\n  test/smoke/ /out/\n' $'keep'
 }
 
-@test "smoke tree moves for another valid COPY alongside a blank continuation (#3129)" {
-  _check_smoke_move $'FROM alpine AS build\nCOPY \\\n\n  test/smoke/ /out/\nCOPY test/smoke/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\n  test/smoke/ /out/\nCOPY test/bats/smoke/shared/a.bats /a\n' $'mixed'
+@test "smoke tree stays despite another valid COPY alongside a blank continuation (#3129)" {
+  local _input=$'FROM alpine AS build\nCOPY \\\n\n  test/smoke/ /out/\nCOPY test/smoke/a.bats /a\n'
+  _check_smoke_move "${_input}" "${_input}" keep
 }
 
 @test "smoke tree stays for a blank line after the source (#3129)" {

@@ -4382,6 +4382,12 @@ _check_smoke_copy() {
       fi
       mkdir -p "${TEMP_DIR}/${_new}"/{shared,build}
       touch "${TEMP_DIR}/${_new}/shared/"{a,b}.bats
+      if [[ "${3:-}" == gap ]]; then
+        _expected="$2" _mode=warn
+        if [[ "${_mig}" == repo_smoke_copy ]]; then
+          _expected="$1"
+        fi
+      fi
       if [[ "${3:-}" == protect ]]; then
         _expected="$2" _mode=rewrite
         if [[ "${_mig}" == repo_smoke_copy ]]; then
@@ -4483,17 +4489,17 @@ _check_smoke_copy() {
 }
 
 @test "smoke COPY warns and preserves blank lines before the source (#3129)" {
-  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
-  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
-  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
-  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n  \n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\t\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY \\\n\r\n  @old/ /out/\nCOPY @new/shared/a.bats /a\n' gap
 }
 
 @test "smoke COPY warns and preserves blank lines after the source (#3129)" {
-  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
-  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
-  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
-  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @new/shared/a.bats /a\n' $'warn'
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n  \n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\t\n  /out/\nCOPY @new/shared/a.bats /a\n' gap
+  _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @old/a.bats /a\n' $'FROM alpine AS build\nCOPY @old/ \\\n\r\n  /out/\nCOPY @new/shared/a.bats /a\n' gap
 }
 
 @test "smoke COPY preserves repeated CR and expands the build stage (#3129)" {

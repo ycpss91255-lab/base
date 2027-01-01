@@ -9808,7 +9808,7 @@ ambiguous is warned about and left alone, never force-rewritten.
 | `smoke tree moves before rewriting COPY after a comment (#3129)` | - |
 | `smoke tree moves for COPY with a comment before its source (#3129)` | - |
 | `smoke tree stays for a blank line before the source (#3129)` | - |
-| `smoke tree moves for another valid COPY alongside a blank continuation (#3129)` | - |
+| `smoke tree stays despite another valid COPY alongside a blank continuation (#3129)` | - |
 | `smoke tree stays for a blank line after the source (#3129)` | - |
 | `smoke tree moves when only from precedes a blank continuation (#3129)` | - |
 | `smoke tree handles a final backslash (#3129)` | - |
