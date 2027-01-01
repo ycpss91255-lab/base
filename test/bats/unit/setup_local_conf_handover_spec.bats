@@ -303,3 +303,32 @@ _assert_four_languages() {
   assert_success
   assert_output 600
 }
+
+@test "apply uses a tracked .setup.conf.local without deleting it (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=secret-value'
+  git -C "${TEMP_DIR}" init -q
+  git -C "${TEMP_DIR}" add -f "${_OLD}"
+  _ok apply
+  _assert_in secret-value "${_NEW}"
+  run git -C "${TEMP_DIR}" status --porcelain -- "${_OLD}"
+  assert_success
+  assert_output "A  ${_OLD}"
+  _assert_kept "${_OLD}"
+  _assert_in "OLD_ONE='secret-value'" .env
+}
+
+@test "set --local uses a tracked .setup.conf.local without deleting it (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=secret-value'
+  git -C "${TEMP_DIR}" init -q
+  git -C "${TEMP_DIR}" add -f "${_OLD}"
+  _ok set --local resources.shm_size 888m
+  _assert_in secret-value "${_NEW}"
+  run git -C "${TEMP_DIR}" status --porcelain -- "${_OLD}"
+  assert_success
+  assert_output "A  ${_OLD}"
+  _assert_kept "${_OLD}"
+  _ok apply
+  _assert_in "OLD_ONE='secret-value'" .env
+}
